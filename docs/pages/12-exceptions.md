@@ -28,16 +28,21 @@ both accumulate a **traceback** (the call chain) as they cross frames.
 
 ### What a message looks like
 
-Interpreter diagnostics are formatted `file:line:col: message` — e.g.
+`ki` prints an uncaught error on stderr as `file:line:col: error: message`, after a traceback when the
+error happened at run time:
 
 ```
-prog.ki:3:11: name 'foo' is not defined
+prog.ki:3:11: error: name 'foo' is not defined
 ```
 
-The same channel carries non-fatal **`warning:`** lines from the static analyser (unused variable,
+Inside a `catch` you get the message alone. The same channel carries non-fatal **`warning:`** lines from the static analyser (unused variable,
 dropped value, unreachable code, …); those are not exceptions and never stop execution — disable them
-with `ki -w`. In the tables below, a message shown as `` `... '<X>' ...` `` interpolates a runtime
-value where `<X>` is.
+with `ki -w`.
+
+**How to read the tables.** Each `code span` in a *Message* column is one message, word for word: `<text>`
+stands for a part that varies and `…` for text left out here.
+`tools/scripts/check_exception_docs.py` compares these tables with the messages in the source, in both
+directions.
 
 ### Catching errors — in Kirito
 
@@ -48,28 +53,31 @@ try:
 catch ValueError as e:        # a typed catch: matches instances of ValueError (and subclasses)
     handle(e)
 catch as e:                   # a bare catch: matches ANYTHING — including an interpreter KiritoError
-    io.print("failed: " + e)  # e is the promoted message String here
+    io.print(f"failed: {e}")  # e is the message String of an interpreter error, or the thrown value
 finally:
     cleanup()                 # always runs
 ```
 
 A **bare `catch`** also catches any C++ `std::exception` that crosses the native boundary (see
 [Standard C++ exceptions](#standard-c-exceptions)) — a misbehaving native module can't escape a Kirito
-`try`. Every interpreter error is catchable at run time **except** the ones thrown *before* execution
-starts: lexer, parser, name-resolution, and static-analysis errors are reported when the program is
-compiled, so a `try` inside the same program can't catch its own syntax error.
+`try`.
 
-> **A typed `catch T as e` matches by the class's [qualified name](09-types.md#qualified-class-names-moduleclass)** —
-> like [`isinstance`](08-builtins.md#isinstance) (they share one mechanism). A class defined in an
-> imported module is identified as `module:Class`, so `catch a.MyError` catches only *that* module's
-> `MyError`, not a same-named class from another module. Writing the type as a **bare** name — a
-> same-module reference or a `"MyError"` type-name String — still matches by the class-part, so it
-> catches a `MyError` from *any* module (backward-compatible). Matching walks the class **chain** (a
-> subclass is caught by a base's type), and comparison is still by name, not object identity: two
-> classes that share the same `module:Class` qualified name are caught interchangeably (this is what
-> lets a deserialized exception re-match its class in a fresh VM).
+**What a `try` cannot catch** is an error in its own file that is found before the file runs: every lexer,
+parser and name-resolution error, and the [compiler errors](#compiler-assignment-targets-nesting) of
+module-level code. Two cases are catchable, because the code is compiled while the program already runs:
 
-**`StopIteration`** is a built-in exception class (always in scope). A [lazy generator](09-types.md#lazy-generators-_iter_--_next_)
+- a compiler error inside a **function body** is thrown when that function is first called;
+- an error in an **imported file**, of any kind, is thrown by the `import(...)` call.
+
+> **A typed `catch T as e` matches like [`isinstance`](builtins.html#sym-isinstance)** (they share one
+> mechanism). A **class value** matches instances of exactly that class and of its subclasses, by identity:
+> `catch a.MyError` does not catch a `MyError` from another module, nor one from a class that was since
+> redefined under the same name. A **type-name String** matches by name instead: `catch "MyError"` catches a
+> `MyError` from any module, `catch "a:MyError"` only the one of module `a` (see
+> [qualified names](types.html#qualified-class-names-module-class)). Write the String form when the class may
+> be a different object, for example after a redefinition.
+
+**`StopIteration`** is a built-in exception class (always in scope). A [lazy generator](types.html#lazy-generators-iter-next)
 raises `throw StopIteration()` from its `_next_` to signal the end of iteration; you can `catch
 StopIteration as e:` and `isinstance(e, StopIteration)` matches it like any typed exception.
 
@@ -80,7 +88,7 @@ try {
     Handle r = vm.runSource(src);
     std::printf("%s\n", vm.stringify(r).c_str());
 } catch (const kirito::KiritoError& e) {
-    std::cerr << e.what() << "\n";          // interpreter diagnostic, already formatted
+    std::cerr << e.what() << "\n";          // the message; e.file, e.span and e.traceback say where
 } catch (const kirito::KiritoThrow&) {
     // an uncaught Kirito `throw` escaped; runSource normally re-wraps this as a KiritoError
     // ("uncaught exception: <value>") so you rarely catch KiritoThrow directly
@@ -94,10 +102,10 @@ try {
 
 ## Compile-time errors (thrown before your program runs)
 
-These come from the lexer, parser, name resolver, and compiler — reported while the program is being
-compiled, so a `try` in the same program **cannot catch them**. Fix the source and re-run. (One compiler
-check — `positional argument follows keyword argument` — is deferred to the point the code is reached,
-so it *is* catchable; it's noted below.)
+These come from the lexer, parser, name resolver, and compiler. Those of the lexer, the parser and the
+resolver are reported before any of the file runs; those of the compiler when the enclosing module or
+function is compiled (see [what a `try` cannot catch](#catching-errors-in-kirito)). Fix the source and
+re-run.
 
 ### Lexer — indentation
 
@@ -110,9 +118,9 @@ so it *is* catchable; it's noted below.)
 
 | Message | Cause | Fix |
 |---|---|---|
-| `invalid numeric literal '<text>'` | A malformed number (bad digits for the base, stray prefix) | Write a valid decimal/hex/octal/binary/float literal |
-| `unterminated string` / `unterminated f-string` (also `unterminated triple-quoted …`) | A string reaches EOF, a single-line string hits a newline, or a raw/f string ends on a lone backslash | Close the quote (or use a triple-quoted form to span lines) |
-| `invalid \x escape (expected hex digit)` | `\x` in a cooked string not followed by a hex digit | Supply two hex digits, e.g. `\x41` |
+| `invalid numeric literal '<text>'` | A base prefix without a digit of that base (`0x`, `0b2`) | Write at least one digit after `0x`/`0o`/`0b` |
+| `unterminated string` / `unterminated f-string` / `unterminated triple-quoted string` / `unterminated triple-quoted f-string` | A literal reaches the end of the file, a single-line one hits a newline, or a raw string ends on a lone backslash | Close the quote (or use a triple-quoted form to span lines) |
+| `invalid \x escape (expected hex digit)` / `invalid \x escape (expected two hex digits)` | `\x` not followed by two hex digits | Supply two hex digits, e.g. `\x41` |
 | `invalid escape '\<e>'` | An unrecognized backslash escape in a cooked string | Use a valid escape (`\n \t \r \0 \\ \" \'` `\xHH`) or a raw string |
 
 ### Lexer — tokens
@@ -120,19 +128,19 @@ so it *is* catchable; it's noted below.)
 | Message | Cause | Fix |
 |---|---|---|
 | `unexpected '!' (did you mean '!=' or 'not'?)` | A bare `!` (Kirito has no `!` unary operator) | Use `not` for negation or `!=` for inequality |
-| `unexpected character '<c>'` | A character that starts no valid token | Remove the stray character |
+| `unexpected character '<c>'` | A character that starts no token (`;`, `$`, `&`, a non-ASCII letter outside a string); a byte that is not printable ASCII is shown as `\xHH` | Remove it. Identifiers use ASCII letters, digits and `_` |
 
 ### Parser — expected token / syntax
 
 | Message | Cause | Fix |
 |---|---|---|
-| `expected <what>` | A required token is missing (e.g. `')' after parameters`, `':' after Function parameters`, `a parameter name`) | Add the missing token the message names |
-| `expected end of statement` | Extra tokens after a complete statement | Split into separate statements or remove the trailing tokens |
-| `expected an expression` | An expression was required but a non-expression token appeared | Provide a valid expression |
-| `expected a member name after '.'` | `.` not followed by an identifier | Write a valid attribute name after the dot |
-| `expected an index expression inside '[ ]'` | Empty subscript where an index was required | Put an index/slice inside the brackets |
-| `chained comparison is not allowed; connect the conditions with 'and'/'or'` | A second comparison operator at one level (`a < b < c`, `1 == 1 == 1`, `x in y in z`) — Kirito comparisons do not chain | Join the conditions with `and`/`or` (`a < b and b < c`), or parenthesize an inner comparison you really mean (`(a == b) == c`) |
-| `expression nested too deeply` | Source expression exceeds the recursive-descent depth bound | Flatten or split the deeply nested expression |
+| `expected <what>` | A required token is missing (e.g. `')' after parameters`, `':' after Function parameters`, `a parameter name`, `a newline before an indented block`, `an indented block`, `'else' in a conditional expression`) | Add the missing token the message names |
+| `expected end of statement` | Extra tokens after a complete statement (`var a = b = 1`, `import io`) | Split into separate statements or remove the trailing tokens |
+| `expected an expression` | An expression was required but another token appeared — also after a trailing comma in a call (`f(1,)`), for `x += 1`, a unary `+`, and a bare `throw` | Provide a valid expression |
+| `expected a member name after '.'` | `.` not followed by a name | Write an attribute name after the dot |
+| `expected an index expression inside '[ ]'` / `expected an index or slice inside '[ ]'` | An empty subscript (`x[]`), or an empty element in one (`x[1,]`) | Put an index/slice inside the brackets |
+| `chained comparison is not allowed; connect the conditions with 'and'/'or' (e.g. 'a < b and b < c')` | A second comparison operator at one level (`a < b < c`, `1 == 1 == 1`, `x in y in z`) — Kirito comparisons do not chain | Join the conditions with `and`/`or`, or parenthesize an inner comparison you really mean (`(a == b) == c`) |
+| `expression nested too deeply` | Expressions, blocks and operator chains nest more than 2000 levels deep | Flatten or split the expression |
 
 ### Parser — statement-context rules
 
@@ -141,12 +149,12 @@ so it *is* catchable; it's noted below.)
 | `'break' outside loop` | `break` with no enclosing loop | Only use `break` inside `while`/`for` |
 | `'continue' outside loop` | `continue` with no enclosing loop | Only use `continue` inside `while`/`for` |
 | `'return' outside function` | `return` at module/class-body scope | Only `return` inside a function body |
-| `two starred targets in assignment` | More than one `*name` on an unpack target | Use at most one starred target |
+| `two starred targets in assignment` | More than one `*name` in a target list | Use at most one starred target |
 | `non-default parameter '<name>' follows a default parameter` | A parameter without a default declared after one with a default | Move defaulted parameters last |
 | `duplicate parameter name '<name>'` | The same parameter name declared twice in a `Function(...)` parameter list — a hard parser error (not a warning; not catchable, since it aborts before execution) | Rename or remove the duplicate parameter |
 | `a type annotation must name at least one type` | An empty union annotation `[]` on a parameter or return | Name at least one type inside the brackets, or omit the annotation |
 | `duplicate type '<X>' in a union annotation` | The same type repeated in a union, e.g. `[Integer, Integer]` | Remove the duplicate member |
-| `an inline function cannot be comma-packed here …` | A bare comma-pack whose element is an inline-bodied `Function(): …` — e.g. `var f = Function(): return a, b` | Use an indented block body, or wrap the function in a List `[ ]` (a call-arg / list-element comma is fine) |
+| `an inline function cannot be comma-packed here (its trailing comma is ambiguous); use an indented block body, or wrap it in a List with [ ]` | A bare comma-pack whose element is an inline-bodied `Function(): …` — e.g. `var f = Function(): return a, b` | Use an indented block body, or wrap the function in a List `[ ]` (a call-arg / list-element comma is fine) |
 
 ### Parser — switch / try
 
@@ -155,18 +163,19 @@ so it *is* catchable; it's noted below.)
 | `a switch can have only one 'default'` | A second `default:` arm in a switch | Keep a single `default:` arm |
 | `expected 'case' or 'default' in switch body` | A switch-body statement that isn't a `case`/`default` arm | Only put `case`/`default` arms in a switch body |
 | `'switch' needs at least one 'case' or a 'default'` | An empty switch body | Add at least one `case` or a `default` |
-| `a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)` | A `case` label that reads runtime state (`case some_var`, `case f()`, an index/member) or folds to a non-scalar (`case [1, 2]`) | Use a literal or a constant expression over literals (`case 3 + 4`, `case -1`) |
-| `duplicate switch case value` | Two `case` arms fold to the same constant value | Make each case value distinct |
 | `'try' needs at least one 'catch' or a 'finally'` | A `try` with no handler and no finally | Add a `catch` or `finally` clause |
 
 ### Parser — f-strings
 
 | Message | Cause | Fix |
 |---|---|---|
-| `f-string '{...}' must contain a single expression` | An f-string field is empty, holds more than one expression, or fails to parse | Put exactly one expression in the braces |
-| `f-string '{...}' must contain an expression` | An f-string field parsed to a non-expression | Use a single expression inside the braces |
+| `f-string '{...}' must contain a single expression` | A field is empty (`f"{}"`) | Put exactly one expression in the braces |
+| `f-string '{...}' must contain an expression` | A field holds a statement (`f"{pass}"`) | Use an expression inside the braces |
 | `unmatched '{' in f-string` | An opening `{` with no matching `}` | Balance the braces (or `{{` to escape a literal brace) |
 | `single '}' in f-string` | A lone `}` in f-string text | Escape it as `}}` or add the matching `{` |
+
+A syntax error inside a field (`f"{1 2}"`) is reported with the message of that error, at its place in the
+file.
 
 ### Resolver — undefined names
 
@@ -174,44 +183,48 @@ so it *is* catchable; it's noted below.)
 |---|---|---|
 | `name '<X>' is not defined` | A reference bound to no parameter, no `var`/`for`/`class`/`catch`/`with` name in an enclosing scope, no run-scope binding, and no builtin — resolved at compile time, so it is **not** catchable | Declare the name (`var`) or fix the typo before use |
 | `cannot assign to '<X>': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)` | A nested function **rebinds** a variable captured from an enclosing **function** scope (a write-through closure). Forbidden uniformly so closures stay soundly inlinable. Reading a captured variable is fine; so is mutating a captured **container** (`box[0] = …`), and assigning a module-level or class name | Return the new value, capture a container and mutate its element, or pass the accumulator as an argument |
-| `unknown type '<X>' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')` | A parameter or return annotation names something that is neither a built-in type, a class/name in scope, nor a global/builtin — a typo, or the **removed** `Any` | Name a real type/class, or omit the annotation to accept any value |
+| `unknown type '<X>' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')` | A parameter or return annotation names nothing that is a built-in type, in scope, or global | Name a real type/class, or omit the annotation to accept any value |
 
 ### Compiler — assignment targets & nesting
 
 | Message | Cause | Fix |
 |---|---|---|
-| `invalid assignment target` | Assigning to something that isn't a name, index, or member | Assign only to a name, `x[i]`, or `x.attr` |
-| `starred expression is only valid as an assignment target` | `*expr` used outside an unpack target | Only star a name on the left of `=`/`var`/`for` |
-| `'break'/'continue' outside a loop` | Loop-exit compiled with no enclosing loop context | Only use `break`/`continue` inside a loop |
+| `invalid assignment target` | Assigning to something that isn't a name, index, or member (`f() = 1`, `[a, b] = …`) | Assign only to a name, `x[i]`, or `x.attr` |
+| `starred expression is only valid as an assignment target` | `*expr` as an element of a bare comma list that is not a target | Only star a name on the left of `=`/`var`/`for` |
 | `expression too deeply nested to evaluate` | Compiler-side nesting bound exceeded | Flatten or split the nested expression |
+
+### Compiler — switch labels
+
+| Message | Cause | Fix |
+|---|---|---|
+| `a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)` | A `case` label that reads runtime state (`case some_var`, `case f()`, an index/member) or is not a scalar (`case [1, 2]`) | Use a literal or a constant expression over literals (`case 3 + 4`, `case -1`) |
+| `duplicate switch case value` | Two `case` labels fold to the same constant of the same type | Make each case value distinct |
+
+A label whose constant expression fails (`case 1 / 0`) reports that failure (`division by zero`).
 
 ### Compiler — `InlineFunction` (the inline-or-error guarantee)
 
 All of these fire only with inlining enabled; `--no-inline` demotes `InlineFunction` to a plain
-`Function` and none of them apply. They are compile-time and **not** catchable.
+`Function` and none of them apply.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `an InlineFunction literal cannot be used as a value (it must be called directly, or bound to a name with \`var f = InlineFunction(...)\`) — use Function for a first-class function value` | A bare `InlineFunction(...)` literal materialized as a value — passed as an argument, returned, or put in a collection | Bind it to a name, call it directly, or use `Function` |
+| `an InlineFunction literal cannot be used as a value (it must be called directly, or bound to a name with …) — use Function for a first-class function value` | A bare `InlineFunction(...)` literal materialized as a value — passed as an argument, returned, put in a collection, or assigned to an existing name | Bind it with `var`, call it directly, or use `Function` |
 | `InlineFunction cannot be a class method (dispatch is dynamic) — use Function` | An `InlineFunction` bound as a method in a `class` body | Use `Function` for the method |
 | `cannot inline InlineFunction '<name>': it is recursive (an InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)` | A self- or mutually-recursive `InlineFunction` | Use `Function` for a recursive helper |
 | `cannot inline InlineFunction '<name>': inlining depth limit reached — use Function` | Nested inlining exceeded the depth cap | Reduce nesting, or use `Function` |
 | `cannot inline InlineFunction '<name>': its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture) — use Function` | The body declares a class or a function of its own, or a parameter default references a captured/module name | Move the class or function out of the body, give the default a literal/parameter-only value, or use `Function` |
-| `InlineFunction '<name>' takes <n> positional argument(s) but more were given` / `got an unexpected keyword argument '<k>'` / `got multiple values for argument '<k>'` / `missing required argument '<k>'` | An invalid argument list at an inlined `InlineFunction` call (these are compile-time and uncatchable — the runtime binder's equivalents apply to a normal `Function`) | Fix the call's arguments |
+| `InlineFunction '<name>' takes <n> positional argument(s) but more were given` / `InlineFunction '<name>' got an unexpected keyword argument '<k>'` / `InlineFunction '<name>' got multiple values for argument '<k>'` / `InlineFunction '<name>' missing required argument '<k>'` | An invalid argument list at an inlined call (a normal `Function` reports this [at run time](#arity-positional-keyword-missing)) | Fix the call's arguments |
 
 (A type-annotation violation on an inlined `InlineFunction` — `argument '<x>' must be <T>, got <G>` /
 `function must return <T>, got <G>` — is thrown at run time with the **same** message as a normal
-`Function` call, and is catchable; see the annotations section of the [types](09-types.md) docs.)
+`Function` call, and is catchable; see the annotations section of the [types](types.html) docs.)
 
-### Compiler — calls (deferred → catchable at runtime)
+### Compiler — calls (thrown when the call is reached)
 
 | Message | Cause | Fix |
 |---|---|---|
 | `positional argument follows keyword argument` | A positional argument written after a keyword argument in a call | Put all positional args before keyword args |
-
-(Switch case-label errors — a non-constant/non-scalar label, a duplicate value — are compile-time and
-**not** catchable; see [Parser — switch / try](#parser-switch-try) above.)
-
 ### Static analysis warnings (NOT exceptions)
 
 The analyzer (`analyzer.hpp`) never throws — it prints `file:line:col: warning: <msg>` to stderr and
@@ -222,13 +235,17 @@ execution continues. Disable it with `ki -w` / `--no-warn`.
 | `variable '<name>' is assigned but never used` | A function-local binding never read |
 | `result of expression is unused; prefix with 'discard' to ignore it intentionally` | A bare expression statement whose non-`None` value is dropped |
 | `variable '<name>' is re-declared in this block` | A `var` re-declared in the same block |
-| `variable '<name>' shadows an outer '<name>'; nested blocks share the enclosing scope, so this \`var\` rebinds it rather than declaring a new variable` | A `var` in a nested `if`/`while`/`for`/`with`/`try` block reuses a name already bound (as a `var`, a parameter, a `for` loop variable, or a `catch`/`with ... as` name) in an enclosing block of the **same** scope — because blocks share that scope, it silently rebinds the outer binding instead of making a new local. Use `=` to rebind, or a new name. (Shadowing an *enclosing scope's* name — a different function/module — is legitimate and not flagged.) |
+| `variable '<name>' shadows an outer '<name>'; nested blocks share the enclosing scope, … (use … to rebind, or rename)` | A `var` in a nested `if`/`while`/`for`/`with`/`try` block reuses a name already bound (as a `var`, a parameter, a `for` loop variable, or a `catch`/`with ... as` name) in an enclosing block of the **same** scope — because blocks share that scope, it silently rebinds the outer binding instead of making a new local. Use `=` to rebind, or a new name. (Shadowing an *enclosing scope's* name — a different function/module — is legitimate and not flagged.) |
 | `unreachable code (the block already returns/throws/breaks/continues before this)` | A statement after a terminator in the same block |
 | `self-assignment of '<name>' has no effect` | `x = x` (name-to-name) |
-| `duplicate keyword argument '<name>' in call` | A call passes the same keyword name twice — a runtime error when executed (`function got multiple values for argument`), flagged early |
+| `duplicate keyword argument '<name>' in call` | A call passes the same keyword name twice — a run-time error when executed, flagged early |
+| `variable '<name>' is read before it is declared` | A local is read above its own `var` in the same scope (a run-time `name '<name>' is not defined`). Not reported when a loop may have run the declaration before |
 | `variable '<name>' is used in its own initializer (reads the unassigned new binding)` | `var x = x` where `x` is not already bound: the initializer reads the not-yet-assigned new binding (a runtime `name '<name>' is not defined`), flagged early. A re-declaration `var x = 5; var x = x`, which reads the prior value, is **not** flagged |
 | `duplicate key in dict literal (an earlier entry is overwritten)` | A dict literal repeats a constant key of the same type and value; the earlier entry is silently overwritten (last wins) |
-| `todo: <message>` | A `todo` statement (a deliberate reminder) |
+| `this call always fails: <message>` | A call to a builtin whose arguments cannot bind (`len(1, 2)`); `<message>` is the error it will throw |
+| `this division always fails (the divisor is zero)` | A number literal divided (`/`, `//`, `%`) by a literal zero |
+| `a function annotated to return a value can end without returning one` | A function with a return annotation that excludes `None` whose body can run off its end |
+| `todo: <message>` / `todo: not yet implemented` | A `todo` statement (a deliberate reminder), with or without its message |
 
 ## Runtime errors — the core language
 
@@ -238,38 +255,48 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `unsupported operand type '<T>' for arithmetic with '<U>'` / `… for comparison with '<U>'` | Numeric binary op or `<`/`>`/`<=`/`>=` given a non-numeric operand (`1 + "x"`, `1 < "x"`) — `<T>` is the offending operand, `<U>` the other | Convert operands to compatible numeric types |
-| `type '<T>' does not support this binary operator` | A type with no such operator | Use a supported type/operator, or define the dunder |
-| `type '<T>' does not support this unary operator` | Unary `-`/`not` on a type lacking it | Use a supporting type |
-| `type 'String' does not support this operator` | Operator on String outside `+`/`*`/comparisons | Use a valid String operator |
+| `unsupported operand type '<T>' for arithmetic with '<U>'` / `unsupported operand type '<T>' for comparison with '<U>'` | A numeric operator or `<`/`>`/`<=`/`>=` given a non-numeric operand (`1 + "x"`, `1 < "x"`) — `<T>` is the offending operand, `<U>` the other | Convert operands to compatible numeric types |
+| `type '<T>' does not support this binary operator` | A built-in type with no such operator (`True + 1`, `None + 1`, `{1} + {2}`) | Use a supported type/operator |
+| `type '<T>' does not support this unary operator` | Unary `-` on a type lacking it | Use a supporting type |
+| `'<Class>' has no operator '<_op_>'` | An operator on an instance whose class does not define its special method (`C() + 1` without `_add_`) | Define the method the message names |
+| `type 'String' does not support this operator` | An operator on a String outside `+`, `*` and comparison with another String | Use a valid String operator |
 | `can only concatenate String to String, not '<T>'` | `"a" + <non-String>` | Concatenate only Strings (convert with `String(x)`) |
 | `can only concatenate List to List, not '<T>'` | `[...] + <non-List>` | Concatenate only Lists |
 | `can only repeat String by an Integer` / `can only repeat List by an Integer` | `"x" * "y"` / `[1] * 2.0` | Repeat by an Integer count |
-| `cannot order '<X>' and '<Y>'` | `sorted`/`sort`/`min`/`max` (or List-vs-List element ordering) hitting two unorderable types — a *direct* `a < b` on incompatible types instead raises the `unsupported operand`/`does not support this operator` message above | Compare only ordered/like types |
+| `cannot order '<X>' and '<Y>'` | `sorted`/`sort`/`min`/`max`, or the elements of two Lists being compared, hitting two unorderable values. A *direct* `a < b` raises one of the operator messages above instead | Compare only ordered/like types |
 | `cannot order 'List' and '<T>'` | List ordered against a non-List | Compare List to List |
 | `compare() expects a number, not '<T>'` | `n.compare(other)` with non-numeric `other` | Pass a number |
 | `compare() rel_tol and abs_tol must be numbers` | Non-numeric tolerance kwarg to `.compare` | Pass numeric `rel_tol`/`abs_tol` |
+
+### Type errors — arguments of built-ins and methods
+
+| Message | Cause | Fix |
+|---|---|---|
+| `<who> expected <Type>, got '<T>'` | An argument of the wrong type to a native function or method; `<who>` names the function or the argument (`shape dimension expected Integer, got 'String'`) | Pass the named type |
+| `<method> requires a String` | A non-String argument to a String method (`"a".split(1)`) | Pass a String |
+| `<who> expects a String` / `<who> expects an Integer` / `<who> expects a String or Bytes` | The same, for functions that take only that type | Pass the named type |
 
 ### Type errors — protocol slots (callable / iterable / subscriptable / length / membership)
 
 | Message | Cause | Fix |
 |---|---|---|
-| `type '<T>' is not callable` | Calling a non-callable value | Call a function/class/callable object |
-| `type '<T>' is not iterable` | Iterating (`for`, unpack) a non-iterable | Iterate a collection/string/iterator |
+| `type '<T>' is not callable` / `'<Class>' object is not callable` | Calling a non-callable value, or an instance whose class lacks `_call_` | Call a function/class/callable object, or define `_call_` |
+| `type '<T>' is not iterable` / `'<Class>' is not iterable` | Iterating (`for`, unpack, a constructor such as `List(5)`) a non-iterable | Iterate a collection/string/iterator, or define `_iter_` |
 | `'<Class>' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method` | A user `_iter_` returned a bare List/collection instead of an iterator | Return `iter(collection)`, a native iterator (`range`/`map`/…), or a `_next_`-style iterator object |
-| `type '<T>' is not indexable` | `x[i]` on a non-subscriptable type | Index a List/Dict/String/etc. |
-| `type '<T>' does not support item assignment` | `x[i] = v` on a type that can't be mutated by index | Use a mutable indexable type |
+| `type '<T>' is not indexable` / `'<Class>' object is not indexable` | `x[i]` on a non-subscriptable value | Index a List/Dict/String/etc., or define `_getitem_` |
+| `type '<T>' does not support item assignment` / `'<Class>' does not support item assignment` | `x[i] = v` on a value that can't be changed by index (a String, a Bytes, a range) | Use a List/Dict, or define `_setitem_` |
 | `type '<T>' takes exactly one index` | Multi-key `x[i, j]` on a type accepting one index | Pass a single index |
-| `type '<T>' does not support slicing` | `x[a:b]` on a non-sliceable type | Slice a String/Bytes/List |
-| `type '<T>' has no length` | `len(x)` on a type with no length | Use a sized type / define `_len_` |
-| `type '<T>' does not support 'in'` | `x in y` where `y` has no membership | Use a container / define `_contains_` |
-| `type '<T>' has no attribute '<name>'` | Base `getAttr`/`setAttr` fallback | Use a valid attribute |
+| `type '<T>' does not support slicing` | `x[a:b]` on a non-sliceable type | Slice a String/Bytes/List/range |
+| `type '<T>' has no length` / `'<Class>' has no length` | `len(x)` on a value with no length | Use a sized type / define `_len_` |
+| `type '<T>' does not support 'in'` / `'<Class>' does not support 'in'` | `x in y` where `y` has no membership | Use a container / define `_contains_` |
+| `type '<T>' has no attribute '<name>'` | Reading a member a built-in value or a class value lacks, or setting one it cannot hold. `with x:` reads `_enter_`/`_exit_` this way | Use a valid attribute |
 
 ### Attributes & private members
 
 | Message | Cause | Fix |
 |---|---|---|
 | `'<class>' object has no attribute '<name>'` | Missing attribute/method on an instance | Reference an existing member |
+| `module '<name>' has no member '<member>'` | `m.member` for a name the module does not export | Check the spelling with `inspect(m)` |
 | `'super' object has no attribute '<name>'` | `self._super_().<name>` not found on the parent chain | Reference a member the parent defines |
 | `cannot access private member '<_name>' of '<T>' outside its class` | Touching a `_private` member from outside the class chain | Access it only from a method of the class/subclass |
 
@@ -277,17 +304,17 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `name '<X>' is not defined` | Load/rebind of an unbound name at run time (also caught earlier by the resolver in most cases) | Declare with `var` or fix the spelling |
-| `name '<X>' is not defined` (read/rebind before its own `var` runs) | A local **read or plain `=` before its `var` executes** — Kirito uses strict lexical addressing (like Python's *UnboundLocalError*): a name declared in a scope is that scope's binding throughout, so it never silently reads an outer variable of the same name | Move the read below the `var`, or use a different name for the local |
+| `name '<X>' is not defined` | A local is **read or rebound before its own `var` runs**. A name declared in a scope is that scope's binding throughout, so it never silently reads an outer variable of the same name. (A name bound nowhere is caught earlier, [by the resolver](#resolver-undefined-names)) | Move the read below the `var`, or use a different name for the local |
 
 ### Indexing & slicing
 
 | Message | Cause | Fix |
 |---|---|---|
-| `index out of range` / `List/String/Bytes index out of range` | Index beyond sequence bounds | Index within `0..len-1` (or a valid negative index) |
-| `index must be Integer, not '<T>'` / `Bytes index must be Integer, not '<T>'` | Non-Integer sequence index | Use an Integer index |
+| `index out of range` / `range index out of range` / `Bytes index out of range` | Index beyond sequence bounds | Index within `0..len-1` (or a valid negative index) |
+| `index must be Integer, not '<T>'` / `range indices must be Integers` / `Bytes index must be Integer, not '<T>'` | Non-Integer sequence index | Use an Integer index |
 | `slice indices must be Integer or None` | Non-Integer/None slice bound | Use Integer or `None` bounds |
 | `slice step cannot be zero` | `x[a:b:0]` | Use a non-zero step |
+| `slice.indices: length must be non-negative` | `s.indices(n)` of a Slice with a negative `n` | Pass a length ≥ 0 |
 | `list slice assignment size mismatch: <n> target(s) but <m> value(s)` | `xs[::2] = […]` where an extended-step target and the value differ in length | Match the value length to the number of slice positions (a `step == 1` slice may resize) |
 | `an index can have at most one ellipsis (...)` | More than one `...` in a subscript (`t[..., ...]`) | Use a single ellipsis |
 | `pop index out of range` / `pop from empty List` | `pop()` on empty or bad index | Pop only in-range from a non-empty list |
@@ -302,7 +329,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `unhashable type '<T>'` | An unhashable value as a Dict/Set key, a Set membership/`add`/`remove`/`discard`/`contains` probe, or in `hash()` (a Set read throws rather than silently returning `False`) | Use a hashable (immutable) key |
 | `NaN cannot be used as a Dict or Set key (it is never equal to itself)` | A `NaN` Float as a Dict key / Set element | A `NaN` key could never be looked up — use a sentinel or `None` |
 | `pop from an empty Set` | `set.pop()` when empty | Pop only from a non-empty set |
-| `Dict changed size during a key comparison` / `Set changed size during a value comparison` | A user `_eq_`/`_hash_` mutated the container mid-probe | Don't mutate the container from its keys' `_eq_`/`_hash_` |
+| `Dict changed size during a key comparison` / `Set changed size during a value comparison` | A user `_eq_` mutated the container while it was searching for a key | Don't mutate the container from its keys' `_eq_` |
 | `remove: value not in Set` | `set.remove(v)` for an absent value | Use `discard` (no-op if absent) or check first |
 | `pop: key not found` | `dict.pop(k)` (no default) for an absent key | Pass a default, or check with `in` |
 | `popitem: dictionary is empty` | `dict.popitem()` on an empty Dict | Check the Dict is non-empty |
@@ -311,8 +338,8 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `division by zero` | `/` with a zero divisor | Guard against a zero denominator |
-| `integer division by zero` / `float division by zero` | `//` (or `/`) by zero | Check the divisor |
+| `division by zero` | `/` with a zero divisor | Check the divisor |
+| `integer division by zero` / `float division by zero` | `//` or `divmod` by zero | Check the divisor |
 | `integer modulo by zero` / `float modulo by zero` | `%` by zero | Check the divisor |
 | `zero cannot be raised to a negative power` | `0 ** -n` | Avoid a negative exponent on zero |
 | `a negative base cannot be raised to a fractional power` | `(-2) ** 0.5` | Use the `complex` module for such powers |
@@ -322,70 +349,78 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `shl: negative shift count` / `shr: negative shift count` | Negative count to `shl`/`shr` | Pass a non-negative count |
-| `<fn>: <who> must be an Integer` | Non-Integer arg to a bitwise builtin | Pass Integers |
-| `<name> expects an Integer` | `bin`/`oct`/`hex`/etc. given a non-Integer | Pass an Integer |
+| `<fn>: <parameter> must be an Integer` | Non-Integer arg to a bitwise builtin (`bitand: b must be an Integer`) | Pass Integers |
+| `<name> expects an Integer` | `bin`/`oct`/`hex` given a non-Integer | Pass an Integer |
 
 ### Arity — positional / keyword / missing
 
+A Kirito function, a built-in and a built-in method each word these slightly differently.
+
 | Message | Cause | Fix |
 |---|---|---|
-| `function takes <N> positional argument(s) but <M> were given` | Too many positional args | Pass at most N |
-| `function got an unexpected keyword argument '<name>'` | Keyword not matching any parameter | Use a declared parameter name |
-| `function got multiple values for argument '<name>'` | Same parameter given positionally and by keyword | Pass it once |
-| `function missing required argument '<name>'` | Required parameter unbound | Provide the argument |
-| `argument '<name>' must be <Type>, got <T>` (or `must be one of [T1, T2]` for a union) | Enforced parameter annotation violated | Pass a value of the annotated type (any member of a union) |
-| `function must return <Type>, got <T>` (or `must return one of [T1, T2]` for a union) | Enforced return annotation violated | Return the annotated type (any member of a union) |
-| `this callable does not accept keyword arguments` | Keyword args to a callable that can't take them | Call positionally |
-| `<name>() takes no arguments (no _init_ defined)` | Instantiating a class (with args) that has no `_init_` | Define `_init_` or drop the args |
-| `<name> expected <N> argument(s)` (e.g. `len expected 1 argument`) | Builtin/method arg-count mismatch | Match the builtin's arity |
+| `'<name>' takes <N> positional argument(s) but <M> were given` / `function takes <N> positional argument(s) but <M> were given` / `<name>() takes at most <N> positional argument(s) but <M> given` | Too many positional args to a named Kirito function, an anonymous one, a built-in. A method's `self` is not counted | Pass at most N |
+| `function got an unexpected keyword argument '<name>'` / `<fn>() got an unexpected keyword argument '<name>'` | Keyword not matching any parameter | Use a declared parameter name |
+| `function got multiple values for argument '<name>'` / `<fn>() got multiple values for argument '<name>'` | Same parameter given twice | Pass it once |
+| `function missing required argument '<name>'` / `<fn>() missing required argument '<name>'` | Required parameter unbound | Provide the argument |
+| `<method>() expected at least <N> argument(s)` | Too few arguments to a String, socket or other built-in method (`"a".find()`) | Provide the arguments |
+| `<method> expected 1 argument` / `setdefault expected at least 1 argument` | Missing argument to `append`/`count` of a List, `add`/`contains` of a Set, `update`/`setdefault` of a Dict | Provide the argument |
+| `insert expects (index, item)` / `<method> expects a value` / `<method> expects a key` | Missing argument to the other List/Set/Dict methods: `insert`; `remove`, `index`, `discard`; `get`, `pop`, `remove` of a Dict | Provide the argument |
+| `argument '<name>' must be <Type>, got <T>` / `argument '<name>' must be one of [<T1>, <T2>], got <T>` | Parameter annotation violated (the second form for a union) | Pass a value of an annotated type |
+| `function must return <Type>, got <T>` / `function must return one of [<T1>, <T2>], got <T>` | Return annotation violated, also by running off the end (`got None`) | Return an annotated type |
+| `this callable does not accept keyword arguments` | Keyword args to a callable that can't take them (`zip`, a native callable without a signature) | Call positionally |
+| `<Class>() takes no arguments (no _init_ defined)` | Instantiating a class (with args) that has no `_init_` | Define `_init_` or drop the args |
 
 ### Unpacking
 
 | Message | Cause | Fix |
 |---|---|---|
-| `cannot unpack non-iterable '<T>'` | `a, b = <non-iterable>` | Unpack an iterable |
+| `cannot unpack non-iterable '<T>'` | `a, b = <instance>` whose class has no `_iter_` (a built-in value reports `type '<T>' is not iterable`) | Unpack an iterable |
 | `expected <N> values to unpack, got <M>` | Count mismatch, no star target | Match the target count |
 | `expected at least <N> values to unpack, got <M>` | Too few values for a starred unpack | Provide enough values |
 
 ### Iteration / join / apply
 
+The messages of this table that ask for an iterable appear for an instance whose class has no `_iter_`; a
+built-in value that cannot be iterated reports `type '<T>' is not iterable`.
+
 | Message | Cause | Fix |
 |---|---|---|
-| `join expects an iterable` | `sep.join(x)` with non-iterable `x` | Pass an iterable of Strings |
-| `apply expects a function` | `.apply()` (List/Dict/Set/String/Bytes) with no/invalid fn | Pass a callable |
-| `String apply: result must be a String` / `Bytes apply: result must be a byte (0..255)` | `.apply` fn returns the wrong element type | Return a String char / a 0–255 Integer |
-| `extend expects an iterable` / `update expects a Dict or an iterable of [key, value] pairs` | Bad arg to `extend`/`update` | Pass the right iterable |
+| `<fn>() argument is not iterable` / `<who> expects an iterable` | `sum`, `min`, `max`, `sorted` / `reversed`, `all`, `any`, `join`, `extend` and the Set-algebra methods | Pass an iterable |
+| `List() argument must be iterable` / `Set() argument must be iterable` / `Dict() argument must be iterable of pairs` | The collection constructors | Pass an iterable (of pairs for Dict) |
+| `'<Class>' iterator has no _next_ method` | The iterator's class lost `_next_` while it was being iterated | Keep the method |
+| `apply expects a function` | `.apply()` (List/Dict/Set/Bytes) without a function | Pass a callable |
+| `String apply: result must be a String` / `Bytes apply: result must be a byte (0..255)` | The function given to `.apply` returns the wrong element type | Return a String / a 0–255 Integer |
+| `update expects a Dict or an iterable of [key, value] pairs` | Bad argument to `update` | Pass a Dict or pairs |
 | `update: each pair must have exactly 2 elements (key, value)` / `Dict() items must be [key, value] pairs` | Malformed pair in Dict update/construction | Provide 2-element pairs |
 
 ### Assert & raw throw
 
 | Message | Cause | Fix |
 |---|---|---|
-| **KiritoThrow** `assertion failed` (or the custom message) | `assert cond[, msg]` with a falsy `cond` | Fix the condition or the assumption |
-| **KiritoThrow** `<value>` | A Kirito `throw <value>` throws a live value | Catch with a typed `catch`, or fix the cause |
+| `assertion failed` | `assert cond` with a falsy `cond`. With a message (`assert cond, value`) that value is thrown instead | Fix the condition or the assumption |
+| `uncaught exception: <value>` | A value thrown by `throw` (or `assert`) reached the top of the program, or the C++ host. Inside Kirito you catch the value itself | Catch it, or fix the cause |
 
 ### Recursion & nesting guards
 
 | Message | Cause | Fix |
 |---|---|---|
-| `maximum recursion depth exceeded` | Native call depth exceeds the call-depth guard (deep/infinite recursion) | Reduce recursion / raise the configured limit |
-| `maximum comparison recursion depth exceeded (cyclic structure?)` | A deep/cyclic structure compared with `==`/`<`/`sort`/`min`/`max` | Avoid comparing cyclic structures |
-| `structure too deeply nested to stringify` | `str()`/print of a structure >1000 deep | Flatten the structure |
-| `expression too deeply nested to evaluate` / `expression nested too deeply` | Pathologically nested source | Simplify the expression nesting |
+| `maximum recursion depth exceeded` | More than 3000 nested calls, or about 6 MB of native stack (whichever comes first) | Reduce recursion; an embedder can raise the count with `setMaxCallDepth` |
+| `maximum comparison recursion depth exceeded (cyclic structure?)` | Two structures nested more than 1000 deep, or cyclic, compared with `==`/`<`/`sort`/`min`/`max` | Avoid comparing cyclic structures |
+| `structure too deeply nested to stringify` | `String(x)`/print of a structure >1000 deep (a cycle is fine: it prints as `[...]`) | Flatten the structure |
 | `iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)` | A cyclic iterator — e.g. `_iter_` returns `iter(self)` (or `map(f, self)`), so each pulled element re-enters iteration without bottoming out | Return an iterator over a real collection (`iter(self.items)`) or a `_next_` object, not one that iterates the same instance |
-| `'<Class>' _str_ recurses too deeply` | A user `_str_` that returns `self` (or forms a stringification cycle), so `str()`/print re-dispatches without bottoming out | Return a plain String from `_str_`, not `self` |
+| `'<Class>' _str_ recurses too deeply (does _str_ return self or a cycle of objects?)` | A user `_str_` that keeps returning new instances instead of a String | Return a String from `_str_` |
 
 ### Resource guards (repetition / padding / range)
 
 | Message | Cause | Fix |
 |---|---|---|
-| `repeated String/List/Bytes too large` | `*` repetition exceeding the cap | Use a smaller count |
+| `repeated String too large` / `repeated List too large` / `repeated Bytes too large` | `*` repetition past 256 Mi elements (or bytes) | Use a smaller count |
 | `replace result too large` / `join result too large` | `String.replace`/`String.join` output exceeding the 256 MiB cap (memory-amplification guard) | Reduce the input/replacement size |
-| `range too large` | A `range` span exceeding the cap | Use a smaller range |
-| `product` / `permutations` / `combinations`: `result too large (> <N> …)` | An `itertools` combinator whose eager result would exceed the ~10M-element cap (e.g. `permutations(range(13))`) | Reduce the input size / narrow `r` |
+| `range too large` | A `range` of more than 33554432 (2²⁵) elements | Use a smaller range |
+| `product: result too large (> <N> combinations)` / `permutations: result too large (> <N> permutations)` / `combinations: result too large (> <N> combinations)` | An `itertools` combinator whose eager result would exceed 10 million elements (e.g. `permutations(range(13))`) | Reduce the input size / narrow `r` |
 | `range step cannot be zero` | `range(a, b, 0)` | Use a non-zero step |
 | `range() got multiple values for '<start/stop/step>'` / `range() got an unexpected keyword argument '<name>'` / `range() missing required argument 'stop'` / `range expects 1 to 3 positional arguments` / `range expects Integers` | A malformed `range()` call | Fix the `range` args |
-| `<op> width too large` / `zfill width too large` / `format width/precision too large` | Padding/format width or precision exceeds the cap | Use a smaller width/precision |
+| `<op> width too large` / `zfill width too large` / `format width too large` / `format precision too large` | Padding/format width or precision exceeds the cap | Use a smaller width/precision |
 | `<op> expects an Integer width` / `zfill expects an Integer width` | Non-Integer width to `ljust`/`rjust`/`center`/`zfill` | Pass an Integer width |
 | `<op> fill must be a single character` | Multi-char fill to a padding method | Pass one character |
 | `<op> result too large` | `ljust`/`rjust`/`center` whose multi-byte fill makes the padded result exceed the cap | Use a smaller width / a single-byte fill |
@@ -395,7 +430,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `substring not found` | `index`/`rindex` (throwing variants) with a missing substring | Use `find`/`rfind` (return -1) or check first |
-| `empty separator` | `split`/`join`-family with an empty `sep` | Pass a non-empty separator |
+| `empty separator` | `split`/`partition`/`rpartition` with an empty `sep` | Pass a non-empty separator |
 | `unmatched '{' in format string` | Unbalanced brace in `.format()` | Balance braces / escape with `{{` |
 | `format field must be an index` / `format index out of range` | Bad/oversized positional field in `.format()` | Use valid `{0}`-style indices |
 | `'in <String>' requires a String, not '<T>'` | `x in <String>` with non-String `x` | Test with a String substring |
@@ -407,31 +442,30 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 |---|---|---|
 | `invalid format spec '<spec>'` | An unparseable format spec | Fix the mini-spec syntax |
 | `format type '<c>' needs an Integer` / `format type '<c>' needs a number, not '<T>'` | Value-type mismatch for the spec type | Match the value type to the format type |
-| `unknown format type '<c>'` | Unrecognized presentation type char | Use a valid type (`d/f/e/x/…`) |
-| `format: sign not allowed in string format specifier` (also `'#'`/`'='`/`','` variants) | An illegal option for a string spec | Drop the option for string formatting |
+| `unknown format type '<c>'` | Unrecognized presentation type char | Use one of `d b o x X f e g % s` |
+| `format: sign not allowed in string format specifier` / `format: alternate form '#' not allowed in string format specifier` / `format: '=' alignment not allowed in string format specifier` / `format: ',' not allowed in string format specifier` | A numbers-only option applied to a String | Drop the option for string formatting |
 | `format: precision not allowed for integer type '<c>'` / `format: ',' not allowed with format type '<c>'` | Illegal option for integer/type combos | Remove the disallowed option |
-| `format spec must be a String` / `format expected 1 or 2 arguments` | Bad `format(value, spec)` call | Pass a String spec / correct the arity |
+| `format spec must be a String` | A non-String second argument to `format` | Pass a String spec |
 
 ### Converters & constructors
 
 | Message | Cause | Fix |
 |---|---|---|
-| `cannot convert String to Integer: '<s>'` / `cannot convert String to Float: '<s>'` | `Integer("x")`/`Float("x")` on a non-numeric string, or a decimal string outside the signed 64-bit range | Pass a parseable numeric string within range (use a `0x`/`0o`/`0b` literal for a full-width bit pattern) |
+| `cannot convert String to Integer: '<s>'` / `cannot convert String to Float: '<s>'` | `Integer("x")`/`Float("x")` on a non-numeric string, or a decimal string outside the signed 64-bit range | Pass a parseable numeric string within range (use a `0x`/`0o`/`0b` form for a full-width bit pattern) |
 | `cannot convert '<T>' to Integer` / `cannot convert '<T>' to Float` | Converting an unsupported type | Convert a supported type |
-| `Integer: cannot convert NaN/infinity to Integer` / `Integer: result out of Integer range` | `Integer(nan/inf/huge float)` | Guard non-finite / out-of-range floats |
-| `cannot round NaN/infinity to Integer` / `rounded value out of Integer range` | `round()` of a non-finite/huge value | Guard the value |
+| `<fn>: cannot convert NaN to Integer` / `<fn>: cannot convert infinity to Integer` / `<fn>: result out of Integer range` | `Integer(x)`, `math.floor(x)`, `math.ceil(x)`, a DateTime offset, … of a non-finite or huge Float | Guard non-finite / out-of-range floats |
+| `cannot round NaN to Integer` / `cannot round infinity to Integer` / `rounded value out of Integer range` | `round(x)` of a non-finite/huge value | Guard the value |
 | `round ndigits must be an Integer` / `round expects a number` | Bad `round` args | Pass a number (and Integer ndigits) |
 | `abs expects a number` | `abs()` of a non-number | Pass a number |
-| `List() / Set() argument must be iterable` / `Dict() argument must be iterable of pairs` | Non-iterable to a collection constructor | Pass an iterable (of pairs for Dict) |
 | `ord expects a String` / `ord expects a single character` | Bad `ord()` arg | Pass a single-char String |
 | `chr expects an Integer` / `chr argument out of Unicode range` / `chr argument is a UTF-16 surrogate (not a valid scalar code point)` | Bad `chr()` code point | Pass a valid scalar code point |
 | `enumerate() start must be an Integer, got <T>` / `sum start must be a number` / `sum expects numbers` | Bad builtin start/element types | Pass the expected types |
 | `<who>() arg is an empty sequence` (min/max) | Empty `min`/`max` with no `default=` | Provide `default=` or non-empty input |
-| `isinstance second argument must be a class, a built-in type, or a type-name String` | Bad 2nd arg to `isinstance` | Pass a type/class/type-name |
+| `isinstance second argument must be a class, a built-in type, or a type-name String` | Bad 2nd arg to `isinstance` (a value, or `None` — write `"None"`) | Pass a type/class/type-name |
 | `catch type must be a class, a built-in type, or a type-name String` | A typed `catch` whose type expression is not a type (the `None` literal, an Integer, an instance) — it would silently never match | Use a class, a built-in type, or a type-name String (or a bare `catch`) |
 | `hasattr: name (2nd argument) must be a String` | Non-String name to `hasattr` | Pass a String name |
 | `pow exponent must be non-negative with a modulus` / `pow modulus must be non-zero` / `pow modulus must be positive` | Bad 3-arg modular `pow` | Non-negative exponent, positive non-zero Integer modulus |
-| `pow base/exp/mod must be Integer with 3 args` | A non-Integer base, exponent, or modulus in 3-arg `pow` | Use Integers for modular `pow` |
+| `pow base must be Integer with 3 args` / `pow exp must be Integer with 3 args` / `pow mod must be Integer with 3 args` | A non-Integer base, exponent, or modulus in 3-arg `pow` | Use Integers for modular `pow` |
 
 ### Imports
 
@@ -440,6 +474,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `import expects a String module name` | A non-String argument to `import` | Pass the module name as a String |
 | `no module named '<name>'` | Import target not found on the path | Check the name / add its dir with `--lib`/`KIRITO_PATH` |
 | `circular import detected: <a> -> <b> -> <a>` | Re-entrant import of an in-progress module | Break the import cycle |
+| `maximum import nesting depth exceeded (deeply chained imports)` | More than 500 imports in progress at once | Shorten the chain |
 
 ### Bytes — encode / decode / hex / construction
 
@@ -452,18 +487,17 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `unknown encoding: '<enc>'` | Unsupported encoding name | Use utf-8 / latin-1 / ascii |
 | `fromhex: odd-length hex string` / `fromhex: non-hex digit` | Bad `fromhex` input | Pass an even-length hex string |
 | `Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes` / `Bytes() list elements must be Integers` / `Bytes() element out of range (0..255)` | Bad `Bytes(x)` construction | Pass valid 0–255 Integers / supported types |
-| `Bytes too large` | `Bytes(n)` with an oversized n | Use a bounded count |
-| `negative count` | `Bytes(n)` with a negative n (e.g. `Bytes(-1)`) | Pass a non-negative count |
+| `Bytes too large` / `negative count` | `Bytes(n)` with `n` above 256 Mi, or negative | Use a count in range |
+| `_setstate_ expects the serialized state` / `Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)` | Calling the deserialization hook by hand | Leave `_setstate_` to `serialize`/`dump` |
 
 ### Class dunder / super protocol
 
 | Message | Cause | Fix |
 |---|---|---|
-| `'<class>' object is not callable` | Calling an instance whose class lacks `_call_` | Define `_call_` |
 | `'<class>' _call_ does not accept keyword arguments` | Keyword args to a `_call_` that can't take them | Call positionally |
-| `'<class>'._bool_ must return a Bool, got '<T>'` / `._hash_ must return an Integer` / `_len_ must return a (non-negative) Integer` | A dunder returns the wrong type | Return the required type from the dunder |
-| `unhashable type '<class>'` | `_hash_` absent (or opted out) when hashing an instance | Define `_hash_` |
-| `_super_() called in '<class>' …` (no base) | `self._super_()` where the class has no parent | Only call `_super_` from a subclass |
+| `'<class>'._bool_ must return a Bool, got '<T>'` / `'<class>'._hash_ must return an Integer, got '<T>'` / `_len_ must return an Integer` / `_len_ must return a non-negative Integer` | A special method returns the wrong type | Return the required type |
+| `unhashable type '<class>'` | Hashing an instance whose class has no `_hash_` | Define `_hash_` |
+| `_super_() called in '<class>', which does not inherit from any class` | `self._super_()` where the class has no base | Only call `_super_` from a subclass |
 | `base class must be a class, got <T>` | `class D(x):` where the base `x` is not a class value | Inherit from a class |
 
 ## Standard library
@@ -472,10 +506,10 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `open() missing required argument 'path'` / `open() takes at most 2 positional argument(s) but <n> given` | `io.open` called with 0 or >2 args | Pass `open(path[, mode])` |
+| `<fn>() missing required argument '<name>'` / `<fn>() takes at most <n> positional argument(s) but <m> given` | `io.open()` or any other module function called with too few or too many arguments | Pass `open(path[, mode])` |
 | `open path must be a String` / `open mode must be a String` | Non-String path/mode to `open` | Pass Strings |
 | `open: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it — a validation bypass) | Remove the NUL byte |
-| `unsupported file mode '<mode>'` | Mode not in the r/w/a[+][b] set | Use `"r"`/`"w"`/`"a"`/`"r+"` + optional `b` |
+| `unsupported file mode '<mode>'` | Mode not `r`, `w`, `a` or `r+`, optionally followed by `b` | Use one of those |
 | `could not open file '<path>'` | OS could not open the path (missing dir, permission) | Check the path exists / is accessible |
 
 ### io — read / write on streams
@@ -496,9 +530,9 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 |---|---|---|
 | `seek expects an offset` | `seek()` with no offset | Pass an integer offset |
 | `seek: whence must be 0 (set), 1 (cur), or 2 (end)` | Out-of-range `whence` | Use 0, 1, or 2 |
-| `seek: resulting position is out of range` / `seek: resulting position is negative` | Offset over/underflows the stream | Seek to a valid non-negative position |
+| `seek: resulting position is out of range` / `seek: resulting position is negative` | The target position does not fit the file system, or lies before the start of a file (a `BytesIO` goes to 0 instead) | Seek to a valid non-negative position |
 | `BytesIO too large` | The in-memory buffer grew past the 256 MiB cap (via `write` or a `truncate` that extends after a large `seek`) | Stream to a file instead |
-| `BytesIO expects a byte String` | Non-String passed to `BytesIO(...)` | Pass a (byte-transparent) String |
+| `BytesIO expects a byte String` / `BytesIO() got an unexpected keyword argument '<k>'` | A bad argument to `BytesIO(...)` | Pass a Bytes or a byte-transparent String |
 
 ### path — pure paths & queries
 
@@ -515,7 +549,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `mkdir: '<p>' already exists (pass exist_ok = True to ignore)` | `mkdir` on an existing dir | Pass `exist_ok = True` |
 | `remove: '<p>' does not exist (pass missing_ok = True to ignore)` | `remove` of an absent target | Pass `missing_ok = True` |
 | `rmtree: '<p>' does not exist (pass missing_ok = True to ignore)` | `rmtree` of an absent target | Pass `missing_ok = True` |
-| `mkdir/remove/rmtree/rename … : <reason>` | The OS op failed (permission, parent missing, is-a-dir) | Fix permissions / use the right op |
+| `mkdir: <reason>` / `remove: <reason>` / `rmtree: <reason>` / `rename failed: <reason>` | The OS operation failed (permission, parent missing, is-a-dir) | Fix permissions / use the right op |
 
 ### sys — environment & process
 
@@ -523,7 +557,9 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 |---|---|---|
 | `setenv failed for '<name>'` | OS rejected the env-var set | Use a valid name/value |
 | `createprocess: args must be a List of Strings (the program and its arguments)` / `createprocess: args must be a non-empty List (the program and its arguments)` / `createprocess argument expected String, got '<T>'` | argv not a List / empty List / a non-String element | Pass a non-empty List of Strings |
-| `<ProcError message>` (e.g. `process timed out`, `failed to start '<argv0>'…`) | `createprocess`/`shell` spawn failed or the `timeout` elapsed — **ProcError** re-wrapped as a `KiritoError` | Fix the command/cwd, or raise the timeout |
+| `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (Windows: `failed to start '<program>' (error <code>)` / `failed to change directory to '<cwd>' (error <code>)`) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
+| `pipe failed: <reason>` / `fork failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
+| `process timed out` | The `timeout` elapsed; the child was killed | Raise the timeout |
 | `createprocess/shell: an argument must not contain a NUL byte` / `createprocess/shell: cwd must not contain a NUL byte` | An argv element or `cwd` contains an embedded `\0` (a poison-NUL injection guard) | Remove the NUL byte from the argument/path |
 | `process produced more than 256 MiB of output (capture limit exceeded)` | A child's stdout/stderr exceeded the `kMaxCapture` bound — a catchable error, not a crash (the child is still drained so it can't deadlock) | Have the child write to a file, or filter/limit its output |
 
@@ -531,16 +567,16 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `DateTime: epoch <secs> is out of representable range` / `datetime: timestamp out of representable range` | Instant outside the representable window | Use an in-range instant |
-| `datetime: cannot convert NaN/infinity to a timestamp` | `datetime(NaN/inf)` | Pass a finite number |
+| `DateTime: epoch <secs> is out of representable range` / `DateTime: epoch <secs> is out of representable range (year <y>)` / `datetime: timestamp out of representable range` | Instant outside the representable window | Use an in-range instant |
+| `datetime: cannot convert NaN to a timestamp` / `datetime: cannot convert infinity to a timestamp` | `datetime(nan)` / `datetime(inf)` | Pass a finite number |
 | `make: date component out of range` | A `make(...)` field beyond ±2e9 | Use realistic calendar fields |
 | `strptime: text does not match format` | Parse text/format mismatch | Fix the format string or the input |
 | `add/sub expects 1 argument (seconds)` / `add/sub expects a number of seconds` | Bad arg to `add`/`sub` | Pass exactly one number |
-| `add/sub: cannot convert NaN/infinity to Integer` / `add/sub: result out of Integer range` / `DateTime arithmetic overflow` | Non-finite/huge delta or epoch overflow | Pass a finite, in-range delta |
+| `DateTime arithmetic overflow` | `add`/`sub` moves the epoch past the 64-bit range (a non-finite delta reports `add/sub: cannot convert NaN to Integer`) | Pass a finite, in-range delta |
 | `diff expects 1 argument (a DateTime)` / `diff expects a DateTime` | Bad arg to `diff` | Pass a DateTime |
 | `format expects a String` | Non-String format to `format` | Pass a format String |
 | `sleep: seconds must be a finite number` / `sleep: seconds too large (maximum 1e9)` | `time.sleep(inf/nan)` or an absurdly large duration | Pass a finite, in-range number of seconds |
-| `DateTime _setstate_: <expected an Integer epoch / cannot re-initialize an established DateTime>` | Deserializing a corrupt DateTime, or re-`_setstate_`-ing an already-initialized one | Deserialize only trusted data |
+| `DateTime _setstate_: expected an Integer epoch` / `DateTime _setstate_: cannot re-initialize an established DateTime (it is immutable once built)` | Deserializing a corrupt DateTime, or calling `_setstate_` on an existing one | Deserialize only trusted data |
 
 ### net — TCP sockets
 
@@ -550,7 +586,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `port out of range: <p> (must be 0-65535)` | Connect/bind port out of range | Use 0–65535 |
 | `connect: could not resolve host '<host>': <err>` | DNS resolve failed (connect) | Check the hostname/DNS |
 | `connect failed: <err>` | TCP connect failed | Check host/port/reachability |
-| `bind: cannot resolve host '<host>'` / `bind failed: <err>` | Bind address unresolvable / port in use | Use a valid, free local address |
+| `bind: cannot resolve host '<host>': <err>` / `bind failed: <err>` | Bind address unresolvable / port in use | Use a valid, free local address |
 | `listen failed: <err>` / `accept failed: <err>` | listen/accept on the socket failed | Ensure the socket is bound / listening |
 | `send expects a String or Bytes` | Non-String/Bytes to `send` | Pass String or Bytes |
 | `send failed: <err>` / `recv failed: <err>` | Socket write/read failed | Peer closed — reconnect / handle EOF |
@@ -566,9 +602,9 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `shutdown: how must be 'read', 'write', or 'both' (got '<how>')` | Bad `how` to `shutdown` | Use `"read"`/`"write"`/`"both"` |
 | `setsockopt: unknown option '<opt>' (valid: …)` / `getsockopt: unknown option '<opt>' (valid: …)` | An option name outside the supported set | Use a documented option name |
 | `settimeout: seconds must be >= 0` | A negative `socket.settimeout()` | Pass `0` for blocking (no timeout) or a positive number of seconds |
-| `<net op> failed: <err>` | An OS socket syscall failed (setsockopt/getsockopt/shutdown/setblocking/settimeout, the named convenience setters) | Check the socket state / the option value |
+| `<op> failed: <err>` / `setsockopt(<opt>) failed: <err>` / `getsockopt(<opt>) failed: <err>` | Another OS socket call failed (`shutdown`, `setblocking`, the named convenience setters) | Check the socket state / the option value |
 | `socketpair(<type>) failed: <err>` | The OS could not create the connected pair | Retry; check resource limits |
-| `gethostbyname: cannot resolve '<host>'` | DNS lookup returned no address | Check the hostname/DNS |
+| `gethostbyname: cannot resolve '<host>': <err>` | DNS lookup returned no address | Check the hostname/DNS |
 | `getaddrinfo('<host>') failed: <err>` | Address resolution failed | Check the host/service arguments |
 
 ### net — URL parsing
@@ -576,20 +612,19 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `URL must start with http:// or https://` | Unsupported scheme | Prefix with `http://`/`https://` |
-| `malformed IPv6 URL (missing ']'): <url>` / `(junk after ']'): <url>` | Malformed `[…]` host | Use `[host]:port` |
-| `invalid port in URL '<url>': '<portStr>'` / `port out of range in URL …` | Non-numeric / out-of-range URL port | Use a numeric port 1–65535 |
+| `malformed IPv6 URL (missing ']'): <url>` / `malformed IPv6 URL (junk after ']'): <url>` | Malformed `[…]` host | Use `[host]:port` |
+| `invalid port in URL '<url>': '<portStr>'` / `port out of range in URL '<url>': <port>` | Non-numeric / out-of-range URL port | Use a numeric port 1–65535 |
 | `URL contains a control character` | A raw CR/LF/NUL-style control character embedded in the URL (a request-splitting guard) | Percent-encode or strip the control character |
 
 ### net — HTTP client & Response
 
 | Message | Cause | Fix |
 |---|---|---|
-| `could not resolve host '<host>'` / `could not connect to <host>: <reason>` | DNS/connect failed during the exchange | Check the host/reachability |
+| `could not resolve host '<host>'` / `could not connect to <host>: <reason>` / `could not connect to <host>: no usable address` | DNS/connect failed during the exchange | Check the host/reachability |
 | `header contains a control character (CR/LF): '<k>'` / `cookie contains a control character (CR/LF): '<name>'` | A request header/cookie name or value with an embedded CR or LF (a header/response-splitting injection guard) | Strip CR/LF from user-supplied header/cookie data |
 | `multipart field name must not contain CR or LF` / `multipart filename must not contain CR or LF` | A `files=` field name or filename with an embedded CR/LF (a multipart header-injection guard) | Strip CR/LF from the field name/filename |
-| `invalid gzip data` / `truncated gzip data` | The server's gzip body is bad/short | Server bug — retry / disable gzip |
-| `<method>() expected at least <n> argument(s)` | Too few args to a **socket** method (`connect`/`send`/`setsockopt`/…). (HTTP verbs `get`/`post`/`request` instead report `<verb>() missing required argument '<name>'`.) | Pass the required args |
-| `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
+| `HTTP response body: could not decode Content-Encoding '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged; `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
+| `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
 | `Response indexing takes a single string key` / `Response index must be a String key` / `Response has no field '<name>'` | Bad `resp[...]`/attribute access | Use `"status"`/`"body"` or a documented field |
 | `header() expected at least 1 argument (the header name)` | `header()` with no name | Pass the header name |
 
@@ -597,8 +632,8 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `TLS handshake with <host> failed<why>` | Handshake failed (no CA, cipher, etc.) | Set `SSL_CERT_FILE` or pass `verify=False` |
-| `TLS certificate verification failed for <host> (pass verify=False to skip)` | The peer cert didn't verify | Trust the CA or pass `verify=False` |
+| `TLS handshake failed<why>` / `TLS handshake with <host> failed<why>` | Handshake failed (no CA, cipher, etc.) | Set `SSL_CERT_FILE` or pass `verify=False` |
+| `TLS certificate verification failed (pass verify=False to skip)` / `TLS certificate verification failed for <host> (pass verify=False to skip)` | The peer cert didn't verify | Trust the CA or pass `verify=False` |
 | `SSL_write failed` / `SSL_write failed: <err>` / `SSL_read failed` | TLS write/read error mid-request (HTTPS client, or a `starttls`'d socket's `send`/`recvall`) | Reconnect |
 | `recvall exceeds the size limit` | A `starttls`'d socket's `recvall` accumulated past the cap | Read in bounded chunks |
 | `HTTPS recv timed out` | The `timeout` elapsed waiting for the TLS response — a stalled or black-hole peer (never surfaced as a silent empty body) | Raise the `timeout`, or check the peer |
@@ -615,37 +650,37 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Random: unknown generator '<name>' …` | Bad `generator=` kwarg | Use `"xoshiro"` or `"mersenne_twister"` |
-| `expected a number` / `uniform expects (a, b)` / `randint expects (a, b)` / `randrange expects 1 to 3 arguments` | Bad arity/type to a distribution | Pass the expected numeric args |
+| `Random: unknown generator '<name>' (expected 'xoshiro' or 'mersenne_twister')` | Bad `generator=` kwarg | Use one of the two |
+| `uniform expects (a, b)` / `randint expects (a, b)` / `randrange expects 1 to 3 arguments` / `expected a number` | Wrong number of arguments, or a non-number, to a distribution | Pass the expected numeric args |
 | `expovariate: lambda must be positive and finite` | λ ≤ 0 or a non-finite λ (a NaN slips past `≤`) | Pass a finite λ > 0 |
 | `gauss: sigma must be non-negative` / `gauss: mu and sigma must be finite numbers` | A negative or non-finite param to `gauss`/`normalvariate` | Pass a finite `sigma ≥ 0` |
 | `uniform: a and b must be finite numbers` | A NaN/inf bound to `uniform` | Pass finite bounds |
-| `randint: empty range` / `randrange: empty range` / `randrange: step must not be zero` / `randrange: range too large to sample` | A degenerate integer range | Widen the range / use a non-zero step |
-| `choice/choices from empty sequence/population` | Sampling an empty population | Provide items |
+| `randint: empty range` / `randrange: empty range` / `randrange: step must not be zero` | A degenerate integer range | Widen the range / use a non-zero step |
+| `randrange: range too large to sample` | More than 2⁶³−1 candidates | Narrow the range or use a larger step |
+| `choice from empty sequence` / `choices from empty population` | Sampling an empty population | Provide items |
 | `choices: k must be non-negative` / `choices: k too large` | Bad `k` for `choices` | Pass 0 ≤ k ≤ cap |
 | `shuffle requires a List` | Non-List to `shuffle` | Pass a List |
 | `sample expects (population, k)` / `sample: k out of range` | Bad `sample` args | Use an iterable + 0 ≤ k ≤ len |
 | `seed expects a value` | `Random.seed()` called with no argument | Pass a seed value |
-| `Random _setstate_: <malformed engine state / unknown generator '<kind>'>` | Deserializing a corrupt/foreign Random blob | Deserialize only trusted `dump`/`serialize` output |
-| `choice`/`choices`/`sample` `expects a(n) (iterable) sequence/population` | A non-iterable population to `choice`/`choices`/`sample` | Pass a sequence/iterable population |
-| `randombytes: count must be non-negative` / `randombytes: count too large` (also `randomhex`/`randomurlsafe`) | A negative or over-cap `n` to a secure-random helper | Pass `0 ≤ n ≤` cap |
+| `Random _setstate_: expected the engine-state String` / `Random _setstate_: malformed engine state (missing kind prefix)` / `Random _setstate_: malformed xoshiro state` / `Random _setstate_: malformed mt19937_64 state` / `Random _setstate_: unknown generator '<kind>'` | Deserializing a corrupt/foreign Random blob | Deserialize only trusted `dump`/`serialize` output |
+| `choice expects a sequence` / `choices expects a population` | Called without an argument | Pass a sequence |
+| `choice expects an iterable` / `choices expects an iterable population` / `sample expects an iterable population` | An instance whose class is not iterable | Pass a sequence/iterable population |
+| `<fn>: count must be non-negative` / `<fn>: count too large` | A negative or over-cap count to `randombytes`, `randomhex` or `randomurlsafe` | Pass `0 ≤ n ≤` 256 Mi |
 | `randombelow: n must be positive` | `randombelow(n)` with `n ≤ 0` | Pass `n ≥ 1` |
-| `randombytes: OS secure random source unavailable` / `randombelow: OS secure random source unavailable` | The kernel CSPRNG (getrandom / `/dev/urandom` / BCrypt) failed — no weak fallback is ever used | Fix the OS entropy source |
+| `<fn>: OS secure random source unavailable` | The kernel CSPRNG (getrandom / `/dev/urandom` / BCrypt) failed — no weak fallback is ever used | Fix the OS entropy source |
 
 ### math — domain & Integer requirements
 
 | Message | Cause | Fix |
 |---|---|---|
 | `<fn>: math domain error (got <x>)` | A unary `math` fn outside its domain (`sqrt`(x<0), `asin`/`acos`(abs>1), `acosh`(x<1), `atanh`(abs≥1), `log2`/`log10`(x≤0), `gamma`/`lgamma` at a non-positive integer) | Restrict the argument to the domain (a `NaN` passes through) |
-| `fmod: math domain error (divisor is zero)` / `(infinite dividend)` | `math.fmod(x, 0)`, or `math.fmod(inf, y)` (libm would return a silent `NaN`) | Use a finite dividend and a non-zero divisor |
-| `log: math domain error (argument must be > 0)` / `(base must be > 0 and != 1)` | `math.log` with x≤0 or a bad base | Positive argument / valid base |
-| `pow: math domain error (a negative base requires an integer exponent)` / `(zero to a negative power)` | `math.pow(-2, 0.5)` / `math.pow(0, -1)` | Integer exponent for a negative base (or use `complex`) |
-| `<who>: cannot convert NaN/infinity to Integer` / `result out of Integer range` | `floor`/`ceil` of a non-finite/huge value | Feed a finite, in-range value |
-| `<fn>() missing required argument '<name>'` / `<fn>() takes at most <n> positional argument(s) but <m> given` | Wrong `math` fn arity — reported by the signatured-native binding, not a per-function message | Match the arity |
-| `gcd/lcm expects Integers` / `factorial expects an Integer` / `comb/perm expects Integers` | A Float/other where an Integer is required | Pass Integers |
+| `fmod: math domain error (divisor is zero)` / `fmod: math domain error (infinite dividend)` | `math.fmod(x, 0)`, or `math.fmod(inf, y)` | Use a finite dividend and a non-zero divisor |
+| `log: math domain error (argument must be > 0)` / `log: math domain error (base must be > 0 and != 1)` | `math.log` with x≤0 or a bad base | Positive argument / valid base |
+| `pow: math domain error (a negative base requires an integer exponent)` / `pow: math domain error (zero to a negative power)` | `math.pow(-2, 0.5)` / `math.pow(0, -1)` | Integer exponent for a negative base (or use `complex`) |
+| `<fn> expects Integers` / `factorial expects an Integer` | A Float/other where `gcd`, `lcm`, `comb`, `perm`, `factorial` require an Integer | Pass Integers |
 | `factorial is not defined for negatives` / `comb/perm require non-negative Integers` | A negative argument | Pass non-negative Integers |
 | `prod expects an iterable` / `prod start must be a number` / `prod expects numbers` | Bad `math.prod` input | Pass an iterable of numbers |
-| `<fn> result too large for Integer` | Overflow in `gcd`/`lcm`/`factorial`/`prod`/`comb`/`perm` | Result exceeds int64 (arbitrary precision is future work) |
+| `<fn> result too large for Integer` | Overflow in `gcd`/`lcm`/`factorial`/`prod`/`comb`/`perm` | Use the [`int`](stdlib.html#int) module |
 
 ### complex — scalar & analytic
 
@@ -655,28 +690,30 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `complex numbers are not ordered (no <, <=, >, >=)` | `<`/`>`/… on a Complex | Complex is unordered; compare magnitudes explicitly |
 | `complex division by zero` | `z / 0` | Use a non-zero divisor |
 | `complex pow: zero to a negative or complex power` | `0j ** -1` / `0j ** 1j` | Avoid the singularity |
-| `<fn>: math domain error (logarithm of zero)` / `(atanh of ±1)` / `(atan of ±i)` | `complex.log`/`log10` of 0, `atanh(±1)`, or `atan(±i)` (each a pole) | Keep the argument in domain |
+| `<fn>: math domain error (logarithm of zero)` / `atanh: math domain error (atanh of ±1)` / `atan: math domain error (atan of ±i)` | `complex.log`/`log10` of 0, `atanh(±1)`, or `atan(±i)` (each a pole) | Keep the argument in domain |
 | `math domain error (polar requires finite modulus and angle)` | `complex.polar` with a non-finite `r`/`theta` (would drive `std::polar` to silent NaN) | Pass finite arguments (a negative finite modulus is allowed) |
 | `Complex does not support this operator` / `Complex does not support this unary operator` | An operator outside `+ - * / **` (or unary `-`) on a Complex | Use a supported operator |
 | `Complex _setstate_: malformed state` | Deserializing a corrupt Complex blob | Deserialize only trusted data |
 
-### matrix / ComplexMatrix
+### matrix / complex.Matrix
+
+`<Kind>` is `Matrix` for a `matrix.Matrix` and `ComplexMatrix` for a `complex.Matrix`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Matrix/ComplexMatrix index must be Integer` / `index out of range` / `index needs 1 (row) or 2 (element) indices` | Bad `m[...]` index | Use `m[i]` or `m[i, j]` within bounds |
-| `Matrix/ComplexMatrix element assignment needs two indices: m[i, j] = v` | Assigning with ≠2 indices | Use `m[i, j] = v` |
-| `Matrix +/- requires Matrices of equal shape` / `ComplexMatrix +/- requires matrices of equal shape` / `<Matrix|ComplexMatrix> multiply: inner dimensions differ` | Shape/dimension mismatch | Match shapes / conform inner dims |
-| `Matrix/ComplexMatrix too large` | Element count exceeds the cap (~16M) | Reduce the dimensions |
-| `determinant/inverse/trace requires a square Matrix/ComplexMatrix` | A square-only op on a non-square matrix | Use a square matrix |
-| `dot/cross expects a … vector` / `dot requires vectors of equal length` / `cross is only defined for two 3-element vectors` | Malformed vector operands | Use conforming 1×n / n×1 vectors |
-| `Matrix rows must have equal length` / `… dimensions must be non-negative` | Bad constructor/factory input | Pass a rectangular nested list / valid dims |
-| `Matrix _setstate_: negative dimension` / `… malformed state` / `… data size does not match shape` | Corrupt/hostile serialized Matrix state (a negative dim would otherwise build a garbage matrix) | Deserialize only trusted data |
-| `Matrix() got an unexpected keyword argument '<name>'` / `got multiple values for 'rows'` | Bad keyword to `Matrix()` | Use `rows=`/`cols=` once each |
-| `Matrix/ComplexMatrix does not support this operator` | An operator past `+ - *` on a matrix | Use a supported matrix operator |
-| `compare expects a Matrix/ComplexMatrix` | `.compare(other)` with a non-matrix `other` | Pass a matrix of the same kind |
-| `Matrix(rows, cols) needs both rows and cols` | A dimension-form `Matrix()` with only one of rows/cols | Pass both `rows` and `cols` |
-| `ComplexMatrix _setstate_: element must be [re, im]` | Deserializing a corrupt ComplexMatrix blob | Deserialize only trusted data |
+| `<Kind> index must be Integer` / `<Kind> index out of range` / `<Kind> row index out of range` / `<Kind> index needs 1 (row) or 2 (element) indices` | Bad `m[...]` index | Use `m[i]` or `m[i, j]` within bounds |
+| `<Kind> element assignment needs two indices: m[i, j] = v` | Assigning with ≠2 indices | Use `m[i, j] = v` |
+| `Matrix +/- requires Matrices of equal shape` / `ComplexMatrix +/- requires matrices of equal shape` / `<Kind> multiply: inner dimensions differ` | Shape/dimension mismatch | Match shapes / conform inner dims |
+| `<Kind> too large` | More than 16 Mi elements | Reduce the dimensions |
+| `determinant requires a square <Kind>` / `inverse requires a square <Kind>` / `trace requires a square <Kind>` | A square-only op on a non-square matrix | Use a square matrix |
+| `dot expects a <Kind> vector` / `cross expects a <Kind> vector` | A non-matrix operand | Pass a matrix of the same kind |
+| `dot requires vectors (a 1×n or n×1 <Kind>)` / `dot requires vectors of equal length` / `cross is only defined for two 3-element vectors` | Malformed vector operands | Use conforming 1×n / n×1 vectors |
+| `Matrix expects a nested list or (rows, cols)` / `Matrix expects a nested list of rows` / `Matrix rows must have equal length` | Bad constructor input (the second from `complex.Matrix`) | Pass a rectangular nested list |
+| `Matrix dimensions must be non-negative` / `<module>.zeros: dimensions must be non-negative` / `<module>.ones: dimensions must be non-negative` / `<module>.identity: dimension must be non-negative` | A negative size | Pass sizes ≥ 0 |
+| `Matrix() got an unexpected keyword argument '<name>'` / `Matrix() got multiple values for 'rows'` / `Matrix() got multiple values for 'cols'` / `Matrix(rows, cols) needs both rows and cols` | A malformed `Matrix(...)` call | Use `rows=`/`cols=` once each, together |
+| `<Kind> does not support this operator` | An operator past `+ - *` on a matrix | Use a supported matrix operator |
+| `compare expects a <Kind>` | `.compare(other)` with a non-matrix `other` | Pass a matrix of the same kind |
+| `Matrix _setstate_: negative dimension` / `ComplexMatrix _setstate_: dimensions must be non-negative` / `<Kind> _setstate_: malformed state` / `<Kind> _setstate_: data size does not match shape` / `ComplexMatrix _setstate_: element must be [re, im]` | Corrupt/hostile serialized state | Deserialize only trusted data |
 
 ### tensor
 
@@ -685,81 +722,79 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 
 | Message | Cause | Fix |
 |---|---|---|
-| `tensors are not broadcastable to a common shape` | Element-wise op on non-broadcastable shapes | Make shapes broadcast-compatible |
+| `tensors are not broadcastable to a common shape` | Element-wise op or `broadcastto` on non-broadcastable shapes | Make shapes broadcast-compatible |
 | `reshape: total number of elements must be unchanged` | `reshape` to an incompatible size | Preserve the element count |
 | `matmul: inner dimensions differ` / `matmul requires tensors of rank >= 2` | Bad `matmul` operands | Conform dims; rank ≥ 2 |
-| `permute: axes count must equal the tensor rank` / `permute: axes must be a permutation` | Bad `permute`/`transpose` axes | Pass a full valid permutation |
-| `<op> axis out of range` (or bare `axis out of range` for reductions like `sum`/`mean`) | Any axis arg past `ndim` (reductions, `slice`, `squeeze`, `stack`, `tensordot`, …) | Axis within `[0, ndim)` |
-| `Tensor index must be Integer` / `Tensor index out of range` / `too many indices for tensor` | Bad index / assignment key | One in-range Integer per dimension |
+| `permute: axes count must equal the tensor rank` / `permute: axes must be a permutation` | Bad `permute` axes | Pass a full valid permutation |
+| `<op> axis out of range` / `axis out of range` / `<op>: axis out of range` | Any axis argument past `ndim` (reductions, `slice`, `squeeze`, `stack`, `tensordot`, …) | Axis within `[0, ndim)` |
+| `Tensor index must be Integer` / `Tensor index out of range` / `too many indices for tensor` / `index out of range` | Bad index, or `take` position | One in-range Integer per dimension |
 | `Tensor assignment: value shape does not match the selected region` | Basic-index assignment (`t[:, 2:4] = m`) where the RHS tensor's shape ≠ the sliced region (a scalar broadcasts) | Match the RHS shape to the selection, or assign a scalar |
-| `Tensor element assignment is not allowed on a grad-tracking tensor …` | In-place `t[...] = v` on a tensor that requires grad | `detach()` first, or rebind functionally |
-| `cannot index/slice a 0-D tensor` / `item() requires a tensor with exactly one element, got <n>` | Indexing a scalar / `.item()` on a multi-element tensor | Use `.item()` on a 0-D / reduce first |
+| `Tensor element assignment needs a full index (one per dimension)` | `t[i] = v` with fewer Integers than dimensions | Index every axis, or select the row with a slice (`t[i, :] = v`) |
+| `cannot assign a Complex tensor into a Float tensor` | `t[...] = z` where `t` is Float and `z` Complex | Assign Float values |
+| `Tensor element assignment is not allowed on a grad-tracking tensor (it would desync the autograd graph); detach() first, or rebind functionally` | In-place `t[...] = v` on a tensor that requires grad | `detach()` first, or rebind functionally |
+| `cannot slice a 0-D tensor` / `item() requires a tensor with exactly one element, got <n>` | Slicing a scalar / `.item()` on a multi-element tensor | Use `.item()` on a 0-D / reduce first |
 | `boolean mask must match the tensor shape` | `t[mask]` with a wrong-shaped mask | Match the mask shape |
-| `tensor division/modulo/floor-division by zero` / `slice step cannot be zero` | A zero divisor / zero step | Use a non-zero divisor / step |
-| `tensor <fn>: math domain error (got <x>)` / `tensor pow: math domain error …` / `tensor clip: lower bound <lo> …` | Out-of-domain element math | Keep elements in domain / order clip bounds |
+| `tensor division by zero` / `tensor division by zero (reciprocal of 0)` / `tensor modulo by zero` / `tensor floor-division by zero` | A zero divisor | Use a non-zero divisor |
+| `tensor <fn>: math domain error (got <x>)` / `tensor pow: math domain error (negative base <x> with a non-integer exponent <y>)` / `tensor pow: math domain error (zero to a negative power)` / `tensor clip: lower bound <lo> is greater than upper bound <hi>` | Out-of-domain element math | Keep elements in domain / order clip bounds |
 | `Tensor dtype must be "Float" or "Complex"` | Unknown `dtype=` string | Use `"Float"` or `"Complex"` |
-| `this math op is Float-only on tensors …` / `pow`/`**`/`%`/`//` `is Float-only on tensors` / `<who>: Float tensors only` | A Float-only op on a Complex tensor | Use a Float tensor / the `complex` module |
-| `ordering comparisons are not defined for Complex tensors` / `min/max: Float tensors only (this op is not defined for Complex)` | Ordering / min/max on a Complex tensor | Complex is unordered — use a Float tensor |
-| `backward: gradients are Float-only` / `does not require grad` / `the seed gradient shape must match` / `a seed gradient is required for a non-scalar tensor` | Misuse of `.backward()` | Float leaf, `requiresgrad=True`, matching seed |
-| `gradients are Float-only (a Complex tensor cannot require grad)` / `cannot serialize a Tensor that requires grad; call detach() first` | Grad on a Complex tensor / serializing a grad tensor | Float tensors only; `.detach()` before serializing |
-| `mean/min/max/median of an empty tensor` / `zero-size reduction …` / `std/var: not enough elements for the given ddof` | Reduction over an empty/degenerate axis | Reduce a non-empty tensor |
-| `determinant/inverse/trace requires a square 2-D tensor` / `matrix is singular (no inverse)` / `matrix contains a non-finite value` | Bad linalg operand | Square, invertible, finite matrix |
-| `solve requires a square 2-D A` / `solve: A and B shapes are incompatible` / `outer/kron/cross requires …` | Malformed linalg operands | Match the required shapes |
-| `tensordot: …` / `einsum: …` | Malformed `tensordot`/`contract`/`einsum` axes or subscripts | Give matching, in-range specs |
-| `Tensor too large` | Element count exceeds `kMaxElems` (~64Mi) | Reduce the size |
-| `Tensor shape dimensions must be non-negative` / `Tensor: nested list is ragged …` / `Tensor: too many dimensions (max 64)` | Bad construction input | Use a rectangular nested list, ≤64 dims |
-| `eye/linspace: … must be non-negative` / `arange step must be non-zero` / `arange: missing stop` | Bad factory arguments | Pass valid factory args |
-| `split: axis length is not divisible …` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D and sorted` | Bad structural-op args | Match the op's requirements |
-| `<op> expects a Tensor` / `Tensor does not support this operator (use .matmul for matrix products)` / `Tensor does not support this unary operator` | Wrong operand type / unsupported operator | Pass Tensor(s); use `.matmul`; only `-` is defined |
-| `Tensor _setstate_: malformed state` / `_setstate_: complex element must be [re, im]` / `tensor data size does not match its shape` | A corrupt/hostile serialized tensor blob | Deserialize only trusted data |
+| `this math op is Float-only on tensors (use the complex module for complex math)` / `** is Float-only on tensors (use the complex module for complex powers)` / `pow is Float-only on tensors` / `% and // are Float-only on tensors` / `<who>: Float tensors only (this op is not defined for Complex)` | A Float-only op on a Complex tensor | Use a Float tensor / the `complex` module |
+| `ordering comparisons are not defined for Complex tensors (complex is unordered)` | `<`/`>`/… on a Complex tensor | Complex is unordered — use a Float tensor |
+| `backward: gradients are Float-only` / `backward: this tensor does not require grad` / `backward: the seed must be a Float Tensor` / `backward: the seed gradient shape must match the tensor` / `backward: a seed gradient is required for a non-scalar tensor` | Misuse of `.backward()` | Float leaf, `requiresgrad=True`, matching seed |
+| `gradients are Float-only (a Complex tensor cannot require grad)` / `cannot serialize a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)` | Grad on a Complex tensor / serializing a grad tensor | Float tensors only; `.detach()` before serializing |
+| `mean of an empty tensor` / `min of an empty tensor` / `max of an empty tensor` / `median of an empty tensor` / `median of an empty axis` / `argmin/argmax of an empty tensor` / `zero-size reduction: cannot reduce over an empty axis` / `std/var: not enough elements for the given ddof` | Reduction over an empty/degenerate axis | Reduce a non-empty tensor |
+| `trace requires a square 2-D tensor` / `determinant requires a square 2-D tensor` / `inverse requires a square 2-D tensor` / `matrix is singular (no inverse)` / `matrix contains a non-finite value (inf or NaN)` | Bad linear-algebra operand, here and in `matrix` and `complex.Matrix` | Square, invertible, finite matrix |
+| `solve requires a square 2-D A` / `solve: A and B shapes are incompatible` / `kron requires two 2-D tensors` / `cross requires two 3-element vectors` | Malformed linalg operands | Match the required shapes |
+| `tensordot: the two axis lists must have equal length` / `tensordot: axis out of range` / `tensordot: contracted dimensions do not match` / `tensordot: the axis count must be non-negative` / `tensordot: axis count exceeds the tensor rank` / `tensordot: axes must be an Integer or a [a-axes, b-axes] pair` / `tensordot: axes must be an Integer or a List of Integers` | Malformed `tensordot`/`contract` axes | Give matching, in-range axes |
+| `einsum needs a subscripts string and at least one tensor` / `einsum: the number of operands does not match the subscripts` / `einsum: a subscript length does not match its operand rank` / `einsum: inconsistent dimension for an index` / `einsum: output label '<c>' does not appear in any input` / `einsum: output label '<c>' appears more than once` / `einsum: contraction size overflows` | Malformed `einsum` call | One subscript per operand, one letter per axis |
+| `Tensor too large` | More than 64 Mi elements | Reduce the size |
+| `Tensor shape dimensions must be non-negative` / `Tensor: nested list is ragged (rows differ in length)` / `Tensor: nested list is ragged or irregular` / `Tensor: too many dimensions (max 64)` / `Tensor has too many dimensions (max 64)` | Bad construction input | Use a rectangular nested list, ≤64 dims |
+| `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange expects 1 to 3 positional arguments` / `arange() got multiple values for '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
+| `split: axis length is not divisible into that many sections` / `split: section sizes must be non-negative` / `split: section sizes must sum to the axis length` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D and sorted` / `take: tensor has no axes` | Bad structural-op args | Match the op's requirements |
+| `<op> expects a Tensor` / `<op> expects two Tensors` / `where expects three Tensors` / `searchsorted expects a sorted 1-D Tensor` / `expected at least one Tensor` / `expected a List of Tensors` | A non-Tensor operand, or an empty list to `concatenate`/`stack` | Pass Tensors |
+| `diag expects a 1-D or 2-D tensor` / `tril expects a 2-D tensor` / `triu expects a 2-D tensor` | Wrong rank | Reshape first |
+| `Tensor does not support this operator (use .matmul for matrix products)` / `Tensor does not support this unary operator` | Unsupported operator | Use `.matmul`; only unary `-` is defined |
+| `Tensor _setstate_: malformed state` / `Tensor _setstate_: complex element must be [re, im]` / `tensor data size does not match its shape` | A corrupt/hostile serialized tensor blob | Deserialize only trusted data |
 | `cannot squeeze an axis whose size is not 1` | `squeeze` of an axis whose length is not 1 | Squeeze only size-1 axes |
 | `concatenate: tensors must have the same rank` / `concatenate: shapes differ off the join axis` | Mismatched inputs to `concatenate` | Match rank and the non-join dimensions |
-| `expected at least one Tensor` | `concatenate`/`stack` with an empty input list (`expected a List of Tensors` if the list holds a non-Tensor) | Pass at least one tensor |
-| `broadcastto: cannot broadcast to the requested shape` | `broadcastto` target incompatible with the source shape | Use a broadcast-compatible shape |
+| `broadcastto: cannot broadcast to the requested shape` | `broadcastto` a shape smaller than the tensor's own | Use a broadcast-compatible shape |
 | `dot requires two 1-D tensors` / `dot requires vectors of equal length` | Bad operands to tensor `dot` | Pass two equal-length 1-D tensors |
-| `take: tensor has no axes` | `take` on a 0-D tensor | Take from a tensor with ≥ 1 axis |
-| `split: section sizes must sum to the axis length` | Explicit `split` sections don't cover the axis | Make the sizes sum to the axis length |
 
 ### json — parse & stringify
 
 | Message | Cause | Fix |
 |---|---|---|
-| `JSON parse error: unexpected character` / `invalid literal` / `invalid number` | `json.parse` hit a malformed token | Give well-formed JSON |
+| `JSON parse error: unexpected character` / `JSON parse error: invalid literal` / `JSON parse error: invalid number` | `json.parse` hit a malformed token | Give well-formed JSON |
 | `JSON parse error: trailing characters after JSON value` | Extra non-whitespace after the top-level value | Parse one value; strip trailing junk |
 | `JSON parse error: nesting too deep` | Arrays/objects nested past 1000 | Flatten the structure |
-| `JSON parse error: expected string key` / `expected ':'` / `expected ',' or '}'` / `expected ',' or ']'` | Malformed object/array structure | Fix the separators/keys |
-| `JSON parse error: unterminated string` / `bad escape` / `bad \u escape` / `invalid \u escape …` | Malformed string/escape | Fix the string escaping (a lone/unpaired `\u` surrogate is not an error — it decodes to U+FFFD) |
+| `JSON parse error: expected string key` / `JSON parse error: expected ':'` / `JSON parse error: expected ',' or '}'` / `JSON parse error: expected ',' or ']'` | Malformed object/array structure | Fix the separators/keys |
+| `JSON parse error: unterminated string` / `JSON parse error: bad escape` / `JSON parse error: bad \u escape` / `JSON parse error: invalid \u escape (expected hex digits)` | Malformed string/escape | Fix the string escaping (a lone/unpaired `\u` surrogate is not an error — it decodes to U+FFFD) |
 | `cannot serialize a cyclic structure to JSON` / `structure too deeply nested to serialize to JSON` | `json.stringify` hit a cycle / >1000 depth | Break the cycle / flatten |
 | `cannot serialize '<T>' to JSON` | A Set/Function/native in the graph | Convert to JSON-native types (List/Dict/scalars) |
 | `json.stringify: indent too large (maximum 100)` | A huge `indent=` to `stringify` (would overflow/OOM the pad) | Use an indent ≤ 100 |
 
 ### serialize / dump — text (KSER1) & binary (KDMP)
 
-`serialize` (text) and `dump` (binary) share one graph walk, so most errors are common to both.
+`serialize` (text) and `dump` (binary) share one graph walk, so most errors are common to both; `<verb>` is
+`serialize` or `dump`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `structure too deeply nested to serialize` / `… to dump` | Graph deeper than the guard (10000; 1500 under sanitizers) | Flatten the structure |
-| `cannot serialize/dump type '<T>' (define _getstate_/_setstate_ to make it serializable)` | A live-resource / no-`_getstate_` native — Socket, open File, Regex | Add `_getstate_`/`_setstate_`, or exclude it |
-| `cannot serialize/dump type '<T>'` | A non-serializable transient kind — an Iterator (`range`/`map`/…), a Slice, or Ellipsis | Exclude it from the graph (materialize an iterator to a List first) |
-| `cannot serialize/dump a native/built-in function '<name>' (only Kirito-defined functions are serializable; a module reconnects by import)` | A bound reference to a builtin/native function (e.g. `var f = math.sqrt`) in the graph | Serialize a Kirito `Function` wrapper, or re-`import` the module on load |
-| `cannot serialize/dump this function: its source text was not captured …` | A `Function` literal defined inside an f-string (its source isn't recorded) | Define the function as a top-level/`var` binding, not inside an f-string |
-| `cannot serialize/dump class '<name>': its source text was not captured` | A class whose defining source wasn't recorded (should not occur for normally-defined classes) | Define the class normally |
-| `serialized root/child id out of range` / `truncated/unexpected end …` / `corrupt … : <what>` | Corrupt/truncated serialized blob | Re-dump; deserialize only trusted data |
-| `cannot deserialize: class '<name>' is not defined in this VM` | An instance tag names a user class that neither travels in the blob nor is defined here | Deserialize output produced by this build; the class usually travels with the instance now |
-| `cannot deserialize function: <reason>` / `cannot deserialize class '<name>': <reason>` | A serialized function/class re-parse or re-run failed (corrupt/foreign source, or a free variable that can't be re-bound) | Deserialize only trusted `serialize`/`dump` output |
-| `cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)` | A blob whose classes have a definition-time cycle (impossible for validly-serialized source) | Deserialize only trusted data |
-| `cannot deserialize: a free-variable name is not a String` | A corrupt function/class record whose free-variable name slot isn't a String | Deserialize only trusted data |
+| `structure too deeply nested to <verb>` | Graph deeper than 8000 levels | Flatten the structure |
+| `cannot <verb> type '<T>' (define _getstate_/_setstate_ to make it serializable)` | A live-resource / no-`_getstate_` native — Socket, open File, Regex | Exclude it, or store what you need to rebuild it |
+| `cannot <verb> type '<T>'` | A non-serializable transient kind — an Iterator (`range`/`map`/…), a Slice, or Ellipsis | Exclude it from the graph (materialize an iterator to a List first) |
+| `cannot <verb> a native/built-in function '<name>' (only Kirito-defined functions are serializable; a module reconnects by import)` | A bound reference to a builtin/native function (e.g. `var f = math.sqrt`) in the graph | Serialize a Kirito `Function` wrapper, or re-`import` the module on load |
+| `cannot <verb> this function: its source text was not captured (functions defined inside an f-string are not serializable)` | A `Function` literal defined inside an f-string | Define the function outside the f-string |
+| `cannot <verb> class '<name>': its source text was not captured` | A class whose defining source wasn't recorded (the built-in `StopIteration`) | Define your own class |
+| `cannot serialize '<name>': it defines _setstate_ but no _getstate_` / `cannot deserialize '<name>': it defines _getstate_ but no _setstate_` | Only one of the two hooks is defined | Define both |
+| `cannot deserialize: class '<name>' is not defined in this VM` | An instance tag names a user class that neither travels in the blob nor is defined here | Define the class first; it normally travels with the instance |
 | `cannot deserialize '<name>': no class or registered deserializer in this VM` | A stateful native tag with no factory | `vm.registerDeserializer(name, …)` |
-| `cannot deserialize '<name>': it defines _getstate_ but no _setstate_` | Class can serialize but not restore | Add `_setstate_` |
-| `cannot serialize '<name>': it defines _setstate_ but no _getstate_` | The serialize-time mirror: a class defines a restore hook but no state-capture hook | Add `_getstate_` |
-| `bad serialization header` / `bad dump header` / `unsupported dump version` | Wrong/foreign format header | Feed real `serialize.dumps`/`dump.dumps` output |
+| `cannot deserialize function: <reason>` / `cannot deserialize class '<name>': <reason>` | A serialized function/class failed to compile or run again (corrupt/foreign source, or a free variable that can't be re-bound) | Deserialize only trusted `serialize`/`dump` output |
+| `cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)` | A blob whose classes have a definition-time cycle (impossible for validly-serialized source) | Deserialize only trusted data |
+| `bad serialization header` / `bad serialization tag '<t>'` / `corrupt serialized data: <what>` / `unexpected end of serialized data` / `truncated string` / `trailing data after serialized root (corrupt or concatenated blob)` | `serialize.loads`/`load` of text that is not intact `serialize` output | Feed real `serialize.dumps` output |
+| `bad dump header` / `unsupported dump version` / `bad dump tag` / `corrupt dump: object count exceeds data size` / `corrupt dump data: <what>` / `truncated dump data` / `trailing data after dump root (corrupt or concatenated blob)` | `dump.loads`/`load` of bytes that are not intact `dump` output | Feed real `dump.dumps` output |
+| `serialized root id out of range` / `serialized child id out of range` / `cannot deserialize: a free-variable name is not a String` / `cannot deserialize: instance attribute name is not a String` / `cannot deserialize '<name>': missing state` | A well-formed blob with inconsistent contents | Deserialize only trusted data |
 | `loads expects a Bytes (or String) of dump data` | `dump.loads` given the wrong type | Pass the `dumps` Bytes |
 | `could not open file for saving` / `could not open file for loading` | `save`/`load` couldn't open the path | Check the path/permissions |
-| `bad serialization tag '<t>'` / `bad dump tag` | A corrupt blob carries an unrecognized type tag | Deserialize only trusted data |
-| `corrupt serialized data: trailing characters in number '<tok>'` | A numeric token in a `serialize` blob has junk glued directly to it (a corrupt or concatenated blob) | Deserialize only intact `serialize.dumps` output |
-| `cannot deserialize: instance attribute name is not a String` | A corrupt instance record with a non-String attribute name | Deserialize only trusted data |
-| `cannot deserialize '<name>': missing state` | An instance/native tag whose state payload is absent | Deserialize only trusted data |
 
 ### regex
 
@@ -768,34 +803,32 @@ Compile rejections are thrown as **RegexError** inside the engine and re-wrapped
 
 | Message | Cause | Fix |
 |---|---|---|
-| `invalid regex: unbalanced ')' …` / `missing ) …` / `unterminated character class` | Unbalanced grouping/class in the pattern | Balance the parentheses/brackets |
-| `invalid regex: nothing to repeat` / `bad repetition bounds {<lo>,<hi>}` / `repetition count too large (max 1000)` | A misplaced/oversized quantifier | Fix the quantifier |
-| `invalid regex: pattern nested too deeply` / `compiled pattern too large` | A pathological pattern | Simplify the pattern |
-| `invalid regex: bad character range in class` / `trailing backslash …` / `incomplete \x/\u escape` / `escape value out of range …` | Malformed class/escape | Fix the class/escape |
-| `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | A `\u` escape naming a surrogate (e.g. `\uD800`) | Escape a valid scalar code point |
+| `invalid regex: unbalanced ')' in pattern` / `invalid regex: missing ) in pattern` / `invalid regex: unterminated character class` | Unbalanced grouping/class in the pattern | Balance the parentheses/brackets |
+| `invalid regex: nothing to repeat` / `invalid regex: bad repetition bounds {<lo>,<hi>}` / `invalid regex: repetition count too large (max 1000)` | A misplaced/oversized quantifier | Fix the quantifier |
+| `invalid regex: pattern nested too deeply` / `invalid regex: compiled pattern too large` | A pathological pattern | Simplify the pattern |
+| `invalid regex: bad character range in class` / `invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)` / `invalid regex: trailing backslash in pattern` / `invalid regex: trailing backslash in character class` / `invalid regex: incomplete \x/\u escape` / `invalid regex: escape value out of range (above U+10FFFF)` / `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | Malformed class/escape | Fix the class/escape |
 | `invalid regex: too many capture groups (max 1000)` | A pattern with more than 1000 capturing groups | Reduce the group count / use non-capturing `(?:…)` |
-| `invalid regex: duplicate/empty/bad group name …` / `malformed named group …` / `unsupported (?...) group` | A malformed group construct | Use a supported group form |
-| `invalid regex: backreferences are not supported …` / `named backreferences …` / `lookahead …` / `lookbehind …` | Backrefs/lookaround (rejected by design for linear time) | Restructure without them |
-| `regex match failed: regex match exceeded its complexity budget …` | A many-capture-group pattern over a long input (cost is O(text × program × groups)); the match-time error is wrapped with a `regex match failed:` prefix | Simplify the pattern or reduce capture groups |
-| `no such group: <g>` / `group key must be an Integer index or a String name` | Bad group access on a Match | Use a valid group number/name |
-| `invalid group reference <g> in replacement template` / `bad replacement: …` | Malformed `sub` template | Reference an existing group; fix the `\g<…>` |
+| `invalid regex: duplicate group name '<name>'` / `invalid regex: empty group name` / `invalid regex: bad group name '<name>'` / `invalid regex: malformed group name` / `invalid regex: malformed named group (expected '<')` / `invalid regex: unsupported (?...) group` | A malformed group construct | Use a supported group form |
+| `invalid regex: backreferences are not supported (they would break the linear-time guarantee)` / `invalid regex: named backreferences are not supported` / `invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)` / `invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)` | Backrefs/lookaround (rejected by design for linear time) | Restructure without them |
+| `regex match failed: regex match exceeded its complexity budget (the pattern is too expensive for this input; simplify it or reduce capture groups)` | A many-capture-group pattern over a long input (cost is O(text × program × groups)) | Simplify the pattern or reduce capture groups |
+| `no such group: <n>` / `no such group: '<name>'` / `group key must be an Integer index or a String name` | Bad group access on a Match | Use a valid group number/name |
+| `invalid group reference <n> in replacement template` / `bad replacement: trailing backslash` / `bad replacement: expected '<' after \g` / `bad replacement: unterminated \g<...>` / `bad replacement: invalid group reference '<text>'` / `bad replacement: no group named '<name>'` | Malformed `sub` template | Reference an existing group; fix the `\g<…>` |
 | `sub replacement must be a String or a function` / `sub replacement function must return a String` | Bad `sub` replacement | Pass a String template / return a String |
 
 ### zlib / gzip
 
-Both throw **DeflateError** internally, re-wrapped with a `zlib:` / `gzip:` prefix.
+Both throw **DeflateError** internally, re-wrapped with a `zlib:` / `gzip:` prefix: `<m>` below is `zlib` or
+`gzip`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `zlib: zlib data too short` / `zlib: unsupported zlib compression method` / `zlib: zlib checksum mismatch (corrupt data)` | Malformed/corrupt zlib stream | Provide a valid zlib stream |
-| `zlib: unexpected end of deflate stream` / `invalid Huffman code` / `invalid block type` / `truncated stored block …` / `invalid length/distance symbol` / `distance too far back` / `bad dynamic lengths` | Corrupt/truncated DEFLATE data | Data is corrupt — re-fetch |
-| `zlib: invalid stored block lengths` / `invalid repeat` | A corrupt DEFLATE stored-block header / code-length repeat | Data is corrupt — re-fetch |
-| `zlib: invalid zlib window size` / `zlib preset dictionary is not supported` / `invalid zlib header check` | A malformed or unsupported zlib header (bad window/CMF-FLG check, preset dictionary) | Provide a standard zlib stream |
-| `zlib: decompressed data exceeds the size limit` | Inflate output passed the 256 MiB guard (zip bomb) | Don't decompress the hostile stream |
-| `zlib: deflate: input too large (max 2 GiB)` / `gzip: deflate: input too large (max 2 GiB)` | Compressing an input larger than 2 GiB (the LZ77 hash-chain index is 32-bit) | Compress ≤ 2 GiB, or split the input |
-| `gzip: stream too short` / `bad magic (not a gzip stream)` / `unsupported compression method` | Not a valid gzip stream | Provide a real `.gz` stream |
-| `gzip: truncated FEXTRA/header/stream` / `CRC-32 mismatch …` / `ISIZE mismatch …` | Corrupt/truncated gzip member | Data is corrupt/truncated |
-| `gzip: trailing data after the last member` / `trailing data is not a valid gzip member` | Leftover bytes after the stream | Strip the trailing junk |
+| `zlib: zlib data too short` / `zlib: unsupported zlib compression method` / `zlib: invalid zlib window size` / `zlib: zlib preset dictionary is not supported` / `zlib: invalid zlib header check` / `zlib: zlib checksum mismatch (corrupt data)` | Malformed, unsupported or corrupt zlib stream | Provide a valid zlib stream |
+| `<m>: unexpected end of deflate stream` / `<m>: invalid Huffman code` / `<m>: invalid block type` / `<m>: truncated stored block` / `<m>: truncated stored block header` / `<m>: invalid stored block lengths` / `<m>: invalid length symbol` / `<m>: invalid distance symbol` / `<m>: distance too far back` / `<m>: bad dynamic lengths` / `<m>: invalid repeat` | Corrupt/truncated DEFLATE data | Data is corrupt — re-fetch |
+| `<m>: decompressed data exceeds the size limit` | Inflate output passed the 256 MiB guard (zip bomb) | Don't decompress the hostile stream |
+| `<m>: deflate: input too large (max 2 GiB)` | Compressing an input larger than 2 GiB | Split the input |
+| `gzip: stream too short` / `gzip: bad magic (not a gzip stream)` / `gzip: unsupported compression method` | Not a valid gzip stream | Provide a real `.gz` stream |
+| `gzip: truncated FEXTRA` / `gzip: truncated header/stream` / `gzip: truncated stream` / `gzip: CRC-32 mismatch (corrupt stream)` / `gzip: ISIZE mismatch (corrupt or truncated stream)` | Corrupt/truncated gzip member | Data is corrupt/truncated |
+| `gzip: trailing data after the last member` / `gzip: trailing data is not a valid gzip member` | Leftover bytes after the stream | Strip the trailing junk |
 
 ### hash
 
@@ -820,18 +853,23 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `rsagenerate: bits must be in [512, 16384]` | An out-of-range RSA key size | Use e.g. 2048/3072/4096 |
 | `crypto: unknown hash '<algo>' (use sha1/sha256/sha384/sha512)` | A bad `algo=` to `rsasign`/`rsaverify`/`ecsign`/`ecverify` | Use `"sha256"`/`"sha384"`/`"sha512"` (or `"sha1"`) |
 | `rsasign: expected RSA private key, got EC` | A key of the wrong family — e.g. an `ecgenerate` key passed to `rsasign`/`rsaverify` (or an RSA key to `ecsign`/`ecverify`) | Use the `rsa*` functions with `rsagenerate` keys and the `ec*` functions with `ecgenerate` keys |
-| an OpenSSL error string | A malformed PEM key, unknown curve, or unparseable certificate to `rsa*`/`ec*`/`x509parse` | Pass a valid PEM key / curve name / certificate |
+| `invalid private key PEM: <reason>` / `invalid public key PEM: <reason>` / `x509parse: invalid certificate PEM: <reason>` / `ecgenerate (unknown curve '<curve>'?): <reason>` | A malformed PEM text or unknown curve name; `<reason>` is OpenSSL's own error string | Pass a valid PEM key / curve name / certificate |
+| `rsaencrypt: <reason>` / `rsadecrypt: <reason>` / `verify` / `verify: <reason>` | OpenSSL refused the operation: a plaintext too long for the key, a ciphertext for another key, a malformed signature or key | Encrypt at most key size − 66 bytes (OAEP/SHA-256); use the matching key |
+| `<what>: input too large` | A key, IV or message of 2 GiB or more | Split the input |
 
 ### int — arbitrary-precision integers
 
-`BigInt` errors `throw` a plain-String message (catch with a bare `catch` or `catch String as e`).
+`BigInt` errors are ordinary interpreter errors (catch with a bare `catch` or `catch String as e`).
 
 | Message | Cause | Fix |
 |---|---|---|
 | `fromstring: base must be between 2 and 36` | A radix outside 2..36 (`int.fromstring(s, base)`) | Use base 2–36 |
 | `int: invalid integer literal '<s>'` | Non-numeric text (for the chosen base) to `BigInt`/`fromstring` | Pass valid digits |
 | `BigInt expects an Integer, a String, or a BigInt` | `BigInt(x)` on an unsupported type | Pass an Integer/String/BigInt |
-| `int: number too large (exceeds size limit)` / `int: pow result too large …` / `pow: exponent too large` | A BigInt op would exceed the `kMaxLimbs` guard (runaway mul/pow/factorial). `int.pow` and `**` share one power engine, so a trivial base (0, ±1) returns the exact result instead of throwing | Reduce the magnitude/exponent |
+| `<who> expects a BigInt or Integer` | A Float, String, … as operand of BigInt arithmetic or argument of an `int` function | Convert it first |
+| `<who> is too large to use here` | A BigInt where a 64-bit Integer is needed (a factorial argument, a bit count) | Use a smaller value |
+| `BigInt does not support this operator` / `BigInt does not support this unary operator` | An operator BigInt does not define | Use a supported operator |
+| `int: number too large (exceeds size limit)` / `int: pow result too large (exceeds size limit)` / `pow: exponent too large` | A BigInt operation would exceed about 33 million bits (runaway mul/pow/factorial). `int.pow` and `**` share one power engine, so a trivial base (0, ±1) returns the exact result instead of throwing | Reduce the magnitude/exponent |
 | `int.pow: negative exponent (use ** for a Float, or modpow for modular)` | A negative exponent to `int.pow` | Use `**` (Float) or `modpow` |
 | `integer division by zero` / `integer modulo by zero` / `division by zero` | `//` / `%` / `/` a BigInt by zero | Guard the divisor |
 | `modpow: modulus is zero` / `modpow: negative exponent` | Bad `modpow` args | Positive modulus, non-negative exponent |
@@ -843,48 +881,54 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `isprobableprime: rounds must be >= 1` / `randomprime: rounds must be >= 1` / `randomprime: bits must be >= 2` / `randomprime: bits too large` | A bad Miller-Rabin `rounds` or `randomprime` `bits` | rounds ≥ 1, bits ≥ 2 within the cap |
 | `unsupported operand type 'BigInt' for arithmetic with 'Integer'` | An arithmetic op with a non-BigInt **left** operand — BigInt dispatches on the left, so `3 + BigInt(2)` throws (this core-runtime message) while `BigInt(2) + 3` works | Put the BigInt on the left, or convert |
 | `toint: value does not fit in a native Integer` | `.toint()` on a BigInt beyond int64 range | Keep it a BigInt / check `.bitlength()` |
+| `BigInt _setstate_: cannot re-initialize an established BigInt (it is immutable once built)` | Calling the deserialization hook by hand | Leave `_setstate_` to `serialize`/`dump` |
 
 ### Standard library — Kirito-authored modules
 
-The frozen-source modules (`itertools`, `functools`, `statistics`, `base64`, `heapq`, `enum`, `arg`,
-`tabular`, `semver`, …) are written in Kirito and `throw` plain-String errors — caught by a bare `catch`
-or `catch String as e`. (Their combinator size caps — `product`/`permutations`/`combinations` *result too
-large* — live under [Resource guards](#resource-guards-repetition--padding--range) above.)
+These modules (`itertools`, `functools`, `statistics`, `base64`, `heapq`, `enum`, `arg`, `tabular`,
+`semver`, …) are written in Kirito and `throw` plain Strings — caught by a bare `catch` or `catch String as
+e`. (The size caps of `product`/`permutations`/`combinations` are under
+[Resource guards](#resource-guards-repetition-padding-range).)
 
 | Message | Cause | Fix |
 |---|---|---|
 | `itertools.count needs a stop bound (no lazy generators)` | `count()`/`count(start)` with no stop (Kirito has no lazy generators) | Pass a stop bound |
 | `itertools.count step must not be zero` | `count(start, 0)` | Use a non-zero step |
-| `step for islice() must be a positive integer` | `islice(xs, start, stop, step)` with `step ≤ 0` | Use a positive step |
+| `step for islice() must be a positive integer` / `start and stop for islice() must be non-negative` | A bad `islice(xs, start, stop, step)` bound | Use a positive step and bounds ≥ 0 |
+| `pop from an empty deque` / `deque index out of range` | `pop`/`popleft` of, or indexing past, a `collections.deque` | Check its length first |
 | `r for permutations() must be non-negative` / `r for combinations() must be non-negative` | `permutations(xs, r)`/`combinations(xs, r)` with `r < 0` | Use `r ≥ 0` (an `r` larger than the input still yields `[]`) |
 | `reduce of empty sequence with no initial value` | `functools.reduce(f, [])` without an initializer | Pass an initial value, or a non-empty sequence |
 | `mean requires at least one data point` / `median requires at least one data point` / `pvariance requires at least one data point` | `statistics` central-tendency on an empty list | Provide data |
 | `variance requires at least two data points` / `quantiles requires at least two data points` | `statistics.variance`/`quantiles` on fewer than two points | Provide ≥ 2 points |
 | `no mode for empty data` | `statistics.mode([])` | Provide data (or use `multimode`, which returns `[]`) |
 | `quantiles: n must be at least 1` | `statistics.quantiles(data, n)` with `n < 1` | Use `n ≥ 1` |
-| `invalid base64 character: '<ch>'` / `invalid base64: a lone trailing character (invalid length)` / `invalid base64: truncated or corrupted input` | `base64.decode` of malformed input | Decode only valid base64 |
+| `invalid base64 character: '<ch>'` / `invalid base64: a lone trailing character (invalid length)` / `invalid base64: truncated or corrupted input` / `invalid base64: data after padding` | `base64.decode` of malformed input | Decode only valid base64 |
 | `base64.encode: byte value out of range (0..255): <v>` | `base64.encode` of a `List` element outside 0–255 (or a non-Integer) | Pass valid byte values |
 | `heappop from empty heap` / `heapreplace on empty heap` | `heapq.heappop`/`heapreplace` on an empty list | Check the heap is non-empty |
 | `duplicate enum member: <name>` | Two members with the same name passed to `enum.Enum` | Use unique member names |
-| `no such enum member: <name>` | `e.nameof(v)` / member lookup for an unknown value | Look up an existing member |
+| `no such enum member: <name>` / `no such enum value: <value>` | `e.get(name)` / `e.nameof(value)` for an unknown name or value | Look up an existing member |
 | `unknown option: --<name>` / `unknown option: -<c>` | `arg.Parser.parse` given a flag/option the parser doesn't declare | Declare the option, or drop it |
 | `missing required argument: <<name>>` | A required positional not supplied on the command line | Supply the positional |
-| `option --<name> expects an integer, got '<v>'` / `expects a number, got '<v>'` | An option whose default is Integer/Float given an unconvertible value | Pass a value of the option's type |
+| `option --<name> expects an integer, got '<v>'` / `option --<name> expects a number, got '<v>'` | An option whose default is Integer/Float given an unconvertible value | Pass a value of the option's type |
 | `option --<name> requires a value` / `option <token> requires a value` | A value-taking option given at the end with no value | Supply the option's value |
 | `Series: index length does not match values length` | Constructing a `Series` with mismatched index/values | Match the lengths |
+| `Series: non-numeric value in a numeric aggregation: <v> (type <T>)` | `sum`/`mean`/… over a Series holding a String or another non-number | Select or convert the numeric values first |
+| `the truth value of a Series is ambiguous — test it explicitly (len(s) > 0, a reduction, or a specific element), not the Series itself` | `if series:`, `a and b` on Series | Reduce it to one Bool first |
 | `astype: unknown dtype '<name>' (expected 'Integer', 'Float', 'Bool', or 'String')` | `Series.astype` with an unrecognized dtype name (e.g. `"int"`) | Use one of the four documented dtype names (no silent String coercion) |
 | `Series: length mismatch (<a> vs <b>)` | Element-wise op between Series of different lengths | Align the Series first |
-| `Series slice-assignment needs a List of length <n> (the selected positions); got …` | `s[a:b] = v` whose value length ≠ the number of selected positions (would desync values from the index) | Assign a List matching the slice length |
+| `Series slice-assignment needs a List of length <n> (the selected positions); got …` | `s[a:b] = v` whose value length ≠ the number of selected positions | Assign a List matching the slice length |
 | `DataFrame: row slice-assignment (df[a:b] = ...) is not supported; assign a column df[name] = ... or use a boolean mask` | Assigning to a `df[a:b]` row slice | Assign a column or use a boolean-mask selection |
 | `DataFrame: data must be a Dict of columns or a List of rows` | `DataFrame(x)` with an unsupported shape | Pass a column-Dict or a row-List |
-| `DataFrame: all columns must have the same length` | Ragged column data | Make every column the same length |
+| `DataFrame: all columns must have the same length` / `DataFrame: row <r> has <n> fields but the frame is <k> wide` | Ragged column or row data | Make every column/row the same length |
+| `DataFrame: columns= has <n> names but the rows are <k> wide` / `DataFrame: duplicate column name <name>` | A bad `columns=` list | Give one distinct name per column |
 | `DataFrame: new column length must match row count` | Assigning a column of the wrong length | Match the row count |
 | `DataFrame: index length <n> does not match row count <m>` | Constructing a `DataFrame` with an `index` whose length ≠ the row count | Match the index length to the rows (as `Series` requires) |
 | `agg: unknown reduction '<name>' for column '<col>' (expected sum/mean/min/max/std/count/median)` / `agg: unknown column '<col>'` | `GroupBy.agg` with a bad reducer name or a column not in the frame | Use a documented reducer / an existing column |
 | `boolean mask length does not match row count` | Boolean-mask selection with a wrong-length mask | Match the mask to the frame |
 | `merge: how must be one of inner/left/right/outer, got '<how>'` | Invalid `how` to `tabular.merge` | Use inner/left/right/outer |
+| `merge: left frame has no join column '<on>'` / `merge: right frame has no join column '<on>'` | The join column is missing from one frame | Join on a column both have |
 | `readcsv: row <r> has <n> fields, expected <k>` | A CSV row with more fields than the header (no silent data loss) | Fix the row / header |
-| `invalid version '<s>': need MAJOR.MINOR.PATCH` / `non-numeric core` / `empty prerelease identifier` / `invalid prerelease identifier '<p>'` / `empty build identifier` / `invalid build identifier '<b>'` / `invalid version (too many components): <rest>` | `semver.parse`/`clean` of a malformed version — a prerelease/build identifier must be non-empty and drawn from `[0-9A-Za-z-]` (`valid()` returns `None` instead of throwing) | Pass a valid semver, or probe with `valid()` first |
+| `invalid version '<s>': need MAJOR.MINOR.PATCH` / `invalid version '<s>': non-numeric core` / `invalid version '<s>': empty prerelease identifier` / `invalid version '<s>': invalid prerelease identifier '<p>'` / `invalid version '<s>': empty build identifier` / `invalid version '<s>': invalid build identifier '<b>'` | A malformed version given to `semver` — a prerelease/build identifier must be non-empty and drawn from `[0-9A-Za-z-]` | Pass a valid semver, or probe with `valid()` first |
 | `inc: release must be major/minor/patch, got '<release>'` | `semver.inc` with an unknown release part | Use major/minor/patch |
 | `cannot copy an unserializable value: <serialize error>` | `copy.copy`/`copy.deepcopy` of a value — or a graph containing one — that can't be serialized (a live socket/file/regex handle or a native function). There is no independent copy, so it fails loudly rather than return the original aliased as a "copy" | Exclude the resource from the graph, or give the type `_getstate_`/`_setstate_` |
 
@@ -896,13 +940,14 @@ large* — live under [Resource guards](#resource-guards-repetition--padding--ra
 
 | Message | Cause | Fix |
 |---|---|---|
-| `parallel.<op>: requires running under a KiritoDispatcher (…a bare embedded KiritoVM does not)` | `parallel` used on an embedded VM | Run under the `ki` CLI |
-| `parallel.spawn: missing function argument` / `first argument must be a Kirito function (defined in a .ki file)` | Bad first arg to `spawn` | Pass a file-defined Kirito function |
+| `<op>: requires running under a KiritoDispatcher (…)` | `parallel` used on an embedded VM | Run under the `ki` CLI, or embed a `KiritoDispatcher` |
+| `parallel.spawn: missing function argument` / `parallel.spawn: first argument must be a Kirito function (defined in a .ki file)` | Bad first arg to `spawn` | Pass a file-defined Kirito function |
 | `parallel.spawn: the function must be defined in a loadable .ki file (its source is <src>)` | A closure / `<main>` / anonymous fn | Define it in an importable `.ki` file |
 | `cannot dump type '<T>' (define _getstate_/_setstate_ to make it serializable)` | A non-serializable arg/queue item (socket, file, live regex) | Pass only serializable values |
 | `parallel: worker thrown: <err>` | The spawned task threw in its worker VM | Fix the worker function |
-| `parallel.spawn: cannot read source file '<f>'` / `could not load '<f>'` / `could not locate the spawned function in '<f>'` | The worker can't re-load the fn's source | Keep the `.ki` file on the lib path; don't relocate the fn |
-| `parallel.spawn: cannot spawn from a module's top level …` (`put your spawn calls behind 'if argmain:'`) | `spawn` reached at import/module-top-level | Guard `spawn` calls with `if argmain:` |
+| `parallel.spawn: cannot read source file '<f>' (the spawned function must be defined in a loadable .ki file)` / `parallel.spawn: could not load '<f>'` / `parallel.spawn: could not locate the spawned function in '<f>'` | The worker can't re-load the fn's source | Keep the `.ki` file on the lib path; don't relocate the fn |
+| `parallel.spawn: cannot spawn from a module's top level (a worker re-loading the file would fork-bomb) — …` | `spawn` reached while a file is being loaded rather than run: by `import`, or by the worker of an earlier `spawn` | Guard `spawn` calls with `if argmain:` |
+| `parallel.spawn: could not start a worker thread: <reason>` | The OS refused another thread | Run fewer workers |
 | `parallel: the dispatcher is shutting down` | `spawn`/enqueue after shutdown began | Don't spawn during shutdown |
 | `parallel: invalid task handle` | A `Task` method on a foreign/garbage handle | Use a `Task` returned by `spawn` |
 | `parallel: corrupt spawn arguments` | The serialized spawn-argument blob is malformed | Pass only serializable args |
@@ -916,19 +961,19 @@ large* — live under [Resource guards](#resource-guards-repetition--padding--ra
 | `<op>: lock is not reentrant (already held by this worker)` | Re-acquiring a held Lock | Don't re-enter the lock |
 | `<op>: barrier is broken` | Waiting on a broken Barrier | Recreate the Barrier |
 | `<op>: timed out` / `parallel: timeout must be a number or None` | A blocking op exceeded / a bad `timeout` | Raise the timeout; pass a number or None |
-| `parallel.Queue: put to a full queue` / `get from an empty queue` | Non-blocking put/get with no room/item | Block, or check `full`/`empty` first |
+| `parallel.Queue: put to a full queue` / `parallel.Queue: get from an empty queue` | Non-blocking put/get with no room/item | Block, or check `full`/`empty` first |
 | `parallel.Lock: release of an unlocked lock` | `release()` without holding it | Only release what you hold |
-| `parallel.Queue: maxsize must be >= 0` / `Semaphore: value must be >= 0` / `Barrier: parties must be >= 1` | A bad constructor argument | Pass a valid initial value |
+| `parallel.Queue: maxsize must be >= 0` / `parallel.Semaphore: value must be >= 0` / `parallel.Barrier: parties must be >= 1` | A bad constructor argument | Pass a valid initial value |
 | `parallel: timeout must be >= 0 (use None to wait forever)` | A negative `timeout=` to `Queue.get`/`put`, `Lock`/`Semaphore.acquire`, `Event`/`Barrier.wait` — usually a computed duration that went negative | Pass `0` to poll once, a positive number to bound the wait, or `None` to block |
-| `parallel.<Type>: uninitialized …` / `cannot rebind (unknown id…)` | A method on an uninitialized/foreign primitive | Construct it in this dispatcher |
+| `parallel.<Type>: uninitialized <type>` / `parallel.Queue: cannot rebind (unknown id; queues do not cross dispatchers)` / `parallel.<Type>: cannot rebind (unknown id)` | A primitive rebuilt by hand, or loaded from a blob of another run | Construct it in this program and pass it to `spawn` |
 | `Queue.put: missing item` / `Queue.putnowait: missing item` | `put`/`putnowait` called with no item argument | Pass the item to enqueue |
 
 ## Kirito `throw` and `assert`
 
-A Kirito `throw <value>` throws a **`KiritoThrow`** carrying the live value; `assert cond[, msg]`
-lowers to the same when `cond` is falsy (value `"assertion failed"` or your message). A bare `throw`
-inside a `catch` re-throws the in-flight value with its original span. A typed `catch T as e:` routes
-on the value's class chain; a bare `catch as e:` catches anything. If one reaches the top level
+A Kirito `throw <value>` throws a **`KiritoThrow`** carrying the live value; `assert cond[, value]`
+lowers to the same when `cond` is falsy (the value is `"assertion failed"` unless you give one). `throw`
+always takes a value: to pass a caught exception on, throw it again (`throw e`). A typed `catch T as e:`
+routes on the value's class chain; a bare `catch as e:` catches anything. If one reaches the top level
 uncaught, it is re-wrapped as `uncaught exception: <value>` (see the CLI table below).
 
 ## Embedding & extending — errors you can only hit from C++
@@ -966,13 +1011,14 @@ misuse — these become ordinary catchable Kirito errors at the call site.
 
 | Message | Cause |
 |---|---|
-| `<who>() expected at least N argument(s), got M` | `requireArgs(args, N, "who")` — too few positionals |
-| `<who> expects a String` / `<who> expects an Integer` | an `Args`/argument accessor got the wrong kind |
+| `<who>() expected at least <N> argument(s), got <M>` | `requireArgs(args, N, "who")` / `Args::require(N)` — too few positionals |
+| `<name> expected <N> argument(s)` / `<name> expected <N> arguments` / `<name> expected 1 argument` / `<name> expected 1 or 2 arguments` / `round expected at least 1 argument` | Calling a built-in's implementation directly from C++ with the wrong number of handles; from Kirito its signature reports the mistake first |
+| `<who> expects a String` / `<who> expects an Integer` | an `argString`/`argInt` accessor got the wrong kind |
 | `<name>() got an unexpected keyword argument '<k>'` | a signatured native/`makeMethod` received a keyword it doesn't declare |
 | `<name>() got multiple values for argument '<k>'` | the same parameter was passed positionally **and** by keyword |
 | `slice indices must be Integer or None` / `slice step cannot be zero` | a custom `slice()` slot given non-Integer bounds / a zero step |
 | `alias target '<x>' not registered` | `ModuleBuilder::alias("new", "x")` where `x` was never registered |
-| `<fn> missing argument N` | `Args::at(N)` (the C++ positional accessor) reaching past the arguments actually passed |
+| `<fn> missing argument <N>` | `Args[N]` (the C++ positional accessor) reaching past the arguments actually passed |
 
 ### The `Value` API — typed reads
 
@@ -982,9 +1028,9 @@ so a native that peeks-then-wraps fails loudly instead of reading garbage.
 | Message | Cause | Fix |
 |---|---|---|
 | `<who> expected <Type>, got '<actual>'` | `arg.asInt("who")` / `.asString(...)` / `.asDict()` … on a value of another kind | Peek first (`arg.isInt()`, `arg.isDict()`) before the typed read, or accept the type mismatch as the error |
-| `unhashable type '<T>'` | using a non-hashable `Value` as a Dict key / Set element / `.hash()` target from C++ | Only hash hashable kinds (scalars, String, Bytes, frozen tuples-as-Lists are **not** hashable) |
+| `unhashable type '<T>'` | using a non-hashable `Value` as a Dict key / Set element / `.hash()` target from C++ | Only hash hashable kinds |
 | `uninitialised Value (no VM)` | calling a method on a default-constructed `Value{}` (no bound VM) | Construct values as `Value(vm, …)`; never operate on a `Value{}` |
-| `Dict has no key '<k>'` | `Dict::at(k)` (the C++ throwing accessor) for a key not present | Check with `.contains(k)` / use `.get(k, dflt)` before `at` |
+| `Dict has no key '<k>'` / `List index out of range` / `String index out of range` / `pop from empty list` | `Dict::at(k)`, `List::at(i)`, `String::at(i)`, `List::pop()` (the C++ throwing accessors) with nothing there | Check with `.contains(k)` / `.size()` first |
 
 ### The shared limits behind the guards
 
@@ -1011,9 +1057,9 @@ Order matters: `KiritoError` **is-a** `KiritoThrow`, so it is caught first.
 
 | What crosses the boundary | Caught by | Catchable in Kirito? | What the user sees |
 |---|---|---|---|
-| A native/stdlib `KiritoError` (the normal diagnostic) | `catch (KiritoError&)` | Yes — routed to the innermost `try`; the value is the message as a **Kirito String** | `e.what()`, e.g. `list index out of range` |
+| A native/stdlib `KiritoError` (the normal diagnostic) | `catch (KiritoError&)` | Yes — routed to the innermost `try`; the value is the message as a **Kirito String** | `e.what()`, e.g. `index out of range` |
 | A Kirito `throw <value>` | `catch (KiritoThrow&)` | Yes — routed on the live value, so a **typed** `catch T as e` can match by class chain | the thrown value itself |
-| Any *other* C++ `std::exception` (an escaped `std::bad_alloc`, `std::out_of_range`, …) | `catch (const std::exception&)` | Yes, but only by a **bare `catch`** (surfaced as a **Kirito String** = `e.what()`); a *typed* catch won't match | raw `e.what()`, e.g. `std::bad_alloc`, `stoi` |
+| Any *other* C++ `std::exception` (an escaped `std::bad_alloc`, `std::out_of_range`, …) | `catch (const std::exception&)` | Yes, as a **Kirito String** = `e.what()` — by a bare `catch` or `catch String` | raw `e.what()`, e.g. `std::bad_alloc`, `stoi` |
 | An engine subtype (`TensorError`/`RegexError`/`DeflateError`/`ProcError`) | Re-wrapped as a `KiritoError` in the stdlib glue *before* the boundary | Yes — behaves like the first row | the engine's `.what()`, sometimes prefixed (`invalid regex: …`, `zlib: …`) |
 
 ## Standard C++ exceptions
@@ -1021,13 +1067,11 @@ Order matters: `KiritoError` **is-a** `KiritoThrow`, so it is caught first.
 Each is ultimately caught by the boundary `catch (const std::exception&)` (→ a catchable Kirito
 String) unless re-wrapped as a `KiritoError` sooner.
 
-| Message (`.what()` shape) | Cause | Fix |
+| Exception (`.what()`) | Cause | Fix |
 |---|---|---|
 | **std::bad_alloc** `std::bad_alloc` | An allocation the resource guards didn't bound exhausts memory (huge native structure, deep native recursion) | Reduce the size; rely on the guarded paths (`range`/repetition/`Tensor too large` caps) |
 | **std::length_error** | A container grown past its implementation max | Cap the size before building; use the guarded builders |
-| **std::out_of_range** → re-wrapped `format index out of range` | `stoull` on a `{N}` format field whose index overflows | Use a valid, in-range positional index |
-| **std::out_of_range** `stoi` / `basic_string::at` (bare) | `stoi`/`stod`/`.at()` overflow inside a native that didn't wrap it | Pass in-range input (most sites already re-wrap into a clean message) |
-| **std::invalid_argument** → re-wrapped `cannot convert String to Integer/Float: '<s>'` | `Integer("x")`/`Float("x")` on a non-numeral | Pass a well-formed numeric literal |
+| **std::out_of_range** `stoi` / `basic_string::at` | `stoi`/`stod`/`.at()` overflow inside a native that didn't wrap it. The standard library's own number parsing reports the messages of the tables above instead | Pass in-range input |
 | **std::system_error** | The OS refuses to create a thread/lock (resource limit) in `parallel`/`proc_compat` | Lower the concurrency/worker count; retry under less load |
 | **std::filesystem_error** `filesystem error: <op>: <path>` | A `path`/`io` op fails at the OS layer in a way not pre-checked (permission, race) | Check permissions/existence; use `exist_ok`/`missing_ok` |
 | **std::bad_variant_access** | An internal `std::variant` accessed on the wrong alternative | internal invariant — not user-triggerable |

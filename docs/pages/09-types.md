@@ -2,12 +2,9 @@
 
 Kirito is **dynamically typed** (a name can refer to a value of any type) but **strongly typed**
 (values are never silently coerced — `1 + "x"` is an error, not `"1x"`). `type(x)` returns a value's
-type name as a String; `isinstance(x, T)` tests membership (inheritance-aware). `T` may be a built-in
-type **constructor** (`isinstance(1, Integer)`, `isinstance("x", String)`) or the equivalent type-name
-String (`isinstance(1, "Integer")`) — both work. The same goes for a typed `catch`: `catch String as
-e` and `catch SomeClass as e` both match by type. A class from an imported module is identified by a
-[qualified name `module:Class`](#qualified-class-names-moduleclass), which is what `type()` returns
-for it and what makes same-named classes in different modules distinct.
+type name as a String; [`isinstance(x, T)`](builtins.html#sym-isinstance) tests membership
+(inheritance-aware), for a built-in type, a class, or a type-name String. A class from an imported module has
+a [qualified name `module:Class`](#qualified-class-names-module-class).
 
 These are the built-in types. Collections (`List`, `Set`, `Dict`) hold values by reference, so two
 names can share one collection and see each other's mutations.
@@ -23,6 +20,12 @@ names can share one collection and see each other's mutations.
 | `List` | `[1, 2, 3]` | yes | no | ordered sequence |
 | `Set` | `{1, 2, 3}` | yes | no | insertion-ordered unique elements |
 | `Dict` | `{"a": 1}` | yes | no | insertion-ordered key→value map (hashable keys) |
+
+The other values have a `type()` too: `Function` (a `Function(...)` literal, a built-in or a bound method),
+`Module`, a class and its instances (the class name), `Slice` and `Ellipsis` (see
+[indexing](#basic-indexing-and-slicing)), and the iterators `range`, `map`, `filter`, `zip`, `enumerate` and
+`iterator` (from [`iter`](builtins.html#sym-iter)). A function, module or class is equal only to itself, and
+of all these only Ellipsis (and an [instance that opts in](#hashability-set-dict-keys)) is hashable.
 
 Each type's constructor (e.g. `Integer(x)`, `List(iter)`) is a built-in function — see
 [Built-in Functions](builtins.html#types-and-conversion).
@@ -52,8 +55,8 @@ Signed 64-bit integers. Arithmetic wraps on overflow with well-defined two's-com
 never undefined behavior. Literals may be decimal (`42`, `-7`), hexadecimal (`0xFF`), octal (`0o17`),
 or binary (`0b1010`); the base prefix is case-insensitive. The same width applies to *literals*: a
 constant wider than 64 bits keeps only its low 64 bits (`0x10000000000000000` → `0`, and a decimal
-literal past `9223372036854775807` wraps into the negative range) — arbitrary-precision integers are a
-future enrichment. Because there is no positive counterpart to the most-negative value, `abs` of it
+literal past `9223372036854775807` wraps into the negative range). For arbitrary precision use the
+[`int`](stdlib.html#int) module. Because there is no positive counterpart to the most-negative value, `abs` of it
 returns the value unchanged (`abs(-9223372036854775808)` is still negative — the one input where `abs`
 can't return a non-negative result).
 
@@ -85,20 +88,20 @@ io.print(2 ** 10, 7 / 2)      # 1024 3.5
 
 ## Float
 
-IEEE-754 doubles, including scientific-notation literals (`1.5e3`, `2e-3`). A decimal literal needs a
-digit on **both** sides of the point (`0.5` and `1.0`, not `.5` or `1.`), and digit separators
-(`1_000`) aren't supported. Mixing an Integer and a Float promotes to Float. `round(x[, ndigits])`, `abs(x)`, and the `math` module operate on Floats.
-Float `nan`/`inf` arise from `math` (`math.inf`, `math.nan`).
+IEEE-754 doubles ([literal forms](language-guide.html#numbers-and-arithmetic)). Mixing an Integer and a Float
+promotes to Float. `round(x[, ndigits])`, `abs(x)`, and the `math` module operate on Floats. `inf` and `nan` come
+from `math.inf`/`math.nan`, from `Float("inf")`/`Float("nan")`, and from a result or literal too large for a
+double (`1e400`); division by zero throws instead.
 
 ### Float equality is exact — `.compare` for tolerance
 
-`==` / `!=` on Floats (and on an Integer compared with a Float) are **exact IEEE-754 bit equality**,
-the same comparison the ordering operators use. Values that merely *round* to the same decimal can
+`==` / `!=` on Floats (and on an Integer compared with a Float, without rounding either) are **exact IEEE-754
+equality**, consistent with the ordering operators. Values that merely *round* to the same decimal can
 still differ:
 
 ```kirito
 io.print(0.1 + 0.2 == 0.3)        # False     (the stored doubles differ)
-io.print(0.3 == 0.3)              # True       (bit-identical)
+io.print(0.3 == 0.3)              # True       (the same double)
 ```
 
 `NaN` is never equal to anything, including itself (`nan == nan` is `False`); `inf == inf` and
@@ -117,8 +120,8 @@ io.print((1.0).compare(1.5))                  # False  (too far apart)
 io.print((1.0).compare(1.5, abs_tol = 1.0))   # True   (widened absolute tolerance)
 ```
 
-`String(x)` renders a Float for **display** (a clean, short form — it may drop trailing digits, so it
-is not always round-trippable). When you need text that parses back to the **exact** same Float — for
+`String(x)` renders a Float for **display** (up to 15 significant digits, so it is not always
+round-trippable). When you need text that parses back to the **exact** same Float — for
 data serialization such as CSV — use `x.repr() → String`, the shortest decimal that round-trips
 (`Float(x.repr()) == x`), the same formatter `json`/`dump`/`serialize` use:
 
@@ -131,8 +134,9 @@ io.print(Float((1.0 / 3.0).repr()) == 1.0 / 3.0)   # True
 ## String
 
 Immutable Unicode text, indexed and sliced by **code point** (not byte). `+` concatenates, `*`
-repeats, `len` counts code points, `in` tests substrings, and iteration yields characters. Strings
-are hashable (usable as Dict keys / Set elements). f-strings (`f"{expr}"`) and the `format` builtin
+repeats (the Integer may stand on either side, as for `Bytes` and `List`), `len` counts code points, `in` tests
+substrings, `<`/`<=`/`>`/`>=` order by code point, and iteration yields one-character Strings. Strings are
+hashable (usable as Dict keys / Set elements). f-strings (`f"{expr}"`) and the `format` builtin
 apply the mini-format-spec (fill/align/sign/width/precision/type); the `.format()` method does only
 positional `{}`/`{N}` substitution (no format spec — see its entry below).
 
@@ -152,31 +156,31 @@ io.print(", ".join(["a", "b", "c"])) # "a, b, c"
 | `s.strip([chars])` | Trim whitespace (or any of `chars`) from both ends. |
 | `s.lstrip([chars])` | Trim whitespace (or any of `chars`) from the left. |
 | `s.rstrip([chars])` | Trim whitespace (or any of `chars`) from the right. |
-| `s.split([sep][, maxsplit])` | Split into a List; whitespace runs by default. |
-| `s.join(iter)` | Join an iterable of Strings with `s` as the separator. |
-| `s.replace(old, new[, count])` | Replace occurrences of `old` with `new`. |
-| `s.startswith(p[, start[, end]])` | Whether `s` begins with prefix `p` (within an optional code-point window). |
-| `s.endswith(p[, start[, end]])` | Whether `s` ends with suffix `p` (within an optional code-point window). |
+| `s.split([sep][, maxsplit])` | Split into a List at each `sep`, at most `maxsplit` times (the rest stays whole); without `sep` (or `None`) split at whitespace runs, dropping empty parts. |
+| `s.join(iterable)` | Join an iterable of Strings with `s` as the separator. A non-String element throws. |
+| `s.replace(old, new[, count])` | Replace occurrences of `old` with `new`, the first `count` only if given. An empty `old` matches between all characters. |
+| `s.startswith(prefix[, start[, end]])` | Whether `s` begins with `prefix` (within an optional code-point window). |
+| `s.endswith(suffix[, start[, end]])` | Whether `s` ends with `suffix` (within an optional code-point window). |
 | `s.find(sub[, start[, end]])` | First index of `sub`, or `-1` if absent. |
 | `s.rfind(sub[, start[, end]])` | Last index of `sub`, or `-1` if absent. |
 | `s.index(sub[, start[, end]])` | First index of `sub`; throws if absent. |
 | `s.rindex(sub[, start[, end]])` | Last index of `sub`; throws if absent. |
 | `s.count(sub[, start[, end]])` | Number of non-overlapping occurrences. |
 | `s.format(...)` | Substitute `{}` (sequential) and `{0}`/`{1}` (indexed) fields with the positional arguments. (Named `{x}` fields and `:format-spec` like `{:05d}` are **not** supported here — use an f-string or the `format()` builtin for those.) |
-| `s.isdigit()` | Whether every character is a digit. **ASCII `0`–`9` only** (`²`, `½`, fullwidth/Arabic-Indic digits are not digits here). |
+| `s.isdigit()` | Whether every character is a digit. Like the other `is…` methods it is `False` for `""`. **ASCII `0`–`9` only** (`²`, `½`, fullwidth/Arabic-Indic digits are not digits here). |
 | `s.isalpha()` | Whether every character is a letter. ASCII letters, plus **any code point ≥ U+0080** counts as a letter. |
 | `s.isalnum()` | Whether every character is a letter or digit (same ASCII-digit / ≥U+0080-letter rules as above). |
 | `s.isspace()` | Whether every character is whitespace — the **six ASCII whitespace** characters only (space, `\t`, `\n`, `\r`, `\v`, `\f`); NBSP and other Unicode spaces do not count. |
-| `s.islower()` | Whether the cased characters are all lower-case. |
-| `s.isupper()` | Whether the cased characters are all upper-case. |
-| `s.removeprefix(p)` | Drop prefix `p` if present. |
-| `s.removesuffix(p)` | Drop suffix `p` if present. |
-| `s.ljust(w[, fill])` | Left-justify to width `w`, padding with `fill`. |
-| `s.rjust(w[, fill])` | Right-justify to width `w`, padding with `fill`. |
-| `s.center(w[, fill])` | Center within width `w`, padding with `fill`. When the padding is uneven, the extra unit goes on the **right** (`"ab".center(5)` → `" ab  "`) — a simple, consistent rule that can differ from CPython's length-parity bias. |
-| `s.zfill(w)` | Left-pad with zeros to width `w` (sign-aware). |
-| `s.partition(sep)` | Split once at the first `sep` into `[head, sep, tail]`. |
-| `s.rpartition(sep)` | Split once at the last `sep` into `[head, sep, tail]`. |
+| `s.islower()` | Whether there are cased characters and all are lower-case. |
+| `s.isupper()` | Whether there are cased characters and all are upper-case. |
+| `s.removeprefix(prefix)` | Drop `prefix` if present. |
+| `s.removesuffix(suffix)` | Drop `suffix` if present. |
+| `s.ljust(width[, fillchar])` | Left-justify to `width` characters, padding with `fillchar` (a space by default). |
+| `s.rjust(width[, fillchar])` | Right-justify to `width`, padding with `fillchar`. |
+| `s.center(width[, fillchar])` | Center within `width`, padding with `fillchar`. When the padding is uneven, the extra unit goes on the **right** (`"ab".center(5)` → `" ab  "`). |
+| `s.zfill(width)` | Left-pad with zeros to `width` (after a leading sign). |
+| `s.partition(sep)` | Split once at the first `sep` into `[head, sep, tail]`; `[s, "", ""]` if absent. |
+| `s.rpartition(sep)` | Split once at the last `sep` into `[head, sep, tail]`; `["", "", s]` if absent. |
 | `s.levenshtein(other)` | Unicode (code-point) edit distance. `other` is a String (→ `Integer`) or a List of Strings (→ a List of distances, computed in one native call). Insert/delete/substitute each cost 1. The `string` module's `similarity`/`closest`/`fuzzymatch` build on this. |
 | `s.encode([encoding])` | Encode to a [`Bytes`](#bytes). `encoding` is `utf-8` (default), `latin-1`, or `ascii`. |
 | `s.apply(fn)` | A new String built by concatenating `fn(ch)` over each character. `fn` takes a String and returns a String of **any** length, so this is a flat-map: a 1-char return transforms, a longer return expands (`"ab".apply(Function(c): return c + c) == "aabb"`), and `""` drops the character. |
@@ -199,9 +203,8 @@ b[0:1]                           # b'H'
 Bytes([0xc3, 0xa9]).decode("utf-8")   # "é"
 ```
 
-Construct with `Bytes(x[, encoding])` — from an iterable of Integers (0..255) — a List, but also a
-Set/`range`/Dict-keys — an Integer `n` (`n` zero bytes), a String (encoded; default `utf-8`), or
-another Bytes (copied) — or `fromhex("48 69")`.
+Construct with [`Bytes(x[, encoding])`](builtins.html#sym-Bytes) — from an iterable of Integers (0–255), an
+Integer `n` (`n` zero bytes), a String (encoded) or another Bytes — or with `fromhex("48 69")`.
 
 | Method / function | Meaning |
 | --- | --- |
@@ -218,8 +221,8 @@ another Bytes (copied) — or `fromhex("48 69")`.
 ## List
 
 An ordered, mutable sequence. Supports indexing (`xs[0]`, negatives count from the end), slicing
-(`xs[1:3]`, `xs[::-1]`, `xs[::2]`), `+` concatenation, `*` repetition, `in`, iteration, and
-lexicographic comparison (`<`/`<=`/`>`/`>=`, compared element-by-element, then by length when one is
+(`xs[1:3]`, `xs[::-1]`, `xs[::2]`), assignment to an index or slice, `+` concatenation, `*` repetition, `in`,
+`==` (element by element), iteration, and lexicographic comparison (`<`/`<=`/`>`/`>=`, compared element-by-element, then by length when one is
 a prefix of the other — which makes multi-key sorts easy via a list-returning `key`).
 
 ```kirito
@@ -233,15 +236,15 @@ io.print(xs[0], xs[-1], xs[1:3])   # 1 4 [2, 3]
 
 | Method | Description |
 |--------|-------------|
-| `xs.append(x)` | Add `x` to the end. |
-| `xs.pop([i])` | Remove and return the last element (or index `i`). |
-| `xs.insert(i, x)` | Insert `x` before index `i`. |
+| `xs.append(item)` | Add `item` to the end. |
+| `xs.pop([index])` | Remove and return the last element (or the one at `index`). |
+| `xs.insert(index, item)` | Insert `item` before `index` (clamped to the ends). |
 | `xs.remove(x)` | Remove the first element equal to `x`; throws if absent. |
 | `xs.index(x[, start[, end]])` | Index of the first element equal to `x` (throws if absent), within an optional window. |
 | `xs.count(x)` | Number of elements equal to `x`. |
 | `xs.reverse()` | Reverse in place. |
-| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` precomputed once per element. |
-| `xs.extend(iter)` | Append all elements of an iterable. |
+| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`. |
+| `xs.extend(iterable)` | Append all elements of an iterable. |
 | `xs.apply(fn)` | A new List with `fn` applied to each element (like `tensor.apply`). |
 | `xs.copy()` | A shallow copy. |
 | `xs.clear()` | Remove all elements. |
@@ -268,8 +271,8 @@ io.print(a.union(b), a.intersection(b))   # a 4-element set and {3} (a Set is in
 | `s.add(x)` | Insert `x`. |
 | `s.discard(x)` | Remove `x` if present (no error if absent). |
 | `s.remove(x)` | Remove `x` (throws if `x` is absent — unlike `discard`). |
-| `s.pop()` | Remove and return an arbitrary element. |
-| `s.contains(x)` | Membership test (also `x in s`). |
+| `s.pop()` | Remove and return the element added last. Throws on an empty Set. |
+| `s.contains(x)` | Membership test (also `x in s`). Like every Set method, it throws on an unhashable `x`. |
 | `s.union(other)` | Elements in either set. |
 | `s.intersection(other)` | Elements in both. |
 | `s.difference(other)` | Elements in `s` but not `other`. |
@@ -291,8 +294,12 @@ keys), or a String (its characters) — e.g. `{1, 2}.union([2, 3])`. The set-alg
 An **insertion-ordered** map from hashable keys to values — iteration (`keys()`/`values()`/`items()`,
 `for k in d`, and `str`) visits keys in the order they were first inserted, and that order is stable
 across deletes (updating an existing key keeps its position). Supports `d[key]` get/set, `in` (over
-keys), `len`, and iteration. Multi-key indexing assignment (`m[i, j] = v`) is available to types that
-define it.
+keys), `len`, iteration, and `==` (the same keys with equal values, in any order). Reading a missing key with
+`d[key]` throws.
+
+Keys (and Set elements) are found by value: two keys are one if they are equal, so `1` and `1.0` are the same
+key, while `1` and `True` are not. A key must be hashable: `None`, a Bool, a number other than NaN, a String, a
+Bytes, or an instance [that defines `_hash_`](#hashability-set-dict-keys).
 
 ```kirito
 var d = {"a": 1, "b": 2}
@@ -310,11 +317,11 @@ io.print(d.get("z", 0))    # 0 (default)
 | `d.values()` | List of values. |
 | `d.items()` | List of `[key, value]` pairs. |
 | `d.get(key[, default])` | Value for `key`, or `default` (or `None`) if missing. |
-| `d.pop(key[, default])` | Remove and return `key`'s value. |
+| `d.pop(key[, default])` | Remove and return `key`'s value; for a missing key return `default`, or throw without one. |
 | `d.remove(key)` | Delete `key` (throws if absent; like `pop` but returns nothing). |
 | `d.popitem()` | Remove and return the **last-inserted** `[key, value]` pair (LIFO, like Python's dict). |
 | `d.setdefault(key[, default])` | Get `key`, inserting `default` first if absent. |
-| `d.update(other)` | Merge another Dict (or `[key, value]` pairs) in. |
+| `d.update(other)` | Merge another Dict (or an iterable of `[key, value]` pairs) in, overwriting existing keys. |
 | `d.apply(fn)` | A new Dict with the same keys and `fn` applied to each value (like `tensor.apply`). |
 | `d.copy()` | A shallow copy of the dict. |
 | `d.clear()` | Remove all entries. |
@@ -337,7 +344,7 @@ io.print(slice(None, 5, None).indices(3))   # [0, 3, 1] — clamped to a length
 ```
 
 `s.indices(length)` resolves the (possibly open or negative) bounds against a concrete `length`,
-applying Python's clamping rules, and returns `[start, stop, step]` ready to drive a loop. A `step`
+clamping them to the sequence, and returns `[start, stop, step]` ready to drive a loop. A `step`
 of `0` is rejected.
 
 ### Slices reach `_getitem_` / `_setitem_`
@@ -347,14 +354,14 @@ method. `x[a:b]` calls `_getitem_(self, Slice(a, b, None))`; a mixed subscript `
 `_getitem_(self, i, Slice(a, b, None))`. Detect one with `type(key) == "Slice"` and resolve it with
 `key.indices(len(...))`.
 
-`List` and `String` accept a `Slice` key directly (`xs[slice(1, 4)]` equals `xs[1:4]`), and list
-slice **assignment** works: `xs[1:3] = [...]` splices (resizing the list), while an extended-step
-target (`xs[::2] = [...]`) requires a value of matching length or throws *list slice assignment size
-mismatch*.
+A `List` also accepts a `Slice` value as its key (`xs[slice(1, 4)]` equals `xs[1:4]`); a String, a Bytes and a
+range take only the `a:b:c` syntax. List slice **assignment** works with any iterable: `xs[1:3] = [...]` splices
+(resizing the list), while an extended-step target (`xs[::2] = [...]`) requires a value of matching length or
+throws `list slice assignment size mismatch`.
 
 ### Ellipsis (`...`) and newaxis (`None`)
 
-Two special subscript elements support multi-dimensional containers such as [tensors](tensors.html):
+Two special subscript elements support multi-dimensional containers such as [tensors](bonus-05-tensors.html):
 
 - **`...` (ellipsis)** is a literal standing for "as many full slices `:` as needed to consume the
   remaining axes". `t[..., 0]` selects index `0` on the last axis of any-rank `t`. `String(...)` is
@@ -393,25 +400,21 @@ isinstance(s, a.Shape)              # True  — s is a shapes_a:Shape
 isinstance(s, b.Shape)              # False — a DIFFERENT class, despite the same declared name
 ```
 
-Matching (used by `isinstance`, a typed [`catch`](12-exceptions.html), and type annotations) is
-**qualified-aware**:
+How a type is matched depends on how it is written:
 
-- A **class value** or a **qualified String** (`"shapes_a:Shape"`) matches that one module's class
-  only — `isinstance(s, a.Shape)` above.
-- A **bare String** type-name (`isinstance(s, "Shape")`) or a bare annotation matches the class-part,
-  so it still matches a same-named class in **any** module (backward-compatible). A *type annotation*
-  name must additionally be **visible at the definition site** (it is validated at compile time — an
-  unknown name is an error, so a typo can't silently never-match); to annotate with a class from an
-  imported module, bind it locally first (`var Shape = mod.Shape`), which still matches any module's
-  `Shape` at runtime.
+- A **class value** — in `isinstance(s, a.Shape)` and `catch a.Shape` — matches that very class, by identity.
+- A **qualified String** (`"shapes_a:Shape"`) matches the class of that name in that module, and a **bare
+  String** (`"Shape"`) a class of that name in **any** module.
+- A **type annotation** is a bare name and matches like the bare String. It must be **visible where the
+  function is defined** (an unknown name is a compile error); to annotate with a class from an imported
+  module, bind it locally first (`var Shape = mod.Shape`).
 - Matching walks the class **chain**, so a subclass matches a base's type — even when the subclass and
   base live in different modules.
 
-Serialization ([`dump`](10-stdlib.html#dump) / [`serialize`](10-stdlib.html#serialize)) stores the
+Serialization ([`dump`](stdlib.html#dump) / [`serialize`](stdlib.html#serialize)) stores the
 qualified name, so a serialized instance reconstructs against **its originating module's** class; if
-that exact class is absent in the loading VM, it falls back to any same-named class (or an old
-bare-name blob resolves to a now-qualified class). The one reserved exception is
-[`StopIteration`](#lazy-generators-_iter_--_next_), a built-in class that is always bare and is
+that exact class is absent in the loading VM, it falls back to any same-named class. The one reserved exception is
+[`StopIteration`](#lazy-generators-iter-next), a built-in class that is always bare and is
 matched by **object identity** — a user class named `StopIteration` in a module (`module:StopIteration`)
 is a genuinely different class, so it is not caught by `catch StopIteration`, is not `isinstance` of
 it, and does **not** end a generator; only the built-in sentinel and real subclasses of it do.
@@ -420,15 +423,15 @@ it, and does **not** end a generator; only the built-in sentinel and real subcla
 
 Define any of these as methods on a class to control how instances respond to operators, built-ins,
 and language constructs. Each takes `self` as its first parameter. A method that isn't defined means
-the corresponding operator throws a clear "no operator" / "not supported" error (except `_ne_`, which
-falls back to `not _eq_`). Names use **single** leading/trailing underscores (`_add_`, not `__add__`).
+the corresponding operator throws (`'Vec' has no operator '_add_'`), with these exceptions: `_eq_`/`_ne_` fall
+back to identity, `_ne_` to `not _eq_`, `_str_` to `<Vec object>`, and `_bool_` to `True`. Names use **single** leading/trailing underscores (`_add_`, not `__add__`).
 
 ### Construction and display
 
 | Method | Invoked by | Returns |
 |--------|-----------|---------|
 | `_init_(self, ...)` | `ClassName(...)` (instance creation) | nothing (initializes `self`) |
-| `_str_(self)` | `String(x)`, `io.print(x)`, f-strings, nested in a collection's text | a `String` |
+| `_str_(self)` | `String(x)`, `io.print(x)`, f-strings, nested in a collection's text | a `String` (any other value is stringified in turn) |
 
 ### Arithmetic operators
 
@@ -451,7 +454,7 @@ Invoked as `x OP y` → `x._op_(y)`; return a `Bool` (or any truthy/falsy value)
 
 | Method | Operator | Notes |
 |--------|----------|-------|
-| `_eq_(self, other)` | `x == y` | also drives `in`, `index`, `count`, `remove` on Lists |
+| `_eq_(self, other)` | `x == y` | also drives `in`, `index`, `count`, `remove` on Lists, and equality of collections holding instances |
 | `_ne_(self, other)` | `x != y` | optional — defaults to `not self._eq_(other)` |
 | `_lt_(self, other)` | `x < y` | also drives `sorted()`, `min()`, `max()` |
 | `_le_(self, other)` | `x <= y` | |
@@ -465,6 +468,8 @@ Invoked as `x OP y` → `x._op_(y)`; return a `Bool` (or any truthy/falsy value)
 | `_neg_(self)` | `-x` | the negated value (returned **raw**, any type) |
 | `_not_(self)` | `not x` | whatever you return, **raw and uncoerced** (any type) |
 
+> Without `_not_`, `not x` is the negated truth value of `x` (through `_bool_` if defined).
+>
 > **`_not_` and `_neg_` do not coerce their result.** Unlike `if`/`while`/`Bool(x)` (which route through
 > `_bool_` and demand a `Bool`), the `not x` and `-x` operators hand back exactly what your method
 > returns — a String, a List, anything. `not obj` is therefore **not** guaranteed to be a `Bool` when the
@@ -509,9 +514,10 @@ for x in Count(0):
 iteration, and you can `catch StopIteration as e:` or `isinstance(e, StopIteration)`. **Strict
 (PEP-479):** only a `StopIteration` raised at `_next_`'s own frame ends iteration; one that leaks from
 a deeper call inside `_next_` surfaces as an error, so a bug can't masquerade as "iteration finished".
+`throw StopIteration` (the class itself) works too.
 `_iter_` **must return an iterator** — there is exactly one iteration protocol. A bare collection
 (`return self.items`) is rejected with *"\_iter\_ must return an iterator"*; wrap it in
-[`iter(...)`](08-builtins.md#iter) (`return iter(self.items)`), which turns any iterable into an
+[`iter(...)`](builtins.html#sym-iter) (`return iter(self.items)`), which turns any iterable into an
 iterator. Returning a native iterator (`iter(...)`, or `range`/`map`/`filter`/`zip`/`enumerate`) works
 too — they are lazy on this same seam. (A pathological cyclic `_iter_`, e.g. `return iter(self)`, is
 depth-guarded into a catchable error rather than crashing.)
@@ -522,7 +528,9 @@ depth-guarded into a catchable error rather than crashing.)
 |--------|-----------|---------|
 | `_call_(self, ...)` | `x(...)` (calling an instance; accepts keyword arguments) | the call result |
 | `_enter_(self)` | entering a `with x as v:` block | the value bound to `v` |
-| `_exit_(self)` | leaving a `with` block (normally or via an exception) | ignored |
+| `_exit_(self)` | leaving a `with` block (normally, via `return`/`break`/`continue`, or via an exception) | ignored |
+
+A class used in `with` needs both: a missing `_exit_` is only noticed when the block ends.
 
 ### Truthiness
 
@@ -530,7 +538,7 @@ depth-guarded into a catchable error rather than crashing.)
 |--------|-----------|---------|
 | `_bool_(self)` | every conditional context — `if x:`, `while x:`, `x and y`, `x or y`, `not x`, `Bool(x)`, `filter`, `all`, `any`, the conditional expression `a if x else b` | a `Bool` |
 
-Without `_bool_`, an instance is **always truthy** — the historical, additive-safe default. Define
+Without `_bool_`, an instance is **always truthy**. Define
 `_bool_` when your class has a natural notion of "empty" or "off" — an empty container, a disabled
 feature flag, a nothing-to-do work item — so plain `if x:` reads correctly. The return **must be a
 Bool** (not an Integer or truthy Non-Bool); a wrong return type throws with a clear message. A
@@ -602,7 +610,7 @@ A few deliberate boundaries:
   method: `x[a:b:c]` on a user class calls `_getitem_(self, Slice(a, b, c))`, and a mixed multi-axis
   subscript `x[i, a:b]` calls `_getitem_(self, i, Slice(a, b, None))`. Inspect a key with
   `type(key) == "Slice"` and resolve it against a length with `key.indices(n)`. See
-  [Basic indexing and slicing](#basic-indexing-and-slicing) below.
+  [Basic indexing and slicing](#basic-indexing-and-slicing).
 - **`_len_` does not drive truthiness.** Kirito's built-in containers are falsy when empty (`if
   xs:` on a `List`, `Dict`, `Set` is the size test), but a user class opts into that behaviour by
   defining `_bool_` explicitly — `_len_` alone doesn't change truthiness. See

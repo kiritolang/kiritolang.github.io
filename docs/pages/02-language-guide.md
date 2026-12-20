@@ -4,8 +4,9 @@ A reference for Kirito's syntax and semantics.
 
 ## Comments and layout
 
-`#` starts a line comment. Blocks use **significant indentation**: a `:` then a newline
-then an indented suite. Tabs and spaces both work, but mixing them ambiguously is an error.
+`#` starts a line comment. Blocks use **significant indentation**: a `:`, then a newline, then an indented
+suite (the body cannot share the line with the `:`; only a [function body](#functions) can). Tabs and spaces
+both work, but mixing them ambiguously is an error.
 
 ```kirito
 var x = 5
@@ -13,11 +14,26 @@ if x > 0:
     io.print("positive")    # indented block
 ```
 
+A statement ends at the end of its line. Inside `( )`, `[ ]` and `{ }` line breaks and comments are ignored, so
+wrap a long expression in parentheses to continue it; there is no backslash continuation and no `;`.
+
+Source files are UTF-8 (a leading byte-order mark and Windows line endings are accepted). Names consist of
+ASCII letters, digits and `_`, and do not start with a digit. These words are reserved:
+
+```
+and as assert break catch class continue discard elif else False finally for Function if in
+InlineFunction None not or pass return switch throw todo True try var while with
+```
+
+`case` and `default` are special only inside a [`switch`](#switch), and any word may follow a `.`
+(`s.discard(x)`).
+
 ## Variables and assignment
 
-`var` declares a name in the current scope; bare `=` rebinds the nearest existing binding (the error
-`name 'X' is not defined` if it doesn't exist). Assignment binds a **name to a value** — it does not
-copy.
+`var` declares a name in the current scope, always with a value; bare `=` rebinds the nearest existing
+binding (the error `name 'X' is not defined` if it doesn't exist). Assignment binds a **name to a value** — it
+does not copy. It is a statement, not an expression: there is no `a = b = 1`, and no `+=` family — write
+`a = a + 1`.
 
 ```kirito
 var a = 1
@@ -62,11 +78,10 @@ value. (Shadowing a name from an *enclosing* function or the module is ordinary 
 is not warned.)
 
 **Closures may read but not rebind a captured variable.** A nested function may freely *read* a variable
-from an enclosing function, but rebinding one — `n = n + 1` on a captured `n` — is a compile error
-(*write-through closures are not allowed*, so closures stay soundly inlinable). For per-closure mutable
-state, capture a **container** and mutate its element (`box[0] = box[0] + 1`) or return the new value.
-Assigning a module-level or class name is unaffected (those are program/class state, not captured
-locals).
+from an enclosing function — it sees the variable's current value, not a copy — but rebinding one — `n = n + 1`
+on a captured `n` — is a compile error. For per-closure mutable state, capture a **container** and mutate its
+element (`box[0] = box[0] + 1`) or return the new value. Assigning a module-level or class name is unaffected
+(those are program/class state, not captured locals).
 
 ## Types
 
@@ -77,20 +92,22 @@ Dynamically typed, strongly typed. Built-in types:
 | `None` | `None` |
 | `Bool` | `True`, `False` |
 | `Integer` | `42`, `-7` (64-bit, two's-complement wraparound on overflow) |
-| `Float` | `3.14`, `1.0` |
+| `Float` | `3.14`, `1.0`, `2e-3` |
 | `String` | `"hi"`, Unicode, code-point indexed |
 | `Bytes` | raw bytes 0–255, byte indexed — `"hi".encode()`, `Bytes([104, 105])`, `fromhex("6869")` |
 | `List` | `[1, 2, 3]` (ordered, mutable) |
-| `Set` | `{1, 2, 3}` (unique, insertion-ordered) |
-| `Dict` | `{"a": 1}` (key→value) |
+| `Set` | `{1, 2, 3}` (unique, insertion-ordered) — an empty one is `Set()` |
+| `Dict` | `{"a": 1}` (key→value) — `{}` is an empty Dict |
+| `Function` | `Function(x): return x * x`, and every built-in function |
 
 `type(x)` returns the type name as a String. Constructors double as converters: `Integer("42")`,
-`Float(3)`, `String(x)`, `Bool(x)`, and `List(iter)`, `Set(iter)`, `Dict(pairs)`.
+`Float(3)`, `String(x)`, `Bool(x)`, and `List(iter)`, `Set(iter)`, `Dict(pairs)`. [Types](types.html) describes
+each type and its methods.
 
 A `String` is Unicode **code points** (stored UTF-8); a `Bytes` is raw **bytes** — the byte-exact
 counterpart for binary data (files, network, `.gz`). Convert with `s.encode([enc])` and
 `b.decode([enc])`; `b[i]` is an Integer, slicing yields `Bytes`, iteration yields Integers. See the
-[Files & I/O lesson](course-13-files-io.html#text-vs-bytes-bytes-encode-decode) for when to reach for it.
+[Files & I/O lesson](course-13-files-io.html) for when to reach for it.
 
 Beyond these, Kirito has a native **numeric stack** — `complex` (complex numbers), `matrix` (real
 matrices/vectors), and `tensor` (N-dimensional arrays with autograd) — covered in the
@@ -113,9 +130,10 @@ toward negative infinity); `%` modulo; `**` right-associative exponentiation. `%
 
 Integer overflow wraps (well-defined), it does not trap.
 Integer literals may be written in decimal, hex (`0xFF`), octal (`0o17`), or binary (`0b1010`). A
-leading zero does **not** mean octal — `007 == 7` (octal needs the `0o` prefix). A float literal needs
-digits on **both** sides of the dot: `3.0` and `0.5` are floats, but `3.` and `.5` are not (and do
-not parse as numbers).
+leading zero does **not** mean octal — `007 == 7` (octal needs the `0o` prefix). A float literal has a
+fraction, an exponent, or both: `3.0`, `0.5`, `2e-3`, `1.5E10`. Digits are required on both sides of the dot
+(`.5` and `3.` are errors) unless an exponent follows it (`3.e5`), and `_` cannot separate digits. There is no
+unary `+`.
 
 There are no bitwise *operators*; use the builtins `bitand`, `bitor`, `bitxor`, `bitnot` and the
 shifts `shl`, `shr` for bit manipulation on Integers:
@@ -129,16 +147,36 @@ shl(1, 8)            # 256
 shr(-8, 1)           # -4   (arithmetic, sign-preserving)
 ```
 
-## Comparisons
+## Operators
 
-`<`, `<=`, `>`, `>=`, `==`, `!=` compare two values and yield a `Bool`; `in` and `not in`
-(membership) parse at this same precedence. On Floats, `==` is **exact IEEE-754 bit equality** —
-`0.1 + 0.2 == 0.3` is `False`. Use `.compare(other, rel_tol, abs_tol)` for tolerant comparison; see
-[Float](types.html#float) for the full contract.
+From the loosest to the tightest binding. Operators of one row group from left to right, except where noted.
 
-Comparisons **do not chain**: `1 < 2 < 3` is *not* `1 < 2 and 2 < 3`. Kirito rejects it at **parse
-time** — `error: chained comparison is not allowed; connect the conditions with 'and'/'or'` — so it is
-never evaluated. Write the conjunction explicitly:
+| Meaning | Operators |
+|---|---|
+| [conditional expression](#conditional-expression), groups from the right | `a if c else b` |
+| logical or | `or` |
+| logical and | `and` |
+| logical not | `not x` |
+| comparison and membership, do not chain | `==` `!=` `<` `<=` `>` `>=` `in` `not in` |
+| addition (and concatenation), subtraction | `+` `-` |
+| multiplication (and repetition), division, floor division, modulo | `*` `/` `//` `%` |
+| negation | `-x` |
+| power, groups from the right; `-2 ** 2` is `-4`, `2 ** -1` is `0.5` | `**` |
+| call, index or slice, member | `f(…)` `x[…]` `x.name` |
+
+`and`/`or` short-circuit and yield one of their operands; `not` yields a `Bool`. There is no identity
+operator: compare `id(a) == id(b)`.
+
+### Comparisons
+
+`<`, `<=`, `>`, `>=`, `==`, `!=` compare two values and yield a `Bool`. `==` and `!=` work between any two values
+(values of unrelated types are unequal); the ordering operators throw on types that have no common order. On
+Floats, `==` is **exact IEEE-754 equality** — `0.1 + 0.2 == 0.3` is `False`. Use
+`.compare(other, rel_tol, abs_tol)` for tolerant comparison; see [Float](types.html#float) for the full contract.
+
+Comparisons **do not chain**: Kirito rejects `1 < 2 < 3` when it parses the file (`chained comparison is not
+allowed; connect the conditions with 'and'/'or'`). Write the conjunction, or parenthesize an inner comparison
+whose Bool you really mean to compare (`(a == b) == c`):
 
 ```kirito
 1 < 2 and 2 < 3     # True   (what you meant)
@@ -157,7 +195,11 @@ s[::-1]             # reversed
 "ab" * 3            # "ababab"
 var n = 5
 f"n squared is {n * n}"
+f"{n:03d} of {7.5:.1f}"     # "005 of 7.5"
 ```
+
+A field may end in `:` and a [format spec](builtins.html#formatting-with-format), which is taken literally (it
+cannot contain fields of its own). `{{` and `}}` stand for single braces.
 
 ### String literals
 
@@ -165,7 +207,8 @@ A string can be written with **single or double quotes** — pick whichever lets
 quote without escaping — and either spelling can be **tripled** (`'''`/`"""`) to make a **multiline**
 string that runs across newlines and may contain lone quotes. Two **prefixes** modify how the body is
 read: `r` makes a **raw** string (backslashes are literal — `\n` is a backslash then an `n`, not a
-newline), and `f` makes an **f-string** (interpolates `{expr}`). They combine as `rf`/`fr`.
+newline), and `f` makes an **f-string** (interpolates `{expr}`). They combine as `rf`/`fr`, in either case.
+Adjacent literals are not joined: use `+`.
 
 ```kirito
 'single quotes'                  # same as "double quotes"
@@ -186,19 +229,13 @@ rf"raw\path\{name}"              # raw f-string: backslashes literal, {expr} sti
 
 Because `'...'` exists, an f-string can hold a single-quoted string key inside its braces:
 `f"{d['key']}"`. Escapes in cooked (non-raw) strings: `\n \t \r \0 \\ \" \'` and `\xHH` (the code
-point U+00HH from two hex digits — e.g. `"\xff"` is one code point, U+00FF, not a raw byte; use
+point U+00HH from exactly two hex digits — e.g. `"\xff"` is one code point, U+00FF, not a raw byte; use
 [`Bytes`](types.html#bytes) for raw bytes). A single-line string can't span a newline (use a triple-quoted form); an
-unterminated string, an unknown escape, or a raw string ending in a lone
-backslash is a clear lex error. An f-string decodes escapes through the **same** decoder as a plain
-string, so `f"\q"` is the same lex error as `"\q"` (and `f"\xHH"` matches `"\xHH"`).
+unterminated string, an unknown escape, or a raw string ending in a lone backslash is an error. An f-string
+accepts the same escapes as a plain one.
 
-Methods: `upper`, `lower` (Unicode-aware), `strip`/`lstrip`/`rstrip`, `split`, `join`, `replace`,
-`startswith`, `endswith`, `find`/`rfind`, `index`/`rindex`, `count`, `format`, the `is...` predicates
-(`isdigit`/`isalpha`/`isalnum`/`isspace`/`islower`/`isupper`), `removeprefix`/`removesuffix`,
-`ljust`/`rjust`/`center`/`zfill`, `partition`/`rpartition`, and `levenshtein` — the Unicode
-(code-point) edit distance to another String, or to **each** String in a List (`"kitten".levenshtein(
-["sitting", "kit"])` → `[3, 3]`); the [`string`](stdlib.html#string) module builds fuzzy matching
-on it.
+Strings have [methods](types.html#string-methods) for searching, splitting, trimming, case, padding and
+formatting.
 
 ## Collections
 
@@ -221,7 +258,8 @@ s.add(4)
 2 in s                     # True
 ```
 
-Slicing supports negative indices and steps: `xs[3:-1]`, `xs[::-1]`, `xs[::2]`.
+Slicing supports negative indices and steps: `xs[3:-1]`, `xs[::-1]`, `xs[::2]`. A List slice can also be
+[assigned](types.html#slices-reach-getitem-setitem).
 
 ## Control flow
 
@@ -244,21 +282,17 @@ for x in iterable:
     ...
 ```
 
-Logical operators `and`/`or`/`not` short-circuit and yield an operand. `break`/`continue` outside a
-loop and `return` outside a function are rejected at parse time.
+A loop has no `else`. `break`/`continue` outside a loop and `return` outside a function are rejected before the
+program runs.
 
-**Comparisons do not chain.** Unlike Python, `a < b < c` is a **parse error** — Kirito will not read it
-as `a < b and b < c`. Connect the conditions explicitly with `and`/`or` (`a < b and b < c`), or wrap an
-inner comparison in parentheses when you really mean to compare its Bool result (`(a == b) == c`). This
-keeps `a < b < c` from silently parsing as `(a < b) < c` (comparing a Bool).
+**`for` iterates a snapshot of a collection.** A `for` loop captures the elements of a List or Set (or the keys of a
+Dict) once, at loop start, then walks that fixed snapshot. So mutating the collection inside the loop is safe and
+well-defined: appending never causes an infinite loop (the new items aren't visited this pass), removing
+every element still visits all the originals (no skipping), and adding a dict key mid-loop does **not** throw.
+In-place mutation of a nested object *is* visible, because it's the same object. A lazy source (`range`,
+`map`, a [generator class](types.html#lazy-generators-iter-next)) is pulled one element at a time instead.
 
-**`for` iterates a snapshot.** A `for` loop captures the iterable's elements (or a dict's keys) once,
-at loop start, then walks that fixed snapshot. So mutating the collection inside the loop is safe and
-well-defined: appending never causes an infinite loop (the new items aren't visited this pass),
-removing every element still visits all the originals (no skipping), and adding a dict key mid-loop
-does **not** throw. The structural change still
-applies to the collection — you just won't see it until the next loop. In-place mutation of a
-nested object you still hold a reference to *is* visible, because it's the same object.
+The loop variable is an ordinary variable of the enclosing scope and keeps its last value after the loop.
 
 ### Conditional expression
 
@@ -273,8 +307,8 @@ io.print("big" if x > 100 else "small")
 ```
 
 It has the lowest precedence of any operator (so `a or b if c else d` parses as `(a or b) if c else
-d`), and it is an expression — usable anywhere a value is, including inside lists, call arguments, and
-`return`. There is no statement form; for multi-line branching use `if`/`elif`/`else`.
+d`), the `else` is required, and it is usable anywhere a value is, including inside lists, call arguments, and
+`return`. For multi-line branching use `if`/`elif`/`else`.
 
 ### `switch`
 
@@ -294,24 +328,25 @@ switch command:
         unknown()
 ```
 
-Each case label must be a **compile-time constant scalar** (`Integer`/`Float`/`String`/`Bool`/`None`),
-matched against the subject **exactly by type and value** — `case 1` and `case 1.0` are distinct. A
-constant **expression over literals** is folded at compile time, so `case 3 + 4`, `case -1`, and
-`case "a" + "b"` are allowed and key to `7` / `-1` / `"abc"`. A label that reads runtime state — a
-variable (`case some_var`), a call, an index/member — or that folds to a non-scalar (`case [1, 2]`), or
-a **duplicate** value, is a **compile-time error** — caught when the enclosing code is compiled, not
-deferred to when the arm is reached. A top-level `switch` is thus caught before the program runs; a
-`switch` inside a function is caught when that function is first compiled (its first call), since
-function bodies compile lazily — so earlier statements may run before the error fires. Because every label is a
-constant, the whole `switch` compiles to one **O(1)** dispatch, independent of the case count. A
-non-scalar *subject* (e.g. a list) has no key and only ever reaches `default`. A second `default` and an
-empty arm body are rejected at parse time. `break`/`continue`/`return` inside an arm propagate to the
-enclosing loop/function as usual; a `switch` with no matching case and no `default` is a no-op.
+Each case label must be a **constant scalar** (`Integer`/`Float`/`String`/`Bool`/`None`), matched against the
+subject **exactly by type and value** — `case 1` and `case 1.0` are distinct. A constant **expression over
+literals** works too: `case 3 + 4`, `case -1`, and `case "a" + "b"` mean `7` / `-1` / `"ab"`. A label that reads
+runtime state — a variable (`case some_var`), a call, an index/member —, a non-scalar label (`case [1, 2]`) and a
+**duplicate** value are **compile errors**: for a top-level `switch` before the program runs, for one inside a
+function when that function is first called.
+
+The whole `switch` compiles to one **O(1)** dispatch, independent of the case count. A non-scalar *subject* (e.g.
+a List) and a NaN only ever reach `default`, which may stand anywhere among the arms. A second `default` and an
+empty arm body are rejected at parse time. `break`/`continue`/`return` inside an arm act on the enclosing
+loop/function; a `switch` with no matching case and no `default` does nothing.
 
 ### Functions
 
 First-class values created with `Function`. Parameters take **keyword arguments**, **default
-values**, and **enforced type annotations**; the return type can be annotated too.
+values**, and **enforced type annotations**; the return type can be annotated too. A parameter with a default
+cannot precede one without. A default is evaluated at each call that needs it, so `xs = []` is a new List every
+time, and it may use the parameters before it (`Function(xs, n = len(xs))`). In a call, keyword arguments
+follow the positional ones. There are no variadic parameters (`*args`): take a List.
 
 ```kirito
 var power = Function(base, exp = 2) -> Integer:
@@ -329,10 +364,15 @@ A non-`None` return annotation also checks the **implicit** `None` a function re
 the end (or hitting a `return`-less branch): such a function annotated `-> Integer` throws `function
 must return Integer, got None`. (`-> None` accepts an explicit `return`, `return None`, or fall-off.)
 
-Annotations are checked at runtime (inheritance-aware for classes). A **union** annotation `[T1, T2]`
-accepts any of several types (`Function(x: [Integer, Float])`); no annotation accepts anything (there
-is no `Any` type). Every annotation name must name a real type — an unknown name is a compile error.
-Inline form: `Function(x): return x * x`.
+Annotations are checked at run time, on every call, without converting anything (`Float` rejects an Integer).
+An annotation is one name, or a **union** `[T1, T2]` that accepts any of several (`Function(x: [Integer,
+Float]) -> [String, None]`); no annotation accepts anything (there is no `Any` type). The name is a built-in
+type — `None`, `Bool`, `Integer`, `Float`, `Number` (Integer or Float), `String`, `Bytes`, `List`, `Set`, `Dict`,
+`Module`, `Class` — or a class in scope, which its subclasses satisfy too. To annotate with a class of another
+module, bind it to a name of its own first (`var Matrix = matrix.Matrix`). An unknown name is a compile error.
+
+A body on the same line as the `:` is a single statement: `return`, `pass`, `todo`, `throw`, `discard`, `assert`,
+an expression, or an assignment — `Function(x): return x * x`. Anything else needs an indented block.
 
 > The **inline** body's `return` takes a single expression — an inline function does not comma-pack.
 > A trailing comma in a **delimited** position belongs to the enclosing brackets: it's the next call
@@ -345,7 +385,7 @@ Inline form: `Function(x): return x * x`.
 #### `InlineFunction` — a guaranteed inline
 
 `Function` *may* be inlined by the compiler when it can (a transparent speed optimization — see
-[performance](32-bonus-07-performance.md)). `InlineFunction` is the same literal but with a
+[performance](bonus-07-performance.html)). `InlineFunction` is the same literal but with a
 **guarantee**: the call is compiled straight into the caller, or it is a **compile error**. There is no
 silent fallback to a normal call. Use it to assert a hot helper really is being inlined.
 
@@ -381,9 +421,9 @@ io.print(power(exp = 3, base = 2))       # 8 (keyword args, any order)
 # power("x") -> error: argument 'base' must be Integer, got String   (same message as Function)
 ```
 
-The body may be a single expression or a block of any statements: loops, `try`/`catch`/`finally`, `with`
-and `switch` work as in a `Function`, a `return` inside them leaves only the body (running the `finally`
-and `_exit_` it crosses), and the body's locals stay isolated from the caller's:
+The body may be a single expression or a block of any statements but a class or a nested function: loops,
+`try`/`catch`/`finally`, `with` and `switch` work as in a `Function`, a `return` inside them leaves only the body
+(running the `finally` and `_exit_` it crosses), and the body's locals stay isolated from the caller's:
 
 ```kirito
 var io = import("io")
@@ -395,12 +435,14 @@ var find = InlineFunction(rows, wanted):
 io.print(find([[1, 2], [3, 4]], 3))      # 1
 ```
 
-It must be a **direct, non-recursive** call, and its body may **not** contain a class or a nested
-function; either of those (and recursion, or nesting too deep) is a compile error telling you to use
-`Function`. Each error names the reason; see [exceptions](12-exceptions.md).
+The call must be **direct and non-recursive**. Recursion, a class or a nested function in the body, and nesting
+more than 8 levels deep are compile errors telling you to use `Function`; each names the reason, see
+[exceptions](exceptions.html#compiler-inlinefunction-the-inline-or-error-guarantee).
 
-A bare `InlineFunction(...)` **literal** is not a first-class value — passing, returning, storing, or
-making it a class method is a compile error (use `Function`). But **binding it to a name** —
+An `InlineFunction(...)` **literal** can be called on the spot, be the function of a `map`/`filter` that a `for`
+loop iterates directly, or be the `key` of `sorted`/`min`/`max`. Anywhere else — passing, returning, storing it, or
+making it a class method — it is not a first-class value, and using it as one is a compile error (use
+`Function`). But **binding it to a name** —
 `var sq = InlineFunction(x): return x * x` — is fine: `sq` is an ordinary function value (you can pass it,
 alias it, call it from a nested function) that *additionally* inlines its **direct, same-scope** calls.
 A same-scope `sq(a)` that cannot be inlined is the compile error above; a call from another function is a
@@ -415,8 +457,10 @@ debugging escape hatch. An inlined call is not its own stack frame, so it does n
 ## Packing and unpacking
 
 A bare comma sequence packs into a List; the left side of `=`, `var`, and `for` unpacks any iterable,
-with one optional starred target absorbing the surplus. The starred target can sit **anywhere** —
-at the start, middle, or end of the target list.
+with one optional starred target absorbing the surplus (a List, possibly empty). The starred target can sit
+**anywhere** — at the start, middle, or end of the target list. The targets of `=` may be names, `x[i]` and
+`x.attr`; those of `var` and `for` are new names. Targets do not nest, and a star is not allowed in a call or a
+literal.
 
 <!--norun (syntax skeleton with ... placeholders)-->
 ```kirito
@@ -424,8 +468,10 @@ var t = 1, 2, 3            # t == [1, 2, 3]
 var a, b = 1, 2            # a == 1, b == 2
 a, b = b, a               # swap
 var first, *rest = [1, 2, 3, 4]   # first == 1, rest == [2, 3, 4]
+var only, = [7]            # a trailing comma unpacks exactly one value
 var *init, last = [1, 2, 3, 4]    # init == [1, 2, 3], last == 4
 var head, *mid, tail = [1, 2, 3, 4, 5]   # head == 1, mid == [2, 3, 4], tail == 5
+row[0], row[1] = row[1], row[0]
 for k, v in d.items():
     ...
 ```
@@ -445,11 +491,19 @@ class Dog(Animal):            # inheritance
         return f"{self.name} says woof"
 ```
 
+`class Name:` or `class Name(Base):` — a class has at most one base. The body runs once, when the class statement
+does; every name it binds becomes an attribute shared by the instances: a `Function` is a method, whose first
+parameter receives the instance, and any other value a default that `self.x = …` overrides for one instance. A
+class without an `_init_` (its own or inherited) is called without arguments. Instances accept new attributes
+at any time; a class itself cannot be read or changed through `Name.member`.
+
+**Privacy.** A name with one leading underscore and no trailing one (`_id`) can only be used inside the methods of
+the instance's class, its bases and its subclasses; anything else throws `cannot access private member '_id' of
+'Animal' outside its class`.
+
 Special methods use names wrapped in a **single** leading and trailing underscore: `_init_`, `_str_`,
-`_add_`/`_sub_`/`_mul_`/..., `_eq_`/`_lt_`/..., `_neg_`, `_not_`, `_bool_` (opt-in truthiness —
-`if x:` etc. dispatch through it), `_call_`, `_getitem_`/`_setitem_`, `_len_`,
-`_contains_`, `_iter_`, `_enter_`/`_exit_`, and `_hash_` (opt-in hashability — see
-[Types → Hashability](types.html#hashability-set-dict-keys)).
+`_add_`, `_eq_`, `_getitem_`, `_iter_`, `_call_`, … They let instances take part in operators, indexing, iteration,
+calls, truth tests, `with` and hashing; [Types](types.html#special-methods-operator-overloading) lists them all.
 
 ### `_super_()` — the parent view
 
@@ -495,7 +549,7 @@ call in that class's methods; there is no good reason to do it.
 
 ## Exceptions
 
-The keywords `throw`/`try`/`catch`/`finally` with indented blocks. `throw` throws; `try`/`catch [Type as e]`/`finally` handles.
+`throw VALUE` throws any value; `try`/`catch`/`finally` handles it.
 
 ```kirito
 class ValueError:
@@ -510,15 +564,22 @@ finally:
     io.print("always runs")
 ```
 
-Typed `catch` matches via the class chain (a subclass matches its base). A bare `catch:` catches
-everything.
+`catch Type as name:` (`as name` is optional) handles a value of that type: a class matches its instances and those of
+its subclasses, a built-in type or a type-name String matches as in
+[`isinstance`](builtins.html#sym-isinstance). The errors of the interpreter itself arrive as their message
+String, so `catch String as e` handles them too. A bare `catch:` or `catch as e:` handles everything. The first
+handler that matches runs; if none does, the value travels on. `finally` always runs, also when the block is left
+by `return`, `break` or `continue`.
+
+`throw` needs a value: there is no bare `throw` — to pass an exception on, throw it again (`throw e`). See the
+[exceptions reference](exceptions.html) for every message.
 
 ### `assert`
 
-`assert CONDITION[, message]` throws a catchable error when `CONDITION` is falsy, and does nothing
+`assert CONDITION[, value]` throws when `CONDITION` is falsy, and does nothing
 when it is truthy — a compact way to state an invariant at the point it must hold. The optional
-`message` (any expression) becomes the error text; without one it reads `"assertion failed"`. The
-error is an ordinary exception, so a surrounding `try`/`catch` can intercept it.
+`value` (any expression, usually a message) is what gets thrown; without one it is the String `"assertion
+failed"`. A surrounding `try`/`catch` can intercept it.
 
 ```kirito
 var withdraw = Function(balance, amount):
@@ -529,6 +590,9 @@ var withdraw = Function(balance, amount):
 
 ## Context managers
 
+`with EXPR as name:` (`as name` is optional) calls `_enter_()` on the value, binds what it returns, and calls
+`_exit_()` when the block is left, normally or not. Files, sockets and locks support it; so does any class
+[that defines the two methods](types.html#callable-and-context-manager-protocol).
 <!--norun (reads a file that need not exist)-->
 ```kirito
 with io.open("file.txt", "r") as f:
@@ -539,8 +603,10 @@ with io.open("file.txt", "r") as f:
 
 ## Modules
 
-`import("name")` returns a module value; access members with `.`. Modules are resolved from the
-bundled stdlib, then from `.ki` files on the import path. Each module loads once per VM.
+`import("name")` returns a module value; access members with `.`. It is an ordinary function: bind its result, usually
+at the top of the file. Modules are resolved from the bundled stdlib, then from `.ki` files on the import path
+(the directory of the program, `--lib` directories, `KIRITO_PATH` and installed packages). Each module loads once
+per VM. Every top-level name of a file is a member of its module, except the private ones (`_name`).
 
 ```kirito
 var math = import("math")
@@ -558,7 +624,7 @@ documents every module; the [course](course-14-stdlib-tour.html) tours the highl
 A `class` defined in an imported module is identified by a **qualified name** `module:Class` (e.g. a
 `Shape` in `shapes.ki` is `shapes:Shape`), so two same-named classes in different modules are distinct
 to `isinstance`, a typed `catch`, and serialization — see
-[Qualified class names](types.html#qualified-class-names-moduleclass). Classes in the main script and
+[Qualified class names](types.html#qualified-class-names-module-class). Classes in the main script and
 the stdlib keep bare names.
 
 A module's members only become visible once its body has finished running, so a **circular import**
@@ -592,7 +658,8 @@ library reference).
 ## The `discard` statement and warnings
 
 A bare expression whose non-`None` value is dropped triggers a warning (it's probably a mistake).
-Use `discard EXPR` to say "I'm intentionally ignoring this result":
+Use `discard EXPR` to say "I'm intentionally ignoring this result". Calls to functions the analyzer cannot see
+through (methods, module functions) are not reported.
 
 <!--norun (syntax fragment, placeholder names)-->
 ```kirito
@@ -600,16 +667,17 @@ discard validate(x)    # called for its side effect / exception; result ignored 
 ```
 
 A non-fatal analysis pass flags several more likely mistakes: a **local variable assigned but never
-used**; a **`var` re-declared** in the same block; **unreachable code** after a `return`/`throw`/
-`break`/`continue`; **self-assignment** (`x = x`); a **duplicate keyword argument** in a call; a
-**self-referential initializer** (`var x = x` that reads the unassigned new binding); **duplicate
-constant keys** in a dict literal; a variable **read before its declaration** in the same scope; a
-**call to a builtin that cannot bind** its arguments (`len(1, 2)`); a function **annotated to return a
-value that can end without returning one**; and a number literal **divided by a literal zero**. The
-pass stays silent when it cannot be sure, so a missing warning proves nothing. (`todo` also deliberately emits a reminder warning at its
-location.) Warnings carry `file:line:col`, go to stderr, and never stop execution; `-w` / `--no-warn`
-disables them. (A **duplicate parameter name** is a hard *parser* error, not a warning — see
-[Exceptions](12-exceptions.md).) Warnings only surface through the CLI analyzer.
+used** (a name starting with `_` is exempt); a **`var` re-declared** in the same block, or **shadowing** one of an
+enclosing block; **unreachable code** after a `return`/`throw`/`break`/`continue`; **self-assignment** (`x = x`); a
+**duplicate keyword argument** in a call; a **self-referential initializer** (`var x = x` that reads the
+unassigned new binding); **duplicate constant keys** in a dict literal; a variable **read before its
+declaration** in the same scope; a **call to a builtin that cannot bind** its arguments (`len(1, 2)`); a function
+**annotated to return a value that can end without returning one**; and a number literal **divided by a
+literal zero**. The pass stays silent when it cannot be sure, so a missing warning proves nothing.
+
+Warnings carry `file:line:col`, go to stderr, and never stop execution; `-w` / `--no-warn` disables them. Only
+the file you run is analyzed, not the modules it imports.
+[Static analysis warnings](exceptions.html#static-analysis-warnings-not-exceptions) lists every text.
 
 ## `pass` and `todo`
 

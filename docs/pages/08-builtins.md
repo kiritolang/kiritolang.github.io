@@ -6,9 +6,9 @@ These names are available everywhere without an `import`. Each entry lists a sig
 **Keyword arguments everywhere.** Every fixed-arity builtin declares a **signature**, so it accepts
 its parameters by name and in any order, with defaults — e.g. `Integer(x = "42")`,
 `round(3.14159, ndigits = 2)`, `sorted(xs, reverse = True)`, `pow(2, 10, mod = 1000)`. `inspect(fn)`
-prints those parameter names, types, and return type live. Genuinely **variadic** builtins
-(`min`, `max`, `zip`, `range`) take a positional list and advertise themselves as `name(...)`
-under `inspect`; `min`/`max` additionally accept the keyword options `key=` and `default=`.
+prints those parameter names, types, and return type. The **variadic** builtins (`min`, `max`, `zip`,
+`range`) show as `name(...)` under `inspect`; `zip` takes no keywords, the others those listed below.
+The names are ordinary bindings of the global scope: a `var` of the same name hides one in its own scope.
 
 A leading `*args` below denotes a variadic positional list; `[arg]` denotes an optional argument.
 
@@ -17,10 +17,11 @@ A leading `*args` below denotes a variadic positional list; `[arg]` denotes an o
 The type constructors double as converters and are keyword-callable by their
 parameter name.
 
-- `type(x) → String` — the type name of `x` (e.g. `"Integer"`, `"List"`, a user class's name). Note a
+- `type(x) → String` — the type name of `x` (e.g. `"Integer"`, `"List"`, a user class's name, which is
+  `"module:Class"` for a class of an imported file). Note a
   **class value and its instances share one name** — `type(Foo)` and `type(Foo())` are both `"Foo"` — so
-  `type()` alone can't tell a class from its instance, and `isinstance(v, type(v))` (which holds for every
-  other value) is `False` when `v` is itself a class value.
+  `type()` alone can't tell a class from its instance, and `isinstance(v, type(v))`, which holds for
+  instances and for every type with a constructor, is `False` when `v` is itself a class value.
 - `Integer(x) → Integer` — convert to a 64-bit integer. Accepts `Bool` (`True`→`1`), `Float`
   (truncates toward zero; rejects NaN/∞/out-of-range), or a `String` in decimal or `0x`/`0o`/`0b`
   form (the base prefix is case-insensitive — `0X`/`0O`/`0B` also work; surrounding whitespace and a
@@ -37,9 +38,9 @@ parameter name.
 - `List([iterable]) → List` — an empty list, or a new list built from any iterable. `List(iterable = xs)`.
 - `Set([iterable]) → Set` — an empty set, or a set of the distinct elements of an iterable.
 - `Dict([iterable]) → Dict` — an empty dict, or a dict from an iterable of `[key, value]` pairs.
-- `Bytes(x[, encoding]) → Bytes` — build a [`Bytes`](types.html#bytes) from a `List` of Integers (0–255),
-  an Integer `n` (`n` zero bytes), a `String` (encoded; default `utf-8`, also `latin-1`/`ascii`), or
-  another `Bytes`. No argument (or `None`) gives empty `Bytes`.
+- `Bytes([x][, encoding]) → Bytes` — build a [`Bytes`](types.html#bytes) from an iterable of Integers
+  (0–255), an Integer `n` (`n` zero bytes), a `String` (encoded; default `utf-8`, also `latin-1`/`ascii`),
+  or another `Bytes`. No argument (or `None`) gives empty `Bytes`.
 - `fromhex(s) → Bytes` — parse a hex `String` (spaces allowed) into `Bytes` (the inverse of the
   `b.hex()` method). E.g. `fromhex("48 69").decode() == "Hi"`.
 - `isinstance(value, type) → Bool` — whether `value` is an instance of `type`. `type` may be a
@@ -49,17 +50,15 @@ parameter name.
   forms: `catch String as e`, `catch SomeClass as e`.) Note `Bool` is its **own** type, not a subtype
   of `Integer`: `isinstance(True, Integer)` is `False` (and `isinstance(1, Bool)` is `False`).
   The type-name `String` form also accepts the **pseudo-types** `"Number"` (Integer or Float),
-  `"Function"`, `"Module"`, `"None"`, and a **native object's type name**
-  (e.g. `isinstance(m, "Matrix")`). (There is no `"Any"` — an unknown type name simply matches nothing.)
+  `"Function"`, `"Module"`, `"Class"` (a class value), `"None"`, and the type name of a native object
+  (e.g. `isinstance(m, "Matrix")`). An unknown type name matches nothing. For a `range`, a `map` and the
+  other iterators, a `Slice` and `...`, compare `type(x)` instead.
 
-  > **Matching is by class NAME, not identity.** For a user class, `isinstance` (and a typed `catch`,
-  > and an enforcing type annotation) test whether the value's class **chain** contains a class of the
-  > **same name** — they do not compare class identity. So two *distinct* classes that happen to share a
-  > name (e.g. one defined in each of two modules, or a class redefined after instances were made) are
-  > treated as the same type here. This is deliberate: it is what lets a deserialized instance
-  > (`dump`/`serialize`) re-match its class after a round-trip into a fresh VM, where the rebuilt class is
-  > a different object than the original. Keep user class names distinct if you rely on `isinstance` /
-  > typed `catch` to tell two types apart.
+  > **A class value matches by identity, a String by name.** `isinstance(x, Foo)` walks the class chain of
+  > `x` and looks for that very class: a same-named class of another module does not match, and neither does
+  > a class redefined after `x` was made. `isinstance(x, "Foo")` matches any class with that name, in any
+  > module; `isinstance(x, "shapes:Foo")` names one module's class. A typed `catch` follows the same rules; a
+  > [type annotation](language-guide.html#functions) matches by name.
 - `hasattr(obj, name: String) → Bool` — whether `obj.name` resolves to an attribute or method. It is
   **existence**, not value: an attribute set to `None` still exists, so `hasattr` returns `True` for it
   (this is the whole point — it tells a present-but-`None` attribute apart from a missing one). Works
@@ -87,7 +86,7 @@ parameter name.
   `a:b:c` subscript syntax produces. Has `.start`/`.stop`/`.step` (any may be `None`) and
   `.indices(length) → [start, stop, step]`, which resolves the bounds against a concrete length
   (Python clamping rules; a `step` of `0` throws). See
-  [Basic indexing and slicing](09-types.md#basic-indexing-and-slicing).
+  [Basic indexing and slicing](types.html#basic-indexing-and-slicing).
 - `enumerate(iterable[, start]) → Iterator` — a **lazy** iterator of `[index, value]` pairs, indices
   starting at `0` (or at `start`, e.g. `enumerate(xs, start = 1)`). Wrap in `List(...)` to materialize.
 - `zip(*iterables) → Iterator` — a **lazy** iterator of `[a, b, …]` tuples drawn position-wise from the
@@ -97,35 +96,42 @@ parameter name.
   is truthy.
 - `iter(iterable) → Iterator` — the explicit iterator over any iterable. Its main use is the iteration
   protocol: a class becomes iterable by returning `iter(<its backing collection>)` from
-  [`_iter_`](09-types.md#user-defined-classes) — a bare List from `_iter_` is **not** accepted. Like
+  [`_iter_`](types.html#lazy-generators-iter-next) — a bare List from `_iter_` is **not** accepted. Like
   `map`/`filter`, the view is **lazy** (streams a lazy source instead of materializing it) and
   re-iterable. `iter` of a non-iterable throws when it is consumed. A user `_next_` signals exhaustion by
-  raising the global builtin [`StopIteration`](09-types.md#user-defined-classes) (see also the
-  [exceptions reference](12-exceptions.md)).
+  raising `StopIteration`.
+- `StopIteration` — the built-in exception class that ends a user-defined iterator: `throw
+  StopIteration()` from [`_next_`](types.html#lazy-generators-iter-next). It can be subclassed and caught like
+  any class.
 
-  > **Lazy note.** `map`/`filter`/`zip`/`enumerate` return a one-pass **iterator** (like Python 3), not a
-  > List: `type(map(f, xs))` is `"map"`, the result is not indexable and is not `== [a, list]`, and a
-  > non-iterable/non-callable argument throws when the result is *iterated*, not when it is created. Feed
-  > it to a `for` loop or an eager consumer (`List(...)`, `sum`, `sorted`, unpacking) to use it. Consumers
-  > that fold — `sum`/`min`/`max`/`all`/`any` and `str.join`/`list.extend` — **stream** it without a temp
-  > List, so `any(...)`/`all(...)` short-circuit even over an infinite generator.
+  > **Lazy note.** `map`/`filter`/`zip`/`enumerate`/`iter` return an **iterator**, not a List:
+  > `type(map(f, xs))` is `"map"`, the result has no length, cannot be indexed or tested with `in`, and is not
+  > equal to a List. The function runs, and a non-iterable/non-callable argument throws, when the result is
+  > *iterated*, not when it is created. Each iteration starts over from the source (and calls the function
+  > again), so the same `map` can be walked twice. Feed it to a `for` loop or an eager consumer (`List(...)`,
+  > `sorted`, unpacking) to use it. `sum`/`min`/`max`/`all`/`any` and `String.join`/`List.extend` **stream** it
+  > without a temporary List, so `any(...)`/`all(...)` stop early even over an infinite generator.
 - `reversed(iterable) → List` — the elements in reverse order.
 - `sorted(iterable[, key][, reverse]) → List` — a new **stable**-sorted list. `key` is an optional
   function mapping each element to its comparison key (computed once per element); `reverse = True`
   sorts descending. `sorted(xs, key = len, reverse = True)`.
-- `sum(iterable, start = 0) → Number` — the sum of a sequence of numbers, added onto `start`. Pure
+- `sum(iterable[, start]) → Number` — the sum of a sequence of numbers, added onto `start` (default `0`). Pure
   `Integer`/`Float` scalars use a fast accumulator (an `Integer` if every element and `start` are
-  Integers, else a `Float`); a numeric value type (`BigInt`, `Complex`) folds via its own `+`, giving a
-  value of that type. A non-number element (or `start`) throws — `sum` does **not** concatenate Strings
+  Integers, else a `Float`); instances (`BigInt`, `Complex`, a class with `_add_`) fold via their own `+`, giving a
+  value of that type. Any other element or `start` (a Bool too) throws — `sum` does **not** concatenate Strings
   or Lists. `sum([])` is `start` (`0` by default).
 - `min(*args[, key][, default]) → value` / `max(*args[, key][, default]) → value` — the smallest /
   largest of a single iterable (`min(xs)`) or of several positional values (`min(a, b, c)`). `key` is
   an optional function producing the comparison key; `default` is returned when the (single) iterable
-  is empty — without it, an empty sequence throws. `max(words, key = len)`.
+  is empty — without it, an empty sequence throws. Of equal candidates the first wins.
+  `max(words, key = len)`.
 - `all(iterable) → Bool` — `True` if every element is truthy (vacuously `True` when empty).
 - `any(iterable) → Bool` — `True` if at least one element is truthy.
 
 ## Numbers
+
+These functions take the built-in numbers; `abs`, `round`, `divmod` and `pow` do not accept a `BigInt`, a
+`Complex` or a user class — use the operators (`//`, `%`, `**`) or the module's own functions for those.
 
 - `abs(x) → Number` — absolute value of an Integer or Float (Integer `abs` wraps two's-complement at
   `INT64_MIN`, consistent with Kirito's fixed-width integers).
@@ -134,9 +140,10 @@ parameter name.
   `round(pi, ndigits = 2)`. Ties round **half away from zero** (`round(0.5) == 1`, `round(-1.5) == -2`),
   not round-half-to-even. A `NaN`/infinite `x` throws in the `→ Integer` form (no `ndigits`) but passes
   through unchanged when `ndigits` is given (`round(nan, 2)` is `nan`).
-- `divmod(a, b) → List` — `[a // b, a % b]` in one step, using floor semantics.
+- `divmod(a, b) → List` — `[a // b, a % b]` in one step. Both round toward negative infinity, so the
+  remainder takes the sign of the divisor: `divmod(-7, 3) == [-3, 2]`.
 - `pow(base, exp[, mod]) → Number` — exponentiation; the 3-argument form is modular,
-  `(base ** exp) % mod`, computed efficiently over non-negative Integers (`mod` must be positive and
+  `(base ** exp) % mod`, computed without overflow for Integers (`mod` must be positive and
   `exp` non-negative; both throw otherwise). `pow(2, 10, mod = 1000)`.
 - `bin(n) → String` — the base-2 text of an Integer with a `0b` prefix (sign-aware).
 - `oct(n) → String` — the base-8 text of an Integer with a `0o` prefix (sign-aware).
@@ -145,10 +152,10 @@ parameter name.
 - `bitor(a, b) → Integer` — bitwise OR of two Integers (Kirito has no `|` operator).
 - `bitxor(a, b) → Integer` — bitwise XOR of two Integers (Kirito has no `^` operator).
 - `bitnot(a) → Integer` — bitwise NOT (`~a`, i.e. `-a - 1`).
-- `shl(a, n) → Integer` — shift `a` left by `n ≥ 0` bits.
+- `shl(a, n) → Integer` — shift `a` left by `n ≥ 0` bits; `0` from 64 on.
 - `shr(a, n) → Integer` — shift `a` right by `n ≥ 0` bits (arithmetic, sign-preserving).
 - `ord(char) → Integer` — the Unicode code point of a single-character String.
-- `chr(codepoint) → String` — the single-character String for a code point.
+- `chr(codepoint) → String` — the single-character String for a code point (0–0x10FFFF, no surrogates).
 - `format(value[, spec]) → String` — format a value with a mini-format-spec (see below).
 
 > Float `==` is exact IEEE-754 bit equality; use `.compare` for tolerance — see
@@ -156,7 +163,20 @@ parameter name.
 
 ## Formatting with `format`
 
-`format(value, spec)` applies a spec of the form `[[fill]align][sign][#][0][width][,][.precision][type]`:
+`format(value, spec)` applies a spec of the form `[[fill]align][sign][#][0][width][,][.precision][type]`; an
+f-string takes the same spec after a colon (`f"{x:.2f}"`). Without a spec, `format(value)` is `String(value)`.
+
+| Part | Meaning |
+|------|---------|
+| fill | any one ASCII character; needs an `align` after it |
+| align | `<` left, `>` right, `^` center, `=` pad between the sign and the digits. Default: left for text, right for numbers |
+| sign | `+` always, a space for a blank before non-negative numbers, `-` (default) only negatives |
+| alternate form `#` | put `0b`/`0o`/`0x` before a `b`/`o`/`x` number |
+| zero padding `0` | pad with zeros after the sign |
+| width | minimum width in characters |
+| grouping `,` | group thousands (decimal types only) |
+| precision | digits after the point (`f`, `e`, `%`), significant digits (`g`), or the maximum length (text) |
+| type | Integer: `d` (default) `b` `o` `x` `X`. Any number: `f` `e` `g` (the default of a Float) `%` (times 100). Any value: `s` (the default of everything else) |
 
 ```kirito
 format(42, "05d")        # "00042"
@@ -170,35 +190,18 @@ format("x", "*^7")       # "***x***"   (custom fill)
 format(-42, "+06d")      # "-00042"    (sign + zero-pad)
 ```
 
-Numeric-only flags on a **String** presentation are rejected rather than silently ignored:
-`format("x", "+5")`, `format("x", "#6")`, `format("x", "=6")`, and `format("x", ",")` all throw
-(the sign, `#` alternate form, `=` sign-aware alignment, and `,` grouping are meaningless on a
-String). Fill/align/width/precision still work on Strings.
+Combinations that make no sense throw instead of being ignored: a sign, `#`, `=` or `,` on text, a precision
+on an Integer type, `,` with `b`/`o`/`x`, and an Integer type for a Float. A Float without a type and
+precision shows six significant digits (`format(3.14159265, "10")`), unlike `String(x)`.
 
 ## Introspection and modules
 
 - `import(name) → Module` — load and return the named module (cached per VM). `import(name = "io")`.
-  A circular import (a module that imports itself directly or through a chain `a → b → a`) is
-  detected and throws `circular import detected: ...` naming the cycle, rather than recursing until
-  the stack overflows.
+  A circular import (a module that imports itself directly or through a chain `a → b → a`) throws
+  `circular import detected: ...` naming the cycle. See [Modules](language-guide.html#modules).
 - `inspect(x) → String` — a human-readable description of the public methods/attributes (with
-  signatures, type annotations, and defaults) of a class, instance, module, function, or **native
-  object** (e.g. a `Random`, `Matrix`, `BytesIO`, `DateTime`, regex `Pattern`/`Match`, `Socket`,
-  `Response`, …) — every native type declares its members for introspection. Native
-  functions/modules that declare a signature are shown the same way.
+  signatures, type annotations, and defaults) of a class, instance, module, function, built-in value or
+  native object (a `Random`, `Matrix`, `Socket`, …). Defaults of Kirito functions show as `...`.
 
 > `print` and `input` are **not** builtins — they live in the `io` module:
 > `import("io").print(...)`. See the [standard library](stdlib.html#io) reference.
-
-## Notes
-
-- `divmod`/`//`/`%` use floor semantics — the quotient rounds toward negative infinity and the
-  remainder takes the sign of the divisor: `divmod(-7, 3) == [-3, 2]`.
-- `range` is lazy — `for i in range(30000000)` iterates in O(1) memory (no List is built); a
-  *materializing* use (`String(r)`, `List(r)`, slicing) pays for the elements. The 32M-element cap is
-  enforced when the range is **constructed**, so a range longer than the cap throws `range too large`
-  regardless of how it is used (iterated or materialized).
-- `min`/`max` throw on an empty sequence unless `default` is given; `sum([])` is `0`.
-- Passing a non-iterable where an iterable is expected throws a clean `is not iterable` error.
-- An unknown keyword, a duplicated argument, a missing required argument, or too many positionals all
-  throw a clear, catchable error naming the function and argument.
