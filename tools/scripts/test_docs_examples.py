@@ -85,7 +85,9 @@ def run_block(ki, body):
     try:
         # -w silences the "re-declared in this block" warning when a snippet re-imports something
         # we've already pre-loaded — those warnings are noise, not failures.
-        p = subprocess.run([ki, "-w", tmp], capture_output=True, timeout=30)
+        # An example that calls io.input gets its line from here: inheriting our stdin would make the result
+        # depend on how this script was started (an open terminal or pipe blocks it until the timeout).
+        p = subprocess.run([ki, "-w", tmp], capture_output=True, timeout=30, input=b"Ada\n")
         return p.returncode, (p.stdout + p.stderr).decode(errors="replace")
     finally:
         os.unlink(tmp)
