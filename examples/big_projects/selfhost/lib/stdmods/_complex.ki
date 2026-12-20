@@ -176,7 +176,7 @@ class Complex:
     var _eq_ = Function(self, o):
         if type(o) == "Complex":
             return self.re == o.re and self.im == o.im
-        return (type(o) == "Integer" or type(o) == "Float") and self.im == 0.0 and self.re == Float(o)
+        return (type(o) == "Integer" or type(o) == "Float") and self.im == 0.0 and self.re == o
     var _bool_ = Function(self): return not isZero(self)
     var _str_ = Function(self): return _text(self.re, self.im)
     var conjugate = Function(self): return Complex(self.re, -self.im)

@@ -199,6 +199,8 @@ var bytesReadLine = Function(s, a):
     s.position = min(end + 1, max(start, len(s.data)))
     return rawText(s.data[start:end])
 var bytesTruncate = Function(s, a):
+    if s.position > MAX_BYTES:
+        throw "BytesIO too large"
     s.data = s.data[:s.position] if s.position <= len(s.data) else s.data + Bytes([0]) * (s.position - len(s.data))
     return len(s.data)
 var BYTESIO = {"write": [["data"], 1, bytesWrite], "writelines": [["lines"], 1, writeLines], "read": [["size"], 0, bytesRead],

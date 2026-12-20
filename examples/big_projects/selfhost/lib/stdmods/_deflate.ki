@@ -228,27 +228,35 @@ class _Bits:
         self.count = 0
         return self.pos
 
-# A canonical Huffman code as a table over the next bits: symbol * 16 + length wherever that code comes next, -1
-# where none does. `bits` is how much is read before a code counts as unknown.
+# A canonical Huffman code as a table over the next bits: symbol * 16 + length wherever that code comes next. The
+# codes must fill it. But as in zlib, a `sparse` table may also hold no code or a single one of one bit: the rest is
+# -1, which counts as unknown after `bits` bits.
 class _Codes:
-    var _init_ = Function(self, lengths, bits):
+    var _init_ = Function(self, lengths, bits, sparse = False):
         var members = List(map(Function(n): return [], range(16)))
         for symbol, n in enumerate(lengths):
             members[n].append(symbol)
+        var unused = 1
+        for n in range(1, bits + 1):
+            unused = unused * 2 - len(members[n])
+            if unused < 0:
+                throw "over-subscribed Huffman code"
+        var longest = max(lengths)
+        if unused > 0 and not (sparse and (longest == 0 or longest == 1 and len(members[1]) == 1)):
+            throw "incomplete Huffman code"
         var table = [-1]
         var code = 0
-        for n in range(1, max(lengths) + 1):
+        for n in range(1, longest + 1):
             table = table + table
             code = code * 2
             for symbol in members[n]:
-                if code < len(table):     # more codes than fit: the surplus is unreachable
-                    table[_reversed(code, n)] = symbol * 16 + n
+                table[_reversed(code, n)] = symbol * 16 + n
                 code = code + 1
         self.table = table
         self.mask = len(table) - 1
         self.bits = bits
 var _FIXED_LITERALS = _Codes([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8, 9)
-var _FIXED_DISTANCES = _Codes([5] * 30, 5)
+var _FIXED_DISTANCES = _Codes([5] * 32, 5)      # symbols 30 and 31 have codes, but no valid stream uses them
 # What went wrong when `used` bits were read: the end of the data comes first.
 var _failure = Function(message, used, size): return _ENDED if used > size * 8 else message
 
@@ -333,7 +341,10 @@ var _dynamicBlock = Function(reader, out, limit):
     var literals = reader.take(5) + 257
     var total = literals + reader.take(5) + 1
     var lengths = [0] * 19
-    for i in range(reader.take(4) + 4):
+    var count = reader.take(4) + 4
+    if literals > 286 or total - literals > 30:
+        throw "too many length or distance symbols"
+    for i in range(count):
         lengths[_ORDER[i]] = reader.take(3)
     var codes = _Codes(lengths, 7)
     lengths = []
@@ -354,7 +365,9 @@ var _dynamicBlock = Function(reader, out, limit):
             lengths.extend([0] * (3 + reader.take(3) if symbol == 17 else 11 + reader.take(7)))
     if len(lengths) != total:
         throw "bad dynamic lengths"
-    _codedBlock(reader, _Codes(lengths[:literals], 15), _Codes(lengths[literals:], 15), out, limit)
+    if lengths[256] == 0:
+        throw "missing end-of-block code"
+    _codedBlock(reader, _Codes(lengths[:literals], 15, True), _Codes(lengths[literals:], 15, True), out, limit)
 
 var padded = Function(data): return data + _SLACK
 # Decompress from `start` in the `size` bytes of data that were then padded(): [the bytes, the position after].
@@ -374,7 +387,12 @@ var inflateFrom = Function(data, size, start, limit):
             default:
                 throw "invalid block type"
     return [Bytes(out), reader.align()]
-var inflate = Function(data): return inflateFrom(padded(data), len(data), 0, MAX_OUTPUT)[0]
+# Data that is exactly one stream.
+var inflate = Function(data):
+    var out, end = inflateFrom(padded(data), len(data), 0, MAX_OUTPUT)
+    if end != len(data):
+        throw "trailing data after the deflate stream"
+    return out
 
 # Apply a codec over Bytes to a String or Bytes, returning the same type. Its errors get the module's prefix.
 var coded = Function(data, name, prefix, codec):

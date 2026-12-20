@@ -90,9 +90,11 @@ var converted = Function(dt, code, flag, width):
     if code in WORDS:
         return padded(WORDS[code](dt), width, fill)
     return padded(formatted(dt, COMPOSED[code]), width, fill) if code in COMPOSED else None
+var MAX_TEXT = 268435456
 var formatted = Function(dt, template):
     var pieces = template.split("%", 1)
     var out = [pieces[0]]
+    var size = len(pieces[0].encode())
     var at = len(pieces[0])
     while at < len(template):
         var start = at
@@ -111,7 +113,9 @@ var formatted = Function(dt, template):
         var digits = at
         while template[at:at + 1] in DIGITS:
             at = at + 1
-        var width = Integer(template[digits:at]) if at > digits else 0
+        var width = Integer("0" + template[digits:at][:18])
+        if width > MAX_TEXT:
+            throw "format width too large"
         var modifier = template[at:at + 1] if template[at:at + 1] in ["E", "O"] else ""
         at = at + len(modifier)
         var code = template[at:at + 1]
@@ -121,11 +125,14 @@ var formatted = Function(dt, template):
             text = padded(template[start:at], width, "0" if flag == "0" else " ")
         if swap and code in ["p", "Z"]:
             text = text.lower()
-        elif upper and code != "P" or swap and code in SWAPPED:
+        elif (upper and code != "P" or swap and code in SWAPPED) and code <= "\x7f":
             text = text.upper()
         out.append(text)
         var end = template.find("%", at) if at < len(template) else -1
         out.append(template[at:] if end < 0 else template[at:end])
+        size = size + len(text.encode()) + len(out[-1].encode())
+        if size > MAX_TEXT:
+            throw "format result too large"
         at = len(template) if end < 0 else end
     return "".join(out)
 var FLAGS = Set(["_", "-", "0", "^", "#"])

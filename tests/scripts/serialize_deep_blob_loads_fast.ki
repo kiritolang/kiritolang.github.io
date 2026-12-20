@@ -1,12 +1,20 @@
-# Loading took time quadratic in the length of a chain of containers that ends in an instance.
+# Loading took time quadratic in the length of a chain of containers that ends in an instance: four times the
+# length must not take sixteen times as long.
 var io = import("io")
 var serialize = import("serialize")
 var time = import("time")
-var n = 100000
-var chain = " ".join(map(Function(i): return f"L 1 {i + 1}", range(n)))
-var start = time.monotonic()
-try:
-    discard serialize.loads(f"KSER1 {n + 1} {chain} P 8 DateTime 0 0")
-catch as e:
-    io.print(e)
-io.print("fast" if time.monotonic() - start < 5 else "slow")
+var seconds = Function(n):
+    var chain = " ".join(map(Function(i): return f"L 1 {i + 1}", range(n)))
+    var best = 0.0
+    for attempt in range(3):
+        var start = time.monotonic()
+        try:
+            discard serialize.loads(f"KSER1 {n + 1} {chain} P 8 DateTime 0 0")
+        catch as e:
+            if attempt == 0:
+                io.print(e)
+        var took = time.monotonic() - start
+        best = took if attempt == 0 else min(best, took)
+    return best
+var short = seconds(20000)
+io.print("linear" if seconds(80000) < 10 * short else "quadratic")

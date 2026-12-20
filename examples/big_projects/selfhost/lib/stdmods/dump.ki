@@ -104,15 +104,17 @@ var loads = Function(data):
         throw "trailing data after dump root (corrupt or concatenated blob)"
     return _os.rebuild(nodes, root)
 
-var _opened = Function(path, mode, purpose):
+var _opened = Function(path, mode, who, purpose):
+    if chr(0) in _args.string(path, who + " path"):
+        throw who + ": embedded NUL byte in path"
     try:
         return _io.open(path, mode)
     catch as e:
         throw "could not open file for " + purpose
 var save = Function(value, path : String):
-    var data = dumps(value)
-    with _opened(_args.string(path, "save path"), "wb", "saving") as file:
+    var data = dumps(value)               # first: a failure must not empty the file
+    with _opened(path, "wb", "save", "saving") as file:
         discard file.write(data)
 var load = Function(path : String):
-    with _opened(_args.string(path, "load path"), "rb", "loading") as file:
+    with _opened(path, "rb", "load", "loading") as file:
         return loads(file.read())

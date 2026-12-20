@@ -221,6 +221,8 @@ class Parser:
         if max(low, high) > 1000 and self.repeatable:
             fail("repetition count too large (max 1000)")
         var greedy = self.greedy()
+        if len(code) == 0 and low > 0:
+            return code
         return capped(code, low) + (starred(code, greedy) if high < 0 else capped(optional(code, greedy), high - low))
     # A repetition count, or -1 if there is none here.
     var count = Function(self):

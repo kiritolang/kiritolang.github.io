@@ -13,7 +13,9 @@ var _programs = {}                        # [flags, pattern] as text -> its prog
 var _MAX_PROGRAMS = 256
 var compile = Function(pattern: String, flags: Integer = 0) -> Regex:
     discard _args.string(pattern, "pattern")
-    var key = String(_args.integer(flags, "flags")) + ":" + pattern
+    if _args.integer(flags, "flags") < 0 or flags > IGNORECASE + MULTILINE + DOTALL:
+        throw "unknown regex flags " + String(flags)
+    var key = String(flags) + ":" + pattern
     if key not in _programs:
         var program = _regex.Program(pattern, flags)
         if len(_programs) >= _MAX_PROGRAMS:

@@ -88,22 +88,11 @@ var solve = Function(a, n, b, m, size):
         var d = f[0][i][i]
         out[i] = List(map(Function(x): return x / d, out[i]))
     return _flat(out)
-# Gauss-Jordan elimination on [a | identity].
-var inverse = Function(a, n, size, zero, one):
-    var least = _tolerance(a, size)
-    var rows = _rowsOf(a, n, n)
-    for i in range(n):
-        rows[i].extend([zero] * n)
-        rows[i][n + i] = one
-    for k in range(n):
-        if _pivot(rows, k, size, least) < 0:
-            throw _SINGULAR
-        var d = rows[k][k]
-        rows[k] = List(map(Function(x): return x / d, rows[k]))
-        for i in range(n):
-            if i != k:
-                _subtract(rows[i], rows[i][k], rows[k], 0)
-    return _flat(map(Function(row): return row[n:], rows))
+var identityOf = Function(n, zero, one):
+    var out = [zero] * (n * n)
+    out[::n + 1] = [one] * n
+    return out
+var inverse = Function(a, n, size, zero, one): return solve(a, n, identityOf(n, zero, one), n, size)
 var dot = Function(xs, ys, zero):
     var total = zero
     for i in range(len(xs)):
@@ -224,7 +213,9 @@ class Dense:
         for j in range(self._width):
             out.extend(self._data[j::self._width])
         return self._new(self._width, self._height, out)
-    var apply = Function(self, fn): return self._mapped(Function(x): return self._element(fn(x), self._APPLIED))
+    # Over a copy of the elements: `fn` may change this very matrix.
+    var apply = Function(self, fn):
+        return self._new(self._height, self._width, List(map(Function(x): return self._element(fn(x), self._APPLIED), self._data[:])))
 
     # A matrix of one row or one column is a vector. Is this one, and `other` too?
     var _vectors = Function(self, other, what):
@@ -285,9 +276,8 @@ var identity = Function(make, size, zero, one, who):
     var n = _args.integer(size, "n")
     if n < 0:
         throw who + ": dimension must be non-negative"
-    var out = filled(make, n, n, zero)
-    out._data[::n + 1] = [one] * n
-    return out
+    _checkSize(type(make(0, 0, [])), n, n)
+    return make(n, n, identityOf(n, zero, one))
 var vector = Function(make, values, element):
     var data = List(map(element, values))
     return _made(make, 1, len(data), data)

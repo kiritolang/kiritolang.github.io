@@ -173,6 +173,15 @@ var _split = Function(s, sep, maxsplit):
         throw "empty separator"
     var out = []
     var start = 0
+    if len(sep) == 1 and maxsplit < 0:    # one pass over the characters, without a search per part
+        var at = 0
+        for c in s:
+            if c == sep:
+                out.append(s[start:at])
+                start = at + 1
+            at = at + 1
+        out.append(s[start:])
+        return out
     var done = 0
     var m = len(sep)
     var go = True
@@ -482,8 +491,8 @@ var LIST = {"append": [["item"], 1, "append expected 1 argument", Function(xs, a
 # ---- Dict ----
 var dictUpdate = Function(d, a):
     if type(a[0]) == "Dict":
-        for key in a[0]:
-            d[key] = a[0][key]
+        for key, value in a[0].items():
+            d[key] = value
         return None
     for pair in a[0]:
         var items = List(pair)
@@ -507,13 +516,14 @@ var dictSetDefault = Function(d, a):
 var dictClear = Function(d, a):
     while len(d) > 0:
         discard d.popitem()
-var dictItems = Function(d, a): return List(map(Function(key): return [key, d[key]], d))
+# The stored pairs, without looking each key up: the hash of a key may have changed since it was added.
+var dictItems = Function(d, a): return d.items()
 var dictCopy = Function(d, a): return Dict(dictItems(d, a))
 var dictApply = Function(d, a):
     return Dict(List(map(Function(pair): return [pair[0], callValue(a[0], [pair[1]], NO_KEYWORDS)], dictItems(d, a))))
 var DICT = {"get": [["key", "default"], 1, "get expects a key", Function(d, a): return d[a[0]] if a[0] in d else at(a, 1)],
     "keys": [[], 0, "", Function(d, a): return List(d)],
-    "values": [[], 0, "", Function(d, a): return List(map(Function(key): return d[key], d))],
+    "values": [[], 0, "", Function(d, a): return d.values()],
     "items": [[], 0, "", dictItems],
     "pop": [["key", "default"], 1, "pop expects a key", dictPop],
     "popitem": [[], 0, "", Function(d, a): return d.popitem()],

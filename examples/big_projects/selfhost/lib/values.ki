@@ -208,6 +208,8 @@ class Instance(Box):
         if type(text) == "String":
             return text
         # Any other value is stringified in turn; a cycle back to this instance prints the plain form.
+        if len(STRINGIFYING) >= MAX_STRING_CHAIN:
+            throw "'" + self.cls.name + "' _str_ recurses too deeply (does _str_ return self or a cycle of objects?)"
         STRINGIFYING.add(id(self))
         try:
             return String(text)
@@ -287,6 +289,7 @@ class Instance(Box):
         checkPrivate(self, name, owner)
         self.attrs[name] = value
 var STRINGIFYING = Set()
+var MAX_STRING_CHAIN = 100                # lower than the native limit of 1000: each step takes several host calls
 
 # special method -> how its absence is worded for a user class, and for a native type.
 var LACKS = {"_call_": ["object is not callable", "is not callable"], "_getitem_": ["object is not indexable", "is not indexable"],

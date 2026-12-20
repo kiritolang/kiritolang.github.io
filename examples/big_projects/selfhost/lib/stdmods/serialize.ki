@@ -69,8 +69,12 @@ var _DIGITS = Set("0123456789")
 class _Reader:
     var _init_ = Function(self, data):
         self.size = len(data)
-        self.parts = data.decode("latin-1").split(" ")
+        var view = data.decode("latin-1")
+        self.parts = view.split(" ")
         self.at = 0
+        # Without these characters, Integer() reads a part as integer() does. They appear in Strings, so this is
+        # only a faster way for data made of numbers.
+        self.plain = not any(map(Function(c): return c in view, "xXoObB_\t\n\r" + chr(11) + chr(12)))
     var atEnd = Function(self):
         while self.at < len(self.parts) and self.parts[self.at] == "":
             self.at = self.at + 1
@@ -98,12 +102,12 @@ class _Reader:
         if end < len(token):
             _corrupt("trailing characters in number '" + _os.rawtext(token.encode("latin-1")) + "'")
         return value
-    # The same, many at once while they are as plain as dumps() writes them.
+    # The same, many at once while they are as dumps() writes them.
     var integers = Function(self, count):
         var tokens = self.parts[self.at:self.at + count]
         try:
             var out = List(map(Integer, tokens))
-            if len(out) == count and List(map(String, out)) == tokens:
+            if len(out) == count and (self.plain or List(map(String, out)) == tokens):
                 self.at = self.at + count
                 return out
         catch String as e:
@@ -162,15 +166,37 @@ class _Reader:
         return [tag, text, name, eager, self.integers(count)]
     var all = Function(self, count):
         var parts = self.parts
+        var size = len(parts)
+        var plain = self.plain
+        var list = ["L", "", "", 0]       # with its links, a whole node
+        var integer = ["I", "", ""]       # with its value and no links
         var out = []
         while len(out) < count:
-            # Integers as dumps() writes them, the most frequent records by far, are taken on the spot.
+            var at = self.at
+            # Integers and Lists of numbers, the most frequent records by far, are read on the spot.
             try:
-                while len(out) < count and parts[self.at] == "I" and String(Integer(parts[self.at + 1])) == parts[self.at + 1]:
-                    out.append(["I", "", "", Integer(parts[self.at + 1]), []])
-                    self.at = self.at + 2
+                for i in range(len(out), count):
+                    var tag = parts[at]
+                    if tag == "I":
+                        var n = Integer(parts[at + 1])
+                        if not plain and String(n) != parts[at + 1]:
+                            break
+                        out.append(integer + [n, []])
+                        at = at + 2
+                    elif tag != "L" or not plain:
+                        break
+                    elif parts[at + 1] == "1":
+                        out.append(list + [[Integer(parts[at + 2])]])
+                        at = at + 3
+                    else:
+                        var n = Integer(parts[at + 1])
+                        if n < 0 or n > size - at - 2:
+                            break
+                        out.append(list + [List(map(Integer, parts[at + 2:at + n + 2]))])
+                        at = at + n + 2
             catch String as e:            # not a number, or the end: record() says which
                 pass
+            self.at = at
             if len(out) < count:
                 out.append(self.record())
         return out
@@ -187,14 +213,17 @@ var loads = Function(text : String):
         throw "trailing data after serialized root (corrupt or concatenated blob)"
     return _os.rebuild(nodes, root)
 
-var _opened = Function(path, mode, purpose):
+var _opened = Function(path, mode, who, purpose):
+    if chr(0) in _args.string(path, who + " path"):
+        throw who + ": embedded NUL byte in path"
     try:
         return _io.open(path, mode)
     catch as e:
         throw "could not open file for " + purpose
 var save = Function(value, path : String):
-    with _opened(_args.string(path, "save path"), "wb", "saving") as file:
-        discard file.write(dumps(value).encode())
+    var data = dumps(value).encode()               # first: a failure must not empty the file
+    with _opened(path, "wb", "save", "saving") as file:
+        discard file.write(data)
 var load = Function(path : String):
-    with _opened(_args.string(path, "load path"), "rb", "loading") as file:
+    with _opened(path, "rb", "load", "loading") as file:
         return loads(_os.rawtext(file.read()))

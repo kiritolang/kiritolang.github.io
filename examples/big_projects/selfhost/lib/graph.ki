@@ -75,9 +75,9 @@ var LATER = 2
 var links = Function(items): return List(map(Function(item): return [LINK, item], items))
 var pairLinks = Function(table):
     var out = []
-    for key in table:
+    for key, value in table.items():      # no lookups: the hash of a key may have changed since
         out.append([LINK, key])
-        out.append([LINK, table[key]])
+        out.append([LINK, value])
     return out
 # The same for variables and attributes. Every name is a String of its own, shared with nothing.
 var namedLinks = Function(table, names):
@@ -180,10 +180,14 @@ var flatten = Function(value, verb):
 # ---- rebuilding ----
 var LEAVES = Set(["N", "B", "I", "F", "S", "M"])
 var CONTAINERS = Set(["L", "T", "D"])
+var INSTANCES = Set(["O", "P"])
 var bareName = Function(name): return name.split(":")[-1]
 
 # The steps are the passes of the native rebuild: whatever runs code of the program (a class body, _hash_,
 # _setstate_) has to find what it uses already there.
+var UNSEEN = 0
+var OPEN = 1
+var DONE = 2
 class Rebuilder:
     # `evaluate(St, source, names, values)` runs source in a new scope with those variables; returns its
     # variable names and its frame. `load(name)` imports a module.
@@ -195,6 +199,9 @@ class Rebuilder:
         self.made = [None] * len(nodes)
         self.exists = [False] * len(nodes)
         self.scopes = {}                  # function or class node -> [names, frame] of its captured variables
+        self.deferred = Set()             # Dicts and Sets to fill once their keys have the content they are hashed by
+        self.waiting = {}                 # unrestored key -> the containers to fill after it
+        self.visits = []                  # node -> how far the final walk is with it
     var put = Function(self, i, value):
         self.made[i] = value
         self.exists[i] = True
@@ -234,14 +241,24 @@ class Rebuilder:
         return node[3]
     # The containers that can be complete before any class: they hold no class and no instance at any depth.
     var earlyNodes = Function(self):
-        var early = List(map(Function(node): return node[0] in LEAVES or node[0] in CONTAINERS or node[0] == "U", self.nodes))
-        var changed = True
-        while changed:
-            changed = False
-            for i, node in enumerate(self.nodes):
-                if early[i] and node[0] in CONTAINERS and any(map(Function(link): return not early[self.checked(link)], node[4])):
+        var early = [True] * len(self.nodes)
+        var holders = List(map(Function(node): return [], self.nodes))      # node -> the containers it is in
+        var late = []                     # nodes whose holders are not early either
+        var size = len(self.nodes)
+        for i, node in enumerate(self.nodes):
+            if node[0] in CONTAINERS:
+                for link in node[4]:
+                    if link < 0 or link >= size:
+                        discard self.checked(link)
+                    holders[link].append(i)
+            elif node[0] in INSTANCES or node[0] == "C":
+                early[i] = False
+                late.append(i)
+        while len(late) > 0:
+            for i in holders[late.pop()]:
+                if early[i]:
                     early[i] = False
-                    changed = True
+                    late.append(i)
         return early
     # The source of a function or class, run with its captured variables; `values` gives the first of them.
     var run = Function(self, i, source, values, failure):
@@ -287,18 +304,20 @@ class Rebuilder:
                     if cls == None or cls.find("_setstate_") == None:
                         throw "cannot deserialize '" + name + "': no class or registered deserializer in this VM"
                 self.put(i, values.Instance(cls))
+    # earlyNodes() has checked the links of every container.
     var fill = Function(self, i):
         var target = self.made[i]
+        var made = self.made
         var tag = self.nodes[i][0]
         if tag == "L":
             for link in self.nodes[i][4]:
-                target.append(self.value(link))
+                target.append(made[link])
         elif tag == "T":
             for link in self.nodes[i][4]:
-                target.add(self.value(link))
+                target.add(made[link])
         else:
             for pair in self.pairs(i):
-                target[self.value(pair[0])] = self.value(pair[1])
+                target[made[pair[0]]] = made[pair[1]]
     var restore = Function(self, i):
         var state = self.value(self.nodes[i][4][0])
         if type(self.made[i]) == "Bytes":
@@ -366,14 +385,60 @@ class Rebuilder:
             if len(pending) == before:
                 throw "cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)"
 
-    # When a Dict or Set can be filled: it needs the final hash of its keys. 0: at once; 1: when native values
-    # and the attributes of instances are in place; 2: when program classes have restored their state.
-    var fillPhase = Function(self, i):
-        var tag = self.nodes[i][0]
-        var keys = self.nodes[i][4] if tag == "T" else List(map(Function(pair): return pair[0], self.pairs(i))) if tag == "D" else []
-        var phases = List(map(Function(link): return self.statePhase(self.checked(link)) if self.nodes[self.checked(link)][0] in ["O", "P"] else 0, keys))
-        return max(phases) if len(phases) > 0 else 0
-    var statePhase = Function(self, i): return 2 if self.nodes[i][0] == "P" and type(self.made[i]) == INSTANCE and not self.made[i].cls.native else 1
+    # The members a Dict or Set hashes.
+    var keysOf = Function(self, i):
+        var tag, text, name, number, all = self.nodes[i]
+        return all if tag == "T" else all[::2] if tag == "D" else []
+    var hashesInstances = Function(self, i): return self.nodes[i][0] != "L" and any(map(Function(link): return self.nodes[self.checked(link)][0] in INSTANCES, self.keysOf(i)))
+    # A key whose state is not restored yet, or None.
+    var unrestoredKey = Function(self, i):
+        for link in self.keysOf(i):
+            if self.nodes[self.checked(link)][0] == "P" and self.visits[link] != DONE:
+                return link
+        return None
+    # Fill a deferred container, or put it off until after its first unrestored key.
+    var fillOrWait = Function(self, i):
+        if i not in self.deferred:
+            return None
+        var key = self.unrestoredKey(i)
+        if key == None:
+            self.deferred.discard(i)
+            self.fill(i)
+        else:
+            self.waiting[key] = self.waiting.get(key, []) + [i]
+    # Restore the states below a node, members before owners, so that a _setstate_ sees the finished contents of its
+    # state and a container hashes finished keys. Only a cycle can hide a member: the node that closes it is seen as
+    # it is at that moment.
+    var restoreFrom = Function(self, start):
+        if self.visits[start] != UNSEEN:
+            return None
+        var visits = self.visits
+        visits[start] = OPEN
+        var path = [[start, self.walkOrder(start)]]     # open nodes, with the links still to follow, last first
+        while len(path) > 0:
+            var i, rest = path[-1]
+            if len(rest) == 0:
+                discard path.pop()
+                if self.nodes[i][0] == "P":
+                    self.restore(i)
+                visits[i] = DONE
+                if i in self.deferred:
+                    self.fillOrWait(i)
+                if i in self.waiting:
+                    for container in self.waiting[i]:
+                        self.fillOrWait(container)
+                continue
+            var child = self.checked(rest.pop())
+            if visits[child] == UNSEEN:
+                visits[child] = OPEN
+                path.append([child, self.walkOrder(child)])
+            elif child in self.deferred and visits[child] == OPEN and self.unrestoredKey(child) == None:
+                self.fillOrWait(child)    # a cycle: whoever refers back to this container may read it
+    # The links of a node, last first: a Dict's keys come before its values, so that it can be filled as early as
+    # possible when a value refers back to it.
+    var walkOrder = Function(self, i):
+        var all = self.nodes[i][4]
+        return all[::-1] if self.nodes[i][0] != "D" else (all[::2] + all[1::2])[::-1]
 
     var all = Function(self, root):
         var count = range(len(self.nodes))
@@ -392,24 +457,25 @@ class Rebuilder:
         self.buildClasses()
         for i in count:
             self.shell(i)
-        var later = [[], [], []]
         for i in count:
             if self.nodes[i][0] == "O":
                 for pair in self.pairs(i):
                     self.made[i].attrs[self.key(pair[0], "instance attribute name")] = self.value(pair[1])
             elif self.nodes[i][0] in CONTAINERS and not early[i]:
-                var phase = self.fillPhase(i)
-                if phase == 0:
+                if self.hashesInstances(i):
+                    self.deferred.add(i)
+                else:
                     self.fill(i)
-                later[phase].append(i)
-        for phase in [1, 2]:
-            for i in count:
-                if self.nodes[i][0] == "P" and self.statePhase(i) == phase:
-                    self.restore(i)
-            for i in later[phase]:
-                self.fill(i)
         for i in self.scopes:
             self.bind(i)
+        # A leaf has nothing to restore.
+        self.visits = List(map(Function(node): return DONE if node[0] in LEAVES else UNSEEN, self.nodes))
+        # Classes first: an instance has no link to its class, whose captured values its _setstate_ may use.
+        for i in count:
+            if self.nodes[i][0] == "C":
+                self.restoreFrom(i)
+        for i in count:
+            self.restoreFrom(i)
         return self.made[root]
 var rebuild = Function(St, nodes, root, evaluate, load):
     if root < 0 or root >= len(nodes):

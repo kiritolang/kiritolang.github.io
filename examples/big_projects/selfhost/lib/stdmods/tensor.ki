@@ -24,14 +24,13 @@ class _Array:
 var _size = Function(shape):
     if len(shape) > _MAX_RANK:
         throw "Tensor has too many dimensions (max 64)"
-    if 0 in shape:
-        return 0
     var n = 1
-    for d in shape:
-        if n > _MAX_ELEMENTS // d:
-            throw "Tensor too large"
-        n = n * d
-    return n
+    for d in shape:                       # a 0 empties the tensor, but the others still bound the loops over it
+        if d != 0:
+            if n > _MAX_ELEMENTS // d:
+                throw "Tensor too large"
+            n = n * d
+    return 0 if 0 in shape else n
 # Of dimensions that belong to an existing tensor.
 var _product = Function(dims):
     var n = 1
@@ -160,11 +159,6 @@ var _real = Function(a, who):
     if a.complex:
         throw who + ": Float tensors only (this op is not defined for Complex)"
     return a
-# The sum of an expanded zero array and `a`, which turns -0.0 into 0.0.
-var _spread = Function(a, shape):
-    var full = _common(shape, a.shape)
-    return _mapped(_broadcast(a, full), Function(x): return x + 0.0, a.complex)
-
 # ---- lines: the elements along one axis, for each position on the others ----
 var _lines = Function(a, axis):
     var n = a.shape[axis]
@@ -191,6 +185,7 @@ var _nonEmpty = Function(line):
     return line
 # Starts from the first element: an all -0.0 line stays -0.0.
 var _added = Function(line): return sum(_nonEmpty(line)[1:], line[0])
+var _total = Function(line): return sum(line, 0.0)
 var _multiplied = Function(line, one):
     var out = one
     for x in line:
@@ -201,10 +196,10 @@ var _sumTo = Function(g, shape):
     if g.shape == shape:
         return g
     while len(g.shape) > len(shape):
-        g = _reduced(g, 0, _added)
+        g = _reduced(g, 0, _total)
     for i, d in enumerate(shape):
         if d == 1 and g.shape[i] != 1:
-            g = _reshaped(_reduced(g, i, _added), _with(g.shape, i, 1))
+            g = _reshaped(_reduced(g, i, _total), _with(g.shape, i, 1))
     return g
 
 # ---- tensors and their gradient graph ----
@@ -228,8 +223,8 @@ class Tensor:
     var _pow_ = Function(self, o):
         _noComplex(self, o, "** is Float-only on tensors (use the complex module for complex powers)")
         return _powers(self, o) if type(o) == "Tensor" else _power(self, _args.number(o, "exponent"))
-    var _mod_ = Function(self, o): return _divided(self, o, "%", "modulo", Function(x, y): return _floorMod(x, y))
-    var _floordiv_ = Function(self, o): return _divided(self, o, "//", "floor-division", Function(x, y): return _libm.floor(x / y))
+    var _mod_ = Function(self, o): return _divided(self, o, "%", "modulo", Function(x, y): return x % y)
+    var _floordiv_ = Function(self, o): return _divided(self, o, "//", "floor-division", Function(x, y): return x // y)
     var _lt_ = Function(self, o): return _ordered(self, o, "lt")
     var _le_ = Function(self, o): return _ordered(self, o, "le")
     var _gt_ = Function(self, o): return _ordered(self, o, "gt")
@@ -301,16 +296,15 @@ class Tensor:
     var minimum = Function(self, other): return _elementwiseExtreme(self, other, False)
     var clip = Function(self, lo, hi): return _clip(self, _args.number(lo, "lo"), _args.number(hi, "hi"))
 
-    var real = Function(self): return _Tensor(_mapped(self._array, Function(z): return z.re) if self._array.complex else self._array)
-    var imag = Function(self): return _Tensor(_mapped(self._array, Function(z): return z.im if self._array.complex else 0.0))
-    var conj = Function(self): return _Tensor(_mapped(self._array, _complex.conjugate, True) if self._array.complex else self._array)
+    var real = Function(self): return _part(self, "real()", _realPart)
+    var imag = Function(self): return _part(self, "imag()", Function(a): return _mapped(a, Function(z): return z.im if a.complex else 0.0))
+    var conj = Function(self): return _part(self, "conj()", Function(a): return _mapped(a, _complex.conjugate, True) if a.complex else a)
     var conjugate = conj
-    var angle = Function(self):
-        return _Tensor(_mapped(self._array, _complex.argument if self._array.complex else Function(x): return _libm.pi if x < 0.0 else 0.0))
+    var angle = Function(self): return _part(self, "angle()", Function(a): return _mapped(a, _complex.argument if a.complex else _angle))
 
     var _get_grad_ = Function(self): return None if self._gradient == None else _Tensor(self._gradient)
-    var requiresgrad = Function(self, flag = ...):
-        if flag == ...:
+    var requiresgrad = Function(self, flag = None):
+        if type(flag) == "None":
             return self._requires
         if flag and self._array.complex:
             throw _FLOAT_ONLY
@@ -439,14 +433,16 @@ var _backward = Function(root, seed):
 var nograd = Function() -> NoGradContext:
     class NoGradContext:
         var _init_ = Function(self):
-            self._before = True
+            self._before = []             # one entry per `with` block this object is active in
         var _str_ = Function(self): return "<nograd>"
         var _enter_ = Function(self):
-            self._before = _mode["tracking"]
+            self._before.append(_mode["tracking"])
             _mode["tracking"] = False
             return self
         var _exit_ = Function(self):
-            _mode["tracking"] = self._before
+            if len(self._before) == 0:
+                throw "nograd: _exit_ without _enter_"
+            _mode["tracking"] = self._before.pop()
     return NoGradContext()
 
 # ---- conversions ----
@@ -482,21 +478,29 @@ var _applied = Function(t, fn):
     _detached(t, "apply()")
     var checked = _element(t._array.complex, "apply result")
     return _Tensor(_mapped(t._array, Function(x): return checked(fn(x)), t._array.complex))
+var _part = Function(t, name, f):
+    _detached(t, name)
+    return _Tensor(f(t._array))
+var _realPart = Function(a): return _mapped(a, Function(z): return z.re) if a.complex else a
+var _angle = Function(x): return x if x != x else (_libm.pi if x < 0.0 else 0.0)
+var _checkedDtype = Function(dtype):
+    if _args.string(dtype, "dtype") != "Float" and dtype != "Complex":
+        throw "Tensor dtype must be \"Float\" or \"Complex\""
+    return dtype
 var _wantsComplex = Function(dtype):
     if type(dtype) == "None":
         return False
-    if _args.string(dtype, "dtype") != "Float" and dtype != "Complex":
-        throw "Tensor dtype must be \"Float\" or \"Complex\""
-    return dtype == "Complex"
+    return _checkedDtype(dtype) == "Complex"
 var _converted = Function(t, dtype):
     _detached(t, "astype()")
-    return _Tensor(_promoted(t._array)) if _wantsComplex(dtype) else t.real()
+    return _Tensor(_promoted(t._array) if _wantsComplex(dtype) else _realPart(t._array))
 var _restored = Function(state):
     if len(state) < 3:
         throw "Tensor _setstate_: malformed state"
-    var complex = _args.string(state[0], "dtype") == "Complex"
+    discard _args.string(state[0], "dtype")
     var shape = _counted(state[1])
     var n = _size(shape)
+    var complex = _checkedDtype(state[0]) == "Complex"
     var read = Function(v): return _complex.unpack(v, "Tensor _setstate_: complex element must be [re, im]") if complex else _args.number(v, "x")
     var data = List(map(read, state[2]))
     if len(data) != n:
@@ -529,10 +533,7 @@ var _arithmetic = Function(t, o, op):
 var _same = Function(g): return g
 var _RULES = {"+": Function(a, b): return [_same, _same], "-": Function(a, b): return [_same, _negated],
     "*": Function(a, b): return [Function(g): return _times(g, b), Function(g): return _times(g, a)],
-    "/": Function(a, b): return [Function(g): return _zipped(g, b, _divide), Function(g): return _negated(_zipped(_times(g, a), _times(b, b), _divide))]}
-var _floorMod = Function(x, y):
-    var r = _libm.fmod(x, y)
-    return r + y if r != 0.0 and (r < 0.0) != (y < 0.0) else r
+    "/": Function(a, b): return [Function(g): return _zipped(g, b, _divide), Function(g): return _negated(_times(_zipped(g, b, _divide), _zipped(a, b, _divide)))]}
 var _divided = Function(t, o, op, name, f):
     _noComplex(t, o, "% and // are Float-only on tensors")
     _detached(t, op)
@@ -541,6 +542,7 @@ var _divided = Function(t, o, op, name, f):
             throw "tensor " + name + " by zero"
         return f(x, y)
     if type(o) == "Tensor":
+        _detached(o, op)
         return _Tensor(_zipped(t._array, o._array, checked))
     var s = _args.number(o, "scalar")
     if s == 0.0:
@@ -639,6 +641,8 @@ var _item = Function(t, keys):
         var where = _rows(a.shape, 0, rows)
         return _Tensor(_Array([len(rows)] + a.shape[1:], List(map(Function(at): return a.data[at], where)), a.complex))
     var region = _region(a.shape, keys)
+    if not _isBasic(keys) and len(region[0]) > 0:
+        _detached(t, "[] indexing (use .slice()/.take() to keep gradients)")
     var picked = _gather(a, region[0], region[1], region[2])
     return picked.data[0] if len(region[0]) == 0 else _Tensor(picked)
 var _assign = Function(t, keys, value):
@@ -734,7 +738,7 @@ var _flip = Function(t, axis):
 var _broadcastTo = Function(t, shape):
     var a = t._array
     discard _size(shape)
-    var out = _spread(a, shape)
+    var out = _broadcast(a, _common(shape, a.shape))
     if out.shape != shape:
         throw "broadcastto: cannot broadcast to the requested shape"
     return _recorded(out, [[t, Function(g): return _sumTo(g, a.shape)]])
@@ -819,7 +823,7 @@ var _sum = Function(t, axis):
     if axis == None:
         return _recordedNumber(sum(a.data, _zeroOf(a)), t, Function(g): return _filled(a.shape, g.data[0]))
     return _recorded(_reduced(a, axis, Function(line): return sum(line, _zeroOf(a)), a.complex),
-        [[t, Function(g): return _spread(_reshaped(g, _with(a.shape, axis, 1)), a.shape)]])
+        [[t, Function(g): return _broadcast(_reshaped(g, _with(a.shape, axis, 1)), a.shape)]])
 var _mean = Function(t, axis):
     var a = t._array
     var n = Float(len(a.data) if axis == None else a.shape[axis])
@@ -829,7 +833,7 @@ var _mean = Function(t, axis):
             throw "mean of an empty tensor"
         return _recordedNumber(sum(a.data, _zeroOf(a)) / over, t, Function(g): return _filled(a.shape, g.data[0] / n))
     return _recorded(_reduced(a, axis, Function(line): return _added(line) / over, a.complex),
-        [[t, Function(g): return _mapped(_spread(_reshaped(g, _with(a.shape, axis, 1)), a.shape), Function(x): return x / n)]])
+        [[t, Function(g): return _mapped(_broadcast(_reshaped(g, _with(a.shape, axis, 1)), a.shape), Function(x): return x / n)]])
 var _prod = Function(t, axis):
     _detached(t, "prod()")
     var at = _axisOf(t, axis)
@@ -925,6 +929,9 @@ var _argSorted = Function(t, axis):
         var rest = filter(Function(i): return line[i] != line[i], range(len(line)))
         return List(map(Float, sorted(numbers, key = Function(i): return line[i]) + List(rest)))
     return _Tensor(_relined(a, len(a.shape) - 1 if axis == None else axis, order))
+# (x + y) / 2 without overflow
+var _midpoint = Function(x, y):
+    return (x + y) / 2.0 if max(_libm.fabs(x), _libm.fabs(y)) <= 8.98846567431158e307 else x / 2.0 + y / 2.0
 var _median = Function(t, axis):
     _detached(t, "median()")
     var a = _real(t._array, "median")
@@ -933,7 +940,7 @@ var _median = Function(t, axis):
             throw "median of an empty " + ("tensor" if axis == None else "axis")
         var values = _inOrder(line)
         var half = len(values) // 2
-        return values[half] if len(values) % 2 == 1 else 0.5 * (values[half - 1] + values[half])
+        return values[half] if len(values) % 2 == 1 else _midpoint(values[half - 1], values[half])
     return middle(a.data) if axis == None else _Tensor(_reduced(a, axis, middle))
 
 # ---- differentiable functions of one element: name -> [function, its derivative from x and the result] ----
@@ -987,11 +994,13 @@ var _powerOf = Function(x, p):
     if x == 0.0 and p < 0.0:
         throw "tensor pow: math domain error (zero to a negative power)"
     return _libm.pow(x, p)
+# d/dx x**p. x**0 is the constant 1, also at 0, where the general formula is 0 * inf.
+var _powerSlope = Function(x, p): return 0.0 if p == 0.0 else p * _libm.pow(x, p - 1.0)
 var _power = Function(t, p):
     if t._array.complex:
         throw "pow is Float-only on tensors"
     var a = t._array
-    return _recorded(_mapped(a, Function(x): return _powerOf(x, p)), [[t, Function(g): return _zipped(g, a, Function(u, x): return u * p * _libm.pow(x, p - 1.0))]])
+    return _recorded(_mapped(a, Function(x): return _powerOf(x, p)), [[t, Function(g): return _zipped(g, a, Function(u, x): return u * _powerSlope(x, p))]])
 # Elementwise t ** o
 var _powers = Function(t, o):
     var a = t._array
@@ -1002,12 +1011,14 @@ var _powers = Function(t, o):
             var ps = _broadcast(b, g.shape).data
             return _sumTo(_Array(g.shape, List(map(Function(i): return f(g.data[i], xs[i], ps[i]), range(len(g.data))))), shape)
     return _recorded(_zipped(a, b, _powerOf),
-        [[t, rule(a.shape, Function(u, x, p): return u * p * _libm.pow(x, p - 1.0))],
+        [[t, rule(a.shape, Function(u, x, p): return u * _powerSlope(x, p))],
          [o, rule(b.shape, Function(u, x, p): return u * _libm.pow(x, p) * _libm.log(x) if x > 0.0 else 0.0)]])
 
 # ---- differentiable choices ----
 var _clip = Function(t, lo, hi):
     var a = _real(t._array, "clip")
+    if lo != lo or hi != hi:
+        throw "tensor clip: a bound is NaN"
     if lo > hi:
         throw "tensor clip: lower bound " + String(lo) + " is greater than upper bound " + String(hi)
     return _recorded(_mapped(a, Function(x): return lo if x < lo else (hi if x > hi else x)),
@@ -1030,8 +1041,8 @@ var where = Function(cond : Tensor, a : Tensor, b : Tensor) -> Tensor:
     var y = _real(b._array, "where")
     var shape = _common(_common(x.shape, y.shape), mask.shape)
     mask = _mapped(_broadcast(mask, shape), Function(m): return Float(m != 0.0))
-    var xs = _spread(x, shape).data
-    var ys = _spread(y, shape).data
+    var xs = _broadcast(x, shape).data
+    var ys = _broadcast(y, shape).data
     var out = List(map(Function(i): return xs[i] if mask.data[i] == 1.0 else ys[i], range(len(mask.data))))
     return _recorded(_Array(shape, out), [[a, Function(g): return _sumTo(_times(g, mask), x.shape)],
         [b, Function(g): return _sumTo(_times(g, _mapped(mask, Function(m): return 1.0 - m)), y.shape)]])
@@ -1122,11 +1133,16 @@ var linspace = Function(start : Number, stop : Number, num : Integer = 50) -> Te
     if _args.integer(num, "num") < 0:
         throw "linspace: num must be non-negative"
     discard _size([num])
-    return _Tensor(_Array([num], List(map(Function(i): return first if num == 1 else first + (last - first) * i / (num - 1), range(num)))))
+    var data = List(map(Function(i): return first if num == 1 else first + (last - first) * i / (num - 1), range(num)))
+    if num > 1:
+        data[-1] = last                   # the rounded formula may miss it, or step beyond it
+    return _Tensor(_Array([num], data))
 var _matrix = Function(t, who):
     if type(t) != "Tensor":
         throw who + " expects a Tensor"
-    return _real(t._array, who)
+    var a = _real(t._array, who)
+    _detached(t, who + "()")
+    return a
 var diag = Function(t : Tensor, k : Integer = 0) -> Tensor:
     var a = _matrix(t, "diag")
     discard _args.integer(k, "k")
@@ -1392,10 +1408,7 @@ var norm = Function(t : Tensor, ord : Number = 2) -> Float:
     if p == 2.0:
         return _libm.sqrt(_dense.dot(sizes, sizes, 0.0))
     if _libm.isinf(p):
-        var numbers = List(filter(_isNumber, sizes))
-        if len(numbers) == 0:
-            return 0.0 if p > 0.0 or len(sizes) == 0 else _libm.inf
-        return _extremeOf(numbers, p > 0.0)
+        return 0.0 if len(sizes) == 0 else _extremeOf(sizes, p > 0.0)
     return _libm.pow(sum(map(Function(x): return _libm.pow(x, p), sizes), 0.0), 1.0 / p)
 
 # ---- searching ----
@@ -1422,7 +1435,8 @@ var searchsorted = Function(a : Tensor, v):
         var n = len(keys.data)
         while n > 0:
             var half = n // 2
-            if keys.data[low + half] < x:
+            var key = keys.data[low + half]
+            if key < x or x != x and key == key:
                 low = low + half + 1
                 n = n - half - 1
             else:

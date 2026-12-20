@@ -185,15 +185,16 @@ var _SCALARS = {"None": Function(v): return "null", "Bool": Function(v): return 
     "Integer": String, "Float": _float, "String": _quoted}
 # Keys are Strings; None and the Bools use JSON's words.
 var _keyText = Function(key):
-    var kind = type(key)
-    return _quoted(key if kind == "String" else _SCALARS[kind](key) if kind == "None" or kind == "Bool" else String(key)) + ": "
+    return _SCALARS[type(key)](key) if type(key) == "None" or type(key) == "Bool" else String(key)
+var _isText = Function(key): return type(key) == "String"
 
 var stringify = Function(value, indent : Integer = 0) -> String:
     if _args.integer(indent, "json.stringify indent") > 100:
         throw "json.stringify: indent too large (maximum 100)"
     var out = []
-    # The open containers, innermost last: [container, its members (a Dict's keys) still to write, last first,
-    # what goes between two members, what closes it].
+    # The open containers, innermost last: [id, the members still to write, last first, their keys in a Dict, the
+    # key texts written if they could collide, what goes before the next member and between two, what closes it].
+    # The members are copies, because the text of a key is the program's code, which may change any container.
     var open = []
     var ids = Set()                       # of the open containers
     while True:
@@ -201,34 +202,42 @@ var stringify = Function(value, indent : Integer = 0) -> String:
         if kind in _SCALARS:
             out.append(_SCALARS[kind](value))
         else:
+            if kind != "List" and kind != "Dict":
+                throw "cannot serialize '" + kind + "' to JSON"
             if id(value) in ids:
                 throw "cannot serialize a cyclic structure to JSON"
             if len(open) > _MAX_DEPTH:
                 throw "structure too deeply nested to serialize to JSON"
-            if kind != "List" and kind != "Dict":
-                throw "cannot serialize '" + kind + "' to JSON"
             if len(value) == 0:
                 out.append("[]" if kind == "List" else "{}")
             else:
                 ids.add(id(value))
                 var line = "\n" + " " * (indent * len(open)) if indent > 0 else ""
                 var inner = line + " " * indent if indent > 0 else ""
-                out.append(("[" if kind == "List" else "{") + inner)
-                open.append([value, List(value)[::-1], "," + inner if indent > 0 else ", ", line + ("]" if kind == "List" else "}")])
+                out.append("[" if kind == "List" else "{")
+                var keys = value.keys()[::-1] if kind == "Dict" else None
+                var members = value[::-1] if kind == "List" else value.values()[::-1]
+                # Distinct Strings have distinct texts, but 1 and "1" do not.
+                var texts = Set() if kind == "Dict" and not all(map(_isText, keys)) else None
+                open.append([id(value), members, keys, texts, inner, "," + inner if indent > 0 else ", ", line + ("]" if kind == "List" else "}")])
         # A value is written: close what ends with it, then go on to the next member.
         while len(open) > 0 and len(open[-1][1]) == 0:
             var closed = open.pop()
-            ids.discard(id(closed[0]))
-            out.append(closed[3])
+            ids.discard(closed[0])
+            out.append(closed[6])
         if len(open) == 0:
             return "".join(out)
-        var container, members, between, closing = open[-1]
-        if len(members) < len(container):
-            out.append(between)
-        value = members.pop()
-        if type(container) == "Dict":
-            out.append(_keyText(value))
-            value = container[value]
+        var container = open[-1]
+        out.append(container[4])
+        container[4] = container[5]
+        value = container[1].pop()
+        if type(container[2]) == "List":
+            var text = _keyText(container[2].pop())
+            if type(container[3]) == "Set":
+                if text in container[3]:
+                    throw "cannot serialize a Dict to JSON: two keys have the text '" + text + "'"
+                container[3].add(text)
+            out.append(_quoted(text) + ": ")
 
 var loads = parse
 var dumps = stringify

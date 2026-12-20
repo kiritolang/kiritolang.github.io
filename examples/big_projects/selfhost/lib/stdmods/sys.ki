@@ -6,9 +6,12 @@ var platform = _os.platform
 var arch = _os.arch
 var version = _os.version
 
-var getenv = Function(name: String, default = None) -> String: return _os.getenv(_args.string(name, "getenv"), default)
-var setenv = Function(name: String, value: String): return _os.setenv(_args.string(name, "setenv"), _args.string(value, "setenv"))
-var unsetenv = Function(name: String): return _os.unsetenv(_args.string(name, "unsetenv"))
+var getenv = Function(name: String, default = None) -> String: return _os.getenv(_noNul(_args.string(name, "getenv"), "getenv: the name"), default)
+var setenv = Function(name: String, value: String):
+    discard _args.string(name, "setenv")
+    discard _args.string(value, "setenv")
+    return _os.setenv(_noNul(name, "setenv: the name"), _noNul(value, "setenv: the value"))
+var unsetenv = Function(name: String): return _os.unsetenv(_noNul(_args.string(name, "unsetenv"), "unsetenv: the name"))
 var environ = Function() -> Dict: return _os.environ()
 var exit = Function(code: Integer = 0): return _os.exit(code)
 var traceback = Function() -> String: return _os.traceback()
@@ -17,16 +20,18 @@ var traceback = Function() -> String: return _os.traceback()
 var _optional = Function(v, absent, check, who): return absent if type(v) == "None" else check(v, who)
 var _noNul = Function(text, what):
     if "\0" in text:
-        throw "createprocess/shell: " + what + " must not contain a NUL byte"
+        throw what + " must not contain a NUL byte"
     return text
 var _run = Function(argv, cwd, input, timeout, binary):
     var where = _optional(cwd, "", _args.string, "cwd")
     for argument in argv:
-        discard _noNul(argument, "an argument")
-    discard _noNul(where, "cwd")
+        discard _noNul(argument, "createprocess/shell: an argument")
+    discard _noNul(where, "createprocess/shell: cwd")
     if type(input) != "None" and type(input) != "String" and type(input) != "Bytes":
         throw "input expects a String or Bytes"
     var limit = _optional(timeout, 0.0, _args.number, "timeout")
+    if limit != limit:
+        throw "createprocess/shell: timeout must not be NaN"
     return _os.createprocess(argv, where, "" if type(input) == "None" else input, limit, Bool(binary))
 
 var createprocess = Function(args: List, cwd = None, input = "", timeout = None, binary: Bool = False) -> Dict:
