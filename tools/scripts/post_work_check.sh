@@ -257,9 +257,11 @@ run_variant() {
         grep -E 'error:' "/tmp/pw_$name.build.log" | head -20
         FAILED=1; return 1
     fi
-    local pre=""
+    # The stack limit is also the size EVERY thread reserves, so it applies to this variant's tests only
+    # (the subshell below) and stays small enough for the many threads of a 32-bit process.
+    local pre="" stack_kb=""
     if [ "$name" = asan ] || [ "$name" = asan-notls ] || [ "$name" = asan32 ]; then
-        ulimit -s 262144 2>/dev/null || true
+        stack_kb=262144; [ "$name" = asan32 ] && stack_kb=65536
         pre="ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
     elif [ "$name" = tsan ]; then
         # ThreadSanitizer: data races AND lock-order inversions (potential deadlocks) in the dispatcher.
@@ -277,8 +279,9 @@ run_variant() {
     if [ "$name" = tsan ] && command -v setarch >/dev/null 2>&1; then
         runner=(setarch "$(uname -m)" -R)
     fi
-    if env $pre "${runner[@]}" ctest --test-dir "$dir" -j"$JOBS" --output-on-failure \
-            >"/tmp/pw_$name.test.log" 2>&1; then
+    if ( [ -z "$stack_kb" ] || ulimit -s "$stack_kb" 2>/dev/null || true
+         env $pre "${runner[@]}" ctest --test-dir "$dir" -j"$JOBS" --output-on-failure
+       ) >"/tmp/pw_$name.test.log" 2>&1; then
         echo "[$name] $(grep -E 'tests passed' "/tmp/pw_$name.test.log" | tail -1)"
         # Tests passed: drop this variant's build dir so the four don't pile up and fill the disk (the
         # next variant builds from scratch anyway) — but FIRST preserve its `ki` executable to

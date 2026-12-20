@@ -134,6 +134,8 @@ Kirito runs on 32-bit x86 Linux and Windows with the same language, standard lib
 - The processor needs **SSE2** (any x86 made since about 2004).
 - One process can use at most 2 to 4 GB of memory, so a very large container fails sooner, with a
   catchable error.
+- On Linux, every thread reserves as much address space as the stack limit (`ulimit -s`). With that raised
+  far above the usual 8 MB, `parallel.spawn` can report that it could not start a worker thread.
 - 64-bit arithmetic takes more instructions: expect ordinary code to run about 1.5 times slower, and
   `int.isprimeaks` about 8 times slower.
 
