@@ -14,6 +14,7 @@
     { "include": "#builtin-classes" },
     { "include": "#special-methods" },
     { "include": "#builtins" },
+    { "include": "#modules" },
     { "include": "#function-call" },
     { "include": "#operators" }
   ],
@@ -46,46 +47,50 @@
       "name": "string.interpolated.triple.double.kirito",
       "begin": "\\b(?:[rR][fF]|[fF][rR]|[fF])\"\"\"",
       "end": "\"\"\"",
-      "patterns": [{ "include": "#fstring-interp" }, { "include": "#string-escape" }]
+      "patterns": [{ "include": "#fstring-brace" }, { "include": "#fstring-interp" }, { "include": "#string-escape" }]
     },
     "fstring-triple-single": {
       "name": "string.interpolated.triple.single.kirito",
       "begin": "\\b(?:[rR][fF]|[fF][rR]|[fF])'''",
       "end": "'''",
-      "patterns": [{ "include": "#fstring-interp" }, { "include": "#string-escape" }]
+      "patterns": [{ "include": "#fstring-brace" }, { "include": "#fstring-interp" }, { "include": "#string-escape" }]
     },
     "fstring-double": {
       "name": "string.interpolated.double.kirito",
       "begin": "\\b(?:[rR][fF]|[fF][rR]|[fF])\"",
       "end": "\"",
-      "patterns": [{ "include": "#fstring-interp" }, { "include": "#string-escape" }]
+      "patterns": [{ "include": "#fstring-brace" }, { "include": "#fstring-interp" }, { "include": "#string-escape" }]
     },
     "fstring-single": {
       "name": "string.interpolated.single.kirito",
       "begin": "\\b(?:[rR][fF]|[fF][rR]|[fF])'",
       "end": "'",
-      "patterns": [{ "include": "#fstring-interp" }, { "include": "#string-escape" }]
+      "patterns": [{ "include": "#fstring-brace" }, { "include": "#fstring-interp" }, { "include": "#string-escape" }]
     },
 
     "rawstring-triple-double": {
       "name": "string.quoted.raw.triple.double.kirito",
       "begin": "\\b[rR]\"\"\"",
-      "end": "\"\"\""
+      "end": "\"\"\"",
+      "patterns": [{ "comment": "a backslash is literal but still keeps the next quote from closing the string", "match": "\\\\." }]
     },
     "rawstring-triple-single": {
       "name": "string.quoted.raw.triple.single.kirito",
       "begin": "\\b[rR]'''",
-      "end": "'''"
+      "end": "'''",
+      "patterns": [{ "comment": "a backslash is literal but still keeps the next quote from closing the string", "match": "\\\\." }]
     },
     "rawstring-double": {
       "name": "string.quoted.raw.double.kirito",
       "begin": "\\b[rR]\"",
-      "end": "\""
+      "end": "\"",
+      "patterns": [{ "comment": "a backslash is literal but still keeps the next quote from closing the string", "match": "\\\\." }]
     },
     "rawstring-single": {
       "name": "string.quoted.raw.single.kirito",
       "begin": "\\b[rR]'",
-      "end": "'"
+      "end": "'",
+      "patterns": [{ "comment": "a backslash is literal but still keeps the next quote from closing the string", "match": "\\\\." }]
     },
 
     "string-triple-double": {
@@ -113,6 +118,11 @@
       "patterns": [{ "include": "#string-escape" }]
     },
 
+    "fstring-brace": {
+      "name": "constant.character.escape.kirito",
+      "match": "\\{\\{|\\}\\}"
+    },
+
     "fstring-interp": {
       "name": "meta.embedded.expression.kirito",
       "begin": "\\{",
@@ -127,10 +137,14 @@
         },
         { "include": "#strings" },
         { "include": "#numbers" },
+        { "include": "#keywords" },
         { "include": "#constants" },
-        { "include": "#builtins" },
-        { "include": "#builtin-classes" },
+        { "include": "#self" },
         { "include": "#types" },
+        { "include": "#builtin-classes" },
+        { "include": "#builtins" },
+        { "include": "#modules" },
+        { "include": "#function-call" },
         { "include": "#operators" }
       ]
     },
@@ -171,7 +185,7 @@
         },
         {
           "name": "storage.type.kirito",
-          "match": "\\b(var|Function|class)\\b"
+          "match": "\\b(var|Function|InlineFunction|class)\\b"
         }
       ]
     },
@@ -183,16 +197,17 @@
 
     "self": {
       "name": "variable.language.self.kirito",
-      "match": "\\bself\\b"
+      "comment": "the instance parameter, and the two names bound in every file",
+      "match": "\\b(self|arglist|argmain)\\b"
     },
 
     "types": {
       "name": "support.type.kirito",
-      "match": "\\b(Integer|Float|String|Bool|Bytes|List|Set|Dict|Array|Any|Slice|Ellipsis)\\b"
+      "match": "\\b(Integer|Float|String|Bool|Bytes|List|Set|Dict)\\b"
     },
 
     "builtin-classes": {
-      "comment": "built-in classes that are always in scope (currently just the StopIteration exception).",
+      "comment": "built-in classes that are always in scope",
       "name": "support.class.kirito",
       "match": "\\b(StopIteration)\\b"
     },
@@ -207,6 +222,12 @@
       "match": "\\b(abs|all|any|bin|bitand|bitnot|bitor|bitxor|chr|divmod|enumerate|filter|format|fromhex|hasattr|hex|id|import|inspect|isinstance|iter|len|map|max|min|oct|ord|pow|range|reversed|round|shl|shr|slice|sorted|sum|type|zip)\\b"
     },
 
+    "modules": {
+      "comment": "a standard-library module used as one (io.print); the same word elsewhere is an ordinary name",
+      "name": "support.module.kirito",
+      "match": "\\b(arg|base64|bisect|collections|complex|copy|crypto|csv|dump|enum|functools|gzip|hash|heapq|int|io|itertools|json|math|matrix|net|parallel|path|random|regex|semver|serialize|statistics|string|sys|tabular|tee|tensor|textwrap|time|xml|zlib)\\b(?=\\.)"
+    },
+
     "function-call": {
       "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
       "captures": { "1": { "name": "entity.name.function.kirito" } }
@@ -214,7 +235,7 @@
 
     "operators": {
       "name": "keyword.operator.kirito",
-      "match": "\\*\\*|//|->|==|!=|<=|>=|[-+*/%<>=]"
+      "match": "\\.\\.\\.|\\*\\*|//|->|==|!=|<=|>=|[-+*/%<>=]"
     }
   }
 }

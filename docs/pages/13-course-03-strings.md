@@ -32,9 +32,9 @@ io.print(r"C:\path\to\file")          # raw: \p \t \f stay as backslash + letter
 ```
 
 Inside a normal (non-raw) string, **escapes** stand for special characters: `\n` newline, `\t` tab,
-`\\` a backslash, `\"`/`\'` a quote, and `\xHH` the code point U+00HH from two hex digits (so `"\xff"`
-is one code point, which UTF-8-encodes to two bytes — use `Bytes` for raw binary). A raw string
-interprets none of these. (These prefixes and quote styles also apply to f-strings: `f'...'`, `f"""..."""`, and
+`\r` carriage return, `\0` the zero character, `\\` a backslash, `\"`/`\'` a quote, and `\xHH` the code point U+00HH from two hex digits (so `"\xff"`
+is one code point, which UTF-8-encodes to two bytes — use `Bytes` for raw binary). Any other escape is
+an error. A raw string interprets none of these. (These prefixes and quote styles also apply to f-strings: `f'...'`, `f"""..."""`, and
 raw `rf"..."` all work.)
 
 ## f-strings: the readable way to build text
@@ -61,7 +61,8 @@ io.print(f"hex: {255:#x}")                     # => hex: 0xff
 ## Indexing and slicing
 
 Strings are indexed from `0`. Negative indices count from the end. A **slice** `[start:end]`
-returns the substring from `start` up to (but not including) `end`:
+returns the substring from `start` up to (but not including) `end`, and `[start:end:step]` takes every
+`step`-th character of it:
 
 ```kirito
 var word = "Kirito"
@@ -70,6 +71,8 @@ io.print(word[-1])       # => o     (last character)
 io.print(word[0:3])      # => Kir   (characters 0, 1, 2)
 io.print(word[3:])       # => ito   (from 3 to the end)
 io.print(word[:3])       # => Kir   (from the start to 3)
+io.print(word[::2])      # => Krt   (every second character)
+io.print(word[::-1])     # => otiriK   (a negative step walks backwards)
 ```
 
 Because strings are immutable, slicing always returns a **new** string; the original is untouched.
@@ -128,12 +131,12 @@ because strings are immutable we compose new ones rather than mutating in place.
 ## Try it
 
 Write `is_palindrome(text)` that returns `True` if `text` reads the same forwards and backwards,
-ignoring case and spaces. (Hint: `text.lower().replace(" ", "")`, then compare against its reverse —
-you can reverse a string with a slice once you've met them, or build it character by character.)
+ignoring case and spaces. (Hint: `text.lower().replace(" ", "")`, then compare against its reverse,
+`[::-1]`.)
 
 ## What you learned
 
 - Strings are immutable Unicode, concatenated with `+` and repeated with `*`.
 - f-strings with format specs are the readable way to build text.
-- Indexing, negative indices, and slicing.
+- Indexing, negative indices, and slicing with an optional step.
 - The everyday methods: `strip`, `upper`/`lower`, `split`/`join`, `replace`, `find`, `count`, the `is*` family.

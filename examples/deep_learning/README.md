@@ -49,17 +49,18 @@ Projects 8 and 9 use the tensor library directly (no neural net) — they exerci
 
 ## Running
 
-The data is fetched over **HTTPS**, so you need a TLS-enabled `ki`:
+The data is fetched over **HTTPS**, so you need a `ki` built with TLS, such as a published binary or the
+`release` preset:
 
 ```sh
-cmake -S . -B build-tls -DKIRITO_ENABLE_TLS=ON && cmake --build build-tls --target ki
+cmake --preset release && cmake --build build-release --target ki
 cd examples/deep_learning
-../../build-tls/ki --lib lib 01_iris_mlp.ki
+../../build-release/ki --lib lib 01_iris_mlp.ki
 ```
 
 Datasets are cached under `.cache/` on first download, so later runs are offline and fast. Run every
 project and check each prints its `OK` line:
 
 ```sh
-./run_all.sh ../../build-tls/ki
+./run_all.sh ../../build-release/ki
 ```

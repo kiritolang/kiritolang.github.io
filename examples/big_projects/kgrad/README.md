@@ -3,8 +3,7 @@
 A from-scratch tensor + automatic-differentiation + neural-network library written entirely in
 Kirito (`.ki`), in the spirit of PyTorch. It exists as a substantial example program **and** as a
 heavy stress test for the interpreter: every operation runs through Kirito's classes, operator
-overloading, closures, exceptions, and collections, so bugs and rough edges surface fast. (Building
-it surfaced and fixed several interpreter issues — see the repo history.)
+overloading, closures, exceptions, and collections, so bugs and rough edges surface fast.
 
 > Performance note: this runs on the Kirito interpreter (a bytecode VM), so tensor math (nested
 > Kirito loops) is slow. Everything here is correctness-first and uses tiny sizes. The architecture, however, is
@@ -30,7 +29,7 @@ test_extra.ki      BatchNorm, custom layer, Conv2d gradient-check, edge + advers
 ## Running
 
 ```sh
-cmake --build build                                          # build the interpreter
+cmake --preset release && cmake --build build-release --target ki    # build the interpreter
 ki --lib examples/big_projects/kgrad/lib examples/big_projects/kgrad/test_kgrad.ki
 ki --lib examples/big_projects/kgrad/lib examples/big_projects/kgrad/test_extra.ki
 ```

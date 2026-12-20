@@ -15,18 +15,16 @@ interpolation, and `r"…"` raw), plus comment-toggling, bracket/quote auto-clos
 auto-indent after `:`, and **snippets** (type `fn`, `class`, `for`, `try`, `switch`, `main`, … + Tab).
 
 ```text
-cp -r docs/editors/vscode ~/.vscode/extensions/kirito-language-0.2.0
+cp -r docs/editors/vscode ~/.vscode/extensions/kirito-language-0.3.0
 ```
 
-(On Windows that's `%USERPROFILE%\.vscode\extensions\kirito-language-0.2.0`.) Reload VS Code and any
+(On Windows that's `%USERPROFILE%\.vscode\extensions\kirito-language-0.3.0`.) Reload VS Code and any
 `.ki` file lights up. To share it, package a `.vsix` with `vsce package` and
 `code --install-extension`.
 
 ## Notepad++
 
-Notepad++ has a built-in **User Defined Language** system, so no plugin is needed:
-
-Pick the colour file matching your Notepad++ theme — `docs/editors/notepad++/kirito-dark.xml` (dark) or
+Notepad++ has a built-in **User Defined Language** system, so no plugin is needed. Pick the colour file matching your Notepad++ theme — `docs/editors/notepad++/kirito-dark.xml` (dark) or
 `kirito-light.xml` (light):
 
 1. `Language` menu → `User Defined Language` → `Define your language…`
@@ -52,7 +50,7 @@ autocmd BufRead,BufNewFile *.ki set filetype=kirito
 If your editor has no Kirito mode, point it at any highlighter built for an **indentation-based
 language with `#` line comments** — most editors let you map an extension to an existing mode — and
 you get reasonable colouring instantly. The dedicated definitions above go further: they add the
-Kirito keywords (`Function`, `var`, `switch`/`case`, `catch`/`throw`, `todo`, `discard`) and reflect
+Kirito keywords (`Function`, `InlineFunction`, `var`, `switch`/`case`, `catch`/`throw`, `todo`, `discard`) and reflect
 that `print`/`input` aren't builtins — they live in the `io` module.
 
 ## What you learned

@@ -87,7 +87,7 @@ var m = Manager("Grace", 5)
 io.print(m.describe())               # => Grace, employee, managing 5
 ```
 
-`_super_()` only works when the class actually inherits (it throws otherwise), and it climbs exactly
+`_super_()` throws when the class has no base, and it climbs exactly
 one level per call — so in a three-level hierarchy each class's `_super_()` reaches the next one up,
 and the chain composes correctly.
 

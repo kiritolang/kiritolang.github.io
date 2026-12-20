@@ -16,6 +16,7 @@ system is*.
   Never rewrite a historical audit record; a new round gets a new directory.
 - **`tools/`** — scripts for setup, build, run, and other routines (`tools/scripts/`), plus the pinned
   environment record (`tools/versions.env`).
+- **`CHANGELOG.md`** — notable changes per release; the section of the next release grows with each change.
 - **`tests/`** — everything related to testing: `unit/*.cpp` (CTest), golden `scripts/*.ki` + `.expected`,
   the error suite `errors/*.ki` + `.experr`, `fuzz/`, integration, and their `CMakeLists.txt`.
 - **`examples/`** — single-file demos and `examples/big_projects/` (larger multi-file programs).
@@ -27,7 +28,7 @@ system is*.
 
 - **Project must be self-contained.** Any required configuration, data download, or installation step must be covered by a hardened script in `tools/` (same error-handling standard as above) — never a manual, undocumented step a person or agent has to remember to perform.
 
-- **Pin and document the environment.** Keep presets for anything configurable, and record the exact versions of libraries, packages, and tools in use so the environment can be reproduced later. Where possible, provide a script in `tools/` that (re)creates the environment from these pinned versions. Kirito has **no third-party runtime dependencies** (OpenSSL is optional, only for TLS/crypto), so the reproducibility surface is compiler + CMake + Ninja (+ optional OpenSSL); it is pinned in `tools/versions.env` and validated by `tools/scripts/check_env.sh`.
+- **Pin and document the environment.** Keep presets for anything configurable, and record the exact versions of libraries, packages, and tools in use so the environment can be reproduced later. Where possible, provide a script in `tools/` that (re)creates the environment from these pinned versions. Kirito has **no third-party runtime dependencies** (OpenSSL is optional, only for TLS/crypto), so the reproducibility surface is compiler + CMake + Ninja (+ optional OpenSSL); it is pinned in `tools/versions.env` and validated by `tools/scripts/check_env.sh`. The 32-bit x86 toolchain is pinned there too and created by `tools/scripts/setup_x86.sh` (without root, under `.deps/`).
 
 ## Workflow
 
@@ -41,7 +42,7 @@ system is*.
 
 - **Audit system-wide impact before and during implementation.** Before making a change, check against the actual sources (not memory or assumption) how it interacts with the rest of the codebase — callers, shared state, invariants relied upon elsewhere. Keep this in mind throughout planning and implementation, not just at the start; revisit it if the change's scope grows.
 
-- **Keep documentation, references, and the test suite up to date** alongside any code change — not as a follow-up task. When a decision changes the language, architecture, or workflow, update `docs/` (for implementation) or this file (for governance) **in the same change**.
+- **Keep documentation, references, `CHANGELOG.md`, and the test suite up to date** alongside any code change — not as a follow-up task. When a decision changes the language, architecture, or workflow, update `docs/` (for implementation) or this file (for governance) **in the same change**.
 
 ### Git — branch `claude-branch` only
 
@@ -57,7 +58,7 @@ git checkout claude-branch                  # branch exists with unmerged work �
 
 - **Expect the branch to be deleted after merge.** Once `claude-branch` is merged via pull request it will be removed. This is expected, not an error — recreate it freely when starting new work. Rebasing is usually unnecessary since `main` only changes via merged pull requests from this branch; rebase only if `main` has advanced with changes that conflict with the current work.
 
-- **Test before pushing.** Before each push, run scoped tests covering only the changes being pushed. Before opening a pull request, run the full test suite as a final, wider check (the 4-variant gate below).
+- **Test before pushing.** Before each push, run scoped tests covering only the changes being pushed. Before opening a pull request, run the full test suite as a final, wider check (the six-variant gate below).
 
 ### Versioning
 
@@ -72,22 +73,25 @@ versions.)
 
 Toolchain (pinned in `tools/versions.env`; run `tools/scripts/check_env.sh` to verify): g++ 13, clang++ 18,
 cmake 3.28, ninja, C++20. Thin, out-of-source CMake: the header-only core is an `INTERFACE` target; CMake
-builds `ki` plus the auto-discovered CTest suite, reusing a shared precompiled header. Static linking by
-default; cross-platform (Linux + Windows minimum), with platform code isolated behind `*_compat.hpp`.
+builds `ki` plus the auto-discovered CTest suite, whose executables reuse a shared precompiled header. Static
+linking by default; cross-platform (Linux + Windows minimum, each on 64-bit and 32-bit x86), with platform code
+isolated behind `*_compat.hpp`.
 
-CMake presets cover two orthogonal axes — the sanitizer axis (none/`-O2`, ASan+UBSan, TSan) and the TLS
-axis (OpenSSL on/off) — so **both the OpenSSL-linked paths and the no-OpenSSL fallbacks are sanitized by
-default**: **`release`** (`-O2`, hardened `-Werror` warning gate incl. `-Wconversion -Wshadow …`, TLS on —
-the shipped artifact + only `-O2` build), **`asan`** (Address/UBSan, TLS **on** — memory/UB over the
+CMake presets cover three axes — the sanitizer axis (none/`-O2`, ASan+UBSan, TSan), the TLS axis (OpenSSL
+on/off) and the word size (64/32-bit) — so **both the OpenSSL-linked paths and the no-OpenSSL fallbacks are
+sanitized by default**: **`release`** (`-O2`, hardened `-Werror` warning gate incl. `-Wconversion -Wshadow …`,
+TLS on — the configuration that ships), **`asan`** (Address/UBSan, TLS **on** — memory/UB over the
 crypto/TLS glue), **`asan-notls`** (Address/UBSan, TLS **off** — the no-OpenSSL build), **`tsan`**
-(ThreadSanitizer, the data-race gate for the `parallel` dispatcher). A **`debug`** preset (g++ `-O0`) exists
-for fast local iteration but is **not** in the gate — its hardened warnings are already carried by the
-sanitizer presets and now `release`, so as a gate variant it was redundant.
+(ThreadSanitizer, the data-race gate for the `parallel` dispatcher), **`release32`** and **`asan32`**
+(`release` and `asan` for 32-bit x86 Linux, where a size narrowed to `size_t` before its range check shows).
+A **`debug`** preset (g++ `-O0`) exists for fast local iteration but is **not** in the gate: its hardened
+warnings are already carried by the gated presets.
 
 **Post-work gate** (`tools/scripts/post_work_check.sh`, contract in `.claude/POST_WORK_CHECKLIST.md`): runs
 the variants **sequentially** — `release`, **commit+push once it is green**, then `asan`, `asan-notls`,
-`tsan` (fix and re-push any failure). OpenSSL (libssl-dev) is a prerequisite for release/asan/tsan (TLS-on);
-only asan-notls builds without it. Run it before calling a change done.
+`tsan`, `release32`, `asan32` (fix and re-push any failure). OpenSSL (libssl-dev) is a prerequisite for
+release/asan/tsan (TLS-on); only asan-notls builds without it, and the 32-bit variants get their own from
+`tools/scripts/setup_x86_openssl.sh`. Run it before calling a change done.
 
 > **Never run two builds at once, and never hand-roll `-j$(nproc)`.** Sequential is a **memory** constraint,
 > not style: every test TU includes the whole header-only interpreter, so one compile peaks ~1.7 GB RSS at
@@ -96,8 +100,9 @@ only asan-notls builds without it. Run it before calling a change done.
 > start beside another build); never background a second variant.
 
 Other checks (all take `--ki PATH`): release-binary smoke tests (`test_examples.sh`, `test_big_projects.sh`),
-doc-as-test (`test_docs_examples.py` runs every ```kirito fence in the docs), and the golden round-trip
-(`bytecode_stability.sh`). Opt-in coverage-guided fuzzer (`-DKIRITO_ENABLE_LIBFUZZER=ON`, needs clang).
+doc-as-test (`test_docs_examples.py` runs every ```kirito fence in the docs), the golden round-trip
+(`bytecode_stability.sh`), and the golden suite through the self-hosted interpreter (`test_selfhost.sh`).
+Opt-in coverage-guided fuzzer (`-DKIRITO_ENABLE_LIBFUZZER=ON`, needs clang).
 **Before claiming something works, actually build and run it; report real output.**
 
 ### Naming: Kirito's public surface is lowercase, no underscores

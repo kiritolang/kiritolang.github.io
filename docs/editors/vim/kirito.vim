@@ -7,14 +7,18 @@ if exists("b:current_syntax")
   finish
 endif
 
-syn keyword kiritoKeyword var Function class if elif else while for in break continue return
+syn keyword kiritoKeyword var Function InlineFunction class if elif else while for in break continue return
 syn keyword kiritoKeyword try catch finally throw with as pass todo assert discard switch case default
 syn keyword kiritoOperator and or not
 syn keyword kiritoConstant True False None
-syn keyword kiritoType Integer Float String Bytes Bool List Set Dict Array Any
+syn keyword kiritoSelf self arglist argmain
+syn keyword kiritoType Integer Float String Bytes Bool List Set Dict StopIteration
 syn keyword kiritoBuiltin abs all any bin bitand bitnot bitor bitxor chr divmod enumerate filter
-syn keyword kiritoBuiltin format fromhex hasattr hex id import inspect isinstance len map max min oct
-syn keyword kiritoBuiltin ord pow range reversed round shl shr sorted sum type zip
+syn keyword kiritoBuiltin format fromhex hasattr hex id import inspect isinstance iter len map max min oct
+syn keyword kiritoBuiltin ord pow range reversed round shl shr slice sorted sum type zip
+
+" A standard-library module used as one (io.print); the same word elsewhere is an ordinary name.
+syn match   kiritoModule "\<\%(arg\|base64\|bisect\|collections\|complex\|copy\|crypto\|csv\|dump\|enum\|functools\|gzip\|hash\|heapq\|int\|io\|itertools\|json\|math\|matrix\|net\|parallel\|path\|random\|regex\|semver\|serialize\|statistics\|string\|sys\|tabular\|tee\|tensor\|textwrap\|time\|xml\|zlib\)\>\ze\."
 
 syn match   kiritoComment "#.*$" contains=@Spell
 
@@ -27,33 +31,41 @@ syn match   kiritoNumber  "\<\d\+\.\d\+\([eE][-+]\?\d\+\)\?\>"
 syn match   kiritoNumber  "\<\d\+[eE][-+]\?\d\+\>"
 syn match   kiritoNumber  "\<\d\+\>"
 
-" Special (dunder) methods — the full set, incl. _bool_ and _hash_.
-syn match   kiritoSpecial "\<_\(init\|str\|add\|sub\|mul\|div\|floordiv\|mod\|pow\|eq\|ne\|lt\|le\|gt\|ge\|neg\|not\|bool\|call\|getitem\|setitem\|len\|contains\|iter\|enter\|exit\|hash\|super\|getstate\|setstate\)_\>"
+" Special (dunder) methods.
+syn match   kiritoSpecial "\<_\(init\|str\|add\|sub\|mul\|div\|floordiv\|mod\|pow\|eq\|ne\|lt\|le\|gt\|ge\|neg\|not\|bool\|call\|getitem\|setitem\|len\|contains\|iter\|next\|enter\|exit\|hash\|super\|getstate\|setstate\)_\>"
 
-" Strings. Kirito supports single- and double-quotes, each triplable for multiline, with r (raw) and
-" f (f-string) prefixes in any order/case (r, f, rf, fr). Triple-quoted regions are declared first so
-" they take precedence over the single-line forms. Only the cooked escapes the lexer accepts are
-" highlighted: \n \t \r \0 \\ \" \' and \xHH.
-" Triple-quoted (double)
-syn region  kiritoString  start=+\c\%(rf\|fr\|[rf]\)\?"""+ end=+"""+ keepend contains=kiritoEscape,kiritoInterp
-" Triple-quoted (single)
-syn region  kiritoString  start=+\c\%(rf\|fr\|[rf]\)\?'''+ end=+'''+ keepend contains=kiritoEscape,kiritoInterp
-" Single-line double-quoted
-syn region  kiritoString  start=+\c\%(rf\|fr\|[rf]\)\?"+ skip=+\\"+ end=+"+ contains=kiritoEscape,kiritoInterp
-" Single-line single-quoted
-syn region  kiritoString  start=+\c\%(rf\|fr\|[rf]\)\?'+ skip=+\\'+ end=+'+ contains=kiritoEscape,kiritoInterp
+" Strings: single- or double-quoted, each triplable for multiline, with r (raw) and f (f-string)
+" prefixes in either order and case. When two regions start at the same place Vim takes the one defined
+" LAST, so the triple-quoted forms follow the single-line ones.
+syn region  kiritoString  start=+"+ skip=+\\.+ end=+"+ oneline contains=kiritoEscape
+syn region  kiritoString  start=+'+ skip=+\\.+ end=+'+ oneline contains=kiritoEscape
+syn region  kiritoString  start=+\<[rR]"+ skip=+\\.+ end=+"+ oneline
+syn region  kiritoString  start=+\<[rR]'+ skip=+\\.+ end=+'+ oneline
+syn region  kiritoFString start=+\c\<\%(rf\|fr\|f\)"+ skip=+\\.+ end=+"+ oneline contains=kiritoEscape,kiritoBrace,kiritoInterp
+syn region  kiritoFString start=+\c\<\%(rf\|fr\|f\)'+ skip=+\\.+ end=+'+ oneline contains=kiritoEscape,kiritoBrace,kiritoInterp
+syn region  kiritoString  start=+"""+ skip=+\\.+ end=+"""+ contains=kiritoEscape
+syn region  kiritoString  start=+'''+ skip=+\\.+ end=+'''+ contains=kiritoEscape
+syn region  kiritoString  start=+\<[rR]"""+ skip=+\\.+ end=+"""+
+syn region  kiritoString  start=+\<[rR]'''+ skip=+\\.+ end=+'''+
+syn region  kiritoFString start=+\c\<\%(rf\|fr\|f\)"""+ skip=+\\.+ end=+"""+ contains=kiritoEscape,kiritoBrace,kiritoInterp
+syn region  kiritoFString start=+\c\<\%(rf\|fr\|f\)'''+ skip=+\\.+ end=+'''+ contains=kiritoEscape,kiritoBrace,kiritoInterp
 
 syn match   kiritoEscape  contained "\\\(x\x\{2}\|[nrt0\\\"']\)"
-syn region  kiritoInterp  contained matchgroup=kiritoDelim start=+{+ end=+}+ contains=kiritoNumber,kiritoBuiltin,kiritoConstant,kiritoString
+syn region  kiritoInterp  contained matchgroup=kiritoDelim start=+{+ end=+}+ contains=kiritoNumber,kiritoKeyword,kiritoOperator,kiritoConstant,kiritoSelf,kiritoType,kiritoBuiltin,kiritoModule,kiritoString
+syn match   kiritoBrace   contained "{{\|}}"
 
 hi def link kiritoKeyword  Statement
 hi def link kiritoOperator Operator
 hi def link kiritoConstant Constant
+hi def link kiritoSelf     Identifier
+hi def link kiritoModule   Include
 hi def link kiritoType     Type
 hi def link kiritoBuiltin  Function
 hi def link kiritoComment  Comment
 hi def link kiritoNumber   Number
 hi def link kiritoString   String
+hi def link kiritoFString  String
+hi def link kiritoBrace    SpecialChar
 hi def link kiritoEscape   SpecialChar
 hi def link kiritoSpecial  Identifier
 hi def link kiritoDelim    Delimiter

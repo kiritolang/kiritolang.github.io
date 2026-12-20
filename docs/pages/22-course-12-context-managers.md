@@ -72,9 +72,9 @@ ideal for tests and for capturing output without touching disk:
 ```kirito
 var io = import("io")
 
-var buffer = io.BytesIO()
-buffer.write("captured text")
-io.print(buffer.getvalue())        # => captured text
+with io.BytesIO() as buffer:
+    buffer.write("captured text")
+    io.print(buffer.getvalue())    # => captured text
 ```
 
 ## Redirecting output with `tee`

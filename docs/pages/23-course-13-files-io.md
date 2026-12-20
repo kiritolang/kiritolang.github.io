@@ -1,8 +1,8 @@
 # Lesson 13 — Files, I/O, and Streams
 
-Programs that matter usually read and write data. Two modules cover it: `io` for console I/O, files, and in-memory buffers — all built on one
-interchangeable **stream** abstraction — and `path` for filesystem paths and operations (exists, listdir,
-mkdir, remove, …).
+Programs that matter usually read and write data. Two modules cover it: `io` for console I/O, files, and
+in-memory buffers — all built on one interchangeable **stream** abstraction — and `path` for filesystem
+paths and operations (exists, listdir, mkdir, remove, …).
 
 ## Console I/O
 
@@ -48,6 +48,7 @@ for anything that isn't text: image data, a `.gz` blob, a network payload. You c
 explicitly:
 
 ```kirito
+var io = import("io")
 var s = "héllo"                    # 5 code points
 var b = s.encode()                 # String -> Bytes (UTF-8 by default): 6 bytes ('é' is 2 bytes)
 io.print(len(s), len(b))           # => 5 6
@@ -55,7 +56,7 @@ io.print(b.decode())               # Bytes -> String: "héllo" back again
 
 # Bytes indexes to an Integer; slicing gives Bytes; iterating gives Integers.
 io.print(b[0])                     # => 104   (the byte value of 'h')
-io.print(b.hex())                  # => "68c3a96c6c6f"
+io.print(b.hex())                  # => 68c3a96c6c6f
 ```
 
 Why two types? A `String` is stored as UTF-8, so it can only address whole characters — it *can't*
@@ -65,11 +66,15 @@ byte↔code-point map, `ascii`); `Bytes([104, 105])` builds from Integers, and `
 hex string. So a round-trip through a binary file is byte-perfect:
 
 ```kirito
+var io = import("io")
+var path = import("path")
+var blob = path.join(path.gettempdir(), "blob.bin")
 var raw = "data: café".encode()
-with io.open(path.join(path.getcwd(), "blob.bin"), "wb") as f:
+with io.open(blob, "wb") as f:
     f.write(raw)
-with io.open(path.join(path.getcwd(), "blob.bin"), "rb") as f:
-    io.print(f.read().decode())    # => "data: café"
+with io.open(blob, "rb") as f:
+    io.print(f.read().decode())    # => data: café
+discard path.remove(blob)
 ```
 
 ## Reading line by line
@@ -94,10 +99,10 @@ discard path.remove(notes, missing_ok = True)           # clean up
 `f.readline()` reads one line, and `f.readlines()` reads them all into a List, if you prefer explicit
 control over the loop.
 
-## Filesystem helpers: `path` and `io`
+## Filesystem helpers: `path`
 
 Path operations — interpreting a path string and querying the filesystem about it — live in the
-dedicated **`path`** module (Kirito's `os.path`):
+dedicated **`path`** module:
 
 ```kirito
 var io = import("io")
@@ -111,9 +116,9 @@ io.print(path.splitext("report.csv"))  # => ['report', '.csv']
 io.print(path.join("dir", "sub", "file.txt"))   # => dir/sub/file.txt  (always '/')
 ```
 
-`path` also has `isfile` and `getsize`, and `path.join` for building paths (os.path.join semantics,
-always `/`). The operations that *change* or *list* the filesystem are all in `path` too: `mkdir`,
-`remove`, `rmtree` (recursive `rm -rf`), `rename`, `chmod`, `listdir`, `walk`, and `getcwd`.
+`path` also has `isfile` and `getsize`. The operations that *change* or *list* the filesystem are all in `path` too: `mkdir`,
+`remove`, `rmtree` (a whole directory tree), `rename`, `chmod`, `listdir`, `walk`, `getcwd`, and
+`gettempdir`.
 
 ## In-memory buffers: `BytesIO`
 

@@ -3,18 +3,18 @@
 These scripts validate the Kirito projects by training **the same model architectures** on **the same
 datasets** with a NumPy reference, and comparing the metrics.
 
-- `nn_np.py` — a NumPy port of the Kirito `knn` library: the same `Linear` / `Conv2d` (im2col) /
-  `ReLU` / `Sigmoid` / `AvgPool2d` / `Flatten` / `Sequential`, the same `mse` / `cross_entropy` /
+- `nn_np.py` — a NumPy port of the Kirito library `lib/nn.ki`: the same `Linear` / `Conv2d` (im2col) /
+  `BatchNorm2d` / `ReLU` / `Sigmoid` / `AvgPool2d` / `Flatten` / `Sequential`, the same `mse` / `cross_entropy` /
   `bce` losses, and the same `Adam`. NumPy here plays the role the native `tensor` module plays in
   Kirito.
-- `compare.py` — builds each model in NumPy, runs the matching Kirito project (`build-tls/ki`), and
+- `compare.py` — builds each model in NumPy, runs the matching Kirito project, and
   prints both results side by side. The scikit-learn dataset loaders return exactly the CSVs the
   Kirito projects download, so the data is identical; PCA and K-means are also cross-checked against
   scikit-learn's own `PCA` / `KMeans`.
 
 ```sh
 pip install numpy scikit-learn
-python3 compare.py [path-to-ki]
+python3 compare.py ../../../build-release/ki    # any ki built with TLS
 ```
 
 The metrics agree to within the noise of different RNG seeds and train/test splits — for example PCA's

@@ -4,8 +4,7 @@ A complete (if compact) HTTP server and a small Sinatra/Flask-style routing fram
 entirely in Kirito (`.ki`), plus a Python harness that drives it over the network. Like the
 [sqldb](../sqldb) example it doubles as a **stress test for the interpreter**: every request
 round-trips through Kirito's lexer/parser/evaluator, classes, string handling, the `net` sockets,
-and the `json` module — so bugs and rough edges surface quickly. (Several were found and fixed while
-building it — see below.)
+and the `json` module — so bugs and rough edges surface quickly.
 
 ## Layout
 
@@ -16,6 +15,8 @@ lib/app.ki         the demo application — create(static_dir) returns a configu
 server.ki          entry point: bind/listen/accept loop, dispatch, Connection: close
 static/about.html  a static file to serve
 test_client.py     Python harness: launches the server, tests it over HTTP
+test_concurrent.py Python harness: many clients at once
+test_webserver.ki  tests of the library without a server (matched against test_webserver.expected)
 ```
 
 ## What it does
@@ -30,15 +31,16 @@ test_client.py     Python harness: launches the server, tests it over HTTP
 
 The server is **concurrent**: a stateless pool of connection-worker VMs (via the `parallel` module)
 serves many clients at once, each worker owning its own read-only `App` (the same `parallel`
-foundation as the sqldb server, minus the shared-state owner since handlers are pure).
+foundation as the sqldb server, without the shared-state owner, since handlers share nothing).
 
 ## Running
 
 ```sh
-cmake --build build                                  # build the interpreter first
+cmake --preset release && cmake --build build-release --target ki    # build the interpreter first
 
 # run the harness (launches and stops the server itself)
-python3 examples/big_projects/webserver/test_client.py
+python3 examples/big_projects/webserver/test_client.py --ki "$PWD/build-release/ki"
+python3 examples/big_projects/webserver/test_concurrent.py --ki "$PWD/build-release/ki"   # many clients
 
 # or run it by hand and browse to http://127.0.0.1:8080/
 ki --lib examples/big_projects/webserver/lib \
@@ -49,15 +51,12 @@ ki --lib examples/big_projects/webserver/lib \
 Demo routes: `GET /`, `GET /hello/:name[?loud=1]`, `GET /api/time`, `GET /api/add?a=&b=`,
 `POST /echo` (echoes a JSON body), and `GET /static/...`. `GET /__shutdown__` stops the server.
 
-## Interpreter issues this surfaced (all fixed)
+## Two details worth copying
 
-- **`Content-Length` must be a byte count, not a code-point count.** `len(s)` counts Unicode code
-  points, so any response containing multibyte characters (e.g. `é`) was truncated. Fixed in
-  `http.ki` by measuring the UTF-8 byte length via `BytesIO` (`byte_len`). This points at a missing
-  language facility: a direct "byte length of a String".
-- **Block-bodied inline functions can't be call arguments.** Only single-expression
-  `Function(x): expr` works inline; a multi-line handler must be bound to a name first (the
-  block-bodied-vs-inline function split). `app.ki` defines each handler as a named function — see its header note.
+- **`Content-Length` is a byte count.** `len(s)` counts code points, so `http.ki` measures the UTF-8 length of
+  the body instead (`byte_len`).
+- **Handlers are named functions.** Only a single-`return` `Function(x): return ...` can be written inside a
+  call; a function with an indented body has to be bound to a name first and then registered.
 
 ## Known limitations
 

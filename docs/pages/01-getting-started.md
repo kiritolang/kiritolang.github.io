@@ -7,37 +7,60 @@ package manager, put launchers on your `PATH`, and create `~/.kirito/packages` (
 automatically):
 
 ```sh
-# Linux / macOS  (installs to ~/.local/bin, no root)
+# Linux (installs to ~/.local/bin, no root)
 curl -fsSL https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools/scripts/install.sh | sh
 ```
 
 ```powershell
-# Windows (PowerShell) — installs under %LOCALAPPDATA%\Programs\Kirito and updates your user PATH
+# Windows (PowerShell): installs under %LOCALAPPDATA%\Programs\Kirito and updates your user PATH
 irm https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools/scripts/install.ps1 | iex
 ```
 
 Prebuilt binaries are also attached to each GitHub Release for manual download: `ki-linux-x64` and
-`ki-windows-x64.exe`, and `ki-linux-x86` and `ki-windows-x86.exe` for 32-bit systems (see
-[32-bit systems](#32-bit-systems)). That's all you need to start — jump straight to your first script below.
-Prefer to build from source? Skip to [Building from source](#building-from-source).
+`ki-windows-x64.exe`, and `ki-linux-x86` and `ki-windows-x86.exe` for [32-bit systems](#32-bit-systems).
+On any other platform the Linux script [builds from source](#building-from-source).
 
 ## Running
 
 ```
-ki                      # REPL (interactive)
-ki script.ki            # run a file
-ki script.ki a b c      # run a file; a b c become arglist
+ki                                # REPL (interactive)
+ki script.ki                      # run a file
+ki script.ki a b c                # run a file; a b c become arglist
 ki --lib path/to/libs script.ki   # add an import search directory
-ki -w script.ki         # disable static warnings
-ki --gc-stats script.ki           # print generational-GC statistics on exit
-ki --gc-threshold 1 script.ki     # collect on every allocation (GC stress / barrier soak)
 ```
+
+Options come before the script name; everything after it belongs to the script.
+
+| Option | Meaning |
+|---|---|
+| `--lib DIR`, `--lib=DIR` | add a directory to the module import path (repeatable) |
+| `-w`, `--no-warn` | do not print static-analysis warnings |
+| `--no-inline` | do not inline function calls, so that every call shows in a traceback; results are the same |
+| `--gc-stats` | print garbage-collection statistics to stderr at exit |
+| `--gc-threshold N`, `--gc-threshold=N` | collect garbage every `N` allocations instead of adaptively; `1` is a stress test of native code |
+| `-v`, `--version` | print the version and exit |
+| `-h`, `--help` | print a summary of the options and exit |
+
+| Environment variable | Meaning |
+|---|---|
+| `KIRITO_PATH` | more import directories, separated by `:` (`;` on Windows) |
+| `KIRITO_NO_INLINE` | if set, the same as `--no-inline` |
+| `KIRITO_GC_THRESHOLD` | the same as `--gc-threshold`, which takes precedence |
+| `KIRITO_HASH_SEED` | fixes the internal hash seed (decimal or `0x` hex), to reproduce a memory layout when debugging |
+
+`import("name")` looks for a [standard-library module](stdlib.html) first, then for `name.ki` in: the current
+directory, the `--lib` directories, the `KIRITO_PATH` directories, `~/.kirito/packages` and each package in
+it, and the directory of the script.
+
+Warnings and errors go to stderr. An uncaught error prints its traceback and location
+(`file:line:column: error: ...`). The exit code is `0` on success, `1` after an error or when the script
+cannot be opened, `2` for a bad option, or whatever the script passes to `sys.exit`.
 
 ### The REPL
 
-With no file, `ki` starts a Read-Eval-Print Loop. Type an expression to see its value; type a
-statement to run it. Multi-line blocks are supported — when a line ends with `:` (opening an
-indented suite), the prompt switches to `...` and keeps reading until you enter a blank line:
+With no file, `ki` starts a Read-Eval-Print Loop. Type an expression to see its value (`None` is not shown);
+type a statement to run it. An error is reported and the session goes on. When a line ends with `:` (opening
+an indented block), the prompt switches to `...` and keeps reading until you enter a blank line. Ctrl-D exits.
 
 ```
 >>> var x = 41
@@ -72,7 +95,7 @@ language.
 
 ## Packages (`kpm`)
 
-Kirito ships a package manager, **`kpm`**, that installs packages straight from GitHub (no central
+Kirito ships a package manager, **`kpm`**, that installs packages straight from GitHub or GitLab (no central
 index — you name an `owner/repo`) with semantic-version constraints, and can update both itself and
 the `ki` interpreter. It has its own page: **[Packages & kpm](packages.html)** — installing,
 versioning, and publishing.
@@ -82,49 +105,66 @@ versioning, and publishing.
 ### Requirements
 
 - A C++20 compiler (GCC 13+ or Clang 18+).
-- CMake 3.28+ and a generator (Ninja recommended).
+- CMake 3.28+ and Ninja.
+- The OpenSSL headers (`libssl-dev` on Debian/Ubuntu), for every preset except `asan-notls`.
 
-The interpreter core is **header-only**; CMake builds only the `ki` executable and the tests.
+`tools/scripts/check_env.sh` compares your tools with the pinned versions. The interpreter core is
+**header-only**; CMake builds only the `ki` executable and the tests. The project is built and tested on
+Linux, and its Windows binaries are cross-compiled from there with mingw-w64
+(`tools/scripts/build_all.sh`).
 
 ### Building
 
 ```
-cmake --preset debug          # or: release / asan / tsan
-cmake --build build-debug
+cmake --preset release
+cmake --build build-release --target ki
+./build-release/ki hello.ki
 ```
 
-Presets (`CMakePresets.json`):
+Leave out `--target ki` to build the tests as well. Every test includes the whole interpreter, so each
+compile job takes about 2 GB of memory (4 GB with a sanitizer): limit the jobs with `-j`.
+
+Presets (`CMakePresets.json`), each building into `build-<preset>/`:
 
 | Preset | What it is |
 |--------|-----------|
-| `debug` | `-O0` (fast compiles for the dev loop) with the hardened warning set (`-Werror -Wall -Wextra -Wconversion -Wpedantic -fstack-protector-all -Wshadow ...`) — the strictest warning gate (binary dir `build-debug`) |
-| `release` | `-O2` with the same hardened warning set; the build to benchmark and ship (`build-release`) |
-| `asan` | AddressSanitizer + UBSan at `-O1` with the same hardened warnings (memory/UB checks) (`build-asan`) |
-| `asan-notls` | `asan` without OpenSSL: the fallbacks of a build with no TLS (`build-asan-notls`) |
-| `tsan` | ThreadSanitizer at `-O1` — the data-race + lock-order check for the multiprocessing dispatcher (`build-tsan`) |
-| `release32`, `asan32` | the `release` and `asan` builds for 32-bit x86 Linux; run `tools/scripts/setup_x86_openssl.sh` once first (`build-release32`, `build-asan32`) |
+| `release` | `-O2`; the build to benchmark and ship |
+| `debug` | `-O0`, for fast compiles while developing |
+| `asan` | AddressSanitizer + UBSan at `-O1` (memory errors and undefined behaviour) |
+| `asan-notls` | `asan` without OpenSSL: the fallbacks of a build with no TLS |
+| `tsan` | ThreadSanitizer at `-O1`: data races and lock-order inversions in the multiprocessing dispatcher |
+| `release32`, `asan32` | `release` and `asan` for 32-bit x86 Linux; run `tools/scripts/setup_x86_openssl.sh` once first |
 
-Every preset shares **one precompiled header**: the umbrella `src/kirito.hpp` is compiled once and
-reused (`REUSE_FROM`) by all the test executables, so they need not each parse the header-only core. `ki`
-itself is compiled without it, because a compiler reports no warnings from inside a precompiled header. A faster linker (mold, else lld) is auto-selected
-when installed. The standalone binary is statically linked by default, so `build-debug/ki` (or the
-release build's `build-release/ki`) is self-contained.
+All presets treat the same set of warnings as errors. The options, for a build without a preset:
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `KIRITO_ENABLE_TLS` | `OFF` (`ON` in every preset but `asan-notls`) | link OpenSSL: HTTPS and TLS sockets in `net`, and the `crypto` module |
+| `KIRITO_FAST_LINKER` | `ON` | link with mold, or else lld, when one is installed |
+| `KIRITO_ENABLE_LIBFUZZER` | `OFF` | also build `ki_fuzz`, a coverage-guided fuzzer (needs Clang) |
+
+The C++ runtime is linked statically. A build without TLS is fully static; one with TLS uses the system's
+glibc and OpenSSL libraries, except the published binaries, which contain OpenSSL. Sanitizer builds are
+dynamic.
+
+All the test executables share **one precompiled header**, so they need not each parse the header-only core;
+`ki` itself is compiled without it, because a compiler reports no warnings from inside a precompiled header.
 
 > Embedding Kirito in your own C++ program? The [C++ API](cpp-api.html#compiling-precompile-kirito-hpp)
 > page shows how to share that same precompiled header (and why `-Winvalid-pch` matters) in your build.
 
 ### Tests
 
-Kirito has an extensive CTest suite (unit tests, golden `.ki` scripts, error-message tests, an
-adversarial/fuzz suite, and an embedding test). Run it with:
+Kirito has an extensive CTest suite (golden `.ki` scripts, error-message tests, C++ unit and embedding
+tests, and fuzzers). Run it with:
 
 ```
-ctest --test-dir build-debug --output-on-failure
+ctest --test-dir build-release --output-on-failure
 ```
 
-The `tools/scripts/post_work_check.sh` routine clean-builds the variants **sequentially** — `release`,
-commit+push once it is green, then `asan`, `asan-notls`, `tsan`, `release32` and `asan32` — running the
-whole suite for each: the bar a change must clear before it's "done".
+`tools/scripts/post_work_check.sh` builds and tests `release`, `asan`, `asan-notls`, `tsan`, `release32` and
+`asan32` from scratch, one after another, with a job count that fits the available memory. A change is done
+when all six pass.
 
 ### 32-bit systems
 
@@ -132,12 +172,16 @@ Kirito runs on 32-bit x86 Linux and Windows with the same language, standard lib
 `Integer` is 64-bit everywhere, and an oversized index or count gives the same error. The differences:
 
 - The processor needs **SSE2** (any x86 made since about 2004).
-- One process can use at most 2 to 4 GB of memory, so a very large container fails sooner, with a
-  catchable error.
+- One process can use at most 4 GB of memory (2 to 3 GB on some systems), so a very large container fails
+  sooner, with a catchable error.
 - On Linux, every thread reserves as much address space as the stack limit (`ulimit -s`). With that raised
   far above the usual 8 MB, `parallel.spawn` can report that it could not start a worker thread.
-- 64-bit arithmetic takes more instructions: expect ordinary code to run about 1.5 times slower, and
-  `int.isprimeaks` about 8 times slower.
+- 64-bit arithmetic takes more instructions. Ordinary code runs up to about 1.5 times slower; code that does
+  little else suffers more: SHA-512 is 3 to 4 times slower, and `int.isprimeaks` 10 to 15 times.
 
-Compiling for 32-bit x86 by hand needs `-msse2 -mfpmath=sse -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64`
-(CMake adds them); without them the build stops with a message saying so.
+Building it on 64-bit Debian or Ubuntu needs no root: `tools/scripts/setup_x86_openssl.sh` unpacks the 32-bit
+compilers into `.deps/x86` (through `setup_x86.sh`) and builds OpenSSL for them. `g++-13`, `mingw-w64` and
+`wine64` must already be installed, the first and the last in exactly the versions that `tools/versions.env`
+pins. To compile for 32-bit x86 by hand, pass
+`-msse2 -mfpmath=sse -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64`, as CMake does; without the first three the
+build stops with a message saying so.

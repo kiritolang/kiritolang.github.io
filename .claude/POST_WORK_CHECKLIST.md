@@ -44,14 +44,13 @@ The routine to run **after every change, before declaring it done**. The mechani
    and don't run a bare `cmake --build -j$(nproc)` beside it — the script can only budget the jobs it
    knows about.
 
-   The presets cover two orthogonal axes — the sanitizer axis (none/`-O2`, ASan+UBSan, TSan) and the TLS
-   axis (OpenSSL on/off) — so **both the OpenSSL-linked paths and the no-OpenSSL fallbacks are sanitized
+   The presets cover three axes — the sanitizer axis (none/`-O2`, ASan+UBSan, TSan), the TLS axis (OpenSSL
+   on/off) and the word size (64/32-bit) — so **both the OpenSSL-linked paths and the no-OpenSSL fallbacks are sanitized
    by default**. (A `debug` preset, g++ `-O0`, exists for local iteration but is **not** in the gate: its
-   only unique value is `-O0`, and its hardened warnings are already carried by the sanitizer presets and
-   now `release`.)
+   only unique value is `-O0`, and its hardened warnings are already carried by the gated presets.)
 
-   1. **`release`** — g++ `-O2` with the **hardened** warnings-as-errors set (now incl. `-Wconversion
-      -Wshadow -Wreorder -Wunused`), TLS **on**. The build users ship, the only `-O2` build (validates
+   1. **`release`** — g++ `-O2` with the **hardened** warnings-as-errors set (incl. `-Wconversion
+      -Wshadow -Wreorder -Wunused`), TLS **on**. The build users run (validates
       the real optimized codegen and optimizer-only warnings the `-O1`+instrumented sanitizers do not),
       and the strict warning gate. (binaryDir `build-release`)
    2. **Commit and push to `claude-branch`** — **once `release` is green.** It is the sole non-sanitized
@@ -67,54 +66,61 @@ The routine to run **after every change, before declaring it done**. The mechani
       gate for the `parallel` multiprocessing dispatcher (the only concurrent code — TLS-independent, so
       TLS on merely also compiles the OpenSSL glue under TSan). **Fix any error it surfaces, then re-run
       and push the fix.** (binaryDir `build-tsan`)
+   6. **`release32`**, then **`asan32`** — the `release` and `asan` builds for 32-bit x86 Linux, TLS **on**.
+      With a 32-bit `size_t`, a size narrowed before its range check is a wrong result or an overflow that no
+      64-bit variant can show. ThreadSanitizer does not exist for 32-bit. The first run provisions the
+      toolchain and OpenSSL under `.deps/` (`tools/scripts/setup_x86.sh`, `setup_x86_openssl.sh`).
+      (binaryDirs `build-release32`, `build-asan32`)
 
    Each variant is a clean reconfigure + build + `ctest`. The suite is **auto-discovered**: unit
-   executables register in `tests/CMakeLists.txt`, and the `tools/scripts/` and `errors/` directories are
+   executables register in `tests/CMakeLists.txt`, and the `tests/scripts/` and `tests/errors/` directories are
    globbed, so the routine never enumerates test files and stays correct as tests come and go.
 
    OpenSSL (libssl-dev) is a prerequisite for release/asan/tsan (all TLS-on); only asan-notls builds
-   without it. LeakSanitizer reports "definitely lost", not OpenSSL's "still reachable" globals (freed by
-   `OPENSSL_cleanup`'s atexit handler), so a TLS-linked asan run is clean; if a future OpenSSL genuinely
+   without it, and the 32-bit variants link the one built for them. LeakSanitizer reports "definitely lost",
+   not OpenSSL's "still reachable" globals (freed by `OPENSSL_cleanup`'s atexit handler), so a TLS-linked asan run is clean; if a future OpenSSL genuinely
    leaks or trips TSan on its own internal locking, add a NARROW suppression scoped to libcrypto/libssl
    (external code) rather than dropping TLS from the sanitizers.
 
-   > Disk hygiene: the four build dirs together are large (~1.3 GB release + ~12 GB asan + ~12 GB
+   > Disk hygiene: the four 64-bit build dirs together are large (~1.3 GB release + ~12 GB asan + ~12 GB
    > asan-notls + ~9 GB tsan ≈ 34 GB) and have filled a small disk mid-run (`No space left on device`).
    > The routine therefore **deletes each variant's build dir as soon as that variant's tests pass**, so
-   > peak footprint is one variant at a time; a *failed* variant keeps its dir for debugging, and the
-   > `/tmp/pw_<v>.*.log` logs are always retained. Pass `--keep-builds` to retain every build dir.
+   > peak footprint is one variant at a time, and keeps its interpreter as `build-bin/ki-<variant>`; a *failed*
+   > variant keeps its dir for debugging, and the `/tmp/pw_<v>.*.log` logs are always retained. Pass `--keep-builds` to retain every build dir.
 
    > Why push right after release? The sanitizers are slow, and this environment has rolled the container
    > back to an earlier commit mid-run before. Pushing the green release state first means the work
    > survives regardless; the sanitizer passes then only ever *add* a fix on top.
 
-3. **Update documentation and `CLAUDE.md` — always, in the same change.** The docs must reflect
-   reality:
-   - Update `CLAUDE.md` whenever a change touches the language design, architecture, builtins,
-     stdlib, or workflow (it is the source of truth and must always describe Kirito as it *is*).
-   - Update the HTML docs: edit the relevant `docs/pages/*.md` and regenerate with
-     `python3 docs/build_docs.py`.
-   A feature without matching doc + CLAUDE.md updates is **not done**.
+3. **Update the documentation — always, in the same change.** The docs must reflect reality:
+   - Language, standard library, C++ API or command line: edit the relevant `docs/pages/*.md` (error texts are
+     in the exceptions page) and regenerate the site with `python3 docs/build_docs.py`.
+   - Anything a user would notice: add it to the section of the next release in `CHANGELOG.md`.
+   - Workflow or rules: update `CLAUDE.md`.
+   A feature without matching documentation is **not done**.
 
 ## Run it
 
 ```sh
-tools/scripts/post_work_check.sh           # release -> (commit gate) -> asan -> asan-notls -> tsan
+tools/scripts/post_work_check.sh           # release -> (commit gate) -> asan -> asan-notls -> tsan -> release32 -> asan32
 tools/scripts/post_work_check.sh --no-asan # release only (the commit gate), for a fast inner loop
+tools/scripts/post_work_check.sh --only asan,asan32   # just these variants, to re-check a fix; not the full gate
 ```
 
 After `release` passes, the script prints `READY TO PUSH` — that's the cue to commit and push. It then
-runs `asan`, `asan-notls`, and `tsan`. Exit status is non-zero if any variant fails to build or has a
+runs the other five. Exit status is non-zero if any variant fails to build or has a
 failing test; a full run is "done" only when it prints `ALL GREEN`.
 
 ## Notes
 
-- The gate runs four presets: `release`, `asan`, `asan-notls`, `tsan` (a `debug` `-O0` preset remains
-  for local iteration but is not gated; the former `strict` preset was folded into the hardened warning
-  set now shared by release/asan/asan-notls/tsan). The Windows cross build is no longer part of the routine.
+- The Windows builds are not part of the gate. `tools/scripts/build_all.sh` cross-compiles them and
+  `tools/scripts/test_release.sh` runs the golden and error suites on them; do both before a release.
+- The self-hosted interpreter and the example programs are not part of it either: run
+  `tools/scripts/test_selfhost.sh`, `test_examples.sh` and `test_big_projects.sh` with `--ki PATH` when a change
+  touches the language or the standard library, and `test_docs_examples.py` when it touches the docs.
 - The codebase is `-Wconversion`-clean; the deliberate native-binding idiom (bound-method lambdas
   whose `vm`/`self` parameters shadow the enclosing `getAttr`/`setup` — same VM by design) is silenced
   with a scoped `#pragma GCC diagnostic ignored "-Wshadow"` in the stdlib glue + runtime type-methods,
   so `-Wshadow` stays active and meaningful in the evaluator/parser/lexer/GC core.
-- Optional features behind flags (e.g. `-DKIRITO_ENABLE_TLS=ON`) are not part of the default sweep;
-  build them explicitly when a change touches that code path.
+- The optional libFuzzer target (`-DKIRITO_ENABLE_LIBFUZZER=ON`, needs clang) is not part of the gate; build it
+  explicitly when a change touches that code path.

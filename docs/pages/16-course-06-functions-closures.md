@@ -119,10 +119,13 @@ A function that takes another function is "higher-order". The builtins `map`, `f
 ```kirito
 var io = import("io")
 var numbers = [1, 2, 3, 4, 5, 6]
-io.print(map(Function(n): return n * n, numbers))          # => [1, 4, 9, 16, 25, 36]
-io.print(filter(Function(n): return n % 2 == 0, numbers))  # => [2, 4, 6]
-io.print(sorted(["bb", "a", "ccc"], key=len))              # => ['a', 'bb', 'ccc']
+io.print(List(map(Function(n): return n * n, numbers)))          # => [1, 4, 9, 16, 25, 36]
+io.print(List(filter(Function(n): return n % 2 == 0, numbers)))  # => [2, 4, 6]
+io.print(sorted(["bb", "a", "ccc"], key=len))                    # => ['a', 'bb', 'ccc']
 ```
+
+`map` and `filter` are **lazy**: they compute an element only when something asks for it. Loop over the
+result directly, or collect it with `List(...)` as above.
 
 ## `InlineFunction`: a guaranteed inline
 
@@ -137,17 +140,15 @@ var sq = InlineFunction(x): return x * x     # guaranteed inline
 io.print(sq(12))                             # => 144
 ```
 
-Parameters behave exactly as with `Function` — defaults, keyword arguments, and type annotations all
-work and are enforced. Its body can be a single expression or a block of any statements, loops and
-`try`/`with` included; it may not define a class or a nested function, and must be a direct,
-non-recursive call. If you ask for something it
-can't inline, the error tells you exactly why and to use `Function`.
+Parameters behave exactly as with `Function`: defaults, keyword arguments, and enforced type annotations
+all work. The body is a single expression or a block of any statements, including loops, `try`, `with` and
+`switch`; it may not define a class or a nested function, and the function may not call itself. When a
+call cannot be inlined, the error says why and tells you to use `Function`.
 
-The one restriction: a bare `InlineFunction(...)` **literal** is not a first-class value — you can't pass
-it, return it, store it, or make it a method (those need `Function`). Binding it to a name is fine,
-though: `var sq = InlineFunction(x): return x * x` gives you an ordinary function value that also inlines
-its direct, same-scope calls. Running with `ki --no-inline` turns every `InlineFunction` back into an
-ordinary `Function`.
+Bind the literal to a name, as above, or call it on the spot. An `InlineFunction(...)` **literal** is not a
+value: passing it, returning it, storing it in a collection, or making it a method is an error. The *name*
+is an ordinary function value, so `map(sq, xs)` works; only its direct calls are inlined. Running with
+`ki --no-inline` turns every `InlineFunction` back into an ordinary `Function`.
 
 ## Closures: functions that remember
 

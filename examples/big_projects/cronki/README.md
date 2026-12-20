@@ -70,14 +70,14 @@ ki examples/big_projects/cronki/main.ki history 20 \
 - POSIX day rule: when both day-of-month and day-of-week are restricted
   (neither is `*`), a job fires when EITHER matches (a union, not intersection).
 - `nextRun` skips whole months / days / hours whose field doesn't match, so even
-  restrictive schedules (`0 0 1 * *`) return in constant time; an impossible
-  schedule (`0 0 30 2 *`) throws after one year rather than spinning forever.
+  restrictive schedules (`0 0 29 2 *`) are found quickly; an impossible schedule
+  (`0 0 30 2 *`) throws rather than spinning forever.
 
 ## Self-test
 
 ```
 ki examples/big_projects/cronki/test_cronki.ki
-# → cronki: 49 checks passed
+# → cronki: 62 checks passed
 ```
 
 Wired as `script_cronki`. Passes clean under ASAN.

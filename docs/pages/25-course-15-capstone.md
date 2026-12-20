@@ -39,8 +39,8 @@ class Task:
         return f"{box} {self.priority:<6} {self.title}"
 
     # The sort key: pending tasks before done ones, then by priority rank, then by title.
-    # Returning a List lets one comparison rank on three fields at once — Lists compare
-    # element by element, so `[0, 0, "a"] < [0, 1, "b"]`.
+    # A List ranks on three fields at once: Lists compare element by element, so
+    # `[0, 0, "a"] < [0, 1, "b"]`.
     var _key = Function(self):
         return [Integer(self.done), RANK[self.priority], self.title]
 
@@ -207,11 +207,12 @@ You now know enough to write real programs. To go further:
   and [Types](types.html) pages document every function and method with signatures.
 - **Study real programs:** the `examples/` directory has complete projects — an RPN calculator, a
   word-frequency analyzer, a linear-system solver — and `examples/big_projects/` has larger ones (a
-  networked SQL database, an HTTP server, a deep-learning library) written entirely in Kirito.
+  networked SQL database, an HTTP server, a deep-learning library, a Kirito interpreter) written entirely in
+  Kirito.
 - **Embed or extend Kirito in C++:** the [C++ API](cpp-api.html) page covers running Kirito inside
   a C++ program and adding your own native functions, modules, and types.
 
 Congratulations — you've finished the **core course**. What follows are **bonus lessons**: deeper
 dives into specialized libraries — regular expressions, command-line programs, tabular data analysis,
-linear algebra, tensors with automatic differentiation, and concurrency. Take them in any order, or go build
-something.
+linear algebra, tensors with automatic differentiation, and concurrency, plus a
+[performance reference](bonus-07-performance.html). Take them in any order, or go build something.

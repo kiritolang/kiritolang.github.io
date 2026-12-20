@@ -14,8 +14,8 @@ plus a Python harness that runs them as an integration test.
 ## Running
 
 ```sh
-cmake --build build --target ki
-python3 examples/http_client/test_client.py --ki build/ki
+cmake --preset release && cmake --build build-release --target ki
+python3 examples/http_client/test_client.py --ki build-release/ki
 ```
 
 It launches both processes on an ephemeral port and prints `PASS: <n> checks, client clean`. Every

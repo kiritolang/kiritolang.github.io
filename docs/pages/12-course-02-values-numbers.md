@@ -238,7 +238,7 @@ A conversion that can't succeed throws a clear error rather than guessing:
 
 <!--norun (intentional conversion error)-->
 ```kirito
-Integer("not a number")         # error: cannot convert String to Integer
+Integer("not a number")         # error: cannot convert String to Integer: 'not a number'
 ```
 
 ## Try it

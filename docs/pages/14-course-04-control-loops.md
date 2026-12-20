@@ -30,18 +30,20 @@ if age >= 18 and has_ticket:
 io.print(not False)                 # => True
 
 var boom = Function():
-    return 1 // 0                   # would crash if ever called
+    throw "boom was called"
 io.print(True or boom())            # => True  (the right side is never evaluated)
 ```
 
 Short-circuiting is not just an optimization — it lets you guard a risky operation with a cheap check
 on its left: `if count > 0 and total / count > threshold:`. Above, `True or ...` already knows the
-answer, so `boom()` — which would divide by zero — is never reached.
+answer, so `boom()` is never called.
+
+Comparisons do not chain: `18 <= age < 65` is an error, so write `18 <= age and age < 65`.
 
 ## `if` / `elif` / `else`
 
-Indentation defines the block. Be consistent (pick spaces or tabs and stick with it — Kirito rejects
-ambiguous mixing):
+Indentation defines the block. Pick spaces or tabs and stick with it: mixing them inconsistently is an
+error:
 
 ```kirito
 var io = import("io")
@@ -100,7 +102,7 @@ io.print(describe_day("Wed"))           # => a weekday
 Case labels must be **compile-time constant scalars** (Integer, Float, String, Bool, None) — matched by
 exact type *and* value, so `case 1` does not match `1.0`. A constant expression over literals is folded
 at compile time, so `case 3 + 4` and `case -1` are fine; a label that reads runtime state (`case
-some_var`, `case f()`) is a compile-time error. Because every label is constant, the whole switch
+some_var`, `case f()`) or repeats an earlier one is a compile-time error. Because every label is constant, the whole switch
 compiles to one O(1) dispatch. `case` and `default` are "soft keywords": they're only special inside a
 `switch`, so you can still use them as ordinary names elsewhere.
 

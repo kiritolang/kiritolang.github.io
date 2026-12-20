@@ -77,7 +77,7 @@ var a = Node(1)
 var b = Node(2)
 a.next = b
 b.next = a                                             # a cycle
-var blob = dump.dumps([a, b])                          # binary Bytes; preserves the shared/cyclic refs
+var blob = dump.dumps([a, b])                          # Bytes; preserves the shared/cyclic refs
 var back = dump.loads(blob)
 assert back[0].next.next.v == back[0].v                # the cycle round-trips
 ```
@@ -108,18 +108,17 @@ io.print(text[0:80])
 
 ## Fan work out across cores
 
-<!--norun (parallel.spawn needs a file-defined function; illustrative)-->
 ```kirito
 var parallel = import("parallel")
-var square = Function(n): return n * n                  # must live in a .ki file to be spawned
-if argmain:
+var square = Function(n): return n * n                  # top-level in a .ki file, so a worker can find it
+if argmain:                                             # workers run this file too: spawn only here
     var tasks = []
     for n in range(8):
         tasks.append(parallel.spawn(square, n))
     var results = []
     for t in tasks:
-        results.append(t.join())       # collect each worker's result
-    io.print(String(results))
+        results.append(t.join())                        # each worker's result
+    io.print(results)                                   # [0, 1, 4, 9, 16, 25, 36, 49]
 ```
 
 ## Inspect anything at runtime

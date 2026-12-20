@@ -88,7 +88,7 @@ io.print(scale(3), scale(1.5))     # => 6 3.0
 ```
 
 A union may include `None` to mark a value optional (`[Integer, None]`). Every member must name a real
-type; an unknown name is a compile error, and an empty `[]` or a repeated member is rejected too.
+type; an unknown name is a compile error, and so is an empty `[]` or a repeated member.
 
 ## No annotation accepts everything
 
@@ -111,15 +111,16 @@ io.print(describe_type([1, 2]))            # => List
 ## Checking types yourself: `type` and `isinstance`
 
 When you need to branch on a value's type at runtime, `type(x)` gives the type name, and
-`isinstance(x, T)` tests membership (inheritance-aware), where `T` is a type-name String or a class:
+`isinstance(x, T)` tests membership (inheritance-aware), where `T` is a built-in type, a class, or a type
+name as a String:
 
 ```kirito
 var io = import("io")
 
 var stringify_smart = Function(value) -> String:
-    if isinstance(value, "Float"):
+    if isinstance(value, Float):
         return f"{value:.2f}"              # floats get 2 decimal places
-    elif isinstance(value, "List"):
+    elif isinstance(value, List):
         return f"a list of {len(value)} items"
     else:
         return String(value)

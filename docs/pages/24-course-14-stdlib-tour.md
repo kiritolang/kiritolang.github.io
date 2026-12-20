@@ -104,8 +104,8 @@ var io = import("io")
 var statistics = import("statistics")
 
 var samples = [4, 8, 15, 16, 23, 42]
-io.print(statistics.mean(samples))     # => the average
-io.print(statistics.median(samples))   # => the middle value
+io.print(statistics.mean(samples))     # => 18.0
+io.print(statistics.median(samples))   # => 15.5
 ```
 
 ## Writing your own module
@@ -123,14 +123,15 @@ var circle_circumference = Function(radius):
     return 2 * pi * radius
 ```
 
-Then import it by name (Kirito searches the current directory, the script's directory, and any
-`--lib` directories) and use it exactly like a built-in module:
+Then import it by name and use it exactly like a built-in module. Kirito searches the current directory,
+any `--lib` directories, the directories in `KIRITO_PATH`, the packages installed by
+[`kpm`](packages.html), and the script's own directory, in that order:
 
 <!--norun (depends on geometry.ki existing on the import path)-->
 ```kirito
 var io = import("io")
 var geometry = import("geometry")
-io.print(geometry.circle_area(2))      # => 12.566...
+io.print(geometry.circle_area(2))      # => 12.5663706143592
 ```
 
 This is the same mechanism the standard library uses — there's no difference, to your program,
@@ -140,20 +141,24 @@ between a module written in C++ and one written in Kirito.
 
 What you've seen is a slice. The full set, all imported the same way, includes:
 
-- **Text & data:** `string`, `textwrap`, `csv`, `json`, `xml`, `base64`, and `serialize`/`dump` (save
-  and reload whole object graphs, including shared references and cycles).
-- **Numbers & math:** `math`, `statistics`, `random`, and the heavier numeric libraries — `matrix`,
-  `complex`, and `tensor` — covered in the bonus lessons.
+- **Text & data:** `string`, `textwrap`, `csv`, `json`, `xml`, `base64`, `semver` (version numbers and
+  ranges), and `serialize`/`dump` (save and reload whole object graphs, including shared references and
+  cycles).
+- **Numbers & math:** `math`, `statistics`, `random`, `int` (integers of any size, and primality tests), and
+  the heavier numeric libraries — `matrix`, `complex`, and `tensor` — covered in the bonus lessons.
 - **Iteration & functions:** `itertools`, `functools`, `collections`, `heapq`, `bisect`, `enum`,
   `copy`.
-- **System, time & I/O:** `sys` (environment, `exit`, platform), `time` (clocks and a `DateTime`
-  type), `io` (files, in-memory buffers, the filesystem).
+- **System, time & I/O:** `sys` (environment, `exit`, platform, running other programs), `time` (clocks and
+  a `DateTime` type), `io` (console, files, in-memory buffers), `path` (the filesystem), `tee` (copy output to
+  several streams).
 - **Binary data:** the [`Bytes`](types.html#bytes) type (a raw byte sequence — the binary counterpart
   to `String`, with `s.encode()`/`b.decode()` between them), `zlib` and `gzip` (compression), and
   `hash` (md5/sha digests plus the crc/adler checksums). These all speak `Bytes`, so binary downloads
   and files round-trip byte-exactly.
 - **Text matching:** `regex` — a linear-time regular-expression engine (Bonus Lesson 1).
 - **Networking:** `net` — TCP sockets and a full HTTP client.
+- **Cryptography:** `crypto` — AES-GCM encryption, RSA and elliptic-curve signatures, X.509 certificates.
+  (Digests, HMAC and password hashing are in `hash`.)
 - **Parallelism:** `parallel` — share-nothing multiprocessing across worker VMs (Bonus Lesson 6).
 - **Command-line & data analysis:** `arg` (Bonus Lesson 2) and `tabular` (Bonus Lesson 3).
 

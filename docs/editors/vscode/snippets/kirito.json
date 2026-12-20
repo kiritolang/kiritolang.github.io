@@ -20,6 +20,11 @@
     "body": ["Function(${1:x}): return ${0:x}"],
     "description": "An inline (single-line) anonymous function"
   },
+  "Guaranteed-inline function": {
+    "prefix": "fni",
+    "body": ["var ${1:name} = InlineFunction(${2:args}): return ${0:value}"],
+    "description": "A helper whose calls are compiled into the caller, or the program does not compile"
+  },
   "Class": {
     "prefix": "class",
     "body": [
@@ -100,7 +105,7 @@
   "main guard": {
     "prefix": "main",
     "body": ["if argmain:", "\t${0:pass}"],
-    "description": "Run only when the file is executed directly (Kirito's __main__)"
+    "description": "Run only when the file is executed directly"
   },
   "print": {
     "prefix": "print",

@@ -39,7 +39,8 @@ And why did i call it after MC of SAO? For a long time, even I had forgotten.
 - [Embedding Kirito in C++](#embedding-kirito-in-c)
 - [Extending Kirito from C++](#extending-kirito-from-c)
 - [Building and running](#building-and-running)
-  - [Building the release binaries (static, TLS)](#building-the-release-binaries-static-tls)
+  - [The full test matrix](#the-full-test-matrix)
+  - [Building the release binaries](#building-the-release-binaries)
   - [Testing the built executables](#testing-the-built-executables)
 - [License](#license)
 
@@ -52,14 +53,14 @@ And why did i call it after MC of SAO? For a long time, even I had forgotten.
 
 - **Memory safety by construction.** Every value lives in a VM-owned arena and is referred to through
   lightweight handles, never raw pointers. A precise mark-and-sweep garbage collector reclaims values
-  automatically (the test suite runs clean under AddressSanitizer and UBSan). Recursion depth, huge
+  automatically (the test suite runs under AddressSanitizer, UBSan and ThreadSanitizer). Recursion depth, huge
   allocations, and deeply nested data are all guarded so hostile or runaway scripts throw a catchable
   error instead of crashing the host.
 
 - **Strong typing without ceremony.** `Integer` and `Float` are distinct, there are no silent
-  coercions across incompatible types, and type annotations are *enforced at runtime* when you want
-  them (`Function(d : Dict) -> Float:` actually checks the argument and the return value) — yet they
-  are entirely optional.
+  coercions across incompatible types, and type annotations are optional but *enforced at runtime*:
+  `Function(d : Dict) -> Float:` checks the argument and the return value, and `[Integer, None]` accepts
+  any of several types.
 
 - **Easy integration, both directions.**
   - *Embed Kirito in C++* — construct a `KiritoDispatcher`, run source on `dispatcher.mainVM()`,
@@ -72,22 +73,28 @@ And why did i call it after MC of SAO? For a long time, even I had forgotten.
 ## Installing
 
 Prebuilt `ki` binaries for **Windows and Linux**, 64-bit (x64) and 32-bit (x86), are attached to each
-[GitHub Release](../../releases): optimized builds with HTTPS (TLS) support, linked as statically as
-possible (OpenSSL and the C/C++ runtime are bundled in), so they run with no other dependencies.
+[GitHub Release](../../releases): optimized builds with HTTPS (TLS) support. OpenSSL and the C++ runtime
+are linked in; the Linux binaries need only the system's glibc, the Windows ones nothing.
 
-The one-line installers download `ki` and the `kpm` package manager, drop launchers on your `PATH`,
-and create the package directory `~/.kirito/packages` (which `ki` searches automatically):
+The one-line installers download `ki` and the `kpm` package manager, put launchers on your `PATH`,
+and create the package directory `~/.kirito/packages` (which `ki` searches automatically).
 
-**Linux / macOS**
+**Linux**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools/scripts/install.sh | sh
 ```
 
-Installs to `~/.local/bin` (no root). Pass options after `-s --`, e.g.
-`| sh -s -- --bin-dir ~/bin`, or `--from-source` to build locally instead of downloading. On a
-platform without a prebuilt binary the script builds from source automatically (needs `git` +
-`cmake`; install `libssl-dev` so `kpm`'s HTTPS works).
+Installs to `~/.local/bin` (no root). Pass options after `-s --`, e.g. `| sh -s -- --bin-dir ~/bin`:
+
+| Option | Meaning |
+|---|---|
+| `--bin-dir DIR` | where the `ki` and `kpm` launchers go (default `$KIRITO_BIN`, else `~/.local/bin`) |
+| `--ref REF` | the git ref that `kpm.ki`, and a source build, come from (default `main`) |
+| `--from-source` | build `ki` locally instead of downloading it |
+
+On a platform without a prebuilt binary the script builds from source by itself. That needs `git`, `cmake`
+and a C++20 compiler; without `libssl-dev` the result has no HTTPS, so `kpm` cannot download anything.
 
 **Windows (PowerShell)**
 
@@ -95,10 +102,14 @@ platform without a prebuilt binary the script builds from source automatically (
 irm https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools/scripts/install.ps1 | iex
 ```
 
-Installs `ki.exe` + `kpm.cmd` under `%LOCALAPPDATA%\Programs\Kirito` and adds it to your user `PATH`.
+Installs `ki.exe` and `kpm.cmd` under `%LOCALAPPDATA%\Programs\Kirito` and adds it to your user `PATH`.
+The script takes `-BinDir`, `-Ref` and `-FromSource`, with the same meaning as above.
 
-**Manual** — download `ki-linux-x64` / `ki-windows-x64.exe` (or the `-x86` one) from the latest release, put it on your
-`PATH` (rename to `ki`/`ki.exe`), and `chmod +x` it on Unix.
+**Manual** — download `ki-linux-x64`, `ki-linux-x86`, `ki-windows-x64.exe` or `ki-windows-x86.exe` from the
+latest release, rename it to `ki`/`ki.exe`, and put it on your `PATH` (`chmod +x` it on Linux).
+
+The 32-bit builds need a processor with SSE2, and one process can use at most 4 GB of memory; see
+[32-bit systems](https://kiritolang.github.io/#getting-started::32-bit-systems).
 
 ### Packages (`kpm`)
 
@@ -106,12 +117,13 @@ Kirito's package manager installs packages — collections of `.ki` modules — 
 repository** (GitHub by default, GitLab too). There is no central index: you name an `owner/repo`.
 
 ```sh
-kpm install owner/repo            # install the package (and its dependencies) from GitHub
-kpm install owner/repo@^1.2.0     # pin a tag/branch/commit, or a semver constraint
+kpm install owner/repo            # the default branch, with its dependencies, from GitHub
+kpm install owner/repo@^1.2.0     # the highest tag in a semver range (or a tag/branch/commit)
 kpm install gitlab.com/owner/repo # install from GitLab (also: gitlab:owner/repo, or a full URL)
 kpm list                          # what's installed
 kpm update --all                  # re-resolve + reinstall (or `kpm update <name>...`)
 kpm remove name                   # uninstall
+kpm outdated                      # which installed packages have a newer version
 kpm update-kpm                    # update kpm itself; `kpm update-ki` updates the interpreter binary
 ```
 
@@ -126,13 +138,13 @@ A package repository carries a `kirito.json` manifest at its root:
   "name": "mypkg",
   "version": "1.0.0",
   "modules": ["mypkg.ki", "extra/util.ki"],
-  "dependencies": ["someone/dep"]
+  "dependencies": ["someone/dep@^1.0.0"]
 }
 ```
 
-`modules` are repo-relative `.ki` paths; `dependencies` are other `owner/repo` packages installed
-first. `kpm` is itself written in Kirito (`kpm/kpm.ki`) — it just uses the `net`, `json`, `io`, `sys`,
-and `semver` modules — so it doubles as a worked example.
+`modules` are repo-relative `.ki` paths; `dependencies` are other packages, installed first. `kpm` is itself
+written in Kirito ([`kpm/kpm.ki`](kpm/kpm.ki)), so it doubles as a worked example. The full description is
+[Packages & kpm](https://kiritolang.github.io/packages.html).
 
 ## Documentation
 
@@ -152,14 +164,11 @@ directly.
 
 ## Limitations
 
-Kirito is young and makes deliberate trade-offs. The notable current limits:
-
-- **Compute-bound code is still slower than a native VM.** Kirito runs a bytecode VM (no longer a
-  tree-walker), but interpreter-bound tight loops remain a few × slower than CPython and Lua 5.1, and
-  far slower than C++; work that delegates to the C++ standard library (sorting, hashing, string ops)
-  closes most of the gap and can match or beat Lua 5.1. See [Benchmarks](#benchmarks).
-- **The default `Integer` is fixed-width `int64`** with well-defined two's-complement wraparound on
-  overflow; for unbounded values the `int` module provides an arbitrary-precision `BigInt` value type.
+- **Compute-bound code is slower than a mature VM.** Tight interpreter-bound loops are roughly 3 to 7 times
+  slower than CPython and 5 to 15 times slower than Lua 5.1. Work done inside the C++ library (strings,
+  hashing, regular expressions, tensors) narrows or closes the gap. See [Benchmarks](#benchmarks).
+- **`Integer` is a fixed-width `int64`** with well-defined two's-complement wraparound on overflow; for
+  unbounded values the `int` module provides an arbitrary-precision `BigInt` type.
 - **Unicode case mapping** (`upper`/`lower`) covers ASCII, Latin-1 and Latin Extended-A, not the full
   Unicode case-folding tables.
 - **A single `KiritoVM` is single-threaded** — one VM is one fully-encapsulated, serializable process
@@ -170,37 +179,37 @@ Kirito is young and makes deliberate trade-offs. The notable current limits:
 ## Repository structure
 
 ```
-src/kirito/        The interpreter — a header-only C++20 core (~50 headers). One umbrella header,
-  kirito.hpp         pulls in everything: lexer, parser, AST, the bytecode compiler + stack VM, the
-                     value/object model, the arena + mark-sweep GC, and the standard library
-                     (the stdlib_*.hpp modules: io, math, complex, json, net, time, hash, …).
+src/kirito.hpp     The umbrella header: includes the whole interpreter.
+src/kirito/        The interpreter — a header-only C++20 core: lexer, parser, AST, the bytecode
+                     compiler + stack VM, the value/object model, the arena + garbage collector, the
+                     parallel dispatcher, and the standard library (stdlib_*.hpp).
 main.cpp           The standalone `ki` CLI (REPL + file runner) — the only `main()`.
 CMakeLists.txt     Thin CMake: an INTERFACE target for the header-only core, the `ki` executable,
-CMakePresets.json  and the test executables. Presets: debug / release / asan / tsan.
+CMakePresets.json  and the test executables. The presets are listed under "Building and running".
 
 examples/          Sample `.ki` programs (RPN calculator, word count, todo, stats, …), plus:
-  big_projects/      Large pure-Kirito programs that double as interpreter stress tests:
+  big_projects/      Larger pure-Kirito programs that double as interpreter stress tests, among them
                      kgrad (tensor/autodiff/neural nets), sqldb (a concurrent networked SQL
                      database), webserver (a concurrent HTTP/1.1 server + routing framework), and
                      selfhost (a Kirito interpreter in Kirito).
+  deep_learning/     A small neural-network library on the `tensor` module, and ten projects using it.
   http_client/       A `net` HTTP-client app + server + Python test harness.
-  data/              Sample datasets (e.g. iris.csv) used by the examples.
+  data/  lib/        A sample dataset and a module shared by the examples.
 
-kpm/               kpm.ki — the package manager, written in Kirito (installs packages from GitHub).
+kpm/               kpm.ki — the package manager, written in Kirito.
 
 tests/             The CTest suite (every feature gets a test):
-  unit/              C++ unit tests (one executable per area).
   scripts/           Golden `.ki` programs — each `*.ki` checked against its `*.expected` stdout.
   errors/            `.ki` programs that must fail, with required diagnostics in `*.experr`.
-  lang/              End-to-end language tests driven from C++.
+  unit/  lang/       C++ tests of what a Kirito program cannot reach.
   integration/       C++-embedding projects (each embeds a `KiritoVM`).
-  fuzz/  bench/      Stability fuzzers; timing + cross-language C++/Python comparison.
+  fuzz/  bench/      Stability fuzzers; timing + cross-language comparisons.
 
 tools/             Project tooling:
-  scripts/           build_all.sh (release binaries), test_release.sh (run the `.ki` suites against
-                     a built binary), post_work_check.sh (clean-build every variant + full CTest),
-                     install.sh / install.ps1 (the Linux/macOS + Windows installers).
-  versions.env       The pinned toolchain (g++/clang/cmake/ninja versions) the project builds against.
+  scripts/           Setup, build, test, install and release scripts; `--help` or the header comment of
+                     each says what it does.
+  cmake/             CMake toolchain files for the 32-bit builds.
+  versions.env       The pinned toolchain the project builds against (checked by check_env.sh).
 
 docs/              The documentation site: hand-authored Markdown in `docs/pages/`, rendered by
                    the dependency-free `docs/build_docs.py` into `docs/site/`.
@@ -208,46 +217,36 @@ docs/              The documentation site: hand-authored Markdown in `docs/pages
                      (TextMate grammar + extension), and Vim. See `docs/editors/README.md`.
 
 license/           LICENSE (MIT) and THIRD_PARTY_LICENSES.md (licenses of incorporated software).
-.audit/            Hidden but tracked: the paper trail of the codebase audit rounds (pre-1.12 through
-                   v1.16.1) — per-subsystem findings, triaged roll-ups, and recorded false positives.
-CLAUDE.md          The project charter: what Kirito is, how it's built, and the working rules.
+.audit/            Hidden but tracked: the record of the codebase audit rounds — per-subsystem findings,
+                   triaged roll-ups, and recorded false positives.
+CHANGELOG.md       Notable changes per release.
+CLAUDE.md          The working rules for this repository.
 ```
 
 ## Benchmarks
 
-Kirito (bytecode VM) vs C++ (`-O2`, gcc 13.3) vs CPython 3.12 vs Lua 5.1 vs Bash on identical algorithms
-over identical (LCG-generated) data, release build. **Microseconds per repetition, mean ± population
-stddev, one unit per row, lower is better** — median of three runs (`tests/bench/compare.py`):
+Kirito against Lua 5.1 and CPython 3 on the same algorithms with the same iteration counts. Milliseconds,
+mean ± standard deviation of 10 runs on one machine; lower is better. This is an excerpt of the
+[performance reference](https://kiritolang.github.io/bonus-07-performance.html), which has all the workloads,
+the method, and the previous release for comparison.
 
-| Workload | N | reps | C++ (-O2) | Python 3.12 | Lua 5.1 | Bash | Kirito |
-|---|---|---|---|---|---|---|---|
-| *pessimistic — interpreter-bound tight loops* | | | | | | | |
-| `sum_loop` (arithmetic loop) | 1000 | 2000 | 0.195 ± 0.005 | 34.2 ± 2.7 | 7.69 ± 1.0 | 1421 ± 19 | 112 ± 52 |
-| `fib` (recursive calls) | 17 | 300 | 1.57 ± 0.02 | 120 ± 4.4 | 88.3 ± 5.3 | 30692 ± 74 | 782 ± 128 |
-| `sieve` (nested loops + indexed writes) | 1500 | 500 | 1.01 ± 0.05 | 74.9 ± 4.4 | 57.2 ± 5.7 | 7400 ± 39 | 641 ± 186 |
-| *optimistic — work delegated to C++ builtins* | | | | | | | |
-| `sort` (builtin sort) | 1500 | 2000 | 7.55 ± 1.3 | 38.8 ± 4.7 | 153 ± 15 | 64314 ± 355 | 143 ± 23 |
-| `dict_ops` (hash insert/lookup) | 1000 | 1500 | 25.7 ± 2.3 | 64.4 ± 8.6 | 47.6 ± 11 | 3265 ± 77 | 146 ± 48 |
-| `string_ops` (`split`/`join`) | 1500 | 2000 | 20.0 ± 1.8 | 25.3 ± 2.6 | 107 ± 18 | 4455 ± 17 | 70.0 ± 48 |
+| Workload | Kirito 2.0.0 | Lua 5.1 | Python 3 |
+|---|---|---|---|
+| `fib(30)` — recursive calls | 321.7 ± 6.89 | 45.56 ± 0.46 | 63.29 ± 0.46 |
+| `sum_loop` — arithmetic loop | 140.3 ± 3.45 | 13.08 ± 0.03 | 46.06 ± 0.24 |
+| `sieve` — nested loops, indexed writes | 643.7 ± 7.42 | 58.68 ± 1.83 | 112.1 ± 6.83 |
+| `method_call` | 142.6 ± 10.26 | 20.91 ± 0.18 | 29.79 ± 0.57 |
+| `zip_loop` — lazy iteration | 22.26 ± 0.36 | 4.12 ± 0.11 | 9.74 ± 0.37 |
+| `dict_build` | 207.3 ± 4.07 | 57.87 ± 0.12 | 74.08 ± 0.72 |
+| `list_sort` | 915.9 ± 12.71 | 216.3 ± 1.74 | 253.2 ± 8.24 |
+| `str_split_join` | 93.66 ± 0.65 | 99.65 ± 0.63 | 17.89 ± 0.10 |
+| `str_search` | 62.04 ± 0.50 | 83.63 ± 0.21 | 6.34 ± 0.10 |
 
-The shape is what a bytecode VM with a fast C++ standard library should show: on interpreter-bound tight
-loops (`sum_loop`/`fib`/`sieve`) it pays per-operation dispatch and trails Lua 5.1's register VM by
-roughly an order of magnitude and CPython by several ×, but once the work lands in native builtins
-(`sort`/`dict_ops`/`string_ops` delegate to `std::sort` / `std::unordered_map` / `std::string`) it
-closes the gap and **matches or beats Lua 5.1** (faster on `sort` and `string_ops`; a few × behind on
-`dict_ops`). **Slot-addressed locals** (resolving each function's non-captured locals to a frame-slot
-index at compile time) plus a numeric binary fast path landed in 1.9 and roughly halved the tight-loop gap.
+On loops and calls the interpreter pays for dispatching every operation. Where the work happens inside the
+C++ library, as in the string rows, that overhead disappears into the native call.
 
-Measured on the project's WSL2 dev box (24-core), so absolutes are lower than the shared-cloud host these
-were previously taken on — but Kirito's per-run stddev stays large (rare GC pauses land on random reps),
-which is why the table reports the median of three runs. The C++ baseline runs in tens to hundreds of
-*nanoseconds* where timer jitter dominates, so its column is the least stable. Bash uses adaptive reps
-(~0.5 s per workload, min 5), so its stddev is over fewer samples. Lua 5.1 has no integer type, so its
-column uses doubles; the benchmark's 31-bit LCG is computed with an exact split-multiply so every
-language runs on byte-identical data.
-
-Reproduce: `cmake --build build-release --target ki && python3 tests/bench/compare.py --ki build-release/ki`
-(the Lua column appears automatically when `lua5.1` is on your `PATH`).
+Reproduce with `python3 tests/bench/xlang_compare.py --help`. `tests/bench/compare.py` is a second,
+smaller comparison that adds C++ and Bash.
 
 ## Embedding Kirito in C++
 
@@ -257,6 +256,7 @@ exactly like the `ki` CLI, and costs nothing until you use it. (For the bare min
 `parallel`, you can construct a `KiritoVM` directly — see the docs.)
 
 ```cpp
+#include <cstdio>
 #include "kirito.hpp"
 using namespace kirito;
 
@@ -294,116 +294,121 @@ worked examples.
 
 ## Building and running
 
-The everyday build needs a **C++20 compiler** (GCC 13+ / Clang 18+ / MSVC), **CMake ≥ 3.28**, and
-**Ninja**. Install the toolchain for your platform:
+The project is developed on Linux; its Windows binaries are cross-compiled from there. You need a **C++20
+compiler** (GCC 13+ or Clang 18+), **CMake ≥ 3.28**, **Ninja**, and the **OpenSSL** headers:
 
 ```sh
-sudo apt-get install -y build-essential g++ cmake ninja-build git   # Debian/Ubuntu/WSL
-sudo dnf install -y gcc-c++ cmake ninja-build git                   # Fedora/RHEL
-sudo pacman -S --needed base-devel cmake ninja git                  # Arch
-xcode-select --install && brew install cmake ninja                  # macOS (Apple Clang + Homebrew)
-# Windows: install Visual Studio 2022 with the "Desktop development with C++" workload (MSVC + CMake + Ninja).
+sudo apt-get install -y build-essential cmake ninja-build git libssl-dev   # Debian/Ubuntu/WSL
+sudo dnf install -y gcc-c++ cmake ninja-build git openssl-devel            # Fedora/RHEL
+sudo pacman -S --needed base-devel cmake ninja git openssl                 # Arch
+tools/scripts/check_env.sh                                                 # compares with the pinned versions
 ```
 
 > **CMake version:** Ubuntu 24.04 ships 3.28 (fine); on 22.04 or older, apt's CMake is too old — use
 > `pip install --user cmake ninja`, or the [Kitware APT repo](https://apt.kitware.com). If `g++` is
 > older than 13, `apt-get install g++-13` and configure with `CXX=g++-13 cmake --preset debug`.
 
-Then build and run (same commands on every platform):
+Then build and run:
 
 ```sh
-cmake --preset debug               # configures into build-debug/  (presets: debug / release / asan / tsan)
-cmake --build build-debug -j
+cmake --preset debug                  # configures into build-debug/
+cmake --build build-debug -j4         # -j N needs about 2 GB of memory per job
 
 ./build-debug/ki path/to/program.ki   # run a script
 ./build-debug/ki                      # start the REPL
-ctest --test-dir build-debug -j       # run the C++ unit + golden-script test suite
+ctest --test-dir build-debug -j4      # run the test suite
 ```
 
-### Sanitizers and the full test matrix
+To build only the interpreter, add `--target ki`. Every preset builds into `build-<preset>/`:
 
-Every variant uses the same `preset / build / test` commands — just swap the name. The two safety
-gates are **`asan`** (AddressSanitizer + UBSan: memory and undefined-behaviour) and **`tsan`**
-(ThreadSanitizer: data races and lock-order inversions in the `parallel` dispatcher, the only
-concurrent code):
+| Preset | Build |
+|---|---|
+| `debug` | `-O0`, for a quick edit-compile loop |
+| `release` | `-O2`, the configuration that ships |
+| `asan` | AddressSanitizer + UndefinedBehaviorSanitizer |
+| `asan-notls` | the same without OpenSSL (the only preset that does not need it) |
+| `tsan` | ThreadSanitizer, for data races and lock-order inversions in the `parallel` dispatcher |
+| `release32`, `asan32` | `release` and `asan` for 32-bit x86 Linux; run `tools/scripts/setup_x86_openssl.sh` first |
 
-```sh
-# AddressSanitizer + UBSan
-cmake --preset asan && cmake --build build-asan -j
-ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
-  ctest --test-dir build-asan -j
+Without a preset, HTTPS and the `crypto` module are off unless you pass `-DKIRITO_ENABLE_TLS=ON`.
 
-# ThreadSanitizer
-cmake --preset tsan && cmake --build build-tsan -j
-TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ctest --test-dir build-tsan -j
-```
+### The full test matrix
 
-> ASan's recursion-guard frames are larger, so give it a roomier stack if a deep-nesting test trips
-> the guard early: `ulimit -s 262144` before the `ctest` line. Each sanitizer build is a separate
-> `build-asan/` / `build-tsan/` directory (~8–13 GB of objects — make sure you have the disk).
->
-> **Memory:** the sanitizer-instrumented compiles are RAM-hungry (~1.5–2 GB per parallel job). On a
-> memory-capped box — notably **WSL2**, whose default cap is a fraction of host RAM — a full-`-j`
-> build can be OOM-killed (a bare `Terminated`; `dmesg` shows `oom-kill … cc1plus`). Peak RAM is
-> `jobs × ~2.5 GB`, so it scales with **core count** — a 24-core box launches 24 such compiles at once
-> (~50 GB). Either build with fewer jobs (`cmake --build build-asan -j8`) or throw WSL2's cap in
-> `%UserProfile%\.wslconfig` (`[wsl2]` then `memory=48GB`), `wsl --shutdown`, reopen.
-> `post_work_check.sh` auto-caps the `asan`/`tsan` build jobs by available RAM (~3 GB/job); override
-> with `PW_SANITIZER_JOBS=N`.
->
-> **ThreadSanitizer on a recent kernel (Ubuntu 24.04 / WSL2):** if *every* `tsan` test fails at once
-> (even trivial ones like `test_arena`) with `FATAL: ThreadSanitizer: unexpected memory mapping`, the
-> kernel's ASLR entropy is too high for TSan's shadow layout. Lower it once:
-> `sudo sysctl -w vm.mmap_rnd_bits=28` (persist via
-> `echo 'vm.mmap_rnd_bits=28' | sudo tee /etc/sysctl.d/99-tsan.conf`), then re-run — no rebuild needed.
-> This is a kernel/sanitizer knob, not a Kirito issue (debug/release/asan are unaffected).
-
-To build **and** test all six variants in sequence (`release → asan → asan-notls → tsan → release32 →
-asan32`, each a clean build of the whole auto-discovered CTest suite) with one command:
+One command builds **and** tests six variants in sequence (`release → asan → asan-notls → tsan → release32 →
+asan32`), each a clean build of the whole suite:
 
 ```sh
 tools/scripts/post_work_check.sh                     # the full gate; prints a green/red summary
 tools/scripts/post_work_check.sh --only release32    # just some variants, to re-check a fix
+tools/scripts/post_work_check.sh --no-asan           # just release
+tools/scripts/post_work_check.sh --keep-builds       # keep the build directories of variants that pass
 ```
 
-The two 32-bit variants fetch their toolchain into `.deps/` on first use
-(`tools/scripts/setup_x86.sh`; no root needed, Debian/Ubuntu with `mingw-w64` and `wine64` installed).
+It does not touch git. A variant that passes leaves its interpreter in `build-bin/ki-<variant>`; one that
+fails keeps its build directory, and the logs are in `/tmp/pw_<variant>.*.log`. The two 32-bit variants
+fetch their toolchain into `.deps/` on first use (`tools/scripts/setup_x86.sh`; no root needed, but it needs
+the Debian/Ubuntu packages `mingw-w64` and `wine64` and exactly the `g++-13` and Wine versions pinned in
+`tools/versions.env`).
 
-It does not touch git — it only builds and tests, then reports which variants are green so you decide
-whether to commit.
+> **Memory.** Every test includes the whole interpreter, so one compile takes about 1.7 GB, and about 3.2 GB
+> under AddressSanitizer. Peak memory is that times the number of jobs: a plain `-j` on a many-core machine
+> can exhaust it, and on WSL2 that restarts the distribution. Never run two builds at once.
+> `post_work_check.sh` picks the job count from the available memory (`PW_MAX_JOBS` caps it, default 16;
+> `PW_SANITIZER_JOBS` sets it for the sanitizer variants) and refuses to start beside another build.
+>
+> **Disk.** A build directory takes about 1.3 GB for `release` and 9 to 12 GB for a sanitizer variant.
 
-### Building the release binaries (static, TLS)
+To run a sanitizer variant by hand:
+
+```sh
+cmake --preset asan && cmake --build build-asan -j4
+(ulimit -s 262144; ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+  ctest --test-dir build-asan -j4)        # sanitized frames are large, so raise the stack limit
+
+cmake --preset tsan && cmake --build build-tsan -j4
+TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 setarch "$(uname -m)" -R ctest --test-dir build-tsan -j4
+```
+
+`setarch -R` turns address randomization off for the run. Without it ThreadSanitizer stops every program on
+recent kernels with `FATAL: ThreadSanitizer: unexpected memory mapping`.
+
+Smaller checks run against an already built interpreter, given as `--ki PATH`: `test_examples.sh`,
+`test_big_projects.sh`, `test_selfhost.sh` (the golden suite through the Kirito interpreter written in
+Kirito), `test_docs_examples.py` (every example in the documentation) and `bytecode_stability.sh` (the golden
+suite without CTest), all in `tools/scripts/`.
+
+### Building the release binaries
 
 `tools/scripts/build_all.sh` builds the shippable binaries into `dist/`: `ki-linux-x64`,
-`ki-windows-x64.exe`, `ki-linux-x86` and `ki-windows-x86.exe` (it builds a static OpenSSL from source for
-all but the first, cached under `.deps/`). On Debian/Ubuntu/WSL:
+`ki-windows-x64.exe`, `ki-linux-x86` and `ki-windows-x86.exe`. All have TLS on. `ki-linux-x64` links the
+system's static OpenSSL; for the others the script builds one from source, once, under `.deps/`. On
+Debian/Ubuntu/WSL:
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build git perl libssl-dev mingw-w64 wine64
+sudo apt-get install -y build-essential clang cmake ninja-build git perl python3 libssl-dev mingw-w64 wine64
 tools/scripts/build_all.sh
 ```
 
-Each shipped binary is a Release build with TLS on and linked as statically as possible (the Linux
-binary keeps only glibc dynamic; the Windows `.exe` is fully static). `build_all.sh` also produces two
-**non-shippable** sanitizer interpreters for third-party automated testing — `dist/debug-asan`
-(AddressSanitizer + UBSan) and `dist/debug-tsan` (ThreadSanitizer) — Debug, dynamically linked, and
-unstripped; they are built but not tested here. To cut a release, bump the version in
-`src/kirito/version.hpp`, assemble everything with `prepare_release.sh`, and upload the contents of
-`release/` to a GitHub Release tagged with the bare version (e.g. `1.7.0`). The
-project does not use CI.
+The Linux binaries keep only glibc dynamic; the Windows ones are fully static. The script also builds two
+**non-shippable** interpreters for automated testing by third parties, `dist/debug-asan` (AddressSanitizer +
+UBSan) and `dist/debug-tsan` (ThreadSanitizer): Debug, dynamically linked, unstripped, and without TLS.
+
+To cut a release, set the version in `src/kirito/version.hpp`, close its section in `CHANGELOG.md`, run
+`tools/scripts/prepare_release.sh` (needs `zip`), and upload the contents of `release/` to a GitHub Release
+tagged with the bare version (e.g. `2.0.0`). `release/` holds the four interpreters, the sanitizer builds, the
+documentation, and `SHA256SUMS`, which `kpm update-ki` checks its download against. Releases are published by
+hand; a nightly GitHub workflow repeats the checks on `main` when it has new commits.
 
 ### Testing the built executables
 
-`tools/scripts/test_release.sh` runs the end-to-end `.ki` test suites (golden-output + error-diagnostic
-scripts) against the binaries in `dist/`, so you can verify each interpreter directly — including the
-`debug-asan` / `debug-tsan` sanitizer builds, run with the sanitizer runtime active. Linux binaries
-run natively; Windows `.exe` binaries run under Wine:
+`tools/scripts/test_release.sh` runs the golden and error suites (`tests/scripts`, `tests/errors`) against the
+binaries in `dist/`, including the two sanitizer builds. Linux binaries run natively; Windows ones run under
+Wine, the 32-bit one through the Wine setup that `setup_x86.sh` provides:
 
 ```sh
-sudo apt-get install -y wine64        # only needed to test the .exe
-tools/scripts/test_release.sh               # tests every dist/ binary (release + sanitizer)
-tools/scripts/test_release.sh ./build/ki    # or test one specific interpreter
+tools/scripts/test_release.sh                       # every binary in dist/
+tools/scripts/test_release.sh ./build-release/ki    # or one specific interpreter
 ```
 
 ## License

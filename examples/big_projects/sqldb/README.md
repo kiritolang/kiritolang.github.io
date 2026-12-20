@@ -4,8 +4,7 @@ A complete, if compact, SQL database server written entirely in Kirito (`.ki`), 
 harness that drives it over TCP with functional, error, protocol, and fuzz suites. It exists both as
 a substantial example program and as a **stress test for the Kirito interpreter** — every request
 round-trips through Kirito's lexer/parser/evaluator, classes, collections, exceptions, string
-handling, sockets, and the `json` module, so bugs and performance cliffs surface quickly. (Several
-real Kirito fixes came directly out of building it — see the repo history.)
+handling, sockets, and the `json` module, so bugs and performance cliffs surface quickly.
 
 ## Layout
 
@@ -15,6 +14,8 @@ lib/sql_parser.ki   recursive-descent parser -> statement AST Dicts
 lib/sql_engine.ki   storage (Database/Table classes) + execution + type/constraint checking
 server.ki           TCP server: newline-framed JSON request/response protocol over one shared DB
 test_client.py      Python harness: launches the server, tests it over the network
+test_concurrent.py  Python harness: many clients at once
+test_sqldb.ki       tests of the library without a server (matched against test_sqldb.expected)
 ```
 
 ## The SQL subset
@@ -40,11 +41,12 @@ at once with no shared-state races, and state persists across connections.
 
 ```sh
 # build the interpreter first
-cmake --build build
+cmake --preset release && cmake --build build-release --target ki
 
 # run the test harness (it launches and stops the server itself)
-python3 examples/big_projects/sqldb/test_client.py            # 2000 fuzz inputs (default)
-python3 examples/big_projects/sqldb/test_client.py --fuzz 200 # quicker
+python3 examples/big_projects/sqldb/test_client.py --ki "$PWD/build-release/ki"             # 2000 fuzz inputs
+python3 examples/big_projects/sqldb/test_client.py --ki "$PWD/build-release/ki" --fuzz 200  # quicker
+python3 examples/big_projects/sqldb/test_concurrent.py --ki "$PWD/build-release/ki"         # many clients
 
 # or run the server by hand and talk to it yourself
 ki --lib examples/big_projects/sqldb/lib examples/big_projects/sqldb/server.ki 127.0.0.1 5433

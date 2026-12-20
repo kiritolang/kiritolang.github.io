@@ -104,15 +104,16 @@ io.print(len(board))             # => 9    (calls _len_)
 Note `_getitem_`/`_setitem_` are **variadic in the key** — `grid[1, 1]` passes two key arguments — so
 you can build matrices and multi-dimensional containers naturally.
 
-`_contains_(self, item)` powers `in`, and `_iter_(self)` powers `for` (return a List of the items to
-yield):
+`_contains_(self, item)` powers `in`, and `_iter_(self)` powers `for`. `_iter_` returns an **iterator**: wrap
+a collection in `iter(...)`, as here, or return an object of your own with a `_next_(self)` method that hands
+out one item per call and throws `StopIteration()` when there are no more:
 
 ```kirito
 var io = import("io")
 
 class Range3:                    # yields 0, 1, 2
     var _iter_ = Function(self):
-        return iter([0, 1, 2])   # _iter_ must return an iterator — wrap a collection in iter()
+        return iter([0, 1, 2])
     var _contains_ = Function(self, x) -> Bool:
         return x == 0 or x == 1 or x == 2
 
@@ -201,6 +202,7 @@ nicely, adds with `+`, and sorts — indistinguishable from a built-in at the ca
 
 - Special methods (single underscores) hook your class into operators and builtins.
 - `_str_` for display; `_add_`/`_mul_`/… for arithmetic; `_eq_`/`_lt_`/… for comparison and sorting.
-- `_getitem_`/`_setitem_` (variadic keys), `_len_`, `_contains_`, `_iter_` make a container.
+- `_getitem_`/`_setitem_` (variadic keys), `_len_`, `_contains_`, `_iter_` make a container; `_next_` makes
+  an iterator.
 - `_call_` makes instances callable; `_hash_` + `_eq_` makes them Dict/Set keys.
 - `_bool_` opts an instance into custom truthiness (must return a `Bool`); without it, always truthy.

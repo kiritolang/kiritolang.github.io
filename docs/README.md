@@ -31,11 +31,18 @@ numeric prefix; the first line (`# Title`) becomes its sidebar label and page ti
 supports headings, lists, tables, blockquotes, links, inline `code`/**bold**/*italic*, and fenced
 code blocks (use ` ```kirito ` for Kirito syntax highlighting).
 
+Every ` ```kirito ` block is a test: it must run without an error.
+`tools/scripts/test_docs_examples.py --ki PATH` runs them all. Put `<!--norun (reason)-->` on the line before a
+block that cannot run on its own.
+
 ## Pages
 
-- **Introduction / Getting Started / Embedding / Extending** — overview, build, C++ integration.
+- **Introduction / Getting Started** — overview, install, command line, build.
+- **C++ API** — embedding Kirito in a C++ program and extending it.
 - **Language Guide / Recipes** — syntax-and-semantics reference and task-oriented snippets.
-- **Builtins / Standard Library** — every built-in function, module, and method.
+- **Built-in Functions / Types / Standard Library / Exceptions** — every built-in function, type, module,
+  method, and error.
 - **Packages & kpm** — installing, versioning, and publishing packages.
-- **Course** — a hands-on lesson path: 16 core lessons (editor setup → capstone) plus 6 bonus lessons
-  for specialized libraries (regex, CLI programs, tabular data, linear algebra, tensors/autograd).
+- **Course** — a hands-on lesson path: 16 core lessons (editor setup → capstone), 6 bonus lessons for
+  specialized libraries (regex, CLI programs, tabular data, linear algebra, tensors/autograd, concurrency),
+  and a performance reference.

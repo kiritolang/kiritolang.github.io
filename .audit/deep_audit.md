@@ -83,11 +83,11 @@ Keep docs in lockstep with any change: the Kirito language/stdlib reference, the
 reference, the course pages, AND the EXCEPTION LIST — every error message added or changed must be
 in the exceptions reference. Regenerate the built doc bundle. Run every doc code-fence as a test.
 Compare docs against implementation (whether all described in docs is true to code) and implementation
-against docs (whether everything is documented).
+against docs (whether everything is documented). Record every user-visible change in CHANGELOG.md.
 
 ## Language-design gaps
-Note missing capabilities that force awkward workarounds (e.g. no multi-axis slicing `t[:, 2:4]`,
-no instance slice protocol). Propose a clean design; flag it as its own scoped feature round.
+Note missing capabilities that force awkward workarounds (e.g. no reflected operators: `2 * v`
+fails for a class that defines `_mul_`). Propose a clean design; flag it as its own scoped feature round.
 
 ## Only user-code-provable bugs count (hard rule)
 A finding is in scope — to be counted, reported as a bug, and fixed — ONLY if it can be provably
@@ -102,8 +102,8 @@ OUT OF SCOPE: do not fix it and do not count it as a bug — at most note it onc
 findings. The test is simple: *show the user code that breaks.* If you can't write it, it isn't a bug.
 
 ## Method & discipline
-- Reproduce everything on a real binary. For iteration use the ASAN build; run the FULL 4-variant
-  gate (debug/release/asan/tsan) only at the very end. Reuse already-compiled binaries to run new
+- Reproduce everything on a real binary. For iteration use the ASAN build; run the FULL six-variant
+  gate (release/asan/asan-notls/tsan/release32/asan32) only at the very end. Reuse already-compiled binaries to run new
   .ki tests when source is unchanged. NEVER run two builds at once (RAM). Cap sanitizer jobs.
 - Fan out parallel auditors by subsystem; each OWNS its findings and reports concretely.
 - Report format PER FINDING: file:line, severity (HIGH/MED/LOW), a concrete reproducer
