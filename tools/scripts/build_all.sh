@@ -26,32 +26,10 @@ cd "$(dirname "$0")/../.."
 # cross-toolchain / OpenSSL are validated by their own steps below). See tools/versions.env.
 tools/scripts/check_env.sh --quiet
 ROOT="$PWD/.deps"
-OPENSSL_TAG="openssl-3.3.2"
 JOBS="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"  # autodetected core count
 mkdir -p "$ROOT" dist
-
-# Build a static OpenSSL for the mingw (Windows x64) target, cached.
-build_mingw_openssl() {
-    local pfx="$ROOT/ssl-win-x64"
-    [ -f "$pfx/lib/libssl.a" ] && { echo "openssl[win-x64]: cached"; return; }
-    [ -d "$ROOT/openssl" ] || git clone --depth 1 -b "$OPENSSL_TAG" \
-        https://github.com/openssl/openssl "$ROOT/openssl"
-    local b="$ROOT/build-ssl-win-x64"; rm -rf "$b"; cp -r "$ROOT/openssl" "$b"
-    ( cd "$b"
-      ./Configure mingw64 no-shared no-tests no-docs --libdir=lib \
-          --cross-compile-prefix=x86_64-w64-mingw32- --prefix="$pfx"
-      # OpenSSL's generated Makefile carries a self-regeneration rule that fires (regenerating, then
-      # exiting 1 with "Please run the same make command again") whenever it judges a build input
-      # newer than the Makefile — which happens with the fresh copy+configure timestamps under a
-      # parallel make, and is environment-dependent (mtime granularity / make version). Touch the
-      # freshly generated Makefile so it's definitively newest, then build; re-run once as the
-      # OpenSSL-blessed fallback in case the rule still fires. A genuine build error still fails the
-      # second pass.
-      touch Makefile
-      make -j"$JOBS" >/dev/null 2>&1 || make -j"$JOBS" >/dev/null
-      make install_sw >/dev/null )
-    echo "openssl[win-x64]: built"
-}
+# shellcheck source=tools/scripts/lib_openssl.sh
+. tools/scripts/lib_openssl.sh
 
 # build_ki <output-name> <cmake args...>
 build_ki() {
@@ -89,7 +67,7 @@ build_ki_san debug-tsan thread
 
 # --- Windows x86_64 via mingw-w64 (skipped if the cross compiler isn't installed) ---
 if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
-    build_mingw_openssl
+    build_static_openssl win-x64 mingw64 x86_64-w64-mingw32-
     build_ki ki-windows-x64.exe \
         -DCMAKE_SYSTEM_NAME=Windows \
         -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \

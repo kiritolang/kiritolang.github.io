@@ -1,0 +1,13 @@
+# CMake toolchain: 32-bit x86 Windows via mingw-w64, unpacked by tools/scripts/setup_x86.sh.
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR i686)
+get_filename_component(_deps "${CMAKE_CURRENT_LIST_DIR}/../../.deps" ABSOLUTE)
+if(NOT EXISTS "${_deps}/x86/.provisioned" OR NOT EXISTS "${_deps}/ssl-win-x86/lib/libssl.a")
+    message(FATAL_ERROR "32-bit toolchain or OpenSSL missing — run tools/scripts/setup_x86_openssl.sh")
+endif()
+set(CMAKE_C_COMPILER "${_deps}/x86/bin/i686-w64-mingw32-gcc")
+set(CMAKE_CXX_COMPILER "${_deps}/x86/bin/i686-w64-mingw32-g++")
+set(CMAKE_RC_COMPILER "${_deps}/x86/bin/i686-w64-mingw32-windres")
+set(CMAKE_CROSSCOMPILING_EMULATOR "${_deps}/x86/bin/wine-x86")
+set(OPENSSL_ROOT_DIR "${_deps}/ssl-win-x86")
+set(OPENSSL_USE_STATIC_LIBS ON)
