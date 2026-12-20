@@ -20,6 +20,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `tabular`: `Series.astype` throws on an unknown dtype, and `DataFrame(index=...)` checks the index length.
 - `int.isprobableprime` uses 40 rounds by default (was 25).
 - Float `//` is the exact floor and agrees with `%`: `1.0 // 0.1` is `9.0`, not `10.0`. `inf // x` is NaN.
+- `net`: an unknown request option, or one of the wrong type, throws. It was ignored, also `{"verify": "no"}`.
+- `net`: a response that is cut short, malformed or not HTTP throws. It was returned as a success.
+- `net`: a method, header name, cookie or URL with characters that would change the request throws.
 - `semver` rejects ranges that are not versions, such as `x-feature`, `1.0-maintenance`, `0x1.5.0` and a lone
   `>=`. They matched nothing or everything, and `kpm install o/r@x-feature` took the highest tag, not the
   branch.
@@ -173,6 +176,20 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   of one `nograd()` object; a List that contains itself is an error.
 - `random.uniform` never returns its upper bound or infinity.
 - `lstrip`, `rstrip`, `rindex` and `rpartition` name themselves in their error messages.
+- A `connect` with a timeout, so also every HTTP request, crashed the process from 1024 open files on.
+- Socket timeouts: `settimeout(0)` removes an earlier limit, a tiny limit is not "no limit", and a huge one
+  waits long instead of failing. Windows: a refused connection is reported at once, not as a timeout.
+- HTTP client: `100 Continue` was taken for the response, `HEAD` and 304 replies marked as gzip threw, a URL
+  without a path but with a query failed, fragments were sent to the server, and relative redirects were
+  resolved wrongly. A `POST`, `PUT` or `PATCH` without a body announces its length of 0.
+- HTTP client: a `Cookie` header followed a redirect to another host, and the boundary of a file upload was a
+  constant, so that an uploaded file could add form fields.
+- `net.Session`: cookies given for one call or put in the jar by hand were tied to the wrong host; deleted
+  and `Secure` cookies are respected; a method called without its URL throws.
+- `net.urlsplit` took a URL inside the query for the URL itself.
+- Sockets: a host name with a NUL was cut there, and integers beyond 32 bits were truncated.
+- `crypto`: an encrypted PEM asked for a pass phrase on the terminal; it throws. `ecverify` returns `False` for
+  a malformed signature.
 - `regex.compile` read past the end of a pattern such as `"[a-\\"`, and hung on nested repetitions of an empty
   group.
 - Regex group numbers, counts and flags beyond 32 bits are no longer cut down, and unknown flags throw.

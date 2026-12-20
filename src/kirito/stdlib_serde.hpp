@@ -772,7 +772,8 @@ inline void saveBlob(const std::string& path, const std::string& blob) {
 inline std::string loadBlob(const std::string& path) {
     requireNoNulPath(path, "load");
     std::ifstream file(std::filesystem::path(path), std::ios::binary);
-    if (!file) throw KiritoError("could not open file for loading");
+    std::error_code ec;   // a stream opens a directory and then reads nothing
+    if (!file || std::filesystem::is_directory(std::filesystem::path(path), ec)) throw KiritoError("could not open file for loading");
     std::stringstream content;
     content << file.rdbuf();
     return content.str();

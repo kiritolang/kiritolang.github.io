@@ -1,0 +1,15 @@
+# A malformed ECDSA signature is an invalid signature, not an error. (An encrypted PEM must throw instead of
+# asking for a pass phrase on the terminal: run with stdin and the terminal detached this prints nothing else.)
+var io = import("io")
+var crypto = import("crypto")
+if not crypto.enabled:
+    io.print("False\nFalse\nFalse\nthrows")
+else:
+    var k = crypto.ecgenerate()
+    var sig = crypto.ecsign(k["private"], "m")
+    for bad in ["garbage", "", sig[0 : 20]]:
+        io.print(crypto.ecverify(k["public"], "m", bad))
+    try:
+        discard crypto.x509parse("-----BEGIN CERTIFICATE-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,00112233445566778899AABBCCDDEEFF\n\nAAAAAAAAAAAAAAAAAAAAAA==\n-----END CERTIFICATE-----\n")
+    catch as e:
+        io.print("throws")

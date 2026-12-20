@@ -1,0 +1,61 @@
+# A response that was cut on the way was returned as a success with the bytes that had arrived.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+# Answers each connection with the reply of that name, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            request = request + c.recv().decode()
+        target = request.split(" ")[1]
+        c.send(replies.get(target[1 :], "HTTP/1.1 200 OK\r\n\r\n"))
+        c.close()
+
+if argmain:
+    var ok = "HTTP/1.1 200 OK\r\n"
+    var chunked = ok + "Transfer-Encoding: chunked\r\n\r\n"
+    var replies = {
+        "length": ok + "Content-Length: 1000\r\n\r\n0123456789",
+        "length-complete": ok + "Content-Length: 10\r\n\r\n0123456789",
+        "length-excess": ok + "Content-Length: 4\r\n\r\n0123456789",
+        "length-twice": ok + "Content-Length: 4\r\nContent-Length: 5\r\n\r\n01234",
+        "length-negative": ok + "Content-Length: -5\r\n\r\n01234",
+        "length-huge": ok + "Content-Length: 99999999999999999999\r\n\r\n01234",
+        "length-empty-gzip": ok + "Content-Length: 0\r\nContent-Encoding: gzip\r\n\r\n",
+        "chunk-no-end": chunked + "5\r\nhello\r\n",
+        "chunk-inside": chunked + "5\r\nhel",
+        "chunk-size-cut": chunked + "5\r\nhello\r\n1",
+        "chunk-none": chunked,
+        "chunk-huge": chunked + "ffffffffffffffffffff\r\nhello\r\n0\r\n\r\n",
+        "chunk-negative": chunked + "-5\r\nhello\r\n0\r\n\r\n",
+        "chunk-no-size": chunked + "\r\nhello\r\n0\r\n\r\n",
+        "chunk-too-long": chunked + "3\r\nhello\r\n0\r\n\r\n",
+        "chunk-complete": chunked + "5 ;x=1\r\nhello\r\n006\r\n world\r\n0\r\nTrailer: 1\r\n\r\n",
+        "until-close": ok + "\r\nall of it",
+        "no-body": "HTTP/1.1 304 Not Modified\r\nContent-Length: 1000\r\n\r\n",
+        "head": ok + "Content-Length: 1000\r\n\r\n",
+        "header-cut": ok + "Content-Le",
+        "nothing": "",
+        "interim-only": "HTTP/1.1 100 Continue\r\n\r\n",
+        "not-http": "SSH-2.0-x\r\n\r\n",
+        "encoding": ok + "Content-Encoding: \tdeflate \t\r\n\r\n" + "x"}
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1]) + "/"
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    for name in replies:
+        try:
+            var r = net.request("HEAD" if name == "head" else "GET", base + name)
+            io.print(name, r.status, r.text)
+        catch as e:
+            io.print(name, "throws", e)
+    discard net.get(base + "quit")
+    server.join()

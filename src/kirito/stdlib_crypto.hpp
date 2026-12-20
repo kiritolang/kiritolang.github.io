@@ -107,15 +107,17 @@ inline std::string publicToPEM(EVP_PKEY* k) {
         throw KiritoError(sslError("write public key PEM"));
     return bioRead(bio.get());
 }
+// Without a callback OpenSSL asks for the pass phrase of an encrypted PEM on the terminal.
+inline int refusePassphrase(char*, int, int, void*) { return -1; }
 inline PKey loadPrivate(const std::string& pem) {
     Bio bio(BIO_new_mem_buf(pem.data(), intLen(pem.size(), "private key")));
-    EVP_PKEY* k = bio ? PEM_read_bio_PrivateKey(bio.get(), nullptr, nullptr, nullptr) : nullptr;
+    EVP_PKEY* k = bio ? PEM_read_bio_PrivateKey(bio.get(), nullptr, refusePassphrase, nullptr) : nullptr;
     if (!k) throw KiritoError(sslError("invalid private key PEM"));
     return PKey(k);
 }
 inline PKey loadPublic(const std::string& pem) {
     Bio bio(BIO_new_mem_buf(pem.data(), intLen(pem.size(), "public key")));
-    EVP_PKEY* k = bio ? PEM_read_bio_PUBKEY(bio.get(), nullptr, nullptr, nullptr) : nullptr;
+    EVP_PKEY* k = bio ? PEM_read_bio_PUBKEY(bio.get(), nullptr, refusePassphrase, nullptr) : nullptr;
     if (!k) throw KiritoError(sslError("invalid public key PEM"));
     return PKey(k);
 }
@@ -167,10 +169,10 @@ inline bool pkeyVerify(const std::string& pubPem, const std::string& msg, const 
     MdCtx ctx(EVP_MD_CTX_new());
     if (!ctx || EVP_DigestVerifyInit(ctx.get(), nullptr, mdByName(algo), nullptr, key.get()) != 1)
         throw KiritoError(sslError("verify init"));
-    int rc = EVP_DigestVerify(ctx.get(), uc(sig), sig.size(), uc(msg), msg.size());
-    if (rc == 1) return true;
-    if (rc == 0) return false;                 // a genuine signature mismatch — not an error
-    throw KiritoError(sslError("verify"));      // negative: a hard error (wrong key type, etc.)
+    // Besides 0 for a mismatch, a signature that is not even well formed gives a negative result.
+    const bool valid = EVP_DigestVerify(ctx.get(), uc(sig), sig.size(), uc(msg), msg.size()) == 1;
+    ERR_clear_error();
+    return valid;
 }
 
 // RSA-OAEP (SHA-256) encrypt/decrypt through the same EVP_PKEY_CTX path.
@@ -451,7 +453,7 @@ public:
             ERR_clear_error();
             std::string pem = Args(vm, a, "x509parse")[0].asStringRef("x509parse pem");
             Bio bio(BIO_new_mem_buf(pem.data(), intLen(pem.size(), "pem")));
-            X509Ptr cert(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
+            X509Ptr cert(bio ? PEM_read_bio_X509(bio.get(), nullptr, refusePassphrase, nullptr) : nullptr);
             if (!cert) throw KiritoError(sslError("x509parse: invalid certificate PEM"));
 
             auto nameStr = [](X509_NAME* n) -> std::string {

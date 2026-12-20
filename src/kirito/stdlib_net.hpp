@@ -1,18 +1,20 @@
 #ifndef KIRITO_STDLIB_NET_HPP
 #define KIRITO_STDLIB_NET_HPP
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <iomanip>
 #include <memory>
+#include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
-
-#ifndef _WIN32
-#include <sys/time.h>
-#endif
 
 #ifdef KIRITO_ENABLE_TLS
 #include <openssl/ssl.h>
@@ -29,6 +31,7 @@
 #include "net_compat.hpp"
 #include "stdlib_gzip.hpp"   // gzipfmt::decompress — the SSOT gzip decoder (validates CRC-32 + ISIZE)
 #include "stdlib_json.hpp"
+#include "stdlib_random.hpp"   // secureRandomBytes (the multipart boundary)
 
 // On Windows OpenSSL has no default CA store, so we read the system trust ("ROOT") store via the
 // CryptoAPI. wincrypt.h must come AFTER net_compat's winsock2.h/windows.h, and it #defines some names
@@ -51,6 +54,24 @@ namespace kirito {
 #if defined(__GNUC__)
 #  pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Wshadow"
+#endif
+
+#ifdef KIRITO_ENABLE_TLS
+namespace net {
+inline void tlsSendAll(SSL* ssl, const std::string& data) {
+    std::size_t sent = 0;
+    while (sent < data.size()) {
+        const std::size_t chunk = std::min(data.size() - sent, netcompat::kIoChunk);
+        const int n = SSL_write(ssl, data.data() + sent, static_cast<int>(chunk));
+        if (n <= 0) throw KiritoError("SSL_write failed: " + netcompat::lastError());
+        sent += static_cast<std::size_t>(n);
+    }
+}
+inline int tlsRead(SSL* ssl, char* buf, std::size_t n) {
+    ERR_clear_error();   // SSL_get_error reports a leftover error as the error of this read
+    return SSL_read(ssl, buf, static_cast<int>(std::min(n, netcompat::kIoChunk)));
+}
+}  // namespace net
 #endif
 
 // A socket. Wraps an OS socket handle (POSIX fd or Winsock SOCKET), closed automatically when the
@@ -115,22 +136,12 @@ public:
     }
 
 #ifdef KIRITO_ENABLE_TLS
-    // TLS byte I/O (only reached when isTls()). SSL_write/SSL_read handle the record framing; a clean
-    // peer close (SSL_ERROR_ZERO_RETURN) is EOF, everything else is a hard error.
-    void tlsSendAll(const std::string& data) {
-        std::size_t sent = 0;
-        while (sent < data.size()) {
-            int n = SSL_write(ssl_, data.data() + sent, static_cast<int>(data.size() - sent));
-            if (n <= 0) throw KiritoError("SSL_write failed: " + netcompat::lastError());
-            sent += static_cast<std::size_t>(n);
-        }
-    }
+    // TLS input (only reached when isTls()): a clean peer close (SSL_ERROR_ZERO_RETURN) is EOF, anything
+    // else is a hard error, also a connection that ends without the close alert: it may have been cut.
     long long tlsRecv(char* buf, std::size_t n) {
-        int got = SSL_read(ssl_, buf, static_cast<int>(n));
+        const int got = net::tlsRead(ssl_, buf, n);
         if (got > 0) return got;
-        int err = SSL_get_error(ssl_, got);
-        if (err == SSL_ERROR_ZERO_RETURN) return 0;   // clean TLS close_notify -> EOF
-        return -1;
+        return SSL_get_error(ssl_, got) == SSL_ERROR_ZERO_RETURN ? 0 : -1;
     }
     // Read to EOF over TLS, bounded by `maxBytes` (the caller passes net::kMaxRecvAll — not visible
     // from this in-class context, since the `net` namespace opens further down the header).
@@ -155,6 +166,12 @@ public:
     }
 
     static int64_t asInt(KiritoVM& vm, Handle h) { return Value(vm, h).asInt("argument"); }
+    // An Integer that the OS takes as a C int.
+    static int asCInt(KiritoVM& vm, Handle h, const char* what) {
+        const int64_t v = asInt(vm, h);
+        if (!std::in_range<int>(v)) throw KiritoError(std::string(what) + " out of range: " + std::to_string(v));
+        return static_cast<int>(v);
+    }
     static const std::string& asStr(KiritoVM& vm, Handle h) { return Value(vm, h).asStringRef("argument"); }
 
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;
@@ -162,24 +179,36 @@ public:
 
 namespace net {
 
+struct AddrInfoDel { void operator()(addrinfo* p) const { ::freeaddrinfo(p); } };
+using AddrList = std::unique_ptr<addrinfo, AddrInfoDel>;
+
+// getaddrinfo; an empty host or service means "none given". On failure returns null and sets `err`.
+inline AddrList lookup(const std::string& host, const std::string& service, const addrinfo& hints, std::string& err) {
+    netcompat::startup();
+    // The C interface would stop at a NUL and look up a different name than the one the caller checked.
+    if (host.find('\0') != std::string::npos || service.find('\0') != std::string::npos)
+        throw KiritoError("a host or service name must not contain a NUL byte");
+    addrinfo* res = nullptr;
+    const int rc = ::getaddrinfo(host.empty() ? nullptr : host.c_str(),
+                                 service.empty() ? nullptr : service.c_str(), &hints, &res);
+    if (rc != 0) { err = ::gai_strerror(rc); return nullptr; }
+    return AddrList(res);
+}
+
 // Resolve host:port for a given family/type into a sockaddr_storage (the first usable address).
 // `passive` (for bind) sets AI_PASSIVE so an empty host means "all interfaces" (INADDR_ANY /
-// in6addr_any). On failure returns false and fills `err` with the getaddrinfo reason.
+// in6addr_any). On failure returns false and fills `err` with the reason.
 inline bool resolveAddr(const std::string& host, int port, int family, int socktype,
                         sockaddr_storage& out, socklen_t& outLen, std::string& err, bool passive = false) {
-    netcompat::startup();
+    if (host.empty() && !passive) { err = "the name is empty"; return false; }
     addrinfo hints{};
     hints.ai_family = family;
     hints.ai_socktype = socktype;
     if (passive) hints.ai_flags = AI_PASSIVE;
-    addrinfo* res = nullptr;
-    std::string portStr = std::to_string(port);
-    const char* node = (passive && host.empty()) ? nullptr : host.c_str();
-    int rc = ::getaddrinfo(node, portStr.c_str(), &hints, &res);
-    if (rc != 0 || !res) { err = ::gai_strerror(rc); return false; }
+    const AddrList res = lookup(host, std::to_string(port), hints, err);
+    if (!res) return false;
     std::memcpy(&out, res->ai_addr, res->ai_addrlen);
     outLen = static_cast<socklen_t>(res->ai_addrlen);
-    ::freeaddrinfo(res);
     return true;
 }
 
@@ -292,23 +321,30 @@ inline std::string recvAll(netcompat::socket_t fd) {
     return out;
 }
 
-// Apply a send/recv timeout (seconds) so a stalled peer throws instead of hanging forever.
-inline void setTimeout(netcompat::socket_t fd, double seconds) {
-    if (seconds <= 0) return;
-#ifdef _WIN32
-    DWORD ms = static_cast<DWORD>(seconds * 1000.0);
-    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
-    ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
-#else
-    struct timeval tv;
-    tv.tv_sec = static_cast<long>(seconds);
-    tv.tv_usec = static_cast<long>((seconds - static_cast<double>(tv.tv_sec)) * 1e6);
-    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-#endif
+// The one rule for a timeout given by a program: seconds, where 0 means no limit.
+inline double checkTimeout(double seconds, const std::string& what) {
+    if (!(seconds >= 0)) throw KiritoError(what + " must be >= 0");   // also NaN
+    return seconds;
 }
 
-// Parse an http://host[:port]/path URL.
+inline std::string asciiLower(std::string s) {
+    for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s;
+}
+inline bool isAsciiAlnum(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
+// The length of the scheme that `url` starts with (RFC 3986: a letter, then letters, digits, `+-.`,
+// up to a colon), or 0. Anything else before a colon belongs to a path, a query or a host:port.
+inline std::size_t schemeLength(const std::string& url) {
+    std::size_t n = 0;
+    while (n < url.size() && (isAsciiAlnum(url[n]) || url[n] == '+' || url[n] == '-' || url[n] == '.')) ++n;
+    const bool startsWithLetter = !url.empty() && isAsciiAlnum(url[0]) && !(url[0] >= '0' && url[0] <= '9');
+    return startsWithLetter && n < url.size() && url[n] == ':' ? n : 0;
+}
+
+// An http://host[:port]/path?query URL, taken apart for a request; `path` includes the query.
 struct Url {
     std::string host, path;
     int port = 80;
@@ -316,26 +352,23 @@ struct Url {
 };
 inline Url parseUrl(const std::string& url) {
     Url u;
-    // A URL must carry no raw control characters: a CR/LF in the host or path would inject into the
-    // request line / Host header (header injection / request smuggling). This matters most for a
-    // redirect `Location` (server-controlled, and re-parsed here on each hop). They must be
-    // percent-encoded, so reject them outright.
+    // A URL must carry no raw control characters or spaces: a CR/LF in the host or path would inject into
+    // the request line / Host header (header injection / request smuggling), and a space would end the
+    // request target early. This matters most for a redirect `Location` (server-controlled, and re-parsed
+    // here on each hop). They must be percent-encoded, so reject them outright.
     for (unsigned char ch : url)
-        if (ch < 0x20 || ch == 0x7F) throw KiritoError("URL contains a control character");
-    std::string rest;
-    if (url.compare(0, 7, "http://") == 0) {
-        rest = url.substr(7);
-        u.port = 80;
-    } else if (url.compare(0, 8, "https://") == 0) {
-        rest = url.substr(8);
-        u.port = 443;
-        u.tls = true;
-    } else {
+        if (ch <= 0x20 || ch == 0x7F) throw KiritoError("URL contains a space or a control character");
+    const std::size_t schemeEnd = schemeLength(url);
+    const std::string scheme = asciiLower(url.substr(0, schemeEnd));
+    if ((scheme != "http" && scheme != "https") || url.compare(schemeEnd, 3, "://") != 0)
         throw KiritoError("URL must start with http:// or https://");
-    }
-    std::size_t slash = rest.find('/');
-    std::string hostport = slash == std::string::npos ? rest : rest.substr(0, slash);
-    u.path = slash == std::string::npos ? "/" : rest.substr(slash);
+    u.tls = scheme == "https";
+    u.port = u.tls ? 443 : 80;
+    const std::string rest = url.substr(schemeEnd + 3, url.find('#') - (schemeEnd + 3));   // no fragment
+    const std::size_t authorityEnd = std::min(rest.find_first_of("/?"), rest.size());
+    const std::string hostport = rest.substr(0, authorityEnd);
+    u.path = rest.substr(authorityEnd);
+    if (u.path.empty() || u.path[0] == '?') u.path.insert(0, "/");
     std::string portStr;
     // An IPv6 literal is bracketed (http://[::1]:8080/path); the optional :port follows the ']'. A
     // bare host:port splits on the single colon. (Without the bracket case, the first ':' of an IPv6
@@ -421,8 +454,8 @@ struct UrlParts { std::string scheme, host, port, path, query, fragment; };
 inline UrlParts splitUrl(const std::string& url) {
     UrlParts p;
     std::string rest = url;
-    std::size_t sc = rest.find("://");
-    if (sc != std::string::npos) { p.scheme = rest.substr(0, sc); rest = rest.substr(sc + 3); }
+    const std::size_t sc = schemeLength(url);
+    if (sc != 0 && url.compare(sc, 3, "://") == 0) { p.scheme = url.substr(0, sc); rest = url.substr(sc + 3); }
     std::size_t hash = rest.find('#');
     if (hash != std::string::npos) { p.fragment = rest.substr(hash + 1); rest = rest.substr(0, hash); }
     std::size_t q = rest.find('?');
@@ -451,31 +484,51 @@ inline UrlParts splitUrl(const std::string& url) {
     return p;
 }
 
-// Resolve a possibly-relative Location against the request URL (absolute, root-relative, or relative).
-inline std::string resolveUrl(const std::string& base, const std::string& loc) {
-    if (loc.compare(0, 7, "http://") == 0 || loc.compare(0, 8, "https://") == 0) return loc;
-    UrlParts b = splitUrl(base);
-    // A protocol-relative (network-path) reference `//host/path` adopts the base scheme and REPLACES
-    // the host — it must be handled before the root-relative `/path` case, which shares a leading '/'.
-    if (loc.compare(0, 2, "//") == 0) return b.scheme + ":" + loc;
-    std::string origin = b.scheme + "://" + b.host + (b.port.empty() ? "" : ":" + b.port);
-    if (!loc.empty() && loc[0] == '/') return origin + loc;
-    // relative to the base path's directory
-    std::string dir = b.path;
-    std::size_t slash = dir.find_last_of('/');
-    dir = slash == std::string::npos ? "/" : dir.substr(0, slash + 1);
-    return origin + dir + loc;
+// Drop the `.` and `..` segments of an absolute path (RFC 3986 section 5.2.4).
+inline std::string removeDotSegments(const std::string& path) {
+    std::string out;
+    for (std::size_t at = 0; at < path.size();) {       // path[at] is the '/' that starts a segment
+        const std::size_t end = std::min(path.find('/', at + 1), path.size());
+        const std::string segment = path.substr(at + 1, end - at - 1);
+        const bool dots = segment == "." || segment == "..";
+        if (segment == "..") out.erase(std::min(out.rfind('/'), out.size()));
+        if (!dots) out += "/" + segment;
+        else if (end == path.size()) out += "/";
+        at = end;
+    }
+    return out;
 }
 
-inline std::string asciiLower(std::string s) {
-    for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return s;
+// Resolve a redirect's Location against the absolute request URL (RFC 3986 section 5.2).
+inline std::string resolveUrl(const std::string& base, const std::string& loc) {
+    const std::size_t scheme = schemeLength(base);
+    const std::size_t pathAt = std::min(base.find_first_of("/?#", scheme + 3), base.size());
+    const std::size_t queryAt = std::min(base.find_first_of("?#", pathAt), base.size());
+    if (schemeLength(loc) != 0) return loc;
+    if (loc.compare(0, 2, "//") == 0) return base.substr(0, scheme + 1) + loc;
+    if (loc.empty() || loc[0] == '#') return base.substr(0, base.find('#')) + loc;
+    if (loc[0] == '?') return base.substr(0, queryAt) + loc;
+    const std::size_t locPathEnd = std::min(loc.find_first_of("?#"), loc.size());
+    std::string path = loc.substr(0, locPathEnd);
+    if (path[0] != '/') {
+        const std::string basePath = base.substr(pathAt, queryAt - pathAt);
+        path = (basePath.empty() ? "/" : basePath.substr(0, basePath.rfind('/') + 1)) + path;
+    }
+    return base.substr(0, pathAt) + removeDotSegments(path) + loc.substr(locPathEnd);
+}
+
+// Append a query string to a URL, before its fragment.
+inline std::string withQuery(const std::string& url, const std::string& query) {
+    if (query.empty()) return url;
+    const std::size_t fragmentAt = std::min(url.find('#'), url.size());
+    const bool hasQuery = url.find('?') < fragmentAt;
+    return url.substr(0, fragmentAt) + (hasQuery ? "&" : "?") + query + url.substr(fragmentAt);
 }
 
 // Which credentials a redirect from `from` to `to` must NOT carry (NET-1). Mirrors requests'
 // should_strip_auth: the Authorization header is dropped when the hostname changes, or when the
 // port/scheme changes — EXCEPT a same-host http->https upgrade on the standard ports, which keeps it.
-// The cookie jar is dropped only when the HOSTNAME changes (cookies are host-scoped, not port- or
+// A Cookie header is dropped only when the HOSTNAME changes (cookies are host-scoped, not port- or
 // scheme-scoped, per RFC 6265). Pure + side-effect-free so the policy is unit-testable without a
 // live server. (Ports here are already the scheme default 80/443 when the URL omitted one.)
 struct RedirectScope { bool dropAuth; bool dropCookies; };
@@ -487,24 +540,37 @@ inline RedirectScope redirectScope(const Url& from, const Url& to) {
     return {stripAuth, hostnameChanged};
 }
 
-// Decode a chunked transfer-encoded body.
+// The number of bytes that a chunk's size line announces.
+inline std::size_t chunkSize(std::string line) {
+    line = line.substr(0, line.find(';'));                          // an extension
+    line = line.substr(0, line.find_last_not_of(" \t") + 1);
+    if (line.empty()) throw KiritoError("HTTP response body: malformed chunk");
+    uint64_t size = 0;
+    for (char c : line) {
+        const int digit = hexDigitValue(c);
+        if (digit < 0) throw KiritoError("HTTP response body: malformed chunk");
+        // beyond the limit for a whole response the exact value no longer matters: the body is cut short
+        size = std::min<uint64_t>(size * 16 + static_cast<uint64_t>(digit), kMaxRecvAll + 1);
+    }
+    return static_cast<std::size_t>(size);
+}
+
+// Decode a chunked transfer-encoded body. The last chunk has size 0: a body without one was cut short.
 inline std::string dechunk(const std::string& body) {
     std::string out;
-    std::size_t i = 0;
-    while (i < body.size()) {
-        std::size_t eol = body.find("\r\n", i);
+    std::size_t at = 0;
+    for (;;) {
+        const std::size_t eol = body.find("\r\n", at);
         if (eol == std::string::npos) break;
-        std::string sizeHex = body.substr(i, eol - i);
-        std::size_t semi = sizeHex.find(';');
-        if (semi != std::string::npos) sizeHex = sizeHex.substr(0, semi);
-        const long long sz = std::strtoll(sizeHex.c_str(), nullptr, 16);
-        i = eol + 2;
-        if (sz <= 0) break;
-        if (toSize(sz) > body.size() - i) { out.append(body, i, std::string::npos); break; }
-        out.append(body, i, static_cast<std::size_t>(sz));
-        i += static_cast<std::size_t>(sz) + 2;  // data + trailing CRLF
+        const std::size_t size = chunkSize(body.substr(at, eol - at));
+        if (size == 0) return out;
+        at = eol + 2;
+        if (size + 2 > body.size() - at) break;
+        if (body.compare(at + size, 2, "\r\n") != 0) throw KiritoError("HTTP response body: malformed chunk");
+        out.append(body, at, size);
+        at += size + 2;
     }
-    return out;
+    throw KiritoError("HTTP response body: the connection closed before the last chunk");
 }
 
 inline std::string decodeBody(const std::string& body, const std::string& enc) {
@@ -544,41 +610,89 @@ struct HttpResult {
     }
 };
 
-// Parse a raw HTTP/1.1 response: status line, headers, and the entity body (de-chunked and
-// decompressed as the response's own headers direct).
-inline HttpResult parseRaw(const std::string& raw) {
+// What arrived until the peer closed the connection. `properlyClosed` is false if a TLS peer did so
+// without the close alert; someone on the path may then have cut the data.
+struct RawResponse {
+    std::string bytes;
+    bool properlyClosed = true;
+};
+
+inline std::string trimmed(const std::string& s) {
+    const std::size_t first = s.find_first_not_of(" \t");
+    return first == std::string::npos ? "" : s.substr(first, s.find_last_not_of(" \t") + 1 - first);
+}
+
+// Parse a status line and the header lines after it.
+inline HttpResult parseHead(const std::string& head) {
     HttpResult r;
-    std::size_t headerEnd = raw.find("\r\n\r\n");
-    std::string head = headerEnd == std::string::npos ? raw : raw.substr(0, headerEnd);
-    std::string body = headerEnd == std::string::npos ? "" : raw.substr(headerEnd + 4);
-    std::size_t pos = 0;
-    bool first = true;
-    while (pos < head.size()) {
-        std::size_t eol = head.find("\r\n", pos);
-        std::string line = head.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
-        if (first) {
-            std::size_t sp = line.find(' ');
-            if (sp != std::string::npos) {
-                r.status = std::atoi(line.c_str() + sp + 1);
-                std::size_t sp2 = line.find(' ', sp + 1);
-                if (sp2 != std::string::npos) r.reason = line.substr(sp2 + 1);
-            }
-            first = false;
-        } else if (!line.empty()) {
-            std::size_t colon = line.find(':');
-            if (colon != std::string::npos) {
-                std::string key = line.substr(0, colon);
-                std::size_t vs = line.find_first_not_of(' ', colon + 1);
-                r.headers.emplace_back(key, vs == std::string::npos ? "" : line.substr(vs));
-            }
-        }
-        if (eol == std::string::npos) break;
-        pos = eol + 2;
+    const std::size_t statusEnd = std::min(head.find("\r\n"), head.size());
+    const std::string statusLine = head.substr(0, statusEnd);
+    const std::size_t code = statusLine.find(' ') + 1;
+    const auto digit = [&](std::size_t i) {
+        return i < statusLine.size() && statusLine[i] >= '0' && statusLine[i] <= '9';
+    };
+    if (statusLine.compare(0, 5, "HTTP/") != 0 || code == 0 || !digit(code) || !digit(code + 1) || !digit(code + 2) ||
+        (statusLine.size() > code + 3 && statusLine[code + 3] != ' '))
+        throw KiritoError("not an HTTP response");
+    r.status = std::atoi(statusLine.c_str() + code);
+    if (statusLine.size() > code + 3) r.reason = statusLine.substr(code + 4);
+    for (std::size_t at = statusEnd + 2; at < head.size();) {
+        const std::size_t eol = std::min(head.find("\r\n", at), head.size());
+        const std::string line = head.substr(at, eol - at);
+        const std::size_t colon = line.find(':');
+        if (colon != std::string::npos) r.headers.emplace_back(line.substr(0, colon), trimmed(line.substr(colon + 1)));
+        at = eol + 2;
     }
-    if (asciiLower(r.header("transfer-encoding")).find("chunked") != std::string::npos)
-        body = dechunk(body);
+    return r;
+}
+
+inline std::optional<uint64_t> contentLength(const HttpResult& r) {
+    std::optional<uint64_t> length;
+    for (const auto& [name, value] : r.headers) {
+        if (asciiLower(name) != "content-length") continue;
+        const bool number = !value.empty() && value.size() <= 18 &&
+                            value.find_first_not_of("0123456789") == std::string::npos;
+        const uint64_t n = number ? std::strtoull(value.c_str(), nullptr, 10) : 0;
+        if (!number || (length && *length != n))
+            throw KiritoError("HTTP response: invalid Content-Length '" + value + "'");
+        length = n;
+    }
+    return length;
+}
+
+// The body as its framing delimits it. A body that is shorter than announced was cut on the way.
+inline std::string frameBody(const HttpResult& r, std::string body, bool properlyClosed) {
+    if (asciiLower(r.header("transfer-encoding")).find("chunked") != std::string::npos) return dechunk(body);
+    const std::optional<uint64_t> length = contentLength(r);
+    if (length && body.size() < *length)
+        throw KiritoError("HTTP response body: the connection closed after " + std::to_string(body.size()) + " of " +
+                          std::to_string(*length) + " bytes");
+    if (length) body.resize(static_cast<std::size_t>(*length));
+    else if (!properlyClosed)
+        throw KiritoError("HTTP response body: the TLS connection was cut, so the body may be incomplete");
+    return body;
+}
+
+// Parse a raw HTTP/1.1 response: status line, headers, and the entity body (de-chunked and
+// decompressed as the response's own headers direct). `head`: it answers a HEAD request.
+inline HttpResult parseRaw(const RawResponse& raw, bool head) {
+    HttpResult r;
+    std::size_t at = 0;
+    do {   // 1xx responses (except 101, which is final) only announce the real one
+        const std::size_t headEnd = raw.bytes.find("\r\n\r\n", at);
+        if (headEnd == std::string::npos)
+            throw KiritoError(at == raw.bytes.size() ? "HTTP response: the connection closed without one"
+                                                     : "HTTP response: the connection closed within the headers");
+        r = parseHead(raw.bytes.substr(at, headEnd - at));
+        at = headEnd + 4;
+    } while (r.status / 100 == 1 && r.status != 101);
+    std::string body = raw.bytes.substr(at);
+    // These responses have no body, whatever their headers say about one.
+    const bool bodiless = head || r.status == 101 || r.status == 204 || r.status == 304;
+    if (body.empty() && bodiless) return r;
+    body = frameBody(r, std::move(body), raw.properlyClosed);
     std::string enc = asciiLower(r.header("content-encoding"));
-    if (!enc.empty()) {
+    if (!enc.empty() && !body.empty()) {
         // A Content-Encoding we recognise but cannot decode (corrupt / truncated compressed data) is a
         // real failure: surface it as a clear, catchable error rather than silently handing back the
         // still-compressed bytes as if they were the decoded body — a caller processing that garbage as
@@ -595,20 +709,87 @@ inline HttpResult parseRaw(const std::string& raw) {
     return r;
 }
 
+// A cookie of one request and the redirects that follow it.
+struct Cookie {
+    std::string name, value;
+    std::string host;          // the only host it is sent to
+    bool secure = false;       // sent over https only
+    bool fromServer = false;
+    bool expired = false;      // the server deleted it
+};
+
+// Whether an Expires attribute ("Thu, 01 Jan 1970 00:00:00 GMT", in old servers "01-Jan-1970") is in the
+// past. A date that cannot be read is ignored, as RFC 6265 says.
+inline bool isPastDate(std::string date) {
+    std::replace(date.begin(), date.end(), '-', ' ');
+    std::istringstream in(date);
+    in.imbue(std::locale::classic());
+    std::tm t{};
+    in >> std::get_time(&t, "%a, %d %b %Y %H:%M:%S");
+    if (in.fail()) return false;
+    using namespace std::chrono;
+    const sys_days day = year{t.tm_year + 1900} / (t.tm_mon + 1) / t.tm_mday;
+    // compared in seconds: a date far ahead does not fit in the nanoseconds of the clock
+    return day + hours{t.tm_hour} + minutes{t.tm_min} + seconds{t.tm_sec} <= floor<seconds>(system_clock::now());
+}
+
+// Parse a Set-Cookie header of `host`; nothing if it has no name, or a control character (RFC 6265bis
+// says to ignore such a cookie: it could inject a header line when sent back).
+inline std::optional<Cookie> parseSetCookie(const std::string& header, const std::string& host) {
+    const auto isControl = [](char c) { return (static_cast<unsigned char>(c) < 0x20 && c != '\t') || c == 0x7F; };
+    if (std::any_of(header.begin(), header.end(), isControl)) return std::nullopt;
+    std::vector<std::pair<std::string, std::string>> parts;
+    for (std::size_t at = 0; at <= header.size();) {
+        const std::size_t end = std::min(header.find(';', at), header.size());
+        const std::string part = header.substr(at, end - at);
+        const std::size_t eq = part.find('=');
+        parts.emplace_back(trimmed(part.substr(0, eq)), eq == std::string::npos ? "" : trimmed(part.substr(eq + 1)));
+        at = end + 1;
+    }
+    Cookie c{parts[0].first, parts[0].second, host};
+    if (c.name.empty() || header.substr(0, header.find(';')).find('=') == std::string::npos) return std::nullopt;
+    c.fromServer = true;
+    std::optional<bool> byMaxAge;      // Max-Age has precedence over Expires
+    for (std::size_t i = 1; i < parts.size(); ++i) {
+        const std::string attribute = asciiLower(parts[i].first);
+        const std::string& v = parts[i].second;
+        const bool negative = !v.empty() && v[0] == '-';
+        if (attribute == "secure") c.secure = true;
+        else if (attribute == "expires") c.expired = isPastDate(v);
+        else if (attribute == "max-age" && v.size() > (negative ? 1 : 0) &&
+                 v.find_first_not_of("0123456789", negative ? 1 : 0) == std::string::npos)
+            byMaxAge = negative || v.find_first_not_of('0') == std::string::npos;
+    }
+    c.expired = byMaxAge.value_or(c.expired);
+    return c;
+}
+
+inline void storeCookie(std::vector<Cookie>& jar, Cookie c) {
+    for (Cookie& old : jar)
+        if (old.name == c.name && old.host == c.host) { old = std::move(c); return; }
+    jar.push_back(std::move(c));
+}
+
+// An RFC 9110 token: what a method or a header name may be. Anything else could split the request line.
+inline bool isToken(const std::string& s) {
+    static constexpr std::string_view kSymbols = "!#$%&'*+-.^_`|~";
+    return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
+        return isAsciiAlnum(c) || kSymbols.find(c) != std::string_view::npos;
+    });
+}
+
 // Open a connected TCP socket to the URL's host:port, or throw. Family-agnostic (AF_UNSPEC): tries
 // each address getaddrinfo returns, so an IPv6 host — http://[::1]:8080/ — connects as readily as IPv4.
 inline netcompat::socket_t dialTcp(const Url& u, double timeout = 0.0) {
-    netcompat::startup();
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;          // IPv4 or IPv6, whichever the host has
     hints.ai_socktype = SOCK_STREAM;
-    addrinfo* res = nullptr;
-    std::string portStr = std::to_string(u.port);
-    if (::getaddrinfo(u.host.c_str(), portStr.c_str(), &hints, &res) != 0 || !res)
-        throw KiritoError("could not resolve host '" + u.host + "'");
+    std::string lookupErr;
+    const AddrList res = lookup(u.host, std::to_string(u.port), hints, lookupErr);
+    if (u.host.empty() || !res) throw KiritoError("could not resolve host '" + u.host + "'");
     netcompat::socket_t fd = netcompat::kInvalidSocket;
     std::string lastErr;
-    for (addrinfo* ai = res; ai; ai = ai->ai_next) {
+    for (const addrinfo* ai = res.get(); ai; ai = ai->ai_next) {
         fd = ::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (!netcompat::isValid(fd)) { lastErr = netcompat::lastError(); continue; }
         // `timeout` bounds the connect too (not just send/recv): a black-hole host would otherwise
@@ -619,15 +800,10 @@ inline netcompat::socket_t dialTcp(const Url& u, double timeout = 0.0) {
         netcompat::closeSocket(fd);
         fd = netcompat::kInvalidSocket;
     }
-    ::freeaddrinfo(res);
     if (!netcompat::isValid(fd))
         throw KiritoError("could not connect to " + u.host + ": " + (lastErr.empty() ? "no usable address" : lastErr));
     return fd;
 }
-
-// Send request bytes and read the full response. Plain TCP by default; TLS (with optional peer
-// verification) when built with KIRITO_ENABLE_TLS. `timeout` (seconds, 0 = none) bounds send/recv.
-std::string httpExchange(const Url& u, const std::string& request, double timeout, bool verify);
 
 #ifdef KIRITO_ENABLE_TLS
 #ifdef _WIN32
@@ -677,10 +853,12 @@ inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, 
         long vr = SSL_get_verify_result(ssl);
         unsigned long e = ERR_peek_last_error();
         std::string why;
-        if (vr != X509_V_OK)
-            why = std::string(": ") + X509_verify_cert_error_string(vr) +
-                  " (no trusted CA found; set the SSL_CERT_FILE env var to a CA bundle, or pass verify=False)";
-        else if (e) { char b[256]; ERR_error_string_n(e, b, sizeof(b)); why = std::string(": ") + b; }
+        if (vr != X509_V_OK) why = std::string(": ") + X509_verify_cert_error_string(vr);
+        if (vr == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT || vr == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY ||
+            vr == X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE || vr == X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT ||
+            vr == X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN)
+            why += " (no trusted CA found; set the SSL_CERT_FILE env var to a CA bundle, or pass verify=False)";
+        if (vr == X509_V_OK && e) { char b[256]; ERR_error_string_n(e, b, sizeof(b)); why = std::string(": ") + b; }
         SSL_free(ssl); SSL_CTX_free(ctx);
         throw KiritoError("TLS handshake" + (host.empty() ? std::string() : " with " + host) + " failed" + why);
     }
@@ -692,69 +870,63 @@ inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, 
     sslOut = ssl; ctxOut = ctx;
 }
 
-inline std::string httpExchange(const Url& u, const std::string& request, double timeout, bool verify) {
-    netcompat::socket_t fd = dialTcp(u, timeout);
-    setTimeout(fd, timeout);
-    if (!u.tls) {
-        std::string raw;
-        try { net::sendAll(fd, request); raw = net::recvAll(fd); }
-        catch (...) { netcompat::closeSocket(fd); throw; }
-        netcompat::closeSocket(fd);
+// The TLS session of one HTTP exchange.
+struct TlsSession {
+    SSL* ssl = nullptr;
+    SSL_CTX* ctx = nullptr;
+    TlsSession(netcompat::socket_t fd, const std::string& host, bool verify) {
+        tlsClientHandshake(fd, host, verify, ssl, ctx);
+    }
+    ~TlsSession() { SSL_shutdown(ssl); SSL_free(ssl); SSL_CTX_free(ctx); }
+    TlsSession(const TlsSession&) = delete;
+    TlsSession& operator=(const TlsSession&) = delete;
+};
+
+inline RawResponse tlsExchange(netcompat::socket_t fd, const Url& u, const std::string& request, bool verify) {
+    const TlsSession session(fd, u.host, verify);
+    tlsSendAll(session.ssl, request);
+    RawResponse raw;
+    char buf[4096];
+    for (;;) {
+        const int n = tlsRead(session.ssl, buf, sizeof(buf));
+        if (n > 0) {
+            raw.bytes.append(buf, static_cast<std::size_t>(n));
+            // Bound the response like the plain-TCP recvAll path, so a chatty HTTPS server can't OOM us.
+            if (raw.bytes.size() > kMaxRecvAll) throw KiritoError("HTTPS response exceeds the size limit");
+            continue;
+        }
+        const int err = SSL_get_error(session.ssl, n);
+        const bool timedOut = err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE ||
+                              (err == SSL_ERROR_SYSCALL && netcompat::lastErrorIsWouldBlock());
+        if (timedOut) throw KiritoError("HTTPS recv timed out");
+        // Many servers just close the connection. That is fine if the framing shows a complete body, so
+        // the decision is the parser's.
+        raw.properlyClosed = err == SSL_ERROR_ZERO_RETURN;
         return raw;
     }
-    SSL* ssl = nullptr; SSL_CTX* ctx = nullptr;
-    try { tlsClientHandshake(fd, u.host, verify, ssl, ctx); }
-    catch (...) { netcompat::closeSocket(fd); throw; }
-    std::string raw;
-    try {
-        std::size_t sent = 0;
-        while (sent < request.size()) {
-            int n = SSL_write(ssl, request.data() + sent, static_cast<int>(request.size() - sent));
-            if (n <= 0) throw KiritoError("SSL_write failed");
-            sent += static_cast<std::size_t>(n);
-        }
-        char buf[4096];
-        for (;;) {
-            int n = SSL_read(ssl, buf, sizeof(buf));
-            if (n > 0) {
-                raw.append(buf, static_cast<std::size_t>(n));
-                // Bound the response like the plain-TCP recvAll path, so a chatty HTTPS server can't OOM us.
-                if (raw.size() > net::kMaxRecvAll) throw KiritoError("HTTPS response exceeds the size limit");
-                continue;
-            }
-            // SSL_read returned no data: classify the stop instead of assuming a clean EOF. A recv TIMEOUT
-            // (SO_RCVTIMEO fired) must fail loud like recvAll/tlsRecvAll — otherwise a stalled or black-hole
-            // HTTPS peer yields a short/empty body that the caller (raiseforstatus sees status 0) silently
-            // treats as a successful response. A genuine connection close (close_notify, a bare TCP FIN, or
-            // OpenSSL's "unexpected EOF while reading") ends the body, exactly as a FIN does on plain TCP —
-            // HTTPS bodies here are framed by Connection: close, so a peer close is the normal terminator.
-            int err = SSL_get_error(ssl, n);
-            bool timedOut = err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE ||
-                            (err == SSL_ERROR_SYSCALL && netcompat::lastErrorIsWouldBlock());
-            if (timedOut) throw KiritoError("HTTPS recv timed out");
-            break;
-        }
-    } catch (...) {
-        SSL_shutdown(ssl); SSL_free(ssl); SSL_CTX_free(ctx); netcompat::closeSocket(fd);
-        throw;
-    }
-    SSL_shutdown(ssl); SSL_free(ssl); SSL_CTX_free(ctx); netcompat::closeSocket(fd);
-    return raw;
 }
-#else
-inline std::string httpExchange(const Url& u, const std::string& request, double timeout, bool verify) {
+#endif
+
+// Send request bytes and read the full response: over plain TCP, or over TLS (with optional peer
+// verification) when built with KIRITO_ENABLE_TLS. `timeout` (seconds, 0 = none) bounds each step.
+inline RawResponse httpExchange(const Url& u, const std::string& request, double timeout, bool verify) {
+#ifndef KIRITO_ENABLE_TLS
     (void)verify;
     if (u.tls)
         throw KiritoError("https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise");
-    netcompat::socket_t fd = dialTcp(u, timeout);
-    setTimeout(fd, timeout);
-    std::string raw;
-    try { net::sendAll(fd, request); raw = net::recvAll(fd); }
-    catch (...) { netcompat::closeSocket(fd); throw; }
-    netcompat::closeSocket(fd);
-    return raw;
-}
 #endif
+    struct Connection {
+        netcompat::socket_t fd;
+        ~Connection() { netcompat::closeSocket(fd); }
+    };
+    const Connection c{dialTcp(u, timeout)};
+    if (!netcompat::setIoTimeout(c.fd, timeout)) throw KiritoError("settimeout failed: " + netcompat::lastError());
+#ifdef KIRITO_ENABLE_TLS
+    if (u.tls) return tlsExchange(c.fd, u, request, verify);
+#endif
+    sendAll(c.fd, request);
+    return {recvAll(c.fd)};
+}
 
 }  // namespace net
 
@@ -803,11 +975,11 @@ public:
         return {"headers: Dict", "cookies: Dict", "get(url, opts) -> Response", "post(url, opts) -> Response", "put(url, opts) -> Response", "delete(url, opts) -> Response", "patch(url, opts) -> Response", "head(url, opts) -> Response", "options(url, opts) -> Response", "request(method, url, opts) -> Response"};
     }
     Handle headersH{}, cookiesH{};
-    // The host each jar cookie came from, so a cookie set by one origin is not sent to another
+    // By name, the jar cookies that came from a server, so that one set by a host is not sent to another
     // (the jar itself stays the documented flat name->value Dict, so `.cookies["k"]` still works).
-    // A cookie the user put in the jar directly has no entry here and is sent everywhere — that is
-    // an explicit instruction, not something a server slipped us.
-    std::unordered_map<std::string, std::string> cookieOrigin;
+    // A cookie the user put in the jar, also over one of these (then the values differ), is sent
+    // everywhere — that is an explicit instruction, not something a server slipped us.
+    std::unordered_map<std::string, net::Cookie> fromServers;
     void children(std::vector<Handle>& out) const override { out.push_back(headersH); out.push_back(cookiesH); }
     std::string str(StringifyCtx&) const override { return "<Session>"; }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;
@@ -832,265 +1004,318 @@ inline Handle makeResponse(KiritoVM& vm, const HttpResult& r, Handle cookiesH) {
 
 }  // namespace net
 
-// Read an optional key from an options Dict; returns none() if absent / not a Dict.
-inline Handle netOpt(KiritoVM& vm, Handle opts, const char* key) {
-    const Object& o = vm.arena().deref(opts);
-    if (o.kind() != ValueKind::Dict) return vm.none();
-    Handle k = vm.makeString(key);
-    const Handle* p = static_cast<const DictVal&>(o).find(vm.arena(), k);
-    return p ? *p : vm.none();
+using TextPairs = std::vector<std::pair<std::string, std::string>>;
+
+// The entries of a Dict, rooted in `rs`: turning one into text can run a `_str_` that changes the Dict.
+inline std::vector<std::pair<Value, Value>> rootedPairs(KiritoVM& vm, RootScope& rs, Handle dict) {
+    auto pairs = Value(vm, dict).pairs();
+    for (const auto& [k, v] : pairs) { rs.add(k.handle()); rs.add(v.handle()); }
+    return pairs;
 }
 
-// Encode a Dict of params as application/x-www-form-urlencoded (`k=v&...`, percent-encoded). The one
-// implementation shared by the request body (`data=`), the query string (`params=`), and `urlencode`.
-inline std::string formUrlencode(KiritoVM& vm, Handle dict) {
-    std::string out;
-    for (const auto& [k, v] : Value(vm, dict).pairs()) {
-        if (!out.empty()) out += "&";
-        out += net::percentEncode(k.str()) + "=" + net::percentEncode(v.str());
+// The keys and values of a Dict as text.
+inline TextPairs textPairs(KiritoVM& vm, Handle dict) {
+    RootScope rs(vm);
+    const auto pairs = rootedPairs(vm, rs, dict);
+    TextPairs out;
+    out.reserve(pairs.size());
+    for (const auto& [k, v] : pairs) {
+        std::string key = k.str();
+        out.emplace_back(std::move(key), v.str());
     }
     return out;
 }
 
-// The core HTTP driver: build the request from `opts`, follow redirects, accumulate cookies, and
-// return a Response. `opts` is a Dict (or none) with keys: headers, params, data, json, auth,
-// timeout, allowredirects, maxredirects, verify, cookies.
-inline Handle netRequest(KiritoVM& vm, const std::string& method0, const std::string& url0, Handle opts) {
+// application/x-www-form-urlencoded (`k=v&...`, percent-encoded). The one implementation shared by the
+// request body (`data=`), the query string (`params=`), and `urlencode`.
+inline std::string formUrlencode(const TextPairs& pairs) {
+    std::string out;
+    for (const auto& [k, v] : pairs) {
+        if (!out.empty()) out += "&";
+        out += net::percentEncode(k) + "=" + net::percentEncode(v);
+    }
+    return out;
+}
+
+// A multipart/form-data body for `files`: {field: content} or {field: [filename, content]}.
+struct Multipart { std::string body, boundary; };
+inline Multipart encodeMultipart(KiritoVM& vm, Handle files) {
+    // A field name / filename is placed inside a quoted Content-Disposition parameter, so a raw CR/LF
+    // would inject part headers and a bare `"` would truncate the value — reject the former, escape
+    // the latter (matches how headers/cookies are CRLF-hardened elsewhere).
+    const auto parameter = [](const std::string& s, const char* what) -> std::string {
+        std::string out;
+        for (char c : s) {
+            if (c == '\r' || c == '\n') throw KiritoError(std::string("multipart ") + what + " must not contain CR or LF");
+            if (c == '"' || c == '\\') out += '\\';
+            out += c;
+        }
+        return out;
+    };
+    const auto isContent = [](const Value& v) { return v.isString() || v.isBytes(); };
     RootScope rs(vm);
-    auto isStr = [&](Handle h) { return vm.arena().deref(h).kind() == ValueKind::String; };
-    auto asStr = [&](Handle h) { return static_cast<const StrVal&>(vm.arena().deref(h)).value(); };
+    std::vector<std::string> parts;
+    for (const auto& [k, v] : rootedPairs(vm, rs, files)) {
+        const std::string field = k.str();
+        std::string filename = field;
+        Value content = v;
+        if (v.kind() == ValueKind::List && List(vm, v.handle()).size() == 2) {
+            const auto& elems = static_cast<const ListVal&>(vm.arena().deref(v.handle())).elems;
+            const Value name(vm, elems[0]);
+            content = Value(vm, elems[1]);
+            if (name.isString()) filename = name.asStringRef();
+            else content = Value(vm, vm.none());
+        }
+        if (!isContent(content))
+            throw KiritoError("net: option 'files' must map '" + field +
+                              "' to a String, a Bytes or [filename, content]");
+        parts.push_back("Content-Disposition: form-data; name=\"" + parameter(field, "field name") + "\"; filename=\"" +
+                        parameter(filename, "filename") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n" +
+                        argStringOrBytes(vm, content.handle(), "files"));
+    }
+    // Content that held the boundary would end its part and could add form fields of its own.
+    Multipart out;
+    do {
+        out.boundary = "kirito-" + toHexLower(secureRandomBytes(16, "multipart boundary"));
+    } while (std::any_of(parts.begin(), parts.end(), [&](const std::string& part) {
+        return part.find(out.boundary) != std::string::npos;
+    }));
+    for (const std::string& part : parts) out.body += "--" + out.boundary + "\r\n" + part + "\r\n";
+    out.body += "--" + out.boundary + "--\r\n";
+    return out;
+}
 
-    // body + content type from json= / data=
-    std::string body, contentType;
-    Handle jsonH = netOpt(vm, opts, "json");
-    Handle dataH = netOpt(vm, opts, "data");
-    if (vm.arena().deref(jsonH).kind() != ValueKind::None) {
+// The `options` Dict of a request, checked and converted.
+struct HttpOptions {
+    TextPairs headers, params, cookies;
+    std::string body, contentType;      // from data, json or files
+    std::string authorization;
+    // Bounds the connect and each send/recv, so a stalled or black-holed host fails cleanly while a
+    // slow-but-progressing transfer is unaffected; 0 = no limit.
+    double timeout = 10.0;
+    bool verify = true;
+    bool allowRedirects = true;
+    int64_t maxRedirects = 10;
+};
+
+// The one list of option names, and what each accepts. A name or type that were ignored would hide a typo;
+// in `verify` or `timeout` that is dangerous.
+struct HttpOptionSpec {
+    const char* name;
+    const char* type;
+    bool (*accepts)(const Value&);
+};
+inline constexpr HttpOptionSpec kHttpOptions[] = {
+    {"headers", "a Dict", [](const Value& v) { return v.isDict(); }},
+    {"params", "a Dict", [](const Value& v) { return v.isDict(); }},
+    {"data", "a String, a Bytes or a Dict", [](const Value& v) { return v.isString() || v.isBytes() || v.isDict(); }},
+    {"json", "a value that JSON can represent", [](const Value&) { return true; }},
+    {"files", "a Dict", [](const Value& v) { return v.isDict(); }},
+    {"auth", "[user, password] with two Strings", [](const Value& v) {
+         if (v.kind() != ValueKind::List) return false;
+         const List pair(v.vm(), v.handle());
+         return pair.size() == 2 && (*pair.begin()).isString() && (*++pair.begin()).isString();
+     }},
+    {"cookies", "a Dict", [](const Value& v) { return v.isDict(); }},
+    {"timeout", "a number of seconds", [](const Value& v) { return v.isNumber(); }},
+    {"allowredirects", "a Bool", [](const Value& v) { return v.isBool(); }},
+    {"maxredirects", "an Integer", [](const Value& v) { return v.isInt(); }},
+    {"verify", "a Bool", [](const Value& v) { return v.isBool(); }},
+};
+
+inline void checkHttpOption(const Value& key, const Value& value) {
+    const std::string name = key.str();
+    const auto* spec = std::find_if(std::begin(kHttpOptions), std::end(kHttpOptions),
+                                    [&](const HttpOptionSpec& s) { return key.isString() && name == s.name; });
+    if (spec == std::end(kHttpOptions)) {
+        std::string valid;
+        for (const HttpOptionSpec& s : kHttpOptions) valid += (valid.empty() ? "" : ", ") + std::string(s.name);
+        throw KiritoError("net: unknown option '" + name + "' (valid: " + valid + ")");
+    }
+    if (!value.isNone() && !spec->accepts(value))
+        throw KiritoError("net: option '" + name + "' must be " + spec->type + ", got " + value.typeName());
+}
+
+// Check and convert a request's `options`: a Dict, or None. An option that is None counts as absent.
+inline HttpOptions parseHttpOptions(KiritoVM& vm, Handle opts) {
+    HttpOptions o;
+    const Value options(vm, opts);
+    if (options.isNone()) return o;
+    if (!options.isDict()) throw KiritoError("net: options must be a Dict, got " + options.typeName());
+    RootScope rs(vm);
+    std::unordered_map<std::string, Value> given;
+    for (const auto& [k, v] : rootedPairs(vm, rs, opts)) {
+        checkHttpOption(k, v);
+        if (!v.isNone()) given.emplace(k.str(), v);
+    }
+    const auto find = [&](const char* name) -> const Value* {
+        const auto it = given.find(name);
+        return it == given.end() ? nullptr : &it->second;
+    };
+    const auto pairs = [&](const char* name) {
+        const Value* v = find(name);
+        return v ? textPairs(vm, v->handle()) : TextPairs{};
+    };
+    o.headers = pairs("headers");
+    o.params = pairs("params");
+    o.cookies = pairs("cookies");
+    if (const Value* files = find("files")) {
+        Multipart m = encodeMultipart(vm, files->handle());
+        o.body = std::move(m.body);
+        o.contentType = "multipart/form-data; boundary=" + m.boundary;
+    } else if (const Value* json = find("json")) {
         fum::unordered_set<const Object*> active;
-        json::write(vm, jsonH, body, active);
-        contentType = "application/json";
-    } else if (vm.arena().deref(dataH).kind() != ValueKind::None) {
-        const Object& d = vm.arena().deref(dataH);
-        if (d.kind() == ValueKind::Dict) {
-            body = formUrlencode(vm, dataH);
-            contentType = "application/x-www-form-urlencoded";
-        } else if (const auto* db = dynamic_cast<const BytesVal*>(&d)) {
-            body = db->data;  // raw bytes, not the b'...' repr (Bytes is a NativeClass, kind Instance)
-            contentType = "application/octet-stream";
-        } else {
-            body = Value(vm, dataH).str();
-            contentType = "text/plain";
-        }
+        json::write(vm, json->handle(), o.body, active);
+        o.contentType = "application/json";
+    } else if (const Value* data = find("data")) {
+        const bool form = data->isDict();
+        o.body = form ? formUrlencode(textPairs(vm, data->handle())) : argStringOrBytes(vm, data->handle(), "data");
+        o.contentType = form ? "application/x-www-form-urlencoded"
+                             : data->isBytes() ? "application/octet-stream" : "text/plain";
     }
+    if (const Value* auth = find("auth")) {
+        const auto& pair = static_cast<const ListVal&>(vm.arena().deref(auth->handle())).elems;
+        o.authorization = "Basic " + base64Encode(Value(vm, pair[0]).asStringRef() + ":" + Value(vm, pair[1]).asStringRef());
+    }
+    if (const Value* v = find("timeout")) o.timeout = net::checkTimeout(v->asFloat(), "net: option 'timeout'");
+    if (const Value* v = find("verify")) o.verify = v->asBool();
+    if (const Value* v = find("allowredirects")) o.allowRedirects = v->asBool();
+    if (const Value* v = find("maxredirects")) o.maxRedirects = v->asInt();
+    if (o.maxRedirects < 0) throw KiritoError("net: option 'maxredirects' must be >= 0");
+    return o;
+}
 
-    // multipart/form-data file upload (files = {field: content} or {field: [filename, content]})
-    Handle filesH = netOpt(vm, opts, "files");
-    if (vm.arena().deref(filesH).kind() == ValueKind::Dict) {
-        const std::string boundary = "----KiritoFormBoundary7MA4YWxkTrZu0gW";
-        // Bytes content must go in raw (its .data), NOT its b'...' repr — otherwise a binary upload
-        // (image/gzip/dump blob) is silently mangled. Mirrors the data= branch above; only the
-        // filename is stringified.
-        auto rawContent = [&vm](Handle h) -> std::string {
-            const Object& o = vm.arena().deref(h);
-            if (const auto* b = dynamic_cast<const BytesVal*>(&o)) return b->data;
-            return Value(vm, h).str();
-        };
-        // A field name / filename is placed inside a quoted Content-Disposition parameter, so a raw CR/LF
-        // would inject part headers and a bare `"` would truncate the value — reject the former, escape
-        // the latter (matches how headers/cookies are CRLF-hardened elsewhere).
-        auto mpParam = [](const std::string& s, const char* what) -> std::string {
-            for (unsigned char c : s)
-                if (c == '\r' || c == '\n') throw KiritoError(std::string("multipart ") + what + " must not contain CR or LF");
-            std::string out;
-            for (char c : s) { if (c == '"' || c == '\\') out += '\\'; out += c; }
-            return out;
-        };
-        std::string mp;
-        for (const auto& [k, v] : Value(vm, filesH).pairs()) {
-            std::string field = k.str(), filename = k.str(), content;
-            const Object& vo = vm.arena().deref(v.handle());
-            if (vo.kind() == ValueKind::List) {
-                const ListVal& l = static_cast<const ListVal&>(vo);
-                if (l.elems.size() >= 2) { filename = vm.stringify(l.elems[0]); content = rawContent(l.elems[1]); }
-            } else {
-                content = rawContent(v.handle());
-            }
-            mp += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + mpParam(field, "field name") +
-                  "\"; filename=\"" + mpParam(filename, "filename") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n" +
-                  content + "\r\n";
-        }
-        mp += "--" + boundary + "--\r\n";
-        body = mp;
-        contentType = "multipart/form-data; boundary=" + boundary;
-    }
-
-    // query params appended to the URL
-    std::string url = url0;
-    Handle paramsH = netOpt(vm, opts, "params");
-    if (vm.arena().deref(paramsH).kind() == ValueKind::Dict) {
-        std::string qs = formUrlencode(vm, paramsH);
-        if (!qs.empty()) url += (url.find('?') == std::string::npos ? "?" : "&") + qs;
-    }
+// The core HTTP driver: build the request, follow redirects, accumulate cookies in `cookies`, and return
+// a Response.
+inline Handle performRequest(KiritoVM& vm, std::string method, const std::string& url0, const HttpOptions& o,
+                             std::vector<net::Cookie>& cookies) {
+    if (!net::isToken(method)) throw KiritoError("invalid HTTP method '" + method + "'");
 
     // assembled (case-insensitively keyed) request headers, with defaults
-    std::vector<std::pair<std::string, std::string>> hdrs;
+    TextPairs hdrs;
     auto setHdr = [&](const std::string& k, const std::string& v) {
         // Reject CR/LF in a header key or value: user-supplied headers/cookies flow here and are written
         // verbatim into the request, so a CRLF would inject extra headers or smuggle a second request
         // (A18-1). Rejection (not encoding) is correct for header fields, matching http.client/requests.
         if (k.find_first_of("\r\n") != std::string::npos || v.find_first_of("\r\n") != std::string::npos)
             throw KiritoError("header contains a control character (CR/LF): '" + k + "'");
+        if (!net::isToken(k)) throw KiritoError("invalid header name '" + k + "'");
         std::string lc = net::asciiLower(k);
         for (auto& h : hdrs) if (net::asciiLower(h.first) == lc) { h.second = v; return; }
         hdrs.emplace_back(k, v);
     };
+    const auto dropHdr = [&](const char* name) {
+        std::erase_if(hdrs, [&](const auto& h) { return net::asciiLower(h.first) == name; });
+    };
     setHdr("User-Agent", "kirito/1.0");
     setHdr("Accept", "*/*");
-    if (!contentType.empty()) setHdr("Content-Type", contentType);
-    Handle authH = netOpt(vm, opts, "auth");
-    if (vm.arena().deref(authH).kind() == ValueKind::List) {
-        const ListVal& l = static_cast<const ListVal&>(vm.arena().deref(authH));
-        if (l.elems.size() == 2 && isStr(l.elems[0]) && isStr(l.elems[1]))
-            setHdr("Authorization", "Basic " + base64Encode(asStr(l.elems[0]) + ":" + asStr(l.elems[1])));
+    if (!o.contentType.empty()) setHdr("Content-Type", o.contentType);
+    if (!o.authorization.empty()) setHdr("Authorization", o.authorization);
+    for (const auto& [k, v] : o.headers) setHdr(k, v);
+
+    for (const net::Cookie& c : cookies) {
+        if ((c.name + c.value).find_first_of("\r\n") != std::string::npos)   // they go into a header (A18-1)
+            throw KiritoError("cookie contains a control character (CR/LF): '" + c.name + "'");
+        if (c.name.empty() || c.name.find_first_of("=;") != std::string::npos || c.value.find(';') != std::string::npos)
+            throw KiritoError("invalid cookie '" + c.name + "': a name must not be empty or contain '=' or ';', " +
+                              "a value must not contain ';'");
     }
-    Handle headersH = netOpt(vm, opts, "headers");
-    if (vm.arena().deref(headersH).kind() == ValueKind::Dict)
-        for (const auto& [k, v] : Value(vm, headersH).pairs()) setHdr(k.str(), v.str());
 
-    // cookie jar (seeded from cookies= option), persisted across redirects
-    Dict jar(vm);
-    Handle cookiesOpt = netOpt(vm, opts, "cookies");
-    if (vm.arena().deref(cookiesOpt).kind() == ValueKind::Dict)
-        for (const auto& [k, v] : Value(vm, cookiesOpt).pairs()) {
-            std::string ck = k.str(), cv = v.str();  // reject CRLF: cookies fold into a Cookie header (A18-1)
-            if (ck.find_first_of("\r\n") != std::string::npos || cv.find_first_of("\r\n") != std::string::npos)
-                throw KiritoError("cookie contains a control character (CR/LF): '" + ck + "'");
-            jar.set(ck, Value(vm, cv));
-        }
-    Handle jarH = rs.add(jar.handle());
-    auto& jarDict = static_cast<DictVal&>(vm.arena().deref(jarH));
-
-    // Default to a 10s request timeout so a stalled or black-holed host fails cleanly instead of
-    // hanging forever (the old default of 0 = block indefinitely was a footgun for spawn-per-request
-    // servers). It bounds connect + each send/recv, so a slow-but-progressing transfer is unaffected.
-    // An explicit `timeout: 0` opts back out to no timeout.
-    double timeout = 10.0;
-    Handle toH = netOpt(vm, opts, "timeout");
-    if (vm.arena().deref(toH).kind() == ValueKind::Float) timeout = static_cast<const FloatVal&>(vm.arena().deref(toH)).value();
-    else if (vm.arena().deref(toH).kind() == ValueKind::Integer) timeout = static_cast<double>(static_cast<const IntVal&>(vm.arena().deref(toH)).value());
-
-    bool verify = true;
-    Handle verifyH = netOpt(vm, opts, "verify");
-    if (vm.arena().deref(verifyH).kind() == ValueKind::Bool) verify = static_cast<const BoolVal&>(vm.arena().deref(verifyH)).value();
-
-    bool allowRedirects = true;
-    Handle arH = netOpt(vm, opts, "allowredirects");
-    if (vm.arena().deref(arH).kind() == ValueKind::Bool) allowRedirects = static_cast<const BoolVal&>(vm.arena().deref(arH)).value();
-    int maxRedirects = 10;
-    Handle mrH = netOpt(vm, opts, "maxredirects");
-    if (vm.arena().deref(mrH).kind() == ValueKind::Integer) maxRedirects = static_cast<int>(static_cast<const IntVal&>(vm.arena().deref(mrH)).value());
-
-    std::string method = method0, curUrl = url, curBody = body;
-    for (int redirect = 0;; ++redirect) {
-        net::Url u = net::parseUrl(curUrl);
-        std::string target = u.path;
-        std::string req = method + " " + target + " HTTP/1.1\r\nHost: " + net::hostHeader(u) + "\r\n";
+    std::string url = net::withQuery(url0, formUrlencode(o.params));
+    std::string body = o.body;
+    for (int64_t redirect = 0;; ++redirect) {
+        const net::Url u = net::parseUrl(url);
+        const std::string host = net::asciiLower(u.host);
+        std::string req = method + " " + u.path + " HTTP/1.1\r\nHost: " + net::hostHeader(u) + "\r\n";
         for (const auto& [k, v] : hdrs)
             if (net::asciiLower(k) != "host" && net::asciiLower(k) != "content-length") req += k + ": " + v + "\r\n";
-        // Cookie header from the jar
         std::string cookieHdr;
-        for (Handle k : jarDict.keys()) {
-            const std::string& cn = static_cast<const StrVal&>(vm.arena().deref(k)).value();
-            const Handle* cv = jarDict.find(vm.arena(), k);
-            if (!cookieHdr.empty()) cookieHdr += "; ";
-            cookieHdr += cn + "=" + (cv ? vm.stringify(*cv) : "");
-        }
+        for (const net::Cookie& c : cookies)
+            if (!c.expired && c.host == host && (u.tls || !c.secure))
+                cookieHdr += (cookieHdr.empty() ? "" : "; ") + c.name + "=" + c.value;
         if (!cookieHdr.empty()) req += "Cookie: " + cookieHdr + "\r\n";
         req += "Connection: close\r\n";
-        if (!curBody.empty()) req += "Content-Length: " + std::to_string(curBody.size()) + "\r\n";
-        req += "\r\n" + curBody;
+        // RFC 9110: also an empty body is announced for the methods that define one
+        const bool expectsBody = method == "POST" || method == "PUT" || method == "PATCH";
+        if (!body.empty() || expectsBody) req += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+        req += "\r\n" + body;
 
-        std::string raw = net::httpExchange(u, req, timeout, verify);
-        net::HttpResult r = net::parseRaw(raw);
-        r.finalUrl = curUrl;
+        net::HttpResult r = net::parseRaw(net::httpExchange(u, req, o.timeout, o.verify), method == "HEAD");
+        r.finalUrl = url;
+        for (const auto& [k, v] : r.headers)
+            if (net::asciiLower(k) == "set-cookie")
+                if (auto c = net::parseSetCookie(v, host)) net::storeCookie(cookies, std::move(*c));
 
-        // fold any Set-Cookie headers into the jar
-        for (const auto& [k, v] : r.headers) {
-            if (net::asciiLower(k) != "set-cookie") continue;
-            std::string nv = v.substr(0, v.find(';'));
-            std::size_t eq = nv.find('=');
-            if (eq != std::string::npos)
-                jarDict.set(vm.arena(), rs.add(vm.makeString(nv.substr(0, eq))),
-                            rs.add(vm.makeString(nv.substr(eq + 1))));
+        const bool isRedirect = r.status == 301 || r.status == 302 || r.status == 303 ||
+                                r.status == 307 || r.status == 308;
+        const std::string loc = r.header("location");
+        if (!o.allowRedirects || !isRedirect || loc.empty() || redirect >= o.maxRedirects) {
+            Dict jar(vm);
+            for (const net::Cookie& c : cookies)
+                if (!c.expired) jar.set(c.name, Value(vm, c.value));
+            return net::makeResponse(vm, r, jar.handle());
         }
-
-        bool isRedirect = r.status == 301 || r.status == 302 || r.status == 303 ||
-                          r.status == 307 || r.status == 308;
-        std::string loc = r.header("location");
-        if (allowRedirects && isRedirect && !loc.empty() && redirect < maxRedirects) {
-            std::string newUrl = net::resolveUrl(curUrl, loc);
-            // A redirect must not leak credentials to a DIFFERENT origin or over a downgraded scheme
-            // (NET-1: allowredirects is on by default). The policy lives in one testable place.
-            net::RedirectScope scope = net::redirectScope(u, net::parseUrl(newUrl));
-            if (scope.dropAuth)
-                hdrs.erase(std::remove_if(hdrs.begin(), hdrs.end(),
-                                          [](const std::pair<std::string, std::string>& h) {
-                                              return net::asciiLower(h.first) == "authorization";
-                                          }),
-                           hdrs.end());
-            if (scope.dropCookies) jar.clear();
-            curUrl = newUrl;
-            if (r.status == 303 || ((r.status == 301 || r.status == 302) && method == "POST")) {
-                method = "GET";
-                curBody.clear();
-                for (auto& h : hdrs)
-                    if (net::asciiLower(h.first) == "content-type") h.second.clear();
-            }
-            continue;
+        url = net::resolveUrl(url, loc);
+        // A redirect must not leak credentials to a DIFFERENT origin or over a downgraded scheme
+        // (NET-1: allowredirects is on by default). The policy lives in one testable place.
+        const net::RedirectScope scope = net::redirectScope(u, net::parseUrl(url));
+        if (scope.dropAuth) dropHdr("authorization");
+        if (scope.dropCookies) dropHdr("cookie");
+        if (r.status == 303 || ((r.status == 301 || r.status == 302) && method == "POST")) {
+            method = "GET";
+            body.clear();
+            dropHdr("content-type");
         }
-        return net::makeResponse(vm, r, jarH);
     }
 }
 
+inline std::vector<net::Cookie> cookiesFor(const std::string& host, const TextPairs& given) {
+    std::vector<net::Cookie> out;
+    for (const auto& [name, value] : given) net::storeCookie(out, {name, value, host});
+    return out;
+}
+
+inline Handle netRequest(KiritoVM& vm, const std::string& method, const std::string& url, Handle opts) {
+    const HttpOptions o = parseHttpOptions(vm, opts);
+    std::vector<net::Cookie> cookies = cookiesFor(net::asciiLower(net::parseUrl(url).host), o.cookies);
+    return performRequest(vm, method, url, o, cookies);
+}
+
 // A Session request: merge the session's default headers + the cookies scoped to this host into
-// `opts`, perform the request, then fold the response's cookies back into the jar.
+// `opts`, perform the request, then fold the cookies that servers set back into the jar.
 inline Handle sessionDo(KiritoVM& vm, Handle self, const std::string& method, const std::string& url, Handle opts) {
     auto& s = static_cast<SessionVal&>(vm.arena().deref(self));
-    RootScope rs(vm);
-    auto mergeInto = [&](Dict& dst, Handle src) {
-        if (vm.arena().deref(src).kind() == ValueKind::Dict)
-            for (const auto& [k, v] : Value(vm, src).pairs()) dst.set(k.str(), v.handle());
-    };
-    Dict eff(vm);
-    mergeInto(eff, opts);                              // start from caller options
-    Dict hdr(vm);
-    mergeInto(hdr, s.headersH);                        // session defaults...
-    mergeInto(hdr, netOpt(vm, opts, "headers"));       // ...overlaid by per-call headers
-    eff.set("headers", hdr);
+    HttpOptions o = parseHttpOptions(vm, opts);
+    TextPairs headers = textPairs(vm, s.headersH);          // session defaults...
+    headers.insert(headers.end(), o.headers.begin(), o.headers.end());   // ...overlaid by per-call headers
+    o.headers = std::move(headers);
+
     // Only this host's cookies travel. Without the origin check, a Session that logged in to one
     // host would hand that host's session cookie to every other host it later talked to — the same
     // leak `net::redirectScope` already refuses to allow across a redirect.
     const std::string host = net::asciiLower(net::parseUrl(url).host);
-    Dict ck(vm);
-    if (vm.arena().deref(s.cookiesH).kind() == ValueKind::Dict)
-        for (const auto& [k, v] : Value(vm, s.cookiesH).pairs()) {
-            auto it = s.cookieOrigin.find(k.str());
-            if (it == s.cookieOrigin.end() || it->second == host) ck.set(k.str(), v.handle());
-        }
-    mergeInto(ck, netOpt(vm, opts, "cookies"));        // a per-call cookie is explicit: always sent
-    eff.set("cookies", ck);
-    Handle effH = rs.add(eff.handle());
+    std::vector<net::Cookie> cookies;
+    for (const auto& [name, value] : textPairs(vm, s.cookiesH)) {
+        const auto known = s.fromServers.find(name);
+        const bool setByServer = known != s.fromServers.end() && known->second.value == value;
+        if (!setByServer) net::storeCookie(cookies, {name, value, host});
+        else if (known->second.host == host) net::storeCookie(cookies, {name, value, host, known->second.secure});
+    }
+    for (net::Cookie& c : cookiesFor(host, o.cookies)) net::storeCookie(cookies, std::move(c));
 
-    Handle resp = netRequest(vm, method, url, effH);
-    // persist response cookies into the session jar, tagged with the host that actually set them
-    // (the final URL's — netRequest may have followed a redirect, and it clears the jar when one
-    // crosses hosts, so a cookie surviving here belongs to where the exchange ended up)
-    auto& r = static_cast<ResponseVal&>(vm.arena().deref(resp));
-    const std::string origin = net::asciiLower(net::parseUrl(r.url).host);
+    RootScope rs(vm);
+    const Handle resp = rs.add(performRequest(vm, method, url, o, cookies));
     auto& jar = static_cast<DictVal&>(vm.arena().deref(s.cookiesH));
-    const DictVal& rc = static_cast<const DictVal&>(vm.arena().deref(r.cookiesH));
-    for (Handle k : rc.keys()) {
-        jar.set(vm.arena(), k, *rc.find(vm.arena(), k));
-        s.cookieOrigin[Value(vm, k).str()] = origin;
+    for (const net::Cookie& c : cookies) {
+        if (!c.fromServer) continue;
+        const Handle name = rs.add(vm.makeString(c.name));
+        if (!c.expired) {
+            jar.set(vm.arena(), name, rs.add(vm.makeString(c.value)));
+            s.fromServers.insert_or_assign(c.name, c);
+        } else if (const auto known = s.fromServers.find(c.name); known != s.fromServers.end() && known->second.host == c.host) {
+            jar.remove(vm.arena(), name);
+            s.fromServers.erase(known);
+        }
     }
     return resp;
 }
@@ -1100,11 +1325,10 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "cookies") return cookiesH;
     auto verb = [&](const char* nm, const char* method) {
         return makeMethod(vm, nm, {"url", "opts"},
-            [self, method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args args(vm, a, "session");
-                Handle opts = args.size() > 1 ? a[1] : vm.none();
-                return sessionDo(vm, self, method, args[0].asStringRef("url"), opts);
-            }, std::vector<Handle>{self});
+            [self, nm, method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                requireArgs(a, 1, nm);
+                return sessionDo(vm, self, method, Value(vm, a[0]).asStringRef("url"), a.size() > 1 ? a[1] : vm.none());
+            }, std::vector<Handle>{self}, 1);
     };
     if (name == "get") return verb("get", "GET");
     if (name == "post") return verb("post", "POST");
@@ -1116,10 +1340,10 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "request")
         return makeMethod(vm, "request", {"method", "url", "opts"},
             [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args args(vm, a, "session.request");
-                Handle opts = args.size() > 2 ? a[2] : vm.none();
-                return sessionDo(vm, self, args[0].asStringRef("method"), args[1].asStringRef("url"), opts);
-            }, std::vector<Handle>{self});
+                requireArgs(a, 2, "request");
+                return sessionDo(vm, self, Value(vm, a[0]).asStringRef("method"), Value(vm, a[1]).asStringRef("url"),
+                                 a.size() > 2 ? a[2] : vm.none());
+            }, std::vector<Handle>{self}, 2);
     return Object::getAttr(vm, self, name);
 }
 
@@ -1182,7 +1406,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "listen")
         return bind("listen", {"backlog"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            int backlog = a.empty() ? 16 : static_cast<int>(asInt(vm, a[0]));
+            int backlog = a.empty() ? 16 : asCInt(vm, a[0], "listen: backlog");
             if (::listen(sock(vm, self).fdOrThrow("listen"), backlog) != 0)
                 throw KiritoError("listen failed: " + netcompat::lastError());
             return vm.none();
@@ -1200,7 +1424,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             auto& s = sock(vm, self);
             (void)s.fdOrThrow("send");
 #ifdef KIRITO_ENABLE_TLS
-            if (s.ssl_) { s.tlsSendAll(data); return vm.makeInt(static_cast<int64_t>(data.size())); }
+            if (s.ssl_) { net::tlsSendAll(s.ssl_, data); return vm.makeInt(static_cast<int64_t>(data.size())); }
 #endif
             net::sendAll(s.fd, data);
             return vm.makeInt(static_cast<int64_t>(data.size()));
@@ -1238,16 +1462,10 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "settimeout")
         return bindReq("settimeout", 1, {"seconds"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const Object& t = vm.arena().deref(a[0]);
-            double secs = t.kind() == ValueKind::Float
-                              ? static_cast<const FloatVal&>(t).value()
-                              : static_cast<double>(asInt(vm, a[0]));
-            // setTimeout reads "not positive" as "leave it blocking", so a negative would silently
-            // undo the caller's intent — most likely a computed timeout that went negative upstream.
-            // 0 keeps its documented meaning (blocking, no timeout), as in Python.
-            if (!(secs >= 0)) throw KiritoError("settimeout: seconds must be >= 0");
+            const double secs = net::checkTimeout(Value(vm, a[0]).asFloat("settimeout"), "settimeout: seconds");
             auto& s = sock(vm, self);
-            net::setTimeout(s.fdOrThrow("settimeout"), secs);
+            if (!netcompat::setIoTimeout(s.fdOrThrow("settimeout"), secs))
+                throw KiritoError("settimeout failed: " + netcompat::lastError());
             s.timeout = secs;   // also bounds a subsequent connect() (Python semantics)
             return vm.none();
         });
@@ -1324,11 +1542,11 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "setsockopt")
         return bindReq("setsockopt", 2, {"option", "value"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string opt = asStr(vm, a[0]);
-            int64_t val = asInt(vm, a[1]);
+            const int val = asCInt(vm, a[1], "setsockopt: value");
             net::SockOpt so;
             if (!net::lookupSockOpt(opt, so))
                 throw KiritoError("setsockopt: unknown option '" + opt + "' (valid: " + net::sockOptNames() + ")");
-            if (!netcompat::setSockOptInt(sock(vm, self).fdOrThrow("setsockopt"), so.level, so.opt, static_cast<int>(val)))
+            if (!netcompat::setSockOptInt(sock(vm, self).fdOrThrow("setsockopt"), so.level, so.opt, val))
                 throw KiritoError("setsockopt(" + opt + ") failed: " + netcompat::lastError());
             return vm.none();
         });
@@ -1402,6 +1620,8 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             std::string host = s.peerHost;
             if (a.size() > 0 && vm.arena().deref(a[0]).kind() != ValueKind::None)
                 host = Value(vm, a[0]).asStringRef("starttls server_hostname");
+            // OpenSSL would verify only the part before it
+            if (host.find('\0') != std::string::npos) throw KiritoError("starttls: server_hostname contains a NUL byte");
             bool verify = a.size() > 1 ? vm.arena().deref(a[1]).truthy() : true;
 #ifdef KIRITO_ENABLE_TLS
             if (verify && host.empty())
@@ -1533,6 +1753,8 @@ public:
                  int64_t fd = args[0].asInt("fromfd");
                  int fam = net::parseFamily(args[1].asStringRef("family"));
                  int typ = net::parseType(args[2].asStringRef("type"));
+                 if (!std::in_range<netcompat::socket_t>(fd) || !netcompat::isValid(static_cast<netcompat::socket_t>(fd)))
+                     throw KiritoError("fromfd: not a descriptor: " + std::to_string(fd));
                  return vm.alloc(std::make_unique<SocketVal>(static_cast<netcompat::socket_t>(fd), fam, typ));
              });
 
@@ -1563,15 +1785,13 @@ public:
                  int fam = AF_UNSPEC, typ = 0;
                  std::string fs = args[2].asStringRef("family"); if (!fs.empty()) fam = net::parseFamily(fs);
                  std::string ty = args[3].asStringRef("type");   if (!ty.empty()) typ = net::parseType(ty);
-                 netcompat::startup();
                  addrinfo hints{}; hints.ai_family = fam; hints.ai_socktype = typ;
-                 addrinfo* res = nullptr;
-                 int rc = ::getaddrinfo(host.empty() ? nullptr : host.c_str(),
-                                        portStr.empty() ? nullptr : portStr.c_str(), &hints, &res);
-                 if (rc != 0) throw KiritoError("getaddrinfo('" + host + "') failed: " + std::string(::gai_strerror(rc)));
+                 std::string err;
+                 const net::AddrList res = net::lookup(host, portStr, hints, err);
+                 if (!res) throw KiritoError("getaddrinfo('" + host + "') failed: " + err);
                  RootScope rs(vm);
                  List out(vm);
-                 for (addrinfo* ai = res; ai; ai = ai->ai_next) {
+                 for (const addrinfo* ai = res.get(); ai; ai = ai->ai_next) {
                      std::string ip; int port;
                      net::formatAddr(ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen), ip, port);
                      Dict d(vm, {{"family", net::familyName(ai->ai_family)},
@@ -1579,7 +1799,6 @@ public:
                                  {"host", ip}, {"port", static_cast<int64_t>(port)}});
                      out.push(d);
                  }
-                 ::freeaddrinfo(res);
                  return out.handle();
              });
         m.fn("Session", {}, "Session", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -1595,15 +1814,13 @@ public:
         m.fn("request", {{"method", "String"}, {"url", "String"}, {"options", "", vm.none()}}, "Response",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                  Args args(vm, a, "request");
-                 Handle opts = args.size() > 2 ? a[2] : vm.none();
-                 return netRequest(vm, args[0].asStringRef("method"), args[1].asStringRef("url"), opts);
+                 return netRequest(vm, args[0].asStringRef("method"), args[1].asStringRef("url"), args[2]);
              });
         auto verb = [&m](const char* fnName, const char* method) {
             m.fn(fnName, {{"url", "String"}, {"options", "", m.vm().none()}}, "Response",
                  [method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                      Args args(vm, a, "http");
-                     Handle opts = args.size() > 1 ? a[1] : vm.none();
-                     return netRequest(vm, method, args[0].asStringRef("url"), opts);
+                     return netRequest(vm, method, args[0].asStringRef("url"), args[1]);
                  });
         };
         verb("get", "GET");
@@ -1622,7 +1839,7 @@ public:
             return Value(vm, net::percentDecode(Args(vm, a, "unquote")[0].asStringRef("s")));
         });
         m.fn("urlencode", {{"params", "Dict"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, formUrlencode(vm, a[0]));
+            return Value(vm, formUrlencode(textPairs(vm, a[0])));
         });
         m.fn("parseqs", {{"query", "String"}}, "Dict", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string q = Args(vm, a, "parseqs")[0].asStringRef("parseqs");

@@ -1,0 +1,4 @@
+['', '', '/login', 'next=http://evil.example/x', '']
+['', 'example.com', '/p', 'u=https://a.b/c', '']
+['', '', '/p', '', 'http://a/b']
+['http', 'h', '/p', 'u=http://x/y', '']

@@ -1,0 +1,67 @@
+# What the HTTP client sends on: cookies over redirects and in a Session, and the length of an empty body.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+# Answers each connection with the scripted reply for its path, else with the request itself, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            request = request + c.recv().decode()
+        target = request.split(" ")[1]
+        c.send(replies.get(target, "HTTP/1.1 200 OK\r\n\r\n" + request))
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var port = String(listener.getsockname()[1])
+    var base = "http://127.0.0.1:" + port
+    var other = "http://localhost:" + port
+    var set = Function(cookie): return "HTTP/1.1 200 OK\r\nSet-Cookie: " + cookie + "\r\n\r\n"
+    var replies = {
+        "/login": "HTTP/1.1 302 Found\r\nSet-Cookie: sid=abc; Path=/\r\nLocation: " + other + "/landed\r\n\r\n",
+        "/logout": set("sid=; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+        "/old-date": set("sid=; expires=Thu, 01-Jan-1970 00:00:00 GMT"),
+        "/max-age": set("sid=gone; Max-Age=0"),
+        "/keep": set("sid=kept; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+        "/later": set("sid=later; Expires=Fri, 31 Dec 9999 23:59:59 GMT"),
+        "/bad-date": set("sid=session; Expires=soon"),
+        "/secure": set("token=t; Secure"),
+        "/no-name": set("=x"),
+        "/post": "HTTP/1.1 303 See Other\r\nLocation: /shown\r\n\r\n"}
+    var lines = Function(r, name):
+        return List(filter(Function(l): return l.lower().startswith(name + ":"), r.text.split("\r\n")))
+    var server = parallel.spawn(serve, listener.detach(), replies)
+
+    # a cookie set by a host that then redirects elsewhere stays with the host that set it
+    var s = net.Session()
+    io.print("landed", lines(s.get(base + "/login"), "cookie"))
+    io.print("back", lines(s.get(base + "/x"), "cookie"))
+    io.print("other", lines(s.get(other + "/x"), "cookie"))
+    # replacing it by hand makes it yours: sent to every host
+    s.cookies["sid"] = "mine"
+    io.print("by hand", lines(s.get(other + "/x"), "cookie"))
+
+    for path in ["/logout", "/old-date", "/max-age", "/keep", "/later", "/bad-date"]:
+        s = net.Session()
+        discard s.get(base + "/login")
+        io.print(path, s.get(base + path).cookies, s.cookies)
+    s = net.Session()
+    discard s.get(base + "/no-name")
+    discard s.get(base + "/secure")
+    io.print("secure", s.cookies, lines(s.get(base + "/x"), "cookie"))
+
+    for method in ["GET", "DELETE", "POST", "PUT", "PATCH"]:
+        io.print(method, lines(net.request(method, base + "/x"), "content-length"))
+    var shown = net.post(base + "/post", {"json": 1})
+    io.print(shown.text.split("\r\n")[0], lines(shown, "content-length"), lines(shown, "content-type"))
+    discard net.get(base + "/quit")
+    server.join()

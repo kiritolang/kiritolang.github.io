@@ -1,0 +1,21 @@
+# settimeout(0) left an earlier receive timeout in force.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+var later = Function(fd):
+    var net = import("net")
+    var time = import("time")
+    var s = net.fromfd(fd)
+    time.sleep(0.6)
+    s.send("late")
+    s.close()
+if argmain:
+    var pair = net.socketpair()
+    pair[0].settimeout(0.2)
+    pair[0].settimeout(0)
+    var t = parallel.spawn(later, pair[1].detach())
+    try:
+        io.print(pair[0].recv(4))
+    catch as e:
+        io.print(e)
+    t.join()

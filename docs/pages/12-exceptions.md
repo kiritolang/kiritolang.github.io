@@ -606,7 +606,10 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `recvfrom size must be non-negative` | Negative `recvfrom(n)` | Pass n ≥ 0 |
 | `shutdown: how must be 'read', 'write', or 'both' (got '<how>')` | Bad `how` to `shutdown` | Use `"read"`/`"write"`/`"both"` |
 | `setsockopt: unknown option '<opt>' (valid: …)` / `getsockopt: unknown option '<opt>' (valid: …)` | An option name outside the supported set | Use a documented option name |
-| `settimeout: seconds must be >= 0` | A negative `socket.settimeout()` | Pass `0` for blocking (no timeout) or a positive number of seconds |
+| `settimeout: seconds must be >= 0` | A negative or NaN `socket.settimeout()` | Pass `0` for blocking (no timeout) or a positive number of seconds |
+| `listen: backlog out of range: <n>` / `setsockopt: value out of range: <n>` | An Integer that does not fit in 32 bits | Pass a smaller number |
+| `fromfd: not a descriptor: <n>` | A negative or too large number to `fromfd` | Pass what `detach()` returned |
+| `a host or service name must not contain a NUL byte` | A `\0` in a host name given to `connect`, `bind`, `sendto`, `gethostbyname` or `getaddrinfo` | Check where the name comes from |
 | `<op> failed: <err>` / `setsockopt(<opt>) failed: <err>` / `getsockopt(<opt>) failed: <err>` | Another OS socket call failed (`shutdown`, `setblocking`, the named convenience setters) | Check the socket state / the option value |
 | `socketpair(<type>) failed: <err>` | The OS could not create the connected pair | Retry; check resource limits |
 | `gethostbyname: cannot resolve '<host>': <err>` | DNS lookup returned no address | Check the hostname/DNS |
@@ -619,15 +622,22 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `URL must start with http:// or https://` | Unsupported scheme | Prefix with `http://`/`https://` |
 | `malformed IPv6 URL (missing ']'): <url>` / `malformed IPv6 URL (junk after ']'): <url>` | Malformed `[…]` host | Use `[host]:port` |
 | `invalid port in URL '<url>': '<portStr>'` / `port out of range in URL '<url>': <port>` | Non-numeric / out-of-range URL port | Use a numeric port 1–65535 |
-| `URL contains a control character` | A raw CR/LF/NUL-style control character embedded in the URL (a request-splitting guard) | Percent-encode or strip the control character |
+| `URL contains a space or a control character` | A raw space, CR, LF or similar in the URL or in a redirect (a request-splitting guard) | Percent-encode it (`net.quote` for a part of the URL) |
 
 ### net — HTTP client & Response
 
 | Message | Cause | Fix |
 |---|---|---|
+| `net: unknown option '<name>' (valid: …)` | A key of `options` that does not exist | Fix the spelling |
+| `net: option '<name>' must be <type>, got <T>` / `net: option 'timeout' must be >= 0` / `net: option 'maxredirects' must be >= 0` / `net: option 'files' must map '<field>' to a String, a Bytes or [filename, content]` / `net: options must be a Dict, got <T>` | A value of the wrong type or range | See the [table of options](stdlib.html#http-client) |
+| `invalid HTTP method '<method>'` / `invalid header name '<name>'` | A method or header name that is empty or contains a space, a colon or another separator | Use letters, digits and `-` |
+| `invalid cookie '<name>': a name must not be empty or contain '=' or ';', a value must not contain ';'` | Text that would change the other cookies of the request | Encode the value, for example with `net.quote` |
 | `could not resolve host '<host>'` / `could not connect to <host>: <reason>` / `could not connect to <host>: no usable address` | DNS/connect failed during the exchange | Check the host/reachability |
 | `header contains a control character (CR/LF): '<k>'` / `cookie contains a control character (CR/LF): '<name>'` | A request header/cookie name or value with an embedded CR or LF (a header/response-splitting injection guard) | Strip CR/LF from user-supplied header/cookie data |
 | `multipart field name must not contain CR or LF` / `multipart filename must not contain CR or LF` | A `files=` field name or filename with an embedded CR/LF (a multipart header-injection guard) | Strip CR/LF from the field name/filename |
+| `HTTP response: the connection closed without one` / `HTTP response: the connection closed within the headers` / `not an HTTP response` / `HTTP response: invalid Content-Length '<value>'` | The server closed the connection early, or what answers is not an HTTP server | Check host and port; retry |
+| `HTTP response body: the connection closed after <n> of <m> bytes` / `HTTP response body: the connection closed before the last chunk` / `HTTP response body: the TLS connection was cut, so the body may be incomplete` | The body was cut short on the way; nothing of it is returned | Retry the request |
+| `HTTP response body: malformed chunk` | Chunked encoding that cannot be read | A server defect |
 | `HTTP response body: could not decode Content-Encoding '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged; `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
 | `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
 | `Response indexing takes a single string key` / `Response index must be a String key` / `Response has no field '<name>'` | Bad `resp[...]`/attribute access | Use `"status"`/`"body"` or a documented field |
@@ -637,15 +647,16 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `TLS handshake failed<why>` / `TLS handshake with <host> failed<why>` | Handshake failed (no CA, cipher, etc.) | Set `SSL_CERT_FILE` or pass `verify=False` |
+| `TLS handshake failed<why>` / `TLS handshake with <host> failed<why>` | Handshake failed; `<why>` names the reason, such as no trusted CA, `hostname mismatch` or an expired certificate | No trusted CA: set `SSL_CERT_FILE` or pass `verify=False`. Otherwise the certificate does not belong to this host |
 | `TLS certificate verification failed (pass verify=False to skip)` / `TLS certificate verification failed for <host> (pass verify=False to skip)` | The peer cert didn't verify | Trust the CA or pass `verify=False` |
-| `SSL_write failed` / `SSL_write failed: <err>` / `SSL_read failed` | TLS write/read error mid-request (HTTPS client, or a `starttls`'d socket's `send`/`recvall`) | Reconnect |
+| `SSL_write failed: <err>` / `SSL_read failed` | TLS write/read error mid-request (HTTPS client, or a `starttls`'d socket's `send`/`recvall`) | Reconnect |
 | `recvall exceeds the size limit` | A `starttls`'d socket's `recvall` accumulated past the cap | Read in bounded chunks |
 | `HTTPS recv timed out` | The `timeout` elapsed waiting for the TLS response — a stalled or black-hole peer (never surfaced as a silent empty body) | Raise the `timeout`, or check the peer |
 | `https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise` | HTTPS on a non-TLS build | Rebuild with TLS or use http:// |
 | `SSL_CTX_new failed` | OpenSSL could not create the TLS context | Environment/OpenSSL problem — retry |
 | `starttls: only a stream (TCP) socket can use TLS` | `socket.starttls` on a UDP/datagram socket | TLS needs a stream socket |
 | `starttls: this socket is already using TLS` | `starttls` called twice on the same socket | Upgrade once |
+| `starttls: server_hostname contains a NUL byte` | A `\0` in the name to verify | Check where the name comes from |
 | `starttls: a server_hostname is required for certificate verification (or pass verify=False)` | `starttls(verify=True)` with no hostname to check (IP-only, never connected) | Pass `server_hostname=` or `verify=False` |
 | `starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL); net.tlsenabled is False in this build` | `socket.starttls` on a non-TLS build | Rebuild with TLS (never silently plaintext) |
 | `detach: cannot detach a TLS socket (the TLS session owns the fd)` | `detach()` on a TLS-active socket | Close it instead; the fd is owned by the TLS session |
@@ -863,8 +874,8 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `rsagenerate: bits must be in [512, 16384]` | An out-of-range RSA key size | Use e.g. 2048/3072/4096 |
 | `crypto: unknown hash '<algo>' (use sha1/sha256/sha384/sha512)` | A bad `algo=` to `rsasign`/`rsaverify`/`ecsign`/`ecverify` | Use `"sha256"`/`"sha384"`/`"sha512"` (or `"sha1"`) |
 | `rsasign: expected RSA private key, got EC` | A key of the wrong family — e.g. an `ecgenerate` key passed to `rsasign`/`rsaverify` (or an RSA key to `ecsign`/`ecverify`) | Use the `rsa*` functions with `rsagenerate` keys and the `ec*` functions with `ecgenerate` keys |
-| `invalid private key PEM: <reason>` / `invalid public key PEM: <reason>` / `x509parse: invalid certificate PEM: <reason>` / `ecgenerate (unknown curve '<curve>'?): <reason>` | A malformed PEM text or unknown curve name; `<reason>` is OpenSSL's own error string | Pass a valid PEM key / curve name / certificate |
-| `rsaencrypt: <reason>` / `rsadecrypt: <reason>` / `verify` / `verify: <reason>` | OpenSSL refused the operation: a plaintext too long for the key, a ciphertext for another key, a malformed signature or key | Encrypt at most key size − 66 bytes (OAEP/SHA-256); use the matching key |
+| `invalid private key PEM: <reason>` / `invalid public key PEM: <reason>` / `x509parse: invalid certificate PEM: <reason>` / `ecgenerate (unknown curve '<curve>'?): <reason>` | A malformed or encrypted PEM text or unknown curve name; `<reason>` is OpenSSL's own error string | Pass a valid PEM key / curve name / certificate |
+| `rsaencrypt: <reason>` / `rsadecrypt: <reason>` | OpenSSL refused the operation: a plaintext too long for the key, or a ciphertext for another key | Encrypt at most key size − 66 bytes (OAEP/SHA-256); use the matching key |
 | `<what>: input too large` | A key, IV or message of 2 GiB or more | Split the input |
 
 ### int — arbitrary-precision integers

@@ -342,14 +342,14 @@ if argmain:
     ok(net.parseqs("a==b") == {"a": "=b"}, "parseqs: only the first '=' splits, the rest is the value")
 
     # =========================================================================================
-    # NET — request() tolerates a non-Dict `options` (silently ignored, no crash)
+    # NET — request() refuses `options` that are not a Dict
     # =========================================================================================
-    # A non-Dict opts means netOpt() returns None for every key, so the request proceeds with defaults.
-    var stx = captureText("GET", "this is not a dict")
-    ok(stx[0].status == 200, "request with a String `options` is tolerated (opts ignored)")
-    ok(stx[1].startswith("GET /r8 "), "the ignored-opts request still has a correct request line")
-    var stn = captureText("GET", 12345)
-    ok(stn[0].status == 200, "request with an Integer `options` is tolerated too")
+    for badOptions in ["this is not a dict", 12345]:
+        try:
+            discard net.get("http://127.0.0.1:1/", badOptions)
+            ok(False, "request with non-Dict `options` is refused")
+        catch as e:
+            ok("options must be a Dict" in String(e), "request with non-Dict `options` is refused")
 
     # =========================================================================================
     # NET — BINARY multipart files= fidelity (the R7 raw-Bytes fix): embedded NUL/0xFF survive

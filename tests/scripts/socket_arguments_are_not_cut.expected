@@ -1,0 +1,19 @@
+connect throws a host or service name must not contain a NUL byte
+bind throws a host or service name must not contain a NUL byte
+sendto throws a host or service name must not contain a NUL byte
+gethostbyname throws a host or service name must not contain a NUL byte
+getaddrinfo throws a host or service name must not contain a NUL byte
+getaddrinfo port throws a host or service name must not contain a NUL byte
+starttls throws starttls: server_hostname contains a NUL byte
+empty host throws connect: could not resolve host '': the name is empty
+listen throws listen: backlog out of range: 4294967297
+setsockopt throws setsockopt: value out of range: 4294967296
+fromfd throws fromfd: not a descriptor: 4294967296
+fromfd throws fromfd: not a descriptor: -1
+settimeout throws settimeout: seconds must be >= 0
+settimeout throws settimeout: seconds must be >= 0
+10000000000.0 b'x'
+1e+30 b'x'
+inf b'x'
+4611686018427387904 b'x'
+recv timed out

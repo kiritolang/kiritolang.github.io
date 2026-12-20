@@ -1,0 +1,6 @@
+# A URL inside the query was taken for the URL itself.
+var io = import("io")
+var net = import("net")
+for u in ["/login?next=http://evil.example/x", "example.com/p?u=https://a.b/c", "/p#http://a/b", "http://h/p?u=http://x/y"]:
+    var p = net.urlsplit(u)
+    io.print([p["scheme"], p["host"], p["path"], p["query"], p["fragment"]])

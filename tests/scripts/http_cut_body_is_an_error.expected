@@ -1,0 +1,24 @@
+length throws HTTP response body: the connection closed after 10 of 1000 bytes
+length-complete 200 0123456789
+length-excess 200 0123
+length-twice throws HTTP response: invalid Content-Length '5'
+length-negative throws HTTP response: invalid Content-Length '-5'
+length-huge throws HTTP response: invalid Content-Length '99999999999999999999'
+length-empty-gzip 200 
+chunk-no-end throws HTTP response body: the connection closed before the last chunk
+chunk-inside throws HTTP response body: the connection closed before the last chunk
+chunk-size-cut throws HTTP response body: the connection closed before the last chunk
+chunk-none throws HTTP response body: the connection closed before the last chunk
+chunk-huge throws HTTP response body: the connection closed before the last chunk
+chunk-negative throws HTTP response body: malformed chunk
+chunk-no-size throws HTTP response body: malformed chunk
+chunk-too-long throws HTTP response body: malformed chunk
+chunk-complete 200 hello world
+until-close 200 all of it
+no-body 304 
+head 200 
+header-cut throws HTTP response: the connection closed within the headers
+nothing throws HTTP response: the connection closed without one
+interim-only throws HTTP response: the connection closed without one
+not-http throws not an HTTP response
+encoding throws HTTP response body: could not decode Content-Encoding 'deflate' (truncated stored block header)

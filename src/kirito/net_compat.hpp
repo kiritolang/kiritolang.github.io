@@ -4,6 +4,9 @@
 // Cross-platform sockets: thin shims over Winsock (Windows) and BSD sockets (POSIX) so the rest
 // of the net module is platform-agnostic. Only the primitives the module needs are abstracted.
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -26,7 +29,9 @@
 #  include <netdb.h>
 #  include <netinet/in.h>
 #  include <netinet/tcp.h>   // TCP_NODELAY
+#  include <poll.h>
 #  include <sys/socket.h>
+#  include <sys/time.h>
 #  include <unistd.h>
 #  include <cerrno>
 #  include <csignal>
@@ -40,6 +45,10 @@ using socket_t = SOCKET;
 inline constexpr socket_t kInvalidSocket = INVALID_SOCKET;
 inline bool isValid(socket_t s) { return s != INVALID_SOCKET; }
 inline void closeSocket(socket_t s) { ::closesocket(s); }
+inline int lastErrorCode() { return ::WSAGetLastError(); }
+inline void setLastErrorCode(int code) { ::WSASetLastError(code); }
+inline constexpr int kConnectPending = WSAEWOULDBLOCK;
+inline constexpr int kTimedOut = WSAETIMEDOUT;
 inline std::string lastError() { return "winsock error " + std::to_string(::WSAGetLastError()); }
 // True when the last socket error is a non-blocking/timeout stall (a recv under SO_RCVTIMEO that
 // expired), as opposed to a peer close or hard transport error. Lets the TLS read loop tell a
@@ -61,6 +70,10 @@ using socket_t = int;
 inline constexpr socket_t kInvalidSocket = -1;
 inline bool isValid(socket_t s) { return s >= 0; }
 inline void closeSocket(socket_t s) { ::close(s); }
+inline int lastErrorCode() { return errno; }
+inline void setLastErrorCode(int code) { errno = code; }
+inline constexpr int kConnectPending = EINPROGRESS;
+inline constexpr int kTimedOut = ETIMEDOUT;
 inline std::string lastError() { return std::strerror(errno); }
 // True when the last socket error is a non-blocking/timeout stall (a recv under SO_RCVTIMEO that
 // expired), as opposed to a peer close or hard transport error. Lets the TLS read loop tell a
@@ -138,63 +151,71 @@ inline bool setBlocking(socket_t s, bool blocking) {
 #endif
 }
 
+// A timeout (seconds >= 0, also infinity) as the milliseconds that the platform calls below take in 31
+// bits. Rounded up, so that a tiny one does not become 0, which means "no limit"; at most 24 days, so that
+// a huge one is a very long wait and not, after an overflow, a short one.
+inline int timeoutMillis(double seconds) {
+    return static_cast<int>(std::min(std::ceil(seconds * 1000.0), 2147483000.0));
+}
+
+// Bound each later send and receive; 0 removes the limit.
+inline bool setIoTimeout(socket_t s, double seconds) {
+#if defined(_WIN32)
+    const DWORD limit = static_cast<DWORD>(timeoutMillis(seconds));
+#else
+    const int ms = timeoutMillis(seconds);
+    const timeval limit{ms / 1000, (ms % 1000) * 1000};
+#endif
+    const char* p = reinterpret_cast<const char*>(&limit);
+    return ::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, p, sizeof(limit)) == 0 &&
+           ::setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, p, sizeof(limit)) == 0;
+}
+
+// Wait until a connect in progress has finished, well or not: 1, or 0 on timeout, or -1 on error.
+inline int waitConnected(socket_t s, double seconds) {
+#if defined(_WIN32)
+    // A Windows fd_set is a list of handles, so it has no highest descriptor (POSIX select() does, and
+    // writes out of bounds above it: hence poll() there). A failed connect is reported in `failed` only.
+    fd_set done, failed;
+    FD_ZERO(&done);
+    FD_ZERO(&failed);
+    FD_SET(s, &done);
+    FD_SET(s, &failed);
+    const int ms = timeoutMillis(seconds);
+    timeval tv{ms / 1000, (ms % 1000) * 1000};
+    const int rc = ::select(0, nullptr, &done, &failed, &tv);
+    return rc > 0 ? 1 : rc;
+#else
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMillis(seconds));
+    for (;;) {
+        const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        pollfd p{s, POLLOUT, 0};
+        const int rc = ::poll(&p, 1, static_cast<int>(std::max<int64_t>(left.count(), 0)));
+        if (rc >= 0 || errno != EINTR) return rc;
+    }
+#endif
+}
+
 // Connect with a bounded wait. A plain blocking ::connect() to a black-hole host (silently dropped
 // SYNs) hangs for the OS default (tens of seconds to minutes) regardless of any SO_*TIMEO — those
-// only bound send/recv. When `seconds > 0` this switches to non-blocking connect + select on
-// writability, so the wait is capped. Returns 0 on success, -1 on error/timeout (errno/WSA set as
-// usual; a timeout reports ETIMEDOUT / WSAETIMEDOUT). Restores the socket's blocking mode on return.
+// only bound send/recv. When `seconds > 0` this connects in non-blocking mode and waits for the result.
+// Returns 0 on success, -1 on error/timeout (see lastError(); a timeout reports ETIMEDOUT /
+// WSAETIMEDOUT). Leaves the socket in blocking mode.
 inline int connectWithTimeout(socket_t s, const sockaddr* addr, socklen_t addrlen, double seconds) {
     if (seconds <= 0) return ::connect(s, addr, addrlen);
-    if (!setBlocking(s, false)) return ::connect(s, addr, addrlen);  // fall back to blocking
-    int rc = ::connect(s, addr, addrlen);
-#if defined(_WIN32)
-    bool inProgress = (rc != 0) && (::WSAGetLastError() == WSAEWOULDBLOCK);
-#else
-    bool inProgress = (rc != 0) && (errno == EINPROGRESS);
-#endif
-    if (rc == 0) { setBlocking(s, true); return 0; }          // connected immediately
-    if (!inProgress) { int e =
-#if defined(_WIN32)
-        ::WSAGetLastError();
-#else
-        errno;
-#endif
-        setBlocking(s, true);
-#if defined(_WIN32)
-        ::WSASetLastError(e);
-#else
-        errno = e;
-#endif
-        return -1;
-    }
-    fd_set wset;
-    FD_ZERO(&wset);
-    FD_SET(s, &wset);
-    struct timeval tv;
-    tv.tv_sec = static_cast<long>(seconds);
-    tv.tv_usec = static_cast<long>((seconds - static_cast<double>(tv.tv_sec)) * 1e6);
-    int sel = ::select(static_cast<int>(s) + 1, nullptr, &wset, nullptr, &tv);
-    if (sel <= 0) {                                            // 0 = timeout, <0 = select error
-        setBlocking(s, true);
-#if defined(_WIN32)
-        ::WSASetLastError(WSAETIMEDOUT);
-#else
-        errno = (sel == 0) ? ETIMEDOUT : errno;
-#endif
-        return -1;
-    }
-    int soerr = 0;
-    if (!getSockOptInt(s, SOL_SOCKET, SO_ERROR, soerr) || soerr != 0) {  // connect's real result
-        setBlocking(s, true);
-#if defined(_WIN32)
-        ::WSASetLastError(soerr ? soerr : WSAETIMEDOUT);
-#else
-        errno = soerr ? soerr : ETIMEDOUT;
-#endif
-        return -1;
+    if (!setBlocking(s, false)) return -1;
+    int error = 0;
+    if (::connect(s, addr, addrlen) != 0) {
+        error = lastErrorCode();
+        if (error == kConnectPending) {
+            const int ready = waitConnected(s, seconds);
+            if (ready == 0) error = kTimedOut;
+            else if (ready < 0 || !getSockOptInt(s, SOL_SOCKET, SO_ERROR, error)) error = lastErrorCode();
+        }
     }
     setBlocking(s, true);
-    return 0;
+    setLastErrorCode(error);
+    return error == 0 ? 0 : -1;
 }
 
 // A connected pair of sockets (like Python socket.socketpair). POSIX has a native socketpair() over

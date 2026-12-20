@@ -1,0 +1,40 @@
+net: unknown option 'timout' (valid: headers, params, data, json, files, auth, cookies, timeout, allowredirects, maxredirects, verify)
+net: unknown option '1' (valid: headers, params, data, json, files, auth, cookies, timeout, allowredirects, maxredirects, verify)
+net: option 'verify' must be a Bool, got String
+net: option 'verify' must be a Bool, got Integer
+net: option 'timeout' must be a number of seconds, got String
+net: option 'timeout' must be a number of seconds, got Bool
+net: option 'timeout' must be >= 0
+net: option 'timeout' must be >= 0
+net: option 'auth' must be [user, password] with two Strings, got List
+net: option 'auth' must be [user, password] with two Strings, got String
+net: option 'auth' must be [user, password] with two Strings, got List
+net: option 'headers' must be a Dict, got List
+net: option 'params' must be a Dict, got String
+net: option 'cookies' must be a Dict, got String
+net: option 'data' must be a String, a Bytes or a Dict, got Integer
+net: option 'files' must be a Dict, got List
+net: option 'files' must map 'f' to a String, a Bytes or [filename, content]
+net: option 'files' must map 'f' to a String, a Bytes or [filename, content]
+net: option 'allowredirects' must be a Bool, got Integer
+net: option 'maxredirects' must be >= 0
+net: option 'maxredirects' must be an Integer, got Float
+net: options must be a Dict, got Integer
+invalid header name 'X Y'
+invalid header name 'X:Y'
+invalid header name ''
+header contains a control character (CR/LF): 'X'
+invalid cookie 'a': a name must not be empty or contain '=' or ';', a value must not contain ';'
+invalid cookie 'a=b': a name must not be empty or contain '=' or ';', a value must not contain ';'
+URL contains a space or a control character
+URL contains a space or a control character
+URL must start with http:// or https://
+URL must start with http:// or https://
+accepted
+accepted
+accepted
+accepted
+get() expected at least 1 argument(s), got 0
+request() expected at least 2 argument(s), got 1
+post() missing required argument 'url'
+net: unknown option 'verifiy'

@@ -1,0 +1,42 @@
+# A NUL cut a host name ("127.0.0.1\0.evil" connected to 127.0.0.1), and integers were cut to 32 bits.
+var io = import("io")
+var net = import("net")
+var report = Function(label, f):
+    try:
+        io.print(label, f())
+    catch as e:
+        io.print(label, "throws", e)
+var name = "127.0.0.1\0.evil"
+var listener = net.socket()
+listener.bind("127.0.0.1", 0)
+listener.listen()
+var port = listener.getsockname()[1]
+report("connect", Function(): return net.socket().connect(name, port))
+report("bind", Function(): return net.socket().bind(name, 0))
+report("sendto", Function(): return net.udpsocket().sendto("x", name, port))
+report("gethostbyname", Function(): return net.gethostbyname(name))
+report("getaddrinfo", Function(): return net.getaddrinfo(name, 80))
+report("getaddrinfo port", Function(): return net.getaddrinfo("127.0.0.1", "80\0x"))
+report("starttls", Function(): return net.socket().starttls(name))
+report("empty host", Function(): return net.socket().connect("", port))
+report("listen", Function(): return net.socket().listen(2 ** 32 + 1))
+report("setsockopt", Function(): return net.socket().setsockopt("keepalive", 2 ** 32))
+report("fromfd", Function(): return net.fromfd(2 ** 32))
+report("fromfd", Function(): return net.fromfd(-1))
+for seconds in [-1, Float("nan")]:
+    report("settimeout", Function(): return net.socket().settimeout(seconds))
+# a huge limit is a long wait, not an error or an immediate timeout
+var pair = net.socketpair()
+for seconds in [1e10, 1e30, Float("inf"), 2 ** 62]:
+    pair[0].settimeout(seconds)
+    var client = net.socket()
+    client.settimeout(seconds)
+    client.connect("127.0.0.1", port)
+    discard pair[1].send("x")
+    io.print(seconds, pair[0].recv())
+# and a tiny one still is a limit
+pair[0].settimeout(1e-9)
+try:
+    discard pair[0].recv()
+catch:
+    io.print("recv timed out")

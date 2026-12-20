@@ -1,0 +1,17 @@
+landed []
+back ['Cookie: sid=abc']
+other []
+by hand ['Cookie: sid=mine']
+/logout {} {}
+/old-date {} {}
+/max-age {} {}
+/keep {'sid': 'kept'} {'sid': 'kept'}
+/later {'sid': 'later'} {'sid': 'later'}
+/bad-date {'sid': 'session'} {'sid': 'session'}
+secure {'token': 't'} []
+GET []
+DELETE []
+POST ['Content-Length: 0']
+PUT ['Content-Length: 0']
+PATCH ['Content-Length: 0']
+GET /shown HTTP/1.1 [] []

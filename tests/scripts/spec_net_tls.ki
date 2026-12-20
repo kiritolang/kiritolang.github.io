@@ -79,6 +79,8 @@ var ok1 = False
 var ok2 = False
 var ok3 = False
 var ok4 = False
+var ok5 = False
+var ok6 = False
 if up:
     # 1. verify=False accepts the self-signed cert and round-trips the body.
     try:
@@ -108,6 +110,24 @@ if up:
     var threw = throws(Function(): return net.get(base + "hang", {"verify": False, "timeout": 2}))
     var elapsed = time.monotonic() - t0
     ok4 = threw and elapsed < 10.0
+    # 5. a body that ends with the connection is complete only if the peer says so with the TLS close alert
+    try:
+        ok5 = net.get(base + "closed", {"verify": False, "timeout": 10}).text == "part"
+        discard net.get(base + "cut", {"verify": False, "timeout": 10})
+        ok5 = False
+    catch as e:
+        ok5 = ok5 and "TLS connection was cut" in String(e)
+    # 6. a certificate for another host is not reported as a missing CA
+    var tls = net.socket()
+    try:
+        sys.setenv("SSL_CERT_FILE", cert)
+        tls.settimeout(10)
+        tls.connect("127.0.0.1", port)
+        tls.starttls("other.example")
+    catch as e:
+        ok6 = "mismatch" in String(e) and not ("CA" in String(e))
+    tls.close()
+    sys.unsetenv("SSL_CERT_FILE")
 
 # Teardown: kill the server, remove the temp dir. Always runs, before we assert, so a failed check
 # never leaks the child process.
@@ -130,4 +150,6 @@ assert ok1, "verify=False round-trips over TLS"
 assert ok2, "verify=True rejects a self-signed cert"
 assert ok3, "verify=True accepts the cert once trusted via SSL_CERT_FILE"
 assert ok4, "a non-responsive TLS peer times out (not a silent status-0 empty Response)"
+assert ok5, "a close-delimited TLS body needs the close alert"
+assert ok6, "a host name mismatch is reported as such"
 finish()

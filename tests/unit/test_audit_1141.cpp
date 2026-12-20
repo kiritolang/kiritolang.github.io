@@ -98,6 +98,42 @@ int main() {
         CHECK(net::resolveUrl("https://orig.example/a/b", "//cdn.example/x") == "https://cdn.example/x");
         CHECK(net::resolveUrl("http://orig.example/a/b", "/root") == "http://orig.example/root");
         CHECK(net::resolveUrl("http://orig.example/a/b", "https://x.example/y") == "https://x.example/y");
+        // the reference resolution examples of RFC 3986 section 5.4
+        const std::pair<const char*, const char*> examples[] = {
+            {"g:h", "g:h"},
+            {"g", "http://a/b/c/g"},
+            {"./g", "http://a/b/c/g"},
+            {"g/", "http://a/b/c/g/"},
+            {"/g", "http://a/g"},
+            {"//g", "http://g"},
+            {"?y", "http://a/b/c/d;p?y"},
+            {"g?y", "http://a/b/c/g?y"},
+            {"#s", "http://a/b/c/d;p?q#s"},
+            {"g#s", "http://a/b/c/g#s"},
+            {"g?y#s", "http://a/b/c/g?y#s"},
+            {";x", "http://a/b/c/;x"},
+            {"", "http://a/b/c/d;p?q"},
+            {".", "http://a/b/c/"},
+            {"./", "http://a/b/c/"},
+            {"..", "http://a/b/"},
+            {"../g", "http://a/b/g"},
+            {"../..", "http://a/"},
+            {"../../g", "http://a/g"},
+            {"../../../g", "http://a/g"},
+            {"/./g", "http://a/g"},
+            {"/../g", "http://a/g"},
+            {"g.", "http://a/b/c/g."},
+            {"..g", "http://a/b/c/..g"},
+            {"./g/.", "http://a/b/c/g/"},
+            {"g/./h", "http://a/b/c/g/h"},
+            {"g;x=1/../y", "http://a/b/c/y"},
+            {"g?y/../x", "http://a/b/c/g?y/../x"},
+            {"g#s/../x", "http://a/b/c/g#s/../x"},
+        };
+        for (const auto& [reference, target] : examples)
+            CHECK(net::resolveUrl("http://a/b/c/d;p?q", reference) == target);
+        CHECK(net::resolveUrl("http://a", "g") == "http://a/g");
+        CHECK(net::resolveUrl("http://a?q", "g") == "http://a/g");
     }
 
     if (kitest::failures == 0) std::printf("test_audit_1141: all passed\n");

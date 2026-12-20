@@ -1,0 +1,56 @@
+# An option with a misspelled name or a value of the wrong type was ignored: {"verify": "no"}, {"timout": 3}.
+# Everything here fails before a connection is made, or is refused by a loopback port.
+var io = import("io")
+var net = import("net")
+var url = "http://127.0.0.1:1/"
+var attempt = Function(options, target = url):
+    try:
+        discard net.get(target, options)
+        io.print("no error")
+    catch as e:
+        io.print("accepted" if "could not connect" in e else e)
+
+for options in [{"timout": 3}, {1: 2}, {"verify": "no"}, {"verify": 0}, {"timeout": "5"}, {"timeout": True},
+                {"timeout": -1}, {"timeout": Float("nan")}, {"auth": ["user"]},
+                {"auth": "user:pass"}, {"auth": ["user", 1]}, {"headers": [["a", "b"]]}, {"params": "a=1"},
+                {"cookies": "a=1"}, {"data": 5}, {"files": ["a"]}, {"files": {"f": 5}},
+                {"files": {"f": ["name"]}}, {"allowredirects": 1}, {"maxredirects": -1}, {"maxredirects": 1.5}, 5]:
+    attempt(options)
+
+# text that would change the shape of the request
+for options in [{"headers": {"X Y": "1"}}, {"headers": {"X:Y": "1"}}, {"headers": {"": "1"}},
+                {"headers": {"X": "1\r\nY: 2"}}, {"cookies": {"a": "1; b=2"}}, {"cookies": {"a=b": "1"}}]:
+    attempt(options)
+for target in ["http://127.0.0.1:1/a b", "http://127.0.0.1:1/a\tb", "http:/127.0.0.1", "http:127.0.0.1"]:
+    attempt(None, target)
+
+# None counts as absent, for an option and for all of them
+attempt({"timeout": None, "verify": None, "data": None, "auth": None, "headers": None})
+attempt({"timeout": Float("inf")})
+attempt(None)
+
+# a key whose text changes the options while they are read
+class Trap:
+    var _init_ = Function(self, d):
+        self.d = d
+    var _str_ = Function(self):
+        self.d.clear()
+        return "x"
+    var _hash_ = Function(self):
+        return 1
+    var _eq_ = Function(self, o):
+        return False
+var params = {}
+params[Trap(params)] = Trap(params)
+params["b"] = "2"
+attempt({"params": params, "headers": {"A": "b"}})
+
+# a Session method without its URL read an argument that was not there
+var s = net.Session()
+for call in [Function(): return s.get(), Function(): return s.request("GET"), Function(): return s.post(opts = {}),
+             Function(): return s.get(url, {"verifiy": False})]:
+    try:
+        discard call()
+        io.print("no error")
+    catch as e:
+        io.print(String(e).split(" (valid")[0])

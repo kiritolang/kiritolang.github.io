@@ -1,0 +1,24 @@
+# The multipart boundary was a constant, so uploaded content could end its part and add form fields.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+var serve = Function(fd):
+    var net = import("net")
+    var c = net.fromfd(fd).accept()
+    c.settimeout(3)
+    var request = ""
+    while not ("--\r\n" in request[-4 :]):
+        request = request + c.recv().decode()
+    c.send("HTTP/1.1 200 OK\r\n\r\n" + request)
+    c.close()
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var url = "http://127.0.0.1:" + String(listener.getsockname()[1]) + "/"
+    var t = parallel.spawn(serve, listener.detach())
+    var evil = "x\r\n------KiritoFormBoundary7MA4YWxkTrZu0gW\r\nContent-Disposition: form-data; name=\"admin\"\r\n\r\n1"
+    var request = net.post(url, {"files": {"f": evil}}).text
+    t.join()
+    var boundary = "--" + request.split("boundary=")[1].split("\r\n")[0]
+    io.print(request.split("\r\n\r\n", 1)[1].count(boundary))

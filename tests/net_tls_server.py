@@ -33,8 +33,16 @@ def handle(conn, ctx):
         # /hang: complete the handshake and read the request, then never reply — the client's SSL_read
         # must hit its recv timeout and fail loud, not silently accept a short/empty body (regression for
         # the TLS read loop swallowing SO_RCVTIMEO as a clean EOF).
-        if data.split(b" ", 2)[1:2] == [b"/hang"]:
+        target = (data.split(b" ", 2) + [b""])[1]
+        if target == b"/hang":
             time.sleep(20)
+            return
+        # A body that only the end of the connection delimits: with and without the TLS close alert.
+        # Without it nobody can tell the end of the body from a cut connection.
+        if target in (b"/closed", b"/cut"):
+            tls.sendall(b"HTTP/1.1 200 OK\r\n\r\npart")
+            if target == b"/closed":
+                tls.unwrap()
             return
         body = b"tls-ok"
         resp = (b"HTTP/1.1 200 OK\r\nContent-Length: " + str(len(body)).encode() +

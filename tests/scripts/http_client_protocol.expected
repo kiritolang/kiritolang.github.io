@@ -1,0 +1,17 @@
+head 200
+304 304
+100 final
+bad chunk throws
+GET /?a=1 HTTP/1.1
+GET /?u=/x HTTP/1.1
+GET /p?a=1 HTTP/1.1
+space throws
+method throws
+GET /dir/page?page=2 HTTP/1.1
+GET /top HTTP/1.1
+GET /target HTTP/1.1
+GET /target HTTP/1.1
+cookie header None
+evil False
+Cookie: mine=1
+Cookie: mine=1

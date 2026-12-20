@@ -82,62 +82,27 @@ var r404 = net.get(base + "/notfound")
 assert r404["statuscode"] == 404, "404 returns a Response, doesn't throw"
 assert not r404["ok"], ".ok is False on 4xx"
 
-# --- 2. malformed chunked encoding — client must not hang; behaviour under a broken chunk header
-# is implementation-defined (throw OR return a truncated body). What matters is that we exit the
-# call within `timeout`, cleanly.
-var handled2 = False
-try:
-    var r2 = net.get(base + "/bad-chunked", {"timeout": 3})
-    handled2 = True
-catch:
-    handled2 = True
-assert handled2, "bad chunked encoding: no hang"
+# --- 2. malformed chunked encoding is an error -------------------------------
+assert throws(Function(): return net.get(base + "/bad-chunked", {"timeout": 3})), "bad chunked encoding throws"
 
 # --- 3. drip-fed response body (1 byte / 200ms, no final newline) -----------
-# We set a 2s timeout that expires long before the drip completes. The client may either throw
-# (recv timeout) OR return a truncated response — both are cleanups, both are acceptable. What
-# matters is the call returns within a small multiple of the timeout, without crash.
+# The timeout bounds each receive, not the whole body. What matters is that the call returns within a
+# small multiple of the timeout, without crash.
 var start3 = time.timens()
-var handled3 = False
-try:
-    var r3 = net.get(base + "/slow-body", {"timeout": 2})
-    handled3 = True
-catch:
-    handled3 = True
+var r3 = net.get(base + "/slow-body", {"timeout": 2})
 var elapsed3 = (time.timens() - start3) / 1000000000
-assert handled3, "slow body: no crash"
+assert r3.text == "a" * 20, "slow body: complete"
 assert elapsed3 < 10, "slow body: returns within a bounded time (elapsed=" + String(elapsed3) + ")"
 
 # --- 4. huge Content-Length lie (says 1000000 bytes, sends 10) --------------
-# Client should either time out waiting for the missing bytes, or return the partial body.
-# In either case: not a crash.
-var caught = False
-try:
-    var big = net.get(base + "/short-body", {"timeout": 3})
-    caught = big["statuscode"] == 200
-catch:
-    caught = True
-assert caught, "over-declared Content-Length terminates cleanly (throw or short body)"
+# A body that was cut short is not a success.
+assert throws(Function(): return net.get(base + "/short-body", {"timeout": 3})), "over-declared Content-Length throws"
 
-# --- 5. redirect loop — must give up after maxredirects, throw or return ----
-var handled5 = False
-try:
-    var r5 = net.get(base + "/loop", {"maxredirects": 5})
-    # If we get here, the client either capped redirects and returned the last 3xx (200 == would
-    # be surprising), or something similar — anything other than infinite recursion is fine.
-    handled5 = True
-catch:
-    handled5 = True
-assert handled5, "redirect loop terminates (capped or thrown)"
+# --- 5. redirect loop — after maxredirects the last redirect is returned ----
+assert net.get(base + "/loop", {"maxredirects": 5}).status == 302, "redirect loop is capped"
 
 # --- 6. non-HTTP garbage on the wire ---------------------------------------
-var handled6 = False
-try:
-    var r6 = net.get(base + "/garbage", {"timeout": 3})
-    handled6 = True
-catch:
-    handled6 = True
-assert handled6, "non-HTTP garbage: no crash"
+assert throws(Function(): return net.get(base + "/garbage", {"timeout": 3})), "non-HTTP garbage throws"
 
 # --- 7. default request timeout: a no-explicit-timeout call must NOT hang forever ------------
 # The /hang endpoint accepts but never replies. With net's built-in default request timeout the

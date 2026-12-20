@@ -1,0 +1,16 @@
+# connect with a timeout used select(), which cannot take a descriptor of 1024 or more: the process aborted.
+var io = import("io")
+var net = import("net")
+var files = []
+try:
+    for i in range(1100):
+        files.append(io.open("/dev/null"))
+catch as e:
+    files.clear()        # a low descriptor limit: nothing to test
+var server = net.socket()
+server.bind("127.0.0.1", 0)
+server.listen()
+var client = net.socket()
+client.settimeout(2)
+client.connect("127.0.0.1", server.getsockname()[1])
+io.print("connected")

@@ -1,0 +1,87 @@
+# The HTTP client against a scripted server on the loopback interface.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+# Answers each connection with the scripted reply for its path, else with the request itself, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        target = request.split("\r\n")[0].split(" ")[1]
+        if target in replies:
+            c.send(replies[target])
+        else:
+            c.send("HTTP/1.1 200 OK\r\n\r\n" + request)
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var port = String(listener.getsockname()[1])
+    var base = "http://127.0.0.1:" + port
+    var other = "http://localhost:" + port
+    var replies = {
+        "/gz": "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n",
+        "/304": "HTTP/1.1 304 Not Modified\r\nContent-Encoding: gzip\r\n\r\n",
+        "/100": "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n\r\nfinal",
+        "/dir/page?x=1": "HTTP/1.1 302 Found\r\nLocation: ?page=2\r\n\r\n",
+        "/dir/up": "HTTP/1.1 302 Found\r\nLocation: ../top\r\n\r\n",
+        "/upper": "HTTP/1.1 302 Found\r\nLocation: HTTP://127.0.0.1:" + port + "/target\r\n\r\n",
+        "/fragment": "HTTP/1.1 302 Found\r\nLocation: /target#part\r\n\r\n",
+        "/away": "HTTP/1.1 302 Found\r\nLocation: " + other + "/landed\r\n\r\n",
+        "/cookie": "HTTP/1.1 302 Found\r\nLocation: /next\r\nSet-Cookie: a=1\nX-Evil: 1\r\n\r\n",
+        "/bad-chunk": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\nzz\r\nworld\r\n0\r\n\r\n"}
+    var attempt = Function(f):
+        try:
+            return f()
+        catch as e:
+            return "throws"
+    var line = Function(r): return r.text.split("\r\n")[0]
+    var sent = Function(r, name):
+        for l in r.text.split("\r\n"):
+            if l.lower().startswith(name + ":"):
+                return l
+        return None
+    var server = parallel.spawn(serve, listener.detach(), replies)
+
+    # a response without a body carries no gzip data to check
+    io.print("head", attempt(Function(): return net.head(base + "/gz").status))
+    io.print("304", attempt(Function(): return net.get(base + "/304").status))
+    # an interim response is not the response
+    io.print("100", attempt(Function(): return net.get(base + "/100").text))
+    io.print("bad chunk", attempt(Function(): return net.get(base + "/bad-chunk").text))
+
+    # request target
+    io.print(attempt(Function(): return line(net.get(base, {"params": {"a": 1}}))))
+    io.print(attempt(Function(): return line(net.get(base + "?u=/x"))))
+    io.print(attempt(Function(): return line(net.get(base + "/p#part", {"params": {"a": 1}}))))
+    io.print("space", attempt(Function(): return line(net.get(base + "/a b"))))
+    io.print("method", attempt(Function(): return line(net.request("GET /x HTTP/1.1\r\nX-Injected: 1\r\nY:", base + "/"))))
+
+    # redirects
+    io.print(attempt(Function(): return line(net.get(base + "/dir/page?x=1"))))
+    io.print(attempt(Function(): return line(net.get(base + "/dir/up"))))
+    io.print(attempt(Function(): return line(net.get(base + "/upper"))))
+    io.print(attempt(Function(): return line(net.get(base + "/fragment"))))
+    io.print("cookie header", sent(net.get(base + "/away", {"headers": {"Cookie": "secret=1"}}), "cookie"))
+    io.print("evil", "X-Evil" in attempt(Function(): return net.get(base + "/cookie").text))
+
+    # session cookies: one put there by hand goes to every host, one given for a single call is not kept
+    var s = net.Session()
+    s.cookies["mine"] = "1"
+    discard s.get(base + "/x", {"cookies": {"once": "2"}})
+    io.print(sent(s.get(other + "/x"), "cookie"))
+    io.print(sent(s.get(base + "/x"), "cookie"))
+    discard net.get(base + "/quit")
+    server.join()

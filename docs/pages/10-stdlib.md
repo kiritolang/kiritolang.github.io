@@ -289,7 +289,8 @@ OpenSSL: see [`hash`](#hash) and [`random`](#random).
 Every argument without a type above is byte data: a **String** (its UTF-8 bytes) or a
 **[`Bytes`](types.html#bytes)**. Keys and certificates are PEM Strings. `algo` is `"sha1"`, `"sha256"`,
 `"sha384"` or `"sha512"`; do not use SHA-1 for new signatures. The RSA functions throw on an EC key and the EC
-functions on an RSA key. An invalid signature makes the verify functions return `False`.
+functions on an RSA key. An invalid or malformed signature makes the verify functions return `False`. A PEM that
+is encrypted with a pass phrase is refused.
 
 <!--norun (requires an HTTPS/TLS build for OpenSSL)-->
 ```kirito
@@ -815,8 +816,9 @@ HTTP server: servers are built on the sockets (see the `webserver` example).
 - `options(url: String, options = None) → Response` — an `OPTIONS` request.
 - `Session() → Session` — a client that keeps cookies and default headers.
 
-The URL must start with `http://` or `https://`. `options` is a Dict with any of these keys; an unknown key,
-or a value of the wrong type, is **ignored**.
+The URL must start with `http://` or `https://`; spaces and control characters in it must be percent-encoded,
+and a fragment is not sent. `method` is sent as given. `options` is a Dict with any of these keys. An unknown
+key or a value of the wrong type throws; a value of `None` counts as absent.
 
 | Key | Value |
 |---|---|
@@ -824,25 +826,29 @@ or a value of the wrong type, is **ignored**.
 | `params` | Dict appended to the URL as a query string |
 | `data` | the body: a String (`text/plain`), a Dict (form-encoded) or a Bytes (`application/octet-stream`) |
 | `json` | a value sent as JSON; it takes precedence over `data` |
-| `files` | Dict of uploads (`multipart/form-data`): field → content, or field → `[filename, content]`. It replaces `data` and `json` |
-| `auth` | `[user, password]` for HTTP Basic authentication |
+| `files` | Dict of uploads (`multipart/form-data`): field → content, or field → `[filename, content]`, where the content is a String or a Bytes. It replaces `data` and `json` |
+| `auth` | `[user, password]`, two Strings, for HTTP Basic authentication |
 | `cookies` | Dict of cookies to send |
 | `timeout` | seconds, default `10`; it bounds the connect and each send or receive, not the whole request. `0` waits forever |
-| `allowredirects` | whether to follow redirects, default `True` |
+| `allowredirects` | a Bool: whether to follow redirects, default `True` |
 | `maxredirects` | default `10`; the next redirect response is returned as it is |
-| `verify` | whether to verify the TLS certificate, default `True` |
+| `verify` | a Bool: whether to verify the TLS certificate, default `True` |
 
 A `303` redirect, and a `301` or `302` after a `POST`, continues as a `GET` without body; other redirects
 repeat the request. The `Authorization` header is dropped when the host, port or scheme changes (an upgrade
-from HTTP to HTTPS on the standard ports keeps it), and cookies are dropped when the host name changes.
+from HTTP to HTTPS on the standard ports keeps it). Cookies, also those in a `Cookie` header, go only to the
+host name they were given for or that set them. All other headers are repeated to every host.
 
 Trusted certificates come from OpenSSL's default location (the `SSL_CERT_FILE` and `SSL_CERT_DIR` environment
 variables override it) and, on Windows, also from the system store. A failed verification says why.
 
-A failed connection, a timeout, a TLS failure and a body that cannot be decompressed throw. An HTTP error
-status does not: check `ok` or call `raiseforstatus()`. The client opens a new connection for each request,
-reads the whole response into memory (at most 256 MiB) and ignores `Content-Length`, so a body that the server
-cuts short is returned as received.
+A failed connection, a timeout, a TLS failure, a reply that is not HTTP and a body that is malformed, cut short
+or cannot be decompressed throw. An HTTP error status does not: check `ok` or call `raiseforstatus()`. A body
+is cut short if it has fewer bytes than its `Content-Length`, or no last chunk. If it has neither, it ends with
+the connection: over plain HTTP a cut then goes unnoticed, over HTTPS it throws.
+
+The client opens a new connection for each request and reads until the server closes it, the whole response into
+memory (at most 256 MiB). Interim responses (`100 Continue`) are skipped.
 
 ### Session object
 
@@ -851,10 +857,12 @@ cuts short is returned as received.
 - `s.request(method, url[, opts]) → Response` — as the module function; likewise `s.get`, `s.post`, `s.put`,
   `s.delete`, `s.patch`, `s.head` and `s.options`.
 
-A cookie received from a server is sent back only to the same host name (in any port). Cookies are stored by
-name, so if two hosts set the same name the last one wins. A cookie you put in `s.cookies` yourself, and every
-header in `s.headers`, is sent to **every** host: pass credentials for a single host in the options of the
-call instead.
+A cookie received from a server is sent back only to the same host name (in any port), and only over HTTPS if
+it is marked `Secure`. `Max-Age` and `Expires` are read when it arrives: one that has expired is deleted, any
+other lasts as long as the Session. `Domain` and `Path` are ignored. Cookies are stored by name, so if two
+hosts set the same name the last one wins. A cookie you put in `s.cookies` yourself, and every header in
+`s.headers`, is sent to **every** host: pass credentials for a single host in the options of the call instead.
+Cookies given in the options are sent with that call and not stored.
 
 ### Response object
 
@@ -881,9 +889,9 @@ Every attribute is also available by index (`r["status"]`).
 - `parseqs(query: String) → Dict` — parse a query string. The last of duplicate keys wins; a pair with an
   empty key is dropped, and a key without `=` has the value `""`.
 - `urlsplit(url: String) → Dict` — split into `scheme`, `host`, `port`, `path`, `query` and `fragment`, all
-  Strings and empty if absent (`port` too, use `Integer(d["port"])`). A user name and password are dropped,
-  and an IPv6 host keeps its brackets. The text before the first `/` is taken as the host even without a
-  scheme: `urlsplit("example.com/p")` has the host `"example.com"`, while `"/p"` and `"//host/p"` have only a
+  Strings and empty if absent (`port` too, use `Integer(d["port"])`). Only a leading `name://` is a scheme. A user name
+  and password are dropped, and an IPv6 host keeps its brackets. The text before the first `/` is taken as the
+  host even without a scheme: `urlsplit("example.com/p")` has the host `"example.com"`, while `"/p"` and `"//host/p"` have only a
   path.
 
 ### Socket constructors
@@ -924,7 +932,7 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
 - `s.getsockname() → List` — the local `[host, port]`.
 - `s.getpeername() → List` — the remote `[host, port]`.
 - `s.settimeout(seconds: Number) → None` — bound each later `connect`, send and receive; `0` means no limit.
-  An operation that times out throws.
+  A wait is at least a millisecond and at most 24 days. An operation that times out throws.
 - `s.setblocking(flag: Bool) → None` — switch blocking mode. In non-blocking mode an operation that would wait
   throws.
 - `s.setsockopt(option: String, value: Integer) → None` — set `reuseaddr`, `broadcast`, `keepalive`, `rcvbuf`,
