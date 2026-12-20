@@ -212,8 +212,9 @@ private:
         node->span = advance().span;  // 'try'
         node->body = parseBlock();
         while (at(TokenType::KwCatch)) {
-            advance();
             ast::CatchClause clause;
+            clause.span = peek().span;
+            advance();
             if (!at(TokenType::Colon) && !at(TokenType::KwAs)) clause.type = parseExpr();
             if (at(TokenType::KwAs)) {
                 advance();

@@ -2500,7 +2500,7 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
         if (!bound[i]) {
             if (params[i].defaultValue) {
                 // defaults evaluate in the call scope (closure-visible), once per call
-                values[i] = rs.add(runBytecodeExpr(vm, scope, *params[i].defaultValue));
+                values[i] = rs.add(attributed([&] { return runBytecodeExpr(vm, scope, *params[i].defaultValue); }));
             } else {
                 throw KiritoError("function missing required argument '" + params[i].name + "'");
             }
@@ -2916,7 +2916,7 @@ inline Handle KiritoVM::importModule(const std::string& name) {
     for (const auto& dir : libPaths_) {
         std::filesystem::path path = std::filesystem::path(dir) / (fileBase + ".ki");
         std::error_code ec;
-        if (!std::filesystem::exists(path, ec)) continue;
+        if (!std::filesystem::exists(path, ec) || std::filesystem::is_directory(path, ec)) continue;
         std::filesystem::path canon = std::filesystem::weakly_canonical(path, ec);
         std::string key = ec ? path.string() : canon.string();
         if (auto it = pathCache_.find(key); it != pathCache_.end()) {
@@ -2926,6 +2926,7 @@ inline Handle KiritoVM::importModule(const std::string& name) {
         // The same file reached mid-load under a different module name is still a cycle.
         if (importing_.count(key)) throw cycleError(key);
         loadGuard.mark(key);
+        requireStackForSource();
         std::ifstream in(path);
         std::stringstream buf;
         buf << in.rdbuf();
@@ -4499,6 +4500,7 @@ inline KiritoVM::~KiritoVM() {
 
 inline Handle KiritoVM::evalIn(std::string_view source, Handle scope, std::string_view chunkName,
                               bool indexTopLevel) {
+    requireStackForSource();
     try {
         ChunkFileScope chunkScope(*this, internChunkName(chunkName));  // functions defined here carry this file
         Lexer lexer(source);

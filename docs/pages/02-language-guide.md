@@ -435,8 +435,9 @@ var find = InlineFunction(rows, wanted):
 io.print(find([[1, 2], [3, 4]], 3))      # 1
 ```
 
-The call must be **direct and non-recursive**. Recursion, a class or a nested function in the body, and nesting
-more than 8 levels deep are compile errors telling you to use `Function`; each names the reason, see
+The call must be **direct and non-recursive**. Recursion, a class or a nested function in the body, nesting
+more than 8 levels deep, and a call whose code grows beyond 20000 bytecode instructions with everything
+inlined into it are compile errors telling you to use `Function`; each names the reason, see
 [exceptions](exceptions.html#compiler-inlinefunction-the-inline-or-error-guarantee).
 
 An `InlineFunction(...)` **literal** can be called on the spot, be the function of a `map`/`filter` that a `for`
@@ -446,7 +447,10 @@ making it a class method — it is not a first-class value, and using it as one 
 `var sq = InlineFunction(x): return x * x` — is fine: `sq` is an ordinary function value (you can pass it,
 alias it, call it from a nested function) that *additionally* inlines its **direct, same-scope** calls.
 A same-scope `sq(a)` that cannot be inlined is the compile error above; a call from another function is a
-normal call.
+normal call. So that every same-scope call knows its function, the name may have only **one binding** — a
+second `var`, a `sq = ...`, or a loop variable of that name is a compile error — and the call must stand
+below the declaration, in the **same block** or one nested in it: after an `if` or a loop that declares the
+helper, the name may not be set.
 
 `--no-inline` (or `KIRITO_NO_INLINE`) **demotes** every `InlineFunction` to a plain `Function` for the
 whole run — the guarantee and all the above restrictions lift, so a program may compile under

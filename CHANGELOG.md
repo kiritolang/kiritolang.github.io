@@ -28,10 +28,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   branch.
 - An empty `collections` `deque`, `Counter` or `defaultdict` is falsy.
 - `tabular.readcsv` keeps whole numbers that do not fit an Integer as Strings. As Floats they lost digits.
-- `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, and an empty name.
+- `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, and an empty name. A value
+  given to a flag (`--loud=0`) is ignored with a warning; it was ignored silently.
 - `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`.
 - `sys.createprocess` and `sys.shell`: a child process inherits only its three standard streams, and a
-  `timeout` also covers output kept open by a program left in the background.
+  `timeout` also covers output kept open by a program left in the background. A negative `timeout` throws;
+  `0` means no limit.
 - `xs.sort()` throws if the key function or `_lt_` changes `xs`. The change was silently lost.
 - A format spec with a `.` but no precision is an error. It counted as a precision of 0.
 - `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
@@ -132,6 +134,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   garbage collection ran, for example `max(range(100000, 900000, 7))`.
 - Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers
   could read freed memory.
+- `return` from a `for` inside a `try` whose `finally` runs `continue` or `break` for an outer loop could hang
+  or repeat wrong elements.
+- Inlined calls returned wrong results if the helper was rebound by another function or method, or declared in
+  a block that had not run, or if a parameter default inlined a lambda before a captured parameter.
+- Inlined code is limited in size; helpers calling each other several times could take minutes to compile.
+- `f(x = 1, 2)` on an `InlineFunction` is an error, as on a `Function`. Rebinding its name says so. If both a
+  default and an annotation fail, the same error is thrown as by a `Function`.
+- An error in a parameter default names the file of the function, and a default that reads a variable before
+  its declaration has run says that the variable is not defined.
+- Inlining no longer adds hidden members to classes, and module-level inlined calls do not slow down with the
+  number of names in the module.
+- Warnings: no false positives for a loop condition that reads a variable of the loop body, for code after a
+  `return`, or for calling a parameter named like an outer function. Large `Dict` literals are checked fast.
+- `ki DIRECTORY` is an error, and a directory named `x.ki` is not the module `x`.
+- Importing a deeply nested module at deep recursion could overflow the stack.
 - Constants folded at compile time could be freed while still in use under aggressive garbage collection.
 - Calling a native function from C++ with too few arguments could read past the argument list.
 - `d[p[1:]]` was parsed as `d[1:]`.

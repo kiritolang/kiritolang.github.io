@@ -1,0 +1,4 @@
+for i in range(2):
+    if i == 1:
+        sq(3)
+    var sq = InlineFunction(x): return x * x

@@ -32,6 +32,8 @@ var _run = Function(argv, cwd, input, timeout, binary):
     var limit = _optional(timeout, 0.0, _args.number, "timeout")
     if limit != limit:
         throw "createprocess/shell: timeout must not be NaN"
+    if limit < 0:
+        throw "createprocess/shell: timeout must not be negative (0 means no limit)"
     return _os.createprocess(argv, where, "" if type(input) == "None" else input, limit, Bool(binary))
 
 var createprocess = Function(args: List, cwd = None, input = "", timeout = None, binary: Bool = False) -> Dict:

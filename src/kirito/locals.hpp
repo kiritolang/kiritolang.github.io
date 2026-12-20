@@ -2,17 +2,19 @@
 #define KIRITO_LOCALS_HPP
 
 // Shared compile-time scope analysis, the single source of truth used by BOTH the resolver (name
-// validation) and the compiler (slot-addressed locals). Two questions are answered here:
+// validation) and the compiler (slot-addressed locals and inlining). These questions are answered here:
 //   * collectBlockDecls: which names does a scope bind? (var/for/catch/with/class/function-name)
 //   * capturedLocals:    which of a function's locals are referenced from inside a nested function or
 //                        class body — i.e. CAPTURED, and so must stay name-based (live in the scope's
 //                        vars_) rather than being addressed by a frame slot.
+//   * nameBindings:      where each name of a scope is bound, nested functions included.
 // Only functions, the module/program, and class bodies introduce scopes; if/while/for/try/with/switch
 // blocks share their enclosing scope, matching the runtime.
 
 #include <string>
 #include <vector>
 
+#include "fum/unordered_map.hpp"
 #include "fum/unordered_set.hpp"
 #include "ast.hpp"
 
@@ -22,19 +24,19 @@ using NameSet = fum::unordered_set<std::string>;
 
 template <typename Sink> inline void forEachBlockDecl(const ast::Block& block, Sink&& sink);
 
-// Visit, in source order, every name a statement binds into the CURRENT scope, calling sink(name)
-// for each. Descends into the sub-blocks that share this scope (if/while/for/try/with/switch) but NOT
+// Visit, in source order, every name a statement binds into the CURRENT scope, calling
+// sink(name, where, varDecl) for each; varDecl is null unless a `var` binds it. Descends into the sub-blocks that share this scope (if/while/for/try/with/switch) but NOT
 // into nested function/class bodies (those are their own scopes). The single traversal behind both
 // collectBlockDecls (membership set) and collectBlockDeclsOrdered (deterministic slot order).
 template <typename Sink>
 inline void forEachStmtDecl(const ast::Stmt& s, Sink&& sink) {
     if (const auto* v = dynamic_cast<const ast::VarDeclStmt*>(&s)) {
-        for (const auto& n : v->names) sink(n);
+        for (const auto& n : v->names) sink(n, s.span, v);
     } else if (const auto* f = dynamic_cast<const ast::ForStmt*>(&s)) {
-        for (const auto& n : f->vars) sink(n);
+        for (const auto& n : f->vars) sink(n, s.span, nullptr);
         forEachBlockDecl(f->body, sink);
     } else if (const auto* c = dynamic_cast<const ast::ClassStmt*>(&s)) {
-        sink(c->name);  // the class name binds in THIS scope; its body is a separate scope
+        sink(c->name, s.span, nullptr);  // the class name binds in THIS scope; its body is a separate scope
     } else if (const auto* i = dynamic_cast<const ast::IfStmt*>(&s)) {
         for (const auto& [cond, b] : i->branches) forEachBlockDecl(b, sink);
         if (i->orelse) forEachBlockDecl(*i->orelse, sink);
@@ -42,10 +44,10 @@ inline void forEachStmtDecl(const ast::Stmt& s, Sink&& sink) {
         forEachBlockDecl(w->body, sink);
     } else if (const auto* t = dynamic_cast<const ast::TryStmt*>(&s)) {
         forEachBlockDecl(t->body, sink);
-        for (const auto& h : t->handlers) { if (!h.name.empty()) sink(h.name); forEachBlockDecl(h.body, sink); }
+        for (const auto& h : t->handlers) { if (!h.name.empty()) sink(h.name, h.span, nullptr); forEachBlockDecl(h.body, sink); }
         if (t->hasFinally) forEachBlockDecl(t->finallyBody, sink);
     } else if (const auto* wi = dynamic_cast<const ast::WithStmt*>(&s)) {
-        if (!wi->name.empty()) sink(wi->name);
+        if (!wi->name.empty()) sink(wi->name, s.span, nullptr);
         forEachBlockDecl(wi->body, sink);
     } else if (const auto* sw = dynamic_cast<const ast::SwitchStmt*>(&s)) {
         for (const auto& cl : sw->cases) forEachBlockDecl(cl.body, sink);
@@ -60,7 +62,7 @@ inline void forEachBlockDecl(const ast::Block& block, Sink&& sink) {
 }
 
 inline void collectBlockDecls(const ast::Block& block, NameSet& out) {
-    forEachBlockDecl(block, [&](const std::string& n) { out.insert(n); });
+    forEachBlockDecl(block, [&](const std::string& n, SourceSpan, const ast::VarDeclStmt*) { out.insert(n); });
 }
 
 // The names a scope binds, in deterministic source-declaration order (deduped by first occurrence).
@@ -69,18 +71,41 @@ inline void collectBlockDecls(const ast::Block& block, NameSet& out) {
 inline std::vector<std::string> collectBlockDeclsOrdered(const ast::Block& block) {
     std::vector<std::string> out;
     NameSet seen;
-    forEachBlockDecl(block, [&](const std::string& n) { if (seen.insert(n).second) out.push_back(n); });
+    forEachBlockDecl(block, [&](const std::string& n, SourceSpan, const ast::VarDeclStmt*) {
+        if (seen.insert(n).second) out.push_back(n);
+    });
     return out;
 }
 
+// Where one name of a scope is bound: by its declarations and by every `name = ...`, also one in a nested
+// function or method (which may rebind a module-level or class-level name). A name with a single site never
+// changes once its declaration has run.
+struct BindingSites {
+    const ast::FunctionExpr* function = nullptr;   // the literal the first site declares the name as, if it is one
+    SourceSpan first, second;
+    std::size_t count = 0;
+
+    void add(SourceSpan where) {
+        if (count == 0) first = where;
+        if (count == 1) second = where;
+        ++count;
+    }
+    const ast::FunctionExpr* constantFunction() const { return count == 1 ? function : nullptr; }
+    SourceSpan other(SourceSpan site) const { return first.line == site.line && first.col == site.col ? second : first; }
+};
+
+using NameBindings = fum::unordered_map<std::string, BindingSites>;
+
 namespace detail {
-// Walks a function body marking which of `localsF` are referenced from inside a nested scope. `nb` is
-// the union of names bound by the nested scopes between F and the current point (they shadow F's
-// locals); `inNested` is true once we are inside at least one nested scope, so a reference to one of
-// F's still-visible locals is a genuine capture.
-struct CaptureScan {
+// Walks the body of a scope F, nested functions and classes included, for what it does with F's names,
+// `localsF`: which are captured, and where they are assigned (either result may be left out). `nb` is the
+// union of names bound by the nested scopes between F and the current point (they shadow F's locals);
+// `inNested` is true once we are inside at least one nested scope, so a reference to one of F's
+// still-visible locals is a genuine capture.
+struct ScopeUseScan {
     const NameSet& localsF;
-    NameSet& captured;
+    NameSet* captured;
+    NameBindings* bindings;
 
     void scanBlock(const ast::Block& b, bool inNested, const NameSet& nb) {
         for (const auto& s : b) scanStmt(*s, inNested, nb);
@@ -111,7 +136,7 @@ struct CaptureScan {
 
     void scanExpr(const ast::Expr& e, bool inNested, const NameSet& nb) {
         if (const auto* n = dynamic_cast<const ast::NameExpr*>(&e)) {
-            if (inNested && !nb.count(n->name) && localsF.count(n->name)) captured.insert(n->name);
+            if (captured && inNested && !nb.count(n->name) && localsF.count(n->name)) captured->insert(n->name);
         } else if (const auto* u = dynamic_cast<const ast::UnaryExpr*>(&e)) {
             scanExpr(*u->operand, inNested, nb);
         } else if (const auto* b = dynamic_cast<const ast::BinaryExpr*>(&e)) {
@@ -155,7 +180,14 @@ struct CaptureScan {
         if (const auto* e = dynamic_cast<const ast::ExprStmt*>(&s)) scanExpr(*e->expr, inNested, nb);
         else if (const auto* d = dynamic_cast<const ast::DiscardStmt*>(&s)) scanExpr(*d->expr, inNested, nb);
         else if (const auto* v = dynamic_cast<const ast::VarDeclStmt*>(&s)) scanExpr(*v->init, inNested, nb);
-        else if (const auto* a = dynamic_cast<const ast::AssignStmt*>(&s)) { scanExpr(*a->value, inNested, nb); scanExpr(*a->target, inNested, nb); }
+        else if (const auto* a = dynamic_cast<const ast::AssignStmt*>(&s)) {
+            scanExpr(*a->value, inNested, nb);
+            scanExpr(*a->target, inNested, nb);
+            if (bindings)
+                ast::walkAssignTarget(*a->target,
+                    [&](const ast::NameExpr& n) { if (localsF.count(n.name) && !nb.count(n.name)) (*bindings)[n.name].add(s.span); },
+                    [](const ast::Expr&) {});
+        }
         else if (const auto* i = dynamic_cast<const ast::IfStmt*>(&s)) {
             for (const auto& [cond, b] : i->branches) { scanExpr(*cond, inNested, nb); scanBlock(b, inNested, nb); }
             if (i->orelse) scanBlock(*i->orelse, inNested, nb);
@@ -180,24 +212,47 @@ struct CaptureScan {
 };
 }  // namespace detail
 
+// The sites that bind the names of a scope: its declarations here, its assignments by a ScopeUseScan. A
+// parameter is not a site: its value is gone once a `var` of the same name has run.
+inline NameBindings declarationSites(const ast::Block& body) {
+    NameBindings out;
+    forEachBlockDecl(body, [&](const std::string& n, SourceSpan where, const ast::VarDeclStmt* var) {
+        BindingSites& sites = out[n];
+        if (var && sites.count == 0 && var->names.size() == 1 && var->starIndex == -1 && !var->forceUnpack)
+            sites.function = dynamic_cast<const ast::FunctionExpr*>(var->init.get());
+        sites.add(where);
+    });
+    return out;
+}
+
 // The function's locals (params + body decls) that are captured by a nested function/class body, and
 // so must remain name-based. Over-approximating is safe (a captured local kept name-based is always
 // correct); this analysis is precise enough to slot the common non-captured locals (loop counters,
-// temporaries) while leaving genuinely-captured names alone.
-inline NameSet capturedLocals(const std::vector<ast::Param>& params, const ast::Block& body) {
+// temporaries) while leaving genuinely-captured names alone. The same walk fills `bindings` on request.
+inline NameSet capturedLocals(const std::vector<ast::Param>& params, const ast::Block& body,
+                              NameBindings* bindings = nullptr) {
     NameSet localsF;
     for (const auto& p : params) localsF.insert(p.name);
     collectBlockDecls(body, localsF);
+    if (bindings) *bindings = declarationSites(body);
     NameSet captured;
-    detail::CaptureScan scan{localsF, captured};
-    scan.scanBlock(body, /*inNested=*/false, NameSet{});
+    detail::ScopeUseScan{localsF, &captured, bindings}.scanBlock(body, /*inNested=*/false, NameSet{});
     return captured;
+}
+
+// Where the names of a module or class body are bound.
+inline NameBindings nameBindings(const ast::Block& body) {
+    NameBindings out = declarationSites(body);
+    NameSet names;
+    for (const auto& [name, sites] : out) names.insert(name);
+    detail::ScopeUseScan{names, nullptr, &out}.scanBlock(body, /*inNested=*/false, NameSet{});
+    return out;
 }
 
 namespace detail {
 // Collects the names referenced FREE within a function/class subtree: every NameExpr whose name is
 // bound by neither the subtree's own scope nor any nested scope enclosing the reference. The dual of
-// CaptureScan — these are exactly the names a serialized function/class must carry from its defining
+// ScopeUseScan — these are exactly the names a serialized function/class must carry from its defining
 // scope (its closure). `bound` is the union of names bound by the subtree and every nested scope on
 // the path to the current reference; a name not in it comes from the outside.
 struct FreeVarScan {
@@ -390,48 +445,6 @@ inline bool inlineMultiScanBlock(const ast::Block& b, const NameSet& lp,
     return true;
 }
 
-namespace detail {
-// Collect bare-name assignment targets (`name = ...`) across a scope's OWN blocks — the shared
-// if/while/for/try/with/switch bodies, but NOT nested function/class bodies (which are separate scopes;
-// a nested function cannot rebind an outer local anyway — write-through closures are forbidden).
-struct RebindScan {
-    NameSet& out;
-    void block(const ast::Block& b) { for (const auto& s : b) stmt(*s); }
-    void stmt(const ast::Stmt& s) {
-        if (const auto* a = dynamic_cast<const ast::AssignStmt*>(&s))
-            ast::walkAssignTarget(*a->target, [&](const ast::NameExpr& n) { out.insert(n.name); },
-                                              [&](const ast::Expr&) {});
-        else if (const auto* i = dynamic_cast<const ast::IfStmt*>(&s)) {
-            for (const auto& br : i->branches) block(br.second);
-            if (i->orelse) block(*i->orelse);
-        } else if (const auto* w = dynamic_cast<const ast::WhileStmt*>(&s)) block(w->body);
-        else if (const auto* f = dynamic_cast<const ast::ForStmt*>(&s)) block(f->body);
-        else if (const auto* t = dynamic_cast<const ast::TryStmt*>(&s)) {
-            block(t->body);
-            for (const auto& h : t->handlers) block(h.body);
-            if (t->hasFinally) block(t->finallyBody);
-        } else if (const auto* wi = dynamic_cast<const ast::WithStmt*>(&s)) block(wi->body);
-        else if (const auto* sw = dynamic_cast<const ast::SwitchStmt*>(&s)) {
-            for (const auto& cl : sw->cases) block(cl.body);
-            if (sw->hasDefault) block(sw->defaultBody);
-        }
-    }
-};
-}  // namespace detail
-
-// Names a scope MUTATES or RE-DECLARES: rebound by a bare `name = ...`, or declared more than once.
-// The inliner treats a `var f = <function literal>` whose name is ABSENT from this set as a single
-// immutable binding — safe to inline calls to `f` (a later rebind would otherwise make the tracked
-// definition stale). Conservative: any doubt (a rebind anywhere, a redeclaration) excludes the name.
-inline NameSet mutatedOrRedeclared(const ast::Block& block) {
-    NameSet mut;
-    fum::unordered_map<std::string, int> declCount;
-    forEachBlockDecl(block, [&](const std::string& n) { ++declCount[n]; });
-    for (const auto& kv : declCount) if (kv.second > 1) mut.insert(kv.first);
-    detail::RebindScan scan{mut};
-    scan.block(block);
-    return mut;
-}
 // All names a class definition references from its defining scope (its base plus every method/attr
 // body). Superset of eagerFreeVariables.
 inline NameSet freeVariables(const ast::ClassStmt& c) {

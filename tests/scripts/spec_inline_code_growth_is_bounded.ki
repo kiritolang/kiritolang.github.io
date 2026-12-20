@@ -1,0 +1,14 @@
+# Eight calls per level, eight levels: spliced code must not grow as 8^8. Must finish well under a second.
+var io = import("io")
+var f0 = Function(x): return x + 1
+var f1 = Function(x): return f0(x) + f0(x) + f0(x) + f0(x) + f0(x) + f0(x) + f0(x) + f0(x)
+var f2 = Function(x): return f1(x) + f1(x) + f1(x) + f1(x) + f1(x) + f1(x) + f1(x) + f1(x)
+var f3 = Function(x): return f2(x) + f2(x) + f2(x) + f2(x) + f2(x) + f2(x) + f2(x) + f2(x)
+var f4 = Function(x): return f3(x) + f3(x) + f3(x) + f3(x) + f3(x) + f3(x) + f3(x) + f3(x)
+var f5 = Function(x): return f4(x) + f4(x) + f4(x) + f4(x) + f4(x) + f4(x) + f4(x) + f4(x)
+var f6 = Function(x): return f5(x) + f5(x) + f5(x) + f5(x) + f5(x) + f5(x) + f5(x) + f5(x)
+var f7 = Function(x): return f6(x) + f6(x) + f6(x) + f6(x) + f6(x) + f6(x) + f6(x) + f6(x)
+var f8 = Function(x): return f7(x) + f7(x) + f7(x) + f7(x) + f7(x) + f7(x) + f7(x) + f7(x)
+if False:
+    io.print(f8(1))
+io.print("ok")

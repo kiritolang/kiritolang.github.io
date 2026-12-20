@@ -1,0 +1,4 @@
+loop condition: False
+return, then dead code: False
+call of a parameter: False
+a real one: True

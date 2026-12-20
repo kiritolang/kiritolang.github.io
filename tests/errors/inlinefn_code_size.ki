@@ -1,0 +1,9 @@
+# Eight calls per level: the inlined code would grow as 8^6.
+var f0 = InlineFunction(x): return x + 1
+var f1 = InlineFunction(x): return f0(x) + f0(x) + f0(x) + f0(x) + f0(x) + f0(x) + f0(x) + f0(x)
+var f2 = InlineFunction(x): return f1(x) + f1(x) + f1(x) + f1(x) + f1(x) + f1(x) + f1(x) + f1(x)
+var f3 = InlineFunction(x): return f2(x) + f2(x) + f2(x) + f2(x) + f2(x) + f2(x) + f2(x) + f2(x)
+var f4 = InlineFunction(x): return f3(x) + f3(x) + f3(x) + f3(x) + f3(x) + f3(x) + f3(x) + f3(x)
+var f5 = InlineFunction(x): return f4(x) + f4(x) + f4(x) + f4(x) + f4(x) + f4(x) + f4(x) + f4(x)
+var f6 = InlineFunction(x): return f5(x) + f5(x) + f5(x) + f5(x) + f5(x) + f5(x) + f5(x) + f5(x)
+f6(1)

@@ -1,0 +1,1 @@
+inlined_function_errors_at_the_call.ki:4:21: error: argument 'x' must be Integer, got String

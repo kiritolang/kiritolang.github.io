@@ -98,7 +98,7 @@ assert fails(["f", "--count="]) != "", "empty value for Integer option throws"
 # an option's value is the very next token, even if it looks like an option
 var q1 = build().parse(["f", "--name", "--verbose"])
 assert q1["name"] == "--verbose" and q1["verbose"] == False, "option value swallows the next token verbatim"
-# `=value` on a flag is ignored (the flag is just set True)
+# `=value` on a flag is ignored with a warning (the flag is just set True)
 assert build().parse(["f", "--verbose=anything"])["verbose"] == True, "=value on a flag is ignored"
 # a later repeat of an option wins
 assert build().parse(["f", "--count", "1", "--count", "2"])["count"] == 2, "last option value wins"

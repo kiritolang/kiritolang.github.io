@@ -1,0 +1,2 @@
+var lib = import("lib_default_error")
+lib.half(1)

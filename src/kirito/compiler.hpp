@@ -16,7 +16,7 @@
 #include "ast.hpp"
 #include "bytecode.hpp"
 #include "builtins.hpp"   // the core value types (Int/Float/Str/…) the emitted constants use
-#include "locals.hpp"     // collectBlockDecls + capturedLocals for slot-addressed locals
+#include "locals.hpp"     // collectBlockDecls + capturedLocals for slot-addressed locals, nameBindings for inlining
 #include "vm.hpp"
 
 namespace kirito {
@@ -47,8 +47,8 @@ public:
     void compile(const ast::Block& body, bool isFunction, const ast::FunctionExpr* fnDef = nullptr) {
         classScope_ = (isFunction && !fnDef);             // a class body: isFunction with no FunctionExpr def
         if (fnDef) assignLocalSlots(*fnDef, body);        // a function: slot-address its non-captured locals
-        else if (isFunction) collectClassEnvSlots(body);  // a class body (isFunction, no fnDef): index its names
-        constMutable_ = kirito::mutatedOrRedeclared(body);  // names a `var f = fn` must NOT be, to be inlinable
+        else bindings_ = nameBindings(body);
+        if (classScope_) collectClassEnvSlots(body);      // a class body: index its names
         compileBlock(body);
         if (isFunction) { emit(Op::LoadNone); emit(Op::Return); }
         else { emit(Op::LoadResult); emit(Op::Return); }
@@ -57,7 +57,11 @@ public:
 
     // Compile a single expression to a self-contained Proto (push the value, return it) — for a
     // parameter's default value, which is evaluated per call in the call scope.
-    void compileSingleExpr(const ast::Expr& e) { compileExpr(e); emit(Op::Return); }
+    void compileSingleExpr(const ast::Expr& e) {
+        compileExpr(e);
+        emit(Op::Return);
+        proto_.localCount = nextSlot_;
+    }
 
 private:
     // --- emit / operand tables ---
@@ -136,11 +140,10 @@ private:
     // A function body's non-captured, non-parameter locals get a frame slot (direct array index at
     // run time) instead of a name lookup. Captured locals (referenced by a nested function/class) and
     // parameters stay name-based — they live in the scope's vars_, where closures and the call binder
-    // find them. Module and class bodies never enable slots (slotsEnabled_ stays false): class bodies
-    // rely on scope.locals() to harvest methods, and module scopes are dynamic.
+    // find them. The names of a module or class body are never slotted: class bodies rely on
+    // scope.locals() to harvest methods, and module scopes are dynamic.
     void assignLocalSlots(const ast::FunctionExpr& fn, const ast::Block& body) {
-        slotsEnabled_ = true;
-        NameSet captured = capturedLocals(fn.params, body);
+        const NameSet captured = capturedLocals(fn.params, body, &bindings_);
         NameSet params;
         // Non-captured parameters get frame slots FIRST (slots 0..k-1, in parameter order) so the call
         // binder can place argument values into them by position. proto_.paramSlots[p] records each
@@ -179,19 +182,16 @@ private:
         auto it = slotOf_.find(name);
         return it == slotOf_.end() ? -1 : static_cast<int>(it->second);
     }
-    // A compiler-generated hidden local ($withN): always slottable inside a function scope.
-    void ensureHiddenSlot(const std::string& name) {
-        if (slotsEnabled_ && slotOf(name) < 0) defineSlot(name);
+    // A compiler-generated local ($with0, $inl0_x) is a frame slot in EVERY scope, never a binding: a module
+    // would list it, a class would harvest it as a member, and in a parameter default it would shift the
+    // parameters that are still being bound, which closures address by index. `display` is what a "not
+    // defined" error calls it: the user's name of an inlined body-local.
+    uint32_t defineHiddenSlot(const std::string& hidden, const std::string& display) {
+        const uint32_t slot = defineSlot(hidden);
+        proto_.localNames[slot] = display;
+        return slot;
     }
-    // Force a real frame slot for a hidden inline body-local EVEN at module scope (where slotsEnabled_ is
-    // false), so LoadLocal's undefined-check applies and a ClearLocal can reset it per inline entry — the
-    // frame reserves localCount slots regardless of scope. `display` is the ORIGINAL user name, stored as
-    // the slot's localName so a "not defined" error reads `b`, not the mangled `$inlN_loc_b`. Returns the slot.
-    uint32_t forceHiddenSlot(const std::string& hidden, const std::string& display) {
-        int s = slotOf(hidden);
-        if (s < 0) { s = static_cast<int>(defineSlot(hidden)); proto_.localNames[static_cast<std::size_t>(s)] = display; }
-        return static_cast<uint32_t>(s);
-    }
+    void defineHiddenSlot(const std::string& hidden) { defineSlot(hidden); }
     // Emit a read / declare / rebind of a name, choosing the slot fast path when the name is slotted.
     void emitLoad(const std::string& name, SourceSpan span) {
         int s = slotOf(name);
@@ -210,18 +210,17 @@ private:
     }
 
     // --- function inlining (compile-time, hygienic; the transform is gated by vm_.inliningEnabled()) ---
-    // v1 inlines a directly-called lambda literal that is capture-free (references only its params +
-    // globals), a single `return EXPR`, flat (no nested function literal), unannotated, at exact
-    // positional arity. Such a call becomes: evaluate each argument once into a fresh caller frame slot,
-    // then emit the body expression with param names rebound to those slots — no call frame, no scope
-    // allocation, identical result. Names inside the body resolve ONLY to those slots or to globals
-    // (isolation by construction); caller locals are invisible to the body and vice versa. This is the
-    // shared primitive Part C (combinator lowering) reuses. Multi-statement / capturing / annotated
-    // bodies are simply not v1 candidates and compile as a normal call (correct, not a fallback).
+    // A direct call of a function literal, or of a name that certainly holds one (liveHelpers_), becomes:
+    // evaluate each argument once into a fresh frame slot, fill the defaults, check the annotations, then the
+    // body with its names rebound to those slots — no call frame, no scope allocation, identical result. Names
+    // inside the body resolve ONLY to those slots, to captures or to globals; caller locals are invisible to
+    // the body and vice versa. A `Function` is inlined if its body is a single `return EXPR`, an
+    // `InlineFunction` with any body inlineMultiScanBlock accepts; whatever a `Function` call cannot do
+    // inline, binding errors included, is an ordinary call. Builtin loops (map/filter/sorted/min/max) splice
+    // their callback the same way.
     int inlineCounter_ = 0;
     // One rebinding for a name inside an inlined body, consulted by visit(NameExpr): a PARAMETER reads a
-    // unique hidden binding ($inlN_x / $cmbN_x) holding its once-evaluated argument (frame slot in a
-    // function, module binding at top level; `$`-prefixed so never a module export); a CAPTURE reads the
+    // unique hidden slot ($inlN_x) holding its once-evaluated argument; a CAPTURE reads the
     // enclosing variable IN PLACE via LoadVar(capDepth, capIndex) — the call site is exactly one scope
     // shallower than the lambda body, so a body capture at (envDepth, envIndex) is (envDepth-1, envIndex)
     // here. Reading a capture in place (not lifting once) matches closure-by-reference semantics and is
@@ -229,11 +228,20 @@ private:
     // captured variable (write-through closures are forbidden), so repeated reads are consistent.
     struct InlineBind { std::string name; std::string hidden; bool capture; uint16_t capDepth; uint32_t capIndex; };
     const std::vector<InlineBind>* inlineRebind_ = nullptr;
-    NameSet constMutable_;   // names rebound/redeclared in this body -> NOT an immutable const-fn binding
-    using ConstFnTable = fum::unordered_map<std::string, const ast::FunctionExpr*>;
-    ConstFnTable constLambdaDefs_;                        // f -> its literal (inlinable)
+    NameBindings bindings_;   // where each name of this scope is bound
+    // f -> its literal, for every `var f = <literal>` whose one binding has certainly run at the point being
+    // compiled: from the declaration to the end of its block. After the block f may be anything (an unset
+    // name, a parameter), so compileBlock drops what its block added; helperLog_ lists the names in order.
+    fum::unordered_map<std::string, const ast::FunctionExpr*> liveHelpers_;
+    std::vector<std::string> helperLog_;
     std::vector<const ast::FunctionExpr*> inlineStack_;   // lambdas currently being inlined (cycle guard)
-    static constexpr std::size_t kMaxInlineDepth = 8;     // backstop vs mutual recursion / code-size blowup
+    static constexpr std::size_t kMaxInlineDepth = 8;     // backstop vs mutual recursion
+    // Instructions one inlined call may grow to, with everything inlined into it: k calls per helper at each
+    // of 8 levels are k^8 bodies. A Function stops being inlined well before an InlineFunction becomes an
+    // error, so the optimization never uses up what the guarantee needs.
+    static constexpr std::size_t kMaxAutoInlineCode = 2000;
+    static constexpr std::size_t kMaxInlineCode = 20000;
+    std::size_t inlineStart_ = 0;                         // where the code of the outermost inlined call starts
     // Active multi-statement inline bodies (innermost = back()). A `return` inside such a body does NOT
     // emit Op::Return (which would exit the CALLER); it unwinds the body's own frames, leaves its value on
     // the stack and jumps to the body's single exit label. frameBoundary is frames_.size() at entry: the
@@ -249,14 +257,14 @@ private:
         return nullptr;
     }
 
-    // The const helper a callee NAME denotes here, or nullptr. Inside a spliced body a parameter or
-    // body-local hides a same-named helper of the enclosing scope, exactly as it would in a real call. A
-    // CAPTURE of the name stays eligible: the tables only hold helpers declared in the scope being
-    // compiled, and a name has one binding per scope, so the capture is that helper.
-    const ast::FunctionExpr* constHelper(const std::string& name, const ConstFnTable& defs) const {
+    // The helper a callee NAME denotes here, or nullptr. Inside a spliced body a parameter or body-local
+    // hides a same-named helper of the enclosing scope, exactly as it would in a real call. A CAPTURE of the
+    // name stays eligible: the table only holds helpers declared in the scope being compiled, and a name has
+    // one binding per scope, so the capture is that helper.
+    const ast::FunctionExpr* liveHelper(const std::string& name) const {
         if (inlineBindFor(name)) return nullptr;
-        auto it = defs.find(name);
-        return it == defs.end() ? nullptr : it->second;
+        auto it = liveHelpers_.find(name);
+        return it == liveHelpers_.end() ? nullptr : it->second;
     }
 
     // A throw records the call depth it happened at, which is how an iterator tells a StopIteration raised
@@ -264,8 +272,17 @@ private:
     // the operand carries how many real calls they stand for.
     void emitThrow(Op op, SourceSpan span) { emit(op, static_cast<uint32_t>(inlineStack_.size()), span); }
 
+    void enterInlined(const ast::FunctionExpr& fn) {
+        if (inlineStack_.empty()) inlineStart_ = proto_.code.size();
+        inlineStack_.push_back(&fn);
+    }
+    bool inlinedCodeExceeds(std::size_t limit) const {
+        return !inlineStack_.empty() && proto_.code.size() - inlineStart_ > limit;
+    }
+
     bool inlineBlocked(const ast::FunctionExpr* fn) const {
         if (inlineStack_.size() >= kMaxInlineDepth) return true;
+        if (inlinedCodeExceeds(fn->mustInline ? kMaxInlineCode : kMaxAutoInlineCode)) return true;
         for (const ast::FunctionExpr* f : inlineStack_) if (f == fn) return true;  // already inlining it -> cycle
         return false;
     }
@@ -275,60 +292,108 @@ private:
         return static_cast<uint32_t>(proto_.envVars.size() - 1);
     }
 
-    // The body expression of an inline-eligible lambda, or nullptr, filling `caps` with the captured
-    // NameExprs (enclosing variables the body reads). Eligible = a single `return EXPR`, flat (no nested
-    // function literal), unannotated, no parameter defaults/varargs, and every non-param reference is a
-    // genuine global or an env-indexed capture (inlineBodyScan). Arity/context are the CALLER's concern.
-    const ast::Expr* lambdaInlineBody(const ast::FunctionExpr& fn, std::vector<const ast::NameExpr*>& caps) const {
-        if (!vm_.inliningEnabled() || !fn.returnAnnotation.empty()) return nullptr;
-        for (const auto& p : fn.params)
-            if (!p.annotation.empty() || p.defaultValue) return nullptr;
+    // EXPR of a body that is a single `return EXPR`, or nullptr.
+    static const ast::Expr* returnedExpr(const ast::FunctionExpr& fn) {
         if (fn.body.size() != 1) return nullptr;
         const auto* r = dynamic_cast<const ast::ReturnStmt*>(fn.body[0].get());
-        if (!r || !r->value) return nullptr;
-        NameSet params;
-        for (const auto& p : fn.params) params.insert(p.name);
-        if (!kirito::inlineBodyScan(*r->value, params, caps)) return nullptr;
-        return r->value.get();
+        return r ? r->value.get() : nullptr;
     }
 
-    // Resolve a call's callee to an inline-eligible lambda — a literal `(Function...)(...)` or a NameExpr
-    // bound to an immutable const-fn (var f = <literal>, never rebound). Returns the body + sets fnOut +
-    // fills caps; nullptr if not a candidate. Recursion needs no special guard: a self/peer-referencing
-    // body captures a non-global name; that capture reads a stale enclosing slot only if... in fact a
-    // recursive const-fn `f` references `f`, which is env-indexed at the DEFINING scope and would be
-    // relocated correctly — but `f` is not yet assigned when inlined, so we exclude a callee that
-    // captures its own binding name below.
-    const ast::Expr* inlineBodyIfCandidate(const ast::CallExpr& e, const ast::FunctionExpr*& fnOut,
-                                           std::vector<const ast::NameExpr*>& caps) const {
-        const ast::FunctionExpr* fn = dynamic_cast<const ast::FunctionExpr*>(e.callee.get());
-        const std::string* boundName = nullptr;
-        if (!fn)
-            if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
-                if ((fn = constHelper(nm->name, constLambdaDefs_))) boundName = &nm->name;
-        if (!fn || e.args.size() != fn->params.size() || inlineBlocked(fn)) return nullptr;  // arity + cycle guard
-        for (const auto& a : e.args)
-            if (!a.name.empty() || dynamic_cast<const ast::StarExpr*>(a.value.get())) return nullptr;  // no kw/starred
-        const ast::Expr* body = lambdaInlineBody(*fn, caps);
-        if (!body) return nullptr;
-        // A const-fn that captures its OWN binding name is recursive — not inlinable (the binding is not
-        // yet defined when we splice the body, and inlining would loop). Fall back to a normal call.
-        if (boundName)
-            for (const ast::NameExpr* c : caps) if (c->name == *boundName) return nullptr;
-        fnOut = fn;
-        return body;
+    // Neither an annotation to check nor a default to fill: all that a `Function` inlined by itself may have.
+    static bool hasPlainSignature(const ast::FunctionExpr& fn) {
+        return fn.returnAnnotation.empty() &&
+               std::all_of(fn.params.begin(), fn.params.end(),
+                           [](const ast::Param& p) { return p.annotation.empty() && !p.defaultValue; });
+    }
+
+    // Can the body and the defaults of `fn` be spliced into a caller? Fills `caps` with the captured NameExprs
+    // (enclosing variables the body reads). Arity and context are the caller's concern.
+    static bool isInlinable(const ast::FunctionExpr& fn, std::vector<const ast::NameExpr*>& caps) {
+        const ast::Expr* result = returnedExpr(fn);
+        if (!result && !fn.mustInline) return false;
+        NameSet names;
+        for (const auto& p : fn.params) {   // a default sees the parameters before it, and no local of the body
+            if (p.defaultValue && !kirito::inlineBodyScan(*p.defaultValue, names, caps)) return false;
+            names.insert(p.name);
+        }
+        if (result) return kirito::inlineBodyScan(*result, names, caps);
+        collectBlockDecls(fn.body, names);
+        return kirito::inlineMultiScanBlock(fn.body, names, caps);
+    }
+
+    // The function that `e` certainly denotes here — a literal, or a live helper's name — if it can be spliced
+    // at this point, else nullptr. A helper that reads its own name is recursive and stays a call.
+    const ast::FunctionExpr* inlinableFunction(const ast::Expr& e, std::vector<const ast::NameExpr*>& caps) const {
+        if (!vm_.inliningEnabled()) return nullptr;
+        const auto* name = dynamic_cast<const ast::NameExpr*>(&e);
+        const auto* fn = name ? liveHelper(name->name) : dynamic_cast<const ast::FunctionExpr*>(&e);
+        if (!fn || inlineBlocked(fn) || !isInlinable(*fn, caps)) return nullptr;
+        if (name)
+            for (const ast::NameExpr* c : caps) if (c->name == name->name) return nullptr;
+        return fn;
+    }
+
+    static std::string inlineName(const ast::FunctionExpr& fn) { return fn.name.empty() ? "<anonymous>" : fn.name; }
+
+    // Which parameter each argument of a call binds, matched positional-then-keyword like the runtime binder.
+    // `error` is set if the call cannot bind: the compile error of an InlineFunction, while the call of a
+    // Function is left to raise its own at run time.
+    struct ArgumentBinding {
+        std::vector<std::size_t> params;
+        std::optional<KiritoError> error;
+    };
+    static ArgumentBinding bindArguments(const ast::CallExpr& e, const ast::FunctionExpr& fn) {
+        const std::size_t np = fn.params.size();
+        std::vector<bool> bound(np, false);
+        ArgumentBinding out;
+        std::size_t pos = 0;
+        bool sawNamed = false;
+        for (const auto& arg : e.args) {
+            std::size_t idx = 0;
+            if (arg.name.empty()) {
+                if (sawNamed) return {{}, KiritoError("positional argument follows keyword argument", e.span)};
+                if (pos >= np)
+                    return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' takes " + std::to_string(np) +
+                                            " positional argument(s) but more were given", e.span)};
+                idx = pos++;
+            } else {
+                sawNamed = true;
+                while (idx < np && fn.params[idx].name != arg.name) ++idx;
+                if (idx == np)
+                    return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' got an unexpected keyword argument '" +
+                                            arg.name + "'", e.span)};
+                if (bound[idx])
+                    return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' got multiple values for argument '" +
+                                            arg.name + "'", e.span)};
+            }
+            bound[idx] = true;
+            out.params.push_back(idx);
+        }
+        for (std::size_t i = 0; i < np; ++i)
+            if (!bound[i] && !fn.params[i].defaultValue)
+                return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' missing required argument '" +
+                                        fn.params[i].name + "'", e.span)};
+        return out;
     }
 
     // The InlineFunction (mustInline) callee of this call — a literal `(InlineFunction...)(...)` or a
     // NameExpr bound to a const `var f = InlineFunction(...)` — or nullptr. Used to enforce the
-    // inline-or-loud-error guarantee: reached only after inlineBodyIfCandidate has already DECLINED to
+    // inline-or-loud-error guarantee: reached only after tryEmitInlinedCall has already DECLINED to
     // inline, so a non-null result here means the guaranteed inline failed and must be a compile error.
     const ast::FunctionExpr* mustInlineCallee(const ast::CallExpr& e) const {
         if (const auto* fn = dynamic_cast<const ast::FunctionExpr*>(e.callee.get()))
             return fn->mustInline ? fn : nullptr;
         if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
-            return constHelper(nm->name, constMustInlineDefs_);
+            if (!inlineBindFor(nm->name))
+                if (auto it = bindings_.find(nm->name); it != bindings_.end())
+                    if (const auto* fn = it->second.constantFunction(); fn && fn->mustInline) return fn;
         return nullptr;
+    }
+
+    // Has the declaration of a callee found by mustInlineCallee certainly run at this call?
+    bool calleeIsDeclared(const ast::CallExpr& e) const {
+        const auto* name = dynamic_cast<const ast::NameExpr*>(e.callee.get());
+        return !name || liveHelper(name->name);
     }
 
     // Diagnose exactly why a guaranteed InlineFunction call could not inline and throw the matching compile
@@ -336,13 +401,14 @@ private:
     // follow Kirito's bare lowercase what:why(how-to-fix) idiom. Only reached under inliningEnabled();
     // --no-inline demotes InlineFunction to a plain Function so none of these fire.
     [[noreturn]] void throwInlineFailure(const ast::CallExpr& e, const ast::FunctionExpr& fn) const {
-        std::string nm = fn.name.empty() ? std::string("<anonymous>") : fn.name;
-        // Reached only after BOTH the single-expression and the multi-statement candidacy declined —
-        // keyword args, defaults, annotations, and arity are handled during binding, so they are NOT
-        // failure reasons here. What remains: the depth/recursion guards or a body shape that cannot be
-        // spliced. (A starred call argument cannot occur — `f(*xs)` is a parse error; there is no
-        // call-site splat — so no guard for it.) One SSOT recursion message covers self- AND mutual
-        // recursion (both a direct cycle on inlineStack_ and a const-fn whose body captures its own name).
+        const std::string nm = inlineName(fn);
+        if (!calleeIsDeclared(e))
+            throw KiritoError("cannot inline InlineFunction '" + nm + "': it is called before its declaration or after "
+                              "the block that declares it, where it may not be set — declare it in an enclosing "
+                              "block, or use Function", e.span);
+        // (A starred call argument cannot occur — `f(*xs)` is a parse error; there is no call-site splat — so
+        // no guard for it.) One SSOT recursion message covers self- AND mutual recursion (both a direct cycle
+        // on inlineStack_ and a const-fn whose body captures its own name).
         const std::string recMsg = "cannot inline InlineFunction '" + nm + "': it is recursive (an "
             "InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)";
         if (inlineStack_.size() >= kMaxInlineDepth)
@@ -350,57 +416,53 @@ private:
                               "use Function", e.span);
         for (const ast::FunctionExpr* f : inlineStack_)
             if (f == &fn) throw KiritoError(recMsg, e.span);
+        if (inlinedCodeExceeds(kMaxInlineCode))
+            throw KiritoError("cannot inline InlineFunction '" + nm + "': the call it is inlined into has grown to "
+                              "more than " + std::to_string(kMaxInlineCode) + " instructions — use Function", e.span);
         std::vector<const ast::NameExpr*> caps;
-        NameSet bodyLocals;
-        kirito::collectBlockDecls(fn.body, bodyLocals);
-        NameSet lp = bodyLocals;
-        for (const auto& p : fn.params) lp.insert(p.name);
-        kirito::inlineMultiScanBlock(fn.body, lp, caps);   // best-effort caps for the recursion message
+        const bool inlinable = isInlinable(fn, caps);   // best-effort caps for the recursion message
         if (const auto* nmExpr = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
             for (const ast::NameExpr* c : caps)
                 if (c->name == nmExpr->name) throw KiritoError(recMsg, e.span);
+        if (inlinable) throw *bindArguments(e, fn).error;
         throw KiritoError("cannot inline InlineFunction '" + nm + "': its body cannot be inlined in this version "
                           "(it uses a class, a nested function, a parameter default that reads "
                           "an enclosing name, or a name that is not a parameter, local, global, or capture) — "
                           "use Function", e.span);
     }
 
-    // Record `var f = <inline-eligible function literal>` as an immutable const-fn binding, so later
-    // calls `f(x)` in this scope inline. Only when f is never rebound/redeclared (constMutable_).
-    void trackConstLambda(const ast::VarDeclStmt& s) {
-        if (s.names.size() != 1 || s.starIndex != -1 || s.forceUnpack) return;
+    // From here to the end of the block, calls of an inlinable `var f = <function literal>` inline. An
+    // InlineFunction counts whatever its body: a call that cannot inline it is an error, not a call.
+    void trackHelper(const ast::VarDeclStmt& s) {
         const auto* fn = dynamic_cast<const ast::FunctionExpr*>(s.init.get());
-        if (!fn || constMutable_.count(s.names[0])) return;
-        // An InlineFunction const-binding is recorded even when its body is not single-return inlinable,
-        // so a later call still raises the must-inline error (rather than silently compiling a call).
-        if (fn->mustInline) constMustInlineDefs_[s.names[0]] = fn;
+        if (!fn) return;
+        auto sites = bindings_.find(s.names[0]);
+        if (sites == bindings_.end() || sites->second.constantFunction() != fn) return;
         std::vector<const ast::NameExpr*> caps;
-        if (lambdaInlineBody(*fn, caps)) constLambdaDefs_[s.names[0]] = fn;
+        if (!fn->mustInline && !isInlinable(*fn, caps)) return;
+        if (liveHelpers_.emplace(s.names[0], fn).second) helperLog_.push_back(s.names[0]);
     }
 
-    // A lambda literal that can be spliced into a loop over a builtin's iterable: inline-eligible, with the
-    // element as its only parameter, and not already being spliced (cycle guard).
-    struct ElementLambda {
+    // A function that can be spliced into a loop over a builtin's iterable, which calls it with the element as
+    // its only argument. A body of several statements stays a call: its `return` would need a jump per element.
+    struct ElementCallback {
         const ast::FunctionExpr* fn = nullptr;
-        const ast::Expr* body = nullptr;
         std::vector<const ast::NameExpr*> caps;
     };
-    std::optional<ElementLambda> elementLambda(const ast::Expr& callback) const {
-        ElementLambda out;
-        out.fn = dynamic_cast<const ast::FunctionExpr*>(&callback);
-        if (!out.fn || out.fn->params.size() != 1 || inlineBlocked(out.fn)) return std::nullopt;
-        out.body = lambdaInlineBody(*out.fn, out.caps);
-        if (!out.body) return std::nullopt;
+    std::optional<ElementCallback> elementCallback(const ast::Expr& callback) const {
+        ElementCallback out;
+        const auto* literal = dynamic_cast<const ast::FunctionExpr*>(&callback);
+        if (!literal || !hasPlainSignature(*literal)) return std::nullopt;
+        out.fn = inlinableFunction(callback, out.caps);
+        if (!out.fn || !returnedExpr(*out.fn) || out.fn->params.size() != 1) return std::nullopt;
         return out;
     }
 
-    // Combinator lowering (Part C): a lambda literal passed as `map`/`filter`'s callback, inline-eligible
-    // and taking exactly one parameter (the element). Guarded so a user shadow of `map`/`filter` (which
-    // resolves to a local, not the builtin slot) is never lowered.
+    // Combinator lowering (Part C): an inlinable function passed as `map`/`filter`'s callback. Guarded so a
+    // user shadow of `map`/`filter` (which resolves to a local, not the builtin slot) is never lowered.
     enum class Combinator { None, Map, Filter };
-    Combinator recognizeForCombinator(const ast::Expr& iterable, ElementLambda& callbackOut,
+    Combinator recognizeForCombinator(const ast::Expr& iterable, ElementCallback& callbackOut,
                                       const ast::Expr*& srcOut) const {
-        if (!vm_.inliningEnabled()) return Combinator::None;
         const auto* call = dynamic_cast<const ast::CallExpr*>(&iterable);
         if (!call || call->args.size() != 2) return Combinator::None;
         for (const auto& a : call->args)
@@ -410,30 +472,24 @@ private:
         Combinator which = callee->name == "map" ? Combinator::Map
                          : callee->name == "filter" ? Combinator::Filter : Combinator::None;
         if (which == Combinator::None) return Combinator::None;
-        auto callback = elementLambda(*call->args[0].value);
+        auto callback = elementCallback(*call->args[0].value);
         if (!callback) return Combinator::None;
         callbackOut = std::move(*callback); srcOut = call->args[1].value.get();
         return which;
     }
 
-    // Splice a per-element callback: element=pop, push its result. Returns the hidden binding that still
-    // holds the element.
-    std::string emitElementLambda(const ElementLambda& callback, SourceSpan span) {
-        const std::string elem = "$cmb" + std::to_string(inlineCounter_++) + "_" + callback.fn->params[0].name;
-        ensureHiddenSlot(elem);
-        emitStore(elem, span);
-        std::vector<InlineBind> binds{InlineBind{callback.fn->params[0].name, elem, false, 0, 0}};
-        addCaptureBinds(callback.caps, binds);             // captures read in place per element (LoadVar)
-        const auto* prev = inlineRebind_;
-        inlineRebind_ = &binds;
-        inlineStack_.push_back(callback.fn);
-        compileExpr(*callback.body);
-        inlineStack_.pop_back();
-        inlineRebind_ = prev;
-        return elem;
+    // Splice a per-element callback: element=pop, push its result. Returns the hidden slot that still holds
+    // the element.
+    std::string emitElementCallback(const ElementCallback& callback, SourceSpan span) {
+        std::vector<std::string> slots(callback.fn->params.size());
+        const int n = inlineCounter_++;
+        slots[0] = hiddenParameter(n, *callback.fn, 0);
+        emitStore(slots[0], span);
+        emitInlined(*callback.fn, n, slots, callback.caps, span);
+        return slots[0];
     }
 
-    // A single-iterable `min`/`max` or `sorted` whose `key` is an inline-eligible lambda literal, as a loop
+    // A single-iterable `min`/`max` or `sorted` whose `key` is an inlinable function, as a loop
     // with the key spliced in. The comparison and the sort are the builtins' own (extremumReplaces,
     // sortByKeys), and everything runs in the same order as in a call. False: not such a call, nothing emitted.
     bool tryEmitKeyedReduction(const ast::CallExpr& e) {
@@ -454,7 +510,7 @@ private:
             sawReverse = true;
         }
         if (!key) return false;
-        const auto callback = elementLambda(*key);
+        const auto callback = elementCallback(*key);
         if (!callback) return false;
 
         const uint32_t notIterable = addName(callee->name + "() argument is not iterable");
@@ -473,7 +529,7 @@ private:
         const uint32_t top = here();
         const std::size_t exit = emit(Op::ForIter, 0, e.span);
         if (!isSorted) emit(Op::Dup);                      // the item itself, for ExtremumStep
-        emitElementLambda(*callback, e.span);
+        emitElementCallback(*callback, e.span);
         if (isSorted) emit(Op::AppendKey, 0, e.span);
         else emit(Op::ExtremumStep, wantMax, e.span);
         emit(Op::Jump, top);
@@ -495,166 +551,105 @@ private:
         }
     }
 
-    void emitInlinedCall(const ast::CallExpr& e, const ast::FunctionExpr& fn, const ast::Expr& body,
-                         const std::vector<const ast::NameExpr*>& caps) {
-        int n = inlineCounter_++;
-        std::vector<InlineBind> binds;
-        binds.reserve(fn.params.size() + caps.size());
-        for (std::size_t i = 0; i < fn.params.size(); ++i) {
-            compileExpr(*e.args[i].value);   // evaluate the argument ONCE, in order, in the caller context
-            std::string hidden = "$inl" + std::to_string(n) + "_" + fn.params[i].name;
-            ensureHiddenSlot(hidden);        // frame slot inside a function; a module binding at top level
-            emitStore(hidden, e.span);
-            binds.push_back(InlineBind{fn.params[i].name, hidden, false, 0, 0});
+    // Compile a call into its caller if it can be; false: nothing emitted.
+    bool tryEmitInlinedCall(const ast::CallExpr& e) {
+        std::vector<const ast::NameExpr*> caps;
+        const ast::FunctionExpr* fn = inlinableFunction(*e.callee, caps);
+        if (!fn) return false;
+        const bool keywords = std::any_of(e.args.begin(), e.args.end(), [](const auto& a) { return !a.name.empty(); });
+        if (!fn->mustInline && (keywords || !hasPlainSignature(*fn))) return false;
+        const ArgumentBinding binding = bindArguments(e, *fn);
+        if (binding.error) return false;
+        const int n = inlineCounter_++;
+        std::vector<std::string> slots(fn->params.size());
+        for (std::size_t i = 0; i < e.args.size(); ++i) {   // each ONCE, in source order, in the caller's context
+            compileExpr(*e.args[i].value);
+            slots[binding.params[i]] = hiddenParameter(n, *fn, binding.params[i]);
+            emitStore(slots[binding.params[i]], e.span);
         }
-        addCaptureBinds(caps, binds);
-        const auto* prev = inlineRebind_;   // save/restore supports nested inlines
-        inlineRebind_ = &binds;
-        inlineStack_.push_back(&fn);        // cycle guard: a nested inline of the same lambda falls back
-        compileExpr(body);                  // the body value is left on the stack = the call's result
-        inlineStack_.pop_back();
-        inlineRebind_ = prev;
-    }
-
-    // The InlineFunction (opt-in) MULTI-STATEMENT candidacy: a body without a class or nested function
-    // (see inlineMultiScanBlock), non-recursive, within the depth cap. Keyword
-    // arguments, parameter defaults, and type annotations ARE supported (bound + checked in
-    // emitInlinedMultiCall); a starred arg is not. Arity/keyword validity is enforced during binding, so
-    // it is NOT screened here — this gate is about whether the body shape can be spliced at all. Fills
-    // caps + bodyLocals. A default's own referenced names are scanned during emission, not here.
-    bool multiInlineCandidate(const ast::CallExpr& e, const ast::FunctionExpr& fn,
-                              std::vector<const ast::NameExpr*>& caps, NameSet& bodyLocals) const {
-        if (!vm_.inliningEnabled() || inlineBlocked(&fn)) return false;
-        for (const auto& a : e.args)
-            if (dynamic_cast<const ast::StarExpr*>(a.value.get())) return false;   // no *args splatting
-        kirito::collectBlockDecls(fn.body, bodyLocals);
-        for (const auto& p : fn.params) bodyLocals.erase(p.name);   // redeclared: the same binding as the parameter
-        NameSet lp = bodyLocals;
-        for (const auto& p : fn.params) lp.insert(p.name);
-        if (!kirito::inlineMultiScanBlock(fn.body, lp, caps)) return false;
-        // A default expression may read earlier parameters, captures, or globals — scan it under the same
-        // name set (params + locals) so a default that reads an unresolvable name is rejected up front.
-        for (const auto& p : fn.params)
-            if (p.defaultValue && !kirito::inlineBodyScan(*p.defaultValue, lp, caps)) return false;
-        if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
-            for (const ast::NameExpr* c : caps) if (c->name == nm->name) return false;  // const-fn recursion
+        emitInlined(*fn, n, slots, caps, e.span);
         return true;
     }
 
-    void emitInlinedMultiCall(const ast::CallExpr& e, const ast::FunctionExpr& fn,
-                              const std::vector<const ast::NameExpr*>& caps, const NameSet& bodyLocals) {
-        int n = inlineCounter_++;
-        std::string who = fn.name.empty() ? std::string("<anonymous>") : fn.name;
-        std::size_t np = fn.params.size();
-        std::vector<bool> bound(np, false);
-        std::vector<std::string> slot(np);
-        auto slotName = [&](std::size_t i) { return "$inl" + std::to_string(n) + "_" + fn.params[i].name; };
+    std::string hiddenParameter(int n, const ast::FunctionExpr& fn, std::size_t i) {
+        std::string hidden = "$inl" + std::to_string(n) + "_" + fn.params[i].name;
+        defineHiddenSlot(hidden);
+        return hidden;
+    }
 
-        // 1. Explicit arguments — matched positional-then-keyword like the runtime binder, evaluated ONCE
-        //    in call-site SOURCE ORDER, in the CALLER context (inlineRebind_ still points at the caller's
-        //    frame). Arity / unknown-keyword / duplicate errors are compile-time.
-        std::size_t pos = 0;
-        for (const auto& arg : e.args) {
-            std::size_t idx;
-            if (arg.name.empty()) {
-                if (pos >= np)
-                    throw KiritoError("InlineFunction '" + who + "' takes " + std::to_string(np) +
-                                      " positional argument(s) but more were given", e.span);
-                idx = pos++;
-            } else {
-                idx = np;
-                for (std::size_t i = 0; i < np; ++i) if (fn.params[i].name == arg.name) { idx = i; break; }
-                if (idx == np)
-                    throw KiritoError("InlineFunction '" + who + "' got an unexpected keyword argument '" +
-                                      arg.name + "'", e.span);
-                if (bound[idx])
-                    throw KiritoError("InlineFunction '" + who + "' got multiple values for argument '" +
-                                      arg.name + "'", e.span);
-            }
-            compileExpr(*arg.value);
-            std::string hidden = slotName(idx);
-            ensureHiddenSlot(hidden);
-            emitStore(hidden, e.span);
-            slot[idx] = hidden;
-            bound[idx] = true;
-        }
-
-        // 2. Activate the inline frame's parameter + capture rebinds BEFORE compiling defaults, so a
-        //    default expression reads an earlier parameter via its $arg slot / a captured name via $cap.
+    // Everything of an inlined call after its arguments: `slots` names the hidden slot of each parameter that
+    // an argument bound, "" for one that takes its default. Leaves the result on the stack. Errors that a
+    // normal call would raise while binding or returning are attributed to the call site, `span`.
+    void emitInlined(const ast::FunctionExpr& fn, int n, std::vector<std::string>& slots,
+                     const std::vector<const ast::NameExpr*>& caps, SourceSpan span) {
         std::vector<InlineBind> binds;
-        for (std::size_t i = 0; i < np; ++i)
-            if (bound[i]) binds.push_back(InlineBind{fn.params[i].name, slot[i], false, 0, 0});
+        for (std::size_t i = 0; i < slots.size(); ++i)
+            if (!slots[i].empty()) binds.push_back(InlineBind{fn.params[i].name, slots[i], false, 0, 0});
         addCaptureBinds(caps, binds);
-        const auto* prev = inlineRebind_;
+        const auto* prev = inlineRebind_;   // save/restore supports nested inlines
         inlineRebind_ = &binds;
-
-        // 3. Fill unbound parameters from their defaults, in PARAM order, in the CALLEE context; a missing
-        //    required parameter is a compile error. Each filled default is added to the rebind so a later
-        //    default can read it.
-        for (std::size_t i = 0; i < np; ++i) {
-            if (bound[i]) continue;
-            if (!fn.params[i].defaultValue)
-                throw KiritoError("InlineFunction '" + who + "' missing required argument '" +
-                                  fn.params[i].name + "'", e.span);
-            std::string hidden = slotName(i);
-            ensureHiddenSlot(hidden);
-            compileExpr(*fn.params[i].defaultValue);
-            emitStore(hidden, e.span);
-            slot[i] = hidden;
-            bound[i] = true;
-            binds.push_back(InlineBind{fn.params[i].name, hidden, false, 0, 0});
-        }
-
-        // 4. Enforce parameter annotations in PARAM order (matching the runtime binder), reusing the same
-        //    annotationSatisfied predicate via CheckAnnotation (peek the bound value, no bytecode reimpl).
-        for (std::size_t i = 0; i < np; ++i)
-            if (!fn.params[i].annotation.empty()) {
-                emitLoad(slot[i], e.span);
-                emitCheckAnnotation(fn.params[i].annotation, fn.params[i].name, false, e.span);
+        // Like the runtime binder: parameter by parameter, the default, then the annotation, so that the same
+        // error wins. CheckAnnotation peeks, with the predicate and the wording of a normal call.
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            const ast::Param& p = fn.params[i];
+            if (slots[i].empty()) {
+                compileExpr(*p.defaultValue);
+                slots[i] = hiddenParameter(n, fn, i);
+                emitStore(slots[i], span);
+                binds.push_back(InlineBind{p.name, slots[i], false, 0, 0});
+            }
+            if (!p.annotation.empty()) {
+                emitLoad(slots[i], span);
+                emitCheckAnnotation(p.annotation, p.name, false, span);
                 emit(Op::Pop);
             }
+        }
+        if (const ast::Expr* result = returnedExpr(fn)) {
+            enterInlined(fn);               // cycle guard: a nested inline of the same function is refused
+            compileExpr(*result);
+            inlineStack_.pop_back();
+        } else {
+            emitInlinedStatements(fn, n, binds, span);
+        }
+        emitCheckAnnotation(fn.returnAnnotation, "", true, span);
+        inlineRebind_ = prev;
+    }
 
-        // 5. Body-declared locals: a fresh hidden FRAME SLOT each ($inlN_loc_<name>), forced even at module
-        //    scope so it is slot-addressed (never clobbers a caller local or a real global) and can be
-        //    RESET to "undefined" per inline entry — a body-local shares the caller's frame, so without a
-        //    reset a looped call site would leak the previous iteration's value into a path where the var
-        //    did not execute (a silent stale read vs. a normal call's "not defined").
-        std::vector<uint32_t> localSlots;
-        localSlots.reserve(bodyLocals.size());
-        for (const auto& name : bodyLocals) {
-            std::string hidden = "$inl" + std::to_string(n) + "_loc_" + name;
-            localSlots.push_back(forceHiddenSlot(hidden, name));
+    // A body of several statements: its locals become hidden slots, its `return`s leave their value on the
+    // stack and jump to the end.
+    void emitInlinedStatements(const ast::FunctionExpr& fn, int n, std::vector<InlineBind>& binds, SourceSpan span) {
+        // A body-local shares the caller's frame, so it is RESET to "undefined" per inline entry — without a
+        // reset a looped call site would leak the previous iteration's value into a path where the var did not
+        // execute (a silent stale read vs. a normal call's "not defined").
+        NameSet locals;
+        collectBlockDecls(fn.body, locals);
+        for (const auto& p : fn.params) locals.erase(p.name);   // redeclared: the same binding as the parameter
+        for (const auto& name : locals) {
+            const std::string hidden = "$inl" + std::to_string(n) + "_loc_" + name;
+            emit(Op::ClearLocal, defineHiddenSlot(hidden, name), span);
             binds.push_back(InlineBind{name, hidden, false, 0, 0});
         }
-        for (uint32_t sl : localSlots) emit(Op::ClearLocal, sl, e.span);   // fresh "not defined" each entry
-
-        // 6. Emit the body with return-lowering (return -> value on the stack + jump to the exit label).
-        inlineStack_.push_back(&fn);
+        enterInlined(fn);
         std::vector<std::size_t> exitJumps;
         inlineReturns_.push_back(InlineReturn{frames_.size(), &exitJumps});
         compileBlock(fn.body);
-        emit(Op::LoadNone, 0, e.span);   // the no-explicit-return fall-through path yields None
+        emit(Op::LoadNone, 0, span);     // the no-explicit-return fall-through path yields None
         uint32_t exit = here();          // every body `return` jumped here with its value on the stack
         for (std::size_t j : exitJumps) patch(j, exit);
         inlineReturns_.pop_back();
         inlineStack_.pop_back();
-        // 7. Enforce the return annotation on the result now on the stack (no-op if unannotated). Attribute
-        //    a violation to the CALL SITE (e.span), matching the parameter checks and a normal call — not
-        //    the function's definition line.
-        emitCheckAnnotation(fn.returnAnnotation, "", true, e.span);
-        inlineRebind_ = prev;            // one value now on the stack = the call result
     }
 
     // Fused `for VAR in map/filter(LAMBDA, SRC): BODY`: iterate SRC directly and inline the callback per
     // element — no combinator view, no per-element call. Mirrors visit(ForStmt)'s cursor/frame handling
     // so break/continue and the operand-stack height behave exactly as in a normal for-loop.
-    void emitFusedForCombinator(const ast::ForStmt& s, Combinator which, const ElementLambda& callback,
+    void emitFusedForCombinator(const ast::ForStmt& s, Combinator which, const ElementCallback& callback,
                                 const ast::Expr& src) {
         compileExpr(src);
         emit(Op::GetIter, 0, s.span);
         uint32_t top = here();
         std::size_t exit = emit(Op::ForIter, 0, s.span);   // element on stack, or jump to end when exhausted
-        const std::string elem = emitElementLambda(callback, s.span);
+        const std::string elem = emitElementCallback(callback, s.span);
         std::size_t skip = 0;
         if (which == Combinator::Filter) {
             skip = emit(Op::PopJumpIfFalse, 0, s.span);    // predicate false -> resume with the next element
@@ -760,34 +755,45 @@ private:
     };
     void compileExpr(const ast::Expr& e) { DepthScope g(depth_, e.span); e.accept(*this); }
     void compileStmt(const ast::Stmt& s) { DepthScope g(depth_, s.span); s.accept(*this); }
-    void compileBlock(const ast::Block& b) { for (const auto& s : b) compileStmt(*s); }
+    void compileBlock(const ast::Block& b) {
+        const std::size_t outer = helperLog_.size();
+        for (const auto& s : b) compileStmt(*s);
+        for (; helperLog_.size() > outer; helperLog_.pop_back()) liveHelpers_.erase(helperLog_.back());
+    }
 
     // --- statements ---
     void visit(const ast::ExprStmt& s) override { compileExpr(*s.expr); emit(Op::SetResult); }
     void visit(const ast::DiscardStmt& s) override { compileExpr(*s.expr); emit(Op::Pop); emit(Op::ClearResult); }
 
     void visit(const ast::VarDeclStmt& s) override {
-        if (vm_.inliningEnabled()) trackConstLambda(s);   // note an immutable `var f = fn` for later inlining
-        // A const `var f = InlineFunction(...)` in a non-class scope MATERIALIZES as a normal closure (so
-        // `f` is defined everywhere — a cross-scope or first-class use is a plain call, never an
-        // "undefined name") AND its same-scope direct calls still inline. That one materialization is
-        // exempt from the value-use ban; a class-scope method binding is not (the method ban fires).
-        bool constInlineFn = false;
-        if (vm_.inliningEnabled() && !classScope_ && s.names.size() == 1 && s.starIndex == -1 && !s.forceUnpack) {
-            auto it = constMustInlineDefs_.find(s.names[0]);
-            constInlineFn = (it != constMustInlineDefs_.end() && it->second == s.init.get());
-        }
+        const bool single = s.names.size() == 1 && s.starIndex == -1 && !s.forceUnpack;
+        if (single && vm_.inliningEnabled()) trackHelper(s);
+        // A `var f = InlineFunction(...)` in a non-class scope MATERIALIZES as a normal closure (so `f` is
+        // defined everywhere — a cross-scope or first-class use is a plain call, never an "undefined name")
+        // AND its same-scope direct calls still inline. That one materialization is exempt from the
+        // value-use ban; a class-scope method binding is not (the method ban fires).
+        const auto* fn = dynamic_cast<const ast::FunctionExpr*>(s.init.get());
+        const bool bindsInlineFn = single && fn && fn->mustInline && vm_.inliningEnabled() && !classScope_;
+        if (bindsInlineFn) checkBoundOnce(s.names[0], s.span);
         bool savedAllow = allowInlineFnValue_;
-        if (constInlineFn) allowInlineFnValue_ = true;
+        if (bindsInlineFn) allowInlineFnValue_ = true;
         compileExpr(*s.init);
         allowInlineFnValue_ = savedAllow;
-        if (s.names.size() == 1 && s.starIndex == -1 && !s.forceUnpack) {
+        if (single) {
             emitStoreRebound(s.names[0], s.span);
         } else {
             emit(Op::Unpack, addUnpack(static_cast<uint32_t>(s.names.size()), s.starIndex), s.span);
             for (const auto& name : s.names) emitStoreRebound(name, s.span);  // first target on top
         }
         emit(Op::ClearResult);
+    }
+
+    void checkBoundOnce(const std::string& name, SourceSpan declaration) const {
+        const BindingSites& sites = bindings_.at(name);
+        if (sites.count > 1)
+            throw KiritoError("cannot bind InlineFunction '" + name + "': the name is bound again at line " +
+                              std::to_string(sites.other(declaration).line) + ", so a call could not be inlined — "
+                              "give one of them another name, or use Function", declaration);
     }
 
     // Store into a name, redirecting a body-local/parameter of an active inlined body to its hidden slot
@@ -888,7 +894,7 @@ private:
         // callback per element — no MapVal/FilterVal, no per-element call. Only the single-target form is
         // lowered; anything else (or a shadowed builtin / non-lambda callback) uses the normal path.
         if (s.vars.size() == 1 && s.starIndex == -1 && !s.forceUnpack) {
-            ElementLambda callback;
+            ElementCallback callback;
             const ast::Expr* src = nullptr;
             Combinator which = recognizeForCombinator(*s.iterable, callback, src);
             if (which != Combinator::None) { emitFusedForCombinator(s, which, callback, *src); return; }
@@ -943,32 +949,31 @@ private:
         if (s.value) compileExpr(*s.value);
         else emit(Op::LoadNone);
         // Inside an inlined multi-statement body a `return` yields the CALL's value, not the caller's: the
-        // VM frame lives on, so the body's loop cursors must come off the operand stack (Op::Return drops
-        // the whole stack instead).
+        // VM frame lives on.
         if (inlineReturns_.empty()) {
-            unwindUnderResult(0, /*popLoopCursors=*/false, s.span);
+            unwindUnderResult(0, /*frameLivesOn=*/false, s.span);
             emit(Op::Return, 0, s.span);
         } else {
             const InlineReturn ir = inlineReturns_.back();   // a copy: a crossed finally may inline calls of its own
-            unwindUnderResult(ir.frameBoundary, /*popLoopCursors=*/true, s.span);
+            unwindUnderResult(ir.frameBoundary, /*frameLivesOn=*/true, s.span);
             ir.exitJumps->push_back(emit(Op::Jump, 0, s.span));
         }
     }
 
-    // Unwind the frames above `keep` while the result on top of the stack survives. If anything it crosses
-    // uses the operand stack (a cleanup, or a cursor to drop), the result is parked in a hidden local, so
-    // that code runs at a CLEAN operand height — exactly as emitFinallyExc parks the in-flight exception.
-    // Otherwise a break/continue inside a crossed finally would Pop the result instead of a loop cursor,
-    // orphaning the cursor and corrupting an enclosing loop's iteration (A04-1).
-    void unwindUnderResult(std::size_t keep, bool popLoopCursors, SourceSpan span) {
+    // Unwind the frames above `keep` while the result on top of the stack survives. A crossed cleanup may
+    // override the return with a break/continue of an enclosing loop, which needs that loop's cursor on top
+    // of the stack: so the result is parked in a hidden local — exactly as emitFinallyExc parks the in-flight
+    // exception — and the cursors of the loops left on the way are dropped. Without a cleanup they only
+    // matter if the VM frame lives on: Op::Return drops the whole stack.
+    void unwindUnderResult(std::size_t keep, bool frameLivesOn, SourceSpan span) {
         const bool park = std::any_of(frames_.begin() + static_cast<std::ptrdiff_t>(keep), frames_.end(), [&](const CFrame& f) {
-            return f.cleanup || (popLoopCursors && f.unwind > 0);
+            return f.cleanup || (frameLivesOn && f.unwind > 0);
         });
-        if (!park) { unwindFramesAbove(keep, popLoopCursors); return; }
+        if (!park) { unwindFramesAbove(keep); return; }
         const std::string result = "$ret" + std::to_string(retCounter_++);
-        ensureHiddenSlot(result);
+        defineHiddenSlot(result);
         emitStore(result, span);
-        unwindFramesAbove(keep, popLoopCursors);
+        unwindFramesAbove(keep, /*popLoopCursors=*/true);
         emitLoad(result, span);
     }
 
@@ -1048,7 +1053,7 @@ private:
         // exception in a hidden local across the finally body and reload it just before Reraise, so the
         // finally always runs at the clean operand height. `$` can't appear in a user name.
         std::string excName = hasFin ? "$exc" + std::to_string(tryCounter_++) : std::string();
-        if (hasFin) ensureHiddenSlot(excName);
+        if (hasFin) defineHiddenSlot(excName);
         // The exception's SPAN needs parking across the finally body just as its value does: a nested
         // try/catch in that body unwinds too, overwriting the frame's "span currently being unwound",
         // and the Reraise below would then blame the inner (already handled) exception's line for the
@@ -1132,7 +1137,7 @@ private:
     void visit(const ast::WithStmt& s) override {
         compileExpr(*s.context);
         std::string mgr = "$with" + std::to_string(withCounter_++);  // '$' can't appear in a user name
-        ensureHiddenSlot(mgr);  // slot it inside a function scope (never captured); name-based elsewhere
+        defineHiddenSlot(mgr);
         emitStore(mgr, s.span);
         emitLoad(mgr, s.span);
         emit(Op::GetAttr, addName("_enter_"), s.span);
@@ -1240,26 +1245,11 @@ private:
     }
 
     void visit(const ast::CallExpr& e) override {
-        // Inline a capture-free single-return lambda called directly (literal) or by an immutable
-        // const-fn name (v1): no call frame, identical result. Candidacy excludes named/starred args.
-        {
-            const ast::FunctionExpr* fn = nullptr;
-            std::vector<const ast::NameExpr*> caps;
-            if (const ast::Expr* body = inlineBodyIfCandidate(e, fn, caps)) { emitInlinedCall(e, *fn, *body, caps); return; }
-            // The InlineFunction guarantee: a must-inline callee that DIDN'T take the single-expression
-            // path above must inline via the multi-statement path, or it is a loud compile error (never a
-            // silent fallback to a normal call). --no-inline demotes InlineFunction first, so skips this.
-            if (vm_.inliningEnabled())
-                if (const ast::FunctionExpr* mfn = mustInlineCallee(e)) {
-                    std::vector<const ast::NameExpr*> mcaps;
-                    NameSet bodyLocals;
-                    if (multiInlineCandidate(e, *mfn, mcaps, bodyLocals)) {
-                        emitInlinedMultiCall(e, *mfn, mcaps, bodyLocals);
-                        return;
-                    }
-                    throwInlineFailure(e, *mfn);
-                }
-        }
+        if (tryEmitInlinedCall(e)) return;
+        // The InlineFunction guarantee: a must-inline callee that was not inlined is a loud compile error
+        // (never a silent fallback to a normal call). --no-inline demotes InlineFunction, so skips this.
+        if (vm_.inliningEnabled())
+            if (const ast::FunctionExpr* fn = mustInlineCallee(e)) throwInlineFailure(e, *fn);
         if (tryEmitKeyedReduction(e)) return;
         // A positional argument after a keyword argument is a (catchable) run-time error, like the old
         // evaluator: the callee and the arguments up to and including the offending one are evaluated,
@@ -1414,16 +1404,12 @@ private:
     int tryCounter_ = 0;   // unique hidden-local index per `try` (parks the in-flight exception)
     int retCounter_ = 0;   // unique hidden-local index per value-parking `return` crossing a cleanup
     int depth_ = 0;
-    bool slotsEnabled_ = false;                      // true only when compiling a true function body
     bool classScope_ = false;                        // true only when compiling a class body (isFunction, no fnDef):
                                                      // an InlineFunction bound here is a method -> banned (dynamic dispatch)
     bool allowInlineFnValue_ = false;                // set while compiling the init of `var f = InlineFunction(...)`:
                                                      // that ONE materialization is legal (f is a normal closure that
                                                      // also inlines same-scope direct calls); the value-use ban stays
                                                      // for a bare literal passed/returned/stored/as a method.
-    // `var f = InlineFunction(...)` (const, never rebound): recorded regardless of single-return inline
-    // eligibility, so a call that cannot inline is a loud must-inline error and a value-use is banned.
-    ConstFnTable constMustInlineDefs_;
     fum::unordered_map<std::string, uint32_t> slotOf_;  // slotted local name -> frame slot index
     uint32_t nextSlot_ = 0;                          // next free slot (becomes proto_.localCount)
     fum::unordered_map<std::string, uint32_t> constDedup_;  // scalar const key -> consts index

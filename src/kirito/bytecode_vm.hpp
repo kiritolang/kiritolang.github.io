@@ -111,7 +111,8 @@ public:
 
                 case Op::LoadName: {
                     auto found = envLookup(vm_.arena(), scope(), proto.names[in.a]);
-                    if (!found) throw KiritoError("name '" + proto.names[in.a] + "' is not defined", in.span);
+                    if (!found || *found == vm_.undefined())   // undefined: its `var` has not run yet (see LoadVar)
+                        throw KiritoError("name '" + proto.names[in.a] + "' is not defined", in.span);
                     push(*found);
                 } break;
                 case Op::LoadGlobal: { push(vm_.globalSlot(in.a)); } break;  // O(1): no scope-chain walk

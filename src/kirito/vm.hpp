@@ -335,22 +335,19 @@ public:
     //      the stack long before it fires (A04-1: a hard SIGSEGV). We estimate usage from the address
     //      of a stack local relative to a base captured at the outermost call of this run.
     void enterCall() {
-        char probe;
-        auto cur = reinterpret_cast<std::uintptr_t>(&probe);
-        if (callDepth_ == 0) {
-            stackBase_ = cur;                          // top of this run's native stack
-        } else {
-            // uintptr_t arithmetic (not pointer subtraction of unrelated objects) so it stays defined.
-            std::uintptr_t used = stackBase_ > cur ? stackBase_ - cur : cur - stackBase_;
-            if (used > maxStackBytes_)
-                throw KiritoError("maximum recursion depth exceeded");
-        }
+        if (callDepth_ == 0) stackBase_ = stackPosition();   // top of this run's native stack
+        else requireStack(maxStackBytes_);
         if (++callDepth_ > maxCallDepth_) {
             --callDepth_;
             throw KiritoError("maximum recursion depth exceeded");
         }
     }
     void leaveCall() { --callDepth_; }
+    // Parsing and compiling a source text recurses as deep as the text is nested, without passing a call
+    // guard on the way: so it may only start while half of the stack budget is still free.
+    void requireStackForSource() const {
+        if (callDepth_ > 0) requireStack(maxStackBytes_ / 2);
+    }
     std::size_t callDepth() const { return callDepth_; }  // for strict StopIteration attribution
     void setMaxCallDepth(std::size_t n) { maxCallDepth_ = n; }
     void setMaxStackBytes(std::size_t n) { maxStackBytes_ = n; }
@@ -668,6 +665,21 @@ private:
     // and trips a deep-native-frame recursion (A04-1) before it can overflow.
     std::size_t maxStackBytes_ = 6u * 1024 * 1024;
 #endif
+    // Where the native stack currently ends, approximately.
+    static std::uintptr_t stackPosition() {
+#if defined(KIRITO_SANITIZER_BUILD) && defined(__GNUC__)
+        return reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));   // ASan may keep locals on its heap
+#else
+        char probe;
+        return reinterpret_cast<std::uintptr_t>(&probe);
+#endif
+    }
+    void requireStack(std::size_t limit) const {
+        const std::uintptr_t cur = stackPosition();
+        // uintptr_t arithmetic (not pointer subtraction of unrelated objects) so it stays defined.
+        const std::uintptr_t used = stackBase_ > cur ? stackBase_ - cur : cur - stackBase_;
+        if (used > limit) throw KiritoError("maximum recursion depth exceeded");
+    }
     std::uintptr_t stackBase_ = 0;   // native-stack top captured at the outermost (depth-0) call
 };
 

@@ -1,0 +1,6 @@
+# Splicing a lambda into a class body must not add members to the class.
+var io = import("io")
+class Config:
+    var order = sorted([3, 1, 2], key = Function(x): return 0 - x)
+    var first = (Function(v): return v[0])([7, 8])
+io.print(inspect(Config))

@@ -54,8 +54,8 @@ it, and the directory of the script.
 
 Warnings and errors go to stderr. An uncaught error prints its traceback and location
 (`file:line:column: error: ...`). The exit code is `0` on success, `1` after an error, when output
-cannot be written or when the script cannot be opened, `2` for a bad option, or whatever the script passes to
-`sys.exit`.
+cannot be written or when the script is a directory or cannot be opened, `2` for a bad option, or whatever the
+script passes to `sys.exit`.
 
 ### The REPL
 

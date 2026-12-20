@@ -178,13 +178,14 @@ private:
             warnings_.push_back({span, "variable '" + name + "' is read before it is declared"});
     }
 
-    // Analyze a loop body, remembering what it declares: a read inside the loop may follow a declaration
-    // that stands below it.
-    void analyzeLoopBody(const ast::Block& body) {
+    // Analyze a loop body, and the condition evaluated before each round, remembering what the body declares:
+    // a read inside the loop may follow a declaration that stands below it.
+    void analyzeLoop(const ast::Expr* cond, const ast::Block& body) {
         NameSet declared;
         collectBlockDecls(body, declared);
         const std::size_t scope = scopes_.size() - 1;   // nested functions may reallocate scopes_
         scopes_[scope].loopDecls.push_back(std::move(declared));
+        if (cond) analyzeExpr(*cond);
         analyzeBlock(body);
         scopes_[scope].loopDecls.pop_back();
     }
@@ -192,7 +193,7 @@ private:
     // Can control plainly reach the end of `block`? Says no when unsure: a condition chain or a loop may be
     // exhaustive in ways only its author knows, and a trailing call may never return (sys.exit).
     static bool runsOffEnd(const ast::Block& block) {
-        if (block.empty()) return false;
+        if (block.empty() || hasTerminator(block)) return false;
         const ast::Stmt& last = *block.back();
         if (const auto* i = dynamic_cast<const ast::IfStmt*>(&last)) {
             if (!i->orelse && i->branches.size() > 1) return false;
@@ -201,7 +202,7 @@ private:
             return runsOffEnd(*i->orelse);
         }
         if (const auto* t = dynamic_cast<const ast::TryStmt*>(&last)) {
-            if (t->hasFinally && !runsOffEnd(t->finallyBody) && endsInTerminator(t->finallyBody)) return false;
+            if (t->hasFinally && hasTerminator(t->finallyBody)) return false;
             if (runsOffEnd(t->body)) return true;
             for (const auto& h : t->handlers) if (runsOffEnd(h.body)) return true;
             return false;
@@ -209,7 +210,9 @@ private:
         if (const auto* w = dynamic_cast<const ast::WithStmt*>(&last)) return runsOffEnd(w->body);
         return dynamic_cast<const ast::VarDeclStmt*>(&last) || dynamic_cast<const ast::AssignStmt*>(&last);
     }
-    static bool endsInTerminator(const ast::Block& block) { return !block.empty() && isTerminator(*block.back()); }
+    static bool hasTerminator(const ast::Block& block) {
+        return std::any_of(block.begin(), block.end(), [](const auto& s) { return isTerminator(*s); });
+    }
 
     static bool isNumber(const ast::Expr& e, bool mustBeZero) {
         if (const auto* u = dynamic_cast<const ast::UnaryExpr*>(&e))
@@ -245,6 +248,7 @@ private:
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
             auto f = it->funcs.find(name);
             if (f != it->funcs.end()) return f->second;
+            if (it->decls.count(name) || it->allDecls.count(name)) return nullptr;   // hides an outer function
         }
         return nullptr;
     }
@@ -342,7 +346,7 @@ private:
             for (const auto& [cond, body] : i->branches) { analyzeExpr(*cond); analyzeBlock(body); }
             if (i->orelse) analyzeBlock(*i->orelse);
         } else if (const auto* w = dynamic_cast<const ast::WhileStmt*>(&s)) {
-            analyzeExpr(*w->cond); analyzeLoopBody(w->body);
+            analyzeLoop(w->cond.get(), w->body);
         } else if (const auto* f = dynamic_cast<const ast::ForStmt*>(&s)) {
             analyzeExpr(*f->iterable);
             for (const auto& name : f->vars) declare(name, f->span);  // loop vars count as used-ish
@@ -352,7 +356,7 @@ private:
             // block of the body (like a function's parameters) so that shadow is flagged.
             blockChain_.emplace_back();
             for (const auto& name : f->vars) blockChain_.back().insert(name);
-            analyzeLoopBody(f->body);
+            analyzeLoop(nullptr, f->body);
             blockChain_.pop_back();
         } else if (const auto* r = dynamic_cast<const ast::ReturnStmt*>(&s)) {
             if (r->value) analyzeExpr(*r->value);
@@ -529,16 +533,13 @@ private:
         } else if (const auto* st = dynamic_cast<const ast::SetLiteral*>(&e)) {
             for (const auto& x : st->elems) analyzeExpr(*x);
         } else if (const auto* dt = dynamic_cast<const ast::DictLiteral*>(&e)) {
-            std::vector<std::string> seenKeys;   // duplicate CONSTANT keys silently collapse (last wins)
+            NameSet seenKeys;   // duplicate CONSTANT keys silently collapse (last wins)
             for (const auto& [k, v] : dt->entries) {
                 analyzeExpr(*k); analyzeExpr(*v);
                 if (const auto* lit = dynamic_cast<const ast::LiteralExpr*>(k.get())) {
                     std::string key = constLiteralKey(lit->value);
-                    if (!key.empty()) {
-                        if (std::find(seenKeys.begin(), seenKeys.end(), key) != seenKeys.end())
-                            warnings_.push_back({k->span, "duplicate key in dict literal (an earlier entry is overwritten)"});
-                        else seenKeys.push_back(key);
-                    }
+                    if (!key.empty() && !seenKeys.insert(key).second)
+                        warnings_.push_back({k->span, "duplicate key in dict literal (an earlier entry is overwritten)"});
                 }
             }
         } else if (const auto* fs = dynamic_cast<const ast::FStringExpr*>(&e)) {

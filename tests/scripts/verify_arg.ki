@@ -107,7 +107,7 @@ assert raises_msg(Function(): return p.parse(["X", "--count"]), "requires a valu
 assert raises_msg(Function(): return p.parse(["X", "-c"]), "requires a value"), "short option needs a value"
 
 # ============================================================ silent-error probes (PIN behaviour)
-# --- PIN: `--flag=value` sets the flag True and SILENTLY DISCARDS the inline value (no error). ---
+# --- PIN: `--flag=value` sets the flag True and ignores the inline value with a warning. ---
 assert p.parse(["X", "--loud=whatever"])["loud"] == True, "flag=value sets the flag True"
 
 # --- PIN: `-5` (a dash + digit, len 2, not a letter) is a POSITIONAL, not a short option — so a

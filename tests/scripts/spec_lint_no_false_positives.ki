@@ -1,0 +1,31 @@
+# The linter stays silent on these valid programs; the last one proves that its output is captured at all.
+var io = import("io")
+var sys = import("sys")
+var path = import("path")
+var probe = path.join(path.gettempdir(), "ki_lint_no_false_positives.ki")
+var lint = Function(source):
+    with io.open(probe, "w") as f:
+        f.write(source)
+    return sys.createprocess([path.executable, probe])["stderr"]
+io.print("loop condition:", "read before it is declared" in lint("""var n = 0
+while n == 0 or last < 3:
+    var last = n
+    n = n + 1
+"""))
+io.print("return, then dead code:", "without returning" in lint("""var f = Function() -> Integer:
+    return 1
+    var z = 2
+discard f()
+"""))
+io.print("call of a parameter:", "result of expression is unused" in lint("""var cb = Function(x): return x
+var run = Function(cb):
+    cb(1)
+run(Function(x): pass)
+"""))
+io.print("a real one:", "read before it is declared" in lint("""try:
+    discard later
+catch as e:
+    pass
+var later = 1
+"""))
+path.remove(probe)

@@ -35,7 +35,7 @@ the first letter of a name (flags are matched before options, each in declaratio
 every token is positional. A token such as `-5` is a positional too, so negative numbers need no `--`. Surplus
 positionals are collected under the `"rest"` key, which is always present, so no argument may have that name
 (declaring one throws, as does an empty name). Short forms do not combine (`-n5` and `-xy` are positionals),
-and a value attached to a flag is ignored (`--loud=0` still sets it).
+and a value attached to a flag is ignored with a warning on standard error (`--loud=0` still sets it).
 
 An unknown option, a missing positional, an option without its value, and a value that cannot be converted
 throw.
@@ -1574,8 +1574,8 @@ Both return `{"code": Integer, "stdout": String, "stderr": String}`. A failing p
 - The call returns when the program has ended and its output is closed. A program it left running in the
   background keeps the output open, unless that was redirected.
 - After `timeout` seconds without returning, the program and those it started are killed (on POSIX, all but
-  those that left its process group) and `process timed out` is thrown. `None`, `0` or a negative number means
-  no limit; NaN throws.
+  those that left its process group) and `process timed out` is thrown. `0` and `None` mean no limit; a
+  negative number and NaN throw.
 - With `binary = True`, `stdout` and `stderr` are Bytes.
 
 They throw if the program or the directory does not exist, or if the program writes more than 256 MiB to one

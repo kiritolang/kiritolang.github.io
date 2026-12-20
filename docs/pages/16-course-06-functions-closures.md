@@ -142,7 +142,8 @@ io.print(sq(12))                             # => 144
 
 Parameters behave exactly as with `Function`: defaults, keyword arguments, and enforced type annotations
 all work. The body is a single expression or a block of any statements, including loops, `try`, `with` and
-`switch`; it may not define a class or a nested function, and the function may not call itself. When a
+`switch`; it may not define a class or a nested function, and the function may not call itself. Its name may
+not be bound again, and the call must stand below the declaration, in the same block or deeper. When a
 call cannot be inlined, the error says why and tells you to use `Function`.
 
 Bind the literal to a name, as above, or call it on the spot. An `InlineFunction(...)` **literal** is not a

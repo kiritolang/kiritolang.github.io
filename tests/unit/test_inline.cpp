@@ -207,11 +207,20 @@ int main() {
     // ---- control-flow fuzz: random nestings of loops, try/catch/finally, with and switch, whose exits
     //      (return / break / continue / throw) cross each other at random inside one InlineFunction body,
     //      called mid-expression from inside the caller's own loops. The log records every cleanup. `f` must
-    //      be declared in the scope that calls it: a call from any other function is never spliced. ----
+    //      be declared in the scope that calls it: a call from any other function is never spliced.
+    //      A defect shared by both modes shows against a third run, whose `for` loops are written as `while`
+    //      loops: those keep no cursor on the operand stack. A loop that cannot end runs into the log limit. ----
     {
-        std::mt19937 rng(0xF10);
+        std::mt19937 rng;
         auto below = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
         int fresh = 0;
+        bool loopsAsWhile = false;
+        const auto loopHead = [&](const std::string& pad, const std::string& v) {
+            const std::string limit = pad + " if len(log) > 3000:\n" + pad + "  throw \"runaway\"\n" + pad + " log.append(" + v + ")\n";
+            if (!loopsAsWhile) return pad + "for " + v + " in [1, 2, 3]:\n" + limit;
+            return pad + "var n" + v + " = 0\n" + pad + "while n" + v + " < 3:\n" + pad + " n" + v + " = n" + v + " + 1\n" +
+                   pad + " var " + v + " = n" + v + "\n" + limit;
+        };
         std::function<std::string(int, int, bool)> block = [&](int depth, int indent, bool inLoop) {
             const std::string pad(static_cast<std::size_t>(indent), ' ');
             std::string out;
@@ -219,13 +228,13 @@ int main() {
             const int count = 1 + below(3);
             for (int i = 0; i < count; ++i) {
                 const std::string id = std::to_string(fresh++), v = "v" + id;
-                switch (below(depth > 0 ? 13 : 6)) {
+                switch (below(depth > 0 ? 14 : 6)) {
                     case 0: case 1: out += pad + "log.append(x + " + id + ")\n"; break;
                     case 2: out += pad + "if (x + " + id + ") % 3 == 0:\n" + pad + " return x * 100 + " + id + "\n"; break;
                     case 3: out += pad + "if (x + " + id + ") % 4 == 0:\n" + pad + " throw \"t" + id + "\"\n"; break;
                     case 4: out += pad + "if len(log) % 2 == 0:\n" + pad + (inLoop ? " break\n" : " x = x + 1\n"); break;
                     case 5: out += pad + (inLoop ? "if len(log) % 3 == 0:\n" + pad + " continue\n" : "log.append(x)\n"); break;
-                    case 6: case 7: out += pad + "for " + v + " in [1, 2, 3]:\n" + pad + " x = x + " + v + "\n" + nested(true); break;
+                    case 6: case 7: out += loopHead(pad, v) + pad + " x = x + " + v + "\n" + nested(true); break;
                     case 8: out += pad + "var " + v + " = 0\n" + pad + "while " + v + " < 3:\n" + pad + " " + v + " = " +
                                    v + " + 1\n" + nested(true); break;
                     case 9: out += pad + "try:\n" + nested(inLoop) + pad + "finally:\n" + nested(inLoop); break;
@@ -233,6 +242,13 @@ int main() {
                                     "as " + v + ":\n" + pad + " log.append(" + v + ")\n" + nested(inLoop); break;
                     case 11: out += pad + "with Ctx(" + id + ") as " + v + ":\n" + pad + " log.append(" + v + ")\n" +
                                     nested(inLoop); break;
+                    case 12: {   // an exit from an inner loop that a cleanup of the outer loop may override
+                        const std::string inner = "v" + std::to_string(fresh++), exits[] = {"return x", "throw x", "break"};
+                        out += loopHead(pad, v) + pad + " try:\n" + loopHead(pad + "  ", inner) +
+                               pad + "   if (x + " + inner + ") % 2 == 0:\n" + pad + "    " + exits[below(3)] + "\n" +
+                               pad + " finally:\n" + pad + "  if len(log) % 5 < 3:\n" + pad + "   " +
+                               (below(2) ? "continue\n" : "break\n");
+                    } break;
                     default: out += pad + "switch x % 3:\n" + pad + " case 0:\n" + block(depth - 1, indent + 2, inLoop) +
                                     pad + " default:\n" + block(depth - 1, indent + 2, inLoop); break;
                 }
@@ -240,22 +256,140 @@ int main() {
             return out;
         };
         int mismatches = 0, completed = 0;
-        for (int iter = 0; iter < 1500; ++iter) {
-            const std::string src =
-                "var log = []\nclass Ctx:\n var _init_ = Function(self, n): self.n = n\n"
-                " var _enter_ = Function(self): return self.n\n"
-                " var _exit_ = Function(self): log.append(0 - self.n)\n"
-                "var go = Function():\n var f = InlineFunction(x):\n" + block(3, 2, false) +
-                " var out = []\n for i in range(4):\n  for j in [10, 20]:\n   try:\n"
-                "    out.append([i, f(i + j), j])\n   catch as err:\n    out.append(err)\n return out\n[go(), log]";
-            const std::string inlined = run1(true, src);
-            if (inlined != run1(false, src) && ++mismatches == 1)
+        for (unsigned iter = 0; iter < 1500; ++iter) {
+            auto program = [&](bool asWhile) {
+                rng.seed(0xF10 + iter);
+                fresh = 0;
+                loopsAsWhile = asWhile;
+                return "var log = []\nclass Ctx:\n var _init_ = Function(self, n): self.n = n\n"
+                       " var _enter_ = Function(self): return self.n\n"
+                       " var _exit_ = Function(self): log.append(0 - self.n)\n"
+                       "var go = Function():\n var f = InlineFunction(x):\n" + block(3, 2, false) +
+                       " var out = []\n for i in range(4):\n  for j in [10, 20]:\n   try:\n"
+                       "    out.append([i, f(i + j), j])\n   catch as err:\n    out.append(err)\n return out\n[go(), log]";
+            };
+            const std::string src = program(false);
+            const std::string inlined = run1(true, src), called = run1(false, src);
+            if ((inlined != called || called != run1(false, program(true))) && ++mismatches == 1)
                 std::printf("first control-flow mismatch:\n%s\n", src.c_str());
             if (inlined.rfind("ERR:", 0) != 0) ++completed;
         }
         CHECK(mismatches == 0);
         CHECK(completed > 1400);   // a program that fails to compile compares nothing
-        if (completed <= 1400) std::printf("only %d control-flow programs completed\n", completed);
+        std::printf("control-flow fuzz: %d mismatches, %d completed\n", mismatches, completed);
+    }
+
+    // ---- binding fuzz: WHICH function does a name denote at a call? Three names are declared, hidden and bound
+    //      again by every statement that can do it (var, =, for, catch, with, a parameter), in blocks that may
+    //      not run, in class bodies, and from nested functions and methods; defaults inline lambdas next to
+    //      captured parameters. The names are called with and without keywords, and serve as the callback of the
+    //      builtins that take it into their own loop. `inspect` shows whether inlining left a trace in a class. ----
+    {
+        std::mt19937 rng(0xB19D);
+        auto below = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+        const std::string pool[] = {"a", "b", "c"};
+        auto name = [&] { return pool[below(3)]; };
+        enum class Scope { Module, Function, Class };
+        int fresh = 0;
+        bool guaranteed = false;   // some programs: any InlineFunction may turn out not to be inlinable
+        NameSet declared;   // at module level: a name that is bound nowhere would not compile
+        auto literal = [&] {
+            const std::string k = std::to_string(below(9));
+            const std::string signatures[] = {"(x)", "(x)", "(x: Integer) -> Integer", "(x: [Integer, String], y = x)",
+                                              "(x, y: Integer = len([x, x])) -> [Integer, None]", "(y = 1, x = " + k + ")"};
+            const std::string head = (guaranteed && below(2) ? "InlineFunction" : "Function") + signatures[below(6)] + ": return ";
+            switch (below(4)) {
+                case 0: return head + "x * 2 + " + k;
+                case 1: return head + "0 - x - " + k;
+                case 2: return head + "(" + name() + "(x - 1) if x > 0 else " + k + ")";
+                default: return head + "[x, " + k + "]";
+            }
+        };
+        auto defaultValue = [&](const std::string& earlier) {
+            const std::string k = std::to_string(below(9)), key = "key = Function(y): return 0 - y";
+            switch (below(5)) {
+                case 0: return k;
+                case 1: return "(Function(y): return y + " + k + ")(" + earlier + ")";
+                case 2: return std::string(below(2) ? "max" : "min") + "([" + earlier + ", " + k + ", 4], " + key + ")";
+                case 3: return "sorted([" + earlier + ", " + k + ", 4], " + key + ")[0]";
+                default: return "(InlineFunction(y, z = " + k + "): return y * z)(" + earlier + ")";
+            }
+        };
+        // mayRebind: not inside a function, whose nested functions may not bind its names again.
+        std::function<std::string(int, int, Scope, bool)> block = [&](int depth, int indent, Scope scope, bool mayRebind) {
+            const std::string pad(static_cast<std::size_t>(indent), ' ');
+            std::string out;
+            auto bind = [&](const std::string& n) { if (scope == Scope::Module) declared.insert(n); return n; };
+            auto nested = [&](int deeper = 1) { return block(depth - 1, indent + deeper, scope, mayRebind); };
+            auto guarded = [&](const std::string& statement) {   // the name may be unset, or no function
+                const std::string error = "e" + std::to_string(fresh++);
+                return pad + "try:\n" + pad + " " + statement + "\n" +
+                       pad + "catch as " + error + ":\n" + pad + " log.append(String(" + error + "))\n";
+            };
+            auto call = [&] {
+                const std::string target = name();
+                const std::string arg = std::to_string(below(4)), three = "[3, 1, " + arg + "]";
+                const std::string calls[] = {target + "(" + arg + ")", target + "(x = " + arg + ")", target + "(y = 5, x = " + arg + ")",
+                                             "max(" + three + ", key = " + target + ")", "sorted(" + three + ", key = " + target + ")"};
+                const int kind = below(8);
+                return guarded(kind < 5 ? "log.append(" + calls[kind] + ")"
+                                        : std::string("for m in ") + (kind < 7 ? "map" : "filter") + "(" + target + ", " + three +
+                                          "):\n" + pad + "  log.append(m)");
+            };
+            const int count = 2 + below(3);
+            for (int i = 0; i < count; ++i) {
+                const std::string id = std::to_string(fresh++);
+                switch (below(depth > 0 ? 17 : 6)) {
+                    case 0: case 1: case 2: out += call(); break;
+                    case 3: case 4: out += pad + "var " + bind(name()) + " = " + literal() + "\n"; break;
+                    case 5: if (mayRebind) out += guarded(name() + " = Function(x): return \"again " + id + "\""); break;
+                    case 6: case 7: out += pad + "if len(log) % 2 == 0:\n" + nested() + (below(2) ? pad + "else:\n" + nested() : ""); break;
+                    case 8: out += pad + "for " + bind(below(3) ? "i" + id : name()) + " in range(" + std::to_string(below(3)) + "):\n" + nested(); break;
+                    case 9: out += pad + "try:\n" + pad + " if len(log) % 3 == 0:\n" + pad + "  throw \"t" + id + "\"\n" + nested() +
+                                   pad + "catch as " + bind(below(3) ? "i" + id : name()) + ":\n" + nested(); break;
+                    case 10: out += pad + "try:\n" + pad + " try:\n" + pad + "  if len(log) % 3 == 0:\n" + pad + "   throw \"t" + id + "\"\n" +
+                                    nested(2) + pad + " finally:\n" + nested(2) + pad + "catch as i" + id + ":\n" + pad + " log.append(String(i" + id + "))\n"; break;
+                    case 11: out += pad + "with Ctx() as " + bind(below(3) ? "i" + id : name()) + ":\n" + nested(); break;
+                    case 12: out += pad + "switch len(log) % 3:\n" + pad + " case 0:\n" + nested(2) + pad + " case 1:\n" + nested(2); break;
+                    case 13: case 14: {   // a function with parameters of these names, called with helpers
+                        const std::string p = name(), q = p == "a" ? "b" : "a";
+                        out += pad + "var f" + id + " = Function(" + p + ", " + q + " = 3):\n" +
+                               block(depth - 1, indent + 1, Scope::Function, false) + pad + " return 0\n" +
+                               pad + "discard f" + id + "(Function(x): return \"argument\")\n";
+                        if (mayRebind) {  // a function that binds an outer name again, or only a name of its own
+                            const std::string n = name();
+                            out += pad + "var g" + id + " = Function(" + (below(3) ? "" : n + " = 1") + "):\n" + pad + " " + n +
+                                   " = Function(x): return \"patched " + id + "\"\n" + guarded("if len(log) % 2 == 0:\n" + pad + "  g" + id + "()");
+                            if (scope == Scope::Module) out += call();
+                            else if (below(2)) out += pad + "var " + bind(n) + " = " + literal() + "\n";
+                        }
+                    } break;
+                    case 15: if (scope == Scope::Class) break;
+                        out += pad + "class K" + id + ":\n" + block(depth - 1, indent + 1, Scope::Class, mayRebind) + pad + " var first = " +
+                               defaultValue("1") + "\n" + pad + "log.append(inspect(K" + id + "))\n"; break;
+                    default: out += pad + "var h" + id + " = Function(a, b = " + defaultValue("a") + ", c = " + defaultValue("b") + ", d = 7):\n" +
+                                    pad + " return Function(): return [a, b, c, d]\n" + pad + "log.append(h" + id + "(2)())\n"; break;
+                }
+            }
+            return out.empty() ? pad + "pass\n" : out;
+        };
+        int mismatches = 0, completed = 0;
+        for (int iter = 0; iter < 2000; ++iter) {
+            declared.clear();
+            guaranteed = below(4) == 0;
+            std::string src = "var log = []\nclass Ctx:\n var _enter_ = Function(self): return 5\n var _exit_ = Function(self): pass\n" +
+                              block(3, 0, Scope::Module, true);
+            for (const auto& n : pool) if (!declared.count(n)) src += "var " + n + " = 0\n";
+            src += "log";
+            const std::string inlined = run1(true, src), called = run1(false, src);
+            if (inlined.find("InlineFunction") != std::string::npos) continue;   // the guarantee: an error, never a call
+            if (called.rfind("ERR:", 0) != 0) ++completed;
+            if (inlined != called && ++mismatches == 1)
+                std::printf("first binding mismatch:\n%s\n%s\n%s\n", src.c_str(), inlined.c_str(), called.c_str());
+        }
+        CHECK(mismatches == 0);
+        CHECK(completed > 1000);
+        std::printf("binding fuzz: %d mismatches, %d completed\n", mismatches, completed);
     }
 
     // (Firing — that a candidate call actually becomes inline codegen, not a normal call — is confirmed

@@ -1,0 +1,104 @@
+# Annotations, defaults and keyword arguments of an inlined one-expression function act as in a call.
+var io = import("io")
+var tell = Function(v):
+    io.print("  eval", v)
+    return v
+var attempt = Function(f):
+    try:
+        io.print(f())
+    catch as e:
+        io.print("error:", e)
+
+var area = Function(w: Integer, h: [Integer, Float] = w * 2) -> Integer: return w * h
+io.print(area(3), area(3, 4), area(h = 5, w = 2), area(2, h = 1))
+io.print(area(h = tell(1), w = tell(2)))
+for bad in range(6):
+    try:
+        switch bad:
+            case 0:
+                io.print(area("x"))
+            case 1:
+                io.print(area(1, h = "y"))
+            case 2:
+                io.print(area(2, 1.5))
+            case 3:
+                io.print(area())
+            case 4:
+                io.print(area(tell(1), tell(2), tell(3)))
+            case 5:
+                io.print(area(tell(1), w = tell(2)))
+    catch as e:
+        io.print("error:", e)
+if False:
+    area(nosuch = 1)                                   # an error only when it runs
+attempt(Function(): return area(1, nosuch = tell(2)))
+
+# The binder goes parameter by parameter: default, then annotation. The first that fails wins.
+var first = Function(a: String, b = 1 / 0): return a
+var second = Function(a = 1 / 0, b: String = 5): return b
+var third = InlineFunction(a: String, b = 1 / 0): return a
+for bad in range(3):
+    try:
+        if bad == 0:
+            io.print(first(5))
+        if bad == 1:
+            io.print(second())
+        if bad == 2:
+            io.print(third(5))
+    catch as e:
+        io.print("error:", e)
+
+# A default sees the parameters before it. A later one is still the outer variable of that name.
+var b = 100
+var order = Function(a = b, b = a): return [a, b]
+var chain = Function(a, b = a + 1, c = a + b): return [a, b, c]
+io.print(order(), order(b = 1), order(2), chain(1), chain(1, c = 0), chain(b = 5, a = 2))
+
+# A fresh default for every call.
+var collect = Function(x, into = []): return into + [x]
+io.print(collect(1), collect(2), collect(3, [0]))
+
+# A named function as a callback: same order, same errors, same rules as the literal.
+var words = ["pear", "fig", "apple"]
+var size = Function(w: String) -> Integer: return len(w)
+var nth = Function(w, i = 1): return w[i]
+io.print(sorted(words, key = size), min(words, key = size), max(words, key = nth), sorted(words, nth, reverse = True))
+for v in map(size, words):
+    io.print(v)
+for v in filter(nth, [[0, 0], [0, 1]]):
+    io.print(v)
+for bad in range(4):
+    try:
+        if bad == 0:
+            io.print(sorted(["a", 1, 2], key = size))
+        if bad == 1:
+            io.print(min([1], key = size))
+        if bad == 2:
+            for v in map(size, ["ab", 7, "c"]):
+                io.print(v)
+        if bad == 3:
+            io.print(max(words, key = area))
+    catch as e:
+        io.print("error:", e)
+
+# A callback that is bound again, hidden, or declared in a block that did not run is whatever its name holds.
+var rank = Function(x): return x
+var flip = Function():
+    rank = Function(x): return 0 - x
+io.print(max([1, 2, 3], key = rank))
+flip()
+io.print(max([1, 2, 3], key = rank))
+var pick = Function(size, other):
+    if other:
+        var late = Function(x): return 0 - x
+    var out = [max([1, 2, 3], key = size)]
+    for v in map(size, [5]):
+        out.append(v)
+    try:
+        out.append(max([1, 2, 3], key = late))
+    catch as e:
+        out.append(String(e))
+    return out
+io.print(pick(Function(x): return 0 - x, True), pick(Function(x): return x, False))
+var down = Function(n: Integer) -> Integer: return down(n - 1) if n > 0 else 0
+io.print(max([3, 1], key = down), down(4))

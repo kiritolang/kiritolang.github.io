@@ -1,0 +1,3 @@
+var io = import("io")
+var pair = InlineFunction(x, y = 5): return [x, y]
+io.print(pair(x = 1, 2))

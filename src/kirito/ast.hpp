@@ -367,6 +367,7 @@ struct ForStmt : Stmt {
 
 // One `catch [type] [as name]:` arm. type is null for a catch-all; name is empty for no binding.
 struct CatchClause {
+    SourceSpan span;
     ExprPtr type;
     std::string name;
     Block body;

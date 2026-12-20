@@ -1,0 +1,14 @@
+# A script path that cannot be read is an error, not an empty program.
+var sys = import("sys")
+var path = import("path")
+var io = import("io")
+var r = sys.createprocess([path.executable, path.gettempdir()])
+io.print(r["code"], "cannot" in r["stderr"])
+# Nor is a directory called `NAME.ki` the module NAME.
+var dir = path.join(path.gettempdir(), "ki_directory_is_no_module")
+discard path.mkdir(path.join(dir, "folder.ki"), exist_ok = True)
+var main = path.join(dir, "main.ki")
+with io.open(main, "w") as f:
+    f.write("import(\"folder\")\n")
+io.print("no module named 'folder'" in sys.createprocess([path.executable, main])["stderr"])
+path.rmtree(dir)

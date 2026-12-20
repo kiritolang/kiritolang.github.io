@@ -1,0 +1,14 @@
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var run = Function(timeout):
+    try:
+        return sys.createprocess([path.executable, "--version"], timeout = timeout)["code"]
+    catch as e:
+        return e
+for timeout in [0, 0.0, None, 60, -1, -0.5, Float("-inf"), Float("nan")]:
+    io.print(timeout, run(timeout))
+try:
+    discard sys.shell("exit 0", timeout = -1)
+catch as e:
+    io.print(e)

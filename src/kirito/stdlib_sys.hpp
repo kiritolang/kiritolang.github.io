@@ -59,6 +59,7 @@ inline Handle runExternalProcess(KiritoVM& vm, const std::vector<std::string>& a
     std::string input = inputV.isNone() ? std::string() : argStringOrBytes(vm, inputV.handle(), "input");
     double timeout = timeoutV.isNone() ? 0.0 : timeoutV.asFloat("timeout");
     if (std::isnan(timeout)) throw KiritoError("createprocess/shell: timeout must not be NaN");
+    if (timeout < 0) throw KiritoError("createprocess/shell: timeout must not be negative (0 means no limit)");
     proccompat::ProcResult r;
     try {
         r = proccompat::run(argv, cwd, input, timeout);

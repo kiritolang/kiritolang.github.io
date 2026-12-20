@@ -1388,6 +1388,8 @@ class Parser:
                     name = body[0:eq]
                     inline = body[eq + 1:]
                 if self._isflag(name):
+                    if inline != None:
+                        _io.eprint("warning: --" + name + " takes no value, so '" + inline + "' is ignored")
                     result[name] = True
                 elif self._isoption(name):
                     var value = inline

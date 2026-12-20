@@ -1,0 +1,3 @@
+var sq = InlineFunction(x): return x * x
+var patch = Function():
+    sq = 3

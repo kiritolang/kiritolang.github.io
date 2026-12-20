@@ -1,0 +1,4 @@
+var half = Function(x: Integer,
+                    by = 2) -> Integer: return x / by
+var total = 0
+total = total + half("six")

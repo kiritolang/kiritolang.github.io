@@ -373,9 +373,9 @@ ok(throws(Function(): return sys.createprocess(child(["echo"]), input = "x", tim
 ok(throws(Function(): return sys.createprocess([KI, [1, 2]])), "createprocess rejects a non-String (nested List) arg element")
 ok(throws(Function(): return sys.createprocess([KI, None])), "createprocess rejects a None arg element")
 ok(throws(Function(): return sys.createprocess(child(["echo"]), input = 1.5)), "createprocess input must not be a Float")
-# timeout = 0 and a negative timeout both mean "no timeout" (the impl waits)
+# timeout = 0 means "no limit", a negative timeout is an error
 ok(sys.createprocess(child(["exitint", "0"]), timeout = 0)["code"] == 0, "timeout=0 means wait (no timeout)")
-ok(sys.createprocess(child(["exitint", "0"]), timeout = -1)["code"] == 0, "a negative timeout means wait (no timeout)")
+ok(throws(Function(): return sys.createprocess(child(["exitint", "0"]), timeout = -1)), "a negative timeout throws")
 # shell type errors
 ok(throws(Function(): return sys.shell(123)), "shell command must be a String")
 ok(throws(Function(): return sys.shell("echo x", input = 9)), "shell input must be a String")

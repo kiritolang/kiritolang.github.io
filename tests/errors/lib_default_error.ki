@@ -1,0 +1,4 @@
+# line 1
+# line 2
+# line 3
+var half = Function(a, b = a / 0): return b

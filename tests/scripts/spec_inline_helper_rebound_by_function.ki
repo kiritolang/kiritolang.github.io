@@ -1,0 +1,26 @@
+# A module-level helper that some function or method rebinds is not a constant: calls must see the new one.
+var io = import("io")
+var log = Function(m): return "real " + m
+var patch = Function():
+    log = Function(m): return "fake " + m
+io.print(log("a"))
+patch()
+io.print(log("b"))
+var note = Function(m): return "real " + m
+class Patched:
+    var _enter_ = Function(self):
+        note = Function(m): return "fake " + m
+        return self
+    var _exit_ = Function(self): pass
+with Patched():
+    io.print(note("c"))
+# Names of their own in other functions do not count as binding this one again.
+var twice = InlineFunction(x): return x * 2
+var parameter = Function(twice):
+    twice = twice + 1
+    return twice
+var local = Function():
+    var twice = 5
+    twice = twice + 1
+    return twice
+io.print(twice(4), parameter(1), local())

@@ -1,0 +1,11 @@
+var io = import("io")
+var arg = import("arg")
+var parser = arg.Parser().flag("loud").option("count", 1)
+var screen = io.stderr
+io.stderr = io.BytesIO()
+var result = parser.parse(["--loud=0", "--count=2"])
+var warned = io.stderr.getvalue()
+discard parser.parse(["--loud", "--count=2"])
+io.print(result["loud"], result["count"], warned == io.stderr.getvalue())
+io.stderr = screen
+io.write(warned)

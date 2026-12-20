@@ -92,9 +92,13 @@ An inlined call costs no frame and no scope. The compiler inlines a `Function` c
 - The body is a single `return` of an expression without a nested function.
 - It has no type annotations and no parameter defaults, and the call passes exactly its positional arguments.
 - The function is called directly, `(Function(x): return x + 1)(a)`, or through a name that is declared once with `var`
-  and never assigned again: `var sq = Function(x): return x * x`. The call has to be in the same function body (or
-  module top level) as that `var`; a call from inside another function is an ordinary call.
+  and never assigned again, not even by another function: `var sq = Function(x): return x * x`. The call has to be in
+  the same function body (or module top level) as that `var`, below it, and in the same block or one nested in it. A
+  call from inside another function, or after the `if` or loop that declares the helper, is an ordinary call.
 - It is not recursive, and inlined calls are nested at most 8 deep.
+- The outermost call it is inlined into has not yet grown beyond 2000 bytecode instructions. Helpers that call each other
+  several times multiply; without a limit, eight calls at each of eight levels would copy the innermost body 16 million
+  times. An inlined operation is about one instruction, so ordinary helpers stay far below the limit.
 
 The body may read its parameters, globals, and variables it captures. A captured variable is read at the call, so a
 closure over a changing variable stays correct. The inlined body never sees the caller's other variables.
@@ -115,8 +119,9 @@ or the program **does not compile**. It accepts more than the automatic form: de
 annotations (checked as usual) and a body of several statements, including loops, `try`, `with` and `switch`.
 
 It cannot be recursive, be a class method, or contain a class or a nested function; a default may not read a captured or
-module-level variable; the nesting limit of 8 applies; and a bare literal cannot be passed or stored. Called from another
-function or passed on as a value, a named `InlineFunction` is an ordinary function. See the
+module-level variable; the nesting limit of 8 applies, and one call may grow to 20000 instructions; its name may have no
+other binding, and a call in the same scope must stand below the declaration, in its block; and a bare literal cannot be
+passed or stored. Called from another function or passed on as a value, a named `InlineFunction` is an ordinary function. See the
 [language guide](language-guide.html#functions).
 
 ### Other compile-time work

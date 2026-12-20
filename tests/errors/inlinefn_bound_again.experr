@@ -1,0 +1,1 @@
+inlinefn_bound_again.ki:1:1: error: cannot bind InlineFunction 'sq': the name is bound again at line 3

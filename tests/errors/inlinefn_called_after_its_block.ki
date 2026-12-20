@@ -1,0 +1,4 @@
+# The block may not have run, so the name may be unset or hold something else: never a silent ordinary call.
+if argmain:
+    var sq = InlineFunction(x): return x * x
+sq(3)

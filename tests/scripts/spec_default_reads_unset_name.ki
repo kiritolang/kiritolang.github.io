@@ -1,0 +1,9 @@
+# A parameter default that reads a variable before its declaration has run names that variable.
+var io = import("io")
+var start = Function(at = origin): return [at]
+try:
+    io.print(start())
+catch as e:
+    io.print(e)
+var origin = 7
+io.print(start())

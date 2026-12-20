@@ -212,8 +212,12 @@ All of these fire only with inlining enabled; `--no-inline` demotes `InlineFunct
 | `an InlineFunction literal cannot be used as a value (it must be called directly, or bound with … to a name that is never bound again) — use Function for a first-class function value` | A bare `InlineFunction(...)` literal materialized as a value — passed as an argument, returned, put in a collection, or assigned to an existing name | Bind it with `var`, call it directly, or use `Function` |
 | `InlineFunction cannot be a class method (dispatch is dynamic) — use Function` | An `InlineFunction` bound as a method in a `class` body | Use `Function` for the method |
 | `cannot inline InlineFunction '<name>': it is recursive (an InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)` | A self- or mutually-recursive `InlineFunction` | Use `Function` for a recursive helper |
-| `cannot inline InlineFunction '<name>': inlining depth limit reached — use Function` | Nested inlining exceeded the depth cap | Reduce nesting, or use `Function` |
+| `cannot inline InlineFunction '<name>': inlining depth limit reached — use Function` | Inlined calls nested more than 8 deep | Reduce nesting, or use `Function` |
+| `cannot inline InlineFunction '<name>': the call it is inlined into has grown to more than 20000 instructions — use Function` | Helpers that call each other several times, or from a `finally`, multiply the inlined code | Use `Function` for the larger helpers |
+| `cannot inline InlineFunction '<name>': it is called before its declaration or after the block that declares it, where it may not be set — declare it in an enclosing block, or use Function` | A call in the declaring scope that the declaration does not certainly precede, e.g. after the `if` that holds it | Move the declaration to an enclosing block, above the call |
+| `cannot bind InlineFunction '<name>': the name is bound again at line <n>, so a call could not be inlined — give one of them another name, or use Function` | The name of an `InlineFunction` is assigned, declared or used as a loop, `catch` or `with` name elsewhere in its scope, or assigned by a function | Rename one of them, or use `Function` |
 | `cannot inline InlineFunction '<name>': its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture) — use Function` | The body declares a class or a function of its own, or a parameter default references a captured/module name | Move the class or function out of the body, give the default a literal/parameter-only value, or use `Function` |
+| `positional argument follows keyword argument` | `f(x = 1, 2)` as an inlined call (a normal `Function` throws the same text [at run time](#arity-positional-keyword-missing)) | Pass the positional arguments first |
 | `InlineFunction '<name>' takes <n> positional argument(s) but more were given` / `InlineFunction '<name>' got an unexpected keyword argument '<k>'` / `InlineFunction '<name>' got multiple values for argument '<k>'` / `InlineFunction '<name>' missing required argument '<k>'` | An invalid argument list at an inlined call (a normal `Function` reports this [at run time](#arity-positional-keyword-missing)) | Fix the call's arguments |
 
 (A type-annotation violation on an inlined `InlineFunction` — `argument '<x>' must be <T>, got <G>` /
@@ -405,7 +409,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `maximum recursion depth exceeded` | More than 3000 nested calls, or about 6 MB of native stack (whichever comes first) | Reduce recursion; an embedder can raise the count with `setMaxCallDepth` |
+| `maximum recursion depth exceeded` | More than 3000 nested calls, or about 6 MB of native stack (whichever comes first); or the first `import` of a `.ki` module, or loading a serialized function or class, with more than half of that stack in use, because parsing needs the rest | Reduce recursion; an embedder can raise the count with `setMaxCallDepth` |
 | `maximum comparison recursion depth exceeded (cyclic structure?)` | Two structures nested more than 1000 deep, or cyclic, compared with `==`/`<`/`sort`/`min`/`max` | Avoid comparing cyclic structures |
 | `structure too deeply nested to stringify` | `String(x)`/print of a structure >1000 deep (a cycle is fine: it prints as `[...]`) | Flatten the structure |
 | `iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)` | A cyclic iterator — e.g. `_iter_` returns `iter(self)` (or `map(f, self)`), so each pulled element re-enters iteration without bottoming out | Return an iterator over a real collection (`iter(self.items)`) or a `_next_` object, not one that iterates the same instance |
@@ -563,7 +567,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (Windows: `failed to start '<program>' (error <code>)` / `failed to change directory to '<cwd>' (error <code>)`) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
 | `pipe failed: <reason>` / `fork failed: <reason>` / `poll failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
 | `process timed out` | The `timeout` elapsed before the child had ended and its output was closed; it was killed, with the programs it started | Raise the timeout, or redirect the output of a background program |
-| `createprocess/shell: timeout must not be NaN` | A NaN `timeout` | Pass seconds, or `None` for no limit |
+| `createprocess/shell: timeout must not be NaN` / `createprocess/shell: timeout must not be negative (0 means no limit)` | A `timeout` that is no length of time | Pass seconds, or `0` or `None` for no limit |
 | `getenv: the name must not contain a NUL byte` / `setenv: the name must not contain a NUL byte` / `setenv: the value must not contain a NUL byte` / `unsetenv: the name must not contain a NUL byte` | A `\0` in the text; the OS would cut it there | Remove the NUL byte |
 | `createprocess/shell: an argument must not contain a NUL byte` / `createprocess/shell: cwd must not contain a NUL byte` | An argv element or `cwd` contains an embedded `\0` (a poison-NUL injection guard) | Remove the NUL byte from the argument/path |
 | `process produced more than 256 MiB of output (capture limit exceeded)` | A child's stdout/stderr exceeded the `kMaxCapture` bound — a catchable error, not a crash (the child is still drained so it can't deadlock) | Have the child write to a file, or filter/limit its output |
@@ -1113,7 +1117,7 @@ cross-VM errors arrive on the main VM as values, not live throws.
 | Uncaught Kirito `throw <value>` reaches the top | `<file>:<line>:<col>: error: uncaught exception: <value>` + traceback | `1` |
 | The same errors inside the **REPL** | `error: <what()> (line <L>:<C>)` / `error: <what()>`; the loop continues | REPL always `0` on exit |
 | CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` | `2` |
-| Script file cannot be opened | `ki: cannot open '<file>'` | `1` |
+| Script file cannot be opened, or is a directory | `ki: cannot open '<file>'` | `1` |
 | Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>` to stderr | `1` |
 | Successful run | — | `0` |
 

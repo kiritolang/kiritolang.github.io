@@ -251,6 +251,9 @@ Deep Kirito recursion uses the native stack. Two limits turn it into the catchab
 | `setMaxCallDepth(n)`: nested calls | 3000 | 350 |
 | `setMaxStackBytes(n)`: native stack used since the outermost call | 6 MB | 2 MB |
 
+Parsing a module or a deserialized function may only start while half of the byte limit is free: source text nested to
+the parser's limit needs up to 4 MB.
+
 The defaults suit an 8 MB stack, the usual size on Linux. **On a smaller stack the program crashes before
 the limit is reached**: the main thread on Windows has 1 to 2 MB, and secondary threads on some systems have
 less. Either give the thread more stack (`ki` links with 64 MB on 64-bit Windows and 16 MB on 32-bit), or lower

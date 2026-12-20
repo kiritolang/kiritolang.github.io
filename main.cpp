@@ -263,7 +263,10 @@ int main(int argc, char** argv) {
     if (scriptPath.has_parent_path()) dispatcher.addLibPath(scriptPath.parent_path().string());
 
     std::ifstream in(scriptPath);   // a path, not a String: on Windows that is read in the ANSI code page
-    if (!in) { std::cerr << "ki: cannot open '" << file << "'\n"; return 1; }
+    if (!in || std::filesystem::is_directory(scriptPath, ec)) {   // a directory opens, but reads as empty
+        std::cerr << "ki: cannot open '" << file << "'\n";
+        return 1;
+    }
     std::stringstream buffer;
     buffer << in.rdbuf();
 

@@ -1,0 +1,1 @@
+inlinefn_called_before_declaration.ki:3:11: error: cannot inline InlineFunction 'sq': it is called before its declaration or after the block that declares it

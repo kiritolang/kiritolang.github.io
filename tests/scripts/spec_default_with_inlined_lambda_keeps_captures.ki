@@ -1,0 +1,13 @@
+# A parameter default that inlines a lambda must not shift the captured parameters after it.
+var io = import("io")
+var scaler = Function(xs, best = max(xs, key = Function(x): return 0 - x), scale = 10):
+    return Function(v): return v * scale + best
+io.print(scaler([3, 1, 2])(1))
+class Table:
+    var _init_ = Function(self, rows, order = sorted(rows, key = Function(x): return 0 - x), sep = "-"):
+        self.describe = Function(): return [order, sep]
+io.print(Table([3, 1, 2]).describe())
+var locals = Function(a = (Function(y): return y)(1), b = 2):
+    var c = 3
+    return Function(): return [a, b, c]
+io.print(locals()())

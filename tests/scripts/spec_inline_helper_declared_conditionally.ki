@@ -1,0 +1,40 @@
+# A helper declared in a block that did not run must not be inlined after that block.
+var io = import("io")
+var run = Function(f, override):
+    if override:
+        var f = Function(x): return x * 100
+    return f(1)
+io.print(run(Function(x): return x, False), run(Function(x): return x, True))
+if False:
+    var ghost = Function(x): return x
+try:
+    io.print(ghost(1))
+catch as e:
+    io.print(e)
+for i in range(2):
+    try:
+        if i == 0:
+            throw "skip"
+        var late = Function(x): return x + 1
+    catch as e:
+        pass
+    try:
+        io.print(i, late(1))
+    catch as e:
+        io.print(i, e)
+try:
+    switch 2:
+        case 1:
+            var arm = Function(x): return x
+        case 2:
+            io.print(arm(1))
+catch as e:
+    io.print(e)
+try:
+    try:
+        throw "early"
+        var unset = Function(x): return x
+    finally:
+        io.print(unset(1))
+catch as e:
+    io.print(e)

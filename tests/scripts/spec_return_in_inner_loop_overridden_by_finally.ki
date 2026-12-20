@@ -1,0 +1,38 @@
+# A `return` inside an inner loop, overridden by `continue`/`break` in a `finally`, must leave the outer loop intact.
+var io = import("io")
+var resume = Function():
+    var seen = []
+    for i in [1, 2, 3]:
+        seen.append(i)
+        try:
+            for j in [10, 20, 30]:
+                return j
+        finally:
+            continue
+    return seen
+io.print(resume())
+var leave = Function():
+    var seen = []
+    for row in ["a", "b"]:
+        seen.append(row)
+        for i in [1, 2, 3]:
+            seen.append(i)
+            try:
+                for j in [10, 20, 30]:
+                    return j
+            finally:
+                break
+    return seen
+io.print(leave())
+var pairs = Function():
+    var seen = []
+    for i, name in enumerate(["x", "y"]):
+        seen.append([i, name])
+        try:
+            for j in [10, 20]:
+                for k in [100, 200]:
+                    return k
+        finally:
+            continue
+    return seen
+io.print(pairs())
