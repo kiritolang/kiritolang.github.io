@@ -161,7 +161,7 @@ io.print(", ".join(["a", "b", "c"])) # "a, b, c"
 | `s.replace(old, new[, count])` | Replace occurrences of `old` with `new`, the first `count` only if given. An empty `old` matches between all characters. |
 | `s.startswith(prefix[, start[, end]])` | Whether `s` begins with `prefix` (within an optional code-point window). |
 | `s.endswith(suffix[, start[, end]])` | Whether `s` ends with `suffix` (within an optional code-point window). |
-| `s.find(sub[, start[, end]])` | First index of `sub`, or `-1` if absent. |
+| `s.find(sub[, start[, end]])` | First index of `sub`, or `-1` if absent. Nothing, not even `""`, is found if `start` lies past the end. |
 | `s.rfind(sub[, start[, end]])` | Last index of `sub`, or `-1` if absent. |
 | `s.index(sub[, start[, end]])` | First index of `sub`; throws if absent. |
 | `s.rindex(sub[, start[, end]])` | Last index of `sub`; throws if absent. |
@@ -243,7 +243,7 @@ io.print(xs[0], xs[-1], xs[1:3])   # 1 4 [2, 3]
 | `xs.index(x[, start[, end]])` | Index of the first element equal to `x` (throws if absent), within an optional window. |
 | `xs.count(x)` | Number of elements equal to `x`. |
 | `xs.reverse()` | Reverse in place. |
-| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`. |
+| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`. If `key` or an element's `_lt_` changes `xs` meanwhile, `sort` throws and `xs` keeps the change. |
 | `xs.extend(iterable)` | Append all elements of an iterable. |
 | `xs.apply(fn)` | A new List with `fn` applied to each element (like `tensor.apply`). |
 | `xs.copy()` | A shallow copy. |
@@ -298,7 +298,8 @@ keys), `len`, iteration, and `==` (the same keys with equal values, in any order
 `d[key]` throws.
 
 Keys (and Set elements) are found by value: two keys are one if they are equal, so `1` and `1.0` are the same
-key, while `1` and `True` are not. A key must be hashable: `None`, a Bool, a number other than NaN, a String, a
+key, while `1` and `True` are not. An instance follows the same rule [with any value but a String or
+Bytes](#hashability-set-dict-keys). A key must be hashable: `None`, a Bool, a number other than NaN, a String, a
 Bytes, or an instance [that defines `_hash_`](#hashability-set-dict-keys).
 
 ```kirito
@@ -356,7 +357,7 @@ method. `x[a:b]` calls `_getitem_(self, Slice(a, b, None))`; a mixed subscript `
 
 A `List`, a `String` and a `Bytes` also accept a `Slice` value as their key: `xs[slice(1, 4)]` equals `xs[1:4]`.
 List slice **assignment** works with any iterable: `xs[1:3] = [...]` splices
-(resizing the list), while an extended-step target (`xs[::2] = [...]`) requires a value of matching length or
+(resizing the list; if the start lies past the stop, it inserts at the start), while an extended-step target (`xs[::2] = [...]`) requires a value of matching length or
 throws `list slice assignment size mismatch`.
 
 ### Ellipsis (`...`) and newaxis (`None`)
@@ -456,7 +457,7 @@ Invoked as `x OP y` → `x._op_(y)`; return a `Bool` (or any truthy/falsy value)
 |--------|----------|-------|
 | `_eq_(self, other)` | `x == y` | also drives `in`, `index`, `count`, `remove` on Lists, and equality of collections holding instances |
 | `_ne_(self, other)` | `x != y` | optional — defaults to `not self._eq_(other)` |
-| `_lt_(self, other)` | `x < y` | also drives `sorted()`, `min()`, `max()` |
+| `_lt_(self, other)` | `x < y` | also drives `sorted()`, `sort()`, `min()`, `max()`. An inconsistent answer (`a < b` and `b < a`) gives an arbitrary order, but no element is lost |
 | `_le_(self, other)` | `x <= y` | |
 | `_gt_(self, other)` | `x > y` | |
 | `_ge_(self, other)` | `x >= y` | |
@@ -490,8 +491,9 @@ Invoked as `x OP y` → `x._op_(y)`; return a `Bool` (or any truthy/falsy value)
 
 A class becomes a **lazy, pull-based generator** when `_iter_` returns an object whose `_next_(self)`
 yields one value per call and raises `StopIteration` at the end. Iteration then **streams** — a `for`
-loop, `sum`, `sorted`, `List(...)`, or unpacking pulls one value at a time and never materializes the
-whole sequence, so an **infinite** generator with `break` (or `any`/`all` short-circuiting) is bounded:
+loop, `sum` or `any` pulls one value at a time and never materializes the whole sequence, so an **infinite**
+generator with `break` (or `any`/`all` short-circuiting) is bounded. Unpacking without a starred target pulls at
+most one value more than it has targets; `List(...)`, `sorted` and a starred target need the end of the sequence.
 
 ```kirito
 class Count:
@@ -572,7 +574,12 @@ Defining `_hash_` opts an instance into hashability — otherwise a user-class i
 **unhashable** (using one as a `Set` element or `Dict` key throws `unhashable type '<class>'`). Pair
 it with `_eq_` so equal-by-`_eq_` instances share a bucket (Dict/Set lookup goes value-based); if
 `_hash_` is defined *without* `_eq_`, Dict/Set still key by **identity** — every fresh instance is
-a distinct key, even if `_hash_` returns the same value. See
+a distinct key, even if `_hash_` returns the same value. An instance can also be the
+same key as a value of another type, in both directions: `_eq_` must accept that value, and `_hash_` must return
+what `hash.hash` gives for it (for an Integer, the Integer itself). Instances and other values in one Dict or Set
+therefore need an `_eq_` that copes with any `other`. Strings and Bytes are the exception: an instance is never
+the same key as one of them, because their place in the table depends on a random seed that protects against
+crafted collisions. See
 [stdlib `hash.hash`](stdlib.html#hash) for the same primitive as a callable.
 
 <!--norun (fragment; Point is defined here)-->

@@ -1,0 +1,15 @@
+var io = import("io")
+# The element that compared equal goes, wherever _eq_ moved it meanwhile.
+var xs = []
+class Item:
+    var _init_ = Function(self, n):
+        self.n = n
+    var _eq_ = Function(self, other):
+        if len(xs) == 3:
+            xs.insert(0, "new")
+        return self.n == other.n
+    var _str_ = Function(self):
+        return f"I{self.n}"
+xs = [Item(1), Item(2), Item(3)]
+xs.remove(Item(2))
+io.print(xs)

@@ -1665,6 +1665,7 @@ public:
     std::size_t count = 0;                                                // number of entries
     void          set   (ObjectArena& arena, Handle key, Handle value);   // insert or overwrite
     const Handle* find  (const ObjectArena& arena, Handle key) const;     // nullptr if absent
+    std::optional<Handle> take(ObjectArena& arena, Handle key);           // remove; its value, or nullopt
     bool          remove(ObjectArena& arena, Handle key);                 // true iff removed
     void          clear();
     std::pair<Handle, Handle>              popArbitrary();                // the last entry
@@ -1707,7 +1708,8 @@ UTF-8 (in `builtins.hpp`): `utf8Length(s)`, `utf8Starts(s)` (byte offset of each
 ASCII, Latin-1 and Latin Extended-A letters. They accept invalid UTF-8 without reading out of bounds.
 
 Keys (in `collections.hpp`): `requireHashable(object)` and `requireUsableKey(arena, object)` throw for a value
-that cannot be a key; `keysEqual(arena, stored, key)` is the equality that lookups use.
+that cannot be a key; `keysEqual(arena, stored, key)` is the equality of two handles
+that lookups use.
 
 Conversions (in `builtins.hpp`): `toInt64Checked(double, who)` throws for NaN, infinity and values out of range;
 `doubleFitsInt64(double)` only tests.

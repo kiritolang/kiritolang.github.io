@@ -1,0 +1,8 @@
+var io = import("io")
+# Run under --gc-threshold 1: a stored bound method keeps its receiver alive.
+var x = 1234.5
+var text = (x * 2.0).repr
+var indices = slice(1000 + Integer(x), None).indices
+for i in range(1000, 1030):
+    discard [i]
+io.print(text(), indices(5000))

@@ -1,0 +1,27 @@
+var io = import("io")
+# The assigned iterable resizes the very list being assigned to: the bounds apply to what is left.
+var xs = []
+class Shrinks:
+    var _init_ = Function(self, count):
+        self.count = count
+        self.n = 0
+    var _iter_ = Function(self):
+        return self
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        if self.n == 1:
+            xs.clear()
+            xs.append(1)
+            xs.sort()
+        if self.n > self.count:
+            throw StopIteration()
+        return self.n * 1000
+xs = List(range(64))
+try:
+    xs[0:64:2] = Shrinks(32)
+catch as e:
+    io.print(e)
+io.print(xs)
+xs = List(range(64))
+xs[30:40] = Shrinks(3)
+io.print(xs)

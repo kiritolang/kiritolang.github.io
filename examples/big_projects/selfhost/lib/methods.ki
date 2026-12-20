@@ -384,16 +384,18 @@ var ordered = Function(items, key, reverse):
     var keyed = []
     for item in items:
         keyed.append([item if key == None else callValue(key, [item], NO_KEYWORDS), item])
-    var half = (len(keyed) + 1) // 2
-    return List(map(Function(pair): return pair[1], merge(mergeSort(keyed[:half], reverse), mergeSort(keyed[half:], reverse), reverse)))
-var mergeSort = Function(pairs, reverse):
-    var runs = List(map(Function(start): return insertionSort(pairs[start:start + SHORT_RUN], reverse), range(0, len(pairs), SHORT_RUN)))
-    while len(runs) > 1:
-        runs = List(map(Function(i): return merge(runs[i], runs[i + 1], reverse) if i + 1 < len(runs) else runs[i], range(0, len(runs), 2)))
-    return runs[0] if len(runs) > 0 else []
+    return List(map(Function(pair): return pair[1], mergeSort(keyed, reverse)))
 # Descending swaps the operands instead of the result, so equal items keep their order.
 var precedes = Function(x, y, reverse): return lessThan(y[0], x[0]) if reverse else lessThan(x[0], y[0])
-var merge = Function(left, right, reverse):
+var mergeSort = Function(pairs, reverse):
+    var n = len(pairs)
+    if n < 2:
+        return pairs
+    var middle = (n + 1) // 2
+    var left = mergeSort(pairs[:middle], reverse)
+    var right = mergeSort(pairs[middle:], reverse)
+    if not precedes(right[0], left[-1], reverse):
+        return left + right
     var out = []
     var i = 0
     var j = 0
@@ -405,18 +407,6 @@ var merge = Function(left, right, reverse):
             out.append(left[i])
             i = i + 1
     return out + left[i:] + right[j:]
-
-var SHORT_RUN = 7
-var insertionSort = Function(pairs, reverse):
-    var out = pairs[:1]
-    for pair in pairs[1:]:
-        var i = 0
-        if not precedes(pair, out[0], reverse):
-            i = len(out)
-            while precedes(pair, out[i - 1], reverse):
-                i = i - 1
-        out.insert(i, pair)
-    return out
 
 # ---- argument checks ----
 var need = Function(v, kind, message):

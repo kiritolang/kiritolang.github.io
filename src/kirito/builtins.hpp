@@ -68,6 +68,7 @@ inline unsigned utf8ToLowerCp(unsigned cp) {
     if (cp >= 'A' && cp <= 'Z') return cp + 32;
     if (cp >= 0x00C0 && cp <= 0x00DE && cp != 0x00D7) return cp + 32;  // À..Þ (skip ×)
     if (cp == 0x0178) return 0x00FF;                                   // Ÿ -> ÿ
+    if (cp == 0x0130) return 'i';                                      // İ -> i
     if (cp >= 0x0100 && cp <= 0x017F) {
         if (cp >= 0x0139 && cp <= 0x0148) return (cp % 2 == 1) ? cp + 1 : cp;  // Ĺ..ň
         if ((cp <= 0x0137) || (cp >= 0x014A && cp <= 0x0177)) return (cp % 2 == 0) ? cp + 1 : cp;
@@ -216,6 +217,7 @@ public:
     bool equals(const ObjectArena& a, const Object& other) const override {
         if (other.kind() != ValueKind::Slice) return false;
         const auto& o = static_cast<const SliceVal&>(other);
+        EqualsGuard guard;   // a bound may be a Slice in turn
         return a.deref(start_).equals(a, a.deref(o.start_)) &&
                a.deref(stop_).equals(a, a.deref(o.stop_)) &&
                a.deref(step_).equals(a, a.deref(o.step_));
@@ -399,11 +401,8 @@ inline std::string reprString(const std::string& s) {
 // everything else uses its normal str() — and nested containers recurse through this same helper for
 // their own elements, so quoting is consistent at every depth. This is the str()-vs-repr distinction:
 // a bare `print(s)` shows the raw text, but `print([s])` shows the quoted form.
-inline std::string stringifyChild(StringifyCtx& ctx, Handle h) {
-    const Object& o = ctx.arena.deref(h);
-    if (o.kind() == ValueKind::String) return reprString(static_cast<const StrVal&>(o).value());
-    return o.str(ctx);
-}
+// Defined in runtime.hpp, where KiritoVM is complete.
+inline std::string stringifyChild(StringifyCtx& ctx, Handle h);
 
 }  // namespace kirito
 

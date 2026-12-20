@@ -1,0 +1,4 @@
+{'a': 1, 'b': 2, 'c': 3} True True True True
+{1, 2, 3} 3 True
+{'keep': 0} True
+62

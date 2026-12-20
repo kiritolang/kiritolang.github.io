@@ -144,9 +144,16 @@ public:
 // exactly the same-kind instance case, making Set/Dict dedup order-dependent — `add(a); add(b)` and
 // `add(b); add(a)` gave different sizes, and two `==`-equal keys could coexist. (A NaN can never
 // reach this lookup: requireUsableKey rejects a NaN key at insert, since it is never `==` itself.)
-inline bool keysEqual(const ObjectArena& arena, const Object& stored, const Object& key) {
-    if (stored.equals(arena, key)) return true;
-    return key.equals(arena, stored);
+//
+// A pair with an instance goes to instanceKeysEqual (runtime.hpp), which needs the handles to ask `_eq_`.
+inline bool instanceKeysEqual(const ObjectArena& arena, Handle stored, Handle key);
+inline bool keysEqual(const ObjectArena& arena, Handle stored, Handle key) {
+    if (stored == key) return true;
+    const Object& s = arena.deref(stored);
+    const Object& k = arena.deref(key);
+    if (s.kind() == ValueKind::Instance) return instanceKeysEqual(arena, stored, key);
+    if (s.equals(arena, k)) return true;
+    return k.kind() == ValueKind::Instance ? instanceKeysEqual(arena, stored, key) : k.equals(arena, s);
 }
 
 // Reentrancy guard for the hash-bucketed Dict/Set. Probing a bucket runs the key's `_hash_`/`_eq_`,
@@ -165,6 +172,58 @@ struct ProbeScope {
     ProbeScope& operator=(const ProbeScope&) = delete;
 };
 
+// The hash index of a Dict or a Set: an open-addressing table from an entry's hash to its position in the
+// dense entry array. `used_` counts every slot that is not empty, dead ones included: a probe ends only at an
+// empty slot, so the load limit must hold for all of them. The entry count cannot stand in for it, since
+// popitem()/pop() shrinks that and still leaves a dead slot.
+class EntryIndex {
+public:
+    // The position of the entry with hash `h` that `matches(position)` accepts, or -1, and then `slot` is where
+    // place() puts a new one. `matches` may run user code; the owner's ProbeScope keeps that from changing this.
+    template <class Matches>
+    std::ptrdiff_t find(std::size_t h, std::size_t& slot, Matches matches) const {
+        const std::size_t mask = slots_.size() - 1;
+        for (slot = h & mask; slots_[slot] != kEmpty; slot = (slot + 1) & mask)
+            if (slots_[slot] != kDead && matches(static_cast<std::size_t>(slots_[slot]))) return slots_[slot];
+        return -1;
+    }
+    void place(std::size_t slot, std::size_t position) {
+        slots_[slot] = static_cast<int32_t>(position);
+        ++used_;
+    }
+    void drop(std::size_t h, std::size_t position) {
+        std::size_t slot = 0;
+        find(h, slot, [&](std::size_t at) { return at == position; });
+        slots_[slot] = kDead;
+    }
+    bool full() const { return used_ * 4 >= slots_.size() * 3; }
+    void clear() {
+        slots_.assign(kMinSize, kEmpty);
+        used_ = 0;
+    }
+    // At most half full afterwards, so a rebuild pays for itself over the insertions up to the next one.
+    template <class Entry, class IsLive>
+    void rebuild(const std::vector<Entry>& entries, IsLive isLive) {
+        std::size_t size = kMinSize;
+        while (size < entries.size() * 2) size *= 2;
+        slots_.assign(size, kEmpty);
+        used_ = 0;
+        for (std::size_t p = 0; p < entries.size(); ++p) {
+            if (!isLive(entries[p])) continue;
+            std::size_t slot = entries[p].hash & (size - 1);
+            while (slots_[slot] != kEmpty) slot = (slot + 1) & (size - 1);
+            place(slot, p);
+        }
+    }
+
+private:
+    static constexpr int32_t kEmpty = -1;
+    static constexpr int32_t kDead = -2;
+    static constexpr std::size_t kMinSize = 8;   // sizes are powers of two
+    std::vector<int32_t> slots_ = std::vector<int32_t>(kMinSize, kEmpty);
+    std::size_t used_ = 0;
+};
+
 // Hash-bucketed mapping. Keys must be hashable; lookup hashes then compares with the value
 // protocol's equals within the bucket.
 class DictVal : public Object {
@@ -175,57 +234,33 @@ public:
     // valid across deletes (a shift would move a young child off its card -> UAF). Compaction (rare)
     // shifts positions and markAll()s.
     struct Entry { Handle key; Handle value; std::size_t hash; };
-    static constexpr int32_t kEmpty = -1;
-    static constexpr int32_t kDeleted = -2;
-    std::vector<Entry> entries;                                    // dense; entries.size() == count + tombstones
-    std::vector<int32_t> index = std::vector<int32_t>(8, kEmpty);  // open-addressing -> entry position
-    std::size_t count = 0;                                         // live entries
-    std::size_t tombstones = 0;                                    // dead (blanked) entries in `entries`
-    CardTable cards;                                               // dirty-card set over `entries`
+    std::vector<Entry> entries;   // dense; entries.size() == count + tombstones
+    EntryIndex index;             // holds live entries only
+    std::size_t count = 0;        // live entries
+    std::size_t tombstones = 0;   // dead (blanked) entries in `entries`
+    CardTable cards;              // dirty-card set over `entries`
     mutable bool probing_ = false;   // a probe (runs user _hash_/_eq_) is in flight — reject nested mutation
 
     ValueKind kind() const override { return ValueKind::Dict; }
     std::string typeName() const override { return "Dict"; }
     bool truthy() const override { return count > 0; }
 
-    // Probe the index chain for `key` (hash h). Returns the matching LIVE entry position, or -1; on -1,
-    // `outSlot` is the first kEmpty slot (insert target — kDeleted slots are skipped, not reused, so the
-    // load-factor invariant below keeps a kEmpty always reachable). May run a user _eq_ via keysEqual.
-    std::ptrdiff_t probeIndex(const ObjectArena& arena, const Object& key, std::size_t h, std::size_t& outSlot) const {
-        std::size_t mask = index.size() - 1, slot = h & mask;
-        for (std::size_t n = 0; n < index.size(); ++n) {
-            int32_t e = index[slot];
-            if (e == kEmpty) { outSlot = slot; return -1; }
-            if (e != kDeleted) {
-                const Entry& ent = entries[static_cast<std::size_t>(e)];
-                if (ent.hash == h && ent.key.generation != 0 &&
-                    keysEqual(arena, arena.deref(ent.key), key)) { outSlot = slot; return e; }
-            }
-            slot = (slot + 1) & mask;
-        }
-        outSlot = slot;   // table saturated (shouldn't happen: entries.size() < 3/4 index.size())
-        return -1;
+    // The position of the live entry for `key` (whose hash is `h`), or -1 and the slot to insert it at.
+    // May run a user _eq_ via keysEqual.
+    std::ptrdiff_t probe(const ObjectArena& arena, Handle key, std::size_t h, std::size_t& slot) const {
+        return index.find(h, slot, [&](std::size_t at) {
+            return entries[at].hash == h && keysEqual(arena, entries[at].key, key);
+        });
     }
-    // Rebuild `index` from live entries. When `compact`, first drop tombstoned entries (shifting
-    // positions -> markAll). Sizes to a pow2 with a < 3/4 load factor. Amortized O(n).
+    // Rebuild `index`. When `compact`, first drop tombstoned entries (shifting positions -> markAll).
+    // Amortized O(n).
     void reindex(bool compact) {
         if (compact && tombstones) {
-            std::vector<Entry> live; live.reserve(count);
-            for (const Entry& e : entries) if (e.key.generation != 0) live.push_back(e);
-            entries.swap(live);
+            std::erase_if(entries, [](const Entry& e) { return e.key.generation == 0; });
             tombstones = 0;
             if (!gcYoung()) cards.markAll();   // entry positions shifted -> old cards no longer describe them
         }
-        std::size_t newSize = 8;
-        while (newSize * 3 < (entries.size() + 1) * 4) newSize *= 2;
-        index.assign(newSize, kEmpty);
-        std::size_t mask = newSize - 1;
-        for (std::size_t p = 0; p < entries.size(); ++p) {
-            if (entries[p].key.generation == 0) continue;   // skip tombstones (non-compacting rebuild)
-            std::size_t slot = entries[p].hash & mask;
-            while (index[slot] != kEmpty) slot = (slot + 1) & mask;
-            index[slot] = static_cast<int32_t>(p);
-        }
+        index.rebuild(entries, [](const Entry& e) { return e.key.generation != 0; });
     }
 
     void set(ObjectArena& arena, Handle key, Handle value) {
@@ -235,7 +270,7 @@ public:
         if (probing_) throw KiritoError("Dict changed size during a key comparison");
         ProbeScope guard(probing_);
         std::size_t slot = 0;
-        std::ptrdiff_t pos = probeIndex(arena, k, h, slot);   // may run _eq_ (nested mutation rejected)
+        std::ptrdiff_t pos = probe(arena, key, h, slot);   // may run _eq_ (nested mutation rejected)
         if (pos >= 0) {   // key present: update the value in place (stable index -> mark its card)
             gcWriteBarrier(arena, this, value, static_cast<std::size_t>(pos));
             entries[static_cast<std::size_t>(pos)].value = value;
@@ -245,11 +280,11 @@ public:
         // dict (the append below is a C++ vector op, never a Kirito allocation, so no GC lands mid-write).
         std::size_t np = entries.size();
         entries.push_back(Entry{key, value, h});
-        index[slot] = static_cast<int32_t>(np);
+        index.place(slot, np);
         ++count;
         gcWriteBarrier(arena, this, key, np);
         gcWriteBarrier(arena, this, value, np);
-        if (entries.size() * 4 >= index.size() * 3) reindex(tombstones * 2 >= entries.size());
+        if (index.full()) reindex(tombstones * 2 >= entries.size());
     }
     const Handle* find(const ObjectArena& arena, Handle key) const {
         const Object& k = arena.deref(key);
@@ -257,7 +292,7 @@ public:
         std::size_t h = k.bucketHash(arena.hashSeed());
         ProbeScope guard(probing_);  // read: block nested mutation from a reentrant _eq_
         std::size_t slot = 0;
-        std::ptrdiff_t pos = probeIndex(arena, k, h, slot);
+        std::ptrdiff_t pos = probe(arena, key, h, slot);
         return pos >= 0 ? &entries[static_cast<std::size_t>(pos)].value : nullptr;
     }
     std::vector<Handle> keys() const {
@@ -321,24 +356,19 @@ public:
     std::optional<std::vector<Handle>> iterate(KiritoVM&) override { return keys(); }
     std::optional<int64_t> length(KiritoVM&) override { return static_cast<int64_t>(count); }
 
-    // The index slot pointing at entry `pos` — probe by that entry's hash for the slot whose value IS
-    // `pos` (matched by POSITION, not key equality: it locates the entry's own slot without a lookup).
-    std::size_t slotOfPos(std::size_t pos) const {
-        std::size_t mask = index.size() - 1, slot = entries[pos].hash & mask;
-        while (index[slot] != static_cast<int32_t>(pos)) slot = (slot + 1) & mask;   // must exist (live)
-        return slot;
-    }
-    // Tombstone the live entry at `pos`: kDelete its index slot, blank the entry (dropping its old->young
+    // Tombstone the live entry at `pos`: drop it from the index, blank the entry (dropping its old->young
     // edges), shrink count. No card mark — removing an edge never needs remembering.
     void tombstone(std::size_t pos) {
-        index[slotOfPos(pos)] = kDeleted;
+        index.drop(entries[pos].hash, pos);
         entries[pos].key = Handle{};
         entries[pos].value = Handle{};
         ++tombstones;
         --count;
     }
 
-    bool remove(ObjectArena& arena, Handle key) {
+    // Remove the entry for `key` and return its value (nullopt: no such entry). A single probe: looking the key
+    // up twice would run its _hash_/_eq_ again, and that may drop the value in between.
+    std::optional<Handle> take(ObjectArena& arena, Handle key) {
         const Object& k = arena.deref(key);
         requireHashable(k);   // reject an unhashable key with the SAME message as set/find (A06-1),
                               // not a silent false that surfaces downstream as a misleading "key not found"
@@ -346,12 +376,14 @@ public:
         if (probing_) throw KiritoError("Dict changed size during a key comparison");
         ProbeScope guard(probing_);
         std::size_t slot = 0;
-        std::ptrdiff_t pos = probeIndex(arena, k, h, slot);
-        if (pos < 0) return false;
+        std::ptrdiff_t pos = probe(arena, key, h, slot);
+        if (pos < 0) return std::nullopt;
+        const Handle value = entries[static_cast<std::size_t>(pos)].value;
         tombstone(static_cast<std::size_t>(pos));
         if (tombstones * 2 >= entries.size() && tombstones > 8) reindex(/*compact=*/true);
-        return true;
+        return value;
     }
+    bool remove(ObjectArena& arena, Handle key) { return take(arena, key).has_value(); }
 
     // Remove and return the LAST (key, value) — Python `popitem` order. Takes the entry by POSITION
     // rather than looking its key back up, so it is O(1) and needs no key equality at all.
@@ -363,12 +395,12 @@ public:
         if (i == 0) throw KiritoError("popitem: dictionary is empty");
         --i;                                                        // the last LIVE entry
         std::pair<Handle, Handle> kv{entries[i].key, entries[i].value};
-        index[slotOfPos(i)] = kDeleted;
+        index.drop(entries[i].hash, i);
         std::size_t trailingDead = entries.size() - i - 1;          // dead entries after the live one
         entries.resize(i);                                          // physically drop them all -> tail stays tight
         --count;
         tombstones -= trailingDead;
-        if (count == 0) index.assign(8, kEmpty);                    // fully drained -> reset the index (drop kDeleted bloat)
+        if (count == 0) clear();                                    // drained: only tombstones are left
         return kv;
     }
 
@@ -377,7 +409,7 @@ public:
     void clear() {
         if (probing_) throw KiritoError("Dict changed size during a key comparison");
         entries.clear();
-        index.assign(8, kEmpty);
+        index.clear();
         count = 0;
         tombstones = 0;
         cards.clear();
@@ -400,10 +432,8 @@ public:
     // Same dense insertion-ordered layout as DictVal, without the value column. See DictVal for the
     // rationale (tombstoned deletes -> stable indices -> a valid CardTable over `entries`).
     struct Entry { Handle value; std::size_t hash; };
-    static constexpr int32_t kEmpty = -1;
-    static constexpr int32_t kDeleted = -2;
     std::vector<Entry> entries;
-    std::vector<int32_t> index = std::vector<int32_t>(8, kEmpty);
+    EntryIndex index;
     std::size_t count = 0;
     std::size_t tombstones = 0;
     CardTable cards;
@@ -413,44 +443,18 @@ public:
     std::string typeName() const override { return "Set"; }
     bool truthy() const override { return count > 0; }
 
-    std::ptrdiff_t probeIndex(const ObjectArena& arena, const Object& value, std::size_t h, std::size_t& outSlot) const {
-        std::size_t mask = index.size() - 1, slot = h & mask;
-        for (std::size_t n = 0; n < index.size(); ++n) {
-            int32_t e = index[slot];
-            if (e == kEmpty) { outSlot = slot; return -1; }
-            if (e != kDeleted) {
-                const Entry& ent = entries[static_cast<std::size_t>(e)];
-                if (ent.hash == h && ent.value.generation != 0 &&
-                    keysEqual(arena, arena.deref(ent.value), value)) { outSlot = slot; return e; }
-            }
-            slot = (slot + 1) & mask;
-        }
-        outSlot = slot;
-        return -1;
+    std::ptrdiff_t probe(const ObjectArena& arena, Handle value, std::size_t h, std::size_t& slot) const {
+        return index.find(h, slot, [&](std::size_t at) {
+            return entries[at].hash == h && keysEqual(arena, entries[at].value, value);
+        });
     }
     void reindex(bool compact) {
         if (compact && tombstones) {
-            std::vector<Entry> live; live.reserve(count);
-            for (const Entry& e : entries) if (e.value.generation != 0) live.push_back(e);
-            entries.swap(live);
+            std::erase_if(entries, [](const Entry& e) { return e.value.generation == 0; });
             tombstones = 0;
             if (!gcYoung()) cards.markAll();
         }
-        std::size_t newSize = 8;
-        while (newSize * 3 < (entries.size() + 1) * 4) newSize *= 2;
-        index.assign(newSize, kEmpty);
-        std::size_t mask = newSize - 1;
-        for (std::size_t p = 0; p < entries.size(); ++p) {
-            if (entries[p].value.generation == 0) continue;
-            std::size_t slot = entries[p].hash & mask;
-            while (index[slot] != kEmpty) slot = (slot + 1) & mask;
-            index[slot] = static_cast<int32_t>(p);
-        }
-    }
-    std::size_t slotOfPos(std::size_t pos) const {
-        std::size_t mask = index.size() - 1, slot = entries[pos].hash & mask;
-        while (index[slot] != static_cast<int32_t>(pos)) slot = (slot + 1) & mask;
-        return slot;
+        index.rebuild(entries, [](const Entry& e) { return e.value.generation != 0; });
     }
 
     bool add(ObjectArena& arena, Handle value) {
@@ -460,13 +464,13 @@ public:
         if (probing_) throw KiritoError("Set changed size during a value comparison");
         ProbeScope guard(probing_);
         std::size_t slot = 0;
-        if (probeIndex(arena, v, h, slot) >= 0) return false;
+        if (probe(arena, value, h, slot) >= 0) return false;
         std::size_t np = entries.size();
         entries.push_back(Entry{value, h});
-        index[slot] = static_cast<int32_t>(np);
+        index.place(slot, np);
         ++count;
         gcWriteBarrier(arena, this, value, np);
-        if (entries.size() * 4 >= index.size() * 3) reindex(tombstones * 2 >= entries.size());
+        if (index.full()) reindex(tombstones * 2 >= entries.size());
         return true;
     }
     bool remove(ObjectArena& arena, Handle value) {
@@ -476,10 +480,11 @@ public:
         if (probing_) throw KiritoError("Set changed size during a value comparison");
         ProbeScope guard(probing_);
         std::size_t slot = 0;
-        std::ptrdiff_t pos = probeIndex(arena, v, h, slot);
+        std::ptrdiff_t pos = probe(arena, value, h, slot);
         if (pos < 0) return false;
-        index[slotOfPos(static_cast<std::size_t>(pos))] = kDeleted;
-        entries[static_cast<std::size_t>(pos)].value = Handle{};
+        Entry& dead = entries[static_cast<std::size_t>(pos)];
+        index.drop(dead.hash, static_cast<std::size_t>(pos));
+        dead.value = Handle{};
         ++tombstones; --count;
         if (tombstones * 2 >= entries.size() && tombstones > 8) reindex(true);
         return true;
@@ -490,7 +495,7 @@ public:
         std::size_t h = v.bucketHash(arena.hashSeed());
         ProbeScope guard(probing_);  // read: block nested mutation from a reentrant _eq_
         std::size_t slot = 0;
-        return probeIndex(arena, v, h, slot) >= 0;
+        return probe(arena, value, h, slot) >= 0;
     }
     std::vector<Handle> items() const {
         std::vector<Handle> out; out.reserve(count);
@@ -501,7 +506,7 @@ public:
     void clear() {
         if (probing_) throw KiritoError("Set changed size during a value comparison");
         entries.clear();
-        index.assign(8, kEmpty);
+        index.clear();
         count = 0;
         tombstones = 0;
         cards.clear();
@@ -515,12 +520,12 @@ public:
         if (i == 0) throw KiritoError("pop from an empty Set");
         --i;
         Handle v = entries[i].value;
-        index[slotOfPos(i)] = kDeleted;
+        index.drop(entries[i].hash, i);
         std::size_t trailingDead = entries.size() - i - 1;
         entries.resize(i);
         --count;
         tombstones -= trailingDead;
-        if (count == 0) index.assign(8, kEmpty);
+        if (count == 0) clear();
         return v;
     }
 

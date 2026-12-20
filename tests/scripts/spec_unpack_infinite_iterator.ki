@@ -1,0 +1,37 @@
+var io = import("io")
+# Unpacking pulls one element past the targets at most: enough to see a surplus, and it always ends.
+var pulled = []
+class Count:
+    var _init_ = Function(self, stop):
+        self.n = 0
+        self.stop = stop
+    var _iter_ = Function(self):
+        return self
+    var _next_ = Function(self):
+        if self.n == self.stop:
+            throw StopIteration()
+        self.n = self.n + 1
+        pulled.append(self.n)
+        if self.n > 1000:
+            throw "pulled far past the targets"
+        return self.n
+var unpack = Function(source):
+    pulled.clear()
+    try:
+        var a, b = source
+        io.print(a, b, pulled)
+    catch as e:
+        io.print(e, pulled)
+unpack(Count(None))
+unpack(Count(1))
+unpack(Count(2))
+unpack(Count(3))
+unpack(map(Function(x): return x * 10, Count(None)))
+unpack(zip(Count(None), [1, 2]))
+# Where the count is known without pulling, the message gives it.
+unpack([1, 2, 3, 4, 5])
+unpack("abcde")
+unpack(range(20000000))
+unpack({1: 2})
+var first, *middle, last = Count(5)
+io.print(first, middle, last, pulled[-5:])

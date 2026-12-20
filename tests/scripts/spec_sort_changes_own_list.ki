@@ -1,0 +1,31 @@
+var io = import("io")
+# A change the key function or _lt_ makes to the List being sorted must not be lost silently.
+var xs = [3, 1, 2]
+var attempt = Function(key):
+    try:
+        xs.sort(key = key)
+        io.print("sorted", xs)
+    catch as e:
+        io.print(e, xs)
+var appends = Function(x):
+    xs.append(x * 100)
+    return x
+attempt(appends)
+var clears = Function(x):
+    xs.clear()
+    return x
+xs = [3, 1, 2]
+attempt(clears)
+class Swaps:
+    var _init_ = Function(self, n):
+        self.n = n
+    var _lt_ = Function(self, other):
+        xs[0] = "changed"
+        return self.n < other.n
+    var _str_ = Function(self):
+        return f"S{self.n}"
+xs = [Swaps(2), Swaps(1)]
+attempt(None)
+xs = [3, 1, 2]
+var copies = Function(x): return len(sorted(xs)) + x
+attempt(copies)

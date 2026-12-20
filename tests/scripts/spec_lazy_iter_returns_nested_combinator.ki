@@ -1,0 +1,19 @@
+var io = import("io")
+# _iter_ returns a map() nothing else refers to, over a source whose own _iter_ allocates past a nursery.
+class Rows:
+    var _iter_ = Function(self):
+        var rows = []
+        for i in range(30000):
+            rows.append([i, f"row {i}"])
+        return iter(rows)
+class Scaled:
+    var _init_ = Function(self, factor):
+        self.factor = factor
+    var _iter_ = Function(self):
+        var factor = self.factor
+        return map(Function(row): return row[0] * factor, Rows())
+io.print(sum(map(Function(x): return x + 1, Scaled(2))))
+io.print(len(List(iter(Scaled(2)))))
+io.print(len(sorted(filter(Function(x): return x > 10, Scaled(1)))))
+io.print(List(zip(Scaled(2), Scaled(3)))[-1])
+io.print(max(enumerate(Scaled(3))))

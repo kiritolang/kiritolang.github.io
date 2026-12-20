@@ -1,0 +1,4 @@
+var io = import("io")
+# key = None means no key, as in sorted() and List.sort().
+var xs = [3, 1, 2]
+io.print(min(xs, key = None), max(xs, key = None), max(4, 7, key = None), min([], key = None, default = "empty"))

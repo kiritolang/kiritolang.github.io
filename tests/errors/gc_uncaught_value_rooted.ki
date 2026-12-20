@@ -1,0 +1,7 @@
+class Report:
+    var _str_ = Function(self):
+        var total = 0
+        for i in range(100000):
+            total = total + len(String(i * 1000))
+        return "report " + String(total)
+throw [Report(), Report()]

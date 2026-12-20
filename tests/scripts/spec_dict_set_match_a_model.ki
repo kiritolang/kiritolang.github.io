@@ -1,0 +1,45 @@
+var io = import("io")
+var random = import("random")
+# Random inserts, removals and pops, checked against a List that holds the same entries in order.
+var find = Function(model, key):
+    for i in range(len(model)):
+        if model[i][0] == key:
+            return i
+    return -1
+var differences = 0
+for seed in range(40):
+    var rng = random.Random(seed)
+    var keys = rng.choice([3, 12, 60])
+    var insertions = rng.choice([4, 5, 6])          # of 10: how fast the container grows
+    var d = {}
+    var s = Set()
+    var model = []
+    for step in range(400):
+        var key = rng.randint(0, keys)
+        var at = find(model, key)
+        var action = rng.randint(0, 9)
+        if action < insertions:
+            d[key] = step
+            s.add(key)
+            if at < 0:
+                model.append([key, step])
+            else:
+                model[at][1] = step
+        elif action < 8:
+            if at >= 0:
+                if d.pop(key) != model[at][1]:
+                    differences = differences + 1
+                discard model.pop(at)
+            s.discard(key)
+        elif len(model) > 0:
+            if d.popitem() != model[-1] or s.pop() != model[-1][0]:
+                differences = differences + 1
+            discard model.pop()
+        if (key in d) != (find(model, key) >= 0) or (key in s) != (key in d):
+            differences = differences + 1
+    if d.items() != model or List(s) != d.keys() or d != Dict(model) or d.copy() != d:
+        differences = differences + 1
+    for entry in model:
+        if d[entry[0]] != entry[1] or not (entry[0] in s):
+            differences = differences + 1
+io.print(differences)

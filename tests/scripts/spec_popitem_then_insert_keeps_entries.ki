@@ -1,0 +1,32 @@
+var io = import("io")
+# Alternating insert and popitem()/pop() never grows the container, so its index must not fill with dead slots.
+var d = {"a": 1, "b": 2, "c": 3}
+for i in range(1000):
+    d[f"k{i}"] = i
+    discard d.popitem()
+io.print(d, "a" in d, "b" in d, "c" in d, d == {"a": 1, "b": 2, "c": 3})
+var s = {1, 2, 3}
+for i in range(1000):
+    s.add(100 + i)
+    discard s.pop()
+s.add(1)
+s.add(2)
+s.add(3)
+io.print(s, len(s), 1 in s)
+# Entries removed behind the last live one leave with it.
+d = {"keep": 0}
+for i in range(1000):
+    d["x"] = i
+    d["y"] = i
+    d.remove("y")
+    discard d.popitem()
+io.print(d, "keep" in d)
+# A Set as a work list.
+var pending = {1, 2, 3}
+var steps = 0
+while len(pending) > 0:
+    var x = pending.pop()
+    steps = steps + 1
+    if x < 60:
+        pending.add(x + 3)
+io.print(steps)

@@ -32,6 +32,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`.
 - `sys.createprocess` and `sys.shell`: a child process inherits only its three standard streams, and a
   `timeout` also covers output kept open by a program left in the background.
+- `xs.sort()` throws if the key function or `_lt_` changes `xs`. The change was silently lost.
+- A format spec with a `.` but no precision is an error. It counted as a precision of 0.
 - `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
 
 ### Language
@@ -85,6 +87,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Performance
 
+- Building a large `List`, `Set` or `Dict` from a lazy source, `apply` and `sorted` take time proportional to the
+  input. It grew with the square.
 - `map`, `filter`, `zip`, `enumerate` and `iter` over a `List`, `Dict`, `Set`, `String` or `Bytes` take time
   proportional to the input. It was quadratic: enumerating 300,000 items took over a minute.
 - Faster arithmetic, method calls, function calls, constant expressions, `String`-keyed lookups, f-strings,
@@ -100,6 +104,29 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- Adding to a `Dict` or `Set` after many `popitem()` or `pop()` calls could lose entries, duplicate members or
+  hang.
+- `xs[5:2] = ys` duplicated elements, and a slice assignment whose right side changes `xs` wrote out of bounds.
+- `sort` and `sorted` with an inconsistent `_lt_` wrote out of bounds. The order is arbitrary, but no element is
+  lost.
+- `sum`, `List`, `sorted`, `zip` and others over an object whose `_iter_` returns `map`, `filter` or `zip` of
+  another object failed with "dangling handle" after a garbage collection.
+- `_iter_` returning a `Bytes` or another native object read invalid memory. It throws.
+- Containers that a `_str_`, `_eq_` or `_hash_` empties while they are printed, compared, merged (Set methods and
+  operators, `Dict.update`) or popped from (`Dict.pop`) could read freed memory.
+- An instance and a plain value that are equal and hash alike are the same `Dict` key and `Set` element (Strings
+  and Bytes excepted). `Id(5) in {5}` was `False` even if `Id(5) == 5`.
+- An uncaught exception, a value thrown in a `parallel` worker or a REPL result whose `_str_` allocates could
+  read freed memory while it was printed.
+- Printing or comparing a very deeply nested `Slice` crashed.
+- A stored `x.repr` (Float) or `s.indices` (Slice) failed after its receiver was collected.
+- `a, b = it` pulls at most one value more than there are targets. It never returned for an infinite iterator.
+- Comparing nested `List`s took time exponential in the depth.
+- `,` in a format spec corrupted numbers without a point (`f"{5.0:,.0%}"`), and a NaN could print as `-nan`.
+- `find`, `count`, `startswith` and others found `""` in a window whose start lies past its end.
+- `List.remove` could remove another element if `_eq_` changed the List.
+- `range(3) == [0.0, 1, 2]` and `2.0 in range(5)` are `True`, as for a `List`.
+- `min` and `max` accept `key = None`, `"İ".lower()` is `"i"`, and `Integer("0b0b1")` is an error everywhere.
 - `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
   garbage collection ran, for example `max(range(100000, 900000, 7))`.
 - Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers

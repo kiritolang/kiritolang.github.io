@@ -1,0 +1,16 @@
+True True True
+True True five five True True
+1000000 True True 1
+-7 True True 1
+0 True True 1
+1.5 True True 1
+1e+300 True True 1
+None True True 1
+True True True 1
+1267650600228229401496703205376 True True 1
+False False False False True
+{5: 'through Id'} through Id {}
+{1, 3} True {2} {Id(1), 2}
+True False False
+False False True False
+Set changed size during a value comparison {5}

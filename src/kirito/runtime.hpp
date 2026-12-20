@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -106,7 +107,8 @@ template <class F> inline void streamIterate(KiritoVM& vm, Handle src, const cha
 inline bool typeMatches(KiritoVM& vm, Handle value, const std::string& typeName);
 inline bool isInstanceOf(KiritoVM& vm, Handle value, Handle typeH);
 inline bool isStopIteration(KiritoVM& vm, Handle h);
-inline std::vector<Handle> drainLazy(KiritoVM& vm, LazyIterator& it, RootScope& elemRoots);
+inline std::vector<Handle> drainLazy(KiritoVM& vm, LazyIterator& it, RootScope& elemRoots,
+                                     std::size_t limit = std::numeric_limits<std::size_t>::max());
 
 inline void LazyIterator::pushRoots(KiritoVM& vm) {
     held_.clear();
@@ -410,7 +412,8 @@ inline Handle FloatVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
             "repr", std::vector<NativeParam>{}, "String",
             [self](KiritoVM& v, std::span<const Handle>) -> Handle {
                 return v.makeString(floatToRoundtrip(static_cast<const FloatVal&>(v.arena().deref(self)).value()));
-            }));
+            },
+            std::vector<Handle>{self}));
     return Object::getAttr(vm, self, name);
 }
 inline std::vector<std::string> FloatVal::inspectMembers() const {
@@ -419,9 +422,29 @@ inline std::vector<std::string> FloatVal::inspectMembers() const {
 
 // --- SliceVal out-of-line members ------------------------------------------------------------
 
+// What every str() of a handle goes through: the value stays rooted while it prints, since a user `_str_` in it
+// may collect, or drop the container's reference to it.
+inline std::string stringifyRooted(StringifyCtx& ctx, Handle h) {
+    if (!ctx.vm) return ctx.arena.deref(h).str(ctx);
+    RootScope rs(*ctx.vm);
+    rs.add(h);
+    return ctx.arena.deref(h).str(ctx);
+}
+inline std::string stringifyChild(StringifyCtx& ctx, Handle h) {
+    const Object& o = ctx.arena.deref(h);
+    if (o.kind() == ValueKind::String) return reprString(static_cast<const StrVal&>(o).value());
+    return stringifyRooted(ctx, h);
+}
+inline std::string KiritoVM::stringify(Handle h) const {
+    StringifyCtx ctx{arena_, {}, const_cast<KiritoVM*>(this)};
+    return stringifyRooted(ctx, h);
+}
+
 inline std::string SliceVal::str(StringifyCtx& ctx) const {
-    auto part = [&](Handle h) -> std::string { return ctx.arena.deref(h).str(ctx); };
-    return "slice(" + part(start_) + ", " + part(stop_) + ", " + part(step_) + ")";
+    return stringifyGuarded(this, ctx, "slice(", ")", [&] {
+        auto part = [&](Handle h) { return stringifyRooted(ctx, h); };
+        return part(start_) + ", " + part(stop_) + ", " + part(step_);
+    });
 }
 
 inline Handle SliceVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) {
@@ -456,7 +479,7 @@ inline Handle SliceVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
             out->elems.push_back(he);
             out->elems.push_back(hp);
             return v.alloc(std::move(out));
-        });
+        }, std::vector<Handle>{self});
     return Object::getAttr(vm, self, name);
 }
 
@@ -514,12 +537,12 @@ inline std::size_t sequenceIndex(KiritoVM& vm, std::size_t size, Handle key) {
 // methods above can use it for `index`/`count`/`remove`).
 inline bool kiEquals(KiritoVM& vm, Handle a, Handle b);
 
+inline int compareLists(KiritoVM& vm, Handle a, Handle b);
+inline bool isListLike(const Object& o) { return o.kind() == ValueKind::List || o.kind() == ValueKind::Array; }
+
 // Ordering for sort()/comparisons: numbers numerically, Strings and Lists lexicographically, else a
-// type error. List ordering compares element-by-element (recursively) and breaks ties by length —
-// enabling the common multi-key sort idiom (key returns a [k1, k2, ...] list).
+// type error. Ordering Lists enables the common multi-key sort idiom (key returns a [k1, k2, ...] list).
 inline bool kiLessThan(KiritoVM& vm, Handle a, Handle b) {
-    EqualsGuard guard;  // bound the element-wise recursion on nested lists (a cyclic/deep structure
-                        // would otherwise overflow the native stack), exactly as kiEquals does for ==
     const Object& x = vm.arena().deref(a);
     const Object& y = vm.arena().deref(b);
     // Numbers compare EXACTLY (Integer↔Integer and Integer↔Float both avoid the lossy double round-trip
@@ -543,22 +566,7 @@ inline bool kiLessThan(KiritoVM& vm, Handle a, Handle b) {
     if (auto* xb = dynamic_cast<const BytesVal*>(&x))
         if (auto* yb = dynamic_cast<const BytesVal*>(&y))
             return xb->data < yb->data;
-    if ((x.kind() == ValueKind::List || x.kind() == ValueKind::Array) &&
-        (y.kind() == ValueKind::List || y.kind() == ValueKind::Array)) {
-        // A user `_lt_` may resize either list, or drop the last reference to a nested one: keep both
-        // alive, and re-read the bound and the elements after every comparison.
-        RootScope rs(vm);
-        rs.add(a);
-        rs.add(b);
-        const auto& xe = static_cast<const ListVal&>(x).elems;
-        const auto& ye = static_cast<const ListVal&>(y).elems;
-        auto inBoth = [&](std::size_t i) { return i < xe.size() && i < ye.size(); };
-        for (std::size_t i = 0; inBoth(i); ++i) {
-            if (kiLessThan(vm, xe[i], ye[i])) return true;
-            if (inBoth(i) && kiLessThan(vm, ye[i], xe[i])) return false;
-        }
-        return xe.size() < ye.size();  // shared prefix equal: shorter list is "less"
-    }
+    if (isListLike(x) && isListLike(y)) return compareLists(vm, a, b) < 0;
     // Ordering for an Instance-kind value dispatches to its own `<`: a user class via `_lt_`, and a
     // native value type (BigInt, DateTime, …) via its `binary(Lt)` — so sorted()/min()/max() work on
     // them just like the `<` operator does (F07-8: a NativeClass has kind()==Instance but is not an
@@ -572,6 +580,45 @@ inline bool kiLessThan(KiritoVM& vm, Handle a, Handle b) {
     throw KiritoError("cannot order '" + x.typeName() + "' and '" + y.typeName() + "'");
 }
 
+// -1, 0 or 1: the first pair of elements that differs decides, then the length. Nested Lists compare three-way
+// as well: asking `<` in both directions at every level would double the work with each one.
+inline int compareLists(KiritoVM& vm, Handle a, Handle b) {
+    EqualsGuard guard;   // a cyclic or very deep structure would overflow the native stack
+    // A user `_lt_` may resize either list, or drop the last reference to a nested one: keep both
+    // alive, and re-read the bound and the elements after every comparison.
+    RootScope rs(vm);
+    rs.add(a);
+    rs.add(b);
+    const auto& xe = static_cast<const ListVal&>(vm.arena().deref(a)).elems;
+    const auto& ye = static_cast<const ListVal&>(vm.arena().deref(b)).elems;
+    auto inBoth = [&](std::size_t i) { return i < xe.size() && i < ye.size(); };
+    for (std::size_t i = 0; inBoth(i); ++i) {
+        if (isListLike(vm.arena().deref(xe[i])) && isListLike(vm.arena().deref(ye[i]))) {
+            if (const int order = compareLists(vm, xe[i], ye[i])) return order;
+            continue;
+        }
+        if (kiLessThan(vm, xe[i], ye[i])) return -1;
+        if (inBoth(i) && kiLessThan(vm, ye[i], xe[i])) return 1;
+    }
+    return xe.size() < ye.size() ? -1 : xe.size() > ye.size() ? 1 : 0;
+}
+
+// A stable merge sort of `from`, whose items `to` holds as well; the result is in `to`. Not std::stable_sort,
+// which requires a consistent `less`: a user `_lt_` need not be one, and the library reads and writes out of
+// bounds then. Here every answer is safe and only the order suffers. Sorted input costs n - 1 comparisons.
+template <class T, class Less>
+inline void mergeSort(std::span<T> from, std::span<T> to, const Less& less) {
+    const std::size_t n = from.size(), mid = (n + 1) / 2;
+    if (n < 2) return;
+    mergeSort(to.first(mid), from.first(mid), less);
+    mergeSort(to.subspan(mid), from.subspan(mid), less);
+    std::size_t left = 0, right = mid, out = 0;
+    if (less(from[mid], from[mid - 1]))
+        while (left < mid && right < n) to[out++] = less(from[right], from[left]) ? from[right++] : from[left++];
+    while (left < mid) to[out++] = from[left++];
+    while (right < n) to[out++] = from[right++];
+}
+
 // The one stable sort behind sorted(), List.sort and a lowered `sorted(xs, key = <lambda>)`: the items in
 // the order of their precomputed keys (so a key function runs once per item). Precondition: both spans
 // stay valid and GC-rooted throughout — a user `_lt_` runs arbitrary code.
@@ -580,7 +627,8 @@ inline std::vector<Handle> sortByKeys(KiritoVM& vm, std::span<const Handle> item
     std::vector<std::pair<Handle, Handle>> tagged;  // (key, item)
     tagged.reserve(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) tagged.emplace_back(keys[i], items[i]);
-    std::stable_sort(tagged.begin(), tagged.end(), [&](const auto& x, const auto& y) {
+    auto scratch = tagged;
+    mergeSort(std::span(scratch), std::span(tagged), [&](const auto& x, const auto& y) {
         return reverse ? kiLessThan(vm, y.first, x.first) : kiLessThan(vm, x.first, y.first);
     });
     std::vector<Handle> sorted;
@@ -608,17 +656,19 @@ inline void ListVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle 
     const Object& ko = vm.arena().deref(k);
     if (ko.kind() == ValueKind::Slice) {   // Python list slice-assignment `lst[a:b:c] = iterable`
         const auto& sv = static_cast<const SliceVal&>(ko);
-        tns::SliceRange r = tns::resolveSlice(vm, sv.startH(), sv.stopH(), sv.stepH(), elems.size());
-        std::vector<Handle> repl;   // RHS elements — reachable via `value` (operand-stack rooted here)
+        std::vector<Handle> repl;   // RHS elements; nothing allocates before this List holds them
         for (const Value& e : Value(vm, value).items()) repl.push_back(e.handle());
+        // Only now: a user iterator may have resized this very List.
+        const tns::SliceRange r = tns::resolveSlice(vm, sv.startH(), sv.stopH(), sv.stepH(), elems.size());
         if (r.step == 1) {
+            const std::size_t stop = static_cast<std::size_t>(std::max(r.start, r.stop));   // start past stop: insert at start
             // contiguous splice (may resize). Rebuild through the barriered clear+append (no alloc
             // between capturing `result` and re-appending, so the captured handles stay live).
             std::vector<Handle> result;
-            result.reserve(static_cast<std::size_t>(r.start) + repl.size() + (elems.size() - static_cast<std::size_t>(r.stop)));
+            result.reserve(static_cast<std::size_t>(r.start) + repl.size() + (elems.size() - stop));
             for (int64_t i = 0; i < r.start; ++i) result.push_back(elems[static_cast<std::size_t>(i)]);
             for (Handle h : repl) result.push_back(h);
-            for (std::size_t i = static_cast<std::size_t>(r.stop); i < elems.size(); ++i) result.push_back(elems[i]);
+            for (std::size_t i = stop; i < elems.size(); ++i) result.push_back(elems[i]);
             clearElems();
             for (Handle h : result) append(vm.arena(), h);
         } else {
@@ -666,17 +716,16 @@ inline Handle ListVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
         }
         return vm.alloc(std::move(out));
     }
-    // Ordering: lexicographic, element-by-element (via kiLessThan), only against another List.
+    // Ordering: lexicographic, element-by-element (compareLists), only against another List.
     if (op == BinOp::Lt || op == BinOp::Le || op == BinOp::Gt || op == BinOp::Ge) {
         if (b.kind() != ValueKind::List && b.kind() != ValueKind::Array)
             throw KiritoError("cannot order 'List' and '" + b.typeName() + "'");
-        bool lt = kiLessThan(vm, self, rhs);
-        bool gt = kiLessThan(vm, rhs, self);
+        const int order = compareLists(vm, self, rhs);
         switch (op) {
-            case BinOp::Lt: { return vm.makeBool(lt); } break;
-            case BinOp::Le: { return vm.makeBool(!gt); } break;
-            case BinOp::Gt: { return vm.makeBool(gt); } break;
-            case BinOp::Ge: { return vm.makeBool(!lt); } break;
+            case BinOp::Lt: { return vm.makeBool(order < 0); } break;
+            case BinOp::Le: { return vm.makeBool(order <= 0); } break;
+            case BinOp::Gt: { return vm.makeBool(order > 0); } break;
+            case BinOp::Ge: { return vm.makeBool(order >= 0); } break;
             default: { } break;
         }
     }
@@ -709,8 +758,9 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                         throw KiritoError("pop index out of range");
                 }
                 Handle v = list.elems[static_cast<std::size_t>(idx)];
+                const bool atEnd = idx + 1 == static_cast<int64_t>(list.elems.size());
                 list.elems.erase(list.elems.begin() + static_cast<std::ptrdiff_t>(idx));
-                list.gcReorderShift();   // erase-mid shifts later elements off their cards
+                if (!atEnd) list.gcReorderShift();   // erase-mid shifts later elements off their cards
                 return v;
             },
             std::vector<Handle>{self});
@@ -755,8 +805,9 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 if (a.size() > 1) reverse = vm.arena().deref(a[1]).truthy();
                 // Snapshot the elements first: the `key` fn and the `_lt_` comparator run arbitrary
                 // Kirito code that may mutate THIS list (append/clear), which would realloc `elems`
-                // and dangle a cached reference/iterator (a UAF). We sort the snapshot and only
-                // write the result back once all user code has run — mirroring `apply`.
+                // and dangle a cached reference/iterator (a UAF). We sort the snapshot and write the
+                // result back once all user code has run, unless that code changed the List: the
+                // result would undo the change, so the List keeps it and sort() throws.
                 std::vector<Handle> src = self_list(vm, self).elems;
                 RootScope rs(vm);
                 rs.addAll(src);   // key/_lt_ may clear THIS list + allocate; keep the snapshot alive
@@ -767,9 +818,8 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                         keys.push_back(rs.add(vm.arena().deref(keyFn).call(vm, args)));
                     }
                 std::vector<Handle> ordered = sortByKeys(vm, src, hasKey ? keys : src, reverse);
-                // Re-fetch the list (the handle is rooted, so the ListVal itself is stable) and
-                // overwrite its contents with the sorted order.
                 auto& l = self_list(vm, self);
+                if (l.elems != src) throw KiritoError("sort: the List was changed while it was being sorted");
                 l.elems = std::move(ordered);
                 l.gcReorderShift();   // rewritten order -> existing young children moved off their cards
                 return vm.none();
@@ -794,14 +844,18 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
             "remove", {"value"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.empty()) throw KiritoError("remove expects a value");
                 // Find in a GC-rooted snapshot: kiEquals may run a user _eq_ that reallocs/mutates this
-                // List, dangling a live `elems` reference (A09-1). Erase from the LIVE list, bounds-checked.
+                // List, dangling a live `elems` reference (A09-1). Then erase that element, wherever it is
+                // in the LIVE list by now.
                 RootScope rs(vm);
                 std::vector<Handle> snap = self_list(vm, self).elems;
                 for (Handle h : snap) rs.add(h);
-                for (std::size_t i = 0; i < snap.size(); ++i)
-                    if (kiEquals(vm, snap[i], a[0])) {
+                for (Handle h : snap)
+                    if (kiEquals(vm, h, a[0])) {
                         auto& l = self_list(vm, self);
-                        if (i < l.elems.size()) { l.elems.erase(l.elems.begin() + i); l.gcReorderShift(); }
+                        const auto found = std::find(l.elems.begin(), l.elems.end(), h);
+                        if (found == l.elems.end()) break;
+                        l.elems.erase(found);
+                        l.gcReorderShift();
                         return vm.none();
                     }
                 throw KiritoError("remove: value not in List");
@@ -941,15 +995,9 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     if (name == "pop")
         return bindReq("pop", 1, {"key", "default"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (a.empty()) throw KiritoError("pop expects a key");
-            auto& d = dict(vm, self);
-            const Handle* v = d.find(vm.arena(), a[0]);
-            if (!v) {
-                if (a.size() > 1) return a[1];
-                throw KiritoError("pop: key not found");
-            }
-            Handle result = *v;
-            d.remove(vm.arena(), a[0]);
-            return result;
+            if (const auto value = dict(vm, self).take(vm.arena(), a[0])) return *value;
+            if (a.size() > 1) return a[1];
+            throw KiritoError("pop: key not found");
         });
     if (name == "remove")
         return bind("remove", {"key"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -977,16 +1025,15 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
             // update(other): merge another Dict, or an iterable of [key, value] pairs (entries override).
             if (a.size() != 1) throw KiritoError("update expected 1 argument");
             Object& o = vm.arena().deref(a[0]);
+            // Root every level: DictVal::set runs a user _hash_/_eq_, which may allocate and empty `other`,
+            // and a user _iter_ may hand back a freshly built container that nothing else roots.
+            RootScope rs(vm);
             if (o.kind() == ValueKind::Dict) {
-                for (const auto& [k, v] : static_cast<const DictVal&>(o).pairs())
-                    dict(vm, self).set(vm.arena(), k, v);
+                const auto pairs = static_cast<const DictVal&>(o).pairs();
+                for (const auto& [k, v] : pairs) { rs.add(k); rs.add(v); }
+                for (const auto& [k, v] : pairs) dict(vm, self).set(vm.arena(), k, v);
                 return vm.none();
             }
-            // Root every level: a user _iter_ may hand back a freshly built container that nothing
-            // else roots, and DictVal::set runs a user _hash_/_eq_ that allocates — so an unrooted
-            // pair (or its key/value) is swept mid-loop (dangling handle). The set-algebra family
-            // roots the same way; rootedIterate is the single source of that idiom.
-            RootScope rs(vm);
             auto pairs = rootedIterate(vm, a[0], rs, "update expects a Dict or an iterable of [key, value] pairs");
             for (Handle pairH : pairs) {
                 auto pit = rootedIterate(vm, pairH, rs, "update: each pair must have exactly 2 elements (key, value)");
@@ -1101,25 +1148,27 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             auto& s = set_of(vm, self);
             auto other = vm.arena().deref(a[0]).iterate(vm);
             if (!other) throw KiritoError(op + " expects an iterable");
-            // GC-root the iterated elements: a String/Bytes/large-range `other` yields FRESHLY
-            // allocated handles that are otherwise reachable from no root, so the trailing vm.alloc
-            // (which may collect) could sweep them out of the not-yet-arena'd `result` (a UAF).
-            for (Handle e : other.value()) rs.add(e);
+            // GC-root the elements of both sides for the whole operation: iterating a String/Bytes/range
+            // yields FRESHLY allocated handles reachable from no root, and a user _hash_/_eq_ may empty
+            // either Set while `result` is not in the arena yet.
+            const std::vector<Handle> mine = s.items();
+            rs.addAll(mine);
+            rs.addAll(*other);
             if (op == "union") {
-                for (Handle e : s.items()) result->add(vm.arena(), e);
-                for (Handle e : other.value()) result->add(vm.arena(), e);
+                for (Handle e : mine) result->add(vm.arena(), e);
+                for (Handle e : *other) result->add(vm.arena(), e);
             } else if (op == "intersection") {
                 SetVal otherSet;
-                for (Handle e : other.value()) otherSet.add(vm.arena(), e);
-                for (Handle e : s.items()) if (otherSet.contains(vm.arena(), e)) result->add(vm.arena(), e);
+                for (Handle e : *other) otherSet.add(vm.arena(), e);
+                for (Handle e : mine) if (otherSet.contains(vm.arena(), e)) result->add(vm.arena(), e);
             } else if (op == "difference") {
                 SetVal otherSet;
-                for (Handle e : other.value()) otherSet.add(vm.arena(), e);
-                for (Handle e : s.items()) if (!otherSet.contains(vm.arena(), e)) result->add(vm.arena(), e);
+                for (Handle e : *other) otherSet.add(vm.arena(), e);
+                for (Handle e : mine) if (!otherSet.contains(vm.arena(), e)) result->add(vm.arena(), e);
             } else {  // symmetricdifference: in one but not both
                 SetVal otherSet;
-                for (Handle e : other.value()) otherSet.add(vm.arena(), e);
-                for (Handle e : s.items()) if (!otherSet.contains(vm.arena(), e)) result->add(vm.arena(), e);
+                for (Handle e : *other) otherSet.add(vm.arena(), e);
+                for (Handle e : mine) if (!otherSet.contains(vm.arena(), e)) result->add(vm.arena(), e);
                 for (Handle e : otherSet.items()) if (!s.contains(vm.arena(), e)) result->add(vm.arena(), e);
             }
             return vm.alloc(std::move(result));
@@ -1132,23 +1181,23 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             auto& s = set_of(vm, self);
             auto other = vm.arena().deref(a[0]).iterate(vm);
             if (!other) throw KiritoError(op + " expects an iterable");
-            // Root `other`'s elements: iterating a String/Bytes/range yields FRESHLY allocated handles
-            // reachable from no GC root, and `otherSet.add` can collect (a user _hash_/_eq_, or the
-            // pool) between adds — the same rooting the union family does (A08-5). `otherSet` is a
-            // stack local invisible to the GC, so the elements live in `rs` for the branch's duration.
+            // Root the elements of both sides, as the union family does (A08-5). `otherSet` is a stack
+            // local invisible to the GC, so its elements live in `rs` too.
             RootScope rs(vm);
-            for (Handle e : other.value()) rs.add(e);
+            const std::vector<Handle> mine = s.items();
+            rs.addAll(mine);
+            rs.addAll(*other);
             SetVal otherSet;
-            for (Handle e : other.value()) otherSet.add(vm.arena(), e);
+            for (Handle e : *other) otherSet.add(vm.arena(), e);
             if (op == "issubset") {
-                for (Handle e : s.items()) if (!otherSet.contains(vm.arena(), e)) return vm.makeBool(false);
+                for (Handle e : mine) if (!otherSet.contains(vm.arena(), e)) return vm.makeBool(false);
                 return vm.makeBool(true);
             }
             if (op == "issuperset") {
                 for (Handle e : otherSet.items()) if (!s.contains(vm.arena(), e)) return vm.makeBool(false);
                 return vm.makeBool(true);
             }
-            for (Handle e : s.items()) if (otherSet.contains(vm.arena(), e)) return vm.makeBool(false);  // isdisjoint
+            for (Handle e : mine) if (otherSet.contains(vm.arena(), e)) return vm.makeBool(false);  // isdisjoint
             return vm.makeBool(true);
         });
     }
@@ -1164,15 +1213,21 @@ inline Handle SetVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
     if (ro.kind() != ValueKind::Set) return Object::binary(vm, op, self, rhs);
     const SetVal& a = static_cast<const SetVal&>(vm.arena().deref(self));
     const SetVal& b = static_cast<const SetVal&>(ro);
+    // Every walk below is over a rooted snapshot: a user _hash_/_eq_ may empty the Set it came from.
     auto subset = [&](const SetVal& x, const SetVal& y) {        // x is a subset of y
-        for (Handle e : x.items()) if (!y.contains(vm.arena(), e)) return false;
+        RootScope rs(vm);
+        const std::vector<Handle> items = x.items();
+        rs.addAll(items);
+        for (Handle e : items) if (!y.contains(vm.arena(), e)) return false;
         return true;
     };
     switch (op) {
         case BinOp::Sub: {                                      // difference: in a, not in b
             RootScope rs(vm);
             auto r = std::make_unique<SetVal>();
-            for (Handle e : a.items()) if (!b.contains(vm.arena(), e)) r->add(vm.arena(), e);
+            const std::vector<Handle> items = a.items();
+            rs.addAll(items);
+            for (Handle e : items) if (!b.contains(vm.arena(), e)) r->add(vm.arena(), e);
             return vm.alloc(std::move(r));
         } break;
         case BinOp::Le: { return vm.makeBool(subset(a, b)); } break;                          // a <= b
@@ -1320,15 +1375,19 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     };
     auto recv = [recvStr](KiritoVM& vm, Handle self) -> const std::string& { return recvStr(vm, self).value(); };
     // The part of the String that the optional [start[, end]] arguments (args[from] onward) select, and
-    // its byte offset.
-    auto window = [](KiritoVM& vm, std::span<const Handle> a, std::size_t from, const StrVal& s)
-        -> std::pair<std::string_view, std::size_t> {
+    // its byte offset. None if the start lies past the end: not even "" is found there.
+    using Window = std::optional<std::pair<std::string_view, std::size_t>>;
+    auto window = [](KiritoVM& vm, std::span<const Handle> a, std::size_t from, const StrVal& s) -> Window {
         std::size_t lo = 0, hi = s.value().size();
-        if (a.size() > from && vm.arena().deref(a[from]).kind() != ValueKind::None)
-            lo = cpIndexToByte(s, argInt(vm, a[from], "start"));
+        if (a.size() > from && vm.arena().deref(a[from]).kind() != ValueKind::None) {
+            const int64_t start = argInt(vm, a[from], "start");
+            if (start > byteToCpIndex(s, hi)) return std::nullopt;
+            lo = cpIndexToByte(s, start);
+        }
         if (a.size() > from + 1 && vm.arena().deref(a[from + 1]).kind() != ValueKind::None)
-            hi = std::max(lo, cpIndexToByte(s, argInt(vm, a[from + 1], "end")));
-        return {std::string_view(s.value()).substr(lo, hi - lo), lo};
+            hi = cpIndexToByte(s, argInt(vm, a[from + 1], "end"));
+        if (hi < lo) return std::nullopt;
+        return std::pair(std::string_view(s.value()).substr(lo, hi - lo), lo);
     };
 
     // Code-point-aware case conversion (handles ASCII + Latin-1 + Latin Extended-A, so Polish and
@@ -1398,13 +1457,15 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         return bindReq("startswith", 1, {"prefix", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
             const std::string& p = asStr(vm, a[0], "startswith");
-            return vm.makeBool(window(vm, a, 1, s).first.starts_with(p));
+            const Window in = window(vm, a, 1, s);
+            return vm.makeBool(in && in->first.starts_with(p));
         });
     if (name == "endswith")
         return bindReq("endswith", 1, {"suffix", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
             const std::string& p = asStr(vm, a[0], "endswith");
-            return vm.makeBool(window(vm, a, 1, s).first.ends_with(p));
+            const Window in = window(vm, a, 1, s);
+            return vm.makeBool(in && in->first.ends_with(p));
         });
     if (name == "replace")
         return bindReq("replace", 2, {"old", "new", "count"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
@@ -1453,7 +1514,9 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         return bindReq("count", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], "count");
-            const auto [text, lo] = window(vm, a, 1, s);
+            const Window in = window(vm, a, 1, s);
+            if (!in) return vm.makeInt(0);
+            const auto [text, lo] = *in;
             // The empty string occurs at every code-point boundary (so "abc".count("") == 4: before each
             // character and after the last).
             if (sub.empty()) return vm.makeInt(byteToCpIndex(s, lo + text.size()) - byteToCpIndex(s, lo) + 1);
@@ -1466,10 +1529,9 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         return bindReq("find", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], "find");
-            const auto [text, lo] = window(vm, a, 1, s);
-            const std::size_t at = text.find(sub);
-            if (at == std::string_view::npos) return vm.makeInt(-1);
-            return vm.makeInt(byteToCpIndex(s, lo + at));
+            const Window in = window(vm, a, 1, s);
+            const std::size_t at = in ? in->first.find(sub) : std::string_view::npos;
+            return vm.makeInt(at == std::string_view::npos ? -1 : byteToCpIndex(s, in->second + at));
         });
     if (name == "split")
         return bind("split", {"sep", "maxsplit"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
@@ -1570,23 +1632,23 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         return bindReq("index", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], "index");
-            const auto [text, lo] = window(vm, a, 1, s);
-            const std::size_t at = text.find(sub);
+            const Window in = window(vm, a, 1, s);
+            const std::size_t at = in ? in->first.find(sub) : std::string_view::npos;
             if (at == std::string_view::npos) throw KiritoError("substring not found");
-            return vm.makeInt(byteToCpIndex(s, lo + at));
+            return vm.makeInt(byteToCpIndex(s, in->second + at));
         });
     if (name == "rfind" || name == "rindex") {
         bool raise = name == "rindex";
         return bindReq(std::string(name), 1, {"sub", "start", "end"}, [self, recvStr, raise, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], raise ? "rindex" : "rfind");
-            const auto [text, lo] = window(vm, a, 1, s);
-            const std::size_t at = text.rfind(sub);
+            const Window in = window(vm, a, 1, s);
+            const std::size_t at = in ? in->first.rfind(sub) : std::string_view::npos;
             if (at == std::string_view::npos) {
                 if (raise) throw KiritoError("substring not found");
                 return vm.makeInt(-1);
             }
-            return vm.makeInt(byteToCpIndex(s, lo + at));
+            return vm.makeInt(byteToCpIndex(s, in->second + at));
         });
     }
     // Character-class predicates (non-empty string, all code points satisfy the test).
@@ -1799,6 +1861,22 @@ inline bool kiEquals(KiritoVM& vm, Handle a, Handle b) {
         }
         return true;
     }
+    if (oa.kind() == ValueKind::Set && ob.kind() == ValueKind::Set) {
+        RootScope rs(vm);   // a user `_hash_`/`_eq_` may drop the last reference to either set
+        rs.add(a);
+        rs.add(b);
+        return oa.equals(vm.arena(), ob);                    // elements are hashable -> structural lookup
+    }
+    if (oa.kind() == ValueKind::Slice && ob.kind() == ValueKind::Slice) {
+        const auto& sa = static_cast<const SliceVal&>(oa);
+        const auto& sb = static_cast<const SliceVal&>(ob);
+        EqualsGuard guard;
+        RootScope rs(vm);
+        rs.add(a);
+        rs.add(b);
+        return kiEquals(vm, sa.startH(), sb.startH()) && kiEquals(vm, sa.stopH(), sb.stopH()) &&
+               kiEquals(vm, sa.stepH(), sb.stepH());
+    }
     // Cross-type equality must stay symmetric: if oa.equals(ob) says no but ob would recognize oa
     // (e.g. 2 == Complex(2, 0): the Integer doesn't know about Complex, but the Complex does), give
     // the other side a chance. Skip when kinds match — same-kind dispatch is already symmetric.
@@ -1988,29 +2066,33 @@ inline HashValue InstanceValue::hash() const {
 // keeps its lookup semantics). If a class ALSO defines `_eq_`, we consult it here so the invariant
 // "`a == b` → hash(a) == hash(b)" holds inside Dict/Set — a `_hash_` implementation that returns
 // the same value for equal-by-`_eq_` objects then makes Dict/Set behave value-based.
-inline bool InstanceValue::equals(const ObjectArena& arena, const Object& other) const {
-    if (this == &other) return true;
-    if (!hasEqDunder) return false;
-    // Every NativeClass (DateTime/Bytes/Matrix/…) ALSO reports ValueKind::Instance, so a kind check
-    // is not enough — a raw downcast of a native object to InstanceValue would read a garbage Handle
-    // (UB, reachable when a user instance and a native value share a Dict/Set bucket). dynamic_cast
-    // returns null for anything that isn't actually an InstanceValue.
-    const auto* rhsp = dynamic_cast<const InstanceValue*>(&other);
-    if (!rhsp) return false;
-    // We have `other` as a reference; the InstanceValue keeps its own `selfHandle` so we can pass
-    // both sides to the Kirito `_eq_` method by re-using their cached handles.
-    const auto& rhs = *rhsp;
-    KiritoVM* vm = ownerVM_ ? ownerVM_ : KiritoVM::activeVM();   // owner first — multi-VM safe (A19.1-1)
-    if (!vm) return false;
-    const Handle* m = findMethod(arena, "_eq_");
+//
+// Ask `inst`'s `_eq_` about `other`, which may be any value. False without an `_eq_`.
+inline bool askEq(const ObjectArena& arena, const InstanceValue& inst, Handle other) {
+    if (!inst.hasEqDunder) return false;
+    KiritoVM* vm = inst.ownerVM_ ? inst.ownerVM_ : KiritoVM::activeVM();   // owner first — multi-VM safe (A19.1-1)
+    const Handle* m = vm ? inst.findMethod(arena, "_eq_") : nullptr;
     if (!m) return false;
     RootScope rs(*vm);
-    Handle lh = rs.add(selfHandle);
-    Handle rh = rs.add(rhs.selfHandle);
-    Handle mh = rs.add(*m);
-    std::vector<Handle> args{lh, rh};
-    Handle outH = vm->arena().deref(mh).call(*vm, args);
-    return vm->arena().deref(outH).truthy();
+    std::array<Handle, 2> args{rs.add(inst.selfHandle), rs.add(other)};
+    Handle result = vm->arena().deref(rs.add(*m)).call(*vm, args);
+    return vm->arena().deref(result).truthy();
+}
+inline bool InstanceValue::equals(const ObjectArena& arena, const Object& other) const {
+    if (this == &other) return true;
+    // Every NativeClass (DateTime/Bytes/Matrix/…) ALSO reports ValueKind::Instance, so a kind check is not
+    // enough. Only an instance knows its own handle; with a handle at hand, call askEq about any value.
+    const auto* rhs = dynamic_cast<const InstanceValue*>(&other);
+    return rhs && askEq(arena, *this, rhs->selfHandle);
+}
+
+inline bool instanceKeysEqual(const ObjectArena& arena, Handle stored, Handle key) {
+    auto accepts = [&](Handle x, Handle y) {
+        const Object& o = arena.deref(x);
+        const auto* inst = dynamic_cast<const InstanceValue*>(&o);
+        return inst ? askEq(arena, *inst, y) : o.equals(arena, arena.deref(y));
+    };
+    return accepts(stored, key) || accepts(key, stored);
 }
 
 // Invoke a class method named `method` with [self, args...]; throws `notFound` if the class chain
@@ -2127,35 +2209,27 @@ struct UserLazyIterator : LazyIterator {
 // call-depth guard, so that is the one place the recursion actually accumulates. Here we only classify
 // the `_iter_` result.
 inline std::unique_ptr<LazyIterator> InstanceValue::lazyIterate(KiritoVM& vm, Handle /*self*/) {
+    // Not by kind(): Bytes, BigInt, the _super_() proxy, … are Instance-kind values without a class.
+    auto hasNext = [&](const Object& o) {
+        const auto* inst = dynamic_cast<const InstanceValue*>(&o);
+        return inst && inst->findMethod(vm.arena(), "_next_");
+    };
     if (!findMethod(vm.arena(), "_iter_")) return nullptr;
     Handle r = invokeOp(vm, *this, "_iter_", {}, "'" + className + "' is not iterable");
     Object& itObj = vm.arena().deref(r);
-    if (itObj.kind() == ValueKind::Instance &&
-        static_cast<InstanceValue&>(itObj).findMethod(vm.arena(), "_next_"))
-        return std::make_unique<UserLazyIterator>(r);
+    if (hasNext(itObj)) return std::make_unique<UserLazyIterator>(r);
     if (itObj.kind() == ValueKind::Iterator)
         return itObj.lazyIterate(vm, r);  // a native iterator: iter(...) / range / map / filter / …
     throw KiritoError("'" + className + "' _iter_ must return an iterator — call iter(...) on a collection, "
                       "or return an object with a _next_ method");
 }
 
+// The whole sequence at once, for a consumer that needs it.
 inline std::optional<std::vector<Handle>> InstanceValue::iterate(KiritoVM& vm) {
-    if (!findMethod(vm.arena(), "_iter_")) return std::nullopt;
-    Handle r = invokeOp(vm, *this, "_iter_", {}, "'" + className + "' is not iterable");
+    const auto lazy = lazyIterate(vm, selfHandle);
+    if (!lazy) return std::nullopt;
     RootScope rs(vm);
-    rs.add(r);
-    Object& itObj = vm.arena().deref(r);
-    // Generator style: _iter_ returned a _next_-driven iterator — drain it eagerly for a consumer that
-    // needs the whole sequence (a StopIteration at _next_'s frame ends it).
-    if (itObj.kind() == ValueKind::Instance &&
-        static_cast<InstanceValue&>(itObj).findMethod(vm.arena(), "_next_")) {
-        UserLazyIterator lazy(r);
-        return drainLazy(vm, lazy, rs);
-    }
-    if (itObj.kind() == ValueKind::Iterator)
-        return itObj.iterate(vm);  // drain the native iterator (iter(...) / range / map / …)
-    throw KiritoError("'" + className + "' _iter_ must return an iterator — call iter(...) on a collection, "
-                      "or return an object with a _next_ method");
+    return drainLazy(vm, *lazy, rs);
 }
 inline std::string InstanceValue::str(StringifyCtx& ctx) const {
     if (ctx.vm) {
@@ -2294,10 +2368,11 @@ inline bool isStopIteration(KiritoVM& vm, Handle h) {
 // Eagerly pull a LazyIterator to a vector, rooting each produced element in `elemRoots` and keeping the
 // iterator's own held handles (its function / source iterators / user iterator) rooted across every
 // allocating next(). The single lazy->eager bridge: rootedIterate and each native lazy type's eager
-// iterate() go through here, so an eager consumer of a lazy source "just works".
-inline std::vector<Handle> drainLazy(KiritoVM& vm, LazyIterator& it, RootScope& elemRoots) {
+// iterate() go through here, so an eager consumer of a lazy source "just works". At most `limit` elements
+// are pulled, for a consumer that can tell from those that it needs no more.
+inline std::vector<Handle> drainLazy(KiritoVM& vm, LazyIterator& it, RootScope& elemRoots, std::size_t limit) {
     std::vector<Handle> out;
-    while (true) {
+    while (out.size() < limit) {
         LazyRootScope held(vm, it);
         auto n = it.next(vm);
         if (!n) break;
@@ -2678,43 +2753,6 @@ inline Handle applyMethodCall(KiritoVM& vm, Handle recv, const std::string& name
     Handle callable = evalMemberGet(vm, recv, name, currentClass, hasCurrentClass, span);
     RootScope rs(vm); rs.add(callable);
     return applyCall(vm, callable, pos, named);
-}
-
-// Spread an iterable `value` across `n` unpack slots, with an optional starred slot at `starIndex`
-// (-1 if none) that absorbs the surplus into a List. Returns the n slot values (the caller must root
-// them). Used by the bytecode engine's Unpack opcode (var/for/tuple-assign destructuring).
-inline std::vector<Handle> spreadValues(KiritoVM& vm, Handle value, std::size_t n, int starIndex,
-                                        SourceSpan span) {
-    std::optional<std::vector<Handle>> items;
-    try {
-        items = vm.arena().deref(value).iterate(vm);
-    } catch (KiritoError& err) {
-        if (err.span.line == 0) err.span = span;
-        throw;
-    }
-    if (!items)
-        throw KiritoError("cannot unpack non-iterable '" + vm.arena().deref(value).typeName() + "'", span);
-    RootScope rs(vm);  // keep iterated (possibly freshly-allocated) items alive during the alloc below
-    for (Handle it : items.value()) rs.add(it);
-    std::vector<Handle>& v = items.value();
-    std::vector<Handle> slots(n);
-    if (starIndex == -1) {
-        if (v.size() != n)
-            throw KiritoError("expected " + std::to_string(n) + " values to unpack, got " +
-                              std::to_string(v.size()), span);
-        for (std::size_t i = 0; i < n; ++i) slots[i] = v[i];
-    } else {
-        std::size_t before = static_cast<std::size_t>(starIndex), after = n - 1 - before;
-        if (v.size() < before + after)
-            throw KiritoError("expected at least " + std::to_string(before + after) +
-                              " values to unpack, got " + std::to_string(v.size()), span);
-        for (std::size_t i = 0; i < before; ++i) slots[i] = v[i];
-        auto mid = std::make_unique<ListVal>();
-        for (std::size_t i = before; i < v.size() - after; ++i) mid->elems.push_back(v[i]);
-        slots[before] = vm.alloc(std::move(mid));
-        for (std::size_t j = 0; j < after; ++j) slots[n - 1 - j] = v[v.size() - 1 - j];
-    }
-    return slots;
 }
 
 // Canonical type+value key for switch dispatch. Only hashable scalar kinds can label a case or be
@@ -3099,6 +3137,7 @@ inline FormatSpec parseFormatSpec(const std::string& spec) {
     if (i < spec.size() && spec[i] == ',') { fs.comma = true; ++i; }
     if (i < spec.size() && spec[i] == '.') {
         ++i;
+        if (i == spec.size() || spec[i] < '0' || spec[i] > '9') throw KiritoError("invalid format spec '" + spec + "'");
         int64_t prec = 0;  // accumulate wide + bound each step so `int precision` can't overflow (UB)
         while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') {
             prec = prec * 10 + (spec[i] - '0');
@@ -3193,7 +3232,7 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
                  : o.kind() == ValueKind::Integer ? static_cast<double>(static_cast<const IntVal&>(o).value())
                  : (static_cast<const BoolVal&>(o).value() ? 1.0 : 0.0);
         if (type == '%') d *= 100.0;
-        bool neg = std::signbit(d);
+        const bool neg = std::signbit(d) && !std::isnan(d);
         char fmtbuf[16];
         char conv = type == '%' ? 'f' : type;
         std::snprintf(fmtbuf, sizeof(fmtbuf), "%%.%d%c", precision < 0 ? 6 : precision, conv);
@@ -3208,10 +3247,9 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
 #pragma GCC diagnostic pop
         body = std::move(out);
         if (type == '%') body += "%";
-        if (comma) {
-            std::size_t dot = body.find('.');
-            std::string intpart = body.substr(0, dot);
-            body = groupThousands(intpart) + (dot == std::string::npos ? "" : body.substr(dot));
+        if (comma) {   // the whole part only: a point, an exponent or a percent sign may follow it; inf and nan have none
+            const std::size_t end = std::min(body.find_first_not_of("0123456789"), body.size());
+            body = groupThousands(body.substr(0, end)) + body.substr(end);
         }
         signStr = neg ? "-" : (sign == '+' ? "+" : sign == ' ' ? " " : "");
     } else {
@@ -3293,31 +3331,36 @@ inline void streamIterate(KiritoVM& vm, Handle src, const char* err, F&& fn) {
 // =================================================================================================
 
 // Pull ONE element from any iterable, streaming through its LazyIterator when it has one (range /
-// generator / file / another combinator), else iterating its materialized buffer once. roots() exposes
+// generator / file / another combinator), else from a List of its elements, made once. roots() exposes
 // everything live so a GC during an allocating pull can't sweep it.
 struct SourceCursor {
-    Handle src;
-    std::vector<Handle> srcRoot;   // {src}, in the form a GC root region needs
+    std::vector<Handle> held;   // {source, List of its elements}; the latter only for an eager source that was started
     std::unique_ptr<LazyIterator> lazy;
-    std::vector<Handle> buf;       // an eager source's elements; a consumed slot is cleared
     std::size_t idx = 0;
     bool started = false;
-    explicit SourceCursor(Handle s) : src(s), srcRoot{s} {}
-    void ensure(KiritoVM& vm) {
-        if (started) return;
+    explicit SourceCursor(Handle source) : held{source, Handle{}} {}
+    // The elements go into an arena List, not a buffer of our own: every minor collection would have to look
+    // through a whole buffer again.
+    void start(KiritoVM& vm) {
         started = true;
-        lazy = vm.arena().deref(src).lazyIterate(vm, src);
-        if (!lazy) {
-            auto items = vm.arena().deref(src).iterate(vm);
-            if (!items) throw KiritoError("type '" + vm.arena().deref(src).typeName() + "' is not iterable");
-            buf = std::move(*items);
-        }
+        Object& source = vm.arena().deref(held[0]);
+        lazy = source.lazyIterate(vm, held[0]);
+        if (lazy) return;
+        auto items = source.iterate(vm);
+        if (!items) throw KiritoError("type '" + source.typeName() + "' is not iterable");
+        RootScope rs(vm);
+        rs.addAll(*items);
+        auto list = std::make_unique<ListVal>();
+        list->elems = std::move(*items);
+        held[1] = vm.alloc(std::move(list));
     }
     std::optional<Handle> next(KiritoVM& vm) {
-        ensure(vm);
+        const bool first = !started;
+        if (first) start(vm);
         if (!lazy) {
-            if (idx >= buf.size()) return std::nullopt;
-            return std::exchange(buf[idx++], Handle{});   // a consumed element is the consumer's to keep alive
+            auto& elems = static_cast<ListVal&>(vm.arena().deref(held[1])).elems;
+            if (idx >= elems.size()) return std::nullopt;
+            return std::exchange(elems[idx++], Handle{});   // a consumed element is the consumer's to keep alive
         }
         // Bound a pathological cyclic iterator: `_iter_ = Function(self): return iter(self)` (or
         // map(f, self), etc.) re-enters self.lazyIterate on every pull, forming an unbounded NATIVE
@@ -3330,17 +3373,17 @@ struct SourceCursor {
             throw KiritoError("iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)");
         ++depth;
         struct G { int& d; ~G() { --d; } } g{depth};
+        if (!first) return lazy->next(vm);
+        LazyRootScope fresh(vm, *lazy);   // made just above, so the caller's scope does not know it
         return lazy->next(vm);
     }
     void pushRoots(KiritoVM& vm) {
-        vm.pushAuxRoots(&srcRoot);
-        vm.pushAuxRoots(&buf);
+        vm.pushAuxRoots(&held);
         if (lazy) lazy->pushRoots(vm);
     }
     void roots(std::vector<Handle>& out) {
-        out.push_back(src);
+        out.insert(out.end(), held.begin(), held.end());
         if (lazy) lazy->roots(out);
-        for (std::size_t i = idx; i < buf.size(); ++i) out.push_back(buf[i]);
     }
 };
 
@@ -3385,8 +3428,7 @@ public:
         s += "]";
         return s;
     }
-    // range used to BE a List, so it stays sequence-equal to a List (element-wise) and to another range
-    // (same value sequence). Arena-only (no vm): range elements are Integers, compared directly.
+    // A range equals a List with equal elements and a range with the same elements.
     bool equals(const ObjectArena& arena, const Object& other) const override {
         uint64_t n = count();
         if (auto* r = dynamic_cast<const RangeVal*>(&other)) {
@@ -3400,17 +3442,15 @@ public:
             if (l.elems.size() != n) return false;
             for (std::size_t k = 0; k < l.elems.size(); ++k) {
                 const Object& e = arena.deref(l.elems[k]);
-                if (e.kind() != ValueKind::Integer || static_cast<const IntVal&>(e).value() != at(k)) return false;
+                const IntVal mine(at(k));
+                if (!mine.equals(arena, e) && !e.equals(arena, mine)) return false;   // either side may know the other
             }
             return true;
         }
         return false;
     }
     std::optional<int64_t> length(KiritoVM&) override { return static_cast<int64_t>(count()); }
-    bool contains(KiritoVM& vm, Handle v) override {
-        const Object& o = vm.arena().deref(v);
-        if (o.kind() != ValueKind::Integer) return false;
-        int64_t x = static_cast<const IntVal&>(o).value();
+    bool contains(int64_t x) const {
         // Offset/modulo in UNSIGNED (matching count()/at()): a range can span more than half the int64
         // domain within the element cap (a large step), so `x - start_` would signed-overflow (UB) even
         // for an in-range x — e.g. `0 in range(INT64_MIN, INT64_MAX, 6e12)`.
@@ -3421,6 +3461,21 @@ public:
         if (x > start_ || x <= stop_) return false;
         uint64_t negstep = 0u - static_cast<uint64_t>(step_);   // |step|, valid even for INT64_MIN
         return (static_cast<uint64_t>(start_) - static_cast<uint64_t>(x)) % negstep == 0;
+    }
+    // As in a List, any value equal to an element counts; only Integers and Floats are found without a search.
+    bool contains(KiritoVM& vm, Handle v) override {
+        const Object& o = vm.arena().deref(v);
+        if (o.kind() == ValueKind::Integer) return contains(static_cast<const IntVal&>(o).value());
+        if (o.kind() == ValueKind::Float) {
+            const double d = static_cast<const FloatVal&>(o).value();
+            return doubleFitsInt64(d) && d == std::floor(d) && contains(static_cast<int64_t>(d));
+        }
+        if (o.kind() != ValueKind::Instance) return false;
+        for (uint64_t k = 0, n = count(); k < n; ++k) {
+            RootScope rs(vm);
+            if (kiEquals(vm, rs.add(vm.makeInt(at(k))), v)) return true;
+        }
+        return false;
     }
     Handle getItem(KiritoVM& vm, std::span<const Handle> keys) override {
         Handle k = singleKey(*this, keys);
@@ -3460,7 +3515,7 @@ struct MapLazyIterator : LazyIterator {
     Handle fn; std::vector<Handle> fnRoot; SourceCursor src;
     MapLazyIterator(Handle f, Handle s) : fn(f), fnRoot{f}, src(s) {}
     std::optional<Handle> next(KiritoVM& vm) override {
-        auto x = src.next(vm);                  // may materialize src.buf (fresh String chars etc.)
+        auto x = src.next(vm);                  // may make the List of the elements (fresh String chars etc.)
         if (!x) return std::nullopt;
         LazyRootScope held(vm, *this);          // the un-consumed source must outlive the allocating call
         RootScope rs(vm); rs.add(*x);
@@ -3530,10 +3585,10 @@ struct ZipLazyIterator : LazyIterator {
         if (cursors.empty()) return std::nullopt;
         RootScope rs(vm);
         auto tup = std::make_unique<ListVal>();
-        // Registered by address, so a buffer that a pull below materializes is covered from that moment.
+        // Registered by address, so a List that a pull below makes is covered from that moment.
         LazyRootScope held(vm, *this);
         for (auto& c : cursors) {
-            auto e = c.next(vm);            // may materialize c.buf (fresh String chars etc.)
+            auto e = c.next(vm);            // may make the List of the elements (fresh String chars etc.)
             if (!e) return std::nullopt;    // shortest source exhausted -> zip ends
             tup->elems.push_back(rs.add(*e));
             if (c.lazy) c.lazy->pushRoots(vm);   // nested iterators this pull may have created
@@ -3647,6 +3702,48 @@ public:
     }
 };
 
+// Spread an iterable `value` across `n` unpack slots, with an optional starred slot at `starIndex`
+// (-1 if none) that absorbs the surplus into a List. Returns the n slot values (the caller must root
+// them). Used by the bytecode engine's Unpack opcode (var/for/tuple-assign destructuring).
+inline std::vector<Handle> spreadValues(KiritoVM& vm, Handle value, std::size_t n, int starIndex,
+                                        SourceSpan span) {
+    RootScope rs(vm);  // keep iterated (possibly freshly-allocated) items alive during the alloc below
+    const bool exact = starIndex == -1;
+    Object& source = vm.arena().deref(value);
+    std::vector<Handle> v;
+    std::string surplus;
+    if (const auto lazy = source.lazyIterate(vm, value)) {
+        // One element past the targets proves a surplus; pulling the rest might never end.
+        v = exact ? drainLazy(vm, *lazy, rs, n + 1) : drainLazy(vm, *lazy, rs);
+        const auto* range = dynamic_cast<const RangeVal*>(&source);
+        surplus = range ? std::to_string(range->count()) : "at least " + std::to_string(v.size());
+    } else {
+        auto items = source.iterate(vm);
+        if (!items) throw KiritoError("cannot unpack non-iterable '" + source.typeName() + "'", span);
+        v = std::move(*items);
+        rs.addAll(v);
+        surplus = std::to_string(v.size());
+    }
+    std::vector<Handle> slots(n);
+    if (exact) {
+        if (v.size() != n)
+            throw KiritoError("expected " + std::to_string(n) + " values to unpack, got " +
+                              (v.size() > n ? surplus : std::to_string(v.size())), span);
+        for (std::size_t i = 0; i < n; ++i) slots[i] = v[i];
+    } else {
+        std::size_t before = static_cast<std::size_t>(starIndex), after = n - 1 - before;
+        if (v.size() < before + after)
+            throw KiritoError("expected at least " + std::to_string(before + after) +
+                              " values to unpack, got " + std::to_string(v.size()), span);
+        for (std::size_t i = 0; i < before; ++i) slots[i] = v[i];
+        auto mid = std::make_unique<ListVal>();
+        for (std::size_t i = before; i < v.size() - after; ++i) mid->elems.push_back(v[i]);
+        slots[before] = vm.alloc(std::move(mid));
+        for (std::size_t j = 0; j < after; ++j) slots[n - 1 - j] = v[v.size() - 1 - j];
+    }
+    return slots;
+}
+
 inline void KiritoVM::installBuiltins() {
     auto& g = static_cast<EnvValue&>(arena_.deref(global_));
     auto def = [&](const char* name, NativeFn fn) {
@@ -3732,10 +3829,10 @@ inline void KiritoVM::installBuiltins() {
                         return base > 10 && lc >= 'a' && lc < 'a' + (base - 10);
                     };
                     if (!isBaseDigit(s[i])) throw std::invalid_argument("no digit after sign/prefix");
-                    // std::stoull(base 16) itself re-accepts a "0x" prefix, so a DOUBLED prefix like
-                    // "0x0x5" would slip through and parse as 5. Reject an embedded prefix explicitly.
-                    if (base == 16 && i + 1 < s.size() && s[i] == '0' &&
-                        std::tolower(static_cast<unsigned char>(s[i + 1])) == 'x')
+                    // std::stoull itself accepts a "0x" prefix in base 16, and some C libraries "0b" in base
+                    // 2, so a DOUBLED prefix like "0x0x5" would slip through and parse as 5. A letter that is
+                    // no digit of the base is never valid after the first digit.
+                    if (i + 1 < s.size() && std::isalpha(static_cast<unsigned char>(s[i + 1])) && !isBaseDigit(s[i + 1]))
                         throw std::invalid_argument("embedded base prefix");
                     std::size_t pos = 0;
                     // Parse the magnitude as unsigned and bit-cast (two's-complement negate if signed).
@@ -4037,7 +4134,7 @@ inline void KiritoVM::installBuiltins() {
         bool hasKey = false, hasDefault = false;
         Handle defaultVal{};
         for (const auto& na : named) {
-            if (na.name == "key") { keyFn = na.value; hasKey = true; }
+            if (na.name == "key") { keyFn = na.value; hasKey = vm.arena().deref(keyFn).kind() != ValueKind::None; }
             else if (na.name == "default") { defaultVal = na.value; hasDefault = true; }
             else throw KiritoError(std::string(who) + "() got an unexpected keyword argument '" + na.name + "'");
         }

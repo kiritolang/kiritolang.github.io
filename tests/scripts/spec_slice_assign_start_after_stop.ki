@@ -1,0 +1,11 @@
+var io = import("io")
+# With start past stop the target is empty: insert at start and drop nothing.
+var assign = Function(start, stop, values):
+    var xs = List(range(10))
+    xs[start:stop] = values
+    return xs
+io.print(assign(5, 2, []))
+io.print(assign(5, 2, ["n"]))
+io.print(assign(-1, 0, ["n"]))
+io.print(assign(100, 3, ["n"]))
+io.print(assign(2, 2, ["n"]))

@@ -23,13 +23,13 @@ assert Integer("0o17") == 15, "Integer 0o17"
 assert Integer("0b1010") == 10, "Integer 0b1010"
 assert throws(Function(): return Integer("0x0x5")), "Integer 0x0x5 rejected"
 
-# --- List.sort with a key that mutates the same list must not crash (snapshot semantics) ---
+# --- List.sort with a key that mutates the same list throws, and the list keeps the change ---
 var xs = [3, 1, 2]
 var mutkey = Function(x):
     xs.append(99)
     return x
-xs.sort(key = mutkey)
-assert xs == [1, 2, 3], "sort snapshot reassign"
+assert throws(Function(): return xs.sort(key = mutkey)), "sort rejects a changed list"
+assert xs == [3, 1, 2, 99, 99, 99], "sort keeps the change"
 
 # --- Dict/Set reentrancy: mutating the container inside a key _eq_ is a clean error, not a crash ---
 var d = {}

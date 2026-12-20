@@ -330,6 +330,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `NaN cannot be used as a Dict or Set key (it is never equal to itself)` | A `NaN` Float as a Dict key / Set element | A `NaN` key could never be looked up — use a sentinel or `None` |
 | `pop from an empty Set` | `set.pop()` when empty | Pop only from a non-empty set |
 | `Dict changed size during a key comparison` / `Set changed size during a value comparison` | A user `_eq_` mutated the container while it was searching for a key | Don't mutate the container from its keys' `_eq_` |
+| `sort: the List was changed while it was being sorted` | The `key` function or an element's `_lt_` changed the List that `xs.sort()` is sorting. The List keeps the change and stays unsorted | Sort a copy: `sorted(xs, ...)` |
 | `remove: value not in Set` | `set.remove(v)` for an absent value | Use `discard` (no-op if absent) or check first |
 | `pop: key not found` | `dict.pop(k)` (no default) for an absent key | Pass a default, or check with `in` |
 | `popitem: dictionary is empty` | `dict.popitem()` on an empty Dict | Check the Dict is non-empty |
@@ -375,7 +376,7 @@ A Kirito function, a built-in and a built-in method each word these slightly dif
 | Message | Cause | Fix |
 |---|---|---|
 | `cannot unpack non-iterable '<T>'` | `a, b = <instance>` whose class has no `_iter_` (a built-in value reports `type '<T>' is not iterable`) | Unpack an iterable |
-| `expected <N> values to unpack, got <M>` | Count mismatch, no star target | Match the target count |
+| `expected <N> values to unpack, got <M>` / `expected <N> values to unpack, got at least <M>` | Count mismatch, no star target. A lazy iterable (a generator, `map`, …) is pulled only until it yields one value too many, so its full count is unknown | Match the target count |
 | `expected at least <N> values to unpack, got <M>` | Too few values for a starred unpack | Provide enough values |
 
 ### Iteration / join / apply
@@ -440,7 +441,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `invalid format spec '<spec>'` | An unparseable format spec | Fix the mini-spec syntax |
+| `invalid format spec '<spec>'` | An unparseable format spec, such as a `.` without a precision | Fix the mini-spec syntax |
 | `format type '<c>' needs an Integer` / `format type '<c>' needs a number, not '<T>'` | Value-type mismatch for the spec type | Match the value type to the format type |
 | `unknown format type '<c>'` | Unrecognized presentation type char | Use one of `d b o x X f e g % s` |
 | `format: sign not allowed in string format specifier` / `format: alternate form '#' not allowed in string format specifier` / `format: '=' alignment not allowed in string format specifier` / `format: ',' not allowed in string format specifier` | A numbers-only option applied to a String | Drop the option for string formatting |

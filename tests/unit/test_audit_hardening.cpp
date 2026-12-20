@@ -42,18 +42,20 @@ int main() {
     // MEMORY SAFETY under a GC-on-every-alloc threshold (asan is the real oracle here).
     // ============================================================================================
     {
-        // List.sort with a key that mutates the SAME list: must snapshot, sort, reassign — no UAF.
+        // List.sort with a key that mutates the SAME list: must snapshot and throw, keeping the change — no UAF.
         CHECK(run(R"KI(
 var xs = [5, 3, 4, 1, 2]
 var f = Function(x):
     xs.append(99)
     return x
-xs.sort(key = f)
+try:
+    xs.sort(key = f)
+catch as e:
+    xs.append(e)
 xs
-)KI", 1) == "[1, 2, 3, 4, 5]");
+)KI", 1) == "[5, 3, 4, 1, 2, 99, 99, 99, 99, 99, 'sort: the List was changed while it was being sorted']");
 
-        // A comparator (_lt_) that mutates the SAME list being sorted is also snapshot-safe: the sort
-        // reassigns from the snapshot, so the concurrent appends are discarded (final length is 3).
+        // The same for a comparator (_lt_) that mutates the list being sorted.
         CHECK(run(R"KI(
 var items = []
 class Boxed:
@@ -63,9 +65,13 @@ class Boxed:
         items.append(self)
         return self.v < other.v
 items = [Boxed(3), Boxed(1), Boxed(2)]
-items.sort()
-len(items)
-)KI", 1) == "3");
+var thrown = False
+try:
+    items.sort()
+catch as e:
+    thrown = True
+thrown and len(items) > 3
+)KI", 1) == "True");
 
         // Set.union / symmetricdifference / difference with a String `other`: iterate() yields FRESH
         // element handles that must be rooted across the trailing vm.alloc.

@@ -1,0 +1,7 @@
+var io = import("io")
+# A point announces a precision; without one the spec is malformed rather than a precision of 0.
+for value, spec in [["abc", "."], [3.7, "."], [3.7, ".f"], [3.7, ".0f"], [3.7, ",.%"]]:
+    try:
+        io.print(format(value, spec))
+    catch as e:
+        io.print(e)

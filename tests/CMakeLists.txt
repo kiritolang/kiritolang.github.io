@@ -265,9 +265,10 @@ endforeach()
 # --- GC soak (collect on EVERY allocation, `--gc-threshold 1`) for the cheap-call / inlining goldens:
 # a pooled operand buffer that leaked a stale handle, an inlined body or fused loop that dropped an
 # intermediate, or a hidden $inl/$cmb slot left unrooted is swept mid-expression and shows up as a wrong
-# result here (or an ASan use-after-free in the asan variant). Both inline ON and --no-inline must still
+# result here (or an ASan use-after-free in the asan variant). The spec_gc_* and similar goldens drop a container
+# from inside its own printing, comparing or popping, which only a collection at that moment shows. Both inline ON and --no-inline must still
 # equal the SAME .expected under per-alloc GC, so this is also the soak-differential at the .ki layer. ---
-foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak unit_audit_v113 unit_audit_v114 unit_fold_const_gc)
+foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc)
     set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
     set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)
     if(EXISTS ${_scr} AND EXISTS ${_exp})

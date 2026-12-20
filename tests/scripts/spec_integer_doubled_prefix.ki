@@ -1,0 +1,7 @@
+var io = import("io")
+# One base prefix is one prefix: the C library must not accept another behind it.
+for text in ["0b0b101", "0B0B101", "0b0x1", "0x0x5", "0x0X5", "0o0o7", "0b0b", "0x0b1", "0b101", "0x0", "0o17", "-0xff", "0b0", "00012"]:
+    try:
+        io.print(text, Integer(text))
+    catch as e:
+        io.print(e)

@@ -1,0 +1,6 @@
+var io = import("io")
+io.print(f"{5.0:,.0%}", f"{12.0:,.0%}", f"{1234.5:,.0%}", f"{1234.5:,.1%}")
+io.print(format(1e20, ","), format(1234567.0, ",.0e"), format(1e100, ",.1g"), format(-99.995, ",.0f"))
+io.print(format(Float("inf"), ",%"), format(1234567.0, ",.0f"))
+var nan = Float("inf") - Float("inf")
+io.print(format(nan, ".2f"), format(nan, "+.1f"), f"{nan:8.1f}|")

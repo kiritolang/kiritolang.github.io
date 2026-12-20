@@ -1,0 +1,4 @@
+var io = import("io")
+# No window exists when start lies past end or past the String, so not even "" is in it.
+io.print("abc".find("", 2, 1), "abc".rfind("", 2, 1), "abc".count("", 2, 1), "abc".startswith("", 2, 1), "abc".endswith("", 2, 1), "abc".find("", 4))
+io.print("abc".find("", 3), "abc".count("", 2, 2), "abc".startswith("", 3))

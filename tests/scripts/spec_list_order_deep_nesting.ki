@@ -1,0 +1,9 @@
+var io = import("io")
+# Each nesting level must cost one comparison, not two: 2**200 steps otherwise.
+var nested = Function(depth, value):
+    var xs = [value]
+    for i in range(depth):
+        xs = [xs]
+    return xs
+io.print(nested(200, 1) < nested(200, 1), nested(200, 1) <= nested(200, 1), nested(200, 1) < nested(200, 2), nested(200, 2) > nested(200, 1))
+io.print(sorted([nested(100, 2), nested(100, 1)])[0] == nested(100, 1))

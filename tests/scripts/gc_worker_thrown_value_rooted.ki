@@ -1,0 +1,16 @@
+# A value thrown out of a worker is stringified after its frames are gone; `_str_` may collect meanwhile.
+var io = import("io")
+var parallel = import("parallel")
+class Report:
+    var _init_ = Function(self, tag): self.tag = tag
+    var _str_ = Function(self):
+        var total = 0
+        for i in range(100000):
+            total = total + len(String(i * 1000))
+        return self.tag + " " + String(total)
+var work = Function(): throw [Report("a"), Report("b")]
+if argmain:
+    try:
+        parallel.spawn(work).join()
+    catch as e:
+        io.print(e)

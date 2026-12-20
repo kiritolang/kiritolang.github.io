@@ -130,7 +130,10 @@ public:
     // (see RootScope below) so a mid-expression collection cannot reclaim them.
     void pushTemp(Handle h) { tempRoots_.push_back(h); }
     std::size_t tempMark() const { return tempRoots_.size(); }
-    void popTempTo(std::size_t mark) { tempRoots_.resize(mark); }
+    void popTempTo(std::size_t mark) {
+        tempRoots_.resize(mark);
+        if (tenuredTemps_ > mark) tenuredTemps_ = mark;
+    }
 
     // Pinned roots: an out-of-order companion to tempRoots_. `pinHandle(h)` refcount-increments,
     // `unpinHandle(h)` decrements (removing at zero), and the GC treats every pinned handle as
@@ -193,8 +196,9 @@ public:
     // Every GC root, in one place, so the minor and major collectors agree on reachability: interned
     // singletons, globals, the module/path caches, the REPL scope, `arglist`, the class registry, temp
     // roots, C++-side pinned wrappers, the pinned bytecode literal pool, and every live operand stack.
+    // `firstTemp`: where to start in the temp roots (a minor leaves out those it need not look at).
     template <class F>
-    void forEachRoot(F&& f) const {
+    void forEachRoot(F&& f, std::size_t firstTemp = 0) const {
         f(none_); f(ellipsis_); f(true_); f(false_); f(undefined_); f(global_);
         for (Handle h : smallInts_) f(h);
         if (replScopeReady_) f(replScope_);
@@ -202,7 +206,7 @@ public:
         for (const auto& [p, h] : pathCache_) f(h);
         if (arglist_.slot) f(arglist_);  // the per-file `arglist`, shared by every module scope
         for (const auto& [name, h] : classRegistry_) f(h);  // keep deserializable classes alive
-        for (Handle h : tempRoots_) f(h);
+        for (std::size_t i = firstTemp; i < tempRoots_.size(); ++i) f(tempRoots_[i]);
         for (const auto& [h, cnt] : pinnedRoots_) { (void)cnt; f(h); }  // C++-side pinned wrappers
         for (Handle h : bytecodeConsts_) f(h);              // pinned bytecode literal pool
         for (const std::vector<Handle>* region : auxRoots_)  // live bytecode operand stacks
@@ -228,6 +232,7 @@ public:
         }
         std::size_t live = arena_.sweep();   // sweep returns the survivor count (L2: skips a 2nd O(capacity) liveCount walk)
         ++majorCount_;
+        tenuredTemps_ = tempRoots_.size();
         allocsSinceMajor_ = 0;
         allocsSinceGc_ = 0;
         // Adaptive retarget: the next MAJOR after ~4× the live set (floored). Proportional to live is
@@ -249,7 +254,7 @@ public:
         arena_.clearYoungMarks();
         std::vector<Handle>& work = gcWork_; work.clear();
         auto enqueue = [&](Handle h) { if (arena_.markIfYoungUnmarked(h)) work.push_back(h); };
-        forEachRoot(enqueue);
+        forEachRoot(enqueue, tenuredTemps_);
         std::vector<Handle>& childbuf = gcChildbuf_;
         // Seed from the remembered set: an old object's young children are roots for this minor. A
         // card-tracked container (List/Dict/Set) enumerates only its DIRTY cards — the recently-written
@@ -286,6 +291,7 @@ public:
         arena_.sweepYoung();
         arena_.resetRemembered();
         ++minorCount_;
+        tenuredTemps_ = tempRoots_.size();
         allocsSinceGc_ = 0;   // NOT allocsSinceMajor_: a major is spaced by allocation, not by minors
     }
 
@@ -453,10 +459,7 @@ public:
         return it != deserializers_.end() ? &it->second : nullptr;
     }
 
-    std::string stringify(Handle h) const {
-        StringifyCtx ctx{arena_, {}, const_cast<KiritoVM*>(this)};
-        return arena_.deref(h).str(ctx);
-    }
+    std::string stringify(Handle h) const;   // String(h); `h` need not be rooted (runtime.hpp)
 
     // --- multiprocessing hookup (dispatcher.hpp) ---
     // The dispatcher coordinating worker VMs. Null for a bare/embedded VM (then the `parallel` module
@@ -555,6 +558,9 @@ private:
     bool replScopeReady_ = false;
     Handle arglist_{};  // the command-line arguments as a List, bound as `arglist` in every module scope
     std::vector<Handle> tempRoots_;
+    // The first `tenuredTemps_` temp roots have been through a collection, so what they name is old and a
+    // minor can skip them. Without this, building a result of n rooted elements costs O(n^2 / nursery).
+    std::size_t tenuredTemps_ = 0;
     // Reused GC mark-stack + child scratch: hoisted out of collectGarbage/minorCollect so a collection
     // no longer malloc/frees (and page-faults) a ~256 KB buffer every time — a measured per-minor jitter
     // source. clear() keeps capacity. Safe to share between minor and major: the VM is single-threaded

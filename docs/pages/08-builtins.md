@@ -78,8 +78,8 @@ parameter name.
 - `range(stop) → range` / `range(start, stop[, step]) → range` — integers from `start` (default `0`)
   up to but excluding `stop`, stepping by `step` (default `1`, may be negative). A **lazy** sequence:
   iterating it is O(1) memory (it never builds the list), yet it stays backward-compatible — it prints
-  list-style (`range(3)` → `[0, 1, 2]`), compares `== [0, 1, 2]`, and supports O(1) `len(r)`, `r[i]`, and
-  `x in r`. A step of `0` throws, and a length past the 32M-element cap (2^25) throws `range too large`
+  list-style (`range(3)` → `[0, 1, 2]`), equals a List of equal numbers (`range(3) == [0, 1, 2]`), and supports O(1) `len(r)`, `r[i]`, and
+  `x in r` (for a number `x`). A step of `0` throws, and a length past the 32M-element cap (2^25) throws `range too large`
   **at construction** — so both materializing uses and plain iteration are bounded by the cap. (`stop`
   may also be given by the keyword `end`.)
 - `slice(start, stop[, step]) → Slice` — build a first-class **`Slice`** value, the same object the
@@ -113,7 +113,7 @@ parameter name.
   > without a temporary List, so `any(...)`/`all(...)` stop early even over an infinite generator.
 - `reversed(iterable) → List` — the elements in reverse order.
 - `sorted(iterable[, key][, reverse]) → List` — a new **stable**-sorted list. `key` is an optional
-  function mapping each element to its comparison key (computed once per element); `reverse = True`
+  function mapping each element to its comparison key (computed once per element; `None` for no key); `reverse = True`
   sorts descending. `sorted(xs, key = len, reverse = True)`.
 - `sum(iterable[, start]) → Number` — the sum of a sequence of numbers, added onto `start` (default `0`). Pure
   `Integer`/`Float` scalars use a fast accumulator (an `Integer` if every element and `start` are
@@ -122,7 +122,7 @@ parameter name.
   or Lists. `sum([])` is `start` (`0` by default).
 - `min(*args[, key][, default]) → value` / `max(*args[, key][, default]) → value` — the smallest /
   largest of a single iterable (`min(xs)`) or of several positional values (`min(a, b, c)`). `key` is
-  an optional function producing the comparison key; `default` is returned when the (single) iterable
+  an optional function producing the comparison key (`None` for no key); `default` is returned when the (single) iterable
   is empty — without it, an empty sequence throws. Of equal candidates the first wins.
   `max(words, key = len)`.
 - `all(iterable) → Bool` — `True` if every element is truthy (vacuously `True` when empty).

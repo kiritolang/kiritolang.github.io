@@ -1,0 +1,18 @@
+var io = import("io")
+var random = import("random")
+# An inconsistent _lt_ gives an arbitrary order, but every element survives.
+var rng = random.Random(7)
+class Shuffled:
+    var _init_ = Function(self, n):
+        self.n = n
+    var _lt_ = Function(self, other):
+        return rng.random() < 0.5
+var lost = 0
+for round_ in range(300):
+    var xs = List(map(Shuffled, range(1000, 1040)))
+    var ys = sorted(xs)
+    xs.sort()
+    for result in [xs, ys]:
+        if sorted(map(Function(r): return r.n, result)) != List(range(1000, 1040)):
+            lost = lost + 1
+io.print(lost)

@@ -472,7 +472,10 @@ var xs = ["aa", "bb", "cc", "dd"]
 var f = Function(x):
     xs.clear()
     return x
-xs.sort(key = f)
+try:
+    xs.sort(key = f)
+catch as e:
+    assert xs == [] and "changed while it was being sorted" in e
 )"));
     }
 

@@ -1,0 +1,17 @@
+var io = import("io")
+# Bytes and _super_() are Instance-kind values without being class instances.
+class Base:
+    var tag = 1
+class AsBytes:
+    var _iter_ = Function(self): return Bytes([1, 2, 3])
+class AsSuper(Base):
+    var _iter_ = Function(self): return self._super_()
+var loop = Function(source):
+    for x in source:
+        io.print(x)
+for source in [AsBytes(), AsSuper()]:
+    for consume in [loop, List]:
+        try:
+            discard consume(source)
+        catch as e:
+            io.print(e)

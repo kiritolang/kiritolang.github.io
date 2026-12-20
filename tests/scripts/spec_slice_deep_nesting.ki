@@ -1,0 +1,14 @@
+var io = import("io")
+var nest = Function():
+    var s = slice(1, 2)
+    for i in range(300000):
+        s = slice(s, 2)
+    return s
+try:
+    io.print(len(String(nest())))
+catch as e:
+    io.print(e)
+try:
+    io.print(nest() == nest())
+catch as e:
+    io.print(e)

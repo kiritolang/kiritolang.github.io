@@ -1,0 +1,15 @@
+var io = import("io")
+# Run under --gc-threshold 1: a _str_ that empties the outer List must not free the inner one mid-print.
+var outer = []
+class Clears:
+    var _str_ = Function(self):
+        outer.clear()
+        for i in range(1000, 1030):
+            discard [i]
+        return "C"
+outer.append([Clears(), [5000, 6000], "tail"])
+io.print(String(outer))
+outer.append({1: Clears(), 2: [7000, 8000]})
+io.print(f"{outer}")
+outer.append({1: [Clears(), [9000]], 2: 3})
+io.print("{}".format(outer))

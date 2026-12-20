@@ -1,0 +1,16 @@
+var io = import("io")
+# Run under --gc-threshold 1: a _hash_ that empties the Dict on its second call must not free the popped value.
+var d = {}
+var calls = [0]
+class Key:
+    var _hash_ = Function(self):
+        calls[0] = calls[0] + 1
+        if calls[0] == 2:
+            d.clear()
+            for i in range(1000, 1030):
+                discard [i]
+        return 1
+var key = Key()
+d = {key: [5000, 6000]}
+calls[0] = 0
+io.print(d.pop(key), len(d), d.pop(3, "missing"))

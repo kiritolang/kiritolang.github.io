@@ -1,0 +1,27 @@
+var io = import("io")
+var random = import("random")
+# Every length up to a few merge widths, with many equal keys: sorted, stable, and stable when reversed.
+var insertionsort = Function(xs, reverse):
+    var out = []
+    for x in xs:
+        var at = len(out)
+        while at > 0 and (out[at - 1][0] < x[0] if reverse else x[0] < out[at - 1][0]):
+            at = at - 1
+        out.insert(at, x)
+    return out
+var rng = random.Random(11)
+var first = Function(x): return x[0]
+var wrong = 0
+for n in range(70):
+    var xs = []
+    for i in range(n):
+        xs.append([rng.randint(0, 9), i])
+    for reverse in [False, True]:
+        var expected = insertionsort(xs, reverse)
+        var copied = xs.copy()
+        copied.sort(key = first, reverse = reverse)
+        if copied != expected or sorted(xs, key = first, reverse = reverse) != expected:
+            wrong = wrong + 1
+        if sorted(expected, key = first, reverse = reverse) != expected:
+            wrong = wrong + 1
+io.print(wrong)

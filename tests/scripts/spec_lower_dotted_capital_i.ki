@@ -1,0 +1,3 @@
+var io = import("io")
+# Four different letters: dotted and dotless i, small and capital.
+io.print("İIiı".lower(), "İIiı".upper(), "İ".isupper(), "ı".islower(), "İSTANBUL".lower())

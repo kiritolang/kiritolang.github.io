@@ -1,0 +1,31 @@
+var io = import("io")
+# Run under --gc-threshold 1: _hash_/_eq_ empty the Lists that hold the Sets/Slices being compared.
+var a = []
+var b = []
+var armed = [False]
+class Wrecks:
+    var _init_ = Function(self, n):
+        self.n = n
+    var wreck = Function(self):
+        if armed[0]:
+            a.clear()
+            b.clear()
+            for i in range(1000, 1030):
+                discard [i]
+    var _hash_ = Function(self):
+        self.wreck()
+        return self.n
+    var _eq_ = Function(self, other):
+        self.wreck()
+        return self.n == other.n
+a.append({Wrecks(1), Wrecks(2), Wrecks(3)})
+b.append({Wrecks(1), Wrecks(2), Wrecks(3)})
+armed[0] = True
+io.print(a == b)
+armed[0] = False
+var xs = List(map(Wrecks, range(64)))
+var ys = List(map(Wrecks, range(64)))
+a.append(slice(xs, 1))
+b.append(slice(ys, 1))
+armed[0] = True
+io.print(a == b)

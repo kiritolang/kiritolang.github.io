@@ -1,0 +1,2 @@
+structure too deeply nested to stringify
+maximum comparison recursion depth exceeded (cyclic structure?)

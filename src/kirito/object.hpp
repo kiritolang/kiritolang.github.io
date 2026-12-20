@@ -54,7 +54,7 @@ inline thread_local int g_equalsDepth = 0;
 }
 struct EqualsGuard {
     static constexpr int kMaxDepth = 1000;   // bounds comparison recursion (equality AND ordering:
-                                             // kiEquals and kiLessThan both use it, so the message
+                                             // kiEquals and compareLists both use it, so the message
                                              // says "comparison", not "equality" — see A04-2)
     EqualsGuard() {
         if (++detail::g_equalsDepth > kMaxDepth) {
