@@ -101,6 +101,7 @@ public:
             const Instr& in = code[ip++];
             switch (in.op) {
                 case Op::LoadConst: { push(proto.consts[in.a]); } break;
+                case Op::LoadUndefined: { push(Handle{}); } break;
                 case Op::LoadNone: { push(vm_.none()); } break;
                 case Op::LoadResult: { push(result()); } break;
                 case Op::SetResult: { setResult(pop()); } break;
@@ -479,7 +480,9 @@ public:
                     } else {
                         auto items = located(in.span, [&] { return vm_.arena().deref(iterable).iterate(vm_); });
                         if (!items)
-                            throw KiritoError("type '" + vm_.arena().deref(iterable).typeName() + "' is not iterable", in.span);
+                            throw KiritoError(in.a ? proto.names[in.a - 1]
+                                                   : "type '" + vm_.arena().deref(iterable).typeName() + "' is not iterable",
+                                              in.span);
                         for (Handle it : items.value()) rs.add(it);
                         cursor->items = std::move(items.value());
                     }
@@ -487,20 +490,63 @@ public:
                     pop();
                     push(r);
                 } break;
-                case Op::ForIter: {
-                    // peek(0) stays valid across a lazy next() (the cursor is on the operand stack, a GC
-                    // root); the produced item is pushed immediately, so no unrooted gap.
+                case Op::ForIter: { advanceCursor(in, ip); } break;
+                case Op::ForIterUnpack: {
+                    const UnpackSpec& spec = proto.unpacks[proto.code[ip].a];
                     if (static_cast<IterCursor&>(vm_.arena().deref(peek(0))).lazy) {
-                        auto step = located(in.span, [&] {
-                            return static_cast<IterCursor&>(vm_.arena().deref(peek(0))).lazy->next(vm_);
+                        // The parts go straight onto the operand stack, a GC root. Nothing the pull runs can
+                        // resize it: every nested call executes on a stack of its own.
+                        const std::size_t base = stack_.size();
+                        LazyIterator& source = *static_cast<IterCursor&>(vm_.arena().deref(peek(0))).lazy;
+                        stack_.resize(base + spec.count);
+                        const PullResult pulled = located(in.span, [&] {
+                            return source.nextUnpacked(vm_, std::span(stack_.data() + base, spec.count));
                         });
-                        if (!step) { pop(); ip = in.a; }  // exhausted: drop cursor, exit loop
-                        else push(*step);
-                    } else {
-                        auto& cur = static_cast<IterCursor&>(vm_.arena().deref(peek(0)));
-                        if (cur.idx >= cur.items.size()) { pop(); ip = in.a; }  // exhausted: drop cursor, exit loop
-                        else push(cur.items[cur.idx++]);
+                        if (pulled == PullResult::Filled) {
+                            std::reverse(stack_.begin() + static_cast<std::ptrdiff_t>(base), stack_.end());  // slot 0 on top
+                            ++ip;
+                            break;
+                        }
+                        stack_.resize(base);
+                        if (pulled == PullResult::Exhausted) { pop(); ip = in.a; break; }
                     }
+                    advanceCursor(in, ip);
+                } break;
+                case Op::Materialize: {
+                    RootScope rs(vm_);
+                    auto list = std::make_unique<ListVal>();
+                    list->elems = located(in.span, [&] { return rootedIterate(vm_, peek(0), rs, proto.names[in.a].c_str()); });
+                    Handle r = vm_.alloc(std::move(list));
+                    pop();
+                    push(r);
+                } break;
+                case Op::AppendKey: {
+                    static_cast<ListVal&>(vm_.arena().deref(peek(3))).append(vm_.arena(), peek(0));
+                    pop();
+                } break;
+                case Op::SortByKeys: {
+                    auto sorted = std::make_unique<ListVal>();
+                    sorted->elems = located(in.span, [&] {   // both Lists are ours alone: no user code can resize them
+                        return sortByKeys(vm_, static_cast<const ListVal&>(vm_.arena().deref(peek(0))).elems,
+                                          static_cast<const ListVal&>(vm_.arena().deref(peek(1))).elems, in.a != 0);
+                    });
+                    Handle r = vm_.alloc(std::move(sorted));
+                    pop(); pop();
+                    push(r);
+                } break;
+                case Op::ExtremumStep: {
+                    const std::size_t best = stack_.size() - 5, bestKey = best + 1;
+                    const Handle key = peek(0), item = peek(1);
+                    if (stack_[best].generation == 0 ||   // no element yet
+                        located(in.span, [&] { return extremumReplaces(vm_, stack_[bestKey], key, in.a != 0); })) {
+                        stack_[best] = item;
+                        stack_[bestKey] = key;
+                    }
+                    pop(); pop();
+                } break;
+                case Op::ExtremumEnd: {
+                    pop();
+                    if (peek(0).generation == 0) throw KiritoError(emptyExtremumError(in.a != 0), in.span);
                 } break;
                 case Op::Unpack: {
                     const UnpackSpec& spec = proto.unpacks[in.a];
@@ -586,6 +632,20 @@ private:
     Handle peek(std::size_t fromTop) const { return stack_[stack_.size() - 1 - fromTop]; }
     // Slot-addressed locals live just above the reserved scope/result/owner slots (the operand stack
     // sits above them); reserved once at frame entry and never popped, so these indices stay valid.
+    // ForIter: push the next element of the cursor on top, or drop the cursor and jump when exhausted.
+    void advanceCursor(const Instr& in, std::size_t& ip) {
+        auto& cursor = static_cast<IterCursor&>(vm_.arena().deref(peek(0)));
+        std::optional<Handle> element;
+        if (!cursor.lazy) {
+            if (cursor.idx < cursor.items.size()) element = cursor.items[cursor.idx++];
+        } else {
+            // The cursor is on the operand stack, a GC root, so it survives an allocating next(); the
+            // element is pushed at once, so there is no unrooted gap.
+            element = located(in.span, [&] { return cursor.lazy->next(vm_); });
+        }
+        if (element) push(*element);
+        else { pop(); ip = in.a; }
+    }
     Handle getLocal(uint32_t i) const { return stack_[kOperandBase + i]; }
     void setLocal(uint32_t i, Handle h) { stack_[kOperandBase + i] = h; }
     // The EnvValue `depth` hops up the scope chain from this frame — the target of LoadVar/AssignVar.

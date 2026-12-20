@@ -53,9 +53,16 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   one-shot regex calls, and tensor elementwise, slice, concatenate and cumulative operations.
 - Single-`return` functions are inlined automatically, and `for x in map(...)` / `filter(...)` over a lambda
   compiles to one loop.
+- `for a, b in zip(...)` and `enumerate(...)` no longer build a pair per element (2.5 to 3 times faster), and a
+  lambda `key` of `min`, `max` and `sorted` runs without a call per element (about 2 times faster for `min` and
+  `max`; about 1.4 for `sorted`, less when the key itself is slow).
 
 ### Fixed
 
+- `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
+  garbage collection ran, for example `max(range(100000, 900000, 7))`.
+- Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers
+  could read freed memory.
 - Constants folded at compile time could be freed while still in use under aggressive garbage collection.
 - Calling a native function from C++ with too few arguments could read past the argument list.
 - `d[p[1:]]` was parsed as `d[1:]`.

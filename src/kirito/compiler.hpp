@@ -378,13 +378,28 @@ private:
         if (lambdaInlineBody(*fn, caps)) constLambdaDefs_[s.names[0]] = fn;
     }
 
+    // A lambda literal that can be spliced into a loop over a builtin's iterable: inline-eligible, with the
+    // element as its only parameter, and not already being spliced (cycle guard).
+    struct ElementLambda {
+        const ast::FunctionExpr* fn = nullptr;
+        const ast::Expr* body = nullptr;
+        std::vector<const ast::NameExpr*> caps;
+    };
+    std::optional<ElementLambda> elementLambda(const ast::Expr& callback) const {
+        ElementLambda out;
+        out.fn = dynamic_cast<const ast::FunctionExpr*>(&callback);
+        if (!out.fn || out.fn->params.size() != 1 || inlineBlocked(out.fn)) return std::nullopt;
+        out.body = lambdaInlineBody(*out.fn, out.caps);
+        if (!out.body) return std::nullopt;
+        return out;
+    }
+
     // Combinator lowering (Part C): a lambda literal passed as `map`/`filter`'s callback, inline-eligible
     // and taking exactly one parameter (the element). Guarded so a user shadow of `map`/`filter` (which
-    // resolves to a local, not the builtin slot) is never lowered. Fills caps like lambdaInlineBody.
+    // resolves to a local, not the builtin slot) is never lowered.
     enum class Combinator { None, Map, Filter };
-    Combinator recognizeForCombinator(const ast::Expr& iterable, const ast::FunctionExpr*& lambdaOut,
-                                       const ast::Expr*& srcOut, const ast::Expr*& bodyOut,
-                                       std::vector<const ast::NameExpr*>& caps) const {
+    Combinator recognizeForCombinator(const ast::Expr& iterable, ElementLambda& callbackOut,
+                                      const ast::Expr*& srcOut) const {
         if (!vm_.inliningEnabled()) return Combinator::None;
         const auto* call = dynamic_cast<const ast::CallExpr*>(&iterable);
         if (!call || call->args.size() != 2) return Combinator::None;
@@ -395,12 +410,77 @@ private:
         Combinator which = callee->name == "map" ? Combinator::Map
                          : callee->name == "filter" ? Combinator::Filter : Combinator::None;
         if (which == Combinator::None) return Combinator::None;
-        const auto* lam = dynamic_cast<const ast::FunctionExpr*>(call->args[0].value.get());
-        if (!lam || lam->params.size() != 1 || inlineBlocked(lam)) return Combinator::None;   // 1-arg + cycle guard
-        const ast::Expr* body = lambdaInlineBody(*lam, caps);
-        if (!body) return Combinator::None;
-        lambdaOut = lam; srcOut = call->args[1].value.get(); bodyOut = body;
+        auto callback = elementLambda(*call->args[0].value);
+        if (!callback) return Combinator::None;
+        callbackOut = std::move(*callback); srcOut = call->args[1].value.get();
         return which;
+    }
+
+    // Splice a per-element callback: element=pop, push its result. Returns the hidden binding that still
+    // holds the element.
+    std::string emitElementLambda(const ElementLambda& callback, SourceSpan span) {
+        const std::string elem = "$cmb" + std::to_string(inlineCounter_++) + "_" + callback.fn->params[0].name;
+        ensureHiddenSlot(elem);
+        emitStore(elem, span);
+        std::vector<InlineBind> binds{InlineBind{callback.fn->params[0].name, elem, false, 0, 0}};
+        addCaptureBinds(callback.caps, binds);             // captures read in place per element (LoadVar)
+        const auto* prev = inlineRebind_;
+        inlineRebind_ = &binds;
+        inlineStack_.push_back(callback.fn);
+        compileExpr(*callback.body);
+        inlineStack_.pop_back();
+        inlineRebind_ = prev;
+        return elem;
+    }
+
+    // A single-iterable `min`/`max` or `sorted` whose `key` is an inline-eligible lambda literal, as a loop
+    // with the key spliced in. The comparison and the sort are the builtins' own (extremumReplaces,
+    // sortByKeys), and everything runs in the same order as in a call. False: not such a call, nothing emitted.
+    bool tryEmitKeyedReduction(const ast::CallExpr& e) {
+        const auto* callee = dynamic_cast<const ast::NameExpr*>(e.callee.get());
+        if (!callee || callee->builtinSlot < 0 || e.args.size() < 2 || !e.args[0].name.empty()) return false;
+        const bool isSorted = callee->name == "sorted", wantMax = callee->name == "max";
+        if (!isSorted && !wantMax && callee->name != "min") return false;
+        const ast::Expr* key = nullptr;
+        bool reverse = false, sawReverse = false;
+        for (std::size_t i = 1; i < e.args.size(); ++i) {
+            const auto& arg = e.args[i];
+            if (!key && (arg.name == "key" || (isSorted && i == 1 && arg.name.empty()))) { key = arg.value.get(); continue; }
+            // Only a literal `reverse`: anything else has an evaluation order and a type to check.
+            const auto* literal = dynamic_cast<const ast::LiteralExpr*>(arg.value.get());
+            const bool* flag = literal ? std::get_if<bool>(&literal->value) : nullptr;
+            if (!isSorted || sawReverse || !flag || arg.name != "reverse") return false;
+            reverse = *flag;
+            sawReverse = true;
+        }
+        if (!key) return false;
+        const auto callback = elementLambda(*key);
+        if (!callback) return false;
+
+        const uint32_t notIterable = addName(callee->name + "() argument is not iterable");
+        if (isSorted) {                                    // [keys, items]
+            emit(Op::BuildList, 0, e.span);
+            compileExpr(*e.args[0].value);
+            emit(Op::Materialize, notIterable, e.span);    // a key function must not see the source change
+            emit(Op::Dup);
+            emit(Op::GetIter, 0, e.span);
+        } else {                                           // [best, bestKey]
+            emit(Op::LoadUndefined);
+            emit(Op::LoadUndefined);
+            compileExpr(*e.args[0].value);
+            emit(Op::GetIter, notIterable + 1, e.span);
+        }
+        const uint32_t top = here();
+        const std::size_t exit = emit(Op::ForIter, 0, e.span);
+        if (!isSorted) emit(Op::Dup);                      // the item itself, for ExtremumStep
+        emitElementLambda(*callback, e.span);
+        if (isSorted) emit(Op::AppendKey, 0, e.span);
+        else emit(Op::ExtremumStep, wantMax, e.span);
+        emit(Op::Jump, top);
+        patch(exit, here());
+        if (isSorted) emit(Op::SortByKeys, reverse, e.span);
+        else emit(Op::ExtremumEnd, wantMax, e.span);
+        return true;
     }
 
     // Append capture rebindings (deduped by name): a body capture at (envDepth, envIndex) reads the
@@ -568,25 +648,13 @@ private:
     // Fused `for VAR in map/filter(LAMBDA, SRC): BODY`: iterate SRC directly and inline the callback per
     // element — no combinator view, no per-element call. Mirrors visit(ForStmt)'s cursor/frame handling
     // so break/continue and the operand-stack height behave exactly as in a normal for-loop.
-    void emitFusedForCombinator(const ast::ForStmt& s, Combinator which, const ast::FunctionExpr& lam,
-                                const ast::Expr& src, const ast::Expr& body,
-                                const std::vector<const ast::NameExpr*>& caps) {
-        int n = inlineCounter_++;
+    void emitFusedForCombinator(const ast::ForStmt& s, Combinator which, const ElementLambda& callback,
+                                const ast::Expr& src) {
         compileExpr(src);
         emit(Op::GetIter, 0, s.span);
         uint32_t top = here();
         std::size_t exit = emit(Op::ForIter, 0, s.span);   // element on stack, or jump to end when exhausted
-        std::string elem = "$cmb" + std::to_string(n) + "_" + lam.params[0].name;
-        ensureHiddenSlot(elem);
-        emitStore(elem, s.span);                           // element -> hidden binding (the callback's param)
-        std::vector<InlineBind> binds{InlineBind{lam.params[0].name, elem, false, 0, 0}};
-        addCaptureBinds(caps, binds);                      // captures read in place per element (LoadVar)
-        const auto* prev = inlineRebind_;
-        inlineRebind_ = &binds;
-        inlineStack_.push_back(&lam);
-        compileExpr(body);                                 // inlined callback body -> value on the stack
-        inlineStack_.pop_back();
-        inlineRebind_ = prev;
+        const std::string elem = emitElementLambda(callback, s.span);
         std::size_t skip = 0;
         if (which == Combinator::Filter) {
             skip = emit(Op::PopJumpIfFalse, 0, s.span);    // predicate false -> resume with the next element
@@ -820,16 +888,17 @@ private:
         // callback per element — no MapVal/FilterVal, no per-element call. Only the single-target form is
         // lowered; anything else (or a shadowed builtin / non-lambda callback) uses the normal path.
         if (s.vars.size() == 1 && s.starIndex == -1 && !s.forceUnpack) {
-            const ast::FunctionExpr* lam = nullptr; const ast::Expr* src = nullptr; const ast::Expr* body = nullptr;
-            std::vector<const ast::NameExpr*> caps;
-            Combinator which = recognizeForCombinator(*s.iterable, lam, src, body, caps);
-            if (which != Combinator::None) { emitFusedForCombinator(s, which, *lam, *src, *body, caps); return; }
+            ElementLambda callback;
+            const ast::Expr* src = nullptr;
+            Combinator which = recognizeForCombinator(*s.iterable, callback, src);
+            if (which != Combinator::None) { emitFusedForCombinator(s, which, callback, *src); return; }
         }
         compileExpr(*s.iterable);
         emit(Op::GetIter, 0, s.span);
         uint32_t top = here();
-        std::size_t exit = emit(Op::ForIter, 0, s.span);  // exhausted -> pops the cursor, jumps to end
-        if (s.vars.size() == 1 && s.starIndex == -1 && !s.forceUnpack) {
+        const bool single = s.vars.size() == 1 && s.starIndex == -1 && !s.forceUnpack;
+        std::size_t exit = emit(single || s.starIndex != -1 ? Op::ForIter : Op::ForIterUnpack, 0, s.span);  // exhausted -> pops the cursor, jumps to end
+        if (single) {
             emitStoreRebound(s.vars[0], s.span);
         } else {
             emit(Op::Unpack, addUnpack(static_cast<uint32_t>(s.vars.size()), s.starIndex), s.span);
@@ -1191,6 +1260,7 @@ private:
                     throwInlineFailure(e, *mfn);
                 }
         }
+        if (tryEmitKeyedReduction(e)) return;
         // A positional argument after a keyword argument is a (catchable) run-time error, like the old
         // evaluator: the callee and the arguments up to and including the offending one are evaluated,
         // then it throws. Detect it here and compile that throw instead of a normal call.

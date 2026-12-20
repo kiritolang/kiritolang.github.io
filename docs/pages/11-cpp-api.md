@@ -372,6 +372,11 @@ vm.runSource("do_more()");
 vm.registerGlobal("prev", preserved);                  // still live
 ```
 
+Add only to the **innermost** open scope. All scopes share one stack, so a handle added to an outer scope
+from inside an inner one (a callback of an iteration helper, say) goes when the inner scope ends. Debug
+builds assert on this. An accumulator updated from such a callback belongs in an `AuxRoots<N>`, a fixed
+set of root slots: `AuxRoots<1> best(vm); ... best[0] = h;`.
+
 Values you read and immediately return (as inside a native impl) need no rooting — the runtime
 already keeps them alive under the call frame's temp-root region. Root only when your handle
 outlives the current expression.
@@ -382,6 +387,7 @@ outlives the current expression.
 |---|---|
 | is read and immediately returned (as in a native impl) | *nothing* — the call frame's temp-roots already cover it |
 | is held across another allocating call **within one function** | **`RootScope`** — `rs.add(h)` |
+| is updated from **inside a callback** or nested scope | **`AuxRoots<N>`** — `roots[0] = h` |
 | is a container you're building | the **`List` / `Dict` / `Set` / `String` / …** wrappers self-root (see [Constructing values](#constructing-values)) |
 | is **stored** in a long-lived C++ object (a member, a `std::vector`, a registry) | **`PinnedHandle`** (value.hpp) |
 | is bound into a scope for the program's use | **`registerGlobal(name, h)`** |
@@ -1946,7 +1952,13 @@ manual acquire/release pair so cleanup can't be forgotten:
 struct RootScope {                          // vm.hpp — wraps pushTemp/popTempTo (the rooting rule, § 3)
     explicit RootScope(KiritoVM& v);
     ~RootScope();                            // pops every handle added
-    Handle add(Handle h);                    // add & return, so it fits inline
+    Handle add(Handle h);                    // add & return, so it fits inline; innermost scope only
+};
+
+template <std::size_t N> class AuxRoots {   // vm.hpp — N root slots that nested RootScopes cannot drop
+public:
+    explicit AuxRoots(KiritoVM& vm);
+    Handle& operator[](std::size_t i);
 };
 
 struct CallGuard {                          // vm.hpp — wraps enterCall/leaveCall (recursion counter)
@@ -2135,7 +2147,7 @@ in-flight exception (innermost first) and snapshotted onto the VM as its `lastTr
 | `function.hpp` | `NativeFn`, `NativeFnKw`, `NativeParam`, `NativeFunction`, `KiFunction` |
 | `native.hpp` | `argString`, `argInt`, `requireArgs`, `sliceIndices`, `ModuleBuilder`, `NativeModule`, `NativeClass`, `makeMethod` |
 | `value.hpp` | `Value` + `Bool`/`Integer`/`Float`/`String`/`Bytes`/`List`/`Dict`/`Set` wrappers, `Args`, `PinnedHandle` |
-| `vm.hpp` | `KiritoVM`, `RootScope`, `CallGuard`, `GcPauseScope`, `KiritoVM::ChunkFileScope` |
+| `vm.hpp` | `KiritoVM`, `RootScope`, `AuxRoots`, `CallGuard`, `GcPauseScope`, `KiritoVM::ChunkFileScope` |
 | `dispatcher.hpp` | `KiritoDispatcher`, `Waitable`, cross-VM `ConcurrentQueue`/`Lock`/`Event`/`Semaphore`/`Barrier` |
 
 The bytecode/parser/compiler headers (`ast.hpp`, `bytecode.hpp`, `compiler.hpp`, `lexer.hpp`,

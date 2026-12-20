@@ -1,0 +1,60 @@
+# Comparing containers runs the elements' `_lt_` / `_eq_`, which may empty the very containers being
+# compared, or drop the last reference to a nested one. The answer is then unspecified, but it must be an
+# answer: reading past the end of a shrunk list, or through a freed one, crashed or read garbage.
+
+var io = import("io")
+var shelf = []
+var wreck = Function():
+    shelf.clear()
+    shelf.sort()                  # swaps the storage, so nothing stale stays readable
+    for i in range(30):
+        discard List(range(100, 400))
+class Evil:
+    var _init_ = Function(self, n): self.n = n
+    var _lt_ = Function(self, other):
+        wreck()
+        return False
+    var _eq_ = Function(self, other):
+        wreck()
+        return True
+    var _hash_ = Function(self): return 1
+var row = Function(n):
+    var out = []
+    for i in range(n):
+        out.append(Evil(i))
+    return out
+var refill = Function(items):
+    shelf.clear()
+    for x in items:
+        shelf.append(x)
+
+refill(row(500))
+io.print("less", shelf < row(500))
+refill(row(500))
+io.print("greater", row(500) < shelf)
+refill(row(500))
+io.print("equal", shelf == row(500), len(shelf))
+refill(row(500))
+io.print("equal from the right", row(500) == shelf)
+
+# nested: the shelf holds the only reference to the list whose elements are being compared
+refill([row(40), row(40)])
+io.print("nested less", shelf < [row(40), row(40)])
+refill([row(40), row(40)])
+io.print("nested equal", shelf == [row(40), row(40)])
+refill([{"k": row(3), "l": row(3)}, {"m": row(3)}])
+io.print("dict equal", shelf == [{"k": row(3), "l": row(3)}, {"m": row(3)}])
+
+# through the builtins that order or search
+refill([row(40), row(40), row(40)])
+io.print("sorted", len(sorted(shelf)))
+refill([row(40), row(40), row(40)])
+io.print("max", type(max(shelf)))
+refill([row(40), row(40)])
+io.print("in", row(40) in shelf)
+
+# min/max over a lazy source must keep the best element so far (and its key) alive
+io.print(max(range(100000, 900000, 7)), min(range(900000, 100000, -7)))
+io.print(min(map(Function(i): return "s" + String(100000 + i), range(20000))))
+var name = Function(i): return String(i * 7919 % 100003)
+io.print(max(range(20000), key = name), min(iter(range(300, 20000)), key = name))

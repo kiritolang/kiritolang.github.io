@@ -1,0 +1,158 @@
+# Loops over zip/enumerate that unpack, and sorted/min/max with a lambda key, compile to loops without
+# the pair List or the per-element call. Nothing but speed may change: every line here must be the same
+# under --no-inline.
+
+var io = import("io")
+var log = []
+var show = Function(label, value):
+    io.print(label, value, log)
+    log.clear()
+var attempt = Function(label, f):
+    try:
+        show(label, f())
+    catch as e:
+        show(label + " threw", e)
+
+class Source:                              # counts every pull, so an extra or a missing one shows
+    var _init_ = Function(self, name, items):
+        self.name = name
+        self.items = items
+        self.at = 0
+    var _iter_ = Function(self): return self
+    var _next_ = Function(self):
+        log.append(self.name)
+        if self.at == len(self.items):
+            throw StopIteration()
+        self.at = self.at + 1
+        return self.items[self.at - 1]
+
+# --- unpacking zip and enumerate ---
+var pairs = Function(it):
+    var out = []
+    for a, b in it:
+        out.append([a, b])
+    return out
+show("enumerate", pairs(enumerate(["x", "y"])))
+show("enumerate start", pairs(enumerate("ab", 5)))
+show("zip", pairs(zip([1, 2, 3], "ab")))
+show("empty", [pairs(zip([], [1])), pairs(enumerate([]))])
+attempt("pull order, first shorter", Function(): return pairs(zip(Source("a", [1]), Source("b", [1, 2]))))
+attempt("pull order, second shorter", Function(): return pairs(zip(Source("a", [1, 2]), Source("b", [1]))))
+attempt("three into two", Function(): return pairs(zip([1], [2], [3])))
+attempt("one into two", Function(): return pairs(zip([[1, 2]])))
+attempt("one short", Function(): return pairs(zip([[1]])))
+attempt("not iterable", Function(): return pairs(zip([1], 5)))
+attempt("enumerate of a number", Function(): return pairs(enumerate(5)))
+attempt("plain pairs", Function(): return pairs([[1, 2], [3, 4]]))
+attempt("wrapped", Function(): return pairs(iter(zip([1], [2]))))
+var triple = Function():
+    var out = []
+    for a, b, c in zip([1, 2], [3, 4], [5, 6]):
+        out.append(a + b + c)
+    return out
+show("triple", triple())
+var starred = Function():
+    var out = []
+    for a, *rest in zip([1, 2], [3, 4], [5, 6]):
+        out.append([a, rest])
+    return out
+show("starred", starred())
+var nested = Function():
+    var out = []
+    for i, p in enumerate(zip("ab", [1, 2])):
+        for j, q in enumerate(p):
+            if j == 1 and i == 0:
+                break
+            out.append([i, j, q])
+    return out
+show("nested", nested())
+var mutating = Function():
+    var xs = [1, 2]
+    var out = []
+    for i, x in enumerate(xs):
+        xs.append(x * 10)
+        out.append([i, x])
+    return [out, xs]
+show("source mutated", mutating())
+var endless = Function():
+    class Count:
+        var _init_ = Function(self): self.n = 0
+        var _iter_ = Function(self): return self
+        var _next_ = Function(self):
+            self.n = self.n + 1
+            return self.n
+    for a, b in zip(Count(), Count()):
+        if a + b > 1000:
+            return [a, b]
+show("endless", endless())
+var shadowed = Function(zip, enumerate):
+    var out = []
+    for a, b in zip([1], [2]):
+        out.append([a, b])
+    for a, b in enumerate([1]):
+        out.append([a, b])
+    return out
+show("shadowed", shadowed(Function(x, y): return ["pq"], Function(x): return ["rs"]))
+for a, b in zip([1, 2], [3, 4]):
+    log.append(a * b)
+show("module scope", [a, b])
+
+# --- sorted / min / max with a lambda key ---
+var words = ["pear", "fig", "Apple", "kiwi", "date"]
+show("sorted", sorted(words, key = Function(w): return len(w)))
+show("sorted positional", sorted(words, Function(w): return w.lower()))
+show("stable descending", sorted(words, key = Function(w): return len(w), reverse = True))
+show("not reversed", sorted(words, reverse = False, key = Function(w): return 0 - len(w)))
+show("min max first wins", [min(words, key = Function(w): return len(w)), max(words, key = Function(w): return len(w)),
+                            max(["ab", "cd"], key = Function(w): return len(w))])
+show("inside an expression", 1 + min([3, -4], key = Function(x): return x * x) * 10 + len(sorted("cab", key = Function(c): return c)))
+var offset = 3
+show("capture", sorted(range(6), key = Function(x): return (x + offset) % 5))
+show("lazy source", [min(map(Function(x): return x - 4, range(9)), key = Function(x): return abs(x)),
+                     sorted(filter(Function(x): return x % 2, range(9)), key = Function(x): return 0 - x)])
+show("dict and set", [sorted({"b": 1, "a": 2}, key = Function(k): return k), max({1, 5, 3}, key = Function(x): return x)])
+show("nan", sorted([2.0, 0.0 * 1e999, 1.0], key = Function(x): return x))
+show("nested keys", sorted([[3, 1], [2, 9]], key = Function(p): return min(p, key = Function(x): return 0 - x)))
+show("tensorless default", min([], key = Function(x): return x, default = "none"))
+show("key None", sorted([2, 1], key = None))
+var flag = True
+show("computed reverse", sorted([1, 3, 2], key = Function(x): return x, reverse = flag))
+attempt("empty min", Function(): return min([], key = Function(x): return x))
+attempt("empty max", Function(): return max("", key = Function(x): return x))
+show("empty sorted", sorted([], key = Function(x): return x))
+attempt("sorted of a number", Function(): return sorted(5, key = Function(x): return x))
+attempt("min of a number", Function(): return min(5, key = Function(x): return x))
+attempt("max of None", Function(): return max(None, key = Function(x): return x))
+attempt("unorderable keys", Function(): return sorted([1, "a"], key = Function(x): return x))
+attempt("unorderable max", Function(): return max([1, "a"], key = Function(x): return x))
+attempt("key throws", Function(): return sorted([1, 0], key = Function(x): return 1 // x))
+attempt("bad reverse", Function(): return sorted([1], key = Function(x): return x, reverse = 1))
+attempt("unknown keyword", Function(): return sorted([1], key = Function(x): return x, revers = True))
+attempt("two keys", Function(): return sorted([1], Function(x): return x, key = Function(x): return x))
+attempt("several values", Function(): return min(3, -5, 4, key = Function(x): return abs(x)))
+attempt("two-parameter key", Function(): return sorted([1, 2], key = Function(x, y): return x))
+var clearing = Function():
+    var xs = [3, 1, 2]
+    var key = Function(x):
+        xs.clear()
+        return x
+    var ordered = sorted(xs, key = Function(x): return key(x))
+    xs.append(9)
+    return [ordered, min([5, 4], key = Function(x): return key(x)), xs]
+show("source cleared by the key", clearing())
+var noted = Function(x):
+    log.append(x)
+    return x
+show("keys first, then comparisons", sorted([2, 1, 3], key = Function(x): return noted(x)))
+var userkey = Function():
+    class Rank:
+        var _init_ = Function(self, n): self.n = n
+        var _lt_ = Function(self, other):
+            log.append([self.n, other.n])
+            return self.n < other.n
+    return [min([2, 1, 3], key = Function(x): return Rank(x)), max([2, 1, 3], key = Function(x): return Rank(x))]
+show("user _lt_ order", userkey())
+var shadow = Function(sorted, min): return [sorted([2, 1], key = Function(x): return x), min([2, 1], key = Function(x): return x)]
+show("shadowed names", shadow(Function(xs, key): return "mine", Function(xs, key): return key(xs[0])))
+var big = sorted(range(5000), key = Function(i): return [(i * 7919) % 5003, String(i)])
+show("fresh keys", [big[0], big[2500], big[4999], max(range(5000), key = Function(i): return String((i * 7919) % 5003))])

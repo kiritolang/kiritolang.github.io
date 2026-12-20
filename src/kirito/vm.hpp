@@ -1,6 +1,7 @@
 #ifndef KIRITO_VM_HPP
 #define KIRITO_VM_HPP
 
+#include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "fum/unordered_map.hpp"
@@ -25,6 +27,8 @@ namespace ast { struct Program; }
 class NativeModule;
 class KiritoDispatcher;  // multiprocessing coordinator (dispatcher.hpp); a bare VM has none
 struct Proto;            // a compiled body (bytecode.hpp); the optional second execution engine
+
+struct RootScope;
 
 // One KiritoVM == one fully-encapsulated Kirito process. It owns the whole process state by
 // composing its sub-objects: the value arena, the global (built-ins) environment, and interned
@@ -570,6 +574,8 @@ private:
     static constexpr int64_t kSmallIntLo = -256;
     static constexpr int64_t kSmallIntHi = 256;
     // --- bytecode engine state ---
+    friend struct RootScope;
+    const RootScope* innermostRootScope_ = nullptr;     // misuse check only: see RootScope
     std::vector<const std::vector<Handle>*> auxRoots_;   // live operand stacks (GC roots)
     std::vector<std::vector<Handle>> stackPool_;         // reusable operand-stack buffers (acquireStack)
     std::vector<Handle> bytecodeConsts_;                 // pinned literal pool of every compiled Proto
@@ -670,21 +676,53 @@ struct CallGuard {
 
 // RAII protector: handles added here are GC roots until the scope ends. Use wherever the
 // evaluator holds a handle in a C++ local while doing more work that may allocate.
+//
+// Only the INNERMOST open scope may be added to: all scopes share one stack, so a handle added to an outer
+// scope goes when the inner one ends. A result that must outlive an inner scope belongs in an aux region
+// (AuxRoots). Debug and sanitizer builds check this.
 struct RootScope {
     KiritoVM& vm;
     std::size_t mark;
-    explicit RootScope(KiritoVM& v) : vm(v), mark(v.tempMark()) {}
-    ~RootScope() { vm.popTempTo(mark); }
+    explicit RootScope(KiritoVM& v)
+        : vm(v), mark(v.tempMark()), enclosing_(std::exchange(v.innermostRootScope_, this)) {}
+    ~RootScope() {
+        vm.popTempTo(mark);
+        vm.innermostRootScope_ = enclosing_;
+    }
     RootScope(const RootScope&) = delete;
     RootScope& operator=(const RootScope&) = delete;
     Handle add(Handle h) {
+        checkInnermost();
         vm.pushTemp(h);
         return h;
     }
     // Root every handle in a snapshot vector at once — for the apply/sort methods that copy a
     // container's elements into a local vector and then run user code (fn / key / _lt_) that may
     // clear the source + allocate, which would otherwise sweep the not-yet-consumed snapshot entries.
-    void addAll(const std::vector<Handle>& hs) { for (Handle h : hs) vm.pushTemp(h); }
+    void addAll(const std::vector<Handle>& hs) {
+        checkInnermost();
+        for (Handle h : hs) vm.pushTemp(h);
+    }
+
+private:
+    void checkInnermost() const { assert(vm.innermostRootScope_ == this && "add to the innermost RootScope only"); }
+    const RootScope* enclosing_;
+};
+
+// RAII: a fixed set of root slots that nested RootScopes cannot drop — for an accumulator updated from
+// inside a callback. Slots start empty.
+template <std::size_t N>
+class AuxRoots {
+public:
+    explicit AuxRoots(KiritoVM& vm) : vm_(vm), slots_(N) { vm_.pushAuxRoots(&slots_); }
+    ~AuxRoots() { vm_.popAuxRoots(); }
+    AuxRoots(const AuxRoots&) = delete;
+    AuxRoots& operator=(const AuxRoots&) = delete;
+    Handle& operator[](std::size_t i) { return slots_[i]; }
+
+private:
+    KiritoVM& vm_;
+    std::vector<Handle> slots_;
 };
 
 // RAII: pause automatic garbage collection for a critical section and RESTORE the previous setting

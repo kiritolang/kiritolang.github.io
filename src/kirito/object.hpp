@@ -71,9 +71,16 @@ struct EqualsGuard {
 // iterate(); a STREAM (a file/stdin/BytesIO) instead yields one element per next() so memory stays
 // bounded and stdin is processed as it arrives (not buffered to EOF). A type opts in by overriding
 // Object::lazyIterate to hand back one of these; the for-loop pulls next() until it returns nullopt.
+enum class PullResult { Exhausted, Filled, Unsupported };
+
 struct LazyIterator {
     virtual ~LazyIterator() = default;
     virtual std::optional<Handle> next(KiritoVM& vm) = 0;  // nullopt == exhausted
+    // next() for a consumer that would unpack the element into exactly out.size() parts: write the parts
+    // and skip building the List around them. Unsupported (nothing was pulled) sends the caller to next(),
+    // which also reports a wrong part count. Precondition: `out` is GC-rooted, and so is this iterator,
+    // through roots().
+    virtual PullResult nextUnpacked(KiritoVM&, std::span<Handle> /*out*/) { return PullResult::Unsupported; }
     // Expose any Kirito Handles this iterator holds (a mapped function, source iterators, a user
     // iterator object) so the GC keeps them alive across an allocating next() — the IterCursor that
     // owns the LazyIterator calls this from children(). Default: none (a stream reads from its rooted

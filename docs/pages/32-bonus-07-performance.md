@@ -110,6 +110,11 @@ These are transparent — they change **speed, not results** — so they need no
   inline-eligible lambda literal is fused into a single loop that inlines the callback per element — no
   intermediate `map`/`filter` view and no per-element call. Laziness/semantics are unchanged; a shadowed
   builtin or a non-literal callback keeps the ordinary (lazy) path.
+- **Keyed `sorted`, `min`, `max`.** With a lambda literal as `key` (and one iterable), the key is inlined into
+  the loop in the same way; the comparisons and the stable sort are the builtins' own. A `min`/`max` with a
+  `default`, or a `reverse` that is not a literal, is an ordinary call.
+- **Unpacking loops.** `for a, b in zip(xs, ys):` and `for i, x in enumerate(xs):` hand the parts straight to
+  the loop variables, without building a List for each pair.
 
 Run `ki --no-inline` (or set `KIRITO_NO_INLINE`) to disable the inlining transform for debugging — it
 restores per-call traceback frames and never changes a program's output. The language rules that keep

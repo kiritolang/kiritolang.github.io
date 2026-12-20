@@ -1,0 +1,13 @@
+less True
+greater False
+equal False 0
+equal from the right False
+nested less True
+nested equal False
+dict equal False
+sorted 3
+max List
+in True
+899995 100005
+s100000
+10734 16581

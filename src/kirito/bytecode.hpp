@@ -29,6 +29,7 @@ namespace kirito {
 enum class Op : uint8_t {
     LoadConst,        // a: push consts[a]
     LoadNone,         //    push the None singleton
+    LoadUndefined,    //    push the empty handle (an ExtremumStep "no element yet"); never reaches user code
     LoadName,         // a: push the value bound to names[a] (NameError if undefined)
     LoadGlobal,       // a: push global slot a — a builtin/global resolved at compile time (O(1), no walk)
     LoadVar,          // a: (envVars[a]=depth,index,name) push the (depth-up, index) env slot — O(1), no walk
@@ -71,8 +72,17 @@ enum class Op : uint8_t {
     BuildPack,        // a: (count) pop count items -> push a List (bare-comma packing)
     FormatValue,      // a: (names[a] = spec, "" for none) replace top with its formatted String
     BuildString,      // a: (count) concatenate count Strings on the stack -> push the joined String
-    GetIter,          //    replace the top iterable with an internal iteration cursor
+    GetIter,          // a: replace the top iterable with an internal iteration cursor; a non-iterable throws
+                      //    the generic message (a = 0) or names[a - 1]
     ForIter,          // a: advance the cursor on top; if exhausted pop it and ip=a, else push next item
+    ForIterUnpack,    // a: ForIter for a cursor whose elements the NEXT instruction, an Unpack without a starred
+                      //    target, takes apart. A source that can hand over the parts (zip, enumerate) does, and
+                      //    the Unpack is skipped; any other behaves as ForIter.
+    Materialize,      // a: replace the top iterable with a new List of its elements; names[a] = "not iterable" message
+    AppendKey,        //    key=pop; append it to the List at [.. keys, items, cursor]
+    SortByKeys,       // a: (reverse) items=pop, keys=pop -> push a List of the items, stably sorted by their keys
+    ExtremumStep,     // a: (wantMax) key=pop, item=pop; keep the better pair at [.. best, bestKey, cursor]
+    ExtremumEnd,      // a: (wantMax) pop bestKey, leaving best; throw if there was no element
     Unpack,           // a: (unpacks[a]) pop an iterable -> push its n spread slots, first target (slot 0) on top
     SwitchDispatch,   // a: (switches[a]) pop subject -> ip = the arm offset for key(subject), else default (O(1))
     SetupBlock,       // a: push an exception block (try/with): on a throw, unwind here with the exc value

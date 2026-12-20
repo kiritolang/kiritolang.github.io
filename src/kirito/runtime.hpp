@@ -565,12 +565,17 @@ inline bool kiLessThan(KiritoVM& vm, Handle a, Handle b) {
             return xb->data < yb->data;
     if ((x.kind() == ValueKind::List || x.kind() == ValueKind::Array) &&
         (y.kind() == ValueKind::List || y.kind() == ValueKind::Array)) {
+        // A user `_lt_` may resize either list, or drop the last reference to a nested one: keep both
+        // alive, and re-read the bound and the elements after every comparison.
+        RootScope rs(vm);
+        rs.add(a);
+        rs.add(b);
         const auto& xe = static_cast<const ListVal&>(x).elems;
         const auto& ye = static_cast<const ListVal&>(y).elems;
-        std::size_t common = std::min(xe.size(), ye.size());
-        for (std::size_t i = 0; i < common; ++i) {
+        auto inBoth = [&](std::size_t i) { return i < xe.size() && i < ye.size(); };
+        for (std::size_t i = 0; inBoth(i); ++i) {
             if (kiLessThan(vm, xe[i], ye[i])) return true;
-            if (kiLessThan(vm, ye[i], xe[i])) return false;
+            if (inBoth(i) && kiLessThan(vm, ye[i], xe[i])) return false;
         }
         return xe.size() < ye.size();  // shared prefix equal: shorter list is "less"
     }
@@ -585,6 +590,32 @@ inline bool kiLessThan(KiritoVM& vm, Handle a, Handle b) {
             return vm.arena().deref(vm.arena().deref(a).binary(vm, BinOp::Lt, a, b)).truthy();
     }
     throw KiritoError("cannot order '" + x.typeName() + "' and '" + y.typeName() + "'");
+}
+
+// The one stable sort behind sorted(), List.sort and a lowered `sorted(xs, key = <lambda>)`: the items in
+// the order of their precomputed keys (so a key function runs once per item). Precondition: both spans
+// stay valid and GC-rooted throughout — a user `_lt_` runs arbitrary code.
+inline std::vector<Handle> sortByKeys(KiritoVM& vm, std::span<const Handle> items, std::span<const Handle> keys,
+                                      bool reverse) {
+    std::vector<std::pair<Handle, Handle>> tagged;  // (key, item)
+    tagged.reserve(items.size());
+    for (std::size_t i = 0; i < items.size(); ++i) tagged.emplace_back(keys[i], items[i]);
+    std::stable_sort(tagged.begin(), tagged.end(), [&](const auto& x, const auto& y) {
+        return reverse ? kiLessThan(vm, y.first, x.first) : kiLessThan(vm, x.first, y.first);
+    });
+    std::vector<Handle> sorted;
+    sorted.reserve(tagged.size());
+    for (const auto& [key, item] : tagged) sorted.push_back(item);
+    return sorted;
+}
+
+// Does an element with `key` replace the current best of min()/max()? Strictly better only: the first of
+// several equal elements wins.
+inline bool extremumReplaces(KiritoVM& vm, Handle bestKey, Handle key, bool wantMax) {
+    return wantMax ? kiLessThan(vm, bestKey, key) : kiLessThan(vm, key, bestKey);
+}
+inline std::string emptyExtremumError(bool wantMax) {
+    return std::string(wantMax ? "max" : "min") + "() arg is an empty sequence";
 }
 
 inline Handle ListVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
@@ -751,32 +782,19 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 // and dangle a cached reference/iterator (a UAF). We sort the snapshot and only
                 // write the result back once all user code has run — mirroring `apply`.
                 std::vector<Handle> src = self_list(vm, self).elems;
-                // Precompute keys once per element (Schwartzian transform): avoids re-invoking the
-                // key function O(n log n) times and keeps the comparator allocation-free. The keys
-                // are GC-rooted for the duration of the sort.
                 RootScope rs(vm);
                 rs.addAll(src);   // key/_lt_ may clear THIS list + allocate; keep the snapshot alive
-                std::vector<std::pair<Handle, Handle>> tagged;  // (key, element)
-                tagged.reserve(src.size());
-                for (Handle el : src) {
-                    Handle k = el;
-                    if (hasKey) {
+                std::vector<Handle> keys;
+                if (hasKey)
+                    for (Handle el : src) {
                         std::array<Handle, 1> args{el};
-                        k = rs.add(vm.arena().deref(keyFn).call(vm, args));
+                        keys.push_back(rs.add(vm.arena().deref(keyFn).call(vm, args)));
                     }
-                    tagged.emplace_back(k, el);
-                }
-                std::stable_sort(tagged.begin(), tagged.end(),
-                                 [&](const std::pair<Handle, Handle>& x, const std::pair<Handle, Handle>& y) {
-                                     return reverse ? kiLessThan(vm, y.first, x.first)
-                                                    : kiLessThan(vm, x.first, y.first);
-                                 });
+                std::vector<Handle> ordered = sortByKeys(vm, src, hasKey ? keys : src, reverse);
                 // Re-fetch the list (the handle is rooted, so the ListVal itself is stable) and
                 // overwrite its contents with the sorted order.
                 auto& l = self_list(vm, self);
-                l.elems.clear();
-                l.elems.reserve(tagged.size());
-                for (const auto& p : tagged) l.elems.push_back(p.second);
+                l.elems = std::move(ordered);
                 l.gcReorderShift();   // rewritten order -> existing young children moved off their cards
                 return vm.none();
             }, std::vector<Handle>{self});
@@ -1789,9 +1807,12 @@ inline bool kiEquals(KiritoVM& vm, Handle a, Handle b) {
         auto& lb = static_cast<ListVal&>(ob);
         if (la.elems.size() != lb.elems.size()) return false;
         EqualsGuard guard;                                   // cyclic-structure depth guard
-        for (std::size_t i = 0; i < la.elems.size(); ++i)
+        RootScope rs(vm);   // a user `_eq_` may resize either list or drop the last reference to it
+        rs.add(a);
+        rs.add(b);
+        for (std::size_t i = 0; i < la.elems.size() && i < lb.elems.size(); ++i)
             if (!kiEquals(vm, la.elems[i], lb.elems[i])) return false;
-        return true;
+        return la.elems.size() == lb.elems.size();
     }
     if (oa.kind() == ValueKind::Dict && ob.kind() == ValueKind::Dict) {
         if (&oa == &ob) return true;                         // same dict object (cycle/self-reference)
@@ -1800,6 +1821,10 @@ inline bool kiEquals(KiritoVM& vm, Handle a, Handle b) {
         auto pa = da.pairs();
         if (pa.size() != db.pairs().size()) return false;
         EqualsGuard guard;
+        RootScope rs(vm);   // a user `_eq_` may empty either dict or drop the last reference to it
+        rs.add(a);
+        rs.add(b);
+        for (const auto& [k, v] : pa) { rs.add(k); rs.add(v); }
         for (const auto& [k, v] : pa) {                      // keys are hashable scalars -> structural lookup
             const Handle* vb = db.find(vm.arena(), k);
             if (!vb || !kiEquals(vm, v, *vb)) return false;
@@ -3547,6 +3572,15 @@ struct ZipLazyIterator : LazyIterator {
         }
         return vm.alloc(std::move(tup));
     }
+    PullResult nextUnpacked(KiritoVM& vm, std::span<Handle> out) override {   // same pull order as next()
+        if (out.size() != cursors.size()) return PullResult::Unsupported;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            auto e = cursors[i].next(vm);
+            if (!e) return PullResult::Exhausted;
+            out[i] = *e;
+        }
+        return PullResult::Filled;
+    }
     void roots(std::vector<Handle>& out) override { for (auto& c : cursors) c.roots(out); }
     void pushRoots(KiritoVM& vm) override { for (auto& c : cursors) c.pushRoots(vm); }
 };
@@ -3585,6 +3619,15 @@ struct EnumerateLazyIterator : LazyIterator {
         pair->elems.push_back(idx);
         pair->elems.push_back(*x);
         return vm.alloc(std::move(pair));
+    }
+    PullResult nextUnpacked(KiritoVM& vm, std::span<Handle> out) override {
+        if (out.size() != 2) return PullResult::Unsupported;
+        auto x = src.next(vm);
+        if (!x) return PullResult::Exhausted;
+        out[1] = *x;                 // first: making the index may collect
+        out[0] = vm.makeInt(i);
+        i = wadd(i, 1);
+        return PullResult::Filled;
     }
     void roots(std::vector<Handle>& out) override { src.roots(out); }
     void pushRoots(KiritoVM& vm) override { src.pushRoots(vm); }
@@ -3971,12 +4014,9 @@ inline void KiritoVM::installBuiltins() {
         // Fast path: pure Integer/Float via an int64/double accumulator (streams -> O(1) memory). If a
         // non-scalar element appears (BigInt/Complex/anything with its own `+`), switch to a generic
         // Handle accumulator folded with applyBinaryOp(Add) so the aggregate isn't limited to the two
-        // native scalar kinds (F07-9). The accumulator lives in a dedicated AUX-root region — NOT a
-        // RootScope: streamIterate roots each element in its own inner RootScope, whose pop would drop a
-        // handle we'd pushed onto tempRoots_ from inside the callback; an aux region is unaffected.
-        std::vector<Handle> gRoots(2);   // [0] = accumulator, [1] = the scalar transient during the seed
-        vm.pushAuxRoots(&gRoots);
-        struct AuxPop { KiritoVM& v; ~AuxPop() { v.popAuxRoots(); } } auxPop{vm};
+        // native scalar kinds (F07-9). The accumulator is updated from inside streamIterate's per-element
+        // RootScope, hence AuxRoots.
+        AuxRoots<2> gRoots(vm);   // [0] = accumulator, [1] = the scalar transient during the seed
         bool isFloat = false, generic = false;
         double f = 0;
         int64_t n = 0;
@@ -4024,7 +4064,6 @@ inline void KiritoVM::installBuiltins() {
     // variadic (...). who = "min"/"max".
     auto extremum = [](KiritoVM& vm, std::span<const Handle> a, std::span<const NamedArg> named,
                        bool wantMax, const char* who) -> Handle {
-        RootScope rs(vm);
         Handle keyFn{};
         bool hasKey = false, hasDefault = false;
         Handle defaultVal{};
@@ -4036,28 +4075,29 @@ inline void KiritoVM::installBuiltins() {
         auto keyOf = [&](Handle h) -> Handle {
             if (!hasKey) return h;
             std::array<Handle, 1> args{h};
-            return rs.add(vm.arena().deref(keyFn).call(vm, args));
+            return vm.arena().deref(keyFn).call(vm, args);
         };
-        // Fold to the best element without materializing (a lazy single-iterable streams). best/bestKey
-        // are kept rooted in `rs` across elements, since streamIterate only roots each element during its
-        // own callback.
-        Handle best{}, bestKey{};
+        // Fold to the best element without materializing (a lazy single-iterable streams). streamIterate
+        // roots each element only during its own callback, so the best pair needs roots of its own.
+        AuxRoots<3> roots(vm);
+        Handle &best = roots[0], &bestKey = roots[1], &key = roots[2];
         bool has = false;
         auto consider = [&](Handle h) {
-            Handle k = keyOf(h);
-            if (!has) { best = rs.add(h); bestKey = k; has = true; return; }
-            bool better = wantMax ? kiLessThan(vm, bestKey, k) : kiLessThan(vm, k, bestKey);
-            if (better) { best = rs.add(h); bestKey = k; }
+            key = keyOf(h);
+            if (has && !extremumReplaces(vm, bestKey, key, wantMax)) return;
+            best = h;
+            bestKey = key;
+            has = true;
         };
         if (a.size() == 1) {
             std::string err = std::string(who) + "() argument is not iterable";
             streamIterate(vm, a[0], err.c_str(), [&](Handle h) { consider(h); return true; });
         } else {
-            for (Handle h : a) { rs.add(h); consider(h); }
+            for (Handle h : a) consider(h);
         }
         if (!has) {
             if (hasDefault) return defaultVal;
-            throw KiritoError(std::string(who) + "() arg is an empty sequence");
+            throw KiritoError(emptyExtremumError(wantMax));
         }
         return best;
     };
@@ -4076,18 +4116,14 @@ inline void KiritoVM::installBuiltins() {
         if (a.size() > 1 && vm.arena().deref(a[1]).kind() != ValueKind::None) { keyFn = a[1]; hasKey = true; }
         if (a.size() > 2) reverse = vm.arena().deref(a[2]).truthy();
         auto items = rootedIterate(vm, a[0], rs, "sorted() argument is not iterable");
-        std::vector<std::pair<Handle, Handle>> tagged;
-        for (Handle h : items) {
-            Handle k = h;
-            if (hasKey) { std::array<Handle, 1> args{h}; k = rs.add(vm.arena().deref(keyFn).call(vm, args)); }
-            tagged.emplace_back(k, h);
-        }
-        std::stable_sort(tagged.begin(), tagged.end(),
-                         [&](const std::pair<Handle, Handle>& x, const std::pair<Handle, Handle>& y) {
-                             return reverse ? kiLessThan(vm, y.first, x.first) : kiLessThan(vm, x.first, y.first);
-                         });
+        std::vector<Handle> keys;
+        if (hasKey)
+            for (Handle h : items) {
+                std::array<Handle, 1> args{h};
+                keys.push_back(rs.add(vm.arena().deref(keyFn).call(vm, args)));
+            }
         auto list = std::make_unique<ListVal>();
-        for (auto& p : tagged) list->elems.push_back(p.second);
+        list->elems = sortByKeys(vm, items, hasKey ? keys : items, reverse);
         return vm.alloc(std::move(list));
     });
     defSig("enumerate", {{"iterable"}, {"start", "", makeInt(0)}}, "Iterator", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
