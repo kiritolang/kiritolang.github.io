@@ -308,6 +308,29 @@ var run = Function():
             for sh in shapes:
                 s = s + sh.area()
         return s
+    elif wl == "zip_loop":
+        var xs = List(range(1000))
+        var ys = List(range(1000))
+        var s = 0
+        for rep in range(300):
+            for a, b in zip(xs, ys):
+                s = s + a * b
+        return s
+    elif wl == "enumerate_loop":
+        var xs = List(range(1000))
+        var s = 0
+        for rep in range(300):
+            for i, x in enumerate(xs):
+                s = s + i * x
+        return s
+    elif wl == "min_key":
+        var rows = []
+        for i in range(1000):
+            rows.append([(i * 7919) % 1009, i])
+        var s = 0
+        for rep in range(300):
+            s = s + min(rows, key = Function(r): return r[0])[1]
+        return s
     elif wl == "map_filter":
         var a = []
         var i = 0

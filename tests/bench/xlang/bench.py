@@ -308,6 +308,29 @@ def run(wl):
             for sh in shapes:
                 s = s + sh.area()
         return s
+    if wl == "zip_loop":
+        xs = list(range(1000))
+        ys = list(range(1000))
+        s = 0
+        for _ in range(300):
+            for a, b in zip(xs, ys):
+                s = s + a * b
+        return s
+    if wl == "enumerate_loop":
+        xs = list(range(1000))
+        s = 0
+        for _ in range(300):
+            for i, x in enumerate(xs):
+                s = s + i * x
+        return s
+    if wl == "min_key":
+        rows = []
+        for i in range(1000):
+            rows.append([(i * 7919) % 1009, i])
+        s = 0
+        for _ in range(300):
+            s = s + min(rows, key=lambda r: r[0])[1]
+        return s
     if wl == "map_filter":
         a = list(range(2000))
         n = 0

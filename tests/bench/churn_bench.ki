@@ -1,9 +1,8 @@
 # Churn benchmark workloads. Prints one machine-parseable line per workload:
 #     RESULT<TAB><name><TAB><milliseconds>
 # The driver (churn_compare.py) runs this under several KIRITO_GC_THRESHOLD "churn modes" and against
-# two `ki` binaries (1.17.1 vs 1.18.0). It uses ONLY features present in both versions so the same
-# script benchmarks each. Each workload does a fixed amount of work; the driver takes the best of a few
-# runs to reduce noise.
+# two `ki` binaries. The workloads use only features an older
+# version has too. Each does a fixed amount of work.
 var io = import("io")
 var time = import("time")
 var T = import("tensor")
@@ -86,6 +85,11 @@ discard timed("tensor_slice", 1500, Function(): return t2.slice(0, 100, 2, 1))
 var mm = T.arange(4096).reshape([64, 64])
 discard timed("tensor_matmul", 150, Function(): return mm.matmul(mm))
 
+# --- solving a linear system ---
+var system = T.eye(64) * 64.0 + mm / 4096.0
+var rhs = T.ones([64, 1])
+discard timed("tensor_solve", 300, Function(): return T.solve(system, rhs))
+
 # --- regex one-shot in a loop (E4 per-VM pattern cache) ---
 discard timed("regex_match", 30000, Function(): return re.findall(r"\d+", "a12b345c6789"))
 
@@ -99,7 +103,7 @@ var mapfilter = Function():
     return len(List(filter(Function(x): return x % 2 == 0, map(Function(x): return x * x, lst))))
 discard timed("map_filter", 500, mapfilter)
 
-# --- isprime: deterministic O(sqrt n) trial division in both 1.17.1 and 1.18.0 (near-parity). The
+# --- isprime: deterministic O(sqrt n) trial division in every version. The
 #     deterministic AKS test is a separate function, isprimeaks (orders of magnitude slower). ---
 var primecheck = Function():
     var c = 0

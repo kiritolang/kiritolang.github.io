@@ -272,6 +272,36 @@ local function run(wl)
       for j = 1, #shapes do s = s + shapes[j]:area() end
     end
     return s
+  elseif wl == "zip_loop" then
+    local xs, ys = {}, {}
+    for i = 0, 999 do xs[i + 1] = i; ys[i + 1] = i end
+    local s = 0
+    for rep = 1, 300 do
+      for j = 1, #xs do s = s + xs[j] * ys[j] end
+    end
+    return s
+  elseif wl == "enumerate_loop" then
+    local xs = {}
+    for i = 0, 999 do xs[i + 1] = i end
+    local s = 0
+    for rep = 1, 300 do
+      for i, x in ipairs(xs) do s = s + (i - 1) * x end
+    end
+    return s
+  elseif wl == "min_key" then
+    local rows = {}
+    for i = 0, 999 do rows[i + 1] = {(i * 7919) % 1009, i} end
+    local key = function(r) return r[1] end
+    local s = 0
+    for rep = 1, 300 do
+      local best, bk = rows[1], key(rows[1])
+      for j = 2, #rows do
+        local k = key(rows[j])
+        if k < bk then best, bk = rows[j], k end
+      end
+      s = s + best[2]
+    end
+    return s
   elseif wl == "map_filter" then
     local a = {}
     local i = 0

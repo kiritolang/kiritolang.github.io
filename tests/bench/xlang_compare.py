@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Comprehensive cross-language benchmark: Kirito 1.17.1 vs Kirito 1.18.0 vs Python 3 vs Lua 5.1.
+"""Comprehensive cross-language benchmark: two Kirito versions, Python 3 and Lua 5.1.
 
 Runs a broad workload set (recursion, loops, containers, strings, OO, functional, algorithms) plus
 class attribute/method SCALING at 1000 and 10000 members. Each (workload, runtime) cell is measured
-over >= 10 runs and reported as mean +/- sample stddev (milliseconds). The 1.17.1 -> 1.18.0 speedup is
-computed from the means.
+over >= 10 runs and reported as mean +/- sample stddev (milliseconds). Versions are
+read from the binaries. --markdown prints the rows of docs/pages/32-bonus-07-performance.md instead.
 
 Usage:
     python3 tests/bench/xlang_compare.py \
         --old dist/ki-linux-x64 --new build-bin/ki-release \
-        [--python python3] [--lua lua] [--runs 10]
+        [--python python3] [--lua lua] [--runs 10] [--markdown]
 """
 import argparse
 import math
@@ -31,8 +31,9 @@ FIXED = [
     ("dicts/sets", ["dict_build", "dict_lookup_int", "dict_lookup_str", "set_ops"]),
     ("strings", ["str_concat", "str_split_join", "str_search"]),
     ("OO", ["method_call", "attr_rw", "object_create", "poly_dispatch"]),
-    ("functional", ["map_filter"]),
+    ("functional", ["map_filter", "zip_loop", "enumerate_loop", "min_key"]),
 ]
+LABELS = {"fib": "fib(30)", "ackermann": "ackermann(3,6)"}
 SCALE_NS = [1000, 10000]
 COLW = 17  # column width for "mean±std" cells
 
@@ -54,6 +55,23 @@ def cell(vals):
     m = statistics.fmean(vals)
     sd = statistics.stdev(vals) if len(vals) > 1 else 0.0
     return f"{r(m)}±{r(sd)}"
+
+
+def markdown_row(*cells):
+    return "| " + " | ".join(cells) + " |"
+
+
+def markdown_cell(vals):
+    if not vals:
+        return "—"
+    digits = lambda v: f"{v:.0f}" if v >= 1000 else f"{v:.1f}" if v >= 100 else f"{v:.2f}"
+    return f"{digits(statistics.fmean(vals))} ± {statistics.stdev(vals):.2f}"
+
+
+def version_of(ki):
+    """'ki (Kirito) 2.0.0' -> '2.0.0'; a binary that cannot say is an error."""
+    out = subprocess.run([ki, "--version"], capture_output=True, text=True, check=True).stdout.split()
+    return out[-1]
 
 
 def mean_of(vals):
@@ -102,55 +120,63 @@ def main():
     ap.add_argument("--python", default="python3")
     ap.add_argument("--lua", default="lua")
     ap.add_argument("--runs", type=int, default=10, help="runs per cell (>=10); mean+/-stddev reported")
+    ap.add_argument("--markdown", action="store_true", help="print the documentation's table rows")
     args = ap.parse_args()
     runs = max(10, args.runs)
+    old, new = version_of(args.old), version_of(args.new)
+    if old == new:
+        raise SystemExit(f"--old and --new are both {new}")
 
     lua = shutil.which(args.lua) or args.lua
     py = shutil.which(args.python) or args.python
 
-    def ver(ki):
-        try:
-            return subprocess.run([ki, "--version"], capture_output=True, text=True).stdout.strip()
-        except Exception:
-            return ki
-
     rts = [
-        ("1.17.1", lambda wl: [args.old, os.path.join(XL, "bench.ki"), wl]),
-        ("1.18.0", lambda wl: [args.new, os.path.join(XL, "bench.ki"), wl]),
+        (old, lambda wl: [args.old, os.path.join(XL, "bench.ki"), wl]),
+        (new, lambda wl: [args.new, os.path.join(XL, "bench.ki"), wl]),
         ("Python3", lambda wl: [py, os.path.join(XL, "bench.py"), wl]),
         ("Lua5.1", lambda wl: [lua, os.path.join(XL, "bench.lua"), wl]),
     ]
     cols = [k for k, _ in rts]
 
-    print(f"Kirito OLD : {args.old}   [{ver(args.old)}]")
-    print(f"Kirito NEW : {args.new}   [{ver(args.new)}]")
+    print(f"Kirito OLD : {args.old}   [{old}]")
+    print(f"Kirito NEW : {args.new}   [{new}]")
     print(f"Python     : {py}")
     print(f"Lua        : {lua}")
     print(f"runs/cell  : {runs}   started {time.strftime('%Y-%m-%d %H:%M:%S')}")
     print("\nCells are mean±stddev in milliseconds (lower is better). "
-          "Last column = 1.17.1/1.18.0 speedup.\n")
+          f"Last column = {old}/{new} speedup.\n")
 
-    hdr = f"{'workload':<18}" + "".join(f"{c:>{COLW}}" for c in cols) + f"{'1.17->1.18':>12}"
+    hdr = f"{'workload':<18}" + "".join(f"{c:>{COLW}}" for c in cols) + f"{'speedup':>12}"
 
     speedups = []
     for group, wls in FIXED:
-        print(f"--- {group} ---")
-        print(hdr)
+        if not args.markdown:
+            print(f"--- {group} ---")
+            print(hdr)
         for wl in wls:
             samp = {k: samples_fixed(mk(wl), runs) for k, mk in rts}
+            if args.markdown:
+                shown = f"{wl}" if wl not in LABELS else LABELS[wl]
+                print(markdown_row(group, f"`{shown}`", *(markdown_cell(samp[c]) for c in (new, old, "Lua5.1", "Python3"))), flush=True)
+                o, n = mean_of(samp[old]), mean_of(samp[new])
+                if o and n:
+                    speedups.append((wl, o / n))
+                continue
             row = f"{wl:<18}" + "".join(f"{cell(samp[c]):>{COLW}}" for c in cols)
-            o, n = mean_of(samp["1.17.1"]), mean_of(samp["1.18.0"])
+            o, n = mean_of(samp[old]), mean_of(samp[new])
             if o and n and n > 0:
                 speedups.append((wl, o / n))
                 row += f"{('%.2fx' % (o / n)):>12}"
             else:
                 row += f"{'-':>12}"
             print(row)
-        print()
+        if not args.markdown:
+            print()
 
     # ---- class attribute/method scaling ----
-    print("--- class scaling (N attributes + N methods; time a fixed access) ---")
-    print(hdr)
+    if not args.markdown:
+        print("--- class scaling (N attributes + N methods; time a fixed access) ---")
+        print(hdr)
     tmp = tempfile.mkdtemp(prefix="kirito_scale_")
 
     def gen_ki(n):
@@ -198,15 +224,23 @@ def main():
         fki = os.path.join(tmp, f"s_{n}.ki"); open(fki, "w").write(gen_ki(n))
         fpy = os.path.join(tmp, f"s_{n}.py"); open(fpy, "w").write(gen_py(n))
         flua = os.path.join(tmp, f"s_{n}.lua"); open(flua, "w").write(gen_lua(n))
-        for col, cmd in [("1.17.1", [args.old, fki]), ("1.18.0", [args.new, fki]),
+        for col, cmd in [(old, [args.old, fki]), (new, [args.new, fki]),
                          ("Python3", [py, fpy]), ("Lua5.1", [lua, flua])]:
             for nm, vals in samples_scaling(cmd, runs).items():
                 scale.setdefault(nm, {})[col] = vals
 
     for nm in sorted(scale, key=lambda s: (s.split("_")[1], int(s.split("_")[-1]))):
         d = scale[nm]
+        if args.markdown:
+            kind, n = nm.rsplit("_", 1)
+            unit = "reads" if kind == "class_attr" else "calls"
+            print(markdown_row(f"`{kind}` (400k {unit})", n, *(markdown_cell(d.get(c, [])) for c in (new, old, "Lua5.1", "Python3"))))
+            o, n2 = mean_of(d.get(old, [])), mean_of(d.get(new, []))
+            if o and n2:
+                speedups.append((nm, o / n2))
+            continue
         row = f"{nm:<18}" + "".join(f"{cell(d.get(c, [])):>{COLW}}" for c in cols)
-        o, n2 = mean_of(d.get("1.17.1", [])), mean_of(d.get("1.18.0", []))
+        o, n2 = mean_of(d.get(old, [])), mean_of(d.get(new, []))
         if o and n2 and n2 > 0:
             speedups.append((nm, o / n2))
             row += f"{('%.2fx' % (o / n2)):>12}"
@@ -219,7 +253,7 @@ def main():
         gm = math.exp(sum(math.log(s) for _, s in speedups if s > 0) / len(speedups))
         best = max(speedups, key=lambda x: x[1])
         worst = min(speedups, key=lambda x: x[1])
-        print(f"\nGeometric-mean 1.17.1 -> 1.18.0 speedup across {len(speedups)} workloads: {gm:.2f}x")
+        print(f"\nGeometric-mean {old} -> {new} speedup across {len(speedups)} workloads: {gm:.2f}x")
         print(f"  best:  {best[0]} {best[1]:.2f}x     worst: {worst[0]} {worst[1]:.2f}x")
 
 

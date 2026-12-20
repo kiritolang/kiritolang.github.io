@@ -42,6 +42,11 @@ def cell(vals):
     return f"{r(m)}±{r(sd)}"
 
 
+def version_of(ki):
+    """'ki (Kirito) 2.0.0' -> '2.0.0'."""
+    return subprocess.run([ki, "--version"], capture_output=True, text=True, check=True).stdout.split()[-1]
+
+
 def run_once(ki, script, threshold):
     env = dict(os.environ)
     if threshold is None:
@@ -72,8 +77,8 @@ def samples(ki, script, threshold, runs):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--old", required=True, help="baseline ki (e.g. dist/ki-linux-x64, 1.17.1)")
-    ap.add_argument("--new", required=True, help="new ki (e.g. build-bin/ki-release, 1.18.0)")
+    ap.add_argument("--old", required=True, help="baseline ki (e.g. dist/ki-linux-x64)")
+    ap.add_argument("--new", required=True, help="new ki (e.g. build-bin/ki-release)")
     ap.add_argument("--script", default="tests/bench/churn_bench.ki")
     ap.add_argument("--runs", type=int, default=10)
     args = ap.parse_args()
@@ -83,24 +88,20 @@ def main():
         if not os.path.exists(p):
             raise SystemExit(f"not found: {p}")
 
-    def ver(ki):
-        try:
-            return subprocess.run([ki, "--version"], capture_output=True, text=True).stdout.strip()
-        except Exception:
-            return ki
+    old_version, new_version = version_of(args.old), version_of(args.new)
 
-    print(f"OLD: {args.old}   [{ver(args.old)}]")
-    print(f"NEW: {args.new}   [{ver(args.new)}]")
+    print(f"OLD: {args.old}   [{old_version}]")
+    print(f"NEW: {args.new}   [{new_version}]")
     print(f"runs/cell: {runs} (mean±stddev)   started {time.strftime('%Y-%m-%d %H:%M:%S')}")
-    print("\nCells are mean±stddev in milliseconds (lower is better). speedup = 1.17.1/1.18.0.\n")
+    print(f"\nCells are mean±stddev in milliseconds (lower is better). speedup = {old_version}/{new_version}.\n")
 
     perf = []
     for label, thr in CHURN_MODES:
         order_o, old = samples(args.old, args.script, thr, runs)
         order_n, new = samples(args.new, args.script, thr, runs)
-        order = order_o or order_n
+        order = order_n + [name for name in order_o if name not in order_n]   # either may lack a workload
         print(f"=== churn mode: {label} ===")
-        print(f"{'workload':<16}{'1.17.1':>{COLW}}{'1.18.0':>{COLW}}{'speedup':>10}")
+        print(f"{'workload':<16}{old_version:>{COLW}}{new_version:>{COLW}}{'speedup':>10}")
         print("-" * (16 + 2 * COLW + 10))
         for name in order:
             ov, nv = old.get(name, []), new.get(name, [])
@@ -118,7 +119,7 @@ def main():
     if perf:
         gm = math.exp(sum(math.log(s) for s in perf) / len(perf))
         print(f"Geometric-mean speedup (all modes): {gm:.2f}x")
-    print("Note: `isprime` is deterministic trial division in both versions (near-parity). The")
+    print("Note: `isprime` is deterministic trial division in every version. The")
     print("      deterministic AKS test is a separate function, `isprimeaks` (far slower for large n).")
 
 
