@@ -1813,7 +1813,7 @@ result with `t.tolist()`.
 Operations return new tensors and never change their operands. Only [element assignment](#tensor-indexing)
 changes a tensor in place. Reductions and products add up from left to right, so the same build gives
 bit-identical results in every run. Everything runs on one CPU thread. A tensor has at most 67,108,864 (2²⁶)
-elements and 64 dimensions.
+elements and 64 dimensions. In an empty tensor the limit holds for the product of the dimensions that are not 0.
 
 ### Creating tensors
 

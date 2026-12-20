@@ -165,7 +165,7 @@ path.remove(d)
 [content, path.exists(s)]
 )KI") == "['SRC', False]");
 
-    // --- path.mkdir on an existing FILE: exist_ok=True returns False; exist_ok=False throws ---
+    // --- path.mkdir on an existing FILE throws with either exist_ok ---
     CHECK(run(vm, R"KI(
 var io = import("io")
 var path = import("path")
@@ -173,10 +173,14 @@ var p = path.join(path.gettempdir(), "kdeep_mkfile.txt")
 var f = io.open(p, "w")
 f.write("x")
 f.close()
-var r = path.mkdir(p, exist_ok=True)
+var caught = False
+try:
+    discard path.mkdir(p, exist_ok=True)
+catch as e:
+    caught = True
 path.remove(p)
-r
-)KI") == "False");
+caught
+)KI") == "True");
     CHECK(run(vm, R"KI(
 var io = import("io")
 var path = import("path")

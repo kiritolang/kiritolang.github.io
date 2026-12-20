@@ -264,7 +264,7 @@ f"{d['}']}")KI") == "9");                                 // brace inside a stri
               == "1.0");
         CHECK(run(R"KI(import("tensor").norm(import("tensor").Tensor([3.0, -1.0, 4.0]), ord = Float("inf")))KI")
               == "4.0");
-        CHECK(errOf(R"KI(discard import("tensor").zeros([100000000, 0]))KI") == "<ok>");
+        CHECK(errOf(R"KI(discard import("tensor").zeros([100000, 0]))KI") == "<ok>");
     }
 
     // ============================================================================================
