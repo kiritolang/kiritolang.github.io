@@ -581,11 +581,16 @@ var split = Function(s, a):
 var join = Function(s, a):
     var parts = []
     for part in a[0]:
+        if len(parts) > 0 and s != "":
+            parts.append(s)
         parts.append(text(part, "join"))
-    var out = ""
-    for i, part in enumerate(parts):
-        out = part if i == 0 else out + s + part
-    return out
+    # By halves: a running total would copy a long text once per part.
+    while len(parts) > 1:
+        var pairs = []
+        for i in range(0, len(parts) - 1, 2):
+            pairs.append(parts[i] + parts[i + 1])
+        parts = pairs + parts[len(parts) - len(parts) % 2:]
+    return parts[0] if len(parts) > 0 else ""
 var startsWith = Function(s, a):
     var prefix = text(a[0], "startswith")
     var window = _clampWindow(len(s), at(a, 1), at(a, 2))
