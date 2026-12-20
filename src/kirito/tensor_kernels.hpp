@@ -24,8 +24,8 @@
 //     depend on the exact accumulation order (no tree/pairwise sum, no FMA-style reassociation). A
 //     pairwise/tree SIMD variant is a FUTURE opt-in, never the default.
 //
-// These are pure extractions: each loop body is the verbatim arithmetic of the pre-extraction call site
-// (same expression, same operand grouping, same iteration order), so results are byte-identical — NaN
+// Each loop body performs the arithmetic of the pre-extraction call site with the same operand grouping and,
+// per output element, the same accumulation order, so results are byte-identical — NaN
 // propagation, div-by-zero / math-domain throws (which live in the functor and fire at the first
 // offending element, before any later write), and the discard-on-throw behaviour all carry over
 // unchanged.
@@ -84,15 +84,27 @@ T dotContig(const T* a, const T* b, std::size_t n) {
 }
 
 // One matmul batch: O (m×n) += A (m×k) · B (k×n), ikj order so the innermost loop streams contiguous
-// rows of B and O. O MUST be zero-initialized by the caller (the Tensor fill ctor does this). The ikj
-// order — not ijk — is the accumulation order the gradient contract and the goldens are pinned to.
+// rows of B and O. O MUST be zero-initialized by the caller (the Tensor fill ctor does this). Every output
+// element accumulates its products in ascending p, one at a time: the order the gradient contract and the
+// goldens are pinned to. Four rows of B are taken per pass over O, which loads and stores O a quarter as
+// often without changing that order, so the result is bit-identical to the one-row loop.
 template <class T>
 void matmulIKJ(const T* A, const T* B, T* O, std::size_t m, std::size_t k, std::size_t n) {
-    for (std::size_t i = 0; i < m; ++i)
-        for (std::size_t p = 0; p < k; ++p) {
-            T v = A[i * k + p];
-            for (std::size_t j = 0; j < n; ++j) O[i * n + j] += v * B[p * n + j];
+    for (std::size_t i = 0; i < m; ++i) {
+        const T* a = A + i * k;
+        T* o = O + i * n;
+        std::size_t p = 0;
+        for (; k - p >= 4; p += 4) {
+            const T v0 = a[p], v1 = a[p + 1], v2 = a[p + 2], v3 = a[p + 3];
+            const T *b0 = B + p * n, *b1 = b0 + n, *b2 = b1 + n, *b3 = b2 + n;
+            for (std::size_t j = 0; j < n; ++j) o[j] = (((o[j] + v0 * b0[j]) + v1 * b1[j]) + v2 * b2[j]) + v3 * b3[j];
         }
+        for (; p < k; ++p) {
+            const T v = a[p];
+            const T* b = B + p * n;
+            for (std::size_t j = 0; j < n; ++j) o[j] += v * b[j];
+        }
+    }
 }
 
 // ---- strided gather (memory movement) --------------------------------------------------------

@@ -379,35 +379,77 @@ double maxAbsElem(const Tensor<T>& t) {
     return m;
 }
 
-// Determinant via Gaussian elimination with partial pivoting.
+// PA = LU by Gaussian elimination with partial pivoting, packed into one row-major n×n buffer (L's unit
+// diagonal is implied). pivotRow[k] is the row swapped with row k at step k. When `singular`, elimination
+// stopped at the first pivot that is negligible next to the largest element, and the rest is unspecified.
 template <class T>
-T determinant(const Tensor<T>& t) {
-    if (t.ndim() != 2 || t.shape[0] != t.shape[1]) throw TensorError("determinant requires a square 2-D tensor");
-    std::size_t n = t.shape[0];
-    std::vector<T> a = t.data;
-    double scale = maxAbsElem(t);
+struct LU {
+    std::size_t n = 0;
+    std::vector<T> a;
+    std::vector<std::size_t> pivotRow;
+    bool singular = false;
+};
+
+// O(n^3). Precondition: `t` is a square 2-D tensor.
+template <class T>
+LU<T> luFactor(const Tensor<T>& t) {
+    const std::size_t n = t.shape[0];
+    LU<T> f{n, t.data, std::vector<std::size_t>(n), false};
+    std::vector<T>& a = f.a;
+    const double scale = maxAbsElem(t);
     // An infinite element makes the scale-relative tol infinite, so the first finite pivot would
-    // satisfy `pmag < tol` and wrongly return 0.0 before the non-finite pivot is ever reached. Reject
+    // satisfy `pmag < tol` and wrongly pass for singular before the non-finite pivot is ever reached. Reject
     // it up front (a NaN element is still caught later when it propagates into a pivot).
     if (!std::isfinite(scale)) throw TensorError("matrix contains a non-finite value (inf or NaN)");
-    double tol = (scale > 0.0 ? scale : 1.0) * 1e-15;  // scale-relative singularity threshold
-    T det = T{1};
+    const double tol = (scale > 0.0 ? scale : 1.0) * 1e-15;  // scale-relative singularity threshold
     for (std::size_t k = 0; k < n; ++k) {
         std::size_t piv = k;
         for (std::size_t i = k + 1; i < n; ++i)
             if (std::abs(a[i * n + k]) > std::abs(a[piv * n + k])) piv = i;
-        double pmag = std::abs(a[piv * n + k]);   // |pivot| is real for both real and complex T
+        const double pmag = std::abs(a[piv * n + k]);   // |pivot| is real for both real and complex T
         if (!std::isfinite(pmag)) throw TensorError("matrix contains a non-finite value (inf or NaN)");
-        if (pmag < tol) return T{};
-        if (piv != k) {
+        if (pmag < tol) { f.singular = true; return f; }
+        f.pivotRow[k] = piv;
+        if (piv != k)
             for (std::size_t j = 0; j < n; ++j) std::swap(a[k * n + j], a[piv * n + j]);
-            det = -det;
-        }
-        det = det * a[k * n + k];
         for (std::size_t i = k + 1; i < n; ++i) {
-            T f = a[i * n + k] / a[k * n + k];
-            for (std::size_t j = k; j < n; ++j) a[i * n + j] = a[i * n + j] - f * a[k * n + j];
+            const T m = a[i * n + k] = a[i * n + k] / a[k * n + k];
+            for (std::size_t j = k + 1; j < n; ++j) a[i * n + j] = a[i * n + j] - m * a[k * n + j];
         }
+    }
+    return f;
+}
+
+// Solve A X = B from A's factors: permute, then substitute forward and back, O(n^2) per column of B.
+// Precondition: !f.singular, and B is f.n×m.
+template <class T>
+Tensor<T> luSolve(const LU<T>& f, Tensor<T> b) {
+    const std::size_t n = f.n, m = b.shape[1];
+    for (std::size_t k = 0; k < n; ++k)
+        if (f.pivotRow[k] != k)
+            for (std::size_t c = 0; c < m; ++c) std::swap(b.data[k * m + c], b.data[f.pivotRow[k] * m + c]);
+    auto subtractRow = [&](std::size_t i, std::size_t j) {   // row i -= coefficient(i, j) * row j
+        const T x = f.a[i * n + j];
+        for (std::size_t c = 0; c < m; ++c) b.data[i * m + c] = b.data[i * m + c] - x * b.data[j * m + c];
+    };
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < i; ++j) subtractRow(i, j);
+    for (std::size_t i = n; i-- > 0;) {
+        for (std::size_t j = i + 1; j < n; ++j) subtractRow(i, j);
+        for (std::size_t c = 0; c < m; ++c) b.data[i * m + c] = b.data[i * m + c] / f.a[i * n + i];
+    }
+    return b;
+}
+
+template <class T>
+T determinant(const Tensor<T>& t) {
+    if (t.ndim() != 2 || t.shape[0] != t.shape[1]) throw TensorError("determinant requires a square 2-D tensor");
+    const LU<T> f = luFactor(t);
+    if (f.singular) return T{};
+    T det = T{1};
+    for (std::size_t k = 0; k < f.n; ++k) {
+        if (f.pivotRow[k] != k) det = -det;
+        det = det * f.a[k * f.n + k];
     }
     return det;
 }
@@ -578,14 +620,16 @@ Tensor<T> cumulative(const Tensor<T>& t, std::size_t axis, Op op) {
 
 // ---- linear algebra (extra) ------------------------------------------------------------------
 
-// Solve A x = B for a square A (A: n×n, B: n×m or n) via the inverse.
+// Solve A x = B for a square A (A: n×n, B: n×m or n).
 template <class T>
 Tensor<T> solve(const Tensor<T>& A, const Tensor<T>& B) {
     if (A.ndim() != 2 || A.shape[0] != A.shape[1]) throw TensorError("solve requires a square 2-D A");
     bool vec = B.ndim() == 1;
     Tensor<T> b2 = vec ? reshape(B, Shape{B.shape[0], 1}) : B;
     if (b2.ndim() != 2 || b2.shape[0] != A.shape[0]) throw TensorError("solve: A and B shapes are incompatible");
-    Tensor<T> x = matmul(inverse(A), b2);
+    const LU<T> f = luFactor(A);
+    if (f.singular) throw TensorError("matrix is singular (no inverse)");
+    Tensor<T> x = luSolve(f, std::move(b2));
     return vec ? reshape(x, Shape{x.shape[0]}) : x;
 }
 

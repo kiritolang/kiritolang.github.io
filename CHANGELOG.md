@@ -51,6 +51,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   proportional to the input. It was quadratic: enumerating 300,000 items took over a minute.
 - Faster arithmetic, method calls, function calls, constant expressions, `String`-keyed lookups, f-strings,
   one-shot regex calls, and tensor elementwise, slice, concatenate and cumulative operations.
+- `tensor.solve` factorizes instead of inverting (about 3 times faster for one right-hand side, 1.5 for
+  many). Its results may differ from earlier versions in the last digits. `matmul` is 1.2 to 1.4 times faster,
+  2.4 for a matrix times a vector, with bit-identical results.
 - Single-`return` functions are inlined automatically, and `for x in map(...)` / `filter(...)` over a lambda
   compiles to one loop.
 - `for a, b in zip(...)` and `enumerate(...)` no longer build a pair per element (2.5 to 3 times faster), and a

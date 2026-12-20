@@ -1,0 +1,28 @@
+matmul 100 shapes, mismatching elements: 0
+complex matmul mismatches: 0
+empty [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] [0, 2]
+batched [2, 3, 2] [5070.0, 5615.0]
+det 1 -3.0
+det 2 -63.0
+det 3 286.0
+det 5 -10440.0
+det 8 237524296.0
+det complex 984.0+197.0i
+det swaps -1.0 1.0
+det singular 0.0 0.0
+det tiny 0.0 1.0
+residual small: True
+permuted diagonal [[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]]
+complex [0.0-1.0i, 2.25+0.25i]
+real with complex [1.0+2.0i]
+empty [0, 2]
+small scale [1.0, 1.0]
+nan in b [[0.5, nan], [0.25, nan]]
+unchanged [[1.0, 2.0], [3.0, 4.0]] [[5.0], [6.0]]
+singular threw matrix is singular (no inverse)
+infinite threw matrix contains a non-finite value (inf or NaN)
+nan threw matrix contains a non-finite value (inf or NaN)
+not square threw solve requires a square 2-D A
+wrong rows threw solve: A and B shapes are incompatible
+det not square threw determinant requires a square 2-D tensor
+det infinite threw matrix contains a non-finite value (inf or NaN)
