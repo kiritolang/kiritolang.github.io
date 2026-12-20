@@ -35,6 +35,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Performance
 
+- `map`, `filter`, `zip`, `enumerate` and `iter` over a `List`, `Dict`, `Set`, `String` or `Bytes` take time
+  proportional to the input. It was quadratic: enumerating 300,000 items took over a minute.
 - Faster arithmetic, method calls, function calls, constant expressions, `String`-keyed lookups, f-strings,
   one-shot regex calls, and tensor elementwise, slice, concatenate and cumulative operations.
 - Single-`return` functions are inlined automatically, and `for x in map(...)` / `filter(...)` over a lambda

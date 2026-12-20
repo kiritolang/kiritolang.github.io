@@ -1,0 +1,83 @@
+# Every kind of source under every lazy combinator, with callbacks that allocate, throw, change the source
+# or iterate the same view again. Registered with `--gc-threshold 1`, where an element the iterator forgot
+# to root is freed before it is reached. Elements are fresh and non-interned so a freed one cannot look valid.
+var io = import("io")
+
+class Countdown:
+    var _init_ = Function(self, n): self.n = n
+    var _iter_ = Function(self): return self
+    var _next_ = Function(self):
+        if self.n == 0:
+            throw StopIteration()
+        self.n = self.n - 1
+        return "c" + String(self.n)
+
+class Wrapper:
+    var _init_ = Function(self, items): self.items = items
+    var _iter_ = Function(self): return iter(self.items)
+
+var fresh = Function(n):
+    var out = []
+    for i in range(n):
+        out.append("v" + String(1000000 + i))
+    return out
+# Multi-statement, so never inlined: the call itself allocates.
+var tag = Function(x):
+    var pad = [String(x), [x], {"k": String(x)}]
+    return pad[0] + "!"
+var keep = Function(x):
+    var s = String(x)
+    return len(s + "x") > 1
+
+var sources = {
+    "list": Function(): return fresh(6),
+    "string": Function(): return "añ→🙂yz",
+    "bytes": Function(): return Bytes([7, 200, 255]),
+    "dict": Function(): return {"k1x": 1, "k2x": 2, "k3x": 3},
+    "range": Function(): return range(1000000, 1000004),
+    "user _next_": Function(): return Countdown(4),
+    "user _iter_": Function(): return Wrapper(fresh(4)),
+    "nested": Function(): return map(tag, filter(keep, map(tag, fresh(4))))}
+for name, make in sources.items():
+    io.print(name)
+    io.print("  map      ", List(map(tag, make())))
+    io.print("  filter   ", List(filter(keep, make())))
+    io.print("  enumerate", List(enumerate(make(), 1000000)))
+    io.print("  zip      ", List(zip(make(), map(tag, make()), enumerate(make()))))
+    io.print("  joined   ", "|".join(map(tag, make())))
+
+# A source may be longer than its partner: the longer one is read first and loses one element.
+var left = Countdown(5)
+io.print("uneven", List(zip(left, fresh(2))), "then", List(left))
+
+var boom = Function(x):
+    if x.endswith("3"):
+        throw "stop at " + x
+    return tag(x)
+var seen = []
+try:
+    for x in map(boom, fresh(6)):
+        seen.append(x)
+catch as e:
+    io.print("throwing callback:", seen, e)
+
+var shrinking = fresh(5)
+var shrink = Function(x):
+    if len(shrinking) > 0:
+        discard shrinking.pop()
+    return tag(x)
+io.print("source emptied by callback:", List(map(shrink, shrinking)), shrinking)
+
+var view = map(tag, fresh(3))
+var pairs = []
+for a in view:
+    for b in view:
+        pairs.append(a[-2:] + b[-2:])
+io.print("same view nested:", pairs)
+
+var first = []
+for x in map(tag, map(tag, enumerate(fresh(50)))):
+    first.append(x)
+    if len(first) == 2:
+        break
+io.print("early break:", first)

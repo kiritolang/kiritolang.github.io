@@ -13,6 +13,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include "ast.hpp"
 #include "builtins.hpp"
@@ -105,6 +106,32 @@ inline bool typeMatches(KiritoVM& vm, Handle value, const std::string& typeName)
 inline bool isInstanceOf(KiritoVM& vm, Handle value, Handle typeH);
 inline bool isStopIteration(KiritoVM& vm, Handle h);
 inline std::vector<Handle> drainLazy(KiritoVM& vm, LazyIterator& it, RootScope& elemRoots);
+
+inline void LazyIterator::pushRoots(KiritoVM& vm) {
+    held_.clear();
+    roots(held_);
+    vm.pushAuxRoots(&held_);
+}
+
+// Keeps everything a lazy source holds alive while something allocates. Re-enter it for every pull: a
+// pull may create nested iterators that an earlier scope could not know about.
+class LazyRootScope {
+public:
+    template <class Source>
+    LazyRootScope(KiritoVM& vm, Source& source) : vm_(vm), mark_(vm.auxRootMark()) { add(source); }
+    ~LazyRootScope() { vm_.popAuxRootsTo(mark_); }
+    LazyRootScope(const LazyRootScope&) = delete;
+    LazyRootScope& operator=(const LazyRootScope&) = delete;
+
+private:
+    template <class Source>
+    void add(Source& source) {
+        // A throw here (out of memory) skips the destructor, so drop what was registered so far.
+        try { source.pushRoots(vm_); } catch (...) { vm_.popAuxRootsTo(mark_); throw; }
+    }
+    KiritoVM& vm_;
+    std::size_t mark_;
+};
 
 // Forward decl (defined near applyBinaryOp): the single dispatch for calling any callable with
 // already-evaluated positional + named args. makeBoundMethod routes through it so a bound method
@@ -2275,12 +2302,8 @@ inline bool isStopIteration(KiritoVM& vm, Handle h) {
 // iterate() go through here, so an eager consumer of a lazy source "just works".
 inline std::vector<Handle> drainLazy(KiritoVM& vm, LazyIterator& it, RootScope& elemRoots) {
     std::vector<Handle> out;
-    std::vector<Handle> held;                 // the iterator's live internals, refreshed each step
-    vm.pushAuxRoots(&held);                    // scanned as GC roots for the drain's duration
-    struct Pop { KiritoVM& vm; ~Pop() { vm.popAuxRoots(); } } pop{vm};
     while (true) {
-        held.clear();
-        it.roots(held);                        // re-expose the iterator's current handles before next()
+        LazyRootScope held(vm, it);
         auto n = it.next(vm);
         if (!n) break;
         elemRoots.add(*n);
@@ -3248,14 +3271,11 @@ template <class F>
 inline void streamIterate(KiritoVM& vm, Handle src, const char* err, F&& fn) {
     Object& o = vm.arena().deref(src);
     if (auto lazy = o.lazyIterate(vm, src)) {
-        std::vector<Handle> held;
-        vm.pushAuxRoots(&held);
-        struct Pop { KiritoVM& v; ~Pop() { v.popAuxRoots(); } } pop{vm};
         while (true) {
-            held.clear();
-            lazy->roots(held);
-            auto n = lazy->next(vm);
+            auto pull = [&] { LazyRootScope held(vm, *lazy); return lazy->next(vm); };
+            auto n = pull();
             if (!n) break;
+            LazyRootScope held(vm, *lazy);   // again for `fn`: the pull may have created nested iterators
             RootScope rs(vm);
             rs.add(*n);
             if (!fn(*n)) break;
@@ -3282,11 +3302,12 @@ inline void streamIterate(KiritoVM& vm, Handle src, const char* err, F&& fn) {
 // everything live so a GC during an allocating pull can't sweep it.
 struct SourceCursor {
     Handle src;
+    std::vector<Handle> srcRoot;   // {src}, in the form a GC root region needs
     std::unique_ptr<LazyIterator> lazy;
-    std::vector<Handle> buf;
+    std::vector<Handle> buf;       // an eager source's elements; a consumed slot is cleared
     std::size_t idx = 0;
     bool started = false;
-    explicit SourceCursor(Handle s) : src(s) {}
+    explicit SourceCursor(Handle s) : src(s), srcRoot{s} {}
     void ensure(KiritoVM& vm) {
         if (started) return;
         started = true;
@@ -3301,7 +3322,7 @@ struct SourceCursor {
         ensure(vm);
         if (!lazy) {
             if (idx >= buf.size()) return std::nullopt;
-            return buf[idx++];
+            return std::exchange(buf[idx++], Handle{});   // a consumed element is the consumer's to keep alive
         }
         // Bound a pathological cyclic iterator: `_iter_ = Function(self): return iter(self)` (or
         // map(f, self), etc.) re-enters self.lazyIterate on every pull, forming an unbounded NATIVE
@@ -3309,21 +3330,17 @@ struct SourceCursor {
         // native-nesting bound catches it (a catchable error, never a stack overflow). Legit combinator
         // nesting (map(filter(map(x)))) is shallow, and sequential pulls of a flat source don't nest, so
         // this fires only on a genuine cycle. Off the hot range path (RangeLazyIterator uses no cursor).
-        static thread_local int depth = 0;
+        int& depth = vm.iteratorDepth();
         if (depth >= 200)
             throw KiritoError("iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)");
         ++depth;
         struct G { int& d; ~G() { --d; } } g{depth};
         return lazy->next(vm);
     }
-    // Root the cursor's currently-live handles (source + un-consumed buffer) into a RootScope, so an
-    // allocating step in the owning combinator's next() can't sweep the not-yet-consumed source elements
-    // — this covers the FIRST next(), where the buffer is materialized mid-call and so is not yet in the
-    // drain loop's pre-next roots snapshot.
-    void rootInto(RootScope& rs, KiritoVM& vm) {
-        std::vector<Handle> hs; roots(hs);
-        for (Handle h : hs) if (h.generation != 0) rs.add(h);
-        (void)vm;
+    void pushRoots(KiritoVM& vm) {
+        vm.pushAuxRoots(&srcRoot);
+        vm.pushAuxRoots(&buf);
+        if (lazy) lazy->pushRoots(vm);
     }
     void roots(std::vector<Handle>& out) {
         out.push_back(src);
@@ -3445,16 +3462,18 @@ public:
 
 // ---- map ----
 struct MapLazyIterator : LazyIterator {
-    Handle fn; SourceCursor src;
-    MapLazyIterator(Handle f, Handle s) : fn(f), src(s) {}
+    Handle fn; std::vector<Handle> fnRoot; SourceCursor src;
+    MapLazyIterator(Handle f, Handle s) : fn(f), fnRoot{f}, src(s) {}
     std::optional<Handle> next(KiritoVM& vm) override {
         auto x = src.next(vm);                  // may materialize src.buf (fresh String chars etc.)
         if (!x) return std::nullopt;
-        RootScope rs(vm); rs.add(*x); src.rootInto(rs, vm);  // keep *x AND the un-consumed source buffer
-        std::array<Handle, 1> args{*x};                      // alive across the allocating fn call
+        LazyRootScope held(vm, *this);          // the un-consumed source must outlive the allocating call
+        RootScope rs(vm); rs.add(*x);
+        std::array<Handle, 1> args{*x};
         return vm.arena().deref(fn).call(vm, args);
     }
     void roots(std::vector<Handle>& out) override { out.push_back(fn); src.roots(out); }
+    void pushRoots(KiritoVM& vm) override { vm.pushAuxRoots(&fnRoot); src.pushRoots(vm); }
 };
 class MapVal : public Object {
 public:
@@ -3476,18 +3495,20 @@ public:
 
 // ---- filter ----
 struct FilterLazyIterator : LazyIterator {
-    Handle fn; SourceCursor src;
-    FilterLazyIterator(Handle f, Handle s) : fn(f), src(s) {}
+    Handle fn; std::vector<Handle> fnRoot; SourceCursor src;
+    FilterLazyIterator(Handle f, Handle s) : fn(f), fnRoot{f}, src(s) {}
     std::optional<Handle> next(KiritoVM& vm) override {
         while (true) {
             auto x = src.next(vm);
             if (!x) return std::nullopt;
-            RootScope rs(vm); rs.add(*x); src.rootInto(rs, vm);
+            LazyRootScope held(vm, *this);
+            RootScope rs(vm); rs.add(*x);
             std::array<Handle, 1> args{*x};
             if (vm.arena().deref(vm.arena().deref(fn).call(vm, args)).truthy()) return *x;
         }
     }
     void roots(std::vector<Handle>& out) override { out.push_back(fn); src.roots(out); }
+    void pushRoots(KiritoVM& vm) override { vm.pushAuxRoots(&fnRoot); src.pushRoots(vm); }
 };
 class FilterVal : public Object {
 public:
@@ -3514,18 +3535,18 @@ struct ZipLazyIterator : LazyIterator {
         if (cursors.empty()) return std::nullopt;
         RootScope rs(vm);
         auto tup = std::make_unique<ListVal>();
+        // Registered by address, so a buffer that a pull below materializes is covered from that moment.
+        LazyRootScope held(vm, *this);
         for (auto& c : cursors) {
             auto e = c.next(vm);            // may materialize c.buf (fresh String chars etc.)
             if (!e) return std::nullopt;    // shortest source exhausted -> zip ends
-            rs.add(*e);
-            // Root EVERY column's un-consumed buffer (incl. the one just materialized) across the
-            // remaining pulls and the final alloc — a later column's next() must not sweep them.
-            for (auto& cc : cursors) cc.rootInto(rs, vm);
-            tup->elems.push_back(*e);
+            tup->elems.push_back(rs.add(*e));
+            if (c.lazy) c.lazy->pushRoots(vm);   // nested iterators this pull may have created
         }
         return vm.alloc(std::move(tup));
     }
     void roots(std::vector<Handle>& out) override { for (auto& c : cursors) c.roots(out); }
+    void pushRoots(KiritoVM& vm) override { for (auto& c : cursors) c.pushRoots(vm); }
 };
 class ZipVal : public Object {
 public:
@@ -3554,7 +3575,8 @@ struct EnumerateLazyIterator : LazyIterator {
     std::optional<Handle> next(KiritoVM& vm) override {
         auto x = src.next(vm);
         if (!x) return std::nullopt;
-        RootScope rs(vm); rs.add(*x); src.rootInto(rs, vm);
+        LazyRootScope held(vm, *this);
+        RootScope rs(vm); rs.add(*x);
         Handle idx = rs.add(vm.makeInt(i));
         i = wadd(i, 1);
         auto pair = std::make_unique<ListVal>();
@@ -3563,6 +3585,7 @@ struct EnumerateLazyIterator : LazyIterator {
         return vm.alloc(std::move(pair));
     }
     void roots(std::vector<Handle>& out) override { src.roots(out); }
+    void pushRoots(KiritoVM& vm) override { src.pushRoots(vm); }
 };
 class EnumerateVal : public Object {
 public:
@@ -3591,6 +3614,7 @@ struct IterLazyIterator : LazyIterator {
     explicit IterLazyIterator(Handle s) : src(s) {}
     std::optional<Handle> next(KiritoVM& vm) override { return src.next(vm); }
     void roots(std::vector<Handle>& out) override { src.roots(out); }
+    void pushRoots(KiritoVM& vm) override { src.pushRoots(vm); }
 };
 class IterVal : public Object {
 public:

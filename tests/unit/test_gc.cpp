@@ -126,5 +126,27 @@ len(data)
         CHECK(a.stringify(a.runSource("box.v")) == "fresh young string");
     }
 
+    // Rooting one element of a lazy iteration costs the same however much of the source is left. It used
+    // to re-root every remaining element per pull, so map/filter/zip/enumerate over a List were quadratic.
+    // C++ because the count of registered roots has no Kirito surface (a timing test would be flaky).
+    {
+        auto rootsPerPull = [](const std::string& loop, int n) {
+            KiritoVM vm; vm.installStandardLibrary();
+            std::size_t peak = 0;
+            vm.registerGlobal("probe", vm.alloc(std::make_unique<NativeFunction>("probe",
+                [&peak](KiritoVM& v, std::span<const Handle> a) -> Handle {
+                    peak = std::max(peak, v.tempMark() + v.auxRootMark());
+                    return a[0];
+                })));
+            vm.runSource("var xs = List(range(" + std::to_string(n) + "))\n" + loop);
+            return peak;
+        };
+        for (const char* loop : {"for x in map(probe, xs):\n pass", "for x in filter(probe, xs):\n pass",
+                                 "for x in map(probe, enumerate(xs)):\n pass",
+                                 "for x in map(probe, zip(xs, xs, xs)):\n pass", "sum(map(probe, xs))",
+                                 "for x in map(probe, filter(Function(v): return True, iter(xs))):\n pass"})
+            CHECK(rootsPerPull(loop, 50) == rootsPerPull(loop, 2000));
+    }
+
     return RUN_TESTS();
 }

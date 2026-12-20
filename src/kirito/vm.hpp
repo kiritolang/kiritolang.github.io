@@ -145,6 +145,12 @@ public:
     // register their own. Pointers stay valid because each frame owns its vector for its lifetime.
     void pushAuxRoots(const std::vector<Handle>* v) { auxRoots_.push_back(v); }
     void popAuxRoots() { auxRoots_.pop_back(); }
+    // For a scope that registers a variable number of regions: take a mark, later drop back to it.
+    std::size_t auxRootMark() const noexcept { return auxRoots_.size(); }
+    void popAuxRootsTo(std::size_t mark) noexcept { auxRoots_.resize(mark); }
+
+    // Nesting depth of native iterator pulls, bounding a cyclic `_iter_` (see SourceCursor::next).
+    int& iteratorDepth() noexcept { return iteratorDepth_; }
 
     // Operand-stack buffer pool. Every Kirito call constructs a BytecodeVM whose operand stack is a
     // std::vector<Handle>; allocating a fresh buffer (reserve(16)) per call is a glibc malloc/free on
@@ -626,6 +632,7 @@ private:
     bool gcEnabled_ = true;
     bool inliningEnabled_ = true;   // ki --no-inline / KIRITO_NO_INLINE disables the inline transform
     std::size_t callDepth_ = 0;
+    int iteratorDepth_ = 0;
     // Conservative default for an 8 MB stack with deep per-call expression nesting; embedders with
     // a smaller stack can lower it via setMaxCallDepth(). Sanitizer builds use far larger native
     // frames (redzones + shadow), so the same Kirito depth overflows the stack long before this

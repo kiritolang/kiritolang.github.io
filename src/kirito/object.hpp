@@ -79,6 +79,14 @@ struct LazyIterator {
     // owns the LazyIterator calls this from children(). Default: none (a stream reads from its rooted
     // source and holds no independent handle).
     virtual void roots(std::vector<Handle>&) {}
+    // Register those same handles as GC roots for one pull, by the ADDRESS of the vectors holding them —
+    // O(nesting depth) per element, where copying roots() out would be O(remaining elements) and make a
+    // whole iteration quadratic. Always called through LazyRootScope, which unregisters them. An iterator
+    // that owns a buffer overrides this; the default suits one holding a fixed few handles.
+    virtual void pushRoots(KiritoVM& vm);
+
+private:
+    std::vector<Handle> held_;   // backing store for the default pushRoots
 };
 
 // A dirty-card set over a container's ordered child array (List/Dict/Set). The write barrier marks the
