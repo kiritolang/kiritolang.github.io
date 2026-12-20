@@ -44,6 +44,7 @@ run` — with each stage in its own module under `lib/`:
 | `values.ki`   | The run-time values the host has no equivalent for, and the protocols on them: calls, members, operators, iteration. |
 | `methods.ki`  | The methods of String, List, Dict, Set, Bytes and the numbers. |
 | `builtins.ki` | The builtin functions and `inspect`. |
+| `graph.ki`    | The object graph behind `serialize` and `dump`, with functions and classes as source. |
 | `interp.ki`   | Modules, streams, the `io`, `path` and `_os` modules, and the entry points. |
 
 `kirito.ki` is the umbrella module, `run.ki` the command line, `harness.ki` + `run_tests.ki` the test run.

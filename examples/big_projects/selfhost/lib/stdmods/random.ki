@@ -1,181 +1,301 @@
-# The `random` module in pure Kirito: an object-based PRNG (no global state). A 64-bit LCG drives a
-# prime modulus to produce uniform doubles; this is deterministic and seed-sensitive, which is all
-# the suite checks (it never asserts exact host values).
-
+# The `random` module, mirroring src/kirito/stdlib_random.hpp: the same two generators with the same seeding,
+# so a seed gives the native stream. 64-bit words are Integers; arithmetic on them wraps.
 var math = import("math")
-var time = import("time")
+var _os = import("_os")
+var _args = import("_args")
 
-var _A = 6364136223846793005
-var _C = 1442695040888963407
-var _M = 9007199254740881            # a prime below 2^53, for the [0,1) mantissa
-
-var _reqInt = Function(x):
-    if type(x) != "Integer":
-        throw "argument expected Integer, got '" + type(x) + "'"
+var _MAX_LENGTH = 268435456
+# Unsigned helpers.
+var _logicalShift = Function(x, n): return x if n == 0 else bitand(shr(x, n), shl(1, 64 - n) - 1)
+var _rotate = Function(x, n): return bitor(shl(x, n), _logicalShift(x, 64 - n))
+var _SIGN = shl(1, 63)
+var _less = Function(a, b): return bitxor(a, _SIGN) < bitxor(b, _SIGN)
+var _LOW = 4294967295
+# The 128-bit product of unsigned words: [high, low].
+var _product = Function(a, b):
+    var a0 = bitand(a, _LOW)
+    var a1 = _logicalShift(a, 32)
+    var b0 = bitand(b, _LOW)
+    var b1 = _logicalShift(b, 32)
+    var low = a0 * b0
+    var middle = a1 * b0 + _logicalShift(low, 32)          # at most 2^64 - 2^32: no carry
+    var carried = a0 * b1 + bitand(middle, _LOW)
+    return [a1 * b1 + _logicalShift(middle, 32) + _logicalShift(carried, 32), bitor(shl(carried, 32), bitand(low, _LOW))]
+# 2^64 mod n for 0 < n < 2^63.
+var _wordsMod = Function(n):
+    var x = 1 % n
+    for i in range(64):
+        x = x - (n - x) if x >= n - x else x + x
     return x
+var _unsigned = Function(x): return String(x) if x >= 0 else _decimal(x)
+var _decimal = Function(x):
+    var tens = _logicalShift(x, 1) // 5
+    return String(tens) + String(x - tens * 10)
+# The inverse of _unsigned; an Integer wraps into the word's bits.
+var _word = Function(text):
+    var value = 0
+    for c in text:
+        if not c.isdigit():
+            throw "not a number"
+        value = value * 10 + ord(c) - 48
+    return value
+
+class _Xoshiro:
+    var NAME = "xoshiro"
+    var seed = Function(self, value):
+        self.state = []
+        for i in range(4):
+            value = value + 0x9E3779B97F4A7C15
+            var v = bitxor(value, _logicalShift(value, 30)) * 0xBF58476D1CE4E5B9
+            v = bitxor(v, _logicalShift(v, 27)) * 0x94D049BB133111EB
+            self.state.append(bitxor(v, _logicalShift(v, 31)))
+    var next = Function(self):
+        var s = self.state
+        var out = _rotate(s[0] + s[3], 23) + s[0]
+        var t = shl(s[1], 17)
+        s[2] = bitxor(s[2], s[0])
+        s[3] = bitxor(s[3], s[1])
+        s[1] = bitxor(s[1], s[2])
+        s[0] = bitxor(s[0], s[3])
+        s[2] = bitxor(s[2], t)
+        s[3] = _rotate(s[3], 45)
+        return out
+    var text = Function(self): return " ".join(List(map(_unsigned, self.state)))
+    var restore = Function(self, words):
+        if len(words) != 4:
+            throw "malformed"
+        self.state = words
+
+class _Mersenne:
+    var NAME = "mersenne_twister"
+    var seed = Function(self, value):
+        self.state = [value]
+        for i in range(1, 312):
+            var previous = self.state[i - 1]
+            self.state.append(6364136223846793005 * bitxor(previous, _logicalShift(previous, 62)) + i)
+        self.at = 312
+    var refill = Function(self):
+        var s = self.state
+        for i in range(312):
+            var y = bitor(bitand(s[i], shl(-1, 31)), bitand(s[(i + 1) % 312], shl(1, 31) - 1))
+            var mixed = bitxor(s[(i + 156) % 312], _logicalShift(y, 1))
+            s[i] = bitxor(mixed, 0xB5026F5AA96619E9) if bitand(y, 1) == 1 else mixed
+        self.at = 0
+    var next = Function(self):
+        if self.at >= 312:
+            self.refill()
+        var z = self.state[self.at]
+        self.at = self.at + 1
+        z = bitxor(z, bitand(_logicalShift(z, 29), 0x5555555555555555))
+        z = bitxor(z, bitand(shl(z, 17), 0x71D67FFFEDA60000))
+        z = bitxor(z, bitand(shl(z, 37), 0xFFF7EEE000000000))
+        return bitxor(z, _logicalShift(z, 43))
+    var text = Function(self): return " ".join(List(map(_unsigned, self.state))) + " " + String(self.at)
+    var restore = Function(self, words):
+        if len(words) != 313 or words[312] < 0 or words[312] > 312:
+            throw "malformed"
+        self.state = words[:312]
+        self.at = words[312]
+
+var _ENGINES = {"xoshiro": _Xoshiro, "xoshiro256": _Xoshiro, "mersenne_twister": _Mersenne, "mt19937_64": _Mersenne}
+var _systemSeed = Function():
+    var seed = 0
+    for byte in _os.entropy(8):
+        seed = seed * 256 + byte
+    return seed
+var _finite = Function(v, who):
+    if type(v) != "Integer" and type(v) != "Float":
+        throw "expected a number"
+    return Float(v)
+var _pool = Function(v, what):
+    if type(v) == "None":
+        throw what
+    return List(v)
 
 class Random:
-    var _init_ = Function(self, seed = None, generator = "xoshiro"):
-        # No seed (or an explicit None) -> OS-seeded: mix two independent high-resolution clocks
-        # (pure Kirito has no direct OS-entropy builtin, so time is the closest available source).
-        var s = seed
-        if s == None:
-            s = bitxor(time.timens(), time.perfcounterns())
-        # mix the seed so small/zero seeds still scatter
-        self._state = s * 2862933555777941757 + 3037000493
-        # `generator` is accepted for API parity with the native Random (which dispatches between
-        # xoshiro256++ and std::mt19937_64). The self-host uses a single LCG regardless of the value,
-        # but honors the family name and its engine-spelling alias (xoshiro256 / mt19937_64).
-        var gen = generator
-        if gen == "xoshiro256":
-            gen = "xoshiro"
-        elif gen == "mt19937_64":
-            gen = "mersenne_twister"
-        if gen != "xoshiro" and gen != "mersenne_twister":
-            throw "Random: unknown generator '" + String(generator) + "' (expected 'xoshiro' or 'mersenne_twister')"
-        self.generator = gen
-
-    # Random is a native type on the real interpreter (NativeClass), whose default str() is
-    # "<Random>" — not the "<Random object>" a genuine guest class without _str_ would show.
-    var _str_ = Function(self):
-        return "<Random>"
-
-    var _step = Function(self):
-        # int64 multiply/add wrap (two's complement) — well-defined in Kirito
-        self._state = self._state * _A + _C
-        return self._state
-
-    var random = Function(self):
-        var s = self._step()
-        return Float(s % _M) / Float(_M)
-
-    var uniform = Function(self, a, b):
-        if math.isinf(a) or math.isinf(b) or math.isnan(a) or math.isnan(b):
+    var _init_ = Function(self, seed = None, generator : String = "xoshiro"):
+        if _args.string(generator, "generator") not in _ENGINES:
+            throw "Random: unknown generator '" + generator + "' (expected 'xoshiro' or 'mersenne_twister')"
+        self._engine = _ENGINES[generator]()
+        self._engine.seed(_systemSeed() if type(seed) == "None" else _args.integer(seed, "Random seed"))
+        self.generator = self._engine.NAME
+    var _str_ = Function(self): return "<Random>"
+    var seed = Function(self, a = ...):
+        if a == ...:
+            throw "seed expects a value"
+        self._engine.seed(_args.integer(a, "argument"))
+    # Uniform in [0, 1), from all 64 bits of one draw.
+    var _unit = Function(self):
+        var word = self._engine.next()
+        # Float(Integer) is signed; halving with the lowest bit kept sticky rounds as the unsigned value would.
+        var x = Float(word) if word >= 0 else Float(bitor(_logicalShift(word, 1), bitand(word, 1))) * 2.0
+        return min(x / 18446744073709551616.0, 0.9999999999999999)
+    # Uniform in [0, n), without bias (Lemire's method). 0 < n < 2^63, or the bits of a larger unsigned n.
+    var _below = Function(self, n):
+        var product = _product(self._engine.next(), n)
+        if _less(product[1], n):
+            # 2^64 mod n. An unsigned n above 2^63 goes in once, 2^63 itself twice.
+            var unfair = _wordsMod(n) if n > 0 else 0 if n == _SIGN else -n
+            while _less(product[1], unfair):
+                product = _product(self._engine.next(), n)
+        return product[0]
+    var random = Function(self): return self._unit()
+    var uniform = Function(self, a = ..., b = ...):
+        if b == ...:
+            throw "uniform expects (a, b)"
+        var low = _finite(a, "uniform")
+        var high = _finite(b, "uniform")
+        if not _args.isFinite(low) or not _args.isFinite(high):
             throw "uniform: a and b must be finite numbers"
-        return a + (b - a) * self.random()
-
-    var randint = Function(self, a, b):
-        var lo = _reqInt(a)
-        var hi = _reqInt(b)
-        if lo > hi:
+        return self._unit() * (high - low) + low
+    # The polar method; of its two values one is used.
+    var gauss = Function(self, mu = None, sigma = None):
+        var mean = 0.0 if type(mu) == "None" else _finite(mu, "gauss")
+        var deviation = 1.0 if type(sigma) == "None" else _finite(sigma, "gauss")
+        if not _args.isFinite(mean) or not _args.isFinite(deviation):
+            throw "gauss: mu and sigma must be finite numbers"
+        if deviation < 0.0:
+            throw "gauss: sigma must be non-negative"
+        while True:
+            var x = 2.0 * self._unit() - 1.0
+            var y = 2.0 * self._unit() - 1.0
+            var square = x * x + y * y
+            if square <= 1.0 and square != 0.0:
+                return y * math.sqrt(-2.0 * math.log(square) / square) * deviation + mean
+    var normalvariate = Function(self, mu = None, sigma = None): return self.gauss(mu, sigma)
+    var expovariate = Function(self, lambd = 1.0):
+        var rate = _finite(lambd, "expovariate")
+        if not _args.isFinite(rate) or rate <= 0.0:
+            throw "expovariate: lambda must be positive and finite"
+        return -math.log(1.0 - self._unit()) / rate
+    var randint = Function(self, a = ..., b = ...):
+        if b == ...:
+            throw "randint expects (a, b)"
+        var low = _args.integer(a, "argument")
+        var high = _args.integer(b, "argument")
+        if low > high:
             throw "randint: empty range"
-        return lo + Integer(self.random() * Float(hi - lo + 1))
-
-    var randrange = Function(self, start = None, stop = None, step = None):
-        # randrange(stop) | randrange(start, stop[, step]) — with start/stop/step keyword names.
-        var lo = 0
-        var hi = 0
-        var st = 1
-        if step != None:
-            st = _reqInt(step)
-        if st == 0:
+        var span = high - low
+        return self._engine.next() + low if span == -1 else low + self._below(span + 1)
+    var randrange = Function(self, start = ..., stop = ..., step = None):
+        if start == ... and stop == ...:
+            throw "randrange expects 1 to 3 arguments"
+        var first = 0
+        var last = start
+        if stop != ...:
+            first = 0 if start == ... or type(start) == "None" else _args.integer(start, "argument")
+            last = stop
+        last = _args.integer(last, "argument")
+        var by = 1 if type(step) == "None" else _args.integer(step, "argument")
+        if by == 0:
             throw "randrange: step must not be zero"
-        if stop == None:
-            hi = _reqInt(start)              # the lone value is the stop bound
-        else:
-            lo = 0 if start == None else _reqInt(start)
-            hi = _reqInt(stop)
-        var nchoices = 0
-        if st > 0 and hi > lo:
-            nchoices = (hi - lo + st - 1) // st
-        elif st < 0 and lo > hi:
-            nchoices = (lo - hi + (-st) - 1) // (-st)
-        if nchoices <= 0:
+        if last <= first if by > 0 else first <= last:
             throw "randrange: empty range"
-        return lo + st * Integer(self.random() * Float(nchoices))
-
-    var seed = Function(self, a):
-        self._state = _reqInt(a) * 2862933555777941757 + 3037000493
-        return None
-
-    var normalvariate = Function(self, mu = 0.0, sigma = 1.0):
-        return self.gauss(mu, sigma)
-
-    var choice = Function(self, seq):
-        if len(seq) == 0:
+        # The number of members, rounded up; as unsigned words, for the distance may exceed an Integer.
+        var distance = last - first if by > 0 else first - last
+        var size = abs(by)
+        var count = distance
+        if size > 1:
+            var half = _logicalShift(distance, 1) // size * 2
+            var rest = distance - half * size
+            while not _less(rest, size):
+                rest = rest - size
+                half = half + 1
+            count = half + (1 if rest != 0 else 0)
+        elif size < 0:                           # a step of -2^63
+            count = 1 if not _less(size, distance) else 2
+        if count < 0:
+            throw "randrange: range too large to sample"
+        return first + self._below(count) * by
+    var choice = Function(self, seq = ...):
+        if seq == ...:
+            throw "choice expects a sequence"
+        var items = _pool(seq, "choice expects an iterable")
+        if len(items) == 0:
             throw "choice from empty sequence"
-        return seq[self.randint(0, len(seq) - 1)]
-
-    var choices = Function(self, population, k = 1):
-        var kk = k
-        if kk == None:
-            kk = 1
-        if kk < 0:
-            throw "choices: k must be non-negative"
-        # Resource guard on the result length (native's kMaxRepeat = 256Mi): an enormous k would
-        # otherwise try to build a multi-billion-element list and hang instead of throwing.
-        if kk > 268435456:
-            throw "choices: k too large"
-        var pool = []
-        for x in population:
-            pool.append(x)
-        if len(pool) == 0:
+        return items[self._below(len(items))]
+    var choices = Function(self, population = ..., k = None):
+        if population == ...:
+            throw "choices expects a population"
+        var items = _pool(population, "choices expects an iterable population")
+        if len(items) == 0:
             throw "choices from empty population"
-        var out = []
-        var i = 0
-        while i < kk:
-            out.append(pool[self.randint(0, len(pool) - 1)])
-            i = i + 1
-        return out
-
-    var shuffle = Function(self, seq):
+        var count = 1 if type(k) == "None" else _args.integer(k, "argument")
+        if count < 0:
+            throw "choices: k must be non-negative"
+        if count > _MAX_LENGTH:
+            throw "choices: k too large"
+        return List(map(Function(i): return items[self._below(len(items))], range(count)))
+    var shuffle = Function(self, seq = None):
         if type(seq) != "List":
             throw "shuffle requires a List"
-        var i = len(seq) - 1
-        while i > 0:
-            var j = self.randint(0, i)
-            var t = seq[i]
-            seq[i] = seq[j]
-            seq[j] = t
-            i = i - 1
-
-    var sample = Function(self, population, k):
-        var copy = []
-        for x in population:
-            copy.append(x)
-        if k < 0 or k > len(copy):
+        for n in range(len(seq), 1, -1):
+            var j = self._below(n)
+            var x = seq[n - 1]
+            seq[n - 1] = seq[j]
+            seq[j] = x
+    var sample = Function(self, population = ..., k = ...):
+        if k == ...:
+            throw "sample expects (population, k)"
+        var items = _pool(population, "sample expects an iterable population")
+        if _args.integer(k, "argument") < 0 or k > len(items):
             throw "sample: k out of range"
-        self.shuffle(copy)
-        return copy[0:k]
+        for i in range(k):
+            var j = i + self._below(len(items) - i)
+            var x = items[i]
+            items[i] = items[j]
+            items[j] = x
+        return items[:k]
+    var _getstate_ = Function(self): return self.generator + ":" + self._engine.text()
+    var _setstate_ = Function(self, state):
+        if type(state) != "String":
+            throw "Random _setstate_: expected the engine-state String"
+        var colon = state.find(":")
+        if colon < 0:
+            throw "Random _setstate_: malformed engine state (missing kind prefix)"
+        var kind = state[:colon]
+        if kind not in _ENGINES:
+            throw "Random _setstate_: unknown generator '" + kind + "'"
+        var engine = _ENGINES[kind]()
+        try:
+            engine.restore(List(map(_word, state[colon + 1:].split())))
+        catch String as e:
+            throw "Random _setstate_: malformed " + ("xoshiro" if engine.NAME == "xoshiro" else "mt19937_64") + " state"
+        self._engine = engine
+        self.generator = engine.NAME
+    var _inspectmembers_ = Function(self):
+        return ["generator: String", "random() -> Float", "uniform(a, b) -> Float", "randint(a, b) -> Integer",
+            "randrange(start, stop, step) -> Integer", "choice(seq)", "choices(population, k) -> List", "shuffle(seq)",
+            "sample(population, k) -> List", "seed(a)", "gauss(mu, sigma) -> Float",
+            "normalvariate(mu, sigma) -> Float", "expovariate(lambd) -> Float"]
 
-    var gauss = Function(self, mu = 0.0, sigma = 1.0):
-        if math.isinf(mu) or math.isinf(sigma) or math.isnan(mu) or math.isnan(sigma):
-            throw "gauss: mu and sigma must be finite numbers"
-        if sigma < 0.0:
-            throw "gauss: sigma must be non-negative"
-        # Box–Muller transform
-        var u1 = self.random()
-        if u1 < 1.0e-12:
-            u1 = 1.0e-12
-        var u2 = self.random()
-        var z = math.sqrt(-2.0 * math.log(u1)) * math.cos(2.0 * math.pi * u2)
-        return mu + sigma * z
-
-    var expovariate = Function(self, lambd = 1.0):
-        if lambd <= 0.0 or math.isinf(lambd) or math.isnan(lambd):
-            throw "expovariate: lambda must be positive and finite"
-        var u = self.random()
-        if u < 1.0e-12:
-            u = 1.0e-12
-        return -math.log(u) / lambd
-
-# Module-level convenience: a random Integer in [0, n) from a shared default generator.
-var _defaultRandom = Random()
-var randombelow = Function(n):
-    if type(n) != "Integer":
-        throw "randombelow: n expected Integer, got '" + type(n) + "'"
-    if n <= 0:
-        throw "randombelow: n must be positive"
-    return _defaultRandom.randint(0, n - 1)
-
-var randombytes = Function(n):
-    if type(n) != "Integer":
-        throw "randombytes: n expected Integer, got '" + type(n) + "'"
-    if n < 0:
-        throw "randombytes: n must be non-negative"
+# ---- unpredictable values from the operating system ----
+var _secure = Function(n, who):
+    if _args.integer(n, who + " n") < 0:
+        throw who + ": count must be non-negative"
+    if n > _MAX_LENGTH:
+        throw who + ": count too large"
+    return _os.entropy(n)
+var randombytes = Function(n : Integer = 32) -> Bytes: return _secure(n, "randombytes")
+var randomhex = Function(n : Integer = 32) -> String: return _secure(n, "randomhex").hex()
+var _URL_SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+var randomurlsafe = Function(n : Integer = 32) -> String:
+    var data = _secure(n, "randomurlsafe")
     var out = []
-    var i = 0
-    while i < n:
-        out.append(_defaultRandom.randint(0, 255))
-        i = i + 1
-    return Bytes(out)
+    for i in range(0, len(data), 3):
+        var group = List(data[i:i + 3])
+        var bits = 0
+        for byte in group + [0] * (3 - len(group)):
+            bits = bits * 256 + byte
+        for j in range(len(group) + 1):
+            out.append(_URL_SAFE[bits // [262144, 4096, 64, 1][j] % 64])
+    return "".join(out)
+var randombelow = Function(n : Integer) -> Integer:
+    if _args.integer(n, "randombelow n") <= 0:
+        throw "randombelow: n must be positive"
+    while True:
+        # 63 bits; the top partial multiple of n is rejected so that every remainder is equally likely.
+        var r = _logicalShift(_systemSeed(), 1)
+        if r - r % n <= 9223372036854775807 - n + 1:
+            return r % n
+var hasentropy = Function() -> Bool: return _os.hasentropy()

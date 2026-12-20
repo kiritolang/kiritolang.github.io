@@ -710,7 +710,7 @@ var findMethod = Function(obj, name):
 var callHost = Function(obj, name, args, kwargs):
     var method = findMethod(obj, name)
     if len(kwargs) > 0:
-        args = values.bindNative(args, kwargs, method[0], name, method[1], False)
+        args = values.withoutGaps(values.bindNative(args, kwargs, method[0], name, method[1], False))
     if len(args) < method[1]:
         throw method[2]
     if len(args) > len(method[0]) and name in STRICT:

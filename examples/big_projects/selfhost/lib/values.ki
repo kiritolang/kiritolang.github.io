@@ -23,6 +23,7 @@ var TRUSTED = "trusted"
 
 # ---- boxes ----
 class Box:
+    var resource = False                  # holds something of the operating system, such as a file
     # The host's message for an unsupported operation would name the box's class, not the guest type.
     var _iter_ = Function(self): throw "type '" + self.typename() + "' is not iterable"
     var _hash_ = Function(self): throw "unhashable type '" + self.typename() + "'"
@@ -48,7 +49,10 @@ class Code:
         self.params = node["params"]
         self.ret = node["ret"]
         self.arity = len(node["params"])
-        self.simple = len(node["ret"]) == 0 and all(map(Function(p): return len(p["ann"]) == 0, node["params"]))
+        # Part of a stand-in for a C++ module: annotations are documentation, and errors are worded as those
+        # of a native callable.
+        self.native = node["native"]
+        self.simple = self.native or len(node["ret"]) == 0 and all(map(Function(p): return len(p["ann"]) == 0, node["params"]))
         self.locals = [UNSET] * (node["slots"] - self.arity)
         self.run = None                   # frame -> result; compiled on the first call
         self.yieldsvalue = False          # True: `run` returns the value itself, not a signal
@@ -64,6 +68,8 @@ class Func(Box):
     var call = Function(self, args, kwargs, hidden):
         var code = self.code
         var frame = [self.frame, self.owner]
+        if code.native and hidden > 0 and len(args) > code.arity:
+            args = args[:code.arity]      # a native method ignores surplus arguments
         if code.simple and len(kwargs) == 0 and len(args) == code.arity:
             frame.extend(args)
         else:
@@ -84,7 +90,7 @@ class Func(Box):
         St["depth"] = depth
         if not code.yieldsvalue:
             result = result[0] if result != None else None
-        if len(code.ret) > 0 and not satisfies(result, code.ret):
+        if len(code.ret) > 0 and not code.native and not satisfies(result, code.ret):
             throw "function must return " + describeAnnotation(code.ret) + ", got " + typeName(result)
         return result
 
@@ -100,7 +106,8 @@ class Native(Box):
     var call = Function(self, args, kwargs, hidden):
         if self.params == None:
             return self.run(self.St, args, kwargs)
-        return self.run(self.St, bindNative(args, kwargs, self.params, self.name, self.required, True), NO_KEYWORDS)
+        var bound = bindNative(args, kwargs, self.params, self.name, self.required, True)
+        return self.run(self.St, bound if len(kwargs) == 0 else withoutGaps(bound), NO_KEYWORDS)
 
 # A guest method together with its receiver.
 class Bound(Box):
@@ -120,8 +127,9 @@ class Cls(Box):
         self.native = native
         self.base = base
         self.methods = methods
-    var typename = Function(self): return self.name
-    var _str_ = Function(self): return "<class " + self.name + ">"
+    # The constructor of a native type is a function.
+    var typename = Function(self): return "Function" if self.native else self.name
+    var _str_ = Function(self): return ("<function " if self.native else "<class ") + self.name + ">"
     var find = Function(self, name):
         var c = self
         while c != None:
@@ -157,16 +165,22 @@ class Instance(Box):
         self.cls = cls
         self.attrs = {}
     var typename = Function(self): return self.cls.name
-    # Call the special method `name`; `missing` is the error when the class has none.
-    var special = Function(self, name, args, missing):
+    # Call the special method `name`.
+    var special = Function(self, name, args):
         var method = self.cls.find(name)
         if method == None:
-            throw missing
+            throw self.lacks(name)
         return method.call([self] + args, NO_KEYWORDS, 0)
+    # The error for an operation whose special method the class does not have.
+    var lacks = Function(self, name):
+        var mine = "'" + self.cls.name + "'"
+        if name in LACKS:
+            return "type " + mine + " " + LACKS[name][1] if self.cls.native else mine + " " + LACKS[name][0]
+        return "type " + mine + " does not support this binary operator" if self.cls.native else mine + " has no operator '" + name + "'"
 
     var _str_ = Function(self):
         var method = self.cls.find("_str_")
-        var plain = "<" + self.cls.name + " object>"
+        var plain = "<" + self.cls.name + (">" if self.cls.native else " object>")
         if method == None or id(self) in STRINGIFYING:
             return plain
         var text = method.call([self], NO_KEYWORDS, 0)
@@ -189,12 +203,16 @@ class Instance(Box):
             return Bool(method.call([other, self], NO_KEYWORDS, 0))
         return id(self) == id(other)
     var _hash_ = Function(self):
-        var hash = self.special("_hash_", [], "unhashable type '" + self.cls.name + "'")
+        if self.cls.find("_hash_") == None:
+            throw "unhashable type '" + self.cls.name + "'"
+        var hash = self.special("_hash_", [])
         if type(hash) != "Integer":
             throw "'" + self.cls.name + "'._hash_ must return an Integer, got '" + typeName(hash) + "'"
         return hash
     var _lt_ = Function(self, other):
-        return Bool(self.special("_lt_", [other], "cannot order '" + self.cls.name + "' and '" + typeName(other) + "'"))
+        if self.cls.find("_lt_") == None:
+            throw "cannot order '" + self.cls.name + "' and '" + typeName(other) + "'"
+        return Bool(self.special("_lt_", [other]))
     var _bool_ = Function(self):
         var method = self.cls.find("_bool_")
         if method == None:
@@ -204,14 +222,14 @@ class Instance(Box):
             throw "'" + self.cls.name + "'._bool_ must return a Bool, got '" + typeName(truth) + "'"
         return truth
     var length = Function(self):
-        var n = self.special("_len_", [], "'" + self.cls.name + "' has no length")
+        var n = self.special("_len_", [])
         if type(n) != "Integer":
             throw "_len_ must return an Integer"
         if n < 0:
             throw "_len_ must return a non-negative Integer"
         return n
     var _iter_ = Function(self):
-        var it = self.special("_iter_", [], "type '" + self.cls.name + "' is not iterable")
+        var it = self.special("_iter_", [])
         var kind = type(it)
         if kind == INSTANCE and it.cls.find("_next_") != None:
             return GuestIterator(it)
@@ -221,7 +239,7 @@ class Instance(Box):
     var call = Function(self, args, kwargs, hidden):
         var method = self.cls.find("_call_")
         if method == None:
-            throw "'" + self.cls.name + "' object is not callable"
+            throw self.lacks("_call_")
         return method.call([self] + args, kwargs, 0)
 
     var member = Function(self, name, owner):
@@ -234,9 +252,22 @@ class Instance(Box):
             throw ("type '" + self.cls.name + "'" if self.cls.native else "'" + self.cls.name + "' object") + " has no attribute '" + name + "'"
         return bindMember(self, self.cls.find(name), name)
     var setMember = Function(self, name, value, owner):
+        if self.cls.native and type(owner) != "String" and (type(owner) != CLASS or not owner.native):
+            throw "type '" + self.cls.name + "' has no attribute '" + name + "'"
         checkPrivate(self, name, owner)
         self.attrs[name] = value
 var STRINGIFYING = Set()
+
+# special method -> how its absence is worded for a user class, and for a native type.
+var LACKS = {"_call_": ["object is not callable", "is not callable"], "_getitem_": ["object is not indexable", "is not indexable"],
+    "_setitem_": ["does not support item assignment", "does not support item assignment"],
+    "_len_": ["has no length", "has no length"], "_contains_": ["does not support 'in'", "does not support 'in'"],
+    "_iter_": ["is not iterable", "is not iterable"],
+    "_neg_": ["has no operator '_neg_'", "does not support this unary operator"],
+    "_enter_": ["object has no attribute '_enter_'", "has no attribute '_enter_'"],
+    "write": ["object has no 'write' method", "has no attribute 'write'"],
+    "read": ["object has no 'read' method", "has no attribute 'read'"],
+    "readline": ["object has no 'readline' method", "has no attribute 'readline'"]}
 
 # What `self._super_()` returns: the instance, seen from the base of the class whose method is running.
 class Super(Box):
@@ -324,7 +355,7 @@ var isPrivate = Function(name): return name[0] == "_" and name[len(name) - 1] !=
 var checkPrivate = Function(instance, name, owner):
     if not isPrivate(name) or type(owner) == "String":
         return None
-    if type(owner) == CLASS and (instance.cls.descendsFrom(owner) or owner.descendsFrom(instance.cls)):
+    if type(owner) == CLASS and (owner.native or instance.cls.descendsFrom(owner) or owner.descendsFrom(instance.cls)):
         return None
     throw "cannot access private member '" + name + "' of '" + instance.cls.name + "' outside its class"
 
@@ -382,6 +413,15 @@ var callValue = Function(f, args, kwargs):
 # Bind the arguments of a guest function into its new frame, in parameter order.
 var bindArguments = Function(code, args, kwargs, hidden, frame):
     var params = code.params
+    if code.native:
+        var label = code.name if code.name != "_init_" else frame[OWNER].name
+        var required = 0
+        for param in params[hidden:]:
+            if param["default"] == None:
+                required = required + 1
+        var names = List(map(Function(p): return p["name"], params[hidden:]))
+        args = args[:hidden] + bindNative(args[hidden:], kwargs, names, label, required, hidden == 0 or code.name == "_init_")
+        kwargs = NO_KEYWORDS
     if len(args) > len(params):
         var who = "'" + code.name + "'" if code.name != "" else "function"
         throw who + " takes " + String(len(params) - min(hidden, len(params))) + " positional argument(s) but " + String(len(args) - hidden) + " were given"
@@ -398,7 +438,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
         named[at] = pair[1]
     for i, param in enumerate(params):
         var value = None
-        if i < len(args):
+        if i < len(args) and not (code.native and type(args[i]) == UNSET_TYPE):
             value = args[i]
         elif i in named:
             value = named[i]
@@ -408,7 +448,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
             value = param["compiled"](frame)        # sees the parameters already bound
         else:
             throw "function missing required argument '" + param["name"] + "'"
-        if len(param["ann"]) > 0 and not satisfies(value, param["ann"]):
+        if len(param["ann"]) > 0 and not code.native and not satisfies(value, param["ann"]):
             throw "argument '" + param["name"] + "' must be " + describeAnnotation(param["ann"]) + ", got " + typeName(value)
         frame.append(value)
 
@@ -429,12 +469,14 @@ var bindNative = Function(args, kwargs, params, name, required, bounded):
             throw name + "() got multiple values for argument '" + pair[0] + "'"
         given.add(at)
         while len(out) <= at:
-            out.append(None)
+            out.append(UNSET)
         out[at] = pair[1]
     for i in range(required):
         if i not in given:
             throw name + "() missing required argument '" + params[i] + "'"
     return out
+# A parameter skipped by a later keyword holds UNSET; a builtin reads it as None.
+var withoutGaps = Function(args): return List(map(Function(v): return None if type(v) == UNSET_TYPE else v, args))
 
 # ---- operators ----
 var SPECIAL = {"+": "_add_", "-": "_sub_", "*": "_mul_", "/": "_div_", "//": "_floordiv_", "%": "_mod_",
@@ -444,7 +486,7 @@ var contains = Function(container, item):
         return item in container
     if type(container) != INSTANCE:
         throw "type '" + typeName(container) + "' does not support 'in'"
-    return Bool(container.special("_contains_", [item], "'" + container.cls.name + "' does not support 'in'"))
+    return Bool(container.special("_contains_", [item]))
 var equal = Function(l, r): return l == r
 var notEqual = Function(l, r):
     # A class's own _ne_ wins over negating _eq_, whichever side it is on.
@@ -477,7 +519,7 @@ var boxedBinary = Function(op, l, r):
     if op == "notin":
         return not contains(r, l)
     if type(l) == INSTANCE:
-        return l.special(SPECIAL[op], [r], "'" + l.cls.name + "' has no operator '" + SPECIAL[op] + "'")
+        return l.special(SPECIAL[op], [r])
     if type(l) not in PLAIN:
         throw "type '" + l.typename() + "' does not support this binary operator"
     try:
@@ -489,7 +531,7 @@ var negate = Function(v):
     if type(v) in PLAIN:
         return -v
     if type(v) == INSTANCE:
-        return v.special("_neg_", [], "'" + v.cls.name + "' has no operator '_neg_'")
+        return v.special("_neg_", [])
     throw "type '" + v.typename() + "' does not support this unary operator"
 # `not` on an instance may be overloaded, and then returns whatever _not_ does.
 var invert = Function(v):
@@ -507,7 +549,7 @@ var getItem = Function(obj, keys):
             throw "type '" + kind + "' takes exactly one index"
         return obj[keys[0]]
     if kind == INSTANCE:
-        return obj.special("_getitem_", keys, "'" + obj.cls.name + "' object is not indexable")
+        return obj.special("_getitem_", keys)
     throw "type '" + obj.typename() + "' is not indexable"
 var getSlice = Function(obj, key):
     if type(obj) in PLAIN:
@@ -520,6 +562,6 @@ var setItem = Function(obj, keys, value):
             throw "type '" + kind + "' takes exactly one index"
         obj[keys[0]] = value
     elif kind == INSTANCE:
-        obj.special("_setitem_", keys + [value], "'" + obj.cls.name + "' does not support item assignment")
+        obj.special("_setitem_", keys + [value])
     else:
         throw "type '" + obj.typename() + "' does not support item assignment"

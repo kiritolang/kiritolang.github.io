@@ -1,0 +1,379 @@
+# The object-graph core of the `serialize` and `dump` modules, mirroring src/kirito/stdlib_serde.hpp: any
+# value as a flat table of nodes that refer to each other by index, so shared references and cycles survive.
+# It is part of the interpreter because functions and classes travel as their source plus the variables they
+# capture, which only the interpreter can see. The two modules turn the table into text and bytes.
+#
+# A node is [tag, text, class name, number, links]:
+#   N None   B Bool   I Integer   F Float (number)   S String (text)   M module (text: its name)
+#   L List   T Set    D Dict: links are the members (a Dict's: key, value, key, value, ...)
+#   O instance: text is its class, links its attributes like a Dict
+#   P instance with _getstate_: text is its class, the one link its state
+#   U function: text is its source, links its captured variables like a Dict
+#   C class: text is its source, then its name; the first `number` pairs of links are needed to run its body
+var values = import("values")
+var INSTANCE = values.INSTANCE
+var CLASS = values.CLASS
+var FUNCTION = values.FUNCTION
+var NO_KEYWORDS = values.NO_KEYWORDS
+var typeName = values.typeName
+var MAX_DEPTH = 900
+
+# ---- captured variables ----
+# Calls found(name node, scopes between it and the starting one) for every variable under `tree`.
+var scanNames = Function(tree, level, found):
+    if type(tree) == "List":
+        for item in tree:
+            scanNames(item, level, found)
+    elif type(tree) == "Dict":
+        var k = tree.get("k")
+        if k == "name" and "hops" in tree:
+            found(tree, level)
+        elif k == "func":
+            scanNames([tree["params"], tree["body"]], level + 1, found)
+        elif k == "class":
+            scanNames(tree["base"], level, found)
+            scanNames(tree["body"], level + 1, found)
+        else:
+            for key in tree:
+                if type(tree[key]) == "Dict" or type(tree[key]) == "List":
+                    scanNames(tree[key], level, found)
+# name -> value of what `trees`, whose own scope is `level` deep, read from `frame` and the frames above it.
+var captures = Function(trees, level, frame):
+    var out = {}
+    var note = Function(node, depth):
+        if node["hops"] >= depth:
+            var at = frame
+            for i in range(node["hops"] - depth):
+                at = at[0]
+            if type(at[node["slot"]]) != values.UNSET_TYPE:
+                out[node["v"]] = at[node["slot"]]
+    scanNames(trees, level, note)
+    return out
+# What a class needs when its body runs: its base and every initializer that is not a method.
+var eagerParts = Function(node):
+    var out = []
+    for statement in node["body"]:
+        if statement["k"] != "var" or statement["e"]["k"] != "func":
+            out.append(statement)
+    return out
+
+# ---- flattening ----
+class Flattener:
+    var _init_ = Function(self, verb):
+        self.verb = verb
+        self.nodes = []
+        self.known = {}                   # id of a visited object -> its index
+        self.kept = []                    # the visited objects: an id is only unique while its object lives
+        self.depth = 0
+    var add = Function(self, node):
+        self.nodes.append(node)
+        return len(self.nodes) - 1
+    var text = Function(self, s): return self.add(["S", s, "", 0, []])
+    var visit = Function(self, v):
+        if id(v) in self.known:
+            return self.known[id(v)]
+        self.kept.append(v)
+        var at = self.add(["N", "", "", 0, []])
+        self.known[id(v)] = at
+        self.depth = self.depth + 1
+        if self.depth > MAX_DEPTH:
+            throw "structure too deeply nested to " + self.verb
+        self.nodes[at] = self.node(v)
+        self.depth = self.depth - 1
+        return at
+    var pairs = Function(self, table, skip = []):
+        var links = []
+        for name in sorted(table.keys()):
+            if name not in skip:
+                links.append(self.text(name))
+                links.append(self.visit(table[name]))
+        return links
+    var node = Function(self, v):
+        var kind = type(v)
+        if kind == "None":
+            return ["N", "", "", 0, []]
+        if kind == "Bool":
+            return ["B", "", "", 1 if v else 0, []]
+        if kind == "Integer":
+            return ["I", "", "", v, []]
+        if kind == "Float":
+            return ["F", "", "", v, []]
+        if kind == "String":
+            return ["S", v, "", 0, []]
+        if kind == "List" or kind == "Set":
+            return ["L" if kind == "List" else "T", "", "", 0, List(map(self.visit, v))]
+        if kind == "Dict":
+            var links = []
+            for key in v:
+                links.append(self.visit(key))
+                links.append(self.visit(v[key]))
+            return ["D", "", "", 0, links]
+        if kind == "Bytes":
+            return ["P", "Bytes", "", 0, [self.text(v.decode("latin-1"))]]
+        if kind == INSTANCE:
+            return self.instance(v)
+        if kind == values.MODULE:
+            return ["M", v.name, "", 0, []]
+        if kind == FUNCTION and not v.code.native:
+            return ["U", v.code.node["source"], "", 0, self.pairs(captures([v.code.node["params"], v.code.node["body"]], 1, v.frame))]
+        if kind == CLASS and not v.native:
+            var source = v.node["source"]
+            var all = captures(v.node["body"], 1, v.frame)
+            var eager = captures(eagerParts(v.node), 1, v.frame)
+            for base in [captures(v.node["base"], 0, v.frame)]:
+                for name in base:
+                    eager[name] = base[name]
+            var first = self.pairs(eager)
+            return ["C", source, v.name, len(first) // 2, first + self.pairs(all, eager)]
+        if typeName(v) == "Function":                # a builtin, a bound method or a stand-in's constructor
+            throw "cannot " + self.verb + " a native/built-in function '" + (v.code.name if kind == FUNCTION else v.name) + "' (only Kirito-defined functions are serializable; a module reconnects by import)"
+        if kind in values.PLAIN:
+            throw "cannot " + self.verb + " type '" + kind + "'"
+        throw "cannot " + self.verb + " type '" + typeName(v) + "'" + (" (define _getstate_/_setstate_ to make it serializable)" if v.resource else "")
+    var instance = Function(self, v):
+        # The class of a user instance travels too, so the result stands on its own.
+        if not v.cls.native:
+            discard self.visit(v.cls)
+        if v.cls.find("_getstate_") != None:
+            var state = v.special("_getstate_", [])
+            return ["P", v.cls.name, "", 0, [self.visit(state)]]
+        if v.cls.native:
+            throw "cannot " + self.verb + " type '" + v.cls.name + "' (define _getstate_/_setstate_ to make it serializable)"
+        if v.cls.find("_setstate_") != None:
+            throw "cannot serialize '" + v.cls.name + "': it defines _setstate_ but no _getstate_"
+        var links = []
+        for name in v.attrs:
+            links.append(self.text(name))
+            links.append(self.visit(v.attrs[name]))
+        return ["O", v.cls.name, "", 0, links]
+# value -> [nodes, index of the value]
+var flatten = Function(value, verb):
+    var f = Flattener(verb)
+    var root = f.visit(value)
+    return [f.nodes, root]
+
+# ---- rebuilding ----
+var pairsOf = Function(links):
+    var out = []
+    for i in range(0, len(links) - 1, 2):
+        out.append([links[i], links[i + 1]])
+    return out
+var isContainer = Function(tag): return tag == "L" or tag == "T" or tag == "D"
+var SIMPLE = Set(["N", "B", "I", "F", "S", "M", "U"])
+
+class Rebuilder:
+    # `evaluate(St, source, names, values)` runs source in a new scope with those variables; returns its frame
+    # and variable names. `load(name)` imports a module.
+    var _init_ = Function(self, St, nodes, evaluate, load):
+        self.St = St
+        self.nodes = nodes
+        self.evaluate = evaluate
+        self.load = load
+        self.made = [None] * len(nodes)
+        self.exists = [False] * len(nodes)
+        self.frames = {}                  # function or class node -> the frame holding its captured variables
+        self.building = Set()
+        for node in nodes:
+            for link in node[4]:
+                if link < 0 or link >= len(nodes):
+                    throw "serialized child id out of range"
+    var put = Function(self, i, value):
+        self.made[i] = value
+        self.exists[i] = True
+    var name = Function(self, i):
+        if self.nodes[i][0] != "S":
+            throw "cannot deserialize: a free-variable name is not a String"
+        return self.nodes[i][1]
+    var findClass = Function(self, name):
+        var classes = self.St["classes"]
+        if name in classes:
+            return classes[name]
+        for known in classes:
+            if known.split(":")[-1] == name.split(":")[-1]:
+                return classes[known]
+        return None
+
+    var leaves = Function(self):
+        for i, node in enumerate(self.nodes):
+            var tag = node[0]
+            if tag == "N":
+                self.put(i, None)
+            elif tag == "B":
+                self.put(i, node[3] != 0)
+            elif tag == "I" or tag == "F":
+                self.put(i, node[3])
+            elif tag == "S":
+                self.put(i, node[1])
+            elif tag == "M":
+                self.put(i, self.load(node[1]))
+            elif tag == "U":
+                self.function(i, node)
+    # A function's captured variables may not exist yet; they are filled in later.
+    var function = Function(self, i, node):
+        var names = List(map(Function(pair): return self.name(pair[0]), pairsOf(node[4])))
+        try:
+            var scope = self.evaluate(self.St, "var __result__ = " + node[1], names, [None] * len(names))
+            self.put(i, scope[1][scope[0].index("__result__") + 2])
+            self.frames[i] = scope[1]
+        catch String as e:
+            throw "cannot deserialize function: " + e
+    var shell = Function(self, i):
+        if self.exists[i]:
+            return None
+        var node = self.nodes[i]
+        if node[0] == "L":
+            self.put(i, [])
+        elif node[0] == "T":
+            self.put(i, Set())
+        elif node[0] == "D":
+            self.put(i, {})
+        elif node[0] == "P" and node[1] == "Bytes":
+            self.put(i, self.name(node[4][0]).encode("latin-1"))
+        elif node[0] == "O" or node[0] == "P":
+            var cls = self.findClass(node[1])
+            if cls == None:
+                throw "cannot deserialize '" + node[1] + "': no class or registered deserializer in this VM" if node[0] == "P" else "cannot deserialize: class '" + node[1] + "' is not defined in this VM"
+            self.put(i, values.Instance(cls))
+    var fill = Function(self, i):
+        var node = self.nodes[i]
+        var target = self.made[i]
+        if node[0] == "L":
+            for link in node[4]:
+                target.append(self.made[link])
+        elif node[0] == "T":
+            for link in node[4]:
+                target.add(self.made[link])
+        else:
+            for pair in pairsOf(node[4]):
+                target[self.made[pair[0]]] = self.made[pair[1]]
+    # The containers made only of simple values and each other, completely.
+    var simpleContainers = Function(self):
+        var simple = List(map(Function(node): return node[0] in SIMPLE or isContainer(node[0]), self.nodes))
+        var changed = True
+        while changed:
+            changed = False
+            for i, node in enumerate(self.nodes):
+                if simple[i] and isContainer(node[0]) and not all(map(Function(link): return simple[link], node[4])):
+                    simple[i] = False
+                    changed = True
+        var out = []
+        for i, node in enumerate(self.nodes):
+            if simple[i] and isContainer(node[0]):
+                self.shell(i)
+                out.append(i)
+        for i in out:
+            self.fill(i)
+        return Set(out)
+
+    # Everything a class body could touch: what its eager variables name, and what that reaches through
+    # functions' captured variables and containers.
+    var reachable = Function(self, start):
+        var out = []
+        var stack = List(map(Function(pair): return pair[1], pairsOf(self.nodes[start][4])[:self.nodes[start][3]]))
+        while len(stack) > 0:
+            var i = stack.pop()
+            if i in out or i == start:
+                continue
+            out.append(i)
+            var node = self.nodes[i]
+            if node[0] == "U" or node[0] == "C":
+                stack.extend(List(map(Function(pair): return pair[1], pairsOf(node[4]))))
+            elif isContainer(node[0]):
+                stack.extend(node[4])
+        return out
+    var buildClass = Function(self, i):
+        if self.exists[i]:
+            return None
+        var node = self.nodes[i]
+        var existing = self.findClass(node[2])
+        if existing != None:              # reconnect to the class this program already has
+            self.put(i, existing)
+            return None
+        if i in self.building:
+            throw "cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)"
+        self.building.add(i)
+        var pairs = pairsOf(node[4])
+        for pair in pairs[:node[3]]:
+            if self.nodes[pair[1]][0] == "C":
+                self.buildClass(pair[1])
+        var reach = self.reachable(i)
+        for j in reach:
+            if self.nodes[j][0] == "C" and j not in self.building:
+                self.buildClass(j)
+        for j in reach:
+            if self.nodes[j][0] != "C" and (self.nodes[j][0] != "O" or self.findClass(self.nodes[j][1]) != None):
+                self.shell(j)
+        for j in reach:
+            if j in self.frames:
+                self.bind(j)
+        var names = List(map(Function(pair): return self.name(pair[0]), pairs))
+        var bound = []
+        for at, pair in enumerate(pairs):
+            bound.append(self.made[pair[1]] if at < node[3] else None)
+        try:
+            self.frames[i] = self.evaluate(self.St, node[1], names, bound)[1]
+        catch String as e:
+            throw "cannot deserialize class '" + node[2] + "': " + e
+        var cls = self.findClass(node[2])
+        if cls == None:
+            throw "cannot deserialize class '" + node[2] + "': re-parse did not define it"
+        self.put(i, cls)
+        self.building.discard(i)
+    # Give a function's or class's captured variables their real values, as far as they exist.
+    var bind = Function(self, i):
+        for at, pair in enumerate(pairsOf(self.nodes[i][4])):
+            if self.exists[pair[1]]:
+                self.frames[i][at + 2] = self.made[pair[1]]
+
+    var attributes = Function(self, i):
+        for pair in pairsOf(self.nodes[i][4]):
+            if self.nodes[pair[0]][0] != "S":
+                throw "cannot deserialize: instance attribute name is not a String"
+            self.made[i].attrs[self.nodes[pair[0]][1]] = self.made[pair[1]]
+    var restore = Function(self, i):
+        var node = self.nodes[i]
+        if type(self.made[i]) == INSTANCE:
+            if self.made[i].cls.find("_setstate_") == None:
+                throw "cannot deserialize '" + node[1] + "': it defines _getstate_ but no _setstate_"
+            discard self.made[i].special("_setstate_", [self.made[node[4][0]]])
+    # 0: hashes by value already; 1: once its own attributes or native state are in place; 2: only after a
+    # user class has restored its state.
+    var lateness = Function(self, i):
+        var tag = self.nodes[i][0]
+        if tag == "O":
+            return 1
+        if tag == "P":
+            return 2 if type(self.made[i]) == INSTANCE and not self.made[i].cls.native else 1
+        return 0
+    var run = Function(self, root):
+        self.leaves()
+        var complete = self.simpleContainers()
+        for i, node in enumerate(self.nodes):
+            if node[0] == "C":
+                self.buildClass(i)
+        for i in range(len(self.nodes)):
+            self.shell(i)
+        # A Dict or Set can only be filled once its keys have the content they are hashed by.
+        var phases = [[], [], []]
+        for i, node in enumerate(self.nodes):
+            if isContainer(node[0]) and i not in complete:
+                var keys = [] if node[0] == "L" else node[4] if node[0] == "T" else List(map(Function(pair): return pair[0], pairsOf(node[4])))
+                phases[max([0] + List(map(self.lateness, keys)))].append(i)
+        for i in phases[0]:
+            self.fill(i)
+        for i, node in enumerate(self.nodes):
+            if node[0] == "O":
+                self.attributes(i)
+        for phase in [1, 2]:
+            for i, node in enumerate(self.nodes):
+                if node[0] == "P" and self.lateness(i) == phase:
+                    self.restore(i)
+            for i in phases[phase]:
+                self.fill(i)
+        for i in self.frames:
+            self.bind(i)
+        return self.made[root]
+var rebuild = Function(St, nodes, root, evaluate, load):
+    if root < 0 or root >= len(nodes):
+        throw "serialized root id out of range"
+    return Rebuilder(St, nodes, evaluate, load).run(root)

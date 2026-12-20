@@ -1,401 +1,216 @@
-# The `json` module in pure Kirito: a recursive-descent parser (loads/parse) and a serializer
-# (dumps/stringify, compact or indented). Objects map to Dict, arrays to List.
+# The `json` module, mirroring src/kirito/stdlib_json.hpp. Numbers are scanned leniently on purpose (a leading
+# zero, a trailing dot and an empty exponent are accepted), as they are natively.
+var _ESCAPES = {"\"": "\"", "\\": "\\", "/": "/", "n": "\n", "t": "\t", "r": "\r", "b": chr(8), "f": chr(12)}
+var _LITERALS = {"t": ["true", True], "f": ["false", False], "n": ["null", None], "N": ["NaN", 1e999 - 1e999], "I": ["Infinity", 1e999]}
+var _MAX_DEPTH = 1000
 
-var math = import("math")
+var _fail = Function(message): throw "JSON parse error: " + message
 
-# --- parser ---------------------------------------------------------------------------------------
-var _ws = Function(s, i):
-    var n = len(s)
-    while i < n and (s[i] == " " or s[i] == "\t" or s[i] == "\n" or s[i] == "\r"):
-        i = i + 1
-    return i
-
-var _hexVal = Function(c):
-    if c >= "0" and c <= "9":
-        return ord(c) - 48
-    if c >= "a" and c <= "f":
-        return ord(c) - 87
-    if c >= "A" and c <= "F":
-        return ord(c) - 55
-    throw "json: bad \\u escape"
-
-# parse a single non-container (scalar) value at i; returns [value, nextIndex]
-var _parseScalar = Function(s, i):
-    var c = s[i]
-    if c == "\"":
-        return _parseStr(s, i)
-    if c == "t":
-        if s[i:i + 4] == "true":
-            return [True, i + 4]
-        throw "json: invalid literal"
-    if c == "f":
-        if s[i:i + 5] == "false":
-            return [False, i + 5]
-        throw "json: invalid literal"
-    if c == "n":
-        if s[i:i + 4] == "null":
-            return [None, i + 4]
-        throw "json: invalid literal"
-    # Non-finite floats (and what dumps emits): NaN / Infinity / -Infinity.
-    if c == "N":
-        if s[i:i + 3] == "NaN":
-            return [math.nan, i + 3]
-        throw "json: invalid literal"
-    if c == "I":
-        if s[i:i + 8] == "Infinity":
-            return [math.inf, i + 8]
-        throw "json: invalid literal"
-    if c == "-" and s[i:i + 9] == "-Infinity":
-        return [0.0 - math.inf, i + 9]
-    # A number starts with '-' or a digit ONLY (no leading '+', no leading '.') -- anything else here
-    # is not a valid JSON value.
-    if c == "-" or (c >= "0" and c <= "9"):
-        return _parseNum(s, i)
-    throw "json: unexpected character"
-
-# Parse one JSON value at i; returns [value, nextIndex]. ITERATIVE (explicit container stack) rather
-# than recursive descent: the self-host runs this on the native call stack, so a recursive parser
-# would overflow the host stack on deep input long before any depth counter fired. The explicit stack
-# lets nesting be bounded exactly at 1000 (matching native) with a clean "nesting too deep" instead.
-var _parseVal = Function(s, i0):
-    var n = len(s)
-    var stack = []               # in-progress containers: {"arr":Bool, "box":list|dict, "key":pending}
-    var i = i0
-    var mode = "value"           # value -> parse a value; key -> parse an object key; complete -> attach `pending`
-    var pending = None
-    while True:
-        if mode == "value":
-            i = _ws(s, i)
-            if i >= n:
-                throw "json: unexpected character"     # EOF where a value was expected (native wording)
-            var c = s[i]
-            if c == "[" or c == "{":
-                if len(stack) >= 1000:
-                    throw "json: nesting too deep"
-                var isArr = c == "["
-                stack.append({"arr": isArr, "box": [] if isArr else {}, "key": None})
-                i = _ws(s, i + 1)
-                var closer = "]" if isArr else "}"
-                if i < n and s[i] == closer:
-                    i = i + 1
-                    pending = stack.pop()["box"]
-                    mode = "complete"
-                else:
-                    mode = "value" if isArr else "key"
-            else:
-                var r = _parseScalar(s, i)
-                pending = r[0]
-                i = r[1]
-                mode = "complete"
-        elif mode == "key":
-            i = _ws(s, i)
-            if i >= n or s[i] != "\"":
-                throw "json: expected string key"
-            var kr = _parseStr(s, i)
-            stack[len(stack) - 1]["key"] = kr[0]
-            i = _ws(s, kr[1])
-            if i >= n or s[i] != ":":
-                throw "json: expected ':'"
-            i = i + 1
-            mode = "value"
-        else:
-            # mode == "complete": `pending` holds a finished value -- attach to the enclosing container
-            # (or return it at top level), then consume this container's separator / closer.
-            if len(stack) == 0:
-                return [pending, i]
-            var top = stack[len(stack) - 1]
-            if top["arr"]:
-                top["box"].append(pending)
-            else:
-                top["box"][top["key"]] = pending
-            i = _ws(s, i)
-            var arr = top["arr"]
-            var sep = "]" if arr else "}"
-            var errsep = "json: expected ',' or ']'" if arr else "json: expected ',' or '}'"
-            if i >= n:
-                throw errsep
-            if s[i] == ",":
-                i = i + 1
-                mode = "value" if arr else "key"
-            elif s[i] == sep:
-                i = i + 1
-                pending = stack.pop()["box"]
-                mode = "complete"
-            else:
-                throw errsep
-
-var _parseStr = Function(s, i):
-    i = i + 1
-    var out = ""
-    var n = len(s)
-    while i < n and s[i] != "\"":
-        var c = s[i]
-        if c == "\\":
-            i = i + 1
-            if i >= n:
-                throw "json: bad escape"
-            var e = s[i]
-            if e == "n":
-                out = out + "\n"
-            elif e == "t":
-                out = out + "\t"
-            elif e == "r":
-                out = out + "\r"
-            elif e == "b":
-                out = out + chr(8)
-            elif e == "f":
-                out = out + chr(12)
-            elif e == "/":
-                out = out + "/"
-            elif e == "\\":
-                out = out + "\\"
-            elif e == "\"":
-                out = out + "\""
-            elif e == "u":
-                var cp = _hexVal(s[i + 1]) * 4096 + _hexVal(s[i + 2]) * 256 + _hexVal(s[i + 3]) * 16 + _hexVal(s[i + 4])
-                i = i + 4
-                # Combine a UTF-16 surrogate pair (an astral code point, e.g. an emoji) into one code
-                # point -- but only when a well-formed \uXXXX low surrogate actually follows; a lone
-                # high surrogate must NOT blindly read past the end of the string looking for one.
-                if cp >= 55296 and cp <= 56319 and i + 6 < n and s[i + 1] == "\\" and s[i + 2] == "u":
-                    var lo = _hexVal(s[i + 3]) * 4096 + _hexVal(s[i + 4]) * 256 + _hexVal(s[i + 5]) * 16 + _hexVal(s[i + 6])
-                    if lo >= 56320 and lo <= 57343:
-                        cp = 65536 + (cp - 55296) * 1024 + (lo - 56320)
-                        i = i + 6
-                    # else: the high surrogate is unpaired -> it becomes U+FFFD below and the following
-                    # \u escape is left to re-parse on its own (matches native / WHATWG), not an error.
-                # An unpaired surrogate (a lone high or a lone low) isn't a valid code point by itself
-                # and would encode to malformed UTF-8; substitute U+FFFD (matches browsers/WHATWG) so
-                # the decoded String is always well-formed.
-                if cp >= 55296 and cp <= 57343:
-                    cp = 65533
-                out = out + chr(cp)
-            else:
-                throw "json: bad escape"
-            i = i + 1
-        else:
-            out = out + c
-            i = i + 1
-    if i >= n:
-        throw "json: unterminated string"
-    return [out, i + 1]
-
-# Does a decimal magnitude (digits only, no sign) fit in a signed int64? Bound is 2^63-1 for a
-# positive value, 2^63 for a negative one. Compares as digit strings (length, then lexicographic on
-# equal length) so no int64 arithmetic — which would itself overflow — is needed.
-var _int64Fits = Function(digits, neg):
-    var bound = "9223372036854775807"
-    if neg:
-        bound = "9223372036854775808"
-    var d = digits
-    var z = 0
-    while z < len(d) - 1 and d[z] == "0":       # strip leading zeros
-        z = z + 1
-    d = d[z:len(d)]
-    if len(d) < len(bound):
-        return True
-    if len(d) > len(bound):
-        return False
-    return d <= bound
-
-var _parseNum = Function(s, i):
-    var start = i
-    var n = len(s)
-    var isFloat = False
-    if i < n and s[i] == "-":
-        i = i + 1
-    while i < n and s[i] >= "0" and s[i] <= "9":
-        i = i + 1
-    if i < n and s[i] == ".":
-        isFloat = True
-        i = i + 1
-        while i < n and s[i] >= "0" and s[i] <= "9":
-            i = i + 1
-    if i < n and (s[i] == "e" or s[i] == "E"):
-        isFloat = True
-        i = i + 1
-        if i < n and (s[i] == "-" or s[i] == "+"):
-            i = i + 1
-        while i < n and s[i] >= "0" and s[i] <= "9":
-            i = i + 1
-    var text = s[start:i]
-    if len(text) == 0 or text == "-":
-        throw "json: invalid number"
-    if isFloat:
-        # A JSON number that overflows Float widens to ±inf (matches native, which mirrors CPython
-        # and other dynamic languages instead of throwing). The host `Float()` throws on overflow,
-        # so trap it and fall back to a signed infinity.
-        try:
-            return [Float(text), i]
-        catch:
-            if text[0] == "-":
-                return [0.0 - math.inf, i]
-            return [math.inf, i]
-    # An integer token too large for int64 widens to Float (native mirrors dynamic languages), rather
-    # than wrapping the way the host Integer() constructor would.
-    var neg = text[0] == "-"
-    var mag = text
-    if neg:
-        mag = text[1:len(text)]
-    if _int64Fits(mag, neg):
-        return [Integer(text), i]
-    try:
-        return [Float(text), i]
-    catch:
-        if neg:
-            return [0.0 - math.inf, i]
-        return [math.inf, i]
-
-var loads = Function(text):
-    var r = _parseVal(text, 0)
-    var i = _ws(text, r[1])
-    if i != len(text):
-        throw "json: trailing characters after JSON value"
-    return r[0]
-
-var parse = loads
-
-# --- serializer -----------------------------------------------------------------------------------
-var _hexDigits = "0123456789abcdef"
-
-var _escapeStr = Function(s):
-    var out = "\""
-    for c in s:
+class _Parser:
+    var _init_ = Function(self, text):
+        self.chars = List(text)
+        self.chars.append("")             # the end: equal to no character
+        self.pos = 0
+        self.depth = 0
+    # The next character that is not white space.
+    var peek = Function(self):
+        var c = self.chars[self.pos]
+        while c == " " or c == "\n" or c == "\t" or c == "\r":
+            self.pos = self.pos + 1
+            c = self.chars[self.pos]
+        return c
+    var value = Function(self):
+        var c = self.peek()
         if c == "\"":
-            out = out + "\\\""
-        elif c == "\\":
-            out = out + "\\\\"
-        elif c == "\n":
-            out = out + "\\n"
-        elif c == "\t":
-            out = out + "\\t"
-        elif c == "\r":
-            out = out + "\\r"
-        elif c == chr(8):
-            out = out + "\\b"
-        elif c == chr(12):
-            out = out + "\\f"
-        elif ord(c) < 32:
-            # JSON requires control characters U+0000..U+001F to be \u-escaped; emitting them raw
-            # produces invalid JSON. Other code points (incl. non-ASCII) pass through unchanged.
-            var o = ord(c)
-            out = out + "\\u00" + _hexDigits[o // 16] + _hexDigits[o % 16]
+            return self.string()
+        if c == "{" or c == "[":
+            self.depth = self.depth + 1
+            if self.depth > _MAX_DEPTH:
+                _fail("nesting too deep")
+            var out = self.object() if c == "{" else self.array()
+            self.depth = self.depth - 1
+            return out
+        if c in _LITERALS:
+            return self.literal(_LITERALS[c][0], _LITERALS[c][1])
+        if c == "-" and self.chars[self.pos + 1] == "I" and "".join(self.chars[self.pos + 1:self.pos + 9]) == "Infinity":
+            self.pos = self.pos + 9
+            return -1e999
+        if c == "-" or c.isdigit():
+            return self.number()
+        _fail("unexpected character")
+    var literal = Function(self, word, value):
+        if "".join(self.chars[self.pos:self.pos + len(word)]) != word:
+            _fail("invalid literal")
+        self.pos = self.pos + len(word)
+        return value
+    # After an element: step over a comma (True), or over the closing bracket (False).
+    var more = Function(self, closer):
+        var c = self.peek()
+        self.pos = self.pos + 1
+        if c != "," and c != closer:
+            _fail("expected ',' or '" + closer + "'")
+        return c == ","
+    var object = Function(self):
+        var out = {}
+        self.pos = self.pos + 1
+        if self.peek() == "}":
+            self.pos = self.pos + 1
+            return out
+        while True:
+            if self.peek() != "\"":
+                _fail("expected string key")
+            var key = self.string()
+            if self.peek() != ":":
+                _fail("expected ':'")
+            self.pos = self.pos + 1
+            out[key] = self.value()
+            if not self.more("}"):
+                return out
+    var array = Function(self):
+        var out = []
+        self.pos = self.pos + 1
+        if self.peek() == "]":
+            self.pos = self.pos + 1
+            return out
+        while True:
+            out.append(self.value())
+            if not self.more("]"):
+                return out
+    var string = Function(self):
+        var out = []
+        self.pos = self.pos + 1
+        while self.chars[self.pos] != "\"":
+            var c = self.chars[self.pos]
+            self.pos = self.pos + 1
+            if c == "":
+                _fail("unterminated string")
+            out.append(self.escape() if c == "\\" else c)
+        self.pos = self.pos + 1
+        return "".join(out)
+    var escape = Function(self):
+        var c = self.chars[self.pos]
+        self.pos = self.pos + 1
+        if c in _ESCAPES:
+            return _ESCAPES[c]
+        if c != "u":
+            _fail("bad escape")
+        var code = self.hex4()
+        if code >= 0xD800 and code <= 0xDBFF and self.chars[self.pos] == "\\" and self.chars[self.pos + 1] == "u":
+            var start = self.pos
+            self.pos = self.pos + 2
+            var low = self.hex4()
+            if low >= 0xDC00 and low <= 0xDFFF:
+                return chr(0x10000 + (code - 0xD800) * 1024 + low - 0xDC00)
+            self.pos = start
+        return chr(0xFFFD if code >= 0xD800 and code <= 0xDFFF else code)      # an unpaired surrogate
+    var hex4 = Function(self):
+        if self.pos + 4 >= len(self.chars):
+            _fail("bad \\u escape")
+        var code = 0
+        for c in self.chars[self.pos:self.pos + 4]:
+            var digit = "0123456789abcdef".find(c.lower())
+            if digit < 0:
+                _fail("invalid \\u escape (expected hex digits)")
+            code = code * 16 + digit
+        self.pos = self.pos + 4
+        return code
+    var digits = Function(self):
+        while self.chars[self.pos].isdigit():
+            self.pos = self.pos + 1
+    var number = Function(self):
+        var start = self.pos
+        var isFloat = False
+        if self.chars[self.pos] == "-":
+            self.pos = self.pos + 1
+        self.digits()
+        if self.chars[self.pos] == ".":
+            isFloat = True
+            self.pos = self.pos + 1
+            self.digits()
+        var mantissa = "".join(self.chars[start:self.pos])
+        var exponent = ""
+        if self.chars[self.pos].lower() == "e":
+            isFloat = True
+            self.pos = self.pos + 1
+            var at = self.pos
+            if self.chars[self.pos] == "+" or self.chars[self.pos] == "-":
+                self.pos = self.pos + 1
+            self.digits()
+            exponent = "".join(self.chars[at:self.pos])
+        if mantissa == "-" or mantissa == "":
+            _fail("invalid number")
+        if not isFloat:
+            try:
+                return Integer(mantissa)
+            catch String as e:
+                exponent = ""             # too large for an Integer: becomes a Float
+        if mantissa in [".", "-."]:
+            _fail("invalid number")
+        if exponent in ["", "+", "-"]:
+            exponent = "0"
+        try:
+            return Float(mantissa + "e" + exponent)
+        catch String as e:
+            return -1e999 if mantissa[0] == "-" else 1e999
+
+var parse = Function(text : String):
+    if type(text) != "String":
+        throw "json.parse expected String, got '" + type(text) + "'"
+    var parser = _Parser(text)
+    var value = parser.value()
+    if parser.peek() != "":
+        _fail("trailing characters after JSON value")
+    return value
+
+var _WRITTEN = {"\"": "\\\"", "\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r", chr(8): "\\b", chr(12): "\\f"}
+var _quoted = Function(text):
+    var out = []
+    for c in text:
+        if c in _WRITTEN:
+            out.append(_WRITTEN[c])
+        elif c < " ":
+            out.append("\\u00" + format(ord(c), "02x"))
         else:
-            out = out + c
-    return out + "\""
-
-# Shortest round-tripping decimal for a finite Float, matching native jsonFloat (floatToRoundtrip).
-# The host String() display (~15 sig digits) already uses the shortest form in the right notation
-# (100.0, not 1e+02) for any value that round-trips at that width -- most values -- so prefer it;
-# only when it's lossy (needs 16-17 digits, e.g. 0.1+0.2) fall back to a 16- then 17-sig form. This
-# keeps native's fixed-vs-scientific choice, which a bare `.Ng` trial would get wrong (`.1g` of 100.0
-# is "1e+02").
-var _floatRepr = Function(v):
-    var disp = String(v)
-    if Float(disp) == v:
-        return disp
-    var s16 = format(v, ".16g")
-    if Float(s16) == v:
-        return s16
-    return format(v, ".17g")
-
-var _dump = Function(v, indent, depth, active):
-    var t = type(v)
-    if v == None:
-        return "null"
-    if t == "Bool":
-        if v:
-            return "true"
-        return "false"
-    if t == "Integer":
-        return String(v)
-    if t == "Float":
-        if v != v:
-            return "NaN"
-        if v > 1.7976931348623157e308:
-            return "Infinity"
-        if v < 0 - 1.7976931348623157e308:
-            return "-Infinity"
-        var s = _floatRepr(v)
-        # A whole-valued Float formats without any '.'/'e' ("5", "-0"); JSON would then re-read it as
-        # an Integer, losing the type. Force float-ness by appending ".0" so 5.0 -> "5.0" round-trips.
-        var floaty = False
-        for ch in s:
-            if ch == "." or ch == "e" or ch == "E":
-                floaty = True
-        if not floaty:
-            s = s + ".0"
-        return s
-    if t == "String":
-        return _escapeStr(v)
-    if t == "List" or t == "Dict":
-        # Cycle guard by object identity (id()): a container already on the active DFS path would
-        # otherwise recurse forever (and overflow the host stack). Track ids, not values, since a
-        # cyclic container's own == is non-terminating.
-        var oid = id(v)
-        if oid in active:
-            throw "cannot serialize a cyclic structure to JSON"
-        active.append(oid)
-        var res = "null"
-        if t == "List":
-            res = _dumpSeq(v, indent, depth, "[", "]", False, active)
-        else:
-            res = _dumpSeq(v, indent, depth, "{", "}", True, active)
-        active.pop()
-        return res
-    throw "cannot serialize '" + t + "' to JSON"
-
-var _pad = Function(indent, depth):
-    if indent <= 0:
-        return ""
-    return "\n" + " " * (indent * depth)
-
-var _dumpSeq = Function(v, indent, depth, openc, closec, isObj, active):
-    var keys = v
-    if isObj:
-        var ks = []
-        for k in v:
-            ks.append(k)
-        keys = ks
-    var n = len(keys)
-    if n == 0:
-        return openc + closec
-    var sep = ", "
-    if indent > 0:
-        sep = ","
-    var out = openc
-    var first = True
-    var idx = 0
-    for item in keys:
-        if first:
-            first = False
-        else:
-            out = out + sep
-        out = out + _pad(indent, depth + 1)
-        if isObj:
-            # Object keys must be strings. Bool/None keys use JSON's canonical true/false/null (not
-            # Kirito's "True"/"None", which would not round-trip); other non-string scalars use String().
-            var keyStr = item
-            var kt = type(item)
-            if kt == "Bool":
-                keyStr = "true" if item else "false"
-            elif item == None:
-                keyStr = "null"
-            elif kt != "String":
-                keyStr = String(item)
-            out = out + _escapeStr(keyStr) + ": " + _dump(v[item], indent, depth + 1, active)
-        else:
-            out = out + _dump(item, indent, depth + 1, active)
-        idx = idx + 1
-    out = out + _pad(indent, depth)
-    return out + closec
-
-var dumps = Function(value, indent = 0):
-    var ind = 0
-    if indent != None:
-        ind = indent
-    if ind > 100:
+            out.append(c)
+    return "\"" + "".join(out) + "\""
+var _SCALARS = {"None": Function(v): return "null", "Bool": Function(v): return "true" if v else "false",
+    "Integer": String, "Float": Function(v): return _number(v), "String": _quoted}
+var _number = Function(v):
+    if v != v:
+        return "NaN"
+    if v - v != 0.0:
+        return "Infinity" if v > 0 else "-Infinity"
+    return v.repr()
+var _key = Function(key):
+    return _quoted(key if type(key) == "String" else _SCALARS[type(key)](key) if key == None or type(key) == "Bool" else String(key))
+# `indent` spaces per level, or all on one line for 0. `open` holds the ids of the containers around `v`.
+var _write = Function(v, indent, open):
+    var kind = type(v)
+    if kind in _SCALARS:
+        return _SCALARS[kind](v)
+    if id(v) in open:
+        throw "cannot serialize a cyclic structure to JSON"
+    if len(open) > _MAX_DEPTH:
+        throw "structure too deeply nested to serialize to JSON"
+    if kind != "List" and kind != "Dict":
+        throw "cannot serialize '" + kind + "' to JSON"
+    open.append(id(v))
+    var parts = []
+    for item in v:
+        parts.append(_write(item, indent, open) if kind == "List" else _key(item) + ": " + _write(v[item], indent, open))
+    discard open.pop()
+    var brackets = "[]" if kind == "List" else "{}"
+    if indent == 0 or len(parts) == 0:
+        return brackets[0] + ", ".join(parts) + brackets[1]
+    var pad = " " * indent * len(open)
+    var inner = "\n" + pad + " " * indent
+    return brackets[0] + inner + ("," + inner).join(parts) + "\n" + pad + brackets[1]
+var stringify = Function(value, indent : Integer = 0) -> String:
+    if type(indent) != "Integer":
+        throw "json.stringify indent expected Integer, got '" + type(indent) + "'"
+    if indent > 100:
         throw "json.stringify: indent too large (maximum 100)"
-    return _dump(value, ind, 0, [])
+    return _write(value, max(indent, 0), [])
 
-var stringify = dumps
+var loads = parse
+var dumps = stringify

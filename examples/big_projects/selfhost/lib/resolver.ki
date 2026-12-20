@@ -61,8 +61,9 @@ var declareBlock = Function(scope, body):
             declareBlock(scope, node["default"] if node["default"] != None else [])
 
 class Resolver:
-    var _init_ = Function(self, builtins, module, file):
+    var _init_ = Function(self, builtins, module, file, native):
         self.file = file
+        self.native = native              # resolving a stand-in for a C++ module
         self.builtins = builtins
         self.module = module              # qualifies the classes declared in it; "" for none
 
@@ -134,6 +135,7 @@ class Resolver:
         declareBlock(inner, node["body"])
         node["slots"] = len(inner.slots)
         node["file"] = self.file
+        node["native"] = self.native
         node["names"] = List(inner.slots.keys())
         self.block(inner, node["body"])
 
@@ -229,10 +231,10 @@ var STATEMENTS = {"expr": operand, "discard": operand, "return": operand, "throw
     "switch": Function(r, scope, node): r.switchStatement(scope, node)}
 
 # Resolve a module's statements. `seeded` names occupy the first slots. Returns its slot names, in order.
-var resolveModule = Function(program, seeded, builtins, module, file):
+var resolveModule = Function(program, seeded, builtins, module, file, native):
     var scope = Scope("module", None)
     for name in seeded:
         scope.declare(name)
     declareBlock(scope, program)
-    Resolver(builtins, module, file).block(scope, program)
+    Resolver(builtins, module, file, native).block(scope, program)
     return List(scope.slots.keys())

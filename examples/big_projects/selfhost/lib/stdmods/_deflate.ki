@@ -1,0 +1,267 @@
+# DEFLATE (RFC 1951), mirroring src/kirito/deflate.hpp so that the compressed bytes are the same: one block
+# of fixed Huffman codes over an LZ77 search with bounded hash chains. Works on Lists of byte values.
+var _LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+var _LENGTH_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
+var _DISTANCE_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
+var _DISTANCE_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
+var _MIN_MATCH = 3
+var _MAX_MATCH = 258
+var _WINDOW = 32768
+var _MAX_CHAIN = 64
+var MAX_OUTPUT = 256 * 1024 * 1024
+
+var _reversed = Function(code, bits):
+    var out = 0
+    for i in range(bits):
+        out = out * 2 + code % 2
+        code = code // 2
+    return out
+# symbol -> [its fixed Huffman code, bit-reversed as the stream wants it; its length]
+var _fixedCode = Function(symbol):
+    if symbol <= 143:
+        return [_reversed(0x30 + symbol, 8), 8]
+    if symbol <= 255:
+        return [_reversed(0x190 + symbol - 144, 9), 9]
+    if symbol <= 279:
+        return [_reversed(symbol - 256, 7), 7]
+    return [_reversed(0xC0 + symbol - 280, 8), 8]
+var _LITERAL_CODES = List(map(_fixedCode, range(288)))
+var _DISTANCE_CODES = List(map(Function(symbol): return _reversed(symbol, 5), range(30)))
+# value -> index of the last entry of `bases` not above it
+var _lookup = Function(bases, top):
+    var out = [0]
+    var at = 0
+    for value in range(1, top + 1):
+        while at + 1 < len(bases) and value >= bases[at + 1]:
+            at = at + 1
+        out.append(at)
+    return out
+var _LENGTH_SYMBOL = _lookup(_LENGTH_BASE, _MAX_MATCH)
+var _distanceSymbol = Function(distance):
+    var at = 0
+    while at < 29 and distance >= _DISTANCE_BASE[at + 1]:
+        at = at + 1
+    return at
+
+class _BitWriter:
+    var _init_ = Function(self):
+        self.out = []
+        self.held = 0
+        self.count = 0
+    var put = Function(self, value, bits):
+        self.held = self.held + shl(value, self.count)
+        self.count = self.count + bits
+        while self.count >= 8:
+            self.out.append(self.held % 256)
+            self.held = self.held // 256
+            self.count = self.count - 8
+    var finish = Function(self):
+        if self.count > 0:
+            self.out.append(self.held)
+        return self.out
+
+# The longest earlier match for position i: [length, distance].
+var _longest = Function(data, i, start, previous):
+    var limit = min(_MAX_MATCH, len(data) - i)
+    var best = 0
+    var distance = 0
+    var chain = _MAX_CHAIN
+    var j = start
+    while j >= 0 and chain > 0:
+        chain = chain - 1
+        if i - j > _WINDOW:
+            break
+        # Only a candidate that also matches one byte past the best can beat it.
+        if data[j + best] == data[i + best]:
+            var n = 0
+            while n < limit and data[j + n] == data[i + n]:
+                n = n + 1
+            if n > best:
+                best = n
+                distance = i - j
+                if best >= limit:
+                    break
+        j = previous.get(j, -1)
+    return [best, distance]
+
+var compress = Function(data):
+    var w = _BitWriter()
+    w.put(1, 1)                           # the only block
+    w.put(1, 2)                           # fixed Huffman codes
+    var heads = {}
+    var previous = {}
+    var n = len(data)
+    var insert = Function(i):
+        if i + _MIN_MATCH <= n:
+            var key = bitand(bitxor(bitxor(data[i] * 1024, data[i + 1] * 32), data[i + 2]), 32767)
+            previous[i] = heads.get(key, -1)
+            heads[key] = i
+            return previous[i]
+        return -1
+    var i = 0
+    while i < n:
+        var match = [0, 0]
+        var head = insert(i)
+        if head >= 0:
+            match = _longest(data, i, head, previous)
+        if match[0] >= _MIN_MATCH:
+            var symbol = _LENGTH_SYMBOL[match[0]]
+            var code = _LITERAL_CODES[257 + symbol]
+            w.put(code[0], code[1])
+            w.put(match[0] - _LENGTH_BASE[symbol], _LENGTH_EXTRA[symbol])
+            symbol = _distanceSymbol(match[1])
+            w.put(_DISTANCE_CODES[symbol], 5)
+            w.put(match[1] - _DISTANCE_BASE[symbol], _DISTANCE_EXTRA[symbol])
+            for at in range(i + 1, i + match[0]):
+                discard insert(at)
+            i = i + match[0]
+        else:
+            w.put(_LITERAL_CODES[data[i]][0], _LITERAL_CODES[data[i]][1])
+            i = i + 1
+    w.put(_LITERAL_CODES[256][0], _LITERAL_CODES[256][1])
+    return w.finish()
+
+class _BitReader:
+    var _init_ = Function(self, data, pos):
+        self.data = data
+        self.pos = pos
+        self.held = 0
+        self.count = 0
+    var bits = Function(self, n):
+        while self.count < n:
+            if self.pos >= len(self.data):
+                throw "unexpected end of deflate stream"
+            self.held = self.held + shl(self.data[self.pos], self.count)
+            self.pos = self.pos + 1
+            self.count = self.count + 8
+        var out = bitand(self.held, shl(1, n) - 1)
+        self.held = shr(self.held, n)
+        self.count = self.count - n
+        return out
+    var align = Function(self):
+        self.pos = self.pos - self.count // 8
+        self.held = 0
+        self.count = 0
+
+# A canonical Huffman code as {bit length * 65536 + code: symbol}.
+var _codeTable = Function(lengths):
+    var counts = [0] * 17
+    for n in lengths:
+        counts[n] = counts[n] + 1
+    counts[0] = 0
+    var next = [0]
+    for bits in range(1, 17):
+        next.append((next[bits - 1] + counts[bits - 1]) * 2)
+    var out = {}
+    for symbol, n in enumerate(lengths):
+        if n > 0:
+            out[n * 65536 + next[n]] = symbol
+            next[n] = next[n] + 1
+    return out
+var _symbol = Function(reader, table, longest):
+    var code = 0
+    for n in range(1, longest + 1):
+        code = code * 2 + reader.bits(1)
+        var key = n * 65536 + code
+        if key in table:
+            return table[key]
+    throw "invalid Huffman code"
+var _FIXED_LITERALS = _codeTable([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8)
+var _FIXED_DISTANCES = _codeTable([5] * 30)
+var _ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+var _TOO_LARGE = "decompressed data exceeds the size limit"
+
+var _codedBlock = Function(reader, literals, distances, out, limit):
+    while True:
+        if len(out) > limit:
+            throw _TOO_LARGE
+        var symbol = _symbol(reader, literals, 15)
+        if symbol == 256:
+            return None
+        if symbol < 256:
+            out.append(symbol)
+            continue
+        symbol = symbol - 257
+        if symbol >= 29:
+            throw "invalid length symbol"
+        var length = _LENGTH_BASE[symbol] + reader.bits(_LENGTH_EXTRA[symbol])
+        symbol = _symbol(reader, distances, 15)
+        if symbol >= 30:
+            throw "invalid distance symbol"
+        var distance = _DISTANCE_BASE[symbol] + reader.bits(_DISTANCE_EXTRA[symbol])
+        if distance > len(out):
+            throw "distance too far back"
+        var start = len(out) - distance
+        if distance >= length:
+            out.extend(out[start:start + length])
+        else:
+            for i in range(start, start + length):
+                out.append(out[i])
+var _storedBlock = Function(reader, out, limit):
+    reader.align()
+    var data = reader.data
+    var at = reader.pos
+    if at + 4 > len(data):
+        throw "truncated stored block header"
+    var length = data[at] + data[at + 1] * 256
+    if length + data[at + 2] + data[at + 3] * 256 != 65535:
+        throw "invalid stored block lengths"
+    if at + 4 + length > len(data):
+        throw "truncated stored block"
+    if len(out) + length > limit:
+        throw _TOO_LARGE
+    out.extend(data[at + 4:at + 4 + length])
+    reader.pos = at + 4 + length
+var _dynamicBlock = Function(reader, out, limit):
+    var literals = reader.bits(5) + 257
+    var distances = reader.bits(5) + 1
+    var lengths = [0] * 19
+    for i in range(reader.bits(4) + 4):
+        lengths[_ORDER[i]] = reader.bits(3)
+    var table = _codeTable(lengths)
+    var all = []
+    while len(all) < literals + distances:
+        var symbol = _symbol(reader, table, 7)
+        if symbol < 16:
+            all.append(symbol)
+        elif symbol == 16:
+            if len(all) == 0:
+                throw "invalid repeat"
+            all.extend([all[-1]] * (3 + reader.bits(2)))
+        elif symbol == 17:
+            all.extend([0] * (3 + reader.bits(3)))
+        else:
+            all.extend([0] * (11 + reader.bits(7)))
+    if len(all) != literals + distances:
+        throw "bad dynamic lengths"
+    _codedBlock(reader, _codeTable(all[:literals]), _codeTable(all[literals:]), out, limit)
+
+# Decompress from position `start`: [the bytes, the position after the stream].
+var inflateFrom = Function(data, start, limit):
+    var reader = _BitReader(data, start)
+    var out = []
+    var last = False
+    while not last:
+        if len(out) > limit:
+            throw _TOO_LARGE
+        last = reader.bits(1) == 1
+        var kind = reader.bits(2)
+        if kind == 0:
+            _storedBlock(reader, out, limit)
+        elif kind == 1:
+            _codedBlock(reader, _FIXED_LITERALS, _FIXED_DISTANCES, out, limit)
+        elif kind == 2:
+            _dynamicBlock(reader, out, limit)
+        else:
+            throw "invalid block type"
+    reader.align()
+    return [out, reader.pos]
+var inflate = Function(data): return inflateFrom(data, 0, MAX_OUTPUT)[0]
+
+# Apply a codec over byte values to a String or Bytes, returning the same type.
+var coded = Function(data, name, codec):
+    if type(data) != "Bytes" and type(data) != "String":
+        throw name + " expects a String or Bytes"
+    var out = Bytes(codec(List(Bytes(data))))
+    return out if type(data) == "Bytes" else _os.rawtext(out)
+var _os = import("_os")

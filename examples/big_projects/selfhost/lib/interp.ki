@@ -5,10 +5,13 @@ var hostIo = import("io")
 var hostPath = import("path")
 var hostSys = import("sys")
 var hostTime = import("time")
+var hostRandom = import("random")
+var hostDump = import("dump")
 var parser = import("parser")
 var resolver = import("resolver")
 var compiler = import("compiler")
 var builtins = import("builtins")
+var graph = import("graph")
 var values = import("values")
 var Native = values.Native
 var Module = values.Module
@@ -45,12 +48,13 @@ var findModule = Function(St, name):
         if hostPath.exists(file):
             return [dir, readSource(file)]
     throw "no module named '" + name + "'"
-# Run `source` as a module. Returns [its variable names, its frame].
-var evaluate = Function(St, source, arglist, isMain, owner, name, file):
+# Run source text in a new module scope whose first variables are given. Returns [its variable names, its
+# frame]. With an owner of values.TRUSTED it is part of a stand-in for a C++ module.
+var evaluate = Function(St, source, seeded, owner, name, file):
     var program = parser.parseProgram(source)
-    var names = resolver.resolveModule(program, ["arglist", "argmain"], St["builtins"], name, file)
-    var frame = [None, owner, arglist, isMain] + [values.UNSET] * (len(names) - 2)
-    discard compiler.compileModule(St, program, 2, file)(frame)
+    var names = resolver.resolveModule(program, List(seeded), St["builtins"], name, file, type(owner) == "String")
+    var frame = [None, owner] + seeded.values() + [values.UNSET] * (len(names) - len(seeded))
+    discard compiler.compileModule(St, program, len(seeded), file)(frame)
     return [names, frame]
 var importModule = Function(St, a, k):
     var name = need(a[0], "String", "import expects a String module name")
@@ -66,7 +70,7 @@ var importModule = Function(St, a, k):
             var scope = []
             St["importing"].append(name)
             try:
-                scope = evaluate(St, found[1], [], False, values.TRUSTED if standIn else None, "" if standIn or found[0] == FROZEN else name, name + ".ki")
+                scope = evaluate(St, found[1], {"arglist": [], "argmain": False}, values.TRUSTED if standIn else None, "" if standIn or found[0] == FROZEN else name, name + ".ki")
             finally:
                 discard St["importing"].pop()
             var members = {}
@@ -79,6 +83,7 @@ var importModule = Function(St, a, k):
 # ---- streams ----
 # name -> [parameters, how many are required, Function(stream, args)]
 class Stream(values.Box):
+    var resource = True
     var _init_ = Function(self, St, kind, table):
         self.St = St
         self.kind = kind
@@ -121,7 +126,7 @@ var writeLines = Function(s, a):
         discard writeTo(s, line)
 var writeTo = Function(stream, text):
     if type(stream) == INSTANCE:
-        return stream.special("write", [text], "'" + stream.cls.name + "' object has no 'write' method")
+        return stream.special("write", [text])
     if type(stream) in values.PLAIN:
         throw "type '" + type(stream) + "' has no attribute 'write'"
     return stream.member("write", None).call([text], NO_KEYWORDS, 0)
@@ -158,21 +163,21 @@ var bytesRead = Function(s, a):
     var rest = s.data[s.position:]
     var chunk = rest if size == None or size < 0 or size >= len(rest) else rest[:size]
     s.position = s.position + len(chunk)
-    return chunk.decode()
+    return rawText(chunk)
 var bytesReadLine = Function(s, a):
     var start = s.position
     var end = start
     while end < len(s.data) and s.data[end] != 10:
         end = end + 1
     s.position = min(end + 1, max(start, len(s.data)))
-    return s.data[start:end].decode()
+    return rawText(s.data[start:end])
 var bytesTruncate = Function(s, a):
     s.data = s.data[:s.position] if s.position <= len(s.data) else s.data + Bytes([0]) * (s.position - len(s.data))
     return len(s.data)
 var BYTESIO = {"write": [["data"], 1, bytesWrite], "writelines": [["lines"], 1, writeLines], "read": [["size"], 0, bytesRead],
     "readline": [[], 0, bytesReadLine], "seek": [["offset", "whence"], 1, bytesSeek],
     "tell": [[], 0, Function(s, a): return s.position], "size": [[], 0, Function(s, a): return len(s.data)],
-    "getvalue": [[], 0, Function(s, a): return s.data.decode()], "truncate": [[], 0, bytesTruncate],
+    "getvalue": [[], 0, Function(s, a): return rawText(s.data)], "truncate": [[], 0, bytesTruncate],
     "flush": [[], 0, nothing], "close": [[], 0, nothing], "_enter_": [[], 0, itself], "_exit_": [[], 0, nothing]}
 
 var FILE = {"write": [["data"], 1, Function(s, a): return s.handle.write(a[0])],
@@ -227,7 +232,7 @@ var printer = Function(name, fallback, separator, end):
         discard writeTo(chosenStream(St, kwargs, fallback, name), separator.join(List(map(String, args))) + end)
 var readFrom = Function(stream, name, args):
     if type(stream) == INSTANCE:
-        return stream.special(name, args, "'" + stream.cls.name + "' object has no '" + name + "' method")
+        return stream.special(name, args)
     return stream.member(name, None).call(args, NO_KEYWORDS, 0)
 var ioInput = Function(St, args, kwargs):
     if len(args) > 0:
@@ -290,7 +295,12 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["time", [], 0, Function(a): return hostTime.time()], ["timens", [], 0, Function(a): return hostTime.timens()],
     ["monotonic", [], 0, Function(a): return hostTime.monotonic()],
     ["perfcounterns", [], 0, Function(a): return hostTime.perfcounterns()],
-    ["sleep", ["seconds"], 1, Function(a): return hostTime.sleep(a[0])]]
+    ["sleep", ["seconds"], 1, Function(a): return hostTime.sleep(a[0])],
+    ["entropy", ["n"], 1, Function(a): return hostRandom.randombytes(a[0])],
+    ["hasentropy", [], 0, Function(a): return hostRandom.hasentropy()],
+    ["rawtext", ["data"], 1, Function(a): return rawText(a[0])],
+    ["floatbits", ["x"], 1, Function(a): return floatBits(a[0])],
+    ["bitsfloat", ["bits"], 1, Function(a): return bitsFloat(a[0])]]
 var wrapped = Function(St, table):
     var out = {}
     for row in table:
@@ -310,14 +320,35 @@ var pathModule = Function(St):
     out["join"] = Native(St, "join", pathJoin)
     out["executable"] = hostPath.executable
     return out
+# A String holding exactly these bytes, valid UTF-8 or not.
+var rawText = Function(data):
+    var buffer = hostIo.BytesIO()
+    discard buffer.write(data)
+    return buffer.getvalue()
+# The bits of a Float as an Integer, and back: the host's binary format of a Float holds them.
+var FLOAT_AT = 10
+var floatBits = Function(x):
+    var bits = 0
+    for i, byte in enumerate(hostDump.dumps(x)[FLOAT_AT:FLOAT_AT + 8]):
+        bits = bitor(bits, shl(byte, 8 * i))
+    return bits
+var bitsFloat = Function(bits):
+    var sample = hostDump.dumps(0.0)
+    var data = Bytes(List(map(Function(i): return bitand(shr(bits, 8 * i), 255), range(8))))
+    return hostDump.loads(sample[:FLOAT_AT] + data + sample[FLOAT_AT + 8:])
 var osModule = Function(St):
     var out = wrapped(St, OS)
+    out["flatten"] = Native(St, "flatten", Function(St2, a, k): return graph.flatten(a[0], a[1]))
+    out["rebuild"] = Native(St, "rebuild", Function(St2, a, k): return graph.rebuild(St2, a[0], a[1], evaluateCaptured, Function(name): return importModule(St2, [name], NO_KEYWORDS)))
     out["traceback"] = Native(St, "traceback", Function(St2, a, k): return St2["lasttraceback"])
     out["platform"] = hostSys.platform
     out["arch"] = hostSys.arch
     out["version"] = hostSys.version
     out["executable"] = hostPath.executable
     return out
+# Run the source of a deserialized function or class with the variables it had captured.
+var evaluateCaptured = Function(St, source, names, captured):
+    return evaluate(St, source, Dict(zip(names, captured)), None, "", "<deserialized>")
 var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule}
 
 # ---- entry points ----
@@ -333,7 +364,7 @@ var run5 = Function(source, inputText, importdirs, arglist):
     St["compileexpression"] = Function(node): return compiler.compileExpression(St, node)
     St["builtins"] = builtins.globals(St, importModule)
     try:
-        discard evaluate(St, source, arglist, True, None, "", "<program>")
+        discard evaluate(St, source, {"arglist": arglist, "argmain": True}, None, "", "<program>")
     catch as e:
         compiler.renderTrace(St, "<module>", "<program>")
         throw {"selfhost_error": ("uncaught exception: " if type(e) != "String" else "") + String(e),

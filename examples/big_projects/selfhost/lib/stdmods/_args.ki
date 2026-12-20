@@ -1,0 +1,21 @@
+# Argument checks shared by the stand-ins for C++ modules, with the messages of the native bindings.
+var number = Function(v, who):
+    if type(v) != "Integer" and type(v) != "Float":
+        throw who + " expected a number, got '" + type(v) + "'"
+    return Float(v)
+var integer = Function(v, who):
+    if type(v) != "Integer":
+        throw who + " expected Integer, got '" + type(v) + "'"
+    return v
+var string = Function(v, who):
+    if type(v) != "String":
+        throw who + " expected String, got '" + type(v) + "'"
+    return v
+var isFinite = Function(x): return x - x == 0
+# |x - y| <= max(rel_tol * max(|x|, |y|), abs_tol), where `size` is |.|; equal infinities are close, NaN never.
+var close = Function(x, y, relTol, absTol, size = abs):
+    if x == y:
+        return True
+    if not isFinite(size(x)) or not isFinite(size(y)):
+        return False
+    return size(x - y) <= max(relTol * max(size(x), size(y)), absTol)

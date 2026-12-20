@@ -261,18 +261,6 @@ var bitwise = Function(name, params, operate):
             discard need(a[i], "Integer", name + ": " + param + " must be an Integer")
         return operate(a)
 
-# ---- reflection used by the Kirito-written serialize, dump and copy modules ----
-var instanceAttributes = Function(St, a, k): return a[0].attrs if type(a[0]) == INSTANCE else None
-var instanceClassName = Function(St, a, k): return a[0].cls.name if type(a[0]) == INSTANCE else None
-var instanceHasMethod = Function(St, a, k): return type(a[0]) == INSTANCE and a[0].cls.find(a[1]) != None
-var newInstance = Function(St, a, k):
-    if a[0] not in St["classes"]:
-        throw "cannot deserialize unknown class '" + a[0] + "'"
-    var made = values.Instance(St["classes"][a[0]])
-    for name in a[1]:
-        made.attrs[name] = a[1][name]
-    return made
-
 # ---- inspect ----
 # inspect: describe the public surface of a value. Native builtins with a known signature render it
 # exactly (others fall back to the variadic `NAME(...)  [native]` form); functions/modules show
@@ -307,18 +295,30 @@ var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Fl
 
 var memberLine = Function(name, member, native):
     if type(member) == values.FUNCTION:
-        # A module function standing in for a native one shows the native signature.
-        return _NATIVE_SIGS[name] if native and name in _NATIVE_SIGS else signature(name, member)
+        return signature(name, member) + ("  [native]" if native and member.code.native else "")
+    if type(member) == values.CLASS and member.native:
+        return constructorSignature(member) + ("  [native]" if native else "")
     if type(member) == values.NATIVE:
         return _NATIVE_SIGS.get(member.name, member.name + "(...)  [native]")
     return name + ": " + typeName(member)
-var signature = Function(name, f):
+var signature = Function(name, f): return name + "(" + parameterList(f.code.params, f.code.native) + ")" + returned(f.code.ret)
+var returned = Function(names): return "" if len(names) == 0 else " -> " + values.renderAnnotation(names)
+# A user function's defaults are evaluated per call, so they show as `...`; a native one's are constants.
+var parameterList = Function(params, native):
     var parts = []
-    for p in f.code.params:
-        var ann = "" if len(p["ann"]) == 0 else ": " + values.renderAnnotation(p["ann"])
-        parts.append(p["name"] + ann + (" = ..." if p["default"] != None else ""))
-    var ret = "" if len(f.code.ret) == 0 else " -> " + values.renderAnnotation(f.code.ret)
-    return name + "(" + ", ".join(parts) + ")" + ret
+    for p in params:
+        var default = ""
+        if p["default"] != None:
+            default = " = " + (constantText(p["default"]) if native else "...")
+        parts.append(p["name"] + ("" if len(p["ann"]) == 0 else ": " + values.renderAnnotation(p["ann"])) + default)
+    return ", ".join(parts)
+var constantText = Function(node):
+    if node["k"] != "const":
+        return "-" + constantText(node["e"]) if node["k"] == "unary" else "..."
+    return "\"" + node["v"] + "\"" if type(node["v"]) == "String" else String(node["v"])
+var constructorSignature = Function(cls):
+    var init = cls.find("_init_")
+    return cls.name + "(" + parameterList(init.code.params[1:] if init != None else [], True) + ") -> " + cls.name
 var listing = Function(title, lines):
     return title + ":" + "".join(List(map(Function(line): return "\n  " + line, lines if len(lines) > 0 else ["(empty)"])))
 var publicNames = Function(table): return sorted(List(filter(Function(name): return not values.isPrivate(name), table.keys())))
@@ -341,17 +341,19 @@ var builtinInspect = Function(St, a, k):
     if kind == values.NATIVE:
         return memberLine(v.name, v, True)
     if kind == values.FUNCTION:
-        return signature("function", v)
+        return signature(v.code.name if v.code.native else "function", v)
     if kind == values.BOUND or kind == methods.HOST_METHOD:
         return v.name + "(...)  [native]"
     if kind == values.MODULE:
         return listing("module " + v.name, List(map(Function(name): return memberLine(name, v.members[name], True), publicNames(v.members))))
+    if kind == values.CLASS and v.native:
+        return constructorSignature(v)
     if kind == values.CLASS:
         return listing("class " + v.name + ("" if v.base == None else "(" + v.base.name + ")"), methodLines(v))
     if kind == INSTANCE:
         # A class standing in for a native type lists its members in the native form.
         if v.cls.find("_inspectmembers_") != None:
-            return listing(v.cls.name + " object", sorted(v.special("_inspectmembers_", [], "")))
+            return listing(v.cls.name + " object", sorted(v.special("_inspectmembers_", [])))
         var fields = List(map(Function(name): return "attr " + name + ": " + typeName(v.attrs[name]), publicNames(v.attrs)))
         return listing(v.cls.name + " instance", fields + methodLines(v.cls))
     if typeName(v) in VALUE_MEMBERS:
@@ -439,10 +441,6 @@ var globals = Function(St, importer):
     define("Bytes", ["x", "encoding"], 0, builtinBytes)
     define("fromhex", ["s"], 1, Function(St2, a, k): return fromhex(a[0]))
     define("slice", ["start", "stop", "step"], 2, Function(St2, a, k): return slice(a[0], at(a, 1), at(a, 2)))
-    define("__instattrs__", None, 0, instanceAttributes)
-    define("__instname__", None, 0, instanceClassName)
-    define("__hasmethod__", None, 0, instanceHasMethod)
-    define("__instnew__", None, 0, newInstance)
     out["Integer"] = converted("Integer", "x", True, Function(a): return Integer(a[0]))
     out["Float"] = converted("Float", "x", True, Function(a): return Float(a[0]))
     out["String"] = converted("String", "x", True, Function(a): return String(a[0]))
