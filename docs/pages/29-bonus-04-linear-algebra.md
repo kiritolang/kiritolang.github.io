@@ -1,6 +1,6 @@
 # Bonus Lesson 4 — Matrices, Vectors & Complex Numbers
 
-Kirito ships three native (C++) numeric libraries: `matrix` (real matrices) and `complex` (complex
+Kirito ships three native (C++) array libraries: `matrix` (real matrices) and `complex` (complex
 numbers **and** complex matrices) — both covered in this lesson — plus
 [`tensor`](bonus-05-tensors.html) (N-dimensional arrays), the subject of the next lesson. They share
 one idea — arbitrary-shape dense data — and one ergonomic trick: `apply`, which maps a function over

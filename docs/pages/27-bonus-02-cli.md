@@ -46,12 +46,13 @@ strings yourself — typically `arglist`. The declaration methods chain (each re
 - `p.positional(name, help = "")` — a required positional argument, consumed in order.
 - `p.option(name, default = None, help = "")` — a `--name VALUE` option. **The value is converted to
   the type of `default`** — an Integer default parses an Integer, a Float default a Float, otherwise
-  it stays a String.
+  it stays a String (a Bool default too: use a flag for yes/no).
 - `p.flag(name, help = "")` — a boolean `--name` flag (default `False`, `True` when present).
+- `p.usage()` — the help text as a String.
 - `p.parse(args)` — parse into a `Dict` keyed by name. Returns **`None`** if `-h`/`--help` was given
   (after printing the help), so the program can stop.
 
-Here is the hand-rolled parser above, rewritten — declarations replace all the index juggling:
+A program that greets someone `count` times, optionally in capitals:
 
 ```kirito
 var io = import("io")
@@ -149,11 +150,13 @@ rest    = ['extra1', 'extra2']
 ```
 
 So `--level 2`, `--level=2`, a short `-l 2`, and a short `-v` flag all work; anything not claimed by a
-declared positional lands in `rest`.
+declared positional lands in `rest`. If two names share a first letter, the short form means the flag, and among
+several the first declared. A dash followed by a digit, such as `-5`, is a positional, and after a lone `--`
+everything is.
 
 ## Automatic `--help`
 
-You get a usage screen for free. When `-h` or `--help` appears anywhere, `parse` **prints the help
+You get a usage screen for free. When `parse` meets `-h` or `--help`, it **prints the help
 and returns `None`** — your program checks for that and stops:
 
 ```kirito
@@ -187,7 +190,7 @@ arguments:
 
 ## Handling bad input
 
-Unknown options, a missing required positional, and unconvertible values all throw — wrap `parse` in
+Unknown options, an option without its value, a missing required positional, and unconvertible values all throw a String — wrap `parse` in
 a `try` to report them nicely instead of crashing:
 
 ```kirito

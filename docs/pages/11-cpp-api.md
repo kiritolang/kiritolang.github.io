@@ -7,14 +7,11 @@ header pulls the whole (header-only) interpreter in:
 #include "kirito.hpp"
 ```
 
-Compile as C++20 with `src/` on the include path (no library to link — everything is
-`inline` / templated) and, on POSIX, `-pthread` (the dispatcher uses threads for `parallel`
-workers). There is no `main()` in the library — the standalone interpreter's `main` lives only in
-`main.cpp`. All state is owned by a `KiritoVM`; there is no global mutable state anywhere.
+There is no library to link and no `main()` in the headers; the standalone interpreter's `main` lives
+only in `main.cpp`. A `KiritoVM` owns all interpreter state, so VMs never share values.
 
-This page is organised **high level → low level** — a numbered outline, with cross-section jumps
-where useful. You can safely stop reading at whichever layer already answers your question. The
-top of the page is what you need to embed and extend; the bottom is the raw protocol reference.
+The page goes from **high level to low level**: the top is what you need to embed and extend, the bottom
+is the raw protocol reference. Stop at the layer that answers your question.
 
 ---
 
@@ -23,10 +20,10 @@ top of the page is what you need to embed and extend; the bottom is the raw prot
 Kirito's C++ side has two jobs:
 
 - **Embed** the interpreter in your own program — construct a VM, run source, read the result.
-- **Extend** the interpreter with your own functions, modules, and value types — everything you
-  add is indistinguishable from a built-in to the evaluator.
+- **Extend** the interpreter with your own functions, modules, and value types — the evaluator treats
+  them exactly like built-ins.
 
-Both go through the same objects, so both are covered on this page. The 15-line minimum:
+Both go through the same objects. The minimum:
 
 ```cpp
 #include "kirito.hpp"
@@ -40,35 +37,32 @@ int main() {
 }                                                       // ~KiritoDispatcher joins workers
 ```
 
-That's the whole shape: **construct → run → stringify → destruct**. Every subsequent section fills
-in what happens between step 2 and step 3, and how you insert your own C++ code into the mix.
+That's the whole shape: **construct → run → stringify → destruct**.
 
 ### Compiling — precompile `kirito.hpp`
 
-The core is **header-only**: point the compiler at `src/` and `#include "kirito.hpp"`. It needs
-**C++20** and the threads library (the `parallel` dispatcher uses `std::thread`). A one-off program:
+Kirito needs a **C++20** compiler (g++ 13 and clang++ 18 are the tested ones) and the threads library:
 
 ```sh
 g++ -std=c++20 -I kirito/src -pthread main.cpp -o myapp
 ```
 
-`kirito.hpp` pulls in the **entire** interpreter, so parsing it dominates compile time and re-parsing
-it in every translation unit is the main cost of a multi-file embed. **Precompile it once and reuse it**
-— and always pass **`-Winvalid-pch`**: without that flag a stale or flag-incompatible PCH is *silently
-discarded* and every TU reparses the whole header, losing the entire speedup with no warning.
-`-Winvalid-pch` turns that into a hard error (pair it with `-Werror`), so a broken PCH can never
-silently cost you.
+`kirito.hpp` contains the **entire** interpreter, so parsing it dominates compile time: about 1.7 GB of
+memory for each translation unit at `-O2`, so limit parallel compile jobs accordingly. In a multi-file
+program, **precompile it once and reuse it**, and pass **`-Winvalid-pch`**: without that flag the compiler
+silently ignores a precompiled header built with different flags and parses everything again. With
+`-Werror` the mismatch stops the build.
 
-With raw `g++`/`clang++`:
+With raw `g++`:
 
 ```sh
-# 1. build the PCH once
-g++ -std=c++20 -I kirito/src -Winvalid-pch -x c++-header kirito/src/kirito.hpp -o kirito.hpp.gch
-# 2. reuse it for every TU (-include pulls the PCH in; -Winvalid-pch makes a stale one fail loudly)
-g++ -std=c++20 -I kirito/src -Winvalid-pch -include kirito/src/kirito.hpp -pthread *.cpp -o myapp
+# 1. build the precompiled header once; use the same flags as in step 2
+g++ -std=c++20 -pthread -I kirito/src -x c++-header kirito/src/kirito.hpp -o kirito.hpp.gch
+# 2. reuse it in every translation unit (-include finds ./kirito.hpp.gch)
+g++ -std=c++20 -pthread -I kirito/src -Winvalid-pch -Werror -include kirito.hpp *.cpp -o myapp
 ```
 
-With CMake (the recommended setup — one shared PCH across your whole target):
+With CMake, one precompiled header serves the whole target:
 
 ```cmake
 add_library(kirito INTERFACE)
@@ -80,7 +74,7 @@ target_link_libraries(kirito INTERFACE Threads::Threads)
 # Precompile the umbrella header ONCE (pch_carrier.cpp is a one-liner: #include "kirito.hpp").
 add_library(kirito_pch STATIC pch_carrier.cpp)
 target_link_libraries(kirito_pch PRIVATE kirito)
-target_compile_options(kirito_pch PRIVATE -Winvalid-pch)   # a silently-unusable PCH is a hard error
+target_compile_options(kirito_pch PRIVATE -Winvalid-pch)
 target_precompile_headers(kirito_pch PRIVATE path/to/kirito/src/kirito.hpp)
 
 add_executable(myapp main.cpp policy.cpp report.cpp)
@@ -89,16 +83,47 @@ target_compile_options(myapp PRIVATE -Winvalid-pch)
 target_precompile_headers(myapp REUSE_FROM kirito_pch)     # parse kirito.hpp once, reuse everywhere
 ```
 
-This is exactly how Kirito's own build compiles the header a single time and shares it across `ki` and
-all ~156 test executables. (HTTPS in the `net` module is opt-in: add `-DKIRITO_ENABLE_TLS` and link
-OpenSSL — see [net](stdlib.html#net).)
+Kirito's own build shares one precompiled header across all its tests in the same way.
+
+### Build flags and libraries
+
+| Setting | Effect |
+|---|---|
+| `-DKIRITO_ENABLE_TLS` with `-lssl -lcrypto` | HTTPS and TLS sockets in [`net`](stdlib.html#net), and the [`crypto`](stdlib.html#crypto) functions. Needs the OpenSSL headers. Without it those functions throw. Define it in every translation unit or in none. |
+| `-lws2_32 -lbcrypt` | required on Windows (add `-lcrypt32` for a static OpenSSL) |
+| `-msse2 -mfpmath=sse -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64` | required on 32-bit x86, see below |
+| `KIRITO_SANITIZER_BUILD` | defined by `common.hpp` when Address- or ThreadSanitizer is on: it lowers the depth limits and bypasses the object pool. Never define it yourself. |
+
+`assert` guards a few usage rules (such as [adding to a non-innermost `RootScope`](#the-rooting-rule)), so
+develop without `-DNDEBUG`.
+
+The library reads one environment variable, `KIRITO_HASH_SEED`, which fixes the seed of `Dict` and `Set`
+bucket placement. `KIRITO_PATH`, `KIRITO_GC_THRESHOLD` and `KIRITO_NO_INLINE` belong to the `ki` program:
+an embedder calls `addLibPath`, `setGcThreshold` and `setInliningEnabled` instead.
+
+### 32-bit targets
+
+Kirito runs on 32-bit x86 Linux and Windows with the same results as on 64-bit. Your C++ code has to
+respect a few differences:
+
+- **Flags.** `-msse2 -mfpmath=sse` gives IEEE double arithmetic and `-D_FILE_OFFSET_BITS=64` gives 64-bit
+  file offsets; on Linux the build stops on a `static_assert` without them. `-D_TIME_BITS=64` is not checked: without
+  it, 32-bit glibc times end in 2038. Kirito's CMake build passes all four, on Windows too.
+- **`Integer` is 64-bit, `size_t` is not.** Read with `int64_t n = v.asInt()`. To use it as a size or an
+  index, convert with `toSize(n)` (`common.hpp`), which saturates, so that the bounds check after it still
+  rejects an oversized value. A plain cast turns 2³² + 1 into 1.
+- **`hash()` returns `HashValue`, not `std::size_t`.** `HashValue` is 64 bits everywhere; on a 64-bit target
+  it *is* `std::size_t`, so an override declared with `std::size_t` compiles there and fails on 32-bit.
+- **Memory and stack.** One process has 2 to 4 GB of address space, and every thread reserves its whole stack
+  from it. See [Stack and recursion limits](#stack-and-recursion-limits).
+
+Serialized data, `hash.hash` values and seeded `Random` sequences are the same on both kinds of target.
 
 ### Naming convention
 
-Kirito-visible functions, modules, and methods are **all lowercase, no underscores** (`gettempdir`,
-`startswith`, `symmetricdifference`) — match that when you add your own so a Kirito user can't tell
-your extension from a built-in. C++ identifiers still follow ordinary C++ style; this rule is only
-about names exposed to Kirito code.
+Names you expose to Kirito code should follow its style, **all lowercase, no underscores** (`gettempdir`,
+`startswith`, `symmetricdifference`), so a user can't tell your extension from a built-in. C++ identifiers
+follow ordinary C++ style.
 
 ---
 
@@ -107,7 +132,7 @@ about names exposed to Kirito code.
 ### `KiritoDispatcher` (in `dispatcher.hpp`) — the recommended way
 
 Owns the main VM plus the machinery for worker VMs (the [`parallel`](stdlib.html#parallel) module)
-and cross-VM primitives. Costs nothing until Kirito actually calls `parallel.spawn`, so use it
+and cross-VM primitives. It starts no thread until Kirito calls `parallel.spawn`, so use it
 even for a single-threaded embed and get `parallel` for free.
 
 ```cpp
@@ -118,30 +143,36 @@ public:
     KiritoDispatcher(const KiritoDispatcher&) = delete;
     KiritoDispatcher& operator=(const KiritoDispatcher&) = delete;
 
-    KiritoVM&        mainVM();                       // lazily constructed + configured
-    void             addLibPath(const std::string& d);   // applied to main + workers
-    void             setMaxCallDepth(std::size_t n);     // applied to main + workers
-    void             shutdown();                          // idempotent; wakes blocked workers
-    static unsigned  cpuCount();                          // hardware threads (min 1)
+    KiritoVM&        mainVM();                       // constructed + configured on first use
+
+    // settings for the main VM and every worker spawned afterwards
+    void             addLibPath(const std::string& d);
+    void             setMaxCallDepth(std::size_t n);
+    void             setGcThreshold(std::size_t n);  // 0 = keep the adaptive default
+    void             setInliningEnabled(bool on);
+
+    void             shutdown();                     // idempotent; wakes blocked workers, joins all
+    static unsigned  cpuCount();                     // hardware threads (min 1)
+
+    // the rest serves the `parallel` module: see Section 17
 };
 ```
 
-**Why go through the dispatcher, always.** A `KiritoVM`'s arena is *unsynchronized*, so exactly one
-OS thread may ever touch a given VM. Kirito's concurrency model is therefore **multiprocessing** —
-the dispatcher owns the main VM plus a pool of workers that share nothing and communicate only by
-passing serialized values through thread-safe primitives. The dispatcher wires that together:
+What it does beyond a plain `KiritoVM`:
 
-- **It configures the VM.** `mainVM()` installs the `parallel` module (a bare `KiritoVM` has
-  none). Every worker VM is configured the same way, so
-  `parallel.spawn`/`Queue`/`Lock`/`Event`/`Semaphore`/`Barrier` work out of the box.
-- **It forwards import paths.** `addLibPath` is recorded on the dispatcher and inherited by every
-  worker, so a spawned function resolves the same `import(...)` modules as the main VM.
-- **Its teardown is deadlock-safe.** `~KiritoDispatcher()` (or explicit `shutdown()`) aborts every
-  blocked cross-VM primitive *before* joining threads — a worker parked on a queue/lock/event can
-  never stall exit. `shutdown()` is idempotent.
+- **It configures the VM.** `mainVM()` installs the `parallel` module, which a bare `KiritoVM` lacks.
+- **It forwards settings.** Set import paths, the depth limit, the GC threshold and inlining on the
+  *dispatcher*, not on the VM, and worker VMs get them too.
+- **Its teardown cannot deadlock.** `shutdown()` first aborts every blocked queue, lock, event, semaphore and
+  barrier, then joins the threads. It does not stop a worker that is computing: it waits for it to finish.
 
-The `ki` CLI does exactly this; that's why `parallel` is always available when you run a script
-with `ki`. The cross-VM primitives themselves are in [Section 17](#17-multiprocessing-internals).
+> **Worker VMs have only the standard library.** What you register on the main VM (`install<T>()`,
+> `registerModule`, `registerGlobal`) does not exist in a worker. A spawned function's *whole file* is
+> loaded again in the worker, so a file that uses your C++ module or global cannot contain functions passed to
+> `parallel.spawn`. Keep those functions in a file that uses only the standard library and `.ki` modules.
+
+The `ki` program runs every script this way. The cross-VM primitives themselves are in
+[Section 17](#17-multiprocessing-internals).
 
 ### `KiritoVM` (in `vm.hpp`) — the interpreter you drive
 
@@ -150,28 +181,30 @@ methods, grouped by role:
 
 | Role | Method | Purpose |
 |------|--------|---------|
-| **Run code** | `runSource(src, chunkName = "<main>")` | Lex+parse+eval a chunk; returns the last value. |
-| | `runRepl(src)` | Like `runSource` but with a persistent module scope. |
-| | `stringify(h)` | The `str()` of any value — what `print` shows. |
-| **Build values** | `makeInt(int64_t)` / `makeFloat(double)` / `makeBool(bool)` / `makeString(std::string)` | Lift a C++ scalar into the arena. |
+| **Run code** | `runSource(src, chunkName = "<main>")` | Run a chunk in a **fresh** module scope; returns the value of its last expression, or `None`. |
+| | `runRepl(src)` | The same, in one scope that persists across `runRepl` calls. |
+| | `stringify(h)` | The `String()` of any value — what `io.print` shows. |
+| **Build values** | `makeInt(int64_t)` / `makeFloat(double)` / `makeBool(bool)` / `makeString(std::string)` | Make a Kirito value from a C++ scalar. |
 | | `none()` | The interned `None` handle. |
-| | `alloc(std::unique_ptr<Object>)` | GC-aware; use for `NativeClass` types and `BytesVal`. Prefer `Value(vm, x)` and the typed wrappers `List`/`Dict`/`Set`/`String`/… ([Section 5](#5-working-with-values-the-value-api)). |
-| **Register** | `registerGlobal(name, handle)` | Bind a top-level name. |
+| | `alloc(std::unique_ptr<Object>)` | Hand any `Object` to the VM; used for your own types. For built-in types prefer `Value(vm, x)` and the wrappers `List`/`Dict`/`Set`/`String`/… ([Section 5](#5-working-with-values-the-value-api)). |
+| **Register** | `registerGlobal(name, handle)` | Bind a name visible in all code, like a built-in. |
 | | `install<T>()` | Install a `NativeModule` subclass ([Section 7](#7-extending-adding-a-module)). |
 | | `registerSourceModule(name, src)` | Install a module whose body is Kirito source. |
 | | `addLibPath(dir)` | Add an import search directory (prefer the dispatcher's version). |
 | | `setArgs(argv)` | Set `arglist` for a directly-run file. |
 | **Introspect** | `arena()` | The `ObjectArena` ([Section 16](#16-objectarena-in-arena-hpp)). |
 | | `dispatcher()` | The owning `KiritoDispatcher*`, or `nullptr` for a bare VM. |
-| | `lastTraceback()` | The frames of the most recent uncaught error. |
 
-The full `KiritoVM` public surface — GC controls, deserializer registration, chunk-file tracking,
-and the rest — is in [Section 15](#15-kiritovm-full-surface).
+Because every `runSource` call starts with a fresh module scope, a `var` from one call is not visible in the
+next. Share values with `registerGlobal`, return them, or use `runRepl`. The full surface is in
+[Section 15](#15-kiritovm-full-surface).
+
+`runSource` reports errors by throwing ([Section 4](#4-errors)). It does not print static-analysis warnings;
+[run the analyzer](#static-analysis-in-analyzer-hpp) if you want them.
 
 ### A bare `KiritoVM`
 
-If you truly need the minimum — no `parallel`, no worker threads — construct a `KiritoVM` directly
-and use the same surface:
+Without `parallel` and worker threads, construct a `KiritoVM` directly and use the same surface:
 
 ```cpp
 KiritoVM vm;                                            // no `parallel` module
@@ -179,56 +212,94 @@ vm.install<StatsModule>();                              // your own modules stil
 Handle r = vm.runSource("import(\"stats\").mean([2, 4, 6, 8])\n");
 ```
 
-This is the lightest embed and is what the integration test
-(`tests/integration/embed_demo.cpp`) uses. The only thing you give up is multiprocessing:
-`import("parallel")` throws, because `parallel` is a dispatcher-provided capability. Reach for a
-bare VM only when you're certain you'll never want worker VMs; otherwise prefer the dispatcher.
+The constructor already registers the built-ins and the standard library. Only `import("parallel")` fails,
+because the dispatcher provides it. The test `tests/integration/embed_demo.cpp` uses this form.
 
-### Isolation and multiple dispatchers
+### Threads
 
-There is no global mutable state. Each dispatcher owns an independent main VM and its own worker
-pool; you can run several dispatchers in one process (per-request sandboxes, say) and they never
-share values, modules, or primitives. Within one dispatcher, the main VM and its workers are
-isolated from each other too — they exchange only serialized blobs.
+- **One thread per VM.** Nothing in a `KiritoVM` is synchronized. Create, use and destroy a VM on the same
+  thread. With a dispatcher, the main VM is created by the first call of `mainVM()` or `addLibPath()`.
+- **Never pass a `Handle` or a `Value` to another thread or another VM.** Send plain C++ data, or bytes made by
+  `dumpfmt::write(vm, handle)` and read back by `dumpfmt::read(vm, blob)` (the [`dump`](stdlib.html#dump)
+  format).
+- Several VMs on *one* thread are fine, and they may be destroyed in any order.
+- Several dispatchers in one process are independent, each with its own main VM and workers.
+
+### Isolation is not a sandbox
+
+VMs share no Kirito state, but a script has all the rights of your process: `io`, `path`, `net` and `sys` reach
+the files, the network and other programs, and `sys.exit()` ends your whole process without running destructors.
+You can replace a module before its first import, for example to
+disable it:
+
+```cpp
+vm.registerModule("sys", [](KiritoVM&) -> Handle {
+    throw KiritoError("module 'sys' is disabled in this application");
+});
+```
+
+There is no limit on run time or memory, and no call to stop a running script. Run untrusted code in a separate
+process with operating-system limits.
+
+### Stack and recursion limits
+
+Deep Kirito recursion uses the native stack. Two limits turn it into the catchable error
+`maximum recursion depth exceeded`, whichever is reached first:
+
+| Setter | Default | Under a sanitizer |
+|---|---|---|
+| `setMaxCallDepth(n)`: nested calls | 3000 | 350 |
+| `setMaxStackBytes(n)`: native stack used since the outermost call | 6 MB | 2 MB |
+
+The defaults suit an 8 MB stack, the usual size on Linux. **On a smaller stack the program crashes before
+the limit is reached**: the main thread on Windows has 1 to 2 MB, and secondary threads on some systems have
+less. Either give the thread more stack (`ki` links with 64 MB on 64-bit Windows and 16 MB on 32-bit), or lower
+the byte limit to leave about 2 MB free:
+
+```cpp
+vm.setMaxStackBytes(2 * 1024 * 1024);   // for a 4 MB stack
+```
+
+The parser has its own fixed limit of 2000 nested levels (250 under a sanitizer), which needs a few MB of stack.
+`setMaxStackBytes` exists only on the VM; the dispatcher does not forward it to workers.
 
 ### The `parallel` embedding pattern
 
-Building through the dispatcher makes `parallel` available, but one requirement shapes how you
-embed it: **a function passed to `parallel.spawn` must be defined in a loadable `.ki` file** — a
-worker VM re-reads it from disk by its source span, so its arguments and result must be
-serializable. The natural pattern is to run the script *from a file* (give `runSource` the real
-path) rather than from an inline string:
+**A function passed to `parallel.spawn` must be defined in a loadable `.ki` file**, because a worker VM reads
+that file again and finds the function by its position. Its arguments and its result must be serializable. So run
+the script *from a file* and give `runSource` the real path:
 
 ```cpp
 // worker.ki on disk:
 //   var parallel = import("parallel")
 //   var square = Function(x): return x * x
-//   var tasks = []
-//   for i in range(8):
-//       tasks.append(parallel.spawn(square, i))
-//   var total = 0
-//   for t in tasks:
-//       total = total + t.join()
-//   import("io").print(total)        # 140
+//   if argmain:                               # a worker loads this file too: it must not spawn again
+//       var tasks = []
+//       for i in range(8):
+//           tasks.append(parallel.spawn(square, i))
+//       var total = 0
+//       for t in tasks:
+//           total = total + t.join()
+//       import("io").print(total)             # 140
 
 KiritoDispatcher dispatcher;
 KiritoVM& vm = dispatcher.mainVM();
 dispatcher.addLibPath(".");                        // workers inherit the import path
 std::ifstream in("worker.ki");
-std::stringstream ss; ss << in.rdbuf();
+std::stringstream ss;
+ss << in.rdbuf();
 vm.runSource(ss.str(), "worker.ki");                // the real path lets a worker re-read `square`
 ```
 
-An inline-string program can still use every *non-spawn* feature; only `spawn` needs the function
-on disk. See the [`parallel`](stdlib.html#parallel) reference and the
-[Concurrency](bonus-06-concurrency.html) bonus lesson for the full model.
+A program in an inline string can still use every other feature. See the [`parallel`](stdlib.html#parallel)
+reference and the [Concurrency](bonus-06-concurrency.html) lesson for the full model.
 
 ---
 
 ## 3. Handles and GC lifetime
 
 **Understand this section before anything else in the extension API** — every value the C++ side
-sees is a `Handle`, and Kirito's generational mark-sweep GC has one rule you have to follow to use
+sees is a `Handle`, and the garbage collector has one rule you have to follow to use
 them safely.
 
 ### What a `Handle` is
@@ -241,162 +312,112 @@ struct Handle {                                     // handle.hpp
 };
 ```
 
-An **opaque reference** to a value living in a `KiritoVM`'s `ObjectArena`. Trivially copyable
-(8 bytes on the wire); the arena owns the actual `Object`, your C++ code never sees a raw
-pointer. It is **not** a pointer — you dereference through the arena
-(`vm.arena().deref(h) → Object&`), and the dereference is what throws when a handle is stale.
+An **opaque reference** to a value living in a `KiritoVM`'s `ObjectArena`. Trivially copyable, 8 bytes. The
+arena owns the actual `Object`; you reach it through `vm.arena().deref(h)`, which throws when the handle is
+stale. `std::hash<kirito::Handle>` is defined, so a `Handle` can be a key of an unordered map or set.
 
-`std::hash<kirito::Handle>` is specialised in `handle.hpp`, so a `Handle` is a valid
-`std::unordered_map` / `std::unordered_set` key.
-
-### Reference-assignment semantics
-
-Reference-assignment in Kirito (`var b = a`) means both names point at the same value — under the
-hood, both bindings hold the same `Handle`. That's why mutating a shared List / Dict / Set through
-one name is visible through the other. The evaluator's whole ownership model is: **one arena
-slot = one object**, and Handles are how everyone else refers to it.
+Two Kirito names for one value (`var b = a`) hold the same `Handle`. That's why mutating a shared List through
+one name is visible through the other.
 
 ### The `Handle{}` sentinel
 
-A default-constructed `Handle{}` — `slot=0, generation=0` — is a **sentinel meaning "no
-handle"**. It is used as an empty / unset marker (for example, `KiritoThrow::value` on a
-`KiritoError` that carries no live handle; `ClassValue::base` when the class has no base). Do
-**not** dereference it — `vm.arena().deref(Handle{})` throws with a clear message.
+A default-constructed `Handle{}` means **"no handle"** (for example `ClassValue::base` of a class without a
+base). The arena never gives generation 0 to a live object, so `h == Handle{}` or `h.generation == 0` is a
+reliable test. Slot 0 alone is not: it holds a real object. Dereferencing the sentinel throws.
 
-Test with `h == Handle{}` — or better, propagate `Handle` values whose slot could be zero as
-`std::optional<Handle>` in your own code so the sentinel doesn't leak silently.
+### Stale handles are detected
 
-### Generation-based staleness detection
+Every arena slot carries a **generation counter**, bumped when the collector frees the slot. Dereferencing a
+handle with an old generation throws `KiritoError("dangling handle (stale generation)")` instead of
+returning a wrong value. If you see this error, the fix is always the same: root the handle across the
+allocating call that reclaimed it (see [the rooting rule](#the-rooting-rule)).
 
-Every arena slot carries a **generation counter**. When the GC reclaims a slot, its generation is
-bumped; if some other allocation later reuses the same slot, dereferencing an old handle whose
-`generation` no longer matches the slot's throws
-`KiritoError("dangling handle (stale generation)")`.
+### The collector
 
-This is deliberate: **a stale handle is detected, not silently reinterpreted as a wrong value**.
-If you see the dangling-handle error, the fix is always the same — root the handle across the
-allocating call that reclaimed it (see [rooting](#the-rooting-rule) below).
+Kirito's GC is a **non-moving generational mark-sweep**. New values are *young*; a cheap **minor** collection
+scans only the young ones and turns the survivors *old* in place. A rarer **major** collection scans
+everything. Objects never move, so a `Handle` stays valid for as long as its object lives.
 
-### The collector is generational — and that changes nothing for you
+Collections start inside `vm.alloc` and everything that allocates, so **any allocating call may collect**. What
+you must do is small:
 
-Kirito's GC is a **non-moving generational mark-sweep**. Values are born *young* (in a nursery); a
-cheap **minor** collection scans only the young generation and, when a value survives, **promotes**
-it in place to the *old* generation (the age tag flips — the object never moves, so **your `Handle`
-stays byte-identical and valid**). A rarer full **major** collection reclaims old-generation garbage.
-A **write barrier** inside the core value mutators records any old→young pointer so a minor never
-frees a still-reachable young value.
+- **Root** every handle you hold across an allocating call, as described below. The root kinds protect against
+  both kinds of collection.
+- **The write barrier is automatic** for the built-in containers: `list.push(v)`, `dict.set(k, v)`,
+  `instance.setAttr(...)` and the raw `ListVal::append` / `DictVal::set` / `SetVal::add` all record the store.
+  Only [your own types that store handles](#types-that-hold-kirito-values) must report their stores themselves.
 
-Two things follow, and both are "you do nothing new":
-
-- **The rooting discipline is unchanged.** `RootScope`, `PinnedHandle`, and `pushAuxRoots` are roots
-  for *both* collectors, exactly as before. Root a handle you hold across an allocating call — that's
-  the whole contract, minor or major.
-- **The write barrier is fully internal.** Every `value.hpp` wrapper mutator (`list.push(v)`,
-  `dict.set(k, v)`, `set.add(v)`, `instance.setAttr(...)`) calls the same barriered primitives the
-  interpreter does, so pushing a fresh (young) value into a promoted (old) container Just Works. You
-  never see, set, or reason about generations. Every wrapper, `Handle`, `PinnedHandle`, and
-  `KiritoVM` signature is exactly what it was before the generational collector landed.
-
-One consequence worth knowing: because minor collections are frequent, a **mis-rooted** handle tends
-to be reclaimed *sooner* than under a single whole-heap collector — so a latent rooting bug surfaces
-as the dangling-handle error quickly (a feature, not a regression). The GC statistics
-(`vm.gcMinorCount()` / `vm.gcMajorCount()`, or the CLI's `--gc-stats`) let you watch the cadence.
+`vm.gcMinorCount()`, `vm.gcMajorCount()` and the other [statistics](#15-kiritovm-full-surface) show the
+cadence. To find rooting mistakes, run your tests with `vm.setGcThreshold(1)`, which collects at every
+allocation.
 
 ### Handle equality is identity
 
-`h1 == h2` compares `slot` and `generation`; two live Handles compare equal **iff they point at
-the same arena slot** — i.e. the same underlying `Object`. This is identity, not structural
-equality:
+`h1 == h2` is true **iff both name the same object**. Two Strings built separately from the same text have
+different handles. Compare their *values* with `Value(vm, h1) == Value(vm, h2)`, which is Kirito's `==`.
 
-- Two independently-built Strings with the same text produce **different** Handles and compare
-  `!=`. Their **values** compare equal via `Object::equals` (`vm.arena().deref(h1).equals(...)`,
-  or `Value(vm, h1).str() == Value(vm, h2).str()` if that's what you meant).
-- Two Handles produced from the same reference-assignment chain compare `==`.
-
-This is what makes Handle a good `unordered_map` key when you want to look objects up by identity
-(a Handle-to-metadata map, say, that must survive `==` on distinct-but-equal values).
-
-### Interned Handles share slots
-
-Some values are interned per VM so they share one arena slot and one Handle:
-
-- `vm.none()` — the unit value.
-- `vm.makeBool(true)` / `vm.makeBool(false)` — each is one arena slot.
-- `vm.makeInt(v)` for small `v` in `[-256, 256]` — the shared "small integer" pool.
-
-For interned values, identity `==` and structural `==` coincide. For anything else — a fresh
-String, a fresh List — every construction site produces a new Handle, and `==` distinguishes them.
+Some values are interned, so equal values do share one handle: `None`, `True`, `False`, `...` (the Ellipsis)
+and the Integers from -256 to 256.
 
 ### Handle vs Value — when to use which
 
-Use **`Handle`** when you're storing a value, passing it around, or handing it to the runtime:
+Use **`Handle`** to pass a value on: it is the return type of every native function and the argument of
+`registerGlobal`, `ModuleBuilder::value`, `ListVal::append` and similar functions.
 
-- Return type of every native function (`Handle fn(KiritoVM&, std::span<const Handle>)`).
-- Argument to `registerGlobal`, `alloc` return, `ModuleBuilder::value`, `DictVal::set`,
-  `ListVal::append`, and similar sink APIs.
-- Storing values on your own C++ side (map keys, member fields) — a Handle is 8 bytes and
-  trivially copyable.
+Use **`Value`** ([Section 5](#5-working-with-values-the-value-api)) to read a value or build one:
+`Args a(vm, raw, "myFn"); a.at(0).asInt("count")` instead of a cast around `vm.arena().deref(h)`.
 
-Use **`Value`** ([Section 5](#5-working-with-values-the-value-api)) when you want to READ a value
-or build one ergonomically:
-
-- Inside a native impl, wrap incoming Handles in `Args a(vm, raw, "myFn"); a.at(0).asInt(...)`.
-- Anywhere you'd otherwise write `static_cast<IntVal&>(vm.arena().deref(h)).value()`.
-
-`Value` converts implicitly to and from `Handle`, so you can freely mix — build with `Value(vm, x)`,
-store the resulting `Value` where a `Handle` is expected, wrap a stored `Handle` in
-`Value(vm, h)` when you need to read.
+`Value` converts implicitly to `Handle`, and `Value(vm, h)` wraps a stored `Handle` for reading.
 
 ### The rooting rule
 
 The one thing you have to remember about GC lifetime:
 
-> **A Handle held in a C++ local is NOT itself a GC root.** If you keep one across a later call
-> that can allocate — `runSource`, `evalIn`, `alloc`, `collectGarbage`, sometimes even
-> `makeString` — the value the handle points at may be reclaimed, and the next dereference throws
-> the dangling-handle error.
+> **A Handle held in a C++ local is NOT itself a GC root.** If you keep one across a later call that can
+> allocate — `runSource`, `alloc`, `makeString`, calling any Kirito function — the object may be reclaimed, and
+> the next dereference throws the dangling-handle error.
 
 Root the handle for the window you need it. `RootScope` is the standard idiom:
 
 ```cpp
 struct RootScope {                              // vm.hpp
     explicit RootScope(KiritoVM& v);
-    ~RootScope();                                // pops every handle added
+    ~RootScope();                                // drops every handle added
     Handle add(Handle h);                        // add & return, so it fits inline
+    void addAll(const std::vector<Handle>& hs);
 };
+```
 
-// Use:
+```cpp
 RootScope rs(vm);
-Handle preserved = rs.add(vm.runSource("build()"));   // survives the next line's allocations
-vm.runSource("do_more()");
-vm.registerGlobal("prev", preserved);                  // still live
+Handle preserved = rs.add(vm.runSource("[1, 2, 3]\n"));   // survives the next line's allocations
+vm.runSource("List(range(100000))\n");
+vm.registerGlobal("prev", preserved);                      // still live
 ```
 
 Add only to the **innermost** open scope. All scopes share one stack, so a handle added to an outer scope
-from inside an inner one (a callback of an iteration helper, say) goes when the inner scope ends. Debug
-builds assert on this. An accumulator updated from such a callback belongs in an `AuxRoots<N>`, a fixed
+from inside an inner one (a callback of an iteration helper, say) goes when the inner scope ends. Builds
+without `NDEBUG` assert on this. An accumulator updated from such a callback belongs in an `AuxRoots<N>`, a fixed
 set of root slots: `AuxRoots<1> best(vm); ... best[0] = h;`.
 
-Values you read and immediately return (as inside a native impl) need no rooting — the runtime
-already keeps them alive under the call frame's temp-root region. Root only when your handle
-outlives the current expression.
+The arguments of a native function are rooted by its caller until it returns, and the value you return needs no
+root either. A handle that you *create* inside and keep across another allocation does.
 
-**Choose the root by how long the value must live — reach for a RAII guard, not a raw primitive:**
+**Choose the root by how long the value must live:**
 
 | The value… | Root it with |
 |---|---|
-| is read and immediately returned (as in a native impl) | *nothing* — the call frame's temp-roots already cover it |
+| is an argument of your native function, or is created and immediately returned | *nothing* |
 | is held across another allocating call **within one function** | **`RootScope`** — `rs.add(h)` |
 | is updated from **inside a callback** or nested scope | **`AuxRoots<N>`** — `roots[0] = h` |
-| is a container you're building | the **`List` / `Dict` / `Set` / `String` / …** wrappers self-root (see [Constructing values](#constructing-values)) |
+| is a container you're building | the **`List` / `Dict` / `Set` / `String` / …** wrappers root themselves (see [Constructing values](#constructing-values)) |
 | is **stored** in a long-lived C++ object (a member, a `std::vector`, a registry) | **`PinnedHandle`** (value.hpp) |
-| is bound into a scope for the program's use | **`registerGlobal(name, h)`** |
+| is held by a Kirito object of your own type | its `children()` ([Section 8](#types-that-hold-kirito-values)) |
+| is bound for the program's use | **`registerGlobal(name, h)`** |
 
-`PinnedHandle` is the one to reach for the moment a handle outlives the call that made it — `RootScope`
-is stack-scoped and can't be a class member, and a bare `Handle` member is invisible to the GC, so a
-later collection sweeps it out from under you (the classic "I cached a compiled Kirito function and it
-vanished mid-run" bug). It is an owning, copy/move-aware root — the pin is refcounted, so copies are
-safe and moves transfer ownership:
+`PinnedHandle` is the one to reach for the moment a handle outlives the call that made it: a `RootScope`
+can't be a class member, and the collector does not see a bare `Handle` member. It is an owning root: copies
+hold independent pins and moves transfer the pin.
 
 ```cpp
 class Engine {
@@ -404,79 +425,29 @@ class Engine {
     PinnedHandle policy_;                 // a compiled Function, kept across MANY calls — safe
 public:
     Engine(KiritoVM& vm, Handle policy) : vm_(vm), policy_(vm, policy) {}
-    Value run(Value arg) { return policy_.value().call({arg}); }   // .value() wraps; operator Handle too
+    Value run(Value arg) { return policy_.value().call({arg}); }
 };
 ```
 
-To suspend collection *wholesale* for a batch of allocations — rather than root specific values — use
-**`GcPauseScope`** (vm.hpp): it disables auto-GC for its lifetime and **restores the previous setting**
-on exit (nested pauses compose), instead of toggling `setGcEnabled` by hand and risking a forgotten
-re-enable. Rooting the values you actually care about is usually better; pausing is the blunt
-instrument.
+`value()` gives a `Value` view, `handle()` (or the implicit conversion) the `Handle`, `pinned()` tells whether it
+holds anything, and `reset()` releases the pin early. **Destroy every `PinnedHandle` and every `Value` before
+the VM**: both call into it when they release their pin.
 
-### Function inlining (`setInliningEnabled` / `inliningEnabled`)
+`GcPauseScope` (vm.hpp) switches automatic collection off for its lifetime and then restores the previous
+setting. Use it for a batch of allocations where rooting each value would be impractical.
 
-Kirito inlines certain calls at compile time (see the [performance reference](32-bonus-07-performance.md)).
-This is a **semantics-preserving** optimization — a program produces byte-identical results with inlining
-on or off — so the switch exists only for debugging (it restores per-call traceback frames), mirroring the
-CLI `--no-inline` / `KIRITO_NO_INLINE`:
+### Never keep raw pointers
 
-```cpp
-KiritoVM vm;
-vm.setInliningEnabled(false);   // BEFORE installStandardLibrary()/runSource(): applies to the whole run
-vm.installStandardLibrary();
-vm.runSource(src);
-```
-
-**Set it once, before any code is compiled or run.** The flag is read at *compile* time and a function's
-compiled form is cached on first use, so toggling it after code has already run does not retroactively
-recompile already-compiled functions (only newly-compiled ones observe the change). Because inlining never
-changes results, a stale toggle affects only whether an inlined call shows a separate traceback frame — not
-correctness. The language rules that keep inlining sound (e.g. the write-through-closure ban) are always
-enforced regardless of this flag, so inlined and non-inlined builds accept exactly the same programs.
-
-**The raw primitives (you rarely touch these).** Every RAII guard above just wraps a low-level VM call.
-Reach for the guard, not the primitive — call the primitive directly only when you are building your
-own guard:
-
-| Raw primitive | Prefer instead |
-|---|---|
-| `pushTemp(h)` / `popTempTo(mark)` | **`RootScope`** |
-| `pinHandle(h)` / `unpinHandle(h)` | **`PinnedHandle`** (and every `value.hpp` wrapper's self-pin) |
-| `setGcEnabled(on)` | **`GcPauseScope`** |
-| `enterCall()` / `leaveCall()` | **`CallGuard`** |
-
-### `NamedArg` — a keyword argument
-
-```cpp
-struct NamedArg { std::string name; Handle value; };
-```
-
-The transport for a keyword argument (`f(name = value)`) at every call boundary — class
-instantiation, `_init_` and `_call_` on an instance, keyword-aware natives, worker-VM argument
-packing. If you write a signatured native ([Section 6](#6-extending-adding-a-function)),
-`NativeFunction::bindArgs` does the positional↔named binding for you; if you write a variadic
-kwarg-aware native, your impl receives `std::span<const NamedArg>` alongside the positional span.
-
-### Never expose raw pointers
-
-Do not let a raw `Object*` cross the C++/Kirito boundary in either direction. Always hold
-`Handle`s and deref at the point of use. Two reasons:
-
-1. **GC can move ownership under you.** A slot's `unique_ptr` may be reset on the next
-   `collectGarbage()`; a raw pointer becomes a use-after-free with none of the generation guard's
-   protection.
-2. **Cross-object aliasing must go through the arena.** Two Kirito bindings sharing a value share
-   a Handle; a raw pointer bypasses that model and makes the shape-of-shared-state harder to
-   reason about.
+Hold `Handle`s and dereference at the point of use. An `Object&` is valid only while something roots its handle,
+and it has none of the generation check's protection. The same goes for references *into* a value: a call into
+Kirito code may append to the List whose `elems` you are walking.
 
 ---
 
 ## 4. Errors
 
-Two exception types cross the C++/Kirito boundary. Both derive from `std::exception`, so an
-embedder can catch either with a single `catch (const std::exception&)` when that's all the detail
-you need.
+Two exception types cross the C++/Kirito boundary. Both derive from `std::exception`, so
+`catch (const std::exception&)` catches everything when the message is all you need.
 
 ```
 std::exception
@@ -495,6 +466,7 @@ public:
     SourceSpan span{};                          // throw / assert site
     std::string file;                           // defining chunk of the throwing function
     std::vector<TraceFrame> traceback;          // filled as the throw unwinds
+    int depth = -1;                             // call depth of the throw (used by iterators)
     const char* what() const noexcept override; // returns "Kirito value thrown"
 };
 
@@ -505,14 +477,21 @@ public:
 };
 ```
 
-- **`KiritoError`** is what the C++ side throws for parse errors, type mismatches, div-by-zero,
-  out-of-range indices, signature-check failures, and bad native-function arguments.
-- **`KiritoThrow`** is the raw Kirito `throw <value>` unwind — its `.what()` is a stable generic
-  label because at throw time no VM pointer is available to stringify the handle. Render the
-  payload with `vm.stringify(t.value)`.
-- **`runSource` promotes** a top-level uncaught Kirito `throw` into a `KiritoError` with message
-  `"uncaught exception: <str(value)>"`, so an embedder that only ever runs whole scripts sees only
-  `KiritoError`.
+- **`KiritoError`** is what the C++ side throws for parse and compile errors, type mismatches, division by
+  zero, out-of-range indices and bad arguments. Its `value` is the empty `Handle{}`. `span` is 1-based;
+  line 0 means "no position", as in an error thrown outside Kirito code. `file` is the chunk name the
+  position belongs to, which may be an imported module rather than the chunk you ran.
+- **`KiritoThrow`** is a Kirito `throw <value>` on its way up. `what()` is a fixed label; show the
+  payload with `vm.stringify(t.value)`. Root `t.value` before you allocate.
+- **`runSource` converts** an uncaught Kirito `throw` into a `KiritoError` with the message
+  `uncaught exception: <value>`, keeping span, file and traceback. A plain `KiritoThrow` reaches you only from
+  direct calls (`Value::call`, operators, attribute access, `applyCall`).
+- Any other `std::exception` thrown by a native function passes through `runSource` **unchanged**, so always
+  keep a `catch (const std::exception&)`.
+
+`e.traceback` holds the call chain, innermost frame first; `formatTraceback(e.traceback)` renders it.
+`vm.lastTraceback()` is a different thing: the chain of the last error that Kirito code *caught*, which is what
+`sys.traceback()` shows.
 
 ### The single-arm minimum
 
@@ -530,7 +509,8 @@ try {
 try {
     engine.runUserQuery(...);
 } catch (const KiritoError& e) {                       // parse / type / native errors
-    std::fprintf(stderr, "%u:%u: %s\n", e.span.line, e.span.col, e.what());
+    std::fprintf(stderr, "%s%s:%u:%u: %s\n", formatTraceback(e.traceback).c_str(), e.file.c_str(),
+                 unsigned(e.span.line), unsigned(e.span.col), e.what());
 } catch (const KiritoThrow& t) {                        // Kirito `throw <value>` mid-call
     std::fprintf(stderr, "user throw: %s\n", vm.stringify(t.value).c_str());
 } catch (const std::exception& e) {                     // any other native failure
@@ -540,19 +520,19 @@ try {
 
 ### Kirito catching your `std::exception`
 
-The reverse direction Just Works: a Kirito `try/catch` catches any `std::exception` a native
-throws. The runtime promotes it into a Kirito `String` (via `.what()`) at the catch site, so:
+A Kirito `try`/`catch` catches anything derived from `std::exception` that a native throws. `KiritoError` and
+other C++ exceptions arrive as a `String` with the `what()` text:
 
-<!--norun (illustrative fragment; `...` is a placeholder, not valid Kirito syntax)-->
+<!--norun (boom is a native function that throws std::runtime_error("native boom"))-->
 ```kirito
 try:
-    var page = net.get(...)         # if the native throws std::runtime_error,
-catch String as e:                    # Kirito sees the .what() text as a String
-    io.print("failed: " + e)
+    boom()
+catch String as e:
+    io.print("failed: " + e)            # failed: native boom
 ```
 
-To route on a value type instead, throw a Kirito `throw` (propagates as `KiritoThrow` and preserves
-the value's real type).
+To let a script select the handler by type, throw a Kirito value instead:
+`throw KiritoThrow(instance)`, where `instance` is the handle of any value, such as an instance of a Kirito class.
 
 ---
 
@@ -562,9 +542,9 @@ The ergonomic layer, and where most extension code lives. Every Kirito builtin h
 wrapper — `Bool`, `Integer`, `Float`, `String`, `Bytes`, `List`, `Dict`, `Set` — all derived from a
 polymorphic `Value` base. Two habits carry the whole API:
 
-- **Peek then wrap**, zero-alloc: `arg.isDict()` then `Dict d = arg.asDict()` gives you a thin
+- **Peek then wrap**: `arg.isDict()` then `Dict d = arg.asDict()` gives you a thin
   `(vm, handle)` view over the same object — no copy of the data.
-- **Construct through constructors**, no dangling helpers: `Value(vm, 42)`, `String(vm, "hi")`,
+- **Construct through constructors**: `Value(vm, 42)`, `String(vm, "hi")`,
   `List(vm, {1, "a", 3.14})`, `Dict(vm, {{"k", 1}, {"n", "s"}})`, `Set(vm, {1, 2, 3})`,
   `Value::None(vm)`.
 
@@ -584,8 +564,8 @@ alongside the interpreter. Reach for them (through the `Value` / `List` / `Dict`
 - **The data will cross the boundary later.** Storing it as a Kirito value from the start means no
   `std::…` → Kirito conversion when you cross.
 - **You want structural equality, hashing, and stringification for free.** Every container's
-  `equals`, `hash`, and `str` walks the tree correctly (cycle-guarded, depth-bounded), so nested
-  Dicts compare and print with no extra code. Scalars follow suit.
+  `equals` and `str` walks the tree correctly (cycle-guarded, depth-bounded), so nested
+  Dicts compare and print with no extra code. Scalars also hash.
 - **You want the code-point-aware String.** `String` holds UTF-8 but `s[i]` indexes by **code
   point** — the right unit for anything user-facing. `std::string` gives you bytes, which
   mishandles every non-ASCII character. `.size()` counts code points; raw UTF-8 bytes still
@@ -593,8 +573,6 @@ alongside the interpreter. Reach for them (through the `Value` / `List` / `Dict`
   (`utf8Length` / `utf8Starts` / `utf8DecodeAt` / `utf8Encode` / `utf8ToUpperCp` / `utf8ToLowerCp`)
   let you do the same code-point work on any `std::string`.
 - **`Bytes`** is the byte-exact counterpart to `String` — the right type for binary I/O.
-- **Scalars are interned where it counts.** `None`, `True`/`False`, and small Integers in
-  `[-256, 256]` share one arena slot per VM.
 - **GC-managed ownership.** No `unique_ptr` / `shared_ptr` bookkeeping.
 
 Fall back to `std::vector` / `std::unordered_map` / `std::string` / raw scalars only when the
@@ -617,7 +595,10 @@ extras](#type-reference) are layered on top of exactly this.
 class Value {                                  // value.hpp
 public:
     Value();                                    // empty view (unusable — for slot init)
-    Value(KiritoVM& vm, Handle h);              // wrap an existing arena handle
+    Value(KiritoVM& vm, Handle h);              // view an existing, already rooted handle
+    Value(KiritoVM& vm, T x);                   // new value from bool / int / … / double / text / nullptr
+    static Value None(KiritoVM& vm);
+    static Value adopting(KiritoVM& vm, Handle fresh);   // view a new, unrooted handle AND root it
 
     // conversions
     operator Handle() const;
@@ -669,7 +650,7 @@ public:
 
     explicit operator bool()        const;   bool   operator!()             const;   // truthiness
     bool   contains  (const Value&) const;                            // the `in` operator
-    HashValue hash() const;                                           // throws on unhashable
+    HashValue hash() const;                                           // 64-bit; throws on unhashable
 
     // callable & attribute access — through the object protocol
     Value  call    (std::span<const Handle> args) const;
@@ -679,7 +660,7 @@ public:
 
     // convenience shortcuts — read a container directly without an explicit .asList()/.asDict()
     // (they throw if the value isn't the right container). `bound()` tests for the empty view.
-    Value  at   (std::ptrdiff_t i) const;                          // list-style index (negatives OK)
+    Value  at   (std::ptrdiff_t i) const;                          // any indexable value (negatives OK)
     bool   has  (std::string_view key) const;                      // dict has key
     Value  get  (std::string_view key) const;                      // dict get (throws if absent)
     Value  get  (std::string_view key, Value dflt) const;          // dict get with default
@@ -687,6 +668,8 @@ public:
     bool   bound() const;                                          // false for a default-constructed Value
 };
 ```
+
+Calling any accessor of an empty (default-constructed) `Value` is an error; check `bound()` first.
 
 **Operators match Kirito bit-for-bit.** `a + b`, `a < b`, `a == b` in C++ route through the same
 `applyBinaryOp` / `applyUnaryOp` the bytecode VM uses, so you inherit Integer wraparound, true-division
@@ -698,9 +681,8 @@ arithmetic.
 
 **`.items()` gotcha.** On a **String**, `.items()` iterates code point by code point (each element
 is a single-character `Value`); on a **Dict**, it yields the **keys**, not the pairs. If your
-native expects a *List*, always check `.isList()` before iterating — a Kirito caller passing a bare
-String otherwise silently unpacks into its characters. The router integration test
-(`tests/integration/embed_router.cpp`) had to add exactly one line to guard against this:
+native expects a *List*, check `.isList()` before iterating — a Kirito caller passing a bare
+String otherwise silently unpacks into its characters:
 
 ```cpp
 if (!r.isList()) throw KiritoError("rule must return a List, got '" + r.typeName() + "'");
@@ -732,20 +714,23 @@ deferred holder that materialises into a `Handle` (via `vm.makeInt` / `makeStrin
 through for an existing `Value`/`Handle`) inside the constructor, which does have the VM. That is why
 `{1, "a", 3.14, someValue}` type-checks with mixed element types.
 
-**Fresh-alloc constructors GC-pin; wraps don't.** Any constructor that ALLOCATES a new object
-(`List(vm)`, `Dict(vm, {…})`, `String(vm, "hi")`, `Integer(vm, 42)`, …) pins its handle for the
-wrapper's lifetime, so a GC triggered by a *later* allocation in the same expression can't sweep the
-half-built value. The pin is a `shared_ptr`, so copying the wrapper shares it and the last copy
-releases it. Constructors that merely WRAP an existing handle (`Dict(vm, someHandle)`, `arg.asDict()`)
-don't pin — the object is already rooted wherever it came from (an argument, a Dict field, a global).
-Consequence: you can freely return a `List`/`Dict`/`String` from a function, store it in a
-`std::vector`, or keep it across another `runSource` — the pin travels with it.
+Integers are converted to `int64_t`: an `unsigned long long` above 2⁶³ - 1 wraps to a negative `Integer`.
+
+**New values root themselves; views don't.** A constructor that ALLOCATES (`List(vm)`, `Dict(vm, {…})`,
+`String(vm, "hi")`, `Integer(vm, 42)`, …) roots the object for as long as the wrapper or any copy of it lives. So
+do the results of operators, `call`, `getAttr`, `at`, `pop` and the elements of `items()`. You can return such a
+wrapper from a function, store it in a `std::vector`, or keep it across another `runSource`.
+
+A constructor that merely VIEWS a handle (`Value(vm, h)`, `Dict(vm, h)`, `arg.asDict()`, `xs[i]`, `d["k"]`) does not:
+the object must be reachable some other way, as an argument, a container element or a global is. For a **new** handle
+from a raw function, such as `runSource` or `applyCall`, write `Value::adopting(vm, h)`.
 
 ### Type reference
 
 Each wrapper **is-a `Value`**, so it carries the entire surface above; the declarations below show only
-what each type *adds*. All are zero-cost `(KiritoVM&, Handle)` views — copying is O(1) and never
-allocates, and a wrap constructor throws `<T> expected …, got '<actual>'` on a kind mismatch.
+what each type *adds*. Copying one is O(1) and never copies the data, and a wrapping constructor throws
+`<T> expected …, got '<actual>'` on a kind mismatch. Each wrapper also has a default constructor that makes an
+empty view.
 
 #### `Bool`
 
@@ -763,12 +748,12 @@ class Bool : public Value {
 ```
 ```cpp
 Bool b = arg.asBoolV();
-if (b) …                                   // uses operator bool()
+if (b) use(b.value());                     // uses operator bool()
 ```
 
 #### `Integer`
 
-64-bit signed. Carries `.compare` — the same tolerance predicate as Kirito's `n.compare(m, …)` —
+64-bit signed on every target. Carries `.compare` — the same tolerance predicate as Kirito's `n.compare(m, …)` —
 because `==` on numbers is exact.
 
 ```cpp
@@ -778,7 +763,7 @@ class Integer : public Value {
     int64_t value() const;
     operator int64_t() const;                     // implicit -> int64_t
     bool compare(const Value& other, double rel_tol = 1e-9, double abs_tol = 0.0) const;
-};
+};                                                // other may also be a plain double or int64_t
 ```
 ```cpp
 Integer n = arg.asInteger("count");
@@ -801,7 +786,7 @@ class Float : public Value {
 ```
 ```cpp
 Float f = arg.asFloatV();
-if (f.compare(Value(vm, 0.1) + Value(vm, 0.2), 1e-9)) …   // tolerant; f == 0.3 would be exact
+if (f.compare(Value(vm, 0.1) + Value(vm, 0.2))) use(f.value());   // tolerant; `==` would be exact
 ```
 
 #### `String`
@@ -846,14 +831,14 @@ class Bytes : public Value {                      // methods defined in bytes.hp
 };
 ```
 ```cpp
-Bytes b = resp.getAttr("content").asBytes();      // net.get(...).content is Bytes
+Bytes b = arg.asBytes("data");
 int first = b[0];
 ```
 
 #### `List`
 
 Ordered, mutable sequence. `xs[i]` reads (negatives from the end), `push`/`pop` mutate, range-for
-iterates.
+iterates. The loop walks the live list, so don't change its length inside; loop over `xs.items()` instead.
 
 ```cpp
 class List : public Value {
@@ -881,7 +866,7 @@ for (Value e : xs) total += e.asInt();
 
 #### `Dict`
 
-Hash map. `d[k]` reads (throws if absent), `d.get(k, dflt)` substitutes, `d.set(k, v)` writes
+Hash map in insertion order. `d[k]` reads (throws if absent), `d.get(k, dflt)` substitutes, `d.set(k, v)` writes
 chainably, `d.contains(k)` peeks, range-for yields `(key, value)` pairs.
 
 ```cpp
@@ -898,7 +883,7 @@ class Dict : public Value {
     Dict&  set   (const Value& k, const Value& v);            // chainable; also set(k, x) templated
     bool   contains(const Value& k) const;                    // also (std::string_view)
     bool   has   (std::string_view sk) const;                 // Kirito-style alias for contains
-    bool   remove(const Value& k);                            // true if it was present
+    bool   remove(const Value& k);                            // true if it was present; also (std::string_view)
     void   clear();
     std::vector<Value> keys()   const;
     std::vector<Value> values() const;
@@ -911,12 +896,12 @@ Dict d(vm, {{"x", 1}, {"y", 2}});
 d["x"].asInt();                        // 1
 d.get("z", Value(vm, 0)).asInt();      // 0  — default on miss
 d.set("z", 3).set("w", 4);             // chainable
-for (auto [k, v] : d) …                // (key, value) pairs
+for (auto [k, v] : d) use(k.str());    // (key, value) pairs, from a snapshot
 ```
 
 #### `Set`
 
-Hash set of unique values. `add` inserts, `contains` peeks, `discard` removes silently.
+Hash set of unique values in insertion order. `add` inserts, `contains` peeks, `discard` removes silently.
 
 ```cpp
 class Set : public Value {
@@ -937,7 +922,7 @@ class Set : public Value {
 Set s(vm, {1, 2, 3});
 s.add(2);                              // no-op — already present
 s.contains(2);                         // true
-Set diff = (s - Value(vm, other)).asSet();   // set algebra via the base `-` operator
+Value diff = s - other;                // set algebra via the base `-` operator; diff.asSet() views it
 ```
 
 ### `Args` — reading a native function's positional arguments
@@ -948,7 +933,7 @@ public:
     Args(KiritoVM& vm, std::span<const Handle> a, const char* fn = "function");
     std::size_t size() const;
     bool empty() const;
-    Value operator[](std::size_t i) const;       // unchecked
+    Value operator[](std::size_t i) const;       // unchecked: undefined behaviour past the end
     Value at(std::size_t i) const;               // throws "fn missing argument N"
     Value opt(std::size_t i, Value dflt) const;  // substitutes a default
     void  require(std::size_t n) const;          // throws "fn() expected at least N argument(s), got M"
@@ -1012,27 +997,23 @@ tags   = 'blue' 'fast' 'hot'
 Patterns worth remembering:
 
 - **A List/Dict/Set is held by reference across the boundary.** After `registerGlobal("cfg", cfg)`,
-  Kirito's `cfg["nums"].append(4)` mutates the same List your C++ code built — you can read the
-  appended element straight back through the local `nums` wrapper, no round-trip through `runSource`.
-  Immutable scalars are also handles, but every mutation produces a *new* handle.
+  Kirito's `cfg["nums"].append(4)` mutates the same List your C++ code built, so the local `nums` wrapper
+  already shows the appended element.
 - **Bytes vs code points on a String.** `s[i]` is a 1-code-point String (Kirito semantics),
   `s.size()` is the code-point count, `s.utf8()` (or `.asStringRef()` on the base `Value`) is the raw
   UTF-8 buffer for byte-oriented I/O:
 
   ```cpp
   String s(vm, "café日");
-  s.utf8().size();   // 9  — UTF-8 bytes
-  s.size();          // 5  — code points
+  std::printf("%zu %zu\n", s.utf8().size(), s.size());   // 8 UTF-8 bytes, 5 code points
   for (std::size_t i = 0; i < s.size(); ++i) use(s[i]);   // c, a, f, é, 日
-  utf8Length("naïve");   // 5 (not 6) — the free helper works on any std::string
+  std::size_t n = utf8Length("naïve");                    // 5: the free helper works on any std::string
   ```
-- **Rooting is automatic for wrappers.** A fresh-alloc wrapper pins itself; a wrap of a live handle
-  needs no rooting. Only when you hold a bare `Handle` (no wrapper) across another allocating call do
-  you root it yourself: `RootScope rs(vm); rs.add(h);`.
+- **Rooting is automatic for the wrappers you build.** Only a bare `Handle`, or a view of a new handle, needs
+  help: see [Constructing values](#constructing-values).
 
-Every bundled stdlib module — `io`, `math`, `random`, `matrix`, `complex`, `json`, `serialize`,
-`dump`, `net`, `sys`, `time`, `zlib`, `hash` — is authored against this `Value` API, so those
-headers double as worked examples of idiomatic native code.
+The bundled native modules (`stdlib_*.hpp`) are written against this API and double as worked examples;
+`stdlib_matrix.hpp` and `stdlib_random.hpp` are good places to start.
 
 ---
 
@@ -1077,8 +1058,29 @@ vm.registerGlobal("greet", vm.alloc(std::make_unique<NativeFunction>(
 ```
 
 The impl still receives a flat positional `span` — the runtime binds keywords and fills defaults
-before calling it. Inside a module's `setup`, the `ModuleBuilder` has the same overload; see
-[Section 7](#7-extending-adding-a-module).
+before calling it, so the span always has one entry per declared parameter. The same binding happens when C++
+calls the function through `Value::call`.
+
+**The annotations of a native are documentation**: `inspect` shows them, but the runtime does not check the
+arguments against them. Your `asInt("x")` / `asBool("loud")` calls do the checking.
+
+**Root a heap-allocated default.** `vm.makeBool` and `vm.none()` return interned values, but a String or
+Float default is a new object that nothing holds until the function exists, so root it first (inside
+`NativeModule::setup` collection is paused, and this is not needed):
+
+```cpp
+RootScope rs(vm);
+Handle sep = rs.add(vm.makeString(", "));
+vm.registerGlobal("joined", vm.alloc(std::make_unique<NativeFunction>(
+    "joined", std::vector<NativeParam>{{"xs", "List"}, {"sep", "String", sep}}, "String",
+    [](KiritoVM& vm, std::span<const Handle> raw) -> Handle {
+        Args a(vm, raw, "joined");
+        std::string out;
+        for (Value x : a.at(0).items()) out += (out.empty() ? "" : a.at(1).asStringRef("sep")) + x.str();
+        return Value(vm, out);
+    })));
+// Kirito:  joined([1, 2, 3])   ->   "1, 2, 3"
+```
 
 ### The three `NativeFunction` shapes
 
@@ -1097,12 +1099,12 @@ public:
 };
 ```
 
-- **Shape 1** — the terse version. No signature, no keyword arguments; suitable for a `NativeFn`
-  where you want minimum ceremony.
+- **Shape 1** — no signature and no keyword arguments. The impl must check the number of arguments itself
+  (`Args::at`, `Args::require`).
 - **Shape 2** — one `NativeParam` per positional slot with an optional type annotation and
   default. Use this for anything a Kirito user might call with keyword arguments.
-- **Shape 3** — for the few builtins that are both variadic **and** accept named options
-  (`io.print(..., stream=f)`).
+- **Shape 3** — for functions that are both variadic **and** accept named options
+  (`io.print(..., stream=f)`). Positional and named arguments arrive as they were written.
 
 `captures` is an auxiliary root vector so a bound-method closure's captured handles stay GC-alive
 for the function's lifetime — the mechanism `makeMethod` uses to bind `self` (see
@@ -1117,9 +1119,8 @@ Full class details (`bindArgs`, the read-only surface, `NativeFn`/`NativeFnKw` t
 
 Subclass `NativeModule`, override `name()` and `setup()`, register with one `install<T>()`. Inside
 `setup`, declare members through the `ModuleBuilder` — `fn` for functions, `value` for constants,
-`alias` for a second public name. This is a complete `stats` module — it is also the embedding
-integration test (`tests/integration/embed_demo.cpp`), so it is guaranteed to compile and
-run:
+`alias` for a second public name. This is a complete `stats` module
+(`tests/integration/embed_demo.cpp` runs it):
 
 ```cpp
 struct StatsModule : NativeModule {
@@ -1160,8 +1161,13 @@ stats.VERSION                 # "1.0"
 inspect(stats)                # lists mean/clamp with their parameter types and returns
 ```
 
-A third party adds a module exactly the way the bundled stdlib does: `#include` the header, call
-`install<T>()`, no global state. `ModuleBuilder`'s full surface:
+The bundled standard library is installed the same way. `setup` runs once per VM, on the first
+`import`. The VM keeps the `NativeModule` object, so members can refer to its C++ data. A later
+`install` or `registerModule` with the same name replaces the module, unless it has already been imported.
+
+A member function can reach its siblings through `m.moduleHandle()`; capture it in the function's `captures`,
+too, if the function can outlive the module. `alias` throws if the existing name is not registered.
+`ModuleBuilder`'s full surface:
 
 ```cpp
 class ModuleBuilder {                            // native.hpp
@@ -1193,9 +1199,10 @@ var double = Function(x):
 vm.registerSourceModule("mymod", mymod);
 ```
 
-The source is compiled once per VM on first `import("mymod")`; its top-level `var`s become the
-module's members (names starting with `_` stay private). The bundled `itertools`, `collections`,
-`statistics`, `tabular`, `xml`, and others are built this way — see `stdlib_kimodules.hpp`.
+The source is copied, compiled on the first `import("mymod")` of each VM, and its top-level names become the
+module's members (names with a leading and no trailing `_` stay private). Errors inside it are reported in the file
+`<mymod>`. The bundled `itertools`, `collections`, `statistics`, `tabular`, `xml`, and others are built this way —
+see `stdlib_kimodules.hpp`.
 
 ---
 
@@ -1203,11 +1210,10 @@ module's members (names starting with `_` stay private). The bundled `itertools`
 
 When returning built-in values isn't enough — you need a value with its own identity, methods, and
 operators — subclass **`NativeClass<Derived>`**. The CRTP base fills in `kind` / `typeName` /
-`truthy` / `equals`; you define `static constexpr const char* kTypeName` and override only the
+`truthy` (always true) / `str` (`<Vec2>`) / `equals` (identity); you define `static constexpr const char* kTypeName` and override only the
 protocol slots your type uses.
 
-Here is a complete 2-D vector — attributes, methods, an overloaded `+`, and a custom `str`
-(verified in `tests/integration/embed_demo.cpp`):
+Here is a complete 2-D vector — attributes, methods, an overloaded `+`, and a custom `str`:
 
 ```cpp
 struct Vec2 : NativeClass<Vec2> {
@@ -1280,18 +1286,19 @@ inline Handle makeMethod(KiritoVM& vm,
                          std::string name,
                          std::vector<std::string> params,
                          NativeFn impl,
-                         std::vector<Handle> captures = {});
+                         std::vector<Handle> captures = {},
+                         std::size_t minArgs = 0);
 ```
 
-Wraps a positional impl so it also accepts keyword arguments *without* touching the impl. Naming
-`params` gives the positional slots names; a keyword call binds them by name and left-fills unset
-holes with `None`. The impl still receives a flat positional span. `captures` binds `self` (or
-other values) into the returned callable so the receiver arrives in the closure and stays GC-alive.
+Wraps a positional impl so it also accepts keyword arguments. `params` names the positional slots. A keyword
+call binds by name, fills skipped slots with `None` and drops unset trailing ones, so the impl receives a flat
+positional span **of varying length**: check it with `Args` or `requireArgs` before you index it. `minArgs` is the
+number of leading parameters that must not be skipped; a keyword call that omits one of them throws.
+`captures` keeps `self` (and other handles the closure uses) alive as long as the method object.
 
-**Prefer `makeMethod` for anything reachable as `obj.method`.** This is exactly how every built-in
-type method (`xs.sort(key = f, reverse = True)`, `s.split(sep = ",")`) and every stdlib
-native-class method gains keyword arguments. For a free function or a module function, declare a
-signature on `NativeFunction` instead — that additionally surfaces the parameters under `inspect`.
+Use it for anything reachable as `obj.method`. To give a method real defaults, build a signatured
+`NativeFunction` with `{self}` as `captures` instead. Either way, `inspect(obj)` lists what
+[`inspectMembers()`](#10-the-object-protocol) returns.
 
 ### The protocol slots
 
@@ -1299,26 +1306,136 @@ Override only what your type supports; every slot defaults to a clear "unsupport
 
 | Slot | Triggered by |
 |------|-------------|
-| `binary(vm, op, self, rhs)` | `a + b`, `a < b`, `x in c`, … (`BinOp::Add/Sub/Mul/Div/FloorDiv/Mod/Pow/Eq/Ne/Lt/Le/Gt/Ge/In/NotIn`) |
-| `unary(vm, op, self)` | `-a`, `not a` (`UnOp::Neg/Not`) |
-| `call(vm, args)` | `obj(...)` — makes the value itself callable |
+| `binary(vm, op, self, rhs)` | arithmetic and ordering with your object on the **left**: `a + b`, `a < b`, … (`BinOp::Add/Sub/Mul/Div/FloorDiv/Mod/Pow/Lt/Le/Gt/Ge`). There is no reflected form: `3 * v` does not reach `v`. |
+| `unary(vm, op, self)` | `-a` (`UnOp::Neg`) |
+| `truthy()` | `if a:`, `not a`, `and`, `or` |
+| `equals(arena, other)` | `==` and `!=`, `in` a List, Dict and Set lookup. Must not throw on a foreign type. |
+| `contains(vm, value)` | `x in obj`, `x not in obj` |
+| `call(vm, args)` | `obj(...)`, positional arguments only |
 | `getAttr(vm, self, name)` | `obj.field` |
 | `setAttr(vm, name, value)` | `obj.field = v` |
-| `getItem(vm, keys)` | `obj[i]` / `obj[i, j]` (variadic keys; a multi-axis element that is a slice arrives as a `SliceVal` key, e.g. `obj[i, a:b]`) |
-| `setItem(vm, keys, value)` | `obj[i] = v` / `obj[i, j] = v` (variadic keys, slice keys included) |
-| `slice(vm, start, stop, step)` | the single-axis `obj[a:b:c]` fast path (each bound may be `None`); the default `InstanceValue` routes it to `getItem` with one `SliceVal` |
-| `iterate(vm)` | `for x in obj` — return the elements as a vector of `Handle` |
+| `getItem(vm, keys)` | `obj[i]` / `obj[i, j]` (one or more keys; a slice inside a multi-axis index arrives as a `SliceVal`, `...` as the Ellipsis). For `obj[s]` with a Slice *value*, `sliceByValue(vm, *this, key)` (`native.hpp`) forwards to `slice` |
+| `setItem(vm, keys, value)` | `obj[i] = v` / `obj[i, j] = v` / `obj[a:b] = v` (slices always arrive as `SliceVal` keys) |
+| `slice(vm, start, stop, step)` | reading `obj[a:b:c]`; an omitted bound is `None` |
+| `iterate(vm)` | iteration: return all elements at once, as a vector of `Handle` |
+| `lazyIterate(vm, self)` | iteration one element at a time, preferred over `iterate` ([below](#lazy-iteration)) |
 | `length(vm)` | `len(obj)` |
-| `contains(vm, value)` | `x in obj` |
-| `str(ctx)` | stringify (`String(obj)`, printing, nesting) |
-| `equals(arena, other)` | `==` |
-| `hash()` | use as a Set element / Dict key. Returns `HashValue`, 64 bits on every target (where `std::size_t` is 64-bit it is that type) |
-| `children(out)` | GC reachability — push every `Handle` your object owns |
+| `str(ctx)` | `String(obj)`, printing, f-strings |
+| `hashable()`, `hash()` | use as a Set element / Dict key ([below](#hashable-types)) |
+| `children(out)` | garbage collection ([next](#types-that-hold-kirito-values)) |
+| `inspectMembers()` | `inspect(obj)` |
 
-If your type holds Kirito values (a container, say), implement `children()` so the garbage
-collector can trace them. The bundled `matrix`, `io.open` (File), `BytesIO`, `Random`, and socket
-types are all `NativeClass`es — read `stdlib_matrix.hpp` or `stdlib_random.hpp` for production
-examples.
+### Types that hold Kirito values
+
+If your object stores a `Handle`, the garbage collector must know about it. Two duties:
+
+1. **`children(out)`** pushes every handle the object holds. It must not allocate.
+2. **Call `gcWriteBarrier(vm.arena(), this, h)` whenever you store a handle into an object that already lives in
+   the arena.** A minor collection does not look inside old objects, so without the barrier a new value stored in
+   an old object is freed while you still hold it. Storing in the constructor, before `vm.alloc`, needs no barrier.
+
+```cpp
+struct Box : NativeClass<Box> {
+    static constexpr const char* kTypeName = "Box";
+    Handle value;
+    explicit Box(Handle v) : value(v) {}
+
+    void children(std::vector<Handle>& out) const override { out.push_back(value); }
+
+    Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
+        if (name == "value") return value;
+        return Object::getAttr(vm, self, name);
+    }
+    void setAttr(KiritoVM& vm, std::string_view name, Handle v) override {
+        if (name != "value") return Object::setAttr(vm, name, v);
+        gcWriteBarrier(vm.arena(), this, v);
+        value = v;
+    }
+};
+
+vm.registerGlobal("Box", vm.alloc(std::make_unique<NativeFunction>(
+    "Box", std::vector<NativeParam>{{"value"}}, "Box",
+    [](KiritoVM& vm, std::span<const Handle> a) -> Handle { return vm.alloc(std::make_unique<Box>(a[0])); })));
+```
+
+The simplest alternative is to hold one `Handle` to a Kirito List or Dict and change only its contents: their
+own mutators carry the barrier.
+
+### Lazy iteration
+
+`lazyIterate` returns an object that produces one element per call, so a stream or an endless sequence needs no
+List in memory. `for`, `map`, `zip`, `List(...)`, `sum` and the rest prefer it over `iterate`.
+
+```cpp
+struct Countdown : NativeClass<Countdown> {
+    static constexpr const char* kTypeName = "Countdown";
+    int64_t from;
+    explicit Countdown(int64_t n) : from(n) {}
+
+    struct Cursor : LazyIterator {
+        int64_t n;
+        explicit Cursor(int64_t start) : n(start) {}
+        std::optional<Handle> next(KiritoVM& vm) override {
+            if (n <= 0) return std::nullopt;              // exhausted
+            return vm.makeInt(n--);
+        }
+    };
+    std::unique_ptr<LazyIterator> lazyIterate(KiritoVM&, Handle) override {
+        return std::make_unique<Cursor>(from);
+    }
+    // for C++ callers such as Value::items(), which need all elements at once
+    std::optional<std::vector<Handle>> iterate(KiritoVM& vm) override {
+        RootScope rs(vm);
+        Cursor all(from);
+        return drainLazy(vm, all, rs);
+    }
+};
+```
+
+```cpp
+enum class PullResult { Exhausted, Filled, Unsupported };
+
+struct LazyIterator {                            // object.hpp
+    virtual std::optional<Handle> next(KiritoVM& vm) = 0;             // nullopt == exhausted
+    virtual PullResult nextUnpacked(KiritoVM&, std::span<Handle> out);  // default: Unsupported
+    virtual void roots(std::vector<Handle>& out);                     // default: none
+    virtual void pushRoots(KiritoVM& vm);                             // default: registers roots()
+};
+```
+
+- **`roots(out)`** pushes every handle the iterator holds. The iterable itself (`self`) is rooted for you.
+  Override it if you keep a function, another iterator or buffered elements.
+- **`pushRoots(vm)`** registers the same handles for one pull. The default copies what `roots` reports, so
+  override it only for an iterator with a large buffer: `vm.pushAuxRoots(&buffer)` registers the vector itself.
+- **`nextUnpacked(vm, out)`** lets `for a, b in obj:` skip the List around each element: write the parts to
+  `out` and return `Filled`, or return `Unsupported` before pulling anything if `out.size()` is not the number
+  of parts you produce.
+- A C++ consumer of an iterable calls `streamIterate(vm, h, "not iterable message", fn)`, which picks the lazy
+  or the eager form and roots every element while `fn(Handle) -> bool` runs (return `false` to stop).
+
+### Hashable types
+
+Override `hashable()`, `hash()` and `equals()` together, and only for a value that never changes:
+
+```cpp
+struct Cell : NativeClass<Cell> {
+    static constexpr const char* kTypeName = "Cell";
+    int64_t row, col;
+    Cell(int64_t r, int64_t c) : row(r), col(c) {}
+
+    bool equals(const ObjectArena&, const Object& other) const override {
+        auto* o = dynamic_cast<const Cell*>(&other);
+        return o && o->row == row && o->col == col;
+    }
+    bool hashable() const override { return true; }
+    HashValue hash() const override { return hashmix::hashInt(row) * 1000003 + hashmix::hashInt(col); }
+};
+```
+
+`hash()` is the stable value that `hash.hash(obj)` returns. Dict and Set do not use it directly: they call
+`bucketHash(seed)`, which mixes in a random seed of the VM, so that a program fed hostile keys cannot be slowed down
+by collisions. Override `bucketHash` only if an attacker can choose your bytes freely, as with `String`:
+`return hashmix::seededBytes(seed, data, size);`.
 
 ### Argument helpers (in `native.hpp`)
 
@@ -1337,72 +1454,64 @@ inline std::vector<int64_t> sliceIndices(KiritoVM& vm, int64_t len,
 - **`requireArgs`** — for methods whose fast path indexes a fixed `a[i]`, guard first with a clean
   "expected at least N argument(s)" message rather than reading past the span.
 - **`sliceIndices`** — resolve `[start:stop:step]` to a concrete index list. Handles `None` bounds,
-  negative indices, out-of-range clamping, and a negative step. Throws on a zero step. The single
-  source of truth used by String / Bytes / List slicing.
-
-### Cross-VM value types
-
-A native type can cross between worker VMs **by identity** — the way `parallel.Queue` is shared,
-where each VM holds a thin handle to one underlying C++ object. The pattern: keep the real state
-in a `KiritoDispatcher`-owned object addressed by an integer id, then expose `_getstate_` /
-`_setstate_` so serialization carries only that id, and register a deserializer that rebuilds the
-handle and rebinds it via `vm.dispatcher()`.
-
-The shape of it (a **pattern sketch** — `myObj(...)` and `myObjById(...)` stand in for your own
-accessor and your own dispatcher lookup, which you add alongside the registry your type owns):
-
-```cpp
-// _getstate_ emits the shared object's id; _setstate_ rebinds to the same object in another VM.
-if (name == "_getstate_")
-    return makeMethod(vm, "_getstate_", {}, [self](KiritoVM& v, std::span<const Handle>) {
-        return v.makeInt(static_cast<int64_t>(myObj(v, self).id()));
-    }, {self});
-if (name == "_setstate_")
-    return makeMethod(vm, "_setstate_", {"state"}, [self](KiritoVM& v, std::span<const Handle> a) {
-        static_cast<MyVal&>(v.arena().deref(self)).obj =
-            myObjById(v, static_cast<uint64_t>(argInt(v, a[0], "_setstate_")));
-        return v.none();
-    }, {self});
-```
-
-`vm.dispatcher()` is null for a bare VM, so guard on it (a value that needs cross-VM identity only
-makes sense under a dispatcher). See `stdlib_parallel.hpp` (`QueueVal` and the dispatcher's
-`queueById`) for a complete, compiling instance. Live resources that *can't* meaningfully cross
-(open sockets, file handles) should simply omit `_getstate_` — serialization then throws a clear
-error instead of silently breaking.
+  negative indices, out-of-range clamping, and a negative step. Throws on a zero step. String, Bytes and List
+  slicing use it.
+- **`argStringOrBytes`** / **`makeStringOrBytes`** (`bytes.hpp`) — read the raw bytes of either type, and wrap a
+  result in the type of the input. **`requireNoNulPath`** rejects a path with an embedded NUL byte.
+- **`toleranceSig(vm, rs)`** — the `(other, rel_tol = 1e-9, abs_tol = 0.0)` signature shared by every `compare`
+  method; pair it with `floatClose`.
 
 ### Serialization support for a native type
 
-Opt in via `_getstate_` / `_setstate_` methods that emit and restore a serializable snapshot, then
-register a factory so `serialize` / `dump` can reconstruct instances:
+Return `_getstate_` and `_setstate_` methods from `getAttr`: the first returns a serializable snapshot, the second
+receives it in a new object. Then register a factory for that new object under your `kTypeName`:
 
 ```cpp
-vm.registerDeserializer("MyType", [](KiritoVM& vm, Handle) -> Handle {
-    return vm.alloc(std::make_unique<MyType>());   // _setstate_ then replaces the data
+struct Tally : NativeClass<Tally> {
+    static constexpr const char* kTypeName = "Tally";
+    int64_t total = 0;
+
+    Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
+        if (name == "total") return vm.makeInt(total);
+        if (name == "_getstate_")
+            return makeMethod(vm, "_getstate_", {}, [self](KiritoVM& vm, std::span<const Handle>) -> Handle {
+                return vm.makeInt(static_cast<Tally&>(vm.arena().deref(self)).total);
+            }, {self});
+        if (name == "_setstate_")
+            return makeMethod(vm, "_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                static_cast<Tally&>(vm.arena().deref(self)).total = Args(vm, a, "_setstate_").at(0).asInt("state");
+                return vm.none();
+            }, {self}, 1);
+        return Object::getAttr(vm, self, name);
+    }
+};
+
+vm.registerDeserializer("Tally", [](KiritoVM& vm, Handle) -> Handle {
+    return vm.alloc(std::make_unique<Tally>());   // _setstate_ then fills it in
 });
 ```
 
-The value types opted in this way — `Matrix`, `Vector`, `Complex`, `ComplexMatrix`, `DateTime`,
-`Random`, and gradient-free `Tensor` — round-trip through both `serialize` (text) and `dump`
-(binary).
+`serialize`, `dump` and `copy` then handle the type. The reading VM needs the same registration; without it
+it throws `cannot deserialize 'Tally': no class or registered deserializer in this VM`. A type without
+`_getstate_`, such as one that wraps an open file or socket, is rejected when saved. `Bytes`, `Matrix`, `Complex`,
+`ComplexMatrix`, `DateTime`, `Random`, `BigInt` and gradient-free `Tensor` work this way.
+
+The [`parallel`](stdlib.html#parallel) primitives use the same protocol to cross between VMs **by identity**: their
+state is only the id of an object owned by the dispatcher, and `_setstate_` finds that object again through
+`vm.dispatcher()`. Your own type cannot do this yet, because worker VMs do not know the types that you register
+(see [Entry points](#2-entry-points)).
 
 ---
 
 ## 9. Design rules
 
-Universal notes that apply everywhere on this page:
-
-- **Naming**: Kirito's public functions and methods are **all lowercase, no underscores**
-  (`gettempdir`, `splitext`, `startswith`, `symmetricdifference`) — match that when you add your
-  own so a Kirito user cannot tell your extension from a built-in.
 - **No global mutable state.** Everything is VM-scoped, so multiple VMs stay isolated. Do not
-  cache anything in a `static` variable that has to survive across VMs.
-- **Never expose raw pointers.** Hold `Handle`s and deref at the point of use — see
-  [Section 3](#3-handles-and-gc-lifetime).
-- **Header-only ODR.** Everything `inline` or templated; `#ifndef` include guards (never
-  `#pragma once`).
-- **Throw `KiritoError`** with a clear, actionable message for bad arguments. Errors are part of
-  the language, not an afterthought.
+  keep a `Handle`, a `Value` or per-VM data in a `static` variable.
+- **Hold `Handle`s, not references.** See [Section 3](#3-handles-and-gc-lifetime).
+- **Header-only code**: `inline` or templated, with `#ifndef` include guards.
+- **Throw `KiritoError`** with a message that names the function and the offending value.
+- **Assume that user code can do anything.** A callback, an `_eq_` or a `_str_` may throw, change the container you
+  are walking, or allocate: copy what you iterate, and root the copy.
 
 ---
 
@@ -1416,11 +1525,7 @@ class Object {                                   // object.hpp
 public:
     virtual ~Object() = default;
 
-    // pooled allocation (thread-local small-object free-list; bypassed under sanitizers)
-    static void* operator new(std::size_t n);
-    static void  operator delete(void* p, std::size_t n) noexcept;
-
-    // required
+    // required (NativeClass<T> supplies all five)
     virtual ValueKind    kind() const = 0;
     virtual std::string  typeName() const = 0;
     virtual bool         truthy() const = 0;
@@ -1430,8 +1535,9 @@ public:
     // optional
     virtual bool                     hashable() const;                       // default false
     virtual HashValue                hash() const;                           // throws by default
-    virtual void                     children(std::vector<Handle>&) const;   // GC + serialize reachability
-    virtual std::vector<std::string> inspectMembers() const;                 // one entry per member for `inspect()`
+    virtual std::size_t              bucketHash(std::uint64_t seed) const;   // Dict/Set placement
+    virtual void                     children(std::vector<Handle>&) const;   // handles held; default none
+    virtual std::vector<std::string> inspectMembers() const;                 // one line per member, for `inspect`
 
     // operation slots — each defaults to a clear "unsupported" KiritoError
     virtual Handle binary (KiritoVM&, BinOp, Handle self, Handle rhs);
@@ -1439,22 +1545,25 @@ public:
     virtual Handle call   (KiritoVM&, std::span<const Handle> args);
     virtual Handle getAttr(KiritoVM&, Handle self, std::string_view name);
     virtual void   setAttr(KiritoVM&, std::string_view name, Handle value);
-    virtual Handle getItem(KiritoVM&, std::span<const Handle> keys);         // variadic keys
+    virtual Handle getItem(KiritoVM&, std::span<const Handle> keys);
     virtual void   setItem(KiritoVM&, std::span<const Handle> keys, Handle value);
     virtual Handle slice  (KiritoVM&, Handle start, Handle stop, Handle step); // None handles = omitted
     virtual std::optional<std::vector<Handle>> iterate(KiritoVM&);
+    virtual std::unique_ptr<LazyIterator>      lazyIterate(KiritoVM&, Handle self);   // default: nullptr
     virtual std::optional<int64_t>             length(KiritoVM&);
-    virtual bool                               contains(KiritoVM&, Handle value);   // the `in` operator
+    virtual bool                               contains(KiritoVM&, Handle value);     // the `in` operator
 };
 ```
 
-**Pooled `operator new`.** Every `Object` allocation goes through a thread-local segregated-size
-free list (`pool.hpp`). Sized classes up to 224 B recycle rather than churning `malloc`/`free`.
-Bypassed under AddressSanitizer / UBSan / ThreadSanitizer so the tool still instruments every
-allocation.
+`inspectMembers()` describes the members as one-line strings such as `"randint(a, b) -> Integer"` or
+`"year: Integer"`.
 
-**`inspectMembers()`.** A `NativeClass` overrides this to describe its members as one-line strings
-(`"randint(a, b) -> Integer"`, `"year: Integer"`) for the `inspect()` builtin.
+`Object` also has public members whose names start with `gc`, and `isBytesValue()`. They belong to the collector and
+the built-in types: don't override or call them. In particular, `gcNeedsRootRescan()` is only for objects that live
+exclusively on an operand stack; returning `true` for any other object does not replace the write barrier.
+
+Objects up to 224 bytes come from a free list private to the thread (`pool.hpp`), which the last VM of a thread
+returns to the system.
 
 ### Recursion guards — `StringifyCtx`, `EqualsGuard`, `singleKey`
 
@@ -1462,8 +1571,8 @@ allocation.
 struct StringifyCtx {                            // object.hpp
     const ObjectArena&                 arena;
     fum::unordered_set<const Object*>  active;   // cycle guard
-    KiritoVM*                          vm = nullptr;  // set when a user `_str_` may run
-    int                                depth = 0;     // hard-capped at 1000
+    KiritoVM*                          vm = nullptr;
+    int                                depth = 0;
 };
 
 struct EqualsGuard {                             // object.hpp
@@ -1472,22 +1581,22 @@ struct EqualsGuard {                             // object.hpp
     ~EqualsGuard();
 };
 
-inline Handle singleKey(const Object& self, std::span<const Handle> keys);  // arity-of-one helper
+inline Handle singleKey(const Object& self, std::span<const Handle> keys);
 ```
 
-- **`StringifyCtx`** is threaded through `Object::str()` so containers detect cycles (already-
-  active object — emit `...`) and cap depth on nested-but-acyclic structures.
-- **`EqualsGuard`** is an RAII depth counter you instantiate inside a recursive `equals()`.
-- **`singleKey`** validates that `getItem`/`setItem` was called with exactly one index (String,
-  Bytes, Dict, List — types where multi-key indexing isn't meaningful) and returns the sole key.
+- **`StringifyCtx`** is threaded through `Object::str()`. A container type writes itself with
+  `stringifyGuarded(this, ctx, "Box(", ")", [&] { return stringifyChild(ctx, value); })`, which prints `...` for a
+  cycle and throws past a nesting depth of 1000.
+- **`EqualsGuard`** is a depth counter to instantiate inside a recursive `equals()`.
+- **`singleKey`** returns the only index of a `getItem`/`setItem` call and throws if there are several.
 
 ---
 
 ## 11. Built-in value classes
 
-Every one derives from `Object`. Prefer to construct through the `KiritoVM` helpers and the
-`Value` API from [Section 5](#5-working-with-values-the-value-api); the raw classes are for direct
-manipulation, custom serialization, and reading/writing public data members.
+Every one derives from `Object`. Construct and read through the `KiritoVM` helpers and the
+`Value` API from [Section 5](#5-working-with-values-the-value-api); use the raw classes for direct
+access to the data.
 
 ### Scalars
 
@@ -1495,12 +1604,13 @@ manipulation, custom serialization, and reading/writing public data members.
 |-------|------|------------------|-----------|
 | `NoneVal` | interned unit value | `vm.none()` | `.isNone()` |
 | `BoolVal` | interned `True`/`False` | `vm.makeBool(b)` | `.asBool()` |
-| `IntVal` | 64-bit signed integer (small ints in `[-256,256]` interned) | `vm.makeInt(v)` | `.asInt()` |
+| `IntVal` | 64-bit signed integer (-256 to 256 interned) | `vm.makeInt(v)` | `.asInt()` |
 | `FloatVal` | IEEE-754 double; equality is **exact** | `vm.makeFloat(v)` | `.asFloat()` (also accepts Integer) |
+| `EllipsisVal` | interned `...` | `vm.ellipsis()` | `kind() == ValueKind::Ellipsis` |
+| `SliceVal` | `a:b:c` inside an index | `vm.alloc(std::make_unique<SliceVal>(start, stop, step))` | `startH()` / `stopH()` / `stepH()` |
 
-`BoolVal`/`IntVal`/`FloatVal` each have an `explicit T(v)` constructor and a `value()` accessor if you
-must reach past the `Value` API; `NoneVal` is a unit value with neither (use `vm.none()` / `.isNone()`).
-`Bool` is **not** a subtype of `Integer` — comparing `True` with `1` returns `False`.
+`BoolVal`, `IntVal` and `FloatVal` have an `explicit T(v)` constructor and a `value()` accessor.
+`Bool` is **not** a subtype of `Integer`: `True == 1` is `False`. Integer arithmetic wraps on overflow.
 
 ### `StrVal` (in `builtins.hpp`)
 
@@ -1509,120 +1619,104 @@ class StrVal : public Object {
 public:
     explicit StrVal(std::string v);
     const std::string& value() const;
-    bool isAscii() const;                                    // O(1) after construction
+    bool isAscii() const;
     const std::vector<std::size_t>& codePointStarts() const; // lazy, cached
 };
 ```
 
-Immutable UTF-8 text, indexed and sliced by **code point**. Hash is computed once at construction.
-The ASCII fast-path (`isAscii()`) keeps indexing and length O(1); non-ASCII strings build a
-per-code-point offset table on first access. Construct with `vm.makeString(std::string)`; iterate
-code points via `Value::items()`.
+Immutable UTF-8 text, indexed and sliced by **code point**. An ASCII string needs no table, so its length and
+indexing are O(1). Any other string builds a table of code-point offsets on first use, once.
 
 ### `BytesVal` (in `bytes.hpp`)
 
 ```cpp
 class BytesVal : public NativeClass<BytesVal> {
 public:
-    static constexpr const char* kTypeName = "Bytes";
-    std::string data;                            // public
-
-    BytesVal() = default;
+    std::string data;                            // read it, but never change an existing value
     explicit BytesVal(std::string d);
 };
 ```
 
-Immutable sequence of raw bytes (0–255) — the byte-exact counterpart to `StrVal`. Construct in
-C++ with `vm.alloc(std::make_unique<BytesVal>(std::string(raw)))`; read `.data` directly.
-`String → Bytes` via `s.encode([enc])`; `Bytes → String` via `b.decode([enc])`. `latin-1` is the
-lossless round-trip encoding.
+Immutable sequence of raw bytes (0–255). Construct with `Bytes(vm, raw)` or
+`vm.alloc(std::make_unique<BytesVal>(std::string(raw)))`.
 
 ### `ListVal` (in `collections.hpp`)
 
 ```cpp
 class ListVal : public Object {
 public:
-    std::vector<Handle> elems;                   // direct access
+    std::vector<Handle> elems;                            // read freely
+    void append    (ObjectArena& arena, Handle h);        // write through these: they carry the barrier
+    void setElem   (ObjectArena& arena, std::size_t i, Handle h);
+    void insertElem(ObjectArena& arena, std::size_t i, Handle h);
+    void clearElems();
+    void gcReorderShift();                                // call after moving elements of `elems` yourself
 };
 ```
 
-Ordered, mutable sequence. `elems` is public, but prefer the [`List`](#list) wrapper — it pins its
-own allocation for the GC and gives you `push`/`pop`/`[]`/range-for. Drop to a bare `ListVal` under a
-`RootScope` only when you need direct `elems` access the wrapper doesn't expose.
+Ordered, mutable sequence. You may fill `elems` directly only before the list goes into `vm.alloc`.
 
-### `DictVal` (in `collections.hpp`)
+### `DictVal` and `SetVal` (in `collections.hpp`)
 
 ```cpp
 class DictVal : public Object {
 public:
-    fum::unordered_map<std::size_t, std::vector<std::pair<Handle, Handle>>> buckets;
-    std::size_t count = 0;
-
+    std::size_t count = 0;                                                // number of entries
     void          set   (ObjectArena& arena, Handle key, Handle value);   // insert or overwrite
     const Handle* find  (const ObjectArena& arena, Handle key) const;     // nullptr if absent
     bool          remove(ObjectArena& arena, Handle key);                 // true iff removed
-
+    void          clear();
+    std::pair<Handle, Handle>              popArbitrary();                // the last entry
     std::vector<Handle>                    keys() const;
     std::vector<std::pair<Handle, Handle>> pairs() const;
 };
-```
 
-Hash-bucketed key→value map. Keys must be hashable (`set`/`find` throws `unhashable type`).
-Iteration order is bucket order — unspecified.
-
-### `SetVal` (in `collections.hpp`)
-
-```cpp
 class SetVal : public Object {
 public:
-    fum::unordered_map<std::size_t, std::vector<Handle>> buckets;
     std::size_t count = 0;
-
-    bool add     (ObjectArena& arena, Handle value);                   // false if already present
-    bool contains(const ObjectArena& arena, Handle value) const;
+    bool   add     (ObjectArena& arena, Handle value);                    // false if already present
+    bool   remove  (ObjectArena& arena, Handle value);
+    bool   contains(const ObjectArena& arena, Handle value) const;
+    void   clear();
+    Handle popArbitrary();                                                // the last element
     std::vector<Handle> items() const;
 };
 ```
 
-Hash-bucketed unique collection. Same hashable requirement as `DictVal`.
+Both iterate in **insertion order** and find a key in O(1) on average. The entries live in one dense array with an
+open-addressing index beside it; treat the other public members (`entries`, `index`, `tombstones`, `cards`) as
+internal. The pointer returned by `find` is valid until the next change.
+
+A key must be hashable (`unhashable type '...'`) and must not be NaN. Comparing keys can run a user's `_eq_`;
+if that code changes the same container, the change throws `Dict changed size during a key comparison`.
 
 ### Auxiliary helpers
 
 Stringification (in `builtins.hpp` / `collections.hpp`):
 
-- `floatToString(double)` — display renderer (`%.15g` with `.0` suffix so a round Float prints
-  `2.0`); overflow-guarded (falls back to `%.17g`).
-- `floatToRoundtrip(double)` — JSON-safe renderer (shortest precision that still `parse(repr(d))
-  == d`).
-- `reprString(const std::string&)` — quote + escape a String for `repr` form.
-- `stringifyChild(StringifyCtx&, Handle)` — the `str`-vs-`repr` distinction (bare String raw;
-  nested String quoted). Every container's `str()` recurses through this.
-- `stringifyGuarded(this, ctx, open, close, emit)` — cycle-and-depth-guarded wrapper for
-  containers.
+- `floatToString(double)` — what Kirito displays: up to 15 significant digits, with `.0` on a whole number.
+- `floatToRoundtrip(double)` — the shortest form that parses back to the same double.
+- `reprString(const std::string&)` — quote + escape a String.
+- `stringifyChild(StringifyCtx&, Handle)` — an element inside a container: a String is quoted, anything else is
+  shown as by itself.
+- `stringifyGuarded(this, ctx, open, close, emit)` — the cycle and depth guard for containers.
 
-UTF-8 code-point helpers (in `builtins.hpp`):
+UTF-8 (in `builtins.hpp`): `utf8Length(s)`, `utf8Starts(s)` (byte offset of each code point),
+`utf8DecodeAt(s, byteIndex)`, `utf8Encode(cp, out)` (appends), and `utf8ToUpperCp(cp)` / `utf8ToLowerCp(cp)` for
+ASCII, Latin-1 and Latin Extended-A letters. They accept invalid UTF-8 without reading out of bounds.
 
-- `utf8Length(const std::string&)` — code-point count.
-- `utf8Starts(const std::string&)` — byte offset of each code point.
-- `utf8DecodeAt(const std::string&, std::size_t)` — the code point at a byte index.
-- `utf8Encode(unsigned cp, std::string& out)` — append a code point.
-- `utf8ToUpperCp` / `utf8ToLowerCp` — Unicode case mapping (ASCII + Latin-1 Supplement + Latin
-  Extended-A).
+Keys (in `collections.hpp`): `requireHashable(object)` and `requireUsableKey(arena, object)` throw for a value
+that cannot be a key; `keysEqual(arena, stored, key)` is the equality that lookups use.
 
-Hashable check + bucket probe (in `collections.hpp`):
-
-- `requireHashable(const Object&)` — throw `"unhashable type '...'"` if the object cannot be a
-  Dict/Set key.
-- `probeBucket(arena, bucket, key, keyOf)` — the shared linear probe used by `DictVal::find` and
-  `SetVal::contains`.
+Conversions (in `builtins.hpp`): `toInt64Checked(double, who)` throws for NaN, infinity and values out of range;
+`doubleFitsInt64(double)` only tests.
 
 ---
 
 ## 12. User classes and Kirito functions
 
-A Kirito `class` is just another first-class value in the same object model, so you drive one from C++
-with the ordinary [`Value` API](#5-working-with-values-the-value-api) — no special calls. The structs
-below (`ClassValue`/`InstanceValue`/…) are the C++ representation; you rarely touch them directly.
+A Kirito `class` is just another value, so you drive one from C++ with the ordinary
+[`Value` API](#5-working-with-values-the-value-api).
 
 ### Using a Kirito class from C++
 
@@ -1630,126 +1724,96 @@ A script's **final expression is what `runSource` returns**, so define the class
 back to C++:
 
 ```cpp
-#include "kirito.hpp"
-using namespace kirito;
-
-KiritoVM vm;
-
-// Define a class; the trailing bare `Point` is the value runSource returns.
-Value Point(vm, vm.runSource(R"KI(
+Value Point = Value::adopting(vm, vm.runSource(R"KI(
 class Point:
     var _init_ = Function(self, x, y):
         self.x = x
         self.y = y
     var _add_ = Function(self, o): return Point(self.x + o.x, self.y + o.y)
+    var _str_ = Function(self): return f"Point({self.x}, {self.y})"
     var norm = Function(self): return (self.x * self.x + self.y * self.y) ** 0.5
 Point
 )KI"));
 
-// Instantiate — calling the class value runs _init_ (positional args).
+// Instantiate — calling the class value runs _init_.
 Value p = Point.call({3, 4});
 Value q = Point.call({1, 1});
 
 // Read / write instance attributes.
-std::printf("x = %lld\n", p.getAttr("x").asInt("x"));      // -> 3
-p.setAttr("y", Value(vm, 10));                              // p.y = 10
+std::printf("x = %lld\n", (long long)p.getAttr("x").asInt("x"));      // x = 3
 
 // Call a method: getAttr returns the *bound* method, then .call it.
-double n = p.getAttr("norm").call({}).asFloat("norm");     // -> hypot(3, 10)
+std::printf("norm = %g\n", p.getAttr("norm").call({}).asFloat("norm"));   // norm = 5
+p.setAttr("y", Value(vm, 10));
 
-// Operators dispatch through the dunder methods, exactly as in Kirito.
-Value sum = p + q;                                          // runs Point._add_
-std::printf("%s\n", sum.str().c_str());                    // whatever _str_/default prints
+// Operators dispatch through the special methods, exactly as in Kirito.
+Value sum = p + q;
+std::printf("%s\n", sum.str().c_str());                               // Point(4, 11)
 ```
 
-`Value::call({...})` forwards **positional** arguments, and — exactly like a call from Kirito source —
-binds them against a signatured callee: omitted parameters take their declared **defaults**, and an
-omitted *required* parameter throws a clean `KiritoError` (never an out-of-range read). For **keyword**
-instantiation or method calls (`Point(x = 1, y = 2)`), drop to the free function `applyCall`, which
-takes a `NamedArg` span:
+`Value::call({...})` forwards **positional** arguments and binds them as a call from Kirito source does: omitted
+parameters take their **defaults**, and an omitted *required* parameter throws. For **keyword** arguments use the
+free function `applyCall`:
 
 ```cpp
-std::vector<NamedArg> kw{ {"x", Value(vm, 1)}, {"y", Value(vm, 2)} };
-Value p2(vm, applyCall(vm, Point, /*positional=*/{}, kw));   // runtime.hpp
+std::vector<NamedArg> kw{{"x", Value(vm, 1)}, {"y", Value(vm, 2)}};
+Value p2 = Value::adopting(vm, applyCall(vm, Point, /*positional=*/{}, kw));
 ```
 
-**Lifetime.** `Value(vm, handle)` wraps an existing handle but does **not** pin it (see the
-[rooting rule](#the-rooting-rule)). Within one C++ function with no intervening GC, the wrappers above
-are fine. To keep a class or instance in a **long-lived** C++ object (a member, a registry) across calls
-that allocate, hold a [`PinnedHandle`](#when-to-hold-a-kirito-value-in-c) instead of a bare `Value`:
+The initializer-list form of `call` roots its arguments. `call(std::span)` and `applyCall` do not: the Handles you
+pass must be rooted already, unless they are interned like the small Integers here.
+
+To keep a class or instance in a **long-lived** C++ object, hold a
+[`PinnedHandle`](#the-rooting-rule):
 
 ```cpp
-class Physics {
-    PinnedHandle pointClass_;   // survives GC for the object's lifetime
+class Plane {
+    PinnedHandle pointClass_;
 public:
-    Physics(KiritoVM& vm) : pointClass_(vm, vm.runSource(/* … class Point … */)) {}
-    Value make(KiritoVM& vm, double x, double y) {
-        return Value(vm, pointClass_).call({x, y});
-    }
+    explicit Plane(const Value& pointClass) : pointClass_(pointClass) {}
+    Value make(double x, double y) { return pointClass_.value().call({x, y}); }
 };
 ```
 
-`hasattr(obj, "name")`, `isinstance`, and `type(obj)` are ordinary builtins — call them from C++ by
-looking them up (`vm.runSource("isinstance")`) or just run a one-line Kirito snippet when that's simpler.
+Built-in functions such as `isinstance` are values as well: `Value(vm, vm.runSource("isinstance"))`.
 
-### `ClassValue` (in `class_value.hpp`)
+### `ClassValue`, `InstanceValue`, `SuperValue` (in `class_value.hpp`)
 
 ```cpp
 class ClassValue : public Object {
 public:
-    std::string name;
+    std::string name;                            // "module:Class" for a class from an imported module
     fum::unordered_map<std::string, Handle> methods;
     Handle base{};
     bool   hasBase = false;
-    Handle selfHandle{};                         // the class's own arena handle
-
     const Handle* findMethod(const ObjectArena&, const std::string& n) const;   // walks base chain
-    Handle call    (KiritoVM&, std::span<const Handle> args) override;          // instantiate
     Handle callFull(KiritoVM&, std::span<const Handle> pos,
-                    std::span<const NamedArg> named);                            // instantiate + kwargs
+                    std::span<const NamedArg> named);                           // instantiate + kwargs
 };
-```
 
-A user-defined class. Calling it instantiates (runs `_init_` on the new `InstanceValue`).
-
-### `InstanceValue` (in `class_value.hpp`)
-
-```cpp
 class InstanceValue : public Object {
 public:
     Handle cls{};
-    Handle selfHandle{};
     std::string className;
-    bool hasHashDunder = false;                  // set at instantiation (walks class chain)
-    bool hasEqDunder   = false;
-    bool hasBoolDunder = false;                  // `_bool_` present (opt-in truthiness)
-    fum::unordered_map<std::string, Handle> attrs;
-
+    AttrMap attrs;                               // name -> Handle
     Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg> named);
     const Handle* findMethod(const ObjectArena&, const std::string& n) const;
 };
 ```
 
-A live instance. The `_hash_` / `_eq_` presence flags are cached so the Dict/Set hot path avoids a
-method lookup. All operator slots dispatch to `_op_` methods when defined.
-
-### `SuperValue` (in `class_value.hpp`)
-
-Proxy for `self._super_()`. Method resolution begins at the **base** of the class whose method is
-currently running.
+Both are read-only views for you: write attributes with `setAttr`, which carries the write barrier. A
+`NativeClass` also reports `ValueKind::Instance`, so recognise a Kirito instance with
+`dynamic_cast<InstanceValue*>`, not by its kind. `SuperValue` is the proxy behind `self._super_()`.
 
 ### `KiFunction` (in `function.hpp`)
 
-The Kirito-authored function value — a user `Function(...)` literal builds one. An embedder rarely
-constructs these; a native that wants to call back into a Kirito callable uses `.call(...)` /
-`.callFull(...)` uniformly with `NativeFunction`.
+The value of a `Function(...)` literal. Call it like any other callable, through `Value::call` or `applyCall`.
 
-### Naming helpers (in `class_value.hpp`)
+### Naming helpers
 
-- `binOpMethod(BinOp) → const char*` — Kirito method name for a binary op (`"_add_"`, `"_lt_"`).
-- `unOpMethod(UnOp) → const char*` — `"_neg_"` or `"_not_"`.
-- `isPrivateName(std::string_view) → bool` — single leading underscore, no trailing (private-per-
-  class-chain).
+`binOpMethod(BinOp)` and `unOpMethod(UnOp)` give the special-method name of an operator (`"_add_"`, `"_lt_"`,
+`"_neg_"`; `""` for `in`). `isPrivateName(name)` is true for a single leading underscore without a trailing one.
+`classBareName("module:Class")` gives `Class`.
 
 ---
 
@@ -1764,15 +1828,26 @@ public:
     explicit EnvValue(Handle parent);
     bool          hasParent() const;
     Handle        parent() const;
-    void          define(const std::string& name, Handle h);          // set or overwrite
-    bool          assignLocal(const std::string& name, Handle h);     // rebind if present
+    void          define(ObjectArena&, const std::string& name, Handle h);        // set or overwrite
+    bool          assignLocal(ObjectArena&, const std::string& name, Handle h);   // rebind if present
     const Handle* findLocal(const std::string& name) const;
-    const auto&   locals() const;                                     // for module-member harvest
+    const auto&   locals() const;                                     // (name, Handle) pairs, in order
 };
 ```
 
-A lexical scope: flat `name → Handle` vector plus an optional parent scope handle. Function scopes
-are small, so a linear scan beats a hash map. Chain is global → module → local.
+A lexical scope: names in order of definition plus an optional parent scope. `envLookup(arena, scope, name)` walks
+the chain. Lookup is linear in the size of a scope, because function scopes are small and module names are resolved
+at compile time.
+
+To run code in a scope that you control, and read its variables afterwards, combine `newModuleScope` with `evalIn`:
+
+```cpp
+RootScope rs(vm);
+Handle scope = rs.add(vm.newModuleScope());
+vm.evalIn("var width = 640\nvar height = width // 2\n", scope, "settings.ki", /*indexTopLevel=*/true);
+const Handle* height = static_cast<EnvValue&>(vm.arena().deref(scope)).findLocal("height");
+std::printf("%s\n", height ? vm.stringify(*height).c_str() : "missing");   // 320
+```
 
 ### `ModuleValue` (in `module.hpp`)
 
@@ -1780,14 +1855,15 @@ are small, so a linear scan beats a hash map. Chain is global → module → loc
 class ModuleValue : public Object {
 public:
     explicit ModuleValue(std::string name);
-    fum::unordered_map<std::string, Handle> members;   // direct access
+    fum::unordered_map<std::string, Handle> members;                       // read freely
+    void setMember(ObjectArena&, const std::string& name, Handle h);       // write through this
     const std::string& name() const;
 };
 ```
 
-A namespace of named members reached by `.` access (`io.print`). Rebinding a member is allowed
-(`io.stdout = io.open(...)`), so `setAttr` is not const. Built either by a `NativeModule`'s
-`setup()` or by importing a `.ki` file.
+The value of `import(...)`: a namespace reached by `.` access. Kirito code may rebind a member
+(`io.stdout = io.open(...)`). `vm.importModule("math")` returns one from C++, and `Value(vm, module).getAttr("sqrt")`
+reads a member.
 
 ---
 
@@ -1800,18 +1876,16 @@ using NativeFn   = std::function<Handle(KiritoVM&, std::span<const Handle>)>;
 using NativeFnKw = std::function<Handle(KiritoVM&,
                                         std::span<const Handle>,
                                         std::span<const NamedArg>)>;
-```
 
-- **`NativeFn`** — positional handles only.
-- **`NativeFnKw`** — additionally receives named arguments (for variadic-and-keyword-aware
-  natives, e.g. `io.print(..., stream=f)`).
+struct NamedArg { std::string name; Handle value; };      // handle.hpp: one `name = value` argument
+```
 
 ### `NativeParam`
 
 ```cpp
 struct NativeParam {
     std::string name;
-    std::string annotation;                      // "" if unannotated
+    std::string annotation;                      // "" if unannotated; shown by inspect, not checked
     bool   hasDefault = false;
     Handle defaultValue{};
 
@@ -1819,9 +1893,6 @@ struct NativeParam {
     NativeParam(std::string n, std::string ann, Handle def);
 };
 ```
-
-One declared parameter of a signatured native function. Construct as `{"x"}`, `{"x", "Integer"}`,
-or `{"x", "Integer", vm.makeInt(0)}` (with default).
 
 ### `NativeFunction` — full surface
 
@@ -1831,232 +1902,262 @@ public:
     // Constructors — the three shapes are shown in Section 6.
 
     const std::string&              name() const;
-    bool                            acceptsKwargs() const;
-    bool                            hasSignature() const;
+    bool                            acceptsKwargs() const;        // shape 3
+    bool                            hasSignature() const;         // shape 2
     const std::vector<NativeParam>& params() const;
     const std::string&              returnType() const;
 
-    Handle call  (KiritoVM&, std::span<const Handle> args) override;                     // positional
-    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg>);   // signatured only
+    Handle call  (KiritoVM&, std::span<const Handle> args) override;                     // binds defaults
+    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg>);   // shape 3 only
 
     // Bind positional + named against the declared signature into a flat positional vector
-    // (fills defaults, catches unknown / duplicate / missing kwargs). Only if hasSignature().
+    // (fills defaults, throws on unknown / duplicate / missing arguments). Shape 2 only.
     std::vector<Handle> bindArgs(std::span<const Handle> positional,
                                  std::span<const NamedArg> named) const;
 };
 ```
 
+Its Kirito type name is `Function`, the same as a Kirito function's. `applyCall` is the simplest way to call any
+callable with keyword arguments.
+
 ---
 
 ## 15. `KiritoVM` — full surface
 
-The subset in [Section 2](#2-entry-points) is what most embedders use. The rest, for direct arena
-access, GC control, and interpreter internals:
+The subset in [Section 2](#2-entry-points) is what most embedders use. The rest is for direct arena
+access and GC control:
 
 ```cpp
 class KiritoVM {                                 // vm.hpp
 public:
-    KiritoVM();
+    KiritoVM();                                  // built-ins and standard library included
     ~KiritoVM();
-    static KiritoVM* activeVM();                 // thread-local currently-active VM
+    static KiritoVM* activeVM();                 // the newest live VM of this thread, or nullptr
 
     // arena + allocation
     ObjectArena&       arena();
     const ObjectArena& arena() const;
-    Handle             alloc(std::unique_ptr<Object> obj);
+    Handle             alloc(std::unique_ptr<Object> obj);   // may collect first
 
     // interned singletons + primitive construction
     Handle none() const;
-    Handle undefined() const;                    // internal sentinel; do NOT surface into Kirito
+    Handle ellipsis() const;
+    Handle undefined() const;                    // internal marker; never let it reach Kirito code
     Handle makeBool(bool v) const;
     Handle makeInt   (int64_t v);
     Handle makeFloat (double v);
     Handle makeString(std::string v);
 
     // scopes
-    Handle global() const;
+    Handle global() const;                       // the built-ins and your registerGlobal names
     Handle newScope(Handle parent);
     Handle newModuleScope(bool isMain = true);   // binds `arglist` and `argmain`
     void   setArgs(const std::vector<std::string>& args);
 
-    // GC controls — reach for the RAII guard, not the primitive (see § "The rooting rule")
-    void        pushTemp(Handle h);              // prefer RootScope
-    std::size_t tempMark() const;                //   "
-    void        popTempTo(std::size_t mark);     //   "
-    void        pushAuxRoots(const std::vector<Handle>* v);   // extra root region (BytecodeVM wraps this)
-    void        popAuxRoots();
-    void        pinHandle(Handle h);             // prefer PinnedHandle (value.hpp); the wrappers self-pin
-    void        unpinHandle(Handle h);           //   "
-    void        collectGarbage();
-    void        setGcThreshold(std::size_t n);
-    void        setGcEnabled(bool on);           // prefer GcPauseScope
-    bool        gcEnabled() const;
-    std::size_t liveCount() const;
-
-    // function inlining (a semantics-preserving compile-time optimization; debug switch)
-    void        setInliningEnabled(bool on);     // set BEFORE running/compiling any code
-    bool        inliningEnabled() const;
-
-    // call-depth guard
-    void        enterCall();                     // prefer CallGuard
-    void        leaveCall();                     //   "
-    void        setMaxCallDepth(std::size_t n);
+    // running code
+    Handle runSource(std::string_view source, std::string_view chunkName = "<main>");
+    Handle runRepl  (std::string_view source);
+    Handle evalIn   (std::string_view source, Handle scope, std::string_view chunkName = {},
+                     bool indexTopLevel = false);            // pass true for a module scope
+    std::string stringify(Handle h) const;
 
     // registering
-    void        registerGlobal(const std::string& name, Handle value);
-    using ModuleFactory = std::function<Handle(KiritoVM&)>;
+    void        registerGlobal(const std::string& name, Handle value);   // also replaces a built-in
+    using ModuleFactory = std::function<Handle(KiritoVM&)>;              // returns a ModuleValue's handle
     void        registerModule(std::string name, ModuleFactory factory);
-    template<class T> void install();            // install a NativeModule subclass
-    void        installStandardLibrary();
+    template<class T> void install();                                    // T : NativeModule
     void        registerSourceModule(std::string name, std::string_view source);
+    void        installStandardLibrary();                                // already done by the constructor
     Handle      importModule(const std::string& name);
     void        addLibPath(std::string dir);
     const std::vector<std::string>& libPaths() const;
 
-    // class + serializer registries
-    void          registerClass(const std::string& name, Handle cls);
-    const Handle* findClass    (const std::string& name) const;
-    void          registerDeserializer(std::string name,
-                                       std::function<Handle(KiritoVM&, Handle)> fn);
+    // class + deserializer registries (for serialize, dump, copy)
+    void          registerClass(const std::string& name, Handle cls);    // automatic for a `class` statement
+    const Handle* findClass     (const std::string& name) const;         // exact name
+    const Handle* findClassFuzzy(const std::string& name) const;         // else the same name in any module
+    Handle        stopIterationClass() const;
+    void          registerDeserializer(std::string name, std::function<Handle(KiritoVM&, Handle)> factory);
     const std::function<Handle(KiritoVM&, Handle)>* findDeserializer(const std::string& name) const;
-    std::string   currentChunkFile() const;      // the file of the chunk being run (see ChunkFileScope)
 
-    // running code
-    Handle runSource(std::string_view source, std::string_view chunkName = "<main>");
-    Handle runRepl  (std::string_view source);                             // persistent scope
-    Handle evalIn   (std::string_view source, Handle scope,
-                     std::string_view chunkName = {});
-    std::string stringify(Handle h) const;
+    // GC roots: prefer the RAII guards below
+    void        pushTemp(Handle h);              // RootScope
+    std::size_t tempMark() const;                //   "
+    void        popTempTo(std::size_t mark);     //   "
+    void        pinHandle(Handle h);             // PinnedHandle, and every wrapper that allocates
+    void        unpinHandle(Handle h);           //   "
+    void        pushAuxRoots(const std::vector<Handle>* v);   // AuxRoots; the vector must outlive the pop
+    void        popAuxRoots();                                 //   "
+    std::size_t auxRootMark() const;                           //   "
+    void        popAuxRootsTo(std::size_t mark);               //   "
+
+    // GC control and statistics
+    void        collectGarbage();                // a major collection now
+    void        minorCollect();
+    void        setGcThreshold(std::size_t n);   // collect every n allocations, every 8th time fully
+    void        setGcEnabled(bool on);           // GcPauseScope
+    bool        gcEnabled() const;
+    std::size_t liveCount() const;               // O(capacity)
+    std::size_t youngCount() const;
+    std::size_t arenaCapacity() const;
+    std::size_t gcMinorCount() const;   std::size_t gcMajorCount() const;
+    uint64_t    gcMinorNanos() const;   uint64_t    gcMajorNanos() const;     // time spent collecting
+
+    // limits and the inlining switch
+    void        setMaxCallDepth(std::size_t n);
+    void        setMaxStackBytes(std::size_t n);
+    std::size_t callDepth() const;
+    void        enterCall();                     // CallGuard
+    void        leaveCall();                     //   "
+    void        setInliningEnabled(bool on);
+    bool        inliningEnabled() const;
+
+    // errors and diagnostics
+    const std::vector<TraceFrame>& lastTraceback() const;     // of the last error Kirito code caught
+    void                           setLastTraceback(std::vector<TraceFrame> tb);
+    const std::string&             currentChunkFile() const;  // of the code being run, or ""
+    const std::string&             currentModuleName() const; // "" in the main script
 
     // multiprocessing hookup
-    void              setDispatcher(KiritoDispatcher* d);
-    KiritoDispatcher* dispatcher() const;
-
-    // traceback (filled by the bytecode VM on error)
-    void                            setLastTraceback(std::vector<TraceFrame> tb);
-    const std::vector<TraceFrame>&  lastTraceback() const;
-
-    // chunk-file scope (RAII; used internally for attributing errors)
-    class ChunkFileScope {
-    public:
-        ChunkFileScope(KiritoVM& vm, std::string f);
-        ~ChunkFileScope();
-    };
+    KiritoDispatcher* dispatcher() const;                      // nullptr for a bare VM
+    void              setDispatcher(KiritoDispatcher* d);      // called by the dispatcher
 };
 ```
 
-RAII helpers next to the VM — **always prefer these over the raw primitives above.** Each one wraps a
-manual acquire/release pair so cleanup can't be forgotten:
+Public members not listed here (`acquireStack`, `protoGet`, `pinConst`, `internChunkName`, `programForFile`,
+`setBootstrapping`, …) serve the compiler and the dispatcher, and may change at any time.
+
+### The garbage collector's cadence
+
+By default a minor collection runs every 32,768 allocations. A major one runs after 4 times as many allocations as
+there were live objects after the previous one, but at least 131,072. The cost of collecting thus stays a constant
+factor per allocation, however large the heap is. `setGcThreshold(n)` fixes both intervals and turns the adaptation
+off.
+
+### The inlining switch
+
+Kirito inlines certain calls at compile time (see the [performance reference](bonus-07-performance.html)).
+Inlining never changes results, so the switch exists only for debugging: with it off, every call has its own frame in
+a traceback, as with `ki --no-inline`.
 
 ```cpp
-struct RootScope {                          // vm.hpp — wraps pushTemp/popTempTo (the rooting rule, § 3)
+vm.setInliningEnabled(false);   // before running any code
+```
+
+The flag is read when a function is compiled, on its first call, so set it before you run anything. Turning it
+off also turns every `InlineFunction` into a plain `Function`, so a program that fails to compile because a call
+cannot be inlined runs with inlining off. All other language rules stay the same.
+
+### RAII guards
+
+```cpp
+struct RootScope {                          // roots for a C++ scope (the rooting rule, Section 3)
     explicit RootScope(KiritoVM& v);
-    ~RootScope();                            // pops every handle added
-    Handle add(Handle h);                    // add & return, so it fits inline; innermost scope only
+    ~RootScope();
+    Handle add(Handle h);
+    void   addAll(const std::vector<Handle>& hs);
 };
 
-template <std::size_t N> class AuxRoots {   // vm.hpp — N root slots that nested RootScopes cannot drop
+template <std::size_t N> class AuxRoots {   // N root slots that nested RootScopes cannot drop
 public:
     explicit AuxRoots(KiritoVM& vm);
     Handle& operator[](std::size_t i);
 };
 
-struct CallGuard {                          // vm.hpp — wraps enterCall/leaveCall (recursion counter)
-    explicit CallGuard(KiritoVM& v);
-    ~CallGuard();
-};
-
-struct GcPauseScope {                       // vm.hpp — wraps setGcEnabled; restores the PREVIOUS state
-    explicit GcPauseScope(KiritoVM& v);      // disables auto-GC for the scope (nests correctly)
-    ~GcPauseScope();
-};
-
-class KiritoVM::ChunkFileScope { … };        // wraps the chunk-file stack (error attribution)
-
-// PinnedHandle (value.hpp) wraps pinHandle/unpinHandle for a handle STORED in a long-lived object —
-// see § "The rooting rule" and Section 5.
+struct GcPauseScope { explicit GcPauseScope(KiritoVM& v); ~GcPauseScope(); };   // no automatic GC
+struct CallGuard    { explicit CallGuard(KiritoVM& v);    ~CallGuard(); };      // one nested call
 ```
+
+Use a `CallGuard` in a native function that recurses by itself, so that the recursion limit covers it.
+`PinnedHandle` (value.hpp) is the root to *store*: see [the rooting rule](#the-rooting-rule).
 
 ---
 
 ## 16. `ObjectArena` (in `arena.hpp`)
 
-The single owner of every shared Kirito value. Reached from a `KiritoVM` via `vm.arena()`; you
-rarely touch it directly (prefer the `Value` API), but two operations belong to it.
+The single owner of every Kirito value of a VM.
 
 ```cpp
 class ObjectArena {
 public:
-    Handle        alloc(std::unique_ptr<Object> obj);
-    Object&       deref(Handle h);
+    Object&       deref(Handle h);               // throws "dangling handle (...)" on a bad handle
     const Object& deref(Handle h) const;
-
-    // GC primitives (driven by KiritoVM; do not call these directly)
-    void        clearMarks();
-    bool        markIfUnmarked(Handle h);
-    std::size_t sweep();
-
-    std::size_t liveCount() const;
-    std::size_t capacity() const;
+    std::size_t   liveCount() const;
+    std::size_t   youngCount() const;
+    std::size_t   capacity() const;              // slots allocated so far; never shrinks
+    std::uint64_t hashSeed() const;              // per-VM seed of Dict/Set bucket placement
+    template <class Fn> void forEachLive(Fn fn); // fn(Object&) for every live object; must not allocate
 };
 ```
 
-`deref` throws `"dangling handle ..."` on a stale or out-of-range handle. Prefer `vm.alloc(...)`
-over `vm.arena().alloc(...)` — the VM version is GC-aware and may collect before returning.
-
-Reclamation is precise mark-sweep: a slot's `unique_ptr` frees the `Object`, and the slot's
-`generation` is bumped so any handle pointing at the reused slot detects the stale generation.
-**Live objects never move** — a `Handle` is stable across GC cycles.
+`deref` is O(1). Allocate with `vm.alloc(...)`, never with `arena().alloc(...)`, which skips the collection
+schedule. The remaining public members are the collector's.
 
 ---
 
 ## 17. Multiprocessing internals
 
-The cross-VM primitives that the `parallel` module hands to Kirito. Reachable from a
-`KiritoDispatcher`; you'd only touch them directly when implementing a new cross-VM value type.
-
-All primitives derive from `Waitable`:
+The cross-VM primitives that the `parallel` module hands to Kirito. C++ code in the same process can use them too,
+for example to feed a worker from a C++ thread: they are the only part of the API that is safe to share between
+threads.
 
 ```cpp
+class KiritoDispatcher {                         // continued from Section 2
+    std::shared_ptr<ConcurrentQueue> createQueue(std::size_t maxsize);   // 0 = unbounded
+    std::shared_ptr<Lock>            createLock();
+    std::shared_ptr<Event>           createEvent();
+    std::shared_ptr<Semaphore>       createSemaphore(int64_t permits);
+    std::shared_ptr<Barrier>         createBarrier(int64_t parties);
+    std::shared_ptr<ConcurrentQueue> queueById(uint64_t id);             // also lockById, eventById,
+                                                                         // semaphoreById, barrierById
+    uint64_t    spawnTask(std::string sourceFile, uint32_t line, uint32_t col, std::string argsBlob);
+    bool        taskDone(uint64_t id);
+    std::string joinTask(uint64_t id, bool& hasError, std::string& errorText);
+    void        configureVM(KiritoVM& vm);       // installs `parallel` and the settings into a VM
+};
+
 class Waitable {                                 // dispatcher.hpp
 public:
     virtual ~Waitable() = default;
     virtual void abort() = 0;                    // wake blocked callers so shutdown can join
 };
+
+enum class WaitResult { Ok, TimedOut, Closed, Aborted, Reentrant, Broken };
 ```
 
-`enum class WaitResult { Ok, TimedOut, Closed, Aborted, Reentrant, Broken };` is the shared
-return-type across the primitives' blocking ops.
+Every blocking operation returns a `WaitResult`; the `parallel` module turns it into an exception. `timeout` is a
+`std::optional<double>` in seconds.
 
-The primitives themselves:
+- **`ConcurrentQueue`** — `put(blob, block, timeout)`, `get(block, timeout, out)`, `close()`, `closed()`, `size()`,
+  `empty()`, `full()`. It carries `dump` blobs. After `close()`, `put` returns `Closed`, and `get` first drains the
+  queue and then returns `Closed`.
+- **`Lock`** — `acquire(block, timeout)`, `release()`, `locked()`. Not reentrant: a second `acquire` by the same thread
+  returns `Reentrant`. Another thread may release it.
+- **`Event`** — `set()`, `clear()`, `isset()`, `wait(timeout)`.
+- **`Semaphore`** — `acquire(block, timeout)`, `release()`. Releasing more than was acquired adds permits.
+- **`Barrier`** — `wait(timeout, indexOut)`, `resetBarrier()`, `parties()`, `nwaiting()`. A timeout or a reset makes
+  every waiter of that round return `Broken`.
 
-- **`ConcurrentQueue`** — the central transfer primitive. `put(blob, block, timeout)` /
-  `get(block, timeout, &out)` return a `WaitResult`; `close()` marks the queue done (subsequent
-  `put`s throw; `get` drains then throws).
-- **`Lock`** — non-reentrant mutex. `acquire(block, timeout)` / `release()` / `locked()`.
-- **`Event`** — resettable flag. `set()` / `clear()` / `isset()` / `wait(timeout)`.
-- **`Semaphore`** — permit counter. `acquire(block, timeout)` / `release()`.
-- **`Barrier`** — N-party rendezvous. `wait(timeout, &indexOut)` / `resetBarrier()` /
-  `parties()` / `nwaiting()`.
+`id()` identifies each object; the `xById` lookups find it again, or return null.
 
-Each also has an integer `id()` accessor; the `KiritoDispatcher` `xById(id)` lookups turn a
-serialized id back into the same shared object in a worker VM. This is how a Queue travels
-between VMs by identity rather than by value.
+`packArgs(vm, positional, named)` makes the argument blob for `spawnTask`, `unpackArgs(vm, packed, pos, named)`
+undoes it, and `findFunctionBySpan(program, line, col, depthOut)` finds a function literal by its position. The
+result of `joinTask` is a `dump` blob, valid when `hasError` is false. `joinTask` may be called once per task.
 
-`Task` is the per-worker record kept inside the dispatcher (`std::thread thread; std::atomic<bool>
-done; std::string result; bool hasError; std::string errorText;`); the surface an embedder sees is
-`spawnTask` / `taskDone` / `joinTask` on the dispatcher.
-
-Argument marshalling:
-
-- `packArgs(vm, positional, named)` → a serialized blob suitable for the dispatcher's cross-VM
-  transport.
-- `unpackArgs(vm, packed, &pos, &named)` → the reverse on the worker side.
-- `findFunctionBySpan(prog, line, col)` — used to look up a spawned function in the worker's
-  freshly-parsed program.
-
-The `KiritoDispatcher` methods that wire these together are shown in
-[Section 2](#2-entry-points).
+```cpp
+KiritoDispatcher dispatcher;
+auto queue = dispatcher.createQueue(0);
+std::thread producer([queue] {                   // a thread with a VM of its own
+    KiritoVM worker;
+    Handle h = worker.runSource("{\"answer\": 6 * 7}\n");
+    queue->put(dumpfmt::write(worker, h), true, std::nullopt);
+});
+std::string blob;
+queue->get(true, std::nullopt, blob);
+producer.join();
+KiritoVM& vm = dispatcher.mainVM();
+std::printf("%s\n", vm.stringify(dumpfmt::read(vm, blob)).c_str());   // {'answer': 42}
+```
 
 ---
 
@@ -2070,16 +2171,13 @@ enum class ValueKind {
     Array, List, Set, Dict,
     Function, NativeFunction, Module, Class, Instance,
     Environment,
-    Iterator,             // lazy pull-based sequences (range/map/filter/zip/enumerate)
-    Slice, Ellipsis,      // basic-indexing subscript keys (a:b:c and ...)
+    Iterator,             // range, map, filter, zip, enumerate, iter
+    Slice, Ellipsis,      // a:b:c and ... inside an index
 };
 ```
 
-`Object::kind()` returns one of these. `Array` is a *reserved* kind with no live producer (a
-placeholder alongside `List` in the list-handling paths); every user-facing List is
-`ValueKind::List`. `Instance` covers user-class instances *and* every `NativeClass<Derived>`
-(which reports `ValueKind::Instance` + its own `typeName()`). `Slice`/`Ellipsis` exist only as
-subscript keys — they flow through `getItem`/`setItem`, never arithmetic or serialization.
+`Object::kind()` returns one of these. `Array` is reserved and no value has it. `Instance` covers instances of
+Kirito classes *and* every `NativeClass<T>`, `Bytes` included.
 
 ### `BinOp` / `UnOp` (in `common.hpp`)
 
@@ -2089,9 +2187,21 @@ enum class BinOp { Add, Sub, Mul, Div, FloorDiv, Mod, Pow,
 enum class UnOp  { Neg, Not };
 ```
 
-The operator vocabulary passed to `Object::binary` / `Object::unary`. `binOpMethod(BinOp)` /
-`unOpMethod(UnOp)` (in `class_value.hpp`) map each op to its Kirito special-method name (`_add_`,
-`_lt_`, `_neg_`, …).
+### Kirito's operations from C++ (in `runtime.hpp`)
+
+The interpreter's own implementations, for code that works with raw handles:
+
+| Function | Does |
+|---|---|
+| `applyCall(vm, callee, positional, named)` | call anything, with keyword arguments |
+| `applyBinaryOp(vm, op, a, b)` / `applyUnaryOp(vm, op, a)` | an operator, with user overloads |
+| `kiEquals(vm, a, b)` / `kiLessThan(vm, a, b)` | `==` and `<` as a C++ `bool` |
+| `isInstanceOf(vm, value, class)` / `typeMatches(vm, value, "Name")` | the test behind `isinstance` and annotations |
+| `streamIterate(vm, src, err, fn)` | visit each element of an iterable; `fn(Handle)` returns `false` to stop |
+| `rootedIterate(vm, src, rootScope, err)` | all elements as a vector, rooted in the given scope |
+| `inspectValue(vm, h)` | the text of `inspect(value)` |
+
+The results are new handles: root them, or wrap them with `Value::adopting`.
 
 ### `SourceSpan`, `TraceFrame`, `formatTraceback` (in `common.hpp`)
 
@@ -2099,78 +2209,181 @@ The operator vocabulary passed to `Object::binary` / `Object::unary`. `binOpMeth
 struct SourceSpan {
     uint32_t line = 0;                            // 1-based; 0 means "no position"
     uint32_t col = 0;
-    uint32_t length = 0;                          // token length in code points
+    uint32_t length = 0;
 };
 
 struct TraceFrame {
-    std::string function;                         // "" or "<function>" (anonymous) or "<module>"
+    std::string function;                         // the name, "<function>" (anonymous) or "<module>"
     std::string file;                             // source chunk
     uint32_t    line = 0;
 };
 
-std::string formatTraceback(const std::vector<TraceFrame>&);
+std::string formatTraceback(const std::vector<TraceFrame>&);   // "Traceback (most recent call last): ..."
 ```
 
-`SourceSpan` is carried on every parse / runtime error. `TraceFrame`s are accumulated on an
-in-flight exception (innermost first) and snapshotted onto the VM as its `lastTraceback()`.
-`formatTraceback` renders the frames as a "Traceback (most recent call last):" block.
+The frames of an error are innermost first; `formatTraceback` prints the outermost first. An inlined call has no
+frame of its own.
 
 ### Numeric helpers (in `common.hpp`)
 
-- `parseDouble(const std::string& s, std::size_t* consumed = nullptr) → double` — like `std::stod`
-  but treats underflow to subnormal/zero as success; still throws on no-conversion or overflow to
-  ±inf.
-- `hexDigitValue(char) → int` — 0–15 for a hex digit; `-1` otherwise.
-- `floatClose(a, b, relTol, absTol) → bool` — `|a - b| ≤ max(relTol · max(|a|, |b|), absTol)`.
-  NaN is never close; `inf == inf` is exact. The shared tolerant comparison behind Kirito's
-  `.compare(other, rel_tol, abs_tol)` method.
+- `toSize(n)` — an integer as `std::size_t`, saturating where `size_t` is 32-bit.
+- `parseDouble(s, consumed = nullptr)` — like `std::stod`, but accepts underflow.
+- `floatClose(a, b, relTol, absTol)` — `|a - b| ≤ max(relTol · max(|a|, |b|), absTol)`, the rule behind
+  `.compare(...)`. NaN is never close; equal infinities are.
+- `hexDigitValue(char)` — 0–15, or -1. `toHexLower(bytes)` — lowercase hex.
+- `kMaxRepeat` (256 Mi) — the largest String, Bytes or List that repetition or padding may build.
+
+### Static analysis (in `analyzer.hpp`)
+
+`ki` prints warnings before it runs a script. To get them in your program, parse the source and run the analyzer:
+
+```cpp
+std::string source = "var a = 1 / 0\nlen(1, 2, 3)\n";
+Lexer lexer(source);
+Parser parser(lexer.tokenize());
+ast::Program program = parser.parseProgram();          // throws KiritoError on a syntax error
+Analyzer analyzer(builtinCallCheck(vm));               // the VM must outlive the analyzer
+for (const std::string& line : formatWarnings(analyzer.analyze(program), "script.ki"))
+    std::printf("%s\n", line.c_str());
+```
+
+```
+script.ki:1:11: warning: this division always fails (the divisor is zero)
+script.ki:2:4: warning: this call always fails: len() takes at most 1 positional argument(s) but 3 given
+```
+
+`analyze` returns `std::vector<Warning>`, each with a `span` and a `message`. Without `builtinCallCheck` the
+analyzer does not check calls of built-in functions.
+
+### Version
+
+`kVersion` (`version.hpp`) is the version string, such as `"2.0.0"`.
 
 ---
 
-## 19. Header layout
+## 19. The tensor engine
 
-`#include "kirito.hpp"` transitively pulls the whole interpreter in. Individual headers:
+`kirito::tensor` (`tensor.hpp`) is the N-dimensional array engine under the `tensor`, `matrix` and `complex`
+modules. It does not depend on the rest of Kirito, so C++ code can include it alone. Autograd is not part of it: that
+is in the `tensor` module.
+
+```cpp
+namespace ts = kirito::tensor;
+ts::Tensor<double> a(ts::Shape{2, 2}, std::vector<double>{4, 3, 6, 3});
+ts::Tensor<double> b(ts::Shape{2}, std::vector<double>{10, 12});
+ts::Tensor<double> x = ts::solve(a, b);
+std::printf("%g %g\n", x.data[0], x.data[1]);      // 1 2
+```
+
+```cpp
+using Shape = std::vector<std::size_t>;
+struct TensorError : std::runtime_error { … };      // every error of the engine
+
+template <class T> class Tensor {
+public:
+    Shape shape;
+    std::vector<T> data;                         // contiguous, row-major
+    explicit Tensor(Shape s, T fill = T{});
+    Tensor(Shape s, std::vector<T> d);           // throws if the sizes disagree
+    std::size_t ndim() const;   std::size_t size() const;   Shape strides() const;   bool isScalar() const;
+    T& at(const Shape& idx);    T at(const Shape& idx) const;                        // bounds-checked
+};
+```
+
+| Group | Functions |
+|---|---|
+| Shape | `reshape`, `flatten`, `permute`, `transpose`, `flip`, `sliceAxis`, `concatenate`, `takeAxis0`; `numel`, `checkedNumel`, `rowMajorStrides`, `broadcastShapes`, `unravel` |
+| Elementwise | `mapUnary(t, fn)`, `elementwise(a, b, op)` (broadcasting), `add`, `sub`, `mul`, `div`, `negate`, `scalarOp(a, s, '+')` |
+| Products | `matmul` (rank ≥ 2, batched), `dot`, `outer`, `kron` |
+| Reductions | `sumAll`, `prodAll`, `minAll`, `maxAll`, `reduceAxis(t, axis, comb, identity)`, `cumulative(t, axis, op)` |
+| Linear algebra | `solve`, `luFactor` / `luSolve`, `determinant`, `inverse`, `trace`, `maxAbsElem` |
+
+`T` is `double` or `std::complex<double>` in Kirito itself. Every function returns a new tensor. A tensor has at
+most 64 dimensions (`kMaxRank`) and 67,108,864 elements (`kMaxElems`); a larger result throws `TensorError`. A
+Kirito `Tensor` value is a `TensorVal` (`stdlib_tensor.hpp`) whose `store` is a
+`std::variant<Tensor<double>, Tensor<cdouble>>`.
+
+`solve` factorizes with partial pivoting, O(n³) once and O(n²) for each right-hand side. `solve` and `inverse` throw
+on a matrix that is singular, judged relative to its largest element, or not finite; `determinant` returns 0 for a
+singular one.
+
+### Kernels (in `tensor_kernels.hpp`)
+
+The inner loops are templates in `kirito::tensor::kernels` over plain pointers and sizes. This is the place to put a
+SIMD or GPU version: replace a body, or add an overload for your element type.
+
+| Kernel | Contract |
+|---|---|
+| `mapUnaryContig`, `ewiseBinaryContig`, `ewiseTernaryContig` | independent elements: any order is allowed, except that an operation that throws must throw for the first offending element |
+| `reduceContig`, `reduceStrided`, `dotContig` | fold strictly from left to right |
+| `matmulIKJ(A, B, O, m, k, n)` | `O += A · B`; `O` must start as zeros; each output element adds its products in ascending order of the shared index |
+| `gatherStrided` | copies a strided selection into a contiguous buffer |
+
+Keep the order in the order-sensitive kernels: the tests compare results bit for bit.
+
+---
+
+## 20. Header layout
+
+`#include "kirito.hpp"` includes every header below. The internal headers of the interpreter core are:
 
 | Header | Purpose |
 |--------|---------|
-| `common.hpp` | `SourceSpan`, `TraceFrame`, `BinOp`/`UnOp`, `formatTraceback`, `parseDouble`, `hexDigitValue`, `floatClose` |
-| `exceptions.hpp` | `KiritoThrow`, `KiritoError` |
-| `handle.hpp` | `Handle`, `NamedArg`, `std::hash<Handle>` specialisation |
-| `object.hpp` | `Object` base, `ValueKind` enum, `StringifyCtx`, `EqualsGuard`, `singleKey` |
-| `arena.hpp` | `ObjectArena` |
-| `builtins.hpp` | `NoneVal`, `BoolVal`, `IntVal`, `FloatVal`, `StrVal`, UTF-8 helpers, stringify helpers |
-| `collections.hpp` | `ListVal`, `DictVal`, `SetVal`, `requireHashable`, `probeBucket`, `stringifyGuarded` |
-| `bytes.hpp` | `BytesVal` |
+| `common.hpp` | `SourceSpan`, `TraceFrame`, `BinOp`/`UnOp`, `formatTraceback`, `toSize`, `parseDouble`, `floatClose`, limits |
+| `exceptions.hpp` | `KiritoThrow`, `KiritoError`, `unhashableError` |
+| `handle.hpp` | `Handle`, `NamedArg`, `std::hash<Handle>` |
+| `hashmix.hpp` | `HashValue`, `hashInt`, `hashDouble`, `hashBytes`, the seeded bucket hashes |
+| `object.hpp` | `Object`, `ValueKind`, `LazyIterator`, `PullResult`, `StringifyCtx`, `EqualsGuard`, `singleKey` |
+| `arena.hpp`, `pool.hpp` | `ObjectArena`; the small-object pool |
+| `builtins.hpp` | scalar values, `StrVal`, `SliceVal`, UTF-8 and stringify helpers |
+| `collections.hpp` | `ListVal`, `DictVal`, `SetVal`, `requireHashable`, `requireUsableKey`, `stringifyGuarded` |
+| `bytes.hpp` | `BytesVal`, `argStringOrBytes`, `makeStringOrBytes`, `base64Encode` |
 | `class_value.hpp` | `ClassValue`, `InstanceValue`, `SuperValue`, `binOpMethod`, `unOpMethod`, `isPrivateName` |
-| `environment.hpp` | `EnvValue` (a lexical scope) |
-| `module.hpp` | `ModuleValue` |
+| `environment.hpp`, `module.hpp` | `EnvValue`, `envLookup`; `ModuleValue` |
 | `function.hpp` | `NativeFn`, `NativeFnKw`, `NativeParam`, `NativeFunction`, `KiFunction` |
-| `native.hpp` | `argString`, `argInt`, `requireArgs`, `sliceIndices`, `ModuleBuilder`, `NativeModule`, `NativeClass`, `makeMethod` |
-| `value.hpp` | `Value` + `Bool`/`Integer`/`Float`/`String`/`Bytes`/`List`/`Dict`/`Set` wrappers, `Args`, `PinnedHandle` |
-| `vm.hpp` | `KiritoVM`, `RootScope`, `AuxRoots`, `CallGuard`, `GcPauseScope`, `KiritoVM::ChunkFileScope` |
-| `dispatcher.hpp` | `KiritoDispatcher`, `Waitable`, cross-VM `ConcurrentQueue`/`Lock`/`Event`/`Semaphore`/`Barrier` |
+| `native.hpp` | argument helpers, `sliceIndices`, `ModuleBuilder`, `NativeModule`, `NativeClass`, `makeMethod` |
+| `value.hpp` | `Value` and its typed wrappers, `Args`, `PinnedHandle` |
+| `vm.hpp` | `KiritoVM`, `RootScope`, `AuxRoots`, `CallGuard`, `GcPauseScope` |
+| `runtime.hpp` | operators, calls, iteration helpers, the built-in functions and methods |
+| `dispatcher.hpp` | `KiritoDispatcher`, `Waitable`, `ConcurrentQueue`, `Lock`, `Event`, `Semaphore`, `Barrier` |
+| `tensor.hpp`, `tensor_kernels.hpp` | the [tensor engine](#19-the-tensor-engine); usable alone |
+| `analyzer.hpp` | `Analyzer`, `Warning`, `formatWarnings`, `builtinCallCheck` |
+| `version.hpp` | `kVersion` |
+| `stdlib_*.hpp` | the standard-library modules, one `NativeModule` each; `stdlib_kimodules.hpp` holds those written in Kirito |
 
-The bytecode/parser/compiler headers (`ast.hpp`, `bytecode.hpp`, `compiler.hpp`, `lexer.hpp`,
-`parser.hpp`, `resolver.hpp`, `analyzer.hpp`, `runtime.hpp`, `bytecode_vm.hpp`) implement the
-interpreter and are called through the `KiritoVM` public surface — an embedder does not use their
-symbols directly.
+The compiler front and back end (`lexer.hpp`, `ast.hpp`, `parser.hpp`, `resolver.hpp`, `locals.hpp`, `bytecode.hpp`,
+`compiler.hpp`, `bytecode_vm.hpp`) and the algorithm and platform headers (`hashing.hpp`, `deflate.hpp`,
+`regex_engine.hpp`, `wide_int.hpp`, `*_compat.hpp`) are internal.
+
+On Windows, `kirito.hpp` includes `<winsock2.h>` and `<windows.h>` with `WIN32_LEAN_AND_MEAN`. Include it before any
+header of yours that includes `<windows.h>`.
 
 ---
 
-## 20. Header-name reservations
+## 21. Names taken after `using namespace kirito`
 
-After `using namespace kirito;` the following C++ names are taken by the interpreter and its
-bundled stdlib. Declaring your own type with the same name fails to compile with
-`error: reference to 'X' is ambiguous`. Prefer prefixes (`AppEvent`, `MyDict`) or drop the
-`using namespace` and reach into `kirito::` explicitly.
+A type of yours with one of these names then fails with `error: reference to 'X' is ambiguous`. Use a prefix
+(`AppEvent`), put your types in a namespace of their own and write `kirito::` in front of Kirito's, or import only the
+names you use (`using kirito::Value;`).
 
-`Lexer`, `Parser`, `Value`, `Bool`, `Integer`, `Float`, `String`, `Bytes`, `Handle`, `Dict`, `List`,
-`Set`, `Args`, `Object`, `Event`, `Task`, `Lock`, `Semaphore`, `Barrier`, `DateTime`, `BytesIO`,
-`NativeFunction`, `NativeModule`, `NativeClass`, `KiritoVM`, `KiritoDispatcher`, `KiritoError`,
-`KiritoThrow`.
+- **Values and API**: `Value`, `Bool`, `Integer`, `Float`, `String`, `Bytes`, `List`, `Dict`, `Set`, `Args`, `Handle`,
+  `HashValue`, `NamedArg`, `PinnedHandle`, `RootScope`, `AuxRoots`, `CallGuard`, `GcPauseScope`, `NativeFn`, `NativeFnKw`,
+  `NativeParam`, `NativeFunction`, `NativeModule`, `NativeClass`, `ModuleBuilder`, `KiFunction`, `KiritoVM`,
+  `KiritoDispatcher`, `KiritoError`, `KiritoThrow`, `Object`, `ObjectArena`, `ValueKind`, `BinOp`, `UnOp`, `LazyIterator`,
+  `PullResult`, `SourceCursor`, `LazyRootScope`, `SourceSpan`, `TraceFrame`, `StringifyCtx`, `EqualsGuard`, `CardTable`, `AttrMap`,
+  `TransparentStrHash`
+- **Concurrency**: `Event`, `Lock`, `Semaphore`, `Barrier`, `Task`, `ConcurrentQueue`, `Waitable`, `WaitResult`
+- **Compiler**: `Lexer`, `Token`, `TokenType`, `Parser`, `Resolver`, `Compiler`, `Analyzer`, `Warning`, `CallCheck`,
+  `NameSet`, `Op`, `Instr`, `Proto`, `CallSpec`, `MethodCallSpec`,
+  `EnvVarRef`, `AnnotationCheck`, `UnpackSpec`, `FormatSpec`, `SwitchTable`, `BytecodeVM`, `IterCursor`,
+  `ProbeScope`
+- **Standard library**: `DateTime`, `BytesIO`, `IoStream`, `StdStream`, `RandomState`, `NoGradCtx`, `TensorGradFlag`,
+  `TensorGradNode`, `MathOp`, `Flow`, `cdouble`
+- **Every name that ends in** `Val`, `Value`, `Module` or `LazyIterator`: `StrVal`, `MatrixVal`, `SocketVal`,
+  `EnvValue`, `MathModule`, `MapLazyIterator`, …
+- **Namespaces**: `ast`, `tensor`, `hashing`, `hashmix`, `deflate`, `kimod`, `pool`, `wide`, `detail`, `net`, `json`, `mat`,
+  `cpx`, `tns`, `bigint`, `reng`, `serial`, `serde`, `dumpfmt`, `bytesutil`, `gzipfmt`, `redetail`, `cryptossl` and the
+  `*compat` ones
 
-The **Kirito-visible** type names of native objects are *not* C++ symbols and do **not** clash — their
-C++ classes carry a distinguishing suffix or a different name: `Socket`/`Session`/`Response`→`…Val`,
-`Matrix`/`Match`/`Complex`/`Tensor`→`…Val`, `Queue`→`ConcurrentQueue` (`QueueVal`), `Random`→`RandomState`,
-and there is no `Pattern` class at all (compiled regexes are `RegexVal`). Only the names in the list
-above are reserved in `kirito::`.
+Kirito's own type names do not clash: the C++ classes behind `Matrix`, `Tensor`, `Complex`, `Socket`, `Response`, `Match`
+and `Queue` have other names (`MatrixVal`, …, `QueueVal`).

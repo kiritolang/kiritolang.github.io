@@ -80,44 +80,70 @@ equivalent, so only the two Kirito versions are shown (default GC cadence).
 | `regex_match` (one-shot, ×30000) | 75.62 ± 2.86 | 81.84 ± 1.86 |
 | `isprime` (2‥199, ×20) | 0.47 ± 0.02 | 0.52 ± 0.01 |
 
-## Compile-time optimizations
+## What is optimized
 
-These are transparent — they change **speed, not results** — so they need no code changes on your part.
+None of this changes the result of a program, only its speed, so you need no code changes to profit from it. The
+exception is `InlineFunction`, which you ask for.
 
-- **Cheap calls.** A function call reuses a pooled operand-stack buffer (no per-call allocation), pushes
-  interned chunk-name indices instead of copying strings, and reads its compiled body straight off the
-  AST node (no per-call cache lookup). Every call — recursion, a `map`/`filter` callback, a method —
-  benefits.
-- **Function inlining.** A single-`return` lambda — called directly (`(Function(x): return …)(a)`),
-  passed as a `map`/`filter` callback, or bound to an immutable local helper (`var sq = Function(x):
-  return x * x` then `sq(i)`) — is compiled straight into the caller, with no call frame or scope
-  allocation. It may read its own parameters, globals, and **variables it captures** from an enclosing
-  scope (those are read in place at the call site, so a closure over a changing variable stays correct).
-  Inlining is hygienic — the inlined body never sees the caller's *other* locals and its parameters
-  never leak out — so a program's results are identical to a normal call. One visible consequence: an
-  inlined call does not appear as its own frame in a traceback (including `sys.traceback()`); use
-  `--no-inline` when you need every call to show a frame.
-  - **`InlineFunction` — an explicit inline you can rely on.** Automatic `Function` inlining above is
-    *transparent*: the compiler decides, and whether it happens changes speed, not results. `InlineFunction`
-    is the opposite in one respect — it is an **assertion by you** that a call inlines, and unlike the
-    transparent optimization it **can fail at compile time**: if the call cannot be inlined (it is
-    recursive, a bare literal used as a value, a class method, or its body defines a class or a
-    nested function) that is a loud compile error, not a silent normal call. Defaults, keyword arguments, type
-    annotations, and multi-statement bodies (loops, `try`, `with`, `switch`) are all supported. Same runtime behaviour
-    as `Function` when it inlines (annotation checks included, via the same predicate); the
-    difference is the guarantee. See the [language guide](02-language-guide.md#functions). `--no-inline`
-    demotes every `InlineFunction` back to a plain `Function` (guarantee and restrictions both lifted).
-- **Combinator fusion.** A `for x in map(f, xs):` or `for x in filter(p, xs):` loop whose callback is an
-  inline-eligible lambda literal is fused into a single loop that inlines the callback per element — no
-  intermediate `map`/`filter` view and no per-element call. Laziness/semantics are unchanged; a shadowed
-  builtin or a non-literal callback keeps the ordinary (lazy) path.
-- **Keyed `sorted`, `min`, `max`.** With a lambda literal as `key` (and one iterable), the key is inlined into
-  the loop in the same way; the comparisons and the stable sort are the builtins' own. A `min`/`max` with a
-  `default`, or a `reverse` that is not a literal, is an ordinary call.
-- **Unpacking loops.** `for a, b in zip(xs, ys):` and `for i, x in enumerate(xs):` hand the parts straight to
-  the loop variables, without building a List for each pair.
+### Calls that are compiled into the caller
 
-Run `ki --no-inline` (or set `KIRITO_NO_INLINE`) to disable the inlining transform for debugging — it
-restores per-call traceback frames and never changes a program's output. The language rules that keep
-inlining sound (notably: a closure may read a captured variable and mutate a captured *container*, but
-may not rebind a captured variable) are always enforced, with or without the flag.
+An inlined call costs no frame and no scope. The compiler inlines a `Function` call by itself when all of this holds:
+
+- The body is a single `return` of an expression without a nested function.
+- It has no type annotations and no parameter defaults, and the call passes exactly its positional arguments.
+- The function is called directly, `(Function(x): return x + 1)(a)`, or through a name that is declared once with `var`
+  and never assigned again: `var sq = Function(x): return x * x`. The call has to be in the same function body (or
+  module top level) as that `var`; a call from inside another function is an ordinary call.
+- It is not recursive, and inlined calls are nested at most 8 deep.
+
+The body may read its parameters, globals, and variables it captures. A captured variable is read at the call, so a
+closure over a changing variable stays correct. The inlined body never sees the caller's other variables.
+
+Three kinds of built-in calls take a lambda *literal* that meets the same conditions into their own loop:
+
+- **`for x in map(f, xs):` and `for x in filter(p, xs):`** become one loop over `xs`, without a `map` or `filter` object.
+  The loop must have a single target.
+- **`sorted(xs, key = f)`, `min(xs, key = f)` and `max(xs, key = f)`** with one iterable compute the keys in line. The
+  comparisons and the stable sort are the usual ones. A `min`/`max` with a `default`, or a `sorted` whose `reverse` is not
+  a literal, is an ordinary call.
+- A name in place of the literal, or a `map`, `min`, … that you have redefined, means an ordinary call.
+
+### `InlineFunction`: inlining you can rely on
+
+`InlineFunction` turns the optimization into a promise: a direct call in the scope that declares the function is inlined,
+or the program **does not compile**. It accepts more than the automatic form: defaults, keyword arguments, type
+annotations (checked as usual) and a body of several statements, including loops, `try`, `with` and `switch`.
+
+It cannot be recursive, be a class method, or contain a class or a nested function; a default may not read a captured or
+module-level variable; the nesting limit of 8 applies; and a bare literal cannot be passed or stored. Called from another
+function or passed on as a value, a named `InlineFunction` is an ordinary function. See the
+[language guide](language-guide.html#functions).
+
+### Other compile-time work
+
+- **Constant expressions** such as `60 * 60 * 24` or `"a" + "b"` are computed once. One that fails, like `1 / 0`, still
+  fails only when it runs, and a String of more than 4096 bytes is built at run time.
+- **`switch`** jumps straight to the matching case: its cost does not depend on the number of cases.
+- **`obj.method(args)`** calls the method without creating a bound-method object.
+- **Names** are resolved before the program runs, so reading a variable or a built-in does not search for it.
+
+### At run time
+
+- **`for a, b in zip(xs, ys):` and `for i, x in enumerate(xs):`** fill the loop variables without building a List for each
+  pair. A starred target needs the List.
+- **Integer and Float arithmetic and comparisons**, when both operands have the same type, take a short path through the
+  interpreter. Integers from -256 to 256 exist once and are never allocated.
+- **String keys** remember their hash, so looking up the same String object again does not read the text again.
+- **Tensors** run their inner loops over plain contiguous memory. Operands of the same shape are fastest; broadcasting
+  costs extra work for each element. `matmul` takes four rows at a time, and `tensor.solve` factorizes the matrix
+  instead of inverting it. Sums are always added in the same order, so a result does not depend on the optimization.
+
+Before it starts a script, `ki` also reads it once for warnings; `-w` skips that.
+
+### Turning inlining off
+
+`ki --no-inline`, or the environment variable `KIRITO_NO_INLINE` (set to any non-empty value), disables inlining in the main program
+and in `parallel` workers. Use it for debugging: an inlined call has no frame in a traceback or in `sys.traceback()`, and
+the switch brings the frames back. It also turns every `InlineFunction` into a plain `Function`, without its restrictions.
+The language rules that make inlining possible hold either way, above all that a nested function cannot
+[rebind a captured variable](language-guide.html#functions).

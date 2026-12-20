@@ -16,8 +16,7 @@ Three words describe every tensor:
 - its **shape** — the length along each dimension, as a list,
 - its **dtype** — the element type, either `"Float"` (the default, a real number) or `"Complex"`.
 
-The `tensor` module is also the foundation the `matrix` and `complex` matrix types are built on: a
-2-D Float tensor *is* a real matrix. Everything runs on the CPU.
+The `matrix` and `complex` matrix types are built on the same engine. Everything runs on the CPU.
 
 Throughout this lesson:
 
@@ -281,7 +280,9 @@ io.print(a.prod())             # 720.0
 ```
 
 The full set: `sum`, `mean`, `prod`, `min`, `max`, `argmin`, `argmax`, `std`, `var`, `median`, `ptp`
-(max − min), `all`, `any`, `cumsum`, `cumprod`. Each takes an optional `axis`.
+(max − min), `all`, `any`, `cumsum`, `cumprod`. Each takes an optional `axis`. Without one, the result is a plain
+Float (an Integer for `argmin`/`argmax`, a Bool for `all`/`any`), except that `cumsum` and `cumprod` return a 1-D tensor
+over all elements.
 
 ```kirito
 var io = import("io")
@@ -361,6 +362,9 @@ io.print(T.norm(T.Tensor([3, 4])))       # 5.0    — Euclidean length
 io.print(T.outer(T.Tensor([1, 2]), T.Tensor([3, 4])))     # outer product
 io.print(T.cross(T.Tensor([1, 0, 0]), T.Tensor([0, 1, 0])))   # [0.0, 0.0, 1.0]
 ```
+
+`solve` factorizes `M` instead of inverting it, so prefer `T.solve(M, b)` to `T.inv(M).matmul(b)`: it is faster and more
+precise. A singular `M` throws.
 
 Also available: `inner`, `kron` (the Kronecker product), and `einsum` (Section 5).
 
@@ -452,7 +456,7 @@ with T.nograd():
 
 ### What is differentiable, and what detaches
 
-Differentiable operations include `+ - * / **`, `matmul`, `tensordot`, `sum`/`mean`,
+Differentiable operations include `+ - * / **`, `matmul`, `tensordot`/`contract`/`inner`, `sum`/`mean`,
 `transpose`/`reshape`/`permute`/`flatten`/`squeeze`/`expanddims`/`swapaxes`/`flip`/`broadcastto`,
 `concatenate`/`stack`/`split`, `where`/`clip`/`maximum`/`minimum`, `cumsum`, the gradient-aware
 `t.slice(...)` / `t.take(...)`, and a wide element-wise math set:
@@ -464,15 +468,17 @@ Differentiable operations include `+ - * / **`, `matmul`, `tensordot`, `sum`/`me
 > scalar builtin `round()` — deliberately unlike NumPy's round-half-to-even.
 
 Operations that **cannot** carry a gradient — `min`/`max`, `argmin`/`argmax`, `sort`/`argsort`,
-`prod`, `cumprod`, `ptp`, `std`/`var`, `median`, `dot`, `unique`/`nonzero`/`searchsorted`, `einsum`,
-the linear-algebra functions, `apply`, `astype`, `repeat`/`tile`, `%`/`//`, and `[]`-style
+`prod`, `cumprod`, `ptp`, `std`/`var`, `median`, `all`/`any`, `dot`, `unique`/`nonzero`/`searchsorted`, `einsum`,
+the linear-algebra functions (except `inner`), `apply`, `astype`, `repeat`/`tile`, `%`/`//`, and `[]`-style
 indexing/slicing — **detach** their result. If you call one of these on a tensor that
-requires grad while tracking is on, the module prints a one-time warning so the break is never
-silent:
+requires grad while tracking is on, the module prints a warning, once per operation:
 
 ```text
 warning: tensor min() is not differentiable; its result is detached from the gradient graph ...
 ```
+
+The same goes for `diag`/`tril`/`triu` and `real`/`imag`/`conj`/`angle`. Only reading a single element (`t[0, 1]`) and
+making a comparison or logical mask detach without a warning.
 
 ### A worked example: fitting a line
 
@@ -513,7 +519,7 @@ Tensor arithmetic is pure — every operation returns a brand-new tensor and nev
 operands (`a + b` leaves `a` untouched). Kirito has no `+=`, so an update is always a rebind:
 `w = w - w.grad * 0.05` binds `w` to a fresh tensor, and the new value produced under `nograd()`
 carries no gradient tracking, so you re-mark it a leaf with `w.requiresgrad(True)` before the next
-step. The single in-place exception is element assignment (`t[i, j] = v`).
+step. Only item assignment (`t[i, j] = v`, `t[:, 1] = 5.0`) changes the elements of a tensor in place.
 
 ## 11. Saving tensors
 
@@ -562,10 +568,11 @@ io.print((T.Tensor([1, 2]) + T.Tensor([1, 1], dtype = "Complex")).dtype())   # C
 ```
 
 Complex tensors are a numeric container only. **Autograd is Float-only**: a Complex tensor cannot
-require gradients (`requiresgrad(True)` throws), and the differentiable element-wise math methods are
-Float-only (for complex analytic functions, the `complex` module has them). `min`/`max` also throw —
-complex numbers have no ordering. Everything else — arithmetic, `matmul`, `tensordot`, reshaping,
-reductions, `real`/`imag`/`conj`/`angle` — works on both dtypes.
+require gradients (`requiresgrad(True)` throws). These work on both dtypes: `+ - * /`, `matmul`, `dot`, `tensordot`,
+`inner`, `sum`/`mean`/`prod`, `cumsum`/`cumprod`, reshaping and joining, `det`/`inv`/`solve`/`trace`, `nonzero`, `apply`,
+`compare`, whole-tensor `==`, and `real`/`imag`/`conj`/`angle`. Everything that needs an order (`min`, `sort`, `median`,
+`clip`, comparisons and masks) and the rest of the element-wise math, including `**`, `%` and `//`, is Float-only and
+throws; the `complex` module has the analytic functions, for use with `apply`.
 
 ## Recap
 
@@ -589,7 +596,6 @@ reductions, `real`/`imag`/`conj`/`angle` — works on both dtypes.
 - A gradient-free tensor **serializes** (save/load weights); complex tensors are numeric-only.
 - Tensor **arithmetic is pure** — every op returns a new tensor and never mutates its operands — so a
   gradient-descent step **rebinds** the parameter (`w = w - w.grad*lr`, re-marked with
-  `requiresgrad(True)`) rather than mutating it in place. (`t[i, j] = v` is the one in-place exception.)
+  `requiresgrad(True)`) rather than mutating it in place. (Item assignment, `t[i, j] = v`, is the exception.)
 
-One more bonus lesson follows — **[Concurrency with `parallel`](bonus-06-concurrency.html)** — or head
-back to the **[course index](index.html)** and go build a model.
+Next bonus lesson: **[Concurrency with `parallel`](bonus-06-concurrency.html)**.

@@ -62,7 +62,7 @@ io.print(re.search("[A-Z]+", "shouting LOUDLY now").group()) # => LOUDLY   (a ra
 io.print(re.search("[^0-9]+", "123abc").group())             # => abc      (^ negates the set)
 ```
 
-**Shorthand classes** name the common sets (ASCII): `\d` digits, `\w` word chars
+**Shorthand classes** name the common sets. They cover ASCII only, so `\w` does not match `é`: `\d` digits, `\w` word chars
 (letters/digits/`_`), `\s` whitespace — and their uppercase forms `\D \W \S` are the negations:
 
 ```kirito
@@ -81,6 +81,8 @@ io.print(re.search(r"\s+", "a   b").group())          # => "   " (three spaces)
 | `{n,m}` | between n and m |
 | `{n,}` | n or more |
 
+The numbers may go up to 1000.
+
 ```kirito
 io.print(re.search("ab*c", "ac").group())             # => ac     (* allows zero b's)
 io.print(re.search("ab+c", "abbbc").group())          # => abbbc
@@ -90,8 +92,8 @@ io.print(re.search(r"\d{3}-\d{4}", "call 555-0199 now").group())   # => 555-0199
 
 ### Greedy vs lazy
 
-By default a quantifier is **greedy** — it grabs as much as it can. Add a `?` to make it **lazy** —
-grabbing as little as possible. This is the classic "match the tag" example:
+By default a quantifier is **greedy** — it grabs as much as it can. Add a `?` (`*?`, `+?`, `??`, `{n,m}?`) to make it
+**lazy** — grabbing as little as possible. This is the classic "match the tag" example:
 
 ```kirito
 io.print(re.search("<.*>", "<a><b>").group())         # => <a><b>   (greedy: as much as possible)
@@ -127,7 +129,7 @@ A group made optional with `?` may not participate; then its `group(n)` is `None
 
 ```kirito
 var partial = re.search(r"(\d+)?-(\d+)", "-5")
-io.print(partial.group(1))     # => None   (the first group matched nothing)
+io.print(partial.group(1))     # => None   (the first group took no part)
 io.print(partial.group(2))     # => 5
 ```
 
@@ -140,7 +142,7 @@ as a Dict with `.groupdict()` — far clearer than counting parentheses:
 var who = re.search(r"(?P<user>\w+)@(?P<host>[\w.]+)", "write ada@kirito.dev today")
 io.print(who.group("user"))    # => ada
 io.print(who.group("host"))    # => kirito.dev
-io.print(who.groupdict())      # => {'host': 'kirito.dev', 'user': 'ada'}  (key order may vary)
+io.print(who.groupdict())      # => {'user': 'ada', 'host': 'kirito.dev'}
 ```
 
 ## Alternation
@@ -158,8 +160,8 @@ io.print(re.findall("(jan|feb|mar)", "feb and mar"))           # => ['feb', 'mar
 positions or groups of each):
 
 ```kirito
-io.print(re.findall(r"\d+", "3 cats, 12 dogs, 1 fox"))     # => ['3', '12', '1']   (0 groups -> whole matches)
-io.print(re.findall(r"(\w+)=(\d+)", "x=1 y=22"))           # => [['x', '1'], ['y', '22']]  (>1 group -> tuples)
+io.print(re.findall(r"\d+", "3 cats, 12 dogs, 1 fox"))     # => ['3', '12', '1']   (no groups -> whole matches)
+io.print(re.findall(r"(\w+)=(\d+)", "x=1 y=22"))           # => [['x', '1'], ['y', '22']]  (several groups -> a List of them)
 for hit in re.finditer(r"\d+", "a1 b22"):
     io.print(hit.group(), "at", hit.start())                # => 1 at 1 / 22 at 4
 ```
@@ -192,7 +194,7 @@ io.print(re.split(r"(\s+)", "one two"))         # => ['one', ' ', 'two']   (sepa
 
 ## Flags
 
-Flags change how a pattern matches. Combine them with `+`:
+Flags change how a pattern matches. Combine different ones with `+` (each at most once):
 
 - `re.IGNORECASE` (`re.I`) — case-insensitive.
 - `re.MULTILINE` (`re.M`) — `^` and `$` match at every line, not just the whole string.
@@ -215,8 +217,8 @@ where `(?i)` must lead the pattern.
 
 ## Compile once, reuse many times
 
-If you'll use a pattern repeatedly, `compile` it once into a `Regex` object and call methods on that
-— it parses the pattern a single time:
+If you'll use a pattern repeatedly, `compile` it into a `Regex` object and call methods on that. The
+module-level functions also remember up to 256 compiled patterns, so the gain is mostly in clarity:
 
 ```kirito
 var word = re.compile("[A-Za-z]+", re.IGNORECASE)
@@ -273,10 +275,13 @@ A *backtracking* regular-expression engine runs `(a+)+b` on a long run of `a`'s 
 time — effectively a hang, and a real source of denial-of-service bugs. Kirito can't fall into that
 trap: its engine is linear-time by construction.
 
-The price of that guarantee (the same trade-off the RE2 library makes) is that two features which
+A huge pattern on a huge text can still mean a lot of work. Past a fixed budget of about a billion steps the call
+throws an error instead of running on.
+
+The price of the guarantee (the same trade-off the RE2 library makes) is that two features which
 *require* backtracking are not supported, and throw a clear error rather than misbehaving:
 
-- **backreferences** like `(\\w+)\\1`
+- **backreferences** like `(\w+)\1`
 - **lookaround** like `(?=...)`, `(?!...)`, `(?<=...)`, `(?<!...)`
 
 ```kirito
@@ -289,8 +294,9 @@ catch as e:
 ## Try it
 
 Write a function `extract_prices(text)` that returns a List of every dollar amount in `text` —
-matching things like `$3`, `$19.99`, `$1000`. (Hint: a `$` is a metacharacter, so escape it as `\\$`;
-then `\\d+` and an optional decimal part `(\\.\\d{2})?`.) Test it on
+matching things like `$3`, `$19.99`, `$1000`. (Hint: a `$` is a metacharacter, so escape it as `\$` in a raw string;
+then `\d+` and an optional decimal part `(\.\d{2})?`. With a group in the pattern, `findall` returns the group, so use
+`finditer`, or a non-capturing group `(?:...)`.) Test it on
 `"coffee $3, lunch $19.99, rent $1000"`.
 
 ## What you learned

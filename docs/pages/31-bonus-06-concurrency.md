@@ -14,7 +14,7 @@ This lesson builds up from a single `spawn` to the two patterns the example serv
 ## Spawning work
 
 `parallel.spawn(fn, *args, **kwargs)` runs `fn` on a fresh worker VM and returns a `Task`. Call
-`t.join()` to block for its result (rebuilt in your VM). `fn` must be a function defined in a `.ki`
+`t.join()` to block for its result (rebuilt in your VM); if the worker failed, `join` throws its error. `fn` must be a function defined in a `.ki`
 file — the worker re-reads that file to find it.
 
 ```kirito
@@ -63,8 +63,8 @@ if argmain:
 
 ## Queues: passing values between VMs
 
-A `Queue` is a thread-safe FIFO that carries values across VMs. It's the one object you can share
-between workers — pass it into `spawn` (or send it through another Queue) and every VM references the
+A `Queue` is a thread-safe FIFO that carries values across VMs. Unlike ordinary values, which are copied, it is
+shared — pass it into `spawn` (or send it through another Queue) and every VM references the
 **same** queue. A producer puts; consumers get; `close()` signals "no more":
 
 ```kirito
@@ -196,11 +196,14 @@ if argmain:
 
 ## Avoiding deadlock
 
-The runtime is deadlock-safe by construction — interpreter shutdown aborts every blocked primitive — so
-a program that exits never hangs. For your own logic:
+When the main program ends, the interpreter wakes every worker that is blocked on a primitive, so a forgotten consumer
+cannot hang the exit. A worker that is still computing is not stopped: the program waits for it to finish. Within the
+program, deadlocks are yours to avoid:
 
 - give a `timeout =` to any blocking call that might never be satisfied (`q.get(True, 5)`,
   `ev.wait(2)`, `lock.acquire(True, 1)`);
 - use `with lock:` / `with sem:` so a primitive is released even on an exception;
 - if a worker takes several locks, take them in a consistent order everywhere;
 - `close()` a Queue when production ends, so consumers stop instead of waiting forever.
+
+Last bonus page: the **[performance reference](bonus-07-performance.html)**.

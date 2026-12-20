@@ -31,8 +31,7 @@ io.print((s == 20).tolist())   # [False, True, False, False]  — ==/!= are elem
 ## Building a DataFrame
 
 You can build a table from a Dict of columns, a list of rows (with `columns=`), or — most often —
-by reading CSV. (Because Kirito dicts aren't ordered, pass `columns=` when you care about column
-order; `readcsv` preserves the header order for you.)
+by reading CSV. Columns keep the order of the Dict, of `columns=` or of the CSV header.
 
 ```kirito
 var io = import("io")
@@ -80,7 +79,8 @@ io.print(df.iloc[0]["name"])                        # Ada                    (fi
 ## Group-by and aggregation — the workhorse
 
 `groupby(col)` splits the table by a key column; then `sum`/`mean`/`min`/`max`/`std`/`count` reduce
-each numeric column per group, or `agg({col: "reduction"})` picks per-column reductions.
+each numeric column per group (`count` counts every column), or `agg({col: "reduction"})` picks per-column reductions:
+the same six, or `"median"`.
 
 ```kirito
 var io = import("io")
@@ -104,7 +104,7 @@ ops       130
 
 ## Sorting, new columns, and `describe`
 
-Assigning a Series (or a list, or a scalar) adds/replaces a column. `sortvalues` orders rows;
+Assigning a Series (or a list of the same length, or a scalar) adds/replaces a column. `sortvalues` orders rows;
 `describe` gives count/mean/std/min/median/max for every numeric column.
 
 ```kirito
