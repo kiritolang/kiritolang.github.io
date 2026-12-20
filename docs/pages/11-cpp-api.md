@@ -249,7 +249,7 @@ Deep Kirito recursion uses the native stack. Two limits turn it into the catchab
 | Setter | Default | Under a sanitizer |
 |---|---|---|
 | `setMaxCallDepth(n)`: nested calls | 3000 | 350 |
-| `setMaxStackBytes(n)`: native stack used since the outermost call | 6 MB | 2 MB |
+| `setMaxStackBytes(n)`: native stack used since the outermost call | 6 MB | 6 MB |
 
 Parsing a module or a deserialized function may only start while half of the byte limit is free: source text nested to
 the parser's limit needs up to 4 MB.

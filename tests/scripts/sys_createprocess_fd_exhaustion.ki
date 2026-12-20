@@ -1,0 +1,33 @@
+# A process that cannot start because the descriptors run out must not keep those it had already opened.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var program = """
+var io = import("io")
+var sys = import("sys")
+var openAll = Function():
+    var files = []
+    try:
+        while True:
+            files.append(io.open("/dev/null"))
+    catch as e:
+        return files
+var files = openAll()
+for i in range(3):
+    files.pop().close()
+var failures = 0
+for i in range(5):
+    try:
+        discard sys.createprocess(["true"])
+    catch as e:
+        failures = failures + 1
+io.print(failures, len(openAll()))
+"""
+if sys.platform == "windows":
+    io.print("5 3")            # no limit to run into
+else:
+    var script = path.join(path.gettempdir(), "sys_createprocess_fd_exhaustion_child.ki")
+    with io.open(script, "w") as file:
+        discard file.write(program)
+    io.write(sys.shell(f"ulimit -n 64; '{path.executable}' '{script}'")["stdout"])
+    discard path.remove(script)

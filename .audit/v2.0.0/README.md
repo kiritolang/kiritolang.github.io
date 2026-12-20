@@ -1,0 +1,36 @@
+# Audit round v2.0.0
+
+A full audit of the unreleased 2.0.0: the whole C++ and Kirito code base and the diff since 1.17.1. The version
+stays 2.0.0.
+
+## Method
+
+Seven auditors worked in parallel, one per area, on binaries built for them (release, and ASan + UBSan, also with
+`KIRITO_GC_THRESHOLD=1`). A finding counted only with a program, or a use of the C++ API, that shows the wrong
+behaviour. Each fix was made in a separate source tree, reviewed, merged into `claude-branch` and covered by a
+regression test named for the symptom.
+
+Three comparisons found what the test suite had missed:
+
+- the same program with inlining and with `--no-inline`, where names collide;
+- the cost of every iterable consumer and library function at n, 2n and 4n;
+- the self-hosted interpreter against the native one. Writing the behaviour a second time exposed wrong native
+  behaviour as well as gaps in the self-host.
+
+Documentation was checked in both directions by separate agents: every statement against the implementation, and
+every public name, message and C++ API member against the documentation.
+
+## Reports
+
+| Report | Area |
+|---|---|
+| [`A1`](scan/A1_parallel_cpp_api_platform_tests.md) | `parallel`, C++ API, platform layers, quality of the tests |
+| [`A2`](scan/A2_compiler_inliner_vm.md) | front end, compiler, inliner, VM, command line |
+| [`A3`](scan/A3_gc_containers_iterators.md) | garbage collector, containers, iterators, equality and hashing |
+| [`A4`](scan/A4_serde_compress_regex_io_net.md) | serialization, compression, regex, files, processes, network, crypto |
+| [`A5`](scan/A5_ki_stdlib_examples.md) | standard library written in Kirito, example programs |
+| [`A6`](scan/A6_numerics.md) | numbers, BigInt, random, matrix, tensor |
+| [`A7`](scan/A7_kpm_installers.md) | kpm and the installers |
+
+[`FINDINGS.md`](FINDINGS.md) says what became of each finding. File and line numbers in the reports refer to the
+source at the time of the audit.

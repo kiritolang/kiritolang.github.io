@@ -658,14 +658,13 @@ private:
     // in test_exceptions_cpp descends 301 frames before the user throws, and must reach its own throw,
     // not this guard. The unbounded-recursion tests only assert that the guard fires at all.
     std::size_t maxCallDepth_ = 350;
-    // Sanitizer frames are far larger (redzones + shadow), so bound native stack usage tightly too.
-    std::size_t maxStackBytes_ = 2u * 1024 * 1024;
 #else
     std::size_t maxCallDepth_ = 3000;
-    // ~6 MB of an 8 MB stack: leaves headroom for the frames below the captured base + the throw path,
-    // and trips a deep-native-frame recursion (A04-1) before it can overflow.
-    std::size_t maxStackBytes_ = 6u * 1024 * 1024;
 #endif
+    // ~6 MB of an 8 MB stack: leaves headroom for the frames below the captured base + the throw path,
+    // and trips a deep-native-frame recursion (A04-1) before it can overflow. The same under a sanitizer:
+    // stackPosition() measures the real stack there too, and its larger frames hit maxCallDepth_ first.
+    std::size_t maxStackBytes_ = 6u * 1024 * 1024;
     // Where the native stack currently ends, approximately.
     static std::uintptr_t stackPosition() {
 #if defined(KIRITO_SANITIZER_BUILD) && defined(__GNUC__)
