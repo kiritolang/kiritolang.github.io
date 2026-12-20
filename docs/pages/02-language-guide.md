@@ -590,8 +590,11 @@ discard validate(x)    # called for its side effect / exception; result ignored 
 A non-fatal analysis pass flags several more likely mistakes: a **local variable assigned but never
 used**; a **`var` re-declared** in the same block; **unreachable code** after a `return`/`throw`/
 `break`/`continue`; **self-assignment** (`x = x`); a **duplicate keyword argument** in a call; a
-**self-referential initializer** (`var x = x` that reads the unassigned new binding); and **duplicate
-constant keys** in a dict literal. (`todo` also deliberately emits a reminder warning at its
+**self-referential initializer** (`var x = x` that reads the unassigned new binding); **duplicate
+constant keys** in a dict literal; a variable **read before its declaration** in the same scope; a
+**call to a builtin that cannot bind** its arguments (`len(1, 2)`); a function **annotated to return a
+value that can end without returning one**; and a number literal **divided by a literal zero**. The
+pass stays silent when it cannot be sure, so a missing warning proves nothing. (`todo` also deliberately emits a reminder warning at its
 location.) Warnings carry `file:line:col`, go to stderr, and never stop execution; `-w` / `--no-warn`
 disables them. (A **duplicate parameter name** is a hard *parser* error, not a warning — see
 [Exceptions](12-exceptions.md).) Warnings only surface through the CLI analyzer.

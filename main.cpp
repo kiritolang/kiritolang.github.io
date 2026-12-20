@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
         try {
             kirito::Parser parser(kirito::Lexer(buffer.str()).tokenize());
             kirito::ast::Program program = parser.parseProgram();
-            kirito::Analyzer analyzer;
+            kirito::Analyzer analyzer(kirito::builtinCallCheck(vm));
             for (const auto& w : kirito::formatWarnings(analyzer.analyze(program), file))
                 std::cerr << w << "\n";
         } catch (const kirito::KiritoError&) {

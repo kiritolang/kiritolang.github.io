@@ -25,7 +25,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Union annotations: `x: [Integer, Float]` and `-> [Integer, None]`, checked at run time.
 - `InlineFunction(...)`: a function whose calls are inlined, or the program does not compile.
   `ki --no-inline` turns all inlining off for debugging.
-- New warnings: a repeated keyword argument, `var x = x`, and a repeated constant key in a `Dict` literal.
+- New warnings: a repeated keyword argument, `var x = x`, a repeated constant key in a `Dict` literal, a
+  variable read before its declaration, a builtin call whose arguments cannot bind, a function annotated to
+  return a value that can end without one, and a number literal divided by a literal zero.
 
 ### Platforms
 

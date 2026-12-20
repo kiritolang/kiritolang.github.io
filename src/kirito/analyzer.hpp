@@ -25,11 +25,19 @@
 //   - a statement that can never run because the block already returned/threw/broke/continued ->
 //     "unreachable code".
 //   - `x = x` -> "self-assignment ... has no effect".
+//   - reading a variable before its declaration in the same scope -> "variable 'x' is read before it is
+//     declared". Only when that read must fail: every declaration comes later, and no loop around the
+//     read contains one (a later pass could be fine).
+//   - a call to a builtin whose arguments cannot bind -> the interpreter's own message for that call.
+//   - a function annotated to return a value whose body can run off its end -> "... can end without
+//     returning a value". Only for ends that are plainly reachable; see runsOffEnd.
+//   - dividing a number literal by a literal zero -> "this division always fails".
 // (A repeated parameter name is a hard PARSE error now — see parser.hpp — not an analyzer warning.)
 
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -38,6 +46,8 @@
 #include "fum/unordered_set.hpp"
 #include "ast.hpp"
 #include "common.hpp"
+#include "locals.hpp"
+#include "vm.hpp"
 
 namespace kirito {
 
@@ -46,13 +56,41 @@ struct Warning {
     std::string message;
 };
 
+// Why a call to builtin `name` with this many positional arguments and these keywords must fail, or "" if
+// it binds (or `name` is not a builtin with a declared signature).
+using CallCheck = std::function<std::string(const std::string& name, std::size_t positional,
+                                            const std::vector<std::string>& keywords)>;
+
+// The check for a VM's actual builtins: it runs their real argument binder, so the analyzer can never
+// disagree with the interpreter about a signature or its message. The VM must outlive the result.
+inline CallCheck builtinCallCheck(KiritoVM& vm) {
+    return [&vm](const std::string& name, std::size_t positional, const std::vector<std::string>& keywords) {
+        const auto& globals = static_cast<const EnvValue&>(vm.arena().deref(vm.global()));
+        for (const auto& [known, handle] : globals.locals()) {
+            if (known != name) continue;
+            const auto* fn = dynamic_cast<const NativeFunction*>(&vm.arena().deref(handle));
+            if (!fn || !fn->hasSignature()) break;
+            std::vector<NamedArg> named;
+            for (const auto& k : keywords) named.push_back({k, Handle{}});
+            try { fn->bindArgs(std::vector<Handle>(positional), named); }
+            catch (const KiritoError& e) { return std::string(e.what()); }
+            break;
+        }
+        return std::string();
+    };
+}
+
 class Analyzer {
 public:
+    // Without a check, calls to builtins are not examined.
+    explicit Analyzer(CallCheck builtinCall = {}) : builtinCall_(std::move(builtinCall)) {}
+
     std::vector<Warning> analyze(const ast::Program& program) {
         // The module scope. Module-level names are exports (a .ki file's public API), so we never
         // flag them as unused — only function-local variables are checked. Functions push their own
         // (checked) scopes onto scopes_.
         pushScope(/*checkUnused=*/false);
+        collectBlockDecls(program.stmts, scopes_.back().allDecls);
         for (const auto& s : program.stmts) collectFunctions(*s);  // pre-pass: name -> function
         analyzeBlock(program.stmts);
         popScope();
@@ -66,8 +104,13 @@ private:
     struct Scope {
         fum::unordered_map<std::string, Decl> decls;
         fum::unordered_map<std::string, const ast::FunctionExpr*> funcs;
+        NameSet allDecls;                 // every name this scope declares anywhere, seen yet or not
+        std::vector<NameSet> loopDecls;   // per enclosing loop: the names declared in it
+        NameSet earlyReported;            // names already reported as read too early
         bool checkUnused = true;  // false for module/class scopes (their names are exports/members)
+        bool isClass = false;     // a class body resolves names through the enclosing scopes as well
     };
+    CallCheck builtinCall_;
     std::vector<Scope> scopes_;
     std::vector<Warning> warnings_;
     // The chain of names BOUND in each block on the path from the current scope's outermost block
@@ -117,6 +160,64 @@ private:
     bool isBound(const std::string& name) const {
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it)
             if (it->decls.count(name)) return true;
+        return false;
+    }
+
+    // True if `name` is declared, now or further down, in any scope visible here: then it is not a builtin.
+    bool isUserName(const std::string& name) const {
+        for (const Scope& s : scopes_)
+            if (s.decls.count(name) || s.allDecls.count(name)) return true;
+        return false;
+    }
+
+    void warnIfReadTooEarly(const std::string& name, SourceSpan span) {
+        Scope& s = scopes_.back();
+        if (s.isClass || s.decls.count(name) || !s.allDecls.count(name)) return;
+        for (const NameSet& loop : s.loopDecls) if (loop.count(name)) return;
+        if (s.earlyReported.insert(name).second)
+            warnings_.push_back({span, "variable '" + name + "' is read before it is declared"});
+    }
+
+    // Analyze a loop body, remembering what it declares: a read inside the loop may follow a declaration
+    // that stands below it.
+    void analyzeLoopBody(const ast::Block& body) {
+        NameSet declared;
+        collectBlockDecls(body, declared);
+        const std::size_t scope = scopes_.size() - 1;   // nested functions may reallocate scopes_
+        scopes_[scope].loopDecls.push_back(std::move(declared));
+        analyzeBlock(body);
+        scopes_[scope].loopDecls.pop_back();
+    }
+
+    // Can control plainly reach the end of `block`? Says no when unsure: a condition chain or a loop may be
+    // exhaustive in ways only its author knows, and a trailing call may never return (sys.exit).
+    static bool runsOffEnd(const ast::Block& block) {
+        if (block.empty()) return false;
+        const ast::Stmt& last = *block.back();
+        if (const auto* i = dynamic_cast<const ast::IfStmt*>(&last)) {
+            if (!i->orelse && i->branches.size() > 1) return false;
+            if (!i->orelse) return true;
+            for (const auto& [cond, body] : i->branches) if (runsOffEnd(body)) return true;
+            return runsOffEnd(*i->orelse);
+        }
+        if (const auto* t = dynamic_cast<const ast::TryStmt*>(&last)) {
+            if (t->hasFinally && !runsOffEnd(t->finallyBody) && endsInTerminator(t->finallyBody)) return false;
+            if (runsOffEnd(t->body)) return true;
+            for (const auto& h : t->handlers) if (runsOffEnd(h.body)) return true;
+            return false;
+        }
+        if (const auto* w = dynamic_cast<const ast::WithStmt*>(&last)) return runsOffEnd(w->body);
+        return dynamic_cast<const ast::VarDeclStmt*>(&last) || dynamic_cast<const ast::AssignStmt*>(&last);
+    }
+    static bool endsInTerminator(const ast::Block& block) { return !block.empty() && isTerminator(*block.back()); }
+
+    static bool isNumber(const ast::Expr& e, bool mustBeZero) {
+        if (const auto* u = dynamic_cast<const ast::UnaryExpr*>(&e))
+            return u->op == UnOp::Neg && isNumber(*u->operand, mustBeZero);
+        const auto* lit = dynamic_cast<const ast::LiteralExpr*>(&e);
+        if (!lit) return false;
+        if (const auto* i = std::get_if<int64_t>(&lit->value)) return !mustBeZero || *i == 0;
+        if (const auto* d = std::get_if<double>(&lit->value)) return !mustBeZero || *d == 0.0;
         return false;
     }
 
@@ -223,6 +324,7 @@ private:
                         if (name == initName->name) {
                             warnings_.push_back({v->span, "variable '" + name +
                                 "' is used in its own initializer (reads the unassigned new binding)"});
+                            scopes_.back().earlyReported.insert(name);   // this says it better
                             break;
                         }
             analyzeExpr(*v->init);
@@ -240,7 +342,7 @@ private:
             for (const auto& [cond, body] : i->branches) { analyzeExpr(*cond); analyzeBlock(body); }
             if (i->orelse) analyzeBlock(*i->orelse);
         } else if (const auto* w = dynamic_cast<const ast::WhileStmt*>(&s)) {
-            analyzeExpr(*w->cond); analyzeBlock(w->body);
+            analyzeExpr(*w->cond); analyzeLoopBody(w->body);
         } else if (const auto* f = dynamic_cast<const ast::ForStmt*>(&s)) {
             analyzeExpr(*f->iterable);
             for (const auto& name : f->vars) declare(name, f->span);  // loop vars count as used-ish
@@ -250,7 +352,7 @@ private:
             // block of the body (like a function's parameters) so that shadow is flagged.
             blockChain_.emplace_back();
             for (const auto& name : f->vars) blockChain_.back().insert(name);
-            analyzeBlock(f->body);
+            analyzeLoopBody(f->body);
             blockChain_.pop_back();
         } else if (const auto* r = dynamic_cast<const ast::ReturnStmt*>(&s)) {
             if (r->value) analyzeExpr(*r->value);
@@ -273,6 +375,8 @@ private:
             if (c->base) analyzeExpr(*c->base);
             declare(c->name, c->span); markUsed(c->name);  // a class name is a definition, not noise
             pushScope(/*checkUnused=*/false);  // class members are methods/attrs, never "unused"
+            scopes_.back().isClass = true;
+            collectBlockDecls(c->body, scopes_.back().allDecls);
             for (const auto& m : c->body) collectFunctions(*m);
             analyzeBlock(c->body);
             popScope();
@@ -380,10 +484,14 @@ private:
         DepthPop pop{depth_};
         if (const auto* n = dynamic_cast<const ast::NameExpr*>(&e)) {
             markUsed(n->name);
+            warnIfReadTooEarly(n->name, n->span);
         } else if (const auto* u = dynamic_cast<const ast::UnaryExpr*>(&e)) {
             analyzeExpr(*u->operand);
         } else if (const auto* b = dynamic_cast<const ast::BinaryExpr*>(&e)) {
             analyzeExpr(*b->lhs); analyzeExpr(*b->rhs);
+            if ((b->op == BinOp::Div || b->op == BinOp::FloorDiv || b->op == BinOp::Mod) &&
+                isNumber(*b->lhs, false) && isNumber(*b->rhs, true))
+                warnings_.push_back({b->span, "this division always fails (the divisor is zero)"});
         } else if (const auto* l = dynamic_cast<const ast::LogicalExpr*>(&e)) {
             analyzeExpr(*l->lhs); analyzeExpr(*l->rhs);
         } else if (const auto* cnd = dynamic_cast<const ast::ConditionalExpr*>(&e)) {
@@ -398,6 +506,13 @@ private:
                         warnings_.push_back({e.span, "duplicate keyword argument '" + a.name + "' in call"});
                     else seenKw.push_back(a.name);
                 }
+            }
+            const auto* callee = dynamic_cast<const ast::NameExpr*>(c->callee.get());
+            if (callee && builtinCall_ && !isUserName(callee->name)) {
+                std::size_t positional = 0;
+                for (const auto& a : c->args) if (a.name.empty()) ++positional;
+                const std::string problem = builtinCall_(callee->name, positional, seenKw);
+                if (!problem.empty()) warnings_.push_back({e.span, "this call always fails: " + problem});
             }
         } else if (const auto* m = dynamic_cast<const ast::MemberExpr*>(&e)) {
             analyzeExpr(*m->object);
@@ -449,8 +564,12 @@ private:
             declare(p.name, fn.span, /*isParam=*/true);
             blockChain_.back().insert(p.name);
         }
+        collectBlockDecls(fn.body, scopes_.back().allDecls);   // after the defaults, which cannot see the body
         for (const auto& s : fn.body) collectFunctions(*s);
         analyzeBlock(fn.body);
+        const auto& returns = fn.returnAnnotation;
+        if (!returns.empty() && std::find(returns.begin(), returns.end(), "None") == returns.end() && runsOffEnd(fn.body))
+            warnings_.push_back({fn.span, "a function annotated to return a value can end without returning one"});
         blockChain_.pop_back();
         popScope();
     }

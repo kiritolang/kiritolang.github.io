@@ -1,4 +1,6 @@
 // Static-analysis warnings: unused variables, ignored non-None results, and the `discard` keyword.
+// C++ because it inspects Warning objects; a .ki program cannot see the analyzer's output.
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -11,7 +13,8 @@ using namespace kirito;
 static std::vector<std::string> warn(const std::string& src) {
     Parser parser(Lexer(src).tokenize());
     ast::Program program = parser.parseProgram();
-    Analyzer analyzer;
+    static KiritoVM vm;   // only its builtin signatures are read
+    Analyzer analyzer(builtinCallCheck(vm));
     std::vector<std::string> msgs;
     for (const auto& w : analyzer.analyze(program)) msgs.push_back(w.message);
     return msgs;
@@ -250,7 +253,8 @@ int main() {
     {
         Parser parser(Lexer("var x = 1\nif x == 1:\n    todo \"here\"\n").tokenize());
         ast::Program program = parser.parseProgram();
-        Analyzer analyzer;
+        static KiritoVM vm;   // only its builtin signatures are read
+    Analyzer analyzer(builtinCallCheck(vm));
         auto formatted = formatWarnings(analyzer.analyze(program), "f.ki");
         bool found = false;
         for (const auto& s : formatted)
@@ -347,6 +351,79 @@ int main() {
         CHECK(!has(w, "used in its own initializer"));
         auto w2 = warn("var y = y\ndiscard y\n");   // genuine first-binding self-init still warns
         CHECK(has(w2, "'y' is used in its own initializer"));
+    }
+
+    // --- read before declaration: the read must fail at run time, so every "may be fine" shape is silent ---
+    {
+        const std::string early = "is read before it is declared";
+        CHECK(has(warn("discard zz\nvar zz = 1\n"), "variable 'zz' " + early));
+        // the local hides the outer name for the whole body
+        CHECK(has(warn("var zz = 7\nvar f = Function():\n    var n = zz\n    var zz = 5\n    return n + zz\n"), early));
+        // ... and hides a builtin too
+        CHECK(has(warn("discard len([1])\nvar len = 5\n"), "variable 'len' " + early));
+        // a later loop pass may follow the declaration; so may a nested function's call
+        CHECK(!has(warn("for i in range(3):\n    if i > 0:\n        discard p\n    var p = i\n"), early));
+        CHECK(!has(warn("while True:\n    for i in range(3):\n        discard p\n    var p = 1\n"), early));
+        CHECK(!has(warn("var f = Function():\n    return later\nvar later = 1\ndiscard f()\n"), early));
+        // declared before the loop's read by the loop itself, a catch, or a with
+        CHECK(!has(warn("for i in range(3):\n    discard i\n"), early));
+        CHECK(!has(warn("try:\n    pass\ncatch as e:\n    discard e\n"), early));
+        CHECK(!has(warn("if True:\n    var q = 1\nelse:\n    var q = 2\ndiscard q\n"), early));
+        // a default is evaluated outside the body, so the body's names do not hide the outer one
+        CHECK(!has(warn("var n = 1\nvar f = Function(a = n):\n    var n = a\n    return n\n"), early));
+        // a declaration after the loop does not make a read inside the loop valid
+        CHECK(has(warn("while True:\n    discard zz\nvar zz = 1\n"), early));
+        // reported once per name, and `var x = x` keeps its own message only
+        auto twice = warn("discard zz\ndiscard zz\nvar zz = 1\n");
+        CHECK(std::count_if(twice.begin(), twice.end(), [&](const auto& m) { return m.find(early) != m.npos; }) == 1);
+        CHECK(!has(warn("var y = y\ndiscard y\n"), early));
+    }
+
+    // --- calls to builtins that cannot bind ---
+    {
+        const std::string fails = "this call always fails: ";
+        CHECK(has(warn("discard len(1, 2)\n"), fails + "len() takes at most 1 positional argument(s) but 2 given"));
+        CHECK(has(warn("discard abs()\n"), fails + "abs() missing required argument 'x'"));
+        CHECK(has(warn("discard round(1.5, nd = 2)\n"), fails + "round() got an unexpected keyword argument 'nd'"));
+        CHECK(!has(warn("discard len([1])\ndiscard abs(x = -1)\ndiscard round(1.25, 1)\n"), fails));
+        CHECK(!has(warn("discard max(1, 2, 3)\n"), fails));
+        // the user's own function of that name, wherever it is declared
+        CHECK(!has(warn("var len = Function(a, b):\n    return a + b\ndiscard len(1, 2)\n"), fails));
+        CHECK(!has(warn("var f = Function():\n    return len(1, 2)\nvar len = Function(a, b):\n    return a\n"), fails));
+        CHECK(!has(warn("var f = Function(len):\n    return len(1, 2)\n"), fails));
+    }
+
+    // --- a return annotation that excludes None, on a body that can plainly run off its end ---
+    {
+        const std::string open = "can end without returning one";
+        auto body = [](const std::string& annotation, const std::string& text) {
+            return warn("var f = Function(x) -> " + annotation + ":\n" + text);
+        };
+        CHECK(has(body("Integer", "    if x:\n        return 1\n"), open));
+        CHECK(has(body("Integer", "    var y = x\n"), open));
+        CHECK(has(body("Integer", "    if x:\n        return 1\n    else:\n        var y = 2\n"), open));
+        CHECK(has(body("Integer", "    try:\n        return x\n    catch as e:\n        var y = e\n"), open));
+        CHECK(!has(body("None", "    var y = x\n"), open));
+        CHECK(!has(body("[Integer, None]", "    if x:\n        return 1\n"), open));
+        CHECK(!has(body("Integer", "    if x:\n        return 1\n    else:\n        throw \"no\"\n"), open));
+        // silent when only the author can know: chains, loops, a last call that may not return, placeholders
+        CHECK(!has(body("Integer", "    if x > 0:\n        return 1\n    elif x <= 0:\n        return 2\n"), open));
+        CHECK(!has(body("Integer", "    while True:\n        return 1\n"), open));
+        CHECK(!has(body("Integer", "    for i in x:\n        return i\n"), open));
+        CHECK(!has(body("Integer", "    x(1)\n"), open));
+        CHECK(!has(body("Integer", "    pass\n"), open));
+        CHECK(!has(body("Integer", "    todo\n"), open));
+        // the finally always leaves the function
+        CHECK(!has(body("Integer", "    try:\n        var y = x\n    finally:\n        return 1\n"), open));
+    }
+
+    // --- dividing a literal by a literal zero ---
+    {
+        const std::string fails = "this division always fails";
+        for (const char* e : {"1 / 0", "1 // 0", "1 % 0", "1.5 / 0.0", "-3 // 0", "1 / -0.0"})
+            CHECK(has(warn(std::string("discard ") + e + "\n"), fails));
+        for (const char* e : {"0 / 1", "1 * 0", "x / 0", "\"%d\" % 0", "1 / 0.1"})
+            CHECK(!has(warn(std::string("var x = 1\ndiscard ") + e + "\n"), fails));
     }
 
     return RUN_TESTS();
