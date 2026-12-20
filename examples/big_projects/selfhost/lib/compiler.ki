@@ -198,6 +198,7 @@ class Compiler:
         self.within = name                # the function, for tracebacks
         self.kind = kind                  # of the scope being compiled: "module", "function" or "class"
         self.body = body
+        self.constants = {}               # equal literals of one body are one object, as natively
         self.inlines = {}                 # slot -> the InlineFunction literal it is bound to for good
         # Slots of this frame certain to hold a value at the point being compiled: reads need no check.
         self.known = known
@@ -716,6 +717,8 @@ var guarded = Function(St, name, file, body, handlers, cleanup):
 
 var literal = Function(c, node):
     var value = node["v"]
+    var kind = type(value)
+    value = c.constants.setdefault(kind + (value.repr() if kind == "Float" else String(value)), value)
     return Function(f): return value
 # The error being handled in `name` becomes sys.traceback(): the frames it unwound, outermost first.
 var renderTrace = Function(St, name, file):

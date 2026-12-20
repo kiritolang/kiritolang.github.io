@@ -71,7 +71,8 @@ class Func(Box):
         self.frame = frame
         self.owner = owner
     var typename = Function(self): return "Function"
-    var _str_ = Function(self): return "<function " + self.code.name + ">" if self.code.name != "" else "<function>"
+    # Only a native function prints its name.
+    var _str_ = Function(self): return "<function " + self.code.name + ">" if self.code.native else "<function>"
     # `hidden` counts the leading arguments the caller did not write (self): arity errors leave them out.
     var call = Function(self, args, kwargs, hidden):
         var code = self.code
