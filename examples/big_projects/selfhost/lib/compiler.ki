@@ -165,12 +165,27 @@ var callMember = Function(obj, name, args, kwargs, owner):
     return callValue(getMember(obj, name, owner), args, kwargs)
 
 # ---- unpacking ----
+var COUNTED = Set(["List", "String", "Bytes", "Dict", "Set", "range"])
+var unpackExactly = Function(value, count):
+    if type(value) in COUNTED:
+        if len(value) != count:
+            throw "expected " + String(count) + " values to unpack, got " + String(len(value))
+        return List(value)
+    # One element past the targets proves a surplus; pulling the rest might never end.
+    if type(value) == "None":
+        throw "type 'None' is not iterable"
+    var items = []
+    for item in value:
+        items.append(item)
+        if len(items) > count:
+            throw "expected " + String(count) + " values to unpack, got at least " + String(len(items))
+    if len(items) != count:
+        throw "expected " + String(count) + " values to unpack, got " + String(len(items))
+    return items
 var unpack = Function(value, count, starAt):
-    var items = values.elements(value)
     if starAt < 0:
-        if len(items) != count:
-            throw "expected " + String(count) + " values to unpack, got " + String(len(items))
-        return items
+        return unpackExactly(value, count)
+    var items = values.elements(value)
     if len(items) < count - 1:
         throw "expected at least " + String(count - 1) + " values to unpack, got " + String(len(items))
     var after = len(items) - (count - 1 - starAt)

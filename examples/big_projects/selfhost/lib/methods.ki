@@ -56,6 +56,8 @@ var _cpToLower = Function(cp):
         return cp + 32
     if cp == 0x0178:
         return 0x00FF
+    if cp == 0x0130:
+        return 105
     if cp >= 0x0100 and cp <= 0x017F:
         if cp >= 0x0139 and cp <= 0x0148:
             return cp + 1 if cp % 2 == 1 else cp
@@ -114,17 +116,21 @@ var _clampWindow = Function(n, start, end, first = "start"):
         elif b > n:
             b = n
     return [a, b]
+# The same for a String, where a start past the end leaves no window at all: not even "" is in it.
+var _textWindow = Function(n, start, end):
+    var window = _clampWindow(n, start, end)
+    return None if window[1] < window[0] or (start != None and start > n) else window
 
 var _find = Function(s, sub, start, end = None):
     var n = len(s)
-    var w = _clampWindow(n, start, end)
+    var w = _textWindow(n, start, end)
+    if w == None:
+        return -1
     var a = w[0]
     var b = w[1]
     var m = len(sub)
     if m == 0:
-        if a <= b:
-            return a
-        return -1
+        return a
     var i = a
     while i + m <= b:
         if s[i:i + m] == sub:
@@ -134,7 +140,9 @@ var _find = Function(s, sub, start, end = None):
 
 var _rfind = Function(s, sub, start = None, end = None):
     var n = len(s)
-    var w = _clampWindow(n, start, end)
+    var w = _textWindow(n, start, end)
+    if w == None:
+        return -1
     var a = w[0]
     var b = w[1]
     var m = len(sub)
@@ -149,15 +157,15 @@ var _rfind = Function(s, sub, start = None, end = None):
 
 var _count = Function(s, sub, start = None, end = None):
     var n = len(s)
-    var w = _clampWindow(n, start, end)
+    var w = _textWindow(n, start, end)
+    if w == None:
+        return 0
     var a = w[0]
     var b = w[1]
     var m = len(sub)
     if m == 0:
         # The empty string occurs at every code-point boundary within the window.
-        if b >= a:
-            return b - a + 1
-        return 0
+        return b - a + 1
     var c = 0
     var i = a
     while i + m <= b:
@@ -423,11 +431,15 @@ var listIndex = Function(xs, a):
         if xs[i] == a[0]:
             return i
     throw "index: value not in List"
+# `_eq_` may change the List, so the element found is looked up again before it goes.
 var listRemove = Function(xs, a):
-    for i, x in enumerate(xs):
+    for x in xs.copy():
         if x == a[0]:
-            discard xs.pop(i)
-            return None
+            for i, y in enumerate(xs):
+                if id(y) == id(x):
+                    discard xs.pop(i)
+                    return None
+            break
     throw "remove: value not in List"
 var listInsert = Function(xs, a):
     var i = need(a[0], "Integer", "insert expects an Integer")
@@ -447,8 +459,11 @@ var extend = Function(xs, a):
     for x in a[0]:
         xs.append(x)
 var listSort = Function(xs, a):
-    # A key or comparison may change the List; the result replaces whatever it holds then.
-    var result = ordered(xs.copy(), at(a, 0), Bool(at(a, 1, False)))
+    # A key or comparison may change the List; the result would undo that change.
+    var before = xs.copy()
+    var result = ordered(before, at(a, 0), Bool(at(a, 1, False)))
+    if len(xs) != len(before) or any(map(Function(pair): return id(pair[0]) != id(pair[1]), zip(xs, before))):
+        throw "sort: the List was changed while it was being sorted"
     discard emptied(xs)
     discard extend(xs, [result])
 var emptied = Function(xs):
@@ -489,9 +504,12 @@ var dictUpdate = Function(d, a):
         if len(items) != 2:
             throw "update: each pair must have exactly 2 elements (key, value)"
         d[items[0]] = items[1]
+var ABSENT = ["no such key"]
+# One lookup: a key's `_hash_` may change the Dict.
 var dictPop = Function(d, a):
-    if a[0] in d:
-        return d.pop(a[0])
+    var value = d.pop(a[0], ABSENT)
+    if id(value) != id(ABSENT):
+        return value
     if len(a) < 2:
         throw "pop: key not found"
     return a[1]
@@ -594,12 +612,12 @@ var join = Function(s, a):
     return parts[0] if len(parts) > 0 else ""
 var startsWith = Function(s, a):
     var prefix = text(a[0], "startswith")
-    var window = _clampWindow(len(s), at(a, 1), at(a, 2))
-    return window[0] + len(prefix) <= window[1] and s[window[0]:window[0] + len(prefix)] == prefix
+    var window = _textWindow(len(s), at(a, 1), at(a, 2))
+    return window != None and window[0] + len(prefix) <= window[1] and s[window[0]:window[0] + len(prefix)] == prefix
 var endsWith = Function(s, a):
     var suffix = text(a[0], "endswith")
-    var window = _clampWindow(len(s), at(a, 1), at(a, 2))
-    return window[1] - len(suffix) >= window[0] and s[window[1] - len(suffix):window[1]] == suffix
+    var window = _textWindow(len(s), at(a, 1), at(a, 2))
+    return window != None and window[1] - len(suffix) >= window[0] and s[window[1] - len(suffix):window[1]] == suffix
 # A justified String: how much of the padding goes to the left.
 var MAX_WIDTH = 256 * 1024 * 1024
 var checkedWidth = Function(width, name):

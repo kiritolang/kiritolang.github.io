@@ -533,6 +533,8 @@ inline std::size_t sequenceIndex(KiritoVM& vm, std::size_t size, Handle key) {
     return static_cast<std::size_t>(i);
 }
 
+inline std::optional<bool> rangeEqualsList(KiritoVM& vm, Handle a, Handle b);
+
 // Value equality that respects a user class's `_eq_` (defined below; forward-declared so the List
 // methods above can use it for `index`/`count`/`remove`).
 inline bool kiEquals(KiritoVM& vm, Handle a, Handle b);
@@ -1844,6 +1846,7 @@ inline bool kiEquals(KiritoVM& vm, Handle a, Handle b) {
             if (!kiEquals(vm, la.elems[i], lb.elems[i])) return false;
         return la.elems.size() == lb.elems.size();
     }
+    if (const auto r = rangeEqualsList(vm, a, b)) return *r;
     if (oa.kind() == ValueKind::Dict && ob.kind() == ValueKind::Dict) {
         if (&oa == &ob) return true;                         // same dict object (cycle/self-reference)
         auto& da = static_cast<DictVal&>(oa);
@@ -3509,6 +3512,28 @@ public:
         return std::make_unique<RangeLazyIterator>(start_, step_, count());
     }
 };
+
+// Whether a range and a List, given in either order, are equal; nullopt for any other pair. RangeVal::equals has
+// no VM to call an element's `_eq_` with.
+inline std::optional<bool> rangeEqualsList(KiritoVM& vm, Handle a, Handle b) {
+    const bool rangeFirst = dynamic_cast<const RangeVal*>(&vm.arena().deref(a)) != nullptr;
+    const auto* range = dynamic_cast<const RangeVal*>(&vm.arena().deref(rangeFirst ? a : b));
+    const Object& other = vm.arena().deref(rangeFirst ? b : a);
+    if (!range || other.kind() != ValueKind::List) return std::nullopt;
+    const auto& elems = static_cast<const ListVal&>(other).elems;
+    const uint64_t n = range->count();
+    RootScope rs(vm);   // a user `_eq_` may resize the List or drop the last reference to either side
+    rs.add(a);
+    rs.add(b);
+    if (elems.size() != n) return false;
+    for (uint64_t k = 0; k < n && k < elems.size(); ++k) {
+        RootScope element(vm);
+        const Handle mine = element.add(vm.makeInt(range->at(k)));
+        const Handle theirs = elems[static_cast<std::size_t>(k)];
+        if (!(rangeFirst ? kiEquals(vm, mine, theirs) : kiEquals(vm, theirs, mine))) return false;
+    }
+    return elems.size() == n;
+}
 
 // ---- map ----
 struct MapLazyIterator : LazyIterator {

@@ -125,7 +125,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `,` in a format spec corrupted numbers without a point (`f"{5.0:,.0%}"`), and a NaN could print as `-nan`.
 - `find`, `count`, `startswith` and others found `""` in a window whose start lies past its end.
 - `List.remove` could remove another element if `_eq_` changed the List.
-- `range(3) == [0.0, 1, 2]` and `2.0 in range(5)` are `True`, as for a `List`.
+- `range(3) == [0.0, 1, 2]` and `2.0 in range(5)` are `True`, as for a `List`, and the `_eq_` of an
+  element counts.
 - `min` and `max` accept `key = None`, `"İ".lower()` is `"i"`, and `Integer("0b0b1")` is an error everywhere.
 - `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
   garbage collection ran, for example `max(range(100000, 900000, 7))`.

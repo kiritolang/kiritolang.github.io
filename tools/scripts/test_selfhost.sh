@@ -45,8 +45,10 @@ RESULTS="$(mktemp -d)"; trap 'rm -rf "$RESULTS"' EXIT
 export KI HERE LIMIT RESULTS FLAGS_LINE="${FLAGS[*]:-}"
 run_one() {
     local start=$SECONDS out rc=0 result="$RESULTS/${1//\//_}"
+    # Its own folder for temporary files: the same program may be running elsewhere, in the native suite say.
+    local scratch="$RESULTS/tmp/${1//\//_}"; mkdir -p "$scratch"
     # shellcheck disable=SC2086  # flags are single words by construction
-    out="$(timeout "$LIMIT" "$KI" $FLAGS_LINE --lib "$HERE/lib" "$HERE/run_one.ki" "$1" 2>&1)" || rc=$?
+    out="$(TMPDIR="$scratch" timeout "$LIMIT" "$KI" $FLAGS_LINE --lib "$HERE/lib" "$HERE/run_one.ki" "$1" 2>&1)" || rc=$?
     case "$rc" in
         0)   echo "$((SECONDS - start)) $1" > "$result.pass" ;;
         124) echo "FAIL $1  (no result within ${LIMIT}s)" > "$result.fail" ;;

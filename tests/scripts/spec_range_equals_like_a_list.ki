@@ -10,3 +10,4 @@ class Id:
     var _eq_ = Function(self, other):
         return self.n == other
 io.print(Id(5) in [4, 5], Id(5) in range(4, 6), Id(6) in range(4, 6))
+io.print(range(4, 6) == [Id(4), Id(5)], [Id(4), Id(5)] == range(4, 6), range(4, 6) == [Id(4), Id(6)], range(4, 6) != [Id(4), Id(5)])
