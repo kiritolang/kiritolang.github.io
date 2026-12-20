@@ -87,11 +87,12 @@ var _strip = Function(s, chars, left, right):
             j = j - 1
     return s[i:j]
 
+# `first` names the lower bound in errors.
 # Normalize an optional [start, end) code-point window over a length-n sequence (Python find/count
 # rules): defaults 0..n; a negative index counts from the end; both clamp into [0, n].
-var _clampWindow = Function(n, start, end):
+var _clampWindow = Function(n, start, end, first = "start"):
     if start != None and typeName(start) != "Integer":
-        throw "start expects an Integer"
+        throw first + " expects an Integer"
     if end != None and typeName(end) != "Integer":
         throw "end expects an Integer"
     var a = 0
@@ -418,7 +419,7 @@ var at = Function(a, i, default = None): return a[i] if i < len(a) and type(a[i]
 
 # ---- List ----
 var listIndex = Function(xs, a):
-    var window = _clampWindow(len(xs), at(a, 1), at(a, 2))
+    var window = _clampWindow(len(xs), at(a, 1), at(a, 2), "index")
     for i in range(window[0], window[1]):
         if xs[i] == a[0]:
             return i
@@ -545,10 +546,10 @@ var setClear = Function(s, a):
         discard s.pop()
 # An operation with another iterable.
 var withOther = Function(name, f):
-    return [["other"], 1, name + " expects an iterable", Function(s, a): return f(s, Set(a[0]))]
+    return [["other"], 1, name + " expects an iterable", Function(s, a): return f(s, Set(values.elements(a[0])))]
 var SET = {"add": [["value"], 1, "add expected 1 argument", Function(s, a): return s.add(a[0])],
-    "discard": [["value"], 1, "discard expected 1 argument", Function(s, a): return s.discard(a[0])],
-    "remove": [["value"], 1, "remove expected 1 argument", setRemove],
+    "discard": [["value"], 1, "discard expects a value", Function(s, a): return s.discard(a[0])],
+    "remove": [["value"], 1, "remove expects a value", setRemove],
     "contains": [["value"], 1, "contains expected 1 argument", Function(s, a): return a[0] in s],
     "pop": [[], 0, "", Function(s, a): return s.pop()],
     "clear": [[], 0, "", setClear],
@@ -609,7 +610,7 @@ var padded = Function(name, leftShare):
     var run = Function(s, a):
         var width = need(at(a, 0), "Integer", name + " expects an Integer width")
         var fill = at(a, 1, " ")
-        if type(fill) != "String" or len(fill) != 1:
+        if len(text(fill, name)) != 1:
             throw name + " fill must be a single character"
         var total = checkedWidth(width, name) - len(s) if width > len(s) else 0
         var left = leftShare(total)
@@ -679,7 +680,7 @@ var bytesApply = Function(b, a):
         out.append(r)
     return Bytes(out)
 var BYTES = {"hex": [[], 0, "", Function(b, a): return b.hex()],
-    "decode": [["encoding"], 0, "", Function(b, a): return b.decode() if at(a, 0) == None else b.decode(a[0])],
+    "decode": [["encoding"], 0, "", Function(b, a): return b.decode() if at(a, 0) == None else b.decode(need(a[0], "String", "decode encoding expected String, got '" + typeName(a[0]) + "'"))],
     "apply": [["fn"], 1, "apply expects a function", bytesApply]}
 var isNumber = Function(v): return type(v) == "Integer" or type(v) == "Float"
 # Close when |x - y| <= max(rel_tol * max(|x|, |y|), abs_tol).
@@ -711,8 +712,9 @@ var sliceIndices = Function(s, a):
 var SLICE_FIELDS = ["start", "stop", "step"]
 var METHODS = {"Slice": {"indices": [["length"], 1, "indices() missing required argument 'length'", sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
     "Float": {"compare": COMPARE, "repr": [[], 0, "", Function(x, a): return x.repr()]}}
-# The methods that reject surplus positional arguments; the others ignore them.
-var STRICT = Set(["append", "compare", "repr"])
+# The methods with a full signature reject surplus positional arguments, and so do those whose message counts
+# their one argument; the others ignore them.
+var SIGNATURED = Set(["compare", "repr"])
 
 var findMethod = Function(obj, name):
     var kind = type(obj)
@@ -725,9 +727,20 @@ var callHost = Function(obj, name, args, kwargs):
         args = values.withoutGaps(values.bindNative(args, kwargs, method[0], name, method[1], False))
     if len(args) < method[1]:
         throw method[2]
-    if len(args) > len(method[0]) and name in STRICT:
-        throw "append expected 1 argument" if name == "append" else name + "() takes at most " + String(len(method[0])) + " positional argument(s) but " + String(len(args)) + " given"
+    if len(args) > 1 and method[2] == name + " expected 1 argument":
+        throw method[2]
+    if len(args) > len(method[0]) and name in SIGNATURED:
+        throw name + "() takes at most " + String(len(method[0])) + " positional argument(s) but " + String(len(args)) + " given"
     return method[3](obj, args)
+
+# The methods called `name` that take `count` positional arguments without further checks: type -> Function(object, args).
+var direct = Function(name, count):
+    var out = {}
+    for kind in METHODS:
+        var method = METHODS[kind].get(name)
+        if method != None and count >= method[1] and count <= len(method[0]):
+            out[kind] = method[3]
+    return out
 
 class HostMethod(Box):
     var _init_ = Function(self, receiver, name):

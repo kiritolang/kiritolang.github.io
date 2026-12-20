@@ -1,65 +1,64 @@
-# The `gzip` module (RFC 1952): members of a header, a DEFLATE stream, a CRC-32 and the length.
+# The `gzip` module, mirroring src/kirito/stdlib_gzip.hpp (RFC 1952): members of a header, a DEFLATE stream, a CRC-32
+# and the length.
 var _deflate = import("_deflate")
-var _hash = import("hash")
 
-var _littleEndian = Function(n): return [n % 256, n // 256 % 256, n // 65536 % 256, n // 16777216 % 256]
-var _number = Function(data, at): return data[at] + data[at + 1] * 256 + data[at + 2] * 65536 + data[at + 3] * 16777216
+# A 32-bit number from its lowest byte on, and back.
+var _littleEndian = Function(n): return fromhex(format(n, "08x"))[::-1]
+var _number = Function(data, at): return Integer("0x" + data[at:at + 4][::-1].hex())
+var _HEADER = Bytes([0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 255])       # deflate, no flags, no time, unknown system
 var _compress = Function(data):
-    return [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 255] + _deflate.compress(data) + _littleEndian(_hash.crc32(Bytes(data))) + _littleEndian(len(data))
+    return _HEADER + _deflate.compress(data) + _littleEndian(_deflate.crc32(data)) + _littleEndian(len(data) % 4294967296)
 # The position after a zero-terminated field.
-var _afterText = Function(data, at):
-    while at < len(data) and data[at] != 0:
+var _afterText = Function(data, size, at):
+    while at < size and data[at] != 0:
         at = at + 1
     return at + 1
 # Where the compressed data of the member at `start` begins.
-var _bodyStart = Function(data, start, first):
-    if start + 18 > len(data):
-        throw "gzip: stream too short" if first else "gzip: trailing data after the last member"
+var _bodyStart = Function(data, size, start):
+    if start + 18 > size:
+        throw "gzip: stream too short" if start == 0 else "gzip: trailing data after the last member"
     if data[start] != 0x1F or data[start + 1] != 0x8B:
-        throw "gzip: bad magic (not a gzip stream)" if first else "gzip: trailing data is not a valid gzip member"
+        throw "gzip: bad magic (not a gzip stream)" if start == 0 else "gzip: trailing data is not a valid gzip member"
     if data[start + 2] != 8:
         throw "gzip: unsupported compression method"
     var flags = data[start + 3]
     var at = start + 10
     if bitand(flags, 4) != 0:
-        if at + 2 > len(data):
+        if at + 2 > size:
             throw "gzip: truncated FEXTRA"
         at = at + 2 + data[at] + data[at + 1] * 256
     if bitand(flags, 8) != 0:
-        at = _afterText(data, at)
+        at = _afterText(data, size, at)
     if bitand(flags, 16) != 0:
-        at = _afterText(data, at)
+        at = _afterText(data, size, at)
     if bitand(flags, 2) != 0:
         at = at + 2
-    if at + 8 > len(data):
+    if at + 8 > size:
         throw "gzip: truncated header/stream"
     return at
 var _decompress = Function(data):
-    if len(data) < 18:
+    var size = len(data)
+    if size < 18:
         throw "gzip: stream too short"
-    var out = []
+    data = _deflate.padded(data)
+    var parts = []
+    var total = 0
     var at = 0
-    while at < len(data):
-        at = _bodyStart(data, at, at == 0)
+    while at < size:
         # The limit covers all members together, so many small ones cannot add up to a bomb.
-        var body = _deflate.inflateFrom(data, at, max(0, _deflate.MAX_OUTPUT - len(out)))
-        at = body[1]
-        if at + 8 > len(data):
+        var body, end = _deflate.inflateFrom(data, size, _bodyStart(data, size, at), max(0, _deflate.MAX_OUTPUT - total))
+        if end + 8 > size:
             throw "gzip: truncated stream"
-        if _hash.crc32(Bytes(body[0])) != _number(data, at):
+        if _deflate.crc32(body) != _number(data, end):
             throw "gzip: CRC-32 mismatch (corrupt stream)"
-        if len(body[0]) != _number(data, at + 4):
+        if len(body) != _number(data, end + 4):
             throw "gzip: ISIZE mismatch (corrupt or truncated stream)"
-        out.extend(body[0])
-        at = at + 8
-    return out
-var _prefixed = Function(codec, bytes):
-    try:
-        return codec(bytes)
-    catch String as e:
-        throw e if e.startswith("gzip:") else "gzip: " + e
+        parts.append(body)
+        total = total + len(body)
+        at = end + 8
+    return _deflate.concatenated(parts)
 
-var compress = Function(data): return _deflate.coded(data, "compress", Function(bytes): return _prefixed(_compress, bytes))
-var decompress = Function(data): return _deflate.coded(data, "decompress", Function(bytes): return _prefixed(_decompress, bytes))
+var compress = Function(data): return _deflate.coded(data, "compress", "gzip:", _compress)
+var decompress = Function(data): return _deflate.coded(data, "decompress", "gzip:", _decompress)
 var gzip = compress
 var gunzip = decompress

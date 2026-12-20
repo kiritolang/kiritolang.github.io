@@ -1,292 +1,293 @@
-# What `matrix` and `complex` share: linear algebra on flat row-major Lists, and the dense 2-D matrix class
-# over it. `size` is the magnitude of an element, and `zero`/`one` are constants of the element type.
-var math = import("math")
+# What `matrix`, `complex` and `tensor` share: linear algebra on flat row-major Lists, and the dense 2-D matrix
+# class over it. `size` is the magnitude of an element, `zero` and `one` are constants of the element type.
+# Sums run in the order of the C++ kernels (src/kirito/tensor.hpp), so results agree to the last digit.
 var _args = import("_args")
+var _libm = import("_libm")
 
-var MAX_ELEMENTS = 16 * 1024 * 1024
+var _MAX_ELEMENTS = 16 * 1024 * 1024
 var _NON_FINITE = "matrix contains a non-finite value (inf or NaN)"
+var _SINGULAR = "matrix is singular (no inverse)"
 
+var _rowsOf = Function(a, n, width): return List(map(Function(i): return a[i * width:(i + 1) * width], range(n)))
+var _flat = Function(rows):
+    var out = []
+    for row in rows:
+        out.extend(row)
+    return out
 # The smallest pivot that counts as non-zero, relative to the largest element.
-var tolerance = Function(a, size):
+var _tolerance = Function(a, size):
     var largest = 0.0
-    for x in a:
-        if size(x) > largest:
-            largest = size(x)
-    if not _args.isFinite(largest):
+    for s in map(size, a):
+        if s > largest:
+            largest = s
+    if largest == _libm.inf:
         throw _NON_FINITE
     return (largest if largest > 0.0 else 1.0) * 1e-15
-# The row at or below k with the largest element in column k.
-var pivotRow = Function(a, n, k, size):
+# Bring the row with the largest element of column k, from row k down, to row k. Returns the row it was, or -1
+# if that element is negligible.
+var _pivot = Function(rows, k, size, least):
     var best = k
-    for i in range(k + 1, n):
-        if size(a[i * n + k]) > size(a[best * n + k]):
+    var largest = size(rows[k][k])
+    for i in range(k + 1, len(rows)):
+        var s = size(rows[i][k])
+        if s > largest:
             best = i
-    if not _args.isFinite(size(a[best * n + k])):
+            largest = s
+    if not _libm.isfinite(largest):
         throw _NON_FINITE
+    if largest < least:
+        return -1
+    _swap(rows, k, best)
     return best
-var swapRows = Function(a, width, i, j):
-    for c in range(width):
-        var x = a[i * width + c]
-        a[i * width + c] = a[j * width + c]
-        a[j * width + c] = x
-# PA = LU in place: [factors, the row swapped with row k at step k], or None if singular.
-var factor = Function(a, n, size):
-    a = List(a)
-    var least = tolerance(a, size)
+var _swap = Function(rows, i, j):
+    var row = rows[i]
+    rows[i] = rows[j]
+    rows[j] = row
+# row -= x * other, from column `start` on
+var _subtract = Function(row, x, other, start):
+    for j in range(start, len(row)):
+        row[j] = row[j] - x * other[j]
+# PA = LU, packed into one matrix: [its rows, the row swapped with row k at step k], or None if singular.
+var _factor = Function(a, n, size):
+    var least = _tolerance(a, size)
+    var rows = _rowsOf(a, n, n)
     var swaps = []
     for k in range(n):
-        var p = pivotRow(a, n, k, size)
-        if size(a[p * n + k]) < least:
+        var p = _pivot(rows, k, size, least)
+        if p < 0:
             return None
         swaps.append(p)
-        if p != k:
-            swapRows(a, n, k, p)
-        for i in range(k + 1, n):
-            var m = a[i * n + k] / a[k * n + k]
-            a[i * n + k] = m
-            for j in range(k + 1, n):
-                a[i * n + j] = a[i * n + j] - m * a[k * n + j]
-    return [a, swaps]
-var determinantOf = Function(a, n, size, zero, one):
-    var f = factor(a, n, size)
+        for row in rows[k + 1:]:
+            row[k] = row[k] / rows[k][k]
+            _subtract(row, row[k], rows[k], k + 1)
+    return [rows, swaps]
+var determinant = Function(a, n, size, zero, one):
+    var f = _factor(a, n, size)
     if f == None:
         return zero
     var det = one
     for k in range(n):
         if f[1][k] != k:
             det = -det
-        det = det * f[0][k * n + k]
+        det = det * f[0][k][k]
     return det
-# Solve for the n x m right-hand side b.
-var solveFor = Function(a, n, b, m, size):
-    var f = factor(a, n, size)
+# Solve a * x = b for the n x m right-hand side b.
+var solve = Function(a, n, b, m, size):
+    var f = _factor(a, n, size)
     if f == None:
-        throw "matrix is singular (no inverse)"
-    b = List(b)
+        throw _SINGULAR
+    var out = _rowsOf(b, n, m)
     for k in range(n):
-        if f[1][k] != k:
-            swapRows(b, m, k, f[1][k])
-    var subtract = Function(i, j):
-        var x = f[0][i * n + j]
-        for c in range(m):
-            b[i * m + c] = b[i * m + c] - x * b[j * m + c]
+        _swap(out, k, f[1][k])
     for i in range(n):
         for j in range(i):
-            subtract(i, j)
+            _subtract(out[i], f[0][i][j], out[j], 0)
     for i in range(n - 1, -1, -1):
         for j in range(i + 1, n):
-            subtract(i, j)
-        for c in range(m):
-            b[i * m + c] = b[i * m + c] / f[0][i * n + i]
-    return b
+            _subtract(out[i], f[0][i][j], out[j], 0)
+        var d = f[0][i][i]
+        out[i] = List(map(Function(x): return x / d, out[i]))
+    return _flat(out)
 # Gauss-Jordan elimination on [a | identity].
-var inverseOf = Function(a, n, size, zero, one):
-    a = List(a)
-    var least = tolerance(a, size)
-    var out = [zero] * (n * n)
+var inverse = Function(a, n, size, zero, one):
+    var least = _tolerance(a, size)
+    var rows = _rowsOf(a, n, n)
     for i in range(n):
-        out[i * n + i] = one
+        rows[i].extend([zero] * n)
+        rows[i][n + i] = one
     for k in range(n):
-        var p = pivotRow(a, n, k, size)
-        if size(a[p * n + k]) < least:
-            throw "matrix is singular (no inverse)"
-        if p != k:
-            swapRows(a, n, k, p)
-            swapRows(out, n, k, p)
-        var d = a[k * n + k]
-        for j in range(n):
-            a[k * n + j] = a[k * n + j] / d
-            out[k * n + j] = out[k * n + j] / d
+        if _pivot(rows, k, size, least) < 0:
+            throw _SINGULAR
+        var d = rows[k][k]
+        rows[k] = List(map(Function(x): return x / d, rows[k]))
         for i in range(n):
             if i != k:
-                var m = a[i * n + k]
-                for j in range(n):
-                    a[i * n + j] = a[i * n + j] - m * a[k * n + j]
-                    out[i * n + j] = out[i * n + j] - m * out[k * n + j]
-    return out
+                _subtract(rows[i], rows[i][k], rows[k], 0)
+    return _flat(map(Function(row): return row[n:], rows))
+var dot = Function(xs, ys, zero):
+    var total = zero
+    for i in range(len(xs)):
+        total = total + xs[i] * ys[i]
+    return total
 # (m x k) times (k x n)
 var multiply = Function(a, b, m, k, n, zero):
+    var columns = List(map(Function(j): return b[j::n], range(n)))
     var out = []
-    for i in range(m):
-        var row = [zero] * n
-        for p in range(k):
-            var x = a[i * k + p]
-            for j in range(n):
-                row[j] = row[j] + x * b[p * n + j]
-        out.extend(row)
+    for row in _rowsOf(a, m, k):
+        for column in columns:
+            out.append(dot(row, column, zero))
     return out
+var cross = Function(u, v): return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+var trace = Function(a, n, zero): return sum(a[::n + 1], zero)
+# Inside Dense these names mean its methods.
+var _linear = {"determinant": determinant, "inverse": inverse, "trace": trace, "dot": dot, "cross": cross}
 
-# A subclass provides ZERO, ONE, element(v, who), size(x) and shown(x). Its name appears in the messages.
+var _checkSize = Function(name, rows, cols):
+    if cols != 0 and rows > _MAX_ELEMENTS // cols:
+        throw name + " too large"
+
+# The base of Matrix and ComplexMatrix, whose names appear in the messages. They provide _new(rows, cols, data),
+# the constants _ZERO, _ONE, _PLURAL, _SCALAR, _ELEMENT, _APPLIED and _NEGATIVE, and for an element
+# _element(v, who), _size, _conjugated, _close(x, y, rel, abs) and the state form _packed/_unpacked.
 class Dense:
-    var setup = Function(self, rows, cols, data):
-        self.height = rows
-        self.width = cols
-        self.data = data
-        return self
-    # A matrix of the same class.
-    var like = Function(self, rows, cols, data): return self.blank().setup(rows, cols, data)
-    var fail = Function(self, message): throw type(self) + " " + message
-    var rows = Function(self): return self.height
-    var cols = Function(self): return self.width
-    var shape = Function(self): return [self.height, self.width]
-    var sameShape = Function(self, other): return type(other) == type(self) and other.height == self.height and other.width == self.width
+    var _init_ = Function(self, rows, cols, data):
+        self._height = rows
+        self._width = cols
+        self._data = data
+    var _fail = Function(self, message): throw type(self) + " " + message
+    var rows = Function(self): return self._height
+    var cols = Function(self): return self._width
+    var shape = Function(self): return [self._height, self._width]
+    var _same = Function(self, other): return type(other) == type(self) and other.shape() == self.shape()
 
-    var position = Function(self, index, limit, message):
-        if type(index) != "Integer":
-            self.fail("index must be Integer")
-        if index < 0:
-            self.fail("index out of range")
-        if index >= limit:
-            self.fail(message)
-        return index
-    var cell = Function(self, i, j):
-        var r = self.position(i, self.height, "index out of range")
-        return r * self.width + self.position(j, self.width, "index out of range")
+    var _index = Function(self, v):
+        if type(v) != "Integer":
+            self._fail("index must be Integer")
+        if v < 0:
+            self._fail("index out of range")
+        return v
+    var _cell = Function(self, i, j):
+        var r = self._index(i)
+        var c = self._index(j)
+        if r >= self._height or c >= self._width:
+            self._fail("index out of range")
+        return r * self._width + c
     var row = Function(self, i):
-        var r = self.position(i, self.height, "row index out of range")
-        return self.data[r * self.width:(r + 1) * self.width]
-    var get = Function(self, row, col): return self.data[self.cell(row, col)]
+        if self._index(i) >= self._height:
+            self._fail("row index out of range")
+        return self._data[i * self._width:(i + 1) * self._width]
+    var get = Function(self, row, col): return self._data[self._cell(row, col)]
     var set = Function(self, row, col, value):
-        var at = self.cell(row, col)
-        self.data[at] = self.element(value, "Matrix")
-    var _getitem_ = Function(self, i, j = ..., k = ...):
-        if k != ...:
-            self.fail("index needs 1 (row) or 2 (element) indices")
-        return self.row(i) if j == ... else self.get(i, j)
-    var _setitem_ = Function(self, i, j, value = ..., extra = ...):
-        if value == ... or extra != ...:
-            self.fail("element assignment needs two indices: m[i, j] = v")
-        self.set(i, j, value)
+        var at = self._cell(row, col)
+        self._data[at] = self._element(value, self._ELEMENT)
+    var _getitem_ = Function(self, _rest):
+        if len(_rest) == 1:
+            if type(_rest[0]) == "Slice":
+                throw "type '" + type(self) + "' does not support slicing"
+            return self.row(_rest[0])
+        if len(_rest) != 2:
+            self._fail("index needs 1 (row) or 2 (element) indices")
+        return self.get(_rest[0], _rest[1])
+    var _setitem_ = Function(self, _rest):
+        if len(_rest) != 3:
+            self._fail("element assignment needs two indices: m[i, j] = v")
+        self.set(_rest[0], _rest[1], _rest[2])
 
-    var combined = Function(self, other, f):
-        if not self.sameShape(other):
-            self.fail("+/- requires " + self.PLURAL + " of equal shape")
-        var out = []
-        for i, x in enumerate(self.data):
-            out.append(f(x, other.data[i]))
-        return self.like(self.height, self.width, out)
-    var mapped = Function(self, f): return self.like(self.height, self.width, List(map(f, self.data)))
-    var _add_ = Function(self, o): return self.combined(o, Function(x, y): return x + y)
-    var _sub_ = Function(self, o): return self.combined(o, Function(x, y): return x - y)
+    var _combined = Function(self, other, f):
+        if not self._same(other):
+            self._fail("+/- requires " + self._PLURAL + " of equal shape")
+        return self._new(self._height, self._width, List(map(f, zip(self._data, other._data))))
+    var _mapped = Function(self, f): return self._new(self._height, self._width, List(map(f, self._data)))
+    var _add_ = Function(self, o): return self._combined(o, Function(pair): return pair[0] + pair[1])
+    var _sub_ = Function(self, o): return self._combined(o, Function(pair): return pair[0] - pair[1])
     var _mul_ = Function(self, o):
-        if type(o) == type(self):
-            if self.width != o.height:
-                self.fail("multiply: inner dimensions differ")
-            if o.width != 0 and self.height > MAX_ELEMENTS // o.width:
-                self.fail("too large")
-            return self.like(self.height, o.width, multiply(self.data, o.data, self.height, self.width, o.width, self.ZERO))
-        var factor = self.element(o, self.SCALAR)
-        return self.mapped(Function(x): return x * factor)
-    var unsupported = Function(self): self.fail("does not support this operator")
-    var _div_ = Function(self, o): return self.unsupported()
-    var _floordiv_ = Function(self, o): return self.unsupported()
-    var _mod_ = Function(self, o): return self.unsupported()
-    var _pow_ = Function(self, o): return self.unsupported()
-    var _lt_ = Function(self, o): return self.unsupported()
-    var _le_ = Function(self, o): return self.unsupported()
-    var _gt_ = Function(self, o): return self.unsupported()
-    var _ge_ = Function(self, o): return self.unsupported()
-    var _eq_ = Function(self, o): return self.sameShape(o) and self.data == o.data
-    var compare = Function(self, other, rel_tol = 1e-9, abs_tol = 0.0):
+        if type(o) != type(self):
+            var factor = self._element(o, self._SCALAR)
+            return self._mapped(Function(x): return x * factor)
+        if self._width != o._height:
+            self._fail("multiply: inner dimensions differ")
+        _checkSize(type(self), self._height, o._width)
+        return self._new(self._height, o._width, multiply(self._data, o._data, self._height, self._width, o._width, self._ZERO))
+    var _div_ = Function(self, o): return self._fail("does not support this operator")
+    var _floordiv_ = _div_
+    var _mod_ = _div_
+    var _pow_ = _div_
+    var _lt_ = _div_
+    var _le_ = _div_
+    var _gt_ = _div_
+    var _ge_ = _div_
+    # Element by element, because two Lists are equal where they share an element, even a NaN.
+    var _eq_ = Function(self, o): return self._same(o) and all(map(Function(pair): return pair[0] == pair[1], zip(self._data, o._data)))
+    var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool:
         if type(other) != type(self):
             throw "compare expects a " + type(self)
-        if not self.sameShape(other):
+        if not self._same(other):
             return False
-        for i, x in enumerate(self.data):
-            if not _args.close(x, other.data[i], _args.number(rel_tol, "rel_tol"), _args.number(abs_tol, "abs_tol"), self.size):
-                return False
-        return True
+        var relative = _args.number(rel_tol, "rel_tol")
+        var absolute = _args.number(abs_tol, "abs_tol")
+        return all(map(Function(pair): return self._close(pair[0], pair[1], relative, absolute), zip(self._data, other._data)))
 
-    var square = Function(self, what):
-        if self.height != self.width:
+    var _checkSquare = Function(self, what):
+        if self._height != self._width:
             throw what + " requires a square " + type(self)
     var determinant = Function(self):
-        self.square("determinant")
-        return determinantOf(self.data, self.height, self.size, self.ZERO, self.ONE)
+        self._checkSquare("determinant")
+        return _linear["determinant"](self._data, self._height, self._size, self._ZERO, self._ONE)
     var inverse = Function(self):
-        self.square("inverse")
-        return self.like(self.height, self.width, inverseOf(self.data, self.height, self.size, self.ZERO, self.ONE))
+        self._checkSquare("inverse")
+        return self._new(self._height, self._width, _linear["inverse"](self._data, self._height, self._size, self._ZERO, self._ONE))
     var trace = Function(self):
-        self.square("trace")
-        var total = self.ZERO
-        for i in range(self.height):
-            total = total + self.data[i * self.width + i]
-        return total
+        self._checkSquare("trace")
+        return _linear["trace"](self._data, self._height, self._ZERO)
     var transpose = Function(self):
         var out = []
-        for j in range(self.width):
-            out.extend(self.data[j::self.width])
-        return self.like(self.width, self.height, out)
-    var apply = Function(self, fn): return self.mapped(Function(x): return self.element(fn(x), self.APPLIED))
+        for j in range(self._width):
+            out.extend(self._data[j::self._width])
+        return self._new(self._width, self._height, out)
+    var apply = Function(self, fn): return self._mapped(Function(x): return self._element(fn(x), self._APPLIED))
 
-    # A matrix of one row or one column is a vector.
-    var vectorWith = Function(self, other, what):
+    # A matrix of one row or one column is a vector. Is this one, and `other` too?
+    var _vectors = Function(self, other, what):
         if type(other) != type(self):
             throw what + " expects a " + type(self) + " vector"
-        return (self.height == 1 or self.width == 1) and (other.height == 1 or other.width == 1)
+        return 1 in self.shape() and 1 in other.shape()
     var dot = Function(self, other):
-        if not self.vectorWith(other, "dot"):
+        if not self._vectors(other, "dot"):
             throw "dot requires vectors (a 1×n or n×1 " + type(self) + ")"
-        if len(self.data) != len(other.data):
+        if len(self._data) != len(other._data):
             throw "dot requires vectors of equal length"
-        var total = self.ZERO
-        for i, x in enumerate(self.data):
-            total = total + self.conjugated(x) * other.data[i]
-        return total
+        return _linear["dot"](List(map(self._conjugated, self._data)), other._data, self._ZERO)
     var cross = Function(self, other):
-        if not self.vectorWith(other, "cross") or len(self.data) != 3 or len(other.data) != 3:
+        if not self._vectors(other, "cross") or len(self._data) != 3 or len(other._data) != 3:
             throw "cross is only defined for two 3-element vectors"
-        var u = self.data
-        var v = other.data
-        return self.like(self.height, self.width, [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]])
+        return self._new(self._height, self._width, _linear["cross"](self._data, other._data))
     var _str_ = Function(self):
-        var rows = []
-        for i in range(self.height):
-            rows.append("[" + ", ".join(List(map(String, self.row(i)))) + "]")
-        return "[" + ", ".join(rows) + "]"
+        return "[" + ", ".join(map(Function(i): return "[" + ", ".join(map(String, self.row(i))) + "]", range(self._height))) + "]"
 
-    var _getstate_ = Function(self): return [self.height, self.width, List(map(self.packed, self.data))]
+    var _getstate_ = Function(self): return [self._height, self._width, List(map(self._packed, self._data))]
     var _setstate_ = Function(self, state):
-        if len(state) < 3:
-            self.fail("_setstate_: malformed state")
-        var rows = _args.integer(state[0], "rows")
-        var cols = _args.integer(state[1], "cols")
+        var items = _args.items(state)
+        if len(items) < 3:
+            self._fail("_setstate_: malformed state")
+        var rows = _args.integer(items[0], "rows")
+        var cols = _args.integer(items[1], "cols")
         if rows < 0 or cols < 0:
-            self.fail("_setstate_: " + self.NEGATIVE)
-        if cols != 0 and rows > MAX_ELEMENTS // cols:
-            self.fail("too large")
-        if len(state[2]) != rows * cols:
-            self.fail("_setstate_: data size does not match shape")
-        discard self.setup(rows, cols, List(map(self.unpacked, state[2])))
+            self._fail("_setstate_: " + self._NEGATIVE)
+        _checkSize(type(self), rows, cols)
+        var data = List(map(self._unpacked, items[2]))
+        if len(data) != rows * cols:
+            self._fail("_setstate_: data size does not match shape")
+        self._height = rows
+        self._width = cols
+        self._data = data
 
-# ---- constructors, given an empty matrix to fill ----
-var fromRows = Function(blank, rows, who):
-    var data = []
-    var width = -1
-    var height = 0
-    for row in rows:
-        var cells = List(map(Function(v): return blank.element(v, who), row))
-        if width >= 0 and len(cells) != width:
-            throw "Matrix rows must have equal length"
-        width = len(cells)
-        height = height + 1
-        data.extend(cells)
-    return blank.setup(height, max(width, 0), data)
-var filled = Function(blank, rows, cols, value):
-    if cols != 0 and rows > MAX_ELEMENTS // cols:
-        blank.fail("too large")
-    return blank.setup(rows, cols, [value] * (rows * cols))
-var filledWith = Function(blank, rows, cols, value, who):
-    if _args.integer(rows, "rows") < 0 or _args.integer(cols, "cols") < 0:
-        throw who + ": dimensions must be non-negative"
-    return filled(blank, rows, cols, value)
-var identity = Function(blank, n, who):
-    if _args.integer(n, "n") < 0:
-        throw who + ": dimension must be non-negative"
-    var out = filled(blank, n, n, blank.ZERO)
-    for i in range(n):
-        out.data[i * n + i] = blank.ONE
+# ---- constructors; `make` is the matrix class ----
+var _made = Function(make, rows, cols, data):
+    var out = make(rows, cols, data)
+    _checkSize(type(out), rows, cols)
     return out
-var vector = Function(blank, values):
-    var data = List(map(Function(v): return blank.element(v, "vector element"), values))
-    return blank.setup(1, len(data), data)
+var fromRows = Function(make, rows, element):
+    var grid = List(map(Function(row): return List(map(element, row)), rows))
+    var width = len(grid[0]) if len(grid) > 0 else 0
+    if any(map(Function(row): return len(row) != width, grid)):
+        throw "Matrix rows must have equal length"
+    return _made(make, len(grid), width, _flat(grid))
+var filled = Function(make, rows, cols, value):
+    _checkSize(type(make(0, 0, [])), rows, cols)
+    return make(rows, cols, [value] * (rows * cols))
+var filledWith = Function(make, rows, cols, value, who):
+    var r = _args.integer(rows, "rows")
+    var c = _args.integer(cols, "cols")
+    if r < 0 or c < 0:
+        throw who + ": dimensions must be non-negative"
+    return filled(make, r, c, value)
+var identity = Function(make, size, zero, one, who):
+    var n = _args.integer(size, "n")
+    if n < 0:
+        throw who + ": dimension must be non-negative"
+    var out = filled(make, n, n, zero)
+    out._data[::n + 1] = [one] * n
+    return out
+var vector = Function(make, values, element):
+    var data = List(map(element, values))
+    return _made(make, 1, len(data), data)

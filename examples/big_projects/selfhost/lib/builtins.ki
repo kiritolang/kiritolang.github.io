@@ -15,7 +15,7 @@ var need = methods.need
 # `v`, checked to be iterable: a guest object without `_iter_` gets the caller's own message.
 var iterable = Function(v, message):
     if type(v) == INSTANCE and v.cls.find("_iter_") == None:
-        throw message
+        throw "type '" + v.cls.name + "' is not iterable" if v.cls.native else message
     return v
 var lengthOf = Function(v):
     if type(v) in PLAIN:
@@ -136,7 +136,8 @@ var builtinHasattr = Function(St, a, k):
 # ---- conversions ----
 # The one argument of a converter, positional or by keyword, in a List; empty if it was left out.
 var converted = Function(name, parameter, required, convert):
-    return values.Native(None, name, Function(St, a, k): return convert(a), [parameter], 1 if required else 0)
+    var run = Function(St, a, k): return convert(a) if len(a) == 0 else values.naming(a[0], Function(): return convert(a))
+    return values.Native(None, name, run, [parameter], 1 if required else 0)
 var collected = Function(name, make):
     return Function(a): return make() if len(a) == 0 or a[0] == None else make(iterable(a[0], name + "() argument must be iterable"))
 var toDict = Function(a):
@@ -346,7 +347,9 @@ var builtinInspect = Function(St, a, k):
     if kind == values.NATIVE:
         return memberLine(v.name, v, False)
     if kind == values.FUNCTION:
-        return signature(v.code.name if v.code.native else "function", v)
+        return variadicLine(v.code.name) if v.code.variadic else signature(v.code.name if v.code.native else "function", v)
+    if kind == values.BOUND and v.name in values.SIGNATURED and v.receiver.cls.native:
+        return "compare(other, rel_tol: Float = 1e-09, abs_tol: Float = 0.0) -> Bool"
     if kind == values.BOUND or kind == methods.HOST_METHOD:
         return v.name + "(...)  [native]"
     if kind == values.MODULE:
@@ -359,6 +362,8 @@ var builtinInspect = Function(St, a, k):
         # A class standing in for a native type lists its members in the native form.
         if v.cls.find("_inspectmembers_") != None:
             return listing(v.cls.name + " object", sorted(v.special("_inspectmembers_", [])))
+        if v.cls.native:
+            return v.cls.name + " value"
         var fields = List(map(Function(name): return "attr " + name + ": " + typeName(v.attrs[name]), publicNames(v.attrs)))
         return listing(v.cls.name + " instance", fields + methodLines(v.cls))
     if typeName(v) in VALUE_MEMBERS:

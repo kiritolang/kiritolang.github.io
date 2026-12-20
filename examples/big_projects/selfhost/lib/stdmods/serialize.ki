@@ -1,125 +1,200 @@
-# The `serialize` module: the object graph as text. "KSER1 <count>", one record per node, then the root's
-# index, all separated by spaces (see graph.ki for the tags).
+# The `serialize` module, mirroring src/kirito/stdlib_serialize.hpp: the object graph as text. "KSER1 <count>", one
+# record per node, then the root's index, all separated by spaces (see graph.ki for the nodes).
+var _args = import("_args")
 var _os = import("_os")
-var io = import("io")
+var _io = import("io")
 
-var _LINKED = Set(["L", "T", "D", "O", "U", "C"])
+var _NAMED = Set(["S", "M", "O", "P", "U", "C"])
 var _PAIRED = Set(["D", "O", "U", "C"])
+var _COUNTED = Set(["L", "T", "D", "O", "U", "C"])
 
-var _sized = Function(text): return String(len(text.encode())) + " " + text + " "
+# ---- writing ----
+var _sized = Function(text): return String(len(text.encode())) + " " + text
 var _record = Function(node):
-    var tag = node[0]
-    var out = tag + " "
-    if tag == "B" or tag == "I":
-        out = out + String(node[3]) + " "
-    elif tag == "F":
-        out = out + node[3].repr() + " "
-    elif tag in Set(["S", "M", "O", "P", "U", "C"]):
-        out = out + _sized(node[1])
+    var tag, text, name, number, links = node
+    switch tag:
+        case "N":
+            return tag
+        case "B", "I":
+            return tag + " " + String(number)
+        case "F":
+            return tag + " " + number.repr()
+        case "S", "M":
+            return tag + " " + _sized(text)
+    var out = [tag]
+    if tag in _NAMED:
+        out.append(_sized(text))
     if tag == "C":
-        out = out + _sized(node[2]) + String(node[3]) + " "
-    if tag == "P":
-        return out + String(node[4][0]) + " "
-    if tag in _LINKED:
-        out = out + String(len(node[4]) // 2 if tag in _PAIRED else len(node[4])) + " "
-        out = out + "".join(List(map(Function(link): return String(link) + " ", node[4])))
-    return out
+        out.append(_sized(name) + " " + String(number))
+    if tag in _COUNTED:
+        out.append(String(len(links) // 2 if tag in _PAIRED else len(links)))
+    for link in links:
+        out.append(String(link))
+    return " ".join(out)
 var dumps = Function(value) -> String:
-    var table = _os.flatten(value, "serialize")
-    return "KSER1 " + String(len(table[0])) + " " + "".join(List(map(_record, table[0]))) + String(table[1])
+    var nodes, root = _os.flatten(value, "serialize")
+    return " ".join(["KSER1", String(len(nodes))] + List(map(_record, nodes)) + [String(root)])
 
-# Reads the text as bytes, since lengths are in bytes.
+# ---- reading ----
+var _corrupt = Function(message): throw "corrupt serialized data: " + message
+# The longest start of a token that is a number, as strtod reads it: [its text, how many digits it has].
+var _numberPrefix = Function(token):
+    var at = 1 if token[:1] == "-" or token[:1] == "+" else 0
+    for word in ["infinity", "inf", "nan"]:
+        if token[at:at + len(word)].lower() == word:
+            return [token[:at + len(word)], 1]
+    var digits = 0
+    var end = at
+    var seen = Set()                      # the marks "." and "e"
+    while at < len(token):
+        var c = token[at].lower()
+        if c.isdigit():
+            digits = digits + 1
+            end = at + 1
+        elif c == "." and len(seen) == 0:
+            seen.add(c)
+            end = at + 1
+        elif c == "e" and c not in seen and digits > 0:
+            seen.add(c)
+            at = at + 1 if token[at + 1:at + 2] == "-" or token[at + 1:at + 2] == "+" else at
+        else:
+            break
+        at = at + 1
+    return [token[:end], digits]
+var _BLANKS = Set(["\t", "\n", "\r", chr(11), chr(12)])
+var _SIGNS = Set(["-", "+"])
+var _DIGITS = Set("0123456789")
+# Lengths are in bytes, so the text is read with one character per byte. It is split at every single space; an
+# empty part is a second space in a row, or what a text left behind.
 class _Reader:
     var _init_ = Function(self, data):
-        self.data = data
-        self.pos = 0
+        self.size = len(data)
+        self.parts = data.decode("latin-1").split(" ")
+        self.at = 0
+    var atEnd = Function(self):
+        while self.at < len(self.parts) and self.parts[self.at] == "":
+            self.at = self.at + 1
+        return self.at == len(self.parts)
     var token = Function(self):
-        while self.pos < len(self.data) and self.data[self.pos] == 32:
-            self.pos = self.pos + 1
-        var start = self.pos
-        while self.pos < len(self.data) and self.data[self.pos] != 32:
-            self.pos = self.pos + 1
-        if start == self.pos:
+        if self.atEnd():
             throw "unexpected end of serialized data"
-        return _os.rawtext(self.data[start:self.pos])
+        self.at = self.at + 1
+        return self.parts[self.at - 1]
     var integer = Function(self):
         var token = self.token()
-        var digits = token[1:] if token[0] == "-" or token[0] == "+" else token
-        var n = 0
-        while n < len(digits) and digits[n] >= "0" and digits[n] <= "9":
-            n = n + 1
-        if n == 0:
-            throw "corrupt serialized data: malformed number"
-        if n < len(digits):
-            throw "corrupt serialized data: trailing characters in number '" + token + "'"
+        var start = 0                     # of the digits; white space may come first
+        while token[start:start + 1] in _BLANKS:
+            start = start + 1
+        if token[start:start + 1] in _SIGNS:
+            start = start + 1
+        var end = start
+        while token[end:end + 1] in _DIGITS:
+            end = end + 1
+        var value = 0
         try:
-            return Integer(token)
+            value = Integer(token[:end].strip())
+        catch String as e:                # no digits, or too many
+            _corrupt("malformed number")
+        if end < len(token):
+            _corrupt("trailing characters in number '" + _os.rawtext(token.encode("latin-1")) + "'")
+        return value
+    # The same, many at once while they are as plain as dumps() writes them.
+    var integers = Function(self, count):
+        var tokens = self.parts[self.at:self.at + count]
+        try:
+            var out = List(map(Integer, tokens))
+            if len(out) == count and List(map(String, out)) == tokens:
+                self.at = self.at + count
+                return out
         catch String as e:
-            throw "corrupt serialized data: malformed number"
+            pass
+        var out = []
+        for i in range(count):
+            out.append(self.integer())
+        return out
+    var float = Function(self):
+        var text, digits = _numberPrefix(self.token().lstrip())
+        if digits == 0:
+            _corrupt("parseDouble: no conversion")
+        try:
+            return Float(text)
+        catch String as e:
+            _corrupt("parseDouble: overflow")
     var count = Function(self):
         var n = self.integer()
-        if n < 0 or n > len(self.data):
-            throw "corrupt serialized data: bad count"
+        if n < 0 or n > self.size:
+            _corrupt("bad count")
         return n
     var text = Function(self):
-        var n = self.count()
-        if self.pos < len(self.data) and self.data[self.pos] == 32:
-            self.pos = self.pos + 1
-        if n > len(self.data) - self.pos:
-            throw "truncated string"
-        self.pos = self.pos + n
-        return _os.rawtext(self.data[self.pos - n:self.pos])
-    var float = Function(self):
-        try:
-            return Float(self.token())
-        catch String as e:
-            throw e if e.startswith("unexpected end") else "corrupt serialized data: malformed number"
+        var missing = self.count()
+        var out = []
+        while True:
+            if self.at == len(self.parts):
+                if missing > 0 or len(out) > 0:
+                    throw "truncated string"
+                return ""
+            var part = self.parts[self.at]
+            if len(part) >= missing:
+                break
+            out.append(part)
+            missing = missing - len(part) - 1
+            self.at = self.at + 1
+        out.append(part[:missing])
+        self.parts[self.at] = part[missing:]
+        return _os.rawtext(" ".join(out).encode("latin-1"))
     var record = Function(self):
         var tag = self.token()
-        var node = [tag, "", "", 0, []]
-        if tag == "B" or tag == "I":
-            node[3] = self.integer()
-        elif tag == "F":
-            node[3] = self.float()
-        elif tag in Set(["S", "M", "O", "P", "U", "C"]):
-            node[1] = self.text()
-        elif tag not in Set(["N", "L", "T", "D"]):
-            throw "bad serialization tag '" + tag + "'"
-        if tag == "C":
-            node[2] = self.text()
-            node[3] = self.integer()
-        if tag == "P":
-            node[4] = [self.integer()]
-        elif tag in _LINKED:
-            for i in range(self.count() * (2 if tag in _PAIRED else 1)):
-                node[4].append(self.integer())
-        return node
+        switch tag:
+            case "N":
+                return [tag, "", "", 0, []]
+            case "B", "I":
+                return [tag, "", "", self.integer(), []]
+            case "F":
+                return [tag, "", "", self.float(), []]
+            case "S", "M":
+                return [tag, self.text(), "", 0, []]
+        if tag not in _NAMED and tag not in _COUNTED:
+            throw "bad serialization tag '" + _os.rawtext(tag.encode("latin-1")) + "'"
+        var text = self.text() if tag in _NAMED else ""
+        var name = self.text() if tag == "C" else ""
+        var eager = self.integer() if tag == "C" else 0
+        var count = 1 if tag == "P" else self.count() * (2 if tag in _PAIRED else 1)
+        return [tag, text, name, eager, self.integers(count)]
+    var all = Function(self, count):
+        var parts = self.parts
+        var out = []
+        while len(out) < count:
+            # Integers as dumps() writes them, the most frequent records by far, are taken on the spot.
+            try:
+                while len(out) < count and parts[self.at] == "I" and String(Integer(parts[self.at + 1])) == parts[self.at + 1]:
+                    out.append(["I", "", "", Integer(parts[self.at + 1]), []])
+                    self.at = self.at + 2
+            catch String as e:            # not a number, or the end: record() says which
+                pass
+            if len(out) < count:
+                out.append(self.record())
+        return out
 var loads = Function(text : String):
-    var reader = _Reader(text.encode())
+    var reader = _Reader(_args.string(text, "loads").encode())
     if reader.token() != "KSER1":
         throw "bad serialization header"
     var count = reader.integer()
-    if count < 0 or count > len(reader.data):
-        throw "corrupt serialized data: bad object count"
-    var nodes = []
-    for i in range(count):
-        nodes.append(reader.record())
+    if count < 0 or count > reader.size:
+        _corrupt("bad object count")
+    var nodes = reader.all(count)
     var root = reader.integer()
-    while reader.pos < len(reader.data) and reader.data[reader.pos] == 32:
-        reader.pos = reader.pos + 1
-    if reader.pos != len(reader.data):
+    if not reader.atEnd():
         throw "trailing data after serialized root (corrupt or concatenated blob)"
     return _os.rebuild(nodes, root)
 
 var _opened = Function(path, mode, purpose):
     try:
-        return io.open(path, mode)
-    catch String as e:
+        return _io.open(path, mode)
+    catch as e:
         throw "could not open file for " + purpose
 var save = Function(value, path : String):
-    var text = dumps(value)
-    with _opened(path, "wb", "saving") as file:
-        discard file.write(text.encode())
+    with _opened(_args.string(path, "save path"), "wb", "saving") as file:
+        discard file.write(dumps(value).encode())
 var load = Function(path : String):
-    with _opened(path, "rb", "loading") as file:
+    with _opened(_args.string(path, "load path"), "rb", "loading") as file:
         return loads(_os.rawtext(file.read()))

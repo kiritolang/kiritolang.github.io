@@ -1,151 +1,98 @@
-# The `net` module's URL helpers in pure Kirito (the suite exercises only these, no sockets):
-# percent-encoding, query-string encode/parse, and URL splitting. UTF-8 aware via arithmetic.
+# The `net` module: URL functions in full, and the sockets and HTTP client as far as they go without the operating
+# system's network (see _net.ki).
+var _net = import("_net")
+var _args = import("_args")
+var _os = import("_os")
 
-var _UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
-var _HEX = "0123456789ABCDEF"
-
-var _hexByte = Function(b):
-    return "%" + _HEX[b // 16] + _HEX[b % 16]
-
-# code point -> its UTF-8 bytes (list of 0..255)
-var _utf8 = Function(cp):
-    if cp < 128:
-        return [cp]
-    if cp < 2048:
-        return [192 + cp // 64, 128 + cp % 64]
-    if cp < 65536:
-        return [224 + cp // 4096, 128 + (cp // 64) % 64, 128 + cp % 64]
-    return [240 + cp // 262144, 128 + (cp // 4096) % 64, 128 + (cp // 64) % 64, 128 + cp % 64]
-
-var quote = Function(s):
-    if type(s) != "String":
-        throw "net.quote expects a String"
-    var out = ""
-    for c in s:
-        if c in _UNRESERVED:
-            out = out + c
-        else:
-            for b in _utf8(ord(c)):
-                out = out + _hexByte(b)
-    return out
-
-var _hexVal = Function(c):
-    if c >= "0" and c <= "9":
-        return ord(c) - 48
-    if c >= "a" and c <= "f":
-        return ord(c) - 87
-    return ord(c) - 55
-
-# decode a list of UTF-8 bytes back into a String
-var _fromUtf8 = Function(bytes):
-    var out = ""
-    var i = 0
-    var n = len(bytes)
-    while i < n:
-        var b = bytes[i]
-        if b < 128:
-            out = out + chr(b)
-            i = i + 1
-        elif b < 224 and i + 1 < n:
-            out = out + chr((b - 192) * 64 + (bytes[i + 1] - 128))
-            i = i + 2
-        elif b < 240 and i + 2 < n:
-            out = out + chr((b - 224) * 4096 + (bytes[i + 1] - 128) * 64 + (bytes[i + 2] - 128))
-            i = i + 3
-        elif b < 248 and i + 3 < n:
-            out = out + chr((b - 240) * 262144 + (bytes[i + 1] - 128) * 4096 + (bytes[i + 2] - 128) * 64 + (bytes[i + 3] - 128))
-            i = i + 4
-        else:
-            out = out + chr(b)        # incomplete/invalid lead byte: pass through as a raw byte
-            i = i + 1
-    return out
-
-var _isHexDigit = Function(c):
-    return (c >= "0" and c <= "9") or (c >= "a" and c <= "f") or (c >= "A" and c <= "F")
-
-var unquote = Function(s):
-    var bytes = []
-    var i = 0
-    var n = len(s)
-    while i < n:
-        if s[i] == "%" and i + 2 < n and _isHexDigit(s[i + 1]) and _isHexDigit(s[i + 2]):
-            bytes.append(_hexVal(s[i + 1]) * 16 + _hexVal(s[i + 2]))
-            i = i + 3
-        elif s[i] == "+":
-            # form-URL-encoding: '+' decodes to a space (matches native + Python urllib).
-            bytes.append(32)
-            i = i + 1
-        else:
-            bytes.append(ord(s[i]))
-            i = i + 1
-    return _fromUtf8(bytes)
-
-var urlencode = Function(d):
-    if type(d) != "Dict":
-        throw "net.urlencode expects a Dict"
-    var parts = []
-    for k in d:
-        parts.append(quote(String(k)) + "=" + quote(String(d[k])))
-    return "&".join(parts)
-
-var parseqs = Function(s):
-    var out = {}
-    if len(s) == 0:
-        return out
-    for pair in s.split("&"):
-        if len(pair) == 0 or pair.find("=") == 0:
-            continue                              # drop empty pairs and empty-key pairs (native)
-        var eq = pair.find("=")
-        if eq >= 0:
-            out[unquote(pair[0:eq])] = unquote(pair[eq + 1:])
-        else:
-            out[unquote(pair)] = ""
-    return out
-
-var urlsplit = Function(url):
-    var out = {"scheme": "", "host": "", "port": "", "path": "", "query": "", "fragment": ""}
-    var rest = url
-    var si = rest.find("://")
-    if si >= 0:
-        out["scheme"] = rest[0:si]
-        rest = rest[si + 3:]
-    # fragment
-    var hi = rest.find("#")
-    if hi >= 0:
-        out["fragment"] = rest[hi + 1:]
-        rest = rest[0:hi]
-    # query
-    var qi = rest.find("?")
-    if qi >= 0:
-        out["query"] = rest[qi + 1:]
-        rest = rest[0:qi]
-    # authority vs path
-    var pi = rest.find("/")
-    var authority = rest
-    if pi >= 0:
-        authority = rest[0:pi]
-        out["path"] = rest[pi:]
-    # Strip any "user:pass@" userinfo so it doesn't mangle host/port (urlsplit excludes
-    # userinfo from hostname/port). The authority host is everything after the LAST '@'.
-    var at = authority.rfind("@")
-    if at >= 0:
-        authority = authority[at + 1:]
-    # IPv6 literals are bracketed: `[::1]:8080`. Keep the brackets in `host`; the port (if any)
-    # is the `:NNNN` after `]`. Without this the plain find(":") would split the address itself.
-    if len(authority) > 0 and authority[0] == "[":
-        var rb = authority.find("]")
-        if rb >= 0:
-            out["host"] = authority[0:rb + 1]
-            if rb + 1 < len(authority) and authority[rb + 1] == ":":
-                out["port"] = authority[rb + 2:]
-            return out
-    var ci = authority.find(":")
-    if ci >= 0:
-        out["host"] = authority[0:ci]
-        out["port"] = authority[ci + 1:]
-    else:
-        out["host"] = authority
-    return out
-
-# The pure-Kirito self-host has no TLS support (no OpenSSL), so TLS is never enabled.
 var tlsenabled = False
+
+# ---- sockets and names ----
+var Socket = Function() -> Socket: return _net.Socket("inet", "stream")
+var socket = Function(family: String = "inet", type: String = "stream") -> Socket:
+    return _net.Socket(_net.familyOf(family), _net.typeOf(type))
+var tcpsocket = Function(family: String = "inet") -> Socket: return _net.Socket(_net.familyOf(family), "stream")
+var udpsocket = Function(family: String = "inet") -> Socket: return _net.Socket(_net.familyOf(family), "dgram")
+var socketpair = Function(type: String = "stream") -> List:
+    discard _net.typeOf(type)
+    _net.offline("socketpair")
+var fromfd = Function(fd: Integer, family: String = "inet", type: String = "stream") -> Socket:
+    discard _args.integer(fd, "fromfd")
+    discard _net.familyOf(family)
+    discard _net.typeOf(type)
+    _net.offline("fromfd")
+var gethostname = Function() -> String: return _os.createprocess(["hostname"], "", "", 0.0, False)["stdout"].strip()
+var gethostbyname = Function(host: String) -> String:
+    discard _args.string(host, "host")
+    _net.offline("gethostbyname")
+var getaddrinfo = Function(host: String, port = None, family: String = "", type: String = "") -> List:
+    discard _args.string(host, "host")
+    if not isinstance(port, "None") and not isinstance(port, "String"):
+        discard _args.integer(port, "port")
+    if _args.string(family, "family") != "":
+        discard _net.familyOf(family)
+    if _args.string(type, "type") != "":
+        discard _net.typeOf(type)
+    _net.offline("getaddrinfo")
+
+# ---- HTTP ----
+var Session = Function() -> Session: return _net.Session()
+var request = Function(method: String, url: String, options = None) -> Response:
+    discard _args.string(method, "method")
+    return _net.request(_args.string(url, "url"), options)
+var get = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+var post = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+var put = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+var delete = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+var patch = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+var head = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+var options = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+
+# ---- URLs ----
+var quote = Function(s: String) -> String: return _net.quote(_args.string(s, "s"))
+var _HEX = Set("0123456789abcdefABCDEF")
+var _unquote = Function(s):
+    var parts = s.replace("+", " ").split("%")
+    if len(parts) == 1:
+        return parts[0]
+    var data = List(parts[0].encode())
+    for part in parts[1:]:
+        if len(part) >= 2 and part[0] in _HEX and part[1] in _HEX:
+            data.extend(fromhex(part[:2]))
+            data.extend(part[2:].encode())
+        else:
+            data.extend(("%" + part).encode())
+    return _os.rawtext(Bytes(data))
+var unquote = Function(s: String) -> String: return _unquote(_args.string(s, "s"))
+var urlencode = Function(params: Dict) -> String:
+    if type(params) != "Dict":
+        throw "pairs expected Dict, got '" + type(params) + "'"
+    return _net.formEncode(params)
+var parseqs = Function(query: String) -> Dict:
+    var out = {}
+    for pair in _args.string(query, "parseqs").split("&"):
+        var name = _unquote(pair.split("=", 1)[0])
+        if name != "":
+            out[name] = _unquote(pair.split("=", 1)[1]) if "=" in pair else ""
+    return out
+var urlsplit = Function(url: String) -> Dict:
+    var rest = _args.string(url, "urlsplit")
+    var out = {"scheme": "", "host": "", "port": "", "path": "", "query": "", "fragment": ""}
+    if "://" in rest:
+        out["scheme"] = rest.split("://", 1)[0]
+        rest = rest.split("://", 1)[1]
+    for part in [["#", "fragment"], ["?", "query"]]:
+        if part[0] in rest:
+            out[part[1]] = rest.split(part[0], 1)[1]
+            rest = rest.split(part[0], 1)[0]
+    var authority = rest.split("/", 1)[0]
+    out["path"] = rest[len(authority):]
+    authority = authority[authority.rfind("@") + 1:]        # without the user and password
+    # The colons of a bracketed IPv6 address do not start a port.
+    var end = authority.find("]") + 1 if authority[:1] == "[" else 0
+    if end > 0:
+        out["host"] = authority[:end]
+        out["port"] = authority[end + 1:] if authority[end:end + 1] == ":" else ""
+    else:
+        out["host"] = authority.split(":", 1)[0]
+        out["port"] = authority[len(out["host"]) + 1:]
+    return out

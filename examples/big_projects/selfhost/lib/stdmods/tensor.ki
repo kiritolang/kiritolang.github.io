@@ -1,2980 +1,1433 @@
-# The `tensor` module in pure Kirito: dense N-dimensional arrays (flat row-major storage + shape),
-# dtype Float (default) or Complex, NumPy-style broadcasting, the usual ops, linear algebra, and
-# reverse-mode autograd (Float-only, opt-in). Mirrors the native module's surface so spec_tensor runs
-# through the self-host. Correctness over speed (this is the self-host's most demanding stress test).
+# The `tensor` module: N-dimensional arrays of Float or Complex elements, with reverse-mode differentiation.
+#
+# An _Array is the raw data: a shape and a flat row-major List. It never changes once made, so arrays can be
+# shared freely. A Tensor is an _Array plus its place in the gradient graph. Operations are functions from arrays
+# to arrays; each accumulates in the order of the C++ kernels, so results agree to the last digit.
+var _args = import("_args")
+var _complex = import("_complex")
+var _dense = import("_dense")
+var _libm = import("_libm")
+var _eprint = import("io").eprint
 
-var math = import("math")
-var C = import("complex")
+var _MAX_ELEMENTS = 64 * 1024 * 1024
+var _MAX_RANK = 64
+var _FLOAT_ONLY = "gradients are Float-only (a Complex tensor cannot require grad)"
 
-var _MAX_ELEMS = 64 * 1024 * 1024   # matches kMaxElems in stdlib_tensor.hpp: "Tensor too large" past this
+class _Array:
+    var _init_ = Function(self, shape, data, complex = False):
+        self.shape = shape
+        self.data = data
+        self.complex = complex
 
-# --- grad-mode flag (VM-scoped; toggled by the nograd() context manager) -------------------------
-var _grad_on = [True]
-var _grad_enabled = Function():
-    return _grad_on[0]
-
-# --- scalar helpers (an element is a host Float, or a complex.Complex) ----------------------------
-# dtype validation, single-sourced (mirrors native wantsComplex): only "Float"/"Complex" are valid.
-var _reqDtype = Function(dtype):
-    if dtype != "Float" and dtype != "Complex":
-        throw "Tensor dtype must be \"Float\" or \"Complex\""
-    return dtype
-# Float-only guard for ops undefined on Complex (ordering/sorting/reductions/norm/outer/kron/cross),
-# mirroring native reqFloat's message. `who` names the op for the diagnostic. Uses the public dtype()
-# accessor (not the private _dtype) since this is a module-level function, not a Tensor method.
-var _reqFloatT = Function(t, who):
-    if t.dtype() == "Complex":
-        throw who + ": Float tensors only (this op is not defined for Complex)"
-    return None
-var _zeroOf = Function(dtype):
-    if dtype == "Complex":
-        return C.of(0, 0)
-    return 0.0
-var _coerce = Function(x, dtype):
-    if dtype == "Complex":
-        if type(x) == "Complex":
-            return x
-        return C.of(Float(x), 0)
-    if type(x) == "Complex":
-        return x.re
-    return Float(x)
-var _absval = Function(x):
-    if type(x) == "Complex":
-        return x.modulus()
-    if x < 0.0:
-        return -x
-    return x
-var _nonFinite = Function(x):
-    if type(x) == "Complex":
-        return math.isnan(x.re) or math.isnan(x.im) or math.isinf(x.re) or math.isinf(x.im)
-    return math.isnan(x) or math.isinf(x)
-# tolerant element closeness, mirroring the native cClose: exact match -> True; any NaN/inf -> False;
-# else |a - b| <= max(relTol * max(|a|, |b|), absTol).
-var _close = Function(a, b, relTol, absTol):
-    if a == b:
-        return True
-    if _nonFinite(a) or _nonFinite(b):
-        return False
-    var diff = _absval(a - b)
-    var m = _absval(a)
-    var mb = _absval(b)
-    if mb > m:
-        m = mb
-    var bound = relTol * m
-    if absTol > bound:
-        bound = absTol
-    return diff <= bound
-
-# --- element-wise math domain guards (mirror the native tensor + scalar `math` policy) ------------
-# Each returns its argument unchanged when in-domain (so it wraps the value inline), throws a clear
-# "math domain error" otherwise. A NaN element passes through (NaN != NaN by exact IEEE-754).
-var _isnan = Function(x):
-    return x != x
-# Sort key implementing the native's `x < y || (y != y && x == x)` NaN-sorts-last comparator (shared
-# by median/sort/argsort): a 2-element key whose first element separates NaN (1) from non-NaN (0), so
-# every NaN element sorts as a group after every real value regardless of magnitude.
-var _nanLastKey = Function(x):
-    if _isnan(x):
-        return [1, 0.0]
-    return [0, x]
-# NumPy-style axis normalization (negative counts from the end) + bounds check, shared by
-# tensordot/contract.
-var _normAxis = Function(ax, nd):
-    var a = ax
-    if a < 0:
-        a = a + nd
-    if a < 0 or a >= nd:
-        throw "axis out of range"
-    return a
-# tensordot's per-operand axes argument may be a single Integer or a List of Integers.
-var _readAxisList = Function(v):
-    if type(v) == "Integer":
-        return [v]
-    if type(v) == "List":
-        return List(v)
-    throw "tensordot: axes must be an Integer or a List of Integers"
-# True iff (axa, axb) is exactly the axis pairing tensordot's Integer form would build for a
-# len(axa)-axis contraction: self's trailing axes against o's leading axes, both in order.
-var _matmulShapedAxes = Function(axa, axb, ndA):
-    var k = len(axa)
-    if len(axb) != k:
-        return False
-    var i = 0
-    while i < k:
-        if axa[i] != ndA - k + i or axb[i] != i:
-            return False
-        i = i + 1
-    return True
-var _domLog = Function(name, x):
-    if _isnan(x):
-        return x
-    if x <= 0.0:
-        throw "tensor " + name + ": math domain error (got " + String(Float(x)) + ")"
-    return x
-var _domSqrt = Function(x):
-    if _isnan(x):
-        return x
-    if x < 0.0:
-        throw "tensor sqrt: math domain error (got " + String(Float(x)) + ")"
-    return x
-var _domRecip = Function(x):
-    if _isnan(x):
-        return x
-    if x == 0.0:
-        throw "tensor division by zero (reciprocal of 0)"
-    return x
-var _domTrigInv = Function(name, x):
-    if _isnan(x):
-        return x
-    if x < -1.0 or x > 1.0:
-        throw "tensor " + name + ": math domain error (got " + String(Float(x)) + ")"
-    return x
-var _domAcosh = Function(x):
-    if _isnan(x):
-        return x
-    if x < 1.0:
-        throw "tensor acosh: math domain error (got " + String(Float(x)) + ")"
-    return x
-var _domAtanh = Function(x):
-    if _isnan(x):
-        return x
-    if x <= -1.0 or x >= 1.0:
-        throw "tensor atanh: math domain error (got " + String(Float(x)) + ")"
-    return x
-# pow: a negative base with a non-integer exponent (a complex result) or zero to a negative power.
-var _domPow = Function(base, p):
-    if _isnan(base) or _isnan(p):
-        return base
-    if base < 0.0 and p != Float(math.floor(p)):
-        throw "tensor pow: math domain error (negative base " + String(Float(base)) + " with a non-integer exponent " + String(Float(p)) + ")"
-    if base == 0.0 and p < 0.0:
-        throw "tensor pow: math domain error (zero to a negative power)"
-    return base
-var _signOf = Function(x):
-    if _isnan(x):
-        return x
-    if x > 0.0:
-        return 1.0
-    if x < 0.0:
-        return -1.0
-    return 0.0
-# round-half-to-even (native uses nearbyint with the default rounding mode): round to the nearest
-# integer, ties to the even neighbor.
-var _roundHalfEven = Function(x):
-    if _isnan(x):
-        return x
-    var r = Float(math.floor(x + 0.5))
-    if x + 0.5 == r and r != 2.0 * Float(math.floor(r / 2.0)):
-        return r - 1.0
-    return r
-
-# --- shape / nesting helpers ---------------------------------------------------------------------
-var _shapeOf = Function(data):
-    var shape = []
-    var d = data
-    while type(d) == "List":
-        shape.append(len(d))
-        if len(shape) > 64:
-            throw "Tensor: too many dimensions (max 64)"
-        if len(d) == 0:
-            break
-        d = d[0]
-    return shape
-
-var _flattenInto = Function(data, out, depth, shape):
-    if depth == len(shape):
-        out.append(data)
-        return None
-    if type(data) != "List" or len(data) != shape[depth]:
-        throw "Tensor: nested list is ragged (rows differ in length)"
-    for x in data:
-        _flattenInto(x, out, depth + 1, shape)
-    return None
-
-var _prod = Function(xs):
-    var p = 1
-    for x in xs:
-        p = p * x
-    return p
-
-var _strides = Function(shape):
-    var n = len(shape)
-    var st = []
-    var i = 0
-    while i < n:
-        st.append(1)
-        i = i + 1
-    var k = n - 2
-    while k >= 0:
-        st[k] = st[k + 1] * shape[k + 1]
-        k = k - 1
-    return st
-
-# N-D nested-bracket text, e.g. [[1.0, 2.0], [3.0, 4.0]] (a 0-d/bare scalar renders with no brackets
-# at all, since _unflatten already returns v itself rather than a 1-element List in that case).
-var _fmtElem = Function(v):
-    if type(v) == "List":
-        var parts = []
-        for item in v:
-            parts.append(_fmtElem(item))
-        return "[" + ", ".join(parts) + "]"
-    return String(v)
-
-var _unflatten = Function(flat, shape):
-    if len(shape) == 0:
-        return flat[0]
-    if len(shape) == 1:
-        return List(flat)
-    var n = shape[0]
-    var sub = shape[1:len(shape)]
-    var subsize = _prod(sub)
-    var out = []
-    var i = 0
-    while i < n:
-        out.append(_unflatten(flat[i * subsize:(i + 1) * subsize], sub))
-        i = i + 1
-    return out
-
-# normalize a slice (lo,hi,step possibly None) into an explicit index list over length n
-var _sliceIdx = Function(lo, hi, step, n):
-    var st = 1
-    if step != None:
-        st = step
-    if st == 0:
-        throw "slice step cannot be zero"
-    var a = lo
-    var b = hi
-    if st > 0:
-        if a == None:
-            a = 0
-        if b == None:
-            b = n
-    else:
-        if a == None:
-            a = n - 1
-        if b == None:
-            b = -n - 1
-    if a < 0:
-        a = a + n
-    if b < 0 and b >= -n:
-        b = b + n
-    var out = []
-    # Count-driven index generation, NOT `i = i + st` in a loop: a near-INT64_MAX |step| would
-    # signed-overflow that increment (and, since Kirito Integers wrap rather than trap, the loop
-    # could then run away or emit a garbage index instead of stopping). Compute how many picks fit
-    # via a single division first (i0/b0 are bounded to the axis, so this can't overflow), then
-    # generate i0 + k*step for k in [0, count) — k never exceeds count, so k*step can't overflow.
-    if st > 0:
-        var i0 = a
-        if i0 < 0:
-            i0 = 0
-        var b0 = b
-        if b0 > n:
-            b0 = n
-        if b0 > i0:
-            var count = (b0 - i0 - 1) // st + 1
-            var k = 0
-            while k < count:
-                out.append(i0 + k * st)
-                k = k + 1
-    else:
-        var i0 = a
-        if i0 > n - 1:
-            i0 = n - 1
-        var b0 = b
-        if b0 < -1:
-            b0 = -1
-        if i0 > b0:
-            var mag = -st
-            if mag < 0:
-                mag = 9223372036854775807   # st == INT64_MIN: negation wraps back to itself in
-                                              # Kirito's two's-complement Integers; clamp the magnitude
-                                              # instead (still enormously larger than any real axis)
-            var count = (i0 - b0 - 1) // mag + 1
-            var k = 0
-            while k < count:
-                out.append(i0 + k * st)
-                k = k + 1
-    return out
-
-# broadcast two shapes (right-aligned); throw if incompatible
-var _bcastShape = Function(s1, s2):
-    var n1 = len(s1)
-    var n2 = len(s2)
-    var n = n1
-    if n2 > n:
-        n = n2
-    var out = []
-    var i = 0
-    while i < n:
-        var d1 = 1
-        var d2 = 1
-        if i >= n - n1:
-            d1 = s1[i - (n - n1)]
-        if i >= n - n2:
-            d2 = s2[i - (n - n2)]
-        if d1 != d2 and d1 != 1 and d2 != 1:
-            throw "tensor: shapes not broadcastable"
-        # NOT max(d1, d2): a size-1 axis broadcasts to the OTHER side's size, even when that side is
-        # 0 (e.g. 1 vs 0 -> 0, "the zero-axis wins" -- max(1, 0) would wrongly give 1).
-        if d1 == d2:
-            out.append(d1)
-        elif d1 == 1:
-            out.append(d2)
-        else:
-            out.append(d1)
-        i = i + 1
-    return out
-
-# expand a flat buffer of `shape` to the flat layout of `target` (right-aligned broadcasting)
-var _expand = Function(flat, shape, target):
-    if shape == target:
-        return flat
-    var nd = len(target)
-    var pad = nd - len(shape)
-    var ps = []
-    var i = 0
-    while i < pad:
-        ps.append(1)
-        i = i + 1
+# ---- shapes ----
+# The number of elements, if a tensor may have this shape.
+var _size = Function(shape):
+    if len(shape) > _MAX_RANK:
+        throw "Tensor has too many dimensions (max 64)"
+    if 0 in shape:
+        return 0
+    var n = 1
     for d in shape:
-        ps.append(d)
-    var st = _strides(ps)
-    var bst = []
-    var ax = 0
-    while ax < nd:
-        if ps[ax] == 1:
-            bst.append(0)
-        else:
-            bst.append(st[ax])
-        ax = ax + 1
-    var tst = _strides(target)
-    var tsize = _prod(target)
-    var out = []
-    var f = 0
-    while f < tsize:
-        var off = 0
-        var d2 = 0
-        while d2 < nd:
-            off = off + ((f // tst[d2]) % target[d2]) * bst[d2]
-            d2 = d2 + 1
-        out.append(flat[off])
-        f = f + 1
+        if n > _MAX_ELEMENTS // d:
+            throw "Tensor too large"
+        n = n * d
+    return n
+# Of dimensions that belong to an existing tensor.
+var _product = Function(dims):
+    var n = 1
+    for d in dims:
+        n = n * d
+    return n
+# The distance in the data between neighbours along each axis.
+var _strides = Function(shape):
+    var out = [1] * len(shape)
+    for i in range(len(shape) - 2, -1, -1):
+        out[i] = out[i + 1] * shape[i + 1]
     return out
+var _without = Function(shape, axis): return shape[:axis] + shape[axis + 1:]
+var _with = Function(shape, axis, d): return shape[:axis] + [d] + shape[axis + 1:]
+var _counted = Function(v):
+    var shape = List(map(Function(d): return _args.integer(d, "shape dimension"), v))
+    if any(map(Function(d): return d < 0, shape)):
+        throw "Tensor shape dimensions must be non-negative"
+    return shape
+var _common = Function(a, b):
+    var rank = max(len(a), len(b))
+    var join = Function(pair):
+        if pair[0] != pair[1] and pair[0] != 1 and pair[1] != 1:
+            throw "tensors are not broadcastable to a common shape"
+        return pair[1] if pair[0] == 1 else pair[0]
+    return List(map(join, zip([1] * (rank - len(a)) + a, [1] * (rank - len(b)) + b)))
+# An axis argument as an index into the shape; None stays None (the whole tensor).
+var _axisOf = Function(t, axis):
+    if type(axis) == "None":
+        return None
+    return _wrapped(_args.integer(axis, "axis"), len(t._array.shape), "axis out of range")
+var _wrapped = Function(i, n, message):
+    var at = i + n if i < 0 else i
+    if at < 0 or at >= n:
+        throw message
+    return at
 
-# pure flat-list helpers (no tensor internals — safe as module functions)
-var _negFlat = Function(a):
-    var o = []
-    for x in a:
-        o.append(-x)
-    return o
-var _mulFlat = Function(a, b):
-    var o = []
-    var i = 0
-    while i < len(a):
-        o.append(a[i] * b[i])
-        i = i + 1
-    return o
-var _scaleFlat = Function(a, s):
-    var o = []
-    for x in a:
-        o.append(x * s)
-    return o
+# ---- strided access: every rearrangement is a walk over `shape` with a step in the source per axis ----
+# The source offsets of a walk, in row-major order.
+var _offsets = Function(shape, steps, base):
+    var out = [base]
+    for n, step in zip(shape, steps):
+        var longer = []
+        for at in out:
+            longer.extend(range(at, at + n * step, step) if step != 0 else [at] * n)
+        out = longer
+    return out
+var _gather = Function(a, shape, steps, base = 0):
+    if len(shape) == 0:
+        return _Array([], [a.data[base]], a.complex)
+    var n = shape[-1]
+    var step = steps[-1]
+    var out = []
+    for at in _offsets(shape[:-1], steps[:-1], base):
+        var end = at + n * step
+        if step > 0:
+            out.extend(a.data[at:end:step])
+        elif step < 0:
+            out.extend(a.data[at:None if end < 0 else end:step])
+        elif n > 0:
+            out.extend([a.data[at]] * n)
+    return _Array(shape, out, a.complex)
+# Repeat `a` along its axes of size 1, and along new leading ones.
+var _broadcast = Function(a, shape):
+    if a.shape == shape:
+        return a
+    discard _size(shape)
+    var steps = [0] * (len(shape) - len(a.shape))
+    for d, step in zip(a.shape, _strides(a.shape)):
+        steps.append(0 if d == 1 else step)
+    return _gather(a, shape, steps)
+var _permuted = Function(a, axes):
+    if len(axes) != len(a.shape):
+        throw "permute: axes count must equal the tensor rank"
+    if sorted(axes) != List(range(len(axes))):
+        throw "permute: axes must be a permutation"
+    var strides = _strides(a.shape)
+    return _gather(a, List(map(Function(i): return a.shape[i], axes)), List(map(Function(i): return strides[i], axes)))
+var _transposed = Function(a): return _permuted(a, List(range(len(a.shape) - 1, -1, -1)))
+# Does a tensor of this shape have n elements? Divides, as the product could overflow.
+var _holds = Function(shape, n):
+    if 0 in shape:
+        return n == 0
+    for d in shape:
+        if n % d != 0:
+            return False
+        n = n // d
+    return n == 1
+var _reshaped = Function(a, shape):
+    if not _holds(shape, len(a.data)):
+        throw "reshape: total number of elements must be unchanged"
+    discard _size(shape)
+    return _Array(shape, a.data, a.complex)
+var _flipped = Function(a, axes):
+    var steps = _strides(a.shape)
+    var base = 0
+    for axis in axes if 0 not in a.shape else []:
+        base = base + (a.shape[axis] - 1) * steps[axis]
+        steps[axis] = -steps[axis]
+    return _gather(a, a.shape, steps, base)
+# `count` positions along an axis from `start` on.
+var _cut = Function(a, axis, start, count, step = 1):
+    var steps = _strides(a.shape)
+    var base = start * steps[axis]
+    steps[axis] = step * steps[axis] if count > 1 else 0
+    return [_with(a.shape, axis, count), steps, base]
 
-# sum a flat grad buffer of shape `gshape` down to `target` (reverse of broadcasting)
-var _unbroadcastFlat = Function(gflat, gshape, target):
-    if gshape == target:
-        return gflat
-    var nd = len(gshape)
-    var pt = []
-    var pad = nd - len(target)
-    var i = 0
-    while i < pad:
-        pt.append(1)
-        i = i + 1
-    for d in target:
-        pt.append(d)
-    var rsize = _prod(pt)
-    var res = []
-    var z = 0
-    while z < rsize:
-        res.append(0.0)
-        z = z + 1
-    var gst = _strides(gshape)
-    var rst = _strides(pt)
-    var f = 0
-    while f < len(gflat):
-        var off = 0
-        var d2 = 0
-        while d2 < nd:
-            if pt[d2] != 1:
-                off = off + ((f // gst[d2]) % gshape[d2]) * rst[d2]
-            d2 = d2 + 1
-        res[off] = res[off] + gflat[f]
-        f = f + 1
-    return res
+# ---- elementwise ----
+var _mapped = Function(a, f, complex = False): return _Array(a.shape, List(map(f, a.data)), complex)
+var _zipped = Function(a, b, f, complex = False):
+    var shape = a.shape if a.shape == b.shape else _common(a.shape, b.shape)
+    return _Array(shape, List(map(Function(pair): return f(pair[0], pair[1]), zip(_broadcast(a, shape).data, _broadcast(b, shape).data))), complex)
+var _filled = Function(shape, value, complex = False): return _Array(shape, [value] * _size(shape), complex)
+var _zeroOf = Function(a): return _complex.ZERO if a.complex else 0.0
+var _promoted = Function(a): return a if a.complex else _mapped(a, Function(x): return _complex.coerce(x), True)
+var _add = Function(x, y): return x + y
+var _subtract = Function(x, y): return x - y
+var _multiply = Function(x, y): return x * y
+var _divide = Function(x, y):
+    if y == 0.0:
+        throw "tensor division by zero"
+    return x / y
+var _negated = Function(a): return _mapped(a, Function(x): return -x, a.complex)
+var _times = Function(a, b): return _zipped(a, b, _multiply)
+var _real = Function(a, who):
+    if a.complex:
+        throw who + ": Float tensors only (this op is not defined for Complex)"
+    return a
+# The sum of an expanded zero array and `a`, which turns -0.0 into 0.0.
+var _spread = Function(a, shape):
+    var full = _common(shape, a.shape)
+    return _mapped(_broadcast(a, full), Function(x): return x + 0.0, a.complex)
 
+# ---- lines: the elements along one axis, for each position on the others ----
+var _lines = Function(a, axis):
+    var n = a.shape[axis]
+    var step = _product(a.shape[axis + 1:])
+    var out = []
+    for block in range(0, _size(_without(a.shape, axis)) // max(step, 1)):
+        for at in range(block * n * step, block * n * step + step):
+            out.append(a.data[at:at + n * step:step])
+    return out
+# One element per line.
+var _reduced = Function(a, axis, f, complex = False): return _Array(_without(a.shape, axis), List(map(f, _lines(a, axis))), complex)
+# A new line of the same length per line.
+var _relined = Function(a, axis, f):
+    var data = a.data[:]
+    var n = a.shape[axis]
+    var step = _product(a.shape[axis + 1:])
+    for i, line in enumerate(_lines(a, axis)):
+        var at = i // step * n * step + i % step
+        data[at:at + n * step:step] = f(line)
+    return _Array(a.shape, data, a.complex)
+var _nonEmpty = Function(line):
+    if len(line) == 0:
+        throw "zero-size reduction: cannot reduce over an empty axis"
+    return line
+# Starts from the first element: an all -0.0 line stays -0.0.
+var _added = Function(line): return sum(_nonEmpty(line)[1:], line[0])
+var _multiplied = Function(line, one):
+    var out = one
+    for x in line:
+        out = out * x
+    return out
+# Undo a broadcast: sum `g` over the axes that were expanded from `shape`.
+var _sumTo = Function(g, shape):
+    if g.shape == shape:
+        return g
+    while len(g.shape) > len(shape):
+        g = _reduced(g, 0, _added)
+    for i, d in enumerate(shape):
+        if d == 1 and g.shape[i] != 1:
+            g = _reshaped(_reduced(g, i, _added), _with(g.shape, i, 1))
+    return g
+
+# ---- tensors and their gradient graph ----
+# `_inputs` is None for a leaf, else [tensor, gradient of the result -> gradient of that tensor] for each input of
+# the operation that needs a gradient.
 class Tensor:
-    # data: a nested List (rank inferred), or built internally via _wrap. dtype: "Float"|"Complex".
-    var _init_ = Function(self, data, dtype = "Float", requiresgrad = False):
-        discard _reqDtype(dtype)
-        var shape = _shapeOf(data)
-        var flat = []
-        _flattenInto(data, flat, 0, shape)
-        var cd = []
-        for x in flat:
-            # a user-built Float (default) tensor refuses a Complex element rather than silently
-            # dropping its imaginary part (native rejects it); internal ops build via _make/_coerce.
-            if dtype != "Complex" and type(x) == "Complex":
-                throw "Tensor element expected a number, got 'Complex'"
-            cd.append(_coerce(x, dtype))
-        self._data = cd
-        self._shape = shape
-        self._dtype = dtype
-        self.grad = None
-        self._req = False
-        self._bw = None
-        self._parents = []
-        if requiresgrad:
-            self.requiresgrad(True)
-
-    var shape = Function(self):
-        return List(self._shape)
-    var ndim = Function(self):
-        return len(self._shape)
-    var size = Function(self):
-        return len(self._data)
-    var dtype = Function(self):
-        return self._dtype
-    # inspect() member list, verbatim from native TensorVal::inspectMembers() (self hidden, native
-    # param names). builtinInspect renders this as the native "Tensor object:" + sorted-members form.
-    var _inspectmembers_ = Function(self):
-        return ["shape() -> List", "ndim() -> Integer", "size() -> Integer", "dtype() -> String",
-                "item() -> Number", "tolist() -> List",
-                "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
-                "reshape(shape) -> Tensor", "transpose() -> Tensor", "permute(axes) -> Tensor",
-                "flatten() -> Tensor", "apply(fn) -> Tensor", "astype(dtype) -> Tensor",
-                "matmul(other) -> Tensor", "dot(other) -> Number",
-                "sum(axis = None) -> Tensor", "mean(axis = None) -> Tensor",
-                "prod(axis = None) -> Tensor", "min(axis = None) -> Tensor", "max(axis = None) -> Tensor",
-                "argmin(axis = None) -> Tensor", "argmax(axis = None) -> Tensor",
-                "std(axis = None, ddof = 0) -> Tensor", "var(axis = None, ddof = 0) -> Tensor",
-                "all(axis = None) -> Bool", "any(axis = None) -> Bool", "ptp(axis = None) -> Tensor",
-                "median(axis = None) -> Tensor", "cumsum(axis = None) -> Tensor", "cumprod(axis = None) -> Tensor",
-                "eq(other) -> Tensor", "ne(other) -> Tensor", "lt(other) -> Tensor", "le(other) -> Tensor",
-                "gt(other) -> Tensor", "ge(other) -> Tensor",
-                "logicaland(other) -> Tensor", "logicalor(other) -> Tensor", "logicalxor(other) -> Tensor", "logicalnot() -> Tensor",
-                "clip(lo, hi) -> Tensor", "maximum(other) -> Tensor", "minimum(other) -> Tensor",
-                "squeeze(axis = None) -> Tensor", "expanddims(axis) -> Tensor", "swapaxes(axis1, axis2) -> Tensor",
-                "flip(axis = None) -> Tensor", "broadcastto(shape) -> Tensor", "repeat(count, axis = None) -> Tensor",
-                "tile(reps) -> Tensor", "slice(start, stop, step, axis = 0) -> Tensor", "take(indices, axis = 0) -> Tensor",
-                "sort(axis = None) -> Tensor", "argsort(axis = None) -> Tensor",
-                "real() -> Tensor", "imag() -> Tensor", "conj() -> Tensor", "conjugate() -> Tensor", "angle() -> Tensor",
-                "requiresgrad(flag = None) -> Bool", "grad: Tensor", "backward(seed = None) -> None",
-                "zerograd() -> None", "detach() -> Tensor",
-                "exp() -> Tensor", "log() -> Tensor", "log10() -> Tensor", "log2() -> Tensor",
-                "sqrt() -> Tensor", "cbrt() -> Tensor", "square() -> Tensor", "pow(p) -> Tensor",
-                "reciprocal() -> Tensor", "abs() -> Tensor", "sign() -> Tensor",
-                "floor() -> Tensor", "ceil() -> Tensor", "round() -> Tensor", "trunc() -> Tensor",
-                "sin() -> Tensor", "cos() -> Tensor", "tan() -> Tensor",
-                "asin() -> Tensor", "acos() -> Tensor", "atan() -> Tensor",
-                "sinh() -> Tensor", "cosh() -> Tensor", "tanh() -> Tensor",
-                "asinh() -> Tensor", "acosh() -> Tensor", "atanh() -> Tensor",
-                "relu() -> Tensor", "sigmoid() -> Tensor", "softplus() -> Tensor", "erf() -> Tensor"]
-
-    var requiresgrad = Function(self, flag = None):
-        if flag == None:
-            return self._req
-        if flag and self._dtype == "Complex":
-            throw "gradients are Float-only (a Complex tensor cannot require grad)"
-        self._req = flag
-        return None
-
-    # Build a tensor directly from a flat data list + shape (internal; bypasses nesting inference).
-    var _wrap = Function(self, flat, shape, dtype):
-        var t = Tensor([], dtype)
-        t._data = flat
-        t._shape = shape
-        t._dtype = dtype
-        return t
-
-    # gather sub-tensors along axis 0 at the given row indices -> a new tensor
-    var _gatherRows = Function(self, rows):
-        var sub = self._shape[1:len(self._shape)]
-        var subsize = _prod(sub)
-        var flat = []
-        var wrapped = []                # rows with negative indices resolved (reused by the backward)
-        for r in rows:
-            var rr = r
-            if rr < 0:
-                rr = rr + self._shape[0]
-            if rr < 0 or rr >= self._shape[0]:
-                throw "tensor index out of range"
-            wrapped.append(rr)
-            var p = 0
-            while p < subsize:
-                flat.append(self._data[rr * subsize + p])
-                p = p + 1
-        var ns = [len(rows)]
-        for d in sub:
-            ns.append(d)
-        var out = _make(flat, ns, self._dtype)
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT = self
-            var shp0 = self._shape[0]
-            var full = shp0 * subsize
-            var ssize = subsize
-            out._req = True
-            out._parents = [aT]
-            out._bw = Function(g):
-                var gf = []
-                var z = 0
-                while z < full:
-                    gf.append(0.0)
-                    z = z + 1
-                var idx = 0
-                for rr2 in wrapped:
-                    var p2 = 0
-                    while p2 < ssize:
-                        gf[rr2 * ssize + p2] = gf[rr2 * ssize + p2] + g._data[idx * ssize + p2]
-                        p2 = p2 + 1
-                    idx = idx + 1
-                aT._addGrad(gf, List(aT._shape))
-                return None
-        return out
-
-    # Concatenate self and every tensor in `others` along axis 0 (row-wise). The module-level
-    # concatenate([...], 0) is built on this (public so it's callable from module-level code — a
-    # Kirito `class`'s private members, unlike a native C++ type's, are reachable only from inside
-    # one of ITS OWN methods, so the multi-parent backward below has to live here).
-    var catrows = Function(self, others):
-        var parts = [self]
-        for o in others:
-            parts.append(o)
-        var tail = self._shape[1:len(self._shape)]      # every part must agree on the non-concat axes
-        var flat = []
-        var total0 = 0
-        var reqAny = False
-        for t in parts:
-            if t._shape[1:len(t._shape)] != tail:
-                throw "concatenate: all tensors must have the same shape except along the concatenation axis"
-            for x in t._data:
-                flat.append(x)
-            total0 = total0 + t._shape[0]
-            if t._req:
-                reqAny = True
-        var ns = List(self._shape)
-        ns[0] = total0
-        var out = _make(flat, ns, self._dtype)
-        if reqAny and _grad_enabled() and self._dtype == "Float":
-            out._req = True
-            out._parents = List(parts)
-            out._bw = Function(g):
-                var off = 0
-                for t2 in parts:
-                    var tshape = t2._shape
-                    var n0 = tshape[0]
-                    var sub = _prod(tshape[1:len(tshape)])
-                    var gf = []
-                    var k = 0
-                    while k < n0 * sub:
-                        gf.append(g._data[off + k])
-                        k = k + 1
-                    t2._addGrad(gf, List(tshape))
-                    off = off + n0 * sub
-                return None
-        return out
-
-    var _indexInts = Function(self, idx):
-        var nd = len(self._shape)
-        var st = _strides(self._shape)
-        var off = 0
-        var m = 0
-        while m < len(idx):
-            var v = idx[m]
-            if v < 0:
-                v = v + self._shape[m]
-            if v < 0 or v >= self._shape[m]:
-                throw "tensor index out of range"
-            off = off + v * st[m]
-            m = m + 1
-        if len(idx) == nd:
-            return self._data[off]
-        var sub = self._shape[len(idx):nd]
-        var subsize = _prod(sub)
-        var flat = []
-        var p = 0
-        while p < subsize:
-            flat.append(self._data[off + p])
-            p = p + 1
-        return _make(flat, sub, self._dtype)
-
-    var _slicegetitem_ = Function(self, lo, hi, step):
-        if len(self._shape) == 0:
-            throw "cannot slice a 0-D tensor"
-        return self._gatherRows(_sliceIdx(lo, hi, step, self._shape[0]))
-
-    var _getitem_ = Function(self, i, j = None, k = None):
-        if type(i) == "Tensor":
-            if i._shape != self._shape:
-                throw "boolean mask must match the tensor shape"
-            var out = []
-            var p = 0
-            while p < len(self._data):
-                if i._data[p] != 0.0 and i._data[p] != 0:
-                    out.append(self._data[p])
-                p = p + 1
-            return _make(out, [len(out)], self._dtype)
-        if type(i) == "List":
-            return self._gatherRows(i)
-        var idx = [i]
-        if j != None:
-            idx.append(j)
-        if k != None:
-            idx.append(k)
-        return self._indexInts(idx)
-
-    var _setitem_ = Function(self, a, b = None, c = None, d = None):
-        var idx = [a]
-        var value = b
-        if d != None:
-            idx = [a, b, c]
-            value = d
-        elif c != None:
-            idx = [a, b]
-            value = c
-        var st = _strides(self._shape)
-        var off = 0
-        var m = 0
-        while m < len(idx):
-            var v = idx[m]
-            if v < 0:
-                v = v + self._shape[m]
-            off = off + v * st[m]
-            m = m + 1
-        self._data[off] = _coerce(value, self._dtype)
-        return None
-
-    var flat = Function(self):
-        return self._data
-
-    # accumulate a flat grad buffer (at `gshape`) into self.grad, reducing broadcast axes
-    var _addGrad = Function(self, gflat, gshape):
-        if not self._req:
-            return None
-        var reduced = _unbroadcastFlat(gflat, gshape, self._shape)
-        if self.grad == None:
-            # _unbroadcastFlat returns its `gflat` argument UNCHANGED (aliased, not copied) whenever
-            # no broadcasting is needed — copy it here so self.grad._data is always an INDEPENDENT
-            # list. Without this, two _addGrad calls sharing the same upstream `g` (e.g. both operands
-            # of dx + dx are the same leaf) alias the same list; the accumulation branch below then
-            # mutates it in place and corrupts the *upstream* gradient tensor's own data, compounding
-            # into wildly wrong (roughly-doubling-per-node) gradients on any graph where a node is
-            # reachable via more than one path.
-            self.grad = _make(List(reduced), List(self._shape), "Float")
-        else:
-            var i = 0
-            while i < len(reduced):
-                self.grad._data[i] = self.grad._data[i] + reduced[i]
-                i = i + 1
-        return None
-
-    # elementwise binary op. fn(x,y)->elem; kind in {add,sub,mul,div,pow,mod} drives autograd.
-    var _binop = Function(self, o, fn, kind):
-        var rdt = self._dtype
-        if type(o) == "Tensor" and o._dtype == "Complex":
-            rdt = "Complex"
-        if type(o) != "Tensor":
-            var sc = _coerce(o, rdt)
-            var sflat = []
-            var i = 0
-            while i < len(self._data):
-                sflat.append(fn(_coerce(self._data[i], rdt), sc))
-                i = i + 1
-            var rsc = _make(sflat, List(self._shape), rdt)
-            if _grad_enabled() and self._req and rdt == "Float" and (kind == "add" or kind == "sub" or kind == "mul" or kind == "div"):
-                var aT = self
-                var k2 = kind
-                var sc2 = sc
-                var shp = List(self._shape)
-                rsc._req = True
-                rsc._parents = [aT]
-                rsc._bw = Function(g):
-                    if k2 == "mul":
-                        aT._addGrad(_scaleFlat(g._data, sc2), shp)
-                    elif k2 == "div":
-                        aT._addGrad(_scaleFlat(g._data, 1.0 / sc2), shp)
-                    else:
-                        aT._addGrad(g._data, shp)
-                    return None
-            return rsc
-        var rs = _bcastShape(self._shape, o._shape)
-        var ad = _expand(self._data, self._shape, rs)
-        var bd = _expand(o._data, o._shape, rs)
-        var flat = []
-        var i = 0
-        while i < len(ad):
-            flat.append(fn(_coerce(ad[i], rdt), _coerce(bd[i], rdt)))
-            i = i + 1
-        var r = _make(flat, rs, rdt)
-        var gradKinds = kind == "add" or kind == "sub" or kind == "mul" or kind == "div" or kind == "pow" or kind == "max" or kind == "min"
-        if _grad_enabled() and (self._req or o._req) and rdt == "Float" and gradKinds:
-            var aT = self
-            var bT = o
-            var k2 = kind
-            var rs2 = rs
-            var adE = ad
-            var bdE = bd
-            r._req = True
-            r._parents = [aT, bT]
-            r._bw = Function(g):
-                if k2 == "add":
-                    aT._addGrad(g._data, rs2)
-                    bT._addGrad(g._data, rs2)
-                elif k2 == "sub":
-                    aT._addGrad(g._data, rs2)
-                    bT._addGrad(_negFlat(g._data), rs2)
-                elif k2 == "mul":
-                    aT._addGrad(_mulFlat(g._data, bdE), rs2)
-                    bT._addGrad(_mulFlat(g._data, adE), rs2)
-                elif k2 == "pow":
-                    # d/da(a^b) = b*a^(b-1); d/db(a^b) = a^b * ln(a) (a>0, matching the scalar rule)
-                    var gA = []
-                    var gB = []
-                    var i2 = 0
-                    while i2 < len(g._data):
-                        var av = adE[i2]
-                        var bv = bdE[i2]
-                        gA.append(g._data[i2] * bv * (av ** (bv - 1.0)))
-                        gB.append(g._data[i2] * (av ** bv) * math.log(av))
-                        i2 = i2 + 1
-                    aT._addGrad(gA, rs2)
-                    bT._addGrad(gB, rs2)
-                elif k2 == "div":
-                    # d/da(a/b) = 1/b; d/db(a/b) = -a/b^2
-                    var gA4 = []
-                    var gB4 = []
-                    var i5 = 0
-                    while i5 < len(g._data):
-                        var av4 = adE[i5]
-                        var bv4 = bdE[i5]
-                        gA4.append(g._data[i5] / bv4)
-                        gB4.append(0.0 - g._data[i5] * av4 / (bv4 * bv4))
-                        i5 = i5 + 1
-                    aT._addGrad(gA4, rs2)
-                    bT._addGrad(gB4, rs2)
-                else:
-                    # max/min: the gradient flows entirely to whichever operand's value was picked
-                    var gA2 = []
-                    var gB2 = []
-                    var i3 = 0
-                    while i3 < len(g._data):
-                        var av2 = adE[i3]
-                        var bv2 = bdE[i3]
-                        var pickA = (av2 > bv2) if k2 == "max" else (av2 < bv2)
-                        if pickA:
-                            gA2.append(g._data[i3])
-                            gB2.append(0.0)
-                        else:
-                            gA2.append(0.0)
-                            gB2.append(g._data[i3])
-                        i3 = i3 + 1
-                    aT._addGrad(gA2, rs2)
-                    bT._addGrad(gB2, rs2)
-                return None
-        return r
-
-    var _add_ = Function(self, o):
-        return self._binop(o, Function(x, y): return x + y, "add")
-    var _sub_ = Function(self, o):
-        return self._binop(o, Function(x, y): return x - y, "sub")
-    var _mul_ = Function(self, o):
-        return self._binop(o, Function(x, y): return x * y, "mul")
-    var _div_ = Function(self, o):
-        return self._binop(o, Function(x, y): return x / y, "div")
-    var _mod_ = Function(self, o):
-        if self._dtype == "Complex":
-            throw "% and // are Float-only on tensors"
-        var fn = Function(x, y):
-            if y == 0:
-                throw "tensor modulo by zero"
-            return x % y
-        return self._binop(o, fn, "mod")
-    var _floordiv_ = Function(self, o):
-        if self._dtype == "Complex":
-            throw "% and // are Float-only on tensors"
-        var fn = Function(x, y):
-            if y == 0:
-                throw "tensor floor-division by zero"
-            return x // y
-        return self._binop(o, fn, "floordiv")
+    var _init_ = Function(self, array):
+        self._array = array
+        self._requires = False
+        self._gradient = None
+        self._inputs = None
+    var _bool_ = Function(self): return len(self._array.data) != 0
+    var _str_ = Function(self):
+        return _nested(List(map(String, self._array.data)), self._array.shape, Function(parts): return "[" + ", ".join(parts) + "]")
+    var _eq_ = Function(self, o): return type(o) == "Tensor" and _equal(self._array, o._array)
+    var _neg_ = Function(self): return _recorded(_negated(self._array), [[self, _negated]])
+    var _add_ = Function(self, o): return _arithmetic(self, o, "+")
+    var _sub_ = Function(self, o): return _arithmetic(self, o, "-")
+    var _mul_ = Function(self, o): return _arithmetic(self, o, "*")
+    var _div_ = Function(self, o): return _arithmetic(self, o, "/")
     var _pow_ = Function(self, o):
-        if self._dtype == "Complex" or (type(o) == "Tensor" and o._dtype == "Complex"):
-            throw "** is Float-only on tensors (use the complex module for complex powers)"
-        var fn = Function(x, y):
-            if x < 0.0 and y != math.trunc(y):
-                throw "tensor pow: math domain error (negative base " + String(x) + " with a non-integer exponent " + String(y) + ")"
-            if x == 0.0 and y < 0.0:
-                throw "tensor pow: math domain error (zero to a negative power)"
-            return x ** y
-        return self._binop(o, fn, "pow")
-    var _neg_ = Function(self):
-        var flat = _negFlat(self._data)
-        var r = _make(flat, List(self._shape), self._dtype)
-        if _grad_enabled() and self._req:
-            var aT = self
-            var shp = List(self._shape)
-            r._req = True
-            r._parents = [aT]
-            r._bw = Function(g):
-                aT._addGrad(_negFlat(g._data), shp)
-                return None
-        return r
+        _noComplex(self, o, "** is Float-only on tensors (use the complex module for complex powers)")
+        return _powers(self, o) if type(o) == "Tensor" else _power(self, _args.number(o, "exponent"))
+    var _mod_ = Function(self, o): return _divided(self, o, "%", "modulo", Function(x, y): return _floorMod(x, y))
+    var _floordiv_ = Function(self, o): return _divided(self, o, "//", "floor-division", Function(x, y): return _libm.floor(x / y))
+    var _lt_ = Function(self, o): return _ordered(self, o, "lt")
+    var _le_ = Function(self, o): return _ordered(self, o, "le")
+    var _gt_ = Function(self, o): return _ordered(self, o, "gt")
+    var _ge_ = Function(self, o): return _ordered(self, o, "ge")
+    var _getitem_ = Function(self, _rest): return _item(self, _rest)
+    var _setitem_ = Function(self, _rest): _assign(self, _rest[:-1], _rest[-1])
 
-    # comparisons -> 0/1 Float masks (Float dtype only)
-    var _cmp = Function(self, o, fn):
-        var rs = self._shape
-        var od = None
-        if type(o) == "Tensor":
-            rs = _bcastShape(self._shape, o._shape)
-            od = _expand(o._data, o._shape, rs)
-        var ad = _expand(self._data, self._shape, rs)
-        var flat = []
-        var i = 0
-        while i < len(ad):
-            var yv = o
-            if od != None:
-                yv = od[i]
-            if fn(ad[i], yv):
-                flat.append(1.0)
-            else:
-                flat.append(0.0)
-            i = i + 1
-        return _make(flat, rs, "Float")
-    # Complex is unordered: only ==/!= are defined, never </<=/>/>=. One message carries both the
-    # "unordered" wording native uses for the operator and the "Complex" wording it uses for the method.
-    # Complex is unordered: only ==/!= are defined. Native words this differently for the operator
-    # (</<=/>/>=) than for the named method (.lt/.gt/...), so each path carries its own message.
-    var _reqOrdered = Function(self, o):
-        if self._dtype == "Complex" or (type(o) == "Tensor" and o._dtype == "Complex"):
-            throw "ordering comparisons are not defined for Complex tensors (complex is unordered)"
-    var _reqCmpFloat = Function(self, o):
-        if self._dtype == "Complex" or (type(o) == "Tensor" and o._dtype == "Complex"):
-            throw "comparison: Float tensors only (this op is not defined for Complex)"
-    var gt = Function(self, o):
-        discard self._reqCmpFloat(o)
-        return self._cmp(o, Function(x, y): return x > y)
-    var lt = Function(self, o):
-        discard self._reqCmpFloat(o)
-        return self._cmp(o, Function(x, y): return x < y)
-    var ge = Function(self, o):
-        discard self._reqCmpFloat(o)
-        return self._cmp(o, Function(x, y): return x >= y)
-    var le = Function(self, o):
-        discard self._reqCmpFloat(o)
-        return self._cmp(o, Function(x, y): return x <= y)
-    var eq = Function(self, o):
-        return self._cmp(o, Function(x, y): return x == y)
-    var ne = Function(self, o):
-        return self._cmp(o, Function(x, y): return x != y)
-    var _gt_ = Function(self, o):
-        discard self._reqOrdered(o)
-        return self._cmp(o, Function(x, y): return x > y)
-    var _lt_ = Function(self, o):
-        discard self._reqOrdered(o)
-        return self._cmp(o, Function(x, y): return x < y)
-    var _ge_ = Function(self, o):
-        discard self._reqOrdered(o)
-        return self._cmp(o, Function(x, y): return x >= y)
-    var _le_ = Function(self, o):
-        discard self._reqOrdered(o)
-        return self._cmp(o, Function(x, y): return x <= y)
-    var logicaland = Function(self, o):
-        return self._cmp(o, Function(x, y): return x != 0.0 and y != 0.0)
-    var logicalor = Function(self, o):
-        return self._cmp(o, Function(x, y): return x != 0.0 or y != 0.0)
-    var logicalxor = Function(self, o):
-        return self._cmp(o, Function(x, y): return (x != 0.0) != (y != 0.0))
-    # unary elementwise NOT -> a 0/1 Float mask (1 where the element is zero/false)
-    var logicalnot = Function(self):
-        var flat = []
-        for x in self._data:
-            flat.append(1.0 if x == 0.0 else 0.0)
-        return _make(flat, List(self._shape), "Float")
-
+    var shape = Function(self): return self._array.shape[:]
+    var ndim = Function(self): return len(self._array.shape)
+    var size = Function(self): return len(self._array.data)
+    var dtype = Function(self): return "Complex" if self._array.complex else "Float"
     var item = Function(self):
-        if len(self._data) != 1:
-            throw "item() requires a tensor with exactly one element, got " + String(len(self._data))
-        return self._data[0]
-    var tolist = Function(self):
-        return _unflatten(self._data, self._shape)
+        if len(self._array.data) != 1:
+            throw "item() requires a tensor with exactly one element, got " + String(len(self._array.data))
+        return self._array.data[0]
+    var tolist = Function(self): return _nested(self._array.data, self._array.shape, Function(parts): return parts)
+    var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool: return _close(self, other, rel_tol, abs_tol)
+    var apply = Function(self, fn): return _applied(self, fn)
+    var astype = Function(self, dtype): return _converted(self, dtype)
 
-    # reduce along one axis (op in sum/mean/prod/min/max/argmax/argmin/var) -> tensor
-    var _reduceAxis = Function(self, axis, op, ddof = 0):
-        var nd = len(self._shape)
-        axis = _normAxis(axis, nd)         # normalizes negatives and rejects out-of-range with a clear message
-        var outshape = []
-        var d = 0
-        while d < nd:
-            if d != axis:
-                outshape.append(self._shape[d])
-            d = d + 1
-        var st = _strides(self._shape)
-        var ost = _strides(outshape)
-        var outsize = _prod(outshape)
-        var alen = self._shape[axis]
-        var astride = st[axis]
-        var isVarStd = op == "var" or op == "std"
-        if isVarStd and Float(alen) - Float(ddof) <= 0.0:
-            throw "std/var: not enough elements for the given ddof"
-        # Only sum/prod have an identity over an empty axis; mean/min/max/argmin/argmax/median cannot
-        # reduce zero elements and throw, matching native.
-        if alen == 0 and op != "sum" and op != "prod":
-            throw "cannot reduce over an empty axis (no elements)"
-        var flat = []
-        var f = 0
-        while f < outsize:
-            var off = 0
-            var oi = 0
-            var dd = 0
-            while dd < nd:
-                if dd != axis:
-                    off = off + ((f // ost[oi]) % outshape[oi]) * st[dd]
-                    oi = oi + 1
-                dd = dd + 1
-            var acc = _zeroOf(self._dtype)
-            if alen > 0:
-                acc = self._data[off]        # seed for min/max/argmin/argmax (empty axis already rejected)
-            var bestidx = 0
-            if op == "sum" or op == "mean" or isVarStd:
-                acc = _zeroOf(self._dtype)
-            elif op == "prod":
-                acc = _coerce(1, self._dtype)
-            var k = 0
-            if op == "min" or op == "max" or op == "argmax" or op == "argmin":
-                k = 1
-            while k < alen:
-                var v = self._data[off + k * astride]
-                if op == "sum" or op == "mean" or isVarStd:
-                    acc = acc + v
-                elif op == "prod":
-                    acc = acc * v
-                elif op == "min":
-                    if v < acc:
-                        acc = v
-                elif op == "max":
-                    if v > acc:
-                        acc = v
-                elif op == "argmax":
-                    if _isnan(acc):
-                        acc = acc
-                    elif _isnan(v) or v > acc:
-                        acc = v
-                        bestidx = k
-                elif op == "argmin":
-                    if _isnan(acc):
-                        acc = acc
-                    elif _isnan(v) or v < acc:
-                        acc = v
-                        bestidx = k
-                k = k + 1
-            if op == "mean":
-                acc = acc / Float(alen)
-            if isVarStd:
-                var mu = acc / Float(alen)
-                var s2 = 0.0
-                var kk = 0
-                while kk < alen:
-                    var dv = self._data[off + kk * astride] - mu
-                    s2 = s2 + dv * dv
-                    kk = kk + 1
-                var vv = s2 / (Float(alen) - Float(ddof))
-                flat.append(math.sqrt(vv) if op == "std" else vv)
-            elif op == "argmax" or op == "argmin":
-                flat.append(Float(bestidx))
-            else:
-                flat.append(acc)
-            f = f + 1
-        return _make(flat, outshape, self._dtype)
-
-    var sum = Function(self, axis = None):
-        if axis != None:
-            return self._reduceAxis(axis, "sum")
-        var s = _zeroOf(self._dtype)
-        for x in self._data:
-            s = s + x
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var r = _make([s], [], "Float")
-            var aT = self
-            var shp = List(self._shape)
-            var n = len(self._data)
-            r._req = True
-            r._parents = [aT]
-            r._bw = Function(g):
-                var gv = g._data[0]
-                var gf = []
-                var i = 0
-                while i < n:
-                    gf.append(gv)
-                    i = i + 1
-                aT._addGrad(gf, shp)
-                return None
-            return r
-        return s
-    var mean = Function(self, axis = None):
-        if axis != None:
-            return self._reduceAxis(axis, "mean")
-        var n = len(self._data)
-        if n == 0:
-            throw "mean of an empty tensor"
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var r = _make([self.sum().item() / Float(n)], [], "Float")
-            # build via sum()/n with grad: reuse sum's graph by scaling
-            var aT = self
-            var shp = List(self._shape)
-            r._req = True
-            r._parents = [aT]
-            r._bw = Function(g):
-                var gv = g._data[0] / Float(n)
-                var gf = []
-                var i = 0
-                while i < n:
-                    gf.append(gv)
-                    i = i + 1
-                aT._addGrad(gf, shp)
-                return None
-            return r
-        var s = _zeroOf(self._dtype)
-        for x in self._data:
-            s = s + x
-        return s / Float(n)
-    var prod = Function(self, axis = None):
-        if axis != None:
-            return self._reduceAxis(axis, "prod")
-        var p = _coerce(1, self._dtype)
-        for x in self._data:
-            p = p * x
-        return p
-    var min = Function(self, axis = None):
-        if self._dtype == "Complex":
-            throw "min/max: Float tensors only (this op is not defined for Complex)"
-        if axis != None:
-            return self._reduceAxis(axis, "min")
-        if len(self._data) == 0:
-            throw "min of an empty tensor"
-        var m = self._data[0]
-        for x in self._data:
-            if _isnan(x) or x < m:
-                m = x
-        return m
-    var max = Function(self, axis = None):
-        if self._dtype == "Complex":
-            throw "min/max: Float tensors only (this op is not defined for Complex)"
-        if axis != None:
-            return self._reduceAxis(axis, "max")
-        if len(self._data) == 0:
-            throw "max of an empty tensor"
-        var m = self._data[0]
-        for x in self._data:
-            if _isnan(x) or x > m:
-                m = x
-        return m
-    var argmax = Function(self, axis = None):
-        discard _reqFloatT(self, "argmin/argmax")
-        if axis != None:
-            return self._reduceAxis(axis, "argmax")
-        if len(self._data) == 0:
-            throw "argmin/argmax of an empty tensor"
-        var ni = 0                                  # NaN present -> index of the FIRST NaN (NumPy)
-        while ni < len(self._data):
-            if _isnan(self._data[ni]):
-                return ni
-            ni = ni + 1
-        var bi = 0
-        var i = 1
-        while i < len(self._data):
-            if self._data[i] > self._data[bi]:
-                bi = i
-            i = i + 1
-        return bi
-    var argmin = Function(self, axis = None):
-        discard _reqFloatT(self, "argmin/argmax")
-        if axis != None:
-            return self._reduceAxis(axis, "argmin")
-        if len(self._data) == 0:
-            throw "argmin/argmax of an empty tensor"
-        var ni = 0                                  # NaN present -> index of the FIRST NaN (NumPy)
-        while ni < len(self._data):
-            if _isnan(self._data[ni]):
-                return ni
-            ni = ni + 1
-        var bi = 0
-        var i = 1
-        while i < len(self._data):
-            if self._data[i] < self._data[bi]:
-                bi = i
-            i = i + 1
-        return bi
-    var varr = Function(self, axis = None, ddof = 0):
-        discard _reqFloatT(self, "std/var")
-        if axis != None:
-            return self._reduceAxis(axis, "var", ddof)
-        var n = len(self._data)
-        if Float(n) - Float(ddof) <= 0.0:
-            throw "std/var: not enough elements for the given ddof"
-        var mu = 0.0
-        for x in self._data:
-            mu = mu + x
-        mu = mu / Float(n)
-        var s2 = 0.0
-        for x in self._data:
-            s2 = s2 + (x - mu) * (x - mu)
-        return s2 / (Float(n) - Float(ddof))
-    var std = Function(self, axis = None, ddof = 0):
-        discard _reqFloatT(self, "std/var")
-        if axis != None:
-            return self._reduceAxis(axis, "std", ddof)
-        return math.sqrt(self.varr(None, ddof))
-    var any = Function(self, axis = None):
-        discard _reqFloatT(self, "all/any")
-        if axis != None:
-            return self._axisBool(axis, False)
-        for x in self._data:
-            if x != 0.0 and x != 0:
-                return True
-        return False
-    var all = Function(self, axis = None):
-        discard _reqFloatT(self, "all/any")
-        if axis != None:
-            return self._axisBool(axis, True)
-        for x in self._data:
-            if x == 0.0 or x == 0:
-                return False
-        return True
-    # per-axis all()/any(): a Tensor of 0.0/1.0 masks (not a Bool, unlike the whole-tensor form).
-    var _axisBool = Function(self, axis, wantAll):
-        var nd = len(self._shape)
-        var ax = axis
-        if ax < 0:
-            ax = ax + nd
-        var outshape = []
-        var d = 0
-        while d < nd:
-            if d != ax:
-                outshape.append(self._shape[d])
-            d = d + 1
-        var st = _strides(self._shape)
-        var ost = _strides(outshape)
-        var outsize = _prod(outshape)
-        var alen = self._shape[ax]
-        var astride = st[ax]
-        var flat = []
-        var f = 0
-        while f < outsize:
-            var off = 0
-            var oi = 0
-            var dd = 0
-            while dd < nd:
-                if dd != ax:
-                    off = off + ((f // ost[oi]) % outshape[oi]) * st[dd]
-                    oi = oi + 1
-                dd = dd + 1
-            var res = wantAll
-            var k = 0
-            while k < alen:
-                var v = self._data[off + k * astride]
-                var nz = v != 0.0 and v != 0
-                if wantAll:
-                    if not nz:
-                        res = False
-                elif nz:
-                    res = True
-                k = k + 1
-            flat.append(1.0 if res else 0.0)
-            f = f + 1
-        return _make(flat, outshape, "Float")
-    var ptp = Function(self, axis = None):
-        discard _reqFloatT(self, "ptp")
-        if axis != None:
-            return self.max(axis) - self.min(axis)
-        return self.max() - self.min()
-    var median = Function(self, axis = None):
-        discard _reqFloatT(self, "median")
-        if axis != None:
-            return self._axisMedian(axis)
-        if len(self._data) == 0:
-            throw "median of an empty tensor"
-        var s = []
-        for x in self._data:
-            s.append(x)
-        s.sort(key = _nanLastKey)
-        var n = len(s)
-        if n % 2 == 1:
-            return Float(s[n // 2])
-        return (s[n // 2 - 1] + s[n // 2]) / 2.0
-    var _axisMedian = Function(self, axis):
-        var nd = len(self._shape)
-        var ax = axis
-        if ax < 0:
-            ax = ax + nd
-        var outshape = []
-        var d = 0
-        while d < nd:
-            if d != ax:
-                outshape.append(self._shape[d])
-            d = d + 1
-        var st = _strides(self._shape)
-        var ost = _strides(outshape)
-        var outsize = _prod(outshape)
-        var alen = self._shape[ax]
-        var astride = st[ax]
-        if alen == 0:
-            throw "median of an empty axis"
-        var flat = []
-        var f = 0
-        while f < outsize:
-            var off = 0
-            var oi = 0
-            var dd = 0
-            while dd < nd:
-                if dd != ax:
-                    off = off + ((f // ost[oi]) % outshape[oi]) * st[dd]
-                    oi = oi + 1
-                dd = dd + 1
-            var s = []
-            var k = 0
-            while k < alen:
-                s.append(self._data[off + k * astride])
-                k = k + 1
-            s.sort(key = _nanLastKey)
-            if alen % 2 == 1:
-                flat.append(Float(s[alen // 2]))
-            else:
-                flat.append((s[alen // 2 - 1] + s[alen // 2]) / 2.0)
-            f = f + 1
-        return _make(flat, outshape, "Float")
-    # axis=None flattens first (whole-array cumulative sum); an explicit axis accumulates each 1-D
-    # line along it independently, matching real native's cumOp (axis<0 => flatten).
-    var cumsum = Function(self, axis = None):
-        if axis == None:
-            var flat = []
-            var acc = _zeroOf(self._dtype)
-            for x in self._data:
-                acc = acc + x
-                flat.append(acc)
-            var r = _make(flat, [len(flat)], self._dtype)   # axis=None cumsum flattens to 1-D (NumPy)
-            if self._req and _grad_enabled() and self._dtype == "Float":
-                var aT = self
-                var shp = List(self._shape)
-                var n = len(self._data)
-                r._req = True
-                r._parents = [aT]
-                r._bw = Function(g):
-                    # reverse cumsum of the upstream grad
-                    var gf = []
-                    var i = 0
-                    while i < n:
-                        gf.append(0.0)
-                        i = i + 1
-                    var s = 0.0
-                    var j = n - 1
-                    while j >= 0:
-                        s = s + g._data[j]
-                        gf[j] = s
-                        j = j - 1
-                    aT._addGrad(gf, shp)
-                    return None
-            return r
-        var ax = _normAxis(axis, len(self._shape))
-        var flat2 = List(self._data)
-        var doLine = Function(off, stride, alen):
-            var acc2 = _zeroOf(self._dtype)
-            var k = 0
-            while k < alen:
-                acc2 = acc2 + flat2[off + k * stride]
-                flat2[off + k * stride] = acc2
-                k = k + 1
-            return None
-        self._forEachLine(ax, doLine)
-        var r2 = _make(flat2, List(self._shape), self._dtype)
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT2 = self
-            var shp2 = List(self._shape)
-            var ax2 = ax
-            r2._req = True
-            r2._parents = [aT2]
-            r2._bw = Function(g):
-                # reverse cumsum of the upstream grad, along the SAME axis (flip+cumsum+flip in one pass)
-                var gf2 = List(g._data)
-                var doLineBw = Function(off, stride, alen):
-                    var s2 = 0.0
-                    var k2 = alen - 1
-                    while k2 >= 0:
-                        s2 = s2 + gf2[off + k2 * stride]
-                        gf2[off + k2 * stride] = s2
-                        k2 = k2 - 1
-                    return None
-                aT2._forEachLine(ax2, doLineBw)
-                aT2._addGrad(gf2, shp2)
-                return None
-        return r2
-
-    # cumprod is forward-only (native detaches it from the autograd graph): axis=None flattens to 1-D,
-    # otherwise scans along the given axis in place.
-    var cumprod = Function(self, axis = None):
-        if axis == None:
-            var flat = []
-            var acc = _coerce(1, self._dtype)
-            for x in self._data:
-                acc = acc * x
-                flat.append(acc)
-            return _make(flat, [len(flat)], self._dtype)
-        var ax = _normAxis(axis, len(self._shape))
-        var flat2 = List(self._data)
-        var doLine = Function(off, stride, alen):
-            var acc2 = _coerce(1, self._dtype)
-            var k = 0
-            while k < alen:
-                acc2 = acc2 * flat2[off + k * stride]
-                flat2[off + k * stride] = acc2
-                k = k + 1
-            return None
-        self._forEachLine(ax, doLine)
-        return _make(flat2, List(self._shape), self._dtype)
-
-    var dot = Function(self, o):
-        if len(self._data) != len(o._data):
-            throw "dot requires vectors of equal length"
-        var s = _zeroOf(self._dtype)
-        var i = 0
-        while i < len(self._data):
-            s = s + self._data[i] * o._data[i]
-            i = i + 1
-        return s
+    var reshape = Function(self, shape): return _reshape(self, _counted(shape))
+    var flatten = Function(self): return _reshape(self, [len(self._array.data)])
+    var transpose = Function(self): return _recorded(_transposed(self._array), [[self, _transposed]])
+    var permute = Function(self, axes): return _permute(self, _counted(axes))
+    var swapaxes = Function(self, axis1, axis2): return _swapped(self, axis1, axis2)
+    var squeeze = Function(self, axis = None): return _squeezed(self, _axisOf(self, axis))
+    var expanddims = Function(self, axis): return _expanded(self, _args.integer(axis, "axis"))
+    var flip = Function(self, axis = None): return _flip(self, _axisOf(self, axis))
+    var broadcastto = Function(self, shape): return _broadcastTo(self, _counted(shape))
+    var repeat = Function(self, count, axis = None): return _repeated(self, count, axis)
+    var tile = Function(self, reps): return _tiled(self, _counted(reps))
+    var slice = Function(self, start = None, stop = None, step = None, axis = 0): return _slice(self, start, stop, step, axis)
+    var take = Function(self, indices, axis = 0): return _take(self, indices, axis)
 
     var matmul = Function(self, other):
-        var o = other          # native names this parameter `other` (inspect: matmul(other)); aliased
-        var na = len(self._shape)
-        var nb = len(o._shape)
-        # matmul is 2-D or batched-N-D only; a 1-D operand is rejected (use dot() for vectors),
-        # matching native tensor::matmul (ndim < 2 -> "matmul requires tensors of rank >= 2").
-        if na < 2 or nb < 2:
-            throw "matmul requires tensors of rank >= 2"
-        if na == 2 and nb == 2:
-            var m = self._shape[0]
-            var kk = self._shape[1]
-            if o._shape[0] != kk:
-                throw "matmul: inner dimensions differ"
-            var n = o._shape[1]
-            if m * n > _MAX_ELEMS:
-                throw "Tensor too large"
-            var flat = []
-            var i = 0
-            while i < m:
-                var j = 0
-                while j < n:
-                    var s = _zeroOf(self._dtype)
-                    var l = 0
-                    while l < kk:
-                        s = s + self._data[i * kk + l] * o._data[l * n + j]
-                        l = l + 1
-                    flat.append(s)
-                    j = j + 1
-                i = i + 1
-            var r = _make(flat, [m, n], self._dtype)
-            if _grad_enabled() and (self._req or o._req) and self._dtype == "Float":
-                var aT = self
-                var bT = o
-                var mm = m
-                var kk2 = kk
-                var nn = n
-                r._req = True
-                r._parents = [aT, bT]
-                r._bw = Function(g):
-                    # grad_a = g @ b^T  (m,n)x(n,k); grad_b = a^T @ g (k,m)x(m,n)
-                    var ga = []
-                    var i2 = 0
-                    while i2 < mm:
-                        var l2 = 0
-                        while l2 < kk2:
-                            var s2 = 0.0
-                            var j2 = 0
-                            while j2 < nn:
-                                s2 = s2 + g._data[i2 * nn + j2] * bT._data[l2 * nn + j2]
-                                j2 = j2 + 1
-                            ga.append(s2)
-                            l2 = l2 + 1
-                        i2 = i2 + 1
-                    aT._addGrad(ga, [mm, kk2])
-                    var gb = []
-                    var l3 = 0
-                    while l3 < kk2:
-                        var j3 = 0
-                        while j3 < nn:
-                            var s3 = 0.0
-                            var i3 = 0
-                            while i3 < mm:
-                                s3 = s3 + aT._data[i3 * kk2 + l3] * g._data[i3 * nn + j3]
-                                i3 = i3 + 1
-                            gb.append(s3)
-                            j3 = j3 + 1
-                        l3 = l3 + 1
-                    bT._addGrad(gb, [kk2, nn])
-                    return None
-            return r
-        # batched: (..., m, k) @ (..., k, n) -> (..., m, n), batch dims must match
-        var batch = self._shape[0:na - 2]
-        var m = self._shape[na - 2]
-        var kk = self._shape[na - 1]
-        var n = o._shape[nb - 1]
-        if o._shape[nb - 2] != kk:
-            throw "matmul: inner dimensions differ"
-        # A rank-2 right operand broadcasts across every batch; two batched operands must agree.
-        if nb > 2 and self._shape[0:na - 2] != o._shape[0:nb - 2]:
-            throw "matmul: batch dimensions differ"
-        var nbatch = _prod(batch)
-        var flat = []
-        var bx = 0
-        while bx < nbatch:
-            var aoff = bx * m * kk
-            var boff = 0 if nb == 2 else bx * kk * n
-            var i = 0
-            while i < m:
-                var j = 0
-                while j < n:
-                    var s = _zeroOf(self._dtype)
-                    var l = 0
-                    while l < kk:
-                        s = s + self._data[aoff + i * kk + l] * o._data[boff + l * n + j]
-                        l = l + 1
-                    flat.append(s)
-                    j = j + 1
-                i = i + 1
-            bx = bx + 1
-        var outshape = []
-        for d in batch:
-            outshape.append(d)
-        outshape.append(m)
-        outshape.append(n)
-        return _make(flat, outshape, self._dtype)
-
-    # --- shape ops ---
-    var permute = Function(self, axes):
-        var nd = len(self._shape)
-        # axes must be a permutation of 0..nd-1 (each axis exactly once); a repeat or omission would
-        # silently drop/duplicate data.
-        var seen = []
-        var si = 0
-        while si < nd:
-            seen.append(False)
-            si = si + 1
-        if len(axes) != nd:
-            throw "permute: axes must be a permutation"
-        for ax in axes:
-            if ax < 0 or ax >= nd or seen[ax]:
-                throw "permute: axes must be a permutation"
-            seen[ax] = True
-        var newshape = []
-        for ax in axes:
-            newshape.append(self._shape[ax])
-        var st = _strides(self._shape)
-        var nst = _strides(newshape)
-        var nsize = _prod(newshape)
-        var flat = []
-        var f = 0
-        while f < nsize:
-            var off = 0
-            var d = 0
-            while d < nd:
-                off = off + ((f // nst[d]) % newshape[d]) * st[axes[d]]
-                d = d + 1
-            flat.append(self._data[off])
-            f = f + 1
-        var out = _make(flat, newshape, self._dtype)
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT = self
-            var invAxes = []
-            var z = 0
-            while z < nd:
-                invAxes.append(0)
-                z = z + 1
-            var j = 0
-            while j < nd:
-                invAxes[axes[j]] = j
-                j = j + 1
-            out._req = True
-            out._parents = [aT]
-            out._bw = Function(g):
-                aT._addGrad(g.permute(invAxes)._data, List(aT._shape))
-                return None
-        return out
-    var transpose = Function(self):
-        var nd = len(self._shape)
-        var axes = []
-        var i = nd - 1
-        while i >= 0:
-            axes.append(i)
-            i = i - 1
-        return self.permute(axes)
-    var swapaxes = Function(self, i, j):
-        var nd = len(self._shape)
-        var axes = []
-        var d = 0
-        while d < nd:
-            axes.append(d)
-            d = d + 1
-        var t = axes[i]
-        axes[i] = axes[j]
-        axes[j] = t
-        return self.permute(axes)
-    # Shared backward for any op that reorders/reshapes without changing element VALUES or their
-    # flat order (reshape/flatten/squeeze/expanddims): scatter the upstream gradient straight back
-    # onto self's own shape.
-    var _reshapeLikeGrad = Function(self, out):
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT = self
-            var shp = List(self._shape)
-            out._req = True
-            out._parents = [aT]
-            out._bw = Function(g):
-                aT._addGrad(g._data, shp)
-                return None
-        return out
-    var reshape = Function(self, ns):
-        for _d in ns:
-            if _d < 0:
-                throw "Tensor shape dimensions must be non-negative"
-        if _prod(ns) != len(self._data):
-            throw "reshape: total number of elements must be unchanged"
-        return self._reshapeLikeGrad(_make(List(self._data), List(ns), self._dtype))
-    var flatten = Function(self):
-        return self._reshapeLikeGrad(_make(List(self._data), [len(self._data)], self._dtype))
-    var squeeze = Function(self, axis = None):
-        var ns = []
-        if axis != None:
-            # squeeze ONE axis: it must have size 1, else data would be silently reshaped
-            var ax = _normAxis(axis, len(self._shape))
-            if self._shape[ax] != 1:
-                throw "cannot squeeze an axis whose size is not 1"
-            var d = 0
-            while d < len(self._shape):
-                if d != ax:
-                    ns.append(self._shape[d])
-                d = d + 1
-        else:
-            for d in self._shape:
-                if d != 1:
-                    ns.append(d)
-        return self._reshapeLikeGrad(_make(List(self._data), ns, self._dtype))
-    var expanddims = Function(self, axis):
-        var ns = []
-        var d = 0
-        while d < len(self._shape):
-            if d == axis:
-                ns.append(1)
-            ns.append(self._shape[d])
-            d = d + 1
-        if axis == len(self._shape):
-            ns.append(1)
-        return self._reshapeLikeGrad(_make(List(self._data), ns, self._dtype))
-    # No-argument flip reverses every axis, which for row-major data is exactly the flat array
-    # reversed (new_flat[k] = old_flat[N-1-k], provable by summing (s_d-1-i_d)*stride_d per axis) —
-    # so it's implemented as reshape-to-1D, reverse via the already-grad-aware _gatherRows, reshape
-    # back, reusing existing backward wiring instead of a new one.
-    var flip = Function(self, axis = None):
-        if axis == None:
-            var n = len(self._data)
-            var rev = []
-            var i = n - 1
-            while i >= 0:
-                rev.append(i)
-                i = i - 1
-            return self.reshape([n])._gatherRows(rev).reshape(self._shape)
-        # A single axis: swap it to the front, reverse its rows (grad-aware via _gatherRows), swap
-        # back -- the same swapaxes+_gatherRows+swapaxes composition slice()/take() already use.
-        var ax = _normAxis(axis, len(self._shape))
-        var alen = self._shape[ax]
-        var rev2 = []
-        var j = alen - 1
-        while j >= 0:
-            rev2.append(j)
-            j = j - 1
-        return self.swapaxes(0, ax)._gatherRows(rev2).swapaxes(0, ax)
-    var repeat = Function(self, count, axis = None):
-        if count < 0:
-            throw "repeat count must be non-negative"
-        if axis == None:
-            if len(self._data) * count > _MAX_ELEMS:
-                throw "Tensor too large"
-            var flat = []
-            for x in self._data:
-                var i = 0
-                while i < count:
-                    flat.append(x)
-                    i = i + 1
-            return _make(flat, [len(flat)], self._dtype)
-        var ax = axis
-        if ax < 0:
-            ax = ax + len(self._shape)
-        if ax < 0 or ax >= len(self._shape):
-            throw "repeat axis out of range"
-        var os = List(self._shape)
-        os[ax] = os[ax] * count
-        var ist = _strides(self._shape)
-        var ost = _strides(os)
-        var outsize = _prod(os)
-        if outsize > _MAX_ELEMS:
-            throw "Tensor too large"
-        var flat2 = []
-        var lin = 0
-        while lin < outsize:
-            var off = 0
-            var rem = lin
-            var d = 0
-            while d < len(os):
-                var cd = rem // ost[d]
-                rem = rem % ost[d]
-                if d == ax:
-                    cd = cd // count
-                off = off + cd * ist[d]
-                d = d + 1
-            flat2.append(self._data[off])
-            lin = lin + 1
-        return _make(flat2, os, self._dtype)
-    var tile = Function(self, reps):
-        var nd = len(self._shape)
-        var nr = len(reps)
-        var n = nd if nd > nr else nr
-        var sh = []
-        var pad1 = n - nd
-        var i = 0
-        while i < pad1:
-            sh.append(1)
-            i = i + 1
-        for d in self._shape:
-            sh.append(d)
-        var repsPadded = []
-        var pad2 = n - nr
-        i = 0
-        while i < pad2:
-            repsPadded.append(1)
-            i = i + 1
-        for r in reps:
-            repsPadded.append(r)
-        var os = []
-        i = 0
-        while i < n:
-            os.append(sh[i] * repsPadded[i])
-            i = i + 1
-        var ist = _strides(sh)
-        var ost = _strides(os)
-        var outsize = _prod(os)
-        if outsize > _MAX_ELEMS:
-            throw "Tensor too large"
-        var flat = []
-        var lin = 0
-        while lin < outsize:
-            var off = 0
-            var rem = lin
-            var d = 0
-            while d < n:
-                var cd = rem // ost[d]
-                rem = rem % ost[d]
-                var srcd = cd % sh[d]
-                off = off + srcd * ist[d]
-                d = d + 1
-            flat.append(self._data[off])
-            lin = lin + 1
-        return _make(flat, os, self._dtype)
-    var broadcastto = Function(self, shape):
-        # Native broadcasting only expands size-1 axes / prepends leading axes; it never shrinks.
-        var nd = len(shape)
-        if nd < len(self._shape):
-            throw "broadcastto: cannot broadcast to the requested shape"
-        var pad = nd - len(self._shape)
-        var ax = 0
-        while ax < len(self._shape):
-            var src = self._shape[ax]
-            var tgt = shape[pad + ax]
-            if src != tgt and src != 1:
-                throw "broadcastto: cannot broadcast to the requested shape"
-            ax = ax + 1
-        if _prod(shape) > _MAX_ELEMS:
-            throw "Tensor too large"
-        var out = _make(_expand(self._data, self._shape, shape), List(shape), self._dtype)
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT = self
-            var outshp = List(shape)
-            out._req = True
-            out._parents = [aT]
-            out._bw = Function(g):
-                aT._addGrad(g._data, outshp)     # _addGrad un-broadcasts outshp back to aT._shape
-                return None
-        return out
-
-    # --- elementwise maps / math ---
-    var apply = Function(self, fn):
-        var flat = []
-        for x in self._data:
-            flat.append(fn(x))
-        return _make(flat, List(self._shape), self._dtype)
-    var astype = Function(self, dt):
-        discard _reqDtype(dt)
-        var flat = []
-        for x in self._data:
-            flat.append(_coerce(x, dt))
-        return _make(flat, List(self._shape), dt)
-    var real = Function(self):
-        var flat = []
-        for x in self._data:
-            if type(x) == "Complex":
-                flat.append(x.re)
-            else:
-                flat.append(Float(x))
-        return _make(flat, List(self._shape), "Float")
-    var imag = Function(self):
-        var flat = []
-        for x in self._data:
-            if type(x) == "Complex":
-                flat.append(x.im)
-            else:
-                flat.append(0.0)
-        return _make(flat, List(self._shape), "Float")
-    var conjugate = Function(self):
-        var flat = []
-        for x in self._data:
-            if type(x) == "Complex":
-                flat.append(x.conjugate())
-            else:
-                flat.append(x)
-        return _make(flat, List(self._shape), self._dtype)
-    var conj = Function(self):
-        return self.conjugate()
-    var angle = Function(self):
-        var flat = []
-        for x in self._data:
-            if type(x) == "Complex":
-                flat.append(x.argument())
-            else:
-                flat.append(math.pi if x < 0.0 else 0.0)
-        return _make(flat, List(self._shape), "Float")
-    var floor = Function(self):
-        return self._mathmap(Function(x): return Float(math.floor(x)), Function(x): return 0.0)
-    var clip = Function(self, lo, hi):
-        if lo > hi:
-            throw "tensor clip: lower bound " + String(Float(lo)) + " is greater than upper bound " + String(Float(hi))
-        var flat = []
-        var mask = []
-        for x in self._data:
-            var v = x
-            var m = 1.0
-            if v < lo:
-                v = lo
-                m = 0.0
-            if v > hi:
-                v = hi
-                m = 0.0
-            flat.append(Float(v))
-            mask.append(m)
-        var out = _make(flat, List(self._shape), self._dtype)
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT = self
-            var shp = List(self._shape)
-            out._req = True
-            out._parents = [aT]
-            out._bw = Function(g):
-                aT._addGrad(_mulFlat(g._data, mask), shp)
-                return None
-        return out
-    var maximum = Function(self, o):
-        return self._binop(o, Function(x, y): return x if x > y else y, "max")
-    var minimum = Function(self, o):
-        return self._binop(o, Function(x, y): return x if x < y else y, "min")
-
-    # single-axis strided slice (NumPy `t[start:stop:step]` along `axis`, axis 0 by default).
-    var slice = Function(self, start, stop, step = None, axis = 0):
-        var nd = len(self._shape)
-        var ax = axis
-        if ax < 0:
-            ax = ax + nd
-        if ax < 0 or ax >= nd:
-            throw "slice axis out of range"
-        var rows = _sliceIdx(start, stop, step, self._shape[ax])
-        if ax == 0:
-            return self._gatherRows(rows)
-        return self.swapaxes(0, ax)._gatherRows(rows).swapaxes(0, ax)
-    # gather indices along an axis (axis 0 by default).
-    var take = Function(self, indices, axis = 0):
-        var nd = len(self._shape)
-        var ax = axis
-        if ax < 0:
-            ax = ax + nd
-        if ax < 0 or ax >= nd:
-            throw "take axis out of range"
-        if ax == 0:
-            return self._gatherRows(indices)
-        return self.swapaxes(0, ax)._gatherRows(indices).swapaxes(0, ax)
-    # tolerant whole-tensor comparison -> Bool (same shape AND every element within tolerance).
-    # Distinct from the exact `==` operator and the element-wise `.eq()` mask.
-    var compare = Function(self, other, rel_tol = 1e-9, abs_tol = 0.0):
         if type(other) != "Tensor":
-            throw "compare expects a Tensor"
-        if List(self._shape) != List(other._shape):
-            return False
-        var i = 0
-        while i < len(self._data):
-            if not _close(self._data[i], other._data[i], rel_tol, abs_tol):
-                return False
-            i = i + 1
-        return True
+            throw "matmul expects a Tensor"
+        return _matmul(self, other)
+    var dot = Function(self, other): return _dot(self, other)
+    var sum = Function(self, axis = None): return _sum(self, _axisOf(self, axis))
+    var mean = Function(self, axis = None): return _mean(self, _axisOf(self, axis))
+    var prod = Function(self, axis = None): return _prod(self, axis)
+    var min = Function(self, axis = None): return _extreme(self, _axisOf(self, axis), False)
+    var max = Function(self, axis = None): return _extreme(self, _axisOf(self, axis), True)
+    var argmin = Function(self, axis = None): return _argExtreme(self, _axisOf(self, axis), False)
+    var argmax = Function(self, axis = None): return _argExtreme(self, _axisOf(self, axis), True)
+    var ptp = Function(self, axis = None): return _range(self, _axisOf(self, axis))
+    var std = Function(self, axis = None, ddof = 0): return _deviation(self, _axisOf(self, axis), ddof, "std()", _libm.sqrt)
+    var varr = Function(self, axis = None, ddof = 0): return _deviation(self, _axisOf(self, axis), ddof, "var()", Function(v): return v)
+    var all = Function(self, axis = None): return _truth(self, _axisOf(self, axis), True)
+    var any = Function(self, axis = None): return _truth(self, _axisOf(self, axis), False)
+    var median = Function(self, axis = None): return _median(self, _axisOf(self, axis))
+    var cumsum = Function(self, axis = None): return _cumulative(self, _axisOf(self, axis), True)
+    var cumprod = Function(self, axis = None): return _cumulative(self, _axisOf(self, axis), False)
+    var sort = Function(self, axis = None): return _sorted(self, _axisOf(self, axis))
+    var argsort = Function(self, axis = None): return _argSorted(self, _axisOf(self, axis))
 
-    # differentiable unary map: fn computes the value, dfn the local derivative
-    var _umap = Function(self, fn, dfn):
-        var flat = []
-        for x in self._data:
-            flat.append(fn(x))
-        var r = _make(flat, List(self._shape), self._dtype)
-        if self._req and _grad_enabled() and self._dtype == "Float":
-            var aT = self
-            var shp = List(self._shape)
-            var din = []
-            for x in self._data:
-                din.append(dfn(x))
-            r._req = True
-            r._parents = [aT]
-            r._bw = Function(g):
-                aT._addGrad(_mulFlat(g._data, din), shp)
-                return None
-        return r
-    var square = Function(self):
-        return self._umap(Function(x): return x * x, Function(x): return 2.0 * x)
-    var relu = Function(self):
-        return self._umap(Function(x): return x if (_isnan(x) or x > 0.0) else 0.0, Function(x): return 1.0 if x > 0.0 else 0.0)
+    var eq = Function(self, other): return _masked(self, other, "eq")
+    var ne = Function(self, other): return _masked(self, other, "ne")
+    var lt = Function(self, other): return _masked(self, other, "lt")
+    var le = Function(self, other): return _masked(self, other, "le")
+    var gt = Function(self, other): return _masked(self, other, "gt")
+    var ge = Function(self, other): return _masked(self, other, "ge")
+    var logicaland = Function(self, other): return _logical(self, other, Function(p, q): return p and q)
+    var logicalor = Function(self, other): return _logical(self, other, Function(p, q): return p or q)
+    var logicalxor = Function(self, other): return _logical(self, other, Function(p, q): return p != q)
+    var logicalnot = Function(self): return _Tensor(_mapped(_real(self._array, "logicalnot"), Function(x): return Float(x == 0.0)))
+    var maximum = Function(self, other): return _elementwiseExtreme(self, other, True)
+    var minimum = Function(self, other): return _elementwiseExtreme(self, other, False)
+    var clip = Function(self, lo, hi): return _clip(self, _args.number(lo, "lo"), _args.number(hi, "hi"))
 
-    # element-wise differentiable math (Float-only, like native). Each delegates to _umap; the value
-    # fn rejects an out-of-domain element (a NaN passes through, mirroring the scalar math module).
-    var _mathmap = Function(self, fn, dfn):
-        if self._dtype == "Complex":
-            throw "this math op is Float-only on tensors (use the complex module for complex math)"
-        return self._umap(fn, dfn)
-    var exp = Function(self):
-        return self._mathmap(Function(x): return math.exp(x), Function(x): return math.exp(x))
-    var log = Function(self):
-        return self._mathmap(Function(x): return math.log(_domLog("log", x)), Function(x): return 1.0 / x)
-    var log10 = Function(self):
-        return self._mathmap(Function(x): return math.log10(_domLog("log", x)), Function(x): return 1.0 / (x * 2.302585092994046))
-    var log2 = Function(self):
-        return self._mathmap(Function(x): return math.log2(_domLog("log", x)), Function(x): return 1.0 / (x * 0.6931471805599453))
-    var sqrt = Function(self):
-        return self._mathmap(Function(x): return math.sqrt(_domSqrt(x)), Function(x): return 0.5 / math.sqrt(x))
-    var cbrt = Function(self):
-        return self._mathmap(Function(x): return math.cbrt(x), Function(x): return 1.0 / (3.0 * math.cbrt(x) * math.cbrt(x)))
-    var reciprocal = Function(self):
-        return self._mathmap(Function(x): return 1.0 / _domRecip(x), Function(x): return -1.0 / (x * x))
-    var abs = Function(self):
-        return self._mathmap(Function(x): return math.fabs(x), Function(x): return _signOf(x))
-    var sign = Function(self):
-        return self._mathmap(Function(x): return _signOf(x), Function(x): return 0.0)
-    var sin = Function(self):
-        return self._mathmap(Function(x): return math.sin(x), Function(x): return math.cos(x))
-    var cos = Function(self):
-        return self._mathmap(Function(x): return math.cos(x), Function(x): return -math.sin(x))
-    var tan = Function(self):
-        return self._mathmap(Function(x): return math.tan(x), Function(x): return 1.0 + math.tan(x) * math.tan(x))
-    var asin = Function(self):
-        return self._mathmap(Function(x): return math.asin(_domTrigInv("asin", x)), Function(x): return 1.0 / math.sqrt(1.0 - x * x))
-    var acos = Function(self):
-        return self._mathmap(Function(x): return math.acos(_domTrigInv("acos", x)), Function(x): return -1.0 / math.sqrt(1.0 - x * x))
-    var atan = Function(self):
-        return self._mathmap(Function(x): return math.atan(x), Function(x): return 1.0 / (1.0 + x * x))
-    var sinh = Function(self):
-        return self._mathmap(Function(x): return math.sinh(x), Function(x): return math.cosh(x))
-    var cosh = Function(self):
-        return self._mathmap(Function(x): return math.cosh(x), Function(x): return math.sinh(x))
-    var tanh = Function(self):
-        return self._mathmap(Function(x): return math.tanh(x), Function(x): return 1.0 - math.tanh(x) * math.tanh(x))
-    var asinh = Function(self):
-        return self._mathmap(Function(x): return math.asinh(x), Function(x): return 1.0 / math.sqrt(x * x + 1.0))
-    var acosh = Function(self):
-        return self._mathmap(Function(x): return math.acosh(_domAcosh(x)), Function(x): return 1.0 / math.sqrt(x * x - 1.0))
-    var atanh = Function(self):
-        return self._mathmap(Function(x): return math.atanh(_domAtanh(x)), Function(x): return 1.0 / (1.0 - x * x))
-    var sigmoid = Function(self):
-        return self._mathmap(Function(x): return 1.0 / (1.0 + math.exp(-x)), Function(x): return (1.0 / (1.0 + math.exp(-x))) * (1.0 - 1.0 / (1.0 + math.exp(-x))))
-    var softplus = Function(self):
-        return self._mathmap(Function(x): return math.log1p(math.exp(x)), Function(x): return 1.0 / (1.0 + math.exp(-x)))
-    var erf = Function(self):
-        return self._mathmap(Function(x): return math.erf(x), Function(x): return 1.1283791670955126 * math.exp(-x * x))
-    var ceil = Function(self):
-        return self._mathmap(Function(x): return Float(math.ceil(x)), Function(x): return 0.0)
-    var trunc = Function(self):
-        return self._mathmap(Function(x): return Float(math.trunc(x)), Function(x): return 0.0)
-    var round = Function(self):
-        return self._mathmap(Function(x): return _roundHalfEven(x), Function(x): return 0.0)
-    var pow = Function(self, p):
-        var pp = Float(p)
-        return self._mathmap(Function(x): return _domPow(x, pp) ** pp, Function(x): return pp * (x ** (pp - 1.0)))
+    var real = Function(self): return _Tensor(_mapped(self._array, Function(z): return z.re) if self._array.complex else self._array)
+    var imag = Function(self): return _Tensor(_mapped(self._array, Function(z): return z.im if self._array.complex else 0.0))
+    var conj = Function(self): return _Tensor(_mapped(self._array, _complex.conjugate, True) if self._array.complex else self._array)
+    var conjugate = conj
+    var angle = Function(self):
+        return _Tensor(_mapped(self._array, _complex.argument if self._array.complex else Function(x): return _libm.pi if x < 0.0 else 0.0))
 
-    # cond/x/y broadcast to a common shape (NumPy np.where semantics), not just an elementwise
-    # same-shape select -- so e.g. a [2,3] cond with a [2,1] x and a [1,3] y is valid.
-    var selwhere = Function(self, x, y):
-        var rs = _bcastShape(_bcastShape(self._shape, x._shape), y._shape)
-        var cd = _expand(self._data, self._shape, rs)
-        var xd = _expand(x._data, x._shape, rs)
-        var yd = _expand(y._data, y._shape, rs)
-        var flat = []
-        var i = 0
-        while i < len(cd):
-            if cd[i] != 0.0 and cd[i] != 0:
-                flat.append(xd[i])
-            else:
-                flat.append(yd[i])
-            i = i + 1
-        var r = _make(flat, rs, x._dtype)
-        if _grad_enabled() and (x._req or y._req) and x._dtype == "Float":
-            var xT = x
-            var yT = y
-            var rs2 = rs
-            var n = len(cd)
-            r._req = True
-            r._parents = [xT, yT]
-            r._bw = Function(g):
-                var gx = []
-                var gy = []
-                var j = 0
-                while j < n:
-                    if cd[j] != 0.0 and cd[j] != 0:
-                        gx.append(g._data[j])
-                        gy.append(0.0)
-                    else:
-                        gx.append(0.0)
-                        gy.append(g._data[j])
-                    j = j + 1
-                xT._addGrad(gx, rs2)
-                yT._addGrad(gy, rs2)
-                return None
-        return r
-
-    # visit each 1-D "line" along `axis`, calling fn(offset, stride, length) for its flat position.
-    var _forEachLine = Function(self, axis, fn):
-        var nd = len(self._shape)
-        var st = _strides(self._shape)
-        var alen = self._shape[axis]
-        var astride = st[axis]
-        var outshape = []
-        var d = 0
-        while d < nd:
-            if d != axis:
-                outshape.append(self._shape[d])
-            d = d + 1
-        var ost = _strides(outshape)
-        var outsize = _prod(outshape)
-        var f = 0
-        while f < outsize:
-            var off = 0
-            var oi = 0
-            var dd = 0
-            while dd < nd:
-                if dd != axis:
-                    off = off + ((f // ost[oi]) % outshape[oi]) * st[dd]
-                    oi = oi + 1
-                dd = dd + 1
-            fn(off, astride, alen)
-            f = f + 1
-        return None
-    # sort(axis=None): axis defaults to the LAST axis (each line along it sorted independently).
-    var sort = Function(self, axis = None):
-        discard _reqFloatT(self, "sort")
-        if len(self._shape) == 0:
-            return _make(List(self._data), List(self._shape), self._dtype)
-        var ax = axis
-        if ax == None:
-            ax = len(self._shape) - 1
-        elif ax < 0:
-            ax = ax + len(self._shape)
-        var flat = List(self._data)
-        var doLine = Function(off, stride, alen):
-            var line = []
-            var k = 0
-            while k < alen:
-                line.append(flat[off + k * stride])
-                k = k + 1
-            line.sort(key = _nanLastKey)
-            k = 0
-            while k < alen:
-                flat[off + k * stride] = line[k]
-                k = k + 1
-            return None
-        self._forEachLine(ax, doLine)
-        return _make(flat, List(self._shape), self._dtype)
-    var argsort = Function(self, axis = None):
-        discard _reqFloatT(self, "argsort")
-        if len(self._shape) == 0:
-            return _make([0.0], [1], "Float")
-        var ax = axis
-        if ax == None:
-            ax = len(self._shape) - 1
-        elif ax < 0:
-            ax = ax + len(self._shape)
-        var outFlat = List(self._data)
-        var i0 = 0
-        while i0 < len(outFlat):
-            outFlat[i0] = 0.0
-            i0 = i0 + 1
-        var dataref = self._data
-        var doLine2 = Function(off, stride, alen):
-            var idx = []
-            var k = 0
-            while k < alen:
-                idx.append(k)
-                k = k + 1
-            idx.sort(key = Function(j): return _nanLastKey(dataref[off + j * stride]))
-            k = 0
-            while k < alen:
-                outFlat[off + k * stride] = Float(idx[k])
-                k = k + 1
-            return None
-        self._forEachLine(ax, doLine2)
-        return _make(outFlat, List(self._shape), "Float")
-
-    # --- linear algebra (2-D; Float or Complex via generic element ops) ---
-    var _square2d = Function(self):
-        if len(self._shape) != 2 or self._shape[0] != self._shape[1]:
-            throw "tensor: operation requires a square matrix"
-        return self._shape[0]
-    # Largest element magnitude, used to SCALE the singularity threshold so a well-conditioned but
-    # small-magnitude matrix (e.g. diag(1e-200), condition number 1) is not falsely flagged singular
-    # by a fixed absolute tolerance.
-    var _maxAbsElem = Function(self):
-        var m = 0.0
-        for x in self._data:
-            var v = _absval(x)
-            if v > m:
-                m = v
-        return m
-    var det = Function(self):
-        var n = self._square2d()
-        var a = []
-        for x in self._data:
-            a.append(x)
-        var dt = self._dtype
-        var scale = self._maxAbsElem()
-        if _nonFinite(scale):
-            throw "matrix contains a non-finite value (inf or NaN)"
-        var tol = (scale if scale > 0.0 else 1.0) * 1.0e-15
-        var d = _coerce(1, dt)
-        var col = 0
-        while col < n:
-            var piv = col
-            var best = _absval(a[col * n + col])
-            var r = col + 1
-            while r < n:
-                var v = _absval(a[r * n + col])
-                if v > best:
-                    best = v
-                    piv = r
-                r = r + 1
-            if _nonFinite(best):
-                throw "matrix contains a non-finite value (inf or NaN)"
-            if best < tol:
-                return _zeroOf(dt)
-            if piv != col:
-                var t = 0
-                while t < n:
-                    var tmp = a[piv * n + t]
-                    a[piv * n + t] = a[col * n + t]
-                    a[col * n + t] = tmp
-                    t = t + 1
-                d = -d
-            d = d * a[col * n + col]
-            var rr = col + 1
-            while rr < n:
-                var f = a[rr * n + col] / a[col * n + col]
-                var cc = col
-                while cc < n:
-                    a[rr * n + cc] = a[rr * n + cc] - f * a[col * n + cc]
-                    cc = cc + 1
-                rr = rr + 1
-            col = col + 1
-        return d
-    var trace = Function(self):
-        var n = self._square2d()
-        var s = _zeroOf(self._dtype)
-        var i = 0
-        while i < n:
-            s = s + self._data[i * n + i]
-            i = i + 1
-        return s
-    var inv = Function(self):
-        var n = self._square2d()
-        var dt = self._dtype
-        var a = []
-        for x in self._data:
-            a.append(x)
-        var scale = self._maxAbsElem()
-        if _nonFinite(scale):
-            throw "matrix contains a non-finite value (inf or NaN)"
-        var tol = (scale if scale > 0.0 else 1.0) * 1.0e-15
-        var inv = []
-        var i = 0
-        while i < n:
-            var j = 0
-            while j < n:
-                if i == j:
-                    inv.append(_coerce(1, dt))
-                else:
-                    inv.append(_zeroOf(dt))
-                j = j + 1
-            i = i + 1
-        var col = 0
-        while col < n:
-            var piv = col
-            var best = _absval(a[col * n + col])
-            var r = col + 1
-            while r < n:
-                var v = _absval(a[r * n + col])
-                if v > best:
-                    best = v
-                    piv = r
-                r = r + 1
-            if _nonFinite(best):
-                throw "matrix contains a non-finite value (inf or NaN)"
-            if best < tol:
-                throw "tensor: singular matrix has no inverse"
-            if piv != col:
-                var t = 0
-                while t < n:
-                    var tmp = a[piv * n + t]
-                    a[piv * n + t] = a[col * n + t]
-                    a[col * n + t] = tmp
-                    var tmp2 = inv[piv * n + t]
-                    inv[piv * n + t] = inv[col * n + t]
-                    inv[col * n + t] = tmp2
-                    t = t + 1
-            var dv = a[col * n + col]
-            var k = 0
-            while k < n:
-                a[col * n + k] = a[col * n + k] / dv
-                inv[col * n + k] = inv[col * n + k] / dv
-                k = k + 1
-            var rr = 0
-            while rr < n:
-                if rr != col:
-                    var f = a[rr * n + col]
-                    var cc = 0
-                    while cc < n:
-                        a[rr * n + cc] = a[rr * n + cc] - f * a[col * n + cc]
-                        inv[rr * n + cc] = inv[rr * n + cc] - f * inv[col * n + cc]
-                        cc = cc + 1
-                rr = rr + 1
-            col = col + 1
-        return _make(inv, [n, n], dt)
-    var solve = Function(self, b):
-        return self.inv().matmul(b)
-    var norm = Function(self, ord = 2):
-        if self._dtype == "Complex":
-            throw "norm: Float tensors only (this op is not defined for Complex)"
-        var o = Float(ord)
-        if o == 0.0:
-            var c = 0.0
-            for x in self._data:
-                if x != 0.0:
-                    c = c + 1.0
-            return c
-        if o == 2.0:
-            var s = 0.0
-            for x in self._data:
-                s = s + x * x
-            return math.sqrt(s)
-        if math.isinf(o):
-            var m = 0.0
-            for x in self._data:
-                var a = math.fabs(x)
-                if a > m:
-                    m = a
-            return m
-        if o == 1.0:
-            var s = 0.0
-            for x in self._data:
-                s = s + math.fabs(x)
-            return s
-        var s = 0.0
-        for x in self._data:
-            s = s + math.pow(math.fabs(x), o)
-        return math.pow(s, 1.0 / o)
-    var outer = Function(self, o):
-        discard _reqFloatT(self, "outer")
-        discard _reqFloatT(o, "outer")
-        if len(self._data) * len(o._data) > _MAX_ELEMS:
-            throw "Tensor too large"
-        var flat = []
-        for x in self._data:
-            for y in o._data:
-                flat.append(x * y)
-        return _make(flat, [len(self._data), len(o._data)], self._dtype)
-    var inner = Function(self, o):
-        var s = _zeroOf(self._dtype)
-        var i = 0
-        while i < len(self._data):
-            s = s + self._data[i] * o._data[i]
-            i = i + 1
-        return _make([s], [], self._dtype)
-    var cross = Function(self, o):
-        discard _reqFloatT(self, "cross")
-        discard _reqFloatT(o, "cross")
-        var a = self._data
-        var b = o._data
-        if len(a) != 3 or len(b) != 3:
-            throw "cross requires two 3-element vectors"
-        return _make([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], [3], self._dtype)
-    var kron = Function(self, o):
-        discard _reqFloatT(self, "kron")
-        discard _reqFloatT(o, "kron")
-        if len(self._shape) != 2 or len(o._shape) != 2:
-            throw "kron requires two 2-D tensors"
-        var ar = self._shape[0]
-        var ac = self._shape[1]
-        var br = o._shape[0]
-        var bc = o._shape[1]
-        var oc = ac * bc
-        if (ar * br) * oc > _MAX_ELEMS:
-            throw "Tensor too large"
-        var flat = []
-        var i = 0
-        while i < ar * br * oc:
-            flat.append(0.0)
-            i = i + 1
-        var ii = 0
-        while ii < ar:
-            var jj = 0
-            while jj < ac:
-                var av = self._data[ii * ac + jj]
-                var kk = 0
-                while kk < br:
-                    var ll = 0
-                    while ll < bc:
-                        flat[(ii * br + kk) * oc + (jj * bc + ll)] = av * o._data[kk * bc + ll]
-                        ll = ll + 1
-                    kk = kk + 1
-                jj = jj + 1
-            ii = ii + 1
-        return _make(flat, [ar * br, oc], self._dtype)
-    var nonzero = Function(self):
-        var nd = len(self._shape)
-        var st = _strides(self._shape)
-        var coords = []
-        var d = 0
-        while d < nd:
-            coords.append([])
-            d = d + 1
-        var lin = 0
-        while lin < len(self._data):
-            var v = self._data[lin]
-            if v != 0.0 and v != 0:
-                var rem = lin
-                var dd = 0
-                while dd < nd:
-                    coords[dd].append(Float(rem // st[dd]))
-                    rem = rem % st[dd]
-                    dd = dd + 1
-            lin = lin + 1
-        var out = []
-        for c in coords:
-            out.append(_make(c, [len(c)], "Float"))
-        return out
-    var diag = Function(self, k = 0):
-        if len(self._shape) == 1:
-            var n = self._shape[0]
-            var koff = k if k >= 0 else -k
-            var sz = n + koff
-            var m = zeros([sz, sz], self._dtype)
-            var i = 0
-            while i < n:
-                var r = i if k >= 0 else i + koff
-                var c = i + koff if k >= 0 else i
-                m._data[r * sz + c] = self._data[i]
-                i = i + 1
-            return m
-        if len(self._shape) == 2:
-            var rows = self._shape[0]
-            var cols = self._shape[1]
-            var koff2 = k if k >= 0 else -k
-            var lim1 = rows - (koff2 if k < 0 else 0)
-            var lim2 = cols - (koff2 if k >= 0 else 0)
-            var cnt = lim1 if lim1 < lim2 else lim2
-            if cnt < 0:
-                cnt = 0
-            var flat = []
-            var i2 = 0
-            while i2 < cnt:
-                var r2 = i2 if k >= 0 else i2 + koff2
-                var c2 = i2 + koff2 if k >= 0 else i2
-                flat.append(self._data[r2 * cols + c2])
-                i2 = i2 + 1
-            return _make(flat, [cnt], self._dtype)
-        throw "diag expects a 1-D or 2-D tensor"
-    var _triFn = Function(self, k, lower):
-        if len(self._shape) != 2:
-            throw "tril/triu expects a 2-D tensor"
-        var rows = self._shape[0]
-        var cols = self._shape[1]
-        var flat = []
-        var i = 0
-        while i < rows:
-            var j = 0
-            while j < cols:
-                var diff = j - i
-                var keep = (diff <= k) if lower else (diff >= k)
-                if keep:
-                    flat.append(self._data[i * cols + j])
-                else:
-                    flat.append(_zeroOf(self._dtype))
-                j = j + 1
-            i = i + 1
-        return _make(flat, [rows, cols], self._dtype)
-    var tril = Function(self, k = 0):
-        return self._triFn(k, True)
-    var triu = Function(self, k = 0):
-        return self._triFn(k, False)
-    var unique = Function(self):
-        discard _reqFloatT(self, "unique")
-        var seen = []
-        for x in self._data:
-            var found = False
-            for y in seen:
-                if y == x:
-                    found = True
-            if not found:
-                seen.append(x)
-        seen.sort()
-        return _make(seen, [len(seen)], self._dtype)
-    var searchsorted = Function(self, v):
-        discard _reqFloatT(self, "searchsorted")
-        if len(self._shape) != 1:
-            throw "searchsorted: the first tensor must be 1-D and sorted"
-        if type(v) == "Tensor":
-            var flat = []
-            for x in v.flat():
-                flat.append(Float(self._searchOne(x)))
-            return _make(flat, List(v._shape), "Float")
-        return self._searchOne(v)
-    var _searchOne = Function(self, v):
-        var i = 0
-        while i < len(self._data):
-            if self._data[i] >= v:
-                return i
-            i = i + 1
-        return len(self._data)
-    var split = Function(self, n, axis = 0):
-        var ax = axis
-        if ax < 0:
-            ax = ax + len(self._shape)
-        if ax < 0 or ax >= len(self._shape):
-            throw "split axis out of range"
-        var alen = self._shape[ax]
-        var sizes = []
-        if type(n) == "List":
-            var total = 0
-            for s in n:
-                sizes.append(s)
-                total = total + s
-            if total != alen:
-                throw "split: section sizes must sum to the axis length"
-        else:
-            if n <= 0 or alen % n != 0:
-                throw "split: axis length is not divisible into that many sections"
-            var each = alen // n
-            var i = 0
-            while i < n:
-                sizes.append(each)
-                i = i + 1
-        var out = []
-        var base = 0
-        for s2 in sizes:
-            out.append(self.slice(base, base + s2, 1, ax))
-            base = base + s2
-        return out
-    # general 2-operand axis contraction (sums the product over the listed axis pairs)
-    var _contract = Function(self, o, axaIn, axbIn):
-        if len(axaIn) != len(axbIn):
-            throw "tensordot: the two axis lists must have equal length"
-        var ash = self._shape
-        var bsh = o._shape
-        var axa = []
-        for c0 in axaIn:
-            axa.append(_normAxis(c0, len(ash)))
-        var axb = []
-        for c1 in axbIn:
-            axb.append(_normAxis(c1, len(bsh)))
-        var ci = 0
-        while ci < len(axa):
-            if ash[axa[ci]] != bsh[axb[ci]]:
-                throw "tensordot: contracted dimensions do not match"
-            ci = ci + 1
-        var ast = _strides(ash)
-        var bst = _strides(bsh)
-        var afree = []
-        var d = 0
-        while d < len(ash):
-            var isc = False
-            for c in axa:
-                if c == d:
-                    isc = True
-            if not isc:
-                afree.append(d)
-            d = d + 1
-        var bfree = []
-        d = 0
-        while d < len(bsh):
-            var isc = False
-            for c in axb:
-                if c == d:
-                    isc = True
-            if not isc:
-                bfree.append(d)
-            d = d + 1
-        var kdims = []
-        for c in axa:
-            kdims.append(ash[c])
-        var K = _prod(kdims)
-        var kst = _strides(kdims)
-        var rshape = []
-        for d2 in afree:
-            rshape.append(ash[d2])
-        for d2 in bfree:
-            rshape.append(bsh[d2])
-        var rst = _strides(rshape)
-        var rsize = _prod(rshape)
-        var flat = []
-        var f = 0
-        while f < rsize:
-            var aoff0 = 0
-            var i = 0
-            while i < len(afree):
-                aoff0 = aoff0 + ((f // rst[i]) % rshape[i]) * ast[afree[i]]
-                i = i + 1
-            var boff0 = 0
-            var j = 0
-            while j < len(bfree):
-                boff0 = boff0 + ((f // rst[len(afree) + j]) % rshape[len(afree) + j]) * bst[bfree[j]]
-                j = j + 1
-            var s = _zeroOf(self._dtype)
-            var kk = 0
-            while kk < K:
-                var aoff = aoff0
-                var boff = boff0
-                var c = 0
-                while c < len(axa):
-                    var kc = (kk // kst[c]) % kdims[c]
-                    aoff = aoff + kc * ast[axa[c]]
-                    boff = boff + kc * bst[axb[c]]
-                    c = c + 1
-                s = s + self._data[aoff] * o._data[boff]
-                kk = kk + 1
-            flat.append(s)
-            f = f + 1
-        return _make(flat, rshape, self._dtype)
-    var contract = Function(self, o, axa, axb):
-        # Each axis argument is an Integer (a single axis) or a List of axes, like native's readAxisList.
-        return self._contract(o, _readAxisList(axa), _readAxisList(axb))
-    # axes is either an Integer N (contract the last N axes of self against the first N of o) or a
-    # [a-axes, b-axes] pair, each itself an Integer or a List of Integers (NumPy-style, negative axes
-    # allowed). Gradient wiring reuses the matmul-shaped backward (_tdBackA/_tdBackB): the Integer
-    # form always qualifies; the list-axes form only qualifies when it picks the SAME axes the
-    # Integer form would (self's trailing axes vs o's leading axes) -- any other axis pairing stays
-    # forward-only rather than silently computing a wrong gradient.
-    var tensordot = Function(self, o, axes):
-        var axa = []
-        var axb = []
-        var isIntForm = type(axes) == "Integer"
-        if isIntForm:
-            if axes < 0:
-                throw "tensordot: the axis count must be non-negative"
-            var nd = len(self._shape)
-            if axes > nd:
-                throw "tensordot: axis count exceeds the tensor rank"
-            var i = nd - axes
-            while i < nd:
-                axa.append(i)
-                i = i + 1
-            var j = 0
-            while j < axes:
-                axb.append(j)
-                j = j + 1
-        elif type(axes) == "List":
-            if len(axes) != 2:
-                throw "tensordot: axes must be an Integer or a [a-axes, b-axes] pair"
-            axa = _readAxisList(axes[0])
-            axb = _readAxisList(axes[1])
-        else:
-            throw "tensordot: axes must be an Integer or a [a-axes, b-axes] pair"
-        var r = self._contract(o, axa, axb)
-        var gradAxes = None
-        if isIntForm and axes > 0:
-            gradAxes = axes
-        elif not isIntForm and len(axa) > 0 and _matmulShapedAxes(axa, axb, len(self._shape)):
-            gradAxes = len(axa)
-        if gradAxes != None and _grad_enabled() and (self._req or o._req) and self._dtype == "Float":
-            var aT = self
-            var bT = o
-            var ax2 = gradAxes
-            r._req = True
-            r._parents = [aT, bT]
-            r._bw = Function(g):
-                aT._tdBackA(bT, g, ax2)
-                bT._tdBackB(aT, g, ax2)
-                return None
-        return r
-    # tensordot grad helpers (Float). For the tested case (axes=1) this is matmul-like.
-    var _tdBackA = Function(self, b, g, axes):
-        # grad_a = tensordot(g, b, over b's non-contracted axes) — implemented for the matmul case
-        var ga = g.matmul(b.transpose())
-        self._addGrad(ga._data, List(self._shape))
-        return None
-    var _tdBackB = Function(self, a, g, axes):
-        var gb = a.transpose().matmul(g)
-        self._addGrad(gb._data, List(self._shape))
-        return None
-
-    # --- autograd control ---
-    var detach = Function(self):
-        return _make(List(self._data), List(self._shape), self._dtype)
+    var _get_grad_ = Function(self): return None if self._gradient == None else _Tensor(self._gradient)
+    var requiresgrad = Function(self, flag = ...):
+        if flag == ...:
+            return self._requires
+        if flag and self._array.complex:
+            throw _FLOAT_ONLY
+        self._requires = Bool(flag)
+        if not flag:
+            self._inputs = None
+    var backward = Function(self, seed = None): _backward(self, seed)
     var zerograd = Function(self):
-        self.grad = None
-        return None
-    var backward = Function(self, seed = None):
-        if not self._req:
-            throw "backward: this tensor does not require grad"
-        # Iterative post-order DFS (an explicit work-stack, NOT recursion): a deep chain of ops
-        # (thousands of nodes, e.g. x+x+...+x) would otherwise recurse one native call frame per
-        # node and hit the recursion-depth guard. Each stack entry is [node, expanded]; a node is
-        # pushed once unexpanded, then re-pushed as expanded (with its parents pushed in between,
-        # so they pop — and append to topo — first), matching the recursive version's topo order.
-        var topo = []
-        var seen = Set()
-        var stack = [[self, False]]
-        while len(stack) > 0:
-            var top = stack.pop()
-            var t = top[0]
-            if top[1]:
-                topo.append(t)
-            else:
-                if id(t) in seen:
-                    continue
-                seen.add(id(t))
-                stack.append([t, True])
-                for p in t._parents:
-                    if not (id(p) in seen):
-                        stack.append([p, False])
-        if seed == None:
-            # Only a scalar (single-element) tensor gets an implicit seed of 1.0; a non-scalar needs an
-            # explicit upstream gradient, since summing its elements would be an unrequested reduction.
-            if len(self._data) != 1:
-                throw "backward: a seed gradient is required for a non-scalar tensor"
-            self.grad = _make([1.0], List(self._shape), "Float")
-        else:
-            self.grad = seed
-        var idx = len(topo) - 1
-        while idx >= 0:
-            var t = topo[idx]
-            if t._bw != None and t.grad != None:
-                t._bw(t.grad)
-            idx = idx - 1
-        return None
+        self._gradient = None
+    var detach = Function(self): return _Tensor(self._array)
 
-    # serialization: gradient-free tensors round-trip by value; grad-requiring ones refuse
+    var exp = Function(self): return _math(self, "exp")
+    var log = Function(self): return _math(self, "log")
+    var log10 = Function(self): return _math(self, "log10")
+    var log2 = Function(self): return _math(self, "log2")
+    var sqrt = Function(self): return _math(self, "sqrt")
+    var cbrt = Function(self): return _math(self, "cbrt")
+    var square = Function(self): return _math(self, "square")
+    var reciprocal = Function(self): return _math(self, "reciprocal")
+    var abs = Function(self): return _math(self, "abs")
+    var sign = Function(self): return _math(self, "sign")
+    var floor = Function(self): return _math(self, "floor")
+    var ceil = Function(self): return _math(self, "ceil")
+    var round = Function(self): return _math(self, "round")
+    var trunc = Function(self): return _math(self, "trunc")
+    var sin = Function(self): return _math(self, "sin")
+    var cos = Function(self): return _math(self, "cos")
+    var tan = Function(self): return _math(self, "tan")
+    var asin = Function(self): return _math(self, "asin")
+    var acos = Function(self): return _math(self, "acos")
+    var atan = Function(self): return _math(self, "atan")
+    var sinh = Function(self): return _math(self, "sinh")
+    var cosh = Function(self): return _math(self, "cosh")
+    var tanh = Function(self): return _math(self, "tanh")
+    var asinh = Function(self): return _math(self, "asinh")
+    var acosh = Function(self): return _math(self, "acosh")
+    var atanh = Function(self): return _math(self, "atanh")
+    var relu = Function(self): return _math(self, "relu")
+    var sigmoid = Function(self): return _math(self, "sigmoid")
+    var softplus = Function(self): return _math(self, "softplus")
+    var erf = Function(self): return _math(self, "erf")
+    var pow = Function(self, p): return _power(self, _args.number(p, "p"))
+
     var _getstate_ = Function(self):
-        if self._req:
+        if self._requires:
             throw "cannot serialize a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)"
-        return {"data": List(self._data), "shape": List(self._shape), "dtype": self._dtype}
-    var _setstate_ = Function(self, state):
-        self._data = state["data"]
-        self._shape = state["shape"]
-        self._dtype = state["dtype"]
-        self.grad = None
-        self._req = False
-        self._bw = None
-        self._parents = []
-        return None
+        return [self.dtype(), self.shape(), List(map(_complex.pack, self._array.data)) if self._array.complex else self._array.data[:]]
+    var _setstate_ = Function(self, state): self._init_(_restored(_args.items(state)))
+    var _inspectmembers_ = Function(self):
+        var listed = Function(names, text): return List(map(Function(name): return name + text, names.split()))
+        return (listed("all any", "(axis = None) -> Bool") + listed("eq ne lt le gt ge logicaland logicalor logicalxor maximum minimum matmul", "(other) -> Tensor")
+            + listed("sum mean prod min max argmin argmax ptp median cumsum cumprod squeeze flip sort argsort", "(axis = None) -> Tensor")
+            + listed("std var", "(axis = None, ddof = 0) -> Tensor")
+            + listed("transpose flatten logicalnot real imag conj conjugate angle detach", "() -> Tensor")
+            + listed("exp log log10 log2 sqrt cbrt square reciprocal abs sign floor ceil round trunc", "() -> Tensor")
+            + listed("sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh relu sigmoid softplus erf", "() -> Tensor")
+            + ["shape() -> List", "ndim() -> Integer", "size() -> Integer", "dtype() -> String", "item() -> Number", "tolist() -> List",
+               "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "reshape(shape) -> Tensor", "permute(axes) -> Tensor",
+               "apply(fn) -> Tensor", "astype(dtype) -> Tensor", "dot(other) -> Number", "clip(lo, hi) -> Tensor",
+               "expanddims(axis) -> Tensor", "swapaxes(axis1, axis2) -> Tensor", "broadcastto(shape) -> Tensor",
+               "repeat(count, axis = None) -> Tensor", "tile(reps) -> Tensor", "slice(start, stop, step, axis = 0) -> Tensor",
+               "take(indices, axis = 0) -> Tensor", "requiresgrad(flag = None) -> Bool", "grad: Tensor",
+               "backward(seed = None) -> None", "zerograd() -> None", "pow(p) -> Tensor"])
+var _Tensor = Tensor              # the class; the module's `Tensor` is a function
 
-    var _str_ = Function(self):
-        return _fmtElem(self.tolist())
-
-    var _eq_ = Function(self, o):
-        if type(o) != "Tensor":
-            return False
-        if self._shape != o._shape:
-            return False
-        var i = 0
-        while i < len(self._data):
-            if not (self._data[i] == o._data[i]):
-                return False
-            i = i + 1
-        return True
-
-# ---- internal constructor from flat+shape (module-level; used by every op) -----------------------
-var _make = Function(flat, shape, dtype):
-    # Single chokepoint for shape validation (mirrors native readShape + checkedNumel): every axis
-    # must be non-negative -- else a negative dim slips past the _prod size cap (a negative product
-    # is never > _MAX_ELEMS) and builds a garbage-shaped tensor silently.
-    for _sd in shape:
-        if _sd < 0:
-            throw "Tensor shape dimensions must be non-negative"
-    discard _reqDtype(dtype)
-    if _prod(shape) > _MAX_ELEMS:
-        throw "Tensor too large"
-    var t = Tensor([], dtype)
-    t._data = flat
-    t._shape = shape
-    t._dtype = dtype
-    return t
-
-# `var` is a keyword, so the variance reducer is declared as `varr` above; the interpreter's class
-# constructor (mkClass in interp.ki) aliases it to the callable name `var` automatically.
-
-# ================================================================= creation
-var Tensor = Tensor
-var tensor = Tensor
-var zeros = Function(shape, dtype = "Float", requiresgrad = False):
-    var n = _prod(shape)
-    if n > _MAX_ELEMS:
-        throw "Tensor too large"
-    var flat = []
-    var i = 0
-    while i < n:
-        flat.append(_zeroOf(dtype))
-        i = i + 1
-    var t = _make(flat, List(shape), dtype)
-    if requiresgrad:
-        t.requiresgrad(True)
-    return t
-var ones = Function(shape, dtype = "Float", requiresgrad = False):
-    var n = _prod(shape)
-    if n > _MAX_ELEMS:
-        throw "Tensor too large"
-    var one = _coerce(1, dtype)
-    var flat = []
-    var i = 0
-    while i < n:
-        flat.append(one)
-        i = i + 1
-    var t = _make(flat, List(shape), dtype)
-    if requiresgrad:
-        t.requiresgrad(True)
-    return t
-var full = Function(shape, value, dtype = "Float", requiresgrad = False):
-    var n = _prod(shape)
-    if n > _MAX_ELEMS:
-        throw "Tensor too large"
-    var v = _coerce(value, dtype)
-    var flat = []
-    var i = 0
-    while i < n:
-        flat.append(v)
-        i = i + 1
-    var t = _make(flat, List(shape), dtype)
-    if requiresgrad:
-        t.requiresgrad(True)
-    return t
-var eye = Function(n, dtype = "Float"):
-    if n * n > _MAX_ELEMS:
-        throw "Tensor too large"
-    var flat = []
-    var i = 0
-    while i < n:
-        var j = 0
-        while j < n:
-            if i == j:
-                flat.append(_coerce(1, dtype))
-            else:
-                flat.append(_zeroOf(dtype))
-            j = j + 1
-        i = i + 1
-    return _make(flat, [n, n], dtype)
-# identity is a native alias for eye (an n*n identity matrix).
-var identity = eye
-# arange(stop) / arange(start, stop[, step]); keyword names start/stop/step match native. A lone
-# value (positional or via the stop= keyword) is the stop; start defaults to 0, step to 1.
-var arange = Function(start = None, stop = None, step = None):
-    var lo = start
-    var hi = stop
-    var st = step
-    if hi == None:          # single-value form: the one value given means stop, not start
-        hi = lo
-        lo = 0
-    if lo == None:
-        lo = 0
-    if st == None:
-        st = 1
-    if hi == None:
-        throw "arange: missing stop"
-    # rest of the body uses lo/hi/st
-    var start = lo
-    var stop = hi
-    if st == 0:
-        throw "arange step must be non-zero"
-    # Estimate the element count analytically before looping at all: an interpreted loop (this is a
-    # tree-walker running IN a tree-walker) makes iterating up to the element cap one at a time far
-    # slower than native code doing the same, so a wildly out-of-range span/step must be rejected
-    # up front rather than only once the in-loop cap check (still kept as a precision backstop) fires.
-    var estCount = (Float(stop) - Float(start)) / Float(st)
-    if estCount > Float(_MAX_ELEMS):
-        throw "Tensor too large"
-    var flat = []
-    var v = start
-    while (st > 0 and v < stop) or (st < 0 and v > stop):
-        flat.append(Float(v))
-        if len(flat) > _MAX_ELEMS:
-            throw "Tensor too large"
-        v = v + st
-    return _make(flat, [len(flat)], "Float")
-var zeroslike = Function(t):
-    return zeros(t.shape(), t.dtype())
-var oneslike = Function(t):
-    return ones(t.shape(), t.dtype())
-var linspace = Function(start, stop, num):
-    if num < 0:
-        throw "linspace: num must be non-negative"
-    if num > _MAX_ELEMS:
-        throw "Tensor too large"
-    var flat = []
-    if num == 1:
-        flat.append(Float(start))
-    else:
-        var step = (Float(stop) - Float(start)) / Float(num - 1)
-        var i = 0
-        while i < num:
-            flat.append(Float(start) + step * Float(i))
-            i = i + 1
-    return _make(flat, [num], "Float")
-
-# ================================================================= module-level ops (delegate to methods)
-var where = Function(cond, x, y):
-    return cond.selwhere(x, y)
-var tensordot = Function(a, b, axes):
-    return a.tensordot(b, axes)
-var contract = Function(a, b, axa, axb):
-    return a.contract(b, axa, axb)
-var det = Function(m):
-    return m.det()
-var trace = Function(m):
-    return m.trace()
-var inv = Function(m):
-    return m.inv()
-var solve = Function(a, b):
-    return a.solve(b)
-var norm = Function(t, ord = 2):
-    return t.norm(ord)
-var outer = Function(a, b):
-    return a.outer(b)
-var inner = Function(a, b):
-    return a.inner(b)
-var cross = Function(a, b):
-    return a.cross(b)
-var diag = Function(t, k = 0):
-    return t.diag(k)
-var tril = Function(t, k = 0):
-    return t.tril(k)
-var triu = Function(t, k = 0):
-    return t.triu(k)
-var kron = Function(a, b):
-    return a.kron(b)
-var nonzero = Function(t):
-    return t.nonzero()
-var split = Function(t, n, axis = 0):
-    return t.split(n, axis)
-var unique = Function(t):
-    return t.unique()
-var searchsorted = Function(t, v):
-    return t.searchsorted(v)
-var concatenate = Function(tensors, axis = 0):
-    if len(tensors) == 0:
-        throw "concatenate: expected at least one Tensor"
-    if axis == 0:
-        return tensors[0].catrows(tensors[1:len(tensors)])
-    # general axis: concat along axis 0 of the axis-fronted views, then move back
-    var fronted = []
-    for t in tensors:
-        fronted.append(t.swapaxes(0, axis))
-    return concatenate(fronted, 0).swapaxes(0, axis)
-var stack = Function(tensors, axis = 0):
-    var expanded = []
-    for t in tensors:
-        expanded.append(t.expanddims(0))
-    var r = concatenate(expanded, 0)
-    if axis == 0:
-        return r
-    return r.swapaxes(0, axis)
-# A naive but general einsum (forward only, Float): handles transpose, diagonal, trace, sum,
-# matmul, outer, batched contraction — any subscript string over up to 3 Float operands. Mirrors
-# stdlib_tensor.hpp's einsumT exactly (label bookkeeping, validation order, the coordinate odometer).
-var einsum = Function(spec, a, b = None, c = None):
-    var ops = [a]
-    if b != None:
-        ops.append(b)
-    if c != None:
-        ops.append(c)
-    var s = ""
-    for ch in spec:
-        if ch != " " and ch != "\t":
-            s = s + ch
-    var lhs = s
-    var rhs = ""
-    var explicitOut = False
-    var arrowIdx = s.find("->")
-    if arrowIdx >= 0:
-        explicitOut = True
-        lhs = s[0:arrowIdx]
-        rhs = s[arrowIdx + 2:len(s)]
-    var insub = []
-    var cur = ""
-    for ch in lhs:
-        if ch == ",":
-            insub.append(cur)
-            cur = ""
+# Whether gradients are recorded, and the operations that have warned about breaking the graph.
+var _mode = {"tracking": True, "warned": Set()}
+# The tensor of a result computed from `inputs`, [tensor, gradient rule] each; a rule runs only if it is needed.
+var _recorded = Function(array, inputs):
+    var out = _Tensor(array)
+    if _mode["tracking"]:
+        var needed = List(filter(Function(input): return input[0]._requires, inputs))
+        if len(needed) > 0 and not array.complex:
+            out._requires = True
+            out._inputs = needed
+    return out
+# A reduction to one number: a plain number, unless a gradient has to flow through it.
+var _recordedNumber = Function(x, t, rule):
+    return _recorded(_Array([], [x]), [[t, rule]]) if t._requires and _mode["tracking"] else x
+var _detached = Function(t, name):
+    if t._requires and _mode["tracking"] and name not in _mode["warned"]:
+        _mode["warned"].add(name)
+        _eprint("warning: tensor " + name + " is not differentiable; its result is detached from the gradient graph "
+            + "(call detach() or use nograd() to do this intentionally; this warning fires once per operation)")
+var _accumulate = Function(t, g):
+    t._gradient = g if t._gradient == None else _zipped(t._gradient, g, _add)
+var _backward = Function(root, seed):
+    if type(seed) != "None" and (type(seed) != "Tensor" or seed._array.complex):
+        throw "backward: the seed must be a Float Tensor"
+    if root._array.complex:
+        throw "backward: gradients are Float-only"
+    if not root._requires:
+        throw "backward: this tensor does not require grad"
+    var start = _filled(root._array.shape, 1.0)
+    if type(seed) != "None":
+        start = seed._array
+        if start.shape != root._array.shape:
+            throw "backward: the seed gradient shape must match the tensor"
+    elif len(start.data) != 1:
+        throw "backward: a seed gradient is required for a non-scalar tensor"
+    # Inputs before results; an explicit stack, because graphs get deep.
+    var order = []
+    var seen = Set([id(root)])
+    var pending = [[root, 0]]             # [tensor, how many of its inputs are done]
+    while len(pending) > 0:
+        var t = pending[-1][0]
+        var next = pending[-1][1]
+        if t._inputs != None and next < len(t._inputs):
+            pending[-1][1] = next + 1
+            var input = t._inputs[next][0]
+            if id(input) not in seen:
+                seen.add(id(input))
+                pending.append([input, 0])
         else:
-            cur = cur + ch
-    insub.append(cur)
-    if len(insub) != len(ops):
-        throw "einsum: the number of operands does not match the subscripts"
-    var sz = {}
-    var o = 0
-    while o < len(ops):
-        var t = ops[o]
-        if type(t) != "Tensor":
-            throw "einsum expects Tensor operands"
-        var sub = insub[o]
-        if len(sub) != t.ndim():
-            throw "einsum: a subscript length does not match its operand rank"
-        var shp = t.shape()
-        var i = 0
-        while i < len(sub):
-            var L = sub[i]
-            if L in sz:
-                if sz[L] != shp[i]:
-                    throw "einsum: inconsistent dimension for an index"
-            else:
-                sz[L] = shp[i]
-            i = i + 1
-        o = o + 1
-    var outl = ""
-    if explicitOut:
-        outl = rhs
-    else:
-        var cnt = {}
-        for sub2 in insub:
-            for ch2 in sub2:
-                if ch2 in cnt:
-                    cnt[ch2] = cnt[ch2] + 1
-                else:
-                    cnt[ch2] = 1
-        var onceLabels = []
-        for k2 in cnt.keys():
-            if cnt[k2] == 1:
-                onceLabels.append(k2)
-        onceLabels.sort()
-        for ol in onceLabels:
-            outl = outl + ol
-    if explicitOut:
-        for ch3 in outl:
-            if not (ch3 in sz):
-                throw "einsum: output label '" + ch3 + "' does not appear in any input"
-        var outSeen = Set([])
-        for ch4 in outl:
-            if ch4 in outSeen:
-                throw "einsum: output label '" + ch4 + "' appears more than once"
-            outSeen.add(ch4)
-    var labels = []
-    for ch5 in outl:
-        labels.append(ch5)
-    var allLabelsSet = Set([])
-    var allLabelsList = []
-    for sub3 in insub:
-        for ch6 in sub3:
-            if not (ch6 in allLabelsSet):
-                allLabelsSet.add(ch6)
-                allLabelsList.append(ch6)
-    allLabelsList.sort()
-    var outlSet = Set([])
-    for ch7 in outl:
-        outlSet.add(ch7)
-    for ch8 in allLabelsList:
-        if not (ch8 in outlSet):
-            labels.append(ch8)
-    var pos = {}
-    var li = 0
-    while li < len(labels):
-        pos[labels[li]] = li
-        li = li + 1
-    var lsz = []
-    for lb in labels:
-        lsz.append(sz[lb])
-    var oshape = []
-    for oc in outl:
-        oshape.append(sz[oc])
-    var nOut = len(outl)
-    var ost = _strides(oshape)
-    var ists = []
-    var o2 = 0
-    while o2 < len(ops):
-        ists.append(_strides(ops[o2].shape()))
-        o2 = o2 + 1
-    var total = _prod(lsz)
-    var outFlat = []
-    var oi2 = 0
-    var outSize = _prod(oshape)
-    while oi2 < outSize:
-        outFlat.append(0.0)
-        oi2 = oi2 + 1
-    var coord = []
-    var ci = 0
-    while ci < len(labels):
-        coord.append(0)
-        ci = ci + 1
-    var opsData = []
-    var o3 = 0
-    while o3 < len(ops):
-        opsData.append(ops[o3].flat())
-        o3 = o3 + 1
-    var t3 = 0
-    while t3 < total:
-        var prod = 1.0
-        var o4 = 0
-        while o4 < len(ops):
-            var off = 0
-            var sub4 = insub[o4]
-            var i4 = 0
-            while i4 < len(sub4):
-                off = off + coord[pos[sub4[i4]]] * ists[o4][i4]
-                i4 = i4 + 1
-            prod = prod * opsData[o4][off]
-            o4 = o4 + 1
-        var ooff = 0
-        var i5 = 0
-        while i5 < nOut:
-            ooff = ooff + coord[i5] * ost[i5]
-            i5 = i5 + 1
-        outFlat[ooff] = outFlat[ooff] + prod
-        var ii = len(labels) - 1
-        var carrying = True
-        while carrying and ii >= 0:
-            coord[ii] = coord[ii] + 1
-            if coord[ii] < lsz[ii]:
-                carrying = False
-            else:
-                coord[ii] = 0
-                ii = ii - 1
-        t3 = t3 + 1
-    return _make(outFlat, oshape, "Float")
+            order.append(t)
+            discard pending.pop()
+    # Only leaves keep a gradient from one call to the next.
+    for t in order:
+        if t._inputs != None:
+            t._gradient = None
+    _accumulate(root, start)
+    for t in order[::-1]:
+        if t._inputs != None and t._gradient != None:
+            for input, rule in t._inputs:
+                _accumulate(input, rule(t._gradient))
+var nograd = Function() -> NoGradContext:
+    class NoGradContext:
+        var _init_ = Function(self):
+            self._before = True
+        var _str_ = Function(self): return "<nograd>"
+        var _enter_ = Function(self):
+            self._before = _mode["tracking"]
+            _mode["tracking"] = False
+            return self
+        var _exit_ = Function(self):
+            _mode["tracking"] = self._before
+    return NoGradContext()
 
-# the grad-mode context manager: `with tensor.nograd():` disables tracking for the block
-class _NoGrad:
-    var _enter_ = Function(self):
-        self._prev = _grad_on[0]
-        _grad_on[0] = False
-        return self
-    var _exit_ = Function(self):
-        _grad_on[0] = self._prev
-        return None
-var nograd = Function():
-    return _NoGrad()
+# ---- conversions ----
+# Group the flat `items` into nested rows, innermost first; `join` makes one row.
+var _nested = Function(items, shape, join):
+    for i in range(len(shape) - 1, -1, -1):
+        var d = shape[i]
+        var rows = items
+        items = List(map(Function(k): return join(rows[k * d:(k + 1) * d]), range(_product(shape[:i]))))
+    return items[0]
+var _equal = Function(a, b):
+    if a.shape != b.shape:
+        return False
+    return all(map(Function(pair): return pair[0] == pair[1], zip(_promoted(a).data, _promoted(b).data) if a.complex != b.complex else zip(a.data, b.data)))
+var _close = Function(t, other, relTol, absTol):
+    if type(other) != "Tensor":
+        throw "compare expects a Tensor"
+    var a = t._array
+    var b = other._array
+    if a.shape != b.shape:
+        return False
+    var relative = _args.number(relTol, "rel_tol")
+    var absolute = _args.number(absTol, "abs_tol")
+    var near = _args.close
+    if a.complex or b.complex:
+        near = _complex.close
+        a = _promoted(a)
+        b = _promoted(b)
+    return all(map(Function(pair): return near(pair[0], pair[1], relative, absolute), zip(a.data, b.data)))
+var _element = Function(complex, who):
+    return Function(v): return _complex.coerce(v, who) if complex else _args.number(v, who)
+var _applied = Function(t, fn):
+    _detached(t, "apply()")
+    var checked = _element(t._array.complex, "apply result")
+    return _Tensor(_mapped(t._array, Function(x): return checked(fn(x)), t._array.complex))
+var _wantsComplex = Function(dtype):
+    if type(dtype) == "None":
+        return False
+    if _args.string(dtype, "dtype") != "Float" and dtype != "Complex":
+        throw "Tensor dtype must be \"Float\" or \"Complex\""
+    return dtype == "Complex"
+var _converted = Function(t, dtype):
+    _detached(t, "astype()")
+    return _Tensor(_promoted(t._array)) if _wantsComplex(dtype) else t.real()
+var _restored = Function(state):
+    if len(state) < 3:
+        throw "Tensor _setstate_: malformed state"
+    var complex = _args.string(state[0], "dtype") == "Complex"
+    var shape = _counted(state[1])
+    var n = _size(shape)
+    var read = Function(v): return _complex.unpack(v, "Tensor _setstate_: complex element must be [re, im]") if complex else _args.number(v, "x")
+    var data = List(map(read, state[2]))
+    if len(data) != n:
+        throw "tensor data size does not match its shape"
+    return _Array(shape, data, complex)
+
+# ---- operators ----
+var _isComplex = Function(v): return type(v) == "Complex" or type(v) == "Tensor" and v._array.complex
+var _noComplex = Function(t, o, message):
+    if t._array.complex or _isComplex(o):
+        throw message
+var _OPERATORS = {"+": _add, "-": _subtract, "*": _multiply, "/": _divide}
+var _arithmetic = Function(t, o, op):
+    var f = _OPERATORS[op]
+    if t._array.complex or _isComplex(o):
+        _detached(t, "complex-valued arithmetic")
+        if type(o) != "Tensor":
+            var z = _complex.coerce(o, "scalar")
+            return _Tensor(_mapped(_promoted(t._array), Function(x): return f(x, z), True))
+        _detached(o, "complex-valued arithmetic")
+        return _Tensor(_zipped(_promoted(t._array), _promoted(o._array), f, True))
+    var a = t._array
+    if type(o) != "Tensor":
+        var s = _args.number(o, "scalar")
+        return _recorded(_mapped(a, Function(x): return f(x, s)), [[t, Function(g): return g if op == "+" or op == "-" else _mapped(g, Function(x): return f(x, s))]])
+    var b = o._array
+    var rules = _RULES[op](a, b)
+    return _recorded(_zipped(a, b, f), [[t, Function(g): return _sumTo(rules[0](g), a.shape)], [o, Function(g): return _sumTo(rules[1](g), b.shape)]])
+# The gradients of a op b, before a broadcast is undone.
+var _same = Function(g): return g
+var _RULES = {"+": Function(a, b): return [_same, _same], "-": Function(a, b): return [_same, _negated],
+    "*": Function(a, b): return [Function(g): return _times(g, b), Function(g): return _times(g, a)],
+    "/": Function(a, b): return [Function(g): return _zipped(g, b, _divide), Function(g): return _negated(_zipped(_times(g, a), _times(b, b), _divide))]}
+var _floorMod = Function(x, y):
+    var r = _libm.fmod(x, y)
+    return r + y if r != 0.0 and (r < 0.0) != (y < 0.0) else r
+var _divided = Function(t, o, op, name, f):
+    _noComplex(t, o, "% and // are Float-only on tensors")
+    _detached(t, op)
+    var checked = Function(x, y):
+        if y == 0.0:
+            throw "tensor " + name + " by zero"
+        return f(x, y)
+    if type(o) == "Tensor":
+        return _Tensor(_zipped(t._array, o._array, checked))
+    var s = _args.number(o, "scalar")
+    if s == 0.0:
+        throw "tensor " + name + " by zero"
+    return _Tensor(_mapped(t._array, Function(x): return f(x, s)))
+var _COMPARISONS = {"eq": Function(x, y): return Float(x == y), "ne": Function(x, y): return Float(x != y),
+    "lt": Function(x, y): return Float(x < y), "le": Function(x, y): return Float(x <= y),
+    "gt": Function(x, y): return Float(x > y), "ge": Function(x, y): return Float(x >= y)}
+var _masked = Function(t, o, name):
+    var f = _COMPARISONS[name]
+    var a = _real(t._array, "comparison")
+    if type(o) == "Tensor":
+        return _Tensor(_zipped(a, _real(o._array, "comparison"), f))
+    var s = _args.number(o, "scalar")
+    return _Tensor(_mapped(a, Function(x): return f(x, s)))
+var _ordered = Function(t, o, name):
+    _noComplex(t, o, "ordering comparisons are not defined for Complex tensors (complex is unordered)")
+    return _masked(t, o, name)
+var _logical = Function(t, o, f):
+    var a = _real(t._array, "logical op")
+    if type(o) != "Tensor":
+        throw "logical op expects a Tensor"
+    return _Tensor(_zipped(a, _real(o._array, "logical op"), Function(x, y): return Float(f(x != 0.0, y != 0.0))))
+
+# ---- indexing ----
+# [first index, count, step] of a slice of an axis of n elements
+var _resolved = Function(start, stop, step, n):
+    var by = 1 if type(step) == "None" else _args.integer(step, "slice bound")
+    if by == 0:
+        throw "slice step cannot be zero"
+    var low = 0 if by > 0 else -1
+    var high = n if by > 0 else n - 1
+    var bound = Function(v, default):
+        if type(v) == "None":
+            return default
+        var i = _args.integer(v, "slice bound")
+        return max(low, min(high, i + n if i < 0 else i))
+    var first = bound(start, low if by > 0 else high)
+    var last = bound(stop, high if by > 0 else low)
+    return [first, len(range(first, last, by)), by]
+var _BASIC = Set(["Slice", "None", type(...)])
+var _isBasic = Function(keys): return any(map(Function(key): return type(key) in _BASIC, keys))
+# The part of `shape` that integers, slices, `...` and None select: [shape, steps, base] for a walk.
+var _region = Function(shape, keys):
+    var dots = len(List(filter(Function(key): return type(key) == type(...), keys)))
+    var used = len(List(filter(Function(key): return type(key) != type(...) and type(key) != "None", keys)))
+    if dots > 1:
+        throw "an index can have at most one ellipsis (...)"
+    if used > len(shape):
+        throw "too many indices for tensor"
+    var strides = _strides(shape)
+    var basic = _isBasic(keys)
+    var out = [[], [], 0]
+    var axis = 0
+    for key in keys + ([] if dots > 0 else [...]):
+        if type(key) == "None":
+            out[0].append(1)
+            out[1].append(0)
+        elif type(key) == type(...):
+            out[0].extend(shape[axis:axis + len(shape) - used])
+            out[1].extend(strides[axis:axis + len(shape) - used])
+            axis = axis + len(shape) - used
+        elif type(key) == "Slice":
+            var part = _resolved(key.start, key.stop, key.step, shape[axis])
+            out[0].append(part[1])
+            out[1].append(part[2] * strides[axis] if part[1] > 1 else 0)
+            out[2] = out[2] + part[0] * strides[axis]
+            axis = axis + 1
+        else:
+            if type(key) != "Integer" and not basic:
+                throw "Tensor index must be Integer"
+            out[2] = out[2] + _wrapped(_args.integer(key, "tensor index"), shape[axis], "Tensor index out of range") * strides[axis]
+            axis = axis + 1
+    return out
+var _item = Function(t, keys):
+    var a = t._array
+    var key = keys[0]
+    if _isBasic(keys):
+        if len(keys) == 1 and type(key) == "Slice":
+            if len(a.shape) == 0:
+                throw "cannot slice a 0-D tensor"
+            _detached(t, "[] slicing (use .slice() to keep gradients)")
+        else:
+            _detached(t, "[] slicing (use .slice()/.take() to keep gradients)")
+    elif len(keys) == 1 and type(key) == "Tensor":
+        if key._array.shape != a.shape:
+            throw "boolean mask must match the tensor shape"
+        _detached(t, "[] boolean indexing")
+        var picked = List(map(Function(pair): return pair[0], filter(Function(pair): return pair[1] != 0.0, zip(a.data, key._array.data))))
+        return _Tensor(_Array([len(picked)], picked, a.complex))
+    elif len(keys) == 1 and type(key) == "List":
+        _detached(t, "[] fancy indexing (use .take() to keep gradients)")
+        var rows = List(map(Function(i): return _args.integer(i, "index"), key))
+        if len(a.shape) == 0:
+            throw "cannot index a 0-D tensor"
+        var where = _rows(a.shape, 0, rows)
+        return _Tensor(_Array([len(rows)] + a.shape[1:], List(map(Function(at): return a.data[at], where)), a.complex))
+    var region = _region(a.shape, keys)
+    var picked = _gather(a, region[0], region[1], region[2])
+    return picked.data[0] if len(region[0]) == 0 else _Tensor(picked)
+var _assign = Function(t, keys, value):
+    var a = t._array
+    if t._requires or t._inputs != None:
+        throw "Tensor element assignment is not allowed on a grad-tracking tensor (it would desync the autograd graph); detach() first, or rebind functionally"
+    var basic = _isBasic(keys)
+    if not basic and len(keys) != len(a.shape):
+        throw "Tensor element assignment needs a full index (one per dimension)"
+    var region = _region(a.shape, keys)
+    var where = _offsets(region[0], region[1], region[2])
+    var values = []
+    if basic and type(value) == "Tensor":
+        var source = value._array
+        if len(source.data) != 1 and source.shape != region[0]:
+            throw "Tensor assignment: value shape does not match the selected region"
+        if source.complex and not a.complex:
+            throw "cannot assign a Complex tensor into a Float tensor"
+        values = _promoted(source).data if a.complex else source.data
+        values = values * len(where) if len(values) == 1 else values
+    else:
+        values = [_element(a.complex, "Tensor assignment" if basic else "Tensor element")(value)] * len(where)
+    var data = a.data[:]                  # other tensors may share the old one
+    for at, x in zip(where, values):
+        data[at] = x
+    t._array = _Array(a.shape, data, a.complex)
+# The elements at the given offsets; the gradient adds up where an element was picked more than once.
+var _picked = Function(t, shape, where):
+    var a = t._array
+    var scatter = Function(g):
+        var data = [0.0] * len(a.data)
+        for i, at in enumerate(where):
+            data[at] = data[at] + g.data[i]
+        return _Array(a.shape, data)
+    return _recorded(_Array(shape, List(map(Function(at): return a.data[at], where)), a.complex), [[t, scatter]])
+var _slice = Function(t, start, stop, step, axis):
+    var shape = t._array.shape
+    var at = _wrapped(0 if type(axis) == "None" else _args.integer(axis, "axis"), len(shape), "slice axis out of range")
+    var part = _resolved(start, stop, step, shape[at])
+    var cut = _cut(t._array, at, part[0], part[1], part[2])
+    return _picked(t, cut[0], _offsets(cut[0], cut[1], cut[2]))
+# The offsets of the given positions along an axis.
+var _rows = Function(shape, axis, indices):
+    var n = shape[axis]
+    var width = _product(shape[axis + 1:])
+    var starts = List(map(Function(i): return _wrapped(i, n, "index out of range") * width, indices))
+    discard _size(_with(shape, axis, len(indices)))
+    var out = []
+    for block in range(_product(shape[:axis])):
+        for start in starts:
+            out.extend(range(block * n * width + start, block * n * width + start + width))
+    return out
+var _take = Function(t, indices, axis):
+    var picks = List(map(Function(i): return _args.integer(i, "index"), _args.items(indices)))
+    var at = 0 if type(axis) == "None" else _args.integer(axis, "axis")
+    var shape = t._array.shape
+    if len(shape) == 0:
+        throw "take: tensor has no axes"
+    at = _wrapped(at, len(shape), "take: axis out of range")
+    return _picked(t, _with(shape, at, len(picks)), _rows(shape, at, picks))
+
+# ---- rearranging ----
+var _reshape = Function(t, shape):
+    var a = t._array
+    return _recorded(_reshaped(a, shape), [[t, Function(g): return _reshaped(g, a.shape)]])
+var _permute = Function(t, axes):
+    var out = _permuted(t._array, axes)
+    var back = sorted(range(len(axes)), key = Function(i): return axes[i])
+    return _recorded(out, [[t, Function(g): return _permuted(g, back)]])
+var _swapped = Function(t, axis1, axis2):
+    var axes = List(range(len(t._array.shape)))
+    var first = _args.integer(axis1, "axis1")
+    var second = _args.integer(axis2, "axis2")
+    var x = _wrapped(first, len(axes), "swapaxes axis out of range")
+    var y = _wrapped(second, len(axes), "swapaxes axis out of range")
+    axes[x] = y
+    axes[y] = x
+    return _permute(t, axes)
+var _squeezed = Function(t, axis):
+    var shape = t._array.shape
+    if axis == None:
+        return _reshape(t, List(filter(Function(d): return d != 1, shape)))
+    if shape[axis] != 1:
+        throw "cannot squeeze an axis whose size is not 1"
+    return _reshape(t, _without(shape, axis))
+var _expanded = Function(t, axis):
+    var shape = t._array.shape
+    var at = _wrapped(axis, len(shape) + 1, "expanddims axis out of range")
+    return _reshape(t, shape[:at] + [1] + shape[at:])
+var _flip = Function(t, axis):
+    var axes = List(range(len(t._array.shape))) if axis == None else [axis]
+    return _recorded(_flipped(t._array, axes), [[t, Function(g): return _flipped(g, axes)]])
+var _broadcastTo = Function(t, shape):
+    var a = t._array
+    discard _size(shape)
+    var out = _spread(a, shape)
+    if out.shape != shape:
+        throw "broadcastto: cannot broadcast to the requested shape"
+    return _recorded(out, [[t, Function(g): return _sumTo(g, a.shape)]])
+var _repeated = Function(t, count, axis):
+    if _args.integer(count, "count") < 0:
+        throw "repeat count must be non-negative"
+    _detached(t, "repeat()")
+    var at = _axisOf(t, axis)
+    var a = t._array if at != None else _reshaped(t._array, [len(t._array.data)])
+    at = 0 if at == None else at
+    discard _size([a.shape[at], count])
+    var shape = _with(a.shape, at, a.shape[at] * count)
+    discard _size(shape)
+    var strides = _strides(a.shape)
+    var out = _gather(a, a.shape[:at + 1] + [count] + a.shape[at + 1:], strides[:at + 1] + [0] + strides[at + 1:])
+    return _Tensor(_Array(shape, out.data, a.complex))
+var _tiled = Function(t, reps):
+    _detached(t, "tile()")
+    var rank = max(len(t._array.shape), len(reps))
+    var dims = [1] * (rank - len(t._array.shape)) + t._array.shape
+    var counts = [1] * (rank - len(reps)) + reps
+    var longer = Function(pair):
+        discard _size(pair)
+        return pair[0] * pair[1]
+    var shape = List(map(longer, zip(dims, counts)))
+    discard _size(shape)
+    var walk = []
+    var steps = []
+    for d, n, step in zip(dims, counts, _strides(dims)):
+        walk.extend([n, d])
+        steps.extend([0, step])
+    return _Tensor(_Array(shape, _gather(t._array, walk, steps).data, t._array.complex))
+
+# ---- products ----
+var _lastTwoSwapped = Function(a):
+    var axes = List(range(len(a.shape)))
+    return _permuted(a, axes[:-2] + [axes[-1], axes[-2]])
+var _batchProduct = Function(a, b):
+    if len(a.shape) < 2 or len(b.shape) < 2:
+        throw "matmul requires tensors of rank >= 2"
+    var m = a.shape[-2]
+    var k = a.shape[-1]
+    var n = b.shape[-1]
+    if k != b.shape[-2]:
+        throw "matmul: inner dimensions differ"
+    var batch = _common(a.shape[:-2], b.shape[:-2])
+    discard _size(batch + [m, n])
+    # The start of each operand's matrix, for every position in the batch.
+    var starts = Function(x):
+        var steps = List(map(Function(pair): return 0 if pair[0] == 1 else pair[1], zip(x.shape[:-2], _strides(x.shape))))
+        return _offsets(batch, [0] * (len(batch) - len(steps)) + steps, 0)
+    var out = []
+    if 0 not in batch:
+        for i, j in zip(starts(a), starts(b)):
+            out.extend(_dense.multiply(a.data[i:i + m * k], b.data[j:j + k * n], m, k, n, _zeroOf(a)))
+    return _Array(batch + [m, n], out, a.complex)
+var _matmul = Function(t, o):
+    var a = t._array
+    var b = o._array
+    if a.complex or b.complex:
+        return _Tensor(_batchProduct(_promoted(a), _promoted(b)))
+    return _recorded(_batchProduct(a, b), [[t, Function(g): return _sumTo(_batchProduct(g, _lastTwoSwapped(b)), a.shape)],
+        [o, Function(g): return _sumTo(_batchProduct(_lastTwoSwapped(a), g), b.shape)]])
+var _dot = Function(t, o):
+    if type(o) != "Tensor":
+        throw "dot expects a Tensor"
+    _detached(t, "dot()")
+    _detached(o, "dot()")
+    var a = t._array
+    var b = o._array
+    if len(a.shape) != 1 or len(b.shape) != 1:
+        throw "dot requires two 1-D tensors"
+    if a.shape != b.shape:
+        throw "dot requires vectors of equal length"
+    if a.complex or b.complex:
+        return _dense.dot(_promoted(a).data, _promoted(b).data, _complex.ZERO)
+    return _dense.dot(a.data, b.data, 0.0)
+
+# ---- reductions ----
+var _sum = Function(t, axis):
+    var a = t._array
+    if axis == None:
+        return _recordedNumber(sum(a.data, _zeroOf(a)), t, Function(g): return _filled(a.shape, g.data[0]))
+    return _recorded(_reduced(a, axis, Function(line): return sum(line, _zeroOf(a)), a.complex),
+        [[t, Function(g): return _spread(_reshaped(g, _with(a.shape, axis, 1)), a.shape)]])
+var _mean = Function(t, axis):
+    var a = t._array
+    var n = Float(len(a.data) if axis == None else a.shape[axis])
+    var over = _complex.coerce(n) if a.complex else n
+    if axis == None:
+        if n == 0.0:
+            throw "mean of an empty tensor"
+        return _recordedNumber(sum(a.data, _zeroOf(a)) / over, t, Function(g): return _filled(a.shape, g.data[0] / n))
+    return _recorded(_reduced(a, axis, Function(line): return _added(line) / over, a.complex),
+        [[t, Function(g): return _mapped(_spread(_reshaped(g, _with(a.shape, axis, 1)), a.shape), Function(x): return x / n)]])
+var _prod = Function(t, axis):
+    _detached(t, "prod()")
+    var at = _axisOf(t, axis)
+    var a = t._array
+    var one = _complex.ONE if a.complex else 1.0
+    if at == None:
+        return _multiplied(a.data, one)
+    return _Tensor(_reduced(a, at, Function(line): return _multiplied(line, one), a.complex))
+# The index of the first NaN, or else of the first largest (or smallest) element.
+var _extremeIndex = Function(line, wantMax):
+    var best = 0
+    for i, x in enumerate(line):
+        if x != x:
+            return i
+        if x > line[best] if wantMax else x < line[best]:
+            best = i
+    return best
+var _extremeOf = Function(line, wantMax): return _nonEmpty(line)[_extremeIndex(line, wantMax)]
+var _wholeExtreme = Function(a, wantMax):
+    if len(a.data) == 0:
+        throw ("max" if wantMax else "min") + " of an empty tensor"
+    return _extremeOf(a.data, wantMax)
+var _extreme = Function(t, axis, wantMax):
+    _detached(t, "max()" if wantMax else "min()")
+    var a = _real(t._array, "min/max")
+    if axis == None:
+        return _wholeExtreme(a, wantMax)
+    return _Tensor(_reduced(a, axis, Function(line): return _extremeOf(line, wantMax)))
+var _argExtreme = Function(t, axis, wantMax):
+    _detached(t, "argmax()" if wantMax else "argmin()")
+    var a = _real(t._array, "argmin/argmax")
+    if len(a.data) == 0:
+        throw "argmin/argmax of an empty tensor"
+    if axis == None:
+        return _extremeIndex(a.data, wantMax)
+    return _Tensor(_reduced(a, axis, Function(line): return Float(_extremeIndex(line, wantMax))))
+var _range = Function(t, axis):
+    _detached(t, "ptp()")
+    var a = _real(t._array, "ptp")
+    if axis == None:
+        return _wholeExtreme(a, True) - _wholeExtreme(a, False)
+    return _Tensor(_reduced(a, axis, Function(line): return _extremeOf(line, True) - _extremeOf(line, False)))
+var _deviation = Function(t, axis, ddof, name, finish):
+    var lost = 0 if type(ddof) == "None" else _args.integer(ddof, "ddof")
+    _detached(t, name)
+    var a = _real(t._array, "std/var")
+    var n = Float(len(a.data) if axis == None else a.shape[axis])
+    var left = n - Float(lost)
+    if left <= 0.0:
+        throw "std/var: not enough elements for the given ddof"
+    var of = Function(line):
+        var mean = _libm.divide(sum(line, 0.0), n)
+        var total = 0.0
+        for x in line:
+            total = total + (x - mean) * (x - mean)
+        return finish(_libm.divide(total, left))
+    return of(a.data) if axis == None else _Tensor(_reduced(a, axis, of))
+var _truth = Function(t, axis, wantAll):
+    _detached(t, "all()" if wantAll else "any()")
+    var a = _real(t._array, "all/any")
+    var of = Function(line): return wantAll != any(map(Function(x): return (x != 0.0) != wantAll, line))
+    return of(a.data) if axis == None else _Tensor(_reduced(a, axis, Function(line): return Float(of(line))))
+var _cumulative = Function(t, axis, isSum):
+    if not isSum:
+        _detached(t, "cumprod()")
+    var a = t._array if axis != None else _reshaped(t._array, [len(t._array.data)])
+    var at = 0 if axis == None else axis
+    var f = _add if isSum else _multiply
+    var running = Function(line):
+        var out = line[:1]
+        for x in line[1:]:
+            out.append(f(out[-1], x))
+        return out
+    var back = Function(g): return _reshaped(_relined(g, at, Function(line): return running(line[::-1])[::-1]), t._array.shape)
+    return _recorded(_relined(a, at, running), [[t, back]] if isSum else [])
+
+# ---- sorting and searching; NaN comes last ----
+var _isNumber = Function(x): return x == x
+var _inOrder = Function(line): return sorted(filter(_isNumber, line)) + List(filter(Function(x): return x != x, line))
+var _sorted = Function(t, axis):
+    _detached(t, "sort()")
+    var a = _real(t._array, "sort")
+    if len(a.shape) == 0:
+        return _Tensor(a)
+    return _Tensor(_relined(a, len(a.shape) - 1 if axis == None else axis, _inOrder))
+var _argSorted = Function(t, axis):
+    _detached(t, "argsort()")
+    var a = _real(t._array, "argsort")
+    if len(a.shape) == 0:
+        return _Tensor(_filled([1], 0.0))
+    var order = Function(line):
+        var numbers = filter(Function(i): return line[i] == line[i], range(len(line)))
+        var rest = filter(Function(i): return line[i] != line[i], range(len(line)))
+        return List(map(Float, sorted(numbers, key = Function(i): return line[i]) + List(rest)))
+    return _Tensor(_relined(a, len(a.shape) - 1 if axis == None else axis, order))
+var _median = Function(t, axis):
+    _detached(t, "median()")
+    var a = _real(t._array, "median")
+    var middle = Function(line):
+        if len(line) == 0:
+            throw "median of an empty " + ("tensor" if axis == None else "axis")
+        var values = _inOrder(line)
+        var half = len(values) // 2
+        return values[half] if len(values) % 2 == 1 else 0.5 * (values[half - 1] + values[half])
+    return middle(a.data) if axis == None else _Tensor(_reduced(a, axis, middle))
+
+# ---- differentiable functions of one element: name -> [function, its derivative from x and the result] ----
+var _inside = Function(name, isOutside, f):
+    return Function(x):
+        if x == x and isOutside(x):
+            throw "tensor " + name + ": math domain error (got " + String(x) + ")"
+        return f(x)
+var _logarithm = Function(f, scale):
+    return [_inside("log", Function(x): return x <= 0.0, f), Function(x, y): return _libm.divide(1.0, x * scale)]
+var _beyondOne = Function(x): return x < -1.0 or x > 1.0
+var _over = Function(x): return _libm.divide(1.0, x)
+var _step = Function(x, y): return 0.0
+var _reciprocal = Function(x):
+    if x == 0.0:
+        throw "tensor division by zero (reciprocal of 0)"
+    return 1.0 / x
+var _sign = Function(x): return x if x != x else Float(x > 0.0) - Float(x < 0.0)
+var _logistic = Function(x): return 1.0 / (1.0 + _libm.exp(-x))
+var _FUNCTIONS = {
+    "exp": [_libm.exp, Function(x, y): return y], "log": _logarithm(_libm.log, 1.0),
+    "log10": _logarithm(_libm.log10, 2.302585092994046), "log2": _logarithm(_libm.log2, 0.6931471805599453),
+    "sqrt": [_inside("sqrt", Function(x): return x < 0.0, _libm.sqrt), Function(x, y): return _libm.divide(0.5, y)],
+    "cbrt": [_libm.cbrt, Function(x, y): return _over(3.0 * y * y)], "square": [Function(x): return x * x, Function(x, y): return 2.0 * x],
+    "reciprocal": [_reciprocal, Function(x, y): return -y * y],
+    "abs": [_libm.fabs, Function(x, y): return Float(x > 0.0) - Float(x < 0.0)], "sign": [_sign, _step],
+    "floor": [_libm.floor, _step], "ceil": [_libm.ceil, _step], "round": [_libm.round, _step], "trunc": [_libm.trunc, _step],
+    "sin": [_libm.sin, Function(x, y): return _libm.cos(x)], "cos": [_libm.cos, Function(x, y): return -_libm.sin(x)],
+    "tan": [_libm.tan, Function(x, y): return 1.0 + y * y],
+    "asin": [_inside("asin", _beyondOne, _libm.asin), Function(x, y): return _over(_libm.sqrt(1.0 - x * x))],
+    "acos": [_inside("acos", _beyondOne, _libm.acos), Function(x, y): return -_over(_libm.sqrt(1.0 - x * x))],
+    "atan": [_libm.atan, Function(x, y): return 1.0 / (1.0 + x * x)],
+    "sinh": [_libm.sinh, Function(x, y): return _libm.cosh(x)], "cosh": [_libm.cosh, Function(x, y): return _libm.sinh(x)],
+    "tanh": [_libm.tanh, Function(x, y): return 1.0 - y * y], "asinh": [_libm.asinh, Function(x, y): return 1.0 / _libm.sqrt(x * x + 1.0)],
+    "acosh": [_inside("acosh", Function(x): return x < 1.0, _libm.acosh), Function(x, y): return _over(_libm.sqrt(x * x - 1.0))],
+    "atanh": [_inside("atanh", Function(x): return x <= -1.0 or x >= 1.0, _libm.atanh), Function(x, y): return _over(1.0 - x * x)],
+    "relu": [Function(x): return x if x != x or x > 0.0 else 0.0, Function(x, y): return Float(x > 0.0)],
+    "sigmoid": [_logistic, Function(x, y): return y * (1.0 - y)],
+    "softplus": [Function(x): return (0.0 if x < 0.0 else x) + _libm.log1p(_libm.exp(-_libm.fabs(x))), Function(x, y): return _logistic(x)],
+    "erf": [_libm.erf, Function(x, y): return 1.1283791670955126 * _libm.exp(-x * x)]}
+var _math = Function(t, name):
+    if t._array.complex:
+        throw "this math op is Float-only on tensors (use the complex module for complex math)"
+    var a = t._array
+    var out = _mapped(a, _FUNCTIONS[name][0])
+    var slope = _FUNCTIONS[name][1]
+    return _recorded(out, [[t, Function(g): return _Array(a.shape, List(map(Function(i): return g.data[i] * slope(a.data[i], out.data[i]), range(len(a.data)))))]])
+var _powerOf = Function(x, p):
+    if x < 0.0 and p == p and p != _libm.floor(p):
+        throw "tensor pow: math domain error (negative base " + String(x) + " with a non-integer exponent " + String(p) + ")"
+    if x == 0.0 and p < 0.0:
+        throw "tensor pow: math domain error (zero to a negative power)"
+    return _libm.pow(x, p)
+var _power = Function(t, p):
+    if t._array.complex:
+        throw "pow is Float-only on tensors"
+    var a = t._array
+    return _recorded(_mapped(a, Function(x): return _powerOf(x, p)), [[t, Function(g): return _zipped(g, a, Function(u, x): return u * p * _libm.pow(x, p - 1.0))]])
+# Elementwise t ** o
+var _powers = Function(t, o):
+    var a = t._array
+    var b = o._array
+    var rule = Function(shape, f):
+        return Function(g):
+            var xs = _broadcast(a, g.shape).data
+            var ps = _broadcast(b, g.shape).data
+            return _sumTo(_Array(g.shape, List(map(Function(i): return f(g.data[i], xs[i], ps[i]), range(len(g.data))))), shape)
+    return _recorded(_zipped(a, b, _powerOf),
+        [[t, rule(a.shape, Function(u, x, p): return u * p * _libm.pow(x, p - 1.0))],
+         [o, rule(b.shape, Function(u, x, p): return u * _libm.pow(x, p) * _libm.log(x) if x > 0.0 else 0.0)]])
+
+# ---- differentiable choices ----
+var _clip = Function(t, lo, hi):
+    var a = _real(t._array, "clip")
+    if lo > hi:
+        throw "tensor clip: lower bound " + String(lo) + " is greater than upper bound " + String(hi)
+    return _recorded(_mapped(a, Function(x): return lo if x < lo else (hi if x > hi else x)),
+        [[t, Function(g): return _zipped(g, a, Function(u, x): return u if x >= lo and x <= hi else 0.0)]])
+var _elementwiseExtreme = Function(t, o, wantMax):
+    if type(o) != "Tensor":
+        throw "maximum/minimum expects a Tensor"
+    var a = _real(t._array, "maximum/minimum")
+    var b = _real(o._array, "maximum/minimum")
+    # Is x the one taken? On a tie the gradient goes to the first operand.
+    var wins = Function(x, y): return x >= y if wantMax else x <= y
+    var rule = Function(shape, first):
+        return Function(g): return _sumTo(_zipped(g, _zipped(a, b, Function(x, y): return Float(wins(x, y) == first)), Function(u, taken): return u if taken == 1.0 else 0.0), shape)
+    return _recorded(_zipped(a, b, Function(x, y): return _extremeOf([x, y], wantMax)), [[t, rule(a.shape, True)], [o, rule(b.shape, False)]])
+var where = Function(cond : Tensor, a : Tensor, b : Tensor) -> Tensor:
+    if any(map(Function(t): return type(t) != "Tensor", [cond, a, b])):
+        throw "where expects three Tensors"
+    var mask = _real(cond._array, "where")
+    var x = _real(a._array, "where")
+    var y = _real(b._array, "where")
+    var shape = _common(_common(x.shape, y.shape), mask.shape)
+    mask = _mapped(_broadcast(mask, shape), Function(m): return Float(m != 0.0))
+    var xs = _spread(x, shape).data
+    var ys = _spread(y, shape).data
+    var out = List(map(Function(i): return xs[i] if mask.data[i] == 1.0 else ys[i], range(len(mask.data))))
+    return _recorded(_Array(shape, out), [[a, Function(g): return _sumTo(_times(g, mask), x.shape)],
+        [b, Function(g): return _sumTo(_times(g, _mapped(mask, Function(m): return 1.0 - m)), y.shape)]])
+
+# ---- constructors ----
+var _made = Function(array, requiresGrad):
+    var out = _Tensor(array)
+    if requiresGrad:
+        if array.complex:
+            throw _FLOAT_ONLY
+        out._requires = True
+    return out
+var Tensor = Function(data, dtype = None, requiresgrad = False) -> Tensor:
+    var complex = _wantsComplex(dtype)
+    var shape = []
+    var first = data
+    while type(first) == "List" and len(shape) <= _MAX_RANK:
+        shape.append(len(first))
+        if len(first) == 0:
+            break
+        first = first[0]
+    if len(shape) > _MAX_RANK:
+        throw "Tensor: too many dimensions (max 64)"
+    discard _size(shape)
+    var items = [data]
+    for d in shape:
+        var inner = []
+        for item in items:
+            if type(item) != "List":
+                throw "Tensor: nested list is ragged or irregular"
+            if len(item) != d:
+                throw "Tensor: nested list is ragged (rows differ in length)"
+            inner.extend(item)
+        items = inner
+    return _made(_Array(shape, List(map(_element(complex, "Tensor element"), items)), complex), requiresgrad)
+var tensor = Tensor
+var _constant = Function(shape, dtype, requiresGrad, value, who):
+    var dims = _counted(shape)
+    discard _size(dims)
+    var complex = _wantsComplex(dtype)
+    return _made(_filled(dims, _element(complex, who)(value), complex), requiresGrad)
+var zeros = Function(shape : List, dtype = None, requiresgrad = False) -> Tensor: return _constant(shape, dtype, requiresgrad, 0.0, "")
+var ones = Function(shape : List, dtype = None, requiresgrad = False) -> Tensor: return _constant(shape, dtype, requiresgrad, 1.0, "")
+var full = Function(shape : List, value : Number, dtype = None, requiresgrad = False) -> Tensor: return _constant(shape, dtype, requiresgrad, value, "full value")
+var eye = Function(n : Integer, dtype = None, requiresgrad = False) -> Tensor:
+    if _args.integer(n, "n") < 0:
+        throw "eye: n must be non-negative"
+    var array = _filled([n, n], 0.0)
+    array.data[::n + 1] = [1.0] * n
+    return _made(_promoted(array) if _wantsComplex(dtype) else array, requiresgrad)
+var identity = eye
+var _like = Function(t, value, who):
+    if type(t) != "Tensor":
+        throw who + " expects a Tensor"
+    var x = _args.number(value, "value")
+    return _Tensor(_filled(t._array.shape, _complex.coerce(x) if t._array.complex else x, t._array.complex))
+var zeroslike = Function(t : Tensor) -> Tensor: return _like(t, 0.0, "zeroslike")
+var oneslike = Function(t : Tensor) -> Tensor: return _like(t, 1.0, "oneslike")
+var fulllike = Function(t : Tensor, value : Number) -> Tensor: return _like(t, value, "fulllike")
+# arange(stop), or arange(start, stop[, step]), by position or keyword
+var arange = Function(_rest, _named):
+    var given = {}
+    for name in _named:
+        if name not in ["start", "stop", "step"]:
+            throw "arange() got an unexpected keyword argument '" + name + "'"
+        given[name] = _args.number(_named[name], name)
+    if len(_rest) > 3:
+        throw "arange expects 1 to 3 positional arguments"
+    for name, value in zip(["stop"] if len(_rest) == 1 and "stop" not in given else ["start", "stop", "step"], _rest):
+        if name in given:
+            throw "arange() got multiple values for '" + name + "'"
+        given[name] = _args.number(value, name)
+    if "stop" not in given:
+        throw "arange: missing stop"
+    var start = given.get("start", 0.0)
+    var step = given.get("step", 1.0)
+    if step == 0.0:
+        throw "arange step must be non-zero"
+    var span = given["stop"] - start
+    var count = _libm.ceil(span / step) if (span > 0.0) == (step > 0.0) else 0.0
+    if not _libm.isfinite(count) or count > _MAX_ELEMENTS:
+        throw "Tensor too large"
+    var n = max(Integer(count), 0)
+    return _Tensor(_Array([n], List(map(Function(i): return start + i * step, range(n)))))
+var linspace = Function(start : Number, stop : Number, num : Integer = 50) -> Tensor:
+    var first = _args.number(start, "start")
+    var last = _args.number(stop, "stop")
+    if _args.integer(num, "num") < 0:
+        throw "linspace: num must be non-negative"
+    discard _size([num])
+    return _Tensor(_Array([num], List(map(Function(i): return first if num == 1 else first + (last - first) * i / (num - 1), range(num)))))
+var _matrix = Function(t, who):
+    if type(t) != "Tensor":
+        throw who + " expects a Tensor"
+    return _real(t._array, who)
+var diag = Function(t : Tensor, k : Integer = 0) -> Tensor:
+    var a = _matrix(t, "diag")
+    discard _args.integer(k, "k")
+    # An offset beyond every possible axis selects nothing, whatever its value.
+    var off = min(_MAX_ELEMENTS + 1, max(k, -(_MAX_ELEMENTS + 1)))
+    var right = max(off, 0)
+    var down = max(-off, 0)
+    if len(a.shape) == 1:
+        var n = len(a.data) + right + down
+        var data = [0.0] * _size([n, n])
+        for i, x in enumerate(a.data):
+            data[(i + down) * n + i + right] = x
+        return _Tensor(_Array([n, n], data))
+    if len(a.shape) != 2:
+        throw "diag expects a 1-D or 2-D tensor"
+    var n = max(0, min(a.shape[0] - down, a.shape[1] - right))
+    return _Tensor(_gather(a, [n], [a.shape[1] + 1], down * a.shape[1] + right) if n > 0 else _filled([0], 0.0))
+var _triangle = Function(t, k, who, keeps):
+    var a = _matrix(t, who)
+    discard _args.integer(k, "k")
+    if len(a.shape) != 2:
+        throw who + " expects a 2-D tensor"
+    var cols = a.shape[1]
+    return _Tensor(_Array(a.shape, List(map(Function(pair): return pair[1] if keeps(pair[0] % cols - pair[0] // cols) else 0.0, enumerate(a.data)))))
+var tril = Function(t : Tensor, k : Integer = 0) -> Tensor: return _triangle(t, k, "tril", Function(off): return off <= k)
+var triu = Function(t : Tensor, k : Integer = 0) -> Tensor: return _triangle(t, k, "triu", Function(off): return off >= k)
+
+# ---- joining and splitting ----
+var _tensorList = Function(tensors):
+    var out = _args.items(tensors)
+    if any(map(Function(t): return type(t) != "Tensor", out)):
+        throw "expected a List of Tensors"
+    if len(out) == 0:
+        throw "expected at least one Tensor"
+    return out
+var _joined = Function(tensors, axis):
+    var complex = any(map(Function(t): return t._array.complex, tensors))
+    var arrays = List(map(Function(t): return _promoted(t._array) if complex else t._array, tensors))
+    var shape = arrays[0].shape
+    var starts = []
+    var total = 0
+    for a in arrays:
+        if len(a.shape) != len(shape):
+            throw "concatenate: tensors must have the same rank"
+        if _without(a.shape, axis) != _without(shape, axis):
+            throw "concatenate: shapes differ off the join axis"
+        starts.append(total)
+        total = total + a.shape[axis]
+    var joined = _with(shape, axis, total)
+    discard _size(joined)
+    var width = _product(shape[axis + 1:])
+    var data = []
+    for block in range(_product(shape[:axis])):
+        for a in arrays:
+            data.extend(a.data[block * a.shape[axis] * width:(block + 1) * a.shape[axis] * width])
+    var rule = Function(start, count):
+        return Function(g):
+            var cut = _cut(g, axis, start, count)
+            return _gather(g, cut[0], cut[1], cut[2]) if count > 0 else _filled(cut[0], 0.0)
+    return _recorded(_Array(joined, data, complex), List(map(Function(i): return [tensors[i], rule(starts[i], arrays[i].shape[axis])], range(len(tensors)))))
+var concatenate = Function(tensors : List, axis : Integer = 0) -> Tensor:
+    var parts = _tensorList(tensors)
+    return _joined(parts, _wrapped(_args.integer(axis, "axis"), len(parts[0]._array.shape), "concatenate axis out of range"))
+var concat = concatenate
+var stack = Function(tensors : List, axis : Integer = 0) -> Tensor:
+    var parts = _tensorList(tensors)
+    var at = _wrapped(_args.integer(axis, "axis"), len(parts[0]._array.shape) + 1, "stack axis out of range")
+    return _joined(List(map(Function(t): return _expanded(t, at), parts)), at)
+var split = Function(t : Tensor, sections : List, axis : Integer = 0) -> List:
+    if type(t) != "Tensor":
+        throw "split expects a Tensor"
+    var at = _wrapped(_args.integer(axis, "axis"), len(t._array.shape), "split axis out of range")
+    var length = t._array.shape[at]
+    var sizes = []
+    if type(sections) == "Integer":
+        if sections <= 0 or length % sections != 0 or sections > _MAX_ELEMENTS:
+            throw "split: axis length is not divisible into that many sections"
+        sizes = [length // sections] * sections
+    else:
+        var left = length
+        for size in _args.items(sections):
+            if _args.integer(size, "section") < 0:
+                throw "split: section sizes must be non-negative"
+            if size > left:
+                throw "split: section sizes must sum to the axis length"
+            sizes.append(size)
+            left = left - size
+        if left != 0:
+            throw "split: section sizes must sum to the axis length"
+    var out = []
+    var start = 0
+    for size in sizes:
+        out.append(_slice(t, start, start + size, 1, at))
+        start = start + size
+    return out
+
+# ---- tensor products ----
+var _contracted = Function(a, b, aaxes, baxes):
+    if len(aaxes) != len(baxes):
+        throw "tensordot: the two axis lists must have equal length"
+    var left = a._array.shape
+    var right = b._array.shape
+    var wrapped = Function(axes, shape): return List(map(Function(axis): return _wrapped(axis, len(shape), "tensordot: axis out of range"), axes))
+    var ac = wrapped(aaxes, left)
+    var bc = wrapped(baxes, right)
+    var dims = Function(shape, axes): return List(map(Function(axis): return shape[axis], axes))
+    if dims(left, ac) != dims(right, bc):
+        throw "tensordot: contracted dimensions do not match"
+    var af = List(filter(Function(axis): return axis not in ac, range(len(left))))
+    var bf = List(filter(Function(axis): return axis not in bc, range(len(right))))
+    var shared = _product(dims(left, ac))
+    var x = _reshape(_permute(a, af + ac), [_product(dims(left, af)), shared])
+    var y = _reshape(_permute(b, bc + bf), [shared, _product(dims(right, bf))])
+    return _reshape(_matmul(x, y), dims(left, af) + dims(right, bf))
+var _axisList = Function(v):
+    if type(v) == "Integer":
+        return [v]
+    if type(v) != "List":
+        throw "tensordot: axes must be an Integer or a List of Integers"
+    return List(map(Function(axis): return _args.integer(axis, "axis"), v))
+var _twoTensors = Function(a, b, who):
+    if type(a) != "Tensor" or type(b) != "Tensor":
+        throw who + " expects two Tensors"
+var tensordot = Function(a : Tensor, b : Tensor, axes = 2) -> Tensor:
+    _twoTensors(a, b, "tensordot")
+    if type(axes) == "Integer":
+        var rank = len(a._array.shape)
+        if axes < 0:
+            throw "tensordot: the axis count must be non-negative"
+        if axes > rank:
+            throw "tensordot: axis count exceeds the tensor rank"
+        return _contracted(a, b, List(range(rank - axes, rank)), List(range(axes)))
+    if type(axes) != "List" or len(axes) != 2:
+        throw "tensordot: axes must be an Integer or a [a-axes, b-axes] pair"
+    return _contracted(a, b, _axisList(axes[0]), _axisList(axes[1]))
+var contract = Function(a : Tensor, b : Tensor, aaxes, baxes) -> Tensor:
+    _twoTensors(a, b, "contract")
+    var left = _axisList(aaxes)
+    return _contracted(a, b, left, _axisList(baxes))
+var inner = Function(a : Tensor, b : Tensor) -> Tensor:
+    _twoTensors(a, b, "inner")
+    return _contracted(a, b, [len(a._array.shape) - 1], [len(b._array.shape) - 1])
+# Two Float arrays, for the products without a gradient.
+var _pair = Function(a, b, who):
+    _twoTensors(a, b, who)
+    _detached(a, who + "()")
+    _detached(b, who + "()")
+    return [_real(a._array, who), _real(b._array, who)]
+var _outer = Function(xs, ys):
+    var out = []
+    for x in xs:
+        out.extend(map(Function(y): return x * y, ys))
+    return out
+var outer = Function(a : Tensor, b : Tensor) -> Tensor:
+    var pair = _pair(a, b, "outer")
+    var shape = [len(pair[0].data), len(pair[1].data)]
+    discard _size(shape)
+    return _Tensor(_Array(shape, _outer(pair[0].data, pair[1].data)))
+var kron = Function(a : Tensor, b : Tensor) -> Tensor:
+    var pair = _pair(a, b, "kron")
+    var x = pair[0]
+    var y = pair[1]
+    if len(x.shape) != 2 or len(y.shape) != 2:
+        throw "kron requires two 2-D tensors"
+    var shape = [x.shape[0] * y.shape[0], x.shape[1] * y.shape[1]]
+    discard _size(shape)
+    return _Tensor(_reshaped(_permuted(_Array(x.shape + y.shape, _outer(x.data, y.data)), [0, 2, 1, 3]), shape))
+var cross = Function(a : Tensor, b : Tensor) -> Tensor:
+    var pair = _pair(a, b, "cross")
+    if len(pair[0].data) != 3 or len(pair[1].data) != 3:
+        throw "cross requires two 3-element vectors"
+    return _Tensor(_Array([3], _dense.cross(pair[0].data, pair[1].data)))
+# einsum(subscripts, operand...): the output labels run outermost, then the contracted ones in order.
+var einsum = Function(_rest):
+    if len(_rest) == 0:
+        throw "einsum needs a subscripts string and at least one tensor"
+    var sides = "".join(_args.string(_rest[0], "einsum subscripts").split()).split("->", 1)
+    var inputs = sides[0].split(",")
+    if len(inputs) != len(_rest) - 1:
+        throw "einsum: the number of operands does not match the subscripts"
+    var arrays = []
+    var sizes = {}
+    for labels, t in zip(inputs, _rest[1:]):
+        if type(t) != "Tensor":
+            throw "einsum expects a Tensor"
+        _detached(t, "einsum()")
+        var a = _real(t._array, "einsum")
+        if len(labels) != len(a.shape):
+            throw "einsum: a subscript length does not match its operand rank"
+        arrays.append(a)
+        for label, d in zip(labels, a.shape):
+            if sizes.setdefault(label, d) != d:
+                throw "einsum: inconsistent dimension for an index"
+    var used = "".join(inputs)
+    var out = List(sides[1]) if len(sides) == 2 else List(filter(Function(label): return used.count(label) == 1, sorted(sizes.keys())))
+    for label in out:
+        if label not in sizes:
+            throw "einsum: output label '" + label + "' does not appear in any input"
+    for i, label in enumerate(out):
+        if label in out[:i]:
+            throw "einsum: output label '" + label + "' appears more than once"
+    var labels = out + List(filter(Function(label): return label not in out, sorted(sizes.keys())))
+    var dims = List(map(Function(label): return sizes[label], labels))
+    var shape = dims[:len(out)]
+    var cells = _size(shape)
+    var total = 1.0
+    for d in dims:
+        total = total * d
+        if total >= 18446744073709551616.0:
+            throw "einsum: contraction size overflows"
+    # The factors at every point of the iteration, one operand after another.
+    var products = [1.0] * Integer(total)
+    for names, a in zip(inputs, arrays):
+        var strides = _strides(a.shape)
+        var step = Function(label): return sum(map(Function(i): return strides[i] if names[i] == label else 0, range(len(names))))
+        var where = _offsets(dims, List(map(step, labels)), 0)
+        products = List(map(Function(pair): return pair[0] * a.data[pair[1]], zip(products, where)))
+    var run = len(products) // max(cells, 1)
+    return _Tensor(_Array(shape, List(map(Function(i): return sum(products[i * run:(i + 1) * run], 0.0), range(cells)))))
+
+# ---- linear algebra ----
+var _single = Function(t, who, warned):
+    if type(t) != "Tensor":
+        throw who + " expects a Tensor"
+    if warned:
+        _detached(t, who + "()")
+    return t._array
+var _square = Function(a, what):
+    if len(a.shape) != 2 or a.shape[0] != a.shape[1]:
+        throw what + " requires a square 2-D " + ("A" if what == "solve" else "tensor")
+    return a
+var _magnitude = Function(a): return _complex.modulus if a.complex else abs
+var _oneOf = Function(a): return _complex.ONE if a.complex else 1.0
+var det = Function(t : Tensor) -> Number:
+    var a = _square(_single(t, "det", True), "determinant")
+    return _dense.determinant(a.data, a.shape[0], _magnitude(a), _zeroOf(a), _oneOf(a))
+var inv = Function(t : Tensor) -> Tensor:
+    var a = _square(_single(t, "inv", True), "inverse")
+    return _Tensor(_Array(a.shape, _dense.inverse(a.data, a.shape[0], _magnitude(a), _zeroOf(a), _oneOf(a)), a.complex))
+var trace = Function(t : Tensor) -> Number:
+    var a = _square(_single(t, "trace", True), "trace")
+    return _dense.trace(a.data, a.shape[0], _zeroOf(a))
+var solve = Function(a : Tensor, b : Tensor) -> Tensor:
+    _twoTensors(a, b, "solve")
+    _detached(a, "solve()")
+    _detached(b, "solve()")
+    var complex = a._array.complex or b._array.complex
+    var x = _promoted(a._array) if complex else a._array
+    var y = _promoted(b._array) if complex else b._array
+    discard _square(x, "solve")
+    if len(y.shape) < 1 or len(y.shape) > 2 or y.shape[0] != x.shape[0]:
+        throw "solve: A and B shapes are incompatible"
+    return _Tensor(_Array(y.shape, _dense.solve(x.data, x.shape[0], y.data, y.shape[1] if len(y.shape) == 2 else 1, _magnitude(x)), complex))
+var norm = Function(t : Tensor, ord : Number = 2) -> Float:
+    discard _single(t, "norm", False)
+    var p = _args.number(ord, "ord")
+    var a = _real(_single(t, "norm", True), "norm")
+    var sizes = List(map(_libm.fabs, a.data))
+    if p == 0.0:
+        return sum(map(Function(x): return Float(x != 0.0), sizes), 0.0)
+    if p == 1.0:
+        return sum(sizes, 0.0)
+    if p == 2.0:
+        return _libm.sqrt(_dense.dot(sizes, sizes, 0.0))
+    if _libm.isinf(p):
+        var numbers = List(filter(_isNumber, sizes))
+        if len(numbers) == 0:
+            return 0.0 if p > 0.0 or len(sizes) == 0 else _libm.inf
+        return _extremeOf(numbers, p > 0.0)
+    return _libm.pow(sum(map(Function(x): return _libm.pow(x, p), sizes), 0.0), 1.0 / p)
+
+# ---- searching ----
+var unique = Function(t : Tensor) -> Tensor:
+    var out = []
+    for x in _inOrder(_real(_single(t, "unique", True), "unique").data):
+        if len(out) == 0 or x != out[-1] and (x == x or out[-1] == out[-1]):
+            out.append(x)
+    return _Tensor(_Array([len(out)], out))
+var nonzero = Function(t : Tensor) -> List:
+    var a = _single(t, "nonzero", True)
+    var where = List(filter(Function(i): return a.data[i] != 0.0, range(len(a.data))))
+    return List(map(Function(pair): return _Tensor(_Array([len(where)], List(map(Function(i): return Float(i // pair[1] % pair[0]), where)))), zip(a.shape, _strides(a.shape))))
+var searchsorted = Function(a : Tensor, v):
+    if type(a) != "Tensor":
+        throw "searchsorted expects a sorted 1-D Tensor"
+    _detached(a, "searchsorted()")
+    var keys = _real(a._array, "searchsorted")
+    if len(keys.shape) != 1:
+        throw "searchsorted: the first tensor must be 1-D and sorted"
+    # How many keys are smaller than x.
+    var position = Function(x):
+        var low = 0
+        var n = len(keys.data)
+        while n > 0:
+            var half = n // 2
+            if keys.data[low + half] < x:
+                low = low + half + 1
+                n = n - half - 1
+            else:
+                n = half
+        return low
+    if type(v) == "Tensor":
+        return _Tensor(_mapped(_real(v._array, "searchsorted"), Function(x): return Float(position(x))))
+    return position(_args.number(v, "searchsorted value"))

@@ -22,5 +22,6 @@ try:
     io.write(kirito.runProgram(source, io.read(), dirs, arglist[1:], program))
 catch Dict as failure:
     io.write(failure["out"])
-    io.eprint(failure["report"])
-    sys.exit(1)
+    if failure["report"] != "":
+        io.eprint(failure["report"])
+    sys.exit(failure.get("status", 1))

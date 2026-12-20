@@ -1,16 +1,9 @@
-# The `zlib` module (RFC 1950): a two-byte header, a DEFLATE stream and an Adler-32 checksum.
+# The `zlib` module, mirroring src/kirito/stdlib_zlib.hpp: RFC 1950 streams, which are a two-byte header, a DEFLATE
+# stream and an Adler-32 checksum, and bare DEFLATE streams.
 var _deflate = import("_deflate")
 
-var _adler32 = Function(data):
-    var a = 1
-    var b = 0
-    for byte in data:
-        a = (a + byte) % 65521
-        b = (b + a) % 65521
-    return b * 65536 + a
 var _compress = Function(data):
-    var sum = _adler32(data)
-    return [0x78, 0x9C] + _deflate.compress(data) + [sum // 16777216, sum // 65536 % 256, sum // 256 % 256, sum % 256]
+    return Bytes([0x78, 0x9C]) + _deflate.compress(data) + fromhex(format(_deflate.adler32(data), "08x"))
 var _decompress = Function(data):
     if len(data) < 6:
         throw "zlib data too short"
@@ -23,22 +16,11 @@ var _decompress = Function(data):
     if (data[0] * 256 + data[1]) % 31 != 0:
         throw "invalid zlib header check"
     var out = _deflate.inflate(data[2:-4])
-    var sum = 0
-    for byte in data[-4:]:
-        sum = sum * 256 + byte
-    if _adler32(out) != sum:
+    if _deflate.adler32(out) != Integer("0x" + data[-4:].hex()):
         throw "zlib checksum mismatch (corrupt data)"
     return out
-# Failures of the format carry the module's name.
-var _codec = Function(data, name, codec):
-    return _deflate.coded(data, name, Function(bytes): return _prefixed(codec, bytes))
-var _prefixed = Function(codec, bytes):
-    try:
-        return codec(bytes)
-    catch String as e:
-        throw "zlib: " + e
 
-var compress = Function(data): return _codec(data, "compress", _compress)
-var decompress = Function(data): return _codec(data, "decompress", _decompress)
-var deflate = Function(data): return _codec(data, "deflate", _deflate.compress)
-var inflate = Function(data): return _codec(data, "inflate", _deflate.inflate)
+var compress = Function(data): return _deflate.coded(data, "compress", "zlib:", _compress)
+var decompress = Function(data): return _deflate.coded(data, "decompress", "zlib:", _decompress)
+var deflate = Function(data): return _deflate.coded(data, "deflate", "zlib:", _deflate.compress)
+var inflate = Function(data): return _deflate.coded(data, "inflate", "zlib:", _deflate.inflate)

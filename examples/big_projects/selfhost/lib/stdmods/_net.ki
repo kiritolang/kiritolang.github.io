@@ -1,0 +1,252 @@
+# The types and the request checks behind the `net` module. Pure Kirito has no access to the operating system's
+# network: a Socket is a value like any other until an operation needs a connection, which throws, and an HTTP
+# request is checked completely before it fails to be sent.
+var _args = import("_args")
+var json = import("json")
+
+var offline = Function(operation): throw operation + ": this build has no sockets"
+
+class Missing:                            # the default of a parameter the native type insists on
+    pass
+var MISSING = Missing()
+var need = Function(method, values):
+    if any(map(Function(v): return type(v) == "Missing", values)):
+        throw method + "() expected at least " + String(len(values)) + " argument(s)"
+
+# ---- sockets ----
+var FAMILIES = {"inet": "inet", "inet4": "inet", "ipv4": "inet", "inet6": "inet6", "ipv6": "inet6"}
+var TYPES = {"stream": "stream", "tcp": "stream", "dgram": "dgram", "udp": "dgram"}
+var familyOf = Function(name):
+    if _args.string(name, "family") not in FAMILIES:
+        throw "unknown address family '" + name + "' (expected 'inet' or 'inet6')"
+    return FAMILIES[name]
+var typeOf = Function(name):
+    if _args.string(name, "type") not in TYPES:
+        throw "unknown socket type '" + name + "' (expected 'stream' or 'dgram')"
+    return TYPES[name]
+var OPTIONS = ["reuseaddr", "broadcast", "keepalive", "rcvbuf", "sndbuf", "nodelay", "reuseport"]
+var READABLE_OPTIONS = OPTIONS + ["error", "type", "acceptconn"]
+var checkOption = Function(method, name, known):
+    if _args.string(name, "argument") not in known:
+        throw method + ": unknown option '" + name + "' (valid: " + ", ".join(known) + ")"
+var checkPort = Function(port):
+    if _args.integer(port, "argument") < 0 or port > 65535:
+        throw "port out of range: " + String(port) + " (must be 0-65535)"
+var checkPayload = Function(data, method):
+    if type(data) != "String" and type(data) != "Bytes":
+        throw method + " expects a String or Bytes"
+var checkSize = Function(n, method):
+    if type(n) != "Missing" and _args.integer(n, "argument") < 0:
+        throw method + " size must be non-negative"
+# Every operation on an open socket ends here.
+var transfer = Function(s, method):
+    checkOpen(s, method)
+    offline(method)
+var checkOpen = Function(s, method):
+    if s._closed:
+        throw method + ": socket is closed"
+var setFlag = Function(s, method, flag):
+    need(method, [flag])
+    transfer(s, method)
+
+class Socket:
+    var _init_ = Function(self, family, type):
+        self.family = family
+        self.type = type
+        self.is_tls = False
+        self._closed = False
+    var connect = Function(self, host = MISSING, port = MISSING):
+        need("connect", [host, port])
+        checkPort(port)
+        discard _args.string(host, "argument")
+        transfer(self, "connect")
+    var bind = Function(self, host = MISSING, port = MISSING):
+        need("bind", [host, port])
+        checkOpen(self, "bind")
+        checkPort(port)
+        discard _args.string(host, "argument")
+        offline("bind")
+    var listen = Function(self, backlog = 16):
+        discard _args.integer(backlog, "argument")
+        transfer(self, "listen")
+    var accept = Function(self): return transfer(self, "accept")
+    var send = Function(self, data = MISSING):
+        need("send", [data])
+        checkPayload(data, "send")
+        transfer(self, "send")
+    var sendto = Function(self, data = MISSING, host = MISSING, port = MISSING):
+        need("sendto", [data, host, port])
+        checkPayload(data, "sendto")
+        checkPort(port)
+        discard _args.string(host, "argument")
+        transfer(self, "sendto")
+    var recv = Function(self, n = MISSING):
+        checkSize(n, "recv")
+        transfer(self, "recv")
+    var recvfrom = Function(self, n = MISSING):
+        checkSize(n, "recvfrom")
+        transfer(self, "recvfrom")
+    var recvall = Function(self): return transfer(self, "recvall")
+    var settimeout = Function(self, seconds = MISSING):
+        need("settimeout", [seconds])
+        if type(seconds) != "Float":
+            discard _args.integer(seconds, "argument")
+        if not (seconds >= 0):
+            throw "settimeout: seconds must be >= 0"
+        checkOpen(self, "settimeout")
+    var shutdown = Function(self, how = "both"):
+        if _args.string(how, "argument") not in ["read", "r", "write", "w", "both", "rw", "readwrite"]:
+            throw "shutdown: how must be 'read', 'write', or 'both' (got '" + how + "')"
+        transfer(self, "shutdown")
+    var getsockname = Function(self): return transfer(self, "getsockname")
+    var getpeername = Function(self): return transfer(self, "getpeername")
+    var setsockopt = Function(self, option = MISSING, value = MISSING):
+        need("setsockopt", [option, value])
+        discard _args.string(option, "argument")
+        discard _args.integer(value, "argument")
+        checkOption("setsockopt", option, OPTIONS)
+        transfer(self, "setsockopt")
+    var getsockopt = Function(self, option = MISSING):
+        need("getsockopt", [option])
+        checkOption("getsockopt", option, READABLE_OPTIONS)
+        transfer(self, "getsockopt")
+    var setreuseaddr = Function(self, flag = MISSING): return setFlag(self, "setreuseaddr", flag)
+    var setbroadcast = Function(self, flag = MISSING): return setFlag(self, "setbroadcast", flag)
+    var setkeepalive = Function(self, flag = MISSING): return setFlag(self, "setkeepalive", flag)
+    var setnodelay = Function(self, flag = MISSING): return setFlag(self, "setnodelay", flag)
+    var setblocking = Function(self, flag = MISSING): return setFlag(self, "setblocking", flag)
+    var fileno = Function(self): return -1 if self._closed else offline("fileno")
+    var detach = Function(self): return transfer(self, "detach")
+    var starttls = Function(self, server_hostname = None, verify = True):
+        checkOpen(self, "starttls")
+        if self.type != "stream":
+            throw "starttls: only a stream (TCP) socket can use TLS"
+        if type(server_hostname) != "None":
+            discard _args.string(server_hostname, "starttls server_hostname")
+        throw "starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL); net.tlsenabled is False in this build"
+    var cipher = Function(self): return None
+    var close = Function(self): self._closed = True
+    var _enter_ = Function(self): return self
+    var _exit_ = Function(self): self._closed = True
+    var _inspectmembers_ = Function(self):
+        return ["family: String", "type: String", "connect(host, port)", "bind(host, port)", "listen(backlog)", "accept() -> Socket",
+                "send(data) -> Integer", "recv(n) -> Bytes", "recvall() -> Bytes", "sendto(data, host, port) -> Integer",
+                "recvfrom(n) -> [Bytes, [host, port]]", "getsockname() -> [host, port]", "getpeername() -> [host, port]",
+                "setsockopt(option, value)", "getsockopt(option) -> Integer", "setreuseaddr(flag)", "setnodelay(flag)",
+                "setbroadcast(flag)", "setkeepalive(flag)", "setblocking(flag)", "settimeout(seconds)", "shutdown(how)",
+                "starttls(server_hostname, verify) -> None", "cipher() -> String", "is_tls: Bool", "fileno() -> Integer",
+                "close()", "detach() -> Integer"]
+
+# ---- URLs ----
+var UNRESERVED = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~".encode())
+var encodeByte = Function(b): return chr(b) if b in UNRESERVED else "%" + Bytes([b]).hex().upper()
+var quote = Function(s): return "".join(map(encodeByte, s.encode()))
+var formEncode = Function(table):
+    return "&".join(List(map(Function(item): return quote(String(item[0])) + "=" + quote(String(item[1])), table.items())))
+
+# Throws unless `url` is a well-formed http:// or https:// URL; returns whether it is https.
+var checkUrl = Function(url):
+    if any(map(Function(c): return ord(c) < 32 or ord(c) == 127, url)):
+        throw "URL contains a control character"
+    var tls = url.startswith("https://")
+    if not tls and not url.startswith("http://"):
+        throw "URL must start with http:// or https://"
+    var authority = url.split("://", 1)[1].split("/", 1)[0]
+    var host = authority
+    var port = ""
+    if authority[:1] == "[":              # an IPv6 address
+        var end = authority.find("]")
+        if end < 0:
+            throw "malformed IPv6 URL (missing ']'): " + url
+        host = authority[1:end]
+        if authority[end + 1:end + 2] not in ["", ":"]:
+            throw "malformed IPv6 URL (junk after ']'): " + url
+        port = authority[end + 2:]
+    elif ":" in authority:
+        host = authority.split(":", 1)[0]
+        port = authority.split(":", 1)[1]
+    if port != "":
+        if not all(map(Function(c): return c >= "0" and c <= "9", port)):
+            throw "invalid port in URL '" + url + "': '" + port + "'"
+        if len(port.lstrip("0")) > 5 or Integer(port) < 1 or Integer(port) > 65535:
+            throw "port out of range in URL '" + url + "': " + port
+    return tls
+
+# ---- HTTP requests ----
+var option = Function(options, name): return options.get(name) if type(options) == "Dict" else None
+var hasLineBreak = Function(s): return "\r" in s or "\n" in s
+var checkMultipart = Function(text, what):
+    if hasLineBreak(text):
+        throw "multipart " + what + " must not contain CR or LF"
+var contentOf = Function(v): return v if type(v) == "Bytes" else String(v)
+# Everything the native client does with a request before it opens a connection, as far as it can be observed.
+var request = Function(url, options):
+    var data = option(options, "data")
+    if type(option(options, "json")) != "None":
+        discard json.stringify(option(options, "json"))
+    elif type(data) == "Dict":
+        discard formEncode(data)
+    elif type(data) != "None":
+        discard contentOf(data)
+    var files = option(options, "files")
+    if type(files) == "Dict":
+        for field in files:
+            var content = files[field]
+            var name = String(field)
+            if type(content) == "List":
+                if len(content) >= 2:
+                    name = String(content[0])
+                    discard contentOf(content[1])
+            else:
+                discard contentOf(content)
+            checkMultipart(name, "filename")
+            checkMultipart(String(field), "field name")
+    if type(option(options, "params")) == "Dict":
+        var query = formEncode(option(options, "params"))
+        if query != "":
+            url = url + ("&" if "?" in url else "?") + query
+    for table in [["headers", "header"], ["cookies", "cookie"]]:
+        if type(option(options, table[0])) == "Dict":
+            for item in option(options, table[0]).items():
+                var name = String(item[0])
+                if hasLineBreak(name) or hasLineBreak(String(item[1])):
+                    throw table[1] + " contains a control character (CR/LF): '" + name + "'"
+    if checkUrl(url):
+        throw "https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise"
+    offline("http request")
+
+# A session's own headers and cookies, overlaid by those of one call.
+var sessionRequest = Function(session, url, options):
+    var merged = {}
+    for table in [session.headers, option(options, "headers")]:
+        if type(table) == "Dict":
+            for item in table.items():
+                merged[String(item[0])] = item[1]
+    discard checkUrl(url)
+    var all = {}
+    if type(options) == "Dict":
+        for item in options.items():
+            all[String(item[0])] = item[1]
+    all["headers"] = merged
+    all["cookies"] = session.cookies.copy()
+    if type(option(options, "cookies")) == "Dict":
+        all["cookies"].update(option(options, "cookies"))
+    request(url, all)
+class Session:
+    var _init_ = Function(self):
+        self.headers = {}
+        self.cookies = {}
+    var get = Function(self, url, opts = None): return sessionRequest(self, _args.string(url, "url"), opts)
+    var post = get
+    var put = get
+    var delete = get
+    var patch = get
+    var head = get
+    var options = get
+    var request = Function(self, method, url, opts = None):
+        discard _args.string(method, "method")
+        return sessionRequest(self, _args.string(url, "url"), opts)
+    var _str_ = Function(self): return "<Session>"
+    var _inspectmembers_ = Function(self):
+        var verbs = ["get", "post", "put", "delete", "patch", "head", "options"]
+        return ["headers: Dict", "cookies: Dict"] + List(map(Function(verb): return verb + "(url, opts) -> Response", verbs)) + ["request(method, url, opts) -> Response"]

@@ -160,9 +160,9 @@ var toBytes = Function(v):
 var MAX_BYTES = 256 * 1024 * 1024
 var bytesWrite = Function(s, a):
     var chunk = toBytes(a[0])
+    if s.position > MAX_BYTES - len(chunk):
+        throw "BytesIO too large"
     var end = s.position + len(chunk)
-    if end > MAX_BYTES:
-        throw "BytesIO: write would exceed the 256 MB in-memory cap"
     if s.position > len(s.data):
         s.data = s.data + Bytes([0]) * (s.position - len(s.data))
     s.data = s.data[:s.position] + chunk + s.data[end:]
@@ -315,7 +315,7 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["setenv", ["name", "value"], 2, Function(a): return hostSys.setenv(a[0], a[1])],
     ["unsetenv", ["name"], 1, Function(a): return hostSys.unsetenv(a[0])],
     ["environ", [], 0, Function(a): return hostSys.environ()],
-    ["exit", ["code"], 0, Function(a): return hostSys.exit(at(a, 0, 0))],
+    ["exit", ["code"], 0, Function(a): throw values.Exit(at(a, 0, 0))],
     ["createprocess", ["args", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.createprocess(a[0], a[1], a[2], a[3], a[4])],
     ["shell", ["command", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.shell(a[0], a[1], a[2], a[3], a[4])],
     ["getcwd", [], 0, Function(a): return hostPath.getcwd()], ["gettempdir", [], 0, Function(a): return hostPath.gettempdir()],
@@ -385,7 +385,7 @@ var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule}
 # Run a program with `inputText` as its standard input, finding modules in `importdirs` (in order), with
 # `arglist` as its command-line arguments. Returns everything it printed. If the program fails, throws
 # {"selfhost_error": message, "out": what it had printed, "traceback": where it happened, "report": the
-# traceback and the message as the native interpreter prints them}. `file` is the program's name in them.
+# traceback and the message as the native interpreter prints them}; see also ended(). `file` is the program's name in them.
 var run5 = Function(source, inputText, importdirs, arglist): return runProgram(source, inputText, importdirs, arglist, "<program>")
 var runProgram = Function(source, inputText, importdirs, arglist, file):
     var St = {"stdout": [], "stderr": [], "input": inputText, "position": 0, "modules": {}, "importdirs": importdirs,
@@ -397,6 +397,8 @@ var runProgram = Function(source, inputText, importdirs, arglist, file):
     St["builtins"] = builtins.globals(St, importModule)
     try:
         discard evaluate(St, source, {"arglist": arglist, "argmain": True}, None, "", file)
+    catch values.Exit as e:
+        return ended(St, e.code)
     catch as e:
         compiler.renderTrace(St, "<module>", file)
         var origin = St["origin"]
@@ -405,6 +407,15 @@ var runProgram = Function(source, inputText, importdirs, arglist, file):
         throw {"selfhost_error": ("uncaught exception: " if type(e) != "String" else "") + String(e),
                "out": "".join(St["stdout"]), "traceback": St["lasttraceback"], "report": report}
     return "".join(St["stdout"])
+# The output of a program that called sys.exit, or if that reports a failure, {"out": output, "status": code,
+# "report": message}.
+var ended = Function(St, code):
+    var out = "".join(St["stdout"])
+    if type(code) != "Integer":           # any other value is an error message
+        throw {"selfhost_error": "exit status 1", "out": out, "status": 1, "report": String(code)}
+    if code != 0:
+        throw {"selfhost_error": "exit status " + String(code), "out": out, "status": code, "report": ""}
+    return out
 var run4 = Function(source, inputText, importdirs): return run5(source, inputText, importdirs, [])
 var runWithInput = Function(source, inputText): return run4(source, inputText, [STDMODS])
 var run = Function(source): return runWithInput(source, "")

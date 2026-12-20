@@ -1,216 +1,234 @@
-# The `json` module, mirroring src/kirito/stdlib_json.hpp. Numbers are scanned leniently on purpose (a leading
-# zero, a trailing dot and an empty exponent are accepted), as they are natively.
-var _ESCAPES = {"\"": "\"", "\\": "\\", "/": "/", "n": "\n", "t": "\t", "r": "\r", "b": chr(8), "f": chr(12)}
-var _LITERALS = {"t": ["true", True], "f": ["false", False], "n": ["null", None], "N": ["NaN", 1e999 - 1e999], "I": ["Infinity", 1e999]}
+# The `json` module, mirroring src/kirito/stdlib_json.hpp. Parser and writer keep their own stack of open
+# containers, so that nesting is limited by _MAX_DEPTH and not by the call depth.
+var _args = import("_args")
 var _MAX_DEPTH = 1000
 
+# ---- parsing ----
 var _fail = Function(message): throw "JSON parse error: " + message
+var _SPACE = Set([" ", "\n", "\t", "\r"])
+var _DIGITS = Set("0123456789")
+var _ESCAPES = {"\"": "\"", "\\": "\\", "/": "/", "n": "\n", "t": "\t", "r": "\r", "b": chr(8), "f": chr(12)}
+var _WORDS = {"t": ["true", True], "f": ["false", False], "n": ["null", None], "N": ["NaN", 1e999 - 1e999], "I": ["Infinity", 1e999]}
+var _HEX = Dict(List(map(Function(i): return [ord("0123456789abcdefABCDEF"[i]), i if i < 16 else i - 6], range(22))))
 
-class _Parser:
-    var _init_ = Function(self, text):
-        self.chars = List(text)
-        self.chars.append("")             # the end: equal to no character
-        self.pos = 0
-        self.depth = 0
-    # The next character that is not white space.
-    var peek = Function(self):
-        var c = self.chars[self.pos]
-        while c == " " or c == "\n" or c == "\t" or c == "\r":
-            self.pos = self.pos + 1
-            c = self.chars[self.pos]
-        return c
-    var value = Function(self):
-        var c = self.peek()
-        if c == "\"":
-            return self.string()
-        if c == "{" or c == "[":
-            self.depth = self.depth + 1
-            if self.depth > _MAX_DEPTH:
-                _fail("nesting too deep")
-            var out = self.object() if c == "{" else self.array()
-            self.depth = self.depth - 1
-            return out
-        if c in _LITERALS:
-            return self.literal(_LITERALS[c][0], _LITERALS[c][1])
-        if c == "-" and self.chars[self.pos + 1] == "I" and "".join(self.chars[self.pos + 1:self.pos + 9]) == "Infinity":
-            self.pos = self.pos + 9
-            return -1e999
-        if c == "-" or c.isdigit():
-            return self.number()
-        _fail("unexpected character")
-    var literal = Function(self, word, value):
-        if "".join(self.chars[self.pos:self.pos + len(word)]) != word:
-            _fail("invalid literal")
-        self.pos = self.pos + len(word)
-        return value
-    # After an element: step over a comma (True), or over the closing bracket (False).
-    var more = Function(self, closer):
-        var c = self.peek()
-        self.pos = self.pos + 1
-        if c != "," and c != closer:
-            _fail("expected ',' or '" + closer + "'")
-        return c == ","
-    var object = Function(self):
-        var out = {}
-        self.pos = self.pos + 1
-        if self.peek() == "}":
-            self.pos = self.pos + 1
-            return out
-        while True:
-            if self.peek() != "\"":
-                _fail("expected string key")
-            var key = self.string()
-            if self.peek() != ":":
-                _fail("expected ':'")
-            self.pos = self.pos + 1
-            out[key] = self.value()
-            if not self.more("}"):
-                return out
-    var array = Function(self):
-        var out = []
-        self.pos = self.pos + 1
-        if self.peek() == "]":
-            self.pos = self.pos + 1
-            return out
-        while True:
-            out.append(self.value())
-            if not self.more("]"):
-                return out
-    var string = Function(self):
-        var out = []
-        self.pos = self.pos + 1
-        while self.chars[self.pos] != "\"":
-            var c = self.chars[self.pos]
-            self.pos = self.pos + 1
-            if c == "":
-                _fail("unterminated string")
-            out.append(self.escape() if c == "\\" else c)
-        self.pos = self.pos + 1
-        return "".join(out)
-    var escape = Function(self):
-        var c = self.chars[self.pos]
-        self.pos = self.pos + 1
-        if c in _ESCAPES:
-            return _ESCAPES[c]
-        if c != "u":
-            _fail("bad escape")
-        var code = self.hex4()
-        if code >= 0xD800 and code <= 0xDBFF and self.chars[self.pos] == "\\" and self.chars[self.pos + 1] == "u":
-            var start = self.pos
-            self.pos = self.pos + 2
-            var low = self.hex4()
-            if low >= 0xDC00 and low <= 0xDFFF:
-                return chr(0x10000 + (code - 0xD800) * 1024 + low - 0xDC00)
-            self.pos = start
-        return chr(0xFFFD if code >= 0xD800 and code <= 0xDFFF else code)      # an unpaired surrogate
-    var hex4 = Function(self):
-        if self.pos + 4 >= len(self.chars):
-            _fail("bad \\u escape")
-        var code = 0
-        for c in self.chars[self.pos:self.pos + 4]:
-            var digit = "0123456789abcdef".find(c.lower())
-            if digit < 0:
-                _fail("invalid \\u escape (expected hex digits)")
-            code = code * 16 + digit
-        self.pos = self.pos + 4
-        return code
-    var digits = Function(self):
-        while self.chars[self.pos].isdigit():
-            self.pos = self.pos + 1
-    var number = Function(self):
-        var start = self.pos
-        var isFloat = False
-        if self.chars[self.pos] == "-":
-            self.pos = self.pos + 1
-        self.digits()
-        if self.chars[self.pos] == ".":
-            isFloat = True
-            self.pos = self.pos + 1
-            self.digits()
-        var mantissa = "".join(self.chars[start:self.pos])
-        var exponent = ""
-        if self.chars[self.pos].lower() == "e":
-            isFloat = True
-            self.pos = self.pos + 1
-            var at = self.pos
-            if self.chars[self.pos] == "+" or self.chars[self.pos] == "-":
-                self.pos = self.pos + 1
-            self.digits()
-            exponent = "".join(self.chars[at:self.pos])
-        if mantissa == "-" or mantissa == "":
-            _fail("invalid number")
-        if not isFloat:
-            try:
-                return Integer(mantissa)
-            catch String as e:
-                exponent = ""             # too large for an Integer: becomes a Float
-        if mantissa in [".", "-."]:
-            _fail("invalid number")
-        if exponent in ["", "+", "-"]:
-            exponent = "0"
+# The functions below take the text, its characters and a position, and return [the value, the position after
+# it]. Two characters follow those of the text: the end, equal to nothing, and a quote that stops any search.
+var _hex4 = Function(text, at):
+    var digits = text[at:at + 4].encode()
+    if len(digits) < 4:
+        _fail("bad \\u escape")
+    var code = 0
+    for byte in digits[:4]:
+        if byte not in _HEX:
+            _fail("invalid \\u escape (expected hex digits)")
+        code = code * 16 + _HEX[byte]
+    return code
+# After the backslash.
+var _escape = Function(text, chars, at):
+    if chars[at] in _ESCAPES:
+        return [_ESCAPES[chars[at]], at + 1]
+    if chars[at] != "u":
+        _fail("bad escape")
+    var code = _hex4(text, at + 1)
+    if code >= 0xD800 and code <= 0xDBFF and chars[at + 5] == "\\" and chars[at + 6] == "u":
+        var low = _hex4(text, at + 7)
+        if low >= 0xDC00 and low <= 0xDFFF:
+            return [chr(0x10000 + (code - 0xD800) * 1024 + low - 0xDC00), at + 11]
+    return [chr(0xFFFD if code >= 0xD800 and code <= 0xDFFF else code), at + 5]       # an unpaired surrogate
+# From the opening quote on.
+var _string = Function(text, chars, at):
+    at = at + 1
+    var end = chars.index("\"", at)
+    var out = []
+    while "\\" in text[at:end]:
+        var stop = chars.index("\\", at)
+        out.append(text[at:stop])
+        var escaped, after = _escape(text, chars, stop + 1)
+        out.append(escaped)
+        at = after
+        if at > end:                      # the quote was escaped
+            end = chars.index("\"", at)
+    if end == len(chars) - 1:
+        _fail("unterminated string")
+    out.append(text[at:end])
+    return [out[0] if len(out) == 1 else "".join(out), end + 1]
+# Lenient on purpose: a leading zero, a trailing dot and an empty exponent are accepted.
+var _number = Function(text, chars, at):
+    var start = at
+    var isFloat = False
+    if chars[at] == "-":
+        at = at + 1
+    var first = at
+    while chars[at] in _DIGITS:
+        at = at + 1
+    var digits = at - first
+    if chars[at] == ".":
+        isFloat = True
+        at = at + 1
+        while chars[at] in _DIGITS:
+            at = at + 1
+            digits = digits + 1
+    var mantissa = text[start:at]
+    var exponent = "0"
+    if chars[at] == "e" or chars[at] == "E":
+        isFloat = True
+        at = at + 1
+        var sign = at
+        if chars[at] == "+" or chars[at] == "-":
+            at = at + 1
+        var power = at
+        while chars[at] in _DIGITS:
+            at = at + 1
+        exponent = text[sign:at] if at > power else "0"
+    if digits == 0:
+        _fail("invalid number")
+    if not isFloat:
         try:
-            return Float(mantissa + "e" + exponent)
+            return [Integer(mantissa), at]
         catch String as e:
-            return -1e999 if mantissa[0] == "-" else 1e999
+            isFloat = True                # too large for an Integer: becomes a Float
+    try:
+        return [Float(mantissa + "e" + exponent), at]
+    catch String as e:
+        return [-1e999 if mantissa[0] == "-" else 1e999, at]
+var _scalar = Function(text, chars, at):
+    var c = chars[at]
+    if c == "\"":
+        return _string(text, chars, at)
+    if c in _DIGITS:
+        return _number(text, chars, at)
+    if c in _WORDS:
+        var word, value = _WORDS[c]
+        if text[at:at + len(word)] != word:
+            _fail("invalid literal")
+        return [value, at + len(word)]
+    if c == "-":
+        return [-1e999, at + 9] if text[at:at + 9] == "-Infinity" else _number(text, chars, at)
+    _fail("unexpected character")
+# The key and the colon of an object's next member.
+var _memberName = Function(text, chars, at):
+    while chars[at] in _SPACE:
+        at = at + 1
+    if chars[at] != "\"":
+        _fail("expected string key")
+    var key, after = _string(text, chars, at)
+    while chars[after] in _SPACE:
+        after = after + 1
+    if chars[after] != ":":
+        _fail("expected ':'")
+    return [key, after + 1]
 
 var parse = Function(text : String):
-    if type(text) != "String":
-        throw "json.parse expected String, got '" + type(text) + "'"
-    var parser = _Parser(text)
-    var value = parser.value()
-    if parser.peek() != "":
-        _fail("trailing characters after JSON value")
-    return value
+    discard _args.string(text, "json.parse")
+    var chars = List(text) + ["", "\""]
+    var at = 0
+    var value = None
+    var open = []                         # the containers around `value`, innermost last
+    var keys = []                         # for each, the key `value` goes to (None in a List)
+    while True:
+        while chars[at] in _SPACE:
+            at = at + 1
+        var c = chars[at]
+        if c == "[" or c == "{":
+            if len(open) >= _MAX_DEPTH:
+                _fail("nesting too deep")
+            at = at + 1
+            while chars[at] in _SPACE:
+                at = at + 1
+            value = [] if c == "[" else {}
+            if chars[at] != ("]" if c == "[" else "}"):
+                open.append(value)
+                keys.append(None)
+                if c == "{":
+                    keys[-1], at = _memberName(text, chars, at)
+                continue
+            at = at + 1
+        else:
+            value, at = _scalar(text, chars, at)
+        # `value` is complete, and with it every container that closes here.
+        while True:
+            while chars[at] in _SPACE:
+                at = at + 1
+            if len(open) == 0:
+                if at < len(text):
+                    _fail("trailing characters after JSON value")
+                return value
+            var container = open[-1]
+            var isDict = type(container) == "Dict"
+            if isDict:
+                container[keys[-1]] = value
+            else:
+                container.append(value)
+            at = at + 1
+            if chars[at - 1] == ",":
+                if isDict:
+                    keys[-1], at = _memberName(text, chars, at)
+                break
+            if chars[at - 1] != ("}" if isDict else "]"):
+                _fail("expected ',' or '" + ("}" if isDict else "]") + "'")
+            value = open.pop()
+            discard keys.pop()
 
-var _WRITTEN = {"\"": "\\\"", "\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r", chr(8): "\\b", chr(12): "\\f"}
+# ---- writing ----
+var _WRITTEN = Dict(List(map(Function(i): return [chr(i), "\\u" + format(i, "04x")], range(32))))
+_WRITTEN.update({"\"": "\\\"", "\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r", chr(8): "\\b", chr(12): "\\f"})
 var _quoted = Function(text):
-    var out = []
     for c in text:
         if c in _WRITTEN:
-            out.append(_WRITTEN[c])
-        elif c < " ":
-            out.append("\\u00" + format(ord(c), "02x"))
-        else:
-            out.append(c)
-    return "\"" + "".join(out) + "\""
-var _SCALARS = {"None": Function(v): return "null", "Bool": Function(v): return "true" if v else "false",
-    "Integer": String, "Float": Function(v): return _number(v), "String": _quoted}
-var _number = Function(v):
-    if v != v:
+            return "\"" + "".join(List(map(Function(c): return _WRITTEN.get(c, c), text))) + "\""
+    return "\"" + text + "\""
+var _float = Function(x):
+    if x != x:
         return "NaN"
-    if v - v != 0.0:
-        return "Infinity" if v > 0 else "-Infinity"
-    return v.repr()
-var _key = Function(key):
-    return _quoted(key if type(key) == "String" else _SCALARS[type(key)](key) if key == None or type(key) == "Bool" else String(key))
-# `indent` spaces per level, or all on one line for 0. `open` holds the ids of the containers around `v`.
-var _write = Function(v, indent, open):
-    var kind = type(v)
-    if kind in _SCALARS:
-        return _SCALARS[kind](v)
-    if id(v) in open:
-        throw "cannot serialize a cyclic structure to JSON"
-    if len(open) > _MAX_DEPTH:
-        throw "structure too deeply nested to serialize to JSON"
-    if kind != "List" and kind != "Dict":
-        throw "cannot serialize '" + kind + "' to JSON"
-    open.append(id(v))
-    var parts = []
-    for item in v:
-        parts.append(_write(item, indent, open) if kind == "List" else _key(item) + ": " + _write(v[item], indent, open))
-    discard open.pop()
-    var brackets = "[]" if kind == "List" else "{}"
-    if indent == 0 or len(parts) == 0:
-        return brackets[0] + ", ".join(parts) + brackets[1]
-    var pad = " " * indent * len(open)
-    var inner = "\n" + pad + " " * indent
-    return brackets[0] + inner + ("," + inner).join(parts) + "\n" + pad + brackets[1]
+    return x.repr() if x - x == 0.0 else "Infinity" if x > 0 else "-Infinity"
+var _SCALARS = {"None": Function(v): return "null", "Bool": Function(v): return "true" if v else "false",
+    "Integer": String, "Float": _float, "String": _quoted}
+# Keys are Strings; None and the Bools use JSON's words.
+var _keyText = Function(key):
+    var kind = type(key)
+    return _quoted(key if kind == "String" else _SCALARS[kind](key) if kind == "None" or kind == "Bool" else String(key)) + ": "
+
 var stringify = Function(value, indent : Integer = 0) -> String:
-    if type(indent) != "Integer":
-        throw "json.stringify indent expected Integer, got '" + type(indent) + "'"
-    if indent > 100:
+    if _args.integer(indent, "json.stringify indent") > 100:
         throw "json.stringify: indent too large (maximum 100)"
-    return _write(value, max(indent, 0), [])
+    var out = []
+    # The open containers, innermost last: [container, its members (a Dict's keys) still to write, last first,
+    # what goes between two members, what closes it].
+    var open = []
+    var ids = Set()                       # of the open containers
+    while True:
+        var kind = type(value)
+        if kind in _SCALARS:
+            out.append(_SCALARS[kind](value))
+        else:
+            if id(value) in ids:
+                throw "cannot serialize a cyclic structure to JSON"
+            if len(open) > _MAX_DEPTH:
+                throw "structure too deeply nested to serialize to JSON"
+            if kind != "List" and kind != "Dict":
+                throw "cannot serialize '" + kind + "' to JSON"
+            if len(value) == 0:
+                out.append("[]" if kind == "List" else "{}")
+            else:
+                ids.add(id(value))
+                var line = "\n" + " " * (indent * len(open)) if indent > 0 else ""
+                var inner = line + " " * indent if indent > 0 else ""
+                out.append(("[" if kind == "List" else "{") + inner)
+                open.append([value, List(value)[::-1], "," + inner if indent > 0 else ", ", line + ("]" if kind == "List" else "}")])
+        # A value is written: close what ends with it, then go on to the next member.
+        while len(open) > 0 and len(open[-1][1]) == 0:
+            var closed = open.pop()
+            ids.discard(id(closed[0]))
+            out.append(closed[3])
+        if len(open) == 0:
+            return "".join(out)
+        var container, members, between, closing = open[-1]
+        if len(members) < len(container):
+            out.append(between)
+        value = members.pop()
+        if type(container) == "Dict":
+            out.append(_keyText(value))
+            value = container[value]
 
 var loads = parse
 var dumps = stringify

@@ -1,213 +1,176 @@
-# The `complex` module: complex numbers, their analytic functions, and dense complex matrices.
-var math = import("math")
+# The `complex` module: complex numbers, their analytic functions, and dense complex matrices. The values are in
+# _complex.ki. Branch cuts, signed zeros and infinities follow C's Annex G, as the native functions do.
 var _args = import("_args")
+var _values = import("_complex")
 var _dense = import("_dense")
+var _libm = import("_libm")
+var _C = _values.Complex
+var _toC = _values.coerce
+var _fabs = _libm.fabs
+var _copysign = _libm.copysign
+var _HALF_PI = _libm.pi / 2.0
+var _LN2 = 0.6931471805599453
+var _LOG10_E = 0.4342944819032518
 
-# A Complex, or a number on the real axis.
-var _complex = Function(v, who):
-    if type(v) == "Complex":
-        return v
-    if type(v) != "Integer" and type(v) != "Float":
-        throw who + " expects a Complex or a number"
-    return Complex(v, 0.0)
-var _toC = Function(v): return _complex(v, "Complex")
-var _isZero = Function(c): return c.re == 0.0 and c.im == 0.0
-var _modulus = Function(c): return c.modulus()
-# Zero to a negative or non-real power is an error, and 0 ** 0 is 1. A small whole exponent is multiplied out.
-var _power = Function(base, w):
-    if _isZero(base):
-        if w.re < 0.0 or w.im != 0.0:
-            throw "complex pow: zero to a negative or complex power"
-        return Complex(1.0 if w.re == 0.0 else 0.0, 0.0)
-    var n = w.re
-    if w.im == 0.0 and n == math.trunc(n) and n >= -64.0 and n <= 64.0:
-        var out = Complex(1.0, 0.0)
-        for step in range(Integer(n if n >= 0.0 else -n)):
-            out = out * base
-        return out if n >= 0.0 else Complex(1.0, 0.0) / out
-    return _exponential(w * log(base))
-var _numberText = Function(re, im):
-    return String(re) + ("-" if im < 0.0 else "+") + String(-im if im < 0.0 else im + 0.0) + "i"
-
-class Complex:
-    var _init_ = Function(self, re : Number, im = 0):
-        self.re = _args.number(re, "Complex re")
-        self.im = _args.number(im, "Complex im")
-        self.real = self.re
-        self.imag = self.im
-    var _add_ = Function(self, o):
-        var b = _complex(o, "Complex arithmetic")
-        return Complex(self.re + b.re, self.im + b.im)
-    var _sub_ = Function(self, o):
-        var b = _complex(o, "Complex arithmetic")
-        return Complex(self.re - b.re, self.im - b.im)
-    var _mul_ = Function(self, o):
-        var b = _complex(o, "Complex arithmetic")
-        return Complex(self.re * b.re - self.im * b.im, self.re * b.im + self.im * b.re)
-    var _div_ = Function(self, o):
-        var b = _complex(o, "Complex arithmetic")
-        if _isZero(b):
-            throw "complex division by zero"
-        var d = b.re * b.re + b.im * b.im
-        return Complex((self.re * b.re + self.im * b.im) / d, (self.im * b.re - self.re * b.im) / d)
-    var _pow_ = Function(self, o): return _power(self, _complex(o, "Complex arithmetic"))
-    var _neg_ = Function(self): return Complex(-self.re, -self.im)
-    var _unsupported = Function(self, o):
-        discard _complex(o, "Complex arithmetic")
-        throw "Complex does not support this operator"
-    var _floordiv_ = Function(self, o): return self._unsupported(o)
-    var _mod_ = Function(self, o): return self._unsupported(o)
-    var _unordered = Function(self): throw "complex numbers are not ordered (no <, <=, >, >=)"
-    var _lt_ = Function(self, o): return self._unordered()
-    var _le_ = Function(self, o): return self._unordered()
-    var _gt_ = Function(self, o): return self._unordered()
-    var _ge_ = Function(self, o): return self._unordered()
-    var _eq_ = Function(self, o):
-        if type(o) == "Complex":
-            return self.re == o.re and self.im == o.im
-        return (type(o) == "Integer" or type(o) == "Float") and self.im == 0.0 and self.re == o
-    var _bool_ = Function(self): return not _isZero(self)
-    var _str_ = Function(self): return _numberText(self.re, self.im)
-    var conjugate = Function(self): return Complex(self.re, -self.im)
-    var modulus = Function(self): return math.hypot(self.re, self.im)
-    var magnitude = Function(self): return self.modulus()
-    var abs = Function(self): return self.modulus()
-    var argument = Function(self): return math.atan2(self.im, self.re)
-    var arg = Function(self): return self.argument()
-    var phase = Function(self): return self.argument()
-    var norm2 = Function(self): return self.re * self.re + self.im * self.im
-    var iszero = Function(self): return self.norm2() < 1e-20
-    var compare = Function(self, other, rel_tol = 1e-9, abs_tol = 0.0):
-        return _args.close(self, _complex(other, "compare"), _args.number(rel_tol, "rel_tol"), _args.number(abs_tol, "abs_tol"), _modulus)
-    var _getstate_ = Function(self): return [self.re, self.im]
-    var _setstate_ = Function(self, state):
-        if len(state) < 2:
-            throw "Complex _setstate_: malformed state"
-        self._init_(_args.number(state[0], "re"), _args.number(state[1], "im"))
-    var _inspectmembers_ = Function(self):
-        return ["re: Float", "im: Float", "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
-            "conjugate() -> Complex", "modulus() -> Float", "argument() -> Float", "norm2() -> Float", "iszero() -> Bool"]
-
-var of = Function(re : Number, im : Number) -> Complex: return Complex(_args.number(re, "of re"), _args.number(im, "of im"))
-var real = Function(re : Number) -> Complex: return Complex(_args.number(re, "real"), 0.0)
-var zero = Complex(0.0, 0.0)
-var one = Complex(1.0, 0.0)
-var i = Complex(0.0, 1.0)
-
-# ---- analytic functions, each accepting a real number too ----
-var _exponential = Function(c):
-    var size = math.exp(c.re)
-    return Complex(size * math.cos(c.im), size * math.sin(c.im)) if c.im != 0.0 else Complex(size, 0.0)
-var exp = Function(z) -> Complex: return _exponential(_toC(z))
-var log = Function(z) -> Complex:
-    var c = _toC(z)
-    if c.re == 0.0 and c.im == 0.0:
-        throw "log: math domain error (logarithm of zero)"
-    return Complex(math.log(math.hypot(c.re, c.im)), math.atan2(c.im, c.re))
-var log10 = Function(z) -> Complex:
-    var c = _toC(z)
-    if c.re == 0.0 and c.im == 0.0:
-        throw "log10: math domain error (logarithm of zero)"
-    return log(c) / Complex(math.log(10.0), 0.0)
-var sqrt = Function(z) -> Complex:
-    var c = _toC(z)
-    var r = math.hypot(c.re, c.im)
-    var re2 = math.sqrt((r + c.re) / 2.0)
-    var im2 = math.sqrt((r - c.re) / 2.0)
-    if c.im < 0.0:
-        im2 = -im2
-    return Complex(re2, im2)
-var pow = Function(z, w) -> Complex: return _power(_toC(z), _toC(w))
-var cbrt = Function(z) -> Complex: return _exponential(Complex(1.0 / 3.0, 0.0) * log(z)) if not _isZero(_toC(z)) else Complex(0.0, 0.0)
-var sin = Function(z) -> Complex:
-    var c = _toC(z)
-    return Complex(math.sin(c.re) * math.cosh(c.im), math.cos(c.re) * math.sinh(c.im))
-var cos = Function(z) -> Complex:
-    var c = _toC(z)
-    return Complex(math.cos(c.re) * math.cosh(c.im), -math.sin(c.re) * math.sinh(c.im))
-var tan = Function(z) -> Complex:
-    var c = _toC(z)
-    return sin(c) / cos(c)
-var sinh = Function(z) -> Complex:
-    var c = _toC(z)
-    return Complex(math.sinh(c.re) * math.cos(c.im), math.cosh(c.re) * math.sin(c.im))
-var cosh = Function(z) -> Complex:
-    var c = _toC(z)
-    return Complex(math.cosh(c.re) * math.cos(c.im), math.sinh(c.re) * math.sin(c.im))
-var tanh = Function(z) -> Complex:
-    var c = _toC(z)
-    return sinh(c) / cosh(c)
-# Inverse trig/hyperbolic via the principal-branch logarithmic forms.
-var asin = Function(z) -> Complex:
-    var c = _toC(z)
-    return -i * log(i * c + sqrt(one - c * c))
-var acos = Function(z) -> Complex:
-    var c = _toC(z)
-    return -i * log(c + i * sqrt(one - c * c))
-var atan = Function(z) -> Complex:
-    var c = _toC(z)
-    if c.re == 0.0 and (c.im == 1.0 or c.im == 0.0 - 1.0):
-        throw "atan: math domain error (atan of ±i)"
-    return (i / Complex(2.0, 0.0)) * (log(one - i * c) - log(one + i * c))
-var asinh = Function(z) -> Complex:
-    var c = _toC(z)
-    return log(c + sqrt(c * c + one))
-var acosh = Function(z) -> Complex:
-    var c = _toC(z)
-    return log(c + sqrt(c - one) * sqrt(c + one))
-var atanh = Function(z) -> Complex:
-    var c = _toC(z)
-    if (c.re == 1.0 and c.im == 0.0) or (c.re == 0.0 - 1.0 and c.im == 0.0):
-        throw "atanh: math domain error (atanh of ±1)"
-    return (log(one + c) - log(one - c)) / Complex(2.0, 0.0)
+var Complex = Function(re : Number, im = 0) -> Complex: return _C(_args.number(re, "Complex re"), _args.number(im, "Complex im"))
+var of = Function(re : Number, im : Number) -> Complex: return _C(_args.number(re, "of re"), _args.number(im, "of im"))
+var real = Function(re : Number) -> Complex: return _C(_args.number(re, "real"), 0.0)
 var polar = Function(r : Number, theta : Number) -> Complex:
     var radius = _args.number(r, "polar r")
     var angle = _args.number(theta, "polar theta")
-    if not _args.isFinite(radius) or not _args.isFinite(angle):
+    if not _libm.isfinite(radius) or not _libm.isfinite(angle):
         throw "math domain error (polar requires finite modulus and angle)"
-    return Complex(radius * math.cos(angle), radius * math.sin(angle))
-var modulus = Function(z) -> Float: return _toC(z).modulus()
-var abs = Function(z) -> Float: return _toC(z).modulus()
-var phase = Function(z) -> Float: return _toC(z).argument()
-var argument = Function(z) -> Float: return _toC(z).argument()
-var norm2 = Function(z) -> Float: return _toC(z).norm2()
-var conjugate = Function(z) -> Complex: return _toC(z).conjugate()
+    return _C(radius * _libm.cos(angle), radius * _libm.sin(angle))
+var zero = _values.ZERO
+var one = _values.ONE
+var i = _C(0.0, 1.0)
+
+var modulus = Function(z) -> Float: return _values.modulus(_toC(z))
+var abs = Function(z) -> Float: return _values.modulus(_toC(z))
+var phase = Function(z) -> Float: return _values.argument(_toC(z))
+var argument = Function(z) -> Float: return _values.argument(_toC(z))
+var norm2 = Function(z) -> Float: return _values.norm2(_toC(z))
+var conjugate = Function(z) -> Complex: return _values.conjugate(_toC(z))
+
+# ---- exponential, logarithm, roots and powers ----
+var exp = Function(z) -> Complex: return _values.exp(_toC(z))
+# `z`, unless it is one of the poles of the function `name`
+var _regular = Function(z, name, poles, what):
+    var c = _toC(z)
+    if any(map(Function(pole): return c.re == pole[0] and c.im == pole[1], poles)):
+        throw name + ": math domain error (" + what + ")"
+    return c
+var log = Function(z) -> Complex: return _values.log(_regular(z, "log", [[0.0, 0.0]], "logarithm of zero"))
+var log10 = Function(z) -> Complex:
+    var c = _regular(z, "log10", [[0.0, 0.0]], "logarithm of zero")
+    return _C(_values.logModulus(c, _libm.log10, Function(x): return _libm.log1p(x) * _LOG10_E), _LOG10_E * _values.argument(c))
+var _sqrt = Function(c):
+    var x = c.re
+    var y = c.im
+    if _libm.isinf(y):
+        return _C(_libm.inf, y)
+    if x == -_libm.inf:
+        return _C(0.0 if y == y else y, _copysign(_libm.inf, y))
+    if x == _libm.inf:
+        return _C(x, _copysign(0.0, y) if y == y else y)
+    if x != x or y != y:
+        return _C(_libm.nan, _libm.nan)
+    if y == 0.0:
+        return _C(0.0, _copysign(_libm.sqrt(-x), y)) if x < 0.0 else _C(_fabs(_libm.sqrt(x)), y)
+    # Scale by powers of four where the modulus would overflow or lose digits.
+    var size = max(_fabs(x), _fabs(y))
+    var out = 1.0
+    if size > 4.49423283715579e307:
+        x = x * 0.25
+        y = y * 0.25
+        out = 2.0
+    elif size < 4.450147717014403e-308:
+        x = x * 2.0 ** 54
+        y = y * 2.0 ** 54
+        out = 2.0 ** -27
+    if x == 0.0:
+        var half = _libm.sqrt(0.5 * _fabs(y)) * out
+        return _C(half, _copysign(half, y))
+    var larger = _libm.sqrt(0.5 * (_libm.hypot(x, y) + _fabs(x)))
+    var smaller = _fabs(0.5 * (y / larger))
+    return _C(larger * out, _copysign(smaller * out, y)) if x > 0.0 else _C(smaller * out, _copysign(larger * out, y))
+var sqrt = Function(z) -> Complex: return _sqrt(_toC(z))
+var pow = Function(z, w) -> Complex: return _values.power(_toC(z), _toC(w))
+var cbrt = Function(z) -> Complex: return _values.exp(_C(1.0 / 3.0, 0.0) * _values.log(_toC(z)))
+
+# ---- hyperbolic functions; cos(z) = cosh(i * z) and tan(z) = -i * tanh(i * z) ----
+var _rotated = Function(c): return _C(-c.im, c.re)
+var _back = Function(c): return _C(c.im, -c.re)
+var _sinh = Function(c): return _C(_values.grown(_libm.sinh, c.re, _libm.cos(c.im), True), _values.grown(_libm.cosh, c.re, _libm.sin(c.im), False))
+var _cosh = Function(c): return _C(_values.grown(_libm.cosh, c.re, _libm.cos(c.im), True), _values.grown(_libm.sinh, c.re, _libm.sin(c.im), False))
+var _tanh = Function(c):
+    var x = c.re
+    var y = c.im
+    if not _libm.isfinite(x) or not _libm.isfinite(y):
+        if _libm.isinf(x):
+            return _C(_copysign(1.0, x), _copysign(0.0, _libm.sin(y) * _libm.cos(y) if _libm.isfinite(y) and _fabs(y) > 1.0 else y))
+        return _C(x if x == 0.0 else _libm.nan, y if y == 0.0 else _libm.nan)
+    var sine = _libm.sin(y)
+    var cosine = _libm.cos(y)
+    if _fabs(x) > 354.0:
+        return _C(_copysign(1.0, x), 4.0 * sine * cosine / _libm.exp(2.0 * _fabs(x)))
+    var s = _libm.sinh(x)
+    var bottom = cosine * cosine + (s * s if _fabs(s) > _fabs(cosine) * 2.220446049250313e-16 else 0.0)
+    return _C(s * _libm.cosh(x) / bottom, sine * cosine / bottom)
+var sinh = Function(z) -> Complex: return _sinh(_toC(z))
+var cosh = Function(z) -> Complex: return _cosh(_toC(z))
+var tanh = Function(z) -> Complex: return _tanh(_toC(z))
+var sin = Function(z) -> Complex: 
+    var c = _toC(z)
+    return _C(_values.grown(_libm.cosh, c.im, _libm.sin(c.re), False), _values.grown(_libm.sinh, c.im, _libm.cos(c.re), True))
+var cos = Function(z) -> Complex: return _cosh(_rotated(_toC(z)))
+var tan = Function(z) -> Complex: return _back(_tanh(_rotated(_toC(z))))
+
+# ---- their inverses, by Kahan's formulas ----
+# log |2 * c| for a large c
+var _logDouble = Function(c): return _libm.log(_libm.hypot(c.re / 2.0, c.im / 2.0)) + 2.0 * _LN2
+var _isLarge = Function(c): return _fabs(c.re) > 1e150 or _fabs(c.im) > 1e150
+var _isTiny = Function(c): return _fabs(c.re) < 1e-150 and _fabs(c.im) < 1e-150
+var _asinh = Function(c):
+    if c.re != c.re and c.im == 0.0 or _isTiny(c):
+        return c
+    if _isLarge(c):
+        return _C(_copysign(_logDouble(c), c.re), _libm.atan2(c.im, _fabs(c.re)))
+    var s = _sqrt(_C(1.0 + c.im, -c.re))
+    var t = _sqrt(_C(1.0 - c.im, c.re))
+    return _C(_libm.asinh(s.re * t.im - t.re * s.im), _libm.atan2(c.im, s.re * t.re - s.im * t.im))
+var _acosh = Function(c):
+    if _isTiny(c) or c.re == 0.0 and c.im != c.im:
+        return _C(_fabs(c.im), _copysign(_HALF_PI, c.im) if c.im == c.im else _HALF_PI)
+    if _isLarge(c):
+        return _C(_logDouble(c), _libm.atan2(c.im, c.re))
+    var s = _sqrt(_C(c.re - 1.0, c.im))
+    var t = _sqrt(_C(c.re + 1.0, c.im))
+    return _C(_libm.asinh(s.re * t.re + s.im * t.im), 2.0 * _libm.atan2(s.im, t.re))
+var _acos = Function(c):
+    if _isTiny(c) or c.re == 0.0 and c.im != c.im:
+        return _C(_HALF_PI, -c.im)
+    if _isLarge(c):
+        return _C(_libm.atan2(_fabs(c.im), c.re), _copysign(_logDouble(c), -c.im))
+    var s = _sqrt(_C(1.0 - c.re, -c.im))
+    var t = _sqrt(_C(1.0 + c.re, c.im))
+    return _C(2.0 * _libm.atan2(s.re, t.re), _libm.asinh(t.re * s.im - t.im * s.re))
+var _atanh = Function(c):
+    var x = c.re
+    var y = c.im
+    if _libm.isinf(x) or _libm.isinf(y) or x == 0.0 and y != y:
+        return _C(_copysign(0.0, x), _copysign(_HALF_PI, y) if y == y else y)
+    if x != x or y != y:
+        return _C(_libm.nan, _libm.nan)
+    if x == 0.0 and y == 0.0:
+        return c
+    if _fabs(x) >= 7.205759403792794e16 or _fabs(y) >= 7.205759403792794e16:
+        var h = _libm.hypot(x / 2.0, y / 2.0)
+        return _C(1.0 / x if _fabs(y) <= 1.0 else (x / y / y if _fabs(x) <= 1.0 else x / h / h / 4.0), _copysign(_HALF_PI, y))
+    var re = 0.0
+    if _fabs(x) == 1.0 and _fabs(y) < 4.930380657631324e-32:
+        re = _copysign(0.5, x) * (_LN2 - _libm.log(_fabs(y)))
+    else:
+        var below = (1.0 - x) * (1.0 - x) + y * y
+        var ratio = ((1.0 + x) * (1.0 + x) + y * y) / below
+        re = 0.25 * (_libm.log(ratio) if ratio < 0.5 else _libm.log1p(4.0 * x / below))
+    var a = max(_fabs(x), _fabs(y))
+    var b = min(_fabs(x), _fabs(y))
+    var rest = (1.0 - a) * (1.0 + a) - b * b
+    if a < 1.0 and (a >= 0.75 or b >= 0.5):
+        rest = -_values.excess(a, b)
+    return _C(re, 0.5 * _libm.atan2(2.0 * y, rest + 0.0))
+var asinh = Function(z) -> Complex: return _asinh(_toC(z))
+var acosh = Function(z) -> Complex: return _acosh(_toC(z))
+var atanh = Function(z) -> Complex: return _atanh(_regular(z, "atanh", [[1.0, 0.0], [-1.0, 0.0]], "atanh of ±1"))
+var asin = Function(z) -> Complex: return _back(_asinh(_rotated(_toC(z))))
+var acos = Function(z) -> Complex: return _acos(_toC(z))
+var atan = Function(z) -> Complex: return _back(_atanh(_rotated(_regular(z, "atan", [[0.0, 1.0], [0.0, -1.0]], "atan of ±i"))))
 
 # ---- matrices ----
-class ComplexMatrix(_dense.Dense):
-    var ZERO = zero
-    var ONE = one
-    var PLURAL = "matrices"
-    var SCALAR = "ComplexMatrix scalar"
-    var APPLIED = "apply result"
-    var NEGATIVE = "dimensions must be non-negative"
-    var _init_ = Function(self, rows = []): discard _dense.fromRows(self, rows, "Matrix element")
-    var blank = Function(self): return ComplexMatrix([])
-    var element = Function(self, v, who): return _complex(v, "ComplexMatrix element" if who == "Matrix" else who)
-    var size = Function(self, x): return x.modulus()
-    var conjugated = Function(self, x): return x.conjugate()
-    var packed = Function(self, x): return [x.re, x.im]
-    var unpacked = Function(self, pair):
-        if len(pair) < 2:
-            throw "ComplexMatrix _setstate_: element must be [re, im]"
-        return Complex(_args.number(pair[0], "re"), _args.number(pair[1], "im"))
-    var conjugate = Function(self): return self.mapped(Function(x): return x.conjugate())
-    var hermitian = Function(self): return self.conjugate().transpose()
-    var conjugatetranspose = Function(self): return self.hermitian()
-    var norm = Function(self):
-        var total = 0.0
-        for x in self.data:
-            total = total + x.norm2()
-        return math.sqrt(total)
-    var _inspectmembers_ = Function(self):
-        return ["rows() -> Integer", "cols() -> Integer", "shape() -> List",
-            "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "get(row, col) -> Complex", "set(row, col, value)",
-            "row(i) -> List", "transpose() -> ComplexMatrix", "conjugate() -> ComplexMatrix",
-            "hermitian() -> ComplexMatrix", "determinant() -> Complex", "inverse() -> ComplexMatrix", "trace() -> Complex",
-            "apply(fn) -> ComplexMatrix", "dot(other) -> Complex", "cross(other) -> ComplexMatrix", "norm() -> Float"]
-
-var Matrix = Function(rows : List) -> ComplexMatrix: return ComplexMatrix(rows)
-var zeros = Function(rows : Integer, cols : Integer) -> ComplexMatrix: return _dense.filledWith(ComplexMatrix([]), rows, cols, zero, "complex.zeros")
-var ones = Function(rows : Integer, cols : Integer) -> ComplexMatrix: return _dense.filledWith(ComplexMatrix([]), rows, cols, one, "complex.ones")
-var identity = Function(n : Integer) -> ComplexMatrix: return _dense.identity(ComplexMatrix([]), n, "complex.identity")
-var vector = Function(values : List) -> ComplexMatrix: return _dense.vector(ComplexMatrix([]), values)
+var _M = _values.ComplexMatrix
+var Matrix = Function(rows : List) -> ComplexMatrix: return _dense.fromRows(_M, rows, Function(v): return _toC(v, "Matrix element"))
+var zeros = Function(rows : Integer, cols : Integer) -> ComplexMatrix: return _dense.filledWith(_M, rows, cols, zero, "complex.zeros")
+var ones = Function(rows : Integer, cols : Integer) -> ComplexMatrix: return _dense.filledWith(_M, rows, cols, one, "complex.ones")
+var identity = Function(n : Integer) -> ComplexMatrix: return _dense.identity(_M, n, zero, one, "complex.identity")
+var vector = Function(values : List) -> ComplexMatrix: return _dense.vector(_M, values, Function(v): return _toC(v, "vector element"))

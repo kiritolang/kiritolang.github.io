@@ -1,52 +1,58 @@
 # The `matrix` module: dense real matrices.
-var math = import("math")
 var _args = import("_args")
 var _dense = import("_dense")
+var _libm = import("_libm")
 
 class Matrix(_dense.Dense):
-    var ZERO = 0.0
-    var ONE = 1.0
-    var PLURAL = "Matrices"
-    var SCALAR = "Matrix"
-    var APPLIED = "Matrix"
-    var NEGATIVE = "negative dimension"
-    # Matrix(nested list), or Matrix(rows, cols) filled with zeros.
-    var _init_ = Function(self, rows = ..., cols = ...):
-        if cols == ...:
-            if type(rows) == "Integer" or rows == ...:
-                throw "Matrix(rows, cols) needs both rows and cols"
-            discard _dense.fromRows(self, rows, "Matrix element")
-        elif rows == ...:
-            throw "Matrix(rows, cols) needs both rows and cols"
-        else:
-            if _args.integer(rows, "Matrix rows") < 0 or _args.integer(cols, "Matrix cols") < 0:
-                throw "Matrix dimensions must be non-negative"
-            discard _dense.filled(self, rows, cols, 0.0)
-    var blank = Function(self): return Matrix([])
-    var element = Function(self, v, who): return _args.number(v, who)
-    var size = Function(self, x): return abs(x)
-    var conjugated = Function(self, x): return x
-    var packed = Function(self, x): return x
-    var unpacked = Function(self, x): return _args.number(x, "element")
-    var sum = Function(self):
-        var total = 0.0
-        for x in self.data:
-            total = total + x
-        return total
-    var norm = Function(self): return math.sqrt(self.dotted())
-    var dotted = Function(self):
-        var total = 0.0
-        for x in self.data:
-            total = total + x * x
-        return total
+    var _ZERO = 0.0
+    var _ONE = 1.0
+    var _PLURAL = "Matrices"
+    var _SCALAR = "Matrix"
+    var _ELEMENT = "Matrix"
+    var _APPLIED = "Matrix"
+    var _NEGATIVE = "negative dimension"
+    var _new = Function(self, rows, cols, data): return _Matrix(rows, cols, data)
+    var _element = Function(self, v, who): return _args.number(v, who)
+    var _size = Function(self, x): return abs(x)
+    var _conjugated = Function(self, x): return x
+    var _close = Function(self, x, y, relative, absolute): return _args.close(x, y, relative, absolute)
+    var _packed = Function(self, x): return x
+    var _unpacked = Function(self, x): return _args.number(x, "element")
+    var sum = Function(self): return _total(self._data)
+    var norm = Function(self): return _libm.sqrt(_dense.dot(self._data, self._data, 0.0))
     var _inspectmembers_ = Function(self):
         return ["rows() -> Integer", "cols() -> Integer", "shape() -> List",
             "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "get(row, col) -> Float", "set(row, col, value)",
             "row(i) -> List", "transpose() -> Matrix", "determinant() -> Float", "inverse() -> Matrix",
             "trace() -> Float", "sum() -> Float", "apply(fn) -> Matrix", "dot(other) -> Float",
             "cross(other) -> Matrix", "norm() -> Float"]
+var _total = Function(xs): return sum(xs, 0.0)
+var _Matrix = Matrix              # the class; the module's `Matrix` is a function
 
-var zeros = Function(rows : Integer, cols : Integer) -> Matrix: return _dense.filledWith(Matrix([]), rows, cols, 0.0, "matrix.zeros")
-var ones = Function(rows : Integer, cols : Integer) -> Matrix: return _dense.filledWith(Matrix([]), rows, cols, 1.0, "matrix.ones")
-var identity = Function(n : Integer) -> Matrix: return _dense.identity(Matrix([]), n, "matrix.identity")
-var vector = Function(values : List) -> Matrix: return _dense.vector(Matrix([]), values)
+# Matrix(nested list), or Matrix(rows, cols) filled with zeros.
+var Matrix = Function(_rest, _named):
+    if len(_rest) != 2 and len(_named) == 0:
+        if len(_rest) != 1:
+            throw "Matrix expects a nested list or (rows, cols)"
+        return _dense.fromRows(_Matrix, _rest[0], Function(v): return _args.number(v, "Matrix element"))
+    var given = {}
+    for name in _named:
+        if name != "rows" and name != "cols":
+            throw "Matrix() got an unexpected keyword argument '" + name + "'"
+        given[name] = _args.integer(_named[name], "Matrix " + name)
+    if len(_rest) > 2:
+        throw "Matrix expects a nested list or (rows, cols)"
+    for name, value in zip(["rows", "cols"], _rest):
+        if name in given:
+            throw "Matrix() got multiple values for '" + name + "'"
+        given[name] = _args.integer(value, "Matrix " + name)
+    if len(given) != 2:
+        throw "Matrix(rows, cols) needs both rows and cols"
+    if given["rows"] < 0 or given["cols"] < 0:
+        throw "Matrix dimensions must be non-negative"
+    return _dense.filled(_Matrix, given["rows"], given["cols"], 0.0)
+var zeros = Function(rows : Integer, cols : Integer) -> Matrix: return _dense.filledWith(_Matrix, rows, cols, 0.0, "matrix.zeros")
+var ones = Function(rows : Integer, cols : Integer) -> Matrix: return _dense.filledWith(_Matrix, rows, cols, 1.0, "matrix.ones")
+var identity = Function(n : Integer) -> Matrix: return _dense.identity(_Matrix, n, 0.0, 1.0, "matrix.identity")
+var vector = Function(values : List) -> Matrix:
+    return _dense.vector(_Matrix, values, Function(v): return _args.number(v, "vector element"))

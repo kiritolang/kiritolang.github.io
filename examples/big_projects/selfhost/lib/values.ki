@@ -21,6 +21,10 @@ var UNSET_TYPE = type(UNSET)
 # native code, which is not subject to private-member rules.
 var TRUSTED = "trusted"
 
+# Thrown by sys.exit, to unwind to whoever runs the program.
+class Exit:
+    var _init_ = Function(self, code): self.code = code
+var EXIT = type(Exit(0))
 # Is this the owner of code in a stand-in?
 var isNative = Function(owner): return type(owner) == "String" or type(owner) == CLASS and owner.native
 
@@ -61,6 +65,7 @@ class Code:
         self.named = self.native and "_named" in names
         self.variadic = self.native and "_rest" in names
         self.simple = self.native and not self.variadic or not self.native and len(node["ret"]) == 0 and all(map(Function(p): return len(p["ann"]) == 0, node["params"]))
+        self.checked = len(node["ret"]) > 0 and not self.native      # the result against its annotation
         self.locals = [UNSET] * (node["slots"] - self.arity)
         self.run = None                   # frame -> result; compiled on the first call
         self.yieldsvalue = False          # True: `run` returns the value itself, not a signal
@@ -77,22 +82,24 @@ class Func(Box):
     var call = Function(self, args, kwargs, hidden):
         var code = self.code
         var frame = [self.frame, self.owner]
-        if code.native and hidden > 0 and len(args) > code.arity and not code.variadic:
-            args = args[:code.arity]      # a native method ignores surplus arguments
         if code.simple and len(kwargs) == 0 and len(args) == code.arity:
-            frame.extend(args)
+            frame = frame + args + code.locals
         else:
+            if code.native and hidden > 0 and len(args) > code.arity and not code.variadic and code.name not in SIGNATURED:
+                args = args[:code.arity]  # a native method ignores surplus arguments
             bindArguments(code, args, kwargs, hidden, frame)
-        frame.extend(code.locals)
-        if code.run == None:
+            frame.extend(code.locals)
+        var run = code.run
+        if run == None:
             code.St["compile"](code)
+            run = code.run
         var St = code.St
         # Not restored when the body throws: whoever catches does that (see compiler.ki).
         var depth = St["depth"]
         St["depth"] = depth + 1
         var result = None
         try:
-            result = code.run(frame)
+            result = run(frame)
         catch as e:
             if code.native:               # native frames are not part of a traceback: the caller's line counts
                 St["line"] = 0
@@ -100,9 +107,9 @@ class Func(Box):
                 traced(St, code.name, code.node["line"], code.node["file"])
             throw e
         St["depth"] = depth
-        if not code.yieldsvalue:
-            result = result[0] if result != None else None
-        if len(code.ret) > 0 and not code.native and not satisfies(result, code.ret):
+        if not code.yieldsvalue and result != None:
+            result = result[0]
+        if code.checked and not satisfies(result, code.ret):
             throw "function must return " + describeAnnotation(code.ret) + ", got " + typeName(result)
         return result
 
@@ -225,6 +232,8 @@ class Instance(Box):
         return hash
     var _lt_ = Function(self, other):
         if self.cls.find("_lt_") == None:
+            if self.cls.native:
+                throw self.lacks("_lt_")
             throw "cannot order '" + self.cls.name + "' and '" + typeName(other) + "'"
         return Bool(self.special("_lt_", [other]))
     var _bool_ = Function(self):
@@ -442,7 +451,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
             if param["default"] == None:
                 required = required + 1
         var names = List(map(Function(p): return p["name"], params[hidden:]))
-        args = args[:hidden] + bindNative(args[hidden:], kwargs, names, label, required, hidden == 0 or code.name == "_init_")
+        args = args[:hidden] + bindNative(args[hidden:], kwargs, names, label, required, hidden == 0 or code.name == "_init_" or code.name in SIGNATURED)
         kwargs = NO_KEYWORDS
     if len(args) > len(params):
         var who = "'" + code.name + "'" if code.name != "" else "function"
@@ -477,7 +486,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
 # The frame values of a variadic stand-in, or the arguments unchanged if too few were given.
 var collectArguments = Function(code, args, kwargs):
     if len(kwargs) > 0 and not code.named:
-        throw code.name + "() got an unexpected keyword argument '" + kwargs[0][0] + "'"
+        throw "this callable does not accept keyword arguments"
     var fixed = code.arity - (2 if code.named else 1)
     if len(args) < fixed:
         return args
@@ -525,7 +534,7 @@ var SPECIAL = {"+": "_add_", "-": "_sub_", "*": "_mul_", "/": "_div_", "//": "_f
                "**": "_pow_", "==": "_eq_", "!=": "_ne_", "<": "_lt_", "<=": "_le_", ">": "_gt_", ">=": "_ge_"}
 var contains = Function(container, item):
     if type(container) in PLAIN:
-        return item in container
+        return item in container if type(item) in PLAIN else naming(item, Function(): return item in container)
     if type(container) != INSTANCE:
         throw "type '" + typeName(container) + "' does not support 'in'"
     return Bool(container.special("_contains_", [item]))
@@ -564,10 +573,7 @@ var boxedBinary = Function(op, l, r):
         return l.special(SPECIAL[op], [r])
     if type(l) not in PLAIN:
         throw "type '" + l.typename() + "' does not support this binary operator"
-    try:
-        return HOST_OPERATORS[op](l, r)      # fails, or combines containers; the message must name the guest type
-    catch String as e:
-        throw e.replace(type(r), typeName(r))
+    return naming(r, Function(): return HOST_OPERATORS[op](l, r))      # fails, or combines containers
 
 var negate = Function(v):
     if type(v) in PLAIN:
@@ -584,12 +590,18 @@ var invert = Function(v):
     return not v
 
 # ---- subscripts ----
+# Run f, which hands the guest value `v` to the host; an error must name its guest type.
+var naming = Function(v, f):
+    try:
+        return f()
+    catch String as e:
+        throw e if type(v) in PLAIN else e.replace(type(v), typeName(v))
 var getItem = Function(obj, keys):
     var kind = type(obj)
     if kind in PLAIN:
         if len(keys) != 1:
             throw "type '" + kind + "' takes exactly one index"
-        return obj[keys[0]]
+        return obj[keys[0]] if type(keys[0]) in PLAIN or kind == "Dict" else naming(keys[0], Function(): return obj[keys[0]])
     if kind == INSTANCE:
         return obj.special("_getitem_", keys)
     throw "type '" + obj.typename() + "' is not indexable"

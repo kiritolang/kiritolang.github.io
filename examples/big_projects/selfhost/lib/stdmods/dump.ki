@@ -1,114 +1,118 @@
-# The `dump` module: the object graph as little-endian binary. "KDMP", a version byte, the node count, one
-# record per node, then the root's index (see graph.ki for the nodes).
+# The `dump` module, mirroring src/kirito/stdlib_dump.hpp: the object graph as little-endian binary. "KDMP", a
+# version byte, the node count, one record per node, then the root's index (see graph.ki for the nodes).
+var _args = import("_args")
 var _os = import("_os")
-var io = import("io")
+var _io = import("io")
 
 var _TAGS = ["N", "B", "I", "F", "S", "L", "D", "T", "O", "P", "U", "C", "M"]
 var _NAMED = Set(["S", "M", "O", "P", "U", "C"])
-var _LINKED = Set(["L", "T", "D", "O", "U", "C"])
 var _PAIRED = Set(["D", "O", "U", "C"])
+var _COUNTED = Set(["L", "T", "D", "O", "U", "C"])
 
-var _put = Function(out, value, size):
-    for i in range(size):
-        out.append(bitand(shr(value, 8 * i), 255))
-var _putText = Function(out, text):
-    var data = text.encode()
-    _put(out, len(data), 4)
-    out.extend(data)
+# ---- writing, as hex digits ----
+# Numbers of 4 bytes, one of 8, and a length with its text.
+var _numbers = Function(values): return fromhex("".join(List(map(Function(n): return format(n, "08x"), values[::-1]))))[::-1].hex()
+var _long = Function(n):
+    return fromhex(format(n, "016x") if n >= 0 else format(bitand(shr(n, 32), 0xffffffff), "08x") + format(bitand(n, 0xffffffff), "08x"))[::-1].hex()
+var _text = Function(s): return _numbers([len(s.encode())]) + s.encode().hex()
+var _record = Function(node):
+    var tag, text, name, number, links = node
+    var code = format(_TAGS.index(tag), "02x")
+    switch tag:
+        case "B":
+            return code + format(number, "02x")
+        case "I":
+            return code + _long(number)
+        case "F":
+            return code + _long(_os.floatbits(number))
+        case "S", "M":
+            return code + _text(text)
+    if tag in _COUNTED:
+        links = [len(links) // 2 if tag in _PAIRED else len(links)] + links
+    if tag == "C":
+        links = [number] + links
+    return code + (_text(text) if tag in _NAMED else "") + (_text(name) if tag == "C" else "") + _numbers(links)
 var dumps = Function(value) -> Bytes:
-    var table = _os.flatten(value, "dump")
-    var out = List("KDMP".encode())
-    out.append(1)
-    _put(out, len(table[0]), 4)
-    for node in table[0]:
-        var tag = node[0]
-        out.append(_TAGS.index(tag))
-        if tag == "B":
-            out.append(node[3])
-        elif tag == "I":
-            _put(out, node[3], 8)
-        elif tag == "F":
-            _put(out, _os.floatbits(node[3]), 8)
-        elif tag in _NAMED:
-            _putText(out, node[1])
-        if tag == "C":
-            _putText(out, node[2])
-            _put(out, node[3], 4)
-        if tag == "P":
-            _put(out, node[4][0], 4)
-        elif tag in _LINKED:
-            _put(out, len(node[4]) // 2 if tag in _PAIRED else len(node[4]), 4)
-            for link in node[4]:
-                _put(out, link, 4)
-    _put(out, table[1], 4)
-    return Bytes(out)
+    var nodes, root = _os.flatten(value, "dump")
+    return "KDMP".encode() + Bytes([1]) + fromhex(_numbers([len(nodes)]) + "".join(List(map(_record, nodes))) + _numbers([root]))
 
+# ---- reading ----
+var _TRUNCATED = "truncated dump data"
 class _Reader:
     var _init_ = Function(self, data):
         self.data = data
         self.pos = 0
     var take = Function(self, n):
-        if self.pos + n > len(self.data):
-            throw "truncated dump data"
-        self.pos = self.pos + n
-        return self.data[self.pos - n:self.pos]
-    var number = Function(self, size):
-        var value = 0
-        for i, byte in enumerate(self.take(size)):
-            value = bitor(value, shl(byte, 8 * i))
-        return value
-    var text = Function(self): return _os.rawtext(self.take(self.number(4)))
-    var record = Function(self):
-        var code = self.number(1)
-        if code >= len(_TAGS):
-            throw "bad dump tag"
-        var tag = _TAGS[code]
-        var node = [tag, "", "", 0, []]
-        if tag == "B":
-            node[3] = self.number(1)
-        elif tag == "I":
-            node[3] = self.number(8)
-        elif tag == "F":
-            node[3] = _os.bitsfloat(self.number(8))
-        elif tag in _NAMED:
-            node[1] = self.text()
-        if tag == "C":
-            node[2] = self.text()
-            node[3] = self.number(4)
-        if tag == "P":
-            node[4] = [self.number(4)]
-        elif tag in _LINKED:
-            for i in range(self.number(4) * (2 if tag in _PAIRED else 1)):
-                node[4].append(self.number(4))
-        return node
+        var start = self.pos
+        if start + n > len(self.data):
+            throw _TRUNCATED
+        self.pos = start + n
+        return self.data[start:start + n]
+    var number = Function(self): return Integer("0x" + self.take(4)[::-1].hex())
+    var numbers = Function(self, count):
+        var digits = self.take(count * 4)[::-1].hex()
+        var out = []
+        for at in range(len(digits) - 8, -1, -8):
+            out.append(Integer("0x" + digits[at:at + 8]))
+        return out
+    var text = Function(self): return _os.rawtext(self.take(self.number()))
+    # A record with text or links, after its tag.
+    var record = Function(self, tag):
+        var text = self.text() if tag in _NAMED else ""
+        var name = self.text() if tag == "C" else ""
+        var eager = self.number() if tag == "C" else 0
+        var links = 1 if tag == "P" else self.number() * (2 if tag in _PAIRED else 1) if tag in _COUNTED else 0
+        return [tag, text, name, eager, self.numbers(links)]
+    var all = Function(self, count):
+        var data = self.data
+        var size = len(data)
+        var out = []
+        for i in range(count):
+            var at = self.pos
+            if at >= size:
+                throw _TRUNCATED
+            if data[at] >= len(_TAGS):
+                throw "bad dump tag"
+            var tag = _TAGS[data[at]]
+            var length = _LEAF_SIZES.get(tag, 0)
+            self.pos = at + 1 + length
+            if self.pos > size:
+                throw _TRUNCATED
+            if length == 8:
+                var number = Integer("0x" + data[at + 1:at + 9][::-1].hex())
+                out.append([tag, "", "", number if tag == "I" else _os.bitsfloat(number), []])
+            elif length == 1:
+                out.append([tag, "", "", data[at + 1], []])
+            else:
+                out.append([tag, "", "", 0, []] if tag == "N" else self.record(tag))
+        return out
+var _LEAF_SIZES = {"B": 1, "I": 8, "F": 8}
 var loads = Function(data):
     if type(data) != "Bytes" and type(data) != "String":
         throw "loads expects a Bytes (or String) of dump data"
     var reader = _Reader(data if type(data) == "Bytes" else data.encode())
     if reader.take(4) != "KDMP".encode():
         throw "bad dump header"
-    if reader.number(1) != 1:
+    if reader.take(1)[0] != 1:
         throw "unsupported dump version"
-    var count = reader.number(4)
+    var count = reader.number()
     if count > len(reader.data):
         throw "corrupt dump: object count exceeds data size"
-    var nodes = []
-    for i in range(count):
-        nodes.append(reader.record())
-    var root = reader.number(4)
+    var nodes = reader.all(count)
+    var root = reader.number()
     if reader.pos != len(reader.data):
         throw "trailing data after dump root (corrupt or concatenated blob)"
     return _os.rebuild(nodes, root)
 
 var _opened = Function(path, mode, purpose):
     try:
-        return io.open(path, mode)
-    catch String as e:
+        return _io.open(path, mode)
+    catch as e:
         throw "could not open file for " + purpose
 var save = Function(value, path : String):
     var data = dumps(value)
-    with _opened(path, "wb", "saving") as file:
+    with _opened(_args.string(path, "save path"), "wb", "saving") as file:
         discard file.write(data)
 var load = Function(path : String):
-    with _opened(path, "rb", "loading") as file:
+    with _opened(_args.string(path, "load path"), "rb", "loading") as file:
         return loads(file.read())

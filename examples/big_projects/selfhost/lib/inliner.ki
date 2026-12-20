@@ -11,7 +11,7 @@ var label = Function(node): return node["name"] if node["name"] != "" else "<ano
 # Called for every function literal that is compiled.
 var checkLiteral = Function(node):
     if node["mustinline"] and "inlined" not in node:
-        throw "an InlineFunction literal cannot be used as a value (it must be called directly, or bound to a name with `var f = InlineFunction(...)`)" + USE_FUNCTION + " for a first-class function value"
+        throw "an InlineFunction literal cannot be used as a value (it must be called directly, or bound with `var f = InlineFunction(...)` to a name that is never bound again)" + USE_FUNCTION + " for a first-class function value"
 
 # `var f = InlineFunction(...)`: f is an ordinary value, and calls to it from this scope must inline.
 var bindLiteral = Function(compiler, node):

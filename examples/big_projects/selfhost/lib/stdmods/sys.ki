@@ -1,35 +1,42 @@
-# The `sys` module in pure Kirito. Environment/clock facts come from the thin _os syscall module.
-# (Path/filesystem operations — join, executable, gettempdir, ... — live in the `path` module, not
-# here, matching the native split.)
-
+# The `sys` module: the process environment, platform facts and external programs, all from the _os bridge.
 var _os = import("_os")
+var _args = import("_args")
 
 var platform = _os.platform
 var arch = _os.arch
 var version = _os.version
 
-var getenv = Function(name, default = None):
-    return _os.getenv(name, default)
+var getenv = Function(name: String, default = None) -> String: return _os.getenv(_args.string(name, "getenv"), default)
+var setenv = Function(name: String, value: String): return _os.setenv(_args.string(name, "setenv"), _args.string(value, "setenv"))
+var unsetenv = Function(name: String): return _os.unsetenv(_args.string(name, "unsetenv"))
+var environ = Function() -> Dict: return _os.environ()
+var exit = Function(code: Integer = 0): return _os.exit(code)
+var traceback = Function() -> String: return _os.traceback()
 
-var setenv = Function(name, value):
-    return _os.setenv(name, value)
+# An optional argument: None stands for `absent`.
+var _optional = Function(v, absent, check, who): return absent if type(v) == "None" else check(v, who)
+var _noNul = Function(text, what):
+    if "\0" in text:
+        throw "createprocess/shell: " + what + " must not contain a NUL byte"
+    return text
+var _run = Function(argv, cwd, input, timeout, binary):
+    var where = _optional(cwd, "", _args.string, "cwd")
+    for argument in argv:
+        discard _noNul(argument, "an argument")
+    discard _noNul(where, "cwd")
+    if type(input) != "None" and type(input) != "String" and type(input) != "Bytes":
+        throw "input expects a String or Bytes"
+    var limit = _optional(timeout, 0.0, _args.number, "timeout")
+    return _os.createprocess(argv, where, "" if type(input) == "None" else input, limit, Bool(binary))
 
-var unsetenv = Function(name):
-    return _os.unsetenv(name)
-
-var environ = Function():
-    return _os.environ()
-
-var exit = Function(code = 0):
-    return _os.exit(code)
-
-var traceback = Function():
-    return _os.traceback()
-
-var createprocess = Function(args, cwd = None, input = "", timeout = None, binary = False) -> Dict:
+var createprocess = Function(args: List, cwd = None, input = "", timeout = None, binary: Bool = False) -> Dict:
     if type(args) != "List":
         throw "createprocess: args must be a List of Strings (the program and its arguments)"
-    return _os.createprocess(args, cwd, input, timeout, binary)
-
-var shell = Function(command: String, cwd = None, input = "", timeout = None, binary = False) -> Dict:
-    return _os.shell(command, cwd, input, timeout, binary)
+    for argument in args:
+        discard _args.string(argument, "createprocess argument")
+    if len(args) == 0:
+        throw "createprocess: args must be a non-empty List (the program and its arguments)"
+    return _run(args, cwd, input, timeout, binary)
+# Run `command` by the system's shell.
+var shell = Function(command: String, cwd = None, input = "", timeout = None, binary: Bool = False) -> Dict:
+    return _run((["cmd.exe", "/c"] if platform == "windows" else ["/bin/sh", "-c"]) + [_args.string(command, "shell")], cwd, input, timeout, binary)

@@ -1,0 +1,238 @@
+# The values of the `complex` module: the class Complex, whose arithmetic is that of std::complex<double> (so
+# `tensor` gets the native digits too), and ComplexMatrix.
+var _args = import("_args")
+var _dense = import("_dense")
+var _libm = import("_libm")
+
+var _isinf = _libm.isinf
+var _copysign = _libm.copysign
+var _fabs = _libm.fabs
+
+# A Complex, or a number on the real axis.
+var coerce = Function(v, who = "Complex"):
+    if type(v) == "Complex":
+        return v
+    if type(v) != "Integer" and type(v) != "Float":
+        throw who + " expects a Complex or a number"
+    return Complex(Float(v), 0.0)
+var isZero = Function(c): return c.re == 0.0 and c.im == 0.0
+var modulus = Function(c): return _libm.hypot(c.re, c.im)
+var argument = Function(c): return _libm.atan2(c.im, c.re)
+var norm2 = Function(c): return c.re * c.re + c.im * c.im
+var conjugate = Function(c): return Complex(c.re, -c.im)
+# |x - y| <= max(relative * max(|x|, |y|), absolute), in magnitudes
+var close = Function(x, y, relative, absolute):
+    if x.re == y.re and x.im == y.im:
+        return True
+    if not all(map(_libm.isfinite, [x.re, x.im, y.re, y.im])):
+        return False
+    return modulus(Complex(x.re - y.re, x.im - y.im)) <= max(relative * max(modulus(x), modulus(y)), absolute)
+
+# ---- arithmetic, with the rules of C (Annex G) for infinite operands ----
+# 1 or 0 for infinite or not, with the sign
+var _unit = Function(x): return _copysign(1.0 if _isinf(x) else 0.0, x)
+var _unlessNan = Function(x): return x if x == x else 0.0
+var _multiply = Function(a, b, c, d):
+    var ac = a * c
+    var bd = b * d
+    var ad = a * d
+    var bc = b * c
+    var x = ac - bd
+    var y = ad + bc
+    if x == x or y == y:
+        return Complex(x, y)
+    var left = _isinf(a) or _isinf(b)
+    var right = _isinf(c) or _isinf(d)
+    if not left and not right and not any(map(_isinf, [ac, bd, ad, bc])):
+        return Complex(x, y)
+    if left:
+        a = _unit(a)
+        b = _unit(b)
+    if right:
+        c = _unit(c)
+        d = _unit(d)
+    a = _unlessNan(a)
+    b = _unlessNan(b)
+    c = _unlessNan(c)
+    d = _unlessNan(d)
+    return Complex(_libm.inf * (a * c - b * d), _libm.inf * (a * d + b * c))
+var _HUGE = 8.98846567431158e307          # half the largest Float
+var _TINY = 2.2250738585072014e-308       # the smallest normal Float
+var _EPSILON = 2.220446049250313e-16
+# (a + bi) / (c + di) by Smith's method, scaled like __divdc3 of libgcc so that nothing overflows or vanishes early.
+var _divide = Function(a, b, c, d):
+    var swap = _fabs(c) < _fabs(d)
+    var larger = _fabs(d if swap else c)
+    var scale = 0.5 if larger >= _HUGE else 1.0
+    var limit = _HUGE * _EPSILON
+    if larger < _EPSILON or larger < limit and (_fabs(a) < _TINY and _fabs(b) < limit or _fabs(b) < _TINY and _fabs(a) < limit):
+        scale = 1.0 / _EPSILON
+    a = a * scale
+    b = b * scale
+    c = c * scale
+    d = d * scale
+    var big = d if swap else c
+    var small = c if swap else d
+    var ratio = _libm.divide(small, big)
+    var bottom = small * ratio + big
+    # The products with the ratio; a subnormal ratio has lost digits, so divide first then.
+    var times = Function(x): return x * ratio if _fabs(ratio) > _TINY else small * _libm.divide(x, big)
+    var x = _libm.divide(times(a) + b if swap else times(b) + a, bottom)
+    var y = _libm.divide(times(b) - a if swap else b - times(a), bottom)
+    if x == x or y == y:
+        return Complex(x, y)
+    if (_isinf(a) or _isinf(b)) and _libm.isfinite(c) and _libm.isfinite(d):
+        return Complex(_libm.inf * (_unit(a) * c + _unit(b) * d), _libm.inf * (_unit(b) * c - _unit(a) * d))
+    if (_isinf(c) or _isinf(d)) and _libm.isfinite(a) and _libm.isfinite(b):
+        return Complex(0.0 * (a * _unit(c) + b * _unit(d)), 0.0 * (b * _unit(c) - a * _unit(d)))
+    return Complex(x, y)
+
+# ---- exponential, logarithm and power ----
+# f(x) * t for f = exp, sinh or cosh, which may overflow where the product does not. An exact zero wins over an
+# infinity, and, if `infinite`, an infinity over nan.
+var grown = Function(f, x, t, infinite):
+    var size = f(x)
+    if size == 0.0 or t == 0.0:
+        return _copysign(0.0, size) * _copysign(1.0, t)
+    if _isinf(size) and _libm.isfinite(x):
+        return f(_copysign(709.0, x)) * t * _libm.exp(_fabs(x) - 709.0)
+    return _libm.inf if infinite and t != t and _isinf(size) else size * t
+var exp = Function(c):
+    return Complex(grown(_libm.exp, c.re, _libm.cos(c.im), True), grown(_libm.exp, c.re, _libm.sin(c.im), False))
+# x * x as a rounded product and its error (Dekker)
+var _square = Function(x):
+    var c = 134217729.0 * x
+    var high = c - (c - x)
+    var low = x - high
+    var p = x * x
+    return [p, ((high * high - p) + 2.0 * high * low) + low * low]
+# x * x + y * y - 1, accurate where the plain formula cancels
+var excess = Function(x, y):
+    var terms = _square(x) + _square(y) + [-1.0]
+    for sweep in range(3):                # each one moves the rounding errors down the list
+        terms = sorted(terms, key = abs)
+        for i in range(len(terms) - 1):
+            var rounded = terms[i] + terms[i + 1]
+            var part = rounded - terms[i]
+            terms[i] = (terms[i] - (rounded - part)) + (terms[i + 1] - part)
+            terms[i + 1] = rounded
+    return sum(terms, 0.0)
+# The logarithm of |c|, accurate near |c| = 1: `log` in any base, and `log1p(x)` = log(1 + x) in that base
+var logModulus = Function(c, log, log1p):
+    var x = max(_fabs(c.re), _fabs(c.im))
+    var y = min(_fabs(c.re), _fabs(c.im))
+    if x == 1.0:
+        return log1p(y * y) / 2.0
+    if x > 1.0 and x < 2.0 and y < 1.0:
+        return log1p((x - 1.0) * (x + 1.0) + (y * y if y >= _EPSILON else 0.0)) / 2.0
+    if x < 1.0 and x >= 0.5:
+        if y < _EPSILON / 2.0:
+            return log1p((x - 1.0) * (x + 1.0)) / 2.0
+        if x * x + y * y >= 0.5:
+            return log1p(excess(x, y)) / 2.0
+    if x > _HUGE and x < _libm.inf:
+        return log(_libm.hypot(x / 2.0, y / 2.0)) + log(2.0)
+    return log(modulus(c))
+var log = Function(c): return Complex(logModulus(c, _libm.log, _libm.log1p), argument(c))
+# Zero to a negative or non-real power is an error, and 0 ** 0 is 1.
+var power = Function(base, w):
+    if isZero(base):
+        if w.re < 0.0 or w.im != 0.0:
+            throw "complex pow: zero to a negative or complex power"
+        if w.re == 0.0:
+            return Complex(1.0, 0.0)
+    return exp(w * log(base))
+
+class Complex:
+    var _init_ = Function(self, re, im):
+        self.re = re
+        self.im = im
+    var _get_real_ = Function(self): return self.re
+    var _get_imag_ = Function(self): return self.im
+    var _add_ = Function(self, o):
+        var b = coerce(o, "Complex arithmetic")
+        return Complex(self.re + b.re, self.im + b.im)
+    var _sub_ = Function(self, o):
+        var b = coerce(o, "Complex arithmetic")
+        return Complex(self.re - b.re, self.im - b.im)
+    var _mul_ = Function(self, o):
+        var b = coerce(o, "Complex arithmetic")
+        return _multiply(self.re, self.im, b.re, b.im)
+    var _div_ = Function(self, o):
+        var b = coerce(o, "Complex arithmetic")
+        if isZero(b):
+            throw "complex division by zero"
+        return _divide(self.re, self.im, b.re, b.im)
+    var _pow_ = Function(self, o): return power(self, coerce(o, "Complex arithmetic"))
+    var _neg_ = Function(self): return Complex(-self.re, -self.im)
+    var _mod_ = Function(self, o):
+        discard coerce(o, "Complex arithmetic")
+        throw "Complex does not support this operator"
+    var _floordiv_ = _mod_
+    var _lt_ = Function(self, o): throw "complex numbers are not ordered (no <, <=, >, >=)"
+    var _le_ = _lt_
+    var _gt_ = _lt_
+    var _ge_ = _lt_
+    var _eq_ = Function(self, o):
+        if type(o) == "Complex":
+            return self.re == o.re and self.im == o.im
+        return (type(o) == "Integer" or type(o) == "Float") and self.im == 0.0 and self.re == Float(o)
+    var _bool_ = Function(self): return not isZero(self)
+    var _str_ = Function(self): return _text(self.re, self.im)
+    var conjugate = Function(self): return Complex(self.re, -self.im)
+    var modulus = Function(self): return _libm.hypot(self.re, self.im)
+    var magnitude = modulus
+    var abs = modulus
+    var argument = Function(self): return _libm.atan2(self.im, self.re)
+    var arg = argument
+    var phase = argument
+    var norm2 = Function(self): return self.re * self.re + self.im * self.im
+    var iszero = Function(self): return self.norm2() < 1e-20
+    var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool:
+        return close(self, coerce(other, "compare"), _args.number(rel_tol, "rel_tol"), _args.number(abs_tol, "abs_tol"))
+    var _getstate_ = Function(self): return [self.re, self.im]
+    var _setstate_ = Function(self, state):
+        var items = _args.items(state)
+        if len(items) < 2:
+            throw "Complex _setstate_: malformed state"
+        self.re = _args.number(items[0], "re")
+        self.im = _args.number(items[1], "im")
+    var _inspectmembers_ = Function(self):
+        return ["re: Float", "im: Float", "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
+            "conjugate() -> Complex", "modulus() -> Float", "argument() -> Float", "norm2() -> Float", "iszero() -> Bool"]
+var _text = Function(re, im): return String(re) + ("-" + String(-im) if im < 0.0 else "+" + String(im + 0.0)) + "i"
+var ZERO = Complex(0.0, 0.0)
+var ONE = Complex(1.0, 0.0)
+# The state form of a Complex inside a matrix or tensor, and back.
+var pack = Function(c): return [c.re, c.im]
+var unpack = Function(pair, message):
+    var parts = _args.items(pair)
+    if len(parts) < 2:
+        throw message
+    return Complex(_args.number(parts[0], "re"), _args.number(parts[1], "im"))
+
+class ComplexMatrix(_dense.Dense):
+    var _ZERO = ZERO
+    var _ONE = ONE
+    var _PLURAL = "matrices"
+    var _SCALAR = "ComplexMatrix scalar"
+    var _ELEMENT = "ComplexMatrix element"
+    var _APPLIED = "apply result"
+    var _NEGATIVE = "dimensions must be non-negative"
+    var _new = Function(self, rows, cols, data): return ComplexMatrix(rows, cols, data)
+    var _element = Function(self, v, who): return coerce(v, who)
+    var _size = Function(self, x): return modulus(x)
+    var _conjugated = Function(self, x): return x.conjugate()
+    var _close = Function(self, x, y, relative, absolute): return close(x, y, relative, absolute)
+    var _packed = Function(self, x): return pack(x)
+    var _unpacked = Function(self, pair): return unpack(pair, "ComplexMatrix _setstate_: element must be [re, im]")
+    var conjugate = Function(self): return self._mapped(self._conjugated)
+    var hermitian = Function(self): return self.conjugate().transpose()
+    var conjugatetranspose = hermitian
+    var norm = Function(self): return _libm.sqrt(sum(map(norm2, self._data), 0.0))
+    var _inspectmembers_ = Function(self):
+        return ["rows() -> Integer", "cols() -> Integer", "shape() -> List",
+            "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "get(row, col) -> Complex", "set(row, col, value)",
+            "row(i) -> List", "transpose() -> ComplexMatrix", "conjugate() -> ComplexMatrix",
+            "hermitian() -> ComplexMatrix", "determinant() -> Complex", "inverse() -> ComplexMatrix", "trace() -> Complex",
+            "apply(fn) -> ComplexMatrix", "dot(other) -> Complex", "cross(other) -> ComplexMatrix", "norm() -> Float"]

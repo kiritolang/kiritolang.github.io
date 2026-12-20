@@ -1,0 +1,231 @@
+# The DateTime type behind the `time` module: calendar arithmetic, formatting and parsing, all in UTC.
+var _args = import("_args")
+
+# ---- the calendar (proleptic Gregorian) ----
+# Days from 1970-01-01 to a date; a year is counted from March, so that a leap day comes last. A month outside
+# 1 to 12 counts from January of the year.
+var daysFrom = Function(year, month, day):
+    var months = year * 12 + month - 3
+    var y = months // 12
+    return y * 365 + y // 4 - y // 100 + y // 400 + (153 * (months % 12) + 2) // 5 + day - 719469
+# [year, month, day] of a number of days since 1970-01-01.
+var dateOf = Function(days):
+    days = days + 719468
+    var era = days // 146097
+    var rest = days - era * 146097
+    var y = (rest - rest // 1460 + rest // 36524 - rest // 146096) // 365
+    var day = rest - (365 * y + y // 4 - y // 100)
+    var month = (5 * day + 2) // 153
+    return [y + era * 400 + month // 10, month + 3 - 12 * (month // 10), day - (153 * month + 2) // 5 + 1]
+var secondsFrom = Function(date, hour, minute, second): return daysFrom(date[0], date[1], date[2]) * 86400 + hour * 3600 + minute * 60 + second
+
+# Make `dt` the instant `epoch` seconds after 1970-01-01.
+var place = Function(dt, epoch):
+    var days = epoch // 86400
+    var rest = epoch - days * 86400
+    var date = dateOf(days)
+    if date[0] < -9999 or date[0] > 9999:
+        throw "DateTime: epoch " + String(epoch) + " is out of representable range (year " + String(date[0]) + ")"
+    dt.timestamp = epoch
+    dt.year = date[0]
+    dt.month = date[1]
+    dt.day = date[2]
+    dt.hour = rest // 3600
+    dt.minute = rest // 60 % 60
+    dt.second = rest % 60
+    dt.weekday = (days + 4) % 7           # 0 is Sunday
+    dt.yearday = days - daysFrom(date[0], 1, 1) + 1
+
+# ---- formatting: the conversions of C's strftime, with the GNU flags, in the C locale ----
+var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+var padded = Function(text, width, fill): return fill * (width - len(text)) + text
+var twelve = Function(hour): return (hour + 11) % 12 + 1
+# The week number of a day, where weeks start on the day `weekday` is counted from.
+var weekOf = Function(yearday, weekday): return (yearday - weekday + 6) // 7
+# ISO 8601 [year, week]: the week belongs to the year its Thursday is in.
+var isoWeek = Function(dt):
+    var thursday = dt.timestamp // 86400 - (dt.weekday + 6) % 7 + 3
+    var year = dateOf(thursday)[0]
+    return [year, (thursday - daysFrom(year, 1, 1)) // 7 + 1]
+# conversion -> [least digits, what fills them, value]
+var NUMBERS = {"C": [1, "0", Function(dt): return dt.year // 100], "d": [2, "0", Function(dt): return dt.day],
+    "e": [2, " ", Function(dt): return dt.day], "g": [2, "0", Function(dt): return isoWeek(dt)[0] % 100],
+    "G": [1, "0", Function(dt): return isoWeek(dt)[0]], "H": [2, "0", Function(dt): return dt.hour],
+    "I": [2, "0", Function(dt): return twelve(dt.hour)], "j": [3, "0", Function(dt): return dt.yearday],
+    "k": [2, " ", Function(dt): return dt.hour], "l": [2, " ", Function(dt): return twelve(dt.hour)],
+    "m": [2, "0", Function(dt): return dt.month], "M": [2, "0", Function(dt): return dt.minute],
+    "s": [1, " ", Function(dt): return dt.timestamp], "S": [2, "0", Function(dt): return dt.second],
+    "u": [1, "0", Function(dt): return (dt.weekday + 6) % 7 + 1], "U": [2, "0", Function(dt): return weekOf(dt.yearday, dt.weekday)],
+    "V": [2, "0", Function(dt): return isoWeek(dt)[1]], "w": [1, "0", Function(dt): return dt.weekday],
+    "W": [2, "0", Function(dt): return weekOf(dt.yearday, (dt.weekday + 6) % 7)], "y": [2, "0", Function(dt): return dt.year % 100],
+    "Y": [1, "0", Function(dt): return dt.year], "z": [4, "0", Function(dt): return 0]}
+var WORDS = {"a": Function(dt): return DAYS[dt.weekday][:3], "A": Function(dt): return DAYS[dt.weekday],
+    "b": Function(dt): return MONTHS[dt.month - 1][:3], "B": Function(dt): return MONTHS[dt.month - 1],
+    "h": Function(dt): return MONTHS[dt.month - 1][:3], "p": Function(dt): return "AM" if dt.hour < 12 else "PM",
+    "P": Function(dt): return "am" if dt.hour < 12 else "pm", "Z": Function(dt): return "UTC",
+    "n": Function(dt): return "\n", "t": Function(dt): return "\t", "%": Function(dt): return "%"}
+var COMPOSED = {"c": "%a %b %e %H:%M:%S %Y", "D": "%m/%d/%y", "F": "%Y-%m-%d", "r": "%I:%M:%S %p", "R": "%H:%M",
+    "T": "%H:%M:%S", "x": "%m/%d/%y", "X": "%H:%M:%S"}
+# The conversions that cannot carry the modifier.
+var NO_MODIFIER = {"": Set(), "E": Set("aAbBdDeFgGhHIjklmMSUVwW"), "O": Set("aAcDFxXY")}
+var DIGITS = Set("0123456789")
+
+var number = Function(value, digits, fill, flag, width):
+    var sign = "-" if value < 0 else ""
+    var text = String(abs(value))
+    if flag != "-":
+        fill = {"": fill, "_": " ", "0": "0"}[flag]
+        width = max(width, digits)
+        if fill == "0":
+            return sign + padded(text, width - len(sign), "0")
+    return padded(sign + text, width, " ")
+# One conversion, or None if there is no such.
+var converted = Function(dt, code, flag, width):
+    var fill = "0" if flag == "0" else " "
+    if code == "z":
+        return padded("+", width, fill) + number(0, 4, "0", flag, width)
+    if code in NUMBERS:
+        return number(NUMBERS[code][2](dt), NUMBERS[code][0], NUMBERS[code][1], flag, width)
+    if code in WORDS:
+        return padded(WORDS[code](dt), width, fill)
+    return padded(formatted(dt, COMPOSED[code]), width, fill) if code in COMPOSED else None
+var formatted = Function(dt, template):
+    var pieces = template.split("%", 1)
+    var out = [pieces[0]]
+    var at = len(pieces[0])
+    while at < len(template):
+        var start = at
+        at = at + 1
+        var flag = ""
+        var upper = False
+        var swap = False
+        while template[at:at + 1] in FLAGS:
+            if template[at] == "^":
+                upper = True
+            elif template[at] == "#":
+                swap = True
+            else:
+                flag = template[at]
+            at = at + 1
+        var digits = at
+        while template[at:at + 1] in DIGITS:
+            at = at + 1
+        var width = Integer(template[digits:at]) if at > digits else 0
+        var modifier = template[at:at + 1] if template[at:at + 1] in ["E", "O"] else ""
+        at = at + len(modifier)
+        var code = template[at:at + 1]
+        at = at + 1
+        var text = converted(dt, code, flag, width) if code not in NO_MODIFIER[modifier] else None
+        if text == None:                  # not a conversion: stays as it is
+            text = padded(template[start:at], width, "0" if flag == "0" else " ")
+        if swap and code in ["p", "Z"]:
+            text = text.lower()
+        elif upper and code != "P" or swap and code in SWAPPED:
+            text = text.upper()
+        out.append(text)
+        var end = template.find("%", at) if at < len(template) else -1
+        out.append(template[at:] if end < 0 else template[at:end])
+        at = len(template) if end < 0 else end
+    return "".join(out)
+var FLAGS = Set(["_", "-", "0", "^", "#"])
+var SWAPPED = Set("aAbBh")
+var isoText = Function(dt): return number(dt.year, 4 if dt.year >= 0 else 5, "0", "", 0) + dt.format("-%m-%dT%H:%M:%S")
+
+# ---- parsing ----
+var FIELDS = {"Y": [0, 4], "m": [1, 2], "d": [2, 2], "H": [3, 2], "M": [4, 2], "S": [5, 2]}        # [index, most digits]
+var LIMITS = [[0, 9999], [1, 12], [1, 31], [0, 23], [0, 59], [0, 59]]
+# [year, month, day, hour, minute, second] read from `text`, or None if it does not match the format exactly.
+var fieldsIn = Function(text, template):
+    var fields = [1900, 1, 1, 0, 0, 0]
+    var at = 0
+    var i = 0
+    while i < len(template):
+        var c = template[i]
+        i = i + 1
+        if c == "%":
+            c = template[i:i + 1]
+            i = i + 1
+            if c in FIELDS:
+                var start = at
+                while at < start + FIELDS[c][1] and text[at:at + 1] in DIGITS:
+                    at = at + 1
+                if at == start:
+                    return None
+                fields[FIELDS[c][0]] = Integer(text[start:at])
+                continue
+            if c != "%":
+                return None
+        if text[at:at + 1] != c:
+            return None
+        at = at + 1
+    var valid = all(map(Function(pair): return pair[1][0] <= pair[0] and pair[0] <= pair[1][1], zip(fields, LIMITS)))
+    # A day the month does not have lands in the next one.
+    return fields if at == len(text) and valid and dateOf(daysFrom(fields[0], fields[1], fields[2])) == fields[:3] else None
+
+# ---- the type ----
+var MOST = 9223372036854775807
+# The one argument of a method, whose native version counts its arguments itself.
+var soleArgument = Function(method, param, given, named, expected):
+    for name in named:
+        if name != param:
+            throw method + "() got an unexpected keyword argument '" + name + "'"
+        if len(given) > 0:
+            throw method + "() got multiple values for argument '" + name + "'"
+        given = [named[name]]
+    if len(given) != 1:
+        throw expected
+    return given[0]
+var wholeSeconds = Function(v, who, unfit):
+    if v != v:
+        throw who + ": cannot convert NaN to " + unfit[0]
+    if v - v != 0:
+        throw who + ": cannot convert infinity to " + unfit[0]
+    if v < -9223372036854775808.0 or v >= 9223372036854775808.0:
+        throw who + ": " + unfit[1]
+    return Integer(v)
+# `dt` moved by the seconds given to add (direction 1) or sub (-1).
+var moved = Function(dt, method, direction, given, named):
+    var seconds = soleArgument(method, "seconds", given, named, "add/sub expects 1 argument (seconds)")
+    if type(seconds) == "Float":
+        seconds = wholeSeconds(seconds, "add/sub", ["Integer", "result out of Integer range"])
+    if type(seconds) != "Integer":
+        throw "add/sub expects a number of seconds"
+    var epoch = dt.timestamp
+    if (seconds > 0) == (direction > 0):
+        if epoch >= 0 and (seconds > MOST - epoch if direction > 0 else seconds < epoch - MOST):
+            throw "DateTime arithmetic overflow"
+    elif epoch < 0 and (seconds < -MOST - 1 - epoch if direction > 0 else seconds > epoch + MOST + 1):
+        throw "DateTime arithmetic overflow"
+    return DateTime(epoch + direction * seconds)
+
+class DateTime:
+    var _init_ = Function(self, epoch): place(self, epoch)
+    var add = Function(self, _rest, _named): return moved(self, "add", 1, _rest, _named)
+    var sub = Function(self, _rest, _named): return moved(self, "sub", -1, _rest, _named)
+    var diff = Function(self, _rest, _named):
+        var other = soleArgument("diff", "other", _rest, _named, "diff expects 1 argument (a DateTime)")
+        if type(other) != "DateTime":
+            throw "diff expects a DateTime"
+        return self.timestamp - other.timestamp
+    var format = Function(self, fmt):
+        if type(fmt) != "String":
+            throw "format expects a String"
+        return formatted(self, fmt)
+    var iso = Function(self): return isoText(self)
+    var isoformat = iso
+    var _str_ = Function(self): return "DateTime(" + isoText(self) + ")"
+    var _eq_ = Function(self, other): return type(other) == "DateTime" and self.timestamp == other.timestamp
+    var _hash_ = Function(self): return self.timestamp
+    var _getstate_ = Function(self): return self.timestamp
+    # For the deserializer, which fills an empty object: a finished one is immutable and may be a Dict key.
+    var _setstate_ = Function(self, state):
+        if hasattr(self, "timestamp"):
+            throw "DateTime _setstate_: cannot re-initialize an established DateTime (it is immutable once built)"
+        if type(state) != "Integer":
+            throw "DateTime _setstate_: expected an Integer epoch"
+        place(self, state)
+    var _inspectmembers_ = Function(self):
+        return ["year: Integer", "month: Integer", "day: Integer", "hour: Integer", "minute: Integer", "second: Integer",
+                "weekday: Integer", "yearday: Integer", "timestamp: Integer", "add(seconds) -> DateTime", "sub(seconds) -> DateTime",
+                "diff(other) -> Integer", "iso() -> String", "isoformat() -> String", "format(fmt) -> String"]

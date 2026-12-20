@@ -300,6 +300,8 @@ class Compiler:
             var v = operand(f)
             return not v if type(v) != INSTANCE else values.invert(v)
     var binary = Function(self, node): return BINARY[node["op"]](self.expression(node["l"]), self.expression(node["r"]))
+    # The slot of a local variable certain to hold a value, or -1 for any other expression.
+    var localSlot = Function(self, node): return node["slot"] if node["k"] == "name" and node["hops"] == 0 and node["slot"] in self.known else -1
     var logical = Function(self, node):
         var l = self.expression(node["l"])
         var r = self.expression(node["r"])
@@ -328,6 +330,15 @@ class Compiler:
         if node["fn"]["k"] == "member" and node["fn"]["name"] != "_super_":
             var receiver = self.expression(node["fn"]["obj"])
             var name = node["fn"]["name"]
+            var direct = methods.direct(name, len(plain)) if len(named) == 0 else {}
+            if len(direct) > 0:
+                return Function(f):
+                    var obj = receiver(f)
+                    var method = direct.get(type(obj))
+                    if method != None:
+                        return method(obj, args(f))
+                    var given = args(f)
+                    return callMember(obj, name, given, NO_KEYWORDS, f[OWNER])
             return Function(f):
                 var obj = receiver(f)
                 var given = args(f)
@@ -355,10 +366,18 @@ class Compiler:
         var keys = self.expressions(node["keys"])
         if len(keys) == 1:
             var key = keys[0]
+            var i = self.localSlot(node["obj"])
+            var j = self.localSlot(node["keys"][0])
+            if i >= 0 and j >= 0:
+                return Function(f): return f[i][f[j]] if type(f[i]) in PLAIN and type(f[j]) in PLAIN else values.getItem(f[i], [f[j]])
+            if i >= 0:
+                return Function(f):
+                    var k = key(f)
+                    return f[i][k] if type(f[i]) in PLAIN and type(k) in PLAIN else values.getItem(f[i], [k])
             return Function(f):
                 var o = obj(f)
                 var k = key(f)
-                return o[k] if type(o) in PLAIN else values.getItem(o, [k])
+                return o[k] if type(o) in PLAIN and type(k) in PLAIN else values.getItem(o, [k])
         var all = positional(keys)
         return Function(f):
             var o = obj(f)
@@ -548,6 +567,18 @@ class Compiler:
         var store = self.store(node["target"], True)
         var body = self.sequence(node["body"])
         self.known = known
+        if node["target"]["k"] == "name":
+            var slot = node["target"]["slot"]
+            return Function(f):
+                for item in iterable(f):
+                    f[slot] = item
+                    var signal = body(f)
+                    if signal != None:
+                        if signal == BREAK:
+                            break
+                        if signal != CONTINUE:
+                            return signal
+                return None
         return Function(f):
             for item in iterable(f):
                 store(f, item)
@@ -660,17 +691,20 @@ var buildClass = Function(St, node, frame, base, body):
         var v = inner[i + 2]
         if type(v) == FUNCTION:
             cls.methods[name] = values.Func(v.code, v.frame, cls)
+            inner[i + 2] = cls.methods[name]      # also where a sibling method refers to it by its bare name
         elif type(v) != UNSET_TYPE:
             cls.methods[name] = v
     # `var` is a keyword, so a Kirito class cannot declare a method of that name; the standard modules,
     # standing in for native types that have one, spell it `varr`.
     if native and "varr" in cls.methods:
-        cls.methods["var"] = cls.methods["varr"]
+        cls.methods["var"] = cls.methods.pop("varr")
     St["classes"][node["qualified"]] = cls
     return cls
 
 # What is known about an exception on its way out, put aside while handlers and `finally` run other code.
 var inFlight = Function(St, e, depth):
+    if type(e) == values.EXIT:                   # ends the program at once: no handler and no cleanup runs
+        throw e
     St["depth"] = depth
     return [e, St["throwdepth"], St["thrown"], St["line"], St["col"], St["trace"].copy()]
 var resumed = Function(St, pending):

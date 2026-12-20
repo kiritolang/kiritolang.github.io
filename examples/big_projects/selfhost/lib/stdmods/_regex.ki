@@ -1,0 +1,728 @@
+# The regular-expression engine and the Regex and Match types behind the `regex` module.
+#
+# A pattern compiles to a program for a machine that runs many threads at once, in order of preference, over
+# the text. The machine's state between two characters is the ordered list of its threads' positions, so a
+# state is built once, the first time it occurs, and from then on reading a character is one Dict lookup
+# (a lazily built automaton). What a step does to the captures is recorded with the step and replayed
+# backwards from the match, for the winning thread only. Building a state is linear in the program and each
+# character is read once, so matching takes O(text * program) whatever the pattern. Backreferences and
+# lookaround would break that bound; they are rejected.
+var _args = import("_args")
+var string = _args.string
+var integer = _args.integer
+
+var IGNORECASE = 1
+var MULTILINE = 2
+var DOTALL = 4
+
+class Missing:                            # the default of a parameter the native type insists on
+    pass
+var MISSING = Missing()
+var given = Function(v, method, position):
+    if type(v) == "Missing":
+        throw method + " missing argument " + String(position)
+    return v
+
+# ---- pattern text -> instructions ----
+# [TEST, test id] reads one character, [MATCH] ends a match, [JUMP, d] and [SPLIT, d, e] continue at a
+# distance from themselves (d preferred over e), [SAVE, slot] records the position, [HOLDS, kind] is a
+# zero-width assertion. Relative targets let the code of a subpattern be copied and concatenated freely.
+var TEST = 0
+var MATCH = 1
+var JUMP = 2
+var SPLIT = 3
+var SAVE = 4
+var HOLDS = 5
+var MAX_CODE = 200000
+# Stands for code beyond MAX_CODE, which is only an error if it survives: `(...){0}` drops it.
+var OVERSIZED = [[SAVE, -1]]
+var capped = Function(code, copies): return OVERSIZED if len(code) * copies > MAX_CODE else code * copies
+
+var alternation = Function(branches):
+    var code = branches[-1]
+    for branch in reversed(branches[:-1]):
+        code = [[SPLIT, 1, len(branch) + 2]] + branch + [[JUMP, len(code) + 1]] + code
+    return capped(code, 1)
+var optional = Function(code, greedy): return [[SPLIT, 1, len(code) + 1] if greedy else [SPLIT, len(code) + 1, 1]] + code
+var starred = Function(code, greedy):
+    return [[SPLIT, 1, len(code) + 2] if greedy else [SPLIT, len(code) + 2, 1]] + code + [[JUMP, -len(code) - 1]]
+
+var DIGIT = [[48, 57]]
+var WORD = [[48, 57], [65, 90], [97, 122], [95, 95]]
+var SPACE = [[9, 13], [32, 32]]
+var SHORTHAND = {"d": DIGIT, "w": WORD, "s": SPACE}
+var COMPLEMENT = {"D": [[0, 47], [58, 1114111]], "W": [[0, 47], [58, 64], [91, 94], [96, 96], [123, 1114111]],
+    "S": [[0, 8], [14, 31], [33, 1114111]]}
+var CONTROL = {"n": 10, "t": 9, "r": 13, "f": 12, "v": 11, "a": 7}
+var ASSERTION = {"b": "word", "B": "inside word", "A": "start", "Z": "end", "z": "end"}
+var HEX = "0123456789abcdef"
+var HEX_ESCAPE = {"x": 2, "u": 4, "U": 8}
+var INLINE_FLAG = {"i": IGNORECASE, "m": MULTILINE, "s": DOTALL}
+var DIGITS = Set("0123456789")
+var NAME_CHARACTERS = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789")
+var MAX_NESTING = 1000
+var MAX_GROUPS = 1000
+
+var fail = Function(message): throw "invalid regex: " + message
+
+class Parser:
+    var _init_ = Function(self, pattern, flags):
+        self.pattern = pattern
+        self.at = 0
+        self.flags = flags
+        self.tests = {}                   # what a TEST accepts -> its id
+        self.groups = 0
+        self.names = [""]                 # by group number
+        self.groupindex = {}
+        self.repeatable = True            # may a quantifier follow the atom just parsed?
+    var peek = Function(self): return self.pattern[self.at:self.at + 1]
+    var eat = Function(self, c):
+        if self.peek() != c:
+            return False
+        self.at = self.at + 1
+        return True
+    var next = Function(self):
+        self.at = self.at + 1
+        return self.pattern[self.at - 1]
+    # `what` is the character accepted, None for any, or [negated, ranges].
+    var test = Function(self, what): return [[TEST, self.tests.setdefault(what if type(what) != "List" else String(what), [len(self.tests), what])[0]]]
+    var assertion = Function(self, kind):
+        self.repeatable = False
+        return [[HOLDS, kind]]
+
+    # The whole pattern. Open groups are kept on an explicit stack: nesting is not bounded by the call depth.
+    var parse = Function(self):
+        var open = []                     # [branches and parts outside the group, its number, its name]
+        var branches = []
+        var parts = []
+        while self.at < len(self.pattern):
+            var c = self.next()
+            self.repeatable = True
+            var atom = None
+            if c == "|":
+                branches.append(parts)
+                parts = []
+                continue
+            if c == "(":
+                var group = self.openGroup()
+                if group != None:
+                    open.append([branches, parts] + group)
+                    if len(open) >= MAX_NESTING:
+                        fail("pattern nested too deeply")
+                    branches = []
+                    parts = []
+                    continue
+                atom = []
+                self.repeatable = False
+            elif c == ")":
+                if len(open) == 0:
+                    fail("unbalanced ')' in pattern")
+                atom = alternation(branches + [parts])
+                var group = open.pop()
+                branches = group[0]
+                parts = group[1]
+                if group[2] > 0:
+                    atom = [[SAVE, 2 * group[2]]] + atom + [[SAVE, 2 * group[2] + 1]]
+                    self.nameGroup(group[2], group[3])
+            else:
+                atom = self.atom(c)
+            parts.extend(self.quantified(atom))
+            if len(parts) > MAX_CODE:
+                parts = OVERSIZED.copy()
+        if len(open) > 0:
+            fail("missing ) in pattern")
+        var code = [[SAVE, 0]] + alternation(branches + [parts]) + [[SAVE, 1], [MATCH]]
+        if self.groups > MAX_GROUPS:
+            fail("too many capture groups (max " + String(MAX_GROUPS) + ")")
+        if len(code) > MAX_CODE or OVERSIZED[0] in code:
+            fail("compiled pattern too large")
+        return code
+    var atom = Function(self, c):
+        if c == "[":
+            return self.bracket()
+        if c == "*" or c == "+" or c == "?":
+            fail("nothing to repeat")
+        if c == ".":
+            return self.test(None)
+        if c == "^" or c == "$":
+            return self.assertion(c)
+        return self.escape() if c == "\\" else self.test(c)
+
+    # After "(": [number (0: not capturing), name] of the group opened, or None for a group of inline flags.
+    var openGroup = Function(self):
+        var name = ""
+        if self.eat("?"):
+            if self.eat(":"):
+                return [0, ""]
+            if self.peek() == "=" or self.peek() == "!":
+                fail("lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)")
+            if self.eat("P"):
+                if self.eat("="):
+                    fail("named backreferences are not supported")
+                if not self.eat("<"):
+                    fail("malformed named group (expected '<')")
+                name = self.groupName()
+            elif self.eat("<"):
+                if self.peek() == "=" or self.peek() == "!":
+                    fail("lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)")
+                name = self.groupName()
+            else:
+                var first = self.at
+                while self.peek() in INLINE_FLAG:
+                    self.flags = bitor(self.flags, INLINE_FLAG[self.next()])
+                if self.at == first or not self.eat(")"):
+                    fail("unsupported (?...) group")
+                return None
+        self.groups = self.groups + 1
+        return [self.groups, name]
+    var groupName = Function(self):
+        var end = self.pattern.find(">", self.at)
+        if end < 0:
+            fail("malformed group name")
+        var name = self.pattern[self.at:end]
+        self.at = end + 1
+        if name == "":
+            fail("empty group name")
+        if name[0] in DIGITS or not NAME_CHARACTERS.issuperset(Set(name)):
+            fail("bad group name '" + name + "'")
+        return name
+    var nameGroup = Function(self, group, name):
+        self.names.extend([""] * (group + 1 - len(self.names)))
+        self.names[group] = name
+        if name != "":
+            if name in self.groupindex:
+                fail("duplicate group name '" + name + "'")
+            self.groupindex[name] = group
+
+    # `code` with the quantifier that follows it, if any.
+    var quantified = Function(self, code):
+        var c = self.peek()
+        if c == "*":
+            return starred(code, self.greedy())
+        if c == "+":
+            return code + ([[SPLIT, -len(code), 1]] if self.greedy() else [[SPLIT, 1, -len(code)]])
+        if c == "?":
+            return optional(code, self.greedy())
+        if c != "{":
+            return code
+        var start = self.at
+        self.at = start + 1
+        var low = self.count()
+        var high = low
+        if low >= 0 and self.eat(","):
+            high = -1 if self.peek() == "}" else self.count()
+            if high < 0 and self.peek() != "}":
+                low = -1
+        if low < 0 or self.peek() != "}":
+            self.at = start               # not a repetition: the brace is an ordinary character
+            return code
+        if high >= 0 and high < low and self.repeatable:
+            fail("bad repetition bounds {" + String(low) + "," + String(high) + "}")
+        if max(low, high) > 1000 and self.repeatable:
+            fail("repetition count too large (max 1000)")
+        var greedy = self.greedy()
+        return capped(code, low) + (starred(code, greedy) if high < 0 else capped(optional(code, greedy), high - low))
+    # A repetition count, or -1 if there is none here.
+    var count = Function(self):
+        var start = self.at
+        while self.peek() in DIGITS:
+            self.at = self.at + 1
+        return min(Integer(self.pattern[start:self.at][:18]), 100000) if self.at > start else -1
+    # Is the quantifier whose last character is next greedy?
+    var greedy = Function(self):
+        if not self.repeatable:
+            fail("nothing to repeat")
+        self.at = self.at + 1
+        return not self.eat("?")
+
+    # After a backslash outside a class.
+    var escape = Function(self):
+        if self.at == len(self.pattern):
+            fail("trailing backslash in pattern")
+        var c = self.next()
+        if c in SHORTHAND:
+            return self.test([False, SHORTHAND[c]])
+        if c in COMPLEMENT:
+            return self.test([True, SHORTHAND[c.lower()]])
+        if c in ASSERTION:
+            return self.assertion(ASSERTION[c])
+        if c in DIGITS and c != "0":
+            fail("backreferences are not supported (they would break the linear-time guarantee)")
+        return self.test(chr(self.escaped(c)))
+    # The code point of the escape that starts with `c`.
+    var escaped = Function(self, c):
+        if c in CONTROL:
+            return CONTROL[c]
+        if c == "0":
+            return self.octal(0)
+        return self.hexadecimal(HEX_ESCAPE[c]) if c in HEX_ESCAPE else ord(c)
+    var octal = Function(self, value):
+        for i in range(2):
+            if self.peek() not in DIGITS or self.peek() > "7":
+                break
+            value = value * 8 + Integer(self.next())
+        return value
+    var hexadecimal = Function(self, digits):
+        var value = 0
+        for i in range(digits):
+            var digit = HEX.find(self.peek().lower()) if self.peek() != "" else -1
+            if digit < 0:
+                fail("incomplete \\x/\\u escape")
+            value = value * 16 + digit
+            self.at = self.at + 1
+        if value > 1114111:
+            fail("escape value out of range (above U+10FFFF)")
+        if value >= 55296 and value <= 57343:
+            fail("escape is a UTF-16 surrogate (not a scalar code point)")
+        return value
+
+    # After "[".
+    var bracket = Function(self):
+        var negated = self.eat("^")
+        var ranges = []
+        var first = True
+        while True:
+            if self.at == len(self.pattern):
+                fail("unterminated character class")
+            if self.peek() == "]" and not first:
+                break
+            first = False
+            var low = self.member(ranges)
+            if low < 0:
+                continue
+            var high = low
+            if self.peek() == "-" and self.pattern[self.at + 1:self.at + 2] not in ["", "]"]:
+                self.at = self.at + 1
+                var sets = []
+                high = self.member(sets)
+                if len(sets) > 0:
+                    fail("bad character range in class (a shorthand class cannot be a range endpoint)")
+                if high < low:
+                    fail("bad character range in class")
+            ranges.append([low, high])
+        self.at = self.at + 1
+        return self.test([negated, ranges])
+    # One member of a class: its code point, or -1 for a shorthand, whose ranges are added to `ranges`.
+    var member = Function(self, ranges):
+        var c = self.next()
+        if c != "\\":
+            return ord(c)
+        if self.at == len(self.pattern):
+            fail("trailing backslash in character class")
+        c = self.next()
+        if c in SHORTHAND or c in COMPLEMENT:
+            ranges.extend(SHORTHAND[c] if c in SHORTHAND else COMPLEMENT[c])
+            return -1
+        if c == "b":
+            return 8
+        return self.octal(Integer(c)) if c in DIGITS and c <= "7" else self.escaped(c)
+
+# ---- what a character is ----
+# What surrounds a position, as far as assertions can tell.
+var OTHER = 0
+var WORDLIKE = 1
+var NEWLINE = 2
+var LAST_NEWLINE = 3                      # the newline that ends the text
+var EDGE = 4                              # the start or the end of the text
+var inRanges = Function(ranges, code): return any(map(Function(r): return r[0] <= code and code <= r[1], ranges))
+var kindOf = Function(c):
+    if c == "\n":
+        return NEWLINE
+    return WORDLIKE if inRanges(WORD, ord(c)) else OTHER
+var accepts = Function(what, c, flags):
+    if type(what) == "None":
+        return c != "\n" or bitand(flags, DOTALL) != 0
+    var folded = bitand(flags, IGNORECASE) != 0
+    if type(what) == "String":
+        return c == what or folded and c.lower() == what.lower()
+    var inside = inRanges(what[1], ord(c)) or folded and (inRanges(what[1], ord(c.lower())) or inRanges(what[1], ord(c.upper())))
+    return inside != what[0]
+var holds = Function(kind, before, after, multiline):
+    if kind == "start":
+        return before == EDGE
+    if kind == "end":
+        return after == EDGE
+    if kind == "^":
+        return before == EDGE or multiline and before == NEWLINE
+    if kind == "$":
+        return after >= LAST_NEWLINE or multiline and after == NEWLINE
+    return ((before == WORDLIKE) != (after == WORDLIKE)) == (kind == "word")
+
+# ---- the automaton ----
+# A state is [its threads' instruction numbers in order of preference, how it goes on, steps by characters
+# read, steps by character class]. A step, from one state to the next:
+var STEPS = 0                             # the next state's steps by characters read
+var EVENT = 1                             # True: a match ends here, or no thread is left
+var STATE = 2
+var ORIGIN = 3                            # per thread: the thread it continues; NEW: it begins here; DONE: no
+var SAVED = 4                             # per thread: the slots that record this position
+var COST = 5
+var NEW = -1
+# How a state goes on: starting a new thread at every character until one matches; with the threads it has;
+# or the same, for a match that counts only at the end of the text.
+var SEEK = 0
+var FOLLOW = 1
+var WHOLE = 2
+var MAX_CACHED = 20000                    # steps and states kept before starting over
+# Bounds the capture slots the threads of one run would carry along in total, as the native engine does, so that
+# an expensive pattern on a long text is an error instead of a hang.
+var MAX_WORK = 1000000000
+var NO_SLOTS = []
+
+class Program:
+    var _init_ = Function(self, pattern, flags):
+        var parser = Parser(pattern, flags)
+        self.code = parser.parse()
+        self.flags = parser.flags
+        self.groups = parser.groups
+        self.names = parser.names + [""] * (parser.groups + 1 - len(parser.names))
+        self.groupindex = parser.groupindex
+        self.tests = List(map(Function(entry): return entry[1], parser.tests.values()))
+        self.multiline = bitand(self.flags, MULTILINE) != 0
+        var asserted = Set(List(map(Function(inst): return inst[1], filter(Function(inst): return inst[0] == HOLDS, self.code))))
+        # How many characters, from the one read, a step can depend on.
+        self.window = 1
+        if not asserted.issubset(Set(["^", "start"])):
+            self.window = 3 if "$" in asserted and not self.multiline else 2
+        # A match can only begin with this character ("": no such character).
+        self.first = ""
+        var what = self.tests[self.code[1][1]] if self.code[1][0] == TEST else None
+        if type(what) == "String" and bitand(self.flags, IGNORECASE) == 0:
+            self.first = what
+        self.classes = {}                 # character -> [class number, kind, ids of the tests it passes]
+        self.numbers = {}                 # a class as text -> its number
+        self.forget()
+    var forget = Function(self):
+        self.cached = 0
+        self.states = {}
+        self.starts = {}
+
+    var classOf = Function(self, c):
+        if c not in self.classes:
+            var passed = Set()
+            for i, what in enumerate(self.tests):
+                if accepts(what, c, self.flags):
+                    passed.add(i)
+            var number = self.numbers.setdefault(String([kindOf(c), sorted(passed)]), len(self.numbers))
+            self.classes[c] = [number, kindOf(c), passed]
+        return self.classes[c]
+    # What follows a position, given the characters after it (as many as the window shows).
+    var ahead = Function(self, rest):
+        if rest == "":
+            return EDGE
+        return LAST_NEWLINE if rest == "\n" and self.window == 3 else kindOf(rest[0])
+
+    # The step into the state whose threads begin at `seeds`, [instruction number, origin] each.
+    var enter = Function(self, seeds, before, after, mode, emptyallowed):
+        var code = self.code
+        var seen = Set()
+        var threads = []
+        var origins = []
+        var saved = []
+        var cost = 0
+        var matched = False
+        for seed in seeds:
+            var pending = [NO_SLOTS, seed[0]]
+            while len(pending) > 0 and not matched:
+                var at = pending.pop()
+                var slots = pending.pop()
+                cost = cost + 1
+                while at not in seen:
+                    seen.add(at)
+                    var inst = code[at]
+                    var op = inst[0]
+                    if op == TEST or op == MATCH:
+                        if op == TEST or emptyallowed:
+                            threads.append(at)
+                            origins.append(seed[1])
+                            saved.append(slots)
+                            matched = op == MATCH and mode != WHOLE
+                        break
+                    cost = cost + 1
+                    if op == SPLIT:
+                        pending.extend([slots, at + inst[2]])
+                        at = at + inst[1]
+                    elif op == JUMP:
+                        at = at + inst[1]
+                    elif op == SAVE:
+                        slots = slots + [inst[1]]
+                        at = at + 1
+                    elif holds(inst[1], before, after, self.multiline):
+                        at = at + 1
+                    else:
+                        break
+            if matched:                   # what comes later is less preferred
+                mode = FOLLOW
+                break
+        var state = self.states.setdefault(String(mode) + String(threads), [threads, mode, {}, {}])
+        return [state[2], matched or len(threads) == 0 and mode != SEEK, state, origins, saved, cost * (2 * self.groups + 3)]
+    var start = Function(self, text, at, mode, emptyallowed):
+        var before = EDGE if at == 0 else self.classOf(text[at - 1])[1]
+        var after = self.ahead(text[at:at + self.window - 1])
+        var key = before + 5 * (after + 5 * (mode * 2 + (1 if emptyallowed else 0)))
+        if key not in self.starts:
+            self.starts[key] = self.enter([[0, NEW]], before, after, mode, emptyallowed)
+        return self.starts[key]
+    # The step from `state` on reading the first character of `seen`.
+    var advance = Function(self, state, seen):
+        if self.cached > MAX_CACHED:
+            self.forget()
+        self.cached = self.cached + 1
+        var class_ = self.classOf(seen[0])
+        var after = self.ahead(seen[1:]) if self.window > 1 else OTHER
+        var key = 5 * class_[0] + after
+        if key not in state[3]:
+            var passed = class_[2]
+            var seeds = []
+            for i, at in enumerate(state[0]):
+                if self.code[at][0] == TEST and self.code[at][1] in passed:
+                    seeds.append([at + 1, i])
+            if state[1] == SEEK:
+                seeds.append([0, NEW])
+            state[3][key] = self.enter(seeds, class_[1], after, state[1], True)
+        state[2][seen] = state[3][key]
+        return state[3][key]
+
+# Match `program` in `text` from position `start`: the slots (start and end of each group, -1 if it took no
+# part), or None. `mode` SEEK searches; the others match at `start` only. `emptyallowed`: accept an empty match
+# at `start`.
+var run = Function(program, text, start, mode, emptyallowed = True):
+    if mode == SEEK and program.first != "":
+        start = text.find(program.first, start)
+        if start < 0:
+            return None
+    var size = len(text)
+    var window = program.window
+    var step = program.start(text, start, mode, emptyallowed)
+    var begin = step
+    var path = []                         # the steps taken
+    var end = -1                          # where the best match so far ends, and its thread
+    var thread = 0
+    if step[EVENT]:
+        if len(step[ORIGIN]) == 0:
+            return None
+        end = start
+        thread = len(step[ORIGIN]) - 1
+    var steps = step[STEPS]
+    var bounded = (size - start + 1) * (len(program.code) * 2 + 2) * (2 * program.groups + 3) <= MAX_WORK
+    var work = step[COST]
+    for at in range(start, size):
+        var seen = text[at:at + window]
+        step = steps[seen] if seen in steps else program.advance(step[STATE], seen)
+        path.append(step)
+        steps = step[STEPS]
+        if step[EVENT]:
+            if len(step[ORIGIN]) == 0:
+                break
+            end = at + 1
+            thread = len(step[ORIGIN]) - 1
+        if not bounded:
+            work = work + step[COST]
+            if work > MAX_WORK:
+                throw "regex match failed: regex match exceeded its complexity budget (the pattern is too expensive for this input; simplify it or reduce capture groups)"
+    if mode == WHOLE:
+        var final = len(program.code) - 1
+        if len(path) < size - start or final not in step[STATE][0]:
+            return None
+        end = size
+        thread = step[STATE][0].index(final)
+    if end < 0:
+        return None
+    # Replay the winning thread backwards; the latest record of a slot counts.
+    var slots = [-1] * (2 * program.groups + 2)
+    var at = end
+    while True:
+        step = path[at - start - 1] if at > start else begin
+        for slot in step[SAVED][thread]:
+            if slots[slot] < 0:
+                slots[slot] = at
+        thread = step[ORIGIN][thread]
+        if thread < 0:
+            return slots
+        at = at - 1
+
+# The slots of the successive matches from `start` on, at most `limit` (0: all). An empty match may touch the
+# match before it, but two empty ones never share a position.
+var allMatches = Function(program, text, start, limit = 0):
+    var out = []
+    var emptyallowed = True
+    while limit <= 0 or len(out) < limit:
+        var slots = run(program, text, start, SEEK, emptyallowed)
+        if type(slots) == "None":
+            break
+        out.append(slots)
+        start = slots[1]
+        emptyallowed = slots[0] != start
+    return out
+
+# ---- the types ----
+var textOf = Function(text, slots, group, absent = None): return absent if slots[2 * group] < 0 else text[slots[2 * group]:slots[2 * group + 1]]
+var groupTexts = Function(m, absent): return List(map(Function(g): return textOf(m.string, m._slots, g, absent), range(1, m._program.groups + 1)))
+var groupNumber = Function(program, key):
+    if type(key) == "Integer":
+        if key < 0 or key > program.groups:
+            throw "no such group: " + String(key)
+        return key
+    if type(key) != "String":
+        throw "group key must be an Integer index or a String name"
+    if key not in program.groupindex:
+        throw "no such group: '" + key + "'"
+    return program.groupindex[key]
+
+# The keys given to Match.group: any number, or one as `index=`.
+var groupKeys = Function(keys, named):
+    for name in named:
+        if name != "index":
+            throw "group() got an unexpected keyword argument '" + name + "'"
+        if len(keys) > 0:
+            throw "group() got multiple values for argument 'index'"
+        return [named[name]]
+    return keys
+class Match:
+    var _init_ = Function(self, program, text, slots):
+        self.string = text
+        self._program = program
+        self._slots = slots
+    var group = Function(self, _rest, _named):
+        var keys = groupKeys(_rest, _named)
+        var found = List(map(Function(key): return textOf(self.string, self._slots, groupNumber(self._program, key)), keys if len(keys) > 0 else [0]))
+        return found if len(found) > 1 else found[0]
+    var groups = Function(self, default = None): return groupTexts(self, default)
+    var groupdict = Function(self, default = None):
+        var out = {}
+        for i, found in enumerate(groupTexts(self, default), 1):
+            if self._program.names[i] != "":
+                out[self._program.names[i]] = found
+        return out
+    var start = Function(self, group = 0): return self._slots[2 * groupNumber(self._program, group)]
+    var end = Function(self, group = 0): return self._slots[2 * groupNumber(self._program, group) + 1]
+    var span = Function(self, group = 0):
+        var at = 2 * groupNumber(self._program, group)
+        return self._slots[at:at + 2]
+    var _str_ = Function(self): return "<Match span=(" + String(self._slots[0]) + ", " + String(self._slots[1]) + ")>"
+    var _inspectmembers_ = Function(self):
+        return ["string: String", "group(index) -> String", "groups(default) -> List", "groupdict(default) -> Dict",
+                "start(group) -> Integer", "end(group) -> Integer", "span(group) -> List"]
+
+# A replacement template as a List of literal text and group numbers.
+var TEMPLATE_ESCAPE = {"n": "\n", "t": "\t", "r": "\r"}
+var parseTemplate = Function(program, template):
+    var parts = template.split("\\", 1)[:1]
+    var at = len(parts[0])
+    while at < len(template):
+        var c = template[at]
+        at = at + 1
+        if c != "\\":
+            parts.append(c)
+            continue
+        if at == len(template):
+            throw "bad replacement: trailing backslash"
+        c = template[at]
+        at = at + 1
+        if c != "g" and c not in DIGITS:
+            parts.append(TEMPLATE_ESCAPE.get(c, c))
+            continue
+        var group = c
+        if c == "g":
+            if template[at:at + 1] != "<":
+                throw "bad replacement: expected '<' after \\g"
+            var end = template.find(">", at)
+            if end < 0:
+                throw "bad replacement: unterminated \\g<...>"
+            group = template[at + 1:end]
+            at = end + 1
+        elif template[at:at + 1] in DIGITS:
+            group = template[at - 1:at + 1]
+            at = at + 1
+        if group != "" and DIGITS.issuperset(Set(group)):
+            if len(group.lstrip("0")) > 10 or Integer(group) > 2147483647:
+                throw "bad replacement: invalid group reference '" + group + "'"
+            group = Integer(group)
+            if group > program.groups:
+                throw "invalid group reference " + String(group) + " in replacement template"
+            parts.append(group)
+        elif group in program.groupindex:
+            parts.append(program.groupindex[group])
+        else:
+            throw "bad replacement: no group named '" + group + "'"
+    return parts
+# What replaces each match: Function(slots) -> String.
+var replacer = Function(program, replacement, text):
+    if type(replacement) == "String":
+        var parts = []                    # parsed at the first match: a bad template is no error without one
+        return Function(slots):
+            if len(parts) == 0:
+                parts.extend(parseTemplate(program, replacement))
+            return "".join(map(Function(part): return part if type(part) == "String" else textOf(text, slots, part, ""), parts))
+    if type(replacement) in NOT_CALLABLE or isinstance(replacement, "Class"):
+        throw "sub replacement must be a String or a function"
+    return Function(slots):
+        var result = replacement(Match(program, text, slots))
+        if type(result) != "String":
+            throw "sub replacement function must return a String"
+        return result
+var NOT_CALLABLE = Set(["None", "Integer", "Float", "Bool", "List", "Dict", "Set", "Module", "range", "Slice", "iterator", type(...)])
+
+# The text to search, cut at `endpos`, and the position to start from. Either bound may be None.
+var searched = Function(method, text, pos, endpos):
+    discard string(given(text, method, 1), method)
+    var end = len(text)
+    if type(endpos) != "None":
+        end = max(0, min(integer(endpos, "endpos"), end))
+    var start = 0 if type(pos) == "None" else max(0, min(integer(pos, "pos"), end))
+    return [text if end == len(text) else text[:end], start]
+var matchOnce = Function(program, method, mode, text, pos, endpos):
+    var where = searched(method, text, pos, endpos)
+    var slots = run(program, where[0], where[1], mode)
+    return None if type(slots) == "None" else Match(program, text, slots)
+
+var substitute = Function(program, replacement, text, count):
+    discard given(replacement, "sub", 1)
+    discard string(given(text, "sub", 2), "sub string")
+    discard integer(count, "count")
+    var replace = replacer(program, replacement, text)
+    var out = []
+    var last = 0
+    for slots in allMatches(program, text, 0, count):
+        out.append(text[last:slots[0]])
+        out.append(replace(slots))
+        last = slots[1]
+    return "".join(out) + text[last:]
+# The text between the matches, and what the groups of each match captured.
+var pieces = Function(program, text, maxsplit):
+    discard string(given(text, "split", 1), "split")
+    var out = []
+    var last = 0
+    for slots in allMatches(program, text, 0, integer(maxsplit, "maxsplit")):
+        out.append(text[last:slots[0]])
+        for g in range(1, program.groups + 1):
+            out.append(textOf(text, slots, g))
+        last = slots[1]
+    return out + [text[last:]]
+
+class Regex:
+    var _init_ = Function(self, program, pattern):
+        self.pattern = pattern
+        self.groups = program.groups
+        self._program = program
+    var _get_groupindex_ = Function(self): return self._program.groupindex.copy()
+    var match = Function(self, string = MISSING, pos = None, endpos = None): return matchOnce(self._program, "match", FOLLOW, string, pos, endpos)
+    var search = Function(self, string = MISSING, pos = None, endpos = None): return matchOnce(self._program, "search", SEEK, string, pos, endpos)
+    var fullmatch = Function(self, string = MISSING, pos = None, endpos = None): return matchOnce(self._program, "fullmatch", WHOLE, string, pos, endpos)
+    var finditer = Function(self, string = MISSING, pos = None, endpos = None):
+        var where = searched("finditer", string, pos, endpos)
+        return List(map(Function(slots): return Match(self._program, string, slots), allMatches(self._program, where[0], where[1])))
+    var findall = Function(self, string = MISSING, pos = None, endpos = None):
+        var where = searched("findall", string, pos, endpos)
+        var found = allMatches(self._program, where[0], where[1])
+        if self.groups < 2:
+            return List(map(Function(slots): return textOf(string, slots, self.groups, ""), found))
+        return List(map(Function(slots): return List(map(Function(g): return textOf(string, slots, g, ""), range(1, self.groups + 1))), found))
+    var sub = Function(self, repl = MISSING, string = MISSING, count = 0): return substitute(self._program, repl, string, count)
+    var split = Function(self, string = MISSING, maxsplit = 0): return pieces(self._program, string, maxsplit)
+    var _str_ = Function(self): return "<Regex /" + self.pattern + "/>"
+    var _inspectmembers_ = Function(self):
+        return ["pattern: String", "groups: Integer", "groupindex: Dict", "match(string, pos, endpos) -> Match",
+                "search(string, pos, endpos) -> Match", "fullmatch(string, pos, endpos) -> Match",
+                "findall(string, pos, endpos) -> List", "finditer(string, pos, endpos) -> List",
+                "sub(repl, string, count) -> String", "split(string, maxsplit) -> List"]
