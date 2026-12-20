@@ -162,22 +162,31 @@ var prod = Function(iterable, start = 1) -> Number:
     if type(start) != "Integer" and type(start) != "Float":
         throw "prod start must be a number"
     var exact = type(start) == "Integer"
-    var whole = start if exact else 1
-    var real = Float(start)
+    # The magnitude of the product, as a negative number: -2**63 is a result although 2**63 is not.
+    var size = -1
+    var negative = False
+    var real = 1.0 if exact else start
     var overflow = False
-    for v in factors:
+    for v in [start] + factors if exact else factors:
         if type(v) == "Float":
             exact = False
         elif type(v) != "Integer":
             throw "prod expects numbers"
         elif v == 0:                      # the product is 0, however large it was before
-            whole = 0
+            size = 0
             overflow = False
         else:
-            var next = whole * v
-            overflow = overflow or next // v != whole or v == -1 and whole == _SMALLEST
-            whole = next
+            negative = negative != (v < 0)
+            if v == _SMALLEST:
+                overflow = overflow or size < -1
+                size = size if size == 0 else v
+            elif abs(v) != 1:
+                var next = size * abs(v)
+                overflow = overflow or next // abs(v) != size
+                size = next
         real = real * v
-    if exact and overflow:
+    if exact and (overflow or not negative and size == _SMALLEST):
         throw "prod result too large for Integer"
-    return whole if exact else real
+    if exact:
+        return size if negative else -size
+    return real

@@ -1,0 +1,16 @@
+var io = import("io")
+var math = import("math")
+var tensor = import("tensor")
+var attempt = Function(f):
+    try:
+        io.print(f())
+    catch as e:
+        io.print("throws:", e)
+# None means "as it is", as in every other optional argument.
+var t = tensor.Tensor([1.0], requiresgrad = True)
+discard t.requiresgrad(None)
+io.print(t.requiresgrad())
+attempt(Function(): return tensor.Tensor([1.0])._setstate_(["bogus", [1], [1.0]]))
+attempt(Function(): return tensor.Tensor([1.0, 5.0]).clip(Float("nan"), 2.0))
+# The product fits, though it does not after two of the factors.
+attempt(Function(): return math.prod([2 ** 62, 2, -1]))

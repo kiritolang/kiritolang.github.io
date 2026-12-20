@@ -219,23 +219,29 @@ var FILE = {"write": [["data"], 1, Function(s, a): return s.handle.write(a[0])],
     "close": [[], 0, Function(s, a): return s.handle.close()], "_enter_": [[], 0, itself],
     "_exit_": [[], 0, Function(s, a): return s.handle.close()]}
 
-# The standard streams: output is collected in St, input comes from the text the program was started with.
+# The standard streams: output is collected in St, input comes from the text the program was started with, or
+# from a Function that is asked for it once the program reads.
+var inputOf = Function(St) -> String:
+    if type(St["input"]) == "Function":
+        St["input"] = St["input"]()
+    return St["input"]
 var emit = Function(s, a): s.St[s.name].append(need(a[0], "String", "write expected String, got '" + typeName(a[0]) + "'"))
 var unreadable = Function(s, a): throw "a write stream is not readable"
 var unwritable = Function(s, a): throw "stdin is not writable"
 var inputLine = Function(s, a):
-    if s.St["position"] >= len(s.St["input"]):
+    var text = inputOf(s.St)
+    if s.St["position"] >= len(text):
         return ""
-    var rest = s.St["input"][s.St["position"]:]
-    var line = rest.split("\n", 1)[0]
-    s.St["position"] = min(s.St["position"] + len(line) + 1, len(s.St["input"]))
+    var line = text[s.St["position"]:].split("\n", 1)[0]
+    s.St["position"] = min(s.St["position"] + len(line) + 1, len(text))
     return line
 var inputRest = Function(s, a):
+    var text = inputOf(s.St)
     var start = s.St["position"]
     var size = at(a, 0)
-    var end = len(s.St["input"]) if size == None or size < 0 else min(start + size, len(s.St["input"]))
+    var end = len(text) if size == None or size < 0 else min(start + size, len(text))
     s.St["position"] = end
-    return s.St["input"][start:end]
+    return text[start:end]
 var streamTable = Function(write, read, readline):
     return {"write": [["data"], 1, write], "flush": [[], 0, nothing], "read": [["size"], 0, read],
             "readline": [[], 0, readline], "_enter_": [[], 0, itself], "_exit_": [[], 0, nothing]}

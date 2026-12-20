@@ -1,0 +1,9 @@
+var io = import("io")
+var statistics = import("statistics")
+var tabular = import("tabular")
+# The sum leaves the range of Float, the mean does not.
+var big = [1.5e308, 1.5e308, 1.5e308]
+io.print(statistics.mean(big), statistics.median(big[:2]), statistics.median([-1.5e308, 1.5e308]))
+io.print(tabular.Series(big).mean(), tabular.Series(big[:2]).median())
+var inf = Float("inf")
+io.print(statistics.mean([inf, 1.0]), statistics.mean([1.0, -inf]), statistics.mean([inf, -inf]), statistics.mean([Float("nan"), 1]))

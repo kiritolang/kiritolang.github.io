@@ -147,6 +147,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `tabular` means and medians of large Integers wrapped (six nanosecond timestamps were enough), and variances
   there and in `statistics` lost the differences between large Integers. `statistics` parsed Strings as
   numbers.
+- The mean and median of Floats near the largest one are finite: the sum overflowed to `inf`.
 - `tabular`: a table whose last column is dropped keeps its rows, a column of the wrong length no longer
   breaks a table without rows, a mask may start with `None`, `df["c"] = range(n)` fills the rows,
   `df.drop("name")` drops only that column, and `readcsv` skips blank lines before the header and a byte order

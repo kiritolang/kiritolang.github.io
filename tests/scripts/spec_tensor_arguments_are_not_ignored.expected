@@ -1,0 +1,4 @@
+True
+throws: Tensor dtype must be "Float" or "Complex"
+throws: tensor clip: a bound is NaN
+-9223372036854775808

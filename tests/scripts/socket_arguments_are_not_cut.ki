@@ -18,7 +18,7 @@ report("starttls", Function(): return net.socket().starttls(name))
 report("empty host", Function(): return net.socket().connect("", port))
 report("listen", Function(): return net.socket().listen(2 ** 32 + 1))
 report("setsockopt", Function(): return net.socket().setsockopt("keepalive", 2 ** 32))
-report("fromfd", Function(): return net.fromfd(2 ** 32))
+report("fromfd", Function(): return net.fromfd(-(2 ** 32)))
 report("fromfd", Function(): return net.fromfd(-1))
 for seconds in [-1, Float("nan")]:
     report("settimeout", Function(): return net.socket().settimeout(seconds))

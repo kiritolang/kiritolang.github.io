@@ -1176,7 +1176,7 @@ anything an attacker must not guess, use the [secure functions](#secure-random-f
 - `r.generator → String` — `"xoshiro"` or `"mersenne_twister"`.
 - `r.seed(a: Integer) → None` — restart the generator from a seed.
 - `r.random() → Float` — uniform in `[0, 1)`.
-- `r.uniform(a, b) → Float` — uniform from `a` up to but not including `b`, both finite.
+- `r.uniform(a, b) → Float` — uniform from `a` up to but not including `b`, both finite; `a` may be the larger one.
 - `r.randint(a, b) → Integer` — uniform in `[a, b]`, **both** ends included; throws if `a > b`.
 - `r.randrange([start, ]stop[, step]) → Integer` — a member of `range(start, stop, step)`; throws if that is
   empty or has more than 2⁶³−1 members.
@@ -1495,8 +1495,9 @@ assert id(pair[0]) != id(shared)       # but a new one
   outside the data: `quantiles([1, 2], 4)` is `[0.75, 1.5, 2.25]`.
 
 Sums are accumulated in Float, in order, so nothing overflows as an Integer would, but values of very
-different size lose their last digits, and a sum beyond the largest Float is `inf`. The variances are exact
-to Float precision for large Integers that lie close together, such as timestamps. A String or a Bool is not a
+different size lose their last digits. The mean and the median of finite numbers are always finite; a
+variance beyond the largest Float is `inf`, and so is its square root. The variances are exact to Float
+precision for large Integers that lie close together, such as timestamps. A String or a Bool is not a
 number: all functions except `mode` and `multimode` throw on it.
 
 ---

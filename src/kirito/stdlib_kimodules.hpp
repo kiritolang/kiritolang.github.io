@@ -460,7 +460,14 @@ var mean = Function(data) -> Float:
     var total = 0.0
     for v in data:
         total = total + _float(v)
-    return total / Float(len(data))
+    var n = Float(len(data))
+    if total - total == 0.0:
+        return total / n
+    # The sum left the range of Float, though the mean of finite numbers never does.
+    total = 0.0
+    for v in data:
+        total = total + _float(v) / n
+    return total
 
 var median = Function(data) -> Float:
     var s = sorted(data)
@@ -469,7 +476,7 @@ var median = Function(data) -> Float:
         throw "median requires at least one data point"
     if n % 2 == 1:
         return _float(s[n // 2])
-    return (_float(s[n // 2 - 1]) + _float(s[n // 2])) / 2.0
+    return mean([s[n // 2 - 1], s[n // 2]])
 
 var mode = Function(data):
     # The single most common value. Reuse multimode so the tie rule is IDENTICAL to it (the first value

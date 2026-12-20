@@ -14,49 +14,53 @@
 #   scripts/test_release.sh                 # test every binary found in dist/
 #   scripts/test_release.sh ./build/ki      # test one specific interpreter
 #   scripts/test_release.sh path/ki.exe wine64   # test one binary through a runner (e.g. wine)
+# JOBS=N sets how many programs run at a time (default: a third of the cores).
 
 set -u
 cd "$(dirname "$0")/../.."
 
-# run_suite <label> <runner argv...>   (the .ki path is appended to the runner)
-# Carriage returns are stripped from both sides before comparing: a Windows binary's stdout/stderr is
-# CRLF (the CRT translates \n), while the golden fixtures are LF — the comparison is of logical
-# output, so the line-ending difference is normalized away.
+# One program against one interpreter: check_golden|check_error <case.ki> <runner argv...>; prints a line on
+# failure. Carriage returns are stripped from both sides before comparing: a Windows binary's stdout/stderr is
+# CRLF (the CRT translates \n), while the golden fixtures are LF, so the comparison is of logical output.
+check_golden() {
+    local s="$1" in args=() argf tok actual rc; shift
+    in="${s%.ki}.in"; [ -f "$in" ] || in=/dev/null
+    # Optional `<name>.args` sidecar (one argv token per line) supplies the script's command-line
+    # arguments, so an arglist/argmain test runs with identical argv in every runner.
+    argf="${s%.ki}.args"
+    if [ -f "$argf" ]; then while IFS= read -r tok || [ -n "$tok" ]; do args+=("$tok"); done < "$argf"; fi
+    # The exit code counts too: a sanitizer that aborts at shutdown has already printed the right output.
+    actual="$("$@" "$s" "${args[@]}" < "$in" 2>/dev/null)"; rc=$?
+    [ "$rc" -eq 0 ] && [ "${actual//$'\r'/}" = "$(tr -d '\r' < "${s%.ki}.expected")" ] || echo "  FAIL       $s (exit $rc)"
+}
+check_error() {
+    local s="$1" err rc n; shift
+    err="$("$@" "$s" < /dev/null 2>&1 >/dev/null)"; rc=$?
+    err="${err//$'\r'/}"
+    [ "$rc" -ne 0 ] || { echo "  FAIL(err)  $s (exit 0)"; return; }
+    while IFS= read -r n || [ -n "$n" ]; do
+        n="${n%$'\r'}"
+        case "$err" in *"$n"*) ;; *) echo "  FAIL(err)  $s (no '$n')"; return ;; esac
+    done < "${s%.ki}.experr"
+}
+export -f check_golden check_error
+
+# run_suite <label> <runner argv...>   (the .ki path is appended to the runner); JOBS programs at a time
+JOBS="${JOBS:-$(( ($(nproc) + 2) / 3 ))}"
 run_suite() {
-    local label="$1"; shift
-    local pass=0 fail=0 s exp in actual expected err rc ok n argf tok
-    local args
+    local label="$1" s failures failed goldens=() errors=(); shift
     for s in tests/scripts/*.ki; do
-        exp="${s%.ki}.expected"; [ -f "$exp" ] || continue
         case "$label:$s" in *.exe:*/unit_sys_binary.ki) continue ;; esac   # drives cat, wc and od
-        in="${s%.ki}.in"
-        # Optional `<name>.args` sidecar (one argv token per line) supplies the script's command-line
-        # arguments, so an arglist/argmain test runs with identical argv in every runner.
-        args=(); argf="${s%.ki}.args"
-        if [ -f "$argf" ]; then while IFS= read -r tok || [ -n "$tok" ]; do args+=("$tok"); done < "$argf"; fi
-        [ -f "$in" ] || in=/dev/null
-        # The exit code counts too: a sanitizer that aborts at shutdown has already printed the right output.
-        actual="$("$@" "$s" "${args[@]}" < "$in" 2>/dev/null)"; rc=$?
-        actual="${actual//$'\r'/}"
-        expected="$(tr -d '\r' < "$exp")"
-        if [ "$rc" -eq 0 ] && [ "$actual" = "$expected" ]; then pass=$((pass + 1))
-        else echo "  FAIL       $s (exit $rc)"; fail=$((fail + 1)); fi
+        [ ! -f "${s%.ki}.expected" ] || goldens+=("$s")
     done
-    for s in tests/errors/*.ki; do
-        exp="${s%.ki}.experr"; [ -f "$exp" ] || continue
-        err="$("$@" "$s" < /dev/null 2>&1 >/dev/null)"; rc=$?
-        err="$(printf '%s' "$err" | tr -d '\r')"
-        ok=1
-        [ "$rc" -eq 0 ] && ok=0   # must FAIL
-        while IFS= read -r n; do
-            n="${n%$'\r'}"; [ -z "$n" ] && continue
-            case "$err" in *"$n"*) ;; *) ok=0 ;; esac
-        done < "$exp"
-        if [ "$ok" -eq 1 ]; then pass=$((pass + 1))
-        else echo "  FAIL(err)  $s"; fail=$((fail + 1)); fi
-    done
-    echo "[$label] $pass passed, $fail failed"
-    [ "$fail" -eq 0 ]
+    for s in tests/errors/*.ki; do [ ! -f "${s%.ki}.experr" ] || errors+=("$s"); done
+    [ "${#goldens[@]}" -gt 0 ] && [ "${#errors[@]}" -gt 0 ] || { echo "test_release.sh: no test programs found" >&2; return 1; }
+    failures="$(printf '%s\0' "${goldens[@]}" | xargs -0 -P "$JOBS" -I{} bash -c 'check_golden "$@"' _ {} "$@"
+                printf '%s\0' "${errors[@]}" | xargs -0 -P "$JOBS" -I{} bash -c 'check_error "$@"' _ {} "$@")"
+    failed="$(grep -c . <<< "$failures")"
+    [ "$failed" -eq 0 ] || sort <<< "$failures"
+    echo "[$label] $(( ${#goldens[@]} + ${#errors[@]} - failed )) passed, $failed failed"
+    [ "$failed" -eq 0 ]
 }
 
 # Pick a Wine runner for .exe binaries, if available.

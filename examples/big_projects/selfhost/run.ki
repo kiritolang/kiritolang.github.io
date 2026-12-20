@@ -19,7 +19,7 @@ with io.open(program, "r") as file:
     source = file.read()
 try:
     var dirs = [kirito.STDMODS, path.dirname(program) if "/" in program else "."]
-    io.write(kirito.runProgram(source, io.read(), dirs, arglist[1:], program))
+    io.write(kirito.runProgram(source, Function(): return io.read(), dirs, arglist[1:], program))
 catch Dict as failure:
     io.write(failure["out"])
     if failure["report"] != "":

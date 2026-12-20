@@ -1,15 +1,21 @@
 # Children started at the same time by two workers must not inherit each other's pipes: they deadlocked.
 var io = import("io")
 var parallel = import("parallel")
-var cats = Function(n):
+var echoes = Function(echo, n):
     var sys = import("sys")
+    var path = import("path")
     for i in range(n):
-        if sys.createprocess(["sort"], input = "x", timeout = 20)["stdout"].strip() != "x":
+        if sys.createprocess([path.executable, echo], input = "x", timeout = 20)["stdout"].strip() != "x":
             return "wrong output"
     return "ok"
 if argmain:
+    var path = import("path")
+    var echo = path.join(path.gettempdir(), "sys_createprocess_concurrent_echo.ki")
+    with io.open(echo, "w") as file:
+        discard file.write("var io = import(\"io\")\nio.print(io.stdin.read())\n")
     var ts = []
     for i in range(4):
-        ts.append(parallel.spawn(cats, 100))
+        ts.append(parallel.spawn(echoes, echo, 50))
     for t in ts:
         io.print(t.join())
+    discard path.remove(echo)

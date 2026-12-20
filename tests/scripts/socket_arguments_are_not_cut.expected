@@ -8,7 +8,7 @@ starttls throws starttls: server_hostname contains a NUL byte
 empty host throws connect: could not resolve host '': the name is empty
 listen throws listen: backlog out of range: 4294967297
 setsockopt throws setsockopt: value out of range: 4294967296
-fromfd throws fromfd: not a descriptor: 4294967296
+fromfd throws fromfd: not a descriptor: -4294967296
 fromfd throws fromfd: not a descriptor: -1
 settimeout throws settimeout: seconds must be >= 0
 settimeout throws settimeout: seconds must be >= 0
