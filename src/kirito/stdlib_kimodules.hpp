@@ -12,30 +12,49 @@ namespace kirito::kimod {
 
 // --- itertools: combinators that return Lists ---------------------------------------------------
 inline constexpr std::string_view itertools = R"KI(
-var count = Function(start = 0, step = 1, stop = None):
+var count = Function(start: [Integer, Float] = 0, step: [Integer, Float] = 1, stop: [Integer, Float, None] = None):
     # Bounded count: requires stop (unbounded would never return a List). Returns [start, start+step, ...).
     if stop == None:
         throw "itertools.count needs a stop bound (no lazy generators)"
     if step == 0:
         throw "itertools.count step must not be zero"
+    if (stop - start) / step > _MAXCOMBINATIONS:
+        throw "count: result too large (> " + String(_MAXCOMBINATIONS) + " elements)"
     var out = []
     var x = start
     while x < stop if step > 0 else x > stop:
         out.append(x)
-        x = x + step
+        var nx = x + step
+        if nx == x:                  # a Float step below the spacing of the Floats would never reach stop
+            throw "itertools.count step " + String(step) + " is too small to advance from " + String(x)
+        x = nx
     return out
 
-var repeat = Function(value, times):
+var repeat = Function(value, times: Integer):
+    if times > _MAXCOMBINATIONS:
+        throw "repeat: result too large (> " + String(_MAXCOMBINATIONS) + " elements)"
     var out = []
     for i in range(times):
         out.append(value)
     return out
 
-var cycle = Function(iterable, times):
+# Sources whose every pass yields the same elements (the built-in lazy views restart), so one pass tells the
+# size of the result; a user _iter_ class may be one-shot and is counted element by element.
+var _REITERABLE = ["List", "String", "Bytes", "range", "Set", "Dict", "iterator", "map", "filter", "zip", "enumerate"]
+var cycle = Function(iterable, times: Integer):
     var out = []
-    for i in range(times):
+    var i = 0
+    while i < times:                 # not range(times): a huge count must reach the size check below
+        var before = len(out)
         for x in iterable:
+            if len(out) == _MAXCOMBINATIONS:
+                throw "cycle: result too large (> " + String(_MAXCOMBINATIONS) + " elements)"
             out.append(x)
+        if len(out) == before:
+            return out               # an exhausted or empty source adds nothing in any later pass either
+        if i == 0 and type(iterable) in _REITERABLE and times > _MAXCOMBINATIONS // len(out):
+            throw "cycle: result too large (> " + String(_MAXCOMBINATIONS) + " elements)"
+        i = i + 1
     return out
 
 var chain = Function(lists):
@@ -45,7 +64,7 @@ var chain = Function(lists):
             out.append(x)
     return out
 
-var islice = Function(iterable, start, stop, step = 1):
+var islice = Function(iterable, start: Integer, stop: Integer, step: Integer = 1):
     if step <= 0:
         throw "step for islice() must be a positive integer"
     if start < 0 or stop < 0:
@@ -104,7 +123,7 @@ var product = Function(lists):
         out = nxt
     return out
 
-var permutations = Function(items, r = None):
+var permutations = Function(items, r: [Integer, None] = None):
     var n = len(items)
     var k = r
     if k == None:
@@ -142,7 +161,7 @@ var permutations = Function(items, r = None):
             i = i - 1
     return result
 
-var combinations = Function(items, r):
+var combinations = Function(items, r: Integer):
     var n = len(items)
     var result = []
     if r < 0:
@@ -288,7 +307,7 @@ var reduce = Function(func, iterable, initial = _reduce_unset):
         throw "reduce of empty sequence with no initial value"
     return acc
 
-var partial = Function(func, bound):
+var partial = Function(func, bound: List):
     # partial(f, [a, b]) -> g(rest...) calls f(a, b, rest...). `bound` is a list of leading args,
     # SNAPSHOT at creation (like Python's functools.partial) so a later mutation of the caller's list
     # never leaks into subsequent calls.
@@ -373,7 +392,7 @@ class deque:
         return len(self._front) + len(self._back)
     var _bool_ = Function(self) -> Bool:
         return len(self) > 0
-    var _getitem_ = Function(self, i):
+    var _getitem_ = Function(self, i: Integer):
         var f = len(self._front)
         var n = f + len(self._back)
         var k = i
@@ -404,7 +423,7 @@ class Counter:
         return self._counts.get(x, 0)
     var items = Function(self):
         return self._counts.items()
-    var mostcommon = Function(self, n = None):
+    var mostcommon = Function(self, n: [Integer, None] = None):
         var pairs = sorted(self._counts.items(), Function(p): return p[1], True)
         if n == None:
             return pairs
@@ -582,7 +601,7 @@ var octdigits = "01234567"
 var punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 var whitespace = " \t\n\r"
 
-var capwords = Function(s) -> String:
+var capwords = Function(s: String) -> String:
     var parts = []
     for word in s.split(" "):
         if len(word) > 0:
@@ -598,7 +617,7 @@ var capwords = Function(s) -> String:
 var _ratio = Function(alen, dist, blen) -> Float:
     var longer = alen if alen >= blen else blen
     return 1.0 if longer == 0 else 1.0 - dist / longer
-var similarity = Function(a, b):
+var similarity = Function(a: String, b: [String, List]):
     if type(b) == "List":
         var dists = a.levenshtein(b)
         var scores = []
@@ -611,7 +630,7 @@ var similarity = Function(a, b):
 
 # The candidate most similar to `query` (smallest edit distance), or None for an empty list. Ties go
 # to the earliest candidate. One native call computes every distance at once.
-var closest = Function(query, candidates):
+var closest = Function(query: String, candidates: List):
     if len(candidates) == 0:
         return None
     var dists = query.levenshtein(candidates)
@@ -625,7 +644,7 @@ var closest = Function(query, candidates):
 
 # Every candidate whose similarity to `query` is at least `cutoff`, as [candidate, score] pairs sorted
 # by score descending (a get-close-matches helper, score-annotated).
-var fuzzymatch = Function(query, candidates, cutoff = 0.6):
+var fuzzymatch = Function(query: String, candidates: List, cutoff: [Integer, Float] = 0.6):
     var dists = query.levenshtein(candidates)
     var scored = []
     var i = 0
@@ -640,7 +659,9 @@ var fuzzymatch = Function(query, candidates, cutoff = 0.6):
 
 // --- textwrap ----------------------------------------------------------------------------------
 inline constexpr std::string_view textwrap = R"KI(
-var wrap = Function(text, width = 70):
+var wrap = Function(text: String, width: Integer = 70):
+    if width < 1:
+        throw "argument 'width' must be at least 1, got " + String(width)
     # text.split(" ") yields an empty token between adjacent spaces: drop them, so that runs of spaces
     # collapse (CPython's textwrap keeps the runs inside a line).
     var words = []
@@ -661,10 +682,10 @@ var wrap = Function(text, width = 70):
         lines.append(current)
     return lines
 
-var fill = Function(text, width = 70):
+var fill = Function(text: String, width: Integer = 70):
     return "\n".join(wrap(text, width))
 
-var indent = Function(text, prefix) -> String:
+var indent = Function(text: String, prefix: String) -> String:
     var lines = text.split("\n")
     var out = []
     for line in lines:
@@ -674,7 +695,7 @@ var indent = Function(text, prefix) -> String:
             out.append(line)
     return "\n".join(out)
 
-var dedent = Function(text) -> String:
+var dedent = Function(text: String) -> String:
     var lines = text.split("\n")
     # Match CPython textwrap.dedent exactly. First normalize whitespace-only lines to empty (CPython's
     # _whitespace_only_re.sub('', text)); such lines never constrain the common margin and must not
@@ -688,8 +709,10 @@ var dedent = Function(text) -> String:
     for line in norm:
         if len(line) == 0:
             continue                                    # blank/whitespace-only lines don't constrain it
-        var stripped = line.lstrip()
-        var ws = line[0 : len(line) - len(stripped)]    # this line's leading whitespace
+        var w = 0                                       # the margin is spaces and tabs only, as in CPython
+        while w < len(line) and (line[w] == " " or line[w] == "\t"):
+            w = w + 1
+        var ws = line[0:w]
         if prefix == None:
             prefix = ws
         else:
@@ -731,7 +754,7 @@ var _byte = Function(v) -> Integer:
         throw "base64.encode: byte value out of range (0..255): " + String(v)
     return v
 
-var encode = Function(data) -> String:
+var encode = Function(data: [List, Bytes, String]) -> String:
     # data: a List of byte values (0..255), a Bytes, or a String (encoded as UTF-8 bytes).
     # Returns the base64 String.
     if type(data) == "String":
@@ -767,7 +790,7 @@ var encode = Function(data) -> String:
         i = i + 3
     return "".join(out)
 
-var decode = Function(s):
+var decode = Function(s: String):
     # Returns a List of byte values.
     var out = []
     var buffer = 0
@@ -799,10 +822,10 @@ var decode = Function(s):
     return out
 
 # URL-safe variant: '+' -> '-', '/' -> '_'. Encodes/decodes by translating to/from the standard form.
-var urlsafeencode = Function(data) -> String:
+var urlsafeencode = Function(data: [List, Bytes, String]) -> String:
     return encode(data).replace("+", "-").replace("/", "_")
 
-var urlsafedecode = Function(s):
+var urlsafedecode = Function(s: String):
     return decode(s.replace("-", "+").replace("_", "/"))
 )KI";
 
@@ -812,6 +835,9 @@ var _needsQuote = Function(field) -> Bool:
     return "," in field or "\"" in field or "\n" in field or "\r" in field
 
 var formatrow = Function(fields) -> String:
+    # Any iterable of fields (a zip or map row too), but not a String, whose characters would become fields.
+    if type(fields) == "String" or type(fields) == "Bytes":
+        throw "csv: a row must be a List of fields, got " + type(fields)
     var parts = []
     for f in fields:
         # Round-trippable Float text (String() is display-lossy) so CSV data survives a write/read cycle.
@@ -825,7 +851,7 @@ var formatrow = Function(fields) -> String:
 # "" un-escaping, quotes spanning content) has ONE implementation. `splitrows` decides whether a bare
 # newline terminates a row: parse() splits on it; parserow() treats a single line's newline as literal.
 # Returns a List of rows (each a List of fields).
-var _parserows = Function(text, splitrows):
+var _parserows = Function(text, splitrows, skipblank = False):
     var rows = []
     var fields = []
     var current = []
@@ -852,8 +878,11 @@ var _parserows = Function(text, splitrows):
             current = []
             quoted = False
         elif splitrows and c == "\n":
-            fields.append("".join(current))
-            rows.append(fields)
+            if skipblank and len(fields) == 0 and len(current) == 0 and not quoted:
+                pass                    # a line with nothing on it, not even ""
+            else:
+                fields.append("".join(current))
+                rows.append(fields)
             fields = []
             current = []
             quoted = False
@@ -869,10 +898,12 @@ var _parserows = Function(text, splitrows):
         rows.append(fields)
     return rows
 
-var parserow = Function(line):
+var parserow = Function(line: String):
     return _parserows(line, False)[0]
 
 var format = Function(rows) -> String:
+    if type(rows) == "String" or type(rows) == "Bytes":
+        throw "csv: rows must be a List of rows, got " + type(rows)
     var lines = []
     for row in rows:
         var line = formatrow(row)
@@ -880,10 +911,10 @@ var format = Function(rows) -> String:
         lines.append("\"\"" if line == "" and len(row) == 1 else line)
     return "\n".join(lines)
 
-var parse = Function(text):
+var parse = Function(text: String, skipblank: Bool = False):
     # RFC-4180-aware parse: track quote state across the whole text so a quoted field may contain
     # newlines without being split into separate rows. A `\n` is a row terminator only outside quotes.
-    return _parserows(text, True)
+    return _parserows(text, True, skipblank)
 )KI";
 
 // --- heapq (binary min-heap over a List) -------------------------------------------------------
@@ -918,11 +949,11 @@ var _siftdown = Function(heap, pos):
         heap[smallest] = tmp
         i = smallest
 
-var heappush = Function(heap, item):
+var heappush = Function(heap: List, item):
     heap.append(item)
     _siftup(heap, len(heap) - 1)
 
-var heappop = Function(heap):
+var heappop = Function(heap: List):
     var n = len(heap)
     if n == 0:
         throw "heappop from empty heap"
@@ -946,13 +977,13 @@ var heapify = Function(items):
     return heap
 
 # A stable sort: of equal elements the earliest come first. It is native, so faster than the heap above.
-var nsmallest = Function(n, items):
+var nsmallest = Function(n: Integer, items):
     return sorted(items)[0:n] if n > 0 else []
 
-var nlargest = Function(n, items):
+var nlargest = Function(n: Integer, items):
     return sorted(items, reverse = True)[0:n] if n > 0 else []
 
-var heapreplace = Function(heap, item):
+var heapreplace = Function(heap: List, item):
     # Pop the smallest then push item (more efficient than separate pop+push).
     if len(heap) == 0:
         throw "heapreplace on empty heap"
@@ -961,7 +992,7 @@ var heapreplace = Function(heap, item):
     _siftdown(heap, 0)
     return top
 
-var merge = Function(lists):
+var merge = Function(lists: List):
     # k-way merge of already-sorted lists: a heap of the k current heads — O(N log k) — not a heapsort
     # of all N elements (O(N log N)). Each entry is [value, listIndex, elemIndex] so the heap orders by
     # value (ties broken deterministically) and we can advance the list a popped head came from.
@@ -1006,10 +1037,10 @@ var bisectright = Function(a, x) -> Integer:
             lo = mid + 1
     return lo
 
-var insortleft = Function(a, x):
+var insortleft = Function(a: List, x):
     a.insert(bisectleft(a, x), x)
 
-var insortright = Function(a, x):
+var insortright = Function(a: List, x):
     a.insert(bisectright(a, x), x)
 
 # Convenience aliases: bare `bisect`/`insort` mean the right-hand variants.
@@ -1125,14 +1156,14 @@ class Enum:
             # Reject a duplicate name: without this the second entry would silently overwrite the
             # first's value, leaving get()/nameof() disagreeing and values() no longer 0..n-1.
             if name in self._byName:
-                throw "duplicate enum member: " + name
+                throw "duplicate enum member: " + String(name)
             self._byName[name] = i
             self._byValue[i] = name
             self._order.append(name)
             i = i + 1
     var get = Function(self, name):
         if name not in self._byName:
-            throw "no such enum member: " + name
+            throw "no such enum member: " + String(name)
         return self._byName[name]
     var nameof = Function(self, value):
         if value not in self._byValue:
@@ -1272,32 +1303,43 @@ inline constexpr std::string_view arg = R"KI(
 var _io = import("io")
 
 var _checkname = Function(name):
+    if type(name) != "String":
+        throw "arg: an argument name must be a String, got " + type(name)
     if name == "":
         throw "arg: an argument needs a name"
     if name == "rest":
         throw "arg: the name 'rest' is reserved for surplus positionals"
 
 class Parser:
-    var _init_ = Function(self, description = ""):
+    var _init_ = Function(self, description: String = ""):
         self._desc = description
         self._positionals = []    # each: [name, help]
         self._options = []        # each: [name, default, help]
         self._flags = []          # each: [name, help]
 
     # --- declaration (chainable: each returns self) ---
-    var positional = Function(self, name, help = ""):
+    var positional = Function(self, name, help: String = ""):
         _checkname(name)
+        self._checkunique(name)
         self._positionals.append([name, help])
         return self
-    var option = Function(self, name, default = None, help = ""):
+    var option = Function(self, name, default = None, help: String = ""):
         _checkname(name)
+        self._checkunique(name)
         self._options.append([name, default, help])
         return self
-    var flag = Function(self, name, help = ""):
+    var flag = Function(self, name, help: String = ""):
         _checkname(name)
+        self._checkunique(name)
         self._flags.append([name, help])
         return self
 
+    # One name, one argument: a second declaration would silently shadow the first in parse().
+    var _checkunique = Function(self, name):
+        for group in [self._positionals, self._options, self._flags]:
+            for a in group:
+                if a[0] == name:
+                    throw "arg: the name '" + name + "' is declared twice"
     var _isflag = Function(self, name) -> Bool:
         for f in self._flags:
             if f[0] == name:
@@ -1357,7 +1399,10 @@ class Parser:
         return "\n".join(lines)
 
     # Parse `args` (a list of Strings, e.g. arglist) -> a Dict of results, or None if -h/--help given.
-    var parse = Function(self, args):
+    var parse = Function(self, args: List):
+        for a in args:
+            if type(a) != "String":
+                throw "arg: every argument must be a String, got " + type(a)
         var result = {}
         for o in self._options:
             result[o[0]] = o[1]
@@ -2258,7 +2303,7 @@ class DataFrame:
         return _merge(self, other, on, how)
 
     var tocsv = Function(self):
-        var lines = [_csv.formatrow(self.columns)]
+        var lines = [self.columns]
         var i = 0
         while i < self.nrows():
             var row = []
@@ -2267,9 +2312,9 @@ class DataFrame:
                 # Float cells use the round-trippable repr() (String() is display-lossy: a read/modify/
                 # write of a CSV would silently drop precision — e.g. 0.3333333333333333 -> ...333).
                 row.append("" if v == None else (v.repr() if type(v) == "Float" else String(v)))
-            lines.append(_csv.formatrow(row))
+            lines.append(row)
             i = i + 1
-        return "\n".join(lines)
+        return _csv.format(lines)
 
     var _str_ = Function(self) -> String:
         var widths = {}
@@ -2537,10 +2582,8 @@ var readcsv = Function(source, header = True, infer = True):
             text = fh.read()
     if text.startswith(chr(65279)):      # a byte order mark is not part of the first column's name
         text = text[1:]
-    var rows = _csv.parse(text)
-    var start = 0                        # blank lines are skipped before the header too
-    while start < len(rows) and rows[start] == [""]:
-        start = start + 1
+    var rows = _csv.parse(text, skipblank = True)
+    var start = 0
     if start == len(rows):
         return DataFrame({})
     var cols = rows[start] if header else _defaultcols(len(rows[start]))
@@ -2552,11 +2595,6 @@ var readcsv = Function(source, header = True, infer = True):
     var r = start
     while r < len(rows):
         var row = rows[r]
-        # A blank line parses to a single empty field; pandas skips such lines rather than emitting a
-        # spurious all-None row, so drop it here too.
-        if len(row) == 1 and row[0] == "":
-            r = r + 1
-            continue
         # A row with MORE fields than the header would silently lose its surplus cells; reject it
         # (like pandas' ParserError) rather than truncate. Short rows are still padded with "".
         if len(row) > len(cols):
@@ -2645,11 +2683,13 @@ var _decode = Function(s):
             out.append(piece[semi + 1:])
     return "".join(out)
 
+# A raw CR would reach other parsers as a newline (XML 1.0 2.11), so it is written as a reference.
 var _escape = Function(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", "&#13;")
 
+# Other parsers turn a raw tab or newline in an attribute value into a space (XML 1.0 3.3.3).
 var _escape_attr = Function(s):
-    return _escape(s).replace("\"", "&quot;")
+    return _escape(s).replace("\"", "&quot;").replace("\n", "&#10;").replace("\t", "&#9;")
 
 var _isspace = Function(c) -> Bool:
     return c == " " or c == "\t" or c == "\n" or c == "\r"
@@ -2895,7 +2935,7 @@ var _isident = Function(s) -> Bool:
     return True
 
 # Strip a leading 'v'/'='/'V' and surrounding whitespace, e.g. "v1.2.3" -> "1.2.3".
-var clean = Function(s) -> String:
+var clean = Function(s: String) -> String:
     var t = s.strip()
     while len(t) > 0 and (t[0] == "v" or t[0] == "V" or t[0] == "=" or t[0] == " "):
         t = t[1:]

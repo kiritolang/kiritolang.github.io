@@ -1,0 +1,20 @@
+dynamic huffman, level 9: 3000 88208723
+fixed huffman (Z_FIXED): 3000 88208723
+huffman only, no matches: 3000 88208723
+stored blocks, level 0: 300 3439751380
+long runs: 100000 x 'a': 100000 467860103
+match at distance 32700: 33000 2279292508
+small window wbits=9: 3000 88208723
+sync + full flush, several blocks: 1200 849762991
+empty input: 0 0
+raw deflate: 3000 88208723
+gzip level 9: 3000 88208723
+gzip header fields and three members: b'hello, world'
+0 120 156 True True 31 139 8 True True True True
+1 120 156 True True 31 139 8 True True True True
+258 120 156 True True 31 139 8 True True True True
+259 120 156 True True 31 139 8 True True True True
+5000 120 156 True True 31 139 8 True True True True
+20000 120 156 True True 31 139 8 True True True True
+40000 120 156 True True 31 139 8 True True True True
+héllo b'x' True

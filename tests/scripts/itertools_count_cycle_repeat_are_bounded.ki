@@ -1,0 +1,44 @@
+# product, permutations and combinations throw past 10,000,000 results; count, cycle and repeat built any size
+# until memory ran out, and count with a Float step too small to change its value never stopped at all
+# (count(1.0, 1e-20, 2.0) took 1.6 GB in 8 s). Each must throw at once instead. The small cases pin the results.
+var io = import("io")
+var itertools = import("itertools")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ":", f())
+    catch as e:
+        io.print(label + ":", e)
+attempt("count(1.0, 1e-20, 2.0)", Function(): return len(itertools.count(1.0, 1e-20, 2.0)))
+attempt("count(0, 1, 10 ** 8)", Function(): return len(itertools.count(0, 1, 10 ** 8)))
+attempt("count(0, 1, Float(\"inf\"))", Function(): return len(itertools.count(0, 1, Float("inf"))))
+attempt("cycle(iter(range(1000)), 20000)", Function(): return len(itertools.cycle(iter(range(1000)), 20000)))
+attempt("cycle(range(1000), 20000)", Function(): return len(itertools.cycle(range(1000), 20000)))
+attempt("repeat(0, 20000000)", Function(): return len(itertools.repeat(0, 20000000)))
+attempt("count(0, 1, 5)", Function(): return itertools.count(0, 1, 5))
+attempt("count(5, -2, 0)", Function(): return itertools.count(5, -2, 0))
+attempt("count(0.5, 0.25, 1.5)", Function(): return itertools.count(0.5, 0.25, 1.5))
+attempt("count(0, 1, 0)", Function(): return itertools.count(0, 1, 0))
+attempt("count(0, -1, 3)", Function(): return itertools.count(0, -1, 3))
+attempt("cycle([1, 2], 3)", Function(): return itertools.cycle([1, 2], 3))
+attempt("cycle([], 5)", Function(): return itertools.cycle([], 5))
+# An empty source ends at once however many passes are asked for; a huge count is too large, not an overflow.
+attempt("cycle([], 10 ** 18)", Function(): return itertools.cycle([], 10 ** 18))
+attempt("cycle(range(3), 2 ** 62)", Function(): return len(itertools.cycle(range(3), 2 ** 62)))
+# A one-shot source (its _iter_ returns itself) is spent after the first pass, so the next pass ends the cycle at
+# once. iter(...) is not one-shot: it starts over on every pass, so cycle(iter(xs), n) repeats xs.
+class Once:
+    var _init_ = Function(self, items):
+        self.items = items
+        self.at = 0
+    var _iter_ = Function(self):
+        return self
+    var _next_ = Function(self):
+        if self.at == len(self.items):
+            throw StopIteration()
+        self.at = self.at + 1
+        return self.items[self.at - 1]
+attempt("cycle(Once([1, 2]), 10 ** 18)", Function(): return itertools.cycle(Once([1, 2]), 10 ** 18))
+attempt("cycle(iter([1, 2]), 3)", Function(): return itertools.cycle(iter([1, 2]), 3))
+attempt("repeat('x', 0)", Function(): return itertools.repeat("x", 0))
+# Near 1e16 adding 1.0 leaves a Float unchanged although the range holds only a few steps.
+attempt("count(1e16, 1.0, 1e16 + 4.0)", Function(): return itertools.count(1e16, 1.0, 1e16 + 4.0))

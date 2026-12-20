@@ -1,0 +1,15 @@
+length symbol 286: zlib: invalid length symbol
+distance symbol 30: zlib: invalid distance symbol
+repeat with no previous length: zlib: invalid repeat
+repeat past the table end: zlib: bad dynamic lengths
+bits outside a one-code table: zlib: invalid Huffman code
+block type 3: zlib: invalid block type
+stored lengths not complements: zlib: invalid stored block lengths
+adler-32 off by one: zlib: zlib checksum mismatch (corrupt data)
+preset dictionary: zlib: zlib preset dictionary is not supported
+64 KiB window: zlib: invalid zlib window size
+gzip length field wrong: gzip: ISIZE mismatch (corrupt or truncated stream)
+gzip followed by 18 zero bytes: gzip: trailing data is not a valid gzip member
+gzip followed by 17 zero bytes: gzip: trailing data after the last member
+gzip extra field longer than the stream: gzip: truncated header/stream
+gzip name without its NUL: gzip: truncated header/stream

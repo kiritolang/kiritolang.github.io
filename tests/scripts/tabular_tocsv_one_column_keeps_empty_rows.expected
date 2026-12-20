@@ -1,0 +1,7 @@
+['a\n1\n""'] 2 {'a': [1, None]}
+['a\n""\n2'] 2 {'a': [None, 2]}
+['a\n""'] 1 {'a': [None]}
+['a\n""\n""\n3'] 3 {'a': [None, None, 3]}
+['a\nx\n""\ny'] 3 {'a': ['x', None, 'y']}
+{'a': [1, 2]} {'a': [1, None, 2]}
+['a,b\n,\n1,'] {'a': [None, 1], 'b': [None, None]}

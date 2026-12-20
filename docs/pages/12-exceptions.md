@@ -423,6 +423,8 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `replace result too large` / `join result too large` | `String.replace`/`String.join` output exceeding the 256 MiB cap (memory-amplification guard) | Reduce the input/replacement size |
 | `range too large` | A `range` of more than 33554432 (2²⁵) elements | Use a smaller range |
 | `product: result too large (> <N> combinations)` / `permutations: result too large (> <N> permutations)` / `combinations: result too large (> <N> combinations)` | An `itertools` combinator whose eager result would exceed 10 million elements (e.g. `permutations(range(13))`) | Reduce the input size / narrow `r` |
+| `count: result too large (> <N> elements)` / `repeat: result too large (> <N> elements)` / `cycle: result too large (> <N> elements)` | `itertools.count`, `repeat` or `cycle` would build more than 10 million elements | Ask for fewer elements |
+| `itertools.count step <step> is too small to advance from <x>` | A Float `step` that adding leaves the value unchanged (`count(1e16, 1.0, 1e16 + 4)`) | Use a larger step, or Integers |
 | `range step cannot be zero` | `range(a, b, 0)` | Use a non-zero step |
 | `range() got multiple values for '<start/stop/step>'` / `range() got an unexpected keyword argument '<name>'` / `range() missing required argument 'stop'` / `range expects 1 to 3 positional arguments` / `range expects Integers` | A malformed `range()` call | Fix the `range` args |
 | `<op> width too large` / `zfill width too large` / `format width too large` / `format precision too large` | Padding/format width or precision exceeds the cap | Use a smaller width/precision |
@@ -937,6 +939,9 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `no such enum member: <name>` / `no such enum value: <value>` | `e.get(name)` / `e.nameof(value)` for an unknown name or value | Look up an existing member |
 | `unknown option: --<name>` / `unknown option: -<c>` | `arg.Parser.parse` given a flag/option the parser doesn't declare | Declare the option, or drop it |
 | `arg: the name 'rest' is reserved for surplus positionals` / `arg: an argument needs a name` | Declaring an argument named `"rest"` or `""` | Choose another name |
+| `arg: the name '<name>' is declared twice` | Two `positional`/`option`/`flag` declarations with one name (one would shadow the other) | Give each argument its own name |
+| `arg: an argument name must be a String, got <T>` / `arg: every argument must be a String, got <T>` | A declaration whose name, or a `parse` argument, is not a String | Pass Strings (`arglist` already is) |
+| `csv: a row must be a List of fields, got <T>` / `csv: rows must be a List of rows, got <T>` | A String or Bytes passed to `formatrow` or `format`, whose characters would become fields | Pass a List of fields / of rows |
 | `missing required argument: <<name>>` | A required positional not supplied on the command line | Supply the positional |
 | `option --<name> expects an integer, got '<v>'` / `option --<name> expects a number, got '<v>'` | An option whose default is Integer/Float given an unconvertible value | Pass a value of the option's type |
 | `option --<name> requires a value` / `option <token> requires a value` | A value-taking option given at the end with no value | Supply the option's value |

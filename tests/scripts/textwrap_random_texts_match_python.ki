@@ -1,0 +1,29 @@
+# Random texts (fixed LCG seed, written out here and in the Python generator) through dedent and wrap.
+# dedent must do what CPython 3.14's textwrap.dedent does: lines of only white space become empty, and the
+# common margin is made of spaces and tabs only, so a leading CR or form feed is text, never margin.
+# wrap must do what textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False) does on
+# single-spaced words.
+var io = import("io")
+var tw = import("textwrap")
+var seed = [77]
+var rnd = Function(n) -> Integer:
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return (seed[0] // 65536) % n
+var DP = [" ", "  ", "\t", "a", "b c", "\n", "\n", " \t", chr(12), "\r"]
+var WORDS = ["a", "bb", "ccc", "dddd", "eeeeeeeeee", "f", "é😀"]
+for i in range(300):
+    var parts = []
+    for j in range(rnd(12)):
+        parts.append(DP[rnd(len(DP))])
+    var t = "".join(parts)
+    var ws = []
+    for j in range(rnd(10)):
+        ws.append(WORDS[rnd(len(WORDS))])
+    var w = 1 + rnd(12)
+    io.print([tw.dedent(t)], tw.wrap(" ".join(ws), w))
+io.print([tw.dedent("\rb")], [tw.dedent(chr(12) + "x\n" + chr(12) + "y")], [tw.dedent("  \r\n  a\r\n  b")])
+# A width below 1 cannot be met by any line.
+try:
+    io.print(tw.wrap("a b", 0))
+catch as e:
+    io.print(e)

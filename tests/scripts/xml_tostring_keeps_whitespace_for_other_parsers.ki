@@ -1,0 +1,53 @@
+# A conforming XML parser turns a raw tab, newline or CR in an attribute value into a space, and a raw CR in text
+# into a newline (XML 1.0, sections 3.3.3 and 2.11). So tostring must write them as character references, or
+# another program (CPython's ElementTree, a browser) reads different values than Kirito wrote. Kirito's own
+# parser must still read everything back. The expected texts were checked with xml.etree.ElementTree.
+var io = import("io")
+var xml = import("xml")
+var e = xml.Element("a", {"k": "x\ny\tz\r"})
+e.text = "p\rq\nr"
+var s = e.tostring()
+io.print([s])
+var back = xml.parse(s)
+io.print([back.get("k")], [back.text])
+# Random trees (fixed LCG seed) with markup characters, entities, CDATA ends, astral characters and the three
+# white space characters in tags' text, tails and attribute values survive tostring and parse.
+var seed = [4711]
+var rnd = Function(n) -> Integer:
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return (seed[0] // 65536) % n
+var TP = ["a", "<", ">", "&", "\"", "'", " ", "\n", "\t", "\r", "é", "😀", "]]>", "&amp;", "x y"]
+var rtext = Function() -> String:
+    var out = []
+    for i in range(rnd(4)):
+        out.append(TP[rnd(len(TP))])
+    return "".join(out)
+var TAGS = ["a", "b", "item", "x-y", "n.1"]
+var build = Function(depth):
+    var attrs = {}
+    for i in range(rnd(3)):
+        attrs["k" + String(rnd(4))] = rtext()
+    var el = xml.Element(TAGS[rnd(len(TAGS))], attrs)
+    el.text = rtext()
+    if depth < 3:
+        for i in range(rnd(3)):
+            var c = build(depth + 1)
+            c.tail = rtext()
+            el.children.append(c)
+    return el
+var canon = Function(el):
+    var kids = []
+    for c in el.children:
+        kids.append(canon(c))
+    return [el.tag, el.attrib, el.text, el.tail, kids]
+var lost = []
+var raw = 0
+for i in range(150):
+    var root = build(0)
+    root.tail = ""
+    var text = root.tostring()
+    if canon(xml.parse(text)) != canon(root):
+        lost.append(i)
+    if "\r" in text:
+        raw = raw + 1
+io.print("trees not read back:", lost, "texts with a raw CR:", raw)

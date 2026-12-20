@@ -1,0 +1,57 @@
+# 400 random patterns (literals, classes, \d \w \s, greedy and lazy repetition, capturing and non-capturing
+# groups, alternation, ^ $ \b \B) on random short subjects, from a small LCG written out here and in the Python
+# generator. search (span and groups), findall, sub and split must give what CPython's re gives. Repetitions of
+# a body that can match the empty text are left out: there the two engines differ by design (see the docs).
+# Two lines (255 and 297) differ from CPython 3.12, whose \B never matches in an empty string; CPython 3.14,
+# RE2 and PCRE match it there, as Kirito does, and the expected lines follow them.
+var io = import("io")
+var re = import("regex")
+var seed = [5150]
+var rnd = Function(n) -> Integer:
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return (seed[0] // 65536) % n
+var ATOMS = ["a", "b", ".", "[ab]", "[^a]", "\\d", "\\w", "\\s", "[a-c1]", "1"]
+var QUANTS = ["", "", "", "*", "+", "?", "{1,2}", "{2}", "*?", "+?", "??", "{0,2}?"]
+var ANCH = ["^", "$", "\\b", "\\B"]
+# returns [text, nullable]
+var alt = None
+var term = Function(depth):
+    var k = rnd(10)
+    if k < 6 or depth > 2:
+        var q = QUANTS[rnd(len(QUANTS))]
+        var nullable = q != "" and q != "+" and q != "{2}" and q != "+?" and q != "{1,2}"
+        return [ATOMS[rnd(len(ATOMS))] + q, nullable]
+    if k < 8:
+        var inner = alt(depth + 1)
+        var open = "(" if rnd(2) == 0 else "(?:"
+        var g = open + inner[0] + ")"
+        if not inner[1]:
+            var q = QUANTS[rnd(len(QUANTS))]
+            var nullable = q != "" and q != "+" and q != "{2}" and q != "+?" and q != "{1,2}"
+            return [g + q, nullable]
+        return [g, True]
+    return [ANCH[rnd(len(ANCH))], True]
+var sq = Function(depth):
+    var parts = []
+    var nullable = True
+    for i in range(1 + rnd(3)):
+        var t = term(depth)
+        parts.append(t[0])
+        nullable = nullable and t[1]
+    return ["".join(parts), nullable]
+alt = Function(depth):
+    var a = sq(depth)
+    if rnd(3) == 0:
+        var b = sq(depth)
+        return [a[0] + "|" + b[0], a[1] or b[1]]
+    return a
+var SUBJ = ["a", "b", "1", " ", "\n", "c"]
+for i in range(400):
+    var p = alt(0)[0]
+    var chars = []
+    for j in range(rnd(9)):
+        chars.append(SUBJ[rnd(len(SUBJ))])
+    var s = "".join(chars)
+    var m = re.search(p, s)
+    var ms = "None" if m == None else String(m.span()) + String(m.groups())
+    io.print(i, ms, "|", re.findall(p, s), "|", [re.sub(p, "<\\g<0>>", s)], "|", re.split(p, s))

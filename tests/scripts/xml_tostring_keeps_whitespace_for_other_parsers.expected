@@ -1,0 +1,3 @@
+['<a k="x&#10;y&#9;z&#13;">p&#13;q\nr</a>']
+['x\ny\tz\r'] ['p\rq\nr']
+trees not read back: [] texts with a raw CR: 0

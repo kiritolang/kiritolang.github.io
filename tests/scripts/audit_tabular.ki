@@ -411,7 +411,8 @@ var csvout = dfn2.tocsv()
 var lines = csvout.split("\n")
 assert lines[0] == "a", "tocsv first line is header"
 assert lines[1] == "1", "tocsv row 1"
-assert lines[2] == "", "None renders as an empty field in tocsv"
+assert lines[2] == "\"\"", "a lone None field is written as \"\" (a blank line would be skipped by readcsv)"
+assert tb.readcsv(csvout)["a"].tolist() == [1, None], "tocsv -> readcsv keeps the None row of a one-column frame"
 
 # ================================================================ DataFrame missing-data handling
 var dfx = tb.DataFrame({"a": [1, None, 3], "b": [None, 5, 6]}, columns=["a", "b"])

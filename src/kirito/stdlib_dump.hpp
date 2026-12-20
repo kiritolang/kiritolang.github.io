@@ -193,8 +193,8 @@ inline Handle read(KiritoVM& vm, const std::string& data) {
     try {
         auto [nodes, rootId] = decode(data);
         return serde::rebuild(vm, nodes, rootId);
-    } catch (const KiritoError&) {
-        throw;  // already a clean, intentional diagnostic
+    } catch (const KiritoThrow&) {
+        throw;  // a diagnostic, or a value thrown by _setstate_ (or a class body) while rebuilding: keep it
     } catch (const std::exception& e) {
         // Same contract as the text codec's loads: corrupt input yields a clean Kirito error, never a
         // raw C++ exception. Both codecs share one rebuild, so they must report its failures alike.

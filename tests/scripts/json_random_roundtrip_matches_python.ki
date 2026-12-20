@@ -1,0 +1,60 @@
+# 300 random JSON values (fixed seed: a small LCG written out here and in the Python generator) with control,
+# quote, backslash, BOM, U+2028, surrogate-neighbour, astral and maximum code points, Integer limits and awkward
+# Floats. Each must survive parse(stringify(v)) and stringify must be stable. The SHA-256 of all the texts is the
+# one CPython's json.dumps(v, ensure_ascii=False) gives for the same values, so the text is right, not only
+# self-consistent. Then texts written by CPython (ASCII escapes, surrogate pairs, indentation) must parse.
+var io = import("io")
+var json = import("json")
+var hash = import("hash")
+var seed = [2026]
+var rnd = Function(n) -> Integer:
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return (seed[0] // 65536) % n
+var CHARS = [0, 1, 8, 9, 10, 12, 13, 31, 32, 34, 39, 47, 92, 65, 122, 127, 128, 233, 2028, 2029, 8232, 8233, 55295, 57344, 65279, 65535, 65536, 128512, 1114111]
+var rstr = Function() -> String:
+    var out = []
+    for i in range(rnd(6)):
+        out.append(chr(CHARS[rnd(len(CHARS))]))
+    return "".join(out)
+var FLOATS = [0.0, -0.0, 0.1, 1.5, -2.25, 1e16, 1e-7, 123456789.125, 1e-300, 1.7976931348623157e308, 2.2250738585072014e-308, 0.30000000000000004, 1e21, 1e22, 100.0, 3.0e-5]
+var INTS = [0, 1, -1, 2147483647, 2147483648, -2147483649, 9007199254740993, 9223372036854775807, -9223372036854775807 - 1]
+var value = Function(depth):
+    var k = rnd(9 if depth < 4 else 6)
+    if k == 0:
+        return None
+    if k == 1:
+        return rnd(2) == 1
+    if k == 2:
+        return INTS[rnd(len(INTS))]
+    if k == 3:
+        return FLOATS[rnd(len(FLOATS))]
+    if k == 4 or k == 5:
+        return rstr()
+    if k == 6 or k == 7:
+        var l = []
+        for i in range(rnd(4)):
+            l.append(value(depth + 1))
+        return l
+    var d = {}
+    for i in range(rnd(4)):
+        var key = rstr()
+        d[key] = value(depth + 1)
+    return d
+var texts = []
+var broken = []
+for i in range(300):
+    var v = value(0)
+    var s = json.stringify(v)
+    if json.parse(s) != v or json.stringify(json.parse(s)) != s:
+        broken.append(i)
+    texts.append(s)
+io.print("not round-tripped:", broken)
+io.print("sha256 of the texts:", hash.sha256("\n".join(texts)))
+# -0.0 keeps its sign, and every Integer limit stays an Integer.
+var back = json.parse(json.stringify([-0.0, 9223372036854775807, -9223372036854775807 - 1, 5e-324]))
+io.print(back[0].repr(), type(back[1]), back[1], type(back[2]), back[2], back[3] == 5e-324)
+var ascii = r'{"a\u00e9": [1, -0.0, 1e-07, 100000.0, "\ud83d\ude00\u2028\u0000\u001f\"\\/", null, true, {"": []}], "k": {"n": -9223372036854775808, "f": 0.1}}'
+var indented = r'{\n  "a\u00e9": [\n    1,\n    -0.0,\n    1e-07,\n    100000.0,\n    "\ud83d\ude00\u2028\u0000\u001f\"\\/",\n    null,\n    true,\n    {\n      "": []\n    }\n  ],\n  "k": {\n    "n": -9223372036854775808,\n    "f": 0.1\n  }\n}'.replace(r"\n", "\n")
+var plain = json.parse(ascii)
+io.print(plain == json.parse(indented), json.stringify(plain))
+io.print(len(plain["aé"][4]), ord(plain["aé"][4][0]), plain["k"]["n"] == -9223372036854775807 - 1, type(plain["aé"][3]))

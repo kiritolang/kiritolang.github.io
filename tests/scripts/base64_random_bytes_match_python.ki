@@ -1,0 +1,39 @@
+# Every length 0..70 and one of 1000 pseudo-random bytes (a small LCG, written out here and in the Python
+# generator), in both alphabets, against CPython's base64 module. Decoding inverts encoding exactly, also for
+# MIME text wrapped at 76 columns with CRLF, and the URL-safe decoder takes the standard alphabet too.
+var io = import("io")
+var base64 = import("base64")
+var hash = import("hash")
+var seed = [31337]
+var bytesof = Function(n) -> Bytes:
+    var out = []
+    for i in range(n):
+        seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+        out.append((seed[0] // 65536) % 256)
+    return Bytes(out)
+var std = []
+var url = []
+var broken = []
+var lengths = List(range(71))
+lengths.append(1000)
+for n in lengths:
+    var d = bytesof(n)
+    var e = base64.encode(d)
+    var u = base64.urlsafeencode(d)
+    std.append(e)
+    url.append(u)
+    if Bytes(base64.decode(e)) != d or Bytes(base64.urlsafedecode(u)) != d or Bytes(base64.urlsafedecode(e)) != d:
+        broken.append(n)
+    if base64.encode(List(d)) != e:
+        broken.append(n)
+io.print("not inverted:", broken)
+io.print("standard:", hash.sha256("\n".join(std)))
+io.print("url-safe:", hash.sha256("\n".join(url)))
+io.print(std[1], std[2], std[3], url[70][0:20])
+var big = std[71]
+var wrapped = []
+var i = 0
+while i < len(big):
+    wrapped.append(big[i:i + 76])
+    i = i + 76
+io.print(Bytes(base64.decode("\r\n".join(wrapped) + "\r\n")) == bytesof(0) + Bytes(base64.decode(big)))

@@ -1,0 +1,14 @@
+# In a one-column frame a missing value is a row with one empty field. tocsv wrote it as a blank line, and
+# readcsv skips blank lines, so tocsv -> readcsv lost those rows (all of them in DataFrame({"a": [None]})).
+# Like csv.format and CPython's csv.writer, tocsv must write the lone empty field as "", and readcsv must
+# keep a row written that way while still skipping lines that are really blank.
+var io = import("io")
+var tabular = import("tabular")
+for values in [[1, None], [None, 2], [None], [None, None, 3], ["x", "", "y"]]:
+    var df = tabular.DataFrame({"a": values})
+    var text = df.tocsv()
+    var back = tabular.readcsv(text)
+    io.print([text], back.nrows(), back.todict())
+io.print(tabular.readcsv("a\n1\n\n2\n").todict(), tabular.readcsv("a\n1\n\"\"\n2\n").todict())
+var two = tabular.DataFrame({"a": [None, 1], "b": [None, None]})
+io.print([two.tocsv()], tabular.readcsv(two.tocsv()).todict())

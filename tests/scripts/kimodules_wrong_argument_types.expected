@@ -1,0 +1,59 @@
+textwrap.wrap(5): argument 'text' must be String, got Integer
+textwrap.wrap(text, '9'): argument 'width' must be Integer, got String
+textwrap.wrap(text, True): argument 'width' must be Integer, got Bool
+textwrap.wrap(text, 1): ['aaa', 'bbb']
+textwrap.fill(None): argument 'text' must be String, got None
+textwrap.indent(5, '>'): argument 'text' must be String, got Integer
+textwrap.indent(text, 5): argument 'prefix' must be String, got Integer
+textwrap.dedent(Bytes): argument 'text' must be String, got Bytes
+string.capwords(5): argument 's' must be String, got Integer
+string.similarity(5, 'a'): argument 'a' must be String, got Integer
+string.similarity('a', 5): argument 'b' must be one of [String, List], got Integer
+string.closest(5, ['a']): argument 'query' must be String, got Integer
+string.closest('a', 'bc'): argument 'candidates' must be List, got String
+string.fuzzymatch('a', ['a'], 'x'): argument 'cutoff' must be one of [Integer, Float], got String
+base64.encode(5): argument 'data' must be one of [List, Bytes, String], got Integer
+base64.encode(None): argument 'data' must be one of [List, Bytes, String], got None
+base64.encode(Dict): argument 'data' must be one of [List, Bytes, String], got Dict
+base64.decode(5): argument 's' must be String, got Integer
+base64.decode(Bytes): argument 's' must be String, got Bytes
+base64.urlsafedecode(5): argument 's' must be String, got Integer
+csv.parse(5): argument 'text' must be String, got Integer
+csv.parserow(None): argument 'line' must be String, got None
+csv.format(5): type 'Integer' is not iterable
+csv.format(['ab']): csv: a row must be a List of fields, got String
+csv.formatrow('abc'): csv: a row must be a List of fields, got String
+itertools.count(0, 1, 'x'): argument 'stop' must be one of [Integer, Float, None], got String
+itertools.repeat(1, 'x'): argument 'times' must be Integer, got String
+itertools.cycle([1], 2.0): argument 'times' must be Integer, got Float
+itertools.islice(l, 'a', 2): argument 'start' must be Integer, got String
+itertools.islice(l, 0, 4, 1.5): argument 'step' must be Integer, got Float
+itertools.permutations(l, 'x'): argument 'r' must be one of [Integer, None], got String
+itertools.permutations(l, 1.5): argument 'r' must be one of [Integer, None], got Float
+itertools.combinations(l, 1.5): argument 'r' must be Integer, got Float
+itertools.combinations(l, 2.0): argument 'r' must be Integer, got Float
+heapq.heappush(5, 1): argument 'heap' must be List, got Integer
+heapq.heappop('ab'): argument 'heap' must be List, got String
+heapq.heapreplace(Set, 1): argument 'heap' must be List, got Set
+heapq.nlargest('x', l): argument 'n' must be Integer, got String
+heapq.nsmallest(1.5, l): argument 'n' must be Integer, got Float
+heapq.merge(5): argument 'lists' must be List, got Integer
+bisect.insort('abc', 'b'): argument 'a' must be List, got String
+enum.Enum([1, 1]): duplicate enum member: 1
+Enum.get(5): no such enum member: 5
+Enum[None]: no such enum member: None
+Counter.mostcommon('x'): argument 'n' must be one of [Integer, None], got String
+Counter.mostcommon(1.5): argument 'n' must be one of [Integer, None], got Float
+deque['a']: argument 'i' must be Integer, got String
+deque[True]: argument 'i' must be Integer, got Bool
+functools.partial(f, 5): argument 'bound' must be List, got Integer
+Parser(5): argument 'description' must be String, got Integer
+Parser.positional(5): arg: an argument name must be a String, got Integer
+Parser.flag(None): arg: an argument name must be a String, got None
+Parser.option('n', 1, 5): argument 'help' must be String, got Integer
+Parser.parse('ab'): argument 'args' must be List, got String
+Parser.parse([5]): arg: every argument must be a String, got Integer
+semver.parse(5): argument 's' must be String, got Integer
+semver.compare('1.0.0', 5): argument 's' must be String, got Integer
+semver.valid(5): None
+semver.satisfies('1.0.0', 5): False

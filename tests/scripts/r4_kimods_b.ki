@@ -690,7 +690,7 @@ ok(throws(Function(): return tb.readcsv("a,b\n1,2,3")), "readcsv: a row with mor
 var dq = tb.DataFrame([["hello, world", "he said \"hi\""]], columns = ["a", "b"])
 var rt = tb.readcsv(dq.tocsv())
 ok(rt["a"].tolist() == ["hello, world"] and rt["b"].tolist() == ["he said \"hi\""], "tocsv -> readcsv preserves comma + quote")
-ok(tb.DataFrame({"a": [1, None]}, columns = ["a"]).tocsv() == "a\n1\n", "tocsv renders a None cell as an empty field")
+ok(tb.DataFrame({"a": [1, None]}, columns = ["a"]).tocsv() == "a\n1\n\"\"", "tocsv writes a lone None cell as \"\", so readcsv keeps the row")
 # Unicode cells survive a round-trip.
 ok(tb.readcsv("name\ncafé\n日本")["name"].tolist() == ["café", "日本"], "readcsv preserves Unicode cells")
 

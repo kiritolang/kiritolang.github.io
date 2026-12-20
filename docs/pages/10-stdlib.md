@@ -34,7 +34,7 @@ The declaration methods return the parser, so they chain.
 the first letter of a name (flags are matched before options, each in declaration order). After a bare `--`
 every token is positional. A token such as `-5` is a positional too, so negative numbers need no `--`. Surplus
 positionals are collected under the `"rest"` key, which is always present, so no argument may have that name
-(declaring one throws, as does an empty name). Short forms do not combine (`-n5` and `-xy` are positionals),
+(declaring one throws, as does an empty name or a name declared twice). Short forms do not combine (`-n5` and `-xy` are positionals),
 and a value attached to a flag is ignored with a warning on standard error (`--loud=0` still sets it).
 
 An unknown option, a missing positional, an option without its value, and a value that cannot be converted
@@ -314,11 +314,13 @@ if crypto.enabled:
 Comma-separated text with RFC 4180 quoting. For data analysis, see [`tabular`](#tabular), which builds on
 this.
 
-- `parse(text: String) → List` — the rows, each a List of String fields.
+- `parse(text: String, skipblank: Bool = False) → List` — the rows, each a List of String fields. With
+  `skipblank` a line with nothing on it gives no row; a line holding `""` is still the row `[""]`.
 - `parserow(line: String) → List` — the fields of one row; a newline outside quotes is ordinary data here.
 - `format(rows) → String` — rows joined with `\n`, without a trailing newline. A row of one empty field is
-  written as `""`, so `parse` returns the same rows.
-- `formatrow(fields) → String` — one row. A field that contains a comma, a quote or a line break is quoted.
+  written as `""`, so `parse` returns the same rows, also with `skipblank`.
+- `formatrow(fields) → String` — one row, from any iterable of fields except a String or Bytes. A field that
+  contains a comma, a quote or a line break is quoted.
 
 A quote opens a quoted field only at the start of the field; elsewhere it is ordinary data (`a"b` is the field
 `a"b`). Inside quotes, `""` is a quote and line breaks are kept. Outside quotes `parse` ends a row at `\n` and
@@ -623,13 +625,17 @@ argument is a single List, because Kirito has no argument spreading: `chain([[1,
 
 - `count(start = 0, step = 1, stop = None) → List` — `start`, `start + step`, ... up to but excluding `stop`,
   which is required in practice: leaving it out throws. Note that `step` comes before `stop`, unlike in
-  `range`.
-- `repeat(value, times) → List` — `value` repeated `times` times.
-- `cycle(iterable, times) → List` — the elements of the iterable, `times` times over.
+  `range`. A Float `step` too small to change the running value throws.
+- `repeat(value, times: Integer) → List` — `value` repeated `times` times.
+- `cycle(iterable, times: Integer) → List` — the elements of the iterable, `times` times over. A pass that
+  yields nothing ends it, so a one-shot source (an object whose `_iter_` returns itself) gives its elements once.
 - `chain(lists) → List` — the elements of a list-of-iterables, one after another.
 - `islice(iterable, start, stop, step = 1) → List` — the elements at positions `start`, `start + step`, ...
   before `stop`. Nothing after position `stop - 1` is drawn from the iterable, so a one-shot iterator can be
   read piece by piece. A negative `start` or `stop` and a `step` below 1 throw.
+
+Like `product`, `permutations` and `combinations`, `count`, `repeat` and `cycle` throw if the result would have
+more than 10,000,000 elements, before building it.
 - `accumulate(iterable, func = None) → List` — running sums, or running results of the two-argument `func`.
 - `product(lists) → List` — the Cartesian product of a list-of-iterables; `product([])` is `[[]]`.
 - `permutations(items, r = None) → List` — the orderings of `r` elements (all by default).
@@ -2120,13 +2126,14 @@ io.print(w[0, 0], b[0, 0])      # ~ 2.0  ~ 1.0
 
 ## textwrap
 
-- `wrap(text: String, width: Integer = 70) → List` — break the text into lines of at most `width` characters.
+- `wrap(text: String, width: Integer = 70) → List` — break the text into lines of at most `width` characters;
+  `width` must be at least 1.
   Words are separated by **spaces**; runs of them are collapsed. Tabs and newlines count as ordinary
   characters, so wrap paragraph by paragraph. A word longer than `width` gets a line of its own.
 - `fill(text: String, width: Integer = 70) → String` — the same, joined with newlines.
 - `indent(text: String, prefix: String) → String` — put `prefix` before every line that is not empty.
-- `dedent(text: String) → String` — remove the white space that all lines have in common at their start. Lines
-  of only white space do not count and become empty.
+- `dedent(text: String) → String` — remove the spaces and tabs that all lines have in common at their start.
+  Lines of only white space do not count and become empty.
 
 ---
 
@@ -2207,7 +2214,8 @@ elements the last is returned. Do not use it to check that a document is valid.
 - `e.tostring() → String` — write the element; `String(e)` does the same.
 
 The attributes and the List of children may be changed to build or edit a document. Text is escaped on
-writing, and an empty element is written as `<tag />`.
+writing — a carriage return as `&#13;`, and in attribute values also a newline and a tab as `&#10;` and
+`&#9;`, so that every XML parser reads the same text back — and an empty element is written as `<tag />`.
 
 ```kirito
 var io = import("io")

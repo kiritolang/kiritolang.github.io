@@ -1,0 +1,14 @@
+# Declaring one name twice was accepted, and parse() then shadowed one declaration silently: with a flag and an
+# option both called "x", `--x 5` set the flag and put 5 among the surplus positionals. Each must throw.
+var io = import("io")
+var arg = import("arg")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ":", f())
+    catch as e:
+        io.print(label + ":", e)
+attempt("option twice", Function(): return arg.Parser().option("n", 1).option("n", "x"))
+attempt("flag and option", Function(): return arg.Parser().flag("x").option("x", 1))
+attempt("positional and option", Function(): return arg.Parser().positional("x").option("x", 1))
+attempt("positional twice", Function(): return arg.Parser().positional("f").positional("f"))
+attempt("distinct names", Function(): return arg.Parser().positional("a").option("b", 1).flag("c").parse(["p", "--b", "2", "--c"]))

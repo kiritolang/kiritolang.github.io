@@ -1,0 +1,34 @@
+# A value thrown by _setstate_ while loading reached the caller as the String "corrupt dump data: Kirito value
+# thrown" (or "corrupt serialized data: ..."): the message and the type of the error were lost, and the blob was
+# blamed although it was fine. The thrown value itself must arrive, as it does from _getstate_ on dumping.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+class Refused:
+    var _init_ = Function(self, why):
+        self.why = why
+class Bomb:
+    var _init_ = Function(self, x):
+        self.x = x
+    var _getstate_ = Function(self):
+        return self.x
+    var _setstate_ = Function(self, s):
+        throw "boom on restore " + String(s)
+class Picky:
+    var _init_ = Function(self, x):
+        self.x = x
+    var _getstate_ = Function(self):
+        return self.x
+    var _setstate_ = Function(self, s):
+        throw Refused("state " + String(s) + " is not accepted")
+for codec in [dump, serialize]:
+    try:
+        discard codec.loads(codec.dumps([1, Bomb(7)]))
+    catch String as e:
+        io.print("String:", e)
+    try:
+        discard codec.loads(codec.dumps({"k": Picky(8)}))
+    catch Refused as e:
+        io.print("Refused:", e.why)
+    catch as e:
+        io.print("other:", type(e), e)

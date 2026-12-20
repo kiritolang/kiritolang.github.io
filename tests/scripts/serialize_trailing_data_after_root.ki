@@ -1,0 +1,17 @@
+# Data after the root of a blob is rejected by both codecs with the "trailing data" message, which no golden
+# checked for the text codec; trailing spaces are allowed there.
+var io = import("io")
+var serialize = import("serialize")
+var dump = import("dump")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ":", f())
+    catch as e:
+        io.print(label + ":", e)
+var t = serialize.dumps([1, "ab"])
+attempt("text + space + junk", Function(): return serialize.loads(t + " XYZ"))
+attempt("text + spaces", Function(): return serialize.loads(t + "   "))
+attempt("text twice", Function(): return serialize.loads(t + " " + t))
+var d = dump.dumps([1, "ab"])
+attempt("dump + byte", Function(): return dump.loads(d + Bytes([0])))
+attempt("dump twice", Function(): return dump.loads(d + d))

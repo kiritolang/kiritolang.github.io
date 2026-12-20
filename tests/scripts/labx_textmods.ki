@@ -76,8 +76,8 @@ assert ties == [["aX", 0.5], ["Xb", 0.5]], "fuzzymatch equal scores keep input o
 # ============================================================================================
 # a word strictly longer than width overflows onto its own line (never broken/truncated)
 assert tw.wrap("aaaaaaaa bb", 4) == ["aaaaaaaa", "bb"], "wrap over-long word overflows, not split"
-assert tw.wrap("x y z", 0) == ["x", "y", "z"], "wrap width 0 -> one word per line"
-assert tw.wrap("x y z", -3) == ["x", "y", "z"], "wrap negative width -> one word per line"
+assert raises_msg(Function(): return tw.wrap("x y z", 0), "at least 1"), "wrap width 0 throws"
+assert raises_msg(Function(): return tw.wrap("x y z", -3), "at least 1"), "wrap negative width throws"
 assert tw.wrap("", 5) == [], "wrap empty text -> []"
 # the width accounts for the joining space exactly (a+space+b == width fits)
 assert tw.wrap("ab cd", 5) == ["ab cd"], "wrap boundary: a+' '+b == width fits on one line"

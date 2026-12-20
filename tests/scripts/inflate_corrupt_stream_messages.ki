@@ -1,0 +1,30 @@
+# Each corrupt stream reaches one decoder check that no other golden reaches by its message. CPython's zlib
+# rejects every one of them too (its verdict is in the comment); the text is Kirito's own.
+var io = import("io")
+var zlib = import("zlib")
+var gzip = import("gzip")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ":", f())
+    catch as e:
+        io.print(label + ":", e)
+var streams = [
+    ["length symbol 286", "731c03"],                                   # invalid literal/length code
+    ["distance symbol 30", "73043e"],                                  # invalid distance code
+    ["repeat with no previous length", "05c0050900000000a0f8ff5f00"],  # invalid bit length repeat
+    ["repeat past the table end", "05c001090000000090ffff01"],         # invalid bit length repeat
+    ["bits outside a one-code table", "05c001090000000090ffaf150000"], # invalid literal/length code
+    ["block type 3", "07"],                                            # invalid block type
+    ["stored lengths not complements", "010500fafe68656c6c6f"]]        # invalid stored block lengths
+for s in streams:
+    attempt(s[0], Function(): return zlib.inflate(fromhex(s[1])))
+var z = zlib.compress(Bytes("hello"))
+attempt("adler-32 off by one", Function(): return zlib.decompress(z[:-1] + Bytes([(z[-1] + 1) % 256])))
+attempt("preset dictionary", Function(): return zlib.decompress(Bytes([0x78, 0xbb]) + z[2:]))
+attempt("64 KiB window", Function(): return zlib.decompress(Bytes([0x88, 0x1c]) + z[2:]))
+var g = gzip.compress(Bytes("hello"))
+attempt("gzip length field wrong", Function(): return gzip.decompress(g[:-4] + Bytes([6, 0, 0, 0])))
+attempt("gzip followed by 18 zero bytes", Function(): return gzip.decompress(g + Bytes(18)))
+attempt("gzip followed by 17 zero bytes", Function(): return gzip.decompress(g + Bytes(17)))
+attempt("gzip extra field longer than the stream", Function(): return gzip.decompress(g[:3] + Bytes([4]) + g[4:10] + Bytes([255, 255]) + g[10:]))
+attempt("gzip name without its NUL", Function(): return gzip.decompress(g[:3] + Bytes([8]) + g[4:10] + Bytes("x") * 40))

@@ -229,8 +229,8 @@ inline Handle loads(KiritoVM& vm, const std::string& text) {
     try {
         auto [nodes, rootId] = TextReader(text).decode();
         return serde::rebuild(vm, nodes, rootId);
-    } catch (const KiritoError&) {
-        throw;  // already a clean, intentional diagnostic
+    } catch (const KiritoThrow&) {
+        throw;  // a diagnostic, or a value thrown by _setstate_ (or a class body) while rebuilding: keep it
     } catch (const std::exception& e) {
         // stol/stod on a malformed token, etc. -> a clean Kirito error, never an escape. std::stoi/stol/
         // stoll/stod set what() to just the function name ("stoi"); translate that to a readable message.

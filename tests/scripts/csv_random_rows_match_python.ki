@@ -1,0 +1,34 @@
+# Random rows (fixed LCG seed, written out here and in the Python generator) whose fields may be empty or hold
+# commas, quotes, CR, LF, spaces and non-ASCII. The text of format() must be what CPython's csv.writer
+# (lineterminator "\n", minimal quoting) writes, and parse() must give the rows back, also from CRLF text.
+var io = import("io")
+var csv = import("csv")
+var hash = import("hash")
+var seed = [8080]
+var rnd = Function(n) -> Integer:
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return (seed[0] // 65536) % n
+var PIECES = ["a", "b", ",", "\"", "\n", "\r", " ", "é", "😀", "\"\"", "\r\n"]
+var texts = []
+var broken = []
+for trial in range(300):
+    var rows = []
+    for r in range(1 + rnd(4)):
+        var row = []
+        for c in range(1 + rnd(4)):
+            var parts = []
+            for k in range(rnd(5)):
+                parts.append(PIECES[rnd(len(PIECES))])
+            row.append("".join(parts))
+        rows.append(row)
+    var text = csv.format(rows)
+    texts.append(text)
+    if csv.parse(text) != rows:
+        broken.append(trial)
+    var single = rows[0]
+    if csv.parserow(csv.formatrow(single)) != single:
+        broken.append(trial)
+io.print("not round-tripped:", broken)
+io.print("sha256 of the texts:", hash.sha256("\n=====\n".join(texts)))
+# CRLF line ends: every bare CR outside quotes is dropped, quoted ones are kept.
+io.print(csv.parse("a,b\r\nc,\"d\r\ne\"\r\n"))

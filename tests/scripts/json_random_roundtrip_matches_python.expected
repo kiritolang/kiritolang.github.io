@@ -1,0 +1,5 @@
+not round-tripped: []
+sha256 of the texts: 0e0a7ad080386a95e0f680f5e09634ce5d97d6da86622895d7fcd97093b7ca70
+-0.0 Integer 9223372036854775807 Integer -9223372036854775808 True
+True {"aé": [1, -0.0, 1e-07, 100000.0, "😀 \u0000\u001f\"\\/", null, true, {"": []}], "k": {"n": -9223372036854775808, "f": 0.1}}
+7 128512 True Float

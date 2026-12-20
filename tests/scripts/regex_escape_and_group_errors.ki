@@ -1,0 +1,19 @@
+# Inline groups other than flags and names, and escapes that name no character, are rejected with their own
+# message (no golden checked these two texts). The boundary characters next to the surrogates still match.
+var io = import("io")
+var re = import("regex")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ":", f())
+    catch as e:
+        io.print(label + ":", e)
+attempt("(?x)", Function(): return re.compile("(?x)a"))
+attempt("(?#c)", Function(): return re.compile("(?#c)a"))
+attempt("(?P=n)", Function(): return re.compile("(?P<n>a)(?P=n)"))
+attempt("\\ud800", Function(): return re.compile("\\ud800"))
+attempt("\\udfff", Function(): return re.compile("\\udfff"))
+attempt("\\U0000d800", Function(): return re.compile("\\U0000d800"))
+attempt("\\U00110000", Function(): return re.compile("\\U00110000"))
+attempt("[\\ud800]", Function(): return re.compile("[\\ud800]"))
+attempt("\\uD7FF ok", Function(): return re.search("\\ud7ff", chr(55295)).span())
+attempt("\\U0001F600 ok", Function(): return re.search("\\U0001F600+", "a" + chr(128512) * 2).span())

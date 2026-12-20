@@ -122,10 +122,9 @@ assert len(tw.wrap("a b c d e", 70)) == 1                         # default widt
 assert tw.wrap("a b c d e") == ["a b c d e"]                      # default width omitted
 # a word longer than width is placed on its own line, NOT broken (delta: no error/break)
 assert tw.wrap("supercalifragilistic word", 5) == ["supercalifragilistic", "word"]
-# width 0 / negative: each word becomes its own line (no error raised — see findings)
-assert tw.wrap("a b c", 0) == ["a", "b", "c"]
-assert tw.wrap("a b c", -5) == ["a", "b", "c"]
-assert not threw(Function(): return tw.wrap("a b c", 0))
+# width 0 / negative: no line can be that short, so it throws (as CPython's textwrap does)
+assert threw(Function(): return tw.wrap("a b c", 0))
+assert threw(Function(): return tw.wrap("a b c", -5))
 # exact-fit boundary: "aa bb" width 5 fits on one line
 assert tw.wrap("aa bb", 5) == ["aa bb"]
 assert tw.wrap("aa bb", 4) == ["aa", "bb"]

@@ -32,9 +32,8 @@ assert tw.wrap("trail  ", 10) == ["trail"], "wrap drops trailing spaces (no trai
 
 # ============================================================ wrap edge cases
 assert tw.wrap("", 10) == [], "wrap empty string -> []"
-assert tw.wrap("word", 0) == ["word"], "wrap width 0 -> word still emitted"
-assert tw.wrap("a b c", 0) == ["a", "b", "c"], "wrap width 0 puts each word on its own line"
-assert tw.wrap("a b c", -5) == ["a", "b", "c"], "wrap negative width -> one word per line"
+assert raises_msg(Function(): return tw.wrap("word", 0), "at least 1"), "wrap width 0 throws (no line can be that short)"
+assert raises_msg(Function(): return tw.wrap("a b c", -5), "at least 1"), "wrap negative width throws"
 assert tw.wrap("single", 3) == ["single"], "wrap single over-long word"
 # wrap splits on spaces only; an embedded newline stays glued inside a 'word'
 assert tw.wrap("a\nb c", 100) == ["a\nb c"], "wrap does not treat \\n as a break"

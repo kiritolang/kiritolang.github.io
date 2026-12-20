@@ -234,10 +234,10 @@ var drift = tb.DataFrame({"code": ["123", "abc", "True"]}, columns=["code"])
 var back = tb.readcsv(drift.tocsv())
 assert back["code"].tolist() == [123, "abc", True], "PIN: tocsv round-trip re-infers text -> Integer/Bool"
 assert type(back["code"][0]) == "Integer" and type(back["code"][2]) == "Bool", "PIN: type drift on round-trip"
-# A None cell in a SINGLE-column frame serialises to a fully blank line; readcsv skips blank lines
-# (pandas skip_blank_lines=True parity), so that row is dropped on the round-trip. Pin the real behavior.
+# A None cell in a SINGLE-column frame is a row of one empty field, written as "" (as CPython's csv.writer does)
+# and not as a blank line, which readcsv skips: the row survives the round-trip.
 var nrt = tb.readcsv(tb.DataFrame({"x": [1, None, 3]}, columns=["x"]).tocsv())
-assert nrt["x"].tolist() == [1, 3], "PIN: all-None 1-col row is a blank line, dropped by readcsv (pandas parity)"
+assert nrt["x"].tolist() == [1, None, 3], "a None in a one-column frame survives tocsv -> readcsv"
 # In a MULTI-column frame the None is a real empty field (comma-delimited), so the row survives as None.
 var mc = tb.readcsv(tb.DataFrame({"a": [1, 2], "b": [None, 5]}, columns=["a", "b"]).tocsv())
 assert mc["a"].tolist() == [1, 2] and mc["b"].tolist() == [None, 5], "PIN: None empty-field survives in a multi-col row"

@@ -73,8 +73,8 @@ assert raises_msg(Function(): return base64.decode("SGk=extra"), "data after pad
 assert base64.decode("SG k=") == base64.decode("SGk="), "decode skips embedded whitespace"
 assert base64.decode("SGVsbG8\nV29ybGQ=") == base64.decode("SGVsbG8V29ybGQ="), "decode skips a newline"
 assert raises_msg(Function(): return base64.decode("!!!!"), "invalid base64 character"), "decode rejects punctuation"
-# standard '/'+ '+' are invalid in the url-safe decoder path (translated to nothing meaningful);
-# but plain std decode accepts them — the url-safe alphabet swap means a '-'/'_' is rejected by std decode
+# the standard decoder rejects the URL-safe '-' and '_'; the URL-safe decoder takes both alphabets
+assert base64.urlsafedecode("//8=") == [255, 255] and base64.urlsafedecode("+w==") == [251], "urlsafe decode accepts + and /"
 assert raises_msg(Function(): return base64.decode("-w=="), "invalid base64 character"), "std decode rejects '-'"
 assert raises_msg(Function(): return base64.decode("__8="), "invalid base64 character"), "std decode rejects '_'"
 # invalid length: a lone trailing character = 6 leftover bits

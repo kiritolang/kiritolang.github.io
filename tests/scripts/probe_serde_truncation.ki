@@ -10,6 +10,12 @@ var throws = Function(fn) -> Bool:
         return False
     catch:
         return True
+var throwsmsg = Function(fn, needle) -> Bool:
+    try:
+        discard fn()
+        return False
+    catch String as e:
+        return needle in e
 
 # --- 1. Truncate a valid dump at every byte offset --------------------------------
 var payload = {"a": [1, 2, 3], "b": "hello", "c": None, "d": True}
@@ -29,10 +35,17 @@ while i < n:
     catch:
         cleanFails = cleanFails + 1
     i = i + 1
-# Every offset must terminate one way or the other — no crash, no hang
-assert goodEnds + cleanFails == n, "every truncation offset resolves (no crash)"
-# The vast majority must fail (only a few tiny prefixes could be full valid payloads)
-assert cleanFails > n / 2, "most truncations are cleanly rejected"
+# A blob is exactly one root value with nothing after it, so no proper prefix of it is a blob: every one throws.
+assert goodEnds == 0 and cleanFails == n, "every proper prefix of a dump is rejected"
+var tfull = serialize.dumps(payload)
+var tgood = 0
+for cut in range(len(tfull)):
+    try:
+        discard serialize.loads(tfull[0:cut])
+        tgood = tgood + 1
+    catch:
+        pass
+assert tgood == 0, "every proper prefix of a serialize text is rejected"
 
 # --- 2. Random bytes are always cleanly rejected ---------------------------------
 var rnd = import("random")
@@ -53,7 +66,7 @@ while trial < 100:
     catch:
         pass
     trial = trial + 1
-assert True, "random bytes never crash dump.loads"
+# (reaching this line is the check: a crash would end the run)
 
 # --- 3. Serialize (text): random ASCII never crashes -----------------------------
 trial = 0
@@ -69,13 +82,13 @@ while trial < 100:
     catch:
         pass
     trial = trial + 1
-assert True, "random text never crashes serialize.loads"
+# (reaching this line is the check)
 
 # --- 4. A malformed dump header is a clean throw ---------------------------------
-assert throws(Function(): return dump.loads(Bytes([0, 0, 0, 0]))), "empty-ish bytes throw"
-assert throws(Function(): return dump.loads(Bytes([0xDE, 0xAD, 0xBE, 0xEF]))), "junk header throws"
-assert throws(Function(): return serialize.loads("")), "empty string throws"
-assert throws(Function(): return serialize.loads("not KSER at all")), "wrong prefix throws"
+assert throwsmsg(Function(): return dump.loads(Bytes([0, 0, 0, 0])), "bad dump header"), "empty-ish bytes throw"
+assert throwsmsg(Function(): return dump.loads(Bytes([0xDE, 0xAD, 0xBE, 0xEF])), "bad dump header"), "junk header throws"
+assert throwsmsg(Function(): return serialize.loads(""), "unexpected end of serialized data"), "empty string throws"
+assert throwsmsg(Function(): return serialize.loads("not KSER at all"), "bad serialization header"), "wrong prefix throws"
 
 # --- 5. A class whose _setstate_ throws surfaces the throw, doesn't crash --------
 class Bomb:
@@ -87,7 +100,7 @@ class Bomb:
         throw "boom on restore"
 var b = Bomb(42)
 var blob = dump.dumps(b)                    # dumping is fine — _getstate_ returns 42
-assert throws(Function(): return dump.loads(blob)), "_setstate_ that throws surfaces on loads"
+assert throwsmsg(Function(): return dump.loads(blob), "boom on restore"), "the value _setstate_ throws reaches the caller"
 
 # --- 6. Cycles round-trip through both codecs -------------------------------------
 class Ring:
@@ -102,10 +115,10 @@ var textBlob = serialize.dumps(a)
 var back = serialize.loads(textBlob)
 assert back.tag == "a", "cycle round-trip preserves head tag"
 assert back.next.tag == "b", "cycle round-trip preserves neighbour tag"
-assert back.next.next.tag == "a", "cycle round-trip preserves the cycle (a→b→a)"
+assert id(back.next.next) == id(back), "cycle round-trip preserves the cycle (a→b→a is one object)"
 
 var binBlob = dump.dumps(a)
 var backBin = dump.loads(binBlob)
-assert backBin.tag == "a" and backBin.next.next.tag == "a", "binary codec preserves the cycle"
+assert backBin.tag == "a" and id(backBin.next.next) == id(backBin), "binary codec preserves the cycle"
 
 io.print("OK serde_truncation")

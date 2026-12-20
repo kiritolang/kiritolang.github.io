@@ -1,0 +1,5 @@
+option twice: arg: the name 'n' is declared twice
+flag and option: arg: the name 'x' is declared twice
+positional and option: arg: the name 'x' is declared twice
+positional twice: arg: the name 'f' is declared twice
+distinct names: {'b': 2, 'c': True, 'a': 'p', 'rest': []}

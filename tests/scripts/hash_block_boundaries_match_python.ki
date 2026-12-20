@@ -1,0 +1,27 @@
+# Digests, MACs, PBKDF2 and checksums of pseudo-random data at every block boundary, against values computed
+# independently by Python's hashlib/hmac/zlib (and a reference CRC-64/XZ). The data comes from a small LCG,
+# written out here and in the generator, so both sides see the same bytes on every platform.
+var io = import("io")
+var hash = import("hash")
+var seed = [12345]
+var bytesof = Function(n) -> Bytes:
+    var out = []
+    for i in range(n):
+        seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+        out.append((seed[0] // 65536) % 256)
+    return Bytes(out)
+for n in [0, 1, 2, 3, 55, 56, 57, 63, 64, 65, 111, 112, 113, 119, 120, 127, 128, 129, 200, 1000]:
+    var d = bytesof(n)
+    io.print(n, hash.md5(d), hash.sha1(d), hash.sha256(d))
+    io.print(n, hash.sha384(d), hash.sha512(d))
+    io.print(n, hash.crc32(d), hash.adler32(d), hash.crc64(d))
+for algo in ["md5", "sha1", "sha256", "sha384", "sha512"]:
+    for klen in [0, 1, 63, 64, 65, 127, 128, 129, 200]:
+        var key = bytesof(klen)
+        io.print(algo, klen, hash.hmac(key, bytesof(klen + 7), algo))
+for algo in ["sha1", "sha256", "sha512"]:
+    for dklen in [1, 19, 20, 21, 33, 64, 65, 129]:
+        io.print(algo, dklen, hash.pbkdf2(bytesof(9), bytesof(5), 3, dklen, algo).hex())
+# A String is hashed as its UTF-8 bytes: non-ASCII, astral and NUL characters included.
+var s = "a\0" + chr(233) + chr(8364) + chr(128512)
+io.print(hash.sha256(s) == hash.sha256(s.encode()), hash.sha256(s), hash.crc32(s), hash.md5(s))

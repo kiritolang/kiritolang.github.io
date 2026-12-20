@@ -28,8 +28,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   branch.
 - An empty `collections` `deque`, `Counter` or `defaultdict` is falsy.
 - `tabular.readcsv` keeps whole numbers that do not fit an Integer as Strings. As Floats they lost digits.
-- `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, and an empty name. A value
-  given to a flag (`--loud=0`) is ignored with a warning; it was ignored silently.
+- `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, an empty name, a name
+  declared twice, and names or arguments that are not Strings. A value given to a flag (`--loud=0`) is ignored
+  with a warning; it was ignored silently.
+- The public functions of the modules written in Kirito check the types of their arguments:
+  `textwrap.wrap(5)` says `argument 'text' must be String, got Integer`, and `csv.formatrow("abc")` throws
+  instead of writing `a,b,c`.
+- `itertools.count`, `repeat` and `cycle` throw past 10,000,000 elements, and `count` throws on a Float step
+  too small to advance; they grew until memory ran out. `combinations` with a Float `r` throws.
+- `textwrap.wrap` needs a width of at least 1; 0 and negative widths put one word per line.
 - `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`.
 - `sys.createprocess` and `sys.shell`: a child process inherits only its three standard streams, and a
   `timeout` also covers output kept open by a program left in the background. A negative `timeout` throws;
@@ -59,7 +66,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Library and C++ API
 
-- New: `int.isprimeaks`, `BytesIO.writelines`. `tabular` `Series` and `DataFrame` can be serialized and copied.
+- New: `int.isprimeaks`, `BytesIO.writelines`, `csv.parse(text, skipblank = False)`. `tabular` `Series` and
+  `DataFrame` can be serialized and copied.
 - `Object::hash()` and `Value::hash()` return `kirito::HashValue`: 64 bits everywhere, and the same type as
   before on 64-bit targets.
 - New: `KiritoVM::setInliningEnabled` / `inliningEnabled`, `KiritoDispatcher::setInliningEnabled`.
@@ -114,6 +122,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `tabular`: `tocsv` wrote a missing value of a one-column table as an empty line, which `readcsv` skipped,
+  so rows were lost.
+- `serialize.loads` and `dump.loads` reported a value thrown by `_setstate_` as corrupt data and lost it.
+- `xml.tostring` wrote a carriage return, and in attributes a newline or tab, as is; other parsers read them
+  differently.
+- `textwrap.dedent` took carriage returns and form feeds for indentation.
 - The REPL on Windows (cmd.exe, PowerShell, Git Bash) could not take a block: a line ending in `:` was run at once
   ("expected an indented block"), because the line kept its `\r`. Ctrl-Z then Enter now ends the session there; only
   Ctrl-C did.

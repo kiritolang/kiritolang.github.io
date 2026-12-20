@@ -1,0 +1,5 @@
+text + space + junk: trailing data after serialized root (corrupt or concatenated blob)
+text + spaces: [1, 'ab']
+text twice: trailing data after serialized root (corrupt or concatenated blob)
+dump + byte: trailing data after dump root (corrupt or concatenated blob)
+dump twice: trailing data after dump root (corrupt or concatenated blob)
