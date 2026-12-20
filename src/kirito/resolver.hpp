@@ -246,7 +246,7 @@ private:
     void checkAnnotation(const ast::AnnList& ann, const SourceSpan& span) {
         static const fum::unordered_set<std::string> kBuiltinTypes = {
             "None", "Bool", "Integer", "Float", "Number", "String", "Bytes",
-            "List", "Set", "Dict", "Function", "Module", "Class"};
+            "List", "Set", "Dict", "Slice", "Ellipsis", "Function", "Module", "Class"};
         for (const auto& t : ann) {
             if (kBuiltinTypes.count(t) || lexicalScopeIndexOf(t) >= 0 || isGlobal(t)) continue;
             throw KiritoError("unknown type '" + t + "' in annotation (name a real type or class, or "

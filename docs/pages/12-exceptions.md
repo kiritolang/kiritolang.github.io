@@ -510,6 +510,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `open path must be a String` / `open mode must be a String` | Non-String path/mode to `open` | Pass Strings |
 | `open: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it — a validation bypass) | Remove the NUL byte |
 | `unsupported file mode '<mode>'` | Mode not `r`, `w`, `a` or `r+`, optionally followed by `b` | Use one of those |
+| `could not open file '<path>': it is a directory` | `io.open` on a directory | Open a file in it, or list it with `path.listdir` |
 | `could not open file '<path>'` | OS could not open the path (missing dir, permission) | Check the path exists / is accessible |
 
 ### io — read / write on streams
@@ -546,6 +547,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 
 | Message | Cause | Fix |
 |---|---|---|
+| `mkdir: '<p>' exists and is not a directory` | `mkdir` on the path of a file | Remove the file or choose another path |
 | `mkdir: '<p>' already exists (pass exist_ok = True to ignore)` | `mkdir` on an existing dir | Pass `exist_ok = True` |
 | `remove: '<p>' does not exist (pass missing_ok = True to ignore)` | `remove` of an absent target | Pass `missing_ok = True` |
 | `rmtree: '<p>' does not exist (pass missing_ok = True to ignore)` | `rmtree` of an absent target | Pass `missing_ok = True` |

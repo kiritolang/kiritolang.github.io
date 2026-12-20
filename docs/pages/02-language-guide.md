@@ -368,7 +368,7 @@ Annotations are checked at run time, on every call, without converting anything 
 An annotation is one name, or a **union** `[T1, T2]` that accepts any of several (`Function(x: [Integer,
 Float]) -> [String, None]`); no annotation accepts anything (there is no `Any` type). The name is a built-in
 type — `None`, `Bool`, `Integer`, `Float`, `Number` (Integer or Float), `String`, `Bytes`, `List`, `Set`, `Dict`,
-`Module`, `Class` — or a class in scope, which its subclasses satisfy too. To annotate with a class of another
+`Slice`, `Ellipsis`, `Function`, `Module`, `Class` — `range`, or a class in scope, which its subclasses satisfy too. To annotate with a class of another
 module, bind it to a name of its own first (`var Matrix = matrix.Matrix`). An unknown name is a compile error.
 
 A body on the same line as the `:` is a single statement: `return`, `pass`, `todo`, `throw`, `discard`, `assert`,

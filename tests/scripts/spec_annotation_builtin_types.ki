@@ -1,0 +1,25 @@
+# Every built-in type name works as an annotation, in isinstance and in a union: Function (a keyword) and
+# the kinds without a constructor (range, Slice, Ellipsis) included.
+var io = import("io")
+var apply = Function(f : Function, x) -> Function:
+    discard f(x)
+    return f
+io.print(apply(Function(v): return v, 3)(4), apply(len, "abc")("ab"))
+var pick = Function(v : [Function, String]): return "ok"
+io.print(pick(len), pick("s"))
+var count = Function(r : range) -> Integer: return len(List(r))
+io.print(count(range(3)))
+var bounds = Function(s : Slice) -> List: return s.indices(10)
+io.print(bounds(slice(1, 4)))
+var rest = Function(e : Ellipsis): return "dots"
+io.print(rest(...))
+io.print(isinstance(range(2), "range"), isinstance(slice(1, 2), "Slice"), isinstance(..., "Ellipsis"), isinstance([], "range"), isinstance(map(len, []), "map"))
+var message = Function(f):
+    try:
+        return f()
+    catch as e:
+        return e
+io.print(message(Function(): return apply(3, 4)))
+io.print(message(Function(): return count([1])))
+io.print(message(Function(): return bounds(1)))
+io.print(inspect(apply))

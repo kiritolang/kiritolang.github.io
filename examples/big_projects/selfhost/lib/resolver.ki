@@ -7,7 +7,7 @@
 #   "value" the builtin it refers to.
 var FIRST_SLOT = 2
 
-var BUILTIN_TYPES = Set(["None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set",
+var BUILTIN_TYPES = Set(["None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Slice", "Ellipsis",
                          "Dict", "Function", "Module", "Class"])
 
 class Scope:

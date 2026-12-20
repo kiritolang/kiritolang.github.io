@@ -19,16 +19,15 @@ namespace kirito {
 // and 2**3**2 == 512.
 class Parser {
 public:
-    // `startDepth` seeds the expression-nesting counter — used when re-parsing an f-string's embedded
-    // expression so nested f-strings (`f"{f'{...}'}"`) accumulate toward kMaxParseDepth instead of
-    // resetting to 0 each level and overflowing the native stack.
-    explicit Parser(std::vector<Token> tokens, int startDepth = 0)
-        : toks_(std::move(tokens)), exprDepth_(startDepth) {}
+    explicit Parser(std::vector<Token> tokens) : toks_(std::move(tokens)) {}
     // With the newline-normalized source (from Lexer::source()): the parser then captures the verbatim
     // source text of every Function/class literal into its AST node (FunctionExpr/ClassStmt::source),
-    // which is what makes those values serializable by default. `startDepth` is as above.
-    Parser(std::vector<Token> tokens, std::string source, int startDepth = 0)
-        : toks_(std::move(tokens)), source_(std::move(source)), exprDepth_(startDepth) {
+    // which is what makes those values serializable by default. For an expression embedded in an f-string,
+    // `origin` is where its text starts in the file (its tokens carry file positions), and `startDepth` seeds
+    // the nesting counter, so nested f-strings (`f"{f'{...}'}"`) accumulate toward kMaxParseDepth instead of
+    // overflowing the native stack.
+    Parser(std::vector<Token> tokens, std::string source, SourceSpan origin = SourceSpan{1, 1, 0}, int startDepth = 0)
+        : toks_(std::move(tokens)), source_(std::move(source)), origin_(origin), exprDepth_(startDepth) {
         buildLineIndex();
     }
 
@@ -744,9 +743,10 @@ private:
         throw KiritoError("expected a member name after '.'", peek().span);
     }
 
-    // A single type/class name: an identifier, or the built-in `None` type.
+    // A single type/class name: an identifier, or one of the built-in types named by a keyword.
     std::string parseTypeName(const char* what) {
         if (at(TokenType::KwNone)) { advance(); return "None"; }
+        if (at(TokenType::KwFunction)) { advance(); return "Function"; }
         return expect(TokenType::Identifier, what).text;
     }
 
@@ -1034,7 +1034,8 @@ private:
         ast::Program prog;
         try {
             Lexer lex(code, span.line, span.col);
-            Parser sub(lex.tokenize(), exprDepth_ + 1);  // carry nesting so deep f-string nesting is bounded
+            auto tokens = lex.tokenize();
+            Parser sub(std::move(tokens), lex.source(), span, exprDepth_ + 1);  // carry nesting so deep f-string nesting is bounded
             prog = sub.parseProgram();
         } catch (const KiritoError& err) {
             throw KiritoError(err.what(), span);
@@ -1203,9 +1204,10 @@ private:
     // Source-capture support (empty when the parser was constructed without source): the verbatim
     // newline-normalized source plus the byte offset of each line start, so a token's absolute
     // (line, col) maps to a byte offset. col counts BYTES (the lexer advances one column per byte), so
-    // byteOf({line,col}) = lineStart_[line-1] + col-1. Used to slice a Function/class construct's exact
+    // byteOf({line,col}) is the offset of that position, counted from origin_. Used to slice a Function/class construct's exact
     // source text between the byte offset of its first token and the token that follows it.
     std::string source_;
+    SourceSpan origin_{1, 1, 0};   // the file position of source_[0]
     std::vector<std::size_t> lineStart_;
     void buildLineIndex() {
         lineStart_.push_back(0);
@@ -1213,10 +1215,11 @@ private:
             if (source_[i] == '\n') lineStart_.push_back(i + 1);
     }
     std::size_t byteOf(const SourceSpan& s) const {
-        if (lineStart_.empty() || s.line == 0) return 0;
-        std::size_t li = s.line - 1;
+        if (lineStart_.empty() || s.line < origin_.line) return 0;
+        const std::size_t li = s.line - origin_.line;
         if (li >= lineStart_.size()) return source_.size();
-        std::size_t off = lineStart_[li] + (s.col == 0 ? 0 : s.col - 1);
+        const std::size_t firstCol = li == 0 ? origin_.col : 1;
+        const std::size_t off = lineStart_[li] + (s.col < firstCol ? 0 : s.col - firstCol);
         return off > source_.size() ? source_.size() : off;
     }
     // The reverse of byteOf: a byte offset in source_ -> its 1-based (line, col). Used to seed the
@@ -1229,8 +1232,8 @@ private:
         if (off > source_.size()) off = source_.size();
         auto it = std::upper_bound(lineStart_.begin(), lineStart_.end(), off);
         std::size_t li = static_cast<std::size_t>(it - lineStart_.begin()) - 1;
-        s.line = static_cast<uint32_t>(li + 1);
-        s.col = static_cast<uint32_t>(off - lineStart_[li] + 1);
+        s.line = static_cast<uint32_t>(li) + origin_.line;
+        s.col = static_cast<uint32_t>(off - lineStart_[li]) + (li == 0 ? origin_.col : 1);
         return s;
     }
     // Byte offset just past the last content token consumed — the end of a construct whose first token
@@ -1249,8 +1252,8 @@ private:
     }
 
     // The verbatim source of the just-parsed construct whose first token is `toks_[startTok]`, right-
-    // trimmed of trailing whitespace. Empty when no source was supplied (an f-string's re-parsed
-    // expression) — which is what makes a Function defined there unserializable.
+    // trimmed of trailing whitespace. Empty when no source was supplied — which makes a Function defined
+    // there unserializable.
     std::string captureSource(std::size_t startTok) const {
         if (source_.empty()) return {};
         std::size_t a = byteOf(toks_[startTok].span);

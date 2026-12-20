@@ -820,9 +820,9 @@ var _parserows = Function(text, splitrows):
         else:
             current = current + c
         i = i + 1
-    # parse(): flush a final row only if something is pending (no phantom row after a trailing newline).
-    # parserow(): always emit exactly one row (an empty line -> [""]).
-    if not splitrows or current != "" or len(fields) > 0:
+    # parse(): flush a final row only if something is pending (no phantom row after a trailing newline);
+    # a quoted empty field leaves nothing but its quote. parserow(): always one row (an empty line -> [""]).
+    if not splitrows or current != "" or len(fields) > 0 or (n > 0 and text[n - 1] == "\""):
         fields.append(current)
         rows.append(fields)
     return rows

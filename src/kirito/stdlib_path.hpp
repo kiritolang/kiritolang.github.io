@@ -231,6 +231,7 @@ public:
             bool exist_ok = Value(vm, a[1]).asBool("exist_ok");
             std::error_code ec;
             if (std::filesystem::exists(p, ec)) {
+                if (!std::filesystem::is_directory(p, ec)) throw KiritoError("mkdir: '" + p + "' exists and is not a directory");
                 if (exist_ok) return Value(vm, false);   // already existed — nothing created
                 throw KiritoError("mkdir: '" + p + "' already exists (pass exist_ok = True to ignore)");
             }

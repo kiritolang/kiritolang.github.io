@@ -254,7 +254,7 @@ public:
                         throw KiritoError("seek: resulting position is out of range");
                 }
                 // A negative absolute target would put the stream in a fail state and make tell() return
-                // -1 silently; reject it (BytesIO::seek guards the same way).
+                // -1 silently; reject it.
                 if (target < 0) throw KiritoError("seek: resulting position is negative");
                 s.seekg(target, std::ios::beg);
                 s.seekp(target, std::ios::beg);
@@ -315,7 +315,7 @@ public:
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"read(size) -> String", "readline() -> String", "write(data) -> Integer",
+        return {"read(size) -> String", "readline() -> String", "write(data) -> Integer", "writelines(lines)",
                 "getvalue() -> String", "seek(offset, whence) -> Integer", "tell() -> Integer",
                 "size() -> Integer", "truncate() -> Integer", "flush()", "close()"};
     }
@@ -374,7 +374,7 @@ public:
                 auto& b = io(vm, self);
                 if (a.empty()) throw KiritoError("seek expects an offset");
                 int64_t off = Value(vm, a[0]).asInt("seek");
-                int whence = a.size() > 1 ? static_cast<int>(Value(vm, a[1]).asInt("seek")) : 0;
+                const int64_t whence = a.size() > 1 ? Value(vm, a[1]).asInt("seek") : 0;
                 if (whence < 0 || whence > 2) throw KiritoError("seek: whence must be 0 (set), 1 (cur), or 2 (end)");
                 int64_t base = whence == 1 ? static_cast<int64_t>(b.pos)
                              : whence == 2 ? static_cast<int64_t>(b.buf.size()) : 0;
@@ -678,6 +678,8 @@ public:
             else if (mode == "a") flags |= std::ios::out | std::ios::app;
             else if (mode == "r+") flags |= std::ios::in | std::ios::out;
             else throw KiritoError("unsupported file mode '" + mode + (binary ? "b" : "") + "'");
+            std::error_code ec;                        // a stream opens a directory and then reads nothing
+            if (std::filesystem::is_directory(path, ec)) throw KiritoError("could not open file '" + path + "': it is a directory");
             auto f = std::make_unique<FileVal>(path, flags, binary);
             if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "'");
             return vm.alloc(std::move(f));

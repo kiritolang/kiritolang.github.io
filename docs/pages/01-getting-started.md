@@ -44,7 +44,7 @@ Options come before the script name; everything after it belongs to the script.
 | Environment variable | Meaning |
 |---|---|
 | `KIRITO_PATH` | more import directories, separated by `:` (`;` on Windows) |
-| `KIRITO_NO_INLINE` | if set, the same as `--no-inline` |
+| `KIRITO_NO_INLINE` | if set and not empty, the same as `--no-inline` |
 | `KIRITO_GC_THRESHOLD` | the same as `--gc-threshold`, which takes precedence |
 | `KIRITO_HASH_SEED` | fixes the internal hash seed (decimal or `0x` hex), to reproduce a memory layout when debugging |
 

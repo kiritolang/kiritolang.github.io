@@ -1,0 +1,17 @@
+# A Function or class expression written inside an f-string keeps its source text, so it can be dumped and
+# loaded like any other. Also covers a placeholder after a prefix, a nested f-string and a triple-quoted one.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+var kept = []
+var keep = Function(f):
+    kept.append(f)
+    return f(1)
+
+var factor = 10
+io.print(f"{keep(Function(x): return x + 1)} and {keep((Function(x): return x * factor))}")
+io.print(f"a {f'{keep(Function(x): return x - 5)}'} b")
+io.print(f"""first line
+   {keep(Function(x, y = "é{}"): return String(x) + y)} end""")
+for f in kept:
+    io.print(dump.loads(dump.dumps(f))(7), serialize.loads(serialize.dumps(f))(8))

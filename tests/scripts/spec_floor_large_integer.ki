@@ -1,0 +1,6 @@
+# floor and ceil of an Integer are that Integer, also where a Float could not hold it.
+var io = import("io")
+var math = import("math")
+for n in [0, -1, 2 ** 53 + 1, -(2 ** 53) - 1, 9223372036854775807, -9223372036854775807 - 1]:
+    io.print(math.floor(n) == n, math.ceil(n) == n, type(math.floor(n)))
+io.print(math.floor(-1.5), math.ceil(-1.5), math.floor(2.0 ** 62))

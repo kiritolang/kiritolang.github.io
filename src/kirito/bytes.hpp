@@ -78,7 +78,9 @@ public:
 
     // b[i] -> the byte at i as an Integer (negative indices count from the end).
     Handle getItem(KiritoVM& vm, std::span<const Handle> keys) override {
-        const Object& k = vm.arena().deref(singleKey(*this, keys));
+        const Handle key = singleKey(*this, keys);
+        if (const auto sliced = sliceByValue(vm, *this, key)) return *sliced;
+        const Object& k = vm.arena().deref(key);
         if (k.kind() != ValueKind::Integer)
             throw KiritoError("Bytes index must be Integer, not '" + k.typeName() + "'");
         int64_t i = static_cast<const IntVal&>(k).value();

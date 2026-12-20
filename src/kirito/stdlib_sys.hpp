@@ -13,6 +13,7 @@
 #include "collections.hpp"
 #include "native.hpp"
 #include "proc_compat.hpp"
+#include "stdlib_io.hpp"    // FileVal, flushed by exit()
 #include "version.hpp"
 
 #if defined(_WIN32)
@@ -191,7 +192,11 @@ public:
             // dtor joins them) — DEADLOCKS the process ~half the time. Flush the output streams
             // ourselves and then std::_Exit(), which terminates immediately without running those
             // destructors, so the exit is deterministic from any thread (the OS reclaims the rest).
-            auto doExit = [](int code) {
+            auto doExit = [&vm](int code) {
+                // Nothing is destroyed, so data still buffered in this VM's open files must be written here.
+                vm.arena().forEachLive([](Object& o) {
+                    if (auto* file = dynamic_cast<FileVal*>(&o)) file->stream.flush();
+                });
                 std::cout.flush();
                 std::cerr.flush();
                 std::fflush(nullptr);   // flush every open C stdio stream too

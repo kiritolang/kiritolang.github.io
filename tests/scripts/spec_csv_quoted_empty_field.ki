@@ -1,0 +1,6 @@
+# A last row that is one quoted empty field is a row; only the newline at the end of the text is not.
+var io = import("io")
+var csv = import("csv")
+for text in ["a\n\"\"", "\"\"", "\"\"\n", "a,\"\"", "a\n", "", "\n", "\"a\"", "\"\"\n\"\""]:
+    io.print(csv.parse(text))
+io.print(csv.parserow(""), csv.parserow("\"\""))

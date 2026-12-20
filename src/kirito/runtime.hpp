@@ -620,11 +620,7 @@ inline std::string emptyExtremumError(bool wantMax) {
 
 inline Handle ListVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     Handle k = singleKey(*this, keys);
-    const Object& ko = vm.arena().deref(k);
-    if (ko.kind() == ValueKind::Slice) {   // a Slice value applied to a list == the `[a:b:c]` slice
-        const auto& sv = static_cast<const SliceVal&>(ko);
-        return slice(vm, sv.startH(), sv.stopH(), sv.stepH());
-    }
+    if (const auto sliced = sliceByValue(vm, *this, k)) return *sliced;
     return elems[sequenceIndex(vm, elems.size(), k)];
 }
 inline void ListVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) {
@@ -1212,6 +1208,7 @@ inline Handle SetVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
 // --- String indexing / slicing / iteration (UTF-8 aware) -------------------------------------
 
 inline Handle StrVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
+    if (const auto sliced = sliceByValue(vm, *this, singleKey(*this, keys))) return *sliced;
     if (isAscii()) {  // O(1): code-point index == byte index
         std::size_t i = sequenceIndex(vm, value_.size(), singleKey(*this, keys));
         return vm.makeString(value_.substr(i, 1));
@@ -2279,9 +2276,9 @@ inline bool typeMatches(KiritoVM& vm, Handle value, const std::string& typeName)
             }
         }
         // a C++ NativeClass instance (Matrix, Socket, ...): match its own type name
-        if (classNameSatisfies(o.typeName(), typeName)) return true;
+        return classNameSatisfies(o.typeName(), typeName);
     }
-    return false;
+    return annotationTypeName(o.kind()).empty() && o.typeName() == typeName;   // range, Slice, Ellipsis, ...
 }
 
 // Render an annotation for a message or `inspect`: "" for none, "T" for a single type, "[T1, T2]" for

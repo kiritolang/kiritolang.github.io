@@ -388,7 +388,7 @@ public:
     bool contains(KiritoVM&, Handle key) override;  // key membership
     std::vector<std::string> inspectMembers() const override {
         return {"keys() -> List", "values() -> List", "items() -> List", "get(key, default = None)",
-                "pop(key, default = None)", "remove(key)", "setdefault(key, default = None)",
+                "pop(key, default)", "remove(key)", "setdefault(key, default = None)",
                 "update(other)", "popitem() -> List", "apply(fn) -> Dict", "copy() -> Dict", "clear()"};
     }
     Handle getAttr(KiritoVM&, Handle self, std::string_view name) override;

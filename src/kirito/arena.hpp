@@ -173,6 +173,11 @@ public:
         for (const Slot& s : slots_) if (s.occupied) ++n;
         return n;
     }
+    // Call fn(Object&) for every object alive, in no particular order. `fn` must not allocate.
+    template <class Fn>
+    void forEachLive(Fn fn) {
+        for (Slot& s : slots_) if (s.occupied) fn(*s.obj);
+    }
     std::size_t youngCount() const { return young_.size(); }
     std::size_t capacity() const { return slots_.size(); }
 

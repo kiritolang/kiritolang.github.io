@@ -1,0 +1,10 @@
+4 2
+ok ok
+3
+[1, 4, 1]
+dots
+True True True False True
+argument 'f' must be Function, got Integer
+argument 'r' must be range, got List
+argument 's' must be Slice, got Integer
+function(f: Function, x) -> Function

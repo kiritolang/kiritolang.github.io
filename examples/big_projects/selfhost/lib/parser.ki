@@ -515,7 +515,10 @@ class Parser:
 
     # ---- functions ----
     var typeName = Function(self, what):
-        return "None" if self.eatKw("None") else self.expectName(what)
+        for word in ["None", "Function"]:
+            if self.eatKw(word):
+                return word
+        return self.expectName(what)
     # The type names of an annotation: one, or a bracketed union.
     var annotation = Function(self, what):
         if not self.eatOp("["):

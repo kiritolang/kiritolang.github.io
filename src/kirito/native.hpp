@@ -47,6 +47,14 @@ inline void requireArgs(std::span<const Handle> a, std::size_t n, const char* wh
                           " argument(s), got " + std::to_string(a.size()));
 }
 
+// `x[s]` where s is a Slice value is the slice `x[a:b:c]`; nullopt if `key` is not a Slice.
+inline std::optional<Handle> sliceByValue(KiritoVM& vm, Object& self, Handle key) {
+    const Object& k = vm.arena().deref(key);
+    if (k.kind() != ValueKind::Slice) return std::nullopt;
+    const auto& s = static_cast<const SliceVal&>(k);
+    return self.slice(vm, s.startH(), s.stopH(), s.stepH());
+}
+
 // Resolve a slice — start/stop/step given as Integer-or-None handles — to the concrete indices over
 // [0, len): negative indices count from the end, out-of-range bounds clamp, a negative step iterates
 // downward, and a zero step throws. Shared by String/Bytes/List/Array slicing so the index math lives

@@ -1,0 +1,10 @@
+3 kept
+1 message kept too
+2 ki: --gc-threshold needs a positive number, got 'x'
+2 ki: --gc-threshold needs a positive number, got '0'
+2 ki: --gc-threshold needs a positive number, got '-1'
+2 ki: --gc-threshold needs a positive number, got '1x'
+2 ki: --gc-threshold needs a positive number, got ''
+0 2
+2 ki: KIRITO_GC_THRESHOLD needs a positive number, got 'many'
+0

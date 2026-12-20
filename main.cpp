@@ -1,3 +1,4 @@
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -119,6 +120,15 @@ int repl(kirito::KiritoVM& vm) {
 
 }  // namespace
 
+// A collection threshold is a positive count; anything else is a usage error, not a silent default.
+static bool parseGcThreshold(const std::string& text, const char* source, long& threshold) {
+    const char* end = text.data() + text.size();
+    const auto [stop, error] = std::from_chars(text.data(), end, threshold);
+    if (error == std::errc() && stop == end && threshold >= 1) return true;
+    std::cerr << "ki: " << source << " needs a positive number, got '" << text << "'\n";
+    return false;
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     ConsoleUtf8 utf8Console;  // UTF-8 console for the duration of the program
@@ -173,9 +183,9 @@ int main(int argc, char** argv) {
             gcStats = true;
         } else if (arg == "--gc-threshold") {
             if (++i >= argc) { std::cerr << "ki: --gc-threshold needs a number\n"; return 2; }
-            gcThreshold = std::strtol(argv[i], nullptr, 10);
+            if (!parseGcThreshold(argv[i], "--gc-threshold", gcThreshold)) return 2;
         } else if (arg.rfind("--gc-threshold=", 0) == 0) {
-            gcThreshold = std::strtol(arg.substr(15).c_str(), nullptr, 10);
+            if (!parseGcThreshold(arg.substr(15), "--gc-threshold", gcThreshold)) return 2;
         } else if (arg == "-h" || arg == "--help") {
             usage();
             return 0;
@@ -200,7 +210,8 @@ int main(int argc, char** argv) {
     // whether calls are inlined; the language rules that make inlining sound are always enforced.
     // Route through the dispatcher so the flag reaches worker VMs too (configureVM), not just the main
     // VM — otherwise a `parallel` task would silently recompile with inlining left on.
-    if (!inlining || std::getenv("KIRITO_NO_INLINE")) dispatcher.setInliningEnabled(false);
+    const char* noInlineEnv = std::getenv("KIRITO_NO_INLINE");
+    if (!inlining || (noInlineEnv && *noInlineEnv)) dispatcher.setInliningEnabled(false);
     dispatcher.addLibPath(".");  // current directory is always on the import path
     for (const auto& l : libs) dispatcher.addLibPath(l);
 
@@ -223,8 +234,9 @@ int main(int argc, char** argv) {
     // run (examples, big projects, the suite) execute under an aggressive fixed threshold — the
     // write-barrier soak, since a missed barrier surfaces as a wrong result or an ASan use-after-free.
     if (gcThreshold < 0) {
-        if (const char* env = std::getenv("KIRITO_GC_THRESHOLD"); env && *env)
-            gcThreshold = std::strtol(env, nullptr, 10);
+        if (const char* env = std::getenv("KIRITO_GC_THRESHOLD");
+            env && *env && !parseGcThreshold(env, "KIRITO_GC_THRESHOLD", gcThreshold))
+            return 2;
     }
     if (gcThreshold >= 1) dispatcher.setGcThreshold(static_cast<std::size_t>(gcThreshold));
 

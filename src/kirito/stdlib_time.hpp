@@ -28,8 +28,10 @@ namespace kirito {
 // Pure civil-date arithmetic (Howard Hinnant's days-from-civil algorithm) so it needs no globals or
 // timezone state and matches gmtime_r round-trips.
 inline int64_t timegmCompat(const std::tm& tm) {
-    int64_t y = tm.tm_year + 1900;
-    int64_t m = tm.tm_mon + 1;
+    // A month outside 0..11 carries into the year, as in C mktime.
+    const int64_t monthOfYear = (tm.tm_mon % 12 + 12) % 12;
+    int64_t y = static_cast<int64_t>(tm.tm_year) + 1900 + (tm.tm_mon - monthOfYear) / 12;
+    int64_t m = monthOfYear + 1;
     int64_t d = tm.tm_mday;
     y -= m <= 2;
     int64_t era = (y >= 0 ? y : y - 399) / 400;
@@ -77,6 +79,23 @@ inline void gmtimeCompat(int64_t secs, std::tm& tm) {
     std::tm jan{};
     jan.tm_year = tm.tm_year; jan.tm_mon = 0; jan.tm_mday = 1;
     tm.tm_yday = static_cast<int>(days - timegmCompat(jan) / 86400);
+}
+
+// strftime takes the zone (%Z, %z) and the epoch (%s) from the local time zone; a DateTime is always UTC.
+inline std::string resolveUtcDirectives(const std::string& format, int64_t epoch) {
+    std::string out;
+    for (std::size_t i = 0; i < format.size(); ++i) {
+        if (format[i] != '%') { out += format[i]; continue; }
+        if (i + 1 == format.size()) { out += "%%"; break; }   // a lone % at the end is not a valid directive
+        const char directive = format[++i];
+        switch (directive) {
+            case 'Z': { out += "UTC"; } break;
+            case 'z': { out += "+0000"; } break;
+            case 's': { out += std::to_string(epoch); } break;
+            default: { out += '%'; out += directive; } break;
+        }
+    }
+    return out;
 }
 
 // Days in a (1-based) month of a proleptic-Gregorian year, for field-range validation.
@@ -240,7 +259,7 @@ public:
                     auto& dt = static_cast<DateTime&>(vm.arena().deref(self));
                     const Object& o = vm.arena().deref(a[0]);
                     if (o.kind() != ValueKind::String) throw KiritoError("format expects a String");
-                    const std::string& fmt = static_cast<const StrVal&>(o).value();
+                    const std::string fmt = resolveUtcDirectives(static_cast<const StrVal&>(o).value(), dt.epoch);
                     // The format string is intentionally user-supplied (that's the feature), so the
                     // non-literal-format warning is expected here; silence it locally. Grow the buffer
                     // when strftime returns 0 (didn't fit) so a long result isn't silently truncated to "".

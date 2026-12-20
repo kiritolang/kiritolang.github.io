@@ -1603,6 +1603,7 @@ inline Handle einsumT(KiritoVM& vm, const std::string& spec, const std::vector<H
 // --- complex helpers ---
 inline Handle realT(KiritoVM& vm, Handle ah) {
     TensorVal& A = asT(vm, ah);
+    warnDetach(vm, "real()", A);
     if (!A.isComplex()) return make(vm, std::get<FT>(A.store));
     const CT& c = std::get<CT>(A.store); FT out(c.shape);
     for (std::size_t i = 0; i < c.data.size(); ++i) out.data[i] = c.data[i].real();
@@ -1610,6 +1611,7 @@ inline Handle realT(KiritoVM& vm, Handle ah) {
 }
 inline Handle imagT(KiritoVM& vm, Handle ah) {
     TensorVal& A = asT(vm, ah);
+    warnDetach(vm, "imag()", A);
     if (!A.isComplex()) return make(vm, FT(A.shape(), 0.0));
     const CT& c = std::get<CT>(A.store); FT out(c.shape);
     for (std::size_t i = 0; i < c.data.size(); ++i) out.data[i] = c.data[i].imag();
@@ -1617,11 +1619,13 @@ inline Handle imagT(KiritoVM& vm, Handle ah) {
 }
 inline Handle conjT(KiritoVM& vm, Handle ah) {
     TensorVal& A = asT(vm, ah);
+    warnDetach(vm, "conj()", A);
     if (!A.isComplex()) return make(vm, std::get<FT>(A.store));
     return make(vm, tensor::mapUnary(std::get<CT>(A.store), [](cdouble z) { return std::conj(z); }));
 }
 inline Handle angleT(KiritoVM& vm, Handle ah) {
     TensorVal& A = asT(vm, ah);
+    warnDetach(vm, "angle()", A);
     constexpr double kPi = 3.14159265358979323846;
     if (!A.isComplex()) { const FT& a = std::get<FT>(A.store); return make(vm, tensor::mapUnary(a, [](double x) { return x < 0 ? kPi : 0.0; })); }
     const CT& c = std::get<CT>(A.store); FT out(c.shape);
@@ -1777,6 +1781,7 @@ inline Handle TensorVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
         return vm.makeFloat(std::get<FT>(store).data[off]);
     }
     // a partial index -> a sub-tensor (the contiguous block of the remaining axes)
+    tns::warnDetach(vm, "[] indexing (use .slice()/.take() to keep gradients)", *this);
     tensor::Shape sub(sh.begin() + static_cast<std::ptrdiff_t>(idx.size()), sh.end());
     std::size_t subN = tensor::numel(sub);
     if (isComplex()) {
@@ -2570,6 +2575,7 @@ public:
         // diag: a 1-D tensor -> a diagonal matrix; a 2-D tensor -> its diagonal (Float only)
         m.fn("diag", {{"t", "Tensor"}, {"k", "Integer", m.vm().makeInt(0)}}, "Tensor", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const TensorVal::FT& t = tns::reqFloat(tns::reqT(vm, a[0], "diag"), "diag");
+            tns::warnDetach(vm, "diag()", tns::asT(vm, a[0]));
             int64_t k = Args(vm, a, "diag")[1].asInt("k");
             // |k| as an unsigned magnitude — negating INT64_MIN would be UB. A huge |k| makes the
             // result shape exceed the size cap and throw "Tensor too large" cleanly.
@@ -2607,6 +2613,7 @@ public:
         auto triFn = [](const char* nm, bool lower) {
             return [nm, lower](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 const TensorVal::FT& t = tns::reqFloat(tns::reqT(vm, a[0], nm), nm);
+                tns::warnDetach(vm, lower ? "tril()" : "triu()", tns::asT(vm, a[0]));
                 int64_t k = Args(vm, a, nm)[1].asInt("k");
                 if (t.ndim() != 2) throw KiritoError(std::string(nm) + " expects a 2-D tensor");
                 std::size_t rows = t.shape[0], cols = t.shape[1];

@@ -30,6 +30,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   variable read before its declaration, a builtin call whose arguments cannot bind, a function annotated to
   return a value that can end without one, and a number literal divided by a literal zero.
 
+- `Function`, `Slice`, `Ellipsis` and `range` work as annotations.
+
 ### Platforms
 
 - 32-bit x86 Linux and Windows are supported, with prebuilt binaries. Results match the 64-bit builds.
@@ -82,4 +84,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Windows: a thread exiting could crash the process (seen in 32-bit builds using `parallel`).
 - Seeking a file beyond what the file system can address throws. It was ignored, and the next read returned
   data from the old position.
+- `sys.exit` lost data that had been written to files still open.
+- `time.make` gave a wrong date for a month above 14 or below -9, and `DateTime.format("%Z")` named the local
+  time zone.
+- `math.floor` and `math.ceil` of an Integer beyond 2**53 could be off by one.
+- `csv.parse` dropped a last row that is one quoted empty field.
+- A function written inside an f-string could be dumped but not loaded again.
+- A `Slice` value works as a key on `String` and `Bytes`, as it did on `List`.
+- `io.open` of a directory throws, as does `path.mkdir(..., exist_ok = True)` on a file.
+- Tensor operations that drop the gradient (`diag`, `tril`, `triu`, `real`, `imag`, `conj`, `angle`, a partial
+  index) warn like the others.
+- `ki --gc-threshold` with something that is not a positive number is an error. It was ignored.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.

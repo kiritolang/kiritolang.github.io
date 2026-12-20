@@ -1,0 +1,8 @@
+# time.make carries any month outside 1..12 into the year, and a DateTime formats its zone as UTC wherever
+# the program runs.
+var io = import("io")
+var time = import("time")
+for month in [13, 14, 15, 24, 25, 36, 37, 120, 0, -1, -10, -11, -12, -13, -20, -35, -120]:
+    io.print(month, time.make(2024, month, 1).iso(), time.make(2024, month, 31).iso())
+var t = time.make(2024, 2, 29, 12, 30, 45)
+io.print(t.format("%Z|%z|%s|%%Z|%Y%Z|%%%Z|%"))

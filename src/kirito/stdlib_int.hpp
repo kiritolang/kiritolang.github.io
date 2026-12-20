@@ -31,7 +31,7 @@ namespace kirito {
 
 namespace bigint {
 
-// ~4.2M limbs => ~40M decimal digits: a memory guard so a runaway mul/pow/factorial/parse throws
+// 2^20 limbs of 32 bits => ~10M decimal digits: a memory guard so a runaway mul/pow/factorial/parse throws
 // instead of OOMing (mirrors kMaxRepeat's role for strings/lists).
 constexpr std::size_t kMaxLimbs = std::size_t(1) << 20;
 inline void checkSize(std::size_t limbs) {

@@ -164,9 +164,11 @@ public:
             return Value(vm, mathNum(vm, a[0]) * std::numbers::pi / 180.0);
         });
         m.fn("floor", {{"x", "Number"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+            if (vm.arena().deref(a[0]).kind() == ValueKind::Integer) return a[0];   // exact beyond 2^53 too
             return Value(vm, toInt64Checked(std::floor(mathNum(vm, a[0])), "floor"));
         });
         m.fn("ceil", {{"x", "Number"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+            if (vm.arena().deref(a[0]).kind() == ValueKind::Integer) return a[0];
             return Value(vm, toInt64Checked(std::ceil(mathNum(vm, a[0])), "ceil"));
         });
         m.fn("factorial", {{"n", "Integer"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {

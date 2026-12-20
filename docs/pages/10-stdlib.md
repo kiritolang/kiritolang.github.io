@@ -545,7 +545,7 @@ removed.
 
 ### Files and buffers
 
-- `open(path: String, mode: String = "r") → File` — open a file; throws if that fails. Best used as a context
+- `open(path: String, mode: String = "r") → File` — open a file; throws if that fails, also for a directory. Best used as a context
   manager, which closes the file: `with io.open(p) as f:`.
 - `BytesIO(initial: String = "") → BytesIO` — an in-memory buffer, usable wherever a stream is expected.
 
@@ -708,7 +708,8 @@ the last digit between platforms.
 - `lgamma(x: Number) → Float` — the natural logarithm of `|gamma(x)|`; the same poles.
 - `erf(x: Number) → Float` — the error function.
 - `erfc(x: Number) → Float` — `1 - erf(x)`, accurate for large `x`.
-- `floor(x: Number) → Integer` — round down. Throws if the result does not fit an Integer, or on NaN.
+- `floor(x: Number) → Integer` — round down. An Integer is returned unchanged; a Float whose result does not fit
+  an Integer throws, and so does NaN.
 - `ceil(x: Number) → Integer` — round up, with the same limits.
 - `trunc(x: Number) → Float` — round toward zero. The result is a Float, unlike that of `floor`.
 - `fabs(x: Number) → Float` — absolute value.
@@ -1117,7 +1118,7 @@ if path.isfile(full):
 ### Filesystem changes
 
 - `mkdir(path: String, exist_ok: Bool = False) → Bool` — create a directory and its missing parents, and
-  return `True`. If the path exists (even as a file) it throws, or returns `False` with `exist_ok = True`.
+  return `True`. An existing directory throws, or returns `False` with `exist_ok = True`. An existing file throws.
 - `remove(path: String, missing_ok: Bool = False) → Bool` — delete a file or an empty directory, and return
   `True`. If it does not exist it throws, or returns `False` with `missing_ok = True`.
 - `rmtree(path: String, missing_ok: Bool = False) → Bool` — delete a directory with **everything** in it, or a
@@ -1410,8 +1411,7 @@ tasks, ranges and other lazy iterables, and native functions. A function that ca
 because it refers to the module; one that captured `var f = math.sqrt` is not.
 
 **Functions and classes** travel with everything they need: captured variables are copied by value, helper
-functions and classes recursively, and recursion keeps working. Builtins are looked up in the loading VM. A
-function written inside an f-string cannot be loaded again, because its source is not a complete expression.
+functions and classes recursively, and recursion keeps working. Builtins are looked up in the loading VM.
 
 **Instances** carry their class, so a fresh VM can load them without importing anything. If a class of the
 same name already exists where the blob is loaded, the instance uses **that** class. `_init_` does not run on
@@ -1512,8 +1512,8 @@ The process, its environment, and other programs.
   count on POSIX (`256` → `0`, `-1` → `255`). `None` means `0`. Any other value is printed to `stderr` and the
   exit code is `1`.
 
-`exit` runs no `finally` block and leaves no `with` block, and it **does not flush open files**: close them
-first, or their buffered data is lost. Standard output is flushed.
+`exit` runs no `finally` block and leaves no `with` block. Data already written to open files and to the
+standard streams is kept; files that other `parallel` workers have open are not flushed.
 
 The environment is shared by all `parallel` workers, and these functions may be called from any of them. On
 Windows, variables go through the ANSI code page, so characters outside it may be lost, and setting a variable
@@ -2113,8 +2113,8 @@ An immutable point in time with a resolution of one second, for the years −999
 - `dt.timestamp → Integer` — seconds since 1970.
 - `dt.iso() → String` — `"2024-01-31T12:00:00"`, without a zone (alias `dt.isoformat()`).
 - `dt.format(fmt: String) → String` — format with the directives of C's `strftime`, such as
-  `%Y-%m-%d %H:%M:%S`, `%A`, `%b` and `%j`. Which others exist depends on the platform. Do not use `%Z`, which
-  can name the local zone.
+  `%Y-%m-%d %H:%M:%S`, `%A`, `%b` and `%j`. Which others exist depends on the platform. The zone is always UTC
+  (`%Z` is `UTC`, `%z` is `+0000`).
 - `dt.add(seconds: Number) → DateTime` — a later time (a fraction is cut off).
 - `dt.sub(seconds: Number) → DateTime` — an earlier time.
 - `dt.diff(other: DateTime) → Integer` — `dt - other` in seconds.

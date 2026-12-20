@@ -1,0 +1,19 @@
+# A directory is neither a file to open nor, when it is a file, a directory that already exists.
+var io = import("io")
+var path = import("path")
+var message = Function(f):
+    try:
+        return f()
+    catch as e:
+        return e
+var base = path.join(path.gettempdir(), "kirito_spec_files_and_directories")
+discard path.rmtree(base, missing_ok = True)
+discard path.mkdir(base)
+var file = path.join(base, "file")
+with io.open(file, "w") as f:
+    discard f.write("x")
+for mode in ["r", "w", "a", "r+", "rb"]:
+    io.print("directory" in message(Function(): return io.open(base, mode)))
+io.print(path.mkdir(base, exist_ok = True), "not a directory" in message(Function(): return path.mkdir(file, exist_ok = True)))
+io.print("not a directory" in message(Function(): return path.mkdir(file)))
+discard path.rmtree(base)

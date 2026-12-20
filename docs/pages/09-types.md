@@ -354,8 +354,8 @@ method. `x[a:b]` calls `_getitem_(self, Slice(a, b, None))`; a mixed subscript `
 `_getitem_(self, i, Slice(a, b, None))`. Detect one with `type(key) == "Slice"` and resolve it with
 `key.indices(len(...))`.
 
-A `List` also accepts a `Slice` value as its key (`xs[slice(1, 4)]` equals `xs[1:4]`); a String, a Bytes and a
-range take only the `a:b:c` syntax. List slice **assignment** works with any iterable: `xs[1:3] = [...]` splices
+A `List`, a `String` and a `Bytes` also accept a `Slice` value as their key: `xs[slice(1, 4)]` equals `xs[1:4]`.
+List slice **assignment** works with any iterable: `xs[1:3] = [...]` splices
 (resizing the list), while an extended-step target (`xs[::2] = [...]`) requires a value of matching length or
 throws `list slice assignment size mismatch`.
 
