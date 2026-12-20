@@ -179,8 +179,6 @@ public:
     bool equals(const ObjectArena&, const Object& other) const override { return this == &other; }
 };
 
-// Wrap a member function's positional implementation so it ALSO accepts keyword arguments, without
-// touching the impl. `params` names the positional slots. On a keyword call,
 // The `(other, rel_tol = 1e-9, abs_tol = 0.0)` signature that EVERY native numeric type's `.compare`
 // carries (Integer/Float, Matrix, Complex, ComplexMatrix, Tensor) — the tolerant counterpart to the
 // language's exact `==`. One definition, so the tolerances can't drift apart between types.
@@ -198,6 +196,8 @@ inline std::vector<NativeParam> toleranceSig(KiritoVM& vm, RootScope& rs) {
     return sig;
 }
 
+// Wrap a member function's positional implementation so it ALSO accepts keyword arguments, without
+// touching the impl. `params` names the positional slots. On a keyword call,
 // positionals fill left-to-right, keywords bind by name, any slot left as a hole before the last
 // supplied one is filled with None, and trailing unset slots are dropped — so the impl receives
 // exactly the variable-length span it always did (its own None/arity checks still apply). A

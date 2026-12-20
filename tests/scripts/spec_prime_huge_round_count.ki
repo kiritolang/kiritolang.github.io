@@ -1,0 +1,6 @@
+# A round count beyond 32 bits is not truncated to zero rounds, which would accept every composite.
+var io = import("io")
+var int = import("int")
+var n = 41 * 43
+for rounds in [2 ** 31, 2 ** 32, 2 ** 40]:
+    io.print(int.isprobableprime(n, rounds), int.big(n).isprobableprime(rounds))

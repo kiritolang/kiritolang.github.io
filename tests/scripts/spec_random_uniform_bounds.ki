@@ -1,0 +1,10 @@
+# uniform stays finite over the widest range; sigma 0 gives mu.
+var io = import("io")
+var random = import("random")
+var r = random.Random(1)
+var ok = True
+for i in range(1000):
+    var x = r.uniform(-1.7e308, 1.7e308)
+    if not (x >= -1.7e308 and x <= 1.7e308):
+        ok = False
+io.print(ok, r.uniform(5, 5), r.gauss(1, 0))

@@ -1,0 +1,5 @@
+# A List that contains itself is rejected at the rank limit instead of filling the memory.
+var tensor = import("tensor")
+var l = [0]
+l[0] = l
+discard tensor.Tensor(l)

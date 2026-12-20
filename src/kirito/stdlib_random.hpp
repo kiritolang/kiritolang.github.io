@@ -122,6 +122,12 @@ public:
                                                    : below(span + 1);
         return static_cast<int64_t>(static_cast<uint64_t>(lo) + offset);
     }
+    // The point u (in [0, 1)) of the way from a to b. Never b itself, although the rounded sum may reach it.
+    static double between(double a, double b, double u) {
+        const double distance = b - a;
+        double x = std::isfinite(distance) ? distance * u + a : 2.0 * ((b / 2.0 - a / 2.0) * u + a / 2.0);
+        return x == b && a != b ? std::nextafter(b, a) : x;
+    }
     std::size_t indexBelow(std::size_t n) { return static_cast<std::size_t>(below(n)); }
 
     // Draw one element uniformly from `pool` WITH replacement — the shared primitive behind `choice`
@@ -173,10 +179,10 @@ public:
                 double lo = asNum(vm, a[0]), hi = asNum(vm, a[1]);
                 if (!std::isfinite(lo) || !std::isfinite(hi))
                     throw KiritoError("uniform: a and b must be finite numbers");
-                double x = std::visit(
-                    [lo, hi](auto& e) { return std::uniform_real_distribution<double>(lo, hi)(e); },
+                const double u = std::visit(
+                    [](auto& e) { return std::uniform_real_distribution<double>(0.0, 1.0)(e); },
                     rng(vm, self).engine);
-                return vm.makeFloat(x);
+                return vm.makeFloat(RandomState::between(lo, hi, u));
             });
         if (name == "gauss" || name == "normalvariate")
             return bind(std::string(name).c_str(), {"mu", "sigma"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -187,10 +193,10 @@ public:
                 if (!std::isfinite(mu) || !std::isfinite(sigma))
                     throw KiritoError("gauss: mu and sigma must be finite numbers");
                 if (sigma < 0.0) throw KiritoError("gauss: sigma must be non-negative");
-                double x = std::visit(
-                    [mu, sigma](auto& e) { return std::normal_distribution<double>(mu, sigma)(e); },
+                const double z = std::visit(   // scaled here: sigma 0 is outside std::normal_distribution's domain
+                    [](auto& e) { return std::normal_distribution<double>(0.0, 1.0)(e); },
                     rng(vm, self).engine);
-                return vm.makeFloat(x);
+                return vm.makeFloat(z * sigma + mu);
             });
         if (name == "expovariate")
             return bind("expovariate", {"lambd"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {

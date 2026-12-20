@@ -1,0 +1,6 @@
+# Tensors made by a lazy source stay alive while stack builds the copies it joins.
+var io = import("io")
+var tensor = import("tensor")
+var s = tensor.stack(map(Function(i): return tensor.full([2], i), range(20000)))
+io.print(s.shape(), s[19999], s.sum())
+io.print(tensor.stack(map(Function(i): return tensor.full([2], i), range(3)), 1))

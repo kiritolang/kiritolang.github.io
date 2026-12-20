@@ -158,10 +158,10 @@ public:
             return Value(vm, std::fabs(mathNum(vm, a[0])));
         });
         m.fn("degrees", {{"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, mathNum(vm, a[0]) * 180.0 / std::numbers::pi);
+            return Value(vm, mathNum(vm, a[0]) * (180.0 / std::numbers::pi));
         });
         m.fn("radians", {{"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, mathNum(vm, a[0]) * std::numbers::pi / 180.0);
+            return Value(vm, mathNum(vm, a[0]) * (std::numbers::pi / 180.0));
         });
         m.fn("floor", {{"x", "Number"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (vm.arena().deref(a[0]).kind() == ValueKind::Integer) return a[0];   // exact beyond 2^53 too
@@ -206,30 +206,35 @@ public:
             if (!items) throw KiritoError("prod expects an iterable");
             bool isFloat = false, intOverflow = false;
             double f = 1.0;
-            int64_t n = 1;
+            // The exact product as sign and magnitude: -2^63 is a result although +2^63 is not.
+            uint64_t magnitude = 1;
+            bool negative = false;
+            auto multiply = [&](int64_t v) {
+                f *= static_cast<double>(v);
+                negative = negative != (v < 0);
+                const uint64_t factor = v < 0 ? 0ull - static_cast<uint64_t>(v) : static_cast<uint64_t>(v);
+                // A zero factor makes the result 0 and clears any earlier overflow.
+                if (v == 0) { magnitude = 0; intOverflow = false; }
+                else if (__builtin_mul_overflow(magnitude, factor, &magnitude)) intOverflow = true;
+            };
             if (a.size() > 1) {
                 const Object& s = vm.arena().deref(a[1]);
                 if (s.kind() == ValueKind::Float) { isFloat = true; f = static_cast<const FloatVal&>(s).value(); }
-                else if (s.kind() == ValueKind::Integer) { n = static_cast<const IntVal&>(s).value(); f = static_cast<double>(n); }
+                else if (s.kind() == ValueKind::Integer) multiply(static_cast<const IntVal&>(s).value());
                 else throw KiritoError("prod start must be a number");
             }
             for (Handle h : items.value()) {
                 const Object& o = vm.arena().deref(h);
                 if (o.kind() == ValueKind::Float) { isFloat = true; f *= static_cast<const FloatVal&>(o).value(); }
-                else if (o.kind() == ValueKind::Integer) {
-                    int64_t v = static_cast<const IntVal&>(o).value();
-                    // A zero factor makes the exact result 0 (trivially an Integer), so it clears any
-                    // earlier overflow — otherwise prod([2**62, 4, 0]) throws though its answer is 0.
-                    if (v == 0) { n = 0; intOverflow = false; }
-                    else if (__builtin_mul_overflow(n, v, &n)) intOverflow = true;  // track; only an error if the result stays Integer
-                    f *= static_cast<double>(v);
-                }
+                else if (o.kind() == ValueKind::Integer) multiply(static_cast<const IntVal&>(o).value());
                 else throw KiritoError("prod expects numbers");
             }
             // Like its siblings (factorial/comb/perm/lcm), an Integer prod throws on overflow rather
             // than silently wrapping. A Float in the mix makes the result Float (no overflow concept).
-            if (!isFloat && intOverflow) throw KiritoError("prod result too large for Integer");
-            return isFloat ? Value(vm, f) : Value(vm, n);
+            if (isFloat) return Value(vm, f);
+            const uint64_t limit = static_cast<uint64_t>(INT64_MAX) + (negative ? 1u : 0u);
+            if (intOverflow || magnitude > limit) throw KiritoError("prod result too large for Integer");
+            return Value(vm, static_cast<int64_t>(negative ? 0ull - magnitude : magnitude));
         });
         // comb(n, k) / perm(n, k): combinations / partial permutations, computed without overflow
         // for the common small cases (throws if the exact result exceeds int64).

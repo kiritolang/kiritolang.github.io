@@ -1,0 +1,16 @@
+# An argument of the wrong type is reported under the name of the method that was called.
+var io = import("io")
+var message = Function(f):
+    try:
+        return f()
+    catch as e:
+        return e
+io.print(message(Function(): return "ab".strip(1)))
+io.print(message(Function(): return "ab".lstrip(1)))
+io.print(message(Function(): return "ab".rstrip(1)))
+io.print(message(Function(): return "ab".find(1)))
+io.print(message(Function(): return "ab".rfind(1)))
+io.print(message(Function(): return "ab".index(1)))
+io.print(message(Function(): return "ab".rindex(1)))
+io.print(message(Function(): return "ab".partition(1)))
+io.print(message(Function(): return "ab".rpartition(1)))

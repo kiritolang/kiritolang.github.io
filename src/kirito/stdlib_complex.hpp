@@ -69,7 +69,7 @@ public:
             return z == c->z;
         // A Complex equals a real number when its imaginary part is zero (so Complex(2,0) == 2).
         if (other.kind() == ValueKind::Integer)
-            return z.imag() == 0.0 && z.real() == static_cast<double>(static_cast<const IntVal&>(other).value());
+            return z.imag() == 0.0 && intFloatEqual(static_cast<const IntVal&>(other).value(), z.real());
         if (other.kind() == ValueKind::Float)
             return z.imag() == 0.0 && z.real() == static_cast<const FloatVal&>(other).value();
         return false;
@@ -274,7 +274,7 @@ inline std::unique_ptr<ComplexMatrixVal> fromTensor(tensor::Tensor<cdouble> tt) 
     return std::make_unique<ComplexMatrixVal>(std::move(tt));
 }
 
-// Determinant (Gaussian elimination) and inverse (Gauss-Jordan) come from the shared tensor engine;
+// Determinant (Gaussian elimination) and inverse come from the shared tensor engine;
 // these wrappers add the ComplexMatrix-specific square check and translate engine errors.
 inline cdouble determinant(const ComplexMatrixVal& m) {
     if (m.rows() != m.cols()) throw KiritoError("determinant requires a square ComplexMatrix");
@@ -436,9 +436,10 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
         Handle fn = a[0];
         auto& m = self_m(vm, self);
         auto out = cpx::makeMatrix(m.rows(), m.cols());
-        for (std::size_t i = 0; i < m.data().size(); ++i) {
+        const std::vector<cdouble> source = m.data();   // a copy: `fn` may resize this very matrix
+        for (std::size_t i = 0; i < source.size(); ++i) {
             RootScope rs(vm);
-            std::array<Handle, 1> args{rs.add(cpx::make(vm, m.data()[i]))};
+            std::array<Handle, 1> args{rs.add(cpx::make(vm, source[i]))};
             out->data()[i] = cpx::asComplex(vm, vm.arena().deref(fn).call(vm, args), "apply result");
         }
         return vm.alloc(std::move(out));

@@ -262,11 +262,35 @@ inline bool toUint64(const Big& n, uint64_t& out) {
     out = u;
     return true;
 }
-inline double toDouble(const Big& n) {
-    double d = 0.0;
-    for (std::size_t i = n.mag.size(); i-- > 0;) d = d * 4294967296.0 + n.mag[i];
-    return n.neg ? -d : d;
+// |n| * 2^bits
+inline std::vector<uint32_t> shiftedLeft(const std::vector<uint32_t>& mag, std::size_t bits) {
+    std::vector<uint32_t> out(bits / 32, 0);
+    out.insert(out.end(), mag.begin(), mag.end());
+    out.push_back(0);
+    if (const unsigned shift = bits % 32)
+        for (std::size_t i = out.size(); i-- > bits / 32;)
+            out[i] = (out[i] << shift) | (i > bits / 32 ? out[i - 1] >> (32 - shift) : 0);
+    return out;
 }
+// The Float nearest to x / y, whatever the size of the operands. y must not be 0.
+inline double ratio(const Big& x, const Big& y) {
+    if (x.isZero()) return 0.0;
+    // Scale so that the whole quotient has 55 or 56 bits, more than a double holds, and let an inexact one
+    // end in a 1: then the conversion rounds once, and correctly.
+    const std::int64_t scale = 55 - (static_cast<std::int64_t>(bitLength(x)) - static_cast<std::int64_t>(bitLength(y)));
+    Big dividend{false, scale > 0 ? shiftedLeft(x.mag, static_cast<std::size_t>(scale)) : x.mag};
+    Big divisor{false, scale < 0 ? shiftedLeft(y.mag, static_cast<std::size_t>(-scale)) : y.mag};
+    dividend.trim();
+    divisor.trim();
+    const auto [quotient, remainder] = divmodFloor(dividend, divisor);
+    uint64_t bits = 0;
+    toUint64(quotient, bits);
+    if (!remainder.isZero()) bits |= 1;
+    const int exponent = static_cast<int>(std::clamp<std::int64_t>(-scale, -100000, 100000));
+    const double magnitude = std::ldexp(static_cast<double>(bits), exponent);
+    return x.neg != y.neg ? -magnitude : magnitude;
+}
+inline double toDouble(const Big& n) { return ratio(n, fromU64(1)); }
 
 inline std::string toString(const Big& n, int base = 10) {
     if (n.isZero()) return "0";
@@ -603,10 +627,10 @@ inline bool isPrimeU64(uint64_t n) {
 // slow — fallback for larger values. `isprime` uses this; the deterministic polynomial-time AKS test
 // (`isPrimeAKS`, exposed as `isprimeaks`) is a separate, far-slower option.
 inline bool isPrimeExact(const Big& n) {
-    int64_t v;
-    if (toInt64(n, v)) return v >= 0 && isPrimeU64(static_cast<uint64_t>(v));
+    uint64_t v;
+    if (toUint64(n, v)) return isPrimeU64(v);
     if (n.neg) return false;
-    if ((n.mag[0] & 1) == 0) return false;    // n > 2^63 and even
+    if ((n.mag[0] & 1) == 0) return false;
     Big two = fromInt64(2), i = fromInt64(3), limit = isqrt(n);
     while (cmp(i, limit) <= 0) {
         if (divmodFloor(n, i).second.isZero()) return false;
@@ -645,7 +669,7 @@ inline bool isPrimeAKS(const Big& n, uint64_t maxdegree = kAksDefaultMaxDegree) 
     return true;
 }
 // Probabilistic primality: Miller-Rabin with `rounds` random bases from the OS CSPRNG.
-inline bool isProbablePrime(const Big& n, int rounds) {
+inline bool isProbablePrime(const Big& n, int64_t rounds) {
     if (n.neg) return false;
     Big one = fromInt64(1), two = fromInt64(2), three = fromInt64(3);
     if (cmp(n, two) < 0) return false;
@@ -660,7 +684,7 @@ inline bool isProbablePrime(const Big& n, int rounds) {
     Big nm1 = sub(n, one), nm2 = sub(n, two), d = nm1;
     int s = 0;
     while ((d.mag[0] & 1) == 0) { d = shr1(d); ++s; }
-    for (int i = 0; i < rounds; ++i) {
+    for (int64_t i = 0; i < rounds; ++i) {
         Big a = randomInRange(two, nm2);
         Big x = modpow(a, d, n);
         if (cmp(x, one) == 0 || cmp(x, nm1) == 0) continue;
@@ -673,7 +697,7 @@ inline bool isProbablePrime(const Big& n, int rounds) {
     }
     return true;
 }
-inline Big randomPrime(int bits, int rounds) {
+inline Big randomPrime(int bits, int64_t rounds) {
     if (bits < 2) throw KiritoError("randomprime: bits must be >= 2");
     while (true) {
         Big n = randomBits(bits);
@@ -807,7 +831,7 @@ inline Handle BigIntVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
             return make(vm, divmodFloor(val, b).second);
         case BinOp::Div:                                    // true division -> Float (language-wide rule)
             if (b.isZero()) throw KiritoError("division by zero");
-            return vm.makeFloat(toDouble(val) / toDouble(b));
+            return vm.makeFloat(ratio(val, b));
         case BinOp::Pow: return powOp(vm, val, b);
         case BinOp::Eq: return vm.makeBool(cmp(val, b) == 0);
         case BinOp::Ne: return vm.makeBool(cmp(val, b) != 0);
@@ -865,7 +889,7 @@ inline Handle BigIntVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             [self, selfVal](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 int64_t rounds = Value(vm, a[0]).asInt("rounds");
                 if (rounds < 1) throw KiritoError("isprobableprime: rounds must be >= 1");
-                return vm.makeBool(isProbablePrime(selfVal(vm, self), static_cast<int>(rounds)));
+                return vm.makeBool(isProbablePrime(selfVal(vm, self), rounds));
             },
             std::vector<Handle>{self}));
     }
@@ -1020,7 +1044,7 @@ public:
             int64_t rounds = args[1].asInt("isprobableprime rounds");
             if (rounds < 1) throw KiritoError("isprobableprime: rounds must be >= 1");
             return vm.makeBool(isProbablePrime(coerce(vm, args[0].handle(), "isprobableprime n"),
-                                               static_cast<int>(rounds)));
+                                               rounds));
         });
         m.fn("randomprime", {{"bits", "Integer"}, {"rounds", "Integer", vm.makeInt(25)}}, "BigInt",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -1030,7 +1054,7 @@ public:
             if (bits < 2) throw KiritoError("randomprime: bits must be >= 2");
             if (bits > 1 << 16) throw KiritoError("randomprime: bits too large");
             if (rounds < 1) throw KiritoError("randomprime: rounds must be >= 1");
-            return make(vm, randomPrime(static_cast<int>(bits), static_cast<int>(rounds)));
+            return make(vm, randomPrime(static_cast<int>(bits), rounds));
         });
 
         m.value("zero", make(vm, Big{}));

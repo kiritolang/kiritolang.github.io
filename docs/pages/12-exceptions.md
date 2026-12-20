@@ -209,7 +209,7 @@ All of these fire only with inlining enabled; `--no-inline` demotes `InlineFunct
 
 | Message | Cause | Fix |
 |---|---|---|
-| `an InlineFunction literal cannot be used as a value (it must be called directly, or bound to a name with …) — use Function for a first-class function value` | A bare `InlineFunction(...)` literal materialized as a value — passed as an argument, returned, put in a collection, or assigned to an existing name | Bind it with `var`, call it directly, or use `Function` |
+| `an InlineFunction literal cannot be used as a value (it must be called directly, or bound with … to a name that is never bound again) — use Function for a first-class function value` | A bare `InlineFunction(...)` literal materialized as a value — passed as an argument, returned, put in a collection, or assigned to an existing name | Bind it with `var`, call it directly, or use `Function` |
 | `InlineFunction cannot be a class method (dispatch is dynamic) — use Function` | An `InlineFunction` bound as a method in a `class` body | Use `Function` for the method |
 | `cannot inline InlineFunction '<name>': it is recursive (an InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)` | A self- or mutually-recursive `InlineFunction` | Use `Function` for a recursive helper |
 | `cannot inline InlineFunction '<name>': inlining depth limit reached — use Function` | Nested inlining exceeded the depth cap | Reduce nesting, or use `Function` |
@@ -737,7 +737,8 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `cannot slice a 0-D tensor` / `item() requires a tensor with exactly one element, got <n>` | Slicing a scalar / `.item()` on a multi-element tensor | Use `.item()` on a 0-D / reduce first |
 | `boolean mask must match the tensor shape` | `t[mask]` with a wrong-shaped mask | Match the mask shape |
 | `tensor division by zero` / `tensor division by zero (reciprocal of 0)` / `tensor modulo by zero` / `tensor floor-division by zero` | A zero divisor | Use a non-zero divisor |
-| `tensor <fn>: math domain error (got <x>)` / `tensor pow: math domain error (negative base <x> with a non-integer exponent <y>)` / `tensor pow: math domain error (zero to a negative power)` / `tensor clip: lower bound <lo> is greater than upper bound <hi>` | Out-of-domain element math | Keep elements in domain / order clip bounds |
+| `nograd: _exit_ without _enter_` | `_exit_` of a `nograd()` object called by hand | Use it with `with` |
+| `tensor <fn>: math domain error (got <x>)` / `tensor pow: math domain error (negative base <x> with a non-integer exponent <y>)` / `tensor pow: math domain error (zero to a negative power)` / `tensor clip: a bound is NaN` / `tensor clip: lower bound <lo> is greater than upper bound <hi>` | Out-of-domain element math | Keep elements in domain / order clip bounds |
 | `Tensor dtype must be "Float" or "Complex"` | Unknown `dtype=` string | Use `"Float"` or `"Complex"` |
 | `this math op is Float-only on tensors (use the complex module for complex math)` / `** is Float-only on tensors (use the complex module for complex powers)` / `pow is Float-only on tensors` / `% and // are Float-only on tensors` / `<who>: Float tensors only (this op is not defined for Complex)` | A Float-only op on a Complex tensor | Use a Float tensor / the `complex` module |
 | `ordering comparisons are not defined for Complex tensors (complex is unordered)` | `<`/`>`/… on a Complex tensor | Complex is unordered — use a Float tensor |

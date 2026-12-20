@@ -168,7 +168,7 @@ public:
     ValueKind kind() const { return ref().kind(); }
     std::string typeName() const { return ref().typeName(); }
     bool truthy() const { return ref().truthy(); }
-    std::string str() const { return vm_->stringify(h_); }
+    std::string str() const { return vm().stringify(h_); }
 
     // Kind predicates — cheap peeks that let a native function pick a branch before wrapping.
     bool isNone() const { return kind() == ValueKind::None; }
@@ -223,7 +223,7 @@ public:
 
     // Length across any type that has one (String/List/Dict/Set/Bytes/…). Throws if none.
     std::size_t len() const {
-        auto n = ref().length(*vm_);
+        auto n = ref().length(vm());
         if (!n) throw KiritoError("type '" + typeName() + "' has no length");
         return static_cast<std::size_t>(*n);
     }
@@ -235,13 +235,13 @@ public:
     // List/Set/Dict elements. No arena allocation happens in the loop, so nothing is swept before the
     // pins are taken.
     std::vector<Value> items() const {
-        auto it = ref().iterate(*vm_);
+        auto it = ref().iterate(vm());
         if (!it) throw KiritoError("type '" + typeName() + "' is not iterable");
         std::vector<Value> out;
         out.reserve(it->size());
         for (Handle e : *it) {
             Value v;
-            v.adopt(*vm_, e);
+            v.adopt(vm(), e);
             out.push_back(std::move(v));
         }
         return out;
@@ -249,7 +249,7 @@ public:
 
     // Structural equality via the value protocol (exact — the same predicate Kirito's `==` uses).
     bool equals(const Value& other) const {
-        return ref().equals(vm_->arena(), other.ref());
+        return ref().equals(vm().arena(), other.ref());
     }
 
     // Full operator surface — delegates to the shared BinOp/UnOp dispatch, so a Kirito `a + b` and a
@@ -276,7 +276,7 @@ public:
     explicit operator bool() const { return truthy(); }
     bool operator!() const { return !truthy(); }
     // Kirito's `in` / `not in`.
-    bool contains(const Value& v) const { return ref().contains(*vm_, v.h_); }
+    bool contains(const Value& v) const { return ref().contains(vm(), v.h_); }
 
     // Hash. Throws (`unhashable type '<T>'`) on an unhashable object — same policy as Set/Dict
     // insertion. Value-protocol identity is preserved: two `equals`-equal values hash the same.
@@ -296,30 +296,31 @@ public:
     // Call this Value as a callable, forwarding positional handles. The result is a fresh, not-yet-
     // rooted allocation, so pin it (adopting) — a GC before first use would otherwise sweep it. A19-2.
     Value call(std::span<const Handle> args) const {
-        return Value::adopting(*vm_, ref().call(*vm_, args));
+        return Value::adopting(vm(), ref().call(vm(), args));
     }
     // Convenience: call with primitives / Values captured in an initializer list.
     Value call(std::initializer_list<detail::Anything> args) const {
         // Root each freshly-materialised arg handle: a later toHandle() alloc, or the callee's
         // newScope prologue, would otherwise sweep an earlier unrooted arg (A09-3).
-        RootScope rs(*vm_);
+        RootScope rs(vm());
         std::vector<Handle> hs;
         hs.reserve(args.size());
-        for (const auto& a : args) hs.push_back(rs.add(a.toHandle(*vm_)));
+        for (const auto& a : args) hs.push_back(rs.add(a.toHandle(vm())));
         return call(std::span<const Handle>(hs));
     }
 
     // Attribute access, matching the object protocol. getAttr may synthesise a fresh value (a bound
     // method, a computed property), so pin the result against a GC before first use. A19-2.
     Value getAttr(std::string_view name) const {
-        return Value::adopting(*vm_, ref().getAttr(*vm_, h_, name));
+        return Value::adopting(vm(), ref().getAttr(vm(), h_, name));
     }
     void setAttr(std::string_view name, const Value& v) const {
-        ref().setAttr(*vm_, name, v.h_);
+        ref().setAttr(vm(), name, v.h_);
     }
 
 protected:
     Object& ref() const { requireBound(); return vm_->arena().deref(h_); }
+    bool compare(BinOp op, const Value& r) const;
     [[noreturn]] void typeError(const char* who, const char* want) const {
         throw KiritoError(std::string(who) + " expected " + want + ", got '" + typeName() + "'");
     }
@@ -980,51 +981,51 @@ private:
 
 inline detail::Anything::Anything(const Value& val) : v(val.handle()) {}
 
-inline Bool    Value::asBoolV(const char* who)   const { return Bool(*vm_, h_, who); }
-inline Integer Value::asInteger(const char* who) const { return Integer(*vm_, h_, who); }
-inline Float   Value::asFloatV(const char* who)  const { return Float(*vm_, h_, who); }
-inline String  Value::asString(const char* who)  const { return String(*vm_, h_, who); }
-inline List    Value::asList(const char* who)    const { return List(*vm_, h_, who); }
-inline Dict    Value::asDict(const char* who)    const { return Dict(*vm_, h_, who); }
-inline Set     Value::asSet(const char* who)     const { return Set(*vm_, h_, who); }
-inline Bytes   Value::asBytes(const char* who)   const { return Bytes(*vm_, h_, who); }
+inline Bool    Value::asBoolV(const char* who)   const { return Bool(vm(), h_, who); }
+inline Integer Value::asInteger(const char* who) const { return Integer(vm(), h_, who); }
+inline Float   Value::asFloatV(const char* who)  const { return Float(vm(), h_, who); }
+inline String  Value::asString(const char* who)  const { return String(vm(), h_, who); }
+inline List    Value::asList(const char* who)    const { return List(vm(), h_, who); }
+inline Dict    Value::asDict(const char* who)    const { return Dict(vm(), h_, who); }
+inline Set     Value::asSet(const char* who)     const { return Set(vm(), h_, who); }
+inline Bytes   Value::asBytes(const char* who)   const { return Bytes(vm(), h_, who); }
 
 inline std::optional<Bool> Value::tryBoolV() const {
-    return isBool() ? std::optional<Bool>(Bool(*vm_, h_)) : std::nullopt;
+    return isBool() ? std::optional<Bool>(Bool(vm(), h_)) : std::nullopt;
 }
 inline std::optional<Integer> Value::tryInteger() const {
-    return isInt() ? std::optional<Integer>(Integer(*vm_, h_)) : std::nullopt;
+    return isInt() ? std::optional<Integer>(Integer(vm(), h_)) : std::nullopt;
 }
 inline std::optional<Float> Value::tryFloatV() const {
-    return isFloat() ? std::optional<Float>(Float(*vm_, h_)) : std::nullopt;
+    return isFloat() ? std::optional<Float>(Float(vm(), h_)) : std::nullopt;
 }
 inline std::optional<String> Value::tryString() const {
-    return isString() ? std::optional<String>(String(*vm_, h_)) : std::nullopt;
+    return isString() ? std::optional<String>(String(vm(), h_)) : std::nullopt;
 }
 inline std::optional<List> Value::tryList() const {
-    return isList() ? std::optional<List>(List(*vm_, h_)) : std::nullopt;
+    return isList() ? std::optional<List>(List(vm(), h_)) : std::nullopt;
 }
 inline std::optional<Dict> Value::tryDict() const {
-    return isDict() ? std::optional<Dict>(Dict(*vm_, h_)) : std::nullopt;
+    return isDict() ? std::optional<Dict>(Dict(vm(), h_)) : std::nullopt;
 }
 inline std::optional<Set> Value::trySet() const {
-    return isSet() ? std::optional<Set>(Set(*vm_, h_)) : std::nullopt;
+    return isSet() ? std::optional<Set>(Set(vm(), h_)) : std::nullopt;
 }
 inline std::optional<Bytes> Value::tryBytes() const {
-    return isBytes() ? std::optional<Bytes>(Bytes(*vm_, h_)) : std::nullopt;
+    return isBytes() ? std::optional<Bytes>(Bytes(vm(), h_)) : std::nullopt;
 }
 
 // Value::at — negative-index element access via the object protocol (works for List/String/etc).
 // getItem may allocate a fresh result (a 1-char String, a Bytes byte, a slice), so pin it against a
 // GC before first use — a bare String/Bytes index otherwise returns a dangling handle. A19-2.
 inline Value Value::at(std::ptrdiff_t i) const {
-    Handle key = vm_->makeInt(static_cast<int64_t>(i));
+    Handle key = vm().makeInt(static_cast<int64_t>(i));
     std::array<Handle, 1> keys{key};
-    return Value::adopting(*vm_, ref().getItem(*vm_, keys));
+    return Value::adopting(vm(), ref().getItem(vm(), keys));
 }
 inline std::vector<std::pair<Value, Value>> Value::pairs() const { return asDict("pairs").pairs(); }
 inline bool Value::has(std::string_view k) const { return asDict("has").contains(k); }
-inline Value Value::get(std::string_view k) const { return asDict("get").at(Value(*vm_, k)); }
+inline Value Value::get(std::string_view k) const { return asDict("get").at(Value(vm(), k)); }
 inline Value Value::get(std::string_view k, Value dflt) const { return asDict("get").get(k, dflt); }
 
 // --- Operator definitions — delegate to applyBinaryOp/applyUnaryOp (defined in runtime.hpp) -------
@@ -1032,71 +1033,40 @@ inline Value Value::get(std::string_view k, Value dflt) const { return asDict("g
 // that is not yet rooted anywhere the GC can see, so it must be PINNED (adopting) — else a GC
 // between the op and the caller's first use of the result sweeps it (dangling handle / UAF). A19-1.
 inline Value Value::operator+(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::Add, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::Add, h_, r.h_));
 }
 inline Value Value::operator-(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::Sub, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::Sub, h_, r.h_));
 }
 inline Value Value::operator*(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::Mul, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::Mul, h_, r.h_));
 }
 inline Value Value::operator/(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::Div, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::Div, h_, r.h_));
 }
 inline Value Value::operator%(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::Mod, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::Mod, h_, r.h_));
 }
 inline Value Value::operator-() const {
-    return Value::adopting(*vm_, applyUnaryOp(*vm_, UnOp::Neg, h_));
+    return Value::adopting(vm(), applyUnaryOp(vm(), UnOp::Neg, h_));
 }
 inline Value Value::floordiv(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::FloorDiv, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::FloorDiv, h_, r.h_));
 }
 inline Value Value::pow(const Value& r) const {
-    return Value::adopting(*vm_, applyBinaryOp(*vm_, BinOp::Pow, h_, r.h_));
+    return Value::adopting(vm(), applyBinaryOp(vm(), BinOp::Pow, h_, r.h_));
 }
-inline bool Value::operator==(const Value& r) const {
-    Handle h = applyBinaryOp(*vm_, BinOp::Eq, h_, r.h_);
-    return vm_->arena().deref(h).truthy();  // truthy(), not static_cast<BoolVal&>: a user _eq_/_lt_/…
-                                            // may return a non-Bool (applyBinaryOp hands it back raw),
-                                            // which the cast would type-confuse (UB). truthy() matches
-                                            // how Kirito's own `if a == b` consumes the result.
+// truthy(), not static_cast<BoolVal&>: a user `_eq_`/`_lt_`/... may return a non-Bool, which applyBinaryOp
+// hands back as it is. It is how Kirito's own `if a == b` reads the result.
+inline bool Value::compare(BinOp op, const Value& r) const {
+    return vm().arena().deref(applyBinaryOp(vm(), op, h_, r.h_)).truthy();
 }
-inline bool Value::operator!=(const Value& r) const {
-    Handle h = applyBinaryOp(*vm_, BinOp::Ne, h_, r.h_);
-    return vm_->arena().deref(h).truthy();  // truthy(), not static_cast<BoolVal&>: a user _eq_/_lt_/…
-                                            // may return a non-Bool (applyBinaryOp hands it back raw),
-                                            // which the cast would type-confuse (UB). truthy() matches
-                                            // how Kirito's own `if a == b` consumes the result.
-}
-inline bool Value::operator<(const Value& r) const {
-    Handle h = applyBinaryOp(*vm_, BinOp::Lt, h_, r.h_);
-    return vm_->arena().deref(h).truthy();  // truthy(), not static_cast<BoolVal&>: a user _eq_/_lt_/…
-                                            // may return a non-Bool (applyBinaryOp hands it back raw),
-                                            // which the cast would type-confuse (UB). truthy() matches
-                                            // how Kirito's own `if a == b` consumes the result.
-}
-inline bool Value::operator<=(const Value& r) const {
-    Handle h = applyBinaryOp(*vm_, BinOp::Le, h_, r.h_);
-    return vm_->arena().deref(h).truthy();  // truthy(), not static_cast<BoolVal&>: a user _eq_/_lt_/…
-                                            // may return a non-Bool (applyBinaryOp hands it back raw),
-                                            // which the cast would type-confuse (UB). truthy() matches
-                                            // how Kirito's own `if a == b` consumes the result.
-}
-inline bool Value::operator>(const Value& r) const {
-    Handle h = applyBinaryOp(*vm_, BinOp::Gt, h_, r.h_);
-    return vm_->arena().deref(h).truthy();  // truthy(), not static_cast<BoolVal&>: a user _eq_/_lt_/…
-                                            // may return a non-Bool (applyBinaryOp hands it back raw),
-                                            // which the cast would type-confuse (UB). truthy() matches
-                                            // how Kirito's own `if a == b` consumes the result.
-}
-inline bool Value::operator>=(const Value& r) const {
-    Handle h = applyBinaryOp(*vm_, BinOp::Ge, h_, r.h_);
-    return vm_->arena().deref(h).truthy();  // truthy(), not static_cast<BoolVal&>: a user _eq_/_lt_/…
-                                            // may return a non-Bool (applyBinaryOp hands it back raw),
-                                            // which the cast would type-confuse (UB). truthy() matches
-                                            // how Kirito's own `if a == b` consumes the result.
-}
+inline bool Value::operator==(const Value& r) const { return compare(BinOp::Eq, r); }
+inline bool Value::operator!=(const Value& r) const { return compare(BinOp::Ne, r); }
+inline bool Value::operator<(const Value& r) const { return compare(BinOp::Lt, r); }
+inline bool Value::operator<=(const Value& r) const { return compare(BinOp::Le, r); }
+inline bool Value::operator>(const Value& r) const { return compare(BinOp::Gt, r); }
+inline bool Value::operator>=(const Value& r) const { return compare(BinOp::Ge, r); }
 
 }  // namespace kirito
 

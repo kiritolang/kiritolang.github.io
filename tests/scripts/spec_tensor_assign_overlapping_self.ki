@@ -1,0 +1,14 @@
+# Assigning a tensor to a region of itself reads the old elements, not the ones just written.
+var io = import("io")
+var tensor = import("tensor")
+var a = tensor.Tensor([1.0, 2.0, 3.0, 4.0])
+a[::-1] = a
+io.print(a)
+var b = tensor.Tensor([[1.0, 2.0], [3.0, 4.0]])
+b[::-1, ::-1] = b
+io.print(b)
+var c = tensor.Tensor([1.0, 2.0, 3.0], "Complex")
+c[::-1] = c
+io.print(c)
+a[:] = a
+io.print(a)

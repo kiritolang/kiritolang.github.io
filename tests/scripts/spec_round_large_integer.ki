@@ -1,0 +1,4 @@
+# round of an Integer is that Integer, also where a Float could not hold it.
+var io = import("io")
+for n in [0, -1, 2 ** 53 + 1, -(2 ** 53) - 1, 9223372036854775807, -9223372036854775807 - 1]:
+    io.print(round(n) == n)

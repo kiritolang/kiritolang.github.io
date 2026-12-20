@@ -1,0 +1,19 @@
+# A callback that replaces the matrix being mapped must not touch memory outside the result.
+var io = import("io")
+var matrix = import("matrix")
+var complex = import("complex")
+var m = matrix.ones(2, 2)
+var growreal = Function(x):
+    m._setstate_([1, 1000, [5.0] * 1000])
+    return x + 1
+io.print(m.apply(growreal))
+var c = complex.ones(2, 2)
+var growcomplex = Function(x):
+    c._setstate_([1, 1000, [[5.0, 0.0]] * 1000])
+    return x + 1
+io.print(c.apply(growcomplex))
+var s = matrix.ones(2, 2)
+var shrink = Function(x):
+    s._setstate_([1, 1, [5.0]])
+    return x + 1
+io.print(s.apply(shrink))

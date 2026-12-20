@@ -293,13 +293,9 @@ private:
 // mutators). It early-outs on the common case (a young container — fresh call scopes, freshly-built
 // containers) with a single byte test and no arena access.
 //
-// Two overloads: one when the arena is already in hand (the collection/Dict/Set/Instance/Module
-// mutators), one for EnvValue (which holds no arena — it reaches the arena via KiritoVM::activeVM()
-// only on the rare old-container path). Declared here (Object is complete); DEFINED in runtime.hpp
-// after KiritoVM is complete. Both are no-ops until the generational machinery is active.
+// Declared here (Object is complete); DEFINED in runtime.hpp after KiritoVM is complete.
 class ObjectArena;
 inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value);
-inline void gcWriteBarrier(Object* container, Handle value);
 // Card-aware form for List/Dict/Set: besides remembering the old->young edge, it marks the written
 // entry's card so a minor rescans only that region. Unlike the 3-arg form it must NOT early-out on
 // gcRemembered() before marking — a container remembered at entry 5 and later written at entry 9000

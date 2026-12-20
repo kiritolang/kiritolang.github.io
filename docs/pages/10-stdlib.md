@@ -220,7 +220,7 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.conjugate() → ComplexMatrix` — element-wise conjugate.
 - `m.hermitian() → ComplexMatrix` — the conjugate transpose (alias `m.conjugatetranspose()`).
 - `m.determinant() → Complex` — by Gaussian elimination, O(n³); `0` for a singular matrix.
-- `m.inverse() → ComplexMatrix` — by Gauss-Jordan elimination, O(n³); throws if singular.
+- `m.inverse() → ComplexMatrix` — by Gaussian elimination, O(n³); throws if singular.
 - `m.trace() → Complex` — the sum of the diagonal.
 - `m.apply(fn) → ComplexMatrix` — a new matrix with `fn` applied to each element.
 - `m.norm() → Float` — the Euclidean 2-norm `sqrt(Σ |zᵢ|²)`.
@@ -452,7 +452,7 @@ A min-heap kept in an ordinary List. The elements are compared with `<`.
 Arbitrary-precision integers: the `BigInt` type, exact integer functions, and primality tests.
 
 Every argument of these functions, except `fromstring`, `bits`, `rounds` and `maxdegree`, is a `BigInt`, an
-Integer or a Bool; a Float throws. A result that would need more than about 40 million decimal digits throws.
+Integer or a Bool; a Float throws. A result that would need more than about 10 million decimal digits throws.
 
 - `BigInt(value) → BigInt` — from an Integer, another BigInt, or a String: decimal, or with a `0x`/`0o`/`0b`
   prefix, with an optional sign and surrounding spaces (alias `big`).
@@ -497,8 +497,8 @@ not available ([`random.hasentropy`](#random) tells). No number below 2 is prime
 
 Operators: `+ - * // % / **`, `-n`, and comparisons, with a BigInt or an Integer on the right. The BigInt must
 be the **left** operand (`int.big(2) + 3`, not `3 + int.big(2)`), except for `==` and `!=`. `//` and `%` round
-toward negative infinity, as for Integer. `/` and a negative exponent give a Float, where a huge operand
-becomes `inf`. A BigInt equals and hashes like the same Integer, so the two are interchangeable as `Dict` and
+toward negative infinity, as for Integer. `/` and a negative exponent give a Float, correctly
+rounded, which is `inf` if it is too large. A BigInt equals and hashes like the same Integer, so the two are interchangeable as `Dict` and
 `Set` keys. It is not accepted as an index. `String(n)` gives the decimal digits.
 
 ```kirito
@@ -667,7 +667,7 @@ For snapshots that keep types, shared references and cycles, see [`serialize`](#
 ## math
 
 Functions on real numbers. An argument is an Integer or a Float; a Bool throws. An Integer is converted to
-Float first, so beyond ±2⁵³ it may lose precision, also in `floor` and `ceil`.
+Float first, so beyond ±2⁵³ it may lose precision, except in `floor`, `ceil` and the Integer functions.
 
 An argument outside the domain of a function throws a `math domain error`: `sqrt(-1)`, `log(0)`, `asin(2)`,
 `acosh(0)`, `atanh(1)`, `gamma(0)`, `pow(-2, 0.5)`, `pow(0, -1)`, `fmod(1, 0)` and the like. NaN passes
@@ -764,7 +764,7 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.transpose() → Matrix` — the transpose.
 - `m.determinant() → Float` — by Gaussian elimination with partial pivoting, O(n³); `0.0` for a singular
   matrix.
-- `m.inverse() → Matrix` — by Gauss-Jordan elimination, O(n³); throws `matrix is singular (no inverse)` if
+- `m.inverse() → Matrix` — by Gaussian elimination, O(n³); throws `matrix is singular (no inverse)` if
   singular.
 - `m.trace() → Float` — the sum of the diagonal.
 - `m.sum() → Float` — the sum of all elements.
@@ -1156,7 +1156,7 @@ anything an attacker must not guess, use the [secure functions](#secure-random-f
 - `r.generator → String` — `"xoshiro"` or `"mersenne_twister"`.
 - `r.seed(a: Integer) → None` — restart the generator from a seed.
 - `r.random() → Float` — uniform in `[0, 1)`.
-- `r.uniform(a, b) → Float` — uniform in `[a, b)`, for finite `a ≤ b`.
+- `r.uniform(a, b) → Float` — uniform from `a` up to but not including `b`, both finite.
 - `r.randint(a, b) → Integer` — uniform in `[a, b]`, **both** ends included; throws if `a > b`.
 - `r.randrange([start, ]stop[, step]) → Integer` — a member of `range(start, stop, step)`; throws if that is
   empty or has more than 2⁶³−1 members.

@@ -331,10 +331,10 @@ private:
         return nullptr;
     }
 
-    // Diagnose exactly why a guaranteed InlineFunction call could not inline and throw the matching
-    // compile error (uncatchable, like every other compile error). Messages follow Kirito's bare
-    // lowercase what:why(how-to-fix) idiom. Only reached under inliningEnabled(); --no-inline demotes
-    // InlineFunction to a plain Function so none of these fire.
+    // Diagnose exactly why a guaranteed InlineFunction call could not inline and throw the matching compile
+    // error (a function body compiles at its first call, so a `try` around that call can catch it). Messages
+    // follow Kirito's bare lowercase what:why(how-to-fix) idiom. Only reached under inliningEnabled();
+    // --no-inline demotes InlineFunction to a plain Function so none of these fire.
     [[noreturn]] void throwInlineFailure(const ast::CallExpr& e, const ast::FunctionExpr& fn) const {
         std::string nm = fn.name.empty() ? std::string("<anonymous>") : fn.name;
         // Reached only after BOTH the single-expression and the multi-statement candidacy declined —
@@ -552,7 +552,7 @@ private:
 
         // 1. Explicit arguments — matched positional-then-keyword like the runtime binder, evaluated ONCE
         //    in call-site SOURCE ORDER, in the CALLER context (inlineRebind_ still points at the caller's
-        //    frame). Arity / unknown-keyword / duplicate errors are compile-time and uncatchable.
+        //    frame). Arity / unknown-keyword / duplicate errors are compile-time.
         std::size_t pos = 0;
         for (const auto& arg : e.args) {
             std::size_t idx;
@@ -1232,8 +1232,8 @@ private:
                 throw KiritoError("InlineFunction cannot be a class method (dispatch is dynamic) — use Function",
                                   e.span);
             throw KiritoError("an InlineFunction literal cannot be used as a value (it must be called directly, "
-                              "or bound to a name with `var f = InlineFunction(...)`) — use Function for a "
-                              "first-class function value", e.span);
+                              "or bound with `var f = InlineFunction(...)` to a name that is never bound again) — "
+                              "use Function for a first-class function value", e.span);
         }
         proto_.funcs.push_back(&e);
         emit(Op::MakeFunction, static_cast<uint32_t>(proto_.funcs.size() - 1), e.span);

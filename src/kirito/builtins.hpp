@@ -134,6 +134,39 @@ inline std::string floatToRoundtrip(double d) {
 inline constexpr double kTwo63 = 9223372036854775808.0;
 inline bool doubleFitsInt64(double d) { return d >= -kTwo63 && d < kTwo63; }
 
+// Exact three-way comparison of an int64 and a double, WITHOUT the lossy (double)int round-trip that
+// collapses |int| > 2^53 (e.g. 2^53+1 and the float 2^53 are distinct, and INT64_MAX != 2.0^63).
+// Returns -1 (i < f), 0 (i == f), +1 (i > f), or 2 (UNORDERED — f is NaN). This is what keeps
+// Integer↔Float ==/!=/<,<=,>,>= EXACT, so equality agrees with ordering and with hashing.
+inline int compareIntFloat(int64_t i, double f) {
+    if (f != f) return 2;                                 // NaN is unordered with everything
+    if (f >= kTwo63) return -1;                            // f >= 2^63 > every int64  -> i < f (shared boundary, builtins.hpp)
+    if (f < -kTwo63) return +1;                            // f < -2^63 < every int64  -> i > f
+    double ff = std::floor(f);                             // f now in [-2^63, 2^63): floor(f) fits int64
+    int64_t fi = static_cast<int64_t>(ff);                // exact (ff integral and in range)
+    if (i < fi) return -1;
+    if (i > fi) return +1;
+    return f > ff ? -1 : 0;                                // i == floor(f); a fractional part means i < f
+}
+inline bool intFloatEqual(int64_t i, double f) { return compareIntFloat(i, f) == 0; }
+
+// Floor-modulo of doubles: fmod is exact but truncates toward zero, so correct it to take the divisor's
+// sign. Forming it as x - floor(x/y)*y would lose the remainder for a large |x/y|.
+inline double floorModD(double x, double y) {
+    const double r = std::fmod(x, y);
+    return r != 0.0 && (r < 0.0) != (y < 0.0) ? r + y : r;
+}
+// Floor-division that agrees with floorModD: floorDivD(x, y) * y + floorModD(x, y) is x. floor(x / y) does
+// not, because x / y may already have been rounded up to a whole number (1.0 / 0.1 is 10.0, the floor is 9).
+inline double floorDivD(double x, double y) {
+    const double r = std::fmod(x, y);
+    double quotient = (x - r) / y;                                    // whole, up to a rounding error
+    if (r != 0.0 && (r < 0.0) != (y < 0.0)) quotient -= 1.0;
+    if (quotient == 0.0) return std::copysign(0.0, x / y);
+    const double whole = std::floor(quotient);
+    return quotient - whole > 0.5 ? whole + 1.0 : whole;
+}
+
 // Convert a double to int64 safely: casting a NaN/inf/out-of-range double to int64 is UB, so guard.
 // `who` names the operation for a contextual, structured diagnostic (e.g. "Integer", "floor").
 inline int64_t toInt64Checked(double d, const char* who) {
@@ -223,7 +256,7 @@ public:
     // Bool is its own type and — Kirito is strongly typed — never compares equal to an Integer
     // (`True == 1` is False; `{True: _, 1: _}` keeps two distinct keys). So the only hash constraint is
     // AMONG Bools (equal Bools share a hash), which the two-valued `value_` satisfies trivially. Hashing
-    // to 0/1 via the same std::hash<int64_t> the Integer/BigInt families use is just a simple, stable
+    // to 0/1 via the same integer hash the Integer/BigInt families use is just a simple, stable
     // choice: True and Integer 1 may land in the same bucket, but equals() keeps them separate keys.
     HashValue hash() const override { return hashmix::hashInt(value_ ? 1 : 0); }
 
@@ -261,7 +294,7 @@ public:
     }
     bool hashable() const override { return true; }
     HashValue hash() const override { return hash_; }
-    // A String's hash() is a fixed std::hash an attacker can precompute collisions for, so bucket
+    // A String's hash() is a fixed, public function an attacker can precompute collisions for, so bucket
     // placement keys the VM's random seed in at the byte level (SipHash) — see hashmix.hpp / Object.
     std::size_t bucketHash(std::uint64_t seed) const override {
         // Dict/Set lookups call this on every access; the string is immutable and a VM's seed is fixed

@@ -58,16 +58,14 @@ inline constexpr std::size_t kMaxElems = 64ull * 1024 * 1024;
 inline constexpr std::size_t kMaxRank = 64;
 inline std::size_t checkedNumel(const Shape& s) {
     if (s.size() > kMaxRank) throw TensorError("Tensor has too many dimensions (max 64)");
-    // A zero along any axis means zero elements — no allocation — so the shape is fine regardless of
-    // the other (possibly huge) dims (np.zeros((10**8, 0)) is valid). Short-circuit before the cap so
-    // a large dim paired with a 0 dim isn't falsely rejected as "too large".
-    for (std::size_t d : s) if (d == 0) return 0;
     std::size_t n = 1;
+    bool empty = false;
     for (std::size_t d : s) {
+        if (d == 0) { empty = true; continue; }   // the others still bound the loops over an empty tensor
         if (n > kMaxElems / d) throw TensorError("Tensor too large");
         n *= d;
     }
-    return n;
+    return empty ? 0 : n;
 }
 
 // Row-major (C-order) strides for a shape: the step, in elements, to move one index along each axis.
@@ -454,41 +452,15 @@ T determinant(const Tensor<T>& t) {
     return det;
 }
 
-// Inverse via Gauss-Jordan elimination on [A | I] — O(n^3), the fast method.
+// The inverse solves A X = I — O(n^3), and singular exactly where `solve` and `determinant` say so.
 template <class T>
 Tensor<T> inverse(const Tensor<T>& t) {
     if (t.ndim() != 2 || t.shape[0] != t.shape[1]) throw TensorError("inverse requires a square 2-D tensor");
-    std::size_t n = t.shape[0];
-    std::vector<T> a = t.data;
-    double scale = maxAbsElem(t);
-    if (!std::isfinite(scale)) throw TensorError("matrix contains a non-finite value (inf or NaN)");  // else an inf element throws the misleading "singular"
-    double tol = (scale > 0.0 ? scale : 1.0) * 1e-15;  // scale-relative singularity threshold
-    Tensor<T> inv(Shape{n, n});
-    for (std::size_t i = 0; i < n; ++i) inv.data[i * n + i] = T{1};
-    for (std::size_t k = 0; k < n; ++k) {
-        std::size_t piv = k;
-        for (std::size_t i = k + 1; i < n; ++i)
-            if (std::abs(a[i * n + k]) > std::abs(a[piv * n + k])) piv = i;
-        double pmag = std::abs(a[piv * n + k]);   // |pivot| is real for both real and complex T
-        if (!std::isfinite(pmag)) throw TensorError("matrix contains a non-finite value (inf or NaN)");
-        if (pmag < tol) throw TensorError("matrix is singular (no inverse)");
-        if (piv != k)
-            for (std::size_t j = 0; j < n; ++j) {
-                std::swap(a[k * n + j], a[piv * n + j]);
-                std::swap(inv.data[k * n + j], inv.data[piv * n + j]);
-            }
-        T d = a[k * n + k];
-        for (std::size_t j = 0; j < n; ++j) { a[k * n + j] = a[k * n + j] / d; inv.data[k * n + j] = inv.data[k * n + j] / d; }
-        for (std::size_t i = 0; i < n; ++i) {
-            if (i == k) continue;
-            T f = a[i * n + k];
-            for (std::size_t j = 0; j < n; ++j) {
-                a[i * n + j] = a[i * n + j] - f * a[k * n + j];
-                inv.data[i * n + j] = inv.data[i * n + j] - f * inv.data[k * n + j];
-            }
-        }
-    }
-    return inv;
+    const LU<T> f = luFactor(t);
+    if (f.singular) throw TensorError("matrix is singular (no inverse)");
+    Tensor<T> identity(t.shape);
+    for (std::size_t i = 0; i < f.n; ++i) identity.data[i * f.n + i] = T{1};
+    return luSolve(f, std::move(identity));
 }
 
 // ---- coordinate helpers ----------------------------------------------------------------------

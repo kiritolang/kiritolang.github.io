@@ -1,0 +1,6 @@
+# The quotient of two numbers beyond the Float range is a Float if it fits one, rounded once.
+var io = import("io")
+var int = import("int")
+io.print(int.pow(10, 400) / int.pow(10, 399), -int.pow(10, 400) / int.pow(10, 400))
+io.print(int.pow(10, 400) / 1, 1.0 == int.big(1) / 1, int.big(1) / int.pow(10, 400))
+io.print((int.big("18603251750560048969") / int.big("-5")).repr())

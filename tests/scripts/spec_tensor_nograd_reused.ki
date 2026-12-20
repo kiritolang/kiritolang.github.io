@@ -1,0 +1,9 @@
+# Entering the same nograd context twice must not leave gradient tracking off.
+var io = import("io")
+var tensor = import("tensor")
+var quiet = tensor.nograd()
+with quiet:
+    with quiet:
+        pass
+    io.print((tensor.ones([1], requiresgrad = True) * 2).requiresgrad())
+io.print((tensor.ones([1], requiresgrad = True) * 2).requiresgrad())

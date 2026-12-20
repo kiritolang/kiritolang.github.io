@@ -1,0 +1,8 @@
+# Every norm of a tensor with a NaN is NaN, wherever the NaN stands. The count of non-zeros is a count.
+var io = import("io")
+var math = import("math")
+var tensor = import("tensor")
+for data in [[math.nan, 1.0], [1.0, math.nan]]:
+    for ord in [1, 2, 3, math.inf, -math.inf, 0]:
+        io.print(ord, tensor.norm(tensor.Tensor(data), ord))
+io.print(tensor.norm(tensor.Tensor([3.0, -4.0]), math.inf), tensor.norm(tensor.Tensor([3.0, -4.0]), -math.inf))

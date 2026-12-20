@@ -1,0 +1,4 @@
+# Trial division stays native up to 64 bits: this took hours one step beyond the Integer range.
+var io = import("io")
+var int = import("int")
+io.print(int.isprime(int.big("9223372036854775837")), int.isprime(int.big("18446744073709551557")), int.isprime(int.big("18446744073709551559")))

@@ -1,0 +1,8 @@
+var io = import("io")
+var math = import("math")
+var tensor = import("tensor")
+var complex = import("complex")
+io.print(tensor.Tensor([math.nan]).angle(), tensor.searchsorted(tensor.Tensor([1.0, 2.0]), math.nan))
+io.print(tensor.Tensor([1e308, 1.2e308]).median().compare(1.1e308))
+io.print(math.degrees(2e306).compare(1.1459155902616465e308), math.radians(1e308).compare(1.7453292519943295e306))
+io.print(complex.Complex(2.0 ** 53, 0) == 2 ** 53 + 1, complex.Complex(2.0 ** 53, 0) == 2 ** 53)

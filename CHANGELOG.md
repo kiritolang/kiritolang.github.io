@@ -19,6 +19,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `itertools.permutations` and `combinations` throw on a negative `r`.
 - `tabular`: `Series.astype` throws on an unknown dtype, and `DataFrame(index=...)` checks the index length.
 - `int.isprobableprime` uses 40 rounds by default (was 25).
+- Float `//` is the exact floor and agrees with `%`: `1.0 // 0.1` is `9.0`, not `10.0`. `inf // x` is NaN.
 - `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
 
 ### Language
@@ -109,4 +110,18 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Tensor operations that drop the gradient (`diag`, `tril`, `triu`, `real`, `imag`, `conj`, `angle`, a partial
   index) warn like the others.
 - `ki --gc-threshold` with something that is not a positive number is an error. It was ignored.
+- `Matrix.apply` and `ComplexMatrix.apply` could write outside the result if the callback resized the matrix.
+- `tensor.stack` and `concatenate` over a lazy source could fail with "dangling handle".
+- `t[::-1] = t` and other overlapping assignments of a tensor to itself corrupted it.
+- `int.isprobableprime` and `randomprime` did no test at all for a huge round count.
+- `inverse` of a matrix and `tensor.inv` reject exactly the singular matrices that `solve` does, instead of
+  returning garbage for some. Other results may differ in the last digits.
+- `round` of an Integer is exact. `int.isprime` is fast up to 2**64, not 2**63. `BigInt` true division is
+  correctly rounded also where the operands exceed a Float. `math.prod` gives every result that fits.
+- Tensor: `norm` with an infinite order, `angle` and `searchsorted` respect NaN; `linspace` ends exactly at
+  `stop`; gradients of `x ** 0` at 0 and of divisions by tiny numbers; `-0.0` survives broadcasting; nested use
+  of one `nograd()` object; a List that contains itself is an error.
+- `random.uniform` never returns its upper bound or infinity.
+- `lstrip`, `rstrip`, `rindex` and `rpartition` name themselves in their error messages.
+- C++: using an empty `Value` throws instead of crashing.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.

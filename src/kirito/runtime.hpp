@@ -159,21 +159,6 @@ inline bool floatEqual(double l, double r) {
 }
 // (floatClose — the numeric .compare() tolerance — now lives in common.hpp so the stdlib modules,
 // compiled before this header, can share the one implementation.)
-// Exact three-way comparison of an int64 and a double, WITHOUT the lossy (double)int round-trip that
-// collapses |int| > 2^53 (e.g. 2^53+1 and the float 2^53 are distinct, and INT64_MAX != 2.0^63).
-// Returns -1 (i < f), 0 (i == f), +1 (i > f), or 2 (UNORDERED — f is NaN). This is what keeps
-// Integer↔Float ==/!=/<,<=,>,>= EXACT, so equality agrees with ordering and with hashing.
-inline int compareIntFloat(int64_t i, double f) {
-    if (f != f) return 2;                                 // NaN is unordered with everything
-    if (f >= kTwo63) return -1;                            // f >= 2^63 > every int64  -> i < f (shared boundary, builtins.hpp)
-    if (f < -kTwo63) return +1;                            // f < -2^63 < every int64  -> i > f
-    double ff = std::floor(f);                             // f now in [-2^63, 2^63): floor(f) fits int64
-    int64_t fi = static_cast<int64_t>(ff);                // exact (ff integral and in range)
-    if (i < fi) return -1;
-    if (i > fi) return +1;
-    return f > ff ? -1 : 0;                                // i == floor(f); a fractional part means i < f
-}
-inline bool intFloatEqual(int64_t i, double f) { return compareIntFloat(i, f) == 0; }
 // Two's-complement wraparound for the int64 operators. Signed overflow is UB in C++, so we do the
 // arithmetic in uint64_t (where wraparound is defined) and reinterpret — giving consistent,
 // well-defined behavior on overflow instead of undefined behavior. (Kirito ints are fixed int64;
@@ -304,16 +289,11 @@ inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
             case BinOp::Mul: { return vm.makeFloat(x * y); } break;
             case BinOp::FloorDiv: {
                 if (y == 0.0) throw KiritoError("float division by zero");
-                return vm.makeFloat(std::floor(x / y));
+                return vm.makeFloat(floorDivD(x, y));
             } break;
             case BinOp::Mod: {
                 if (y == 0.0) throw KiritoError("float modulo by zero");
-                // `x - floor(x/y)*y` loses the remainder for large |x/y| (`1e17 % 3` -> 0 not 1) and gives
-                // NaN for an infinite divisor (`0*inf`). Use fmod (exact truncated remainder) + the Python
-                // floor-mod sign correction so the result takes the divisor's sign and stays in [0,|y|).
-                double r = std::fmod(x, y);
-                if (r != 0.0 && ((r < 0.0) != (y < 0.0))) r += y;
-                return vm.makeFloat(r);
+                return vm.makeFloat(floorModD(x, y));
             } break;
             case BinOp::Pow: {
                 // Match math.pow's domain policy (a NaN operand passes through): 0**-n (= 1/0) and a
@@ -1392,13 +1372,13 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         });
     if (name == "strip" || name == "lstrip" || name == "rstrip") {
         bool left = name != "rstrip", right = name != "lstrip";
-        return bind(std::string(name).c_str(), {"chars"}, [self, recv, left, right](KiritoVM& vm, std::span<const Handle> a) {
+        return bind(std::string(name).c_str(), {"chars"}, [self, recv, left, right, method = std::string(name)](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& s = recv(vm, self);
             // With an optional `chars` argument, trim any of those characters; otherwise whitespace.
             // Match by CODE POINT (not byte) so a multibyte char in `chars` can't peel a shared
             // continuation byte off a multibyte char in `s` and corrupt the UTF-8.
             bool hasChars = !a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None;
-            std::string chars = hasChars ? asStr(vm, a[0], "strip") : std::string();
+            std::string chars = hasChars ? asStr(vm, a[0], method.c_str()) : std::string();
             std::vector<unsigned> stripCps;
             if (hasChars) for (std::size_t st : utf8Starts(chars)) stripCps.push_back(utf8DecodeAt(chars, st));
             auto isTrim = [&](unsigned cp) {
@@ -1608,7 +1588,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         bool raise = name == "rindex";
         return bindReq(std::string(name), 1, {"sub", "start", "end"}, [self, recv, raise, window, byteToCp](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& s = recv(vm, self);
-            const std::string& sub = asStr(vm, a[0], "rfind");
+            const std::string& sub = asStr(vm, a[0], raise ? "rindex" : "rfind");
             auto [lo, hi] = window(vm, a, 1, s);
             std::size_t bp = (hi >= sub.size()) ? s.rfind(sub, hi - sub.size()) : std::string::npos;
             if (bp == std::string::npos || bp < lo) {
@@ -1712,7 +1692,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         bool right = name == "rpartition";
         return bindReq(std::string(name), 1, {"sep"}, [self, recv, right](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
-            const std::string& sep = asStr(vm, a[0], "partition");
+            const std::string& sep = asStr(vm, a[0], right ? "rpartition" : "partition");
             if (sep.empty()) throw KiritoError("empty separator");
             std::size_t pos = right ? s.rfind(sep) : s.find(sep);
             RootScope rs(vm);
@@ -3940,6 +3920,7 @@ inline void KiritoVM::installBuiltins() {
             return vm.makeFloat(r / f);
 #endif
         }
+        if (xo.kind() == ValueKind::Integer) return a[0];   // a Float could not hold every Integer
         if (std::isnan(x)) throw KiritoError("cannot round NaN to Integer");
         if (std::isinf(x)) throw KiritoError("cannot round infinity to Integer");
         if (!doubleFitsInt64(x)) throw KiritoError("rounded value out of Integer range");

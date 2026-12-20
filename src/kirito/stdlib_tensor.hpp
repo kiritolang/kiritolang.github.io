@@ -11,6 +11,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <span>
@@ -273,10 +274,10 @@ inline bool wantsGrad(KiritoVM& vm, std::initializer_list<const TensorVal*> ins)
 // axes (PyTorch's "sum_to"). Leading extra axes are summed away; size-1 axes are summed with keepdim.
 inline FT sumTo(FT g, const tensor::Shape& target) {
     auto plus = [](double x, double y) { return x + y; };
-    while (g.shape.size() > target.size()) g = tensor::reduceAxis(g, 0, plus);
+    while (g.shape.size() > target.size()) g = tensor::reduceAxis(g, 0, plus, 0.0);
     for (std::size_t i = 0; i < target.size(); ++i) {
         if (target[i] == 1 && g.shape[i] != 1) {
-            FT r = tensor::reduceAxis(g, i, plus);
+            FT r = tensor::reduceAxis(g, i, plus, 0.0);
             tensor::Shape ns = g.shape; ns[i] = 1;
             g = tensor::reshape(r, ns);
         }
@@ -286,7 +287,10 @@ inline FT sumTo(FT g, const tensor::Shape& target) {
 }
 
 // Expand a tensor to a (broadcast-compatible) target shape.
-inline FT broadcastTo(const FT& t, const tensor::Shape& target) { return tensor::add(FT(target, 0.0), t); }
+template <class T>
+tensor::Tensor<T> broadcastTo(const tensor::Tensor<T>& t, const tensor::Shape& target) {
+    return tensor::elementwise(tensor::Tensor<T>(target), t, [](T, T x) { return x; });
+}
 
 // Swap the last two axes (the batched matrix transpose).
 inline FT transposeLast2(const FT& t) {
@@ -340,9 +344,9 @@ inline Handle g_binop(KiritoVM& vm, char op, Handle ah, Handle bh) {
         } else if (op == '*') {
             if (ag) r.push_back(sumTo(tensor::mul(g, bcopy), ashape));
             if (bg) r.push_back(sumTo(tensor::mul(g, acopy), bshape));
-        } else {  // '/'  d(a/b): da = g/b ; db = -g*a/b^2
+        } else {  // '/'  d(a/b): da = g/b ; db = -(g/b)*(a/b)  (b*b could underflow to 0)
             if (ag) r.push_back(sumTo(tensor::div(g, bcopy), ashape));
-            if (bg) r.push_back(sumTo(tensor::negate(tensor::div(tensor::mul(g, acopy), tensor::mul(bcopy, bcopy))), bshape));
+            if (bg) r.push_back(sumTo(tensor::negate(tensor::mul(tensor::div(g, bcopy), tensor::div(acopy, bcopy))), bshape));
         }
         return r;
     };
@@ -626,6 +630,9 @@ inline void checkPowDomain(double base, double p) {
         throw KiritoError("tensor pow: math domain error (zero to a negative power)");
 }
 
+// d/dx x**p. x**0 is the constant 1, also at 0, where the general formula is 0 * inf.
+inline double powSlope(double x, double p) { return p == 0.0 ? 0.0 : p * std::pow(x, p - 1.0); }
+
 inline Handle g_math(KiritoVM& vm, Handle ah, MathOp k) {
     TensorVal& A = asT(vm, ah);
     if (A.isComplex())
@@ -655,7 +662,7 @@ inline Handle g_pow(KiritoVM& vm, Handle ah, double p) {
         FT d(acopy.shape);
         tensor::kernels::ewiseBinaryContig(
             g.data.data(), acopy.data.data(), d.data.data(), d.data.size(),
-            [p](double gv, double av) { return gv * p * std::pow(av, p - 1.0); });
+            [p](double gv, double av) { return gv * powSlope(av, p); });
         return {d};
     };
     return makeAutogradFloat(vm, std::move(out), {ah}, std::move(bw));
@@ -998,6 +1005,7 @@ inline Handle g_where(KiritoVM& vm, Handle cH, Handle aH, Handle bH) {
 inline Handle g_clip(KiritoVM& vm, Handle ah, double lo, double hi) {
     TensorVal& A = asT(vm, ah);
     const FT& a = reqFloat(A, "clip");
+    if (std::isnan(lo) || std::isnan(hi)) throw KiritoError("tensor clip: a bound is NaN");
     if (lo > hi) throw KiritoError("tensor clip: lower bound " + floatToString(lo) +
                                    " is greater than upper bound " + floatToString(hi));
     FT out = tensor::mapUnary(a, [lo, hi](double x) { return x < lo ? lo : (x > hi ? hi : x); });
@@ -1054,7 +1062,7 @@ inline Handle g_powT(KiritoVM& vm, Handle ah, Handle bh) {
     auto bw = [ag, bg, ash, bsh, acopy, bcopy](const FT& g) -> std::vector<FT> {
         FT ae = broadcastTo(acopy, g.shape), be = broadcastTo(bcopy, g.shape);
         std::vector<FT> r;
-        if (ag) { FT da(g.shape); for (std::size_t i = 0; i < g.data.size(); ++i) da.data[i] = g.data[i] * be.data[i] * std::pow(ae.data[i], be.data[i] - 1.0); r.push_back(sumTo(da, ash)); }
+        if (ag) { FT da(g.shape); for (std::size_t i = 0; i < g.data.size(); ++i) da.data[i] = g.data[i] * powSlope(ae.data[i], be.data[i]); r.push_back(sumTo(da, ash)); }
         if (bg) { FT db(g.shape); for (std::size_t i = 0; i < g.data.size(); ++i) {
             // d/db (a**b) = a**b * ln(a); ln(a) is undefined for a <= 0, so the exponent gradient is
             // 0 there (avoids 0 * -inf = NaN at a zero base), matching the NumPy/PyTorch convention.
@@ -1065,26 +1073,17 @@ inline Handle g_powT(KiritoVM& vm, Handle ah, Handle bh) {
     return makeAutogradFloat(vm, std::move(out), std::move(parents), std::move(bw));
 }
 
-// Python/NumPy floor-modulo for doubles: `fmod` truncates toward zero, so the remainder must be
-// sign-corrected to match floor-division (result takes the sign of the divisor). SSOT for tensor `%`,
-// mirroring scalar Float `%` (runtime.hpp) so `(a // b) * b + (a % b) == a` holds on tensors too.
-inline double floorModD(double x, double y) {
-    double r = std::fmod(x, y);
-    if (r != 0.0 && (r < 0.0) != (y < 0.0)) r += y;
-    return r;
-}
-
 // elementwise non-grad Float binary (mod / floordiv)
 inline Handle ewFloat(KiritoVM& vm, const FT& a, const FT& b, char kind) {
     return make(vm, tensor::elementwise(a, b, [kind](double x, double y) {
         if (y == 0.0) throw KiritoError(kind == '%' ? "tensor modulo by zero" : "tensor floor-division by zero");
-        return kind == '%' ? floorModD(x, y) : std::floor(x / y);
+        return kind == '%' ? floorModD(x, y) : floorDivD(x, y);
     }));
 }
 inline Handle ewFloatScalar(KiritoVM& vm, const FT& a, double s, char kind) {
     if (s == 0.0) throw KiritoError(kind == '%' ? "tensor modulo by zero" : "tensor floor-division by zero");
     return make(vm, tensor::mapUnary(a, [kind, s](double x) {
-        return kind == '%' ? floorModD(x, s) : std::floor(x / s);
+        return kind == '%' ? floorModD(x, s) : floorDivD(x, s);
     }));
 }
 
@@ -1133,7 +1132,7 @@ inline Handle g_flip(KiritoVM& vm, Handle ah, int64_t axis) {
 inline Handle g_broadcastToShape(KiritoVM& vm, Handle ah, tensor::Shape target) {
     TensorVal& A = asT(vm, ah);
     if (A.isComplex()) {
-        CT out = tensor::add(CT(target, cdouble(0, 0)), std::get<CT>(A.store));
+        CT out = broadcastTo(std::get<CT>(A.store), target);
         if (out.shape != target) throw KiritoError("broadcastto: cannot broadcast to the requested shape");
         return make(vm, std::move(out));
     }
@@ -1350,10 +1349,12 @@ inline Handle ptpT(KiritoVM& vm, Handle ah, int64_t axis) {
     FT mn = tensor::reduceAxis(a, ax, [](double x, double y) { return tensor::nanpropMin(x, y); });
     return make(vm, tensor::sub(mx, mn));
 }
+// The order of sorting and searching: NaN after every number.
+inline constexpr auto nanLast = [](double x, double y) { return x < y || (y != y && x == x); };
 inline Handle medianT(KiritoVM& vm, Handle ah, int64_t axis) {
     warnDetach(vm, "median()", asT(vm, ah));
     const FT& a = reqFloat(asT(vm, ah), "median");
-    auto med = [](std::vector<double> v) { if (v.empty()) throw KiritoError("median of an empty axis"); std::sort(v.begin(), v.end(), [](double x, double y) { return x < y || (y != y && x == x); }); std::size_t n = v.size(); return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]); };  // NaN sorts last, like sort/argsort/unique (a deliberate prior decision, pinned in r7_regressions)
+    auto med = [](std::vector<double> v) { if (v.empty()) throw KiritoError("median of an empty axis"); std::sort(v.begin(), v.end(), nanLast); std::size_t n = v.size(); return n % 2 ? v[n / 2] : std::midpoint(v[n / 2 - 1], v[n / 2]); };  // NaN sorts last, like sort/argsort/unique (a deliberate prior decision, pinned in r7_regressions)
     if (axis < 0) { if (a.data.empty()) throw KiritoError("median of an empty tensor"); return vm.makeFloat(med(a.data)); }
     std::size_t ax = static_cast<std::size_t>(axis);
     tensor::Shape os; for (std::size_t i = 0; i < a.ndim(); ++i) if (i != ax) os.push_back(a.shape[i]);
@@ -1397,7 +1398,7 @@ inline Handle sortT(KiritoVM& vm, Handle ah, int64_t axis) {
     FT out = a;
     forEachLine(a.shape, ax, [&](std::size_t base, std::size_t step, std::size_t len) {
         std::vector<double> line(len); for (std::size_t k = 0; k < len; ++k) line[k] = out.data[base + k * step];
-        std::sort(line.begin(), line.end(), [](double x, double y) { return x < y || (y != y && x == x); });  // NaN sorts last
+        std::sort(line.begin(), line.end(), nanLast);
         for (std::size_t k = 0; k < len; ++k) out.data[base + k * step] = line[k];
     });
     return make(vm, std::move(out));
@@ -1410,7 +1411,7 @@ inline Handle argsortT(KiritoVM& vm, Handle ah, int64_t axis) {
     std::size_t ax = axis < 0 ? a.ndim() - 1 : static_cast<std::size_t>(axis);
     forEachLine(a.shape, ax, [&](std::size_t base, std::size_t step, std::size_t len) {
         std::vector<std::size_t> idx(len); for (std::size_t k = 0; k < len; ++k) idx[k] = k;
-        std::stable_sort(idx.begin(), idx.end(), [&](std::size_t i, std::size_t j) { double x = a.data[base + i * step], y = a.data[base + j * step]; return x < y || (y != y && x == x); });  // NaN sorts last
+        std::stable_sort(idx.begin(), idx.end(), [&](std::size_t i, std::size_t j) { return nanLast(a.data[base + i * step], a.data[base + j * step]); });
         for (std::size_t k = 0; k < len; ++k) out.data[base + k * step] = static_cast<double>(idx[k]);
     });
     return make(vm, std::move(out));
@@ -1419,7 +1420,7 @@ inline Handle uniqueT(KiritoVM& vm, Handle ah) {
     warnDetach(vm, "unique()", asT(vm, ah));
     const FT& a = reqFloat(asT(vm, ah), "unique");
     std::vector<double> v = a.data;
-    std::sort(v.begin(), v.end(), [](double x, double y) { return x < y || (y != y && x == x); });  // NaN sorts last
+    std::sort(v.begin(), v.end(), nanLast);
     v.erase(std::unique(v.begin(), v.end()), v.end());
     // std::unique can't fold NaNs (NaN != NaN); they all sort to the end, so collapse that run to one.
     std::size_t k = 0;
@@ -1453,11 +1454,11 @@ inline Handle searchsortedT(KiritoVM& vm, Handle aH, Handle vH) {
     if (const auto* tv = dynamic_cast<const TensorVal*>(&vo)) {
         const FT& v = reqFloat(*tv, "searchsorted");
         FT out(v.shape);
-        for (std::size_t i = 0; i < v.data.size(); ++i) out.data[i] = static_cast<double>(std::lower_bound(a.data.begin(), a.data.end(), v.data[i]) - a.data.begin());
+        for (std::size_t i = 0; i < v.data.size(); ++i) out.data[i] = static_cast<double>(std::lower_bound(a.data.begin(), a.data.end(), v.data[i], nanLast) - a.data.begin());
         return make(vm, std::move(out));
     }
     double s = Value(vm, vH).asFloat("searchsorted value");
-    return vm.makeInt(static_cast<int64_t>(std::lower_bound(a.data.begin(), a.data.end(), s) - a.data.begin()));
+    return vm.makeInt(static_cast<int64_t>(std::lower_bound(a.data.begin(), a.data.end(), s, nanLast) - a.data.begin()));
 }
 
 // --- linear algebra (forward only; matmul/tensordot already cover the differentiable cases) ---
@@ -1495,8 +1496,8 @@ inline Handle normT(KiritoVM& vm, Handle ah, double ord) {
     if (ord == 0.0) { double c = 0; for (double x : a.data) c += (x != 0.0); return vm.makeFloat(c); }  // NumPy: count of nonzeros
     if (ord == 2.0) { double s = 0; for (double x : a.data) s += x * x; return vm.makeFloat(std::sqrt(s)); }
     if (std::isinf(ord)) {
-        if (ord > 0) { double m = 0; for (double x : a.data) m = std::max(m, std::fabs(x)); return vm.makeFloat(m); }
-        double m = HUGE_VAL; for (double x : a.data) m = std::min(m, std::fabs(x));  // ord == -inf: NumPy min|x|
+        if (ord > 0) { double m = 0; for (double x : a.data) m = tensor::nanpropMax(m, std::fabs(x)); return vm.makeFloat(m); }
+        double m = HUGE_VAL; for (double x : a.data) m = tensor::nanpropMin(m, std::fabs(x));  // ord == -inf: NumPy min|x|
         return vm.makeFloat(a.data.empty() ? 0.0 : m);
     }
     if (ord == 1.0) { double s = 0; for (double x : a.data) s += std::fabs(x); return vm.makeFloat(s); }
@@ -1627,7 +1628,7 @@ inline Handle angleT(KiritoVM& vm, Handle ah) {
     TensorVal& A = asT(vm, ah);
     warnDetach(vm, "angle()", A);
     constexpr double kPi = 3.14159265358979323846;
-    if (!A.isComplex()) { const FT& a = std::get<FT>(A.store); return make(vm, tensor::mapUnary(a, [](double x) { return x < 0 ? kPi : 0.0; })); }
+    if (!A.isComplex()) { const FT& a = std::get<FT>(A.store); return make(vm, tensor::mapUnary(a, [](double x) { return std::isnan(x) ? x : (x < 0 ? kPi : 0.0); })); }
     const CT& c = std::get<CT>(A.store); FT out(c.shape);
     for (std::size_t i = 0; i < c.data.size(); ++i) out.data[i] = std::arg(c.data[i]);
     return make(vm, std::move(out));
@@ -1661,6 +1662,7 @@ inline Handle TensorVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs)
                 throw KiritoError("% and // are Float-only on tensors");
             char kind = op == BinOp::Mod ? '%' : '/';
             tns::warnDetach(vm, op == BinOp::Mod ? "%" : "//", *this);
+            if (ot) tns::warnDetach(vm, op == BinOp::Mod ? "%" : "//", *ot);
             const FT& x = std::get<FT>(store);
             if (ot) return tns::ewFloat(vm, x, std::get<FT>(ot->store), kind);
             return tns::ewFloatScalar(vm, x, Value(vm, rhs).asFloat("scalar"), kind);
@@ -1815,6 +1817,8 @@ inline void TensorVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handl
         const Object& vo = vm.arena().deref(value);
         const auto* vt = dynamic_cast<const TensorVal*>(&vo);
         bool rhsScalarTensor = vt && vt->size() == 1;
+        std::optional<TensorVal> snapshot;   // `t[::-1] = t` reads what it is overwriting
+        if (vt == this) vt = isComplex() ? &snapshot.emplace(std::get<CT>(store)) : &snapshot.emplace(std::get<FT>(store));
         if (vt && !rhsScalarTensor && vt->shape() != g.outShape)
             throw KiritoError("Tensor assignment: value shape does not match the selected region");
         tensor::Shape coord(rank, 0);
@@ -2226,7 +2230,7 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     }
     if (name == "requiresgrad") return bind("requiresgrad", {"flag"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         auto& t = tns::asT(vm, self);
-        if (a.empty()) return vm.makeBool(t.requiresGrad);  // getter
+        if (a.empty() || vm.arena().deref(a[0]).kind() == ValueKind::None) return vm.makeBool(t.requiresGrad);  // getter
         bool f = vm.arena().deref(a[0]).truthy();
         if (f && t.isComplex()) throw KiritoError("gradients are Float-only (a Complex tensor cannot require grad)");
         t.requiresGrad = f;
@@ -2281,6 +2285,7 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         tensor::Shape shape;
         shape = tns::readShape(items[1]);
         tns::checkSize(shape);
+        if (dtype != "Float" && dtype != "Complex") throw KiritoError("Tensor dtype must be \"Float\" or \"Complex\"");
         if (dtype == "Complex") {
             std::vector<cdouble> data;
             for (Value e : items[2].items()) {
@@ -2328,19 +2333,21 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
 class NoGradCtx : public NativeClass<NoGradCtx> {
 public:
     static constexpr const char* kTypeName = "NoGradContext";
-    bool prev = true;
+    std::vector<bool> previous;   // one entry per `with` block this object is active in
     std::string str(StringifyCtx&) const override { return "<nograd>"; }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
         if (name == "_enter_") return makeMethod(vm, "_enter_", {}, [self](KiritoVM& v, std::span<const Handle>) -> Handle {
             auto& c = static_cast<NoGradCtx&>(v.arena().deref(self));
             auto& gm = tns::gradMode(v);
-            c.prev = gm.enabled;
+            c.previous.push_back(gm.enabled);
             gm.enabled = false;
             return self;
         }, std::vector<Handle>{self});
         if (name == "_exit_") return makeMethod(vm, "_exit_", {}, [self](KiritoVM& v, std::span<const Handle>) -> Handle {
             auto& c = static_cast<NoGradCtx&>(v.arena().deref(self));
-            tns::gradMode(v).enabled = c.prev;
+            if (c.previous.empty()) throw KiritoError("nograd: _exit_ without _enter_");
+            tns::gradMode(v).enabled = c.previous.back();
+            c.previous.pop_back();
             return v.none();
         }, std::vector<Handle>{self});
         return Object::getAttr(vm, self, name);
@@ -2371,11 +2378,11 @@ public:
             while (cur.isList()) {
                 auto it = cur.items();
                 shape.push_back(it.size());
+                if (shape.size() > tensor::kMaxRank)   // checked here: a List may contain itself
+                    throw KiritoError("Tensor: too many dimensions (max 64)");
                 if (it.empty()) break;
                 cur = it[0];
             }
-            if (shape.size() > tensor::kMaxRank)  // bound rec() depth up front (before building `shape`)
-                throw KiritoError("Tensor: too many dimensions (max 64)");
             tns::checkSize(shape);  // also enforces the rank cap (single-sourced in checkedNumel)
             std::vector<Handle> flat;
             std::function<void(Value, std::size_t)> rec = [&](Value v, std::size_t d) {
@@ -2556,6 +2563,7 @@ public:
             tns::checkSize({n});
             std::vector<double> data(n);
             for (std::size_t i = 0; i < n; ++i) data[i] = n == 1 ? start : start + (stop - start) * static_cast<double>(i) / static_cast<double>(n - 1);
+            if (n > 1) data[n - 1] = stop;   // the rounded formula may miss it, or step beyond it
             return tns::make(vm, TensorVal::FT(tensor::Shape{n}, std::move(data)));
         });
         auto likeFn = [](const char* nm, double fill, bool useVal) {
@@ -2631,18 +2639,20 @@ public:
         m.fn("triu", {{"t", "Tensor"}, {"k", "Integer", m.vm().makeInt(0)}}, "Tensor", triFn("triu", false));
 
         // ---- structural ----
-        auto readTensorList = [](KiritoVM& vm, Handle h) -> std::vector<Handle> {
+        // `rs` keeps the tensors of a lazy source alive for the caller.
+        auto readTensorList = [](KiritoVM& vm, RootScope& rs, Handle h) -> std::vector<Handle> {
             std::vector<Handle> hs;
             for (Value e : Value(vm, h).items()) {
                 if (!dynamic_cast<const TensorVal*>(&vm.arena().deref(e.handle()))) throw KiritoError("expected a List of Tensors");
-                hs.push_back(e.handle());
+                hs.push_back(rs.add(e.handle()));
             }
             if (hs.empty()) throw KiritoError("expected at least one Tensor");
             return hs;
         };
         m.fn("concatenate", {{"tensors", "List"}, {"axis", "Integer", m.vm().makeInt(0)}}, "Tensor",
              [readTensorList](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::vector<Handle> hs = readTensorList(vm, a[0]);
+            RootScope rs(vm);
+            std::vector<Handle> hs = readTensorList(vm, rs, a[0]);
             int64_t axisRaw = Args(vm, a, "concatenate")[1].asInt("axis");
             std::size_t nd = static_cast<const TensorVal&>(vm.arena().deref(hs[0])).ndim();
             if (axisRaw < 0) axisRaw += static_cast<int64_t>(nd);  // NumPy-style negative-axis wrap (as stack does)
@@ -2653,7 +2663,8 @@ public:
         m.alias("concat", "concatenate");
         m.fn("stack", {{"tensors", "List"}, {"axis", "Integer", m.vm().makeInt(0)}}, "Tensor",
              [readTensorList](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::vector<Handle> hs = readTensorList(vm, a[0]);
+            RootScope rs(vm);
+            std::vector<Handle> hs = readTensorList(vm, rs, a[0]);
             int64_t axis = Args(vm, a, "stack")[1].asInt("axis");
             return tns::wrap([&]() { return tns::g_stack(vm, hs, axis); });
         });

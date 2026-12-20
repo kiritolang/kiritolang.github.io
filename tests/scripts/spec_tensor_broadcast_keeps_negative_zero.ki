@@ -1,0 +1,5 @@
+var io = import("io")
+var math = import("math")
+var tensor = import("tensor")
+var z = tensor.Tensor([-0.0])
+io.print(z.broadcastto([2]), tensor.where(tensor.ones([1]), z, tensor.ones([1])), z.astype("Complex").broadcastto([1]).real())

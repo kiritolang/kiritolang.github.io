@@ -1,0 +1,18 @@
+# inv, solve and det agree on which matrices are singular.
+var io = import("io")
+var tensor = import("tensor")
+var matrix = import("matrix")
+var complex = import("complex")
+var rows = [[-0.3, 0.7, -0.5], [-0.1, 0.3, 0.9], [-0.3, 0.7, -0.5]]
+var attempt = Function(f):
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)
+var t = tensor.Tensor(rows)
+io.print(tensor.det(t), matrix.Matrix(rows).determinant(), complex.Matrix(rows).determinant())
+attempt(Function(): return tensor.solve(t, tensor.ones([3])))
+attempt(Function(): return tensor.inv(t))
+attempt(Function(): return matrix.Matrix(rows).inverse())
+attempt(Function(): return complex.Matrix(rows).inverse())
+io.print(matrix.Matrix([[2, 0], [0, 4]]).inverse())

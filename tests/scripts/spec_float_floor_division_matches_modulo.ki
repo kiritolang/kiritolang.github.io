@@ -1,0 +1,9 @@
+# a == (a // b) * b + a % b also when a / b rounds up to an integer, for numbers and tensors.
+var io = import("io")
+var math = import("math")
+var tensor = import("tensor")
+var pairs = [[1.0, 0.1], [2.0, 0.1], [0.5, 0.1], [1, 0.1], [-1.0, 0.1], [1.0, -0.1], [7.5, 2], [-7.5, 2], [1.0, math.inf], [-1.0, math.inf], [5.0, 5.0]]
+for p in pairs:
+    var t = tensor.Tensor([p[0]])
+    io.print(p[0], p[1], p[0] // p[1], divmod(p[0], p[1])[0], (t // p[1])[0], (t // tensor.Tensor([p[1]]))[0])
+io.print(1.0 // 0.1)

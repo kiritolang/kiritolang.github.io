@@ -240,9 +240,10 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         Handle fn = a[0];
         auto& m = self_m(vm, self);
         auto out = mat::make(m.rows(), m.cols());
-        for (std::size_t i = 0; i < m.data().size(); ++i) {
+        const std::vector<double> source = m.data();   // a copy: `fn` may resize this very matrix
+        for (std::size_t i = 0; i < source.size(); ++i) {
             RootScope rs(vm);  // root the arg across the callback — call() allocates a scope, so an
-            std::array<Handle, 1> args{rs.add(vm.makeFloat(m.data()[i]))};  // un-rooted arg could be swept (A16-1)
+            std::array<Handle, 1> args{rs.add(vm.makeFloat(source[i]))};  // un-rooted arg could be swept (A16-1)
             out->data()[i] = mat::numOf(vm, vm.arena().deref(fn).call(vm, args));
         }
         return vm.alloc(std::move(out));

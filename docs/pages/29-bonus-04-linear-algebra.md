@@ -118,8 +118,8 @@ and `result == expected` on computed floats become `result.compare(expected)`).
 ## Complex matrices and vectors
 
 `complex.Matrix` is the complex counterpart of `matrix.Matrix`, with the extras a complex space
-needs — `conjugate`, `hermitian` (conjugate transpose), and a Gaussian `determinant` / fast
-Gauss-Jordan `inverse`:
+needs — `conjugate`, `hermitian` (conjugate transpose), and `determinant` and
+`inverse` by Gaussian elimination:
 
 ```kirito
 var io = import("io")
@@ -169,7 +169,7 @@ function, its parameters, and its return type — so you can explore the library
 - A matrix with a dimension of `1` is a **vector**: `vector`, `dot`, `cross`, `norm`. `*` is matrix
   multiply only.
 - `complex` adds complex numbers (with the analytic math set) and complex matrices (`conjugate`,
-  `hermitian`, Gaussian `determinant`, Gauss-Jordan `inverse`).
+  `hermitian`, `determinant`, `inverse`).
 - All of it supports keyword arguments and `inspect`.
 
 Next bonus lesson: **[Tensors & Autograd](bonus-05-tensors.html)** — arrays of any rank, with automatic differentiation.

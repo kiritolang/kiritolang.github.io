@@ -17,7 +17,7 @@
 //
 //   - numeric / user keys: seededMix(seed, hash()) — their hash() is not forgeable byte-by-byte, so
 //     dispersing it through a seeded bijection (splitmix64) is enough to defeat crafted collisions.
-//   - String / Bytes keys: seededBytes(seed, ...) — their hash() IS byte-forgeable (a fixed std::hash),
+//   - String / Bytes keys: seededBytes(seed, ...) — their hash() IS byte-forgeable (a fixed, public function),
 //     so the seed must enter at the byte level via a keyed PRF (SipHash-2-4, as used by Rust/Python
 //     hash maps) that an attacker cannot invert without the (unseen) seed.
 
