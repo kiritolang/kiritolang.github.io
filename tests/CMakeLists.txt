@@ -92,6 +92,12 @@ if(KPM_PYTHON)
     add_test(NAME kpm_integration
              COMMAND ${KPM_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/kpm_integration.py $<TARGET_FILE:ki>)
     set_tests_properties(kpm_integration PROPERTIES TIMEOUT 120)
+    # The installer, with a stub `curl` in place of the network. It is a POSIX shell script for Linux.
+    if(UNIX)
+        add_test(NAME install_integration
+                 COMMAND ${KPM_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/install_integration.py $<TARGET_FILE:ki>)
+        set_tests_properties(install_integration PROPERTIES TIMEOUT 120)
+    endif()
 endif()
 kirito_test(test_warnings unit/test_warnings.cpp)
 kirito_test(test_hardening unit/test_hardening.cpp)

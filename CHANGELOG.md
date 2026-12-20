@@ -19,6 +19,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `itertools.permutations` and `combinations` throw on a negative `r`.
 - `tabular`: `Series.astype` throws on an unknown dtype, and `DataFrame(index=...)` checks the index length.
 - `int.isprobableprime` uses 40 rounds by default (was 25).
+- `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
 
 ### Language
 
@@ -46,6 +47,19 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   before on 64-bit targets.
 - New: `KiritoVM::setInliningEnabled` / `inliningEnabled`, `KiritoDispatcher::setInliningEnabled`.
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
+
+### kpm 1.6.0 and the installers
+
+- A token was sent to any host with "github" or "gitlab" in its name, including one named in a package's
+  dependencies, and followed redirects to other hosts.
+- Installs and updates are all or nothing, and an update removes modules the new version dropped. The page of
+  a failed redirect is no longer installed as a module.
+- `update-kpm` keeps the installed copy if the new one does not run. `update --all` follows dependents that
+  change their constraints.
+- Nested modules import as `import("extra/util")`, and name collisions are checked by that name.
+- Unknown arguments and invalid `KPM_TIMEOUT` values are errors. Deep dependency graphs resolve much faster.
+- `install.sh` and `install.ps1` verify the checksum of the downloaded `ki` and replace an existing one only
+  with a binary that runs.
 
 ### Performance
 

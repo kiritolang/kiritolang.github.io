@@ -11,7 +11,8 @@
 #   GitHub raw  (KPM_GITHUB_RAW -> /ghraw):   /ghraw/<o>/<r>/<ref>/<path>
 #   GitLab API  (gitlab+http://host/<o>/<r>): /api/v4/projects/<enc>/...   (+ .../repository/files/.../raw)
 #
-# Usage:  kpm_integration.py <path-to-ki>      (kpm.ki is found relative to this file)
+# Usage:  kpm_integration.py <path-to-ki> [path-to-kpm.ki]   (kpm.ki is found relative to this file)
+import hashlib
 import http.server
 import json
 import os
@@ -25,10 +26,15 @@ import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KPM_KI = os.path.normpath(os.path.join(HERE, "..", "kpm", "kpm.ki"))
+KPM_KI = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.normpath(os.path.join(HERE, "..", "kpm", "kpm.ki"))
 
 # registry[(owner, repo)] = {"default_branch": str, "tags": [str], "refs": {ref: {path: content}}}
 REGISTRY = {}
+
+# Exact answers for single paths, taking precedence over the registry: {path: (status, headers, body)}.
+# Every request is recorded in SEEN as (port, path, headers).
+OVERRIDE = {}
+SEEN = []
 
 def reg(owner, repo, default_branch="main", tags=None):
     REGISTRY[(owner, repo)] = {"default_branch": default_branch, "tags": tags or [], "refs": {}}
@@ -68,6 +74,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         p = u.path
+        SEEN.append((self.server.server_port, self.path, dict(self.headers)))
+        if p in OVERRIDE:
+            code, headers, body = OVERRIDE[p]
+            b = body.encode() if isinstance(body, str) else body
+            self.send_response(code)
+            for k, v in headers.items(): self.send_header(k, v)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
         # A deliberately slow endpoint (owner "slowhost") to exercise kpm's request timeout: the server
         # thread stalls before responding, so a client with a short socket timeout must fail fast.
         if "slowhost" in p:
@@ -85,7 +101,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not e: return self._send(404, "{}")
                 return self._send(200, json.dumps({"default_branch": e["default_branch"]}))
             if p.startswith("/ghraw/"):
-                o, r, ref, path = p[len("/ghraw/"):].split("/", 3)
+                o, r, ref, path = map(urllib.parse.unquote, p[len("/ghraw/"):].split("/", 3))
                 return self._raw(o, r, ref, path)
             if p.startswith("/api/v4/projects/"):
                 rest = p[len("/api/v4/projects/"):]
@@ -123,6 +139,11 @@ PORT = free_port()
 SERVER = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % PORT
+# A second origin, standing for a host that must never receive a token.
+FOREIGN = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=FOREIGN.serve_forever, daemon=True).start()
+FOREIGN_BASE = "http://127.0.0.1:%d" % FOREIGN.server_port
+for s in (SERVER, FOREIGN): s.handle_error = lambda *a: None      # clients that time out or get killed hang up early
 
 PASS = 0
 FAILED = []
@@ -135,7 +156,7 @@ def env(extra=None):
     e["KPM_GITHUB_API"] = BASE + "/ghapi"
     e["KPM_GITHUB_RAW"] = BASE + "/ghraw"
     # make sure no real tokens leak host behavior
-    for k in ("GITHUB_TOKEN", "KPM_GITHUB_TOKEN", "GITLAB_TOKEN", "KPM_GITLAB_TOKEN"):
+    for k in ("GITHUB_TOKEN", "KPM_GITHUB_TOKEN", "GITLAB_TOKEN", "KPM_GITLAB_TOKEN", "KPM_TOKEN_HOSTS", "KPM_TIMEOUT"):
         e.pop(k, None)
     if extra: e.update(extra)
     return e
@@ -160,6 +181,27 @@ def check(label, cond, detail=""):
 def reset_home():
     pk = os.path.join(HOME, ".kirito", "packages")
     if os.path.isdir(pk): shutil.rmtree(pk)
+
+def fresh():
+    reset_home(); REGISTRY.clear(); OVERRIDE.clear(); SEEN.clear()
+
+def record(name):
+    with open(os.path.join(pkgdir(name), ".kpm.json")) as f: return json.load(f)
+
+def content(name, module):
+    with open(os.path.join(pkgdir(name), module)) as f: return f.read()
+
+def publish(owner, repo, ref, version, files, deps=None, name=None):
+    """One release of a package: its manifest and `files` ({path: text}) at `ref`."""
+    key = (owner, repo)
+    if key not in REGISTRY: reg(owner, repo)
+    if ref != "main": REGISTRY[key]["tags"].append(ref)
+    put_manifest(key, ref, name or repo, version, list(files), deps=deps)
+    for path, text in files.items(): put_file(key, ref, path, text)
+
+def leftovers():
+    pk = os.path.join(HOME, ".kirito", "packages")
+    return [e for e in os.listdir(pk) if e.startswith(".")] if os.path.isdir(pk) else []
 
 try:
     # ---- 1. basic install (GitHub default), multi-module ----
@@ -335,15 +377,13 @@ try:
     check("collision keeps the winner intact",
           os.path.exists(os.path.join(pkgdir("pkgA"), "shared.ki")))
 
-    # 13b. A single manifest that declares two module paths mapping to the same importable name
-    #      (e.g. `foo.bar.ki` and `foo/bar.ki` both collapse to `import("foo.bar")`) is refused
-    #      before any files are written.
+    # 13b. A single manifest that declares two module paths mapping to the same importable name is
+    #      refused before any files are written.
     reset_home(); REGISTRY.clear()
     d = reg("owner", "dup")
-    put_manifest(d, "main", "dup", "1.0.0", ["foo.bar.ki", "foo/bar.ki"])
-    put_file(d, "main", "foo.bar.ki", "var v=1\n")
+    put_manifest(d, "main", "dup", "1.0.0", ["foo\\bar.ki", "foo/bar.ki"])
+    put_file(d, "main", "foo\\bar.ki", "var v=1\n")
     put_file(d, "main", "foo/bar.ki", "var v=2\n")
-    # Both modules collapse to importable name "foo.bar" — reject.
     rc, out, err = kpm("install", "owner/dup")
     msg = (out + err).lower()
     check("intra-manifest duplicate rejected",
@@ -520,8 +560,285 @@ try:
     rc, out, err = kpm("outdated")
     check("outdated survives a corrupt record", rc == 0, out + err)
 
+    # ---- 17. a token reaches only https://github.com, https://gitlab.com and the hosts the user lists ----
+    def tokens_seen():
+        return [(port, h.get("Authorization") or h.get("PRIVATE-TOKEN")) for port, _, h in SEEN]
+    secret = {"GITHUB_TOKEN": "SECRET", "GITLAB_TOKEN": "SECRET"}
+    for kind in ("github", "gitlab"):
+        fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+        rc, out, err = kpm("install", "%s+%s/o/r" % (kind, BASE), extra=secret)
+        check("token not sent to an unlisted %s host" % kind, SEEN and all(t is None for _, t in tokens_seen()), str(tokens_seen()))
+    check("a refused request says that no token was sent", "KPM_TOKEN_HOSTS" in kpm("install", "gitlab+%s/no/such" % BASE, extra=secret)[2])
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+    publish("a", "app", "main", "1.0.0", {"app.ki": "var a=1\n"}, deps=["gitlab+%s/o/r" % BASE])
+    rc, out, err = kpm("install", "a/app", extra=secret)
+    check("token not sent to a host named by a dependency", rc == 0 and
+          all(h.get("PRIVATE-TOKEN") is None for _, p, h in SEEN if p.startswith("/api/v4")), err)
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+    rc, out, err = kpm("install", "gitlab+%s/o/r" % BASE, extra=dict(secret, KPM_TOKEN_HOSTS="git.example.com, " + BASE))
+    check("token sent to a host listed in KPM_TOKEN_HOSTS", rc == 0 and all(t == "SECRET" for _, t in tokens_seen()), err)
+
+    # ---- 18. redirects: tokens stay behind, and nothing but HTTP 200 counts as content ----
+    for status in (301, 302, 307, 308):
+        fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+        OVERRIDE["/api/v4/projects/o%2Fr"] = (status, {"Location": FOREIGN_BASE + "/elsewhere"}, "")
+        OVERRIDE["/elsewhere"] = (200, {}, json.dumps({"default_branch": "main"}))
+        rc, out, err = kpm("install", "gitlab+%s/o/r" % BASE, extra=dict(secret, KPM_TOKEN_HOSTS=BASE))
+        check("redirect %d to another host does not carry PRIVATE-TOKEN" % status, rc == 0 and
+              (FOREIGN.server_port, None) in tokens_seen() and (FOREIGN.server_port, "SECRET") not in tokens_seen(), err + str(tokens_seen()))
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+    OVERRIDE["/ghraw/o/r/main/r.ki"] = (302, {"Location": "/moved/r.ki"}, "")
+    OVERRIDE["/moved/r.ki"] = (200, {}, "var moved=1\n")
+    rc, out, err = kpm("install", "o/r")
+    check("host-relative redirect is followed", rc == 0 and content("r", "r.ki") == "var moved=1\n", err)
+    for label, answer in (("redirect loop", (302, {"Location": "/ghraw/o/r/main/r.ki"}, "<html>moved</html>")),
+                          ("status 300", (300, {}, "<html>choices</html>")),
+                          ("redirect without a usable target", (302, {"Location": "ftp://x/r.ki"}, "<html>ftp</html>"))):
+        fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+        OVERRIDE["/ghraw/o/r/main/r.ki"] = answer
+        rc, out, err = kpm("install", "o/r")
+        check(label + " body is not installed as a module", rc == 1 and not os.path.exists(pkgdir("r")), out + err)
+
+    # ---- 19. installs are all-or-nothing ----
+    fresh(); publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib"])
+    publish("o", "lib", "main", "1.0.0", {"lib.ki": "var v=1\n"}); del REGISTRY[("o", "app")]["refs"]["main"]["app.ki"]
+    rc, out, err = kpm("install", "o/app")
+    check("failed download installs no package of the plan", rc == 1 and not os.path.exists(pkgdir("lib"))
+          and not os.path.exists(pkgdir("app")) and leftovers() == [], out + err + str(leftovers()))
+
+    fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n", "gone.ki": "var g=1\n"})
+    kpm("install", "o/r@^1.0.0")
+    publish("o", "r", "v1.1.0", "1.1.0", {"r.ki": "var v=2\n", "new.ki": "var n=1\n"})
+    late = REGISTRY[("o", "r")]["refs"]["v1.1.0"].pop("new.ki")
+    rc, out, err = kpm("update", "r")
+    check("failed update leaves the old version whole", rc == 1 and content("r", "r.ki") == "var v=1\n"
+          and record("r")["version"] == "1.0.0" and os.path.exists(os.path.join(pkgdir("r"), "gone.ki")), out + err)
+    put_file(("o", "r"), "v1.1.0", "new.ki", late)
+    rc, out, err = kpm("update", "r")
+    check("update deletes the modules the new version dropped", rc == 0 and
+          sorted(os.listdir(pkgdir("r"))) == [".kpm.json", "new.ki", "r.ki"] and leftovers() == [], out + err)
+
+    # a package that cannot be swapped in takes the already swapped ones back
+    fresh(); publish("o", "lib", "main", "1.0.0", {"lib.ki": "var v=1\n"}); publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib"])
+    kpm("install", "o/app")
+    publish("o", "lib", "main", "2.0.0", {"lib.ki": "var v=2\n"}); publish("o", "app", "main", "2.0.0", {"app.ki": "var v=2\n"}, deps=["o/lib"])
+    if os.name == "posix" and os.geteuid() != 0:
+        os.chmod(pkgdir("app"), 0o555)           # renaming a directory to a new parent needs write access to it
+        rc, out, err = kpm("install", "o/app")
+        os.chmod(pkgdir("app"), 0o755)
+        check("failed swap restores the packages swapped before it", rc == 1 and content("lib", "lib.ki") == "var v=1\n"
+              and content("app", "app.ki") == "var v=1\n" and leftovers() == [], out + err + str(leftovers()))
+
+    # a run killed between the two renames of a swap: the parked copy is the only one left
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"}); kpm("install", "o/r")
+    stage = os.path.join(HOME, ".kirito", "packages", ".kpm-stage-1")
+    os.makedirs(os.path.join(stage, "new")); os.makedirs(os.path.join(stage, "old"))
+    os.rename(pkgdir("r"), os.path.join(stage, "old", "r"))
+    rc, out, err = kpm("update", "r")
+    check("package parked by a killed run is restored", rc == 0 and "restored 'r'" in err and os.path.exists(pkgdir("r")), out + err)
+    check("stale stage of a killed run is deleted", leftovers() == [], str(leftovers()))
+    recent = os.path.join(HOME, ".kirito", "packages", ".kpm-stage-%d" % time.time_ns())
+    shutil.copytree(pkgdir("r"), os.path.join(recent, "old", "r"))
+    rc, out, err = kpm("remove", "r")
+    kpm("install", "o/nothing")
+    check("removed package is not restored from a stage", not os.path.exists(pkgdir("r")) and os.path.exists(recent), err)
+
+    # killed at arbitrary moments, the package is always one whole version
+    fresh(); publish("o", "r", "main", "1", {"a.ki": "1", "b.ki": "1", "c.ki": "1"}); kpm("install", "o/r")
+    torn = []
+    for i in range(2, 42):
+        publish("o", "r", "main", str(i), {"a.ki": str(i), "b.ki": str(i), "c.ki": str(i)})
+        proc = subprocess.Popen([KI, KPM_KI, "install", "o/r"], env=env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.002 * i); proc.kill(); proc.wait()
+        if not os.path.exists(pkgdir("r")): kpm("remove", "nothing")       # any changing command recovers first
+        if len({content("r", m) for m in ("a.ki", "b.ki", "c.ki")} | {record("r")["version"]}) != 1: torn.append(i)
+    check("killed installs never leave a torn package", torn == [], str(torn))
+
+    # ---- 20. a directory that kpm did not create is not replaced ----
+    fresh(); publish("o", "mine", "main", "1.0.0", {"mine.ki": "var v=1\n"}); os.makedirs(pkgdir("mine"))
+    with open(os.path.join(pkgdir("mine"), "notes.txt"), "w") as f: f.write("keep")
+    rc, out, err = kpm("install", "o/mine")
+    check("hand-made package directory is not replaced", rc == 1 and content("mine", "notes.txt") == "keep", out + err)
+
+    # ---- 21. the record follows what the user asked for ----
+    fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n"}); kpm("install", "o/r@1.0.0"); kpm("install", "o/r@^1.0.0")
+    check("new constraint is recorded although the version stays", record("r")["constraint"] == "^1.0.0", str(record("r")))
+    os.remove(os.path.join(pkgdir("r"), "r.ki")); kpm("install", "o/r@^1.0.0")
+    check("reinstall restores a deleted module", os.path.exists(os.path.join(pkgdir("r"), "r.ki")))
+
+    fresh(); publish("o", "lib", "v1.0.0", "1.0.0", {"lib.ki": "var v=1\n"}); publish("o", "lib", "v2.0.0", "2.0.0", {"lib.ki": "var v=2\n"})
+    publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@^1.0.0"]); kpm("install", "o/app")
+    publish("o", "app", "main", "1.1.0", {"app.ki": "var v=1\n"}, deps=["o/lib@^2.0.0"])
+    rc, out, err = kpm("update", "--all")
+    check("update --all follows a dependent that needs a newer dependency", rc == 0 and record("lib")["version"] == "2.0.0", out + err)
+    fresh(); publish("o", "lib", "v1.0.0", "1.0.0", {"lib.ki": "var v=1\n"}); publish("o", "lib", "v2.0.0", "2.0.0", {"lib.ki": "var v=2\n"})
+    publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@^1.0.0"])
+    kpm("install", "o/lib@2.0.0"); rc, out, err = kpm("install", "o/app")
+    check("moving a package off its requested version warns", rc == 0 and "was requested as @2.0.0" in err and record("lib")["constraint"] == "2.0.0", err)
+
+    fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n"}); publish("o", "r", "v1.1.0", "1.0.0", {"r.ki": "var v=1\n"})
+    kpm("install", "o/r@^1.0.0"); rc, out, err = kpm("outdated")
+    check("outdated does not report a package whose manifest lags behind its tag", "up to date" in out, out)
+    REGISTRY.clear(); rc, out, err = kpm("outdated")
+    check("outdated does not claim up to date when it could not ask", "could not determine" in out and "up to date" not in out, out)
+
+    # ---- 22. resolution ----
+    fresh(); publish("o", "lib", "v1.0.0", "1.0.0", {"lib.ki": "var v=1\n"}); publish("o", "lib", "v2.0.0", "2.0.0", {"lib.ki": "var v=1\n"}, deps=["o/extra"])
+    publish("o", "extra", "main", "1.0.0", {"extra.ki": "var v=1\n"}); publish("o", "mid", "main", "1.0.0", {"mid.ki": "var v=1\n"}, deps=["o/lib@^1.0.0"])
+    publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@*", "o/mid"])
+    rc, out, err = kpm("install", "o/app")
+    check("dependency of a rejected version is not installed", rc == 0 and not os.path.exists(pkgdir("extra")) and "3 package(s) resolved" in out, out + err)
+    fresh(); publish("Bob", "Lib", "main", "1.0.0", {"lib.ki": "var v=1\n"}, name="lib"); REGISTRY[("bob", "lib")] = REGISTRY[("Bob", "Lib")]
+    publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["Bob/Lib"])
+    rc, out, err = kpm("install", "bob/lib", "o/app")
+    check("same repository in another letter case is one package", rc == 0 and "2 package(s) resolved" in out, out + err)
+    fresh(); publish("o", "r", "fix#1?", "1.0.0", {"dir name/100%.ki": "var v=1\n"})
+    rc, out, err = kpm("install", "o/r@fix#1?")
+    check("refs and module paths are percent-encoded", rc == 0 and os.path.exists(os.path.join(pkgdir("r"), "dir name", "100%.ki")), out + err)
+    rc, out, err = kpm("install", "o/r@main/../../../x/y/main")
+    check("ref that climbs out of the repository is refused", rc == 1 and "no empty, . or .. components" in err, err)
+    # A chain of n packages takes n passes; its cost must stay close to that of the same packages side by side.
+    def graph_seconds(deps_of, n=24, tags=["v1.%d.0" % i for i in range(60)]):
+        fresh()
+        for i in range(n):
+            publish("g", "p%d" % i, tags[-1], "1.59.0", {"p%d.ki" % i: "var v=1\n"}, deps=["g/p%d@^1.0.0" % d for d in deps_of(i, n)])
+            REGISTRY[("g", "p%d" % i)]["tags"] = tags
+        t0 = time.time(); rc, out, err = kpm("install", "g/p0@^1.0.0")
+        return time.time() - t0 if rc == 0 else None
+    flat = graph_seconds(lambda i, n: range(1, n) if i == 0 else [])
+    deep = graph_seconds(lambda i, n: [i + 1] if i + 1 < n else [])
+    check("deep graph does not re-match every tag on every pass", flat and deep and deep < 4 * flat, "flat %s, deep %s" % (flat, deep))
+
+    # 10000 tags is where the walk stops: refuse, since the matching tag may be on the next page
+    fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n"}); REGISTRY[("o", "r")]["tags"] = ["v1.0.0"] * 10001
+    rc, out, err = kpm("install", "o/r@^1.0.0")
+    check("more tags than kpm reads is an error, not a silent cut", rc == 1 and "10000 tags or more" in err, out + err)
+    OVERRIDE["/ghapi/repos/o/r/tags"] = (200, {}, '{"message": "maintenance"}')
+    rc, out, err = kpm("install", "o/r@^1.0.0")
+    check("tag answer that is not a list is an error", rc == 1 and "unexpected tag list" in err, err)
+    OVERRIDE["/ghapi/repos/o/r"] = (200, {}, '{"default_branch": null}')
+    rc, out, err = kpm("install", "o/r")
+    check("repository without a default branch is named", rc == 1 and "no default branch" in err, err)
+
+    # ---- 23. names: imports use slashes, and `<package>/<module>` resolves too ----
+    fresh(); publish("o", "r", "main", "1.0.0", {"extra/util.ki": "var v='nested'\n", "a.b.ki": "var v=1\n", "a/b.ki": "var v=1\n"})
+    rc, out, err = kpm("install", "o/r")
+    probe = os.path.join(HOME, "probe.ki")
+    with open(probe, "w") as f: f.write('import("io").print(import("extra/util").v, import("r/extra/util").v)\n')
+    seen = subprocess.run([KI, probe], env=env(), capture_output=True, text=True).stdout
+    check("nested module is importable by its path", rc == 0 and seen == "nested nested\n", out + err + seen)
+    fresh(); publish("o", "a", "main", "1.0.0", {"x.ki": "var v=1\n"}); publish("o", "b", "main", "1.0.0", {"a/x.ki": "var v=2\n"})
+    rc, out, err = kpm("install", "o/a", "o/b")
+    check("module shadowed by another package's directory is refused", rc == 1 and "already provided by package 'a'" in err, out + err)
+    for label, name, version, modules in (("name", "e\x1b[2J", "1.0.0", ["e.ki"]), ("version", "e", "1.0\x1b]0;x\x07", ["e.ki"]),
+                                          ("module path", "e", "1.0.0", ["e\n.ki"]), ("leading-dot name", ".kpm-stage-1", "1.0.0", ["e.ki"])):
+        fresh(); put_manifest(reg("o", "e"), "main", name, version, modules)
+        rc, out, err = kpm("install", "o/e")
+        check("hostile %s is refused and not echoed raw" % label, rc == 1 and "\x1b" not in out + err, repr(out + err))
+
+    # ---- 24. damaged records, bad settings, unknown arguments ----
+    for rec in ("{}", '{"name": "q"}', '{"name": 5, "version": [], "source": "a/b", "ref": "m"}', "[]"):
+        fresh(); os.makedirs(pkgdir("q"))
+        with open(os.path.join(pkgdir("q"), ".kpm.json"), "w") as f: f.write(rec)
+        results = [kpm("list"), kpm("outdated"), kpm("update", "--all"), kpm("remove", "q")]
+        check("record %s breaks no command" % rec, all("Traceback" not in r[2] for r in results) and "'q' has no valid install record" in results[0][2], str(results))
+    for value in ("abc", "0", "-1", "nan", "inf", "1e300"):
+        rc, out, err = kpm("install", "o/r", extra={"KPM_TIMEOUT": value})
+        check("KPM_TIMEOUT=%s is refused" % value, rc == 1 and "KPM_TIMEOUT must be" in err, err)
+    rc, out, err = kpm("where", extra={"HOME": "", "USERPROFILE": ""})
+    check("missing home directory is a message, not a traceback", rc == 1 and err.startswith("kpm: cannot locate"), err)
+    for args in (["list", "x"], ["outdated", "--all"], ["where", "x"], ["version", "x"], ["update-kpm", "--help"], ["update-ki", "--froce"]):
+        rc, out, err = kpm(*args)
+        check("unknown argument is refused: " + " ".join(args), rc == 1 and "unexpected argument" in err, out + err)
+
+    # ---- 25. update-kpm / update-ki, with a kpm copy whose fixed Kirito addresses point at the mock ----
+    with open(KPM_KI, encoding="utf-8") as f: source = f.read()
+    for name, url in (("RAW", "https://raw.githubusercontent.com"), ("API", "https://api.github.com"), ("GH", "https://github.com")):
+        line = 'var %s = "%s"\n' % (name, url)
+        assert line in source
+        source = source.replace(line, 'var %s = "%s/self"\n' % (name, BASE))
+    self_kpm = os.path.join(HOME, "my kpm.ki"); fake_ki = os.path.join(HOME, "fake ki")
+    def self_run(*args):
+        with open(self_kpm, "w", encoding="utf-8") as f: f.write(source)
+        r = subprocess.run([KI, self_kpm] + list(args), env=env({"KPM_SELF": self_kpm, "KPM_KI_PATH": fake_ki}), capture_output=True, text=True, timeout=60)
+        with open(self_kpm, encoding="utf-8") as f: now = f.read()
+        return r.returncode, r.stdout, r.stderr, now
+    fresh(); kpm_url = "/self/kiritolang/kiritolang.github.io/main/kpm/kpm.ki"
+    for label, body, why in (("a login page", "<html>log in</html>", "did not return a kpm.ki"), ("an empty body", "", "did not return a kpm.ki"),
+                             ("a kpm this ki cannot run", 'var KPM_VERSION = "99.0.0"\nvar x = (\n', "does not run on ki")):
+        for flags in ([], ["--force"]):
+            OVERRIDE[kpm_url] = (200, {}, body)
+            rc, out, err, now = self_run("update-kpm", *flags)
+            check("update-kpm %s keeps the installed kpm on %s" % (" ".join(flags), label), rc == 1 and why in err and now == source
+                  and not os.path.exists(self_kpm + ".new"), out + err)
+    newer = 'var KPM_VERSION = "99.0.0"\nimport("io").print(arglist)\n'; OVERRIDE[kpm_url] = (200, {}, newer)
+    rc, out, err, now = self_run("update-kpm")
+    check("update-kpm installs a newer kpm", rc == 0 and now == newer and not os.path.exists(self_kpm + ".new"), out + err)
+
+    with open(os.path.join(HOME, "asset.ki"), "w") as f: f.write('import("io").print(import("sys").platform + "-" + import("sys").arch)\n')
+    platform = subprocess.run([KI, os.path.join(HOME, "asset.ki")], env=env(), capture_output=True, text=True).stdout.strip()
+    asset = "ki-" + platform + (".exe" if platform.startswith("windows") else "")
+    binary = b"\x7fnew interpreter\x00\xff"
+    def update_ki(tag, sums, *flags):
+        root = "/self/kiritolang/kiritolang.github.io/releases/download/%s/" % tag
+        OVERRIDE.clear(); OVERRIDE["/self/repos/kiritolang/kiritolang.github.io/releases/latest"] = (200, {}, json.dumps({"tag_name": tag} if tag else {}))
+        OVERRIDE[root + asset] = (200, {}, binary)
+        if sums is not None: OVERRIDE[root + "SHA256SUMS"] = (200, {}, sums)
+        with open(fake_ki, "wb") as f: f.write(b"old")
+        rc, out, err, _ = self_run("update-ki", *flags)
+        with open(fake_ki, "rb") as f: return rc, f.read(), out + err
+    digest = hashlib.sha256(binary).hexdigest()
+    for label, got, ok in (("verified download", update_ki("99.0.0", digest + "  " + asset + "\n"), True),
+                           ("wrong checksum", update_ki("99.0.0", "0" * 64 + "  " + asset + "\n"), False),
+                           ("unlisted asset", update_ki("99.0.0", digest + "  other\n"), False),
+                           ("missing SHA256SUMS", update_ki("99.0.0", None), False),
+                           ("release tag that is no version", update_ki("nightly", digest + "  " + asset + "\n"), False),
+                           ("release answer without a tag", update_ki("", None), False)):
+        check("update-ki %s: %s" % ("installs a" if ok else "keeps the old ki on a", label),
+              got[0] == (0 if ok else 1) and got[1] == (binary if ok else b"old") and "Traceback" not in got[2] and not os.path.exists(fake_ki + ".new"), str(got))
+    check("update-ki never downgrades by itself", update_ki("0.0.1", None)[:2] == (0, b"old"))
+    if os.name == "posix": check("update-ki makes the new ki executable", update_ki("99.0.0", None, "--force")[0] == 0 and os.access(fake_ki, os.X_OK))
+
+    # ---- 26. homes with spaces, non-ASCII letters, or that do not exist yet ----
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+    for home in ("with space", "ünï", os.path.join("not", "yet", "there")):
+        rc, out, err = kpm("install", "o/r", extra={"HOME": os.path.join(HOME, home)})
+        check("install into home '%s'" % home, rc == 0 and os.path.exists(os.path.join(HOME, home, ".kirito", "packages", "r", "r.ki")), err)
+
+    # ---- 27. what needs an https origin, which the mock has not: asked of kpm's own functions ----
+    with open(probe, "w") as f: f.write('''
+var kpm = import("kpm")
+var show = import("io").print
+for spec in ["o/r", "GitHub.com/o/r", "gitlab.com/o/r", "https://github.evil.example/o/r", "github+https://evil.example/o/r",
+             "gitlab+http://gitlab.com/o/r", "github+https://GHE.acme.com:8443/o/r", "github+http://ghe.acme.com:8443/o/r"]:
+    var src = kpm.parseSource(spec)
+    var headers = kpm.srcHeaders(src)
+    show(spec, src["apibase"], "PRIVATE-TOKEN" in headers or "Authorization" in headers)
+for location in ["http://a.example/y", "//b.example/y", "/y"]:
+    try:
+        show(kpm.redirectTarget("https://a.example/x", location))
+    catch as e:
+        show(e)
+''')
+    seen = subprocess.run([KI, "--lib", os.path.dirname(KPM_KI), probe], env=dict(env(secret), KPM_GITHUB_API="", KPM_TOKEN_HOSTS="ghe.acme.com:8443"),
+                          capture_output=True, text=True)
+    want = """o/r https://api.github.com True
+GitHub.com/o/r https://api.github.com True
+gitlab.com/o/r https://gitlab.com/api/v4 True
+https://github.evil.example/o/r https://github.evil.example/api/v3 False
+github+https://evil.example/o/r https://evil.example/api/v3 False
+gitlab+http://gitlab.com/o/r http://gitlab.com/api/v4 False
+github+https://GHE.acme.com:8443/o/r https://ghe.acme.com:8443/api/v3 True
+github+http://ghe.acme.com:8443/o/r http://ghe.acme.com:8443/api/v3 False
+refusing a redirect from https to 'http://a.example/y'
+https://b.example/y
+https://a.example/y
+"""
+    check("host case, token hosts and https downgrade", seen.stdout == want, seen.stdout + seen.stderr)
+
 finally:
     SERVER.shutdown()
+    FOREIGN.shutdown()
     shutil.rmtree(HOME, ignore_errors=True)
 
 print("\n%d checks passed, %d failed" % (PASS, len(FAILED)))

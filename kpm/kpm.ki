@@ -37,6 +37,9 @@
 # and writes nothing. Each install records its own resolved dependency specs, so a later install is
 # checked against the needs of what's already on disk (a cross-run reverse-dependency check).
 #
+# Installs are all-or-nothing: every file of every package is downloaded into a staging directory first,
+# and each package directory is then swapped in whole, so a failed run leaves the packages as they were.
+#
 # A package repository carries a `kirito.json` manifest at its root:
 #
 #   {
@@ -47,12 +50,13 @@
 #   }
 #
 # `modules` are repo-relative `.ki` paths. They install under `<packages>/<name>/` and become
-# importable as `import("mypkg")` — `ki` puts the packages directory and every package sub-directory
-# on the module import path automatically (see KIRITO_PATH / ~/.kirito/packages).
+# importable as `import("mypkg")` and `import("extra/util")` — `ki` puts the packages directory and every
+# package sub-directory on the module import path automatically (see KIRITO_PATH / ~/.kirito/packages).
 #
 # Environment: $GITHUB_TOKEN (or $KPM_GITHUB_TOKEN) is sent as a GitHub bearer token, and $GITLAB_TOKEN
 # (or $KPM_GITLAB_TOKEN) as a GitLab PRIVATE-TOKEN — lifting each host's anonymous rate limit and
-# reaching private repos. $KPM_GITHUB_API / $KPM_GITHUB_RAW override the GitHub endpoints (for GitHub
+# reaching private repos. They go to https://github.com and https://gitlab.com only, unless
+# $KPM_TOKEN_HOSTS (comma-separated) names further hosts. $KPM_GITHUB_API / $KPM_GITHUB_RAW override the GitHub endpoints (for GitHub
 # Enterprise, or testing). $KPM_SELF / $KPM_KI_PATH (set by the launcher) point update-kpm / update-ki
 # at the files to replace. $KPM_TIMEOUT overrides the per-request network timeout in seconds (default
 # 30) so a stalled host fails fast instead of hanging.
@@ -64,8 +68,9 @@ var sys = import("sys")
 var semver = import("semver")
 var path = import("path")
 var hash = import("hash")
+var time = import("time")
 
-var KPM_VERSION = "1.5.0"
+var KPM_VERSION = "1.6.0"
 
 # Self-maintenance (update-kpm / update-ki) always targets the Kirito project on github.com; these are
 # fixed and never redirected. The PACKAGE install path uses the host-aware adapters further down (so a
@@ -118,67 +123,106 @@ var envToken = Function(names):
             return t
     return None
 
-# A GitHub token ($GITHUB_TOKEN / $KPM_GITHUB_TOKEN) or None.
-var ghToken = Function():
-    return envToken(["GITHUB_TOKEN", "KPM_GITHUB_TOKEN"])
-
 # Request headers for GitHub: the JSON API accept header plus a bearer token when one is configured.
 var ghHeaders = Function():
     var h = {"Accept": "application/vnd.github+json"}
-    var t = ghToken()
+    var t = envToken(tokenNames("github"))
     if t != None:
         h["Authorization"] = "Bearer " + t
     return h
 
+# The scheme and authority of a URL: the unit a token is trusted with.
+var originOf = Function(url) -> String:
+    var slash = url.find("/", url.find("://") + 3)
+    return (url if slash < 0 else url[0:slash]).lower()
+
+# Origins that may receive a token: the public hosts, plus those the user lists in $KPM_TOKEN_HOSTS. Any
+# other host, including one a package merely names in its dependencies, is contacted anonymously.
+var tokenOrigins = Function():
+    var origins = ["https://github.com", "https://gitlab.com"]
+    for entry in envOr("KPM_TOKEN_HOSTS", "").split(","):
+        var host = entry.strip()
+        if host != "":
+            origins.append(originOf(host if "://" in host else "https://" + host))
+    return origins
+
+var tokenNames = Function(kind):
+    return ["GITLAB_TOKEN", "KPM_GITLAB_TOKEN"] if kind == "gitlab" else ["GITHUB_TOKEN", "KPM_GITHUB_TOKEN"]
+var tokenAllowed = Function(src) -> Bool:
+    return src["scheme"] + "://" + src["host"] in tokenOrigins()
+
 # Request headers for a parsed source (host-aware auth): GitHub uses a bearer token, GitLab the
 # PRIVATE-TOKEN header ($GITLAB_TOKEN / $KPM_GITLAB_TOKEN).
 var srcHeaders = Function(src):
+    if not tokenAllowed(src):
+        return {"Accept": "application/json"}
     if src["kind"] == "gitlab":
         var h = {"Accept": "application/json"}
-        var t = envToken(["GITLAB_TOKEN", "KPM_GITLAB_TOKEN"])
+        var t = envToken(tokenNames("gitlab"))
         if t != None:
             h["PRIVATE-TOKEN"] = t
         return h
     return ghHeaders()
 
 # Per-request socket timeout in seconds. Without it a stalled or black-holed git host would hang kpm
-# indefinitely (net's default is 0 = block forever). Bounds connect + each send/recv, so a slow but
-# progressing download is fine while a dead connection fails fast. Overridable via $KPM_TIMEOUT.
+# indefinitely. Bounds connect + each send/recv, so a slow but progressing download is fine while a dead
+# connection fails fast. Overridable via $KPM_TIMEOUT.
 var netTimeout = Function() -> Float:
-    var v = sys.getenv("KPM_TIMEOUT")
-    if v == None or v == "":
-        return 30.0
-    var n = None
+    var v = envOr("KPM_TIMEOUT", "30")
+    var n = 0.0
     try:
         n = Float(v)
     catch as e:
-        return 30.0
-    return n if n > 0 else 30.0
-var reqOpts = Function(headers):
-    return {"headers": (ghHeaders() if headers == None else headers), "timeout": netTimeout()}
+        n = 0.0
+    if not (n >= 0.001 and n <= 86400):
+        throw "KPM_TIMEOUT must be a number of seconds from 0.001 to 86400, got '" + v + "'"
+    return n
 
-# GET a URL and return its body text; throws a clear message on a network error, timeout, or non-2xx
-# status. `headers` defaults to GitHub's (self-maintenance); the install path passes host-aware headers.
-var fetch = Function(url, headers = None) -> String:
-    var r = None
-    try:
-        r = net.get(url, reqOpts(headers))
-    catch as e:
-        throw "network error fetching " + url + ": " + String(e)
-    if not r.ok:
-        throw "GET " + url + " -> HTTP " + String(r.statuscode)
-    return r.text
+# The absolute URL a redirect of `url` points to. Never from https to http: that would hand the rest of
+# the download to anyone on the path.
+var redirectTarget = Function(url, location) -> String:
+    var target = None
+    if location.startswith("http://") or location.startswith("https://"):
+        target = location
+    elif location.startswith("//"):
+        target = url[0:url.find("//")] + location
+    elif location.startswith("/"):
+        target = originOf(url) + location
+    else:
+        throw "unsupported redirect to '" + location + "'"
+    if url.startswith("https://") and not target.startswith("https://"):
+        throw "refusing a redirect from https to '" + target + "'"
+    return target
 
-# GET a URL and return its raw body as Bytes (for binary downloads, e.g. a release binary).
-var fetchBytes = Function(url, headers = None):
+# GET a URL and return the response; throws on a network error, a timeout, or any status but 200.
+# Redirects are followed here because net only withholds `Authorization` from a foreign origin, not
+# GitLab's PRIVATE-TOKEN.
+var request = Function(url, headers):
+    var sent = headers
+    var timeout = netTimeout()
+    var at = url
     var r = None
-    try:
-        r = net.get(url, reqOpts(headers))
-    catch as e:
-        throw "network error fetching " + url + ": " + String(e)
-    if not r.ok:
-        throw "GET " + url + " -> HTTP " + String(r.statuscode)
-    return r.content
+    for hop in range(11):
+        try:
+            r = net.get(at, {"headers": sent, "timeout": timeout, "allowredirects": False})
+            if r.statuscode not in [301, 302, 303, 307, 308] or r.header("location") == None:
+                break
+            var next = redirectTarget(at, r.header("location"))
+            if originOf(next) != originOf(at):
+                sent = {"Accept": sent["Accept"]}
+            at = next
+        catch as e:
+            throw "network error fetching " + url + ": " + String(e)
+    if r.statuscode != 200:
+        var hint = " (rate limited? a token raises the limit)" if r.statuscode in [403, 429] else ""
+        throw "GET " + url + " -> HTTP " + String(r.statuscode) + hint
+    return r
+
+# The body of one of the Kirito project's own URLs, as text / as raw Bytes.
+var fetch = Function(url) -> String:
+    return request(url, ghHeaders()).text
+var fetchBytes = Function(url):
+    return request(url, ghHeaders()).content
 
 # True iff `p` is a safe package-relative path: not empty, not absolute, no drive letter, and no `.`/
 # `..`/empty component — so a manifest can never make kpm write outside the package directory (path
@@ -196,6 +240,14 @@ var safeRelPath = Function(p) -> Bool:
             return False
     return True
 
+# True iff `s` holds a control character. Manifest text is printed and used in paths and URLs, so a
+# package could otherwise forge terminal output.
+var hasControlChar = Function(s) -> Bool:
+    for c in s:
+        if ord(c) < 32 or ord(c) == 127:
+            return True
+    return False
+
 # Validate a parsed manifest, throwing a clear error on anything malformed/unsafe. `where` names the
 # source for the message. Returns [name, version, modules, dependencies].
 var validateManifest = Function(manifest, where):
@@ -206,34 +258,41 @@ var validateManifest = Function(manifest, where):
     var name = manifest["name"]
     if "/" in name or "\\" in name or not safeRelPath(name):
         throw "invalid package name '" + name + "' in " + where + " (no path separators or .. allowed)"
+    if name.startswith(".") or hasControlChar(name):
+        throw "invalid package name " + json.dumps(name) + " in " + where + " (no leading dot or control characters allowed)"
     if "modules" not in manifest or type(manifest["modules"]) != "List":
         throw "kirito.json in " + where + " is missing a \"modules\" list"
     if len(manifest["modules"]) == 0:
         throw "package '" + name + "' in " + where + " lists no modules"
     for m in manifest["modules"]:
-        if not safeRelPath(m):
-            throw "unsafe or invalid module path '" + String(m) + "' in package '" + name + "' (" + where + ")"
+        if not safeRelPath(m) or hasControlChar(m):
+            throw "unsafe or invalid module path " + json.dumps(m) + " in package '" + name + "' (" + where + ")"
     var version = "0.0.0"
     if "version" in manifest:
         if type(manifest["version"]) != "String":
             throw "\"version\" must be a string in " + where
         version = manifest["version"]
+        if hasControlChar(version):
+            throw "invalid version " + json.dumps(version) + " in " + where + " (no control characters allowed)"
     var deps = []
     if "dependencies" in manifest:
         if type(manifest["dependencies"]) != "List":
             throw "\"dependencies\" must be a list in " + where
         deps = manifest["dependencies"]
         for d in deps:
-            if type(d) != "String" or d == "":
-                throw "each dependency must be a non-empty string in " + where
+            if type(d) != "String" or d == "" or hasControlChar(d):
+                throw "each dependency must be a non-empty string without control characters in " + where
     return [name, version, manifest["modules"], deps]
 
-# Percent-encode a path for a GitLab API id (slashes -> %2F), encoding each component.
-var glEnc = Function(s) -> String:
+# Percent-encode each component of a path, keeping its slashes.
+var quotePath = Function(s) -> String:
     var parts = []
     for c in s.split("/"):
         parts.append(net.quote(c))
-    return "%2F".join(parts)
+    return "/".join(parts)
+# ... or encoding them too, as a GitLab API id needs.
+var glEnc = Function(s) -> String:
+    return quotePath(s).replace("/", "%2F")
 
 # Parse a package spec into a source Dict: {kind, host, scheme, path, ref, apibase, display}.
 # Accepted forms (defaults to GitHub):
@@ -306,21 +365,23 @@ var parseSource = Function(spec):
         path = path[1:]
     var kind = forcedKind
     if kind == None:
-        var hl = host.lower() if host != None else None      # DNS host names are case-insensitive
+        var hl = host.lower() if host != None else None
         if hl == None or hl == "github.com" or "github" in hl:
             kind = "github"
         elif "gitlab" in hl:
             kind = "gitlab"
         else:
             throw "unrecognized git host '" + host + "' — prefix with 'gitlab+' or 'github+' to pick the host type (e.g. gitlab+" + scheme + "://" + host + "/" + path + ")"
-    if host == None:
-        host = "github.com" if kind == "github" else "gitlab.com"
+    # DNS host names are case-insensitive; one spelling keeps a source's identity and URLs the same.
+    host = ("github.com" if kind == "github" else "gitlab.com") if host == None else host.lower()
     if path == "" or path.find("/") < 0:
         throw "expected <owner>/<repo>, got '" + spec + "'"
     # GitHub repositories are exactly <owner>/<repo> — it has no nested groups (GitLab does). A longer
     # path is a user mistake that would otherwise fail later with a confusing 404 on the manifest fetch.
     if kind == "github" and path.count("/") != 1:
         throw "GitHub repositories are <owner>/<repo> (no nested paths); got '" + path + "' in '" + spec + "'"
+    if not safeRelPath(path) or (ref != None and not safeRelPath(ref)):
+        throw "invalid repository path or ref in '" + spec + "' (no empty, . or .. components)"
     var apibase = None
     if kind == "github":
         apibase = ghApiBase() if host == "github.com" else scheme + "://" + host + "/api/v3"
@@ -330,12 +391,22 @@ var parseSource = Function(spec):
     return {"kind": kind, "host": host, "scheme": scheme, "path": path, "ref": ref,
             "apibase": apibase, "display": display}
 
+# The response for a URL of a package source.
+var srcGet = Function(src, url):
+    try:
+        return request(url, srcHeaders(src))
+    catch as e:
+        if tokenAllowed(src) or envToken(tokenNames(src["kind"])) == None:
+            throw e
+        throw String(e) + " (no token was sent: $KPM_TOKEN_HOSTS does not list " + src["scheme"] + "://" + src["host"] + ")"
+
 # The repo's default branch (one API call), used when no @ref is supplied.
 var srcDefaultBranch = Function(src) -> String:
-    if src["kind"] == "gitlab":
-        var d = json.loads(fetch(src["apibase"] + "/projects/" + glEnc(src["path"]), srcHeaders(src)))
-        return d["default_branch"]
-    var data = json.loads(fetch(src["apibase"] + "/repos/" + src["path"], srcHeaders(src)))
+    var isGitlab = src["kind"] == "gitlab"
+    var url = src["apibase"] + ("/projects/" + glEnc(src["path"]) if isGitlab else "/repos/" + src["path"])
+    var data = json.loads(srcGet(src, url).text)
+    if type(data) != "Dict" or "default_branch" not in data or type(data["default_branch"]) != "String":
+        throw src["display"] + " has no default branch (an empty repository?)"
     return data["default_branch"]
 
 # The tags-API URL for one page (100 per page) on either host.
@@ -348,39 +419,44 @@ var srcTagsPageUrl = Function(src, page) -> String:
 # Every tag name in the repo, as a List of Strings — the candidate versions a semver constraint
 # resolves against. PAGINATED: both hosts cap a page at 100 and return tags in an unspecified order,
 # so on a repo with >100 tags a single page would silently hide the very tag a constraint needs
-# (resolving to a lower version, or failing outright). We walk every page and collect the complete
-# set; `maxsatisfying` then scans all of it. The page cap bounds the walk against a broken pager.
+# (resolving to a lower version, or failing outright). The page cap bounds the walk against a broken
+# pager; reaching it is an error, since an incomplete list could resolve to the wrong version.
 var srcTags = Function(src):
     var names = []
     var page = 1
     var maxPages = 100          # 100 pages * 100 tags = 10k, an ample and safe upper bound
     while page <= maxPages:
-        var data = json.loads(fetch(srcTagsPageUrl(src, page), srcHeaders(src)))
-        if type(data) != "List" or len(data) == 0:
-            break
+        var data = json.loads(srcGet(src, srcTagsPageUrl(src, page)).text)
+        if type(data) != "List":
+            throw "unexpected tag list from " + src["display"]
         for t in data:
+            if type(t) != "Dict" or "name" not in t or type(t["name"]) != "String":
+                throw "unexpected tag list from " + src["display"]
             names.append(t["name"])
         if len(data) < 100:     # a short page is necessarily the last one
-            break
+            return names
         page = page + 1
-    return names
+    throw src["display"] + " has " + String(maxPages * 100) + " tags or more — pin a ref instead of a version range"
 
 # The URL for one raw repo file at a concrete ref.
 var srcRawUrl = Function(src, ref, relpath) -> String:
     if src["kind"] == "gitlab":
         return src["apibase"] + "/projects/" + glEnc(src["path"]) + "/repository/files/" + glEnc(relpath) + "/raw?ref=" + net.quote(ref)
     var rawbase = ghRawBase() if src["host"] == "github.com" else src["scheme"] + "://" + src["host"] + "/raw"
-    return rawbase + "/" + src["path"] + "/" + ref + "/" + relpath
+    return rawbase + "/" + quotePath(src["path"] + "/" + ref + "/" + relpath)
 
 # The importable name a module path exposes to Kirito's `import(...)`. Each installed package sits at
 # `<packages>/<pkg>/` and that directory is on the import path, so a repo-relative module `mypkg.ki`
-# becomes `import("mypkg")` and `extra/util.ki` becomes `import("extra.util")` (slashes → dots, `.ki`
-# stripped). Used to detect a collision — two packages that would install the same importable name.
+# becomes `import("mypkg")` and `extra/util.ki` becomes `import("extra/util")`.
 var moduleImportName = Function(modPath) -> String:
     var name = modPath.replace("\\", "/")
-    if name.endswith(".ki"):
-        name = name[0:len(name) - 3]
-    return name.replace("/", ".")
+    return name[0:len(name) - 3] if name.endswith(".ki") else name
+
+# Every name a package's module answers to: its importable name, and `<pkg>/<name>`, because the
+# packages directory itself is on the import path too.
+var moduleClaims = Function(pkgName, modPath):
+    var name = moduleImportName(modPath)
+    return [name, pkgName + "/" + name]
 
 # Map every already-installed package's importable module names to the package that owns them, minus
 # any package named in `excludeNames` (a Dict used as a set — so the packages being (re)installed this
@@ -398,18 +474,76 @@ var installedModuleOwners = Function(excludeNames) -> Dict:
             mods = rec["modules"]
         for m in mods:
             if type(m) == "String":
-                owners[moduleImportName(m)] = rec["name"]
+                for claim in moduleClaims(rec["name"], m):
+                    owners[claim] = rec["name"]
     return owners
 
-# Write `text` to <dir>/<relpath>, creating any parent directories first.
-var writeFile = Function(dir, relpath, text):
+# Write `data` (String or Bytes) to <dir>/<relpath>, creating any parent directories first.
+var writeFile = Function(dir, relpath, data):
     var full = path.join(dir, relpath)
     var parent = path.dirname(full)
     if len(parent) > 0:
         discard path.mkdir(parent, exist_ok = True)
-    var f = io.open(full, "w")
-    f.write(text)
-    f.close()
+    var f = io.open(full, "wb")
+    try:
+        f.write(data)
+    finally:
+        f.close()
+
+# ---------------------------------------------------------------- staging
+# A run collects new package directories under <packages>/<stage>/new and parks the ones it replaces
+# under <stage>/old. The stage lies inside the packages directory so that every move is a rename within
+# one filesystem; package names never start with a dot, so it cannot be mistaken for a package.
+var STAGE_PREFIX = ".kpm-stage-"
+var STAGE_MAX_AGE_NS = 24 * 3600 * 1000000000
+
+var newStage = Function() -> String:
+    var stage = path.join(packagesDir(), STAGE_PREFIX + String(time.timens()))
+    discard path.mkdir(path.join(stage, "new"))
+    discard path.mkdir(path.join(stage, "old"))
+    return stage
+
+var stages = Function():
+    var out = []
+    for entry in path.listdir(packagesDir()):
+        if entry.startswith(STAGE_PREFIX):
+            out.append(path.join(packagesDir(), entry))
+    return out
+
+# Put back every package that `swapIn` moved out of the way without getting a new one into its place.
+var restoreOld = Function(stage):
+    var restored = []
+    for name in path.listdir(path.join(stage, "old")):
+        var dest = path.join(packagesDir(), name)
+        if not path.exists(dest):
+            path.rename(path.join(stage, "old", name), dest)
+            restored.append(name)
+    return restored
+
+# Recover from runs that were killed, and delete stages too old to belong to a kpm that is still running.
+var sweepStages = Function():
+    for stage in stages():
+        for name in restoreOld(stage):
+            io.eprint("kpm: restored '" + name + "' from an interrupted run")
+        var born = path.basename(stage)[len(STAGE_PREFIX):]
+        if not born.isdigit() or time.timens() - Integer(born) > STAGE_MAX_AGE_NS:
+            discard path.rmtree(stage, missing_ok = True)
+
+# Swap each staged package directory into place. If one swap fails, undo the earlier ones and rethrow.
+var swapIn = Function(stage, names):
+    var done = []
+    try:
+        for name in names:
+            var dest = path.join(packagesDir(), name)
+            if path.exists(dest):
+                path.rename(dest, path.join(stage, "old", name))
+            path.rename(path.join(stage, "new", name), dest)
+            done.append(name)
+    catch as e:
+        for name in done:
+            path.rename(path.join(packagesDir(), name), path.join(stage, "new", name))
+        discard restoreOld(stage)
+        throw "could not put the packages in place (is another kpm running?): " + String(e)
 
 # ---------------------------------------------------------------- dependency resolution
 # kpm resolves the FULL dependency closure to concrete versions BEFORE writing anything, UNIFYING every
@@ -418,8 +552,8 @@ var writeFile = Function(dir, relpath, text):
 # are intersected. If no version satisfies them all, resolution fails with a conflict naming the
 # requesters and nothing is downloaded. This replaces the old first-wins-and-warn behaviour.
 
-# The canonical, re-parseable source string for a parsed source: the key packages unify on, and what the
-# install record stores so update/outdated can re-resolve.
+# The canonical, re-parseable source string for a parsed source, as the install record stores it so that
+# update/outdated can re-resolve.
 var canonicalSource = Function(src) -> String:
     if src["kind"] == "github" and src["host"] == "github.com":
         return src["path"]
@@ -427,14 +561,18 @@ var canonicalSource = Function(src) -> String:
         return src["host"] + "/" + src["path"]
     return src["kind"] + "+" + src["scheme"] + "://" + src["host"] + "/" + src["path"]
 
+# What packages unify on: GitHub and GitLab paths are case-insensitive, so `Bob/lib` is `bob/lib`.
+var sourceKey = Function(src) -> String:
+    return canonicalSource(src).lower()
+
 # Cached repo tags / default branch (one network call per source per resolve, reused across passes).
 var tagsFor = Function(src, cache):
-    var key = canonicalSource(src)
+    var key = sourceKey(src)
     if key not in cache:
         cache[key] = srcTags(src)
     return cache[key]
 var defaultBranchFor = Function(src, cache):
-    var key = canonicalSource(src)
+    var key = sourceKey(src)
     if key not in cache:
         cache[key] = srcDefaultBranch(src)
     return cache[key]
@@ -442,12 +580,12 @@ var defaultBranchFor = Function(src, cache):
 # Fetch + parse + validate a manifest at a concrete ref, cached by canonical-source@ref so the fixpoint
 # never re-downloads the same one. Returns {name, version, modules, deps}.
 var manifestAt = Function(src, ref, cache):
-    var key = canonicalSource(src) + "@" + ref
+    var key = sourceKey(src) + "@" + ref
     if key in cache:
         return cache[key]
     var text = None
     try:
-        text = fetch(srcRawUrl(src, ref, "kirito.json"), srcHeaders(src))
+        text = srcGet(src, srcRawUrl(src, ref, "kirito.json")).text
     catch as e:
         throw "no kirito.json manifest in " + src["display"] + "@" + ref + " (" + String(e) + ")"
     var manifest = None
@@ -508,6 +646,12 @@ var pickRef = Function(src, cons, tagsCache, branchCache):
         return {"ref": best, "isSemver": True}
     return {"ref": defaultBranchFor(src, branchCache), "isSemver": False}
 
+var firstConstraint = Function(cons):
+    for req in cons:
+        if req["c"] != None:
+            return req["c"]
+    return None
+
 # What each ALREADY-INSTALLED package requires of its dependencies: canonical source -> [{c, by}]. Read
 # from the recorded "dependencies" of every install, so a NEW install is checked against the needs of
 # packages already on disk (the cross-run reverse-dependency check). Malformed records are skipped.
@@ -525,19 +669,19 @@ var reverseDepsOfInstalled = Function():
                 dsrc = parseSource(d)
             catch as e:
                 continue
-            var canon = canonicalSource(dsrc)
+            var canon = sourceKey(dsrc)
             if canon not in rev:
                 rev[canon] = []
             # `byCanon` = the source of the package that recorded this need. When that package is itself
             # being (re)resolved this run, its FRESH manifest supersedes this stale recorded dep, so the
             # resolver drops this entry (see PHASE A) — otherwise updating a package that bumped its own
             # dependency would falsely conflict with its old record.
-            var byCanon = rec["source"] if ("source" in rec and type(rec["source"]) == "String") else None
+            var byCanon = rec["source"].lower()
             rev[canon].append({"c": dsrc["ref"], "by": String(rec["name"]) + " (installed)", "byCanon": byCanon})
     return rev
 
 # Resolve `topSpecs` (+ their transitive deps, unified with installed packages' recorded needs) into a
-# concrete plan: {"nodes": canonical -> node, "order": [canonical...] deps-first, "top": [...]}. A node
+# concrete plan: {"nodes": canonical -> node, "order": [canonical...] deps-first, "asked": {...}}. A node
 # is {src, canonical, ref, isSemver, version, name, modules, deps, depCanons, constraint}.
 #
 # Two-phase fixpoint: each pass (A) builds the COMPLETE constraint list for every known source from the
@@ -553,12 +697,14 @@ var resolvePlan = Function(topSpecs):
     var manifestCache = {}
     var known = {}          # canonical -> src
     var seedCons = {}       # canonical -> [{c, by}]  (top-level requirements)
+    var asked = {}          # canonical -> the constraint written in its top-level spec (None without one)
     for spec in topSpecs:
         var s = parseSource(spec)
-        var canon = canonicalSource(s)
+        var canon = sourceKey(s)
         known[canon] = s
         if canon not in seedCons:
             seedCons[canon] = []
+            asked[canon] = s["ref"]
         seedCons[canon].append({"c": s["ref"], "by": "requested"})
     var derivedPrev = {}    # canonical -> [{c, by}]  (from the previous pass's picked manifests)
     var prevPicks = {}
@@ -591,24 +737,31 @@ var resolvePlan = Function(topSpecs):
         var discoveredSrc = {}
         for canon in List(known):
             var src = known[canon]
-            var pick = pickRef(src, cons[canon], tagsCache, branchCache)
+            # Matching every tag is the costly step, and from one pass to the next few constraints change.
+            var wanted = []
+            for req in cons[canon]:
+                wanted.append(req["c"])
+            var pick = prevPicks[canon] if canon in prevPicks else None
+            if pick == None or pick["wanted"] != wanted:
+                pick = pickRef(src, cons[canon], tagsCache, branchCache)
+                pick["wanted"] = wanted
             newPicks[canon] = pick
             var m = manifestAt(src, pick["ref"], manifestCache)
             var depCanons = []
             for dep in m["deps"]:
                 var dsrc = parseSource(dep)
-                var dcanon = canonicalSource(dsrc)
+                var dcanon = sourceKey(dsrc)
                 depCanons.append(dcanon)
                 if dcanon not in derivedNew:
                     derivedNew[dcanon] = []
                 derivedNew[dcanon].append({"c": dsrc["ref"], "by": String(m["name"])})
                 if dcanon not in known:
                     discoveredSrc[dcanon] = dsrc
-            newNodes[canon] = {"src": src, "canonical": canon, "ref": pick["ref"],
+            newNodes[canon] = {"src": src, "canonical": canonicalSource(src), "ref": pick["ref"],
                                "isSemver": pick["isSemver"], "version": m["version"],
                                "name": m["name"], "modules": m["modules"], "deps": m["deps"],
                                "depCanons": depCanons,
-                               "constraint": (cons[canon][0]["c"] if len(cons[canon]) > 0 else None)}
+                               "constraint": firstConstraint(cons[canon])}
         var discovered = False
         for dcanon in discoveredSrc:
             if dcanon not in known:
@@ -629,7 +782,7 @@ var resolvePlan = Function(topSpecs):
     # Deps-first install order (post-order DFS from the top specs; the `placed` guard breaks cycles).
     var topCanons = []
     for spec in topSpecs:
-        topCanons.append(canonicalSource(parseSource(spec)))
+        topCanons.append(sourceKey(parseSource(spec)))
     var order = []
     var placed = {}
     var visit = None
@@ -643,11 +796,11 @@ var resolvePlan = Function(topSpecs):
             order.append(canon)
     for c in topCanons:
         visit(c)
-    for c in nodes:
-        if c not in placed:
-            placed[c] = True
-            order.append(c)
-    return {"nodes": nodes, "order": order, "top": topCanons}
+    # `known` only grows, so it can hold packages that only a since-rejected version depended on.
+    var needed = {}
+    for c in order:
+        needed[c] = nodes[c]
+    return {"nodes": needed, "order": order, "asked": asked}
 
 # Validate a resolved plan before any file is written: two plan packages must not share a name; a plan
 # package must not shadow a DIFFERENT already-installed package's name or any installed importable module
@@ -666,7 +819,10 @@ var validateResolved = Function(nodes):
     for canon in nodes:
         var nm = nodes[canon]["name"]
         var existing = readRecord(nm)
-        if existing != None and "source" in existing and existing["source"] != canon:
+        if existing == None and path.exists(path.join(packagesDir(), nm)) and not path.exists(path.join(packagesDir(), nm, ".kpm.json")):
+            throw ("'" + path.join(packagesDir(), nm) + "' exists but was not installed by kpm; move it away, or delete it with `kpm remove " +
+                   nm + "`")
+        if existing != None and existing["source"].lower() != canon:
             throw ("package name '" + nm + "' is already installed from '" + existing["source"] +
                    "'; refusing to overwrite it with a different source '" + canon +
                    "' — run `kpm remove " + nm + "` first, or rename one of the packages")
@@ -684,77 +840,127 @@ var validateResolved = Function(nodes):
                        imp + "': '" + mine[imp] + "' and '" + m + "'")
             mine[imp] = m
         for imp in mine:
-            if imp in owners:
-                throw ("package '" + n["name"] + "' would install module '" + imp +
-                       "' but it is already provided by package '" + owners[imp] +
-                       "' — refusing to install; remove the conflicting package first")
-            owners[imp] = n["name"]
+            for claim in moduleClaims(n["name"], mine[imp]):
+                if claim in owners and owners[claim] != n["name"]:
+                    throw ("package '" + n["name"] + "' would install module '" + claim +
+                           "' but it is already provided by package '" + owners[claim] +
+                           "' — refusing to install; remove the conflicting package first")
+                owners[claim] = n["name"]
 
-# Download + write one resolved package's modules and its install record. The record carries the
-# resolved dependency specs so a later install can reverse-check against them.
-var installNode = Function(n):
+# The install record of a resolved package. It carries the resolved dependency specs so that a later
+# install can reverse-check against them.
+var recordText = Function(n) -> String:
+    return json.dumps({"name": n["name"], "version": n["version"], "source": n["canonical"],
+                       "constraint": n["constraint"], "requested": n["requested"], "ref": n["ref"],
+                       "modules": n["modules"], "dependencies": n["deps"]}, indent = 2)
+
+# Complete a node with what its record says about WHO wanted it. Only a package the user asked for keeps a
+# constraint of its own; one that came as a dependency follows its dependents (see `cmdUpdate`).
+var settleRequest = Function(n, asked, existing):
+    n["requested"] = True
+    if asked != None:
+        n["constraint"] = asked["constraint"]
+    elif existing != None and existing["requested"]:
+        n["constraint"] = existing["constraint"]
+    else:
+        n["requested"] = False
+
+# Download one resolved package's modules and its record into the stage.
+var stageNode = Function(n, stage):
     var src = n["src"]
-    var dest = path.join(packagesDir(), n["name"])
-    var installed = []
+    var dest = path.join(stage, "new", n["name"])
     for mod in n["modules"]:
-        var text = None
+        var data = None
         try:
-            text = fetch(srcRawUrl(src, n["ref"], mod), srcHeaders(src))
+            data = srcGet(src, srcRawUrl(src, n["ref"], mod)).content
         catch as e:
             throw "package '" + n["name"] + "': module '" + mod + "' not found at " + src["display"] + "@" + n["ref"] + " (" + String(e) + ")"
-        writeFile(dest, mod, text)
-        installed.append(mod)
+        writeFile(dest, mod, data)
         io.print("  + " + mod)
-    var record = {"name": n["name"], "version": n["version"], "source": n["canonical"],
-                  "constraint": n["constraint"], "ref": n["ref"], "modules": installed,
-                  "dependencies": n["deps"]}
-    writeFile(dest, ".kpm.json", json.dumps(record, indent = 2))
+    writeFile(dest, ".kpm.json", recordText(n))
 
-# Install every node of a resolved plan (deps first). A package already on disk at the exact resolved
-# IMMUTABLE tag is left untouched; a branch/default ref is always refreshed (its content can move).
-# Returns the number of packages actually (re)installed.
-var installResolved = Function(plan):
-    var nodes = plan["nodes"]
-    var count = 0
-    for canon in plan["order"]:
-        var n = nodes[canon]
-        var existing = readRecord(n["name"])
-        var upToDate = (existing != None and n["isSemver"] and "source" in existing and
-                        existing["source"] == n["canonical"] and "ref" in existing and
-                        existing["ref"] == n["ref"] and "version" in existing and
-                        existing["version"] == n["version"])
-        if upToDate:
+# True iff the package is on disk, complete, at this exact IMMUTABLE tag. A branch/default ref is never up
+# to date: its content can move.
+var isInstalled = Function(n, existing) -> Bool:
+    if existing == None or not n["isSemver"] or existing["source"].lower() != n["canonical"].lower():
+        return False
+    if existing["ref"] != n["ref"] or existing["version"] != n["version"]:
+        return False
+    for m in n["modules"]:
+        if not path.isfile(path.join(packagesDir(), n["name"], m)):
+            return False
+    return True
+
+# Install every package of a resolved plan that is not already there: download all of them, then swap them
+# in. `byUser`: the top-level specs are the user's words, not rebuilt from records. Returns the names of
+# the packages (re)installed.
+var installResolved = Function(plan, byUser):
+    var stage = newStage()
+    var names = []
+    try:
+        for canon in plan["order"]:
+            var n = plan["nodes"][canon]
+            var existing = readRecord(n["name"])
+            settleRequest(n, {"constraint": plan["asked"][canon]} if byUser and canon in plan["asked"] else None, existing)
+            if n["requested"] and n["constraint"] != None and n["isSemver"] and not semver.satisfies(n["ref"], n["constraint"]):
+                io.eprint("kpm: warning: '" + n["name"] + "' was requested as @" + n["constraint"] + ", but other packages need " + n["ref"])
+            if not isInstalled(n, existing):
+                io.print("installing " + n["name"] + " " + n["version"] + " (" + n["src"]["display"] + "@" + n["ref"] + ")")
+                stageNode(n, stage)
+                names.append(n["name"])
+                continue
             io.print(n["name"] + " " + n["version"] + " already up to date (" + n["src"]["display"] + "@" + n["ref"] + ")")
-            continue
-        io.print("installing " + n["name"] + " " + n["version"] + " (" + n["src"]["display"] + "@" + n["ref"] + ")")
-        installNode(n)
-        count = count + 1
-    return count
+            if existing["constraint"] != n["constraint"] or existing["requested"] != n["requested"]:
+                writeFile(stage, "record", recordText(n))
+                path.rename(path.join(stage, "record"), path.join(packagesDir(), n["name"], ".kpm.json"))
+        swapIn(stage, names)
+    finally:
+        # A stage that still holds the only copy of a package is left for `sweepStages`.
+        var orphaned = False
+        for name in path.listdir(path.join(stage, "old")):
+            if not path.exists(path.join(packagesDir(), name)):
+                orphaned = True
+        if not orphaned:
+            discard path.rmtree(stage, missing_ok = True)
+    return names
+
+# Resolve + validate the WHOLE closure before touching disk, so a conflict or a bad manifest aborts with
+# nothing changed, then install it.
+var installSpecs = Function(specs, byUser):
+    var plan = resolvePlan(specs)
+    validateResolved(plan["nodes"])
+    var names = installResolved(plan, byUser)
+    io.print("done — " + String(len(plan["nodes"])) + " package(s) resolved, " + String(len(names)) +
+             " installed/updated, in " + packagesDir())
 
 # Read the install record of one package, or None if it isn't installed. A corrupt or hand-edited
-# `.kpm.json` (or one that isn't a JSON object) is a broken install, NOT a fatal error: return None so
-# `list`, `outdated`, `update`, and collision detection skip it instead of the whole tool crashing on
-# one bad file. The file is always closed, even when parsing throws.
+# `.kpm.json` (or one without the fields kpm writes) is a broken install, NOT a fatal error: return None
+# so `outdated`, `update`, and collision detection skip it instead of the whole tool crashing on one bad
+# file (`list` names it).
 var readRecord = Function(name):
-    var rec = path.join(path.join(packagesDir(), name), ".kpm.json")
-    if not path.exists(rec):
+    var rec = path.join(packagesDir(), name, ".kpm.json")
+    if not path.isfile(rec):
         return None
     var f = io.open(rec, "r")
     var text = f.read()
     f.close()
     try:
         var data = json.loads(text)
-        return data if type(data) == "Dict" else None
+        for key in ["name", "version", "source", "ref"]:
+            if type(data[key]) != "String":
+                return None
+        if "constraint" not in data:
+            data["constraint"] = None
+        if "requested" not in data:
+            data["requested"] = True
+        return data if type(data["constraint"]) in ["None", "String"] else None
     catch as e:
         return None
 
 # Read the install records of every installed package.
 var listInstalled = Function():
-    var root = packagesDir()
     var out = []
-    if not path.exists(root):
-        return out
-    for entry in path.listdir(root):
+    for entry in path.listdir(packagesDir()):
         var data = readRecord(entry)
         if data != None:
             out.append(data)
@@ -806,39 +1012,43 @@ var shaFor = Function(sumsText, asset):
     return None
 
 # Atomically replace `target` with the file at `tmp`. POSIX rename swaps the inode under a running
-# process; Windows can't overwrite a running .exe, so the old file is moved aside first.
+# process; Windows can't overwrite a running .exe, so the old file is moved aside first, and back if the
+# new one cannot take its place.
 var replaceFile = Function(tmp, target):
     discard path.remove(target + ".old", missing_ok = True)
-    if sys.platform == "windows":
-        if path.exists(target):
-            path.rename(target, target + ".old")
+    if sys.platform != "windows" or not path.exists(target):
         path.rename(tmp, target)
-    else:
+        return None
+    path.rename(target, target + ".old")
+    try:
         path.rename(tmp, target)
+    catch as e:
+        path.rename(target + ".old", target)
+        throw e
+
+# Write `data` next to `target`, let `check` (called with the path) veto it, then swap it in. Whatever
+# fails, `target` stays as it was.
+var replaceWith = Function(target, data, check):
+    var tmp = target + ".new"
+    try:
+        writeFile(path.dirname(target), path.basename(target) + ".new", data)
+        check(tmp)
+        replaceFile(tmp, target)
+    catch as e:
+        discard path.remove(tmp, missing_ok = True)
+        throw e
 
 # ---------------------------------------------------------------- commands
 var cmdInstall = Function(specs):
     if len(specs) == 0:
         fail("install needs at least one <owner/repo>")
-    var plan = None
-    try:
-        # Resolve + validate the WHOLE closure before touching disk, so a conflict or a bad manifest
-        # aborts cleanly with nothing half-installed.
-        plan = resolvePlan(specs)
-        validateResolved(plan["nodes"])
-    catch as e:
-        fail(String(e))
-    var n = 0
-    try:
-        n = installResolved(plan)
-    catch as e:
-        fail(String(e))
-    io.print("done — " + String(len(plan["nodes"])) + " package(s) resolved, " + String(n) +
-             " installed/updated, in " + packagesDir())
+    sweepStages()
+    installSpecs(specs, True)
 
 var cmdRemove = Function(names):
     if len(names) == 0:
         fail("remove needs a package name")
+    sweepStages()
     for name in names:
         # Vet the name exactly like the install side: a bare package name, never a path. Otherwise
         # `kpm remove ../../foo` (or an absolute path) would rmtree OUTSIDE ~/.kirito/packages.
@@ -851,7 +1061,7 @@ var cmdRemove = Function(names):
             # Warn (don't block — removal is an explicit act) if another installed package depends on
             # this one: removing it will break that dependent. Uses the recorded dependency graph.
             var rec = readRecord(name)
-            if rec != None and "source" in rec:
+            if rec != None:
                 var dependents = []
                 for other in listInstalled():
                     if type(other) != "Dict" or "name" not in other or other["name"] == name:
@@ -861,25 +1071,28 @@ var cmdRemove = Function(names):
                         if type(d) != "String":
                             continue
                         try:
-                            if canonicalSource(parseSource(d)) == rec["source"]:
+                            if sourceKey(parseSource(d)) == rec["source"].lower():
                                 dependents.append(other["name"])
                         catch as e:
                             continue
                 if len(dependents) > 0:
                     io.eprint("kpm: warning: '" + name + "' is required by " + String(dependents) +
                               " — they may stop working")
-            discard path.rmtree(dir, missing_ok = True)   # recursive rm -rf
+            discard path.rmtree(dir, missing_ok = True)
+            for stage in stages():      # or an interrupted run's copy would be restored later
+                discard path.rmtree(path.join(stage, "old", name), missing_ok = True)
             io.print("removed " + name)
 
 var cmdList = Function():
+    for entry in path.listdir(packagesDir()):
+        if not entry.startswith(".") and path.isdir(path.join(packagesDir(), entry)) and readRecord(entry) == None:
+            io.eprint("kpm: warning: '" + entry + "' has no valid install record; reinstall or remove it")
     var pkgs = listInstalled()
     if len(pkgs) == 0:
         io.print("no packages installed")
         return None
     for p in pkgs:
-        var at = p["ref"]
-        if "constraint" in p and p["constraint"] != None:
-            at = String(p["constraint"]) + " -> " + p["ref"]
+        var at = p["ref"] if p["constraint"] == None else p["constraint"] + " -> " + p["ref"]
         io.print(p["name"] + " " + p["version"] + "  (" + p["source"] + "@" + at + ")")
 
 # Reinstall the given packages (or all of them), re-resolving each recorded constraint so a semver
@@ -887,6 +1100,7 @@ var cmdList = Function():
 # installed package's recorded needs), so an update that would break a dependent fails cleanly rather
 # than silently installing an incompatible version.
 var cmdUpdate = Function(args):
+    sweepStages()
     var targets = []
     if len(args) == 1 and args[0] == "--all":
         targets = listInstalled()
@@ -897,31 +1111,40 @@ var cmdUpdate = Function(args):
                 fail("not installed: " + name)
             targets.append(rec)
     if len(targets) == 0:
-        fail("update needs a package name or --all")
+        fail("no packages installed" if len(args) > 0 else "update needs a package name or --all")
+    var targetKeys = {}
+    for p in targets:
+        targetKeys[p["source"].lower()] = True
+    var needs = reverseDepsOfInstalled()
     var specs = []
     for p in targets:
-        var spec = p["source"]
-        if "constraint" in p and p["constraint"] != None:
-            spec = spec + "@" + String(p["constraint"])
-        specs.append(spec)
-    try:
-        var plan = resolvePlan(specs)
-        validateResolved(plan["nodes"])
-        discard installResolved(plan)
-    catch as e:
-        fail(String(e))
-    for p in targets:
-        io.print("updated " + p["name"])
+        # A package that only came as a dependency follows what its dependents need NOW; its recorded
+        # constraint is what one of them needed then, and would conflict once that one moves on.
+        var key = p["source"].lower()
+        var users = []
+        if not p["requested"] and key in needs:
+            for need in needs[key]:
+                if need["byCanon"] != key:
+                    users.append(need["byCanon"])
+        var viaTarget = False
+        for user in users:
+            if user in targetKeys:
+                viaTarget = True
+        if viaTarget:
+            continue
+        var pinned = p["constraint"] != None and len(users) == 0
+        specs.append(p["source"] + ("@" + p["constraint"] if pinned else ""))
+    installSpecs(specs, False)
 
 # Resolve the newest version available to a package under its recorded constraint (or the manifest
 # version on its ref), or None if it can't be determined.
 var latestFor = Function(p):
     var src = parseSource(p["source"])
-    if "constraint" in p and p["constraint"] != None and semver.validrange(p["constraint"]):
+    if p["constraint"] != None and semver.validrange(p["constraint"]):
         var best = semver.maxsatisfying(srcTags(src), p["constraint"])
         if best != None:
             return semver.clean(best)
-    var m = json.loads(fetch(srcRawUrl(src, p["ref"], "kirito.json"), srcHeaders(src)))
+    var m = json.loads(srcGet(src, srcRawUrl(src, p["ref"], "kirito.json")).text)
     if "version" in m:
         return m["version"]
     return None
@@ -932,21 +1155,26 @@ var cmdOutdated = Function():
         io.print("no packages installed")
         return None
     var stale = 0
+    var unknown = 0
     for p in pkgs:
-        var have = p["version"]
+        # A range resolves against tags, so compare tags: the manifest version may lag behind its tag.
+        var tracksTags = p["constraint"] != None and semver.validrange(p["constraint"]) and semver.valid(p["ref"]) != None
+        var have = semver.clean(p["ref"]) if tracksTags else p["version"]
         var latest = None
+        var reason = ""
         try:
             latest = latestFor(p)
         catch as e:
-            latest = None
+            reason = ": " + String(e)
         if latest == None:
-            io.print("  " + p["name"] + " " + have + " -> ? (could not determine latest)")
+            io.print("  " + p["name"] + " " + have + " -> ? (could not determine latest" + reason + ")")
+            unknown = unknown + 1
         elif semver.valid(have) != None and semver.valid(latest) != None and semver.gt(latest, have):
             io.print("  " + p["name"] + " " + have + " -> " + latest + "  (" + p["source"] + ")")
             stale = stale + 1
-    if stale == 0:
+    if stale == 0 and unknown == 0:
         io.print("all packages are up to date")
-    else:
+    elif stale > 0:
         io.print(String(stale) + " package(s) can be updated — run `kpm update --all`")
 
 var cmdVersion = Function():
@@ -963,23 +1191,22 @@ var cmdSelfUpdate = Function(args):
     if target == None or target == "":
         target = path.join(path.join(homeDir(), ".kirito"), "kpm.ki")
     var url = RAW + "/" + KIRITO_REPO + "/main/kpm/kpm.ki"
-    var text = None
-    try:
-        text = fetch(url)
-    catch as e:
-        fail("could not fetch kpm.ki: " + String(e))
+    var text = fetch(url)
     var remote = extractKpmVersion(text)
-    io.print("current kpm: " + KPM_VERSION + "   latest: " + (remote if remote != None else "?"))
-    if not force and remote != None and semver.valid(remote) != None and not semver.gt(remote, KPM_VERSION):
+    if remote == None or semver.valid(remote) == None:
+        fail(url + " did not return a kpm.ki — keeping the installed one")
+    io.print("current kpm: " + KPM_VERSION + "   latest: " + remote)
+    if not force and not semver.gt(remote, KPM_VERSION):
         io.print("kpm is up to date (" + KPM_VERSION + ")")
         return None
-    var parent = path.dirname(target)
-    if len(parent) > 0:
-        discard path.mkdir(parent, exist_ok = True)
-    var f = io.open(target, "w")
-    f.write(text)
-    f.close()
-    io.print("updated kpm -> " + (remote if remote != None else "latest") + "  (" + target + ")")
+    # The copy on `main` may need a newer interpreter than this one: replacing kpm with it would leave no
+    # working kpm to upgrade `ki` with.
+    var mustRun = Function(tmp):
+        var run = sys.createprocess([path.executable, tmp, "version"], timeout = 60)
+        if run["code"] != 0:
+            throw "kpm " + remote + " does not run on ki " + sys.version + " — run `kpm update-ki` first; keeping the installed kpm\n" + run["stderr"].strip()
+    replaceWith(target, text, mustRun)
+    io.print("updated kpm -> " + remote + "  (" + target + ")")
 
 # Update the `ki` interpreter binary itself: download the latest release asset for this platform and
 # atomically swap it in over the running executable (located via path.executable, or $KPM_KI_PATH).
@@ -991,10 +1218,12 @@ var cmdUpgradeKi = Function(args):
         rel = latestRelease(KIRITO_REPO)
     catch as e:
         fail("could not query the latest release: " + String(e))
+    if type(rel) != "Dict" or "tag_name" not in rel or type(rel["tag_name"]) != "String" or semver.valid(rel["tag_name"]) == None:
+        fail("the latest release does not carry a version tag — keeping ki " + current)
     var tag = rel["tag_name"]
     var latest = semver.clean(tag)
     io.print("current ki: " + current + "   latest: " + tag)
-    if not force and semver.valid(latest) != None and not semver.gt(latest, current):
+    if not force and not semver.gt(latest, current):
         io.print("ki is up to date (" + current + ")")
         return None
 
@@ -1037,12 +1266,10 @@ var cmdUpgradeKi = Function(args):
                  " — refusing to install a corrupted or tampered download")
         io.print("verified sha256 " + got)
 
-    var tmp = target + ".new"
-    var f = io.open(tmp, "wb")
-    f.write(blob)
-    f.close()
-    discard path.chmod(tmp, 0o755)
-    replaceFile(tmp, target)
+    var makeExecutable = Function(tmp):
+        if not path.chmod(tmp, 0o755):
+            throw "cannot make " + tmp + " executable"
+    replaceWith(target, blob, makeExecutable)
     io.print("upgraded ki -> " + tag + "  (" + target + ")")
 
 var usage = Function():
@@ -1064,34 +1291,50 @@ var usage = Function():
     io.print("an @constraint is a git ref (@main) or a semver range (@^1.2.0, @1.x, @\">=1 <2\")")
 
 # ---------------------------------------------------------------- dispatch
+# Refuse arguments a command does not know: ignoring a mistyped flag would run the command without it.
+var allowOnly = Function(args, known):
+    for a in args:
+        if a not in known:
+            throw "unexpected argument '" + a + "'"
+
+var dispatch = Function(cmd, rest):
+    switch cmd:
+        case "install", "i", "add":
+            cmdInstall(rest)
+        case "remove", "rm", "uninstall":
+            cmdRemove(rest)
+        case "list", "ls":
+            allowOnly(rest, [])
+            cmdList()
+        case "update", "upgrade":
+            cmdUpdate(rest)
+        case "outdated":
+            allowOnly(rest, [])
+            cmdOutdated()
+        case "where":
+            allowOnly(rest, [])
+            io.print(packagesDir())
+        case "version", "--version", "-v":
+            allowOnly(rest, [])
+            cmdVersion()
+        case "update-kpm", "self-update", "selfupdate":
+            allowOnly(rest, ["--force", "-f"])
+            cmdSelfUpdate(rest)
+        case "update-ki", "upgrade-ki", "upgrade-kirito", "self-upgrade":
+            allowOnly(rest, ["--force", "-f"])
+            cmdUpgradeKi(rest)
+        case "help", "-h", "--help":
+            usage()
+        default:
+            io.eprint("kpm: unknown command '" + cmd + "'")
+            usage()
+            sys.exit(2)
+
 if argmain:
     if len(arglist) == 0:
         usage()
     else:
-        var cmd = arglist[0]
-        var rest = arglist[1:]
-        switch cmd:
-            case "install", "i", "add":
-                cmdInstall(rest)
-            case "remove", "rm", "uninstall":
-                cmdRemove(rest)
-            case "list", "ls":
-                cmdList()
-            case "update", "upgrade":
-                cmdUpdate(rest)
-            case "outdated":
-                cmdOutdated()
-            case "where":
-                io.print(packagesDir())
-            case "version", "--version", "-v":
-                cmdVersion()
-            case "update-kpm", "self-update", "selfupdate":
-                cmdSelfUpdate(rest)
-            case "update-ki", "upgrade-ki", "upgrade-kirito", "self-upgrade":
-                cmdUpgradeKi(rest)
-            case "help", "-h", "--help":
-                usage()
-            default:
-                io.eprint("kpm: unknown command '" + cmd + "'")
-                usage()
-                sys.exit(2)
+        try:
+            dispatch(arglist[0], arglist[1:])
+        catch as e:
+            fail(String(e))

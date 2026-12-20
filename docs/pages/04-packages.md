@@ -11,8 +11,8 @@ the published binaries are.
 
 ```sh
 kpm install owner/repo            # install from GitHub: the repository's default branch
-kpm install owner/repo@main       # a literal git ref (branch / tag / commit)
-kpm install owner/repo@^1.2.0     # a semver constraint -> the highest matching tag
+kpm install owner/repo@main       # a literal git ref (branch / commit)
+kpm install 'owner/repo@^1.2.0'   # a semver constraint -> the highest matching tag
 kpm install gitlab.com/owner/repo # install from GitLab.com (also: gitlab:owner/repo)
 kpm install https://gitlab.com/owner/repo@v2.0.0      # any full http(s) URL; host auto-detected
 kpm install gitlab+https://git.acme.com/group/repo    # self-hosted GitLab (github+<url> for GHE)
@@ -42,7 +42,11 @@ kpm help
 | `--force` | `-f` |
 
 A failed command prints `kpm: <reason>` to stderr and exits with code `1`; an unknown command exits with `2`.
-Removing a package that is not installed only prints a message.
+An argument that a command does not know is an error. Removing a package that is not installed only prints a
+message.
+
+Quote a constraint: many shells give `^`, `*`, `<` and `>` a meaning of their own, and the Windows command prompt
+drops an unquoted `^`, which turns `@^1.2.0` into exactly `1.2.0`. (`@~1.2` and `@1.x` need no quotes.)
 
 ## Where packages install
 
@@ -50,10 +54,15 @@ Packages install under `~/.kirito/packages/<name>/` (`%USERPROFILE%\.kirito\pack
 prints the directory) and are importable directly, as `import("name")`, because `ki` searches that directory
 and each package in it. [Getting Started](getting-started.html#running) lists the whole search order.
 
-Each install also writes a small `.kpm.json` record inside the package directory (the name, version, source
-repository, resolved git ref, version constraint, installed modules, and dependencies) so `update`/`outdated` can re-resolve it later and a future install can
-check its constraints against what this package needs — see
-[Dependency resolution](#dependency-resolution-and-version-conflicts).
+Each install also writes a small `.kpm.json` record inside the package directory: the name, version, source
+repository, resolved git ref, version constraint, whether you asked for the package or it came as a dependency,
+the installed modules, and the dependencies. With it `update` and `outdated` can re-resolve the package, and a
+later install can check its constraints against what this package needs — see
+[Dependency resolution](#dependency-resolution-and-version-conflicts). `kpm list` warns about a package
+directory without a valid record, and the other commands skip it.
+
+The whole package directory belongs to `kpm`: an update or reinstall replaces it, so keep no files of your own
+there. `kpm` refuses to install over a directory that has no `.kpm.json`.
 
 ## The manifest (`kirito.json`)
 
@@ -68,26 +77,30 @@ A package repository carries a `kirito.json` manifest **at its root**:
 }
 ```
 
-A missing or malformed field stops the install with an error that names it. Unknown fields are ignored.
+A missing or malformed field, or a control character in any of them, stops the install with an error that names
+it. Unknown fields are ignored.
 
 | Field | Meaning |
 |---|---|
-| `name` | Required. The package's name, without path separators. It installs to `~/.kirito/packages/<name>/`; name its main module `<name>.ki` so that it is imported as `import("<name>")`. |
+| `name` | Required. The package's name, without path separators and not starting with a dot. It installs to `~/.kirito/packages/<name>/`; name its main module `<name>.ki` so that it is imported as `import("<name>")`. |
 | `version` | Optional (default `0.0.0`). The package's semantic version. Recorded in `.kpm.json` and shown by `kpm list`. A constraint resolves against the repo's **git tags**, not this field — see [Versioning](#versioning). |
-| `modules` | Required, at least one. Repo-relative `.ki` paths to fetch and install; a path may not be absolute or contain `..`. Sub-paths (`extra/util.ki`) are recreated under the package directory. Each module's **importable name** is the path with `.ki` stripped and `/` → `.`, so `mypkg.ki` → `import("mypkg")` and `extra/util.ki` → `import("extra.util")`. See [Module-name collisions](#module-name-collisions). |
+| `modules` | Required, at least one. Repo-relative `.ki` paths to fetch and install; a path may not be absolute or contain `..`. Sub-paths (`extra/util.ki`) are recreated under the package directory. Each module's **importable name** is the path with `.ki` stripped, so `mypkg.ki` → `import("mypkg")` and `extra/util.ki` → `import("extra/util")`. See [Module-name collisions](#module-name-collisions). |
 | `dependencies` | Optional. Other packages, each written as on the command line: a source, optionally with an `@ref` or `@constraint`. Resolved together with everything else (constraints unified, cycles and duplicates guarded) and installed before the dependent — see [Dependency resolution](#dependency-resolution-and-version-conflicts). |
 
 ### Module-name collisions
 
-`kpm` computes each module's **importable name** (the path with `.ki` stripped and `/` → `.`) and
-refuses to install a package that would collide with:
+The modules of all installed packages share one namespace. `kpm` computes each module's **importable name** (the
+path with `.ki` stripped) and refuses to install a package that would collide with:
 
 - **another already-installed package** — the new install writes nothing, the existing one is left
   intact, and the error names both packages.
 - **another package in the same install run** — a dependency (or a sibling top-level spec) that
   would install the same importable name is caught before any files land.
 - **itself** — a single manifest that lists two paths mapping to the same importable name
-  (e.g. `foo.bar.ki` and `foo/bar.ki`, both `import("foo.bar")`) is rejected.
+  (e.g. the same path twice) is rejected.
+
+A module is also importable through its package's directory, as `import("<package>/<importable name>")`. That
+name counts too: a package with a module `tools/x.ki` collides with a package `tools` that has an `x.ki`.
 
 It also refuses a **package name already installed from a different source**: installing
 `teamB/widget` when a *different* repository's `widget` is already installed is rejected (the on-disk
@@ -108,9 +121,9 @@ lists the repository's tags and picks the **highest** one that satisfies the con
 that aren't valid semver (`latest`, `nightly`, date tags, …) are simply ignored when matching a
 constraint, so they never break resolution.
 
-The `@ref` after `owner/repo` is either a **literal git ref** (a branch, tag, or commit sha —
-`@main`, `@v2.0.0`, `@8f3a1c2` — used as-is) or a **semantic-version constraint** resolved against
-the repo's tags to the highest match:
+The `@ref` after `owner/repo` is either a **literal git ref** (a branch, a commit sha, or a tag that is not a
+version — `@main`, `@8f3a1c2`, `@nightly` — used as-is) or a **semantic-version constraint** resolved against
+the repo's tags to the highest match. A version tag such as `@v2.0.0` is a constraint too, the exact one:
 
 | Constraint | Means | Picks from tags `1.0.0 1.2.0 1.2.5 1.3.0 2.0.0` |
 |---|---|---|
@@ -127,8 +140,8 @@ same install constrains it). To get the newest release, write `@*`.
 
 `kpm` tells refs and constraints apart with `semver.validrange`: a parseable range is a constraint, anything
 else a literal ref. A commit id abbreviated to digits only therefore reads as a version: use a longer one.
-The chosen constraint is recorded, so `kpm update` / `kpm outdated` **re-resolve** it against tags published
-since.
+The constraint you wrote is recorded, so `kpm update` / `kpm outdated` **re-resolve** it against tags published
+since. Installing the package again with another constraint replaces it.
 
 **Prereleases** (`v1.2.0-rc.1`) are excluded from constraint matches unless your constraint pins the
 same `major.minor.patch` with its own prerelease (the node-semver default) — so a plain `^1.0.0` never
@@ -150,18 +163,28 @@ are **intersected** — the highest tag satisfying *all* of them wins:
 - This includes a **cross-run reverse-dependency check**: installing a package that needs `libX@^2`
   fails if an already-installed package recorded needing `libX@^1`. Remove or update the dependent
   first.
+- The version you requested for a package in an **earlier** run is not a requirement: a new package may move it to
+  another one. `kpm` then prints a warning and keeps your constraint in the record.
+- A repository is the same package however its owner and name are capitalized.
 - A **literal ref cannot be combined** with a version range or with a different literal ref on the same
   package: that is a conflict too.
 
-A package already present at the exact resolved **tag** is left untouched; a package pinned to a
+A package already present and complete at the exact resolved **tag** is left untouched; a package pinned to a
 branch/default ref is refreshed on every install (its content can move). Resolution is a bounded
-fixpoint, not a full SAT solver: it never backtracks across mutually exclusive optional versions, and
-an unresolvable graph fails cleanly rather than guessing.
+fixpoint, not a full SAT solver: it does not try lower versions of one package to avoid a conflict in another,
+it gives up after 100 passes (about one per level of dependencies), and it fails cleanly rather than guessing.
+A repository with 10,000 tags or more can only be installed by a literal ref.
 
-Modules are downloaded one by one after resolution. If a download fails at that stage, `kpm` stops with an
-error and leaves the files written so far; run the command again to complete the install. Reinstalling
-overwrites a package's files but does not delete a module that the new version dropped: `kpm remove` the
-package first for a clean copy.
+### Interrupted and failed installs
+
+An install or update is **all or nothing**. After resolution, every module of every package is downloaded into
+a staging directory (`.kpm-stage-…`, inside the packages directory); only when all are there are the package
+directories swapped in. A failed download therefore changes nothing, and an updated package holds exactly the
+modules of its new version. If `kpm` is killed, each package is still one whole version. Should that happen in
+the instant when the old directory is already moved aside, the next `install`, `update` or `remove` puts it back.
+
+Run one changing `kpm` command at a time. Two at once never mix the files of a package, but one of them may stop
+with an error, and neither checks its versions against what the other installs.
 
 `kpm remove` warns (but does not stop) if another installed package depends on the one you're removing,
 so you don't silently break a dependent.
@@ -193,16 +216,18 @@ still installable from a branch (`@main`), but then version constraints have not
 ## Updating installed packages
 
 - `kpm update <name>...` or `kpm update --all` re-reads each package's recorded constraint and
-  installs the highest tag that now satisfies it. A package that follows a branch is downloaded again.
-- `kpm outdated` lists the packages whose newest available version, under the recorded constraint, is higher
-  than the installed one. For a package that follows a branch it compares the manifest `version`.
+  installs the highest tag that now satisfies it. A package that follows a branch is downloaded again. A package
+  that only came as a dependency follows the constraints of the packages that need it.
+- `kpm outdated` lists the packages whose newest tag, under the recorded constraint, is higher than the
+  installed one. For a package that follows a branch it compares the manifest `version`. A package it could not
+  check is shown with the reason.
 
 ## Updating kpm and Kirito itself
 
 `kpm` can maintain both itself and the interpreter:
 
 - `kpm update-kpm [--force]` replaces `kpm.ki` with the copy on the Kirito repository's `main` branch when
-  that one has a higher version.
+  that one has a higher version. The new copy must first run on your `ki`; if it does not, update `ki` first.
 - `kpm update-ki [--force]` downloads the latest release binary for your platform
   (Linux or Windows, x64 or x86), **verifies its SHA-256 against the release's published `SHA256SUMS`**,
   makes it executable, and swaps it in over the running interpreter (on Windows the old binary is first
@@ -210,7 +235,8 @@ still installable from a branch (`@main`), but then version constraints have not
   `SHA256SUMS` — aborts the upgrade rather than executing an unverified binary; `--force` explicitly
   skips verification, for a release without published checksums.
 
-Both do nothing when you already have the latest version; `--force` reinstalls anyway. They always use the
+Both do nothing when you already have the latest version; `--force` reinstalls anyway (even an older release). A
+failure leaves the installed file as it was. They always use the
 Kirito project on github.com, whatever the endpoint variables below say.
 
 ## Repository sources (GitHub, GitLab, self-hosted)
@@ -229,7 +255,7 @@ A package source is written as one of:
 A trailing `.git` (and any pasted `?query`/`#fragment`) is ignored, a GitLab **nested group path**
 (`group/subgroup/repo`) is supported, and the same forms work for a `dependencies` entry. Dependencies
 on GitLab are pinned and re-resolved just like GitHub ones (the install record stores a re-parseable
-source). Write host names in lowercase. If a host's *type* can't be
+source). Host names may be written in any letter case. If a host's *type* can't be
 inferred from its domain, prefix it with `gitlab+`/`github+` — `kpm` tells you so rather than guessing.
 A GitHub source is exactly `owner/repo` (GitHub has no nested groups); a longer path is rejected up
 front instead of failing later with a confusing 404.
@@ -241,14 +267,25 @@ environment variables configure it:
 
 | Variable | Meaning |
 |---|---|
-| `GITHUB_TOKEN`, else `KPM_GITHUB_TOKEN` | sent to GitHub hosts as a bearer token |
-| `GITLAB_TOKEN`, else `KPM_GITLAB_TOKEN` | sent to GitLab hosts as a `PRIVATE-TOKEN` header |
-| `KPM_TIMEOUT` | seconds a connection may stall before the request fails (default `30`) |
+| `GITHUB_TOKEN`, else `KPM_GITHUB_TOKEN` | sent to GitHub as a bearer token |
+| `GITLAB_TOKEN`, else `KPM_GITLAB_TOKEN` | sent to GitLab as a `PRIVATE-TOKEN` header |
+| `KPM_TOKEN_HOSTS` | further hosts that may receive the token of their kind, separated by commas |
+| `KPM_TIMEOUT` | seconds a connection may stall before the request fails, from `0.001` to `86400` (default `30`) |
 | `KPM_GITHUB_API`, `KPM_GITHUB_RAW` | other addresses for `https://api.github.com` and `https://raw.githubusercontent.com` |
 | `KPM_SELF`, `KPM_KI_PATH` | the files that `update-kpm` and `update-ki` replace; the installed launcher sets both |
 
 A token lifts the host's anonymous rate limit and lets you install from **private** repositories.
 
-> **A token goes to every host of its kind**, not just to github.com or gitlab.com: to any host whose name
-> contains `github` (or `gitlab`), and to any source written with `github+` (or `gitlab+`), including one named
-> in a package's `dependencies`. Set a token only for packages you trust, and give it the least access you can.
+**A token goes only to `https://github.com` or `https://gitlab.com`**, whichever it belongs to. Every other host,
+including one that a package names in its `dependencies`, is contacted without a token. For a self-hosted
+instance, list its host:
+
+```sh
+export GITLAB_TOKEN=...
+export KPM_TOKEN_HOSTS=git.acme.com          # or several: git.acme.com,ghe.acme.com:8443
+kpm install gitlab+https://git.acme.com/group/repo
+```
+
+An entry means HTTPS, and includes the port if the URL has one; write `http://host` to allow a token over plain
+HTTP. Each token is sent to all listed hosts of its kind. A redirect to another host never carries a token, and
+`kpm` refuses a redirect from HTTPS to HTTP.
