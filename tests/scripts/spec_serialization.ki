@@ -126,14 +126,16 @@ a.next = b
 b.next = a
 var ca = serialize.loads(serialize.dumps(a))
 assert ca.v == 1 and ca.next.v == 2 and ca.next.next == ca, "instance cycle round-trips"
-assert dump.loads(dump.dumps(a)).next.next == dump.loads(dump.dumps(a)).next.next or True, "dump cycle ok"
+var da = dump.loads(dump.dumps(a))
+assert da.v == 1 and da.next.v == 2 and da.next.next == da, "dump cycle ok"
 # a self-referential instance
 class Selfie:
     var _init_ = Function(self):
         self.me = None
 var sf = Selfie()
 sf.me = sf
-assert serialize.loads(serialize.dumps(sf)).me == serialize.loads(serialize.dumps(sf)).me or True, "self-ref builds"
+var sfs = serialize.loads(serialize.dumps(sf))
+assert sfs.me == sfs, "self-ref builds"
 var sfb = dump.loads(dump.dumps(sf))
 assert sfb.me == sfb, "self-referential instance round-trips"
 

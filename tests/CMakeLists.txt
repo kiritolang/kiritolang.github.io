@@ -107,6 +107,7 @@ kirito_test(test_runtime_flags unit/test_runtime_flags.cpp)
 kirito_test(test_value unit/test_value.cpp)
 kirito_test(test_value_ops unit/test_value_ops.cpp)
 kirito_test(test_value_containers unit/test_value_containers.cpp)
+kirito_test(test_cpp_surface unit/test_cpp_surface.cpp)
 kirito_test(test_gc_stress unit/test_gc_stress.cpp)
 # --- _deep suites: adversarial/edge/error-path coverage filling audited gaps per area ---
 kirito_test(test_compress_hash_deep unit/test_compress_hash_deep.cpp)
@@ -174,13 +175,13 @@ kirito_test(bench bench/bench.cpp)
 # files (imported by other scripts, e.g. complex.ki) live alongside without being run directly.
 # CONFIGURE_DEPENDS so a newly-added scripts/*.ki is picked up by a plain `cmake --build` (which
 # re-globs), not only after a manual reconfigure — otherwise a new test silently isn't registered.
-# Goldens whose EXPECTED output is real OpenSSL-backed crypto (AES/RSA/… ciphertext, not just hashing),
-# so they can only run on a TLS-enabled build. Under -DKIRITO_ENABLE_TLS=OFF (the asan-notls variant)
-# crypto.enabled is False and those ops throw with a clear "requires KIRITO_ENABLE_TLS" error, so the
-# golden's fixed ciphertext can't be reproduced — skip registering them there, the same way the C++
-# deep-TLS TUs compile to an empty main without TLS. (The disabled-build error path is variant-specific,
-# so it can't be a golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
-set(tls_only_scripts unit_crypto)
+# Goldens that need OpenSSL, so they can only run on a TLS-enabled build: spec_net_tls talks to an HTTPS server,
+# and unit_crypto prints real crypto output (AES/RSA/… ciphertext, not just hashing). With
+# -DKIRITO_ENABLE_TLS=OFF (the asan-notls variant) those operations throw a clear "requires
+# KIRITO_ENABLE_TLS" error, so the goldens are not registered there, the same way the C++ deep-TLS TUs
+# compile to an empty main without TLS. (The disabled-build error path is variant-specific, so it can't be a
+# golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
+set(tls_only_scripts unit_crypto spec_net_tls)
 # Goldens that PRINT a traceback / sys.traceback() frame list. An inlined call is not its own stack
 # frame, so these legitimately differ between inlining-on and --no-inline (one fewer frame per inlined
 # call) — they are the one documented exception to the "identical output both ways" invariant and so are
@@ -267,20 +268,28 @@ endforeach()
 # intermediate, or a hidden $inl/$cmb slot left unrooted is swept mid-expression and shows up as a wrong
 # result here (or an ASan use-after-free in the asan variant). The spec_gc_* and similar goldens drop a container
 # from inside its own printing, comparing or popping, which only a collection at that moment shows. Both inline ON and --no-inline must still
-# equal the SAME .expected under per-alloc GC, so this is also the soak-differential at the .ki layer. ---
-foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc)
+# equal the SAME .expected under per-alloc GC, so this is also the soak-differential at the .ki layer.
+# The parallel goldens are here because workers get the threshold too, and their arguments and results pass
+# through the serializer while user code runs. ---
+set(parallel_soak_scripts
+    audit_parallel labx_parallel parallel_basic parallel_class_identity
+    parallel_reference_from_another_run parallel_sync probe_parallel probe_parallel_adversarial
+    probe_parallel_fuzz r5_parallel r6_parallel r7_parallel r8_parallel r10_parallel
+    spec_cov_parallel spec_parallel_copy_isolation verify_parallel)
+foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
+           ${parallel_soak_scripts})
     set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
     set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)
     if(EXISTS ${_scr} AND EXISTS ${_exp})
-        add_test(NAME script_${nm}_soak
+        add_test(NAME script_${nm}_gc1
                  COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
                          -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1"
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-        add_test(NAME script_${nm}_soak_noinl
+        add_test(NAME script_${nm}_gc1_noinl
                  COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
                          -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1 --no-inline"
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-        set_tests_properties(script_${nm}_soak script_${nm}_soak_noinl
+        set_tests_properties(script_${nm}_gc1 script_${nm}_gc1_noinl
                              PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     endif()
 endforeach()
@@ -288,16 +297,22 @@ endforeach()
 # The parallel golden scripts can block on a real bug; cap them so a regression fails rather than
 # stalling CI (the watchdog backstop, mirroring the parallel unit tests' TIMEOUT). spec_net_tls spawns
 # a Python TLS server subprocess, so it gets the same watchdog in case the server ever hangs.
-foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversarial parallel_forkbomb_guard spec_net_tls probe_http_client_abuse)
+foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversarial parallel_forkbomb_guard spec_net_tls probe_http_client_abuse
+           gc_worker_result_rooted parallel_barrier_abort parallel_barrier_reset_twice parallel_class_identity
+           parallel_lock_owner_is_worker parallel_reference_from_another_run parallel_spawn_edited_file
+           parallel_timeout_huge parallel_unjoined_tasks_release_threads parallel_worker_deep_recursion_stack)
     if(TEST script_${nm})
         set_tests_properties(script_${nm} PROPERTIES TIMEOUT 60)
     endif()
+endforeach()
+foreach(nm ${parallel_soak_scripts})
+    set_tests_properties(script_${nm}_gc1 script_${nm}_gc1_noinl PROPERTIES TIMEOUT 300)
 endforeach()
 
 # --- error-message tests: .ki files that MUST fail, with a .experr of required diagnostic text ---
 # Verifies the interpreter reports actionable errors (syntax, indentation, runtime, annotations)
 # rather than crashing or going silent. Auto-discovered, so new cases need no CMake edits.
-file(GLOB ki_error_scripts ${CMAKE_CURRENT_SOURCE_DIR}/errors/*.ki)
+file(GLOB ki_error_scripts CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/errors/*.ki)
 foreach(script ${ki_error_scripts})
     get_filename_component(nm ${script} NAME_WE)
     set(expected ${CMAKE_CURRENT_SOURCE_DIR}/errors/${nm}.experr)

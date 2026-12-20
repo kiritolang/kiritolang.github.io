@@ -196,9 +196,9 @@ if argmain:
 
 ## Avoiding deadlock
 
-When the main program ends, the interpreter wakes every worker that is blocked on a primitive, so a forgotten consumer
-cannot hang the exit. A worker that is still computing is not stopped: the program waits for it to finish. Within the
-program, deadlocks are yours to avoid:
+When the main program ends, the interpreter wakes every worker that is blocked on a primitive with an error, so a
+forgotten consumer does not hang the exit, unless it catches that error and waits again. A worker that is still
+computing is not stopped: the program waits for it to finish. Within the program, deadlocks are yours to avoid:
 
 - give a `timeout =` to any blocking call that might never be satisfied (`q.get(True, 5)`,
   `ev.wait(2)`, `lock.acquire(True, 1)`);

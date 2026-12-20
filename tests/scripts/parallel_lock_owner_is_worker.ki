@@ -1,0 +1,16 @@
+# A worker that never held the lock is not its owner, even if the OS reuses the thread id of a finished one.
+var io = import("io")
+var parallel = import("parallel")
+var hold = Function(l): return l.acquire()
+var attempt = Function(l):
+    try:
+        return l.acquire(block = False)
+    catch as e:
+        return "threw " + String(e)
+if argmain:
+    var l = parallel.Lock()
+    parallel.spawn(hold, l).join()
+    var seen = Set()
+    for i in range(20):
+        seen.add(parallel.spawn(attempt, l).join())
+    io.print(List(seen), l.locked())

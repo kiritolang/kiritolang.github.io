@@ -1,0 +1,26 @@
+# A worker finds the function by its position in the file. If the file was edited since it was loaded, another
+# function can be there: that is an error, not a call of the other function.
+var io = import("io")
+var parallel = import("parallel")
+var path = import("path")
+var time = import("time")
+if argmain:
+    var module = path.join(path.gettempdir(), "ki_edited_ż_" + String(time.timens()))
+    var functions = """
+var charge = Function(x): return f"charge {x}"
+var refund = Function(x): return f"refund {x}"
+"""
+    var write = Function(text):
+        with io.open(module + ".ki", "w") as f:
+            f.write(text)
+    write(functions)
+    var job = import(module)
+    io.print(parallel.spawn(job.refund, 5).join())
+    write("# one more line" + functions)
+    io.print(parallel.spawn(job.refund, 5).join())      # `functions` starts with a line break: nothing moved
+    write("\n" + functions)
+    try:
+        io.print(parallel.spawn(job.refund, 5).join())
+    catch as e:
+        io.print("has changed since the function was loaded" in String(e))
+    path.remove(module + ".ki")

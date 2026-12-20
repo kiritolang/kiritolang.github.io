@@ -503,8 +503,9 @@ public:
     // Shared lex->parse->retain->evaluate against a given scope. Defined in runtime.hpp.
     // `indexTopLevel` gives the scope's top-level bindings fixed slots + LoadVar addressing (a real
     // module/script scope); it is left false for the REPL's persistent dynamic scope and bare evals.
+    // `moduleName` qualifies the classes defined here, as for an imported module.
     Handle evalIn(std::string_view source, Handle scope, std::string_view chunkName = {},
-                  bool indexTopLevel = false);
+                  bool indexTopLevel = false, std::string_view moduleName = {});
 
     ~KiritoVM();  // out-of-line so unique_ptr<ast::Program> sees a complete type
 

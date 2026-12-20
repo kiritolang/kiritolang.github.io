@@ -21,7 +21,7 @@
 # The self-host suite is skipped by default only because it takes minutes: it interprets Kirito in Kirito over
 # a thousand programs. Pass --selfhost to include it; it must pass.
 #
-# Exit status is the number of failed suites (0 iff all passed).
+# Exit status: 0 iff every suite passed, 1 if any failed, 2 on bad usage.
 
 set -u
 cd "$(dirname "$0")/../.."
@@ -65,10 +65,12 @@ run_golden() {
     local name; name="$(realpath --relative-to="$PWD" "$ki_file")"
     local exp="${ki_file%.ki}.expected"
     if [ ! -f "$exp" ]; then
-        printf "  SKIP  %s (no .expected)\n" "$name"; skip=$((skip + 1)); return
+        printf "  FAIL  %s (no .expected)\n" "$name"; fail=$((fail + 1)); return
     fi
-    if ! "$KI" "$@" "$ki_file" >"$tmp/out" 2>"$tmp/err"; then
-        printf "  FAIL  %s (exit %d)\n" "$name" $?
+    local rc=0
+    "$KI" "$@" "$ki_file" >"$tmp/out" 2>"$tmp/err" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        printf "  FAIL  %s (exit %d)\n" "$name" "$rc"
         tail -8 "$tmp/err" 2>/dev/null | sed 's/^/          /'
         fail=$((fail + 1)); return
     fi
@@ -119,9 +121,9 @@ for proj in sqldb sqldb_kwargs webserver webserver_kwargs; do
                 bash -c "cd '$d' && python3 '$harness' --ki '$KI'"
         fi
     done
-run examples/http_client/test_client.py python3 examples/http_client/test_client.py --ki "$KI"
 done
+run examples/http_client/test_client.py python3 examples/http_client/test_client.py --ki "$KI"
 
 echo
 echo "$pass passed, $fail failed, $skip skipped"
-exit "$fail"
+[ "$fail" -eq 0 ]

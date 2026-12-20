@@ -1,0 +1,18 @@
+# abort() wakes the waiter, leaves nobody waiting, and is permanent.
+var io = import("io")
+var parallel = import("parallel")
+var time = import("time")
+var waiter = Function(b):
+    try:
+        return "released with index " + String(b.wait())
+    catch as e:
+        return String(e)
+if argmain:
+    var b = parallel.Barrier(3)
+    var t = parallel.spawn(waiter, b)
+    while b.nwaiting() < 1:
+        time.sleep(0.001)
+    b.abort()
+    io.print(b.nwaiting(), t.join())
+    b.reset()
+    io.print(waiter(b))

@@ -7,7 +7,7 @@
 #   tools/scripts/test_examples.sh                 # uses `ki` from PATH
 #   tools/scripts/test_examples.sh --ki PATH       # or a specific binary (e.g. dist/ki-linux-x64)
 #
-# Exit status is the number of failed examples (0 iff all passed).
+# Exit status: 0 iff every example passed, 1 if any failed, 2 on bad usage.
 
 set -u
 cd "$(dirname "$0")/../.."
@@ -66,4 +66,4 @@ skip_note examples/rule34_download.ki "network I/O (calls rule34.xxx API)"
 
 echo
 echo "$pass passed, $fail failed, $skip skipped"
-exit "$fail"
+[ "$fail" -eq 0 ]

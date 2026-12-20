@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Bytecode / semantic stability gate. Runs every golden `.ki` in tests/scripts/ through a
-# chosen `ki` binary and diffs stdout against the recorded `.expected`. Any drift is a stability
-# breach — either the compiler changed something (intentional, requires updating fixtures) or the
-# VM changed behaviour (unintentional, is the bug).
+# chosen `ki` binary, checks that it exits with 0, and diffs stdout against the recorded
+# `.expected`. Any drift is a stability breach — either the compiler changed something (intentional,
+# requires updating fixtures) or the VM changed behaviour (unintentional, is the bug).
 #
 # The full CTest suite does the same thing plus much more, but this script is the "quick pre-commit
 # check" — no configure, no build, no CTest setup: point it at a binary and go.
@@ -11,7 +11,7 @@
 #   tools/scripts/bytecode_stability.sh                     # uses `ki` on PATH
 #   tools/scripts/bytecode_stability.sh --ki dist/ki-linux-x64
 #
-# Exit status: number of scripts whose stdout diverged (0 iff every fixture round-trips).
+# Exit status: 0 iff every fixture round-trips and exits with 0, 1 if any did not, 2 on bad usage.
 
 set -u
 cd "$(dirname "$0")/../.."
@@ -43,18 +43,16 @@ for ki_file in tests/scripts/*.ki; do
     if [ -f "$args_file" ]; then
         while IFS= read -r tok || [ -n "$tok" ]; do args+=("$tok"); done < "$args_file"
     fi
-    if [ -f "$in_file" ]; then
-        actual="$("$KI" "$ki_file" "${args[@]}" < "$in_file" 2>/dev/null | tr -d '\r')"
-    else
-        actual="$("$KI" "$ki_file" "${args[@]}" < /dev/null 2>/dev/null | tr -d '\r')"
-    fi
+    [ -f "$in_file" ] || in_file=/dev/null
+    actual="$("$KI" "$ki_file" "${args[@]}" < "$in_file" 2>/dev/null)"; rc=$?
+    actual="${actual//$'\r'/}"
     expected="$(tr -d '\r' < "$exp")"
-    if [ "$actual" != "$expected" ]; then
+    if [ "$rc" -ne 0 ] || [ "$actual" != "$expected" ]; then
         drift=$((drift + 1))
-        printf "  DRIFT  %s\n" "$name"
+        printf "  DRIFT  %s (exit %d)\n" "$name" "$rc"
         diff <(printf '%s' "$expected") <(printf '%s' "$actual") | head -6 | sed 's/^/         /'
     fi
 done
 echo
 echo "$total fixtures, $drift diverged"
-exit "$drift"
+[ "$drift" -eq 0 ]

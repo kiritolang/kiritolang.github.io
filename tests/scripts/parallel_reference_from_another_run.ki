@@ -1,0 +1,21 @@
+# A primitive dumped by another run is refused. It must not refer to whatever object has the same number here.
+var io = import("io")
+var dump = import("dump")
+var json = import("json")
+var parallel = import("parallel")
+var path = import("path")
+var sys = import("sys")
+if argmain:
+    var mine = [parallel.Queue(), parallel.Lock(), parallel.Event(), parallel.Semaphore(), parallel.Barrier(2)]
+    if arglist == ["child"]:
+        for p in mine:
+            io.print(List(dump.dumps(p)))
+    else:
+        for p in mine:
+            discard dump.loads(dump.dumps(p))
+        var me = "tests/scripts/parallel_reference_from_another_run.ki"
+        for line in sys.createprocess([path.executable, "-w", me, "child"])["stdout"].strip().split("\n"):
+            try:
+                io.print("rebound to", dump.loads(Bytes(json.loads(line))))
+            catch as e:
+                io.print(e)

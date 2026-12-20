@@ -1,0 +1,4 @@
+class Point:
+    var _str_ = Function(self): return "helper Point"
+var make = Function(): return Point()
+var isours = Function(p): return isinstance(p, Point)

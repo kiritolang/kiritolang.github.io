@@ -1,0 +1,17 @@
+# A worker's return value must survive the collections its own `_getstate_` triggers while join() serializes it.
+var io = import("io")
+var parallel = import("parallel")
+class Rec:
+    var _init_ = Function(self, n): self.n = n
+    var _getstate_ = Function(self):
+        var acc = []
+        for i in range(60000):
+            acc.append(String(i * 1000))
+        return [self.n, len(acc)]
+    var _setstate_ = Function(self, s): self.n = s[0]
+var make = Function(): return [Rec(1), Rec(2), Rec(3)]
+if argmain:
+    var out = []
+    for r in parallel.spawn(make).join():
+        out.append(r.n)
+    io.print(out)

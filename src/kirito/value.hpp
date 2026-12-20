@@ -2,6 +2,7 @@
 #define KIRITO_VALUE_HPP
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -133,6 +134,11 @@ public:
     Value() = default;
     Value(KiritoVM& vm, Handle h) : vm_(&vm), h_(h) {}
 
+    // A wrapper (Integer, String, ...) is already a Value. Without this overload its conversions to Handle, int64_t,
+    // std::string_view ... make every generic `Value(vm, x)` ambiguous.
+    template <class W> requires std::is_base_of_v<Value, W>
+    Value(KiritoVM&, const W& wrapper) : Value(static_cast<const Value&>(wrapper)) {}
+
     // primitive constructors — replace the old free `val(vm, x)` / `none(vm)` helpers. The
     // small-int / Bool / None cases don't allocate (interned singletons), so they skip the pin;
     // Integer / Float / String allocate a fresh boxed value and pin it via adopt() so a mid-
@@ -250,10 +256,8 @@ public:
         return out;
     }
 
-    // Structural equality via the value protocol (exact — the same predicate Kirito's `==` uses).
-    bool equals(const Value& other) const {
-        return ref().equals(vm().arena(), other.ref());
-    }
+    // Kirito's `==`, so a class's `_eq_` counts, also inside containers.
+    bool equals(const Value& other) const;
 
     // Full operator surface — delegates to the shared BinOp/UnOp dispatch, so a Kirito `a + b` and a
     // C++ `a + b` produce byte-identical values (same wraparound, same true-division, same throw-on-
@@ -399,7 +403,7 @@ public:
     bool compare(double other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
         return floatClose(static_cast<double>(value()), other, rel_tol, abs_tol);
     }
-    bool compare(int64_t other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
+    template <std::integral I> bool compare(I other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
         return floatClose(static_cast<double>(value()), static_cast<double>(other),
                           rel_tol, abs_tol);
     }
@@ -428,7 +432,7 @@ public:
     bool compare(double other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
         return floatClose(value(), other, rel_tol, abs_tol);
     }
-    bool compare(int64_t other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
+    template <std::integral I> bool compare(I other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
         return floatClose(value(), static_cast<double>(other), rel_tol, abs_tol);
     }
 };
@@ -614,11 +618,7 @@ public:
 
     // Membership by value-protocol equality.
     bool contains(const Value& v) const {
-        const auto& e = raw().elems;
-        for (Handle h : e)
-            if (vm_->arena().deref(h).equals(vm_->arena(), vm_->arena().deref(v.handle())))
-                return true;
-        return false;
+        return Value::contains(v);   // not a loop over `elems` here: an _eq_ may change the list
     }
 
     void clear() { mut().clearElems(); }   // resets elems + cards (single-sourced with list.clear())
@@ -1063,6 +1063,7 @@ inline bool Value::compare(BinOp op, const Value& r) const {
     return vm().arena().deref(applyBinaryOp(vm(), op, h_, r.h_)).truthy();
 }
 inline bool Value::operator==(const Value& r) const { return compare(BinOp::Eq, r); }
+inline bool Value::equals(const Value& other) const { return compare(BinOp::Eq, other); }
 inline bool Value::operator!=(const Value& r) const { return compare(BinOp::Ne, r); }
 inline bool Value::operator<(const Value& r) const { return compare(BinOp::Lt, r); }
 inline bool Value::operator<=(const Value& r) const { return compare(BinOp::Le, r); }

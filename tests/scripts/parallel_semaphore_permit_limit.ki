@@ -1,0 +1,8 @@
+var io = import("io")
+var parallel = import("parallel")
+var s = parallel.Semaphore(9223372036854775807)
+try:
+    s.release()
+catch as e:
+    io.print(e)
+io.print(s.acquire(block = False))

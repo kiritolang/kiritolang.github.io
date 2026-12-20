@@ -17,7 +17,7 @@ Usage:
     tools/scripts/test_docs_examples.py                 # uses `ki` from PATH
     tools/scripts/test_docs_examples.py --ki PATH       # or a specific binary
 
-Exit status is the number of blocks that failed (0 iff all passed or SKIPped).
+Exit status: 0 iff every block passed or was skipped, 1 if any failed, 2 if no pages were found.
 """
 import argparse
 import glob
@@ -128,7 +128,7 @@ def main():
     print()
     print("%d fenced blocks total (%d ran, %d skipped by <!--norun-->, %d failed)"
           % (total, ran, skipped, len(failed)))
-    return len(failed)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

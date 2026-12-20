@@ -1,0 +1,15 @@
+# A huge or infinite timeout waits: it must not overflow the clock and end at once.
+var io = import("io")
+var parallel = import("parallel")
+var later = Function(q):
+    import("time").sleep(0.3)
+    q.put("item")
+if argmain:
+    for limit in [1e9, 1e10, 1e300, Float("inf")]:
+        var q = parallel.Queue()
+        var t = parallel.spawn(later, q)
+        try:
+            io.print(limit, q.get(timeout = limit))
+        catch as e:
+            io.print(limit, "threw", e)
+        t.join()

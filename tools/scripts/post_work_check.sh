@@ -182,11 +182,16 @@ if ! preflight_retired_api; then
     echo "DO NOT PUSH: retired API present — fix before building." ; exit 1
 fi
 
+# --- pre-flight: thrown and documented error messages agree ------------------------------------------
+if ! tools/scripts/check_exception_docs.py; then
+    echo "DO NOT PUSH: src/ and the exceptions page disagree — fix before building." ; exit 1
+fi
+
 # --- pre-flight: host build prerequisites -------------------------------------------------------
 # Fail early with an ACTIONABLE message instead of the cryptic, truncated CMake error a missing
 # toolchain produces ("CMAKE_CXX_COMPILER not set, after EnableLanguage" for a missing compiler;
-# "Could NOT find OpenSSL (OPENSSL_INCLUDE_DIR)" for a missing libssl-dev). The debug/release presets
-# build TLS-on, so OpenSSL's dev headers are a hard prerequisite here (asan/tsan are TLS-off).
+# "Could NOT find OpenSSL (OPENSSL_INCLUDE_DIR)" for a missing libssl-dev). Every preset
+# but asan-notls builds TLS-on, so OpenSSL's dev headers are a hard prerequisite here.
 # `ls a b` exits non-zero when ANY operand is missing, so probing both paths in one `ls` claimed
 # libssl-dev was absent on a box that has it: /usr/include/openssl/ssl.h existed, the multiarch glob
 # did not expand, `ls` failed on the unexpanded operand, and pkg-config (not installed by default)
@@ -213,7 +218,7 @@ preflight_prereqs() {
         printf '  - %s\n' "${missing[@]}"
         echo "Install (Debian/Ubuntu/WSL):"
         echo "  sudo apt-get update && sudo apt-get install -y build-essential libssl-dev cmake ninja-build"
-        echo "(only asan-notls is TLS-off; the other three need OpenSSL — see this script's header comment.)"
+        echo "(only asan-notls is TLS-off; the other variants need OpenSSL — see this script's header comment.)"
         return 1
     fi
     return 0
@@ -229,6 +234,7 @@ fi
 declare -A DIR=( [debug]=build-debug [release]=build-release [asan]=build-asan [asan-notls]=build-asan-notls [tsan]=build-tsan
                   [release32]=build-release32 [asan32]=build-asan32 )
 PRESERVED_BIN="${PW_BIN_DIR:-build-bin}"   # each passing variant's `ki` is kept here as ki-<variant>
+declare -A OUTCOME=()                      # variant -> its line in the summary
 FAILED=0
 GREEN_GATE=1   # cleared if release fails
 
@@ -239,7 +245,7 @@ run_variant() {
     echo "==================== VARIANT: $name ===================="
     rm -rf "$dir"
     if ! cmake --preset "$name" >"/tmp/pw_$name.cfg.log" 2>&1; then
-        echo "[$name] CONFIG FAILED"; tail -8 "/tmp/pw_$name.cfg.log"; FAILED=1; return 1
+        OUTCOME[$name]="CONFIG FAILED"; echo "[$name] CONFIG FAILED"; tail -8 "/tmp/pw_$name.cfg.log"; FAILED=1; return 1
     fi
     # Budget ~2 GB per -O0/-O2 TU and ~4 GB per sanitizer TU (measured peak RSS 1.7 / 3.2 GB, plus
     # headroom for the linker and the page cache). The cap this replaces divided MemTotal by 3 and
@@ -253,6 +259,7 @@ run_variant() {
     esac
     echo "[$name] building with -j$bjobs (cores=$CORES, MemAvailable=$(avail_gb) GB)"
     if ! cmake --build "$dir" -j"$bjobs" -- -k 0 >"/tmp/pw_$name.build.log" 2>&1; then
+        OUTCOME[$name]="BUILD FAILED"
         echo "[$name] BUILD FAILED ($(grep -cE 'error:' "/tmp/pw_$name.build.log") errors):"
         grep -E 'error:' "/tmp/pw_$name.build.log" | head -20
         FAILED=1; return 1
@@ -282,7 +289,8 @@ run_variant() {
     if ( [ -z "$stack_kb" ] || ulimit -s "$stack_kb" 2>/dev/null || true
          env $pre "${runner[@]}" ctest --test-dir "$dir" -j"$JOBS" --output-on-failure
        ) >"/tmp/pw_$name.test.log" 2>&1; then
-        echo "[$name] $(grep -E 'tests passed' "/tmp/pw_$name.test.log" | tail -1)"
+        OUTCOME[$name]="$(grep -E 'tests passed' "/tmp/pw_$name.test.log" | tail -1)"
+        echo "[$name] ${OUTCOME[$name]}"
         # Tests passed: drop this variant's build dir so the four don't pile up and fill the disk (the
         # next variant builds from scratch anyway) — but FIRST preserve its `ki` executable to
         # build-bin/ki-<variant>, so a built binary of every variant remains available for later use
@@ -297,6 +305,7 @@ run_variant() {
         return 0
     fi
     # Failed: keep the build dir for investigation (re-run failed tests / attach a debugger).
+    OUTCOME[$name]="TESTS FAILED: $(grep -E 'tests passed' "/tmp/pw_$name.test.log" | tail -1)"
     echo "[$name] TESTS FAILED:"; grep -A8 'The following tests FAILED' "/tmp/pw_$name.test.log" | tail -10
     # A systemic fault — a sanitizer runtime refusing to start, a missing shared library — fails every
     # test identically, and then the list above is hundreds of names that say nothing about the cause.
@@ -322,10 +331,7 @@ for v in "${VARIANTS[@]}"; do [ "$v" = release ] || run_variant "$v"; done
 
 echo "==================== SUMMARY ===================="
 for v in "${ALL_VARIANTS[@]}"; do
-    selected "$v" || { echo "$v: <skipped>"; continue; }
-    line=$(grep -hE 'tests passed|TESTS FAILED|BUILD FAILED|CONFIG FAILED' \
-                 "/tmp/pw_$v.test.log" "/tmp/pw_$v.build.log" "/tmp/pw_$v.cfg.log" 2>/dev/null | tail -1)
-    echo "$v: ${line:-<not run>}"
+    echo "$v: ${OUTCOME[$v]:-<skipped>}"
 done
 if [ "$FAILED" -ne 0 ]; then echo "FAILURES PRESENT"
 elif [ "${#VARIANTS[@]}" -lt "${#ALL_VARIANTS[@]}" ]; then echo "SELECTED VARIANTS GREEN (not the full gate)"

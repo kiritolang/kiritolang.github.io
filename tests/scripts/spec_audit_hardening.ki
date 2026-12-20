@@ -40,7 +40,8 @@ class Reentrant:
         d["x"] = 1
         return False
 d[Reentrant()] = 1
-assert throws(Function(): return d.setdefault(Reentrant(), 2)) or True, "dict reentrancy does not crash"
+assert throws(Function(): return d.setdefault(Reentrant(), 2)), "a key _eq_ that changes the dict throws"
+assert len(d) == 1, "and leaves the dict as it was"
 
 # --- Set.union with a String argument (fresh element handles, GC-rooted) ---
 var s = {1}

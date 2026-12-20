@@ -988,6 +988,7 @@ The rules of `spawn`:
 - The function sees its parameters and the module-level names of its file, as the file's top level creates
   them in the worker. It does **not** see changes the parent made to them, nor the local variables of an
   enclosing function (`name 'x' is not defined`).
+- Do not change the file while the program runs. If another function is now at the same place, `join` throws.
 - The arguments and the result must be [serializable](#serialize). A bad argument throws in `spawn`, a bad
   result in `join`.
 - The program waits for its running workers before it exits. An error in a worker is reported only by `join`.
@@ -1017,7 +1018,11 @@ A Task stays in the VM that created it; it cannot be passed to another one.
 ### Queue object
 
 A first-in, first-out queue of values. Like the primitives below, it can be passed to `spawn` or through
-another queue, and then refers to the **same** queue.
+another queue, and then refers to the **same** queue. Such a reference is valid only in the run that made it;
+loading it in another one throws.
+
+Queues and the other primitives live until the program ends, about 1 KB each, because a reference to them can be
+in any serialized value. Create them once and reuse them, not one per message.
 
 - `q.put(item, block = True, timeout = None) → None` — add `item`. On a full queue wait, or throw if `block`
   is `False` or `timeout` seconds pass.
@@ -1064,7 +1069,8 @@ Also a context manager.
 
 - `s.acquire(block = True, timeout = None) → Bool` — take a permit; `False` after a timeout or without
   `block`.
-- `s.release() → None` — return a permit. There is no upper limit, so extra releases raise the count.
+- `s.release() → None` — return a permit. Extra releases raise the count; it throws only when the count
+  reaches the largest Integer.
 
 ### Barrier object
 
@@ -1076,7 +1082,7 @@ Also a context manager.
 - `b.abort() → None` — make the waiting calls and every later `wait` throw.
 
 A primitive compares equal only to itself, not to another reference to the same shared object, and is
-unhashable. A negative `timeout` throws.
+unhashable. A negative `timeout` throws; `Float("inf")` waits like `None`.
 
 ### Avoiding deadlock
 
@@ -1086,7 +1092,8 @@ unhashable. A negative `timeout` throws.
 - `close()` a queue when production ends.
 
 When the main program ends, every operation that is still waiting in a worker throws
-`parallel: operation aborted`, so a blocked worker cannot keep the process alive.
+`parallel: operation aborted`, and so does every later one. The program then waits for its workers to return: let
+the error end the worker. One that catches it and tries again keeps the process alive.
 
 ---
 

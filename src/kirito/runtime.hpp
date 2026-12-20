@@ -4499,10 +4499,11 @@ inline KiritoVM::~KiritoVM() {
 }
 
 inline Handle KiritoVM::evalIn(std::string_view source, Handle scope, std::string_view chunkName,
-                              bool indexTopLevel) {
+                              bool indexTopLevel, std::string_view moduleName) {
     requireStackForSource();
     try {
-        ChunkFileScope chunkScope(*this, internChunkName(chunkName));  // functions defined here carry this file
+        // functions defined here carry this file and module
+        ChunkFileScope chunkScope(*this, internChunkName(chunkName), internChunkName(moduleName));
         Lexer lexer(source);
         auto toks = lexer.tokenize();
         Parser parser(std::move(toks), lexer.source());  // source -> functions/classes capture their text

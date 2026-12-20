@@ -1,0 +1,21 @@
+# A waiter of a broken round must throw, even if a later round breaks before the waiter wakes up.
+var io = import("io")
+var parallel = import("parallel")
+var time = import("time")
+var waiter = Function(b):
+    try:
+        return "released with index " + String(b.wait())
+    catch as e:
+        return "threw " + String(e)
+if argmain:
+    var wrong = 0
+    for i in range(50):
+        var b = parallel.Barrier(3)
+        var t = parallel.spawn(waiter, b)
+        while b.nwaiting() < 1:
+            time.sleep(0.001)
+        b.reset()
+        b.reset()
+        if t.join() != "threw parallel.Barrier.wait: barrier is broken":
+            wrong = wrong + 1
+    io.print("waiters released without a rendezvous:", wrong)

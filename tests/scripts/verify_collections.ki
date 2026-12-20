@@ -43,8 +43,7 @@ assert seen == [1, 2, 3], "deque iteration order"
 # --- edge: empty deque ---
 var empty = collections.deque()
 assert len(empty) == 0 and String(empty) == "deque([])", "deque() empty ctor"
-assert collections.deque(None) == collections.deque(None) or True, "deque(None) accepted"  # None -> empty
-assert len(collections.deque(None)) == 0, "deque(None) is empty"
+assert len(collections.deque(None)) == 0 and String(collections.deque(None)) == "deque([])", "deque(None) is empty"
 
 # --- edge: single element then drain ---
 var one = collections.deque([42])

@@ -976,6 +976,8 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `parallel: worker thrown: <err>` | The spawned task threw in its worker VM | Fix the worker function |
 | `parallel.spawn: cannot read source file '<f>' (the spawned function must be defined in a loadable .ki file)` / `parallel.spawn: could not load '<f>'` / `parallel.spawn: could not locate the spawned function in '<f>'` | The worker can't re-load the fn's source | Keep the `.ki` file on the lib path; don't relocate the fn |
 | `parallel.spawn: cannot spawn from a module's top level (a worker re-loading the file would fork-bomb) — …` | `spawn` reached while a file is being loaded rather than run: by `import`, or by the worker of an earlier `spawn` | Guard `spawn` calls with `if argmain:` |
+| `parallel.spawn: '<f>' has changed since the function was loaded` | The file was edited while the program ran, and another function is at that place | Restart the program |
+| `parallel: no OS randomness available` | `parallel` is used where the OS random source is missing | Provide `getrandom` or `/dev/urandom` (a sandbox can hide both) |
 | `parallel.spawn: could not start a worker thread: <reason>` | The OS refused another thread | Run fewer workers |
 | `parallel: the dispatcher is shutting down` | `spawn`/enqueue after shutdown began | Don't spawn during shutdown |
 | `parallel: invalid task handle` | A `Task` method on a foreign/garbage handle | Use a `Task` returned by `spawn` |
@@ -986,15 +988,16 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | Message | Cause | Fix |
 |---|---|---|
 | `<op>: queue is closed` | put/get on a closed Queue | Don't use a closed Queue |
-| `parallel: operation aborted (dispatcher shut down)` | A blocked op woken by shutdown | Expected on shutdown — catch it |
+| `parallel: operation aborted (Barrier.abort() or the end of the program)` | The barrier was aborted, or the main program ended while the worker was waiting | Let it end the worker; do not retry |
 | `<op>: lock is not reentrant (already held by this worker)` | Re-acquiring a held Lock | Don't re-enter the lock |
 | `<op>: barrier is broken` | Waiting on a broken Barrier | Recreate the Barrier |
 | `<op>: timed out` / `parallel: timeout must be a number or None` | A blocking op exceeded / a bad `timeout` | Raise the timeout; pass a number or None |
 | `parallel.Queue: put to a full queue` / `parallel.Queue: get from an empty queue` | Non-blocking put/get with no room/item | Block, or check `full`/`empty` first |
+| `parallel.Semaphore: too many permits` | `release()` would raise the count above the largest Integer | Start with fewer permits |
 | `parallel.Lock: release of an unlocked lock` | `release()` without holding it | Only release what you hold |
 | `parallel.Queue: maxsize must be >= 0` / `parallel.Semaphore: value must be >= 0` / `parallel.Barrier: parties must be >= 1` | A bad constructor argument | Pass a valid initial value |
 | `parallel: timeout must be >= 0 (use None to wait forever)` | A negative `timeout=` to `Queue.get`/`put`, `Lock`/`Semaphore.acquire`, `Event`/`Barrier.wait` — usually a computed duration that went negative | Pass `0` to poll once, a positive number to bound the wait, or `None` to block |
-| `parallel.<Type>: uninitialized <type>` / `parallel.Queue: cannot rebind (unknown id; queues do not cross dispatchers)` / `parallel.<Type>: cannot rebind (unknown id)` | A primitive rebuilt by hand, or loaded from a blob of another run | Construct it in this program and pass it to `spawn` |
+| `parallel.<Type>: uninitialized <type>` / `parallel.<Type>: cannot rebind (unknown id: not an object of this run)` | A primitive rebuilt by hand, or loaded from a blob of another run | Construct it in this program and pass it to `spawn` |
 | `Queue.put: missing item` / `Queue.putnowait: missing item` | `put`/`putnowait` called with no item argument | Pass the item to enqueue |
 
 ## Kirito `throw` and `assert`

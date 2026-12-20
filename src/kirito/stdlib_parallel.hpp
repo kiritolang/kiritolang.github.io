@@ -66,11 +66,28 @@ inline std::optional<double> argTimeout(KiritoVM& vm, std::span<const Handle> a,
     return secs;
 }
 
+// The object whose id a serialized primitive carries as its state.
+template <class T>
+std::shared_ptr<T> rebind(KiritoVM& vm, std::span<const Handle> state, const std::string& type,
+                          std::shared_ptr<T> (KiritoDispatcher::*byId)(uint64_t)) {
+    Args(vm, state, "_setstate_").require(1);
+    KiritoDispatcher& d = requireDispatcher(vm, ("parallel." + type).c_str());
+    auto object = (d.*byId)(static_cast<uint64_t>(Value(vm, state[0]).asInt((type + " _setstate_").c_str())));
+    if (!object) throw KiritoError("parallel." + type + ": cannot rebind (unknown id: not an object of this run)");
+    return object;
+}
+
+inline void releasePermit(Semaphore& s) {
+    if (!s.release()) throw KiritoError("parallel.Semaphore: too many permits");
+}
+
 // Map a non-Ok wait outcome to a catchable Kirito error. (Ok is handled by the caller.)
 [[noreturn]] inline void throwWait(WaitResult r, const char* who) {
     switch (r) {
         case WaitResult::Closed: { throw KiritoError(std::string(who) + ": queue is closed"); } break;
-        case WaitResult::Aborted: { throw KiritoError("parallel: operation aborted (dispatcher shut down)"); } break;
+        case WaitResult::Aborted: {
+            throw KiritoError("parallel: operation aborted (Barrier.abort() or the end of the program)");
+        } break;
         case WaitResult::Reentrant: {
             throw KiritoError(std::string(who) + ": lock is not reentrant (already held by this worker)");
         } break;
@@ -169,12 +186,8 @@ public:
             });
         if (name == "_setstate_")
             return bind("_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args(vm, a, "_setstate_").require(1);
-                KiritoDispatcher& d = requireDispatcher(vm, "parallel.Queue");
                 auto& qv = static_cast<QueueVal&>(vm.arena().deref(self));
-                qv.q = d.queueById(static_cast<uint64_t>(Value(vm, a[0]).asInt("Queue _setstate_")));
-                if (!qv.q)
-                    throw KiritoError("parallel.Queue: cannot rebind (unknown id; queues do not cross dispatchers)");
+                qv.q = rebind(vm, a, "Queue", &KiritoDispatcher::queueById);
                 return vm.none();
             });
         return Object::getAttr(vm, self, name);
@@ -286,11 +299,8 @@ public:
             });
         if (name == "_setstate_")
             return bind("_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args(vm, a, "_setstate_").require(1);
-                KiritoDispatcher& d = requireDispatcher(vm, "parallel.Lock");
                 auto& lv = static_cast<LockVal&>(vm.arena().deref(self));
-                lv.lock = d.lockById(static_cast<uint64_t>(Value(vm, a[0]).asInt("Lock _setstate_")));
-                if (!lv.lock) throw KiritoError("parallel.Lock: cannot rebind (unknown id)");
+                lv.lock = rebind(vm, a, "Lock", &KiritoDispatcher::lockById);
                 return vm.none();
             });
         return Object::getAttr(vm, self, name);
@@ -342,11 +352,8 @@ public:
             });
         if (name == "_setstate_")
             return bind("_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args(vm, a, "_setstate_").require(1);
-                KiritoDispatcher& d = requireDispatcher(vm, "parallel.Event");
                 auto& v = static_cast<EventVal&>(vm.arena().deref(self));
-                v.event = d.eventById(static_cast<uint64_t>(Value(vm, a[0]).asInt("Event _setstate_")));
-                if (!v.event) throw KiritoError("parallel.Event: cannot rebind (unknown id)");
+                v.event = rebind(vm, a, "Event", &KiritoDispatcher::eventById);
                 return vm.none();
             });
         return Object::getAttr(vm, self, name);
@@ -381,7 +388,7 @@ public:
                         });
         if (name == "release")
             return bind("release", {}, [self, sm](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                sm(vm, self).release();
+                releasePermit(sm(vm, self));
                 return vm.none();
             });
         if (name == "_enter_")
@@ -392,7 +399,7 @@ public:
             });
         if (name == "_exit_")
             return bind("_exit_", {}, [self, sm](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                sm(vm, self).release();
+                releasePermit(sm(vm, self));
                 return vm.none();
             });
         if (name == "_getstate_")
@@ -401,11 +408,8 @@ public:
             });
         if (name == "_setstate_")
             return bind("_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args(vm, a, "_setstate_").require(1);
-                KiritoDispatcher& d = requireDispatcher(vm, "parallel.Semaphore");
                 auto& v = static_cast<SemaphoreVal&>(vm.arena().deref(self));
-                v.sem = d.semaphoreById(static_cast<uint64_t>(Value(vm, a[0]).asInt("Semaphore _setstate_")));
-                if (!v.sem) throw KiritoError("parallel.Semaphore: cannot rebind (unknown id)");
+                v.sem = rebind(vm, a, "Semaphore", &KiritoDispatcher::semaphoreById);
                 return vm.none();
             });
         return Object::getAttr(vm, self, name);
@@ -461,11 +465,8 @@ public:
             });
         if (name == "_setstate_")
             return bind("_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args(vm, a, "_setstate_").require(1);
-                KiritoDispatcher& d = requireDispatcher(vm, "parallel.Barrier");
                 auto& v = static_cast<BarrierVal&>(vm.arena().deref(self));
-                v.bar = d.barrierById(static_cast<uint64_t>(Value(vm, a[0]).asInt("Barrier _setstate_")));
-                if (!v.bar) throw KiritoError("parallel.Barrier: cannot rebind (unknown id)");
+                v.bar = rebind(vm, a, "Barrier", &KiritoDispatcher::barrierById);
                 return vm.none();
             });
         return Object::getAttr(vm, self, name);
@@ -562,7 +563,7 @@ public:
             uint32_t line = kf.def().span.line;
             uint32_t col = kf.def().span.col;
             std::string blob = packArgs(v, pos.subspan(1), named);
-            uint64_t id = d.spawnTask(std::move(sf), line, col, std::move(blob));
+            uint64_t id = d.spawnTask(std::move(sf), line, col, std::move(blob), kf.moduleName, kf.def().source);
             auto tv = std::make_unique<TaskVal>();
             tv->taskId = id;
             return v.alloc(std::move(tv));

@@ -255,8 +255,9 @@ Parsing a module or a deserialized function may only start while half of the byt
 the parser's limit needs up to 4 MB.
 
 The defaults suit an 8 MB stack, the usual size on Linux. **On a smaller stack the program crashes before
-the limit is reached**: the main thread on Windows has 1 to 2 MB, and secondary threads on some systems have
-less. Either give the thread more stack (`ki` links with 64 MB on 64-bit Windows and 16 MB on 32-bit), or lower
+the limit is reached**: the main thread on Windows has 1 to 2 MB, and the threads you create on some systems have
+less. (`parallel` workers get at least 8 MB, except on Windows, where they get the size the program is linked
+with.) Either give the thread more stack (`ki` links with 64 MB on 64-bit Windows and 16 MB on 32-bit), or lower
 the byte limit to leave about 2 MB free:
 
 ```cpp
@@ -639,7 +640,7 @@ public:
     // universal reads
     std::size_t         len() const;                                 // any type with a length
     std::vector<Value>  items() const;                               // iterate any iterable
-    bool                equals(const Value& other) const;            // structural equals
+    bool                equals(const Value& other) const;            // Kirito's ==, like operator==
 
     // operators — delegate to applyBinaryOp / applyUnaryOp so semantics match Kirito EXACTLY
     // (wraparound on Integer overflow, true-division /, exact IEEE-754 ==, per-type dispatch).
@@ -2116,7 +2117,8 @@ class KiritoDispatcher {                         // continued from Section 2
     std::shared_ptr<Barrier>         createBarrier(int64_t parties);
     std::shared_ptr<ConcurrentQueue> queueById(uint64_t id);             // also lockById, eventById,
                                                                          // semaphoreById, barrierById
-    uint64_t    spawnTask(std::string sourceFile, uint32_t line, uint32_t col, std::string argsBlob);
+    uint64_t    spawnTask(std::string sourceFile, uint32_t line, uint32_t col, std::string argsBlob,
+                          std::string moduleName = {}, std::string functionSource = {});
     bool        taskDone(uint64_t id);
     std::string joinTask(uint64_t id, bool& hasError, std::string& errorText);
     void        configureVM(KiritoVM& vm);       // installs `parallel` and the settings into a VM
@@ -2140,11 +2142,16 @@ Every blocking operation returns a `WaitResult`; the `parallel` module turns it 
 - **`Lock`** — `acquire(block, timeout)`, `release()`, `locked()`. Not reentrant: a second `acquire` by the same thread
   returns `Reentrant`. Another thread may release it.
 - **`Event`** — `set()`, `clear()`, `isset()`, `wait(timeout)`.
-- **`Semaphore`** — `acquire(block, timeout)`, `release()`. Releasing more than was acquired adds permits.
+- **`Semaphore`** — `acquire(block, timeout)`, `release()`. Releasing more than was acquired adds permits; `release`
+  returns `false` only when the count cannot grow.
 - **`Barrier`** — `wait(timeout, indexOut)`, `resetBarrier()`, `parties()`, `nwaiting()`. A timeout or a reset makes
   every waiter of that round return `Broken`.
 
-`id()` identifies each object; the `xById` lookups find it again, or return null.
+`id()` identifies each object; the `xById` lookups find it again, or return null. Ids start at a random number, so
+an id from another dispatcher is unknown. The dispatcher keeps every primitive until it is destroyed.
+
+`spawnTask` finds the function at `line:col` of the file. Pass `KiFunction::moduleName`, so that its classes have the
+names they have after `import`, and the `source` of its `FunctionExpr`, so that a file edited since is an error.
 
 `packArgs(vm, positional, named)` makes the argument blob for `spawnTask`, `unpackArgs(vm, packed, pos, named)`
 undoes it, and `findFunctionBySpan(program, line, col, depthOut)` finds a function literal by its position. The

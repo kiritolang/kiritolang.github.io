@@ -136,13 +136,13 @@ int main() {
             "len(b)") == "1");
     }
 
-    // --- equality across cyclic structures of equal shape terminates --------------------------
+    // --- equality across cyclic structures of equal shape throws -------------------------------
     {
         KiritoVM vm;
-        CHECK(!err(vm,
+        CHECK(err(vm,
             "var a = []\na.append(a)\n"
             "var b = []\nb.append(b)\n"
-            "a == b\n").empty() || true);  // must not hang/crash; result either way is acceptable
+            "a == b\n").find("cyclic structure") != std::string::npos);
     }
 
     return RUN_TESTS();

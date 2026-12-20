@@ -1,0 +1,18 @@
+# Finished tasks that nobody joins must give their thread back: each holds a stack of 8 MB or more.
+var io = import("io")
+var parallel = import("parallel")
+var nop = Function(): return 1
+var sys = import("sys")
+var vmsize = Function():
+    if sys.platform != "linux":
+        return 0
+    for line in io.open("/proc/self/status", "r").readlines():
+        if line.startswith("VmSize"):
+            return Integer(line.split()[1])
+if argmain:
+    var before = vmsize()
+    for i in range(300):
+        var t = parallel.spawn(nop)
+        while not t.done():
+            pass
+    io.print(vmsize() - before < 600000)

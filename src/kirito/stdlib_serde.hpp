@@ -166,6 +166,7 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
     // A _getstate_ may change any object of the graph, so each container is walked as a snapshot, and
     // everything reached stays rooted: an `ids` address must not be reused by a new object.
     RootScope roots(vm);
+    roots.add(root);
     int depth = 0;
     std::function<uint32_t(Handle)> visit = [&](Handle h) -> uint32_t {
         const Object* op = &vm.arena().deref(h);

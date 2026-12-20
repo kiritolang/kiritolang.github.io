@@ -1,0 +1,23 @@
+# Recursion in a worker is caught whatever stack the OS gives a thread (2 MB under `ulimit -s unlimited`).
+var io = import("io")
+var parallel = import("parallel")
+var path = import("path")
+var sys = import("sys")
+var rec = Function(n):
+    if n == 0:
+        return 0
+    return 1 + rec(n - 1)
+var deep = Function():
+    try:
+        return rec(100000)
+    catch as e:
+        return e
+if argmain:
+    if arglist == ["child"]:
+        io.print(parallel.spawn(deep).join())
+    else:
+        var me = "tests/scripts/parallel_worker_deep_recursion_stack.ki"
+        for kb in ["8192", "unlimited"]:
+            var limit = "" if sys.platform == "windows" else "ulimit -s " + kb + " 2>/dev/null; "
+            var r = sys.shell(limit + "\"" + path.executable + "\" -w " + me + " child")
+            io.print(kb, r["code"], r["stdout"].strip())

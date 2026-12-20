@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <random>
 #include <string>
 #include <utility>
 
@@ -36,13 +37,14 @@ inline void noDeadlock(const char* what, double seconds, Fn&& fn) {
     fut.get();
 }
 
-// Write Kirito source to a unique temp .ki file; return its path. The caller runs the source with
-// this path as the chunk name, so functions defined in it carry it as sourceFile and parallel.spawn
-// can re-read the file in a worker VM.
+// Write Kirito source to a temp .ki file of a name unique across processes; return its path. The caller
+// runs the source with this path as the chunk name, so functions defined in it carry it as sourceFile and
+// parallel.spawn can re-read the file in a worker VM.
 inline std::string writeTempKi(const std::string& src) {
+    static const std::string prefix = "ki_parallel_test_" + std::to_string(std::random_device{}()) + "_";
     static std::atomic<uint64_t> counter{0};
     auto path = std::filesystem::temp_directory_path() /
-                ("ki_parallel_test_" + std::to_string(counter.fetch_add(1)) + ".ki");
+                (prefix + std::to_string(counter.fetch_add(1)) + ".ki");
     std::ofstream(path.string(), std::ios::binary) << src;
     return path.string();
 }

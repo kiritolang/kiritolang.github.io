@@ -14,6 +14,7 @@
 // dispatcher does not install the `parallel` module itself — configureVM() does (defined in
 // stdlib_parallel.hpp, which is included after this file), so a bare KiritoVM has no `parallel`.
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -21,6 +22,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -29,6 +31,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "fum/unordered_map.hpp"
@@ -37,7 +40,9 @@
 #include "collections.hpp"
 #include "exceptions.hpp"
 #include "function.hpp"
+#include "rand_compat.hpp"
 #include "stdlib_dump.hpp"  // dumpfmt::write / read
+#include "thread_compat.hpp"
 #include "vm.hpp"
 
 namespace kirito {
@@ -46,7 +51,9 @@ namespace kirito {
 enum class WaitResult { Ok, TimedOut, Closed, Aborted, Reentrant, Broken };
 
 inline std::chrono::duration<double> waitDuration(double seconds) {
-    return std::chrono::duration<double>(seconds);
+    // wait_for converts to a 64-bit nanosecond clock, which overflows past 292 years.
+    constexpr double kForever = 1e9;
+    return std::chrono::duration<double>(std::min(seconds, kForever));
 }
 
 // A blocking, cross-VM coordination object. shutdown() aborts every Waitable so no blocked worker can
@@ -136,6 +143,14 @@ private:
     bool aborted_ = false;
 };
 
+// Identifies the current thread. Unlike std::thread::id it is never reused, so the lock a finished worker left
+// held does not seem to belong to a later one.
+inline uint64_t workerToken() {
+    static std::atomic<uint64_t> next{1};
+    thread_local const uint64_t token = next.fetch_add(1);
+    return token;
+}
+
 // Lock — a non-reentrant mutex. A second acquire by the same thread (without releasing) is reported
 // Reentrant (a catchable error), never a self-deadlock.
 class Lock : public Waitable {
@@ -145,7 +160,7 @@ public:
 
     WaitResult acquire(bool block, std::optional<double> timeout) {
         std::unique_lock<std::mutex> lk(m_);
-        if (held_ && owner_ == std::this_thread::get_id()) return WaitResult::Reentrant;
+        if (held_ && owner_ == workerToken()) return WaitResult::Reentrant;
         auto ready = [&] { return aborted_ || !held_; };
         if (!ready()) {
             if (!block) return WaitResult::TimedOut;
@@ -154,7 +169,7 @@ public:
         }
         if (aborted_) return WaitResult::Aborted;
         held_ = true;
-        owner_ = std::this_thread::get_id();
+        owner_ = workerToken();
         return WaitResult::Ok;
     }
     // Release, returning false if it wasn't held (a usage error the caller reports). A Lock is
@@ -163,7 +178,7 @@ public:
     // by identity, not by owning thread.
     bool release() {
         bool was;
-        { std::lock_guard<std::mutex> lk(m_); was = held_; held_ = false; owner_ = std::thread::id{}; }
+        { std::lock_guard<std::mutex> lk(m_); was = held_; held_ = false; owner_ = 0; }
         if (was) cv_.notify_one();
         return was;
     }
@@ -179,7 +194,7 @@ private:
     std::condition_variable cv_;
     bool held_ = false;
     bool aborted_ = false;
-    std::thread::id owner_{};
+    uint64_t owner_ = 0;
 };
 
 // Event — a resettable flag many workers wait on.
@@ -237,10 +252,15 @@ public:
     }
     // Unbounded, by design: releasing more than was acquired grows the permit count (a plain counting
     // semaphore / latch, like Python's threading.Semaphore — NOT BoundedSemaphore). A ceiling would
-    // break the deliberate over-release-to-raise-permits pattern.
-    void release() {
-        { std::lock_guard<std::mutex> lk(m_); ++count_; }
+    // break the deliberate over-release-to-raise-permits pattern. False only when the count cannot grow.
+    bool release() {
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            if (count_ == std::numeric_limits<int64_t>::max()) return false;
+            ++count_;
+        }
         cv_.notify_one();
+        return true;
     }
     void abort() override {
         { std::lock_guard<std::mutex> lk(m_); aborted_ = true; }
@@ -262,64 +282,51 @@ public:
     Barrier(uint64_t id, int64_t parties) : id_(id), parties_(parties < 1 ? 1 : parties) {}
     uint64_t id() const { return id_; }
     int64_t parties() const { std::lock_guard<std::mutex> lk(m_); return parties_; }
-    int64_t nwaiting() const { std::lock_guard<std::mutex> lk(m_); return count_; }
+    int64_t nwaiting() const { std::lock_guard<std::mutex> lk(m_); return round_->arrived; }
 
     WaitResult wait(std::optional<double> timeout, int64_t& indexOut) {
         std::unique_lock<std::mutex> lk(m_);
         if (aborted_) return WaitResult::Aborted;
-        int64_t gen = generation_;
-        indexOut = count_++;
-        if (count_ >= parties_) {  // last arrival releases the generation
-            ++generation_;
-            count_ = 0;
-            cv_.notify_all();
-            // If this generation was already broken (an earlier waiter timed out / reset), every
-            // wait() in it must report Broken — including this last arrival.
-            return brokenGen_ == gen ? WaitResult::Broken : WaitResult::Ok;
+        std::shared_ptr<Round> round = round_;
+        indexOut = round->arrived++;
+        if (round->arrived >= parties_) {
+            finishRound(Outcome::Released);
+            return WaitResult::Ok;
         }
-        auto ready = [&] { return aborted_ || generation_ != gen || brokenGen_ == gen; };
-        if (timeout) {
-            if (!cv_.wait_for(lk, waitDuration(*timeout), ready)) {
-                // A timed-out waiter breaks the barrier. Reset the generation's bookkeeping FULLY —
-                // advance the generation and clear count_ — so a later arrival starts a clean
-                // generation instead of tripping "last party" off a count that still includes this
-                // (now-departed) waiter and its still-blocked peers. The guard makes concurrent
-                // timeouts in the same generation break it only once.
-                if (brokenGen_ != gen) { brokenGen_ = gen; ++generation_; count_ = 0; }
-                cv_.notify_all();
-                return WaitResult::Broken;
-            }
-        } else {
-            cv_.wait(lk, ready);
-        }
-        if (aborted_) return WaitResult::Aborted;
-        if (brokenGen_ == gen) return WaitResult::Broken;
-        return WaitResult::Ok;
+        auto ready = [&] { return aborted_ || round->outcome != Outcome::Open; };
+        if (!timeout) cv_.wait(lk, ready);
+        else if (!cv_.wait_for(lk, waitDuration(*timeout), ready)) finishRound(Outcome::Broken);
+        if (round->outcome == Outcome::Released) return WaitResult::Ok;
+        return aborted_ ? WaitResult::Aborted : WaitResult::Broken;
     }
-    void resetBarrier() {  // break the current generation's waiters; the barrier stays reusable
-        { std::lock_guard<std::mutex> lk(m_); brokenGen_ = generation_; ++generation_; count_ = 0; }
-        cv_.notify_all();
-    }
+    void resetBarrier() { std::lock_guard<std::mutex> lk(m_); finishRound(Outcome::Broken); }
     void abort() override {
-        { std::lock_guard<std::mutex> lk(m_); aborted_ = true; }
-        cv_.notify_all();
+        std::lock_guard<std::mutex> lk(m_);
+        aborted_ = true;
+        finishRound(Outcome::Broken);
     }
 
 private:
     uint64_t id_;
     mutable std::mutex m_;
     std::condition_variable cv_;
+    // Each waiter keeps the round it arrived in, so later rounds cannot change what it reports.
+    enum class Outcome { Open, Released, Broken };
+    struct Round { int64_t arrived = 0; Outcome outcome = Outcome::Open; };
+    void finishRound(Outcome outcome) {   // caller holds m_
+        round_->outcome = outcome;
+        round_ = std::make_shared<Round>();
+        cv_.notify_all();
+    }
     int64_t parties_;
-    int64_t count_ = 0;
-    int64_t generation_ = 0;
-    int64_t brokenGen_ = -1;
+    std::shared_ptr<Round> round_ = std::make_shared<Round>();
     bool aborted_ = false;
 };
 
 // A spawned worker: its OS thread plus the result (a dump blob) or error it produced.
 struct Task {
     uint64_t id = 0;
-    std::thread thread;
+    threadcompat::WorkerThread thread;
     std::atomic<bool> done{false};
     std::atomic<bool> joining{false};   // claimed by the one caller that joins the thread (see reap())
     std::string result;  // dump blob, valid iff done && !hasError
@@ -574,12 +581,16 @@ public:
     std::shared_ptr<Barrier> createBarrier(int64_t n) { return makeWaitable(barriers_, n); }
     std::shared_ptr<Barrier> barrierById(uint64_t id) { return byId(barriers_, id); }
 
-    uint64_t spawnTask(std::string sourceFile, uint32_t line, uint32_t col, std::string argsBlob) {
+    // `moduleName` qualifies the classes of the file as import() does. `functionSource`, unless empty, must be the
+    // text of the function found at line:col: if the file was edited meanwhile, that can be another function.
+    uint64_t spawnTask(std::string sourceFile, uint32_t line, uint32_t col, std::string argsBlob,
+                       std::string moduleName = {}, std::string functionSource = {}) {
         std::lock_guard<std::mutex> lk(registryMutex_);
+        joinFinishedThreads();
         // A spawn racing teardown would create a thread that shutdown's join sweep already passed,
         // leaving it un-joined (and dereferencing a freed Task) — refuse once shutdown has begun.
         if (shuttingDown_) throw KiritoError("parallel: the dispatcher is shutting down");
-        uint64_t id = nextId_++;
+        uint64_t id = newId();
         auto task = std::make_shared<Task>();
         task->id = id;
         Task* tp = task.get();
@@ -590,8 +601,13 @@ public:
         // of the dispatcher. Report it as a Kirito error rather than letting std::system_error cross
         // the native boundary as a bare "std::exception".
         try {
-            tp->thread = std::thread([this, tp, sf = std::move(sourceFile), line, col,
-                                      blob = std::move(argsBlob)]() { runWorker(tp, sf, line, col, blob); });
+            tp->thread = threadcompat::WorkerThread([this, tp, sf = std::move(sourceFile), line, col,
+                                                     blob = std::move(argsBlob), mod = std::move(moduleName),
+                                                     fn = std::move(functionSource)]() {
+                runWorker(tp, sf, line, col, blob, mod, fn);
+                std::lock_guard<std::mutex> finished(registryMutex_);
+                finished_.push_back(tp->id);
+            });
         } catch (const std::system_error& e) {
             tasks_.erase(id);
             throw KiritoError("parallel.spawn: could not start a worker thread: " + std::string(e.what()));
@@ -656,6 +672,18 @@ public:
     void configureVM(KiritoVM& vm);  // defined in stdlib_parallel.hpp (it installs ParallelModule)
 
 private:
+    // One id space across all primitives and tasks. It starts at a random point, so that a reference dumped by
+    // another run (or dispatcher) is an unknown id here, and not some unrelated object. Caller holds registryMutex_.
+    uint64_t newId() {
+        if (nextId_ == 0) {
+            uint64_t random = 0;
+            if (!randcompat::fillRandom(&random, sizeof random))
+                throw KiritoError("parallel: no OS randomness available");
+            nextId_ = (random >> 2) + 1;   // ids travel as Integers: stay positive however many follow
+        }
+        return nextId_++;
+    }
+
     // Join a worker's thread exactly once, even when join() (from Kirito) and shutdown() race on the
     // same Task: the first to claim `joining` does the std::thread::join(); any other caller waits for
     // the worker to finish (the claimer's join() then reaps it). Two join()s on one std::thread is UB.
@@ -667,6 +695,13 @@ private:
         }
     }
 
+    // Give back the threads (and stacks) of finished tasks nobody has joined. Caller holds registryMutex_; a
+    // thread on this list has already released it for the last time.
+    void joinFinishedThreads() {
+        for (uint64_t id : std::exchange(finished_, {}))
+            if (auto it = tasks_.find(id); it != tasks_.end()) reap(it->second.get());
+    }
+
     // Create a primitive of the map's element type, register it under a fresh id, and track it as a
     // Waitable for shutdown's abort fan-out. Explicit return type (not `auto`) so the create* methods
     // above can call it regardless of in-class declaration order.
@@ -674,7 +709,7 @@ private:
     typename Map::mapped_type makeWaitable(Map& reg, A&&... args) {
         using T = typename Map::mapped_type::element_type;
         std::lock_guard<std::mutex> lk(registryMutex_);
-        uint64_t id = nextId_++;
+        uint64_t id = newId();
         std::shared_ptr<T> sp = std::make_shared<T>(id, std::forward<A>(args)...);
         reg[id] = sp;
         waitables_.push_back(std::weak_ptr<Waitable>(std::static_pointer_cast<Waitable>(sp)));
@@ -693,7 +728,8 @@ private:
     }
 
     std::string readModuleSource(KiritoVM& vm, const std::string& sourceFile) {
-        auto tryRead = [](const std::string& p, std::string& out) -> bool {
+        // A path, not a String: on Windows a String is read in the ANSI code page.
+        auto tryRead = [](const std::filesystem::path& p, std::string& out) -> bool {
             std::ifstream in(p, std::ios::binary);
             if (!in) return false;
             std::stringstream ss;
@@ -704,15 +740,16 @@ private:
         std::string src;
         if (tryRead(sourceFile, src)) return src;
         std::error_code ec;
-        std::string base = std::filesystem::path(sourceFile).filename().string();
+        const std::filesystem::path base = std::filesystem::path(sourceFile).filename();
         for (const auto& dir : vm.libPaths())
-            if (tryRead((std::filesystem::path(dir) / base).string(), src)) return src;
+            if (tryRead(std::filesystem::path(dir) / base, src)) return src;
         throw KiritoError("parallel.spawn: cannot read source file '" + sourceFile +
                           "' (the spawned function must be defined in a loadable .ki file)");
     }
 
     void runWorker(Task* tp, const std::string& sourceFile, uint32_t line, uint32_t col,
-                   const std::string& argsBlob) {
+                   const std::string& argsBlob, const std::string& moduleName,
+                   const std::string& functionSource) {
         try {
             KiritoVM worker;
             configureVM(worker);
@@ -725,7 +762,8 @@ private:
                 // parallel.spawn throws a clear diagnostic instead. Cleared before the target fn runs, so
                 // legitimate nested spawns from inside the spawned function still work (A19-1).
                 worker.setBootstrapping(true);
-                worker.evalIn(src, modScope, sourceFile);  // populate modScope + index its Program
+                // Populate modScope and index its Program.
+                worker.evalIn(src, modScope, sourceFile, /*indexTopLevel=*/false, moduleName);
                 worker.setBootstrapping(false);
                 const ast::Program* prog = worker.programForFile(sourceFile);
                 if (!prog) throw KiritoError("parallel.spawn: could not load '" + sourceFile + "'");
@@ -733,6 +771,8 @@ private:
                 const ast::FunctionExpr* def = findFunctionBySpan(*prog, line, col, fnDepth);
                 if (!def) throw KiritoError("parallel.spawn: could not locate the spawned function in '" +
                                             sourceFile + "'");
+                if (!functionSource.empty() && def->source != functionSource)
+                    throw KiritoError("parallel.spawn: '" + sourceFile + "' has changed since the function was loaded");
                 // A spawned function nested inside other functions/classes does NOT capture their
                 // locals across the share-nothing boundary. Give it `fnDepth` EMPTY stand-in scopes
                 // above modScope: its compiled references to those enclosing locals then hit an
@@ -742,6 +782,7 @@ private:
                 for (int d = 0; d < fnDepth; ++d) closure = rs.add(worker.newScope(closure));
                 auto fnv = std::make_unique<KiFunction>(def, closure);
                 fnv->sourceFile = sourceFile;
+                fnv->moduleName = moduleName;
                 Handle fnH = rs.add(worker.alloc(std::move(fnv)));
                 Handle packed = rs.add(dumpfmt::read(worker, argsBlob));
                 std::vector<Handle> pos;
@@ -749,7 +790,7 @@ private:
                 unpackArgs(worker, packed, pos, named);
                 for (Handle h : pos) rs.add(h);
                 for (auto& na : named) rs.add(na.value);
-                Handle r = static_cast<KiFunction&>(worker.arena().deref(fnH)).callFull(worker, pos, named);
+                Handle r = rs.add(static_cast<KiFunction&>(worker.arena().deref(fnH)).callFull(worker, pos, named));
                 tp->result = dumpfmt::write(worker, r);  // throws if the result isn't serializable
             } catch (const KiritoError&) {
                 // KiritoError derives from KiritoThrow, so this pass-through catch keeps
@@ -779,7 +820,7 @@ private:
     std::size_t gcThreshold_ = 0;   // 0 == leave the VM's adaptive default (see setGcThreshold)
     bool inliningEnabled_ = true;   // mirrors the CLI --no-inline; propagated to every worker (configureVM)
 
-    std::mutex registryMutex_;  // guards the maps below; NEVER held across a thread join or VM call
+    std::mutex registryMutex_;  // guards the members below; NEVER held across a VM call or the join of a running worker
     fum::unordered_map<uint64_t, std::shared_ptr<ConcurrentQueue>> queues_;
     fum::unordered_map<uint64_t, std::shared_ptr<Lock>> locks_;
     fum::unordered_map<uint64_t, std::shared_ptr<Event>> events_;
@@ -787,7 +828,8 @@ private:
     fum::unordered_map<uint64_t, std::shared_ptr<Barrier>> barriers_;
     std::vector<std::weak_ptr<Waitable>> waitables_;  // abort() fan-out for shutdown()
     fum::unordered_map<uint64_t, std::shared_ptr<Task>> tasks_;
-    uint64_t nextId_ = 1;  // one id space across all primitives + tasks
+    std::vector<uint64_t> finished_;   // tasks whose thread is exiting, see joinFinishedThreads
+    uint64_t nextId_ = 0;        // see newId
     bool shuttingDown_ = false;  // guarded by registryMutex_; set once by shutdown(), read by spawnTask
 };
 

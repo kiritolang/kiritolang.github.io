@@ -138,6 +138,25 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `range(3) == [0.0, 1, 2]` and `2.0 in range(5)` are `True`, as for a `List`, and the `_eq_` of an
   element counts.
 - `min` and `max` accept `key = None`, `"İ".lower()` is `"i"`, and `Integer("0b0b1")` is an error everywhere.
+- `parallel`: a worker that returns objects with a `_getstate_` could fail with "dangling handle".
+- `parallel`: deep recursion in a worker crashed the process where the system gives threads a small stack.
+- `parallel`: a very large or infinite `timeout` ended at once instead of waiting.
+- `parallel`: a `Barrier` that was reset twice could release a waiter as if all parties had arrived.
+- `parallel`: a worker could be told that it already holds a `Lock` that a finished worker had left locked.
+- `parallel`: an object of an imported module's class could return from a worker as the main program's class of the
+  same name.
+- `parallel.spawn` throws if the file was edited and another function is now at the place of the spawned one. It
+  ran the other function.
+- `parallel`: finished tasks that were never joined kept their threads.
+- `parallel`: a `Queue` or another primitive loaded from the dump of another run is refused. It could refer to an
+  unrelated object.
+- C++ API: `Integer`, `Float` and `String` wrappers can be passed to `List::push`, `Set::add`, `Set::contains` and
+  `Dict::set`, and `compare` accepts any integer type.
+- C++ API: `List::contains` could read freed memory when an `_eq_` changed the list.
+- C++ API: `dumpfmt::write` failed with "dangling handle" on a value that nothing else refers to and whose
+  `_getstate_` allocates.
+- C++ API: `Value::equals` gives the answer of Kirito's `==`. It ignored the `_eq_` of instances inside containers,
+  and did not compare an Integer with a `Complex`.
 - `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
   garbage collection ran, for example `max(range(100000, 900000, 7))`.
 - Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers

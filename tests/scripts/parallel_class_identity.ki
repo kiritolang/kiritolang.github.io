@@ -1,0 +1,10 @@
+# A class of an imported module keeps its module-qualified identity through a worker.
+var io = import("io")
+var parallel = import("parallel")
+var shapes = import("par_shapes_helper")
+class Point:
+    var _str_ = Function(self): return "main Point"
+if argmain:
+    var p = parallel.spawn(shapes.make).join()
+    io.print(p, type(p), isinstance(p, shapes.Point), isinstance(p, Point))
+    io.print(shapes.isours(Point()), shapes.isours(shapes.make()), parallel.spawn(shapes.isours, shapes.make()).join())
