@@ -170,6 +170,8 @@ def _classify_def(first_cell, owner):
         return None
     ms = re.match(r"\s*`([^`]+)`", first_cell)   # the signature is the LEADING code span only, not the
     sig = ms.group(1).strip() if ms else lead    # whole list-item line (which carries a description)
+    if sig.startswith(lead + "["):               # `s[key]` shows an operation on a value, it names nothing
+        return None
     has_call = "(" in sig
     if "." in lead:
         head, member = lead.split(".", 1)
