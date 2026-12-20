@@ -401,7 +401,7 @@ var runProgram = Function(source, inputText, importdirs, arglist, file):
               "trace": [], "line": 0, "col": 0, "thrown": None, "origin": None, "importing": [],
               "stopiteration": values.Cls("StopIteration", None, {}),
               "compile": compiler.compileBody}
-    St["compileexpression"] = Function(node): return compiler.compileExpression(St, node)
+    St["compileexpression"] = Function(node, file): return compiler.compileExpression(St, node, file)
     St["builtins"] = builtins.globals(St, importModule)
     try:
         discard evaluate(St, source, {"arglist": arglist, "argmain": True}, None, "", file)

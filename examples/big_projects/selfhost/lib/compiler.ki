@@ -214,7 +214,8 @@ class Compiler:
         self.kind = kind                  # of the scope being compiled: "module", "function" or "class"
         self.body = body
         self.constants = {}               # equal literals of one body are one object, as natively
-        self.inlines = {}                 # slot -> the InlineFunction literal it is bound to for good
+        self.inlines = {}                 # slot -> the InlineFunction it certainly holds at this point
+        self._declaredinlines = None
         # Slots of this frame certain to hold a value at the point being compiled: reads need no check.
         self.known = known
 
@@ -225,11 +226,19 @@ class Compiler:
             out.append(self.expression(node))
         return out
 
+    # Every InlineFunction this scope declares, by slot.
+    var declaredinlines = Function(self):
+        if self._declaredinlines == None:
+            self._declaredinlines = inliner.declared(self.body)
+        return self._declaredinlines
+
     # Statements in order. What they assign is certain only for the statements after them in this block.
     var sequence = Function(self, body):
         var parts = []
+        var inlines = self.inlines.copy()
         for node in body:
             parts.append(STATEMENTS[node["k"]](self, node))
+        self.inlines = inlines
         if len(parts) == 1:
             return parts[0]
         if len(parts) == 2:
@@ -330,7 +339,7 @@ class Compiler:
         return Function(f): return then(f) if cond(f) else orelse(f)
 
     var call = Function(self, node):
-        inliner.checkCall(self, node)
+        self.checked(node, inliner.checkCall)
         var plain = []
         var named = []
         for i, arg in enumerate(node["args"]):
@@ -342,6 +351,7 @@ class Compiler:
                 plain.append(self.expression(arg[1]))
         var args = positional(plain)
         var kwargs = keywords(named)
+        var note = self.note(node)
         if node["fn"]["k"] == "member" and node["fn"]["name"] != "_super_":
             var receiver = self.expression(node["fn"]["obj"])
             var name = node["fn"]["name"]
@@ -353,11 +363,18 @@ class Compiler:
                     if method != None:
                         return method(obj, args(f))
                     var given = args(f)
-                    return callMember(obj, name, given, NO_KEYWORDS, f[OWNER])
+                    try:
+                        return callMember(obj, name, given, NO_KEYWORDS, f[OWNER])
+                    catch as error:
+                        throw note(error)
             return Function(f):
                 var obj = receiver(f)
                 var given = args(f)
-                return callMember(obj, name, given, kwargs(f), f[OWNER])
+                var pairs = kwargs(f)
+                try:
+                    return callMember(obj, name, given, pairs, f[OWNER])
+                catch as error:
+                    throw note(error)
         var direct = directCall(node, plain, named)
         if direct != None:
             return direct
@@ -365,7 +382,11 @@ class Compiler:
         return Function(f):
             var fn = callee(f)
             var given = args(f)
-            return callValue(fn, given, kwargs(f))
+            var pairs = kwargs(f)
+            try:
+                return callValue(fn, given, pairs)
+            catch as error:
+                throw note(error)
     # A positional argument after a keyword one: everything up to it is evaluated, then the call fails.
     var misplacedArgument = Function(self, node, at):
         var parts = [self.expression(node["fn"])]
@@ -438,6 +459,12 @@ class Compiler:
                 St["line"] = line
                 St["col"] = col
             return error
+    # A compile-time rule, whose error is the node's.
+    var checked = Function(self, node, rule):
+        try:
+            rule(self, node)
+        catch as error:
+            throw self.note(node)(error)
     var returning = Function(self, node):
         if node["e"] == None:
             return Function(f): return [None]
@@ -529,7 +556,7 @@ class Compiler:
                 stores[i](f, item)
 
     var assign = Function(self, node):
-        inliner.bindLiteral(self, node)
+        self.checked(node, inliner.bindLiteral)
         var e = self.expression(node["e"])
         var target = node["target"]
         var store = self.store(target, node["k"] == "var")
@@ -808,7 +835,18 @@ var compileBody = Function(code):
         code.run = run
     else:
         code.run = c.sequence(body)
-# A parameter default, evaluated in the frame of the call.
-var compileExpression = Function(St, node): return Compiler(St, "function", "<function>", "", [], Set()).expression(node)
+# A parameter default, evaluated in the frame of the call. It belongs to the file of the function.
+var compileExpression = Function(St, node, file):
+    var c = Compiler(St, "function", "<function>", file, [], Set())
+    var run = c.expression(node)
+    var note = c.note(node)
+    return Function(f):
+        try:
+            return run(f)
+        catch as error:
+            throw outOfDefault(St, note(error), file)
+var outOfDefault = Function(St, error, file):
+    values.traced(St, "<module>", 0, file)
+    return error
 # A module body; its first `seeded` slots are already filled.
 var compileModule = Function(St, program, seeded, file): return Compiler(St, "module", "<module>", file, program, Set(range(2, 2 + seeded))).sequence(program)

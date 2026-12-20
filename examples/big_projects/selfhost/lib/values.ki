@@ -482,7 +482,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
             value = named[i]
         elif param["default"] != None:
             if "compiled" not in param:
-                param["compiled"] = code.St["compileexpression"](param["default"])
+                param["compiled"] = code.St["compileexpression"](param["default"], code.node["file"])
             value = param["compiled"](frame)        # sees the parameters already bound
         else:
             throw "function missing required argument '" + param["name"] + "'"

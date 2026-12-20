@@ -13,6 +13,9 @@ var ADD_OPS = Set(["+", "-"])
 var LITERALS = Set(["int", "float", "str", "fstr"])
 var LAYOUT = Set(["newline", "indent", "dedent", "eof"])
 
+# The node of `l op r`; an error of the operation is reported at its sign.
+var binaryAt = Function(sign, op, l, r): return {"k": "binary", "op": op, "l": l, "r": r, "line": sign["line"], "col": sign["col"]}
+
 class Parser:
     var _init_ = Function(self, source, toks):
         self.source = source
@@ -360,40 +363,39 @@ class Parser:
         var op = self.comparisonAhead()
         if op == "" or self.justClosed():
             return left
-        discard self.advance()
+        var sign = self.advance()
         if op == "notin":
             discard self.advance()
-        left = {"k": "binary", "op": op, "l": left, "r": self.sum()}
+        left = binaryAt(sign, op, left, self.sum())
         if not self.justClosed() and self.comparisonAhead() != "":
             self.fail("chained comparison is not allowed; connect the conditions with 'and'/'or' " + "(e.g. 'a < b and b < c')")
         return left
     var sum = Function(self):
         var left = self.product()
         while self.tok["t"] == "op" and self.tok["v"] in ADD_OPS and not self.justClosed():
-            var op = self.advance()["v"]
-            left = {"k": "binary", "op": op, "l": left, "r": self.product()}
+            var sign = self.advance()
+            left = binaryAt(sign, sign["v"], left, self.product())
         return left
     var product = Function(self):
         var left = self.unary()
         while self.tok["t"] == "op" and self.tok["v"] in MUL_OPS and not self.justClosed():
-            var op = self.advance()["v"]
-            left = {"k": "binary", "op": op, "l": left, "r": self.unary()}
+            var sign = self.advance()
+            left = binaryAt(sign, sign["v"], left, self.unary())
         return left
     var unary = Function(self):
         if self.eatOp("-"):
             return {"k": "unary", "op": "-", "e": self.unary()}
         var base = self.postfix()
         if self.atOp("**") and not self.justClosed():
-            discard self.advance()
-            return {"k": "binary", "op": "**", "l": base, "r": self.unary()}   # right-associative
+            var sign = self.advance()
+            return binaryAt(sign, "**", base, self.unary())   # right-associative
         return base
     var postfix = Function(self):
         var e = self.primary()
         while self.tok["t"] == "op" and not self.justClosed():
             var op = self.tok["v"]
             if op == "(":
-                discard self.advance()
-                e = self.callArguments(e)
+                e = self.callArguments(e, self.advance())
             elif op == "[":
                 e = self.subscript(e)
             elif op == ".":
@@ -405,7 +407,7 @@ class Parser:
                 break
         return e
     # Arguments keep their source order: a positional one after a keyword is an error when the call runs.
-    var callArguments = Function(self, callee):
+    var callArguments = Function(self, callee, opening):
         var args = []
         while not self.atOp(")"):
             var name = None
@@ -418,7 +420,7 @@ class Parser:
             if self.atOp(")"):
                 self.fail("expected an expression")
         self.expectOp(")", "')' to close the call")
-        return {"k": "call", "fn": callee, "args": args}
+        return {"k": "call", "fn": callee, "args": args, "line": opening["line"], "col": opening["col"]}
     var subscript = Function(self, obj):
         discard self.advance()
         if self.atOp("]"):

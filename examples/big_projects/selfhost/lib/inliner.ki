@@ -13,33 +13,63 @@ var checkLiteral = Function(node):
     if node["mustinline"] and "inlined" not in node:
         throw "an InlineFunction literal cannot be used as a value (it must be called directly, or bound with `var f = InlineFunction(...)` to a name that is never bound again)" + USE_FUNCTION + " for a first-class function value"
 
-# `var f = InlineFunction(...)`: f is an ordinary value, and calls to it from this scope must inline.
+# `var f = InlineFunction(...)`: f is an ordinary value, and calls to it from this scope must inline. They can
+# from here to the end of the block; after it, f may hold anything.
 var bindLiteral = Function(compiler, node):
-    var value = node["e"]
-    if node["k"] != "var" or node["target"]["k"] != "name" or not isInlineLiteral(value):
+    if not declaresInline(node):
         return None
+    var name = node["target"]["v"]
     if compiler.kind == "class":
         throw "InlineFunction cannot be a class method (dispatch is dynamic)" + USE_FUNCTION
-    value["inlined"] = True
-    if assignments(compiler.body, node["target"]["v"]) == 1:
-        compiler.inlines[node["target"]["slot"]] = value
+    node["e"]["inlined"] = True
+    for site in ownBindings(compiler.body, name) + rebindings(compiler.body, name, 0):
+        if site["line"] != node["line"] or site["col"] != node["col"]:
+            throw "cannot bind InlineFunction '" + name + "': the name is bound again at line " + String(site["line"]) + ", so a call could not be inlined — give one of them another name, or use Function"
+    compiler.inlines[node["target"]["slot"]] = node["e"]
+var declaresInline = Function(node): return node["k"] == "var" and node["target"]["k"] == "name" and isInlineLiteral(node["e"])
 
-# How often a scope's own statements bind or rebind `name`.
-var assignments = Function(body, name):
-    var count = 0
+# The InlineFunctions that a scope's own statements declare, by slot: wherever they stand.
+var declared = Function(body):
+    var out = {}
+    for node in body:
+        if declaresInline(node):
+            out[node["target"]["slot"]] = node["e"]
+        elif node["k"] != "class":
+            for part in subBlocks(node):
+                out.update(declared(part))
+    return out
+
+var targetNames = Function(target):
+    var items = target["items"] if target["k"] == "tuple" else [target]
+    return List(map(Function(item): return item["e"] if item["k"] == "star" else item, items))
+# The statements of a scope itself that bind or rebind `name`.
+var ownBindings = Function(body, name):
+    var out = []
     for node in body:
         if node["k"] == "var" or node["k"] == "assign" or node["k"] == "for":
-            var target = node["target"]
-            for item in target["items"] if target["k"] == "tuple" else [target]:
-                var inner = item["e"] if item["k"] == "star" else item
-                if inner["k"] == "name" and inner["v"] == name:
-                    count = count + 1
+            if any(map(Function(target): return target["k"] == "name" and target["v"] == name, targetNames(node["target"]))):
+                out.append(node)
         elif node["k"] == "class" and node["name"] == name:
-            count = count + 1
+            out.append(node)
         if node["k"] != "class":
             for part in subBlocks(node):
-                count = count + assignments(part, name)
-    return count
+                out = out + ownBindings(part, name)
+    return out
+# The assignments to `name` of a scope in the functions and classes nested in it, `depth` levels down.
+var rebindings = Function(tree, name, depth):
+    var out = []
+    if type(tree) == "List":
+        for item in tree:
+            out = out + rebindings(item, name, depth)
+    elif type(tree) == "Dict":
+        var kind = tree.get("k")
+        if kind == "assign" and depth > 0:
+            for target in targetNames(tree["target"]):
+                if target["k"] == "name" and target["v"] == name and target["hops"] == depth:
+                    out.append(tree)
+        for key in tree:
+            out = out + rebindings(tree[key], name, depth + 1 if kind == "func" or kind == "class" else depth)
+    return out
 var subBlocks = Function(node):
     var out = []
     if "body" in node:
@@ -70,10 +100,34 @@ var checkCall = Function(compiler, node):
         fn = callee
     elif callee["k"] == "name" and callee["hops"] == 0:
         fn = compiler.inlines.get(callee["slot"])
+        if fn == None and callee["slot"] in compiler.declaredinlines():
+            throw "cannot inline InlineFunction '" + callee["v"] + "': it is called before its declaration or after the block that declares it, where it may not be set — declare it in an enclosing block, or use Function"
     if fn == None:
         return None
     checkInlinable(fn)
     checkArguments(fn, node["args"])
+    if expandedSize(compiler, fn) > MAX_CODE:
+        throw "cannot inline InlineFunction '" + label(fn) + "': the call it is inlined into has grown to more than " + String(MAX_CODE) + " instructions" + USE_FUNCTION
+
+# How much code a call of `fn` stands for, with every call in it inlined. The self-host has no instructions to
+# count; a node of the syntax tree is about one.
+var MAX_CODE = 20000
+var expandedSize = Function(compiler, fn):
+    if "size" not in fn:
+        fn["size"] = 0                    # a function that gets back to itself ends here
+        fn["size"] = codeSize(compiler, fn["body"])
+    return fn["size"]
+var codeSize = Function(compiler, tree):
+    if type(tree) == "List":
+        return sum(map(Function(item): return codeSize(compiler, item), tree))
+    if type(tree) != "Dict" or "k" not in tree:
+        return 0
+    var size = 1 + sum(map(Function(part): return codeSize(compiler, part), tree.values()))
+    if tree["k"] == "call" and tree["fn"]["k"] == "name" and tree["fn"]["hops"] == 1:
+        var callee = compiler.inlines.get(tree["fn"]["slot"])
+        if callee != None:
+            size = size + expandedSize(compiler, callee)
+    return size
 
 var checkInlinable = Function(fn):
     var cannot = "cannot inline InlineFunction '" + label(fn) + "': "

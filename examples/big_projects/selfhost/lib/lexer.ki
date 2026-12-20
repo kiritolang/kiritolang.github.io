@@ -337,6 +337,7 @@ var tokenize = Function(src):
                     j = j + 1
                     line = line + 1
                 i = j
+                lineStartIdx = i
                 continue
             i = j
             atLineStart = False
