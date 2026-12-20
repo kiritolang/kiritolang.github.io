@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <cstdio>
+#include <functional>
 #include <random>
 #include <string>
 
@@ -201,6 +202,60 @@ int main() {
         }
         CHECK(mismatches == 0);
         CHECK(completed > 400);   // most programs must actually run, or the comparison proves nothing
+    }
+
+    // ---- control-flow fuzz: random nestings of loops, try/catch/finally, with and switch, whose exits
+    //      (return / break / continue / throw) cross each other at random inside one InlineFunction body,
+    //      called mid-expression from inside the caller's own loops. The log records every cleanup. `f` must
+    //      be declared in the scope that calls it: a call from any other function is never spliced. ----
+    {
+        std::mt19937 rng(0xF10);
+        auto below = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+        int fresh = 0;
+        std::function<std::string(int, int, bool)> block = [&](int depth, int indent, bool inLoop) {
+            const std::string pad(static_cast<std::size_t>(indent), ' ');
+            std::string out;
+            auto nested = [&](bool loop) { return block(depth - 1, indent + 1, loop); };
+            const int count = 1 + below(3);
+            for (int i = 0; i < count; ++i) {
+                const std::string id = std::to_string(fresh++), v = "v" + id;
+                switch (below(depth > 0 ? 13 : 6)) {
+                    case 0: case 1: out += pad + "log.append(x + " + id + ")\n"; break;
+                    case 2: out += pad + "if (x + " + id + ") % 3 == 0:\n" + pad + " return x * 100 + " + id + "\n"; break;
+                    case 3: out += pad + "if (x + " + id + ") % 4 == 0:\n" + pad + " throw \"t" + id + "\"\n"; break;
+                    case 4: out += pad + "if len(log) % 2 == 0:\n" + pad + (inLoop ? " break\n" : " x = x + 1\n"); break;
+                    case 5: out += pad + (inLoop ? "if len(log) % 3 == 0:\n" + pad + " continue\n" : "log.append(x)\n"); break;
+                    case 6: case 7: out += pad + "for " + v + " in [1, 2, 3]:\n" + pad + " x = x + " + v + "\n" + nested(true); break;
+                    case 8: out += pad + "var " + v + " = 0\n" + pad + "while " + v + " < 3:\n" + pad + " " + v + " = " +
+                                   v + " + 1\n" + nested(true); break;
+                    case 9: out += pad + "try:\n" + nested(inLoop) + pad + "finally:\n" + nested(inLoop); break;
+                    case 10: out += pad + "try:\n" + nested(inLoop) + pad + "catch " + (below(2) ? "String " : "") +
+                                    "as " + v + ":\n" + pad + " log.append(" + v + ")\n" + nested(inLoop); break;
+                    case 11: out += pad + "with Ctx(" + id + ") as " + v + ":\n" + pad + " log.append(" + v + ")\n" +
+                                    nested(inLoop); break;
+                    default: out += pad + "switch x % 3:\n" + pad + " case 0:\n" + block(depth - 1, indent + 2, inLoop) +
+                                    pad + " default:\n" + block(depth - 1, indent + 2, inLoop); break;
+                }
+            }
+            return out;
+        };
+        int mismatches = 0, completed = 0;
+        for (int iter = 0; iter < 1500; ++iter) {
+            const std::string src =
+                "var log = []\nclass Ctx:\n var _init_ = Function(self, n): self.n = n\n"
+                " var _enter_ = Function(self): return self.n\n"
+                " var _exit_ = Function(self): log.append(0 - self.n)\n"
+                "var go = Function():\n var f = InlineFunction(x):\n" + block(3, 2, false) +
+                " var out = []\n for i in range(4):\n  for j in [10, 20]:\n   try:\n"
+                "    out.append([i, f(i + j), j])\n   catch as err:\n    out.append(err)\n return out\n[go(), log]";
+            const std::string inlined = run1(true, src);
+            if (inlined != run1(false, src) && ++mismatches == 1)
+                std::printf("first control-flow mismatch:\n%s\n", src.c_str());
+            if (inlined.rfind("ERR:", 0) != 0) ++completed;
+        }
+        CHECK(mismatches == 0);
+        CHECK(completed > 1400);   // a program that fails to compile compares nothing
+        if (completed <= 1400) std::printf("only %d control-flow programs completed\n", completed);
     }
 
     // (Firing — that a candidate call actually becomes inline codegen, not a normal call — is confirmed

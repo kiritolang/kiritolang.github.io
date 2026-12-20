@@ -381,10 +381,22 @@ io.print(power(exp = 3, base = 2))       # 8 (keyword args, any order)
 # power("x") -> error: argument 'base' must be Integer, got String   (same message as Function)
 ```
 
-The body may be a single expression or a multi-statement block of `var` / assignment / `if` / `return`
-(early and multiple returns are fine) — its locals stay isolated from the caller's. It must be a
-**direct, non-recursive** call, and its body may **not** yet contain a loop, `try`/`with`, `switch`, or a
-nested function; any of those (and recursion, or nesting too deep) is a compile error telling you to use
+The body may be a single expression or a block of any statements: loops, `try`/`catch`/`finally`, `with`
+and `switch` work as in a `Function`, a `return` inside them leaves only the body (running the `finally`
+and `_exit_` it crosses), and the body's locals stay isolated from the caller's:
+
+```kirito
+var io = import("io")
+var find = InlineFunction(rows, wanted):
+    for i, row in enumerate(rows):
+        if wanted in row:
+            return i                     # leaves the loop and the body, not the caller
+    return None
+io.print(find([[1, 2], [3, 4]], 3))      # 1
+```
+
+It must be a **direct, non-recursive** call, and its body may **not** contain a class or a nested
+function; either of those (and recursion, or nesting too deep) is a compile error telling you to use
 `Function`. Each error names the reason; see [exceptions](12-exceptions.md).
 
 A bare `InlineFunction(...)` **literal** is not a first-class value — passing, returning, storing, or

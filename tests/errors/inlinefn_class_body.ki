@@ -1,0 +1,5 @@
+var f = InlineFunction(x):
+    class Local:
+        var a = 1
+    return x
+var r = f(3)

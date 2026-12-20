@@ -138,9 +138,9 @@ io.print(sq(12))                             # => 144
 ```
 
 Parameters behave exactly as with `Function` — defaults, keyword arguments, and type annotations all
-work and are enforced. Its body can be a single expression or a multi-statement block of
-`var`/assignment/`if`/`return` (early and multiple returns are fine); it may not yet use a loop,
-`try`/`with`, or a nested function, and must be a direct, non-recursive call. If you ask for something it
+work and are enforced. Its body can be a single expression or a block of any statements, loops and
+`try`/`with` included; it may not define a class or a nested function, and must be a direct,
+non-recursive call. If you ask for something it
 can't inline, the error tells you exactly why and to use `Function`.
 
 The one restriction: a bare `InlineFunction(...)` **literal** is not a first-class value — you can't pass

@@ -1,0 +1,248 @@
+# InlineFunction bodies with loops, try/catch/finally, with and switch. A `return` inside them leaves
+# the body but not the caller, so it must drop the body's loop cursors and run its cleanups. Every line
+# must be the same under --no-inline.
+
+var io = import("io")
+var log = []
+var note = Function(x):
+    log.append(x)
+    return x
+var show = Function(label, value):
+    io.print(label, value, log)
+    log.clear()
+
+class Ctx:
+    var _init_ = Function(self, name, failing = False):
+        self.name = name
+        self.failing = failing
+    var _enter_ = Function(self):
+        log.append("enter " + self.name)
+        return self.name
+    var _exit_ = Function(self):
+        log.append("exit " + self.name)
+        if self.failing:
+            throw "exit failed"
+
+# --- loops ---
+var total = InlineFunction(xs):
+    var s = 0
+    for x in xs:
+        if x < 0:
+            continue
+        if x > 100:
+            break
+        s = s + x
+    return s
+show("total", total([1, -5, 2, 500, 9]))
+var find = InlineFunction(rows, wanted):
+    for i, row in enumerate(rows):
+        for cell in row:
+            if cell == wanted:
+                return [i, cell]
+    return None
+show("find", [find([[1, 2], [3, 4]], 3), find([[1]], 9), find([], 1)])
+var collatz = InlineFunction(n):
+    var steps = 0
+    while n != 1:
+        n = n // 2 if n % 2 == 0 else 3 * n + 1
+        steps = steps + 1
+    return steps
+show("collatz", collatz(27))
+var firstmapped = InlineFunction(xs):
+    for a, *rest in xs:
+        return [a, rest]
+show("unpack", firstmapped([[1, 2, 3], [4]]))
+
+# --- the call sits in the middle of an expression, with operands waiting below it ---
+show("operands", 1000 + find([[7, 8]], 8)[1] * 10 + total([1, 2]))
+show("list", [1, total([2]), find([[5]], 5), total([3, 4])])
+
+# --- called from inside the caller's own loops: their cursors must survive, thousands of times ---
+var run = Function():
+    var out = 0
+    for i in range(3000):
+        for j in [1, 2]:
+            var hit = find([[i, j], [j]], j)
+            if hit == None:
+                return "lost"
+            out = out + hit[1] + hit[0]
+    return out
+show("callerloops", run())
+
+# --- the body's names never touch the caller's ---
+var i = "outer i"
+var e = "outer e"
+var c = "outer c"
+var names = InlineFunction():
+    for i in [1, 2]:
+        pass
+    try:
+        throw "inner"
+    catch as e:
+        pass
+    with Ctx("n") as c:
+        pass
+    return [i, e, c]
+show("names", names())
+show("outer", [i, e, c])
+
+# --- a loop variable or local with a parameter's name is that parameter ---
+var reuse = InlineFunction(x, y = 2):
+    for x in x:
+        pass
+    var y = y + x
+    return [x, y]
+show("reuse", reuse([4, 5]))
+
+# --- try / catch / finally ---
+var guarded = InlineFunction(f, x):
+    try:
+        return f(x)
+    catch String as s:
+        return "caught " + s
+    finally:
+        note("finally")
+var fail = Function(x): throw x
+show("return through finally", guarded(abs, -3))
+show("return from catch", guarded(fail, "boom"))
+var uncaught = Function():
+    try:
+        return guarded(fail, 5)
+    catch as err:
+        return ["escaped", err]
+show("unmatched", uncaught())
+var override = InlineFunction():
+    try:
+        return note("first")
+    finally:
+        return note("second")
+show("finally wins", override())
+var swallowed = InlineFunction():
+    try:
+        throw "lost"
+    finally:
+        return "kept"
+show("return drops the exception", swallowed())
+var breaks = InlineFunction(xs):
+    for x in xs:
+        try:
+            return note(x)
+        finally:
+            if x < 3:
+                continue
+            note("out")
+    return "none"
+show("continue cancels return", breaks([1, 2, 3, 4]))
+var leaves = InlineFunction(xs):
+    for x in xs:
+        try:
+            return x
+        finally:
+            break
+    return "after"
+show("break cancels return", [leaves([1, 2]), leaves([])])
+
+# --- with, nested with loops and finally ---
+var deep = InlineFunction(xs):
+    with Ctx("a") as a:
+        for x in xs:
+            try:
+                for y in [10, 20]:
+                    with Ctx(a + String(x)) as b:
+                        if y == 20:
+                            return b + String(y)
+            finally:
+                note("fin " + String(x))
+    return "empty"
+show("deep", deep([1, 2]))
+show("deep empty", deep([]))
+var exits = InlineFunction():
+    with Ctx("bad", failing = True):
+        return 1
+var tryexit = Function():
+    try:
+        return exits()
+    catch as err:
+        return err
+show("exit throws", tryexit())
+
+# --- switch ---
+var kind = InlineFunction(x):
+    for attempt in range(2):
+        switch x:
+            case 1, 2:
+                return "small"
+            case "s":
+                break
+            default:
+                note(attempt)
+    return "done"
+show("switch", [kind(2), kind("s"), kind(9)])
+
+# --- inlined calls inside inlined bodies, and inside the caller's try, finally and catch ---
+var outerfind = InlineFunction(rows):
+    for row in rows:
+        try:
+            var hit = find([row], 3)
+            if hit != None:
+                return hit
+        finally:
+            note(total(row))
+    return "nothing"
+show("nested", outerfind([[1, 2], [3], [4]]))
+var caller = Function():
+    for x in [1, 2, 3]:
+        try:
+            if total([x]) == 2:
+                return find([[x]], 2)
+        finally:
+            note(guarded(abs, 0 - x))
+show("caller finally", caller())
+
+# --- a local that this entry did not reach is not defined, whatever an earlier entry left behind ---
+var maybe = InlineFunction(xs):
+    for x in xs:
+        var seen = x
+    return seen
+var entries = Function():
+    var out = []
+    for xs in [[1, 2], []]:
+        try:
+            out.append(maybe(xs))
+        catch as err:
+            out.append(err)
+    return out
+show("entries", entries())
+
+# --- annotations are checked outside the body's own try ---
+var typed = InlineFunction(x) -> Integer:
+    try:
+        return x
+    catch as err:
+        return 0
+var checked = Function():
+    try:
+        return typed("text")
+    catch as err:
+        return err
+show("annotation", checked())
+
+# --- StopIteration thrown in a spliced loop body is an error in `_next_`, not the end of the iteration ---
+var exhausted = InlineFunction(n):
+    while True:
+        if n > 1:
+            throw StopIteration()
+        return n
+class Gen:
+    var _init_ = Function(self): self.n = 0
+    var _iter_ = Function(self): return self
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        if self.n > 4:
+            throw StopIteration()
+        return exhausted2(self.n)
+var exhausted2 = Function(n): return exhausted(n)
+try:
+    show("generator", List(Gen()))
+catch as err:
+    show("generator threw", type(err))

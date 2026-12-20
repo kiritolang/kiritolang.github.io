@@ -338,14 +338,11 @@ inline bool inlineBodyScan(const ast::Expr& e, const NameSet& params,
     return true;  // LiteralExpr and any leaf without a name reference nothing unsafe
 }
 
-// Scan an inline-candidate MULTI-STATEMENT body (the InlineFunction opt-in path). Returns false unless
-// EVERY statement is straight-line or branching control flow that pushes NO runtime handler/loop frame:
-// `var` / assignment / `if` / `return` / expression / `discard` / `pass` / `todo` / `assert` / `throw`.
-// Loops, `try`, `with`, `switch`, `class`, `break`/`continue`, and nested function literals are rejected
-// — they would need the frame-crossing return-lowering this version does not emit for an inlined body,
-// so an inlined `return` is a plain jump to the exit label with nothing to unwind. `lp` is the set of
-// names the body declares UNIONED with the parameters; a name-target assignment must hit one of those
-// (a body-local or parameter rebind). Captured reads are appended to `caps` exactly as inlineBodyScan.
+// Scan an inline-candidate MULTI-STATEMENT body (the InlineFunction opt-in path). Every statement can be
+// spliced except `class` and whatever holds a nested function literal: those open a scope that would
+// capture the caller's names instead of the body's. `lp` is the set of names the body declares UNIONED
+// with the parameters; a name-target assignment must hit one of those (a body-local or parameter
+// rebind). Captured reads are appended to `caps` exactly as inlineBodyScan.
 inline bool inlineMultiScanBlock(const ast::Block& b, const NameSet& lp,
                                  std::vector<const ast::NameExpr*>& caps);
 inline bool inlineMultiScanStmt(const ast::Stmt& s, const NameSet& lp,
@@ -369,8 +366,23 @@ inline bool inlineMultiScanStmt(const ast::Stmt& s, const NameSet& lp,
     if (const auto* t = dynamic_cast<const ast::ThrowStmt*>(&s)) return inlineBodyScan(*t->value, lp, caps);
     if (const auto* as = dynamic_cast<const ast::AssertStmt*>(&s))
         return inlineBodyScan(*as->cond, lp, caps) && (!as->message || inlineBodyScan(*as->message, lp, caps));
-    if (dynamic_cast<const ast::PassStmt*>(&s) || dynamic_cast<const ast::TodoStmt*>(&s)) return true;
-    return false;   // for / while / try / with / switch / class / break / continue: not inlinable here
+    if (const auto* w = dynamic_cast<const ast::WhileStmt*>(&s))
+        return inlineBodyScan(*w->cond, lp, caps) && inlineMultiScanBlock(w->body, lp, caps);
+    if (const auto* f = dynamic_cast<const ast::ForStmt*>(&s))
+        return inlineBodyScan(*f->iterable, lp, caps) && inlineMultiScanBlock(f->body, lp, caps);
+    if (const auto* w = dynamic_cast<const ast::WithStmt*>(&s))
+        return inlineBodyScan(*w->context, lp, caps) && inlineMultiScanBlock(w->body, lp, caps);
+    if (const auto* t = dynamic_cast<const ast::TryStmt*>(&s)) {
+        for (const auto& h : t->handlers)
+            if ((h.type && !inlineBodyScan(*h.type, lp, caps)) || !inlineMultiScanBlock(h.body, lp, caps)) return false;
+        return inlineMultiScanBlock(t->body, lp, caps) && inlineMultiScanBlock(t->finallyBody, lp, caps);
+    }
+    if (const auto* sw = dynamic_cast<const ast::SwitchStmt*>(&s)) {   // the labels are constants: nothing to scan
+        for (const auto& c : sw->cases) if (!inlineMultiScanBlock(c.body, lp, caps)) return false;
+        return inlineBodyScan(*sw->subject, lp, caps) && inlineMultiScanBlock(sw->defaultBody, lp, caps);
+    }
+    return dynamic_cast<const ast::PassStmt*>(&s) || dynamic_cast<const ast::TodoStmt*>(&s) ||
+           dynamic_cast<const ast::BreakStmt*>(&s) || dynamic_cast<const ast::ContinueStmt*>(&s);
 }
 inline bool inlineMultiScanBlock(const ast::Block& b, const NameSet& lp,
                                  std::vector<const ast::NameExpr*>& caps) {

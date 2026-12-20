@@ -1,6 +1,7 @@
 #ifndef KIRITO_COMPILER_HPP
 #define KIRITO_COMPILER_HPP
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -234,9 +235,9 @@ private:
     std::vector<const ast::FunctionExpr*> inlineStack_;   // lambdas currently being inlined (cycle guard)
     static constexpr std::size_t kMaxInlineDepth = 8;     // backstop vs mutual recursion / code-size blowup
     // Active multi-statement inline bodies (innermost = back()). A `return` inside such a body does NOT
-    // emit Op::Return (which would exit the CALLER); it leaves its value on the stack and jumps to the
-    // body's single exit label. frameBoundary is frames_.size() at entry — no body frame lives above it
-    // (candidacy rejects loops/try/with), so there is nothing to unwind before the jump.
+    // emit Op::Return (which would exit the CALLER); it unwinds the body's own frames, leaves its value on
+    // the stack and jumps to the body's single exit label. frameBoundary is frames_.size() at entry: the
+    // frames below it belong to the caller and stay active.
     struct InlineReturn { std::size_t frameBoundary; std::vector<std::size_t>* exitJumps; };
     std::vector<InlineReturn> inlineReturns_;
     // The hidden binding for a body name (parameter -> $arg, body-local -> $loc) in the active inline
@@ -359,7 +360,7 @@ private:
             for (const ast::NameExpr* c : caps)
                 if (c->name == nmExpr->name) throw KiritoError(recMsg, e.span);
         throw KiritoError("cannot inline InlineFunction '" + nm + "': its body cannot be inlined in this version "
-                          "(it uses a loop, try/with, switch, a nested function, a parameter default that reads "
+                          "(it uses a class, a nested function, a parameter default that reads "
                           "an enclosing name, or a name that is not a parameter, local, global, or capture) — "
                           "use Function", e.span);
     }
@@ -435,8 +436,8 @@ private:
         inlineRebind_ = prev;
     }
 
-    // The InlineFunction (opt-in) MULTI-STATEMENT candidacy: a BODY of var/assign/if/return/expr/throw/
-    // assert (no loops/try/with — see inlineMultiScanBlock), non-recursive, within the depth cap. Keyword
+    // The InlineFunction (opt-in) MULTI-STATEMENT candidacy: a body without a class or nested function
+    // (see inlineMultiScanBlock), non-recursive, within the depth cap. Keyword
     // arguments, parameter defaults, and type annotations ARE supported (bound + checked in
     // emitInlinedMultiCall); a starred arg is not. Arity/keyword validity is enforced during binding, so
     // it is NOT screened here — this gate is about whether the body shape can be spliced at all. Fills
@@ -447,8 +448,7 @@ private:
         for (const auto& a : e.args)
             if (dynamic_cast<const ast::StarExpr*>(a.value.get())) return false;   // no *args splatting
         kirito::collectBlockDecls(fn.body, bodyLocals);
-        for (const auto& p : fn.params)
-            if (bodyLocals.count(p.name)) return false;   // a body `var` shadowing a param: ambiguous rebind, skip
+        for (const auto& p : fn.params) bodyLocals.erase(p.name);   // redeclared: the same binding as the parameter
         NameSet lp = bodyLocals;
         for (const auto& p : fn.params) lp.insert(p.name);
         if (!kirito::inlineMultiScanBlock(fn.body, lp, caps)) return false;
@@ -592,7 +592,7 @@ private:
             skip = emit(Op::PopJumpIfFalse, 0, s.span);    // predicate false -> resume with the next element
             emitLoad(elem, s.span);                        // predicate true -> the element is the loop value
         }
-        emitStore(s.vars[0], s.span);                      // map: the mapped value; filter: the element
+        emitStoreRebound(s.vars[0], s.span);               // map: the mapped value; filter: the element
         frames_.push_back(CFrame{CFrame::Loop, 1, {}, {}, nullptr});   // cursor live: break must pop it
         compileBlock(s.body);
         emit(Op::Jump, top);
@@ -830,10 +830,10 @@ private:
         uint32_t top = here();
         std::size_t exit = emit(Op::ForIter, 0, s.span);  // exhausted -> pops the cursor, jumps to end
         if (s.vars.size() == 1 && s.starIndex == -1 && !s.forceUnpack) {
-            emitStore(s.vars[0], s.span);
+            emitStoreRebound(s.vars[0], s.span);
         } else {
             emit(Op::Unpack, addUnpack(static_cast<uint32_t>(s.vars.size()), s.starIndex), s.span);
-            for (const auto& v : s.vars) emitStore(v, s.span);  // first target on top
+            for (const auto& v : s.vars) emitStoreRebound(v, s.span);  // first target on top
         }
         frames_.push_back(CFrame{CFrame::Loop, 1, {}, {}, nullptr});  // break must pop the live cursor
         compileBlock(s.body);
@@ -871,36 +871,36 @@ private:
     }
 
     void visit(const ast::ReturnStmt& s) override {
-        // Inside an inlined multi-statement body a `return` yields the CALL's value, not the caller's:
-        // leave the value on the stack and jump to the body's exit label. Candidacy rejects loops/try/
-        // with, so no body frame lives above the boundary — nothing to unwind before the jump.
-        if (!inlineReturns_.empty()) {
-            const InlineReturn& ir = inlineReturns_.back();
-            if (s.value) compileExpr(*s.value);
-            else emit(Op::LoadNone);
-            ir.exitJumps->push_back(emit(Op::Jump, 0, s.span));
-            return;
-        }
         if (s.value) compileExpr(*s.value);
         else emit(Op::LoadNone);
-        // If this return crosses any try-finally / with whose cleanup runs here, park the return value
-        // in a hidden local so those cleanups run at a CLEAN operand height and are reloaded after —
-        // exactly as emitFinallyExc parks the in-flight exception. Otherwise a break/continue inside a
-        // crossed finally would Pop the return value (top of stack) instead of a loop cursor, orphaning
-        // the cursor and corrupting an enclosing loop's iteration (A04-1).
-        bool crossesCleanup = false;
-        for (const auto& f : frames_)
-            if (f.kind == CFrame::Block && f.cleanup) { crossesCleanup = true; break; }
-        if (crossesCleanup) {
-            std::string retName = "$ret" + std::to_string(retCounter_++);
-            ensureHiddenSlot(retName);
-            emitStore(retName, s.span);
-            unwindFramesAbove(0);
-            emitLoad(retName, s.span);
+        // Inside an inlined multi-statement body a `return` yields the CALL's value, not the caller's: the
+        // VM frame lives on, so the body's loop cursors must come off the operand stack (Op::Return drops
+        // the whole stack instead).
+        if (inlineReturns_.empty()) {
+            unwindUnderResult(0, /*popLoopCursors=*/false, s.span);
+            emit(Op::Return, 0, s.span);
         } else {
-            unwindFramesAbove(0);  // no cleanup to run at height — the value can ride the stack
+            const InlineReturn ir = inlineReturns_.back();   // a copy: a crossed finally may inline calls of its own
+            unwindUnderResult(ir.frameBoundary, /*popLoopCursors=*/true, s.span);
+            ir.exitJumps->push_back(emit(Op::Jump, 0, s.span));
         }
-        emit(Op::Return, 0, s.span);
+    }
+
+    // Unwind the frames above `keep` while the result on top of the stack survives. If anything it crosses
+    // uses the operand stack (a cleanup, or a cursor to drop), the result is parked in a hidden local, so
+    // that code runs at a CLEAN operand height — exactly as emitFinallyExc parks the in-flight exception.
+    // Otherwise a break/continue inside a crossed finally would Pop the result instead of a loop cursor,
+    // orphaning the cursor and corrupting an enclosing loop's iteration (A04-1).
+    void unwindUnderResult(std::size_t keep, bool popLoopCursors, SourceSpan span) {
+        const bool park = std::any_of(frames_.begin() + static_cast<std::ptrdiff_t>(keep), frames_.end(), [&](const CFrame& f) {
+            return f.cleanup || (popLoopCursors && f.unwind > 0);
+        });
+        if (!park) { unwindFramesAbove(keep, popLoopCursors); return; }
+        const std::string result = "$ret" + std::to_string(retCounter_++);
+        ensureHiddenSlot(result);
+        emitStore(result, span);
+        unwindFramesAbove(keep, popLoopCursors);
+        emitLoad(result, span);
     }
 
     void visit(const ast::ThrowStmt& s) override {
@@ -984,7 +984,9 @@ private:
         // try/catch in that body unwinds too, overwriting the frame's "span currently being unwound",
         // and the Reraise below would then blame the inner (already handled) exception's line for the
         // outer one that is genuinely still in flight.
-        uint32_t spanSlot = hasFin ? proto_.excSpanSlots++ : 0;
+        // A `catch` type is an arbitrary expression, so an inlined call in it can unwind here as well.
+        const bool mayRethrow = std::all_of(s.handlers.begin(), s.handlers.end(), [](const auto& h) { return h.type != nullptr; });
+        uint32_t spanSlot = hasFin || (hasHand && mayRethrow) ? proto_.excSpanSlots++ : 0;
         auto emitFinally = [this, &s, hasFin] { if (hasFin) compileBlock(s.finallyBody); };
         // Run the finally on an EXCEPTION path: stash exc (top of stack) + its span -> finally ->
         // reload both.
@@ -1015,9 +1017,9 @@ private:
 
         if (hasHand) {
             patch(exSetup, here());  // Lhand: an exception unwound here, with the exception value on the stack
+            if (mayRethrow) emit(Op::SaveExcSpan, spanSlot, s.span);
             if (hasFin) frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, emitFinally});  // re-arm for handler bodies
             std::vector<std::size_t> toHandled;
-            bool sawCatchAll = false;
             std::size_t pendingNext = SIZE_MAX;  // PopJumpIfFalse from the previous typed clause
             for (const auto& h : s.handlers) {
                 if (pendingNext != SIZE_MAX) { patch(pendingNext, here()); pendingNext = SIZE_MAX; }
@@ -1026,17 +1028,16 @@ private:
                     compileExpr(*h.type);
                     emit(Op::ExcMatch, 0, s.span);
                     pendingNext = emit(Op::PopJumpIfFalse, 0, s.span);
-                } else {
-                    sawCatchAll = true;
                 }
-                if (!h.name.empty()) emitStore(h.name, s.span);  // bind the exception
+                if (!h.name.empty()) emitStoreRebound(h.name, s.span);  // bind the exception
                 else emit(Op::Pop);                              // or drop it
                 compileBlock(h.body);
                 toHandled.push_back(emit(Op::Jump));  // -> Lhandled
             }
             if (hasFin) frames_.pop_back();  // FINALLY frame no longer active beyond the handler bodies
             if (pendingNext != SIZE_MAX) patch(pendingNext, here());
-            if (!sawCatchAll) {  // no handler matched: run finally (exc parked), re-throw
+            if (mayRethrow) {  // no handler matched: run finally (exc parked), re-throw
+                emit(Op::RestoreExcSpan, spanSlot, s.span);
                 if (hasFin) { emit(Op::PopBlock); emitFinallyExc(); }
                 emitThrow(Op::Reraise, s.span);
             }
@@ -1067,7 +1068,7 @@ private:
         emitLoad(mgr, s.span);
         emit(Op::GetAttr, addName("_enter_"), s.span);
         emitCall0(s.span);
-        if (!s.name.empty()) emitStore(s.name, s.span);
+        if (!s.name.empty()) emitStoreRebound(s.name, s.span);
         else emit(Op::Pop);
         auto emitExit = [this, mgr, span = s.span] {
             emitLoad(mgr, span);
@@ -1319,7 +1320,8 @@ private:
     // Emit PopBlock + inline cleanup for every frame above index `keep`, innermost first. Each frame is
     // removed before its own cleanup is emitted (so a cleanup that itself returns/breaks targets only
     // the still-active outer frames), then all are restored — leaving frames_ unchanged for sibling code.
-    void unwindFramesAbove(std::size_t keep) {
+    // `popLoopCursors` also drops the cursor of every crossed `for`, for a jump that leaves those loops.
+    void unwindFramesAbove(std::size_t keep, bool popLoopCursors = false) {
         std::vector<CFrame> saved;
         while (frames_.size() > keep) {
             CFrame f = std::move(frames_.back());
@@ -1327,6 +1329,8 @@ private:
             if (f.kind == CFrame::Block) {
                 emit(Op::PopBlock);
                 if (f.cleanup) f.cleanup();
+            } else if (popLoopCursors) {
+                for (int i = 0; i < f.unwind; ++i) emit(Op::Pop);
             }
             saved.push_back(std::move(f));
         }

@@ -1,0 +1,10 @@
+# The catch TYPE runs an inlined try of its own; the unmatched error must still be blamed on its own line.
+var pick = InlineFunction():
+    try:
+        throw "hidden"
+    catch as err:
+        return Integer
+try:
+    throw "real"
+catch pick() as err:
+    discard err

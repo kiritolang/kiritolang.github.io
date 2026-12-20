@@ -1,5 +1,5 @@
 # spec_inline_function_multi.ki — MULTI-STATEMENT InlineFunction bodies (Feature 1, sub-stage d): a
-# guaranteed-inline body of var/if/assign/return/expr (no loops/try/with — those stay a compile error).
+# guaranteed-inline body of var/if/assign/return/expr (loops, try, with, switch: spec_inline_function_control).
 # Every line must be byte-identical with inlining on and with --no-inline (which runs the body as a
 # normal Function), which the differential harness asserts. This is the load-bearing "return-lowering
 # and body-local isolation are semantics-preserving" proof at the user (.ki) layer.
