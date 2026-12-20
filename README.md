@@ -123,7 +123,7 @@ kpm install gitlab.com/owner/repo # install from GitLab (also: gitlab:owner/repo
 kpm list                          # what's installed
 kpm update --all                  # re-resolve + reinstall (or `kpm update <name>...`)
 kpm remove name                   # uninstall
-kpm outdated                      # which installed packages have a newer version
+kpm outdated                      # which installed packages are out of date
 kpm update-kpm                    # update kpm itself; `kpm update-ki` updates the interpreter binary
 ```
 

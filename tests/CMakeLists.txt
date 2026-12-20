@@ -91,7 +91,7 @@ find_program(KPM_PYTHON NAMES python3 python)
 if(KPM_PYTHON)
     add_test(NAME kpm_integration
              COMMAND ${KPM_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/kpm_integration.py $<TARGET_FILE:ki>)
-    set_tests_properties(kpm_integration PROPERTIES TIMEOUT 120)
+    set_tests_properties(kpm_integration PROPERTIES TIMEOUT 240)
     # The installer, with a stub `curl` in place of the network. It is a POSIX shell script for Linux.
     if(UNIX)
         add_test(NAME install_integration

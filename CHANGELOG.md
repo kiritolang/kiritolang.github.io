@@ -83,6 +83,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `update-kpm` keeps the installed copy if the new one does not run. `update --all` follows dependents that
   change their constraints.
 - Nested modules import as `import("extra/util")`, and name collisions are checked by that name.
+- `install` and `update` keep the version you requested for a package if the other packages allow it. If not, they
+  ask before moving it; they only printed a warning. `--yes` agrees in advance, for scripts.
+- The install record holds the commit and the SHA-256 of each module. A tag that was moved to another commit is
+  reported and installed only if you agree. `list` and `outdated` report modules changed on disk, and `outdated`
+  new commits on a branch.
+- The manifest and the modules of a package always come from the same commit, and a branch that has not moved is
+  not downloaded again.
 - Unknown arguments and invalid `KPM_TIMEOUT` values are errors. Deep dependency graphs resolve much faster.
 - `install.sh` and `install.ps1` verify the checksum of the downloaded `ki` and replace an existing one only
   with a binary that runs.

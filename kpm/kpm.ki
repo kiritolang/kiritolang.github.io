@@ -13,11 +13,11 @@
 #   gitlab+https://git.acme.com/o/r  force the host TYPE for a self-hosted GitLab (or github+… for GHE)
 # A nested GitLab group path (group/subgroup/repo) is supported. A trailing .git is ignored.
 #
-#   kpm install <repo>[@<ref|constraint>] ...        download + install a package (and dependencies)
+#   kpm install [--yes] <repo>[@<ref|constraint>] ...   download + install a package (and dependencies)
 #   kpm remove  <name> ...                           uninstall a package
 #   kpm list                                         list installed packages
-#   kpm update  <name>... | --all                    re-resolve + reinstall (honours the constraint)
-#   kpm outdated                                     show which installed packages have a newer version
+#   kpm update  [--yes] <name>... | --all            re-resolve + reinstall (honours the constraint)
+#   kpm outdated                                     show which installed packages are out of date
 #   kpm where                                        print the packages directory
 #   kpm version                                      print the kpm + ki versions
 #   kpm update-kpm  [--force]                        update kpm.ki itself from GitHub
@@ -39,6 +39,11 @@
 #
 # Installs are all-or-nothing: every file of every package is downloaded into a staging directory first,
 # and each package directory is then swapped in whole, so a failed run leaves the packages as they were.
+#
+# The record of a package holds the commit its ref stood for and the SHA-256 of every module. The manifest
+# and the modules are read at that commit, never at the tag or branch name, so a push in between cannot mix
+# two states. A tag that moved to another commit, and a move off the version the user asked for, need
+# the user's agreement before anything is written: an answer to one question, or `--yes`.
 #
 # A package repository carries a `kirito.json` manifest at its root:
 #
@@ -113,6 +118,11 @@ var hasFlag = Function(args, flag) -> Bool:
         if a == flag:
             return True
     return False
+
+var YES_FLAGS = ["--yes", "-y"]
+var splitYes = Function(args):
+    var others = List(filter(Function(a): return a not in YES_FLAGS, args))
+    return [others, len(others) < len(args)]
 
 # An env token by name list, or None. Sending it lifts a host's anonymous rate limit and reaches
 # private repos.
@@ -194,10 +204,21 @@ var redirectTarget = Function(url, location) -> String:
         throw "refusing a redirect from https to '" + target + "'"
     return target
 
-# GET a URL and return the response; throws on a network error, a timeout, or any status but 200.
+# Like `respond`, but any status except 200 throws too.
+var request = Function(url, headers):
+    var r = respond(url, headers)
+    if r.statuscode != 200:
+        throw httpError(url, r.statuscode)
+    return r
+
+var httpError = Function(url, status) -> String:
+    var hint = " (rate limited? a token raises the limit)" if status in [403, 429] else ""
+    return "GET " + url + " -> HTTP " + String(status) + hint
+
+# GET a URL and return the final response, whatever its status; throws on a network error or a timeout.
 # Redirects are followed here because net only withholds `Authorization` from a foreign origin, not
 # GitLab's PRIVATE-TOKEN.
-var request = Function(url, headers):
+var respond = Function(url, headers):
     var sent = headers
     var timeout = netTimeout()
     var at = url
@@ -213,9 +234,6 @@ var request = Function(url, headers):
             at = next
         catch as e:
             throw "network error fetching " + url + ": " + String(e)
-    if r.statuscode != 200:
-        var hint = " (rate limited? a token raises the limit)" if r.statuscode in [403, 429] else ""
-        throw "GET " + url + " -> HTTP " + String(r.statuscode) + hint
     return r
 
 # The body of one of the Kirito project's own URLs, as text / as raw Bytes.
@@ -391,20 +409,25 @@ var parseSource = Function(spec):
     return {"kind": kind, "host": host, "scheme": scheme, "path": path, "ref": ref,
             "apibase": apibase, "display": display}
 
-# The response for a URL of a package source.
-var srcGet = Function(src, url):
+# The response for a URL of a package source. `accept` asks for another representation than the usual one.
+var srcGet = Function(src, url, accept = None):
+    var headers = srcHeaders(src)
+    if accept != None:
+        headers["Accept"] = accept
     try:
-        return request(url, srcHeaders(src))
+        return request(url, headers)
     catch as e:
         if tokenAllowed(src) or envToken(tokenNames(src["kind"])) == None:
             throw e
         throw String(e) + " (no token was sent: $KPM_TOKEN_HOSTS does not list " + src["scheme"] + "://" + src["host"] + ")"
 
+# The API address of the repository itself; every other API URL of it starts with this.
+var srcApiUrl = Function(src) -> String:
+    return src["apibase"] + ("/projects/" + glEnc(src["path"]) if src["kind"] == "gitlab" else "/repos/" + src["path"])
+
 # The repo's default branch (one API call), used when no @ref is supplied.
 var srcDefaultBranch = Function(src) -> String:
-    var isGitlab = src["kind"] == "gitlab"
-    var url = src["apibase"] + ("/projects/" + glEnc(src["path"]) if isGitlab else "/repos/" + src["path"])
-    var data = json.loads(srcGet(src, url).text)
+    var data = json.loads(srcGet(src, srcApiUrl(src)).text)
     if type(data) != "Dict" or "default_branch" not in data or type(data["default_branch"]) != "String":
         throw src["display"] + " has no default branch (an empty repository?)"
     return data["default_branch"]
@@ -412,17 +435,51 @@ var srcDefaultBranch = Function(src) -> String:
 # The tags-API URL for one page (100 per page) on either host.
 var srcTagsPageUrl = Function(src, page) -> String:
     var suffix = "/tags?per_page=100&page=" + String(page)
-    if src["kind"] == "gitlab":
-        return src["apibase"] + "/projects/" + glEnc(src["path"]) + "/repository" + suffix
-    return src["apibase"] + "/repos/" + src["path"] + suffix
+    return srcApiUrl(src) + ("/repository" if src["kind"] == "gitlab" else "") + suffix
 
-# Every tag name in the repo, as a List of Strings — the candidate versions a semver constraint
-# resolves against. PAGINATED: both hosts cap a page at 100 and return tags in an unspecified order,
+# True iff `s` is a full commit id (SHA-1 or SHA-256, in hex).
+var isCommitId = Function(s) -> Bool:
+    if type(s) != "String" or len(s) not in [40, 64]:
+        return False
+    for c in s.lower():
+        if c not in "0123456789abcdef":
+            return False
+    return True
+
+# The commit a literal ref (a branch, a tag or an abbreviated id) stands for now: one API call. GitHub can
+# answer with the bare id; its full answer would carry the whole diff.
+var srcCommit = Function(src, ref) -> String:
+    if isCommitId(ref):
+        return ref.lower()
+    var commit = None
+    try:
+        if src["kind"] == "gitlab":
+            var data = json.loads(srcGet(src, srcApiUrl(src) + "/repository/commits/" + glEnc(ref)).text)
+            commit = data["id"] if type(data) == "Dict" and "id" in data else None
+        else:
+            commit = srcGet(src, srcApiUrl(src) + "/commits/" + glEnc(ref), accept = "application/vnd.github.sha").text.strip()
+    catch as e:
+        throw "cannot find the commit of " + src["display"] + "@" + ref + ": " + String(e)
+    if not isCommitId(commit):
+        throw "unexpected commit answer from " + src["display"] + " for '" + ref + "'"
+    return commit.lower()
+
+# True iff the repo has a tag of this name (one API call). Only asked about a literal ref whose commit
+# changed: a branch is expected to move, a tag is not.
+var srcHasTag = Function(src, ref) -> Bool:
+    var url = srcApiUrl(src) + ("/repository/tags/" if src["kind"] == "gitlab" else "/git/ref/tags/") + glEnc(ref)
+    var status = respond(url, srcHeaders(src)).statuscode
+    if status not in [200, 404]:
+        throw httpError(url, status)
+    return status == 200
+
+# Every tag of the repo with the commit it points to, {name: commit} — the candidate versions a semver
+# constraint resolves against. PAGINATED: both hosts cap a page at 100 and return tags in an unspecified order,
 # so on a repo with >100 tags a single page would silently hide the very tag a constraint needs
 # (resolving to a lower version, or failing outright). The page cap bounds the walk against a broken
 # pager; reaching it is an error, since an incomplete list could resolve to the wrong version.
 var srcTags = Function(src):
-    var names = []
+    var tags = {}
     var page = 1
     var maxPages = 100          # 100 pages * 100 tags = 10k, an ample and safe upper bound
     while page <= maxPages:
@@ -430,11 +487,15 @@ var srcTags = Function(src):
         if type(data) != "List":
             throw "unexpected tag list from " + src["display"]
         for t in data:
-            if type(t) != "Dict" or "name" not in t or type(t["name"]) != "String":
+            var commit = t["commit"] if type(t) == "Dict" and "commit" in t else None
+            var id = None
+            if type(commit) == "Dict":
+                id = commit["id"] if src["kind"] == "gitlab" and "id" in commit else (commit["sha"] if "sha" in commit else None)
+            if not isCommitId(id) or "name" not in t or type(t["name"]) != "String":
                 throw "unexpected tag list from " + src["display"]
-            names.append(t["name"])
+            tags[t["name"]] = id.lower()
         if len(data) < 100:     # a short page is necessarily the last one
-            return names
+            return tags
         page = page + 1
     throw src["display"] + " has " + String(maxPages * 100) + " tags or more — pin a ref instead of a version range"
 
@@ -577,15 +638,24 @@ var defaultBranchFor = Function(src, cache):
         cache[key] = srcDefaultBranch(src)
     return cache[key]
 
-# Fetch + parse + validate a manifest at a concrete ref, cached by canonical-source@ref so the fixpoint
-# never re-downloads the same one. Returns {name, version, modules, deps}.
-var manifestAt = Function(src, ref, cache):
-    var key = sourceKey(src) + "@" + ref
+# The commit of a picked ref. A version came from the tag list, which names its commit already.
+var commitFor = Function(src, pick, tagsCache, cache) -> String:
+    if pick["isSemver"]:
+        return tagsFor(src, tagsCache)[pick["ref"]]
+    var key = sourceKey(src) + "@" + pick["ref"]
+    if key not in cache:
+        cache[key] = srcCommit(src, pick["ref"])
+    return cache[key]
+
+# Fetch + parse + validate the manifest of a commit, cached by source@commit so the fixpoint never
+# re-downloads the same one. `ref` is what messages call it. Returns {name, version, modules, deps}.
+var manifestAt = Function(src, ref, commit, cache):
+    var key = sourceKey(src) + "@" + commit
     if key in cache:
         return cache[key]
     var text = None
     try:
-        text = srcGet(src, srcRawUrl(src, ref, "kirito.json")).text
+        text = srcGet(src, srcRawUrl(src, commit, "kirito.json")).text
     catch as e:
         throw "no kirito.json manifest in " + src["display"] + "@" + ref + " (" + String(e) + ")"
     var manifest = None
@@ -638,7 +708,7 @@ var pickRef = Function(src, cons, tagsCache, branchCache):
                 ok.append(t)
         if len(ok) == 0:
             throw ("no version of " + src["display"] + " satisfies all constraints " + String(ranges) +
-                   " (required by " + String(rangeBy) + "); available tags: " + String(tags))
+                   " (required by " + String(rangeBy) + "); available tags: " + String(List(tags)))
         var best = ok[0]
         for t in ok:
             if semver.gt(semver.clean(t), semver.clean(best)):
@@ -646,11 +716,34 @@ var pickRef = Function(src, cons, tagsCache, branchCache):
         return {"ref": best, "isSemver": True}
     return {"ref": defaultBranchFor(src, branchCache), "isSemver": False}
 
+# Like `pickRef`, but within the version the user asked for in an earlier run (`pin`, or None) as long as
+# the other requirements allow that. If they do not, they win; `concernOf` then asks the user.
+var pickNearPin = Function(src, cons, pin, tagsCache, branchCache):
+    if pin == None:
+        return pickRef(src, cons, tagsCache, branchCache)
+    var withPin = cons + [{"c": pin, "by": "requested"}]
+    if firstConstraint(cons) == None:
+        return pickRef(src, withPin, tagsCache, branchCache)
+    if semver.validrange(pin):
+        discard tagsFor(src, tagsCache)     # here a network error is not mistaken for a conflict
+    try:
+        return pickRef(src, withPin, tagsCache, branchCache)
+    catch as e:
+        return pickRef(src, cons, tagsCache, branchCache)
+
 var firstConstraint = Function(cons):
     for req in cons:
         if req["c"] != None:
             return req["c"]
     return None
+
+# The version requirements of other packages among `cons`, as "app (@^1.0.0)".
+var needsOf = Function(cons):
+    var needs = Set()
+    for req in cons:
+        if req["c"] != None and req["by"] != "requested":
+            needs.add(req["by"] + " (@" + req["c"] + ")")
+    return sorted(needs)
 
 # What each ALREADY-INSTALLED package requires of its dependencies: canonical source -> [{c, by}]. Read
 # from the recorded "dependencies" of every install, so a NEW install is checked against the needs of
@@ -680,9 +773,19 @@ var reverseDepsOfInstalled = Function():
             rev[canon].append({"c": dsrc["ref"], "by": String(rec["name"]) + " (installed)", "byCanon": byCanon})
     return rev
 
+# The versions the user asked for, {source key: constraint}. Only a package the user named has one.
+var pinsOfInstalled = Function():
+    var pins = {}
+    for rec in listInstalled():
+        if rec["requested"] and rec["constraint"] != None:
+            pins[rec["source"].lower()] = rec["constraint"]
+    return pins
+
 # Resolve `topSpecs` (+ their transitive deps, unified with installed packages' recorded needs) into a
 # concrete plan: {"nodes": canonical -> node, "order": [canonical...] deps-first, "asked": {...}}. A node
-# is {src, canonical, ref, isSemver, version, name, modules, deps, depCanons, constraint}.
+# is {src, canonical, ref, isSemver, commit, onDefaultBranch, version, name, modules, deps, depCanons,
+# constraint, needs}; `needs` are the version requirements of other packages, as text. `byUser`: the specs
+# are the user's words, so one without a constraint lifts the recorded one.
 #
 # Two-phase fixpoint: each pass (A) builds the COMPLETE constraint list for every known source from the
 # seeds + reverse-deps + the previous pass's picked manifests, then (B) picks a ref per source and reads
@@ -690,9 +793,11 @@ var reverseDepsOfInstalled = Function():
 # constraints fully collected in the prior pass (never a half-built one), the chosen versions are
 # correct regardless of traversal order; versions only fall as constraints accumulate, so it converges
 # in O(dependency-depth) passes. A hard cap turns any pathological case into a clear error, never a hang.
-var resolvePlan = Function(topSpecs):
+var resolvePlan = Function(topSpecs, byUser):
     var rev = reverseDepsOfInstalled()
+    var pins = pinsOfInstalled()
     var tagsCache = {}
+    var commitCache = {}
     var branchCache = {}
     var manifestCache = {}
     var known = {}          # canonical -> src
@@ -741,12 +846,14 @@ var resolvePlan = Function(topSpecs):
             var wanted = []
             for req in cons[canon]:
                 wanted.append(req["c"])
+            var pin = pins[canon] if canon in pins and not (byUser and canon in asked) else None
             var pick = prevPicks[canon] if canon in prevPicks else None
             if pick == None or pick["wanted"] != wanted:
-                pick = pickRef(src, cons[canon], tagsCache, branchCache)
+                pick = pickNearPin(src, cons[canon], pin, tagsCache, branchCache)
                 pick["wanted"] = wanted
             newPicks[canon] = pick
-            var m = manifestAt(src, pick["ref"], manifestCache)
+            var commit = commitFor(src, pick, tagsCache, commitCache)
+            var m = manifestAt(src, pick["ref"], commit, manifestCache)
             var depCanons = []
             for dep in m["deps"]:
                 var dsrc = parseSource(dep)
@@ -758,10 +865,12 @@ var resolvePlan = Function(topSpecs):
                 if dcanon not in known:
                     discoveredSrc[dcanon] = dsrc
             newNodes[canon] = {"src": src, "canonical": canonicalSource(src), "ref": pick["ref"],
-                               "isSemver": pick["isSemver"], "version": m["version"],
+                               "isSemver": pick["isSemver"], "commit": commit,
+                               "onDefaultBranch": pin == None and firstConstraint(cons[canon]) == None, "version": m["version"],
                                "name": m["name"], "modules": m["modules"], "deps": m["deps"],
                                "depCanons": depCanons,
-                               "constraint": firstConstraint(cons[canon])}
+                               "constraint": firstConstraint(cons[canon]),
+                               "needs": needsOf(cons[canon])}
         var discovered = False
         for dcanon in discoveredSrc:
             if dcanon not in known:
@@ -848,11 +957,13 @@ var validateResolved = Function(nodes):
                 owners[claim] = n["name"]
 
 # The install record of a resolved package. It carries the resolved dependency specs so that a later
-# install can reverse-check against them.
-var recordText = Function(n) -> String:
+# install can reverse-check against them, and what `isInstalled` compares: the commit and the SHA-256 of
+# every module ({path: hex}).
+var recordText = Function(n, files) -> String:
     return json.dumps({"name": n["name"], "version": n["version"], "source": n["canonical"],
                        "constraint": n["constraint"], "requested": n["requested"], "ref": n["ref"],
-                       "modules": n["modules"], "dependencies": n["deps"]}, indent = 2)
+                       "commit": n["commit"], "modules": n["modules"], "files": files,
+                       "dependencies": n["deps"]}, indent = 2)
 
 # Complete a node with what its record says about WHO wanted it. Only a package the user asked for keeps a
 # constraint of its own; one that came as a dependency follows its dependents (see `cmdUpdate`).
@@ -869,40 +980,99 @@ var settleRequest = Function(n, asked, existing):
 var stageNode = Function(n, stage):
     var src = n["src"]
     var dest = path.join(stage, "new", n["name"])
+    var files = {}
     for mod in n["modules"]:
         var data = None
         try:
-            data = srcGet(src, srcRawUrl(src, n["ref"], mod)).content
+            data = srcGet(src, srcRawUrl(src, n["commit"], mod)).content
         catch as e:
             throw "package '" + n["name"] + "': module '" + mod + "' not found at " + src["display"] + "@" + n["ref"] + " (" + String(e) + ")"
         writeFile(dest, mod, data)
+        files[mod] = hash.sha256(data)
         io.print("  + " + mod)
-    writeFile(dest, ".kpm.json", recordText(n))
+    writeFile(dest, ".kpm.json", recordText(n, files))
 
-# True iff the package is on disk, complete, at this exact IMMUTABLE tag. A branch/default ref is never up
-# to date: its content can move.
+# What is wrong with a package's modules on disk, e.g. ["a.ki is missing", "b.ki was changed"]. A record
+# of a kpm before 1.6.0 has no hashes, so there only a missing module shows.
+var damageOf = Function(rec):
+    var out = []
+    for mod in rec["files"] if rec["files"] != None else rec["modules"]:
+        var full = path.join(packagesDir(), rec["name"], mod)
+        if not path.isfile(full):
+            out.append(mod + " is missing")
+        elif rec["files"] != None and fileHash(full) != rec["files"][mod]:
+            out.append(mod + " was changed")
+    return out
+
+var fileHash = Function(full) -> String:
+    var f = io.open(full, "rb")
+    try:
+        return hash.sha256(f.read())
+    finally:
+        f.close()
+
+# True iff the package is on disk, unchanged, at this ref and commit.
 var isInstalled = Function(n, existing) -> Bool:
-    if existing == None or not n["isSemver"] or existing["source"].lower() != n["canonical"].lower():
-        return False
-    if existing["ref"] != n["ref"] or existing["version"] != n["version"]:
-        return False
-    for m in n["modules"]:
-        if not path.isfile(path.join(packagesDir(), n["name"], m)):
-            return False
-    return True
+    return (existing != None and existing["files"] != None and existing["source"].lower() == n["canonical"].lower() and
+            existing["ref"] == n["ref"] and existing["commit"] == n["commit"] and len(damageOf(existing)) == 0)
+
+# True iff a ref is what the user's recorded constraint asks for.
+var meetsPin = Function(ref, constraint) -> Bool:
+    if not semver.validrange(constraint):
+        return ref == constraint
+    return semver.valid(ref) != None and semver.satisfies(ref, constraint)
+
+var movedText = Function(before, after) -> String:
+    return before[0:12] + " -> " + after[0:12]
+
+# Why the user must agree to replacing `existing` with the node, or None. Two reasons: the package leaves
+# the version the user asked for, or its tag names other content than it did.
+var concernOf = Function(n, existing):
+    if existing == None:
+        return None
+    var pin = n["constraint"] if n["requested"] else None
+    if pin != None and meetsPin(existing["ref"], pin) and not meetsPin(n["ref"], pin):
+        return ("'" + n["name"] + "' was requested as @" + pin + ", but would move from " + existing["ref"] + " to " + n["ref"] +
+                ", required by " + ", ".join(n["needs"]))
+    if existing["ref"] != n["ref"] or existing["commit"] in [None, n["commit"]]:
+        return None
+    if n["isSemver"] or (not n["onDefaultBranch"] and srcHasTag(n["src"], n["ref"])):
+        return ("'" + n["name"] + "': the tag " + n["ref"] + " of " + n["src"]["display"] + " now points to another commit (" +
+                movedText(existing["commit"], n["commit"]) + ")")
+    return None
+
+# One question for all concerns. No answer, or any but y / yes, means no, and no is an error.
+var agreeTo = Function(concerns, yes):
+    if len(concerns) == 0:
+        return None
+    io.print("this needs your agreement:")
+    for concern in concerns:
+        io.print("  " + concern)
+    if yes:
+        io.print("continuing (--yes)")
+        return None
+    io.write("continue? [y/N] ")
+    io.stdout.flush()
+    var answer = None
+    for line in io.stdin:           # unlike readline(), tells the end of input from an empty line
+        answer = line
+        break
+    if answer == None:
+        io.print("")
+        throw "no answer, so nothing was changed; run it in a terminal, or add --yes to agree in advance"
+    if answer.strip().lower() not in ["y", "yes"]:
+        throw "not agreed, so nothing was changed"
 
 # Install every package of a resolved plan that is not already there: download all of them, then swap them
-# in. `byUser`: the top-level specs are the user's words, not rebuilt from records. Returns the names of
-# the packages (re)installed.
-var installResolved = Function(plan, byUser):
+# in. Returns the names of the packages (re)installed.
+var installResolved = Function(plan):
     var stage = newStage()
     var names = []
     try:
         for canon in plan["order"]:
             var n = plan["nodes"][canon]
             var existing = readRecord(n["name"])
-            settleRequest(n, {"constraint": plan["asked"][canon]} if byUser and canon in plan["asked"] else None, existing)
-            if n["requested"] and n["constraint"] != None and n["isSemver"] and not semver.satisfies(n["ref"], n["constraint"]):
+            if n["requested"] and n["constraint"] != None and not meetsPin(n["ref"], n["constraint"]):
                 io.eprint("kpm: warning: '" + n["name"] + "' was requested as @" + n["constraint"] + ", but other packages need " + n["ref"])
             if not isInstalled(n, existing):
                 io.print("installing " + n["name"] + " " + n["version"] + " (" + n["src"]["display"] + "@" + n["ref"] + ")")
@@ -911,7 +1081,7 @@ var installResolved = Function(plan, byUser):
                 continue
             io.print(n["name"] + " " + n["version"] + " already up to date (" + n["src"]["display"] + "@" + n["ref"] + ")")
             if existing["constraint"] != n["constraint"] or existing["requested"] != n["requested"]:
-                writeFile(stage, "record", recordText(n))
+                writeFile(stage, "record", recordText(n, existing["files"]))
                 path.rename(path.join(stage, "record"), path.join(packagesDir(), n["name"], ".kpm.json"))
         swapIn(stage, names)
     finally:
@@ -924,12 +1094,22 @@ var installResolved = Function(plan, byUser):
             discard path.rmtree(stage, missing_ok = True)
     return names
 
-# Resolve + validate the WHOLE closure before touching disk, so a conflict or a bad manifest aborts with
-# nothing changed, then install it.
-var installSpecs = Function(specs, byUser):
-    var plan = resolvePlan(specs)
+# Resolve + validate the WHOLE closure and get the user's agreement before touching disk, so a conflict, a
+# bad manifest or a "no" aborts with nothing changed, then install it. `byUser`: the specs are the user's
+# words, not rebuilt from records. `yes`: the user agreed in advance.
+var installSpecs = Function(specs, byUser, yes):
+    var plan = resolvePlan(specs, byUser)
     validateResolved(plan["nodes"])
-    var names = installResolved(plan, byUser)
+    var concerns = []
+    for canon in plan["order"]:
+        var n = plan["nodes"][canon]
+        var existing = readRecord(n["name"])
+        settleRequest(n, {"constraint": plan["asked"][canon]} if byUser and canon in plan["asked"] else None, existing)
+        var concern = concernOf(n, existing)
+        if concern != None:
+            concerns.append(concern)
+    agreeTo(concerns, yes)
+    var names = installResolved(plan)
     io.print("done — " + String(len(plan["nodes"])) + " package(s) resolved, " + String(len(names)) +
              " installed/updated, in " + packagesDir())
 
@@ -953,6 +1133,17 @@ var readRecord = Function(name):
             data["constraint"] = None
         if "requested" not in data:
             data["requested"] = True
+        if "modules" not in data:
+            data["modules"] = []
+        for key in ["commit", "files"]:     # not written before kpm 1.6.0
+            if key not in data:
+                data[key] = None
+        var hashed = data["files"] != None
+        for mod in data["files"] if hashed else data["modules"]:
+            if type(mod) != "String" or (hashed and type(data["files"][mod]) != "String"):
+                return None
+        if data["commit"] != None and not isCommitId(data["commit"]):
+            return None
         return data if type(data["constraint"]) in ["None", "String"] else None
     catch as e:
         return None
@@ -1039,11 +1230,12 @@ var replaceWith = Function(target, data, check):
         throw e
 
 # ---------------------------------------------------------------- commands
-var cmdInstall = Function(specs):
+var cmdInstall = Function(args):
+    var specs, yes = splitYes(args)
     if len(specs) == 0:
         fail("install needs at least one <owner/repo>")
     sweepStages()
-    installSpecs(specs, True)
+    installSpecs(specs, True, yes)
 
 var cmdRemove = Function(names):
     if len(names) == 0:
@@ -1094,12 +1286,17 @@ var cmdList = Function():
     for p in pkgs:
         var at = p["ref"] if p["constraint"] == None else p["constraint"] + " -> " + p["ref"]
         io.print(p["name"] + " " + p["version"] + "  (" + p["source"] + "@" + at + ")")
+    for p in pkgs:
+        var damage = damageOf(p)
+        if len(damage) > 0:
+            io.eprint("kpm: warning: '" + p["name"] + "' is not as installed: " + ", ".join(damage) + "; `kpm update " + p["name"] + "` restores it")
 
 # Reinstall the given packages (or all of them), re-resolving each recorded constraint so a semver
 # range picks up newly-published tags. The whole set is resolved together (and unified against every
 # installed package's recorded needs), so an update that would break a dependent fails cleanly rather
 # than silently installing an incompatible version.
-var cmdUpdate = Function(args):
+var cmdUpdate = Function(allArgs):
+    var args, yes = splitYes(allArgs)
     sweepStages()
     var targets = []
     if len(args) == 1 and args[0] == "--all":
@@ -1118,8 +1315,9 @@ var cmdUpdate = Function(args):
     var needs = reverseDepsOfInstalled()
     var specs = []
     for p in targets:
-        # A package that only came as a dependency follows what its dependents need NOW; its recorded
-        # constraint is what one of them needed then, and would conflict once that one moves on.
+        # The resolver itself applies the constraint of a package the user asked for. One that only came as a
+        # dependency follows what its dependents need NOW; its recorded constraint is what one of them
+        # needed then, and would conflict once that one moves on.
         var key = p["source"].lower()
         var users = []
         if not p["requested"] and key in needs:
@@ -1132,22 +1330,50 @@ var cmdUpdate = Function(args):
                 viaTarget = True
         if viaTarget:
             continue
-        var pinned = p["constraint"] != None and len(users) == 0
+        var pinned = not p["requested"] and p["constraint"] != None and len(users) == 0
         specs.append(p["source"] + ("@" + p["constraint"] if pinned else ""))
-    installSpecs(specs, False)
+    installSpecs(specs, False, yes)
 
-# Resolve the newest version available to a package under its recorded constraint (or the manifest
-# version on its ref), or None if it can't be determined.
+# What the repository of an installed package offers now: {"version", "commit"}. The version is the newest
+# one under the recorded constraint (or the manifest version on its ref), None if it can't be determined;
+# the commit is the one the installed ref stands for now, None if the record has none to compare it with.
 var latestFor = Function(p):
     var src = parseSource(p["source"])
     if p["constraint"] != None and semver.validrange(p["constraint"]):
-        var best = semver.maxsatisfying(srcTags(src), p["constraint"])
+        var tags = srcTags(src)
+        var best = semver.maxsatisfying(List(tags), p["constraint"])
         if best != None:
-            return semver.clean(best)
-    var m = json.loads(srcGet(src, srcRawUrl(src, p["ref"], "kirito.json")).text)
-    if "version" in m:
-        return m["version"]
-    return None
+            return {"version": semver.clean(best), "commit": tags[p["ref"]] if p["ref"] in tags else None}
+    var commit = srcCommit(src, p["ref"]) if p["commit"] != None else None
+    if commit != None and commit == p["commit"]:
+        return {"version": p["version"], "commit": commit}
+    var m = json.loads(srcGet(src, srcRawUrl(src, commit if commit != None else p["ref"], "kirito.json")).text)
+    return {"version": m["version"] if "version" in m else None, "commit": commit}
+
+# What is out of date about an installed package, as lines to print: {"lines", "unknown"}. `unknown` is the
+# line that tells why its newest version could not be determined, or None.
+var staleness = Function(p):
+    # A range resolves against tags, so compare tags: the manifest version may lag behind its tag.
+    var tracksTags = p["constraint"] != None and semver.validrange(p["constraint"]) and semver.valid(p["ref"]) != None
+    var have = semver.clean(p["ref"]) if tracksTags else p["version"]
+    var head = "  " + p["name"] + " " + have
+    var damage = damageOf(p)
+    var lines = [head + ": " + ", ".join(damage)] if len(damage) > 0 else []
+    try:
+        var latest = latestFor(p)
+        if latest["version"] == None:
+            throw "its manifest has no version"
+        var before = p["commit"]
+        var after = latest["commit"]
+        if before != None and after != None and before != after:
+            var isTag = semver.valid(p["ref"]) != None or srcHasTag(parseSource(p["source"]), p["ref"])
+            var what = "the tag " + p["ref"] + " now points to another commit" if isTag else p["ref"] + " has new commits"
+            lines.append(head + ": " + what + " (" + movedText(before, after) + ")")
+        if semver.valid(have) != None and semver.valid(latest["version"]) != None and semver.gt(latest["version"], have):
+            lines.append(head + " -> " + latest["version"] + "  (" + p["source"] + ")")
+        return {"lines": lines, "unknown": None}
+    catch as e:
+        return {"lines": lines, "unknown": head + " -> ? (could not determine latest: " + String(e) + ")"}
 
 var cmdOutdated = Function():
     var pkgs = listInstalled()
@@ -1157,21 +1383,13 @@ var cmdOutdated = Function():
     var stale = 0
     var unknown = 0
     for p in pkgs:
-        # A range resolves against tags, so compare tags: the manifest version may lag behind its tag.
-        var tracksTags = p["constraint"] != None and semver.validrange(p["constraint"]) and semver.valid(p["ref"]) != None
-        var have = semver.clean(p["ref"]) if tracksTags else p["version"]
-        var latest = None
-        var reason = ""
-        try:
-            latest = latestFor(p)
-        catch as e:
-            reason = ": " + String(e)
-        if latest == None:
-            io.print("  " + p["name"] + " " + have + " -> ? (could not determine latest" + reason + ")")
+        var state = staleness(p)
+        for line in state["lines"]:
+            io.print(line)
+        stale = stale + (1 if len(state["lines"]) > 0 else 0)
+        if state["unknown"] != None:
+            io.print(state["unknown"])
             unknown = unknown + 1
-        elif semver.valid(have) != None and semver.valid(latest) != None and semver.gt(latest, have):
-            io.print("  " + p["name"] + " " + have + " -> " + latest + "  (" + p["source"] + ")")
-            stale = stale + 1
     if stale == 0 and unknown == 0:
         io.print("all packages are up to date")
     elif stale > 0:
@@ -1275,13 +1493,13 @@ var cmdUpgradeKi = Function(args):
 var usage = Function():
     io.print("kpm — the Kirito package manager (GitHub by default, or any GitLab/GitHub repo; no index)")
     io.print("usage:")
-    io.print("  kpm install <repo>[@<ref|constraint>] ...        install package(s) + dependencies")
+    io.print("  kpm install [--yes] <repo>[@<ref|constraint>] ...   install package(s) + dependencies")
     io.print("       <repo> is owner/repo (GitHub), gitlab.com/owner/repo, a full https URL, or")
     io.print("       gitlab:owner/repo / github+<url> / gitlab+<url> for self-hosted instances")
     io.print("  kpm remove  <name> ...                           uninstall")
     io.print("  kpm list                                         list installed packages")
-    io.print("  kpm update  <name>... | --all                    re-resolve + reinstall")
-    io.print("  kpm outdated                                     show packages with a newer version")
+    io.print("  kpm update  [--yes] <name>... | --all            re-resolve + reinstall")
+    io.print("  kpm outdated                                     show packages that are out of date")
     io.print("  kpm where                                        print the packages directory")
     io.print("  kpm version                                      print the kpm + ki versions")
     io.print("  kpm update-kpm  [--force]                        update kpm itself")
@@ -1289,6 +1507,8 @@ var usage = Function():
     io.print("  kpm help")
     io.print("")
     io.print("an @constraint is a git ref (@main) or a semver range (@^1.2.0, @1.x, @\">=1 <2\")")
+    io.print("kpm asks before it moves a package off the version you requested, and before it installs a tag that")
+    io.print("now points to another commit; --yes (-y) agrees in advance")
 
 # ---------------------------------------------------------------- dispatch
 # Refuse arguments a command does not know: ignoring a mistyped flag would run the command without it.

@@ -7,7 +7,7 @@
 # GitHub and GitLab adapters.
 #
 # The mock serves three shapes from one in-memory registry:
-#   GitHub API  (KPM_GITHUB_API -> /ghapi):  /ghapi/repos/<o>/<r>  and  /ghapi/repos/<o>/<r>/tags
+#   GitHub API  (KPM_GITHUB_API -> /ghapi):  /ghapi/repos/<o>/<r>  and its /tags, /commits/<ref>, /git/ref/tags/<tag>
 #   GitHub raw  (KPM_GITHUB_RAW -> /ghraw):   /ghraw/<o>/<r>/<ref>/<path>
 #   GitLab API  (gitlab+http://host/<o>/<r>): /api/v4/projects/<enc>/...   (+ .../repository/files/.../raw)
 #
@@ -35,6 +35,20 @@ REGISTRY = {}
 # Every request is recorded in SEEN as (port, path, headers).
 OVERRIDE = {}
 SEEN = []
+# What a commit id stands for: {(owner, repo, id): {path: content}}. It stays, like in git, when a ref moves on.
+COMMITS = {}
+# Called after the answer for a path was sent, once: {path: function}.
+AFTER = {}
+
+def commit_of(owner, repo, ref):
+    """The id of the commit `ref` points to now; it follows from the content."""
+    files = dict(REGISTRY[(owner, repo)]["refs"].get(ref, {}))
+    sha = hashlib.sha1(json.dumps([owner, repo, ref, files], sort_keys=True).encode()).hexdigest()
+    COMMITS[(owner, repo, sha)] = files
+    return sha
+
+def raw_path(owner, repo, ref, path):
+    return "/ghraw/%s/%s/%s/%s" % (owner, repo, commit_of(owner, repo, ref), path)
 
 def reg(owner, repo, default_branch="main", tags=None):
     REGISTRY[(owner, repo)] = {"default_branch": default_branch, "tags": tags or [], "refs": {}}
@@ -72,6 +86,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return items[start:start + per]
 
     def do_GET(self):
+        try:
+            self._answer()
+        finally:
+            AFTER.pop(urllib.parse.urlsplit(self.path).path, lambda: None)()
+
+    def _commit(self, o, r, ref, idkey):
+        # A commit id names itself. GitHub sends the bare id to a client that accepts only that.
+        e = REGISTRY[(o, r)]
+        known = ref in e["refs"] or ref in e["tags"] or ref == e["default_branch"]
+        sha = ref if (o, r, ref) in COMMITS else commit_of(o, r, ref) if known else None
+        if sha is None: return self._send(422 if idkey == "sha" else 404, "{}")
+        if self.headers.get("Accept") == "application/vnd.github.sha": return self._send(200, sha, "application/vnd.github.sha")
+        return self._send(200, json.dumps({idkey: sha}))
+
+    def _tag(self, o, r, tag):
+        return self._send(200, json.dumps({"name": tag})) if tag in REGISTRY[(o, r)]["tags"] else self._send(404, "{}")
+
+    def _tags(self, o, r, query, idkey):
+        return self._send(200, json.dumps([{"name": t, "commit": {idkey: commit_of(o, r, t)}}
+                                           for t in self._paged(REGISTRY[(o, r)]["tags"], query)]))
+
+    def _answer(self):
         u = urllib.parse.urlsplit(self.path)
         p = u.path
         SEEN.append((self.server.server_port, self.path, dict(self.headers)))
@@ -90,15 +126,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(5)
         try:
             if p.startswith("/ghapi/repos/"):
-                rest = p[len("/ghapi/repos/"):]
-                if rest.endswith("/tags"):
-                    o, r = rest[:-len("/tags")].split("/", 1)
-                    e = REGISTRY.get((o, r))
-                    if not e: return self._send(404, "{}")
-                    return self._send(200, json.dumps([{"name": t} for t in self._paged(e["tags"], u.query)]))
-                o, r = rest.split("/", 1)
+                o, r, tail = (p[len("/ghapi/repos/"):] + "/").split("/", 2)
+                tail = tail.rstrip("/")
                 e = REGISTRY.get((o, r))
                 if not e: return self._send(404, "{}")
+                if tail == "tags": return self._tags(o, r, u.query, "sha")
+                if tail.startswith("commits/"): return self._commit(o, r, urllib.parse.unquote(tail[len("commits/"):]), "sha")
+                if tail.startswith("git/ref/tags/"): return self._tag(o, r, urllib.parse.unquote(tail[len("git/ref/tags/"):]))
+                if tail: return self._send(404, "{}")
                 return self._send(200, json.dumps({"default_branch": e["default_branch"]}))
             if p.startswith("/ghraw/"):
                 o, r, ref, path = map(urllib.parse.unquote, p[len("/ghraw/"):].split("/", 3))
@@ -114,7 +149,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if tail == "" or tail == "/":
                     return self._send(200, json.dumps({"default_branch": e["default_branch"]}))
                 if tail == "/repository/tags":
-                    return self._send(200, json.dumps([{"name": t} for t in self._paged(e["tags"], u.query)]))
+                    return self._tags(o, r, u.query, "id")
+                if tail.startswith("/repository/commits/"):
+                    return self._commit(o, r, urllib.parse.unquote(tail[len("/repository/commits/"):]), "id")
+                if tail.startswith("/repository/tags/"):
+                    return self._tag(o, r, urllib.parse.unquote(tail[len("/repository/tags/"):]))
                 if tail.startswith("/repository/files/") and tail.endswith("/raw"):
                     fenc = tail[len("/repository/files/"):-len("/raw")]
                     fpath = urllib.parse.unquote(fenc)
@@ -126,15 +165,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _raw(self, o, r, ref, path):
         e = REGISTRY.get((o, r))
-        if not e or ref not in e["refs"] or path not in e["refs"][ref]:
+        files = COMMITS.get((o, r, ref)) or (e["refs"].get(ref) if e else None) or {}
+        if path not in files:
             return self._send(404, "no file " + path + "@" + ref, "text/plain")
-        return self._send(200, e["refs"][ref][path], "text/plain")
+        return self._send(200, files[path], "text/plain")
 
 def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close(); return port
 
 # ---- test driver ----
 KI = sys.argv[1] if len(sys.argv) > 1 else "ki"
+KI_FLAGS = os.environ.get("KPM_TEST_KI_FLAGS", "").split()      # e.g. --no-inline
 PORT = free_port()
 SERVER = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
@@ -161,8 +202,9 @@ def env(extra=None):
     if extra: e.update(extra)
     return e
 
-def kpm(*args, extra=None):
-    r = subprocess.run([KI, KPM_KI] + list(args), env=env(extra),
+def kpm(*args, extra=None, answer=""):
+    """Run kpm; `answer` is its whole standard input."""
+    r = subprocess.run([KI, *KI_FLAGS, KPM_KI] + list(args), env=env(extra), input=answer,
                        capture_output=True, text=True, timeout=60)
     return r.returncode, r.stdout, r.stderr
 
@@ -183,7 +225,8 @@ def reset_home():
     if os.path.isdir(pk): shutil.rmtree(pk)
 
 def fresh():
-    reset_home(); REGISTRY.clear(); OVERRIDE.clear(); SEEN.clear()
+    reset_home()
+    for state in (REGISTRY, OVERRIDE, SEEN, COMMITS, AFTER): state.clear()
 
 def record(name):
     with open(os.path.join(pkgdir(name), ".kpm.json")) as f: return json.load(f)
@@ -195,7 +238,7 @@ def publish(owner, repo, ref, version, files, deps=None, name=None):
     """One release of a package: its manifest and `files` ({path: text}) at `ref`."""
     key = (owner, repo)
     if key not in REGISTRY: reg(owner, repo)
-    if ref != "main": REGISTRY[key]["tags"].append(ref)
+    if ref != "main" and ref not in REGISTRY[key]["tags"]: REGISTRY[key]["tags"].append(ref)
     put_manifest(key, ref, name or repo, version, list(files), deps=deps)
     for path, text in files.items(): put_file(key, ref, path, text)
 
@@ -587,15 +630,16 @@ try:
         check("redirect %d to another host does not carry PRIVATE-TOKEN" % status, rc == 0 and
               (FOREIGN.server_port, None) in tokens_seen() and (FOREIGN.server_port, "SECRET") not in tokens_seen(), err + str(tokens_seen()))
     fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
-    OVERRIDE["/ghraw/o/r/main/r.ki"] = (302, {"Location": "/moved/r.ki"}, "")
+    OVERRIDE[raw_path("o", "r", "main", "r.ki")] = (302, {"Location": "/moved/r.ki"}, "")
     OVERRIDE["/moved/r.ki"] = (200, {}, "var moved=1\n")
     rc, out, err = kpm("install", "o/r")
     check("host-relative redirect is followed", rc == 0 and content("r", "r.ki") == "var moved=1\n", err)
-    for label, answer in (("redirect loop", (302, {"Location": "/ghraw/o/r/main/r.ki"}, "<html>moved</html>")),
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
+    for label, answer in (("redirect loop", (302, {"Location": raw_path("o", "r", "main", "r.ki")}, "<html>moved</html>")),
                           ("status 300", (300, {}, "<html>choices</html>")),
                           ("redirect without a usable target", (302, {"Location": "ftp://x/r.ki"}, "<html>ftp</html>"))):
         fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
-        OVERRIDE["/ghraw/o/r/main/r.ki"] = answer
+        OVERRIDE[raw_path("o", "r", "main", "r.ki")] = answer
         rc, out, err = kpm("install", "o/r")
         check(label + " body is not installed as a module", rc == 1 and not os.path.exists(pkgdir("r")), out + err)
 
@@ -673,8 +717,8 @@ try:
     check("update --all follows a dependent that needs a newer dependency", rc == 0 and record("lib")["version"] == "2.0.0", out + err)
     fresh(); publish("o", "lib", "v1.0.0", "1.0.0", {"lib.ki": "var v=1\n"}); publish("o", "lib", "v2.0.0", "2.0.0", {"lib.ki": "var v=2\n"})
     publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@^1.0.0"])
-    kpm("install", "o/lib@2.0.0"); rc, out, err = kpm("install", "o/app")
-    check("moving a package off its requested version warns", rc == 0 and "was requested as @2.0.0" in err and record("lib")["constraint"] == "2.0.0", err)
+    kpm("install", "o/lib@2.0.0"); rc, out, err = kpm("install", "o/app", "--yes")
+    check("package moved off its requested version keeps the request", rc == 0 and "was requested as @2.0.0" in err and record("lib")["constraint"] == "2.0.0", err)
 
     fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n"}); publish("o", "r", "v1.1.0", "1.0.0", {"r.ki": "var v=1\n"})
     kpm("install", "o/r@^1.0.0"); rc, out, err = kpm("outdated")
@@ -725,6 +769,149 @@ try:
         fresh(); publish("o", "r", "v1.0.5", "1.0.5", {"r.ki": "var v=1\n"}); publish("o", "r", branch, "0.0.1", {"r.ki": "var v=2\n"})
         rc, out, err = kpm("install", "o/r@" + branch)
         check("@%s installs the branch, not a tag" % branch, rc == 0 and "@" + branch + ")" in out, out + err)
+
+    # ---- 22c. a package leaves the version the user asked for only with the user's agreement ----
+    def pinned_lib(pin="2.0.0", need="^1.0.0"):
+        fresh()
+        for v in ("1.0.0", "1.5.0", "2.0.0"): publish("o", "lib", "v" + v, v, {"lib.ki": "var v='%s'\n" % v})
+        publish("o", "lib", "main", "3.0.0", {"lib.ki": "var v='main'\n"})
+        publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@" + need if need else "o/lib"])
+        rc, out, err = kpm("install", "o/lib@" + pin); assert rc == 0, err
+        return snapshot()
+    def snapshot():
+        root = os.path.join(HOME, ".kirito", "packages")
+        return {os.path.relpath(os.path.join(d, f), root): open(os.path.join(d, f), "rb").read() for d, _, fs in os.walk(root) for f in fs}
+    question = "'lib' was requested as @2.0.0, but would move from v2.0.0 to v1.5.0, required by app (@^1.0.0)"
+    for answer in ("y\n", "YES\n", " yes "):
+        pinned_lib(); rc, out, err = kpm("install", "o/app", answer=answer)
+        check("leaving a pin, answer %r: installed" % answer, rc == 0 and question in out and "[y/N]" in out and record("lib")["version"] == "1.5.0", out + err)
+    for answer in ("n\n", "\n", "yep\n", "no\ny\n"):
+        before = pinned_lib(); rc, out, err = kpm("install", "o/app", answer=answer)
+        check("leaving a pin, answer %r: nothing changes" % answer, rc == 1 and question in out and "not agreed, so nothing was changed" in err and snapshot() == before, out + err)
+    before = pinned_lib(); rc, out, err = kpm("install", "o/app")
+    check("leaving a pin, end of input: nothing changes, and --yes is named", rc == 1 and question in out and "no answer, so nothing was changed" in err
+          and "--yes" in err and snapshot() == before and leftovers() == [], out + err)
+    for args in (["--yes", "o/app"], ["o/app", "-y"]):
+        pinned_lib(); rc, out, err = kpm("install", *args)
+        check("leaving a pin, %s: no question" % " ".join(args), rc == 0 and question in out and "[y/N]" not in out and record("lib")["version"] == "1.5.0", out + err)
+    rc, out, err = kpm("update", "--all")
+    check("a package that already left its pin only warns", rc == 0 and "agreement" not in out and "was requested as @2.0.0" in err, out + err)
+    pinned_lib(); publish("o", "app", "main", "0.9.0", {"app.ki": "var v=0\n"}); kpm("install", "o/app")
+    publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@^1.0.0"]); before = snapshot()
+    for command in (["update", "app"], ["update", "--all"], ["update", "lib", "app"]):
+        rc, out, err = kpm(*command)
+        check("%s asks before a pinned package moves" % " ".join(command), rc == 1 and question in out and snapshot() == before, out + err)
+    rc, out, err = kpm("update", "--all", "--yes")
+    check("update --all --yes moves it", rc == 0 and record("lib")["version"] == "1.5.0", out + err)
+    pinned_lib("1.0.0", ">=1.0.0"); rc, out, err = kpm("install", "o/app")
+    check("a pinned version that the new package accepts stays", rc == 0 and record("lib")["version"] == "1.0.0" and "agreement" not in out, out + err)
+    rc, out, err = kpm("install", "o/lib@9.9.9", "o/app"); check("a request nothing satisfies is an error", rc == 1 and "no version of o/lib" in err, err)
+    del REGISTRY[("o", "lib")]["tags"][0]; rc, out, err = kpm("update", "lib")
+    check("a pin without a matching tag is an error, not another version", rc == 1 and record("lib")["version"] == "1.0.0", out + err)
+    for need, to in (("main", "main"), ("^1.0.0", "v1.5.0")):
+        pin = "2.0.0" if need == "main" else "main"
+        before = pinned_lib(pin, need); rc, out, err = kpm("install", "o/app")
+        check("pin @%s against a dependency on @%s asks" % (pin, need), rc == 1 and "was requested as @%s, but would move" % pin in out and "to " + to in out
+              and snapshot() == before, out + err)
+    pinned_lib("^1.0.0", None); rc, out, err = kpm("install", "o/app")
+    check("a dependency that accepts any version leaves the pinned one", rc == 0 and record("lib")["version"] == "1.5.0" and "agreement" not in out, out + err)
+    rc, out, err = kpm("update", "--all")
+    check("... also in update --all", rc == 0 and record("lib")["version"] == "1.5.0", out + err)
+    rc, out, err = kpm("install", "o/lib")
+    check("the user's own new request needs no agreement", rc == 0 and record("lib")["ref"] == "main" and "agreement" not in out, out + err)
+    fresh()
+    for name in ("lib", "dep"):
+        for v in ("1.0.0", "2.0.0"): publish("o", name, "v" + v, v, {name + ".ki": "var v=1\n"})
+    publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib@^1.0.0", "o/dep@1.x"])
+    kpm("install", "o/lib@2.0.0", "o/dep@^2.0.0"); rc, out, err = kpm("install", "o/app", answer="y\n")
+    check("several moves are one question", rc == 0 and out.count("[y/N]") == 1 and "'lib' was" in out and "'dep' was" in out, out + err)
+    publish("o", "app", "v1.0.0", "1.0.0", {"app.ki": "var v=1\n"}); publish("o", "tool", "main", "1.0.0", {"tool.ki": "var v=1\n"})
+    publish("o", "tool", "main", "1.1.0", {"tool.ki": "var v=1\n"}, deps=["o/lib@2.0.0"])
+    rc, out, err = kpm("install", "o/tool")
+    check("a conflict is still a conflict, not a question", rc == 1 and "satisfies all constraints" in err and "agreement" not in out, out + err)
+
+    # ---- 22d. commits and hashes ----
+    sources = (("GitHub", "o/r"), ("GitLab", "gitlab+%s/o/r" % BASE))
+    for host, source in sources:
+        for ref, pin in (("v1.0.0", "^1.0.0"), ("nightly", "nightly")):
+            fresh(); publish("o", "r", ref, "1.0.0", {"r.ki": "var v=1\n"}); rc, out, err = kpm("install", source + "@" + pin)
+            first = commit_of("o", "r", ref)
+            check("%s: the record of @%s holds commit and hashes" % (host, pin), rc == 0 and record("r")["commit"] == first
+                  and record("r")["files"] == {"r.ki": hashlib.sha256(b"var v=1\n").hexdigest()}, out + err)
+            SEEN.clear(); rc, out, err = kpm("update", "r")
+            check("%s: unmoved tag %s is up to date without a download" % (host, ref), rc == 0 and "already up to date" in out
+                  and not any("r.ki" in p for _, p, _ in SEEN), out + err)
+            publish("o", "r", ref, "1.0.0", {"r.ki": "var v=2\n"}); second = commit_of("o", "r", ref); before = snapshot()
+            moved = "the tag %s of %s now points to another commit (%s -> %s)" % (ref, "o/r" if host == "GitHub" else BASE[7:] + "/o/r", first[:12], second[:12])
+            for command in (["install", source + "@" + pin], ["update", "r"], ["update", "--all"]):
+                rc, out, err = kpm(*command)
+                check("%s: moved tag %s stops %s" % (host, ref, command[0]), rc == 1 and moved in out and "up to date" not in out and snapshot() == before, out + err)
+            rc, out, err = kpm("outdated")
+            check("%s: outdated reports the moved tag %s" % (host, ref), rc == 0 and "r 1.0.0: the tag %s now points to another commit" % ref in out
+                  and "up to date" not in out and "1 package(s)" in out, out + err)
+            rc, out, err = kpm("update", "r", answer="y\n") if pin == "nightly" else kpm("update", "--all", "--yes")
+            check("%s: agreed, the moved tag %s is installed" % (host, ref), rc == 0 and content("r", "r.ki") == "var v=2\n" and record("r")["commit"] == second, out + err)
+            check("%s: ... and is up to date after that" % host, "all packages are up to date" in kpm("outdated")[1])
+
+        # a branch moves by nature
+        for spec in (source, source + "@main"):
+            fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"}); kpm("install", spec); SEEN.clear()
+            rc, out, err = kpm("outdated")
+            check("%s: branch that did not move is up to date, for one request" % host, "all packages are up to date" in out and len(SEEN) == 1, out + str(SEEN))
+            publish("o", "r", "main", "1.0.0", {"r.ki": "var v=2\n"})
+            rc, out, err = kpm("outdated"); check("%s: outdated sees new commits on a branch" % host, "r 1.0.0: main has new commits" in out, out + err)
+            rc, out, err = kpm("update", "r")
+            check("%s: moved branch is updated without a question" % host, rc == 0 and "agreement" not in out and content("r", "r.ki") == "var v=2\n"
+                  and record("r")["commit"] == commit_of("o", "r", "main"), out + err)
+
+        # a push in the middle of an install: everything comes from the commit the manifest came from
+        for ref, pin in (("main", "main"), ("v1.0.0", "1.0.0")):
+            fresh(); publish("o", "r", ref, "1.0.0", {"r.ki": "var v=1\n", "old.ki": "var o=1\n"}); first = commit_of("o", "r", ref)
+            manifest = raw_path("o", "r", ref, "kirito.json") if host == "GitHub" else "/api/v4/projects/o%2Fr/repository/files/kirito.json/raw"
+            AFTER[manifest] = lambda: (put_file(("o", "r"), ref, "r.ki", "var v=2\n"), REGISTRY[("o", "r")]["refs"][ref].pop("old.ki"))
+            rc, out, err = kpm("install", source + "@" + pin)
+            check("%s: manifest and modules of @%s come from one commit" % (host, pin), rc == 0 and not AFTER and content("r", "r.ki") == "var v=1\n"
+                  and content("r", "old.ki") == "var o=1\n" and record("r")["commit"] == first, out + err)
+
+        # a full commit id needs no lookup and never goes out of date
+        fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"}); first = commit_of("o", "r", "main"); publish("o", "r", "main", "2.0.0", {"r.ki": "var v=2\n"})
+        rc, out, err = kpm("install", source + "@" + first.upper())
+        check("%s: a commit id installs that commit with two requests" % host, rc == 0 and content("r", "r.ki") == "var v=1\n" and len(SEEN) == 2, out + err + str(SEEN))
+        check("%s: ... and is up to date offline" % host, "all packages are up to date" in kpm("outdated", extra={"KPM_GITHUB_API": "http://127.0.0.1:1"})[1])
+        rc, out, err = kpm("install", source + "@nosuch")
+        check("%s: unknown ref is named" % host, rc == 1 and "cannot find the commit of" in err and "@nosuch" in err, err)
+
+        # records of kpm before 1.6.0
+        for ref, pin in (("v1.0.0", "^1.0.0"), ("main", None)):
+            fresh(); publish("o", "r", ref, "1.0.0", {"r.ki": "var v=1\n"}); kpm("install", source + ("@" + pin if pin else ""))
+            rec = record("r"); del rec["commit"], rec["files"]
+            with open(os.path.join(pkgdir("r"), ".kpm.json"), "w") as f: json.dump(rec, f)
+            rc, out, err = kpm("list"); check("%s: old record @%s is listed without a warning" % (host, ref), rc == 0 and "r 1.0.0" in out and err == "", out + err)
+            check("%s: old record @%s, nothing newer" % (host, ref), "all packages are up to date" in kpm("outdated")[1])
+            publish("o", "r", ref, "1.0.0", {"r.ki": "var v=3\n"}); rc, out, err = kpm("update", "r")
+            check("%s: old record @%s gets commit and hashes" % (host, ref), rc == 0 and "agreement" not in out and record("r")["commit"] == commit_of("o", "r", ref)
+                  and list(record("r")["files"]) == ["r.ki"], out + err)
+
+    # files that are not what was installed
+    for label, damage, word in (("edited", lambda p: open(p, "a").write("# mine\n"), "r.ki was changed"), ("missing", os.remove, "r.ki is missing")):
+        fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n", "s.ki": "var s=1\n"}); kpm("install", "o/r@^1.0.0")
+        damage(os.path.join(pkgdir("r"), "r.ki"))
+        rc, out, err = kpm("list"); check("list warns about an %s module" % label, rc == 0 and "r 1.0.0" in out and "'r' is not as installed: " + word in err and "s.ki" not in err, out + err)
+        rc, out, err = kpm("outdated"); check("outdated reports an %s module" % label, word in out and "up to date" not in out and "1 package(s)" in out, out + err)
+        rc, out, err = kpm("update", "r")
+        check("update restores an %s module" % label, rc == 0 and "up to date" not in out and content("r", "r.ki") == "var v=1\n" and kpm("list")[2] == "", out + err)
+
+    # answers that are not what the API promises
+    fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n"})
+    for body in ('[{"name": "v1.0.0"}]', '[{"name": "v1.0.0", "commit": {"sha": "../../x"}}]', '[{"name": "v1.0.0", "commit": null}]'):
+        OVERRIDE["/ghapi/repos/o/r/tags"] = (200, {}, body); rc, out, err = kpm("install", "o/r@^1.0.0")
+        check("tag list %s is an error" % body, rc == 1 and "unexpected tag list" in err, err)
+    OVERRIDE["/ghapi/repos/o/r/commits/main"] = (200, {}, "<html>hello</html>"); rc, out, err = kpm("install", "o/r")
+    check("commit answer that is no id is an error", rc == 1 and "unexpected commit answer" in err, err)
+    fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"}); kpm("install", "o/r"); good = record("r")
+    for key, value in (("commit", "x"), ("commit", 5), ("files", ["r.ki"]), ("files", {"r.ki": 1})):
+        with open(os.path.join(pkgdir("r"), ".kpm.json"), "w") as f: json.dump(dict(good, **{key: value}), f)
+        rc, out, err = kpm("list"); check("record with %s=%r is not valid" % (key, value), rc == 0 and "no valid install record" in err, out + err)
 
     # ---- 23. names: imports use slashes, and `<package>/<module>` resolves too ----
     fresh(); publish("o", "r", "main", "1.0.0", {"extra/util.ki": "var v='nested'\n", "a.b.ki": "var v=1\n", "a/b.ki": "var v=1\n"})

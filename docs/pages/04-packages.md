@@ -18,7 +18,8 @@ kpm install https://gitlab.com/owner/repo@v2.0.0      # any full http(s) URL; ho
 kpm install gitlab+https://git.acme.com/group/repo    # self-hosted GitLab (github+<url> for GHE)
 kpm list                          # list installed packages
 kpm update name ... | --all       # re-resolve + reinstall (honours each recorded constraint)
-kpm outdated                      # show which installed packages have a newer version
+kpm install --yes owner/repo      # agree in advance to what kpm would ask; also for update
+kpm outdated                      # show which installed packages are out of date
 kpm remove name ...               # uninstall
 kpm where                         # print the packages directory
 kpm version                       # print the kpm + ki versions
@@ -40,6 +41,12 @@ kpm help
 | `update-kpm` | `self-update`, `selfupdate` |
 | `update-ki` | `upgrade-ki`, `upgrade-kirito`, `self-upgrade` |
 | `--force` | `-f` |
+| `--yes` | `-y` |
+
+`install` and `update` ask one question before they [move a package off the version you
+requested](#dependency-resolution-and-version-conflicts) or install [a tag that was moved](#commits-and-hashes). It
+lists all such changes; only `y` or `yes` agrees. Any other answer, or no answer because the standard input has
+ended, changes nothing, and the command exits with `1`. In a script, pass `--yes`.
 
 A failed command prints `kpm: <reason>` to stderr and exits with code `1`; an unknown command exits with `2`.
 An argument that a command does not know is an error. Removing a package that is not installed only prints a
@@ -55,11 +62,12 @@ prints the directory) and are importable directly, as `import("name")`, because 
 and each package in it. [Getting Started](getting-started.html#running) lists the whole search order.
 
 Each install also writes a small `.kpm.json` record inside the package directory: the name, version, source
-repository, resolved git ref, version constraint, whether you asked for the package or it came as a dependency,
-the installed modules, and the dependencies. With it `update` and `outdated` can re-resolve the package, and a
-later install can check its constraints against what this package needs — see
-[Dependency resolution](#dependency-resolution-and-version-conflicts). `kpm list` warns about a package
-directory without a valid record, and the other commands skip it.
+repository, resolved git ref, the commit that the ref stood for, version constraint, whether you asked for the
+package or it came as a dependency, the installed modules with their SHA-256 hashes, and the dependencies. With it
+`update` and `outdated` can re-resolve the package, and a later install can check its constraints against what this
+package needs — see [Dependency resolution](#dependency-resolution-and-version-conflicts). `kpm list` warns about a
+package directory without a valid record, and the other commands skip it. A record written by a `kpm` older than 1.6.0 has
+no commit and no hashes; the next install or update of the package adds them.
 
 The whole package directory belongs to `kpm`: an update or reinstall replaces it, so keep no files of your own
 there. `kpm` refuses to install over a directory that has no `.kpm.json`.
@@ -164,17 +172,32 @@ are **intersected** — the highest tag satisfying *all* of them wins:
 - This includes a **cross-run reverse-dependency check**: installing a package that needs `libX@^2`
   fails if an already-installed package recorded needing `libX@^1`. Remove or update the dependent
   first.
-- The version you requested for a package in an **earlier** run is not a requirement: a new package may move it to
-  another one. `kpm` then prints a warning and keeps your constraint in the record.
+- The version you requested for a package in an **earlier** run stays as long as the other requirements allow it.
+  If they do not, `kpm` **asks** before it moves the package, naming your request, the new version and the
+  packages that need it. If you agree, your constraint stays in the record, and later runs only print a warning.
 - A repository is the same package however its owner and name are capitalized.
 - A **literal ref cannot be combined** with a version range or with a different literal ref on the same
   package: that is a conflict too.
 
-A package already present and complete at the exact resolved **tag** is left untouched; a package pinned to a
-branch/default ref is refreshed on every install (its content can move). Resolution is a bounded
+A package already present, unchanged, at the resolved ref and **commit** is left untouched; one that follows a
+branch is downloaded again when the branch has moved. Resolution is a bounded
 fixpoint, not a full SAT solver: it does not try lower versions of one package to avoid a conflict in another,
 it gives up after 100 passes (about one per level of dependencies), and it fails cleanly rather than guessing.
 A repository with 10,000 tags or more can only be installed by a literal ref.
+
+### Commits and hashes
+
+`kpm` looks up the commit that a tag or branch stands for, and reads the manifest and all modules at that commit.
+A push during an install therefore cannot mix two states. The commit and the hashes in the record show later
+changes:
+
+- **A tag that now points to another commit** is not a new version, so `kpm` never installs it silently: `install`
+  and `update` ask first, and `outdated` reports it. This holds for every tag, also one that is no version.
+- **A branch** moves by nature: `update` installs its new commits without a question, and `outdated` reports them.
+- **A module that was edited, damaged or deleted** on your disk is reported by `list` and `outdated`, and restored by
+  the next install or update of the package.
+
+There is no separate lock file. To fix a package to one state for good, install it by its full commit id.
 
 ### Interrupted and failed installs
 
@@ -220,21 +243,23 @@ still installable from a branch (`@main`), but then version constraints have not
   installs the highest tag that now satisfies it. A package that follows a branch is downloaded again. A package
   that only came as a dependency follows the constraints of the packages that need it.
 - `kpm outdated` lists the packages whose newest tag, under the recorded constraint, is higher than the
-  installed one. For a package that follows a branch it compares the manifest `version`. A package it could not
-  check is shown with the reason.
+  installed one, and the changes described in [Commits and hashes](#commits-and-hashes). For a package that follows
+  a branch it compares the commit and the manifest `version`. A package it could not check is shown with the reason.
 
 ## Updating kpm and Kirito itself
 
 `kpm` can maintain both itself and the interpreter:
 
 - `kpm update-kpm [--force]` replaces `kpm.ki` with the copy on the Kirito repository's `main` branch when
-  that one has a higher version. The new copy must first run on your `ki`; if it does not, update `ki` first.
+  that one has a higher version. `kpm` deliberately follows `main`, not the releases of `ki`. The new copy must
+  first run on your `ki`; if it does not, update `ki` first.
 - `kpm update-ki [--force]` downloads the latest release binary for your platform
   (Linux or Windows, x64 or x86), **verifies its SHA-256 against the release's published `SHA256SUMS`**,
   makes it executable, and swaps it in over the running interpreter (on Windows the old binary is first
   renamed to `ki.exe.old`, since a running `.exe` can't be overwritten). A checksum mismatch — or a release with no
-  `SHA256SUMS` — aborts the upgrade rather than executing an unverified binary; `--force` explicitly
-  skips verification, for a release without published checksums.
+  `SHA256SUMS` — aborts the upgrade rather than executing an unverified binary; `--force`
+  deliberately skips the verification too, for a release without published checksums. Releases are not signed: the
+  checksum shows that the download is intact, not who published it.
 
 Both do nothing when you already have the latest version; `--force` reinstalls anyway (even an older release). A
 failure leaves the installed file as it was. They always use the
@@ -263,7 +288,8 @@ front instead of failing later with a confusing 404.
 
 ## Authentication and other settings
 
-`kpm` uses each host's REST API (to list tags / releases) and raw-file endpoints (to download modules). These
+`kpm` uses each host's REST API (to list tags / releases and look up commits) and raw-file endpoints (to download
+the manifest and the modules). These
 environment variables configure it:
 
 | Variable | Meaning |
