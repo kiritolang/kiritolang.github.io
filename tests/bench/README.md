@@ -51,6 +51,6 @@ Chosen to bracket Kirito's performance envelope:
   over a few native calls: `sort` (builtin sort), `dict_ops` (hash-map insert/lookup), `string_ops`
   (`split`/`join`).
 
-The expected shape: Kirito is orders of magnitude slower than C++/Python on the pessimistic loops,
-but closes most of the gap on the optimistic, builtin-delegated workloads — exactly what a
+The expected shape: Kirito is several times slower than Python (and orders of magnitude slower than C++) on
+the pessimistic loops, but closes most of the gap on the optimistic, builtin-delegated workloads — exactly what a
 bytecode interpreter with a fast C++ standard library should show.

@@ -26,15 +26,13 @@ var matches = Function(dt, job : Dict) -> Bool:
     return _dayMatches(dt, job)
 
 # Return the next DateTime AT OR AFTER `start` whose components match `job`. We advance one minute
-# at a time, but skip whole days / whole hours when their components fail — bounded well under a
-# year even for restrictive jobs. `maxIter` is a defensive cap; on an impossible job (e.g. Feb 31)
-# it throws so a caller never spins forever.
+# at a time, but skip whole months, days and hours when their components fail. A date that exists recurs
+# within HORIZON_YEARS (February 29 can be 8 years away), so an impossible one (February 31) throws.
+var HORIZON_YEARS = 8
 var nextRun = Function(start, job : Dict):
     # round UP to the next minute boundary (drop seconds, add 60)
     var t = time.make(start.year, start.month, start.day, start.hour, start.minute, 0).add(60)
-    var maxIter = 366 * 24 * 60
-    var iter = 0
-    while iter < maxIter:
+    while t.year <= start.year + HORIZON_YEARS:
         # month mismatch: jump to first day of next matching month (much cheaper than +1 minute)
         if t.month not in job["month"]:
             var y = t.year
@@ -43,26 +41,22 @@ var nextRun = Function(start, job : Dict):
                 mo = 1
                 y = y + 1
             t = time.make(y, mo, 1, 0, 0, 0)
-            iter = iter + 1
             continue
         # day mismatch (either DOM/DOW rule fails): jump to the next day at 00:00
         if not _dayMatches(t, job):
             t = time.make(t.year, t.month, t.day, 0, 0, 0).add(24 * 60 * 60)
-            iter = iter + 1
             continue
         # hour mismatch: jump to next hour at :00
         if t.hour not in job["hour"]:
             t = time.make(t.year, t.month, t.day, t.hour, 0, 0).add(60 * 60)
-            iter = iter + 1
             continue
         # minute mismatch: one-minute step is fine
         if t.minute not in job["minute"]:
             t = t.add(60)
-            iter = iter + 1
             continue
         # everything matches — done.
         return t
-    throw "next fire more than a year away — schedule is likely impossible: " + job["raw"]
+    throw f"no matching time within {HORIZON_YEARS} years — the schedule is impossible: " + job["raw"]
 
 # List the next `count` fire times for a job, starting AT OR AFTER `start`.
 var nextRuns = Function(start, job : Dict, count : Integer) -> List:

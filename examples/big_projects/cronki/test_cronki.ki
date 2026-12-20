@@ -140,6 +140,14 @@ ok(nFeb.month == 2 and nFeb.day == 1 and nFeb.hour == 0, "@daily next after 01-3
 # Impossible schedule: 0 0 30 2 * (Feb 30 never happens) — should throw
 var jBad = parse.parseString("0 0 30 2 * x", "in")[0]
 ok(throws(Function(): return schedule.nextRun(start, jBad)), "impossible schedule (Feb 30) throws instead of spinning")
+var reason = [""]
+try:
+    discard schedule.nextRun(start, jBad)
+catch String as e:
+    reason[0] = e
+ok("the schedule is impossible: 0 0 30 2 * x" in reason[0], "an impossible schedule is named, not reported as a date out of range")
+var leap = schedule.nextRun(time.make(2097, 1, 1, 0, 0, 0), parse.parseString("0 0 29 2 * x", "in")[0])
+ok(leap.year == 2104, "Feb 29 is found across a century without a leap year")
 
 # =============================================================================
 # history: append + read round-trip

@@ -7,9 +7,8 @@
 #   2. Self-asserting Kirito test — `<proj>/test_*.ki` runs `assert`s and prints a
 #      "N passed, 0 failed" / "ALL TESTS PASSED" line. Exit 0 iff every assertion held.
 #      (kgrad: test_kgrad.ki + test_extra.ki;
-#       selfhost: run_tests.ki — a Kirito-in-Kirito interpreter run over the whole
-#       tests/scripts/*.ki golden suite; genuinely slow AND lags recent language
-#       features, so it's opt-in via --selfhost.)
+#       selfhost: a Kirito interpreter written in Kirito, run over the golden and error
+#       suites; slow, so it's opt-in via --selfhost.)
 #   3. Python harness — a `test_client.py` (functional + adversarial) and, where present, a
 #      `test_concurrent.py`. Both accept `--ki PATH` and launch the server themselves.
 #      (sqldb, sqldb_kwargs, webserver, webserver_kwargs)
@@ -19,9 +18,8 @@
 #   tools/scripts/test_big_projects.sh --ki dist/ki-linux-x64   # or a specific binary
 #   tools/scripts/test_big_projects.sh --selfhost               # also run the slow self-host pass
 #
-# The self-host suite is skipped by default: it re-interprets Kirito in Kirito over hundreds of
-# golden scripts and lags behind current language features, so a stock run against a modern release
-# is expected to be slow and occasionally red. Pass --selfhost to include it explicitly.
+# The self-host suite is skipped by default only because it takes minutes: it interprets Kirito in Kirito over
+# a thousand programs. Pass --selfhost to include it; it must pass.
 #
 # Exit status is the number of failed suites (0 iff all passed).
 
@@ -34,7 +32,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --ki)       KI="$2"; shift 2 ;;
         --selfhost) SELFHOST=1; shift ;;
-        -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done

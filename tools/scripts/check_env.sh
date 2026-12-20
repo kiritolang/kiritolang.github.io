@@ -60,7 +60,7 @@ say "Checking toolchain against $(cd "$SCRIPT_DIR/.." && pwd)/versions.env (C++$
 check_tool "g++"     "$GXX_MIN"     "$GXX_REF"     1 g++ --version
 check_tool "cmake"   "$CMAKE_MIN"   "$CMAKE_REF"   1 cmake --version
 check_tool "ninja"   "$NINJA_MIN"   "$NINJA_REF"   1 ninja --version
-check_tool "clang++" "$CLANGXX_MIN" "$CLANGXX_REF" 1 clang++ --version
+check_tool "clang++" "$CLANGXX_MIN" "$CLANGXX_REF" 0 clang++ --version
 check_tool "python3" "$PYTHON3_MIN" "$PYTHON3_REF" 1 python3 --version
 
 if [ "$fails" -gt 0 ]; then

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kirito installer for Linux / macOS.
+# Kirito installer for Linux (Windows: install.ps1).
 #
 #   curl -fsSL https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools/scripts/install.sh | sh
 #
