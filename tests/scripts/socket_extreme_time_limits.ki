@@ -1,0 +1,20 @@
+# A huge time limit is a long wait, not an error or an immediate timeout, and a tiny one is still a limit.
+var io = import("io")
+var net = import("net")
+var listener = net.socket()
+listener.bind("127.0.0.1", 0)
+listener.listen()
+var port = listener.getsockname()[1]
+var pair = net.socketpair()
+for seconds in [1e10, 1e30, Float("inf"), 2 ** 62]:
+    pair[0].settimeout(seconds)
+    var client = net.socket()
+    client.settimeout(seconds)
+    client.connect("127.0.0.1", port)
+    discard pair[1].send("x")
+    io.print(seconds, pair[0].recv())
+pair[0].settimeout(1e-9)
+try:
+    discard pair[0].recv()
+catch:
+    io.print("recv timed out")

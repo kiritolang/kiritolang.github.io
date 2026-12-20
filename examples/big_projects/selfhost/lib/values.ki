@@ -527,8 +527,8 @@ var bindNative = Function(args, kwargs, params, name, required, bounded):
         out[at] = pair[1]
     for i in range(required):
         if i not in given:
-            if not bounded and name not in SIGNATURED:
-                throw name + "() expected at least " + String(required) + " argument(s), got " + String(len(args))
+            if not bounded and name not in SIGNATURED and i >= len(out):
+                throw name + "() expected at least " + String(required) + " argument(s), got " + String(len(out))
             throw name + "() missing required argument '" + params[i] + "'"
     return out
 # The native methods declared with a full signature; the others only count their arguments.

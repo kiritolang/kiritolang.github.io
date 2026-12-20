@@ -1,0 +1,8 @@
+# A user name in a URL was taken for a part of the host name ("could not resolve host 'u@127.0.0.1'").
+var io = import("io")
+var net = import("net")
+for url in ["http://u@127.0.0.1:1/", "http://u:secret@127.0.0.1:1/x", "https://u@[::1]/"]:
+    try:
+        discard net.get(url)
+    catch String as e:
+        io.print(e)

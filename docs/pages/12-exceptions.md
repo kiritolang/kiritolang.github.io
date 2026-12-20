@@ -622,6 +622,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `URL must start with http:// or https://` | Unsupported scheme | Prefix with `http://`/`https://` |
 | `malformed IPv6 URL (missing ']'): <url>` / `malformed IPv6 URL (junk after ']'): <url>` | Malformed `[…]` host | Use `[host]:port` |
 | `invalid port in URL '<url>': '<portStr>'` / `port out of range in URL '<url>': <port>` | Non-numeric / out-of-range URL port | Use a numeric port 1–65535 |
+| `URL contains a user name: pass it in the 'auth' option instead` | `http://user@host/…` | `net.get(url, {"auth": [user, password]})` |
 | `URL contains a space or a control character` | A raw space, CR, LF or similar in the URL or in a redirect (a request-splitting guard) | Percent-encode it (`net.quote` for a part of the URL) |
 
 ### net — HTTP client & Response

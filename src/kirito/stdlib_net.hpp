@@ -367,6 +367,8 @@ inline Url parseUrl(const std::string& url) {
     const std::string rest = url.substr(schemeEnd + 3, url.find('#') - (schemeEnd + 3));   // no fragment
     const std::size_t authorityEnd = std::min(rest.find_first_of("/?"), rest.size());
     const std::string hostport = rest.substr(0, authorityEnd);
+    if (hostport.find('@') != std::string::npos)
+        throw KiritoError("URL contains a user name: pass it in the 'auth' option instead");
     u.path = rest.substr(authorityEnd);
     if (u.path.empty() || u.path[0] == '?') u.path.insert(0, "/");
     std::string portStr;

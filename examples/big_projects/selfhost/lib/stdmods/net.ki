@@ -19,10 +19,14 @@ var fromfd = Function(fd: Integer, family: String = "inet", type: String = "stre
     discard _args.integer(fd, "fromfd")
     discard _net.familyOf(family)
     discard _net.typeOf(type)
+    if fd < 0 or fd > 2147483647:
+        throw "fromfd: not a descriptor: " + String(fd)
     _net.offline("fromfd")
 var gethostname = Function() -> String: return _os.createprocess(["hostname"], "", "", 0.0, False)["stdout"].strip()
 var gethostbyname = Function(host: String) -> String:
-    discard _args.string(host, "host")
+    if _args.string(host, "host") == "":
+        throw "gethostbyname: cannot resolve '': the name is empty"
+    _net.checkName(host)
     _net.offline("gethostbyname")
 var getaddrinfo = Function(host: String, port = None, family: String = "", type: String = "") -> List:
     discard _args.string(host, "host")
@@ -32,20 +36,22 @@ var getaddrinfo = Function(host: String, port = None, family: String = "", type:
         discard _net.familyOf(family)
     if _args.string(type, "type") != "":
         discard _net.typeOf(type)
+    _net.checkName(host)
+    _net.checkName(String(port))
     _net.offline("getaddrinfo")
 
 # ---- HTTP ----
 var Session = Function() -> Session: return _net.Session()
 var request = Function(method: String, url: String, options = None) -> Response:
-    discard _args.string(method, "method")
-    return _net.request(_args.string(url, "url"), options)
-var get = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
-var post = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
-var put = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
-var delete = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
-var patch = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
-var head = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
-var options = Function(url: String, options = None) -> Response: return _net.request(_args.string(url, "url"), options)
+    discard _args.string(url, "url")
+    return _net.request(_args.string(method, "method"), url, options)
+var get = Function(url: String, options = None) -> Response: return _net.request("GET", _args.string(url, "url"), options)
+var post = Function(url: String, options = None) -> Response: return _net.request("POST", _args.string(url, "url"), options)
+var put = Function(url: String, options = None) -> Response: return _net.request("PUT", _args.string(url, "url"), options)
+var delete = Function(url: String, options = None) -> Response: return _net.request("DELETE", _args.string(url, "url"), options)
+var patch = Function(url: String, options = None) -> Response: return _net.request("PATCH", _args.string(url, "url"), options)
+var head = Function(url: String, options = None) -> Response: return _net.request("HEAD", _args.string(url, "url"), options)
+var options = Function(url: String, options = None) -> Response: return _net.request("OPTIONS", _args.string(url, "url"), options)
 
 # ---- URLs ----
 var quote = Function(s: String) -> String: return _net.quote(_args.string(s, "s"))
@@ -66,7 +72,7 @@ var unquote = Function(s: String) -> String: return _unquote(_args.string(s, "s"
 var urlencode = Function(params: Dict) -> String:
     if type(params) != "Dict":
         throw "pairs expected Dict, got '" + type(params) + "'"
-    return _net.formEncode(params)
+    return _net.formEncode(_net.textPairs(params))
 var parseqs = Function(query: String) -> Dict:
     var out = {}
     for pair in _args.string(query, "parseqs").split("&"):
@@ -75,11 +81,9 @@ var parseqs = Function(query: String) -> Dict:
             out[name] = _unquote(pair.split("=", 1)[1]) if "=" in pair else ""
     return out
 var urlsplit = Function(url: String) -> Dict:
-    var rest = _args.string(url, "urlsplit")
-    var out = {"scheme": "", "host": "", "port": "", "path": "", "query": "", "fragment": ""}
-    if "://" in rest:
-        out["scheme"] = rest.split("://", 1)[0]
-        rest = rest.split("://", 1)[1]
+    var parts = _net.splitScheme(_args.string(url, "urlsplit"))
+    var rest = parts[1]
+    var out = {"scheme": parts[0], "host": "", "port": "", "path": "", "query": "", "fragment": ""}
     for part in [["#", "fragment"], ["?", "query"]]:
         if part[0] in rest:
             out[part[1]] = rest.split(part[0], 1)[1]

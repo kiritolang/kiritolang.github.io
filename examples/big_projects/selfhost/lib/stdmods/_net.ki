@@ -32,6 +32,18 @@ var checkOption = Function(method, name, known):
 var checkPort = Function(port):
     if _args.integer(port, "argument") < 0 or port > 65535:
         throw "port out of range: " + String(port) + " (must be 0-65535)"
+# A value for a C int.
+var checkInt = Function(v, what):
+    if _args.integer(v, "argument") < -2147483648 or v > 2147483647:
+        throw what + " out of range: " + String(v)
+# The C interface would stop at a NUL and look up a different name than the one the caller checked.
+var checkName = Function(name):
+    if "\0" in name:
+        throw "a host or service name must not contain a NUL byte"
+var checkHost = Function(host, failure):
+    if _args.string(host, "argument") == "":
+        throw failure + " '': the name is empty"
+    checkName(host)
 var checkPayload = Function(data, method):
     if type(data) != "String" and type(data) != "Bytes":
         throw method + " expects a String or Bytes"
@@ -58,16 +70,16 @@ class Socket:
     var connect = Function(self, host = MISSING, port = MISSING):
         need("connect", [host, port])
         checkPort(port)
-        discard _args.string(host, "argument")
+        checkHost(host, "connect: could not resolve host")
         transfer(self, "connect")
     var bind = Function(self, host = MISSING, port = MISSING):
         need("bind", [host, port])
         checkOpen(self, "bind")
         checkPort(port)
-        discard _args.string(host, "argument")
+        checkName(_args.string(host, "argument"))
         offline("bind")
     var listen = Function(self, backlog = 16):
-        discard _args.integer(backlog, "argument")
+        checkInt(backlog, "listen: backlog")
         transfer(self, "listen")
     var accept = Function(self): return transfer(self, "accept")
     var send = Function(self, data = MISSING):
@@ -78,7 +90,7 @@ class Socket:
         need("sendto", [data, host, port])
         checkPayload(data, "sendto")
         checkPort(port)
-        discard _args.string(host, "argument")
+        checkHost(host, "sendto: could not resolve host")
         transfer(self, "sendto")
     var recv = Function(self, n = MISSING):
         checkSize(n, "recv")
@@ -89,9 +101,7 @@ class Socket:
     var recvall = Function(self): return transfer(self, "recvall")
     var settimeout = Function(self, seconds = MISSING):
         need("settimeout", [seconds])
-        if type(seconds) != "Float":
-            discard _args.integer(seconds, "argument")
-        if not (seconds >= 0):
+        if not (_args.number(seconds, "settimeout") >= 0):
             throw "settimeout: seconds must be >= 0"
         checkOpen(self, "settimeout")
     var shutdown = Function(self, how = "both"):
@@ -103,7 +113,7 @@ class Socket:
     var setsockopt = Function(self, option = MISSING, value = MISSING):
         need("setsockopt", [option, value])
         discard _args.string(option, "argument")
-        discard _args.integer(value, "argument")
+        checkInt(value, "setsockopt: value")
         checkOption("setsockopt", option, OPTIONS)
         transfer(self, "setsockopt")
     var getsockopt = Function(self, option = MISSING):
@@ -122,7 +132,8 @@ class Socket:
         if self.type != "stream":
             throw "starttls: only a stream (TCP) socket can use TLS"
         if type(server_hostname) != "None":
-            discard _args.string(server_hostname, "starttls server_hostname")
+            if "\0" in _args.string(server_hostname, "starttls server_hostname"):
+                throw "starttls: server_hostname contains a NUL byte"
         throw "starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL); net.tlsenabled is False in this build"
     var cipher = Function(self): return None
     var close = Function(self): self._closed = True
@@ -141,19 +152,40 @@ class Socket:
 var UNRESERVED = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~".encode())
 var encodeByte = Function(b): return chr(b) if b in UNRESERVED else "%" + Bytes([b]).hex().upper()
 var quote = Function(s): return "".join(map(encodeByte, s.encode()))
-var formEncode = Function(table):
-    return "&".join(List(map(Function(item): return quote(String(item[0])) + "=" + quote(String(item[1])), table.items())))
+# The entries of a Dict as [key, value] texts. The entries are taken first: a `_str_` may change the Dict.
+var textPairs = Function(table): return List(map(Function(item): return [String(item[0]), String(item[1])], List(table.items())))
+var formEncode = Function(pairs): return "&".join(List(map(Function(pair): return quote(pair[0]) + "=" + quote(pair[1]), pairs)))
 
-# Throws unless `url` is a well-formed http:// or https:// URL; returns whether it is https.
+var LETTERS = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+var ALPHANUMERIC = LETTERS.union(Set("0123456789"))
+var SCHEME = ALPHANUMERIC.union(Set("+-."))
+# [scheme, rest] of a URL with an authority; the scheme is "" if it has none, as "://" may be part of a query.
+var splitScheme = Function(url):
+    var parts = url.split("://", 1)
+    if len(parts) == 2 and parts[0][:1] in LETTERS and SCHEME.issuperset(Set(parts[0])):
+        return parts
+    return ["", url]
+# `url` with more query text, which goes before the fragment.
+var withQuery = Function(url, query):
+    if query == "":
+        return url
+    var base = url.split("#", 1)[0]
+    return base + ("&" if "?" in base else "?") + query + url[len(base):]
+
+# Throws unless `url` is a well-formed http:// or https:// URL; returns [whether it is https, the host].
 var checkUrl = Function(url):
-    if any(map(Function(c): return ord(c) < 32 or ord(c) == 127, url)):
-        throw "URL contains a control character"
-    var tls = url.startswith("https://")
-    if not tls and not url.startswith("http://"):
+    if any(map(Function(c): return ord(c) <= 32 or ord(c) == 127, url)):
+        throw "URL contains a space or a control character"
+    var scheme = splitScheme(url)[0].lower()
+    if scheme != "http" and scheme != "https":
         throw "URL must start with http:// or https://"
-    var authority = url.split("://", 1)[1].split("/", 1)[0]
-    var host = authority
-    var port = ""
+    var authority = splitScheme(url)[1]
+    for end in ["#", "?", "/"]:
+        authority = authority.split(end, 1)[0]
+    if "@" in authority:
+        throw "URL contains a user name: pass it in the 'auth' option instead"
+    var host = authority.split(":", 1)[0]
+    var port = authority[len(host) + 1:]
     if authority[:1] == "[":              # an IPv6 address
         var end = authority.find("]")
         if end < 0:
@@ -162,90 +194,118 @@ var checkUrl = Function(url):
         if authority[end + 1:end + 2] not in ["", ":"]:
             throw "malformed IPv6 URL (junk after ']'): " + url
         port = authority[end + 2:]
-    elif ":" in authority:
-        host = authority.split(":", 1)[0]
-        port = authority.split(":", 1)[1]
     if port != "":
         if not all(map(Function(c): return c >= "0" and c <= "9", port)):
             throw "invalid port in URL '" + url + "': '" + port + "'"
         if len(port.lstrip("0")) > 5 or Integer(port) < 1 or Integer(port) > 65535:
             throw "port out of range in URL '" + url + "': " + port
-    return tls
+    return [scheme == "https", host]
 
 # ---- HTTP requests ----
-var option = Function(options, name): return options.get(name) if type(options) == "Dict" else None
+# What the native client does with a request before it opens a connection, as far as it can be observed: every
+# check, and the order of them.
+var TOKEN = ALPHANUMERIC.union(Set("!#$%&'*+-.^_`|~"))
+var isToken = Function(s): return s != "" and TOKEN.issuperset(Set(s))
 var hasLineBreak = Function(s): return "\r" in s or "\n" in s
-var checkMultipart = Function(text, what):
+
+# option -> [what it accepts, the check]
+var isType = Function(_rest): return Function(v): return type(v) in _rest
+var isCredentials = Function(v): return type(v) == "List" and len(v) == 2 and type(v[0]) == "String" and type(v[1]) == "String"
+var REQUEST_OPTIONS = {"headers": ["a Dict", isType("Dict")], "params": ["a Dict", isType("Dict")],
+    "data": ["a String, a Bytes or a Dict", isType("String", "Bytes", "Dict")],
+    "json": ["a value that JSON can represent", Function(v): return True], "files": ["a Dict", isType("Dict")],
+    "auth": ["[user, password] with two Strings", isCredentials], "cookies": ["a Dict", isType("Dict")],
+    "timeout": ["a number of seconds", isType("Integer", "Float")], "allowredirects": ["a Bool", isType("Bool")],
+    "maxredirects": ["an Integer", isType("Integer")], "verify": ["a Bool", isType("Bool")]}
+var checkPart = Function(text, what):
     if hasLineBreak(text):
         throw "multipart " + what + " must not contain CR or LF"
-var contentOf = Function(v): return v if type(v) == "Bytes" else String(v)
-# Everything the native client does with a request before it opens a connection, as far as it can be observed.
-var request = Function(url, options):
-    var data = option(options, "data")
-    if type(option(options, "json")) != "None":
-        discard json.stringify(option(options, "json"))
-    elif type(data) == "Dict":
-        discard formEncode(data)
-    elif type(data) != "None":
-        discard contentOf(data)
-    var files = option(options, "files")
-    if type(files) == "Dict":
-        for field in files:
-            var content = files[field]
-            var name = String(field)
-            if type(content) == "List":
-                if len(content) >= 2:
-                    name = String(content[0])
-                    discard contentOf(content[1])
-            else:
-                discard contentOf(content)
-            checkMultipart(name, "filename")
-            checkMultipart(String(field), "field name")
-    if type(option(options, "params")) == "Dict":
-        var query = formEncode(option(options, "params"))
-        if query != "":
-            url = url + ("&" if "?" in url else "?") + query
-    for table in [["headers", "header"], ["cookies", "cookie"]]:
-        if type(option(options, table[0])) == "Dict":
-            for item in option(options, table[0]).items():
-                var name = String(item[0])
-                if hasLineBreak(name) or hasLineBreak(String(item[1])):
-                    throw table[1] + " contains a control character (CR/LF): '" + name + "'"
-    if checkUrl(url):
+var checkFiles = Function(files):
+    for item in List(files.items()):
+        var field = String(item[0])
+        var filename = field
+        var content = item[1]
+        if type(content) == "List" and len(content) == 2 and type(content[0]) == "String":
+            filename = content[0]
+            content = content[1]
+        if type(content) != "String" and type(content) != "Bytes":
+            throw "net: option 'files' must map '" + field + "' to a String, a Bytes or [filename, content]"
+        checkPart(filename, "filename")
+        checkPart(field, "field name")
+# The checked options of a request; those that are None are left out, and the tables are Lists of text pairs.
+var parseOptions = Function(options):
+    var out = {"headers": [], "params": [], "cookies": []}
+    if type(options) == "None":
+        return out
+    if type(options) != "Dict":
+        throw "net: options must be a Dict, got " + type(options)
+    var given = {}
+    for item in List(options.items()):
+        var name = String(item[0])
+        if type(item[0]) != "String" or name not in REQUEST_OPTIONS:
+            throw "net: unknown option '" + name + "' (valid: " + ", ".join(REQUEST_OPTIONS.keys()) + ")"
+        if type(item[1]) != "None":
+            if not REQUEST_OPTIONS[name][1](item[1]):
+                throw "net: option '" + name + "' must be " + REQUEST_OPTIONS[name][0] + ", got " + type(item[1])
+            given[name] = item[1]
+    for name in out:
+        if name in given:
+            out[name] = textPairs(given[name])
+    if "files" in given:
+        checkFiles(given["files"])
+    elif "json" in given:
+        discard json.stringify(given["json"])
+    elif type(given.get("data")) == "Dict":
+        discard textPairs(given["data"])
+    if "timeout" in given and not (given["timeout"] >= 0):
+        throw "net: option 'timeout' must be >= 0"
+    if given.get("maxredirects", 0) < 0:
+        throw "net: option 'maxredirects' must be >= 0"
+    return out
+var perform = Function(method, url, options, cookies):
+    if not isToken(method):
+        throw "invalid HTTP method '" + method + "'"
+    for pair in options["headers"]:
+        if hasLineBreak(pair[0]) or hasLineBreak(pair[1]):
+            throw "header contains a control character (CR/LF): '" + pair[0] + "'"
+        if not isToken(pair[0]):
+            throw "invalid header name '" + pair[0] + "'"
+    for name in cookies:
+        if hasLineBreak(name) or hasLineBreak(cookies[name]):
+            throw "cookie contains a control character (CR/LF): '" + name + "'"
+        if name == "" or "=" in name or ";" in name or ";" in cookies[name]:
+            throw "invalid cookie '" + name + "': a name must not be empty or contain '=' or ';', a value must not contain ';'"
+    var target = checkUrl(withQuery(url, formEncode(options["params"])))
+    if target[0]:
         throw "https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise"
-    offline("http request")
-
-# A session's own headers and cookies, overlaid by those of one call.
-var sessionRequest = Function(session, url, options):
-    var merged = {}
-    for table in [session.headers, option(options, "headers")]:
-        if type(table) == "Dict":
-            for item in table.items():
-                merged[String(item[0])] = item[1]
+    if target[1] == "":
+        throw "could not resolve host ''"
+    throw "could not connect to " + target[1] + ": this build has no sockets"
+var request = Function(method, url, options):
+    var checked = parseOptions(options)
     discard checkUrl(url)
-    var all = {}
-    if type(options) == "Dict":
-        for item in options.items():
-            all[String(item[0])] = item[1]
-    all["headers"] = merged
-    all["cookies"] = session.cookies.copy()
-    if type(option(options, "cookies")) == "Dict":
-        all["cookies"].update(option(options, "cookies"))
-    request(url, all)
+    perform(method, url, checked, Dict(checked["cookies"]))
+
+# A session adds its own headers and cookies, which those of one call replace.
+var sessionRequest = Function(session, method, url, options):
+    var checked = parseOptions(options)
+    checked["headers"] = textPairs(session.headers) + checked["headers"]
+    discard checkUrl(url)
+    perform(method, url, checked, Dict(textPairs(session.cookies) + checked["cookies"]))
 class Session:
     var _init_ = Function(self):
         self.headers = {}
         self.cookies = {}
-    var get = Function(self, url, opts = None): return sessionRequest(self, _args.string(url, "url"), opts)
-    var post = get
-    var put = get
-    var delete = get
-    var patch = get
-    var head = get
-    var options = get
+    var get = Function(self, url, opts = None): return sessionRequest(self, "GET", _args.string(url, "url"), opts)
+    var post = Function(self, url, opts = None): return sessionRequest(self, "POST", _args.string(url, "url"), opts)
+    var put = Function(self, url, opts = None): return sessionRequest(self, "PUT", _args.string(url, "url"), opts)
+    var delete = Function(self, url, opts = None): return sessionRequest(self, "DELETE", _args.string(url, "url"), opts)
+    var patch = Function(self, url, opts = None): return sessionRequest(self, "PATCH", _args.string(url, "url"), opts)
+    var head = Function(self, url, opts = None): return sessionRequest(self, "HEAD", _args.string(url, "url"), opts)
+    var options = Function(self, url, opts = None): return sessionRequest(self, "OPTIONS", _args.string(url, "url"), opts)
     var request = Function(self, method, url, opts = None):
-        discard _args.string(method, "method")
-        return sessionRequest(self, _args.string(url, "url"), opts)
+        discard _args.string(url, "url")
+        return sessionRequest(self, _args.string(method, "method"), url, opts)
     var _str_ = Function(self): return "<Session>"
     var _inspectmembers_ = Function(self):
         var verbs = ["get", "post", "put", "delete", "patch", "head", "options"]

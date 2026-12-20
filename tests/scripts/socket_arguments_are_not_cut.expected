@@ -12,8 +12,3 @@ fromfd throws fromfd: not a descriptor: 4294967296
 fromfd throws fromfd: not a descriptor: -1
 settimeout throws settimeout: seconds must be >= 0
 settimeout throws settimeout: seconds must be >= 0
-10000000000.0 b'x'
-1e+30 b'x'
-inf b'x'
-4611686018427387904 b'x'
-recv timed out

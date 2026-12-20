@@ -109,6 +109,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `d[p[1:]]` was parsed as `d[1:]`.
 - `--no-inline` was ignored inside `parallel` workers.
 - `Tensor` `relu`, `sign`, `maximum` and `minimum` propagate NaN.
+- A URL with a user name (`http://user@host/`) gives a clear error; it was looked up as a host name.
 - HTTP gzip and deflate responses are checked against their checksum.
 - `collections.deque` no longer slows down quadratically when popping from alternating ends.
 - `copy.deepcopy` keeps shared references and cycles that cross between containers and class instances.
