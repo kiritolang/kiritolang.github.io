@@ -229,7 +229,8 @@ private:
     struct InlineBind { std::string name; std::string hidden; bool capture; uint16_t capDepth; uint32_t capIndex; };
     const std::vector<InlineBind>* inlineRebind_ = nullptr;
     NameSet constMutable_;   // names rebound/redeclared in this body -> NOT an immutable const-fn binding
-    fum::unordered_map<std::string, const ast::FunctionExpr*> constLambdaDefs_;  // f -> its literal (inlinable)
+    using ConstFnTable = fum::unordered_map<std::string, const ast::FunctionExpr*>;
+    ConstFnTable constLambdaDefs_;                        // f -> its literal (inlinable)
     std::vector<const ast::FunctionExpr*> inlineStack_;   // lambdas currently being inlined (cycle guard)
     static constexpr std::size_t kMaxInlineDepth = 8;     // backstop vs mutual recursion / code-size blowup
     // Active multi-statement inline bodies (innermost = back()). A `return` inside such a body does NOT
@@ -246,6 +247,21 @@ private:
         for (const auto& b : *inlineRebind_) if (b.name == name && !b.capture) return &b;
         return nullptr;
     }
+
+    // The const helper a callee NAME denotes here, or nullptr. Inside a spliced body a parameter or
+    // body-local hides a same-named helper of the enclosing scope, exactly as it would in a real call. A
+    // CAPTURE of the name stays eligible: the tables only hold helpers declared in the scope being
+    // compiled, and a name has one binding per scope, so the capture is that helper.
+    const ast::FunctionExpr* constHelper(const std::string& name, const ConstFnTable& defs) const {
+        if (inlineBindFor(name)) return nullptr;
+        auto it = defs.find(name);
+        return it == defs.end() ? nullptr : it->second;
+    }
+
+    // A throw records the call depth it happened at, which is how an iterator tells a StopIteration raised
+    // by `_next_` itself from one leaking out of a helper. Spliced bodies have no frame of their own, so
+    // the operand carries how many real calls they stand for.
+    void emitThrow(Op op, SourceSpan span) { emit(op, static_cast<uint32_t>(inlineStack_.size()), span); }
 
     bool inlineBlocked(const ast::FunctionExpr* fn) const {
         if (inlineStack_.size() >= kMaxInlineDepth) return true;
@@ -287,10 +303,8 @@ private:
         const ast::FunctionExpr* fn = dynamic_cast<const ast::FunctionExpr*>(e.callee.get());
         const std::string* boundName = nullptr;
         if (!fn)
-            if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get())) {
-                auto it = constLambdaDefs_.find(nm->name);
-                if (it != constLambdaDefs_.end()) { fn = it->second; boundName = &nm->name; }
-            }
+            if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
+                if ((fn = constHelper(nm->name, constLambdaDefs_))) boundName = &nm->name;
         if (!fn || e.args.size() != fn->params.size() || inlineBlocked(fn)) return nullptr;  // arity + cycle guard
         for (const auto& a : e.args)
             if (!a.name.empty() || dynamic_cast<const ast::StarExpr*>(a.value.get())) return nullptr;  // no kw/starred
@@ -311,10 +325,8 @@ private:
     const ast::FunctionExpr* mustInlineCallee(const ast::CallExpr& e) const {
         if (const auto* fn = dynamic_cast<const ast::FunctionExpr*>(e.callee.get()))
             return fn->mustInline ? fn : nullptr;
-        if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get())) {
-            auto it = constMustInlineDefs_.find(nm->name);
-            if (it != constMustInlineDefs_.end()) return it->second;
-        }
+        if (const auto* nm = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
+            return constHelper(nm->name, constMustInlineDefs_);
         return nullptr;
     }
 
@@ -853,7 +865,7 @@ private:
         std::size_t ok = emit(Op::PopJumpIfTrue, 0, s.span);
         if (s.message) compileExpr(*s.message);
         else emit(Op::LoadConst, addConst(vm_.makeString("assertion failed")));
-        emit(Op::Throw, 0, s.span);
+        emitThrow(Op::Throw, s.span);
         patch(ok, here());
         emit(Op::ClearResult);
     }
@@ -893,7 +905,7 @@ private:
 
     void visit(const ast::ThrowStmt& s) override {
         compileExpr(*s.value);
-        emit(Op::Throw, 0, s.span);
+        emitThrow(Op::Throw, s.span);
     }
 
     // `switch SUBJECT:` — no fallthrough, exact type+value matching (`case 1` != `case 1.0`). Every case
@@ -1026,7 +1038,7 @@ private:
             if (pendingNext != SIZE_MAX) patch(pendingNext, here());
             if (!sawCatchAll) {  // no handler matched: run finally (exc parked), re-throw
                 if (hasFin) { emit(Op::PopBlock); emitFinallyExc(); }
-                emit(Op::Reraise, 0, s.span);
+                emitThrow(Op::Reraise, s.span);
             }
             uint32_t lhandled = here();
             for (std::size_t j : toHandled) patch(j, lhandled);
@@ -1037,7 +1049,7 @@ private:
         if (hasFin) {  // Lfin: an exception in a handler (or in a type expr) — finally (exc parked), re-throw
             patch(finSetup, here());
             emitFinallyExc();
-            emit(Op::Reraise, 0, s.span);
+            emitThrow(Op::Reraise, s.span);
         }
         for (std::size_t j : endJumps) patch(j, here());  // Lend
         // NB: unlike most statements, `try` does NOT clear the result — it carries the value of the
@@ -1072,7 +1084,7 @@ private:
         std::size_t endJump = emit(Op::Jump);
         patch(setup, here());  // exception path: exit then re-throw
         emitExit();
-        emit(Op::Reraise, 0, s.span);
+        emitThrow(Op::Reraise, s.span);
         patch(endJump, here());
         emit(Op::ClearResult);
     }
@@ -1190,7 +1202,7 @@ private:
                     for (std::size_t j = 0; j <= i; ++j) compileExpr(*e.args[j].value);
                     emit(Op::LoadConst,
                          addConst(vm_.makeString("positional argument follows keyword argument")));
-                    emit(Op::Throw, 0, e.span);
+                    emitThrow(Op::Throw, e.span);
                     return;
                 }
             }
@@ -1337,7 +1349,7 @@ private:
                                                      // for a bare literal passed/returned/stored/as a method.
     // `var f = InlineFunction(...)` (const, never rebound): recorded regardless of single-return inline
     // eligibility, so a call that cannot inline is a loud must-inline error and a value-use is banned.
-    fum::unordered_map<std::string, const ast::FunctionExpr*> constMustInlineDefs_;
+    ConstFnTable constMustInlineDefs_;
     fum::unordered_map<std::string, uint32_t> slotOf_;  // slotted local name -> frame slot index
     uint32_t nextSlot_ = 0;                          // next free slot (becomes proto_.localCount)
     fum::unordered_map<std::string, uint32_t> constDedup_;  // scalar const key -> consts index

@@ -1,0 +1,55 @@
+# A parameter or local of an inlined function hides a same-named helper of the enclosing scope. The
+# inliner used to splice the HELPER's body for such a call, silently returning the wrong result.
+var io = import("io")
+
+var sq = Function(x): return x * x
+var inc = Function(x): return x + 1
+var neg = InlineFunction(x): return 0 - x
+
+# --- the hiding name is a parameter ------------------------------------------------------------
+var viaFunction = Function(sq, v): return sq(v)
+var viaInline = InlineFunction(sq, v): return sq(v)
+var viaMust = InlineFunction(neg, v): return neg(v)
+io.print("Function param:", viaFunction(inc, 5))
+io.print("InlineFunction param:", viaInline(inc, 5))
+io.print("param hides an InlineFunction helper:", viaMust(inc, 5))
+io.print("literal:", (Function(sq, v): return sq(v))(inc, 5))
+io.print("keyword args:", viaInline(v = 5, sq = inc))
+var withDefault = Function(v, sq = inc): return sq(v)
+io.print("default arg:", withDefault(5))
+
+# --- the hiding name is a body local -----------------------------------------------------------
+var viaLocal = InlineFunction(v):
+    var sq = String
+    return sq(v) + "!"
+io.print("body local:", viaLocal(5))
+var branchLocal = InlineFunction(v, flag):
+    var sq = inc
+    if flag:
+        sq = String
+    return sq(v)
+io.print("reassigned local:", branchLocal(5, True), branchLocal(5, False))
+
+# --- arguments belong to the caller, so there the helper IS meant ------------------------------
+io.print("argument uses the helper:", viaInline(inc, sq(3)))
+io.print("nested:", viaInline(inc, viaInline(sq, 4)))
+var outer = InlineFunction(sq, v): return viaInline(sq, v) + 100
+io.print("forwarded through two levels:", outer(inc, 5))
+
+# --- fused map/filter callbacks ----------------------------------------------------------------
+var fused = []
+for r in map(Function(sq): return sq(7), [inc, neg, sq]):
+    fused.append(r)
+io.print("map callback param:", fused)
+var kept = []
+for f in filter(Function(sq): return sq(0) > 0, [inc, sq]):
+    kept.append(f(1))
+io.print("filter callback param:", kept)
+
+# --- inside a function scope, and a name that is NOT hidden still reaches the helper -----------
+var inFunction = Function():
+    var h = Function(x): return x * 10
+    var hidden = Function(h, v): return h(v)
+    var captured = Function(v): return h(v) + 1
+    return [hidden(inc, 5), captured(5), h(5)]
+io.print("function scope:", inFunction())

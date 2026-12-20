@@ -526,7 +526,7 @@ public:
 
                 case Op::SetupBlock: { blocks_.push_back({in.a, stack_.size()}); } break;
                 case Op::PopBlock: { blocks_.pop_back(); } break;
-                case Op::Reraise: { Handle v = pop(); KiritoThrow t{v, excSpan_}; t.depth = static_cast<int>(vm_.callDepth()); throw t; } break;  // keep the original site
+                case Op::Reraise: { Handle v = pop(); KiritoThrow t{v, excSpan_}; t.depth = static_cast<int>(vm_.callDepth() + in.a); throw t; } break;  // keep the original site
                 case Op::SaveExcSpan: { excSpans_[in.a] = excSpan_; } break;
                 case Op::RestoreExcSpan: { excSpan_ = excSpans_[in.a]; } break;
                 case Op::ExcMatch: {
@@ -538,7 +538,7 @@ public:
                         throw KiritoError("catch type must be a class, a built-in type, or a type-name String", in.span);
                     push(vm_.makeBool(isInstanceOf(vm_, exc, type)));
                 } break;
-                case Op::Throw: { Handle v = pop(); KiritoThrow t{v, in.span}; t.depth = static_cast<int>(vm_.callDepth()); throw t; } break;
+                case Op::Throw: { Handle v = pop(); KiritoThrow t{v, in.span}; t.depth = static_cast<int>(vm_.callDepth() + in.a); throw t; } break;
                 case Op::Return: { return pop(); } break;
                 default: {
                     // An opcode the dispatch doesn't know means a corrupt/truncated Proto — a VM

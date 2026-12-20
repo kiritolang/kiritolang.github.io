@@ -4,6 +4,7 @@
 // is the differential harness for that, plus targeted hygiene / side-effect-once / firing checks.
 #include <initializer_list>
 #include <iterator>
+#include <cstdio>
 #include <random>
 #include <string>
 
@@ -155,6 +156,51 @@ int main() {
             if (run1(true, src) != run1(false, src)) ++mismatches;
         }
         CHECK(mismatches == 0);
+    }
+
+    // ---- name-collision fuzz: helpers, parameters, locals and loop variables all draw their names from
+    //      ONE three-letter pool, so nearly every program has an inlined body whose name hides a helper of
+    //      the enclosing scope. The generators above never reuse a name, which is how the inliner once
+    //      shipped calling the helper instead of the parameter. ----
+    {
+        std::mt19937 rng(0xB1);
+        auto below = [&](std::size_t n) { return static_cast<std::size_t>(rng() % n); };
+        const std::string pool[] = {"a", "b", "c"};
+        const std::string bodies[] = {"x + 1", "x * 2", "0 - x", "x * x"};
+        int mismatches = 0, completed = 0;
+        for (int iter = 0; iter < 600; ++iter) {
+            std::string src;
+            for (const auto& name : pool)
+                src += "var " + name + " = " + (below(3) ? "Function" : "InlineFunction") + "(x): return " +
+                       bodies[below(4)] + "\n";
+            const std::string fn = pool[below(3)], val = pool[below(3)], other = pool[below(3)];
+            const std::string param = fn == val ? "v" : val;
+            const std::string expr = below(2) ? fn + "(" + param + ")" : fn + "(" + other + "(" + param + "))";
+            const std::string arg = pool[below(3)], n = std::to_string(below(9));
+            const std::string kind = below(2) ? "Function" : "InlineFunction";
+            switch (below(5)) {
+                case 0: src += "var go = " + kind + "(" + fn + ", " + param + "): return " + expr + "\n[go(" +
+                               arg + ", " + n + "), " + arg + "(3)]"; break;
+                case 1: src += "var go = InlineFunction(" + param + "):\n var " + fn + " = " +
+                               (below(2) ? "String" : "abs") + "\n return " + fn + "(" + param + ")\n[go(" + n +
+                               "), " + fn + "(3)]"; break;
+                case 2: src += "var out = []\nfor r in map(Function(" + fn + "): return " + fn + "(" + n + "), [" +
+                               arg + ", " + other + "]):\n out.append(r)\nout"; break;
+                case 3: src += "var go = " + kind + "(" + fn + ", " + param + "): return " + expr +
+                               "\nvar up = " + kind + "(" + fn + ", v): return go(" + fn + ", " + other +
+                               "(v))\n[up(" + arg + ", " + n + ")]"; break;
+                default: src += "var go = Function():\n var " + fn + " = Function(x): return x - 7\n"
+                               " var inner = " + kind + "(" + arg + ", v): return " + arg + "(v) + " + fn +
+                               "(v)\n return inner(" + other + ", " + n + ")\ngo()"; break;
+            }
+            const std::string inlined = run1(true, src);
+            if (inlined != run1(false, src)) {
+                if (++mismatches == 1) std::printf("first collision mismatch:\n%s\n", src.c_str());
+            }
+            if (inlined.rfind("ERR:", 0) != 0) ++completed;
+        }
+        CHECK(mismatches == 0);
+        CHECK(completed > 400);   // most programs must actually run, or the comparison proves nothing
     }
 
     // (Firing — that a candidate call actually becomes inline codegen, not a normal call — is confirmed

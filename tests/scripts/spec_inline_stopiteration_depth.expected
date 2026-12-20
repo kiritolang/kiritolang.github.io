@@ -1,0 +1,6 @@
+direct [1, 2]
+helper leaked StopIteration
+two helpers leaked StopIteration
+rethrown [1, 2]
+for loop leaked StopIteration
+sum leaked StopIteration

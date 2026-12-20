@@ -77,11 +77,11 @@ enum class Op : uint8_t {
     SwitchDispatch,   // a: (switches[a]) pop subject -> ip = the arm offset for key(subject), else default (O(1))
     SetupBlock,       // a: push an exception block (try/with): on a throw, unwind here with the exc value
     PopBlock,         //    pop the innermost exception block (left normally)
-    Reraise,          //    pop an exception value -> re-throw it (unmatched catch / after a finally)
+    Reraise,          // a: inlined calls it is spliced under; pop an exception value -> re-throw it (unmatched catch / after a finally)
     SaveExcSpan,      // a: excSpans[a] = the in-flight exception's span   (park it across a finally)
     RestoreExcSpan,   // a: the in-flight exception's span = excSpans[a]   (unpark it, before Reraise)
     ExcMatch,         //    type=pop, exc=pop -> push Bool(exc is an instance of the class `type`)
-    Throw,            //    pop -> throw it as a Kirito exception (assert/throw)
+    Throw,            // a: inlined calls it is spliced under; pop -> throw it as a Kirito exception
     Return,           //    pop -> return it from this frame
 };
 

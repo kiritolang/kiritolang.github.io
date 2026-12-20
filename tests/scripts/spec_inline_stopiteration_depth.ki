@@ -1,0 +1,64 @@
+# StopIteration ends an iteration only when `_next_` itself throws it; one leaking out of a helper is an
+# error. Inlining the helper used to erase that difference and silently cut the iteration short.
+var io = import("io")
+
+var attempt = Function(label, f):
+    try:
+        io.print(label, f())
+    catch as e:
+        io.print(label, "leaked", type(e))
+
+class Direct:
+    var _init_ = Function(self): self.n = 0
+    var _iter_ = Function(self): return self
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        if self.n > 2:
+            throw StopIteration()
+        return self.n
+
+class ViaHelper(Direct):
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        var check = InlineFunction(n):
+            if n > 2:
+                throw StopIteration()
+            return n
+        return check(self.n)
+
+class ViaTwoHelpers(Direct):
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        var check = InlineFunction(n):
+            if n > 2:
+                throw StopIteration()
+            return n
+        var relay = InlineFunction(n):
+            var r = check(n)
+            return r
+        return relay(self.n)
+
+# Handled in `_next_` and thrown again by `_next_` itself: a direct throw, so it ends the iteration.
+class Rethrown(Direct):
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        var check = InlineFunction(n):
+            if n > 2:
+                throw StopIteration()
+            return n
+        try:
+            return check(self.n)
+        catch as e:
+            throw e
+
+attempt("direct", Function(): return List(Direct()))
+attempt("helper", Function(): return List(ViaHelper()))
+attempt("two helpers", Function(): return List(ViaTwoHelpers()))
+attempt("rethrown", Function(): return List(Rethrown()))
+var loop = Function():
+    var seen = []
+    for x in ViaHelper():
+        seen.append(x)
+    return seen
+attempt("for loop", loop)
+attempt("sum", Function(): return sum(ViaHelper()))
