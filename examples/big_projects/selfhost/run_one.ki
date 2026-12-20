@@ -1,0 +1,16 @@
+# Run ONE program of the golden suite through the self-hosted interpreter, in scope or not.
+#
+#   ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run_one.ki NAME
+#
+# Run from the repository root. Exits 0 on a pass, 1 on a difference, 2 on bad usage.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var harness = import("harness")
+
+if len(arglist) != 1 or not path.exists(harness.SCRIPTS + "/" + arglist[0] + ".expected"):
+    io.eprint("usage: run_one.ki NAME   (a test in " + harness.SCRIPTS + " with a .expected file)")
+    sys.exit(2)
+var problem = harness.runCase(arglist[0])
+io.print("PASS " + arglist[0] if problem == "" else "FAIL " + arglist[0] + "  (" + problem + ")")
+sys.exit(0 if problem == "" else 1)

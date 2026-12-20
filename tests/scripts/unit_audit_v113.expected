@@ -36,7 +36,7 @@ detach: socket is closed
 -1
 -1
 True
-connect failed: Connection refused
+connect failed
 True
 4.0
 False

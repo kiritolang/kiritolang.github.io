@@ -56,6 +56,30 @@
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread",
         "KIRITO_ENABLE_TLS": "ON"
       }
+    },
+    {
+      "name": "release32",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-release32",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_FLAGS": "-O2 -pipe -Wall -Wextra -Wformat=2 -Wconversion -Wpointer-arith -Wpedantic -Werror -Wreorder -Wunused -Wshadow",
+        "CMAKE_EXE_LINKER_FLAGS": "-s",
+        "KIRITO_ENABLE_TLS": "ON"
+      },
+      "toolchainFile": "${sourceDir}/tools/cmake/linux-x86.cmake"
+    },
+    {
+      "name": "asan32",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-asan32",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -pipe -Wall -Wextra -Wformat=2 -Wconversion -Wpointer-arith -Wpedantic -Werror -fstack-protector-all -Wreorder -Wunused -Wshadow",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
+        "KIRITO_ENABLE_TLS": "ON"
+      },
+      "toolchainFile": "${sourceDir}/tools/cmake/linux-x86.cmake"
     }
   ]
 }

@@ -100,7 +100,7 @@ var crossVMInstanceCarriesClass = Function():
 
     var loaderSrc = "var d = import(\"dump\")\n"
     loaderSrc = loaderSrc + "var io2 = import(\"io\")\n"
-    loaderSrc = loaderSrc + "var w = d.load(\"" + blobPath + "\")\n"
+    loaderSrc = loaderSrc + "var w = d.load(\"" + blobPath.replace("\\", "\\\\") + "\")\n"
     loaderSrc = loaderSrc + "io2.print(String(w.n) + \":\" + String(w.dbl()))\n"
     var lf = io.open(loaderPath, "w")
     discard lf.write(loaderSrc)

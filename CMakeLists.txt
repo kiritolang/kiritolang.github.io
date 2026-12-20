@@ -26,11 +26,19 @@ option(KIRITO_ENABLE_LIBFUZZER "Build ki_fuzz (libFuzzer entrypoint) for coverag
 # are present we drop static linking entirely (a dynamic build is fine for the test/diagnostic
 # variant the sanitizers run under).
 string(FIND "${CMAKE_CXX_FLAGS}" "sanitize" _kirito_san)
+# 32-bit x86. SSE2 maths: the x87 default keeps extra precision in registers, so a result would depend on
+# how the compiler spilled it and differ from every other platform. 64-bit file offsets and times: the
+# 32-bit glibc defaults stop at 2 GB and at the year 2038.
+if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(i[3-6]86|x86)$" AND NOT MSVC)
+    add_compile_options(-msse2 -mfpmath=sse)
+    add_compile_definitions(_FILE_OFFSET_BITS=64 _TIME_BITS=64)
+    set(KIRITO_X86_32 ON)
+endif()
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 elseif(NOT _kirito_san EQUAL -1)
     # sanitizer build: link dynamically
-elseif(KIRITO_ENABLE_TLS)
+elseif(KIRITO_ENABLE_TLS OR (KIRITO_X86_32 AND NOT WIN32))   # i386 glibc's static libm has no fmod
     add_link_options(-static-libgcc -static-libstdc++)
 else()
     add_link_options(-static)
@@ -117,7 +125,12 @@ if(WIN32)
     if(MSVC)
         target_link_options(ki PRIVATE /STACK:67108864)
     else()
-        target_link_options(ki PRIVATE -Wl,--stack,67108864)
+        # Every thread reserves the same amount, and a 32-bit process has at most 4 GB to reserve from.
+        if(KIRITO_X86_32)
+            target_link_options(ki PRIVATE -Wl,--stack,16777216 -Wl,--large-address-aware)
+        else()
+            target_link_options(ki PRIVATE -Wl,--stack,67108864)
+        endif()
     endif()
 endif()
 

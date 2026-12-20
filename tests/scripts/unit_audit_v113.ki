@@ -389,7 +389,7 @@ var a184connecttimeout = Function():
         s.connect("127.0.0.1", 9)
         return "NO-ERROR"
     catch as e:
-        return e
+        return String(e).split(":")[0]   # the reason after the colon is the operating system's wording
 io.print(a184connecttimeout())
 
 # === A24-1 (statistics.mean int64 overflow): Float(sum(data)) summed all-Integer data in int64

@@ -106,12 +106,7 @@ run examples/big_projects/kgrad/test_extra.ki \
     examples/big_projects/kgrad/test_extra.ki
 
 if [ "$SELFHOST" -eq 1 ]; then
-    # selfhost/run_tests.ki drives the whole tests/scripts/*.ki golden suite through a
-    # Kirito-in-Kirito interpreter, so it is very slow. Cap it at an hour.
-    run examples/big_projects/selfhost/run_tests.ki \
-        timeout --preserve-status 3600 \
-        "$KI" --lib examples/big_projects/selfhost/lib \
-        examples/big_projects/selfhost/run_tests.ki
+    run examples/big_projects/selfhost tools/scripts/test_selfhost.sh --ki "$KI"
 else
     printf "  SKIP  examples/big_projects/selfhost/run_tests.ki (opt-in via --selfhost)\n"
     skip=$((skip + 1))

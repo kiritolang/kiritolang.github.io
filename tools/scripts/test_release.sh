@@ -7,7 +7,8 @@
 #   tests/errors/*.ki   -> the program must exit non-zero and its stderr must contain every line of
 #                          the matching .experr (each line is a required substring).
 #
-# Linux binaries run natively; Windows .exe binaries run under Wine (sudo apt-get install -y wine64).
+# Linux binaries run natively; Windows .exe binaries run under Wine (sudo apt-get install -y wine64), the
+# 32-bit one with the DLL set from tools/scripts/setup_x86.sh.
 #
 # Usage:
 #   scripts/test_release.sh                 # test every binary found in dist/
@@ -27,16 +28,19 @@ run_suite() {
     local args
     for s in tests/scripts/*.ki; do
         exp="${s%.ki}.expected"; [ -f "$exp" ] || continue
+        case "$label:$s" in *.exe:*/unit_sys_binary.ki) continue ;; esac   # drives cat, wc and od
         in="${s%.ki}.in"
         # Optional `<name>.args` sidecar (one argv token per line) supplies the script's command-line
         # arguments, so an arglist/argmain test runs with identical argv in every runner.
         args=(); argf="${s%.ki}.args"
         if [ -f "$argf" ]; then while IFS= read -r tok || [ -n "$tok" ]; do args+=("$tok"); done < "$argf"; fi
-        if [ -f "$in" ]; then actual="$("$@" "$s" "${args[@]}" < "$in" 2>/dev/null | tr -d '\r')"
-        else                  actual="$("$@" "$s" "${args[@]}" < /dev/null 2>/dev/null | tr -d '\r')"; fi
+        [ -f "$in" ] || in=/dev/null
+        # The exit code counts too: a sanitizer that aborts at shutdown has already printed the right output.
+        actual="$("$@" "$s" "${args[@]}" < "$in" 2>/dev/null)"; rc=$?
+        actual="${actual//$'\r'/}"
         expected="$(tr -d '\r' < "$exp")"
-        if [ "$actual" = "$expected" ]; then pass=$((pass + 1))
-        else echo "  FAIL       $s"; fail=$((fail + 1)); fi
+        if [ "$rc" -eq 0 ] && [ "$actual" = "$expected" ]; then pass=$((pass + 1))
+        else echo "  FAIL       $s (exit $rc)"; fail=$((fail + 1)); fi
     done
     for s in tests/errors/*.ki; do
         exp="${s%.ki}.experr"; [ -f "$exp" ] || continue
@@ -56,7 +60,12 @@ run_suite() {
 }
 
 # Pick a Wine runner for .exe binaries, if available.
-wine_runner() { command -v wine64 || command -v wine || true; }
+wine_runner() {
+    case "$1" in
+        *x86.exe) [ -x .deps/x86/bin/wine-x86 ] && echo "$PWD/.deps/x86/bin/wine-x86" ;;
+        *)        command -v wine64 || command -v wine ;;
+    esac || true
+}
 
 rc=0
 
@@ -76,9 +85,9 @@ for bin in dist/ki-linux-* ; do
 done
 for bin in dist/ki-windows-*.exe ; do
     found=1; echo "=== $(basename "$bin") ==="
-    w="$(wine_runner)"
+    w="$(wine_runner "$bin")"
     if [ -n "$w" ]; then run_suite "$(basename "$bin")" "$w" "$bin" || rc=1
-    else echo "  SKIP: install wine to run the .exe (sudo apt-get install -y wine64)"; fi
+    else echo "  FAIL: no runner — sudo apt-get install -y wine64, and tools/scripts/setup_x86.sh for x86"; rc=1; fi
 done
 # Sanitizer builds from build_all.sh — run the same suites with the sanitizer runtime active so a
 # third party gets a vetted, working interpreter. A sanitizer finding aborts the run loudly; leak
