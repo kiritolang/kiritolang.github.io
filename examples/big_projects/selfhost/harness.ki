@@ -1,173 +1,43 @@
-# The self-host test harness: which programs of the golden suite (tests/scripts) the self-hosted interpreter
-# must reproduce, and how one is run and judged. run_tests.ki runs them in one process; run_one.ki runs a
-# single one, which tools/scripts/test_selfhost.sh uses to run many side by side.
+# The self-host test harness: which of the project's own test programs the self-hosted interpreter must
+# reproduce, and how one is run and judged. run_tests.ki runs them in one process; run_one.ki runs a single
+# one, which tools/scripts/test_selfhost.sh uses to run many side by side.
+#
+# A case is named by its file under tests/: "scripts/NAME" must print exactly NAME.expected, and
+# "errors/NAME" must fail with a report containing every line of NAME.experr.
 var io = import("io")
 var path = import("path")
 var kirito = import("kirito")
 
-var SCRIPTS = "tests/scripts"
+var TESTS = "tests"
+var SCRIPTS = TESTS + "/scripts"
 var STDMODS = "examples/big_projects/selfhost/lib/stdmods"
 
 var readFile = Function(name) -> String:
     with io.open(name, "r") as handle:
         return handle.read()
+var readIfPresent = Function(name) -> String: return readFile(name) if path.exists(name) else ""
+var nonEmptyLines = Function(text) -> List: return List(filter(Function(line): return line != "", text.split("\n")))
 
-var readIfPresent = Function(name) -> String:
-    return readFile(name) if path.exists(name) else ""
-
-# Discover every <name>.ki that has a <name>.expected (skips library-only modules).
-# By default the slow/blocked programs are excluded so this stays a fast, green CTest. Pass "full"
-# as an argument to run every discovered program (incl. the slow hashing / fuzz ones).
-#
-# EXCLUSIONS. The self-host validates the CORE LANGUAGE (lexer/parser/evaluator: closures, classes,
-# exceptions, dicts, recursion, strings, control flow) by running real programs through it. It is NOT
-# a reimplementation of the C++ native stdlib, so programs that depend on native-only modules/types
-# are out of scope and excluded. Grouped by reason (the real interpreter tests all of these under
-# CTest/asan/tsan):
-# NOW IMPLEMENTED in pure Kirito (so their programs run through the self-host): the `Bytes` type,
-# container `apply`, `matrix.vector`/dot/cross/norm, the `complex` module (numbers + matrices/vectors),
-# the `gzip`/`zlib`(LZ77)/`hash`(crc32/adler32/crc64) compression+checksum stack, `semver`, and the
-# full `tensor` module (N-D arrays, broadcasting, linear algebra, einsum, reverse-mode autograd).
-#
-# REMAINING EXCLUSIONS, grouped by the genuine reason they can't (or shouldn't) match the native:
-#   * parallel — true multiprocessing (a KiritoDispatcher + OS threads); no sequential equivalent:
-#     parallel_basic, parallel_sync, probe_parallel, probe_parallel_adversarial, probe_parallel_fuzz,
-#     r7_parallel, r8_parallel, r7_net_regex, r8_net_regex, r9_net_parallel (import "parallel")
-#   * native-object introspection format — self-host values are ordinary Kirito classes, so `inspect`
-#     reports "<Name> instance:" with Kirito-shaped signatures, not the native "<Name> object:" with
-#     C++ signatures (and net.Socket / compiled-regex serde rejection): probe_inspect, spec_inspect,
-#     probe_surface, probe_trio, probe_serde_matrix, probe_binary_adversarial; path_module asserts on
-#     the native inspect(path) signatures (mkdir(path: String, exist_ok: Bool = False), ...) too
-#     (instances as Dict/Set keys used to be excluded here too — the host Dict/Set couldn't key on a
-#     boxed instance — but that is now supported: getMember/setItem/literals map an instance key
-#     through its _hash_ (or identity), so spec_serialize_native's DateTime-keyed Dict/Set now works
-#     and it is no longer excluded.)
-#   * intentional pure-Kirito divergences the suite asserts on: spec_serde (native rejection wording),
-#     spec_edges (empty-needle count)
-#   * VM introspection the educational tree-walker doesn't model: spec_traceback needs sys.traceback()
-#     — a per-frame call stack with source line numbers, which would mean threading a frame stack +
-#     line tracking through the hot call path (with naming of anonymous functions). Out of scope, like
-#     inspect's native-vs-Kirito format above.
-#   * compile-time static resolution: r8_language asserts an undefined name is rejected even inside a
-#     never-taken branch ("if False: return undefinedName"), i.e. BEFORE the function is ever called.
-#     The real interpreter has a dedicated scope-aware resolver pass (resolver.hpp) that walks every
-#     function body once at compile time; the self-host is a lazy tree-walker with no such pass — an
-#     undefined name only surfaces when that line actually executes. A naive "scan the whole body for
-#     free names" check can't be bolted on safely: legitimate recursion/mutual-recursion/forward
-#     references (a function calling itself or a sibling defined later in the module) would falsely
-#     trip it, since the resolver's actual algorithm is scope-MEMBERSHIP, not execution-order. Out of
-#     scope, like the two VM-introspection cases above.
-#   * other pre-existing exclusions: spec_modules, sample_pipeline, spec_fuzz, libraries, spec_net,
-#     spec_pass_todo, spec_tee, spec_io_stream
-#
-# SLOW (below) PASS but their KB-scale sha256 + LZ77 over the doubly-interpreted runtime takes minutes,
-# so they run only under `full`: spec_gzip, probe_compress_fuzz.
-#   * class_hash: exhaustively exercises _hash_ / _eq_ with Point instances as Dict/Set keys AND
-#     ITERATES those keys (`for k in pDict: k.x`). The self-host's guest Dict/Set is a HOST
-#     Dict/Set keyed by the value's hash integer, so iteration yields Integers, not the original
-#     instances. Fixing this would need an auxiliary hash→value map (or a compound bucket layout);
-#     out of scope for the illustrative tree-walker.
-#   * random_generators / random_prng_quality: the native dispatches between two real engines
-#     (xoshiro256++ and std::mt19937_64) and asserts (a) their streams differ and (b) each passes
-#     ~5σ statistical-quality tests. The self-host has a single LCG for both engine names, so
-#     "different engine → different stream" and the byte-balance / chi-square / autocorrelation
-#     tests can't be satisfied without reimplementing xoshiro AND MT19937_64 in pure Kirito. The
-#     API-parity fix (accepting `generator=` and exposing `.generator`) lives in stdmods/random.ki;
-#     the deep-statistical tests remain out of scope, like the audit_/deep_/r10_/r11_ families.
-var EXCLUDE = Set(["spec_modules", "spec_serde", "sample_pipeline", "spec_fuzz", "libraries", "spec_net", "spec_pass_todo", "spec_tee", "spec_io_stream", "parallel_basic", "parallel_sync", "probe_parallel", "probe_parallel_adversarial", "probe_surface", "probe_parallel_fuzz", "probe_binary_adversarial", "probe_inspect", "probe_serde_matrix", "probe_trio", "spec_edges", "spec_inspect", "spec_traceback", "path_module", "r8_language", "r7_parallel", "r8_parallel", "r7_net_regex", "r8_net_regex", "r9_net_parallel", "parallel_forkbomb_guard", "probe_http_client_abuse", "class_hash", "random_generators", "random_prng_quality", "labx_net", "labx_random", "r8_io_sys", "labx_serde", "cov_math_stats", "cov_serde_misc", "labx_compress_hash", "cov_hash_compress", "spec_net_primitives", "spec_net_tls", "spec_socket_tls", "unit_net_primitives", "verify_net", "unit_audit_v113", "verify_compress", "spec_class_qualname", "spec_class_qualname_adversarial", "spec_cov_json_serde"])
-# labx_net exercises net.Socket (a native OS socket — no pure-Kirito equivalent, like the other
-# `net`/`parallel` exclusions). labx_random requires TWO distinct native RNG engines (xoshiro256++ and
-# mt19937_64) with byte-exact, statistically-distinct streams — the self-host has a single LCG, the same
-# reason random_generators/random_prng_quality are excluded. r8_io_sys asserts the NATIVE inspect(sys)
-# signature format (createprocess's C++ signature), the same native-introspection-format reason as
-# spec_inspect/probe_inspect. All three pass on the native `ki` under CTest.
-# labx_serde constructs net.Socket() to assert serialization refuses a resource-like native — but
-# net.Socket is that same native OS socket with no pure-Kirito equivalent (see labx_net), so the test
-# cannot run through the self-host even though its JSON/serialize logic (parser, cycle guard, message
-# parity) is exercised by cov_serde_text/labx_compress_hash/r7_serde_data, which do pass.
-# cov_math_stats's final section is a secure module-level CSPRNG (random.hasentropy / randombytes /
-# randomhex / randomurlsafe): it needs OS cryptographic entropy, which the _os syscall surface exposed
-# to the self-host does not provide (only clocks) — the same native-only reason as labx_random's
-# distinct native RNG engines. Its math/statistics/seeded-PRNG coverage is exercised by cov_builtins
-# and labx_math/labx_scalars, which pass.
-# labx_compress_hash / cov_hash_compress: the pure-Kirito hash stack is CORRECT and exercised — a slice
-# run of labx_compress_hash passes every md5/sha1/sha256/sha384/sha512/hmac/pbkdf2/crc32/crc64/adler32/
-# generic-hash assertion (verified digests match the standard NIST/RFC vectors) and fails ONLY at the
-# first byte-framing check, `Bytes(zlib.compress(<String>))[1] == 156`. Native zlib/gzip return a
-# BYTE-BACKED String whose Bytes() recovers the raw DEFLATE stream; the self-host's String IS the host's
-# UTF-8 String, on which Bytes(String) is defined as UTF-8 ENCODING — so a lone framing byte 0x9C round-
-# trips to the pair 0xC2 0x9C (194,156), never 156. No code-point String UTF-8-encodes to arbitrary
-# binary (0x9C is an invalid standalone UTF-8 unit), so the String-in->String-out zlib/gzip contract with
-# byte-exact magic/CRC/Adler trailers is unrepresentable on the host String — the same native-String-
-# representation reason as spec_serde / probe_binary_adversarial / cov_serde_misc. cov_hash_compress adds
-# an independent hard wall: a 1,000,000-byte sha256, a 1,048,576-byte pbkdf2 output, and a 4096-round
-# pbkdf2 — byte-oriented crypto in pure Kirito under the doubly-interpreted runtime is ~35-97s per single
-# BLOCK, i.e. many hours for these, so it could not complete even if the framing were representable.
-# spec_net_primitives/spec_net_tls/spec_socket_tls/unit_net_primitives/verify_net/unit_audit_v113 all
-# require native OS sockets/TLS (net.Socket / net.tcpsocket / net.udpsocket) — the same native-only reason
-# as labx_net; the self-host net module is pure-Kirito with no socket syscalls (spec_net_tls's raw-TLS
-# path additionally overflows the host stack). verify_compress asserts byte-exact gzip framing over a
-# byte-backed String, the same unrepresentable native-String reason as labx_compress_hash/cov_hash_compress.
-# spec_class_qualname / spec_class_qualname_adversarial require QUALIFIED type names: type() of an
-# instance of a class defined in an imported USER module must read "module:Class" (so two same-named
-# classes in different modules are distinct), while main-script AND stdlib classes keep their bare name.
-# The self-host loads its own stdmods (complex/int/tensor/...) through the very same import path as user
-# modules, so qualifying by defining-module would rename every stdlib class ("complex:Complex",
-# "int:BigInt", ...) and break the pervasive bare-name type() checks the whole stdlib relies on; a
-# robust stdlib-vs-user split is a native-representation concern out of scope here. (The parser/interp
-# DID gain qualified `catch mod.Class` [identity-matched] and expression class bases from this round,
-# which fixed unit_audit_regressions and are kept.)
-# spec_cov_json_serde requires dump.dumps(<Function>) to succeed by capturing the function's SOURCE TEXT
-# (native serializes a callable as its source and re-compiles it on load). The self-host's tokens carry
-# only line/col (no byte offsets) and a function AST node has no source span, so capturing source needs
-# multi-file lexer/parser changes; representing functions in the serde graph is native-serialization
-# internals, the same boundary as the already-excluded cov_serde_misc. (Its json/serde-state coverage —
-# huge-int widening, lenient control chars, _getstate_-only dump — is exercised by cov_serde_text and
-# other serde goldens that pass.)
-# cov_serde_misc pins the native binary `dump` wire format (KDMP magic/version/tag bytes) and native
-# function/class SOURCE serialization (re-compiling a callable from stored source text) — native
-# serializer internals the pure-Kirito graph encoder represents differently, the same native-binary-
-# format reason as the already-excluded spec_serde / probe_serde_matrix / probe_binary_adversarial.
-# Belt-and-suspenders: any script importing the `parallel` module (true multiprocessing — no sequential
-# equivalent in a tree-walker) is out of scope for the pure-Kirito self-host even if not named above, so
-# a newly-added such script does not silently fail the run. Detected per-script by _usesNativeOnly.
-var _usesNativeOnly = Function(base):
-    return "import(\"parallel\")" in readFile(SCRIPTS + "/" + base + ".ki")
-# The `audit_*`, `deep_*`, and `r4_`/`r5_`/`r6_`/`r10_`/`r11_` families are the NATIVE-interpreter
-# audit suites — they deliberately probe native stdlib behaviour (Integer("0xFF"), Latin-1 case,
-# sys.arch, RFC-4180 csv, Matrix.shape, Tensor // and cumprod, native serde round-trips, agent-gap
-# regressions, doc invariants, ...) that the self-host's pure-Kirito stdmods don't replicate. They
-# all pass on the native `ki` under CTest; the self-host validates the CORE LANGUAGE via the
-# spec_*/probe_* corpus, so it skips the whole family by prefix (self-maintaining as more are
-# added). The r7-r9 families still run because they were curated to focus on language surfaces the
-# self-host does model; r10 and r11 were introduced later and drift into stdlib corners.
-var nativeAuditPrefixes = ["audit_", "deep_", "r4_", "r5_", "r6_", "r10_", "r11_"]
-var isNativeAudit = Function(base) -> Bool:
-    for p in nativeAuditPrefixes:
-        if base.startswith(p):
-            return True
-    return False
-# SLOW: these PASS through the self-host but their crypto/compression over KB-scale data is too slow
-# for the default fast CTest, so they are skipped unless `full` is given (the gzip/zlib/hash stack).
-# r8_serde_data is validated-but-impractical: its assertions all pass (verified in slices — the time
-# section 71/71, the fuzz section, and a scaled-down full run — after this round's fixes), but a full
-# run does a 600KB sha256, an O(blob^2 * 256) single-byte-mutation sweep, and thousands of fuzz
-# round-trips through the doubly-interpreted runtime, i.e. many minutes even under `full`.
-var SLOW = Set(["spec_gzip", "probe_compress_fuzz", "r8_serde_data"])
+# Out of scope: what pure Kirito cannot do, because it needs the operating system in a way no Kirito program
+# has, or OpenSSL. Being slow, or hard, is never a reason.
+var THREADS = "runs isolated interpreters on OS threads (the parallel module)"
+var SOCKETS = "opens network sockets"
+var TLS = "needs OpenSSL"
+var EXCLUDED = {}
+# Programs taking more than about a minute: only run in full.
+var SLOW = Set([])
 
 # The programs in scope, sorted. `full` adds the SLOW ones. Finding none means a wrong working directory,
 # which must not look like a pass.
 var selectCases = Function(full : Bool) -> List:
     var cases = []
-    for entry in path.listdir(SCRIPTS):
-        var base = entry[:-3]
-        if not entry.endswith(".ki") or not path.exists(SCRIPTS + "/" + base + ".expected"):
-            continue
-        if base in EXCLUDE or isNativeAudit(base) or _usesNativeOnly(base) or (base in SLOW and not full):
-            continue
-        cases.append(base)
+    for kind, expectation in [["scripts", ".expected"], ["errors", ".experr"]]:
+        for entry in path.listdir(TESTS + "/" + kind):
+            var name = kind + "/" + entry.removesuffix(".ki")
+            if entry.endswith(".ki") and path.exists(TESTS + "/" + name + expectation) and name not in EXCLUDED and (full or name not in SLOW):
+                cases.append(name)
     if len(cases) == 0:
-        throw "no self-host cases under " + SCRIPTS + " — run from the repository root"
+        throw "no self-host cases under " + TESTS + " — run from the repository root"
     return sorted(cases)
 
 var firstDifference = Function(got, want) -> String:
@@ -178,14 +48,23 @@ var firstDifference = Function(got, want) -> String:
             return f"line {number}: got [{pair[0]}] want [{pair[1]}]"
     return f"got {len(gotLines)} lines, want {len(wantLines)}"
 
-# Run one program through the self-host: "" if it reproduced its recorded output, else what went wrong.
+# Run one program through the self-host: "" if it did what is recorded, else what went wrong.
 var runCase = Function(name) -> String:
-    var base = SCRIPTS + "/" + name
-    var want = readFile(base + ".expected")
+    var base = TESTS + "/" + name
+    var mustFail = name.startswith("errors/")
     # `<name>.args` holds one command-line argument per line, as for the native runners.
-    var arguments = List(filter(Function(token): return token != "", readIfPresent(base + ".args").split("\n")))
+    var arguments = nonEmptyLines(readIfPresent(base + ".args"))
+    var dirs = [STDMODS, TESTS + "/errors" if mustFail else SCRIPTS]
     try:
-        var got = kirito.run5(readFile(base + ".ki"), readIfPresent(base + ".in"), [STDMODS, SCRIPTS], arguments)
+        var got = kirito.runProgram(readFile(base + ".ki"), readIfPresent(base + ".in"), dirs, arguments, base + ".ki")
+        if mustFail:
+            return "ran without an error"
+        var want = readFile(base + ".expected")
         return "" if got == want else firstDifference(got, want)
-    catch as e:
-        return e["selfhost_error"] if isinstance(e, "Dict") and "selfhost_error" in e else String(e)
+    catch Dict as failure:
+        if not mustFail:
+            return failure["selfhost_error"]
+        for line in nonEmptyLines(readFile(base + ".experr")):
+            if line not in failure["report"]:
+                return f"want [{line}] got [{failure['selfhost_error']}]"
+        return ""

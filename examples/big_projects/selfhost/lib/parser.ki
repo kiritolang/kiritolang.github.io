@@ -32,7 +32,7 @@ class Parser:
         return t
     var fail = Function(self, message, tok = None):
         var at = self.tok if tok == None else tok
-        throw String(at["line"]) + ":" + String(at["col"]) + ": " + message
+        throw lexer.SyntaxFault(at["line"], at["col"], message)
     var justClosed = Function(self): return self.closedAt == self.i
     var atOp = Function(self, op): return self.tok["t"] == "op" and self.tok["v"] == op
     var atKw = Function(self, word): return self.tok["t"] == "kw" and self.tok["v"] == word
@@ -100,9 +100,10 @@ class Parser:
 
     # Every statement node records the line it starts on, for tracebacks.
     var statement = Function(self):
-        var line = self.tok["line"]
+        var start = self.tok
         var node = self.unmarkedStatement()
-        node["line"] = line
+        node["line"] = start["line"]
+        node["col"] = start["col"]
         return node
     var unmarkedStatement = Function(self):
         var t = self.tok
@@ -124,11 +125,15 @@ class Parser:
             if target["k"] == "name":
                 labelFunction(target["v"], value)
             return {"k": "assign", "target": target, "e": value}
+        for item in target["items"] if target["k"] == "tuple" else [target]:
+            if item["k"] == "star":
+                self.fail("starred expression is only valid as an assignment target", item["at"])
         self.endStatement()
         return {"k": "expr", "e": target}
     var targetElement = Function(self):
+        var start = self.tok
         if self.eatOp("*"):
-            return {"k": "star", "e": self.expression()}
+            return {"k": "star", "e": self.expression(), "at": start}
         return self.expression()
     var checkTarget = Function(self, target):
         if target["k"] == "tuple":

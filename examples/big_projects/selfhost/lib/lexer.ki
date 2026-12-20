@@ -48,9 +48,13 @@ var _parseRadix = Function(digits, base):
         val = val * base + _digitVal(c)
     return val
 
-# A small error carrier with line/col so the runner can report it like the real interpreter.
-var lexError = Function(line, col, msg):
-    throw String(line) + ":" + String(col) + ": " + msg
+# What the lexer and the parser throw.
+class SyntaxFault:
+    var _init_ = Function(self, line, col, message):
+        self.line = line
+        self.col = col
+        self.message = message
+var lexError = Function(line, col, msg): throw SyntaxFault(line, col, msg)
 
 # Read a (possibly prefixed) numeric literal starting at i; returns [token, nextIndex].
 var _readNumber = Function(src, n, i, line, col):
@@ -60,11 +64,12 @@ var _readNumber = Function(src, n, i, line, col):
         var base = src[i + 1]
         i = i + 2
         var digits = ""
-        while i < n and (_isAlnum(src[i])):
+        var allowed = "0123456789abcdefABCDEF" if base in "xX" else ("01" if base in "bB" else "01234567")
+        while i < n and src[i] in allowed:
             digits = digits + src[i]
             i = i + 1
         if len(digits) == 0:
-            lexError(line, col, "numeric literal: base prefix '0" + base + "' with no digits")
+            lexError(line, col, "invalid numeric literal '0" + base + "'")
         var val = 0
         if base == "x" or base == "X":
             val = _parseRadix(digits, 16)
@@ -163,9 +168,10 @@ var _stringStart = Function(src, n, i):
 # Read a string body starting at the opening quote `qi` (single or triple, ' or "). Keeps backslash
 # escape pairs verbatim so a \" / \' doesn't end the string; the caller decodes (unless raw). A
 # single-line form may not cross a newline; a triple form may. Returns [rawBody, nextIndex].
-var _readStr = Function(src, n, qi, line, col):
+var _readStr = Function(src, n, qi, line, col, isFormat):
     var q = src[qi]
     var triple = qi + 2 < n and src[qi + 1] == q and src[qi + 2] == q
+    var unterminated = Function(): return lexError(line, col, "unterminated " + ("triple-quoted " if triple else "") + ("f-string" if isFormat else "string"))
     var i = (qi + 3) if triple else (qi + 1)
     var raw = ""
     while i < n:
@@ -176,7 +182,7 @@ var _readStr = Function(src, n, qi, line, col):
             if src[i] == q:
                 return [raw, i + 1]
             if src[i] == "\n":
-                lexError(line, col, "unterminated string literal")
+                unterminated()
         if src[i] == "\\":
             raw = raw + src[i]
             i = i + 1
@@ -186,7 +192,7 @@ var _readStr = Function(src, n, qi, line, col):
         else:
             raw = raw + src[i]
             i = i + 1
-    lexError(line, col, "unterminated string literal")
+    unterminated()
 
 # Index of the format-spec ':' in an f-string hole — the first colon at bracket depth 0, so a
 # colon inside a slice (xs[1:]) or call is not mistaken for the spec separator. -1 if none.
@@ -383,7 +389,7 @@ var tokenize = Function(src):
             var isRaw = ss[0]
             var isF = ss[1]
             var qi = ss[2]
-            var rs = _readStr(src, n, qi, line, colNow)
+            var rs = _readStr(src, n, qi, line, colNow, ss[1])
             var body = rs[0]
             var nextI = rs[1]
             if isF:
@@ -433,7 +439,9 @@ var tokenize = Function(src):
             toks.append({"t": "op", "v": c, "line": line, "col": colNow, "pos": i, "end": i + 1})
             i = i + 1
             continue
-        lexError(line, colNow, "unexpected character '" + c + "'")
+        if c == "!":
+            lexError(line, colNow, "unexpected '!' (did you mean '!=' or 'not'?)")
+        lexError(line, colNow, "unexpected character '" + (c if c >= " " and c <= "~" else "\\x" + hex(c.encode()[0])[2:].zfill(2)) + "'")
 
     if pendingContent:
         toks.append({"t": "newline", "v": "", "line": line, "col": 1})

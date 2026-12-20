@@ -368,24 +368,27 @@ var lessThan = Function(a, b):
         return a._lt_(b)
     throw "cannot order '" + typeName(a) + "' and '" + typeName(b) + "'"
 
-# The items of a List in stable order of `key(item)`, called once per item. A merge sort.
+# The items of a List in stable order of `key(item)`, called once per item. A merge sort that compares in the
+# same order as the native one, so that even an inconsistent `_lt_` gives the same result.
 var ordered = Function(items, key, reverse):
     var keyed = []
     for item in items:
         keyed.append([item if key == None else callValue(key, [item], NO_KEYWORDS), item])
-    return List(map(Function(pair): return pair[1], mergeSort(keyed, reverse)))
+    var half = (len(keyed) + 1) // 2
+    return List(map(Function(pair): return pair[1], merge(mergeSort(keyed[:half], reverse), mergeSort(keyed[half:], reverse), reverse)))
 var mergeSort = Function(pairs, reverse):
-    var n = len(pairs)
-    if n <= SHORT_RUN:
-        return insertionSort(pairs, reverse)
-    var left = mergeSort(pairs[:n // 2], reverse)
-    var right = mergeSort(pairs[n // 2:], reverse)
+    var runs = List(map(Function(start): return insertionSort(pairs[start:start + SHORT_RUN], reverse), range(0, len(pairs), SHORT_RUN)))
+    while len(runs) > 1:
+        runs = List(map(Function(i): return merge(runs[i], runs[i + 1], reverse) if i + 1 < len(runs) else runs[i], range(0, len(runs), 2)))
+    return runs[0] if len(runs) > 0 else []
+# Descending swaps the operands instead of the result, so equal items keep their order.
+var precedes = Function(x, y, reverse): return lessThan(y[0], x[0]) if reverse else lessThan(x[0], y[0])
+var merge = Function(left, right, reverse):
     var out = []
     var i = 0
     var j = 0
     while i < len(left) and j < len(right):
-        # Descending swaps the operands instead of the result, so equal items keep their order.
-        if lessThan(left[i][0], right[j][0]) if reverse else lessThan(right[j][0], left[i][0]):
+        if precedes(right[j], left[i], reverse):
             out.append(right[j])
             j = j + 1
         else:
@@ -395,15 +398,14 @@ var mergeSort = Function(pairs, reverse):
 
 var SHORT_RUN = 7
 var insertionSort = Function(pairs, reverse):
-    var out = []
-    for pair in pairs:
-        var i = len(out)
-        while i > 0 and (lessThan(out[i - 1][0], pair[0]) if reverse else lessThan(pair[0], out[i - 1][0])):
-            i = i - 1
-        out.append(pair)
-        for j in range(len(out) - 1, i, -1):
-            out[j] = out[j - 1]
-        out[i] = pair
+    var out = pairs[:1]
+    for pair in pairs[1:]:
+        var i = 0
+        if not precedes(pair, out[0], reverse):
+            i = len(out)
+            while precedes(pair, out[i - 1], reverse):
+                i = i - 1
+        out.insert(i, pair)
     return out
 
 # ---- argument checks ----
@@ -593,18 +595,23 @@ var endsWith = Function(s, a):
     var window = _clampWindow(len(s), at(a, 1), at(a, 2))
     return window[1] - len(suffix) >= window[0] and s[window[1] - len(suffix):window[1]] == suffix
 # A justified String: how much of the padding goes to the left.
+var MAX_WIDTH = 256 * 1024 * 1024
+var checkedWidth = Function(width, name):
+    if width > MAX_WIDTH:
+        throw name + " width too large"
+    return width
 var padded = Function(name, leftShare):
     var run = Function(s, a):
         var width = need(at(a, 0), "Integer", name + " expects an Integer width")
         var fill = at(a, 1, " ")
         if type(fill) != "String" or len(fill) != 1:
             throw name + " fill must be a single character"
-        var total = max(0, width - len(s))
+        var total = checkedWidth(width, name) - len(s) if width > len(s) else 0
         var left = leftShare(total)
         return fill * left + s + fill * (total - left)
     return [["width", "fillchar"], 0, "", run]
 var zfill = Function(s, a):
-    var zeros = "0" * max(0, need(at(a, 0), "Integer", "zfill expects an Integer width") - len(s))
+    var zeros = "0" * max(0, checkedWidth(need(at(a, 0), "Integer", "zfill expects an Integer width"), "zfill") - len(s))
     return s[0] + zeros + s[1:] if len(s) > 0 and (s[0] == "-" or s[0] == "+") else zeros + s
 var partition = Function(s, i, sep, missing): return missing if i < 0 else [s[:i], sep, s[i + len(sep):]]
 var separator = Function(a, name):

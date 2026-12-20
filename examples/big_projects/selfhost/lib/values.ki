@@ -21,6 +21,9 @@ var UNSET_TYPE = type(UNSET)
 # native code, which is not subject to private-member rules.
 var TRUSTED = "trusted"
 
+# Is this the owner of code in a stand-in?
+var isNative = Function(owner): return type(owner) == "String" or type(owner) == CLASS and owner.native
+
 # ---- boxes ----
 class Box:
     var resource = False                  # holds something of the operating system, such as a file
@@ -37,7 +40,7 @@ class Box:
 # An error is leaving the function `name`: note the frame, innermost first. St["line"] is the line of the
 # failing statement, if one recorded it.
 var traced = Function(St, name, line, file):
-    St["trace"].append([name if name != "" else "<function>", St["line"] if St["line"] > 0 else line, file])
+    St["trace"].append([name if name != "" else "<function>", St["line"] if St["line"] > 0 else line, file, St["col"] if St["line"] > 0 else 0])
     St["line"] = 0
 
 # The code shared by every closure made from one function literal.
@@ -52,7 +55,12 @@ class Code:
         # Part of a stand-in for a C++ module: annotations are documentation, and errors are worded as those
         # of a native callable.
         self.native = node["native"]
-        self.simple = self.native or len(node["ret"]) == 0 and all(map(Function(p): return len(p["ann"]) == 0, node["params"]))
+        # A stand-in's parameter `_rest` gets all further positional arguments, as a List. After it,
+        # a last parameter `_named` gets all keyword arguments, as a Dict.
+        var names = List(map(Function(p): return p["name"], node["params"]))
+        self.named = self.native and "_named" in names
+        self.variadic = self.native and "_rest" in names
+        self.simple = self.native and not self.variadic or not self.native and len(node["ret"]) == 0 and all(map(Function(p): return len(p["ann"]) == 0, node["params"]))
         self.locals = [UNSET] * (node["slots"] - self.arity)
         self.run = None                   # frame -> result; compiled on the first call
         self.yieldsvalue = False          # True: `run` returns the value itself, not a signal
@@ -68,7 +76,7 @@ class Func(Box):
     var call = Function(self, args, kwargs, hidden):
         var code = self.code
         var frame = [self.frame, self.owner]
-        if code.native and hidden > 0 and len(args) > code.arity:
+        if code.native and hidden > 0 and len(args) > code.arity and not code.variadic:
             args = args[:code.arity]      # a native method ignores surplus arguments
         if code.simple and len(kwargs) == 0 and len(args) == code.arity:
             frame.extend(args)
@@ -85,7 +93,10 @@ class Func(Box):
         try:
             result = code.run(frame)
         catch as e:
-            traced(St, code.name, code.node["line"], code.node["file"])
+            if code.native:               # native frames are not part of a traceback: the caller's line counts
+                St["line"] = 0
+            else:
+                traced(St, code.name, code.node["line"], code.node["file"])
             throw e
         St["depth"] = depth
         if not code.yieldsvalue:
@@ -95,18 +106,20 @@ class Func(Box):
         return result
 
 class Native(Box):
-    var _init_ = Function(self, St, name, run, params = None, required = 0):
+    # `bounded` False: a method, which ignores surplus arguments
+    var _init_ = Function(self, St, name, run, params = None, required = 0, bounded = True):
         self.St = St
         self.name = name
         self.run = run                    # (St, args, kwargs) -> value
         self.params = params              # parameter names to bind keywords to, or None: `run` does it
         self.required = required
+        self.bounded = bounded
     var typename = Function(self): return "Function"
     var _str_ = Function(self): return "<function " + self.name + ">"
     var call = Function(self, args, kwargs, hidden):
         if self.params == None:
             return self.run(self.St, args, kwargs)
-        var bound = bindNative(args, kwargs, self.params, self.name, self.required, True)
+        var bound = bindNative(args, kwargs, self.params, self.name, self.required, self.bounded)
         return self.run(self.St, bound if len(kwargs) == 0 else withoutGaps(bound), NO_KEYWORDS)
 
 # A guest method together with its receiver.
@@ -249,10 +262,13 @@ class Instance(Box):
         if name in self.attrs:
             return self.attrs[name]
         if not self.cls.has(name):
+            var getter = self.cls.find("_get_" + name + "_") if self.cls.native else None
+            if getter != None:            # a computed attribute of a native type
+                return getter.call([self], NO_KEYWORDS, 0)
             throw ("type '" + self.cls.name + "'" if self.cls.native else "'" + self.cls.name + "' object") + " has no attribute '" + name + "'"
         return bindMember(self, self.cls.find(name), name)
     var setMember = Function(self, name, value, owner):
-        if self.cls.native and type(owner) != "String" and (type(owner) != CLASS or not owner.native):
+        if self.cls.native and not isNative(owner):
             throw "type '" + self.cls.name + "' has no attribute '" + name + "'"
         checkPrivate(self, name, owner)
         self.attrs[name] = value
@@ -413,6 +429,11 @@ var callValue = Function(f, args, kwargs):
 # Bind the arguments of a guest function into its new frame, in parameter order.
 var bindArguments = Function(code, args, kwargs, hidden, frame):
     var params = code.params
+    if code.variadic:
+        var collected = collectArguments(code, args, kwargs)
+        if len(collected) == len(params):
+            frame.extend(collected)
+            return None
     if code.native:
         var label = code.name if code.name != "_init_" else frame[OWNER].name
         var required = 0
@@ -452,6 +473,22 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
             throw "argument '" + param["name"] + "' must be " + describeAnnotation(param["ann"]) + ", got " + typeName(value)
         frame.append(value)
 
+# The frame values of a variadic stand-in, or the arguments unchanged if too few were given.
+var collectArguments = Function(code, args, kwargs):
+    if len(kwargs) > 0 and not code.named:
+        throw code.name + "() got an unexpected keyword argument '" + kwargs[0][0] + "'"
+    var fixed = code.arity - (2 if code.named else 1)
+    if len(args) < fixed:
+        return args
+    var out = args[:fixed] + [args[fixed:]]
+    if code.named:
+        var table = {}
+        for pair in kwargs:
+            if pair[0] in table:
+                throw code.name + "() got multiple values for argument '" + pair[0] + "'"
+            table[pair[0]] = pair[1]
+        out.append(table)
+    return out
 # Merge keywords into the positional arguments of a native callable whose parameters are `params`. With
 # `bounded`, too many positional arguments are an error (some native methods ignore the surplus).
 var bindNative = Function(args, kwargs, params, name, required, bounded):
@@ -473,8 +510,12 @@ var bindNative = Function(args, kwargs, params, name, required, bounded):
         out[at] = pair[1]
     for i in range(required):
         if i not in given:
+            if not bounded and name not in SIGNATURED:
+                throw name + "() expected at least " + String(required) + " argument(s), got " + String(len(args))
             throw name + "() missing required argument '" + params[i] + "'"
     return out
+# The native methods declared with a full signature; the others only count their arguments.
+var SIGNATURED = Set(["compare"])
 # A parameter skipped by a later keyword holds UNSET; a builtin reads it as None.
 var withoutGaps = Function(args): return List(map(Function(v): return None if type(v) == UNSET_TYPE else v, args))
 

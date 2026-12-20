@@ -98,6 +98,33 @@ var notMember = Function(a, b):
 var BINARY = {"+": add, "-": subtract, "*": multiply, "/": divide, "//": floorDivide, "%": modulo, "**": power, "<": less, "<=": lessEqual, ">": greater, ">=": greaterEqual, "==": equal, "!=": notEqual, "in": member, "notin": notMember}
 
 # ---- calls ----
+# The bit operations, as cheap as the operators. `slow` is the builtin itself: it has the error messages.
+var bitandCall = Function(a, b, slow):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return bitand(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+var bitorCall = Function(a, b, slow):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return bitor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+var bitxorCall = Function(a, b, slow):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return bitxor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+var shlCall = Function(a, b, slow):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return shl(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+var shrCall = Function(a, b, slow):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return shr(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+var DIRECT = {"bitand": bitandCall, "bitor": bitorCall, "bitxor": bitxorCall, "shl": shlCall, "shr": shrCall}
 # All argument expressions evaluated, in order, into a List.
 var positional = Function(parts):
     var n = len(parts)
@@ -148,6 +175,21 @@ var unpack = Function(value, count, starAt):
         throw "expected at least " + String(count - 1) + " values to unpack, got " + String(len(items))
     var after = len(items) - (count - 1 - starAt)
     return items[:starAt] + [items[starAt:after]] + items[after:]
+
+# A call of a builtin with as many arguments as it has parameters needs no binding.
+var directCall = Function(node, plain, named):
+    var fn = node["fn"]
+    if fn["k"] != "name" or fn["hops"] >= 0 or type(fn["value"]) != values.NATIVE or len(named) > 0:
+        return None
+    var native = fn["value"]
+    if native.params == None or len(plain) != len(native.params):
+        return None
+    var St = native.St
+    var run = native.run
+    if native.name in DIRECT:
+        return DIRECT[native.name](plain[0], plain[1], Function(values): return run(St, values, NO_KEYWORDS))
+    var args = positional(plain)
+    return Function(f): return run(St, args(f), NO_KEYWORDS)
 
 class Compiler:
     var _init_ = Function(self, St, kind, name, file, body, known):
@@ -289,6 +331,9 @@ class Compiler:
                 var obj = receiver(f)
                 var given = args(f)
                 return callMember(obj, name, given, kwargs(f), f[OWNER])
+        var direct = directCall(node, plain, named)
+        if direct != None:
+            return direct
         var callee = self.expression(node["fn"])
         return Function(f):
             var fn = callee(f)
@@ -352,9 +397,11 @@ class Compiler:
     var note = Function(self, node):
         var St = self.St
         var line = node.get("line", 0)
+        var col = node.get("col", 0)
         return Function(error):
             if St["line"] == 0:
                 St["line"] = line
+                St["col"] = col
             return error
     var returning = Function(self, node):
         if node["e"] == None:
@@ -370,20 +417,25 @@ class Compiler:
         var e = self.expression(node["e"])
         var St = self.St
         var line = node.get("line", 0)
+        var col = node.get("col", 0)
         return Function(f):
             var value = e(f)
+            St["thrown"] = None if values.isNative(f[OWNER]) else value      # a native error is not "thrown"
             St["throwdepth"] = St["depth"]
             St["line"] = line
+            St["col"] = col
             St["trace"].clear()
             throw value
     var assertion = Function(self, node):
         var cond = self.expression(node["cond"])
         var message = None if node["msg"] == None else self.expression(node["msg"])
         var note = self.note(node)
+        var St = self.St
         return Function(f):
             try:
                 if not cond(f):
-                    throw "assertion failed" if message == None else message(f)
+                    St["thrown"] = "assertion failed" if message == None else message(f)
+                    throw St["thrown"]
             catch as error:
                 throw note(error)
             return None
@@ -616,6 +668,17 @@ var buildClass = Function(St, node, frame, base, body):
     St["classes"][node["qualified"]] = cls
     return cls
 
+# What is known about an exception on its way out, put aside while handlers and `finally` run other code.
+var inFlight = Function(St, e, depth):
+    St["depth"] = depth
+    return [e, St["throwdepth"], St["thrown"], St["line"], St["col"], St["trace"].copy()]
+var resumed = Function(St, pending):
+    St["throwdepth"] = pending[1]
+    St["thrown"] = pending[2]
+    St["line"] = pending[3]
+    St["col"] = pending[4]
+    St["trace"] = pending[5]
+    return pending[0]
 # try/catch/finally. `handlers` are [type or None, slot or None, body].
 # `name` is the function the statement is in.
 var guarded = Function(St, name, file, body, handlers, cleanup):
@@ -630,12 +693,11 @@ var guarded = Function(St, name, file, body, handlers, cleanup):
     return Function(f):
         var depth = St["depth"]
         var signal = None
-        var pending = None                # [exception, the call depth it was thrown at]
+        var pending = None
         try:
             signal = body(f)
         catch as e:
-            pending = [e, St["throwdepth"]]
-            St["depth"] = depth
+            pending = inFlight(St, e, depth)
         if pending != None and len(handlers) > 0:
             try:
                 var handled = handle(f, pending[0])
@@ -643,15 +705,13 @@ var guarded = Function(St, name, file, body, handlers, cleanup):
                     signal = handled[0]
                     pending = None
             catch as e:
-                pending = [e, St["throwdepth"]]
-                St["depth"] = depth
+                pending = inFlight(St, e, depth)
         if cleanup != None:
             var leaving = cleanup(f)
             if leaving != None:
                 return leaving            # a return, break or continue in `finally` drops the exception
         if pending != None:
-            St["throwdepth"] = pending[1]
-            throw pending[0]
+            throw resumed(St, pending)
         return signal
 
 var literal = Function(c, node):
@@ -661,6 +721,7 @@ var literal = Function(c, node):
 var renderTrace = Function(St, name, file):
     values.traced(St, name, 0, file)
     var lines = ["Traceback (most recent call last):"]
+    St["origin"] = St["trace"][0]
     for entry in St["trace"][::-1]:
         lines.append("  File \"" + entry[2] + "\", line " + String(entry[1]) + ", in " + entry[0])
     St["lasttraceback"] = "\n".join(lines) + "\n"

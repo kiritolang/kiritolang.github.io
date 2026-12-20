@@ -126,7 +126,7 @@ var builtinHasattr = Function(St, a, k):
     var name = need(a[1], "String", "hasattr: name (2nd argument) must be a String")
     var kind = type(obj)
     if kind == INSTANCE:
-        return name == "_super_" or name in obj.attrs or obj.cls.has(name)
+        return name == "_super_" or name in obj.attrs or obj.cls.has(name) or obj.cls.native and obj.cls.has("_get_" + name + "_")
     if kind == values.MODULE:
         return name in obj.members
     if kind in PLAIN:
@@ -286,7 +286,7 @@ var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Fl
     "splitext": "splitext(path: String) -> List", "exists": "exists(path: String) -> Bool",
     "isfile": "isfile(path: String) -> Bool", "isdir": "isdir(path: String) -> Bool",
     "getsize": "getsize(path: String) -> Integer", "listdir": "listdir(path: String) -> List",
-    "walk": "walk(dir: String) -> List", "getcwd": "getcwd() -> String",
+    "walk": "walk(dir: String) -> List", "getcwd": "getcwd() -> String", "gettempdir": "gettempdir() -> String", "fasttemp": "fasttemp() -> String",
     "mkdir": "mkdir(path: String, exist_ok: Bool = False) -> Bool",
     "remove": "remove(path: String, missing_ok: Bool = False) -> Bool",
     "rmtree": "rmtree(path: String, missing_ok: Bool = False) -> Bool",
@@ -295,12 +295,15 @@ var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Fl
 
 var memberLine = Function(name, member, native):
     if type(member) == values.FUNCTION:
-        return signature(name, member) + ("  [native]" if native and member.code.native else "")
+        return variadicLine(name) if member.code.variadic else signature(name, member) + ("  [native]" if native and member.code.native else "")
     if type(member) == values.CLASS and member.native:
         return constructorSignature(member) + ("  [native]" if native else "")
     if type(member) == values.NATIVE:
-        return _NATIVE_SIGS.get(member.name, member.name + "(...)  [native]")
+        if member.name not in _NATIVE_SIGS:
+            return member.name + "(...)  [native]"
+        return _NATIVE_SIGS[member.name] + ("  [native]" if native and not _NATIVE_SIGS[member.name].endswith("[native]") else "")
     return name + ": " + typeName(member)
+var variadicLine = Function(name): return name + "(...)  [native]"
 var signature = Function(name, f): return name + "(" + parameterList(f.code.params, f.code.native) + ")" + returned(f.code.ret)
 var returned = Function(names): return "" if len(names) == 0 else " -> " + values.renderAnnotation(names)
 # A user function's defaults are evaluated per call, so they show as `...`; a native one's are constants.
@@ -318,6 +321,8 @@ var constantText = Function(node):
     return "\"" + node["v"] + "\"" if type(node["v"]) == "String" else String(node["v"])
 var constructorSignature = Function(cls):
     var init = cls.find("_init_")
+    if init != None and init.code.variadic:
+        return cls.name + "(...)"
     return cls.name + "(" + parameterList(init.code.params[1:] if init != None else [], True) + ") -> " + cls.name
 var listing = Function(title, lines):
     return title + ":" + "".join(List(map(Function(line): return "\n  " + line, lines if len(lines) > 0 else ["(empty)"])))
@@ -339,7 +344,7 @@ var builtinInspect = Function(St, a, k):
     var v = a[0]
     var kind = type(v)
     if kind == values.NATIVE:
-        return memberLine(v.name, v, True)
+        return memberLine(v.name, v, False)
     if kind == values.FUNCTION:
         return signature(v.code.name if v.code.native else "function", v)
     if kind == values.BOUND or kind == methods.HOST_METHOD:

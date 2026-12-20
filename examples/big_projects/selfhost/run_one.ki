@@ -2,15 +2,17 @@
 #
 #   ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run_one.ki NAME
 #
-# Run from the repository root. Exits 0 on a pass, 1 on a difference, 2 on bad usage.
+# NAME is a file under tests/ without its extension: scripts/spec_dict, errors/uncaught_throw, or just
+# spec_dict for one in scripts/. Run from the repository root. Exits 0 on a pass, 1 on a difference, 2 on bad usage.
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var harness = import("harness")
 
-if len(arglist) != 1 or not path.exists(harness.SCRIPTS + "/" + arglist[0] + ".expected"):
-    io.eprint("usage: run_one.ki NAME   (a test in " + harness.SCRIPTS + " with a .expected file)")
+var base = "" if len(arglist) != 1 else (arglist[0] if "/" in arglist[0] else "scripts/" + arglist[0])
+if not path.exists(harness.TESTS + "/" + base + (".experr" if base.startswith("errors/") else ".expected")):
+    io.eprint("usage: run_one.ki NAME   (scripts/NAME with a .expected file or errors/NAME with a .experr file)")
     sys.exit(2)
-var problem = harness.runCase(arglist[0])
+var problem = harness.runCase(base)
 io.print("PASS " + arglist[0] if problem == "" else "FAIL " + arglist[0] + "  (" + problem + ")")
 sys.exit(0 if problem == "" else 1)

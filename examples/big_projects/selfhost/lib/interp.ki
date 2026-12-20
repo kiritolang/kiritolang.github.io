@@ -7,6 +7,7 @@ var hostSys = import("sys")
 var hostTime = import("time")
 var hostRandom = import("random")
 var hostDump = import("dump")
+var lexer = import("lexer")
 var parser = import("parser")
 var resolver = import("resolver")
 var compiler = import("compiler")
@@ -30,32 +31,41 @@ var readSource = Function(name):
     with hostIo.open(name, "r") as handle:
         return handle.read()
 var isAbsolute = Function(name): return name.startswith("/") or name.startswith("\\\\") or name[1:2] == ":"
-# A module the native interpreter carries as Kirito source, or "".
-var frozenSource = Function(name):
-    var file = readSource(FROZEN)
-    for constant in [name, name + "_mod"]:
-        var parts = file.split("string_view " + constant + " = R\"KI(", 1)
-        if len(parts) == 2:
-            return parts[1].split(")KI\"", 1)[0]
-    return ""
-# The directory a module is found in (FROZEN for a native one) and its source.
-var findModule = Function(St, name):
-    var native = "" if isAbsolute(name) else frozenSource(name)
-    if native != "":
-        return [FROZEN, native]
+# The modules the native interpreter carries as Kirito source: name -> source.
+var frozenModules = Function():
+    var out = {}
+    for part in readSource(FROZEN).split("string_view ")[1:]:
+        var opened = part.split(" = R\"KI(", 1)
+        if len(opened) == 2:
+            out[opened[0].removesuffix("_mod")] = opened[1].split(")KI\"", 1)[0]
+    return out
+# The file a module is in, or "" if there is none.
+var fileOf = Function(St, name):
+    var base = name.removesuffix(".ki")
     for dir in [""] if isAbsolute(name) else St["importdirs"]:
-        var file = name + ".ki" if dir == "" else dir + "/" + name + ".ki"
+        var file = base + ".ki" if dir == "" else dir + "/" + base + ".ki"
         if hostPath.exists(file):
-            return [dir, readSource(file)]
-    throw "no module named '" + name + "'"
+            return file
+    return ""
 # Run source text in a new module scope whose first variables are given. Returns [its variable names, its
 # frame]. With an owner of values.TRUSTED it is part of a stand-in for a C++ module.
 var evaluate = Function(St, source, seeded, owner, name, file):
-    var program = parser.parseProgram(source)
-    var names = resolver.resolveModule(program, List(seeded), St["builtins"], name, file, type(owner) == "String")
+    var names = []
+    var run = None
+    try:
+        var program = parser.parseProgram(source)
+        names = resolver.resolveModule(program, List(seeded), St["builtins"], name, file, type(owner) == "String")
+        run = compiler.compileModule(St, program, len(seeded), file)
+    catch lexer.SyntaxFault as e:
+        St["line"] = e.line
+        St["col"] = e.col
+        throw e.message
+    catch String as e:
+        throw "expression nested too deeply" if e == HOST_STACK_FULL else e
     var frame = [None, owner] + seeded.values() + [values.UNSET] * (len(names) - len(seeded))
-    discard compiler.compileModule(St, program, len(seeded), file)(frame)
+    discard run(frame)
     return [names, frame]
+var HOST_STACK_FULL = "maximum recursion depth exceeded"
 var importModule = Function(St, a, k):
     var name = need(a[0], "String", "import expects a String module name")
     if name not in St["modules"]:
@@ -65,19 +75,31 @@ var importModule = Function(St, a, k):
             # A module becomes importable once its body has run; asking for it before that is a cycle.
             if name in St["importing"]:
                 throw "circular import detected: " + " -> ".join(St["importing"] + [name])
-            var found = findModule(St, name)
-            var standIn = found[0].endswith("stdmods")
+            var frozen = name in St["frozen"]
+            var file = FROZEN if frozen else fileOf(St, name)
+            if file == "":
+                throw "no module named '" + name + "'"
+            if not frozen and file in St["files"]:              # loaded before, under another name
+                St["modules"][name] = St["files"][file]
+                return St["files"][file]
+            var standIn = file.startswith(STDMODS)
+            var source = St["frozen"][name] if frozen else readSource(file)
+            var definedIn = "" if standIn or frozen else name.removesuffix(".ki")
             var scope = []
             St["importing"].append(name)
             try:
-                scope = evaluate(St, found[1], {"arglist": [], "argmain": False}, values.TRUSTED if standIn else None, "" if standIn or found[0] == FROZEN else name, name + ".ki")
+                scope = evaluate(St, source, {"arglist": [], "argmain": False}, values.TRUSTED if standIn else None, definedIn, name.removesuffix(".ki") + ".ki")
+            catch as e:
+                values.traced(St, "<module>", 0, file)
+                throw e
             finally:
                 discard St["importing"].pop()
             var members = {}
             for i, variable in enumerate(scope[0][2:]):
-                if type(scope[1][i + 4]) != values.UNSET_TYPE:
+                if type(scope[1][i + 4]) != values.UNSET_TYPE and not values.isPrivate(variable):
                     members[variable] = scope[1][i + 4]
             St["modules"][name] = Module(name, members)
+            St["files"][file] = St["modules"][name]
     return St["modules"][name]
 
 # ---- streams ----
@@ -105,7 +127,7 @@ class Stream(values.Box):
         if name not in self.table:
             throw "type '" + self.kind + "' has no attribute '" + name + "'"
         var entry = self.table[name]
-        return Native(self.St, name, Function(St, a, k): return entry[2](self, a), entry[0], entry[1])
+        return Native(self.St, name, Function(St, a, k): return entry[2](self, a), entry[0], entry[1], False)
 # The lines of a stream, read as they are asked for.
 class Lines:
     var _init_ = Function(self, stream): self.stream = stream
@@ -146,7 +168,12 @@ var bytesWrite = Function(s, a):
     s.data = s.data[:s.position] + chunk + s.data[end:]
     s.position = end
     return len(chunk)
+var offsetIn = Function(a):
+    if len(a) == 0:
+        throw "seek expects an offset"
+    return need(a[0], "Integer", "seek expected Integer, got '" + typeName(a[0]) + "'")
 var bytesSeek = Function(s, a):
+    discard offsetIn(a)
     var whence = at(a, 1, 0)
     if whence != 0 and whence != 1 and whence != 2:
         throw "seek: whence must be 0 (set), 1 (cur), or 2 (end)"
@@ -159,7 +186,7 @@ var bytesSeek = Function(s, a):
 var bytesRead = Function(s, a):
     var size = at(a, 0)
     if size != None:
-        discard need(size, "Integer", "read expects an Integer")
+        discard need(size, "Integer", "read expected Integer, got '" + typeName(size) + "'")
     var rest = s.data[s.position:]
     var chunk = rest if size == None or size < 0 or size >= len(rest) else rest[:size]
     s.position = s.position + len(chunk)
@@ -175,7 +202,7 @@ var bytesTruncate = Function(s, a):
     s.data = s.data[:s.position] if s.position <= len(s.data) else s.data + Bytes([0]) * (s.position - len(s.data))
     return len(s.data)
 var BYTESIO = {"write": [["data"], 1, bytesWrite], "writelines": [["lines"], 1, writeLines], "read": [["size"], 0, bytesRead],
-    "readline": [[], 0, bytesReadLine], "seek": [["offset", "whence"], 1, bytesSeek],
+    "readline": [[], 0, bytesReadLine], "seek": [["offset", "whence"], 0, bytesSeek],
     "tell": [[], 0, Function(s, a): return s.position], "size": [[], 0, Function(s, a): return len(s.data)],
     "getvalue": [[], 0, Function(s, a): return rawText(s.data)], "truncate": [[], 0, bytesTruncate],
     "flush": [[], 0, nothing], "close": [[], 0, nothing], "_enter_": [[], 0, itself], "_exit_": [[], 0, nothing]}
@@ -185,13 +212,13 @@ var FILE = {"write": [["data"], 1, Function(s, a): return s.handle.write(a[0])],
     "read": [["size"], 0, Function(s, a): return s.handle.read() if len(a) == 0 else s.handle.read(a[0])],
     "readline": [[], 0, Function(s, a): return s.handle.readline()],
     "readlines": [[], 0, Function(s, a): return s.handle.readlines()],
-    "seek": [["offset", "whence"], 1, Function(s, a): return s.handle.seek(a[0], at(a, 1, 0))],
+    "seek": [["offset", "whence"], 0, Function(s, a): return s.handle.seek(offsetIn(a), at(a, 1, 0))],
     "tell": [[], 0, Function(s, a): return s.handle.tell()], "flush": [[], 0, Function(s, a): return s.handle.flush()],
     "close": [[], 0, Function(s, a): return s.handle.close()], "_enter_": [[], 0, itself],
     "_exit_": [[], 0, Function(s, a): return s.handle.close()]}
 
 # The standard streams: output is collected in St, input comes from the text the program was started with.
-var emit = Function(s, a): s.St[s.name].append(need(a[0], "String", "write expects a String"))
+var emit = Function(s, a): s.St[s.name].append(need(a[0], "String", "write expected String, got '" + typeName(a[0]) + "'"))
 var unreadable = Function(s, a): throw "a write stream is not readable"
 var unwritable = Function(s, a): throw "stdin is not writable"
 var inputLine = Function(s, a):
@@ -300,7 +327,8 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["hasentropy", [], 0, Function(a): return hostRandom.hasentropy()],
     ["rawtext", ["data"], 1, Function(a): return rawText(a[0])],
     ["floatbits", ["x"], 1, Function(a): return floatBits(a[0])],
-    ["bitsfloat", ["bits"], 1, Function(a): return bitsFloat(a[0])]]
+    ["bitsfloat", ["bits"], 1, Function(a): return bitsFloat(a[0])],
+    ["instancehash", ["v"], 1, Function(a): return a[0]._hash_()]]      # with the host's rules and errors
 var wrapped = Function(St, table):
     var out = {}
     for row in table:
@@ -311,6 +339,8 @@ var systemCall = Function(St, name, params, required, run):
 var pathJoin = Function(St, args, kwargs):
     if len(args) == 0:
         throw "join expected at least one path component"
+    for part in args:
+        discard need(part, "String", "join expected String, got '" + typeName(part) + "'")
     var out = args[0]
     for part in args[1:]:
         out = hostPath.join(out, part)
@@ -354,21 +384,26 @@ var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule}
 # ---- entry points ----
 # Run a program with `inputText` as its standard input, finding modules in `importdirs` (in order), with
 # `arglist` as its command-line arguments. Returns everything it printed. If the program fails, throws
-# {"selfhost_error": message, "out": what it had printed, "traceback": where it happened}.
-var run5 = Function(source, inputText, importdirs, arglist):
+# {"selfhost_error": message, "out": what it had printed, "traceback": where it happened, "report": the
+# traceback and the message as the native interpreter prints them}. `file` is the program's name in them.
+var run5 = Function(source, inputText, importdirs, arglist): return runProgram(source, inputText, importdirs, arglist, "<program>")
+var runProgram = Function(source, inputText, importdirs, arglist, file):
     var St = {"stdout": [], "stderr": [], "input": inputText, "position": 0, "modules": {}, "importdirs": importdirs,
-              "classes": {}, "lasttraceback": "", "depth": 0, "throwdepth": -1,
-              "trace": [], "line": 0, "importing": [],
+              "classes": {}, "files": {}, "frozen": frozenModules(), "lasttraceback": "", "depth": 0, "throwdepth": -1,
+              "trace": [], "line": 0, "col": 0, "thrown": None, "origin": None, "importing": [],
               "stopiteration": values.Cls("StopIteration", None, {}),
               "compile": compiler.compileBody}
     St["compileexpression"] = Function(node): return compiler.compileExpression(St, node)
     St["builtins"] = builtins.globals(St, importModule)
     try:
-        discard evaluate(St, source, {"arglist": arglist, "argmain": True}, None, "", "<program>")
+        discard evaluate(St, source, {"arglist": arglist, "argmain": True}, None, "", file)
     catch as e:
-        compiler.renderTrace(St, "<module>", "<program>")
+        compiler.renderTrace(St, "<module>", file)
+        var origin = St["origin"]
+        var where = origin[2] + ":" + String(origin[1]) + ":" + (String(origin[3]) + ":" if origin[3] > 0 else "")
+        var report = St["lasttraceback"] + where + " error: " + ("uncaught exception: " if id(e) == id(St["thrown"]) else "") + String(e)
         throw {"selfhost_error": ("uncaught exception: " if type(e) != "String" else "") + String(e),
-               "out": "".join(St["stdout"]), "traceback": St["lasttraceback"]}
+               "out": "".join(St["stdout"]), "traceback": St["lasttraceback"], "report": report}
     return "".join(St["stdout"])
 var run4 = Function(source, inputText, importdirs): return run5(source, inputText, importdirs, [])
 var run3 = Function(source, inputText, moddir): return run4(source, inputText, [moddir])

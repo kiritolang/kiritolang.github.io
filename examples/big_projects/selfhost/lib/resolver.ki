@@ -118,9 +118,10 @@ class Resolver:
             if target["k"] == "name" and target["hops"] > 0 and self.find(scope, target["v"])[0].kind == "function":
                 throw "cannot assign to '" + target["v"] + "': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)"
 
+    # A stand-in's annotations only document the native signature, which may name a type the module does not export.
     var annotation = Function(self, scope, names):
         for name in names:
-            if name not in BUILTIN_TYPES and self.find(scope, name) == None and name not in self.builtins:
+            if not self.native and name not in BUILTIN_TYPES and self.find(scope, name) == None and name not in self.builtins:
                 throw "unknown type '" + name + "' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')"
 
     var function = Function(self, scope, node):
