@@ -1,838 +1,581 @@
-# The `int` module in pure Kirito: arbitrary-precision integers (BigInt) plus the number-theory
-# surface (gcd/lcm/factorial/comb/perm/isqrt/modpow/modinv/primality). Mirrors the native module so
-# cov_int_complex and the big-integer examples run through the self-host.
+# The `int` module, mirroring src/kirito/stdlib_int.hpp: Integers of any size.
 #
-# Representation: sign-magnitude. `self.sign` is -1/0/+1; `self.mag` is a little-endian list of
-# base-10^7 limbs with no trailing zero limb (zero is sign 0, mag []). Base 10^7 keeps every limb
-# product (< 10^14) and column accumulation well inside a native int64, and makes decimal String()
-# trivial. All magnitude helpers below operate on those raw limb lists; the BigInt class layers
-# sign handling on top and constructs results via _make(sign, mag).
+# A number is a List of digits to base 10**8, the lowest first and without leading zeros; zero is []. In a
+# negative number every digit is negative, so a sum or a product needs no sign handling: it is computed digit
+# by digit into 64-bit columns, and `_normal` carries once at the end.
+var _libm = import("_libm")
+var _os = import("_os")
+var _args = import("_args")
 
-var math = import("math")
-var random = import("random")
+var _BASE = 100000000
+var _WIDTH = 8                            # decimals in a digit
+var _MAX_DIGITS = 1262611                 # the native size limit of 2**20 32-bit words
+# A column holds the sum of this many products of two digits without overflow.
+var _SAFE = 900
+var _KARATSUBA = 24
 
-var BASE = 10000000
-var BASE_DIGITS = 7
-
-# ---- magnitude helpers (little-endian base-10^7 limb lists) ----
-
-var _zeros = Function(n):
-    var r = []
-    var i = 0
-    while i < n:
-        r.append(0)
-        i = i + 1
-    return r
-
-var _normMag = Function(m):
-    var n = len(m)
-    while n > 0 and m[n - 1] == 0:
-        n = n - 1
-    if n == len(m):
-        return m
-    return m[0:n]
-
-var _cmpMag = Function(a, b):
-    if len(a) != len(b):
-        if len(a) < len(b):
-            return -1
-        return 1
-    var i = len(a) - 1
-    while i >= 0:
-        if a[i] != b[i]:
-            if a[i] < b[i]:
-                return -1
-            return 1
-        i = i - 1
-    return 0
-
-var _addMag = Function(a, b):
-    var r = []
+# ---- digit lists ----
+# The number whose digit columns are `columns`: any Integers but the smallest.
+var _normal = Function(columns):
+    var out = []
     var carry = 0
+    for x in columns:
+        carry = carry + x
+        out.append(carry % _BASE)
+        carry = carry // _BASE
+    while carry > 0:
+        out.append(carry % _BASE)
+        carry = carry // _BASE
+    if carry < 0:
+        return _negative(_normal(_negative(columns)))
+    return _trimmed(out)
+var _trimmed = Function(a):
     var n = len(a)
-    if len(b) > n:
-        n = len(b)
-    var i = 0
-    while i < n:
-        var s = carry
-        if i < len(a):
-            s = s + a[i]
-        if i < len(b):
-            s = s + b[i]
-        r.append(s % BASE)
-        carry = s // BASE
-        i = i + 1
-    if carry > 0:
-        r.append(carry)
-    return r
-
-var _subMag = Function(a, b):
-    # requires a >= b
-    var r = []
-    var borrow = 0
-    var i = 0
-    while i < len(a):
-        var s = a[i] - borrow
-        if i < len(b):
-            s = s - b[i]
-        if s < 0:
-            s = s + BASE
-            borrow = 1
-        else:
-            borrow = 0
-        r.append(s)
-        i = i + 1
-    return _normMag(r)
-
-var _mulSmall = Function(m, d):
-    # m * d, 0 <= d < BASE
-    if d == 0:
-        return []
-    var r = []
-    var carry = 0
-    var i = 0
-    while i < len(m):
-        var p = m[i] * d + carry
-        r.append(p % BASE)
-        carry = p // BASE
-        i = i + 1
-    while carry > 0:
-        r.append(carry % BASE)
-        carry = carry // BASE
-    return _normMag(r)
-
-var _addSmall = Function(m, d):
-    # m + d, 0 <= d < BASE
-    var r = []
-    var carry = d
-    var i = 0
-    while i < len(m):
-        var s = m[i] + carry
-        r.append(s % BASE)
-        carry = s // BASE
-        i = i + 1
-    while carry > 0:
-        r.append(carry % BASE)
-        carry = carry // BASE
-    return r
-
-var _mulMag = Function(a, b):
+    while n > 0 and a[n - 1] == 0:
+        n = n - 1
+    return a if n == len(a) else a[:n]
+var _digits = Function(n):
+    if n < _BASE and n > -_BASE:
+        return [n] if n != 0 else []
+    return _normal([n % _BASE, n // _BASE])
+var _negative = Function(a): return List(map(Function(x): return -x, a))
+var _isNegative = Function(a): return len(a) > 0 and a[-1] < 0
+var _magnitude = Function(a): return _negative(a) if _isNegative(a) else a
+# -1, 0 or 1
+var _compare = Function(a, b):
+    if a == b:
+        return 0
+    if len(a) == len(b):
+        return -1 if a[::-1] < b[::-1] else 1
+    if len(a) < len(b):
+        return 1 if b[-1] < 0 else -1
+    return -1 if a[-1] < 0 else 1
+var _addColumns = Function(a, b):
+    if len(a) < len(b):
+        return _addColumns(b, a)
+    var out = a.copy()
+    for i, x in enumerate(b):
+        out[i] = out[i] + x
+    return out
+var _plus = Function(a, b): return _normal(_addColumns(a, b))
+var _minus = Function(a, b): return _plus(a, _negative(b))
+# The len(a) + len(b) columns of a product, modulo 2**64: exact once every column is the sum of at most
+# _SAFE products. Karatsuba's method, with the schoolbook one below it.
+var _convolve = Function(a, b):
+    if len(a) > len(b):
+        return _convolve(b, a)
+    var out = [0] * (len(a) + len(b))
+    if len(a) < _KARATSUBA:
+        for i, x in enumerate(a):
+            var k = i
+            for y in b:
+                out[k] = out[k] + x * y
+                k = k + 1
+        return out
+    var half = (len(b) + 1) // 2
+    var parts = [[0, _convolve(a[:half], b[:half])]]
+    if len(a) <= half:
+        parts.append([half, _convolve(a, b[half:])])
+    else:
+        var low = parts[0][1]
+        var high = _convolve(a[half:], b[half:])
+        var cross = _convolve(_addColumns(a[:half], a[half:]), _addColumns(b[:half], b[half:]))
+        parts.append([half, _addColumns(cross, _negative(_addColumns(low, high)))])
+        parts.append([2 * half, high])
+    for part in parts:
+        var k = part[0]
+        for x in part[1]:
+            out[k] = out[k] + x
+            k = k + 1
+    return out
+var _times = Function(a, b):
     if len(a) == 0 or len(b) == 0:
         return []
-    var r = _zeros(len(a) + len(b))
-    var i = 0
-    while i < len(a):
-        var carry = 0
-        var j = 0
-        while j < len(b):
-            var p = r[i + j] + a[i] * b[j] + carry
-            r[i + j] = p % BASE
-            carry = p // BASE
-            j = j + 1
-        var k = i + len(b)
-        while carry > 0:
-            var p2 = r[k] + carry
-            r[k] = p2 % BASE
-            carry = p2 // BASE
-            k = k + 1
-        i = i + 1
-    return _normMag(r)
-
-var _shiftUpOne = Function(r, low):
-    # r*BASE + low, 0 <= low < BASE
-    if len(r) == 0:
-        if low == 0:
-            return []
-        return [low]
-    var res = [low]
-    var i = 0
-    while i < len(r):
-        res.append(r[i])
-        i = i + 1
-    return res
-
-var _divmodMag = Function(a, b):
-    # b != []; returns [q, r] with a = q*b + r and 0 <= r < b
-    if _cmpMag(a, b) < 0:
-        return [[], a]
-    if len(b) == 1:
-        var d = b[0]
-        var q1 = _zeros(len(a))
-        var rem = 0
-        var i1 = len(a) - 1
-        while i1 >= 0:
-            var cur = rem * BASE + a[i1]
-            q1[i1] = cur // d
-            rem = cur % d
-            i1 = i1 - 1
-        var rmag = []
-        if rem != 0:
-            rmag = [rem]
-        return [_normMag(q1), rmag]
-    var q = _zeros(len(a))
-    var r = []
-    var i = len(a) - 1
-    while i >= 0:
-        r = _shiftUpOne(r, a[i])
-        var lo = 0
-        var hi = BASE - 1
-        while lo < hi:
-            var mid = (lo + hi + 1) // 2
-            if _cmpMag(_mulSmall(b, mid), r) <= 0:
-                lo = mid
-            else:
-                hi = mid - 1
-        q[i] = lo
-        if lo > 0:
-            r = _subMag(r, _mulSmall(b, lo))
-        i = i - 1
-    return [_normMag(q), _normMag(r)]
-
-var _bitlenOfMag = Function(mag):
-    var cur = mag
-    var bits = 0
-    while len(cur) > 0:
-        cur = _divmodMag(cur, [2])[0]
-        bits = bits + 1
-    return bits
-
-# ---- string / digit helpers ----
-
-var _digitVal = Function(c):
-    var o = ord(c)
-    if o >= 48 and o <= 57:
-        return o - 48
-    if o >= 97 and o <= 122:
-        return o - 97 + 10
-    if o >= 65 and o <= 90:
-        return o - 65 + 10
-    return -1
-
-var _trim = Function(s):
-    var a = 0
-    var b = len(s)
-    while a < b and (s[a] == " " or s[a] == "\t" or s[a] == "\n" or s[a] == "\r"):
-        a = a + 1
-    while b > a and (s[b - 1] == " " or s[b - 1] == "\t" or s[b - 1] == "\n" or s[b - 1] == "\r"):
-        b = b - 1
-    return s[a:b]
-
-var _pad7 = Function(x):
-    var t = String(x)
-    while len(t) < 7:
-        t = "0" + t
-    return t
-
-# Parse `s` in an explicit base (no prefix), returning [sign, mag]. Throws on any invalid digit.
-var _parseBasePair = Function(s, base):
-    var t = _trim(s)
-    var sign = 1
-    var i = 0
-    if len(t) > 0 and (t[0] == "+" or t[0] == "-"):
-        if t[0] == "-":
-            sign = -1
-        i = 1
-    if i >= len(t):
-        throw "invalid integer literal"
-    var mag = []
-    while i < len(t):
-        var dv = _digitVal(t[i])
-        if dv < 0 or dv >= base:
-            throw "invalid integer literal"
-        mag = _addSmall(_mulSmall(mag, base), dv)
-        i = i + 1
-    mag = _normMag(mag)
-    if len(mag) == 0:
-        return [0, []]
-    return [sign, mag]
-
-# Parse `s` with 0x/0o/0b prefix auto-detection (default base 10), returning [sign, mag].
-var _parseAutoPair = Function(s):
-    var t = _trim(s)
-    var sign = 1
-    var i = 0
-    if len(t) > 0 and (t[0] == "+" or t[0] == "-"):
-        if t[0] == "-":
-            sign = -1
-        i = 1
-    var base = 10
-    if i + 1 < len(t) and t[i] == "0":
-        var c = t[i + 1]
-        if c == "x" or c == "X":
-            base = 16
-            i = i + 2
-        elif c == "o" or c == "O":
-            base = 8
-            i = i + 2
-        elif c == "b" or c == "B":
-            base = 2
-            i = i + 2
-    if i >= len(t):
-        throw "invalid integer literal"
-    var mag = []
-    while i < len(t):
-        var dv = _digitVal(t[i])
-        if dv < 0 or dv >= base:
-            throw "invalid integer literal"
-        mag = _addSmall(_mulSmall(mag, base), dv)
-        i = i + 1
-    mag = _normMag(mag)
-    if len(mag) == 0:
-        return [0, []]
-    return [sign, mag]
-
-# ---- BigInt ----
-
-class BigInt:
-    var _init_ = Function(self, value):
-        var t = type(value)
-        if t == "BigInt":
-            self.sign = value.sign
-            self.mag = value.mag
-        elif t == "Bool":
-            if value:
-                self.sign = 1
-                self.mag = [1]
-            else:
-                self.sign = 0
-                self.mag = []
-        elif t == "Integer":
-            var p = _parseBasePair(String(value), 10)
-            self.sign = p[0]
-            self.mag = p[1]
-        elif t == "String":
-            var q = _parseAutoPair(value)
-            self.sign = q[0]
-            self.mag = q[1]
-        else:
-            throw "big expects an Integer, a String, or a BigInt"
-
-    var _add_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _addSigned(self, b)
-    var _sub_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _subSigned(self, b)
-    var _mul_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _mulSigned(self, b)
-    var _div_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        if b.sign == 0:
-            throw "division by zero"
-        return _toFloat(self) / _toFloat(b)
-    var _floordiv_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        if b.sign == 0:
-            throw "integer division by zero"
-        var qr = _divmodMag(self.mag, b.mag)
-        var q = _make(self.sign * b.sign, qr[0])
-        var r = _make(self.sign, qr[1])
-        if r.sign != 0 and self.sign * b.sign < 0:
-            q = _addSigned(q, BigInt(-1))
-        return q
-    var _mod_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        if b.sign == 0:
-            throw "integer modulo by zero"
-        var r = _make(self.sign, _divmodMag(self.mag, b.mag)[1])
-        if r.sign != 0 and self.sign * b.sign < 0:
-            r = _addSigned(r, b)
-        return r
-    var _pow_ = Function(self, o):
-        var e = _coerceArith(o)
-        if e == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        if e.sign < 0:
-            if self.sign == 0:
-                throw "zero cannot be raised to a negative power"
-            return _toFloat(self) ** _toFloat(e)
-        if e.sign == 0:
-            return BigInt(1)
-        return _powChecked(self, e)
-    var _neg_ = Function(self):
-        return _make(-self.sign, self.mag)
-
-    var _eq_ = Function(self, o):
-        var t = type(o)
-        if t == "BigInt":
-            return _cmpBig(self, o) == 0
-        if t == "Integer" or t == "Bool":
-            return _cmpBig(self, BigInt(o)) == 0
-        if t == "Float":
-            if math.isnan(o) or math.isinf(o):
-                return False
-            if not _fits64(self):
-                return False
-            return Float(_toInt64(self)) == o
-        return False
-    var _ne_ = Function(self, o):
-        return not self._eq_(o)
-    var _lt_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _cmpBig(self, b) < 0
-    var _le_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _cmpBig(self, b) <= 0
-    var _gt_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _cmpBig(self, b) > 0
-    var _ge_ = Function(self, o):
-        var b = _coerceArith(o)
-        if b == None:
-            throw "BigInt arithmetic expects a BigInt or Integer"
-        return _cmpBig(self, b) >= 0
-
-    var _hash_ = Function(self):
-        if _fits64(self):
-            return _toInt64(self)
-        var h = 0
-        var i = len(self.mag) - 1
-        while i >= 0:
-            h = (h * 1000003 + self.mag[i]) % 2305843009213685099
-            i = i - 1
-        if self.sign < 0:
-            return -h
-        return h
-
-    var bitlength = Function(self):
-        if self.sign == 0:
-            return 0
-        return _bitlenOfMag(self.mag)
-    var toint = Function(self):
-        if not _fits64(self):
-            throw "value does not fit in a native Integer"
-        return _toInt64(self)
-    var isprimeaks = Function(self, maxdegree = 1048576):
-        return _isprimeaksFn(self, maxdegree)
-    var modpow = Function(self, exp, mod):
-        return _modpowFn(self, exp, mod)
-    var isprime = Function(self):
-        return _isprimeFn(self)
-    var isprobableprime = Function(self, rounds = 20):
-        return _isprobableprimeFn(self, rounds)
-
-    var _str_ = Function(self):
-        if self.sign == 0:
-            return "0"
-        var m = self.mag
-        var s = String(m[len(m) - 1])
-        var i = len(m) - 2
-        while i >= 0:
-            s = s + _pad7(m[i])
-            i = i - 1
-        if self.sign < 0:
-            return "-" + s
-        return s
-
-# ---- BigInt-level helpers ----
-
-var _make = Function(sign, mag):
-    var m = _normMag(mag)
-    var b = BigInt(0)
-    if len(m) == 0:
-        b.sign = 0
-        b.mag = []
-    else:
-        b.sign = sign
-        b.mag = m
-    return b
-
-var _coerceArith = Function(o):
-    var t = type(o)
-    if t == "BigInt":
-        return o
-    if t == "Integer" or t == "Bool":
-        return BigInt(o)
-    return None
-
-var _coerceIntOnly = Function(o):
-    var t = type(o)
-    if t == "BigInt":
-        return o
-    if t == "Integer" or t == "Bool":
-        return BigInt(o)
-    return None
-
-var _negOf = Function(x):
-    return _make(-x.sign, x.mag)
-
-var _addSigned = Function(x, y):
-    if x.sign == 0:
-        return y
-    if y.sign == 0:
-        return x
-    if x.sign == y.sign:
-        return _make(x.sign, _addMag(x.mag, y.mag))
-    var c = _cmpMag(x.mag, y.mag)
-    if c == 0:
-        return _make(0, [])
-    if c > 0:
-        return _make(x.sign, _subMag(x.mag, y.mag))
-    return _make(y.sign, _subMag(y.mag, x.mag))
-
-var _subSigned = Function(x, y):
-    return _addSigned(x, _negOf(y))
-
-var _mulSigned = Function(x, y):
-    if x.sign == 0 or y.sign == 0:
-        return _make(0, [])
-    return _make(x.sign * y.sign, _mulMag(x.mag, y.mag))
-
-var _cmpBig = Function(x, y):
-    if x.sign != y.sign:
-        if x.sign < y.sign:
-            return -1
-        return 1
-    if x.sign == 0:
-        return 0
-    var c = _cmpMag(x.mag, y.mag)
-    if x.sign < 0:
-        return -c
-    return c
-
-var _floormod = Function(x, m):
-    # m positive; result in [0, m)
-    var r = _make(x.sign, _divmodMag(x.mag, m.mag)[1])
-    if r.sign < 0:
-        r = _addSigned(r, m)
-    return r
-
-var _toFloat = Function(x):
-    return Float(String(x))
-
-var _MAXPOS = BigInt("9223372036854775807")
-var _MINABS = BigInt("9223372036854775808")
-
-var _fits64 = Function(x):
-    if x.sign == 0:
-        return True
-    if x.sign > 0:
-        return _cmpMag(x.mag, _MAXPOS.mag) <= 0
-    return _cmpMag(x.mag, _MINABS.mag) <= 0
-
-var _toInt64 = Function(x):
-    return Integer(String(x))
-
-var _powBig = Function(baseB, en):
-    var result = BigInt(1)
-    var b = baseB
-    var e = en
+    if len(a) > len(b):
+        return _times(b, a)
+    if len(a) + len(b) > _MAX_DIGITS:
+        throw "int: number too large (exceeds size limit)"
+    if len(a) <= _SAFE:
+        return _normal(_convolve(a, b))
+    return _plus(_times(_trimmed(a[:_SAFE]), b), [0] * _SAFE + _times(a[_SAFE:], b))
+# [quotient, remainder] of the division by b != 0, rounded down as `//` is.
+var _divide = Function(a, b):
+    var n = len(b)
+    if n == 1:
+        var divisor = b[0]
+        var quotient = []
+        var left = 0
+        for x in a[::-1]:
+            left = left * _BASE + x
+            quotient.append(left // divisor)
+            left = left % divisor
+        return [_normal(quotient[::-1]), [left] if left != 0 else []]
+    if len(a) - n > _SAFE:
+        var upper = _divide(a[_SAFE:], b)
+        var lower = _divide(_plus([0] * _SAFE + upper[1], _trimmed(a[:_SAFE])), b)
+        return [_plus([0] * _SAFE + upper[0], lower[0]), lower[1]]
+    if n == 2:                            # the estimates below look at three digits
+        var shifted = _divide([0] + a, [0] + b)
+        return [shifted[0], shifted[1][1:]]
+    # Each quotient digit is rounded to the nearest, from the leading digits as Floats. That leaves a remainder
+    # of either sign, at most half the divisor, so neither `rest` nor an inexact estimate needs fixing until the end.
+    var rest = a + [0]
+    var quotient = [0] * max(0, len(a) - n + 1)
+    var lead = b[-1] + (b[-2] + b[-3] / _BASE) / _BASE
+    for i in range(len(a) - n, -1, -1):
+        var top = i + n - 1
+        rest[top] = rest[top] + rest[top + 1] * _BASE
+        var digit = round((rest[top] + (rest[top - 1] + rest[top - 2] / _BASE) / _BASE) / lead)
+        if digit != 0:
+            quotient[i] = digit
+            var k = i
+            for y in b:
+                rest[k] = rest[k] - digit * y
+                k = k + 1
+    var remainder = _normal(rest[:n])
+    quotient = _normal(quotient)
+    while len(remainder) > 0 and _isNegative(remainder) != _isNegative(b):
+        remainder = _plus(remainder, b)
+        quotient = _plus(quotient, [-1])
+    return [quotient, remainder]
+var _modulo = Function(a, b): return _divide(a, b)[1]
+var _power = Function(a, e):
+    var out = [1]
     while e > 0:
         if e % 2 == 1:
-            result = _mulSigned(result, b)
-        b = _mulSigned(b, b)
+            out = _times(out, a)
         e = e // 2
-    return result
+        if e > 0:
+            a = _times(a, a)
+    return out
+# base ** exp for exp >= 0. Powers of 0, 1 and -1 exist for exponents of any size.
+var _checkedPower = Function(base, exp):
+    if len(exp) == 0:
+        return [1]
+    if len(base) == 0 or base == [1] or base == [-1]:
+        return base if exp[0] % 2 == 1 else _magnitude(base)
+    if _compare(exp, _power([2], 64)) >= 0:
+        throw "pow: exponent too large"
+    if not _fits(exp) or _integer(exp) > 33554432 // _bitLength(base) + 1:
+        throw "int: pow result too large (exceeds size limit)"
+    return _power(base, _integer(exp))
+var _gcd = Function(a, b):
+    while len(b) > 0:
+        var rest = _modulo(a, b)
+        a = b
+        b = rest
+    return _magnitude(a)
 
-var _powChecked = Function(baseB, expB):
-    # bases 0/1/-1 have trivial powers for ANY exponent — short-circuit before the size checks so a
-    # huge exponent doesn't spuriously raise (expB is already known non-negative here).
-    if baseB.sign == 0:
-        return BigInt(0)
-    if _cmpBig(baseB, BigInt(1)) == 0:
-        return BigInt(1)
-    if _cmpBig(baseB, BigInt(-1)) == 0:
-        if len(expB.mag) > 0 and expB.mag[0] % 2 == 1:
-            return BigInt(-1)
-        return BigInt(1)
-    if not _fits64(expB):
-        throw "exponent too large"
-    var en = _toInt64(expB)
-    if baseB.sign != 0:
-        var bl = _bitlenOfMag(baseB.mag)
-        if bl * en > 2000000:
-            throw "pow result too large"
-    return _powBig(baseB, en)
+# ---- conversions ----
+var _LARGEST = _digits(9223372036854775807)
+var _SMALLEST = _digits(-9223372036854775807 - 1)
+var _fits = Function(a): return len(a) < 3 or _compare(a, _LARGEST) <= 0 and _compare(a, _SMALLEST) >= 0
+var _integer = Function(a):
+    var out = 0
+    for x in a[::-1]:
+        out = out * _BASE + x
+    return out
+var _text = Function(a):
+    if len(a) == 0:
+        return "0"
+    var digits = List(map(Function(x): return String(x).zfill(_WIDTH), _magnitude(a)[::-1]))
+    return ("-" if a[-1] < 0 else "") + "".join(digits).lstrip("0")
+# The decimal logarithm of |a|, for a != 0.
+var _log10 = Function(a):
+    var top = _magnitude(a[-3:])
+    var lead = 0.0
+    for x in top[::-1]:
+        lead = lead * _BASE + x
+    return _libm.log10(lead) + _WIDTH * (len(a) - len(top))
+var _bitLength = Function(a):
+    if len(a) == 0:
+        return 0
+    var estimate = _log10(a) * 3.321928094887362
+    var nearest = round(estimate)
+    if _libm.fabs(estimate - nearest) > 1e-5:
+        return Integer(estimate) + 1
+    return nearest + 1 if _compare(_magnitude(a), _power([2], nearest)) >= 0 else nearest
+# The Float nearest to a / b, for b != 0 and operands of any size.
+var _ratio = Function(a, b):
+    if len(a) < 2 and len(b) < 2:
+        return _integer(a) / _integer(b)
+    if len(a) == 0:
+        return 0.0
+    # Scaled by a power of two, the whole quotient has 55 or 56 bits, more than a Float holds. An inexact one is
+    # made odd: then its conversion rounds once, and correctly.
+    var exponent = _bitLength(a) - _bitLength(b) - 55
+    var dividend = _times(_magnitude(a), _power([2], max(0, -exponent)))
+    var parts = _divide(dividend, _times(_magnitude(b), _power([2], max(0, exponent))))
+    var bits = _integer(parts[0])
+    if len(parts[1]) > 0 and bits % 2 == 0:
+        bits = bits + 1
+    exponent = min(max(exponent, -1200), 1200)
+    var half = exponent // 2              # 2.0 ** exponent itself may be no Float
+    var out = Float(bits) * 2.0 ** half * 2.0 ** (exponent - half)
+    return -out if _isNegative(a) != _isNegative(b) else out
+var _float = Function(a): return _ratio(a, [1])
+var _scaled = Function(a, factor, digit):
+    var columns = List(map(Function(x): return x * factor, a))
+    return _normal([digit + columns[0]] + columns[1:] if len(a) > 0 else [digit])
+var _SYMBOLS = "0123456789abcdefghijklmnopqrstuvwxyz"
+var _SPACE = " \t\n\r" + chr(11) + chr(12)
+var _PREFIXES = {"0x": 16, "0o": 8, "0b": 2}
+# The number `text` spells in a base; base 0 is 10 unless a prefix says otherwise.
+var _parse = Function(text, base):
+    var symbols = text.strip(_SPACE)
+    var negative = symbols[:1] == "-"
+    if negative or symbols[:1] == "+":
+        symbols = symbols[1:]
+    if base == 0:
+        base = _PREFIXES.get(symbols[:2].lower(), 10)
+        if base != 10:
+            symbols = symbols[2:]
+    var valid = _SYMBOLS[:base] + _SYMBOLS[10:max(base, 10)].upper()
+    if symbols == "" or not all(map(Function(c): return c in valid, symbols)):
+        throw "int: invalid integer literal '" + text + "'"
+    var out = []
+    if base == 10:
+        for end in range(len(symbols), 0, -_WIDTH):
+            out.append(Integer(symbols[max(0, end - _WIDTH):end]))
+        out = _trimmed(out)
+    else:
+        for c in symbols:
+            out = _scaled(out, base, _SYMBOLS.find(c.lower()))
+    if len(out) > _MAX_DIGITS:
+        throw "int: number too large (exceeds size limit)"
+    return _negative(out) if negative else out
+var _coerce = Function(v, who):
+    var kind = type(v)
+    if kind == "BigInt":
+        return v._digits
+    if kind == "Integer":
+        return _digits(v)
+    if kind == "Bool":
+        return [1] if v else []
+    throw who + " expects a BigInt or Integer"
+var _small = Function(v, who):
+    var a = _coerce(v, who)
+    if not _fits(a):
+        throw who + " is too large to use here"
+    return _integer(a)
 
-# ---- module functions ----
-
-var big = Function(x):
-    return BigInt(x)
-
-var fromstring = Function(s, base = 10):
-    if base < 2 or base > 36:
-        throw "base must be between 2 and 36"
-    if type(s) != "String":
-        throw "fromstring expects a String"
-    var p = _parseBasePair(s, base)
-    return _make(p[0], p[1])
-
-var pow = Function(base, exp):
-    var b = _coerceArith(base)
-    var e = _coerceArith(exp)
-    if b == None or e == None:
-        throw "pow expects a BigInt or Integer"
-    if e.sign < 0:
-        throw "negative exponent"
-    if e.sign == 0:
-        return BigInt(1)
-    return _powChecked(b, e)
-
-var abs = Function(x):
-    var b = _coerceIntOnly(x)
-    if b == None:
-        throw "abs expects a BigInt or Integer"
-    if b.sign == 0:
-        return BigInt(0)
-    return _make(1, b.mag)
-
-var gcd = Function(a, b):
-    var x = _coerceIntOnly(a)
-    var y = _coerceIntOnly(b)
-    if x == None or y == None:
-        throw "gcd expects a BigInt or Integer"
-    var am = x.mag
-    var bm = y.mag
-    while len(bm) > 0:
-        var r = _divmodMag(am, bm)[1]
-        am = bm
-        bm = r
-    return _make(1, am)
-
-var lcm = Function(a, b):
-    var x = _coerceIntOnly(a)
-    var y = _coerceIntOnly(b)
-    if x == None or y == None:
-        throw "lcm expects a BigInt or Integer"
-    if x.sign == 0 or y.sign == 0:
-        return BigInt(0)
-    var g = gcd(x, y)
-    var prod = _make(1, _mulMag(x.mag, y.mag))
-    return _make(1, _divmodMag(prod.mag, g.mag)[0])
-
-var factorial = Function(n):
-    if type(n) == "BigInt":
-        n = n.toint()
-    if type(n) != "Integer":
-        throw "factorial expects an Integer"
-    if n < 0:
-        throw "factorial not defined for negatives"
-    var r = BigInt(1)
-    var i = 2
-    while i <= n:
-        r = _mulSigned(r, BigInt(i))
-        i = i + 1
-    return r
-
-var comb = Function(n, k):
-    if type(n) == "BigInt":
-        n = n.toint()
-    if type(k) == "BigInt":
-        k = k.toint()
-    if n < 0 or k < 0:
-        throw "comb: arguments must be non-negative"
-    if k > n:
-        return BigInt(0)
-    if k > n - k:
-        k = n - k
-    var r = BigInt(1)
-    var i = 0
-    while i < k:
-        r = _mulSigned(r, BigInt(n - i))
-        r = _make(r.sign, _divmodMag(r.mag, [i + 1])[0])
-        i = i + 1
-    return r
-
-var perm = Function(n, k):
-    if type(n) == "BigInt":
-        n = n.toint()
-    if type(k) == "BigInt":
-        k = k.toint()
-    if n < 0 or k < 0:
-        throw "perm: arguments must be non-negative"
-    if k > n:
-        return BigInt(0)
-    var r = BigInt(1)
-    var i = 0
-    while i < k:
-        r = _mulSigned(r, BigInt(n - i))
-        i = i + 1
-    return r
-
-var isqrt = Function(x):
-    var b = _coerceIntOnly(x)
-    if b == None:
-        throw "isqrt expects a BigInt or Integer"
-    if b.sign < 0:
-        throw "isqrt: negative operand"
-    if b.sign == 0:
-        return BigInt(0)
-    var n = _make(1, b.mag)
-    var bits = _bitlenOfMag(b.mag)
-    var y = _powBig(BigInt(2), (bits + 1) // 2)
+# ---- number theory ----
+# The product of the Integers from low to high.
+var _rangeProduct = Function(low, high):
+    if high - low > 16:
+        var middle = low + (high - low) // 2
+        return _times(_rangeProduct(low, middle), _rangeProduct(middle + 1, high))
+    var out = [1]
+    var pending = 1
+    for i in range(high - low + 1):
+        var factor = high - i
+        if pending > _BASE // factor:
+            out = _times(_digits(pending), out)
+            pending = 1
+        pending = pending * factor
+    return _times(_digits(pending), out)
+# The k-th root of a > 0, rounded down: Newton's iteration on Integers, from a little above it.
+var _root = Function(a, k):
+    var size = _log10(a) / k
+    var zeros = max(0, Integer(size) - 14)
+    var x = _times(_digits(Integer(10.0 ** (size - zeros) * 1.00000001) + 1), _parse("1" + "0" * zeros, 10))
     while True:
-        var t = _addSigned(y, _make(1, _divmodMag(n.mag, y.mag)[0]))
-        var ynext = _make(1, _divmodMag(t.mag, [2])[0])
-        if _cmpBig(ynext, y) >= 0:
-            break
-        y = ynext
-    while _cmpBig(_mulSigned(y, y), n) > 0:
-        y = _subSigned(y, BigInt(1))
-    return y
-
-var _modpowFn = Function(base, exp, mod):
-    var b = _coerceIntOnly(base)
-    var e = _coerceIntOnly(exp)
-    var m = _coerceIntOnly(mod)
-    if b == None or e == None or m == None:
-        throw "modpow expects BigInt or Integer arguments"
-    if m.sign == 0:
+        var next = _divide(_plus(_times(x, _digits(k - 1)), _divide(a, _power(x, k - 1))[0]), _digits(k))[0]
+        if _compare(next, x) >= 0:
+            return x
+        x = next
+var _modularPower = Function(base, exp, mod):
+    if len(mod) == 0:
         throw "modpow: modulus is zero"
-    if e.sign < 0:
+    if _isNegative(exp):
         throw "modpow: negative exponent"
-    var mm = _make(1, m.mag)
-    if _cmpBig(mm, BigInt(1)) == 0:
-        return BigInt(0)
-    var result = BigInt(1)
-    var b0 = _floormod(b, mm)
-    var ex = _make(1, e.mag)
-    while ex.sign != 0:
-        var qr = _divmodMag(ex.mag, [2])
-        var bit = 0
-        if len(qr[1]) > 0:
-            bit = qr[1][0]
-        if bit == 1:
-            result = _floormod(_mulSigned(result, b0), mm)
-        b0 = _floormod(_mulSigned(b0, b0), mm)
-        ex = _make(1, qr[0])
-    return result
-
-var modinv = Function(a, mod):
-    var A = _coerceIntOnly(a)
-    var M = _coerceIntOnly(mod)
-    if A == None or M == None:
-        throw "modinv expects BigInt or Integer arguments"
-    if M.sign <= 0 or _cmpBig(M, BigInt(2)) < 0:
+    var size = _magnitude(mod)
+    var square = _modulo(base, size)
+    var out = _modulo([1], size)
+    if _fits(size) and _fits(exp):
+        out = _digits(_args.modularpower(_integer(square), _integer(exp), _integer(size)))
+    else:
+        var word = 0
+        while len(exp) > 0:
+            exp = _divide(exp, [67108864])
+            word = _integer(exp[1])
+            exp = exp[0]
+            for i in range(26):
+                if word % 2 == 1:
+                    out = _modulo(_times(out, square), size)
+                word = word // 2
+                if word == 0 and len(exp) == 0:
+                    break
+                square = _modulo(_times(square, square), size)
+    return _plus(out, mod) if _isNegative(mod) and len(out) > 0 else out
+var _inverse = Function(a, mod):
+    if _compare(mod, [2]) < 0:
         throw "modinv: modulus must be >= 2"
-    var r0 = M
-    var r1 = _floormod(A, M)
-    var t0 = BigInt(0)
-    var t1 = BigInt(1)
-    while r1.sign != 0:
-        var q = _make(1, _divmodMag(r0.mag, r1.mag)[0])
-        var r2 = _subSigned(r0, _mulSigned(q, r1))
-        r0 = r1
-        r1 = r2
-        var t2 = _subSigned(t0, _mulSigned(q, t1))
-        t0 = t1
-        t1 = t2
-    if _cmpBig(r0, BigInt(1)) != 0:
-        throw "modinv: not coprime"
-    return _floormod(t0, M)
+    var r = [_modulo(a, mod), mod]
+    var s = [[1], []]
+    while len(r[1]) > 0:
+        var step = _divide(r[0], r[1])
+        r = [r[1], step[1]]
+        s = [s[1], _minus(s[0], _times(step[0], s[1]))]
+    if r[0] != [1]:
+        throw "modinv: arguments are not coprime (no inverse exists)"
+    return _modulo(s[0], mod)
 
-var _isprimeFn = Function(n):
-    var b = _coerceIntOnly(n)
-    if b == None:
-        throw "isprime expects a BigInt or Integer"
-    if b.sign <= 0:
-        return False
-    if _cmpBig(b, BigInt(1)) == 0:
-        return False
-    if _cmpBig(b, BigInt(3)) <= 0:
-        return True
-    if b.mag[0] % 2 == 0:
-        return False
-    var i = BigInt(3)
-    while _cmpBig(_mulSigned(i, i), b) <= 0:
-        if _floormod(b, i).sign == 0:
-            return False
-        i = _addSigned(i, BigInt(2))
-    return True
-
-var _MR_BASES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
-
-var _isprobableprimeFn = Function(n, rounds = 20):
-    if rounds < 1:
-        throw "isprobableprime: rounds must be >= 1"
-    var b = _coerceIntOnly(n)
-    if b == None:
-        throw "isprobableprime expects a BigInt or Integer"
-    if b.sign <= 0:
-        return False
-    if _cmpBig(b, BigInt(1)) == 0:
-        return False
-    if _cmpBig(b, BigInt(3)) <= 0:
-        return True
-    if b.mag[0] % 2 == 0:
-        return False
-    var bm1 = _subSigned(b, BigInt(1))
-    var d = bm1
-    var s = 0
-    while d.mag[0] % 2 == 0:
-        d = _make(1, _divmodMag(d.mag, [2])[0])
-        s = s + 1
-    var used = 0
-    for baseInt in _MR_BASES:
-        if used >= rounds:
-            break
-        var a = BigInt(baseInt)
-        if _cmpBig(a, bm1) >= 0:
-            continue
-        used = used + 1
-        var x = _modpowFn(a, d, b)
-        if _cmpBig(x, BigInt(1)) == 0 or _cmpBig(x, bm1) == 0:
-            continue
-        var composite = True
-        var r = 1
-        while r < s:
-            x = _modpowFn(x, BigInt(2), b)
-            if _cmpBig(x, bm1) == 0:
-                composite = False
+# ---- primality ----
+var _PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
+var _BASES = List(map(_digits, _PRIMES))
+# Below _PROVEN a composite number fails the strong test for one of _BASES, below the other limit for one of
+# the first four (Sorenson and Webster; Jaeschke).
+var _PROVEN = _parse("3317044064679887385961981", 10)
+var _PROVEN_BY_FOUR = _digits(3215031751)
+# Does the odd number n pass the strong probable prime test (Miller and Rabin) for every one of `bases`?
+var _passes = Function(n, bases):
+    var last = _minus(n, [1])
+    var odd = last
+    var twos = 0
+    while odd[0] % 2 == 0:
+        odd = _divide(odd, [2])[0]
+        twos = twos + 1
+    for base in bases:
+        var x = _modularPower(base, odd, n)
+        var passed = x == [1] or x == last
+        for i in range(twos - 1):
+            if passed:
                 break
-            r = r + 1
-        if composite:
+            x = _modulo(_times(x, x), n)
+            passed = x == last
+        if not passed:
             return False
     return True
+# True or False where a small divisor or the size of n decides, else None.
+var _quickly = Function(n):
+    if _compare(n, [2]) < 0:
+        return False
+    if _fits(n):                          # the same on Integers, which is faster
+        var value = _integer(n)
+        for p in _PRIMES:
+            if value % p == 0:
+                return value == p
+        if value < 1849:                  # 43 * 43
+            return True
+    elif any(map(Function(p): return len(_modulo(n, p)) == 0, _BASES)):
+        return False
+    if _compare(n, _PROVEN) >= 0:
+        return None
+    return _passes(n, _BASES[:4] if _compare(n, _PROVEN_BY_FOUR) < 0 else _BASES)
+# Exact for a number of any size: native code divides by every possible factor, which the strong test makes
+# unnecessary except for a prime of more than 81 bits.
+var _isPrime = Function(n):
+    var known = _quickly(n)
+    if type(known) != "None":
+        return known
+    if not _passes(n, _BASES):
+        return False
+    var limit = _root(n, 2)
+    var factor = [43]
+    while _compare(factor, limit) <= 0:
+        if len(_modulo(n, factor)) == 0:
+            return False
+        factor = _plus(factor, [2])
+    return True
+var _fromBytes = Function(data):
+    var out = []
+    for byte in data:
+        out = _scaled(out, 256, byte)
+    return out
+var _isProbablyPrime = Function(n, rounds):
+    var known = _quickly(n)
+    if type(known) != "None":
+        return known
+    var size = len(n) * 4 + 8             # 64 bits more than n has make the choice of a base even
+    return _passes(n, map(Function(i): return _plus(_modulo(_fromBytes(_os.entropy(size)), _minus(n, [3])), [2]), range(min(rounds, 1000000))))
+var _order = Function(a, r):
+    var power = a
+    var out = 1
+    while power != 1:
+        power = power * a % r
+        out = out + 1
+    return out
+# The test of Agrawal, Kayal and Saxena up to the choice of its ring degree r, which is limited. Its last
+# step, polynomial congruences in that ring, holds exactly for a prime; _isPrime gives the same answer sooner.
+var _isPrimeAks = Function(n, maxdegree):
+    if _compare(n, [4]) < 0 or n[0] % 2 == 0:
+        return _isPrime(n)
+    var bits = _bitLength(n)
+    for k in range(2, bits + 1):          # an exponent divisible by 2 or 3 is covered by that one
+        if (k < 4 or k % 2 != 0 and k % 3 != 0) and _power(_root(n, k), k) == n:
+            return False
+    # The smallest r for which n has an order above bits**2; that order is below r.
+    var target = bits * bits
+    var r = target + 2
+    while r <= maxdegree:
+        var rest = _integer(_modulo(n, _digits(r)))
+        if _integer(_gcd(_digits(rest), _digits(r))) == 1 and _order(rest, r) > target:
+            return _isPrime(n)
+        r = r + 1
+    throw "isprimeaks: input too large for deterministic AKS (ring degree r exceeds maxdegree)"
+var _checkDegree = Function(maxdegree):
+    if _args.integer(maxdegree, "isprimeaks maxdegree") < 2:
+        throw "isprimeaks: maxdegree must be >= 2"
+    return maxdegree
+var _checkRounds = Function(rounds, name, who):
+    if _args.integer(rounds, who) < 1:
+        throw name + ": rounds must be >= 1"
+    return rounds
 
-var _rngInst = None
+# ---- BigInt ----
+var _floorDivide = Function(a, b):
+    if len(b) == 0:
+        throw "integer division by zero"
+    return _divide(a, b)[0]
+var _floorModulo = Function(a, b):
+    if len(b) == 0:
+        throw "integer modulo by zero"
+    return _modulo(a, b)
+var _quotient = Function(a, b):
+    if len(b) == 0:
+        throw "division by zero"
+    return _ratio(a, b)
+var _raise = Function(base, exp):
+    if not _isNegative(exp):
+        return _big(_checkedPower(base, exp))
+    if len(base) == 0:
+        throw "zero cannot be raised to a negative power"
+    return _float(base) ** _float(exp)
+var _equal = Function(a, other):
+    var kind = type(other)
+    if kind == "Float":                   # a whole Float within the Integer range
+        return other >= -9223372036854775808.0 and other < 9223372036854775808.0 and other == Integer(other) and a == _digits(Integer(other))
+    return (kind == "BigInt" or kind == "Integer" or kind == "Bool") and a == _coerce(other, "")
+var _hash = Function(a):
+    if _fits(a):
+        return _integer(a)                # as the equal Integer
+    # The published value is a polynomial of the magnitude's 32-bit words.
+    var out = 1 if a[-1] < 0 else 0
+    var rest = _magnitude(a)
+    while len(rest) > 0:
+        var step = _divide(rest, [94967296, 42])
+        out = out * 1000003 + _integer(step[1])
+        rest = step[0]
+    return out
+var _read = Function(value):
+    if type(value) == "String":
+        return _parse(value, 0)
+    if type(value) != "BigInt" and type(value) != "Integer" and type(value) != "Bool":
+        throw "BigInt expects an Integer, a String, or a BigInt"
+    return _coerce(value, "")
+var _other = Function(v): return _coerce(v, "BigInt arithmetic")
 
-var _rng = Function():
-    if _rngInst == None:
-        _rngInst = random.Random()
-    return _rngInst
+class BigInt:
+    var _init_ = Function(self, value): self._digits = _read(value)
+    var _add_ = Function(self, o): return _big(_plus(self._digits, _other(o)))
+    var _sub_ = Function(self, o): return _big(_minus(self._digits, _other(o)))
+    var _mul_ = Function(self, o): return _big(_times(self._digits, _other(o)))
+    var _div_ = Function(self, o): return _quotient(self._digits, _other(o))
+    var _floordiv_ = Function(self, o): return _big(_floorDivide(self._digits, _other(o)))
+    var _mod_ = Function(self, o): return _big(_floorModulo(self._digits, _other(o)))
+    var _pow_ = Function(self, o): return _raise(self._digits, _other(o))
+    var _neg_ = Function(self): return _big(_negative(self._digits))
+    var _eq_ = Function(self, o): return _equal(self._digits, o)
+    var _lt_ = Function(self, o): return _compare(self._digits, _other(o)) < 0
+    var _le_ = Function(self, o): return _compare(self._digits, _other(o)) <= 0
+    var _gt_ = Function(self, o): return _compare(self._digits, _other(o)) > 0
+    var _ge_ = Function(self, o): return _compare(self._digits, _other(o)) >= 0
+    var _hash_ = Function(self): return _hash(self._digits)
+    var _bool_ = Function(self): return len(self._digits) > 0
+    var _str_ = Function(self): return _text(self._digits)
+    var modpow = Function(self, exponent, modulus):
+        return _big(_modularPower(self._digits, _coerce(exponent, "modpow exponent"), _coerce(modulus, "modpow modulus")))
+    var isprime = Function(self): return _isPrime(self._digits)
+    var isprimeaks = Function(self, maxdegree = 1048576): return _isPrimeAks(self._digits, _checkDegree(maxdegree))
+    var isprobableprime = Function(self, rounds = 40):
+        return _isProbablyPrime(self._digits, _checkRounds(rounds, "isprobableprime", "rounds"))
+    var bitlength = Function(self): return _bitLength(self._digits)
+    var toint = Function(self):
+        if not _fits(self._digits):
+            throw "toint: value does not fit in a native Integer"
+        return _integer(self._digits)
+    var _getstate_ = Function(self): return _text(self._digits)
+    var _setstate_ = Function(self, state):
+        if hasattr(self, "_digits"):
+            throw "BigInt _setstate_: cannot re-initialize an established BigInt (it is immutable once built)"
+        self._digits = _parse(_args.string(state, "BigInt state"), 10)
+    var _inspectmembers_ = Function(self):
+        return ["modpow(exponent, modulus) -> BigInt", "isprime() -> Bool", "isprimeaks(maxdegree = 1048576) -> Bool",
+            "isprobableprime(rounds = 40) -> Bool", "bitlength() -> Integer", "toint() -> Integer"]
+var _big = Function(digits):
+    var out = BigInt(0)
+    out._digits = digits
+    return out
 
-var randomprime = Function(bits):
-    if bits < 2:
-        throw "randomprime: bits must be >= 2"
-    var rng = _rng()
-    while True:
-        var v = _powBig(BigInt(2), bits - 1)
-        v = _addSigned(v, BigInt(1))
-        var i = 1
-        while i < bits - 1:
-            if rng.randint(0, 1) == 1:
-                v = _addSigned(v, _powBig(BigInt(2), i))
-            i = i + 1
-        if _isprobableprimeFn(v, 20):
-            return v
-
-var _isprimeaksFn = Function(n, maxdegree = 1048576):
-    if maxdegree < 1:
-        throw "isprimeaks: maxdegree must be >= 1"
-    return _isprimeFn(n)
-
-var modpow = _modpowFn
-var isprime = _isprimeFn
-var isprimeaks = _isprimeaksFn
-var isprobableprime = _isprobableprimeFn
+# ---- the module's functions ----
 var zero = BigInt(0)
 var one = BigInt(1)
+var big = Function(value) -> BigInt: return BigInt(value)
+var fromstring = Function(s : String, base : Integer = 10) -> BigInt:
+    if _args.integer(base, "fromstring base") < 2 or base > 36:
+        throw "fromstring: base must be between 2 and 36"
+    return _big(_parse(_args.string(s, "fromstring s"), base))
+var abs = Function(n) -> BigInt: return _big(_magnitude(_coerce(n, "abs n")))
+var gcd = Function(a, b) -> BigInt: return _big(_gcd(_coerce(a, "gcd a"), _coerce(b, "gcd b")))
+var lcm = Function(a, b) -> BigInt:
+    var x = _coerce(a, "lcm a")
+    var y = _coerce(b, "lcm b")
+    if len(x) == 0 or len(y) == 0:
+        return _big([])
+    return _big(_magnitude(_times(_divide(x, _gcd(x, y))[0], y)))
+var factorial = Function(n) -> BigInt:
+    var count = _small(n, "factorial n")
+    if count < 0:
+        throw "factorial: not defined for negatives"
+    return _big(_rangeProduct(1, count) if count > 0 else [1])
+var _counts = Function(n, k, name):
+    var out = [_small(n, name + " n"), _small(k, name + " k")]
+    if out[0] < 0 or out[1] < 0:
+        throw name + ": requires non-negative integers"
+    return out
+var _arrangements = Function(n, k): return _rangeProduct(n - k + 1, n) if k > 0 else [1]
+var comb = Function(n, k) -> BigInt:
+    var counts = _counts(n, k, "comb")
+    if counts[1] > counts[0]:
+        return _big([])
+    var least = min(counts[1], counts[0] - counts[1])
+    return _big(_divide(_arrangements(counts[0], least), _arrangements(least, least))[0])
+var perm = Function(n, k) -> BigInt:
+    var counts = _counts(n, k, "perm")
+    return _big(_arrangements(counts[0], counts[1]) if counts[1] <= counts[0] else [])
+var isqrt = Function(n) -> BigInt:
+    var value = _coerce(n, "isqrt n")
+    if _isNegative(value):
+        throw "isqrt: negative operand"
+    return _big(_root(value, 2) if len(value) > 0 else [])
+var pow = Function(base, exp) -> BigInt:
+    var power = _coerce(exp, "pow exp")
+    if _isNegative(power):
+        throw "int.pow: negative exponent (use ** for a Float, or modpow for modular)"
+    return _big(_checkedPower(_coerce(base, "pow base"), power))
+var modpow = Function(base, exp, mod) -> BigInt:
+    return _big(_modularPower(_coerce(base, "modpow base"), _coerce(exp, "modpow exp"), _coerce(mod, "modpow mod")))
+var modinv = Function(a, m) -> BigInt: return _big(_inverse(_coerce(a, "modinv a"), _coerce(m, "modinv m")))
+var isprime = Function(n) -> Bool: return _isPrime(_coerce(n, "isprime n"))
+var isprimeaks = Function(n, maxdegree : Integer = 1048576) -> Bool:
+    var degree = _checkDegree(maxdegree)
+    return _isPrimeAks(_coerce(n, "isprimeaks n"), degree)
+var isprobableprime = Function(n, rounds : Integer = 40) -> Bool:
+    var count = _checkRounds(rounds, "isprobableprime", "isprobableprime rounds")
+    return _isProbablyPrime(_coerce(n, "isprobableprime n"), count)
+var randomprime = Function(bits : Integer, rounds : Integer = 25) -> BigInt:
+    discard _args.integer(bits, "randomprime bits")
+    discard _args.integer(rounds, "randomprime rounds")
+    if bits < 2:
+        throw "randomprime: bits must be >= 2"
+    if bits > 65536:
+        throw "randomprime: bits too large"
+    var count = _checkRounds(rounds, "randomprime", "")
+    var lowest = _plus(_power([2], bits - 1), [1])
+    while True:
+        # An odd number of exactly this many bits.
+        var middle = _modulo(_fromBytes(_os.entropy(bits // 8 + 1)), _power([2], bits - 2))
+        var candidate = _plus(lowest, _times([2], middle))
+        if _isProbablyPrime(candidate, count):
+            return _big(candidate)

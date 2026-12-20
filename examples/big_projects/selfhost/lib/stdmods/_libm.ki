@@ -1,0 +1,402 @@
+# Elementary functions of a Float with IEEE results: outside its domain a function returns nan or an infinity
+# and never throws (the `math` module adds the domain errors). The algorithms are the classic fdlibm ones, good
+# to a few units in the last place.
+var _os = import("_os")
+
+var pi = 3.141592653589793
+var inf = 1e308 * 10.0
+var nan = -(inf - inf)
+var _LN2_HI = 6.93147180369123816490e-01
+var _LN2_LO = 1.90821492927058770002e-10
+
+var isnan = Function(x): return x != x
+var isinf = Function(x): return x == inf or x == -inf
+var isfinite = Function(x): return x - x == 0.0
+# The sign bit, which a NaN has too.
+var isnegative = Function(x): return _os.floatbits(x) < 0 if x != x else x < 0.0 or x == 0.0 and String(x)[0] == "-"
+var fabs = Function(x): return -x if x < 0.0 else x + 0.0
+var copysign = Function(x, y): return -fabs(x) if isnegative(y) else fabs(x)
+
+# ---- rounding: every Float of at least 2**52 is whole ----
+var _isWhole = Function(x): return x != x or x >= 4503599627370496.0 or x <= -4503599627370496.0
+var trunc = Function(x):
+    if _isWhole(x) or x == 0.0:
+        return x
+    return copysign(Float(Integer(x)), x)
+var floor = Function(x):
+    var t = trunc(x)
+    return t - 1.0 if t > x else t
+var ceil = Function(x): return -floor(-x)
+# To the nearest whole number, halves away from zero.
+var round = Function(x):
+    var t = trunc(x)
+    return t if _isWhole(x) or fabs(x - t) < 0.5 else t + copysign(1.0, x)
+
+# ---- division, remainder and powers ----
+var divide = Function(x, y):
+    if y != 0.0:
+        return x / y
+    return nan if x == 0.0 or x != x else copysign(inf, x) * copysign(1.0, y)
+# The remainder takes the sign of x.
+var fmod = Function(x, y):
+    if x != x or y != y or isinf(x) or y == 0.0:
+        return nan
+    return x if isinf(y) else copysign(fabs(x) % fabs(y), x)
+var pow = Function(x, y):
+    if x == 0.0 and y < 0.0:
+        return copysign(inf, x) if fmod(y, 2.0) == -1.0 else inf
+    if x < 0.0 and isfinite(x) and isfinite(y) and y != trunc(y):
+        return nan
+    return x ** y
+# What rounding a * b to `product` lost (Dekker): the factors are split into halves whose products are exact.
+var _productError = Function(a, b, product):
+    var c = 134217729.0 * a
+    var aHigh = c - (c - a)
+    var aLow = a - aHigh
+    c = 134217729.0 * b
+    var bHigh = c - (c - b)
+    var bLow = b - bHigh
+    return ((aHigh * bHigh - product) + aHigh * bLow + aLow * bHigh) + aLow * bLow
+var sqrt = Function(x):
+    if x < 0.0 or x == 0.0 or x != x:
+        return nan if x < 0.0 else x
+    var y = x ** 0.5
+    if x < 1e-250 or x > 1e250:
+        return y
+    # One Newton step from the exact x - y * y rounds correctly.
+    var square = y * y
+    return y + ((x - square) - _productError(y, y, square)) / (2.0 * y)
+var cbrt = Function(x):
+    if x != x or x == 0.0 or isinf(x):
+        return x
+    var a = fabs(x)
+    var y = a ** (1.0 / 3.0)
+    return copysign(y - (y - a / (y * y)) / 3.0, x)
+var hypot = Function(x, y):
+    var a = fabs(x)
+    var b = fabs(y)
+    if a == inf or b == inf:
+        return inf
+    if a < b:
+        var larger = b
+        b = a
+        a = larger
+    if a > 1e-140 and a < 1e150 or a == 0.0 or a != a or b != b:
+        return sqrt(a * a + b * b)
+    b = b / a
+    return a * sqrt(1.0 + b * b)      # a square would overflow or vanish
+
+# ---- exponential and logarithm ----
+var exp = Function(x):
+    if x != x or x > 709.782712893384 or x < -745.1332191019411:
+        return x if x != x else (inf if x > 0.0 else 0.0)
+    var k = Integer(x * 1.4426950408889634 + (0.5 if x >= 0.0 else -0.5))
+    var hi = x - k * _LN2_HI
+    var lo = k * _LN2_LO
+    var r = hi - lo
+    var t = r * r
+    var c = r - t * (1.66666666666666019037e-01 + t * (-2.77777777770155933842e-03 + t * (6.61375632143793436117e-05 + t * (-1.65339022054652515390e-06 + t * 4.13813679705723846039e-08))))
+    var y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi)
+    if k > 1023:
+        return y * 2.0 * 2.0 ** (k - 1)
+    return y * 2.0 ** k if k > -1022 else y * 2.0 ** (k + 100) * 2.0 ** -100
+# x = m * 2**k with sqrt(1/2) < m <= sqrt(2), for a finite x > 0
+var _split = Function(x):
+    var k = 0
+    if x > 0.01 and x < 100.0:
+        while x > 1.4142135623730951:
+            x = x * 0.5
+            k = k + 1
+        while x <= 0.7071067811865476:
+            x = x * 2.0
+            k = k - 1
+        return [x, k]
+    if x < 2.2250738585072014e-308:
+        x = x * 18014398509481984.0   # 2**54
+        k = -54
+    for step in [512, 256, 128, 64, 32, 16, 8, 4, 2, 1]:
+        var size = 2.0 ** step
+        if x >= size:
+            x = x / size
+            k = k + step
+        elif x * size < 2.0:
+            x = x * size
+            k = k - step
+    return [x, k] if x <= 1.4142135623730951 else [x / 2.0, k + 1]
+var _logSplit = Function(m, k):
+    var f = m - 1.0
+    var s = f / (2.0 + f)
+    var z = s * s
+    var w = z * z
+    var even = w * (3.999999999940941908e-01 + w * (2.222219843214978396e-01 + w * 1.531383769920937332e-01))
+    var odd = z * (6.666666666666735130e-01 + w * (2.857142874366239149e-01 + w * (1.818357216161805012e-01 + w * 1.479819860511658591e-01)))
+    var half = 0.5 * f * f
+    return k * _LN2_HI - ((half - (s * (half + even + odd) + k * _LN2_LO)) - f)
+# The logarithm of an x that is not a finite number above 0.
+var _logLimit = Function(x): return -inf if x == 0.0 else (nan if x < 0.0 else x)
+var log = Function(x):
+    if not (x > 0.0 and x < inf):
+        return _logLimit(x)
+    var parts = _split(x)
+    return _logSplit(parts[0], parts[1])
+var log2 = Function(x):
+    if not (x > 0.0 and x < inf):
+        return _logLimit(x)
+    var parts = _split(x)
+    return parts[1] + _logSplit(parts[0], 0) * 1.4426950408889634
+var log10 = Function(x):
+    if not (x > 0.0 and x < inf):
+        return _logLimit(x)
+    var parts = _split(x)
+    var k = parts[1]
+    var m = parts[0]
+    if k < 0:                         # these parts make the logarithm of a power of ten exact
+        k = k + 1
+        m = m / 2.0
+    var low = k * 3.69423907715893078616e-13 + 4.34294481903251816668e-01 * log(m)
+    return low + k * 3.01029995663611771306e-01
+# Kahan's corrections: the rounding errors of u and of its inverse cancel.
+var expm1 = Function(x):
+    var u = exp(x)
+    if u == 1.0:
+        return x
+    return u - 1.0 if u - 1.0 == -1.0 or x > 40.0 or u != u else (u - 1.0) * x / log(u)
+var log1p = Function(x):
+    var u = 1.0 + x
+    return x if u == 1.0 else (log(u) if not (u > 0.0 and u < 1e17) else log(u) * x / (u - 1.0))
+
+# ---- trigonometry ----
+# [n, r, tail] with x = n * pi/2 + r + tail and |r| <= pi/4
+var _reduce = Function(x):
+    if fabs(x) <= 0.7853981633974483:
+        return [0, x, 0.0]
+    if fabs(x) > 1048576.0:
+        return _reduceLarge(x)
+    var n = round(x * 6.36619772367581382433e-01)
+    var r = x - n * 1.57079632673412561417e+00
+    var t = r
+    var w = n * 6.07710050630396597660e-11
+    r = t - w
+    w = n * 2.02226624879595063154e-21 - ((t - r) - w)
+    var y = r - w
+    return [Integer(n % 4.0), y, (r - y) - w]
+# 2/pi as a fraction, in 24-bit digits
+var _TWO_OVER_PI = List(map(Function(i): return Integer("0x" + (
+    "a2f9836e4e441529fc2757d1f534ddc0db6295993c439041fe5163abdebbc561b7246e3a424dd2e006492eea09d1921cfe1deb1cb129" +
+    "a73ee88235f52ebb4484e99c7026b45f7e413991d639835339f49c845f8bbdf9283b1ff897ffde05980fef2f118b5a0a6d1f6d367ecf" +
+    "27cb09b74f463f669e5fea2d7527bac7ebe5f17b3d0739f78a5292ea6bfb5fb11f8d5d0856033046fc7b6babf0cfbc209af4361da9e3")[i:i + 6]), range(0, 324, 6)))
+# Payne and Hanek's reduction: of the product x * 2/pi only the digits that matter, modulo 4, are computed.
+var _reduceLarge = Function(x):
+    var size = fabs(x)
+    var e = 0
+    while size >= 9007199254740992.0:     # size * 2**e with a whole size below 2**53
+        size = size / 16777216.0
+        e = e + 24
+    while size != trunc(size):
+        size = size * 2.0
+        e = e - 1
+    # 2**shift moves the point of the product to a digit boundary.
+    var first = max(0, (e - 2) // 24)
+    var shift = (e - 24 * (first + 9)) % 24
+    var point = (24 * (first + 9) - e + shift) // 24
+    var digits = []
+    var mantissa = Integer(size)
+    var rest = shl(mantissa % 16777216, shift)
+    for high in [shl(mantissa // 16777216, shift), 0, 0, 0]:
+        digits.append(rest % 16777216)
+        rest = rest // 16777216 + high
+    var product = [0] * 14
+    for i in range(9):
+        var carry = 0
+        for j in range(5):
+            carry = carry + product[i + j] + (_TWO_OVER_PI[first + 8 - i] * digits[j] if j < 4 else 0)
+            product[i + j] = carry % 16777216
+            carry = carry // 16777216
+    var quadrant = product[point] % 4
+    # The fraction, between -1/2 and 1/2, as the sum of two Floats, times pi/2 in two parts.
+    var high = 0.0
+    var low = 0.0
+    var unit = 1.0
+    for i in range(point - 1, max(point - 9, -1), -1):
+        unit = unit / 16777216.0
+        var part = product[i] * unit
+        if i == point - 1 and product[i] >= 8388608:
+            part = part - 1.0
+            quadrant = quadrant + 1
+        var sum = high + part
+        low = low + (part - (sum - high))
+        high = sum
+    var y = high * 1.5707963267948966
+    var tail = _productError(high, 1.5707963267948966, y) + (high * 6.123233995736766e-17 + low * 1.5707963267948966)
+    var r = y + tail
+    tail = tail - (r - y)
+    return [quadrant % 4, r, tail] if x > 0.0 else [-quadrant % 4, -r, -tail]
+var _sine = Function(x, tail):
+    var z = x * x
+    var v = z * x
+    var r = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)))
+    return x - ((z * (0.5 * tail - v * r) - tail) + v * 1.66666666666666324348e-01)
+var _cosine = Function(x, tail):
+    var z = x * x
+    var r = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11)))))
+    var half = 0.5 * z
+    var w = 1.0 - half
+    return w + (((1.0 - w) - half) + (z * r - x * tail))
+# sin(x + quarters * pi/2)
+var _shiftedSine = Function(x, quarters):
+    if not isfinite(x):
+        return nan
+    var parts = _reduce(x)
+    var n = (parts[0] + quarters) % 4
+    var value = _sine(parts[1], parts[2]) if n % 2 == 0 else _cosine(parts[1], parts[2])
+    return -value if n >= 2 else value
+var sin = Function(x): return _shiftedSine(x, 0)
+var cos = Function(x): return _shiftedSine(x, 1)
+var tan = Function(x): return sin(x) / cos(x)
+var _ATAN = [3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01,
+    -1.11111104054623557880e-01, 9.09088713343650656196e-02, -7.69187620504482999495e-02, 6.66107313738753120669e-02,
+    -5.83357013379057348645e-02, 4.97687799461593236017e-02, -3.65315727442169155270e-02, 1.62858201153657823623e-02]
+var atan = Function(x):
+    if x != x or x == 0.0:
+        return x
+    var a = fabs(x)
+    var high = 0.0                    # atan of the point the argument is reduced around, in two parts
+    var low = 0.0
+    if a > 1e17:
+        return copysign(pi / 2.0, x)
+    if a >= 2.4375:
+        a = -1.0 / a
+        high = 1.57079632679489655800e+00
+        low = 6.12323399573676603587e-17
+    elif a >= 1.1875:
+        a = (a - 1.5) / (1.0 + 1.5 * a)
+        high = 9.82793723247329054082e-01
+        low = 1.39033110312309984516e-17
+    elif a >= 0.6875:
+        a = (a - 1.0) / (a + 1.0)
+        high = 7.85398163397448278999e-01
+        low = 3.06161699786838301793e-17
+    elif a >= 0.4375:
+        a = (2.0 * a - 1.0) / (2.0 + a)
+        high = 4.63647609000806093515e-01
+        low = 2.26987774529616870924e-17
+    var z = a * a
+    var sum = 0.0
+    for i in range(10, -1, -1):
+        sum = _ATAN[i] + z * sum
+    return copysign(high - ((a * z * sum - low) - a), x)
+var atan2 = Function(y, x):
+    if x != x or y != y:
+        return nan
+    if isinf(x) and isinf(y):
+        return copysign(pi / 4.0 if x > 0.0 else 3.0 * pi / 4.0, y)
+    if y == 0.0:
+        return copysign(pi if isnegative(x) else 0.0, y)
+    if x == 0.0:
+        return copysign(pi / 2.0, y)
+    var angle = atan(fabs(divide(y, x)))
+    return copysign(angle if x > 0.0 else pi - (angle - 1.2246467991473531772e-16), y)
+var asin = Function(x): return atan2(x, sqrt((1.0 - x) * (1.0 + x)))
+var acos = Function(x): return 2.0 * atan2(sqrt(1.0 - x), sqrt(1.0 + x))
+
+# ---- hyperbolic functions ----
+var sinh = Function(x):
+    var a = fabs(x)
+    if a > 22.0:
+        var h = exp(a / 2.0)          # exp(a) alone would overflow too early
+        return copysign(0.5 * h * h, x)
+    var t = expm1(a)
+    return copysign(0.5 * (t + t / (t + 1.0)), x)
+var cosh = Function(x):
+    var h = exp(fabs(x) / 2.0)
+    return 0.5 * h * h if h > 60000.0 else (0.5 * h * h + 0.5 / (h * h))
+var tanh = Function(x):
+    if x != x:
+        return x
+    var a = fabs(x)
+    if a > 22.0:
+        return copysign(1.0, x)
+    var t = expm1(2.0 * a)
+    return copysign(t / (t + 2.0), x)
+var asinh = Function(x):
+    var a = fabs(x)
+    if a > 1e8:
+        return copysign(log(a) + 0.6931471805599453, x)
+    return copysign(log1p(a + a * a / (1.0 + sqrt(1.0 + a * a))), x)
+var acosh = Function(x):
+    if x > 1e8:
+        return log(x) + 0.6931471805599453
+    var t = x - 1.0
+    return log1p(t + sqrt(2.0 * t + t * t))
+var atanh = Function(x): return copysign(0.5 * log1p(divide(2.0 * fabs(x), 1.0 - fabs(x))), x)
+
+# ---- error function ----
+# A series of positive terms for small x, a continued fraction for large x.
+var erf = Function(x):
+    var a = fabs(x)
+    if a >= 1.5 or x != x:
+        return copysign(1.0 - _erfcTail(a), x) if x == x else x
+    var term = a
+    var sum = a
+    var n = 1.0
+    while term > sum * 1e-17:
+        term = term * 2.0 * a * a / (2.0 * n + 1.0)
+        sum = sum + term
+        n = n + 1.0
+    return copysign(1.1283791670955126 * _gauss(a) * sum, x)
+# exp(-x * x) without the rounding error of the square.
+var _gauss = Function(x):
+    var z = floor(x * 65536.0) / 65536.0
+    return exp(-z * z) * exp((z - x) * (z + x))
+var _erfcTail = Function(x):
+    if x > 27.5:
+        return 0.0
+    var f = 0.0
+    for n in range(20 + Integer(200.0 / (x * x)), 0, -1):
+        f = n / 2.0 / (x + f)
+    return _gauss(x) / ((x + f) * 1.772453850905516)
+var erfc = Function(x): return _erfcTail(x) if x >= 1.0 else 1.0 - erf(x)
+
+# ---- gamma: a series on [1.5, 2.5], the recurrence elsewhere, and Stirling's series for large logarithms ----
+# log gamma(2 + z) = z * (c[0] + c[1] * z + ...), with c[0] = 1 - Euler's constant and c[k - 1] = (-1)**k * (zeta(k) - 1) / k
+var _LOG_GAMMA = [0.42278433509846713, 0.3224670334241132, -0.0673523010531981, 0.020580808427784546, -0.007385551028673986,
+    0.0028905103307415234, -0.001192753911703261, 0.0005096695247430425, -0.00022315475845357939, 9.945751278180853e-05,
+    -4.492623673813314e-05, 2.050721277567069e-05, -9.439488275268397e-06, 4.374866789907488e-06, -2.039215753801366e-06,
+    9.55141213040742e-07, -4.492469198764566e-07, 2.1207184805554665e-07, -1.0043224823968099e-07, 4.7698101693639804e-08,
+    -2.2711094608943164e-08, 1.0838659214896955e-08, -5.183475041970047e-09, 2.4836745438024785e-09, -1.1921401405860912e-09][::-1]
+var _nearTwo = Function(z):
+    var sum = 0.0
+    for c in _LOG_GAMMA:
+        sum = c + z * sum
+    return z * sum
+var gamma = Function(x):
+    if x != x or x > 171.7:
+        return x if x != x else inf
+    if x <= 0.0 and x == trunc(x):
+        return nan if x < 0.0 else copysign(inf, x)
+    if x < -184.0:
+        return 0.0
+    var factor = 1.0
+    while x > 2.5:
+        x = x - 1.0
+        factor = factor * x
+    while x < 1.5:
+        factor = factor / x
+        x = x + 1.0
+    return factor if x == 2.0 else exp(_nearTwo(x - 2.0)) * factor
+# log |gamma(x)|
+var lgamma = Function(x):
+    if not isfinite(x):
+        return x if x != x else inf
+    if x <= 0.0 and x == trunc(x):
+        return inf
+    if x >= 0.5 and x <= 2.5:             # accurate near the zeros at 1 and 2
+        return _nearTwo(x - 2.0) if x >= 1.5 else _nearTwo(x - 1.0) - log1p(x - 1.0)
+    if fabs(x) < 1e-20:
+        return -log(fabs(x))
+    if x < 100.0 and x > -100.0:
+        return log(fabs(gamma(x)))
+    if x < 0.0:
+        return log(pi / fabs(sin(pi * fmod(x, 2.0)))) - lgamma(1.0 - x)
+    var t = 1.0 / (x * x)
+    return (x - 0.5) * (log(x) - 1.0) + 0.41893853320467274 + (0.08333333333333333 - t * (0.002777777777777778 - t * 0.0007936507936507937)) / x

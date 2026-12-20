@@ -19,3 +19,10 @@ var close = Function(x, y, relTol, absTol, size = abs):
     if not isFinite(size(x)) or not isFinite(size(y)):
         return False
     return size(x - y) <= max(relTol * max(size(x), size(y)), absTol)
+# The elements of an iterable argument in a new List. (List(None) is an empty List, not an error.)
+var items = Function(v):
+    if type(v) == "None":
+        throw "type 'None' is not iterable"
+    return List(v)
+# base ** exponent modulo a positive modulus: the builtin, for modules with a `pow` of their own.
+var modularpower = Function(base, exponent, modulus): return pow(base, exponent, modulus)
