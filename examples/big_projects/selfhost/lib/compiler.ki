@@ -1,0 +1,701 @@
+# Compiles resolved AST nodes (see resolver.ki) to host closures over a frame. An expression becomes
+# `frame -> value`, a statement `frame -> signal`: None to carry on, BREAK, CONTINUE, or [value] to return.
+# A function body is compiled on its first call, so an error in it surfaces there, as in the real VM.
+var values = import("values")
+var inliner = import("inliner")
+var NO_KEYWORDS = values.NO_KEYWORDS
+var OWNER = values.OWNER
+var UNSET = values.UNSET
+var UNSET_TYPE = values.UNSET_TYPE
+var PLAIN = values.PLAIN
+var INSTANCE = values.INSTANCE
+var FUNCTION = values.FUNCTION
+var CLASS = values.CLASS
+var boxedBinary = values.boxedBinary
+var callValue = values.callValue
+var typeName = values.typeName
+var methods = import("methods")
+
+var BREAK = "break"
+var CONTINUE = "continue"
+
+# ---- operators: the host's own when both sides are plain values ----
+var add = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l + r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("+", l, r)
+var subtract = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l - r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("-", l, r)
+var multiply = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l * r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("*", l, r)
+var divide = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l / r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("/", l, r)
+var floorDivide = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l // r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("//", l, r)
+var modulo = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l % r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("%", l, r)
+var power = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l ** r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("**", l, r)
+var less = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l < r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("<", l, r)
+var lessEqual = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l <= r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("<=", l, r)
+var greater = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l > r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary(">", l, r)
+var greaterEqual = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l >= r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary(">=", l, r)
+var equal = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l == r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("==", l, r)
+var notEqual = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l != r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("!=", l, r)
+var member = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l in r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("in", l, r)
+var notMember = Function(a, b):
+    return Function(f):
+        var l = a(f)
+        var r = b(f)
+        return l not in r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("notin", l, r)
+var BINARY = {"+": add, "-": subtract, "*": multiply, "/": divide, "//": floorDivide, "%": modulo, "**": power, "<": less, "<=": lessEqual, ">": greater, ">=": greaterEqual, "==": equal, "!=": notEqual, "in": member, "notin": notMember}
+
+# ---- calls ----
+# All argument expressions evaluated, in order, into a List.
+var positional = Function(parts):
+    var n = len(parts)
+    if n == 0:
+        return Function(f): return []
+    var a = parts[0]
+    if n == 1:
+        return Function(f): return [a(f)]
+    var b = parts[1]
+    if n == 2:
+        return Function(f): return [a(f), b(f)]
+    return Function(f):
+        var out = []
+        for part in parts:
+            out.append(part(f))
+        return out
+var keywords = Function(named):
+    if len(named) == 0:
+        return Function(f): return NO_KEYWORDS
+    return Function(f):
+        var out = []
+        for pair in named:
+            out.append([pair[0], pair[1](f)])
+        return out
+
+var getMember = Function(obj, name, owner):
+    var kind = type(obj)
+    return methods.hostMember(obj, name) if kind in PLAIN else obj.member(name, owner)
+
+# obj.name(args), without creating the bound method in the common case.
+var callMember = Function(obj, name, args, kwargs, owner):
+    if type(obj) == INSTANCE and name[0] != "_" and name not in obj.attrs:
+        var method = obj.cls.find(name)
+        if type(method) == FUNCTION:
+            return method.call([obj] + args, kwargs, 1)
+    elif type(obj) in PLAIN:
+        return methods.callHost(obj, name, args, kwargs)
+    return callValue(getMember(obj, name, owner), args, kwargs)
+
+# ---- unpacking ----
+var unpack = Function(value, count, starAt):
+    var items = values.elements(value)
+    if starAt < 0:
+        if len(items) != count:
+            throw "expected " + String(count) + " values to unpack, got " + String(len(items))
+        return items
+    if len(items) < count - 1:
+        throw "expected at least " + String(count - 1) + " values to unpack, got " + String(len(items))
+    var after = len(items) - (count - 1 - starAt)
+    return items[:starAt] + [items[starAt:after]] + items[after:]
+
+class Compiler:
+    var _init_ = Function(self, St, kind, name, file, body, known):
+        self.file = file
+        self.St = St
+        self.within = name                # the function, for tracebacks
+        self.kind = kind                  # of the scope being compiled: "module", "function" or "class"
+        self.body = body
+        self.inlines = {}                 # slot -> the InlineFunction literal it is bound to for good
+        # Slots of this frame certain to hold a value at the point being compiled: reads need no check.
+        self.known = known
+
+    var expression = Function(self, node): return EXPRESSIONS[node["k"]](self, node)
+    var expressions = Function(self, nodes):
+        var out = []
+        for node in nodes:
+            out.append(self.expression(node))
+        return out
+
+    # Statements in order. What they assign is certain only for the statements after them in this block.
+    var sequence = Function(self, body):
+        var parts = []
+        for node in body:
+            parts.append(STATEMENTS[node["k"]](self, node))
+        if len(parts) == 1:
+            return parts[0]
+        if len(parts) == 2:
+            var first = parts[0]
+            var second = parts[1]
+            return Function(f):
+                var signal = first(f)
+                return second(f) if signal == None else signal
+        return Function(f):
+            for part in parts:
+                var signal = part(f)
+                if signal != None:
+                    return signal
+            return None
+    # A block that may not run, or not to its end.
+    var nested = Function(self, body):
+        var known = self.known.copy()
+        var out = self.sequence(body)
+        self.known = known
+        return out
+
+    # ---- expressions ----
+    var name = Function(self, node):
+        var hops = node["hops"]
+        if hops < 0:
+            var value = node["value"]
+            return Function(f): return value
+        var slot = node["slot"]
+        if hops == 0 and slot in self.known:
+            return Function(f): return f[slot]
+        var name = node["v"]
+        var checked = Function(v):
+            if type(v) == UNSET_TYPE:
+                throw "name '" + name + "' is not defined"
+            return v
+        if hops == 0:
+            return Function(f):
+                var v = f[slot]
+                return v if type(v) != UNSET_TYPE else checked(v)
+        if hops == 1:
+            return Function(f):
+                var v = f[0][slot]
+                return v if type(v) != UNSET_TYPE else checked(v)
+        if hops == 2:
+            return Function(f):
+                var v = f[0][0][slot]
+                return v if type(v) != UNSET_TYPE else checked(v)
+        return Function(f):
+            var frame = f
+            for i in range(hops):
+                frame = frame[0]
+            return checked(frame[slot])
+
+    var literalList = Function(self, node): return positional(self.expressions(node["items"]))
+    var literalSet = Function(self, node):
+        var items = self.literalList(node)
+        return Function(f): return Set(items(f))
+    var literalDict = Function(self, node):
+        var pairs = []
+        for pair in node["pairs"]:
+            pairs.append([self.expression(pair[0]), self.expression(pair[1])])
+        return Function(f):
+            var out = {}
+            for pair in pairs:
+                var key = pair[0](f)
+                out[key] = pair[1](f)
+            return out
+    var fstring = Function(self, node):
+        var parts = []
+        for part in node["parts"]:
+            parts.append(formatted(part, None if part["e"] == None else self.expression(part["e"])))
+        return Function(f):
+            var out = []
+            for part in parts:
+                out.append(part(f))
+            return "".join(out)
+
+    var unary = Function(self, node):
+        var operand = self.expression(node["e"])
+        if node["op"] == "-":
+            return Function(f): return values.negate(operand(f))
+        return Function(f):
+            var v = operand(f)
+            return not v if type(v) != INSTANCE else values.invert(v)
+    var binary = Function(self, node): return BINARY[node["op"]](self.expression(node["l"]), self.expression(node["r"]))
+    var logical = Function(self, node):
+        var l = self.expression(node["l"])
+        var r = self.expression(node["r"])
+        if node["op"] == "and":
+            return Function(f): return l(f) and r(f)
+        return Function(f): return l(f) or r(f)
+    var conditional = Function(self, node):
+        var cond = self.expression(node["cond"])
+        var then = self.expression(node["then"])
+        var orelse = self.expression(node["orelse"])
+        return Function(f): return then(f) if cond(f) else orelse(f)
+
+    var call = Function(self, node):
+        inliner.checkCall(self, node)
+        var plain = []
+        var named = []
+        for i, arg in enumerate(node["args"]):
+            if arg[0] != None:
+                named.append([arg[0], self.expression(arg[1])])
+            elif len(named) > 0:
+                return self.misplacedArgument(node, i)
+            else:
+                plain.append(self.expression(arg[1]))
+        var args = positional(plain)
+        var kwargs = keywords(named)
+        if node["fn"]["k"] == "member" and node["fn"]["name"] != "_super_":
+            var receiver = self.expression(node["fn"]["obj"])
+            var name = node["fn"]["name"]
+            return Function(f):
+                var obj = receiver(f)
+                var given = args(f)
+                return callMember(obj, name, given, kwargs(f), f[OWNER])
+        var callee = self.expression(node["fn"])
+        return Function(f):
+            var fn = callee(f)
+            var given = args(f)
+            return callValue(fn, given, kwargs(f))
+    # A positional argument after a keyword one: everything up to it is evaluated, then the call fails.
+    var misplacedArgument = Function(self, node, at):
+        var parts = [self.expression(node["fn"])]
+        for arg in node["args"][:at + 1]:
+            parts.append(self.expression(arg[1]))
+        var evaluate = positional(parts)
+        return Function(f):
+            discard evaluate(f)
+            throw "positional argument follows keyword argument"
+
+    var index = Function(self, node):
+        var obj = self.expression(node["obj"])
+        var keys = self.expressions(node["keys"])
+        if len(keys) == 1:
+            var key = keys[0]
+            return Function(f):
+                var o = obj(f)
+                var k = key(f)
+                return o[k] if type(o) in PLAIN else values.getItem(o, [k])
+        var all = positional(keys)
+        return Function(f):
+            var o = obj(f)
+            return values.getItem(o, all(f))
+    var slicing = Function(self, node):
+        var obj = self.expression(node["obj"])
+        var key = self.expression(node["key"])
+        return Function(f):
+            var o = obj(f)
+            return values.getSlice(o, key(f))
+    var sliceValue = Function(self, node):
+        var start = None if node["start"] == None else self.expression(node["start"])
+        var stop = None if node["stop"] == None else self.expression(node["stop"])
+        var step = None if node["step"] == None else self.expression(node["step"])
+        return Function(f):
+            return slice(None if start == None else start(f), None if stop == None else stop(f), None if step == None else step(f))
+    var member = Function(self, node):
+        var obj = self.expression(node["obj"])
+        var name = node["name"]
+        return Function(f): return getMember(obj(f), name, f[OWNER])
+    var function = Function(self, node):
+        inliner.checkLiteral(node)
+        var code = values.Code(self.St, node)
+        return Function(f): return values.Func(code, f, f[OWNER])
+
+    # ---- statements ----
+    var evaluate = Function(self, node):
+        var e = self.expression(node["e"])
+        var note = self.note(node)
+        return Function(f):
+            try:
+                discard e(f)
+            catch as error:
+                throw note(error)
+            return None
+    # For the catch of a statement: remembers its line, unless one nested in it already did.
+    var note = Function(self, node):
+        var St = self.St
+        var line = node.get("line", 0)
+        return Function(error):
+            if St["line"] == 0:
+                St["line"] = line
+            return error
+    var returning = Function(self, node):
+        if node["e"] == None:
+            return Function(f): return [None]
+        var e = self.expression(node["e"])
+        var note = self.note(node)
+        return Function(f):
+            try:
+                return [e(f)]
+            catch as error:
+                throw note(error)
+    var throwing = Function(self, node):
+        var e = self.expression(node["e"])
+        var St = self.St
+        var line = node.get("line", 0)
+        return Function(f):
+            var value = e(f)
+            St["throwdepth"] = St["depth"]
+            St["line"] = line
+            St["trace"].clear()
+            throw value
+    var assertion = Function(self, node):
+        var cond = self.expression(node["cond"])
+        var message = None if node["msg"] == None else self.expression(node["msg"])
+        var note = self.note(node)
+        return Function(f):
+            try:
+                if not cond(f):
+                    throw "assertion failed" if message == None else message(f)
+            catch as error:
+                throw note(error)
+            return None
+
+    # frame, value -> None: store into a target.
+    var store = Function(self, target, declares):
+        var k = target["k"]
+        if k == "name":
+            return self.storeName(target, declares)
+        if k == "tuple":
+            return self.storeUnpacked(target["items"], declares)
+        if k == "star":
+            return self.storeUnpacked([target], declares)
+        var obj = self.expression(target["obj"])
+        if k == "member":
+            var name = target["name"]
+            return Function(f, v):
+                var o = obj(f)
+                if type(o) in PLAIN:
+                    throw "type '" + type(o) + "' has no attribute '" + name + "'"
+                o.setMember(name, v, f[OWNER])
+        if k == "slice":
+            var key = self.expression(target["key"])
+            return Function(f, v):
+                var o = obj(f)
+                values.setItem(o, [key(f)], v)
+        var keys = positional(self.expressions(target["keys"]))
+        return Function(f, v):
+            var o = obj(f)
+            values.setItem(o, keys(f), v)
+    var storeName = Function(self, target, declares):
+        var slot = target["slot"]
+        var hops = target["hops"]
+        if hops == 0 and (declares or slot in self.known):
+            if declares:
+                self.known.add(slot)
+            return Function(f, v): f[slot] = v
+        var name = target["v"]
+        return Function(f, v):
+            var frame = f
+            for i in range(hops):
+                frame = frame[0]
+            if type(frame[slot]) == UNSET_TYPE:
+                throw "name '" + name + "' is not defined"
+            frame[slot] = v
+    var storeUnpacked = Function(self, items, declares):
+        var stores = []
+        var starAt = -1
+        for i, item in enumerate(items):
+            if item["k"] == "star":
+                starAt = i
+            stores.append(self.store(item["e"] if item["k"] == "star" else item, declares))
+        var count = len(items)
+        return Function(f, v):
+            for i, item in enumerate(unpack(v, count, starAt)):
+                stores[i](f, item)
+
+    var assign = Function(self, node):
+        inliner.bindLiteral(self, node)
+        var e = self.expression(node["e"])
+        var target = node["target"]
+        var store = self.store(target, node["k"] == "var")
+        var note = self.note(node)
+        if target["k"] == "name" and target["hops"] == 0 and target["slot"] in self.known:
+            var slot = target["slot"]
+            return Function(f):
+                try:
+                    f[slot] = e(f)
+                catch as error:
+                    throw note(error)
+                return None
+        return Function(f):
+            try:
+                store(f, e(f))
+            catch as error:
+                throw note(error)
+            return None
+
+    var ifStatement = Function(self, node):
+        var branches = []
+        for branch in node["branches"]:
+            branches.append([self.expression(branch[0]), self.nested(branch[1])])
+        var orelse = passes if node["else"] == None else self.nested(node["else"])
+        if len(branches) == 1:
+            var cond = branches[0][0]
+            var then = branches[0][1]
+            return Function(f): return then(f) if cond(f) else orelse(f)
+        return Function(f):
+            for branch in branches:
+                if branch[0](f):
+                    return branch[1](f)
+            return orelse(f)
+    var whileStatement = Function(self, node):
+        var cond = self.expression(node["cond"])
+        var body = self.nested(node["body"])
+        return Function(f):
+            while cond(f):
+                var signal = body(f)
+                if signal != None:
+                    if signal == BREAK:
+                        break
+                    if signal != CONTINUE:
+                        return signal
+            return None
+    var forStatement = Function(self, node):
+        inliner.allowCallback(node["iter"], inliner.ELEMENTWISE)
+        var iterable = self.expression(node["iter"])
+        var known = self.known.copy()
+        var store = self.store(node["target"], True)
+        var body = self.sequence(node["body"])
+        self.known = known
+        return Function(f):
+            for item in iterable(f):
+                store(f, item)
+                var signal = body(f)
+                if signal != None:
+                    if signal == BREAK:
+                        break
+                    if signal != CONTINUE:
+                        return signal
+            return None
+    var switchStatement = Function(self, node):
+        var subject = self.expression(node["subject"])
+        var arms = {}
+        for case in node["cases"]:
+            var keys = []
+            for label in case["values"]:
+                keys.append(switchKey(self.constant(label)))
+            var body = self.nested(case["body"])
+            for key in keys:
+                if key == None:
+                    throw "a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)"
+                if key in arms:
+                    throw "duplicate switch case value"
+                arms[key] = body
+        var fallback = passes if node["default"] == None else self.nested(node["default"])
+        return Function(f): return arms.get(switchKey(subject(f)), fallback)(f)
+    # The value of an expression over literals; anything else is not a constant (an unusable case label).
+    var constant = Function(self, node):
+        return self.expression(node)(None) if isConstant(node) else [None]
+
+    var classStatement = Function(self, node):
+        var base = None if node["base"] == None else self.expression(node["base"])
+        var body = Compiler(self.St, "class", self.within, self.file, node["body"], Set()).sequence(node["body"])
+        var St = self.St
+        var slot = node["slot"]
+        self.known.add(slot)
+        return Function(f):
+            f[slot] = buildClass(St, node, f, None if base == None else base(f), body)
+            return None
+
+    var tryStatement = Function(self, node):
+        var body = self.nested(node["body"])
+        var handlers = []
+        for handler in node["handlers"]:
+            var type = None if handler["type"] == None else self.expression(handler["type"])
+            var known = self.known.copy()
+            if handler["slot"] != None:
+                self.known.add(handler["slot"])
+            handlers.append([type, handler["slot"], self.sequence(handler["body"])])
+            self.known = known
+        var cleanup = None if node["finally"] == None else self.nested(node["finally"])
+        return guarded(self.St, self.within, self.file, body, handlers, cleanup)
+
+    # `with`: leave on every path out of the body, as a `finally` would.
+    var withStatement = Function(self, node):
+        var context = self.expression(node["context"])
+        var slot = node["slot"]
+        var known = self.known.copy()
+        if slot != None:
+            self.known.add(slot)
+        var body = self.sequence(node["body"])
+        self.known = known
+        var St = self.St
+        var name = self.within
+        var file = self.file
+        return Function(f):
+            var manager = context(f)
+            var entered = callMember(manager, "_enter_", [], NO_KEYWORDS, f[OWNER])
+            if slot != None:
+                f[slot] = entered
+            var leave = Function(frame):
+                discard callMember(manager, "_exit_", [], NO_KEYWORDS, frame[OWNER])
+                return None
+            return guarded(St, name, file, body, [], leave)(f)
+
+var passes = Function(f): return None
+var formatted = Function(part, e):
+    if e == None:
+        var text = part["v"]
+        return Function(f): return text
+    if part["spec"] == "":
+        return Function(f): return String(e(f))
+    var spec = part["spec"]
+    return Function(f): return format(e(f), spec)
+
+var isConstant = Function(node):
+    var k = node["k"]
+    if k == "const":
+        return True
+    if k == "unary":
+        return isConstant(node["e"])
+    return (k == "binary" or k == "logical") and isConstant(node["l"]) and isConstant(node["r"])
+# Type and value decide a switch arm (1 is not 1.0). None: not a scalar, or NaN, which matches nothing.
+var switchKey = Function(v):
+    var kind = type(v)
+    if kind == "Float":
+        return None if v != v else "Float" + (0.0 if v == 0.0 else v).repr()
+    return kind + String(v) if kind == "Integer" or kind == "String" or kind == "Bool" or kind == "None" else None
+
+var buildClass = Function(St, node, frame, base, body):
+    if node["base"] != None and type(base) != CLASS:
+        throw "base class must be a class, got " + typeName(base)
+    var inner = [frame, frame[OWNER]] + [UNSET] * len(node["names"])
+    discard body(inner)
+    var native = type(frame[OWNER]) == "String"
+    var cls = values.Cls(node["qualified"], base, {}, native)
+    cls.node = node
+    cls.frame = frame
+    for i, name in enumerate(node["names"]):
+        var v = inner[i + 2]
+        if type(v) == FUNCTION:
+            cls.methods[name] = values.Func(v.code, v.frame, cls)
+        elif type(v) != UNSET_TYPE:
+            cls.methods[name] = v
+    # `var` is a keyword, so a Kirito class cannot declare a method of that name; the standard modules,
+    # standing in for native types that have one, spell it `varr`.
+    if native and "varr" in cls.methods:
+        cls.methods["var"] = cls.methods["varr"]
+    St["classes"][node["qualified"]] = cls
+    return cls
+
+# try/catch/finally. `handlers` are [type or None, slot or None, body].
+# `name` is the function the statement is in.
+var guarded = Function(St, name, file, body, handlers, cleanup):
+    var handle = Function(f, e):
+        for handler in handlers:
+            if handler[0] == None or values.isInstanceOf(e, handler[0](f), "catch type must be a class, a built-in type, or a type-name String"):
+                renderTrace(St, name, file)
+                if handler[1] != None:
+                    f[handler[1]] = e
+                return [handler[2](f)]
+        return None
+    return Function(f):
+        var depth = St["depth"]
+        var signal = None
+        var pending = None                # [exception, the call depth it was thrown at]
+        try:
+            signal = body(f)
+        catch as e:
+            pending = [e, St["throwdepth"]]
+            St["depth"] = depth
+        if pending != None and len(handlers) > 0:
+            try:
+                var handled = handle(f, pending[0])
+                if handled != None:
+                    signal = handled[0]
+                    pending = None
+            catch as e:
+                pending = [e, St["throwdepth"]]
+                St["depth"] = depth
+        if cleanup != None:
+            var leaving = cleanup(f)
+            if leaving != None:
+                return leaving            # a return, break or continue in `finally` drops the exception
+        if pending != None:
+            St["throwdepth"] = pending[1]
+            throw pending[0]
+        return signal
+
+var literal = Function(c, node):
+    var value = node["v"]
+    return Function(f): return value
+# The error being handled in `name` becomes sys.traceback(): the frames it unwound, outermost first.
+var renderTrace = Function(St, name, file):
+    values.traced(St, name, 0, file)
+    var lines = ["Traceback (most recent call last):"]
+    for entry in St["trace"][::-1]:
+        lines.append("  File \"" + entry[2] + "\", line " + String(entry[1]) + ", in " + entry[0])
+    St["lasttraceback"] = "\n".join(lines) + "\n"
+    St["trace"].clear()
+
+var EXPRESSIONS = {"const": literal, "name": Function(c, n): return c.name(n), "list": Function(c, n): return c.literalList(n),
+    "set": Function(c, n): return c.literalSet(n), "dict": Function(c, n): return c.literalDict(n),
+    "fstr": Function(c, n): return c.fstring(n), "unary": Function(c, n): return c.unary(n),
+    "binary": Function(c, n): return c.binary(n), "logical": Function(c, n): return c.logical(n),
+    "cond": Function(c, n): return c.conditional(n), "call": Function(c, n): return c.call(n),
+    "index": Function(c, n): return c.index(n), "slice": Function(c, n): return c.slicing(n),
+    "sliceval": Function(c, n): return c.sliceValue(n), "member": Function(c, n): return c.member(n),
+    "func": Function(c, n): return c.function(n), "tuple": Function(c, n): return c.literalList(n)}
+var STATEMENTS = {"expr": Function(c, n): return c.evaluate(n), "discard": Function(c, n): return c.evaluate(n),
+    "return": Function(c, n): return c.returning(n), "throw": Function(c, n): return c.throwing(n),
+    "assert": Function(c, n): return c.assertion(n), "var": Function(c, n): return c.assign(n),
+    "assign": Function(c, n): return c.assign(n), "if": Function(c, n): return c.ifStatement(n),
+    "while": Function(c, n): return c.whileStatement(n), "for": Function(c, n): return c.forStatement(n),
+    "try": Function(c, n): return c.tryStatement(n), "class": Function(c, n): return c.classStatement(n),
+    "with": Function(c, n): return c.withStatement(n), "switch": Function(c, n): return c.switchStatement(n),
+    "pass": Function(c, n): return passes, "break": Function(c, n): return Function(f): return BREAK,
+    "continue": Function(c, n): return Function(f): return CONTINUE}
+
+# ---- entry points ----
+# Fill in code.run. A body that is one `return` yields its value directly.
+var compileBody = Function(code):
+    var body = code.node["body"]
+    var c = Compiler(code.St, "function", code.name if code.name != "" else "<function>", code.node["file"], body, Set(range(2, 2 + code.arity)))
+    if len(body) == 1 and body[0]["k"] == "return" and body[0]["e"] != None:
+        var run = c.expression(body[0]["e"])
+        code.yieldsvalue = True
+        code.run = run
+    else:
+        code.run = c.sequence(body)
+# A parameter default, evaluated in the frame of the call.
+var compileExpression = Function(St, node): return Compiler(St, "function", "<function>", "", [], Set()).expression(node)
+# A module body; its first `seeded` slots are already filled.
+var compileModule = Function(St, program, seeded, file): return Compiler(St, "module", "<module>", file, program, Set(range(2, 2 + seeded))).sequence(program)

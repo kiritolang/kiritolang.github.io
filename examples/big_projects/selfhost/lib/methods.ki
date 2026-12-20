@@ -1,0 +1,737 @@
+# The methods of the built-in types, written in Kirito over the primitives an interpreter cannot do without:
+# List append/pop and indexing, Dict and Set storage, String indexing, slicing and concatenation.
+var math = import("math")
+var values = import("values")
+var Box = values.Box
+var callValue = values.callValue
+var typeName = values.typeName
+var PLAIN = values.PLAIN
+var INSTANCE = values.INSTANCE
+var NO_KEYWORDS = values.NO_KEYWORDS
+
+# String methods, implemented from the char substrate (ord/chr, indexing, slicing, concat, repeat).
+var _WS = " " + chr(9) + chr(10) + chr(13) + chr(12) + chr(11)
+
+var _isDigitCh = Function(c):
+    var o = ord(c)
+    return o >= 48 and o <= 57
+var _isUpperCh = Function(c):
+    var o = ord(c)
+    return o >= 65 and o <= 90
+var _isLowerCh = Function(c):
+    var o = ord(c)
+    return o >= 97 and o <= 122
+# isalpha/isalnum use a coarse non-ASCII rule: any code point >= 0x80 counts as a letter (matching
+# the native `c >= 0x80` shortcut), distinct from the precise case-mapping table below.
+var _isAlphaCh = Function(c):
+    return _isUpperCh(c) or _isLowerCh(c) or ord(c) >= 0x80
+
+# Unicode case mapping for ASCII, Latin-1 Supplement (U+00C0..U+00FF), and Latin Extended-A
+# (U+0100..U+017F) — a 1:1 code-point map. Outside these ranges the code point passes through
+# unchanged (full Unicode case folding is a future enrichment). Ported verbatim from the native
+# utf8ToUpperCp/utf8ToLowerCp (builtins.hpp) so upper()/lower()/isupper()/islower() agree exactly.
+var _cpToUpper = Function(cp):
+    if cp >= 97 and cp <= 122:
+        return cp - 32
+    if cp >= 0x00E0 and cp <= 0x00FE and cp != 0x00F7:
+        return cp - 32
+    if cp == 0x00FF:
+        return 0x0178
+    if cp >= 0x0100 and cp <= 0x017F:
+        if cp == 0x0131:
+            return 73
+        if cp == 0x017F:
+            return 83
+        if cp >= 0x0139 and cp <= 0x0148:
+            return cp - 1 if cp % 2 == 0 else cp
+        if cp <= 0x0137 or (cp >= 0x014A and cp <= 0x0177):
+            return cp - 1 if cp % 2 == 1 else cp
+        if cp >= 0x0179 and cp <= 0x017E:
+            return cp - 1 if cp % 2 == 0 else cp
+    return cp
+var _cpToLower = Function(cp):
+    if cp >= 65 and cp <= 90:
+        return cp + 32
+    if cp >= 0x00C0 and cp <= 0x00DE and cp != 0x00D7:
+        return cp + 32
+    if cp == 0x0178:
+        return 0x00FF
+    if cp >= 0x0100 and cp <= 0x017F:
+        if cp >= 0x0139 and cp <= 0x0148:
+            return cp + 1 if cp % 2 == 1 else cp
+        if cp <= 0x0137 or (cp >= 0x014A and cp <= 0x0177):
+            return cp + 1 if cp % 2 == 0 else cp
+        if cp >= 0x0179 and cp <= 0x017E:
+            return cp + 1 if cp % 2 == 1 else cp
+    return cp
+
+var _strUpper = Function(s):
+    var out = ""
+    for c in s:
+        out = out + chr(_cpToUpper(ord(c)))
+    return out
+var _strLower = Function(s):
+    var out = ""
+    for c in s:
+        out = out + chr(_cpToLower(ord(c)))
+    return out
+
+var _strip = Function(s, chars, left, right):
+    var i = 0
+    var j = len(s)
+    if left:
+        while i < j and (s[i] in chars):
+            i = i + 1
+    if right:
+        while j > i and (s[j - 1] in chars):
+            j = j - 1
+    return s[i:j]
+
+# Normalize an optional [start, end) code-point window over a length-n sequence (Python find/count
+# rules): defaults 0..n; a negative index counts from the end; both clamp into [0, n].
+var _clampWindow = Function(n, start, end):
+    if start != None and typeName(start) != "Integer":
+        throw "start expects an Integer"
+    if end != None and typeName(end) != "Integer":
+        throw "end expects an Integer"
+    var a = 0
+    if start != None:
+        a = start
+        if a < 0:
+            a = a + n
+            if a < 0:
+                a = 0
+        elif a > n:
+            a = n
+    var b = n
+    if end != None:
+        b = end
+        if b < 0:
+            b = b + n
+            if b < 0:
+                b = 0
+        elif b > n:
+            b = n
+    return [a, b]
+
+var _find = Function(s, sub, start, end = None):
+    var n = len(s)
+    var w = _clampWindow(n, start, end)
+    var a = w[0]
+    var b = w[1]
+    var m = len(sub)
+    if m == 0:
+        if a <= b:
+            return a
+        return -1
+    var i = a
+    while i + m <= b:
+        if s[i:i + m] == sub:
+            return i
+        i = i + 1
+    return -1
+
+var _rfind = Function(s, sub, start = None, end = None):
+    var n = len(s)
+    var w = _clampWindow(n, start, end)
+    var a = w[0]
+    var b = w[1]
+    var m = len(sub)
+    if m == 0:
+        return b
+    var i = b - m
+    while i >= a:
+        if s[i:i + m] == sub:
+            return i
+        i = i - 1
+    return -1
+
+var _count = Function(s, sub, start = None, end = None):
+    var n = len(s)
+    var w = _clampWindow(n, start, end)
+    var a = w[0]
+    var b = w[1]
+    var m = len(sub)
+    if m == 0:
+        # The empty string occurs at every code-point boundary within the window.
+        if b >= a:
+            return b - a + 1
+        return 0
+    var c = 0
+    var i = a
+    while i + m <= b:
+        if s[i:i + m] == sub:
+            c = c + 1
+            i = i + m
+        else:
+            i = i + 1
+    return c
+
+var _split = Function(s, sep, maxsplit):
+    if len(sep) == 0:
+        throw "empty separator"
+    var out = []
+    var start = 0
+    var done = 0
+    var m = len(sep)
+    var go = True
+    while go:
+        if maxsplit >= 0 and done >= maxsplit:
+            go = False
+        else:
+            var idx = _find(s, sep, start)
+            if idx < 0:
+                go = False
+            else:
+                out.append(s[start:idx])
+                start = idx + m
+                done = done + 1
+    out.append(s[start:])
+    return out
+
+var _splitWs = Function(s):
+    var out = []
+    var cur = ""
+    for c in s:
+        if c in _WS:
+            if len(cur) > 0:
+                out.append(cur)
+                cur = ""
+        else:
+            cur = cur + c
+    if len(cur) > 0:
+        out.append(cur)
+    return out
+
+# Whitespace split with a maxsplit bound (split(None, maxsplit)): skip leading whitespace, split on
+# whitespace runs at most `maxsplit` times, and keep the final field's trailing whitespace as-is.
+var _splitWsN = Function(s, maxsplit):
+    if maxsplit < 0:
+        return _splitWs(s)
+    var out = []
+    var n = len(s)
+    var i = 0
+    var done = 0
+    while i < n and done < maxsplit:
+        while i < n and (s[i] in _WS):
+            i = i + 1
+        if i < n:
+            var start = i
+            while i < n and not (s[i] in _WS):
+                i = i + 1
+            out.append(s[start:i])
+            done = done + 1
+    while i < n and (s[i] in _WS):
+        i = i + 1
+    if i < n:
+        out.append(s[i:])
+    return out
+
+var _replace = Function(s, old, new, count):
+    if len(old) == 0:
+        # An empty pattern matches at every code-point boundary, so `new` is interleaved between
+        # characters (and at both ends) rather than being a no-op.
+        var out2 = ""
+        var n2 = len(s)
+        var i2 = 0
+        var done2 = 0
+        while i2 <= n2:
+            if i2 > 0:
+                out2 = out2 + s[i2 - 1:i2]
+            if count >= 0 and done2 >= count:
+                return out2 + s[i2:]
+            out2 = out2 + new
+            done2 = done2 + 1
+            i2 = i2 + 1
+        return out2
+    var out = ""
+    var start = 0
+    var done = 0
+    var m = len(old)
+    var go = True
+    while go:
+        if count >= 0 and done >= count:
+            go = False
+        else:
+            var idx = _find(s, old, start)
+            if idx < 0:
+                go = False
+            else:
+                out = out + s[start:idx] + new
+                start = idx + m
+                done = done + 1
+    return out + s[start:]
+
+var _allChars = Function(s, pred):
+    if len(s) == 0:
+        return False
+    for c in s:
+        if not pred(c):
+            return False
+    return True
+
+var _isAlnumCh = Function(c):
+    return _isAlphaCh(c) or _isDigitCh(c)
+var _isSpaceCh = Function(c):
+    return c in _WS
+# islower/isupper: ignore uncased code points (those whose upper/lower mapping is a no-op), require
+# at least one cased code point, and every cased code point must be of the requested case.
+var _hasCasedAllLower = Function(s):
+    var cased = False
+    for c in s:
+        var o = ord(c)
+        var isLowerCased = _cpToUpper(o) != o
+        var isUpperCased = _cpToLower(o) != o
+        if not isLowerCased and not isUpperCased:
+            continue
+        cased = True
+        if not isLowerCased:
+            return False
+    return cased
+var _hasCasedAllUpper = Function(s):
+    var cased = False
+    for c in s:
+        var o = ord(c)
+        var isLowerCased = _cpToUpper(o) != o
+        var isUpperCased = _cpToLower(o) != o
+        if not isLowerCased and not isUpperCased:
+            continue
+        cased = True
+        if not isUpperCased:
+            return False
+    return cased
+
+# str.format with {} / {n} positional fields and optional :spec.
+var strFormat = Function(fmt, args):
+    var out = ""
+    var i = 0
+    var n = len(fmt)
+    var auto = 0
+    while i < n:
+        var c = fmt[i]
+        if c == "{":
+            if i + 1 < n and fmt[i + 1] == "{":
+                out = out + "{"
+                i = i + 2
+            else:
+                i = i + 1
+                var field = ""
+                while i < n and fmt[i] != "}":
+                    field = field + fmt[i]
+                    i = i + 1
+                if i >= n:
+                    throw "unmatched '{' in format string"
+                i = i + 1
+                # The str.format METHOD is positional-only: a field is empty (auto index) or an
+                # all-digit explicit index. No :format-spec and no named field (native str.format);
+                # richer formatting lives in the format() builtin and f-strings.
+                var idx = auto
+                if len(field) == 0:
+                    auto = auto + 1
+                else:
+                    for ch in field:
+                        if ch < "0" or ch > "9":
+                            throw "format field must be an index"
+                    idx = Integer(field)
+                if idx >= len(args):
+                    throw "format index out of range"
+                out = out + String(args[idx])
+        elif c == "}":
+            if i + 1 < n and fmt[i + 1] == "}":
+                out = out + "}"
+                i = i + 2
+            else:
+                i = i + 1
+        else:
+            out = out + c
+            i = i + 1
+    return out
+
+
+# ---- ordering ----
+# `a < b` for sort, sorted, min and max: numbers with each other (NaN last), else two values of one type.
+var lessThan = Function(a, b):
+    var l = type(a)
+    var r = type(b)
+    if (l == "Integer" or l == "Float") and (r == "Integer" or r == "Float"):
+        return a < b or (b != b and a == a)
+    if l == r and (l == "String" or l == "Bytes"):
+        return a < b
+    if l == "List" and r == "List":
+        for i in range(min(len(a), len(b))):
+            if lessThan(a[i], b[i]):
+                return True
+            if lessThan(b[i], a[i]):
+                return False
+        return len(a) < len(b)
+    if l == INSTANCE:
+        return a._lt_(b)
+    throw "cannot order '" + typeName(a) + "' and '" + typeName(b) + "'"
+
+# The items of a List in stable order of `key(item)`, called once per item. A merge sort.
+var ordered = Function(items, key, reverse):
+    var keyed = []
+    for item in items:
+        keyed.append([item if key == None else callValue(key, [item], NO_KEYWORDS), item])
+    return List(map(Function(pair): return pair[1], mergeSort(keyed, reverse)))
+var mergeSort = Function(pairs, reverse):
+    var n = len(pairs)
+    if n <= SHORT_RUN:
+        return insertionSort(pairs, reverse)
+    var left = mergeSort(pairs[:n // 2], reverse)
+    var right = mergeSort(pairs[n // 2:], reverse)
+    var out = []
+    var i = 0
+    var j = 0
+    while i < len(left) and j < len(right):
+        # Descending swaps the operands instead of the result, so equal items keep their order.
+        if lessThan(left[i][0], right[j][0]) if reverse else lessThan(right[j][0], left[i][0]):
+            out.append(right[j])
+            j = j + 1
+        else:
+            out.append(left[i])
+            i = i + 1
+    return out + left[i:] + right[j:]
+
+var SHORT_RUN = 7
+var insertionSort = Function(pairs, reverse):
+    var out = []
+    for pair in pairs:
+        var i = len(out)
+        while i > 0 and (lessThan(out[i - 1][0], pair[0]) if reverse else lessThan(pair[0], out[i - 1][0])):
+            i = i - 1
+        out.append(pair)
+        for j in range(len(out) - 1, i, -1):
+            out[j] = out[j - 1]
+        out[i] = pair
+    return out
+
+# ---- argument checks ----
+var need = Function(v, kind, message):
+    if type(v) != kind:
+        throw message
+    return v
+# The optional argument at `i`; leaving it out and passing None are the same.
+var at = Function(a, i, default = None): return a[i] if i < len(a) and type(a[i]) != "None" else default
+
+# ---- List ----
+var listIndex = Function(xs, a):
+    var window = _clampWindow(len(xs), at(a, 1), at(a, 2))
+    for i in range(window[0], window[1]):
+        if xs[i] == a[0]:
+            return i
+    throw "index: value not in List"
+var listRemove = Function(xs, a):
+    for i, x in enumerate(xs):
+        if x == a[0]:
+            discard xs.pop(i)
+            return None
+    throw "remove: value not in List"
+var listInsert = Function(xs, a):
+    var i = need(a[0], "Integer", "insert expects an Integer")
+    var n = len(xs)
+    i = max(0, i + n) if i < 0 else min(i, n)
+    xs.append(None)
+    for j in range(n, i, -1):
+        xs[j] = xs[j - 1]
+    xs[i] = a[1]
+var listReverse = Function(xs, a):
+    var n = len(xs)
+    for i in range(n // 2):
+        var x = xs[i]
+        xs[i] = xs[n - 1 - i]
+        xs[n - 1 - i] = x
+var extend = Function(xs, a):
+    for x in a[0]:
+        xs.append(x)
+var listSort = Function(xs, a):
+    # A key or comparison may change the List; the result replaces whatever it holds then.
+    var result = ordered(xs.copy(), at(a, 0), Bool(at(a, 1, False)))
+    discard emptied(xs)
+    discard extend(xs, [result])
+var emptied = Function(xs):
+    while len(xs) > 0:
+        discard xs.pop()
+var count = Function(xs, value):
+    var n = 0
+    for x in xs:
+        if x == value:
+            n = n + 1
+    return n
+var applied = Function(xs, f):
+    var out = []
+    for x in xs:
+        out.append(callValue(f, [x], NO_KEYWORDS))
+    return out
+var LIST = {"append": [["item"], 1, "append expected 1 argument", Function(xs, a): return xs.append(a[0])],
+    "pop": [["index"], 0, "", Function(xs, a): return xs.pop() if len(a) == 0 else xs.pop(a[0])],
+    "insert": [["index", "item"], 2, "insert expects (index, item)", listInsert],
+    "remove": [["value"], 1, "remove expects a value", listRemove],
+    "index": [["value", "start", "end"], 1, "index expects a value", listIndex],
+    "count": [["value"], 1, "count expected 1 argument", Function(xs, a): return count(xs, a[0])],
+    "extend": [["iterable"], 1, "extend expects an iterable", extend],
+    "reverse": [[], 0, "", listReverse],
+    "sort": [["key", "reverse"], 0, "", listSort],
+    "apply": [["fn"], 1, "apply expects a function", Function(xs, a): return applied(xs, a[0])],
+    "copy": [[], 0, "", Function(xs, a): return xs[:]],
+    "clear": [[], 0, "", Function(xs, a): return emptied(xs)]}
+
+# ---- Dict ----
+var dictUpdate = Function(d, a):
+    if type(a[0]) == "Dict":
+        for key in a[0]:
+            d[key] = a[0][key]
+        return None
+    for pair in a[0]:
+        var items = List(pair)
+        if len(items) != 2:
+            throw "update: each pair must have exactly 2 elements (key, value)"
+        d[items[0]] = items[1]
+var dictPop = Function(d, a):
+    if a[0] in d:
+        return d.pop(a[0])
+    if len(a) < 2:
+        throw "pop: key not found"
+    return a[1]
+var dictRemove = Function(d, a):
+    if a[0] not in d:
+        throw "key not found: " + String(a[0])
+    discard d.pop(a[0])
+var dictSetDefault = Function(d, a):
+    if a[0] not in d:
+        d[a[0]] = at(a, 1)
+    return d[a[0]]
+var dictClear = Function(d, a):
+    while len(d) > 0:
+        discard d.popitem()
+var dictItems = Function(d, a): return List(map(Function(key): return [key, d[key]], d))
+var dictCopy = Function(d, a): return Dict(dictItems(d, a))
+var dictApply = Function(d, a):
+    return Dict(List(map(Function(pair): return [pair[0], callValue(a[0], [pair[1]], NO_KEYWORDS)], dictItems(d, a))))
+var DICT = {"get": [["key", "default"], 1, "get expects a key", Function(d, a): return d[a[0]] if a[0] in d else at(a, 1)],
+    "keys": [[], 0, "", Function(d, a): return List(d)],
+    "values": [[], 0, "", Function(d, a): return List(map(Function(key): return d[key], d))],
+    "items": [[], 0, "", dictItems],
+    "pop": [["key", "default"], 1, "pop expects a key", dictPop],
+    "popitem": [[], 0, "", Function(d, a): return d.popitem()],
+    "setdefault": [["key", "default"], 1, "setdefault expected at least 1 argument", dictSetDefault],
+    "update": [["other"], 1, "update expected 1 argument", dictUpdate],
+    "remove": [["key"], 1, "remove expects a key", dictRemove],
+    "apply": [["fn"], 1, "apply expects a function", dictApply],
+    "copy": [[], 0, "", dictCopy],
+    "clear": [[], 0, "", dictClear]}
+
+# ---- Set ----
+var selected = Function(xs, keep):
+    var out = Set()
+    for x in xs:
+        if keep(x):
+            out.add(x)
+    return out
+var union = Function(s, a):
+    var out = selected(s, Function(x): return True)
+    for x in a[0]:
+        out.add(x)
+    return out
+var difference = Function(s, other): return selected(s, Function(x): return x not in other)
+var setRemove = Function(s, a):
+    if a[0] not in s:
+        throw "remove: value not in Set"
+    s.discard(a[0])
+var setClear = Function(s, a):
+    while len(s) > 0:
+        discard s.pop()
+# An operation with another iterable.
+var withOther = Function(name, f):
+    return [["other"], 1, name + " expects an iterable", Function(s, a): return f(s, Set(a[0]))]
+var SET = {"add": [["value"], 1, "add expected 1 argument", Function(s, a): return s.add(a[0])],
+    "discard": [["value"], 1, "discard expected 1 argument", Function(s, a): return s.discard(a[0])],
+    "remove": [["value"], 1, "remove expected 1 argument", setRemove],
+    "contains": [["value"], 1, "contains expected 1 argument", Function(s, a): return a[0] in s],
+    "pop": [[], 0, "", Function(s, a): return s.pop()],
+    "clear": [[], 0, "", setClear],
+    "copy": [[], 0, "", Function(s, a): return selected(s, Function(x): return True)],
+    "apply": [["fn"], 1, "apply expects a function", Function(s, a): return Set(applied(s, a[0]))],
+    "union": [["other"], 1, "union expects an iterable", union],
+    "intersection": withOther("intersection", Function(s, o): return selected(s, Function(x): return x in o)),
+    "difference": withOther("difference", difference),
+    "symmetricdifference": withOther("symmetricdifference", Function(s, o): return union(difference(s, o), [difference(o, s)])),
+    "issubset": withOther("issubset", Function(s, o): return all(map(Function(x): return x in o, s))),
+    "issuperset": withOther("issuperset", Function(s, o): return all(map(Function(x): return x in s, o))),
+    "isdisjoint": withOther("isdisjoint", Function(s, o): return not any(map(Function(x): return x in o, s)))}
+
+# ---- String ----
+var text = Function(v, name): return need(v, "String", name + " requires a String")
+var stripped = Function(name, left, right):
+    return [["chars"], 0, "", Function(s, a): return _strip(s, _WS if at(a, 0) == None else text(a[0], name), left, right)]
+var searched = Function(name, find, missing):
+    var run = Function(s, a):
+        var i = find(s, text(a[0], name), at(a, 1), at(a, 2))
+        if i < 0 and missing:
+            throw "substring not found"
+        return i
+    return [["sub", "start", "end"], 1, atLeast(name, 1), run]
+var atLeast = Function(name, n): return name + "() expected at least " + String(n) + " argument(s)"
+var split = Function(s, a):
+    var limit = at(a, 1)
+    limit = -1 if limit == None else need(limit, "Integer", "split expects an Integer")
+    return _splitWsN(s, limit) if at(a, 0) == None else _split(s, text(a[0], "split"), limit)
+var join = Function(s, a):
+    var parts = []
+    for part in a[0]:
+        parts.append(text(part, "join"))
+    var out = ""
+    for i, part in enumerate(parts):
+        out = part if i == 0 else out + s + part
+    return out
+var startsWith = Function(s, a):
+    var prefix = text(a[0], "startswith")
+    var window = _clampWindow(len(s), at(a, 1), at(a, 2))
+    return window[0] + len(prefix) <= window[1] and s[window[0]:window[0] + len(prefix)] == prefix
+var endsWith = Function(s, a):
+    var suffix = text(a[0], "endswith")
+    var window = _clampWindow(len(s), at(a, 1), at(a, 2))
+    return window[1] - len(suffix) >= window[0] and s[window[1] - len(suffix):window[1]] == suffix
+# A justified String: how much of the padding goes to the left.
+var padded = Function(name, leftShare):
+    var run = Function(s, a):
+        var width = need(at(a, 0), "Integer", name + " expects an Integer width")
+        var fill = at(a, 1, " ")
+        if type(fill) != "String" or len(fill) != 1:
+            throw name + " fill must be a single character"
+        var total = max(0, width - len(s))
+        var left = leftShare(total)
+        return fill * left + s + fill * (total - left)
+    return [["width", "fillchar"], 0, "", run]
+var zfill = Function(s, a):
+    var zeros = "0" * max(0, need(at(a, 0), "Integer", "zfill expects an Integer width") - len(s))
+    return s[0] + zeros + s[1:] if len(s) > 0 and (s[0] == "-" or s[0] == "+") else zeros + s
+var partition = Function(s, i, sep, missing): return missing if i < 0 else [s[:i], sep, s[i + len(sep):]]
+var separator = Function(a, name):
+    if len(text(a[0], name)) == 0:
+        throw "empty separator"
+    return a[0]
+# Edit distance by code points, keeping one row of the table.
+var distance = Function(a, b):
+    var row = List(range(len(a) + 1))
+    for j in range(len(b)):
+        var next = [j + 1]
+        for i in range(len(a)):
+            next.append(min(row[i + 1] + 1, next[i] + 1, row[i] + (0 if a[i] == b[j] else 1)))
+        row = next
+    return row[len(a)]
+var levenshtein = Function(s, a):
+    if type(a[0]) == "List":
+        return List(map(Function(other): return distance(s, need(other, "String", "levenshtein: the List must contain only Strings")), a[0]))
+    return distance(s, need(a[0], "String", "levenshtein expects a String or a List of Strings"))
+var stringApply = Function(s, a):
+    var out = []
+    for c in s:
+        out.append(need(callValue(a[0], [c], NO_KEYWORDS), "String", "String apply: result must be a String"))
+    return "".join(out)
+var all_ = Function(predicate): return [[], 0, "", Function(s, a): return _allChars(s, predicate)]
+var STRING = {"upper": [[], 0, "", Function(s, a): return _strUpper(s)],
+    "lower": [[], 0, "", Function(s, a): return _strLower(s)],
+    "strip": stripped("strip", True, True), "lstrip": stripped("lstrip", True, False), "rstrip": stripped("rstrip", False, True),
+    "split": [["sep", "maxsplit"], 0, "", split],
+    "join": [["iterable"], 1, atLeast("join", 1), join],
+    "replace": [["old", "new", "count"], 2, atLeast("replace", 2),
+        Function(s, a): return _replace(s, text(a[0], "replace"), text(a[1], "replace"), need(at(a, 2, -1), "Integer", "replace expects an Integer"))],
+    "startswith": [["prefix", "start", "end"], 1, atLeast("startswith", 1), startsWith],
+    "endswith": [["suffix", "start", "end"], 1, atLeast("endswith", 1), endsWith],
+    "find": searched("find", _find, False), "rfind": searched("rfind", _rfind, False),
+    "index": searched("index", _find, True), "rindex": searched("rindex", _rfind, True),
+    "count": [["sub", "start", "end"], 1, atLeast("count", 1), Function(s, a): return _count(s, text(a[0], "count"), at(a, 1), at(a, 2))],
+    "isdigit": all_(_isDigitCh), "isalpha": all_(_isAlphaCh), "isalnum": all_(_isAlnumCh), "isspace": all_(_isSpaceCh),
+    "islower": [[], 0, "", Function(s, a): return _hasCasedAllLower(s)],
+    "isupper": [[], 0, "", Function(s, a): return _hasCasedAllUpper(s)],
+    "ljust": padded("ljust", Function(n): return 0), "rjust": padded("rjust", Function(n): return n),
+    "center": padded("center", Function(n): return n // 2),
+    "zfill": [["width"], 0, "", zfill],
+    "removeprefix": [["prefix"], 1, atLeast("removeprefix", 1), Function(s, a): return s[len(a[0]):] if startsWith(s, [text(a[0], "removeprefix")]) else s],
+    "removesuffix": [["suffix"], 1, atLeast("removesuffix", 1), Function(s, a): return s[:len(s) - len(a[0])] if endsWith(s, [text(a[0], "removesuffix")]) else s],
+    "partition": [["sep"], 1, atLeast("partition", 1), Function(s, a): return partition(s, _find(s, separator(a, "partition"), 0), a[0], [s, "", ""])],
+    "rpartition": [["sep"], 1, atLeast("rpartition", 1), Function(s, a): return partition(s, _rfind(s, separator(a, "rpartition")), a[0], ["", "", s])],
+    "levenshtein": [["other"], 1, atLeast("levenshtein", 1), levenshtein],
+    "format": [[], 0, "", strFormat],
+    "encode": [["encoding"], 0, "", Function(s, a): return s.encode() if at(a, 0) == None else s.encode(a[0])],
+    "apply": [["fn"], 1, atLeast("apply", 1), stringApply]}
+
+# ---- Bytes, numbers, Slice ----
+var bytesApply = Function(b, a):
+    var out = []
+    for x in b:
+        var r = callValue(a[0], [x], NO_KEYWORDS)
+        if type(r) != "Integer" or r < 0 or r > 255:
+            throw "Bytes apply: result must be a byte (0..255)"
+        out.append(r)
+    return Bytes(out)
+var BYTES = {"hex": [[], 0, "", Function(b, a): return b.hex()],
+    "decode": [["encoding"], 0, "", Function(b, a): return b.decode() if at(a, 0) == None else b.decode(a[0])],
+    "apply": [["fn"], 1, "apply expects a function", bytesApply]}
+var isNumber = Function(v): return type(v) == "Integer" or type(v) == "Float"
+# Close when |x - y| <= max(rel_tol * max(|x|, |y|), abs_tol).
+var compare = Function(x, a):
+    var y = a[0]
+    if not isNumber(y):
+        throw "compare() expects a number, not '" + typeName(y) + "'"
+    if not isNumber(at(a, 1, 1e-9)) or not isNumber(at(a, 2, 0.0)):
+        throw "compare() rel_tol and abs_tol must be numbers"
+    if x == y:
+        return True
+    if x - x != 0 or y - y != 0:          # NaN or infinite
+        return False
+    return abs(x - y) <= max(at(a, 1, 1e-9) * max(abs(x), abs(y)), at(a, 2, 0.0))
+var COMPARE = [["other", "rel_tol", "abs_tol"], 1, "compare() missing required argument 'other'", compare]
+
+var sliceIndices = Function(s, a):
+    var n = need(a[0], "Integer", "slice.indices length expected Integer, got '" + typeName(a[0]) + "'")
+    if n < 0:
+        throw "slice.indices: length must be non-negative"
+    var step = 1 if type(s.step) == "None" else s.step
+    if step == 0:
+        throw "slice step cannot be zero"
+    var low = -1 if step < 0 else 0
+    var high = n - 1 if step < 0 else n
+    var bound = Function(v, default):
+        return default if type(v) == "None" else max(low, min(high, v + n if v < 0 else v))
+    return [bound(s.start, high if step < 0 else low), bound(s.stop, low if step < 0 else high), step]
+var SLICE_FIELDS = ["start", "stop", "step"]
+var METHODS = {"Slice": {"indices": [["length"], 1, "indices() missing required argument 'length'", sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
+    "Float": {"compare": COMPARE, "repr": [[], 0, "", Function(x, a): return x.repr()]}}
+# The methods that reject surplus positional arguments; the others ignore them.
+var STRICT = Set(["append", "compare", "repr"])
+
+var findMethod = Function(obj, name):
+    var kind = type(obj)
+    if kind not in METHODS or name not in METHODS[kind]:
+        throw "type '" + kind + "' has no attribute '" + name + "'"
+    return METHODS[kind][name]
+var callHost = Function(obj, name, args, kwargs):
+    var method = findMethod(obj, name)
+    if len(kwargs) > 0:
+        args = values.bindNative(args, kwargs, method[0], name, method[1], False)
+    if len(args) < method[1]:
+        throw method[2]
+    if len(args) > len(method[0]) and name in STRICT:
+        throw "append expected 1 argument" if name == "append" else name + "() takes at most " + String(len(method[0])) + " positional argument(s) but " + String(len(args)) + " given"
+    return method[3](obj, args)
+
+class HostMethod(Box):
+    var _init_ = Function(self, receiver, name):
+        self.receiver = receiver
+        self.name = name
+        discard findMethod(receiver, name)
+    var typename = Function(self): return "Function"
+    var _str_ = Function(self): return "<function " + self.name + ">"
+    var call = Function(self, args, kwargs, hidden): return callHost(self.receiver, self.name, args, kwargs)
+var HOST_METHOD = type(HostMethod([], "append"))
+var hostMember = Function(obj, name):
+    if type(obj) == "Slice":
+        if name == "start":
+            return obj.start
+        if name == "stop":
+            return obj.stop
+        if name == "step":
+            return obj.step
+    return HostMethod(obj, name)

@@ -1790,11 +1790,11 @@ of nothing is `0/0` and the largest of nothing does not exist — so they **thro
   for an extreme-but-well-conditioned matrix (e.g. `diag(1e-200)`, true det `1e-400`) even though `inv`
   and `solve` still succeed — the singularity test is scale-relative, so `det == 0.0` does not by itself
   mean singular at extreme scales.
+- `solve(a, b)` factorizes `a` (LU with partial pivoting). Prefer it to `inv(a).matmul(b)`: it is faster and
+  at least as accurate. `b` may be a vector or a matrix with one right-hand side per column.
 
 ### Sorting & search
 
-- `solve(a, b)` factorizes `a` (LU with partial pivoting). Prefer it to `inv(a).matmul(b)`: it is faster and
-  at least as accurate. `b` may be a vector or a matrix with one right-hand side per column.
 - `t.sort(axis = None)`, `t.argsort(axis = None)` (default last axis), `unique(t)` (sorted unique 1-D),
   `nonzero(t)` (a List of per-axis index tensors), `searchsorted(a, v)` (insertion indices into a
   sorted 1-D `a`).

@@ -162,11 +162,7 @@ class DateTime:
         return self.timestamp == o.timestamp
     var _ne_ = Function(self, o):
         return not self._eq_(o)
-    # _hashkey_ is the self-host's internal opt-in for a native-standing-in value type to be usable as
-    # a Dict/Set key (native DateTime hashes by instant). It is NOT a language dunder -- a plain user
-    # class does not get hashability by defining a method, matching native (see r7_language).
-    var _hashkey_ = Function(self):
-        return self.timestamp
+    var _hash_ = Function(self): return self.timestamp
 
     var _str_ = Function(self):
         return "DateTime(" + self.iso() + ")"

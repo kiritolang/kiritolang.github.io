@@ -1,20 +1,21 @@
 # Lexer for Kirito-in-Kirito: turns source text into a flat list of tokens, including the
 # layout tokens NEWLINE / INDENT / DEDENT that drive significant indentation.
 #
-# A token is a Dict: {"t": <type>, "v": <value>, "line": <n>, "col": <n>}.
+# A token is a Dict: {"t": <type>, "v": <value>, "line": <n>, "col": <n>}. All but the layout tokens also
+# carry "pos" and "end", the range of source text they came from.
 # Types: "int" "float" "str" "fstr" "name" "kw" "op" "newline" "indent" "dedent" "eof".
 # An "fstr" value is a list of parts: {"t":"lit","v":s} or {"t":"hole","v":src,"spec":s}.
 
-var KEYWORDS = Set(["var", "Function", "if", "elif", "else", "while", "for", "in",
-                    "return", "break", "continue", "pass", "and", "or", "not",
-                    "True", "False", "None", "import", "assert", "class", "try",
-                    "catch", "throw", "finally", "with", "as"])
+var KEYWORDS = Set(["var", "Function", "InlineFunction", "if", "elif", "else", "while", "for", "in",
+                    "return", "break", "continue", "pass", "todo", "discard", "and", "or", "not",
+                    "True", "False", "None", "assert", "class", "try", "catch", "throw", "finally",
+                    "with", "as", "switch"])
 
 # Operators, longest first so maximal munch works with a simple prefix test.
-var OPS3 = Set(["**=", "//=", "..."])
-var OPS2 = Set(["**", "//", "==", "!=", "<=", ">=", "->", "+=", "-=", "*=", "/=", "%="])
+var OPS3 = Set(["..."])
+var OPS2 = Set(["**", "//", "==", "!=", "<=", ">=", "->"])
 var OPS1 = Set(["+", "-", "*", "/", "%", "<", ">", "=", "(", ")", "[", "]",
-                "{", "}", ":", ",", ".", "|", "&"])
+                "{", "}", ":", ",", "."])
 
 var _isDigit = Function(c):
     return c >= "0" and c <= "9"
@@ -41,9 +42,6 @@ var _digitVal = Function(c):
         return ord(c) - ord("a") + 10
     return ord(c) - ord("A") + 10
 
-var _isHexDigit = Function(c):
-    return (c >= "0" and c <= "9") or (c >= "a" and c <= "f") or (c >= "A" and c <= "F")
-
 var _parseRadix = Function(digits, base):
     var val = 0
     for c in digits:
@@ -52,7 +50,7 @@ var _parseRadix = Function(digits, base):
 
 # A small error carrier with line/col so the runner can report it like the real interpreter.
 var lexError = Function(line, col, msg):
-    throw "LexError:" + String(line) + ":" + String(col) + ": " + msg
+    throw String(line) + ":" + String(col) + ": " + msg
 
 # Read a (possibly prefixed) numeric literal starting at i; returns [token, nextIndex].
 var _readNumber = Function(src, n, i, line, col):
@@ -74,7 +72,7 @@ var _readNumber = Function(src, n, i, line, col):
             val = _parseRadix(digits, 8)
         else:
             val = _parseRadix(digits, 2)
-        return [{"t": "int", "v": val, "line": line, "col": col}, i]
+        return [{"t": "int", "v": val, "line": line, "col": col, "pos": start, "end": i}, i]
     while i < n and _isDigit(src[i]):
         i = i + 1
     if i < n and src[i] == "." and i + 1 < n and _isDigit(src[i + 1]):
@@ -98,10 +96,10 @@ var _readNumber = Function(src, n, i, line, col):
             fv = Float(text)
         catch:
             fv = _inf()
-        return [{"t": "float", "v": fv, "line": line, "col": col}, i]
+        return [{"t": "float", "v": fv, "line": line, "col": col, "pos": start, "end": i}, i]
     # decimal via the radix folder so out-of-range literals wrap (two's complement) like the real
     # lexer, instead of the host Integer() throwing on values past INT64_MAX.
-    return [{"t": "int", "v": _parseRadix(text, 10), "line": line, "col": col}, i]
+    return [{"t": "int", "v": _parseRadix(text, 10), "line": line, "col": col, "pos": start, "end": i}, i]
 
 # Decode the body of a string literal (no surrounding quotes) honouring escape sequences.
 var _decodeEscapes = Function(raw, line, col):
@@ -130,7 +128,7 @@ var _decodeEscapes = Function(raw, line, col):
             elif e == "'":
                 out = out + "'"
             elif e == "x":
-                if i + 2 >= n or not _isHexDigit(raw[i + 1]) or not _isHexDigit(raw[i + 2]):
+                if i + 2 >= n or not _isHex(raw[i + 1]) or not _isHex(raw[i + 2]):
                     lexError(line, col, "invalid \\x escape (expected hex digit)")
                 var hx = raw[i + 1:i + 3]
                 out = out + chr(_parseRadix(hx, 16))
@@ -142,25 +140,6 @@ var _decodeEscapes = Function(raw, line, col):
             out = out + c
             i = i + 1
     return out
-
-# Read a "..." string starting at the opening quote; returns [rawBody, nextIndex].
-var _readQuoted = Function(src, n, i, line, col):
-    var q = src[i]
-    i = i + 1
-    var raw = ""
-    while i < n and src[i] != q:
-        if src[i] == "\\":
-            raw = raw + src[i]
-            i = i + 1
-            if i < n:
-                raw = raw + src[i]
-                i = i + 1
-        else:
-            raw = raw + src[i]
-            i = i + 1
-    if i >= n:
-        lexError(line, col, "unterminated string literal")
-    return [raw, i + 1]
 
 # Detect a (possibly prefixed) string literal at index i. Up to two of r/f prefixes (any order/case)
 # followed by a ' or " quote. Returns [raw_bool, f_bool, quoteIndex] or None (so an identifier like
@@ -326,6 +305,7 @@ var tokenize = Function(src):
     var lineStartIdx = 0
     var toks = []
     var indents = [0]
+    var narrowIndents = [0]         # the same widths with a tab counted as one column
     var parens = 0
     var atLineStart = True
     var pendingContent = False     # did this logical line emit any real token?
@@ -334,12 +314,14 @@ var tokenize = Function(src):
         if atLineStart and parens == 0:
             # Measure indentation (tabs expand to the next multiple of 8).
             var col = 0
+            var narrow = 0
             var j = i
             while j < n and (src[j] == " " or src[j] == "\t"):
                 if src[j] == " ":
                     col = col + 1
                 else:
                     col = col + 8 - (col % 8)
+                narrow = narrow + 1
                 j = j + 1
             # Blank or comment-only lines do not affect indentation.
             if j >= n or src[j] == "\n" or src[j] == "#":
@@ -354,12 +336,20 @@ var tokenize = Function(src):
             atLineStart = False
             pendingContent = False
             var top = indents[len(indents) - 1]
+            # Indentation must mean the same however wide a tab is.
+            var level = 0
+            while level < len(indents) - 1 and indents[level] < col:
+                level = level + 1
+            if (col > top and narrow <= narrowIndents[len(indents) - 1]) or (col == indents[level] and narrow != narrowIndents[level]):
+                lexError(line, col, "inconsistent use of tabs and spaces in indentation")
             if col > top:
                 indents.append(col)
+                narrowIndents.append(narrow)
                 toks.append({"t": "indent", "v": col, "line": line, "col": col})
             else:
                 while col < indents[len(indents) - 1]:
                     indents.pop()
+                    narrowIndents.pop()
                     toks.append({"t": "dedent", "v": col, "line": line, "col": col})
                 if col != indents[len(indents) - 1]:
                     lexError(line, col, "inconsistent dedent")
@@ -398,10 +388,10 @@ var tokenize = Function(src):
             var nextI = rs[1]
             if isF:
                 var parts = _parseFstring(body, line, colNow, isRaw)
-                toks.append({"t": "fstr", "v": parts, "line": line, "col": colNow})
+                toks.append({"t": "fstr", "v": parts, "line": line, "col": colNow, "pos": i, "end": nextI})
             else:
                 var text = body if isRaw else _decodeEscapes(body, line, colNow)
-                toks.append({"t": "str", "v": text, "line": line, "col": colNow})
+                toks.append({"t": "str", "v": text, "line": line, "col": colNow, "pos": i, "end": nextI})
             # account for any newlines a triple-quoted string consumed, so later tokens stay located
             var p = i
             while p < nextI:
@@ -421,10 +411,7 @@ var tokenize = Function(src):
             while i < n and _isAlnum(src[i]):
                 i = i + 1
             var word = src[start:i]
-            if word in KEYWORDS:
-                toks.append({"t": "kw", "v": word, "line": line, "col": colNow})
-            else:
-                toks.append({"t": "name", "v": word, "line": line, "col": colNow})
+            toks.append({"t": "kw" if word in KEYWORDS else "name", "v": word, "line": line, "col": colNow, "pos": start, "end": i})
             continue
         # operators: maximal munch over 3,2,1 char tables
         if c == "(" or c == "[" or c == "{":
@@ -435,15 +422,15 @@ var tokenize = Function(src):
         var three = src[i:i + 3]
         var two = src[i:i + 2]
         if three in OPS3:
-            toks.append({"t": "op", "v": three, "line": line, "col": colNow})
+            toks.append({"t": "op", "v": three, "line": line, "col": colNow, "pos": i, "end": i + 3})
             i = i + 3
             continue
         if two in OPS2:
-            toks.append({"t": "op", "v": two, "line": line, "col": colNow})
+            toks.append({"t": "op", "v": two, "line": line, "col": colNow, "pos": i, "end": i + 2})
             i = i + 2
             continue
         if c in OPS1:
-            toks.append({"t": "op", "v": c, "line": line, "col": colNow})
+            toks.append({"t": "op", "v": c, "line": line, "col": colNow, "pos": i, "end": i + 1})
             i = i + 1
             continue
         lexError(line, colNow, "unexpected character '" + c + "'")

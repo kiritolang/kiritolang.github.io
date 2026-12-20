@@ -1,0 +1,454 @@
+# The builtin functions, written in Kirito over the primitives described in values.ki and methods.ki.
+var values = import("values")
+var methods = import("methods")
+var math = import("math")
+var callValue = values.callValue
+var typeName = values.typeName
+var INSTANCE = values.INSTANCE
+var PLAIN = values.PLAIN
+var NO_KEYWORDS = values.NO_KEYWORDS
+var Lazy = values.Lazy
+var at = methods.at
+var need = methods.need
+
+# ---- iteration ----
+# `v`, checked to be iterable: a guest object without `_iter_` gets the caller's own message.
+var iterable = Function(v, message):
+    if type(v) == INSTANCE and v.cls.find("_iter_") == None:
+        throw message
+    return v
+var lengthOf = Function(v):
+    if type(v) in PLAIN:
+        return len(v)
+    return v.length()
+
+var builtinRange = Function(St, args, kwargs):
+    if len(args) > 3:
+        throw "range expects 1 to 3 positional arguments"
+    var given = {}
+    for pair in kwargs:
+        var name = "stop" if pair[0] == "end" else pair[0]
+        if name in given:
+            throw "range() got multiple values for '" + name + "'"
+        if name != "start" and name != "stop" and name != "step":
+            throw "range() got an unexpected keyword argument '" + pair[0] + "'"
+        given[name] = pair[1]
+    # A single positional argument is the stop.
+    var names = ["stop"] if len(args) == 1 and "stop" not in given else ["start", "stop", "step"]
+    for i, value in enumerate(args):
+        if names[i] in given:
+            throw "range() got multiple values for '" + names[i] + "'"
+        given[names[i]] = value
+    if "stop" not in given:
+        throw "range() missing required argument 'stop'"
+    for name in given:
+        discard need(given[name], "Integer", "range expects Integers")
+    return range(given.get("start", 0), given["stop"], given.get("step", 1))
+
+var builtinSorted = Function(St, a, k):
+    return methods.ordered(values.elements(iterable(a[0], "sorted() argument is not iterable")), at(a, 1), Bool(at(a, 2, False)))
+var extremum = Function(name, better):
+    return Function(St, args, kwargs):
+        var key = None
+        var fallback = []
+        for pair in kwargs:
+            if pair[0] == "key":
+                key = pair[1]
+            elif pair[0] == "default":
+                fallback = [pair[1]]
+            else:
+                throw name + "() got an unexpected keyword argument '" + pair[0] + "'"
+        var best = []                     # [item, its key]; the first of equals wins
+        for item in iterable(args[0], name + "() argument is not iterable") if len(args) == 1 else args:
+            var rank = item if key == None else callValue(key, [item], NO_KEYWORDS)
+            if len(best) == 0 or better(rank, best[1]):
+                best = [item, rank]
+        if len(best) > 0:
+            return best[0]
+        if len(fallback) == 0:
+            throw name + "() arg is an empty sequence"
+        return fallback[0]
+
+var builtinEnumerate = Function(St, a, k):
+    var start = need(at(a, 1, 0), "Integer", "enumerate() start must be an Integer, got " + typeName(at(a, 1, 0)))
+    return Lazy("enumerate", enumerate(a[0], start))
+var builtinZip = Function(St, args, kwargs):
+    if len(kwargs) > 0:
+        throw "this callable does not accept keyword arguments"
+    if len(args) == 0:
+        return Lazy("zip", [])
+    # Pull the sources in order, stopping at the first that runs out.
+    var rows = map(Function(x): return [x], args[0])
+    for source in args[1:]:
+        rows = map(Function(pair): return pair[0] + [pair[1]], zip(rows, source))
+    return Lazy("zip", rows)
+var builtinMap = Function(St, a, k):
+    var f = a[0]
+    return Lazy("map", map(Function(x): return callValue(f, [x], NO_KEYWORDS), a[1]))
+var builtinFilter = Function(St, a, k):
+    var f = a[0]
+    return Lazy("filter", filter(Function(x): return callValue(f, [x], NO_KEYWORDS), a[1]))
+var builtinIter = Function(St, a, k): return Lazy("iterator", a[0])
+var builtinReversed = Function(St, a, k):
+    var items = values.elements(iterable(a[0], "reversed expects an iterable"))
+    items.reverse()
+    return items
+var builtinAll = Function(St, a, k):
+    for x in iterable(a[0], "all expects an iterable"):
+        if not x:
+            return False
+    return True
+var builtinAny = Function(St, a, k):
+    for x in iterable(a[0], "any expects an iterable"):
+        if x:
+            return True
+    return False
+# Numbers, and value types with an `_add_` of their own (Complex, BigInt, a user class).
+var isSummable = Function(v): return type(v) == "Integer" or type(v) == "Float" or type(v) == INSTANCE
+var plus = Function(l, r): return l + r if type(l) != INSTANCE and type(r) != INSTANCE else values.boxedBinary("+", l, r)
+var builtinSum = Function(St, a, k):
+    var total = at(a, 1, 0)
+    if not isSummable(total):
+        throw "sum start must be a number"
+    for x in iterable(a[0], "sum() argument is not iterable"):
+        if not isSummable(x):
+            throw "sum expects numbers"
+        # Addition dispatches on the left operand, so the first value type takes the total on its right.
+        total = plus(x, total) if type(x) == INSTANCE and type(total) != INSTANCE else plus(total, x)
+    return total
+
+# ---- types and attributes ----
+var builtinIsinstance = Function(St, a, k):
+    return values.isInstanceOf(a[0], a[1], "isinstance second argument must be a class, a built-in type, or a type-name String")
+# Existence, not accessibility: a private member exists even where reading it is an error.
+var builtinHasattr = Function(St, a, k):
+    var obj = a[0]
+    var name = need(a[1], "String", "hasattr: name (2nd argument) must be a String")
+    var kind = type(obj)
+    if kind == INSTANCE:
+        return name == "_super_" or name in obj.attrs or obj.cls.has(name)
+    if kind == values.MODULE:
+        return name in obj.members
+    if kind in PLAIN:
+        return name in methods.METHODS.get(kind, {}) or (kind == "Slice" and name in methods.SLICE_FIELDS)
+    return kind == values.SUPER and obj.start.has(name)
+
+# ---- conversions ----
+# The one argument of a converter, positional or by keyword, in a List; empty if it was left out.
+var converted = Function(name, parameter, required, convert):
+    return values.Native(None, name, Function(St, a, k): return convert(a), [parameter], 1 if required else 0)
+var collected = Function(name, make):
+    return Function(a): return make() if len(a) == 0 or a[0] == None else make(iterable(a[0], name + "() argument must be iterable"))
+var toDict = Function(a):
+    var out = {}
+    if len(a) == 0 or a[0] == None:
+        return out
+    for item in iterable(a[0], "Dict() argument must be iterable of pairs"):
+        var pair = List(iterable(item, "Dict() items must be [key, value] pairs"))
+        if len(pair) != 2:
+            throw "Dict() items must be [key, value] pairs"
+        out[pair[0]] = pair[1]
+    return out
+var builtinBytes = Function(St, a, k):
+    if len(a) == 0:
+        return Bytes()
+    return Bytes(a[0]) if at(a, 1) == None else Bytes(a[0], a[1])
+
+# ---- numbers ----
+var number = Function(v, message):
+    if type(v) != "Integer" and type(v) != "Float":
+        throw message
+    return v
+var builtinAbs = Function(St, a, k):
+    var x = number(a[0], "abs expects a number")
+    if x == 0:
+        return x - x                      # -0.0 -> 0.0
+    return x if x > 0 or x != x else -x
+var builtinPow = Function(St, a, k):
+    if at(a, 2) == None:
+        return values.boxedBinary("**", a[0], a[1]) if type(a[0]) == INSTANCE or type(a[1]) == INSTANCE else a[0] ** a[1]
+    for i, name in enumerate(["base", "exp", "mod"]):
+        discard need(a[i], "Integer", "pow " + name + " must be Integer with 3 args")
+    if a[1] < 0:
+        throw "pow exponent must be non-negative with a modulus"
+    if a[2] == 0:
+        throw "pow modulus must be non-zero"
+    if a[2] < 0:
+        throw "pow modulus must be positive"
+    var base = a[0] % a[2]
+    var exponent = a[1]
+    var result = 1 % a[2]
+    while exponent > 0:
+        if exponent % 2 == 1:
+            result = multiplyModulo(result, base, a[2])
+        base = multiplyModulo(base, base, a[2])
+        exponent = exponent // 2
+    return result
+# x * y % m without overflowing, for 0 <= x, y < m: by doubling when the product might not fit.
+var multiplyModulo = Function(x, y, m):
+    if m <= 3037000500:
+        return x * y % m
+    var out = 0
+    while y > 0:
+        if y % 2 == 1:
+            out = out - (m - x) if out >= m - x else out + x
+        x = x - (m - x) if x >= m - x else x + x
+        y = y // 2
+    return out
+
+# Render an Integer in the given base with a prefix (decimal-free, via digit extraction + chr).
+var _digitChar = Function(d):
+    if d < 10:
+        return chr(48 + d)
+    return chr(87 + d)
+# INT64_MIN's magnitude (2^63) isn't representable as a positive Integer (negation overflows), but
+# its raw two's-complement 64-bit pattern IS exactly that magnitude as an unsigned value — the one
+# case where that identity holds. Extract it bpd bits at a time (bpd = log2(base): 1/3/4 for
+# bin/oct/hex), MSB-first, via bitand/shr (sign-agnostic bitwise ops, unlike arithmetic).
+var _rawBitsToBase = Function(n, bpd):
+    var digits = ""
+    var topSize = 64 % bpd
+    if topSize == 0:
+        topSize = bpd
+    var hi = 63
+    var lo = 64 - topSize
+    while lo >= 0:
+        var v = 0
+        var b = hi
+        while b >= lo:
+            v = v * 2 + bitand(shr(n, b), 1)
+            b = b - 1
+        digits = digits + _digitChar(v)
+        hi = lo - 1
+        lo = hi - bpd + 1
+    return digits
+
+var _intToBase = Function(n, base, prefix):
+    if n == 0:
+        return prefix + "0"
+    var neg = n < 0
+    var m = n
+    if neg:
+        m = -m
+        if m < 0:
+            # INT64_MIN: magnitude 2^63 isn't representable as a positive Integer (negation
+            # overflows). Bases 8/16 extract the raw bit pattern (sign-agnostic bitand/shr); base 10
+            # isn't a power of 2 so bit-grouping doesn't apply -- its magnitude is the fixed constant
+            # 9223372036854775808.
+            if base == 10:
+                return "-" + prefix + "9223372036854775808"
+            var bpd = 1
+            if base == 8:
+                bpd = 3
+            elif base == 16:
+                bpd = 4
+            return "-" + prefix + _rawBitsToBase(n, bpd)
+    var digits = ""
+    while m > 0:
+        digits = _digitChar(m % base) + digits
+        m = m // base
+    if neg:
+        return "-" + prefix + digits
+    return prefix + digits
+
+var inBase = Function(name, base, prefix):
+    return Function(St, a, k): return _intToBase(need(a[0], "Integer", name + " expects an Integer"), base, prefix)
+
+# The bit operations are the machine's, like `+`.
+var bitwise = Function(name, params, operate):
+    return Function(St, a, k):
+        for i, param in enumerate(params):
+            discard need(a[i], "Integer", name + ": " + param + " must be an Integer")
+        return operate(a)
+
+# ---- reflection used by the Kirito-written serialize, dump and copy modules ----
+var instanceAttributes = Function(St, a, k): return a[0].attrs if type(a[0]) == INSTANCE else None
+var instanceClassName = Function(St, a, k): return a[0].cls.name if type(a[0]) == INSTANCE else None
+var instanceHasMethod = Function(St, a, k): return type(a[0]) == INSTANCE and a[0].cls.find(a[1]) != None
+var newInstance = Function(St, a, k):
+    if a[0] not in St["classes"]:
+        throw "cannot deserialize unknown class '" + a[0] + "'"
+    var made = values.Instance(St["classes"][a[0]])
+    for name in a[1]:
+        made.attrs[name] = a[1][name]
+    return made
+
+# ---- inspect ----
+# inspect: describe the public surface of a value. Native builtins with a known signature render it
+# exactly (others fall back to the variadic `NAME(...)  [native]` form); functions/modules show
+# parameter names, annotations, defaults and return types.
+var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Float", "String": "String(x) -> String", "Bool": "Bool(x) -> Bool", "List": "List(iterable = None) -> List", "Set": "Set(iterable = None) -> Set", "Dict": "Dict(iterable = None) -> Dict", "round": "round(x: Number, ndigits = None)", "sorted": "sorted(iterable, key = None, reverse: Bool = False) -> List", "len": "len(x) -> Integer", "abs": "abs(x: Number) -> Number", "type": "type(x) -> String", "isinstance": "isinstance(value, type) -> Bool", "hasattr": "hasattr(obj, name: String) -> Bool", "pow": "pow(base, exp, mod = None)",
+    "enumerate": "enumerate(iterable, start = 0) -> Iterator", "sum": "sum(iterable, start = 0) -> Number",
+    "map": "map(function, iterable) -> Iterator", "filter": "filter(function, iterable) -> Iterator",
+    "iter": "iter(iterable) -> Iterator", "zip": "zip(...)  [native]",
+    "all": "all(iterable) -> Bool", "any": "any(iterable) -> Bool", "reversed": "reversed(iterable) -> List",
+    "divmod": "divmod(a, b) -> List", "bitand": "bitand(a: Integer, b: Integer) -> Integer",
+    "bitor": "bitor(a: Integer, b: Integer) -> Integer", "bitxor": "bitxor(a: Integer, b: Integer) -> Integer",
+    "bitnot": "bitnot(a: Integer) -> Integer", "shl": "shl(a: Integer, n: Integer) -> Integer",
+    "shr": "shr(a: Integer, n: Integer) -> Integer", "format": "format(value, spec: String = \"\") -> String",
+    "ord": "ord(char: String) -> Integer", "chr": "chr(codepoint: Integer) -> String",
+    "bin": "bin(n: Integer) -> String", "oct": "oct(n: Integer) -> String", "hex": "hex(n: Integer) -> String",
+    "id": "id(x) -> Integer", "Bytes": "Bytes(x = None, encoding = None) -> Bytes", "fromhex": "fromhex(s: String) -> Bytes",
+    "open": "open(path: String, mode: String = \"r\") -> File", "BytesIO": "BytesIO(initial: String = \"\") -> BytesIO",
+    "createprocess": "createprocess(args: List, cwd = None, input = \"\", timeout = None) -> Dict",
+    "shell": "shell(command: String, cwd = None, input = \"\", timeout = None) -> Dict",
+    "getenv": "getenv(name: String, default = None) -> String",
+    "import": "import(name: String) -> Module",
+    "dirname": "dirname(path: String) -> String", "basename": "basename(path: String) -> String",
+    "splitext": "splitext(path: String) -> List", "exists": "exists(path: String) -> Bool",
+    "isfile": "isfile(path: String) -> Bool", "isdir": "isdir(path: String) -> Bool",
+    "getsize": "getsize(path: String) -> Integer", "listdir": "listdir(path: String) -> List",
+    "walk": "walk(dir: String) -> List", "getcwd": "getcwd() -> String",
+    "mkdir": "mkdir(path: String, exist_ok: Bool = False) -> Bool",
+    "remove": "remove(path: String, missing_ok: Bool = False) -> Bool",
+    "rmtree": "rmtree(path: String, missing_ok: Bool = False) -> Bool",
+    "rename": "rename(src: String, dst: String)", "chmod": "chmod(path: String, mode: Integer) -> Bool"}
+
+
+var memberLine = Function(name, member, native):
+    if type(member) == values.FUNCTION:
+        # A module function standing in for a native one shows the native signature.
+        return _NATIVE_SIGS[name] if native and name in _NATIVE_SIGS else signature(name, member)
+    if type(member) == values.NATIVE:
+        return _NATIVE_SIGS.get(member.name, member.name + "(...)  [native]")
+    return name + ": " + typeName(member)
+var signature = Function(name, f):
+    var parts = []
+    for p in f.code.params:
+        var ann = "" if len(p["ann"]) == 0 else ": " + values.renderAnnotation(p["ann"])
+        parts.append(p["name"] + ann + (" = ..." if p["default"] != None else ""))
+    var ret = "" if len(f.code.ret) == 0 else " -> " + values.renderAnnotation(f.code.ret)
+    return name + "(" + ", ".join(parts) + ")" + ret
+var listing = Function(title, lines):
+    return title + ":" + "".join(List(map(Function(line): return "\n  " + line, lines if len(lines) > 0 else ["(empty)"])))
+var publicNames = Function(table): return sorted(List(filter(Function(name): return not values.isPrivate(name), table.keys())))
+# Every method visible on a class, the nearest definition of each.
+var visibleMethods = Function(cls):
+    var out = {}
+    var c = cls
+    while c != None:
+        for name in c.methods:
+            if name not in out:
+                out[name] = c.methods[name]
+        c = c.base
+    return out
+var methodLines = Function(cls):
+    var table = visibleMethods(cls)
+    return List(map(Function(name): return memberLine(name, table[name], False), publicNames(table)))
+var builtinInspect = Function(St, a, k):
+    var v = a[0]
+    var kind = type(v)
+    if kind == values.NATIVE:
+        return memberLine(v.name, v, True)
+    if kind == values.FUNCTION:
+        return signature("function", v)
+    if kind == values.BOUND or kind == methods.HOST_METHOD:
+        return v.name + "(...)  [native]"
+    if kind == values.MODULE:
+        return listing("module " + v.name, List(map(Function(name): return memberLine(name, v.members[name], True), publicNames(v.members))))
+    if kind == values.CLASS:
+        return listing("class " + v.name + ("" if v.base == None else "(" + v.base.name + ")"), methodLines(v))
+    if kind == INSTANCE:
+        # A class standing in for a native type lists its members in the native form.
+        if v.cls.find("_inspectmembers_") != None:
+            return listing(v.cls.name + " object", sorted(v.special("_inspectmembers_", [], "")))
+        var fields = List(map(Function(name): return "attr " + name + ": " + typeName(v.attrs[name]), publicNames(v.attrs)))
+        return listing(v.cls.name + " instance", fields + methodLines(v.cls))
+    if typeName(v) in VALUE_MEMBERS:
+        return listing(typeName(v) + (" object" if typeName(v) in OBJECT_TYPES else " value"), sorted(VALUE_MEMBERS[typeName(v)]))
+    return typeName(v) + " value"
+var OBJECT_TYPES = Set(["Bytes", "File", "BytesIO", "StdStream"])
+var VALUE_MEMBERS = {
+    "Bytes": ["apply(fn) -> Bytes", "decode(encoding) -> String", "hex() -> String"],
+    "Integer": ["compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool"],
+    "Float": ["compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool"],
+    "List": ["append(item)", "pop(index) -> item", "insert(index, item)", "remove(value)",
+        "index(value, start, end) -> Integer", "count(value) -> Integer", "extend(iterable)",
+        "reverse()", "sort(key = None, reverse = False)", "apply(fn) -> List", "copy() -> List", "clear()"],
+    "Set": ["add(value)", "discard(value)", "remove(value)", "contains(value) -> Bool",
+        "pop() -> value", "union(other) -> Set", "intersection(other) -> Set",
+        "difference(other) -> Set", "symmetricdifference(other) -> Set",
+        "issubset(other) -> Bool", "issuperset(other) -> Bool", "isdisjoint(other) -> Bool",
+        "apply(fn) -> Set", "copy() -> Set", "clear()"],
+    "Dict": ["keys() -> List", "values() -> List", "items() -> List", "get(key, default = None)",
+        "pop(key, default = None)", "remove(key)", "setdefault(key, default = None)",
+        "update(other)", "popitem() -> List", "apply(fn) -> Dict", "copy() -> Dict", "clear()"],
+    "String": ["apply(fn) -> String", "center(width, fillchar) -> String",
+        "count(sub, start, end) -> Integer", "encode(encoding) -> Bytes",
+        "endswith(suffix, start, end) -> Bool", "find(sub, start, end) -> Integer",
+        "format(...) -> String", "index(sub, start, end) -> Integer",
+        "isalnum() -> Bool", "isalpha() -> Bool", "isdigit() -> Bool", "islower() -> Bool",
+        "isspace() -> Bool", "isupper() -> Bool", "join(iterable) -> String",
+        "levenshtein(other) -> Integer|List", "ljust(width, fillchar) -> String",
+        "lower() -> String", "lstrip(chars) -> String", "partition(sep) -> List",
+        "removeprefix(prefix) -> String", "removesuffix(suffix) -> String",
+        "replace(old, new, count) -> String", "rfind(sub, start, end) -> Integer",
+        "rindex(sub, start, end) -> Integer", "rjust(width, fillchar) -> String",
+        "rpartition(sep) -> List", "rstrip(chars) -> String", "split(sep, maxsplit) -> List",
+        "startswith(prefix, start, end) -> Bool", "strip(chars) -> String", "upper() -> String",
+        "zfill(width) -> String"],
+    "File": ["close()", "flush()", "read(size) -> String", "readline() -> String", "readlines() -> List",
+        "seek(offset, whence) -> Integer", "tell() -> Integer", "write(data)", "writelines(lines)"],
+    "BytesIO": ["close()", "flush()", "getvalue() -> String", "read(size) -> String", "readline() -> String",
+        "seek(offset, whence) -> Integer", "size() -> Integer", "tell() -> Integer", "truncate() -> Integer",
+        "write(data) -> Integer"],
+    "Slice": ["indices(length) -> List", "start", "step", "stop"],
+    "StdStream": ["flush()", "read(size) -> String", "readline() -> String", "write(data)"]}
+
+# ---- the global scope ----
+# name -> value, for one interpreter state. `importer` implements import().
+var globals = Function(St, importer):
+    var out = {}
+    var define = Function(name, params, required, run): out[name] = values.Native(St, name, run, params, required)
+    define("len", ["x"], 1, Function(St2, a, k): return lengthOf(a[0]))
+    define("range", None, 0, builtinRange)
+    define("sorted", ["iterable", "key", "reverse"], 1, builtinSorted)
+    define("enumerate", ["iterable", "start"], 1, builtinEnumerate)
+    define("zip", None, 0, builtinZip)
+    define("map", ["function", "iterable"], 2, builtinMap)
+    define("filter", ["function", "iterable"], 2, builtinFilter)
+    define("iter", ["iterable"], 1, builtinIter)
+    define("reversed", ["iterable"], 1, builtinReversed)
+    define("all", ["iterable"], 1, builtinAll)
+    define("any", ["iterable"], 1, builtinAny)
+    define("sum", ["iterable", "start"], 1, builtinSum)
+    define("min", None, 0, extremum("min", Function(rank, best): return methods.lessThan(rank, best)))
+    define("max", None, 0, extremum("max", Function(rank, best): return methods.lessThan(best, rank)))
+    define("isinstance", ["value", "type"], 2, builtinIsinstance)
+    define("hasattr", ["obj", "name"], 2, builtinHasattr)
+    define("type", ["x"], 1, Function(St2, a, k): return typeName(a[0]))
+    define("id", ["x"], 1, Function(St2, a, k): return id(a[0]))
+    define("inspect", ["x"], 1, builtinInspect)
+    define("import", ["name"], 1, importer)
+    define("abs", ["x"], 1, builtinAbs)
+    define("round", ["x", "ndigits"], 1, Function(St2, a, k): return round(a[0]) if at(a, 1) == None else round(a[0], a[1]))
+    define("divmod", ["a", "b"], 2, Function(St2, a, k): return [a[0] // a[1], a[0] % a[1]])
+    define("pow", ["base", "exp", "mod"], 2, builtinPow)
+    define("bin", ["n"], 1, inBase("bin", 2, "0b"))
+    define("oct", ["n"], 1, inBase("oct", 8, "0o"))
+    define("hex", ["n"], 1, inBase("hex", 16, "0x"))
+    define("ord", ["char"], 1, Function(St2, a, k): return ord(a[0]))
+    define("chr", ["codepoint"], 1, Function(St2, a, k): return chr(a[0]))
+    define("format", ["value", "spec"], 1, Function(St2, a, k): return format(a[0], at(a, 1, "")))
+    define("bitand", ["a", "b"], 2, bitwise("bitand", ["a", "b"], Function(a): return bitand(a[0], a[1])))
+    define("bitor", ["a", "b"], 2, bitwise("bitor", ["a", "b"], Function(a): return bitor(a[0], a[1])))
+    define("bitxor", ["a", "b"], 2, bitwise("bitxor", ["a", "b"], Function(a): return bitxor(a[0], a[1])))
+    define("bitnot", ["a"], 1, bitwise("bitnot", ["a"], Function(a): return bitnot(a[0])))
+    define("shl", ["a", "n"], 2, bitwise("shl", ["a", "n"], Function(a): return shl(a[0], a[1])))
+    define("shr", ["a", "n"], 2, bitwise("shr", ["a", "n"], Function(a): return shr(a[0], a[1])))
+    define("Bytes", ["x", "encoding"], 0, builtinBytes)
+    define("fromhex", ["s"], 1, Function(St2, a, k): return fromhex(a[0]))
+    define("slice", ["start", "stop", "step"], 2, Function(St2, a, k): return slice(a[0], at(a, 1), at(a, 2)))
+    define("__instattrs__", None, 0, instanceAttributes)
+    define("__instname__", None, 0, instanceClassName)
+    define("__hasmethod__", None, 0, instanceHasMethod)
+    define("__instnew__", None, 0, newInstance)
+    out["Integer"] = converted("Integer", "x", True, Function(a): return Integer(a[0]))
+    out["Float"] = converted("Float", "x", True, Function(a): return Float(a[0]))
+    out["String"] = converted("String", "x", True, Function(a): return String(a[0]))
+    out["Bool"] = converted("Bool", "x", True, Function(a): return Bool(a[0]))
+    out["List"] = converted("List", "iterable", False, collected("List", List))
+    out["Set"] = converted("Set", "iterable", False, collected("Set", Set))
+    out["Dict"] = converted("Dict", "iterable", False, toDict)
+    out["StopIteration"] = St["stopiteration"]
+    return out

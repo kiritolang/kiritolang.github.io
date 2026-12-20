@@ -1,0 +1,119 @@
+# The compile-time rules of InlineFunction, mirroring src/kirito/compiler.hpp. The self-host always makes an
+# ordinary call (inlining never changes a result), so what it needs is the guarantee's other half: a literal
+# used as a value, or a call the native compiler could not inline, is an error.
+var USE_FUNCTION = " — use Function"
+var KEYED = Set(["sorted", "min", "max"])
+var ELEMENTWISE = Set(["map", "filter"])
+
+var isInlineLiteral = Function(node): return node["k"] == "func" and node["mustinline"]
+var label = Function(node): return node["name"] if node["name"] != "" else "<anonymous>"
+
+# Called for every function literal that is compiled.
+var checkLiteral = Function(node):
+    if node["mustinline"] and "inlined" not in node:
+        throw "an InlineFunction literal cannot be used as a value (it must be called directly, or bound to a name with `var f = InlineFunction(...)`)" + USE_FUNCTION + " for a first-class function value"
+
+# `var f = InlineFunction(...)`: f is an ordinary value, and calls to it from this scope must inline.
+var bindLiteral = Function(compiler, node):
+    var value = node["e"]
+    if node["k"] != "var" or node["target"]["k"] != "name" or not isInlineLiteral(value):
+        return None
+    if compiler.kind == "class":
+        throw "InlineFunction cannot be a class method (dispatch is dynamic)" + USE_FUNCTION
+    value["inlined"] = True
+    if assignments(compiler.body, node["target"]["v"]) == 1:
+        compiler.inlines[node["target"]["slot"]] = value
+
+# How often a scope's own statements bind or rebind `name`.
+var assignments = Function(body, name):
+    var count = 0
+    for node in body:
+        if node["k"] == "var" or node["k"] == "assign" or node["k"] == "for":
+            var target = node["target"]
+            for item in target["items"] if target["k"] == "tuple" else [target]:
+                var inner = item["e"] if item["k"] == "star" else item
+                if inner["k"] == "name" and inner["v"] == name:
+                    count = count + 1
+        elif node["k"] == "class" and node["name"] == name:
+            count = count + 1
+        if node["k"] != "class":
+            for part in subBlocks(node):
+                count = count + assignments(part, name)
+    return count
+var subBlocks = Function(node):
+    var out = []
+    if "body" in node:
+        out.append(node["body"])
+    for branch in node.get("branches", []):
+        out.append(branch[1])
+    for part in node.get("handlers", []) + node.get("cases", []):
+        out.append(part["body"])
+    for key in ["else", "finally", "default"]:
+        if node.get(key) != None:
+            out.append(node[key])
+    return out
+
+# A callback literal of `for x in map(...)`, or a `key` of sorted/min/max, is spliced into the loop.
+var allowCallback = Function(call, names):
+    if call["k"] != "call" or call["fn"]["k"] != "name" or call["fn"].get("hops") != -1 or call["fn"]["v"] not in names:
+        return None
+    for arg in call["args"]:
+        if isInlineLiteral(arg[1]) and len(arg[1]["params"]) == 1:
+            arg[1]["inlined"] = True
+
+var checkCall = Function(compiler, node):
+    allowCallback(node, KEYED)
+    var callee = node["fn"]
+    var fn = None
+    if isInlineLiteral(callee):
+        callee["inlined"] = True
+        fn = callee
+    elif callee["k"] == "name" and callee["hops"] == 0:
+        fn = compiler.inlines.get(callee["slot"])
+    if fn == None:
+        return None
+    checkInlinable(fn)
+    checkArguments(fn, node["args"])
+
+var checkInlinable = Function(fn):
+    var cannot = "cannot inline InlineFunction '" + label(fn) + "': "
+    if mentions(fn["body"], fn["name"]) and fn["name"] != "":
+        throw cannot + "it is recursive (an InlineFunction must be a direct, non-recursive call" + USE_FUNCTION + " for a recursive helper)"
+    var defaults = []
+    for param in fn["params"]:
+        if param["default"] != None:
+            defaults.append(param["default"])
+    if contains(fn["body"], isScope) or contains(defaults, isEnclosing):
+        throw cannot + "its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture)" + USE_FUNCTION
+
+var checkArguments = Function(fn, args):
+    var who = "InlineFunction '" + label(fn) + "' "
+    var names = List(map(Function(p): return p["name"], fn["params"]))
+    var bound = Set()
+    for i, arg in enumerate(args):
+        var name = arg[0]
+        if name == None:
+            if i >= len(names):
+                throw who + "takes " + String(len(names)) + " positional argument(s) but more were given"
+            name = names[i]
+        if name not in names:
+            throw who + "got an unexpected keyword argument '" + name + "'"
+        if name in bound:
+            throw who + "got multiple values for argument '" + name + "'"
+        bound.add(name)
+    for param in fn["params"]:
+        if param["name"] not in bound and param["default"] == None:
+            throw who + "missing required argument '" + param["name"] + "'"
+
+# Does any node under `tree` satisfy `test`?
+var contains = Function(tree, test):
+    if type(tree) == "List":
+        return any(map(Function(item): return contains(item, test), tree))
+    if type(tree) != "Dict":
+        return False
+    if "k" in tree and test(tree):
+        return True
+    return any(map(Function(key): return contains(tree[key], test), tree.keys()))
+var isScope = Function(node): return node["k"] == "func" or node["k"] == "class"
+var isEnclosing = Function(node): return node["k"] == "name" and node["hops"] > 0
+var mentions = Function(tree, name): return contains(tree, Function(node): return node["k"] == "name" and node["v"] == name and node["hops"] > 0)

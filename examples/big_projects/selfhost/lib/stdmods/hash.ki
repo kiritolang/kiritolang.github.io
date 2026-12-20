@@ -1,78 +1,18 @@
 # The `hash` module in pure Kirito: standards-conformant md5 and sha256 (byte-exact digests).
-# 32-bit arithmetic is done with mod 2^32 and pow-of-two multiply/divide; the logical ops are
-# computed bitwise. Inputs are treated as byte strings (each character's ord is one byte).
+# 32-bit words are held in Integers and reduced after each step. Inputs are treated as byte strings (each
+# character's ord is one byte).
 
 var _M32 = 4294967296
 
-var _pow2 = Function(n):
-    var r = 1
-    var i = 0
-    while i < n:
-        r = r * 2
-        i = i + 1
-    return r
-
-# Nibble (4-bit) lookup tables make the 32-bit logical ops 8 table reads instead of 32 bit-tests —
-# essential for tractable speed under the self-hosted (doubly-interpreted) runtime.
-var _NAND = []
-var _NOR = []
-var _NXOR = []
-var _na = 0
-while _na < 16:
-    var _nb = 0
-    while _nb < 16:
-        var aa = _na
-        var bb = _nb
-        var ra = 0
-        var ro = 0
-        var rx = 0
-        var bit = 1
-        var bi = 0
-        while bi < 4:
-            var x = aa % 2
-            var y = bb % 2
-            if x == 1 and y == 1:
-                ra = ra + bit
-            if x == 1 or y == 1:
-                ro = ro + bit
-            if x != y:
-                rx = rx + bit
-            bit = bit * 2
-            aa = aa // 2
-            bb = bb // 2
-            bi = bi + 1
-        _NAND.append(ra)
-        _NOR.append(ro)
-        _NXOR.append(rx)
-        _nb = _nb + 1
-    _na = _na + 1
-
-var _op32 = Function(a, b, tbl):
-    var res = 0
-    var pw = 1
-    var i = 0
-    while i < 8:
-        res = res + tbl[((a // pw) % 16) * 16 + ((b // pw) % 16)] * pw
-        pw = pw * 16
-        i = i + 1
-    return res
-
-var _and = Function(a, b):
-    return _op32(a, b, _NAND)
-var _or = Function(a, b):
-    return _op32(a, b, _NOR)
-var _xor = Function(a, b):
-    return _op32(a, b, _NXOR)
-var _not = Function(a):
-    return _M32 - 1 - a
-var _add = Function(a, b):
-    return (a + b) % _M32
-var _shr = Function(x, n):
-    return x // _pow2(n)
-var _rotr = Function(x, n):
-    return (x // _pow2(n) + x * _pow2(32 - n)) % _M32
-var _rotl = Function(x, n):
-    return (x * _pow2(n) + x // _pow2(32 - n)) % _M32
+var _pow2 = Function(n): return shl(1, n)
+var _and = bitand
+var _or = bitor
+var _xor = bitxor
+var _shr = shr
+var _not = Function(a): return _M32 - 1 - a
+var _add = Function(a, b): return (a + b) % _M32
+var _rotr = Function(x, n): return bitand(bitor(shr(x, n), shl(x, 32 - n)), 4294967295)
+var _rotl = Function(x, n): return _rotr(x, 32 - n)
 
 var _HEX = "0123456789abcdef"
 var _hex8 = Function(x):
