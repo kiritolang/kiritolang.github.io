@@ -1,0 +1,9 @@
+# A captured-variable name that points to a List gave "dangling handle", and an error message was cut at a NUL
+# byte in it (here: in the name of a class).
+var io = import("io")
+var serialize = import("serialize")
+for blob in ["KSER1 3 U 20 Function(): return z 1 1 2 L 0 I 2 0", "KSER1 1 C 18 class A1:\n    pass 3 A\0b 0 0 0"]:
+    try:
+        discard serialize.loads(blob)
+    catch as e:
+        io.print(e.replace("\0", "<NUL>"))

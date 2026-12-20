@@ -6,17 +6,19 @@
 // on POSIX; CreateProcessW+CreatePipe on Windows) live behind a single run() so the `sys` module —
 // and therefore Kirito code — is identical on every platform. Mirrors net_compat.hpp's structure.
 //
-// stdout and stderr are each drained on their own thread so a child that fills one pipe while we feed
-// stdin (or while we read the other) can never deadlock. A positive timeout kills the child (SIGKILL
-// / TerminateProcess) and throws. This is for running EXTERNAL programs (ffmpeg, a shell, ...), NOT
-// the `parallel` worker-VM model.
+// stdin, stdout and stderr are served at the same time (poll on POSIX, a thread each on Windows), so a
+// child that fills one pipe while we feed or read another can never deadlock. A positive timeout covers
+// the whole run — until the child has exited AND its output is closed, which a program it left behind can
+// hold open — and then kills the process group / job and throws. The child inherits only its three standard
+// streams. This is for running EXTERNAL programs (ffmpeg, a shell, ...), NOT the `parallel` worker-VM model.
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -26,14 +28,23 @@
 #  ifndef NOMINMAX
 #    define NOMINMAX
 #  endif
+#  include <atomic>
+#  include <condition_variable>
+#  include <mutex>
 #  include <windows.h>
 #else
+#  include <array>
 #  include <cerrno>
+#  include <climits>
 #  include <csignal>
 #  include <cstring>
 #  include <fcntl.h>
+#  include <poll.h>
 #  include <sys/wait.h>
 #  include <unistd.h>
+#  if defined(__linux__)
+#    include <sys/syscall.h>
+#  endif
 #endif
 
 namespace kirito::proccompat {
@@ -45,15 +56,41 @@ struct ProcResult {
     bool truncated = false;   // a captured stream hit kMaxCapture and was cut off
 };
 
-// Cap on captured stdout/stderr. A runaway child could otherwise grow `out`/`err` until bad_alloc —
-// and that would be thrown INSIDE a drain thread with no try/catch, i.e. std::terminate / SIGABRT,
-// uncatchable by Kirito (A10-4). Past the cap we stop storing but keep draining (so the child can't
-// deadlock on a full pipe) and flag truncation; the caller turns it into a clean catchable error.
+// Cap on captured stdout/stderr: a runaway child could otherwise use up the memory. Past the cap we stop
+// storing but keep draining (so the child can't deadlock on a full pipe) and report truncation; the caller
+// turns it into a clean catchable error.
 inline constexpr std::size_t kMaxCapture = 256ull * 1024 * 1024;
+
+// Append up to the cap; false if something was dropped.
+inline bool capture(std::string& out, const char* data, std::size_t n) {
+    const std::size_t kept = std::min(n, kMaxCapture - out.size());
+    out.append(data, kept);
+    return kept == n;
+}
 
 // Spawn failure (program not found, etc.) or timeout; the `sys` glue maps it to a KiritoError.
 struct ProcError : std::runtime_error {
     explicit ProcError(const std::string& m) : std::runtime_error(m) {}
+};
+
+// The time limit of one run, counted from its construction; `seconds` <= 0 means no limit.
+class Deadline {
+public:
+    explicit Deadline(double seconds) : limit_(seconds), start_(Clock::now()) {}
+    bool passed() const { return limit_ > 0 && remaining() <= 0; }
+    // The milliseconds left, rounded up and at most `most`; `unlimited` if there is no limit.
+    template <typename Ms>
+    Ms remainingMs(Ms most, Ms unlimited) const {
+        if (!(limit_ > 0)) return unlimited;
+        const double ms = std::ceil(std::max(remaining(), 0.0) * 1000.0);
+        return ms < static_cast<double>(most) ? static_cast<Ms>(ms) : most;
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+    double remaining() const { return limit_ - std::chrono::duration<double>(Clock::now() - start_).count(); }
+    double limit_;
+    Clock::time_point start_;
 };
 
 #if defined(_WIN32)
@@ -91,19 +128,12 @@ inline std::wstring quoteArgW(const std::wstring& arg) {
 inline void drainHandle(HANDLE h, std::string& out, std::atomic<bool>& truncated) {
     char buf[65536];
     DWORD n = 0;
-    try {
-        while (::ReadFile(h, buf, sizeof(buf), &n, nullptr) && n > 0) {
-            std::size_t got = n;
-            if (out.size() < kMaxCapture) {
-                std::size_t room = kMaxCapture - out.size();
-                out.append(buf, std::min(room, got));
-                if (got > room) truncated = true;
-            } else {
-                truncated = true;                    // keep reading (don't deadlock the child), discard
-            }
-        }
-    } catch (...) {
-        truncated = true;                            // a bad_alloc etc. must never escape the drain thread
+    bool store = true;
+    while (::ReadFile(h, buf, sizeof(buf), &n, nullptr) && n > 0) {
+        if (!store) continue;                        // keep reading (don't deadlock the child), discard
+        try { store = capture(out, buf, n); }
+        catch (...) { store = false; }               // a bad_alloc must never escape the drain thread
+        if (!store) truncated = true;
     }
 }
 
@@ -125,12 +155,29 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
     ::SetHandleInformation(outR, HANDLE_FLAG_INHERIT, 0);
     ::SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0);
 
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = inR;
-    si.hStdOutput = outW;
-    si.hStdError = errW;
+    // Inherit exactly the three child-side ends. Without this list the child would also get every other
+    // inheritable handle: open files, sockets, and the pipes of children that other threads are starting.
+    HANDLE inherited[] = {inR, outW, errW};
+    SIZE_T attrSize = 0;
+    ::InitializeProcThreadAttributeList(nullptr, 1, 0, &attrSize);
+    std::vector<unsigned char> attrBuf(attrSize);
+    auto* attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuf.data());
+    bool attrsReady = ::InitializeProcThreadAttributeList(attrs, 1, 0, &attrSize) != 0;
+    if (!attrsReady || !::UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited,
+                                                    sizeof(inherited), nullptr, nullptr)) {
+        const DWORD e = ::GetLastError();
+        if (attrsReady) ::DeleteProcThreadAttributeList(attrs);
+        for (HANDLE h : {inR, inW, outR, outW, errR, errW}) ::CloseHandle(h);
+        throw ProcError("failed to start '" + argv[0] + "' (error " + std::to_string(e) + ")");
+    }
+
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof(si);
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = inR;
+    si.StartupInfo.hStdOutput = outW;
+    si.StartupInfo.hStdError = errW;
+    si.lpAttributeList = attrs;
     PROCESS_INFORMATION pi{};
 
     std::wstring cmdline;
@@ -154,11 +201,13 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
         ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
     }
     BOOL ok = ::CreateProcessW(nullptr, cmdbuf.data(), nullptr, nullptr, TRUE,
-                               CREATE_NO_WINDOW | CREATE_SUSPENDED,
-                               nullptr, cwd.empty() ? nullptr : cwdW.c_str(), &si, &pi);
+                               CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
+                               nullptr, cwd.empty() ? nullptr : cwdW.c_str(), &si.StartupInfo, &pi);
+    const DWORD startError = ok ? 0 : ::GetLastError();
+    ::DeleteProcThreadAttributeList(attrs);
     ::CloseHandle(inR); ::CloseHandle(outW); ::CloseHandle(errW);  // child-side ends, parent is done with them
     if (!ok) {
-        DWORD e = ::GetLastError();
+        const DWORD e = startError;
         if (job) ::CloseHandle(job);
         ::CloseHandle(inW); ::CloseHandle(outR); ::CloseHandle(errR);
         // A bad `cwd` fails the whole CreateProcessW as ERROR_DIRECTORY / ERROR_PATH_NOT_FOUND; report
@@ -168,29 +217,48 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
         throw ProcError("failed to start '" + argv[0] + "' (error " + std::to_string(e) + ")");
     }
     if (job) ::AssignProcessToJobObject(job, pi.hProcess);
+    const Deadline deadline(timeoutSecs);
     ::ResumeThread(pi.hThread);
 
     ProcResult res;
     std::atomic<bool> trunc{false};
-    std::thread tout([&] { drainHandle(outR, res.out, trunc); });
-    std::thread terr([&] { drainHandle(errR, res.err, trunc); });
+    // The output threads report their end here, as the child may exit long before its output is closed.
+    std::mutex doneMutex;
+    std::condition_variable doneCv;
+    int draining = 2;
+    auto drain = [&](HANDLE h, std::string& out) {
+        drainHandle(h, out, trunc);
+        std::lock_guard<std::mutex> lock(doneMutex);
+        --draining;
+        doneCv.notify_one();
+    };
+    std::thread tout([&] { drain(outR, res.out); });
+    std::thread terr([&] { drain(errR, res.err); });
     std::thread tin([&] {
         std::size_t off = 0;
         while (off < input.size()) {
             DWORD n = 0;
-            if (!::WriteFile(inW, input.data() + off, static_cast<DWORD>(input.size() - off), &n, nullptr) || n == 0) break;
+            const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(input.size() - off, 1u << 30));
+            if (!::WriteFile(inW, input.data() + off, chunk, &n, nullptr) || n == 0) break;
             off += n;
         }
         ::CloseHandle(inW);  // EOF for the child's stdin
     });
 
-    bool timedOut = false;
-    DWORD waitMs = timeoutSecs > 0 ? static_cast<DWORD>(timeoutSecs * 1000.0) : INFINITE;
-    if (::WaitForSingleObject(pi.hProcess, waitMs) == WAIT_TIMEOUT) {
-        if (job) ::TerminateJobObject(job, 1);   // kills the whole tree; falls back to the process below
+    // The wait functions take at most INFINITE - 1 ms: a limit beyond 49 days is cut to that.
+    auto waitMs = [&] { return deadline.remainingMs<DWORD>(INFINITE - 1, INFINITE); };
+    bool timedOut = ::WaitForSingleObject(pi.hProcess, waitMs()) == WAIT_TIMEOUT;
+    if (!timedOut) {
+        std::unique_lock<std::mutex> lock(doneMutex);
+        auto drained = [&] { return draining == 0; };
+        const DWORD left = waitMs();
+        if (left == INFINITE) doneCv.wait(lock, drained);
+        else timedOut = !doneCv.wait_for(lock, std::chrono::milliseconds(left), drained);
+    }
+    if (timedOut) {
+        if (job) ::TerminateJobObject(job, 1);   // kills the whole tree, which closes the pipes
         ::TerminateProcess(pi.hProcess, 1);
         ::WaitForSingleObject(pi.hProcess, INFINITE);
-        timedOut = true;
     }
     tin.join(); tout.join(); terr.join();
     res.truncated = trunc.load();
@@ -213,28 +281,94 @@ inline void ensureSigpipeIgnored() {
     static const bool once = [] { ::signal(SIGPIPE, SIG_IGN); return true; }();
     (void)once;
 }
-inline void drainFd(int fd, std::string& out, std::atomic<bool>& truncated) {
-    char buf[65536];
-    try {
-        for (;;) {
-            ssize_t n = ::read(fd, buf, sizeof(buf));
-            if (n > 0) {
-                std::size_t got = static_cast<std::size_t>(n);
-                if (out.size() < kMaxCapture) {
-                    std::size_t room = kMaxCapture - out.size();
-                    out.append(buf, std::min(room, got));
-                    if (got > room) truncated = true;
-                } else {
-                    truncated = true;            // keep reading (don't deadlock the child) but discard
-                }
-            }
-            else if (n == 0) break;              // EOF: the child closed this stream
-            else if (errno == EINTR) continue;
-            else break;
-        }
-    } catch (...) {
-        truncated = true;                        // a bad_alloc etc. must never escape the drain thread
+
+// Owns one file descriptor.
+class Fd {
+public:
+    explicit Fd(int fd = -1) : fd_(fd) {}
+    Fd(Fd&& o) noexcept : fd_(std::exchange(o.fd_, -1)) {}
+    Fd& operator=(Fd&& o) noexcept {
+        if (this != &o) { reset(); fd_ = std::exchange(o.fd_, -1); }
+        return *this;
     }
+    ~Fd() { reset(); }
+    void reset() { if (fd_ >= 0) ::close(std::exchange(fd_, -1)); }
+    int get() const { return fd_; }
+    bool open() const { return fd_ >= 0; }
+
+private:
+    int fd_;
+};
+
+// Both ends are close-on-exec and above the standard descriptors, which the child replaces by dup2 (with
+// its own stdin closed, a process would otherwise get a pipe numbered 0).
+struct Pipe {
+    Fd read, write;
+    Pipe() {
+        int ends[2];
+        if (::pipe(ends) != 0) fail();
+        Fd r(ends[0]), w(ends[1]);
+        read = Fd(::fcntl(r.get(), F_DUPFD_CLOEXEC, 3));
+        write = Fd(::fcntl(w.get(), F_DUPFD_CLOEXEC, 3));
+        if (!read.open() || !write.open()) fail();
+    }
+
+private:
+    [[noreturn]] static void fail() { throw ProcError(std::string("pipe failed: ") + std::strerror(errno)); }
+};
+
+// Mark every descriptor but the standard ones close-on-exec: open files, sockets, and the pipes of children
+// that other workers are starting are not the new program's business. Only async-signal-safe calls.
+inline void closeOthersOnExec() {
+#if defined(__linux__) && defined(SYS_close_range)
+    constexpr unsigned kCloseRangeCloexec = 1u << 2;
+    if (::syscall(SYS_close_range, 3u, ~0u, kCloseRangeCloexec) == 0) return;   // Linux 5.11
+#endif
+    const long limit = ::sysconf(_SC_OPEN_MAX);
+    const int end = limit > 0 && limit < INT_MAX ? static_cast<int>(limit) : 65536;
+    for (int fd = 3; fd < end; ++fd) ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+}
+
+// A started child, the leader of its own process group. If it was not waited for (a timeout, an
+// exception), the whole group is killed, so that no grandchild goes on running or keeps a pipe open.
+class ChildProcess {
+public:
+    explicit ChildProcess(pid_t pid) : pid_(pid) {}
+    ChildProcess(const ChildProcess&) = delete;
+    ChildProcess& operator=(const ChildProcess&) = delete;
+    ~ChildProcess() {
+        if (reaped_) return;
+        ::kill(-pid_, SIGKILL);
+        wait();
+    }
+    void wait() { while (!poll(0)) {} }
+    // Whether the child has ended; `options` as for waitpid (WNOHANG: do not wait for it).
+    bool poll(int options) {
+        const pid_t got = reaped_ ? pid_ : ::waitpid(pid_, &status_, options);
+        reaped_ = got == pid_ || (got < 0 && errno != EINTR);   // an error: there is nothing to wait for
+        return reaped_;
+    }
+    int status() const { return status_; }
+
+private:
+    pid_t pid_;
+    int status_ = 0;
+    bool reaped_ = false;
+};
+
+// Read what is there; closes `fd` at the end of the stream. False if output was dropped at the cap.
+inline bool drainSome(Fd& fd, std::string& out) {
+    char buf[65536];
+    const ssize_t n = ::read(fd.get(), buf, sizeof(buf));
+    if (n > 0) return capture(out, buf, static_cast<std::size_t>(n));
+    if (n == 0 || (errno != EINTR && errno != EAGAIN)) fd.reset();
+    return true;
+}
+// Write what fits; closes `fd` (the child's end of input) when all is written or the child stopped reading.
+inline void feedSome(Fd& fd, const std::string& input, std::size_t& offset) {
+    const ssize_t n = ::write(fd.get(), input.data() + offset, input.size() - offset);
+    if (n > 0) offset += static_cast<std::size_t>(n);
+    if (offset == input.size() || (n < 0 && errno != EINTR && errno != EAGAIN)) fd.reset();
 }
 
 inline ProcResult run(const std::vector<std::string>& argv, const std::string& cwd,
@@ -242,99 +376,75 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
     if (argv.empty()) throw ProcError("empty argument list");
     ensureSigpipeIgnored();
 
-    int inP[2], outP[2], errP[2], exP[2];   // exP: the exec-error channel (see below)
-    if (::pipe(inP) != 0 || ::pipe(outP) != 0 || ::pipe(errP) != 0 || ::pipe(exP) != 0)
-        throw ProcError(std::string("pipe failed: ") + std::strerror(errno));
-    ::fcntl(exP[1], F_SETFD, FD_CLOEXEC);    // closes on a successful exec -> parent reads EOF = "started ok"
-    // The exec-error channel carries a stage tag + errno so the parent can tell a chdir(cwd) failure
-    // apart from an execvp failure (a bad cwd used to be misreported as "failed to start '<program>'",
-    // blaming a program that demonstrably exists). One write() of this POD is atomic (< PIPE_BUF).
-    struct ExecErr { char stage; int err; };   // stage: 'c' = chdir, 'x' = exec
+    Pipe in, out, err, startError;
+    // startError carries a stage tag + errno so the parent can tell a chdir(cwd) failure apart from an
+    // execvp failure. One write() of this POD is atomic (< PIPE_BUF).
+    struct StartError { char stage; int err; };   // stage: 'c' = chdir, 'x' = exec
 
     std::vector<char*> cargv;
     cargv.reserve(argv.size() + 1);
     for (const auto& s : argv) cargv.push_back(const_cast<char*>(s.c_str()));
     cargv.push_back(nullptr);
 
-    pid_t pid = ::fork();
-    if (pid < 0) {
-        for (int fd : {inP[0], inP[1], outP[0], outP[1], errP[0], errP[1], exP[0], exP[1]}) ::close(fd);
-        throw ProcError(std::string("fork failed: ") + std::strerror(errno));
-    }
+    const pid_t pid = ::fork();
+    if (pid < 0) throw ProcError(std::string("fork failed: ") + std::strerror(errno));
     if (pid == 0) {
         // CHILD: only async-signal-safe calls before exec.
-        // Become a process-group leader (pgid == our pid) so a timeout can SIGKILL the WHOLE tree
-        // (`kill(-pgid)`), not just this direct child — otherwise a grandchild (`sh -c "sleep 100 &"`)
-        // survives, keeps the stdout/stderr pipes open, and the parent's drain-thread joins hang
-        // forever even after the timeout fired.
+        auto fail = [&](char stage) {
+            const StartError e{stage, errno};
+            const ssize_t w = ::write(startError.write.get(), &e, sizeof(e));
+            (void)w;
+            ::_exit(127);
+        };
+        // Lead a process group of its own, so that the whole tree can be killed (kill(-pid)).
         ::setpgid(0, 0);
-        ::dup2(inP[0], 0); ::dup2(outP[1], 1); ::dup2(errP[1], 2);
-        ::close(inP[0]); ::close(inP[1]); ::close(outP[0]); ::close(outP[1]);
-        ::close(errP[0]); ::close(errP[1]); ::close(exP[0]);
-        if (!cwd.empty() && ::chdir(cwd.c_str()) != 0) {
-            ExecErr ee{'c', errno}; ssize_t w = ::write(exP[1], &ee, sizeof(ee)); (void)w; ::_exit(127);
-        }
+        ::signal(SIGPIPE, SIG_DFL);   // an ignored signal stays ignored across exec, and `yes | head` would not end
+        ::dup2(in.read.get(), 0); ::dup2(out.write.get(), 1); ::dup2(err.write.get(), 2);
+        closeOthersOnExec();
+        if (!cwd.empty() && ::chdir(cwd.c_str()) != 0) fail('c');
         ::execvp(cargv[0], cargv.data());
-        ExecErr ee{'x', errno}; ssize_t w = ::write(exP[1], &ee, sizeof(ee)); (void)w; ::_exit(127);
+        fail('x');
     }
 
-    // PARENT: close the child's ends.
-    ::close(inP[0]); ::close(outP[1]); ::close(errP[1]); ::close(exP[1]);
+    ChildProcess child(pid);
+    in.read.reset(); out.write.reset(); err.write.reset(); startError.write.reset();
 
-    // The exec-error channel: this read blocks until the child either execs (CLOEXEC closes exP[1] ->
-    // EOF here) or fails and writes its errno. This is how "command not found" becomes a clean error.
-    ExecErr ee{'x', 0};
-    ssize_t got = ::read(exP[0], &ee, sizeof(ee));
-    ::close(exP[0]);
-    if (got == static_cast<ssize_t>(sizeof(ee))) {
-        int st = 0; ::waitpid(pid, &st, 0);
-        ::close(inP[1]); ::close(outP[0]); ::close(errP[0]);
-        if (ee.stage == 'c')
-            throw ProcError("failed to change directory to '" + cwd + "': " + std::strerror(ee.err));
-        throw ProcError("failed to start '" + argv[0] + "': " + std::strerror(ee.err));
+    // Blocks until the child either execs (close-on-exec ends the stream) or reports why it could not.
+    StartError e{'x', 0};
+    ssize_t got;
+    do got = ::read(startError.read.get(), &e, sizeof(e)); while (got < 0 && errno == EINTR);
+    startError.read.reset();
+    if (got == static_cast<ssize_t>(sizeof(e))) {
+        child.wait();
+        if (e.stage == 'c')
+            throw ProcError("failed to change directory to '" + cwd + "': " + std::strerror(e.err));
+        throw ProcError("failed to start '" + argv[0] + "': " + std::strerror(e.err));
     }
 
+    const Deadline deadline(timeoutSecs);
+    auto requireTime = [&] { if (deadline.passed()) throw ProcError("process timed out"); };
     ProcResult res;
-    std::atomic<bool> trunc{false};
-    std::thread tout([&] { drainFd(outP[0], res.out, trunc); });
-    std::thread terr([&] { drainFd(errP[0], res.err, trunc); });
-    std::thread tin([&] {
-        std::size_t off = 0;
-        while (off < input.size()) {
-            ssize_t n = ::write(inP[1], input.data() + off, input.size() - off);
-            if (n > 0) off += static_cast<std::size_t>(n);
-            else if (n < 0 && errno == EINTR) continue;
-            else break;  // EPIPE (child closed stdin) or error
-        }
-        ::close(inP[1]);  // EOF for the child's stdin
-    });
-
-    int status = 0;
-    bool timedOut = false;
-    if (timeoutSecs > 0) {
-        auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(timeoutSecs);
-        for (;;) {
-            pid_t w = ::waitpid(pid, &status, WNOHANG);
-            if (w == pid) break;
-            if (w < 0 && errno != EINTR) break;
-            if (std::chrono::steady_clock::now() >= deadline) {
-                ::kill(-pid, SIGKILL);   // the whole process group (child is its leader) -> grandchildren too
-                ::kill(pid, SIGKILL);    // fallback, in case setpgid(0,0) hadn't taken effect yet
-                while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-                timedOut = true;
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-    } else {
-        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    std::size_t fed = 0;
+    if (input.empty()) in.write.reset();
+    else ::fcntl(in.write.get(), F_SETFL, O_NONBLOCK);
+    while (in.write.open() || out.read.open() || err.read.open()) {
+        requireTime();
+        // poll skips the negative descriptors of closed streams.
+        std::array<pollfd, 3> fds{{{in.write.get(), POLLOUT, 0}, {out.read.get(), POLLIN, 0}, {err.read.get(), POLLIN, 0}}};
+        const int ready = ::poll(fds.data(), fds.size(), deadline.remainingMs<int>(INT_MAX, -1));
+        if (ready < 0 && errno != EINTR) throw ProcError(std::string("poll failed: ") + std::strerror(errno));
+        if (ready <= 0) continue;
+        if (fds[0].revents) feedSome(in.write, input, fed);
+        if (fds[1].revents && !drainSome(out.read, res.out)) res.truncated = true;
+        if (fds[2].revents && !drainSome(err.read, res.err)) res.truncated = true;
+    }
+    if (!(timeoutSecs > 0)) child.wait();
+    while (!child.poll(WNOHANG)) {   // its output is closed, so it normally ends at once
+        requireTime();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
-    tin.join(); tout.join(); terr.join();
-    ::close(outP[0]); ::close(errP[0]);
-    res.truncated = trunc.load();
-
-    if (timedOut) throw ProcError("process timed out");
+    const int status = child.status();
     if (WIFEXITED(status)) res.code = WEXITSTATUS(status);
     else if (WIFSIGNALED(status)) res.code = 128 + WTERMSIG(status);  // conventional 128+signal
     else res.code = -1;

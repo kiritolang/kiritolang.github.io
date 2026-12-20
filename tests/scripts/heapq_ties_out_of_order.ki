@@ -1,0 +1,12 @@
+# Of equal elements nsmallest and nlargest return the earliest ones first.
+var io = import("io")
+var h = import("heapq")
+class Job:
+    var _init_ = Function(self, rank, name):
+        self.rank = rank
+        self.name = name
+    var _lt_ = Function(self, other):
+        return self.rank < other.rank
+var jobs = [Job(1, "a"), Job(1, "b"), Job(0, "c"), Job(1, "d"), Job(0, "e"), Job(2, "f"), Job(2, "g"), Job(2, "h")]
+var names = Function(js): return ",".join(map(Function(j): return j.name, js))
+io.print(names(h.nsmallest(5, jobs)), names(h.nlargest(2, jobs)), names(h.nlargest(5, jobs)))

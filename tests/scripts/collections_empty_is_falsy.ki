@@ -1,0 +1,9 @@
+# An empty deque, Counter and defaultdict are falsy, like the built-in containers.
+var io = import("io")
+var c = import("collections")
+io.print(Bool(c.deque()), Bool(c.deque([0])), Bool(c.Counter()), Bool(c.Counter("a")))
+var d = c.defaultdict(List)
+io.print(Bool(d), d["x"], Bool(d))
+var queue = c.deque([1, 2, 3])
+while queue:
+    io.print(queue.popleft())

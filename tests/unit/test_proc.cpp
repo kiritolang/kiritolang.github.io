@@ -1,8 +1,8 @@
 // Direct C++ unit tests for the cross-platform process layer (proc_compat.hpp) backing
 // sys.createprocess / sys.shell. These drive proccompat::run() straight (no VM), so the
-// fork/exec/pipe/thread machinery is exercised on its own — and, crucially, under asan/tsan, which
-// instrument the per-stream reader threads, the stdin writer thread, and every fd. The substantive
-// cases use POSIX shell commands (the sanitizer matrix is Linux); Windows gets a portable smoke set.
+// fork/exec/pipe/poll machinery (threads on Windows) is exercised on its own — and, crucially, under
+// asan/tsan. The substantive cases use POSIX shell commands (the sanitizer matrix is Linux); Windows gets a
+// portable smoke set.
 #include <chrono>
 #include <string>
 #include <vector>
@@ -44,7 +44,7 @@ int main() {
     }
 
     // --- THE DEADLOCK CASE: ~1 MB on stdin AND stdout AND stderr at once. A single-threaded
-    //     drain would wedge here; with per-stream threads it completes and the sizes are exact. ---
+    //     drain, one stream after the other, would wedge here; served together, the sizes are exact. ---
     {
         std::string big(1000000, 'Z');
         ProcResult r = run(sh("cat >/dev/null; head -c 1000000 /dev/zero; head -c 1000000 /dev/zero 1>&2"),
@@ -79,7 +79,7 @@ int main() {
     CHECK_THROWS(run(sh("sleep 5"), "", "", 0.3));
 
     // --- timeout kills the WHOLE process group: a backgrounded grandchild that outlives its parent
-    //     shell must not keep the pipes open and hang the drain threads. `sleep 30 & wait` keeps sh
+    //     shell must not keep the pipes open and hang the run. `sleep 30 & wait` keeps sh
     //     alive to the timeout; without the group kill the surviving sleep would hold stdout and this
     //     would block ~30s. Assert it both throws AND returns promptly. ---
     {

@@ -1,0 +1,10 @@
+# In a VM without the class, a class from a module (its name in the blob is `module:Class`) was restored
+# before a state Dict with Bytes keys was filled: _setstate_ saw an empty Dict. The blob is the dump of a
+# `shapes:Box` whose _getstate_ returned {Bytes("k"): 1, "items": 42}.
+var io = import("io")
+var serialize = import("serialize")
+var source = "class Box:\n    var _setstate_ = Function(self, s):\n        self.items = s.get(\"items\", 0)\n        self.size = len(s)\n    var _getstate_ = Function(self): return self.items"
+var records = [f"P 10 shapes:Box 2", f"C {len(source)} {source} 10 shapes:Box 0 0", "D 2 3 4 5 6", "P 5 Bytes 7", "I 1", "S 5 items", "I 42", "S 1 k"]
+var blob = f"KSER1 {len(records)} " + " ".join(records) + " 0"
+var box = serialize.loads(blob)
+io.print(box.items, box.size)

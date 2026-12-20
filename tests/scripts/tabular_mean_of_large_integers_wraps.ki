@@ -1,0 +1,10 @@
+# mean, median, variance and std of Integers whose sum exceeds 64 bits (nanosecond timestamps do after six).
+var io = import("io")
+var tb = import("tabular")
+var big = 6000000000000000000
+var s = tb.Series([big, big])
+io.print(s.mean() == Float(big), s.median() == Float(big), s.variance(), s.std())
+var df = tb.DataFrame({"k": ["a", "a"], "v": [big, big]})
+io.print(df.mean()["v"] == Float(big), df.groupby("k").mean()["v"].tolist() == [Float(big)])
+io.print(df.groupby("k").agg({"v": "median"})["v"].tolist() == [Float(big)])
+io.print(tb.Series([1, 2, 4]).mean(), tb.Series([1, 2]).median(), tb.Series([]).mean())

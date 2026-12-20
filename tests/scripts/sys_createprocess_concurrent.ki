@@ -1,0 +1,15 @@
+# Children started at the same time by two workers must not inherit each other's pipes: they deadlocked.
+var io = import("io")
+var parallel = import("parallel")
+var cats = Function(n):
+    var sys = import("sys")
+    for i in range(n):
+        if sys.createprocess(["sort"], input = "x", timeout = 20)["stdout"].strip() != "x":
+            return "wrong output"
+    return "ok"
+if argmain:
+    var ts = []
+    for i in range(4):
+        ts.append(parallel.spawn(cats, 100))
+    for t in ts:
+        io.print(t.join())

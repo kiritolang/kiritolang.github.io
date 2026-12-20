@@ -150,7 +150,7 @@ io.print(s.valid("v"))
 io.print(s.valid("1.2.x"))
 io.print(s.validrange("not a range"))
 io.print(s.validrange(">=abc"))
-io.print(s.validrange(">="))
+io.print(s.validrange(">="))      # an operator without a version
 io.print(s.maxsatisfying(["x", "y", ""], "*"))
 io.print(s.sort(["x", "y"]))
 var comparebad = Function():

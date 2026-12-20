@@ -60,6 +60,7 @@ public:
         : KiritoThrow(), message_(std::move(message)) { span = sp; }
 
     const char* what() const noexcept override { return message_.c_str(); }
+    const std::string& message() const noexcept { return message_; }   // whole; what() ends at a NUL in it
 
 private:
     std::string message_;

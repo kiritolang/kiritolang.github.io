@@ -1,0 +1,7 @@
+# Choosing almost all of n elements took 2^n steps, and C(100, 99) was refused as too large.
+var io = import("io")
+var it = import("itertools")
+io.print(len(it.combinations(range(40), 40)), len(it.combinations(range(40), 39)))
+io.print(len(it.combinations(range(100), 99)))
+io.print(it.combinations("abcd", 3))
+io.print(it.combinations([1, 2], 0), it.combinations([], 0), it.combinations([1], 2))

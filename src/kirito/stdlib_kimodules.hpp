@@ -10,7 +10,7 @@
 
 namespace kirito::kimod {
 
-// --- itertools: lazy-style combinators returning Lists (Kirito has no generators yet) ----------
+// --- itertools: combinators that return Lists ---------------------------------------------------
 inline constexpr std::string_view itertools = R"KI(
 var count = Function(start = 0, step = 1, stop = None):
     # Bounded count: requires stop (unbounded would never return a List). Returns [start, start+step, ...).
@@ -51,13 +51,15 @@ var islice = Function(iterable, start, stop, step = 1):
     if start < 0 or stop < 0:
         throw "start and stop for islice() must be non-negative"
     var out = []
+    if start >= stop:
+        return out
     var i = 0
     for x in iterable:
-        if i >= stop:
-            break
         if i >= start and (i - start) % step == 0:
             out.append(x)
         i = i + 1
+        if i >= stop:                # leave BEFORE drawing another element: a one-shot source keeps it
+            break
     return out
 
 var accumulate = Function(iterable, func = None):
@@ -84,6 +86,9 @@ var _MAXCOMBINATIONS = 10000000
 
 var product = Function(lists):
     # Cartesian product of a list of lists -> list of lists.
+    for pool in lists:
+        if len(pool) == 0:           # before the size check: the product is empty however large the others are
+            return []
     var out = [[]]
     for pool in lists:
         # Check the PROJECTED size before building this pool's multiply, so an oversized product throws
@@ -148,7 +153,7 @@ var combinations = Function(items, r):
     # binomial recurrence so it stays integer at each step. Throw rather than OOM on a huge request.
     var ccount = 1
     var cj = 0
-    while cj < r:
+    while cj < min(r, n - r):        # C(n, r) == C(n, n - r); this side never exceeds the result
         ccount = ccount * (n - cj) // (cj + 1)
         if ccount > _MAXCOMBINATIONS:
             throw "combinations: result too large (> " + String(_MAXCOMBINATIONS) + " combinations)"
@@ -166,7 +171,8 @@ var combinations = Function(items, r):
                 comb.append(items[idx])
             result.append(comb)
             continue
-        var i = n - 1
+        # Stop where too few indices remain to complete the selection: every frame then leads to a result.
+        var i = n - r + len(chosen)
         while i >= start:
             stack.append([chosen + [i], i + 1])
             i = i - 1
@@ -365,6 +371,8 @@ class deque:
         return out
     var _len_ = Function(self) -> Integer:
         return len(self._front) + len(self._back)
+    var _bool_ = Function(self) -> Bool:
+        return len(self) > 0
     var _getitem_ = Function(self, i):
         var f = len(self._front)
         var n = f + len(self._back)
@@ -405,6 +413,8 @@ class Counter:
         return pairs[0:n]
     var _getitem_ = Function(self, x):
         return self._counts.get(x, 0)
+    var _bool_ = Function(self) -> Bool:
+        return len(self._counts) > 0
     var _str_ = Function(self) -> String:
         return "Counter(" + String(self._counts) + ")"
 
@@ -426,6 +436,8 @@ class defaultdict:
         return self._data.values()
     var items = Function(self):
         return self._data.items()
+    var _bool_ = Function(self) -> Bool:
+        return len(self._data) > 0
     var _str_ = Function(self) -> String:
         return "defaultdict(" + String(self._data) + ")"
 )KI";
@@ -434,15 +446,20 @@ class defaultdict:
 inline constexpr std::string_view statistics = R"KI(
 var _math = import("math")
 
+# Float() would also parse a String and take a Bool for 0 or 1.
+var _float = Function(x) -> Float:
+    if isinstance(x, "String") or isinstance(x, "Bool"):
+        throw "statistics: the data must be numbers, got a " + type(x)
+    return Float(x)
+
 var mean = Function(data) -> Float:
     if len(data) == 0:
         throw "mean requires at least one data point"
     # Accumulate in Float space: Float(sum(data)) would sum all-Integer data in int64 FIRST, so a
-    # large-integer dataset wraps (two's-complement) before the conversion. Adding each element to a
-    # Float running total promotes per-element and can't overflow. (variance/stdev inherit this.)
+    # large-integer dataset wraps (two's-complement) before the conversion.
     var total = 0.0
     for v in data:
-        total = total + v
+        total = total + _float(v)
     return total / Float(len(data))
 
 var median = Function(data) -> Float:
@@ -451,8 +468,8 @@ var median = Function(data) -> Float:
     if n == 0:
         throw "median requires at least one data point"
     if n % 2 == 1:
-        return Float(s[n // 2])
-    return (Float(s[n // 2 - 1]) + Float(s[n // 2])) / 2.0
+        return _float(s[n // 2])
+    return (_float(s[n // 2 - 1]) + _float(s[n // 2])) / 2.0
 
 var mode = Function(data):
     # The single most common value. Reuse multimode so the tie rule is IDENTICAL to it (the first value
@@ -462,25 +479,39 @@ var mode = Function(data):
         throw "no mode for empty data"
     return multimode(data)[0]
 
-var variance = Function(data) -> Float:
-    var n = len(data)
-    if n < 2:
-        throw "variance requires at least two data points"
-    var m = mean(data)
-    var total = 0.0
+# The data relative to its first value, so that the spread of large, close Integers (timestamps) survives:
+# as Floats they are already rounded beyond 2**53. The difference is taken between the Integers unless it
+# could overflow, and is then so large that the rounding does not matter.
+var _offsets = Function(data):
+    var out = []
+    var base = None
     for x in data:
-        total = total + (Float(x) - m) * (Float(x) - m)
-    return total / Float(n - 1)
+        if len(out) == 0:
+            base = x
+        var offset = _float(x) - _float(base)
+        if isinstance(x, "Integer") and isinstance(base, "Integer") and abs(offset) < 2.0 ** 62:
+            offset = Float(x - base)
+        out.append(offset)
+    return out
+
+# The sum of the squared deviations from the mean.
+var _squares = Function(data) -> Float:
+    var offsets = _offsets(data)
+    var m = mean(offsets)
+    var total = 0.0
+    for d in offsets:
+        total = total + (d - m) * (d - m)
+    return total
+
+var variance = Function(data) -> Float:
+    if len(data) < 2:
+        throw "variance requires at least two data points"
+    return _squares(data) / Float(len(data) - 1)
 
 var pvariance = Function(data) -> Float:
-    var n = len(data)
-    if n < 1:
+    if len(data) < 1:
         throw "pvariance requires at least one data point"
-    var m = mean(data)
-    var total = 0.0
-    for x in data:
-        total = total + (Float(x) - m) * (Float(x) - m)
-    return total / Float(n)
+    return _squares(data) / Float(len(data))
 
 var stdev = Function(data) -> Float:
     return _math.sqrt(variance(data))
@@ -528,7 +559,7 @@ var quantiles = Function(data, n = 4):
         elif j > ld - 1:
             j = ld - 1
         var delta = im - j * n
-        out.append((Float(s[j - 1]) * Float(n - delta) + Float(s[j]) * Float(delta)) / Float(n))
+        out.append((_float(s[j - 1]) * Float(n - delta) + _float(s[j]) * Float(delta)) / Float(n))
         i = i + 1
     return out
 )KI";
@@ -603,8 +634,8 @@ var fuzzymatch = Function(query, candidates, cutoff = 0.6):
 // --- textwrap ----------------------------------------------------------------------------------
 inline constexpr std::string_view textwrap = R"KI(
 var wrap = Function(text, width = 70):
-    # Collapse runs of spaces: text.split(" ") yields empty tokens between adjacent spaces, which
-    # would otherwise be joined back as stray/trailing whitespace (a CPython textwrap deviation).
+    # text.split(" ") yields an empty token between adjacent spaces: drop them, so that runs of spaces
+    # collapse (CPython's textwrap keeps the runs inside a line).
     var words = []
     for w in text.split(" "):
         if len(w) > 0:
@@ -790,7 +821,8 @@ var formatrow = Function(fields) -> String:
 var _parserows = Function(text, splitrows):
     var rows = []
     var fields = []
-    var current = ""
+    var current = []
+    var quoted = False          # the current field was quoted, so it exists even if it is empty
     var inQuotes = False
     var i = 0
     var n = len(text)
@@ -799,31 +831,34 @@ var _parserows = Function(text, splitrows):
         if inQuotes:
             if c == "\"":
                 if i + 1 < n and text[i + 1] == "\"":
-                    current = current + "\""
+                    current.append("\"")
                     i = i + 1
                 else:
                     inQuotes = False
             else:
-                current = current + c
-        elif c == "\"" and current == "":
-            inQuotes = True             # a quote only OPENS a quoted field at the field start (RFC 4180);
+                current.append(c)
+        elif c == "\"" and len(current) == 0:
+            quoted = True
+            inQuotes = True             # a quote only OPENS a quoted field at the field start (RFC 4180)
         elif c == ",":
-            fields.append(current)
-            current = ""
+            fields.append("".join(current))
+            current = []
+            quoted = False
         elif splitrows and c == "\n":
-            fields.append(current)
+            fields.append("".join(current))
             rows.append(fields)
             fields = []
-            current = ""
+            current = []
+            quoted = False
         elif splitrows and c == "\r":
             pass        # \r is skipped (CRLF treated as LF)
         else:
-            current = current + c
+            current.append(c)
         i = i + 1
-    # parse(): flush a final row only if something is pending (no phantom row after a trailing newline);
-    # a quoted empty field leaves nothing but its quote. parserow(): always one row (an empty line -> [""]).
-    if not splitrows or current != "" or len(fields) > 0 or (n > 0 and text[n - 1] == "\""):
-        fields.append(current)
+    # parse(): flush a final row only if something is pending (no phantom row after a trailing newline).
+    # parserow(): always one row (an empty line -> [""]).
+    if not splitrows or len(current) > 0 or quoted or len(fields) > 0:
+        fields.append("".join(current))
         rows.append(fields)
     return rows
 
@@ -833,7 +868,9 @@ var parserow = Function(line):
 var format = Function(rows) -> String:
     var lines = []
     for row in rows:
-        lines.append(formatrow(row))
+        var line = formatrow(row)
+        # A lone empty field must be quoted: as a blank line it is no row at the end of the text.
+        lines.append("\"\"" if line == "" and len(row) == 1 else line)
     return "\n".join(lines)
 
 var parse = Function(text):
@@ -891,7 +928,7 @@ var heappop = Function(heap):
 
 # Floyd's bottom-up construction: sift down every non-leaf, last to first. O(n), where pushing the
 # items one at a time was O(n log n). The heap ops (heapify/heappush/heappop) are the single source of
-# the heap invariant that nsmallest, nlargest and merge all build on.
+# the heap invariant that merge builds on.
 # Returns a NEW heap; `items` is left alone (unlike Python's in-place heapq.heapify).
 var heapify = Function(items):
     var heap = List(items)
@@ -901,33 +938,12 @@ var heapify = Function(items):
         i = i - 1
     return heap
 
+# A stable sort: of equal elements the earliest come first. It is native, so faster than the heap above.
 var nsmallest = Function(n, items):
-    var heap = heapify(items)
-    var out = []
-    while len(out) < n and len(heap) > 0:
-        out.append(heappop(heap))
-    return out
+    return sorted(items)[0:n] if n > 0 else []
 
 var nlargest = Function(n, items):
-    if n <= 0:           # match nsmallest: a non-positive n yields [], not a tail slice
-        return []
-    # Keep a size-n MIN-heap of the largest-so-far (push each item, evict the smallest once size > n):
-    # O(len·log n), using the same heap machinery as nsmallest instead of a full O(len·log len) sort.
-    var heap = []
-    for x in items:
-        heappush(heap, x)
-        if len(heap) > n:
-            heappop(heap)
-    # heap holds the n largest (smallest at heap[0]); pop-all gives ascending, so emit reversed.
-    var asc = []
-    while len(heap) > 0:
-        asc.append(heappop(heap))
-    var out = []
-    var i = len(asc) - 1
-    while i >= 0:
-        out.append(asc[i])
-        i = i - 1
-    return out
+    return sorted(items, reverse = True)[0:n] if n > 0 else []
 
 var heapreplace = Function(heap, item):
     # Pop the smallest then push item (more efficient than separate pop+push).
@@ -1096,7 +1112,7 @@ class Enum:
     var _init_ = Function(self, names):
         self._byName = {}
         self._byValue = {}
-        self._order = []                 # definition order (a Dict's keys() is unordered)
+        self._order = []
         var i = 0
         for name in names:
             # Reject a duplicate name: without this the second entry would silently overwrite the
@@ -1116,7 +1132,7 @@ class Enum:
             throw "no such enum value: " + String(value)    # symmetric with get()'s named error
         return self._byValue[value]
     var names = Function(self):
-        return self._order.copy()        # in definition order, not hash order
+        return self._order.copy()
     var values = Function(self):
         var out = []
         for name in self._order:
@@ -1146,15 +1162,10 @@ inline constexpr std::string_view tee = R"KI(
 
 var _io = import("io")
 
-# Flush a stream if it supports it (files / BytesIO / std streams do); ignore if it doesn't.
+# Flush a stream that has a flush(); a minimal stream needs only write().
 var _maybeFlush = Function(s):
-    if s == None:
-        return None
-    try:
+    if s != None and hasattr(s, "flush"):
         s.flush()
-    catch as e:
-        pass
-    return None
 
 class Tee:
     # Tee(primary, copies=None): writes go to each copy first, then to `primary`. `copies` may be a
@@ -1222,8 +1233,9 @@ class tee_stdout:
         return _io.stdout
 
     var _exit_ = Function(self):
-        _io.stdout.flush()
-        _io.stdout = self._saved
+        var hooked = _io.stdout
+        _io.stdout = self._saved         # first, so that a failing flush cannot leave the hook in place
+        hooked.flush()
         return None
 
 # Same, for io.stderr.
@@ -1238,8 +1250,9 @@ class tee_stderr:
         return _io.stderr
 
     var _exit_ = Function(self):
-        _io.stderr.flush()
+        var hooked = _io.stderr
         _io.stderr = self._saved
+        hooked.flush()
         return None
 )KI";
 
@@ -1251,6 +1264,12 @@ class tee_stderr:
 inline constexpr std::string_view arg = R"KI(
 var _io = import("io")
 
+var _checkname = Function(name):
+    if name == "":
+        throw "arg: an argument needs a name"
+    if name == "rest":
+        throw "arg: the name 'rest' is reserved for surplus positionals"
+
 class Parser:
     var _init_ = Function(self, description = ""):
         self._desc = description
@@ -1260,12 +1279,15 @@ class Parser:
 
     # --- declaration (chainable: each returns self) ---
     var positional = Function(self, name, help = ""):
+        _checkname(name)
         self._positionals.append([name, help])
         return self
     var option = Function(self, name, default = None, help = ""):
+        _checkname(name)
         self._options.append([name, default, help])
         return self
     var flag = Function(self, name, help = ""):
+        _checkname(name)
         self._flags.append([name, help])
         return self
 
@@ -1411,6 +1433,7 @@ inline constexpr std::string_view tabular = R"KI(
 # lowercase-no-underscore convention (sortvalues, readcsv, valuecounts, resetindex, ...).
 
 var _csv = import("csv")
+var _statistics = import("statistics")
 
 # min/max over a non-empty list, as KIRITO helpers (not `var _min = min`). A bare `min` inside a
 # Series/DataFrame method resolves to the sibling method, so the builtin must be reached another way —
@@ -1506,6 +1529,8 @@ var _infer = Function(text):
         return Integer(text)
     catch as e:
         discard e
+    if text.lstrip("+-").isdigit():     # beyond 64 bits: a Float would lose digits (of an account number, say)
+        return text
     try:
         return Float(text)
     catch as e:
@@ -1669,10 +1694,9 @@ class Series:
                 return True
         return False
     var mean = Function(self):
+        # Not sum() / n: an Integer sum wraps (nanosecond timestamps reach 2**63 after six values).
         var nums = _numeric(self.values)
-        if len(nums) == 0:
-            return None
-        return self.sum() / len(nums)
+        return _statistics.mean(nums) if len(nums) > 0 else None
     var min = Function(self):
         var nums = _numeric(self.values)
         return _min(nums) if len(nums) > 0 else None
@@ -1684,19 +1708,10 @@ class Series:
         var n = len(nums)
         if n == 0:
             return None
-        if n % 2 == 1:
-            return nums[n // 2]
-        return (nums[n // 2 - 1] + nums[n // 2]) / 2
+        return nums[n // 2] if n % 2 == 1 else _statistics.median(nums)
     var variance = Function(self):
         var nums = _numeric(self.values)
-        var n = len(nums)
-        if n < 2:
-            return None
-        var m = self.mean()
-        var acc = 0.0
-        for v in nums:
-            acc = acc + (v - m) * (v - m)
-        return acc / (n - 1)
+        return _statistics.variance(nums) if len(nums) >= 2 else None
     var std = Function(self):
         var v = self.variance()
         return v ** 0.5 if v != None else None
@@ -1854,6 +1869,19 @@ class _Loc:
         return self.frame.rowat(self.frame.index.index(key))
 
 # ===================================================================================== DataFrame
+# The types whose elements become the cells of a column; any other value fills the whole column.
+var _COLUMNLIKE = ["List", "range", "map", "filter", "zip", "enumerate"]
+
+# A List key is a row mask if it holds only Bools and missing entries, at least one of them a Bool.
+var _ismask = Function(key) -> Bool:
+    var bools = 0
+    for flag in key:
+        if isinstance(flag, "Bool"):
+            bools = bools + 1
+        elif not _isnan(flag):
+            return False
+    return bools > 0
+
 var _checkdupcols = Function(cols):
     # A DataFrame keys its columns by name in a Dict while `columns` is a plain list; a repeated name
     # collides on one Dict key, silently merging two columns' cells into one (fabricating rows) or
@@ -1865,13 +1893,14 @@ var _checkdupcols = Function(cols):
         seen[c] = True
 
 var _indexfor = Function(n, index):
-    # SSOT for a DataFrame's row index: default to positional 0..n-1, else validate the supplied
-    # index length against the row count. A mismatched index would otherwise build a corrupt frame
-    # that fails later with a misleading "index out of range" (mirrors the Series index check).
+    # SSOT for a DataFrame's row index: default to positional 0..n-1, else validate the supplied index
+    # length against the row count (None: there are no columns to tell it, so the index does). A
+    # mismatched index would otherwise build a corrupt frame that fails later with a misleading "index
+    # out of range" (mirrors the Series index check).
     if index == None:
-        return _range(n)
+        return _range(n if n != None else 0)
     var idx = List(index)
-    if len(idx) != n:
+    if n != None and len(idx) != n:
         throw "DataFrame: index length " + String(len(idx)) + " does not match row count " + String(n)
     return idx
 
@@ -1880,13 +1909,13 @@ class DataFrame:
         self.columns = []
         self.data = {}
         if data == None:
-            self.index = _indexfor(0, index)
+            self.index = _indexfor(None, index)
         elif isinstance(data, "Dict"):
             self._fromcolumns(data, columns)
-            self.index = _indexfor(self.nrows(), index)
+            self.index = _indexfor(len(self.data[self.columns[0]]) if len(self.columns) > 0 else None, index)
         elif isinstance(data, "List"):
             self._fromrows(data, columns)
-            self.index = _indexfor(self.nrows(), index)
+            self.index = _indexfor(len(data), index)
         else:
             throw "DataFrame: data must be a Dict of columns or a List of rows"
         self.iloc = _Iloc(self)
@@ -1908,6 +1937,7 @@ class DataFrame:
     var _fromrows = Function(self, rows, columns):
         if len(rows) == 0:
             if columns != None:
+                _checkdupcols(columns)
                 for c in columns:
                     self.columns.append(c)
                     self.data[c] = []
@@ -1954,9 +1984,7 @@ class DataFrame:
                 ci = ci + 1
 
     var nrows = Function(self) -> Integer:
-        if len(self.columns) == 0:
-            return 0
-        return len(self.data[self.columns[0]])
+        return len(self.index)
 
     var _len_ = Function(self) -> Integer:
         return self.nrows()
@@ -1992,7 +2020,7 @@ class DataFrame:
         if isinstance(key, "Series"):
             return self._mask(key.values)
         if isinstance(key, "List"):
-            if len(key) > 0 and isinstance(key[0], "Bool"):
+            if _ismask(key):
                 return self._mask(key)
             return self._subset(key)
         return Series(List(self.data[key]), List(self.index), key)
@@ -2003,20 +2031,20 @@ class DataFrame:
         var col = []
         if isinstance(value, "Series"):
             col = List(value.values)
-        elif isinstance(value, "List"):
+        elif type(value) in _COLUMNLIKE:
             col = List(value)
         else:
             var i = 0
             while i < self.nrows():
                 col.append(value)
                 i = i + 1
-        if len(col) != self.nrows() and self.nrows() > 0:
+        if len(self.columns) == 0 and self.nrows() == 0:     # an empty frame takes its rows from its first column
+            self.index = _range(len(col))
+        if len(col) != self.nrows():
             throw "DataFrame: new column length must match row count"
         if key not in self.columns:
             self.columns.append(key)
         self.data[key] = col
-        if len(self.index) != self.nrows():     # adding the first column to an empty frame: sync the index
-            self.index = _range(self.nrows())
 
     var _mask = Function(self, flags):
         if len(flags) != self.nrows():           # a wrong-length boolean mask must not silently drop rows
@@ -2081,8 +2109,9 @@ class DataFrame:
 
     var drop = Function(self, columns):
         var keep = []
+        var dropped = [columns] if isinstance(columns, "String") else columns
         for c in self.columns:
-            if c not in columns:
+            if c not in dropped:
                 keep.append(c)
         return self._subset(keep)
 
@@ -2220,7 +2249,7 @@ class DataFrame:
         return _merge(self, other, on, how)
 
     var tocsv = Function(self):
-        var rows = [List(self.columns)]
+        var lines = [_csv.formatrow(self.columns)]
         var i = 0
         while i < self.nrows():
             var row = []
@@ -2229,9 +2258,9 @@ class DataFrame:
                 # Float cells use the round-trippable repr() (String() is display-lossy: a read/modify/
                 # write of a CSV would silently drop precision — e.g. 0.3333333333333333 -> ...333).
                 row.append("" if v == None else (v.repr() if type(v) == "Float" else String(v)))
-            rows.append(row)
+            lines.append(_csv.formatrow(row))
             i = i + 1
-        return _csv.format(rows)
+        return "\n".join(lines)
 
     var _str_ = Function(self) -> String:
         var widths = {}
@@ -2274,8 +2303,7 @@ class GroupBy:
         var i = 0
         while i < frame.nrows():
             var k = col[i]
-            # Drop a Float NaN key: it is write-only in a Kirito Dict (NaN != NaN, so `k not in groups`
-            # is always true and the immediate read-back throws) — matches pandas' dropna=True for NaN.
+            # Drop a Float NaN key: a Dict rejects it as a key. Matches pandas' dropna=True for NaN.
             # None keys are KEPT (None == None works and is a valid first-seen group, per the contract).
             if not (isinstance(k, "Float") and k != k):
                 if k not in self.groups:
@@ -2389,10 +2417,10 @@ var _merge = Function(left, right, on, how):
     var rpos = 0
     while rpos < right.nrows():
         var k = right.data[on][rpos]
-        # A Float NaN key is write-only in a Kirito Dict (NaN != NaN) — indexing it throws on read-back.
-        # Skip it so a NaN join key is simply non-matching (an unmatched-right row under right/outer),
-        # never a crash; a NaN left key likewise fails `k in rightidx` and is unmatched. None keys are
-        # kept (None == None), so a None join key still matches as usual.
+        # A Dict rejects a Float NaN as a key. Skip it so a NaN join key is simply non-matching (an
+        # unmatched-right row under right/outer), never a crash; a NaN left key likewise fails `k in
+        # rightidx` and is unmatched. None keys are kept (None == None), so a None join key still matches
+        # as usual.
         if not (isinstance(k, "Float") and k != k):
             if k not in rightidx:
                 rightidx[k] = []
@@ -2480,13 +2508,15 @@ var concat = Function(frames):
     var newdata = {}
     for c in cols:
         newdata[c] = []
+    var total = 0
     for f in frames:
+        total = total + f.nrows()
         var i = 0
         while i < f.nrows():
             for c in cols:
                 newdata[c].append(f.data[c][i] if c in f.columns else None)
             i = i + 1
-    return DataFrame(newdata, cols, None)
+    return DataFrame(newdata, cols, _range(total))
 
 var readcsv = Function(source, header = True, infer = True):
     # source is CSV text (or a filename if it has no newline and the file exists)
@@ -2496,16 +2526,17 @@ var readcsv = Function(source, header = True, infer = True):
     if "\n" not in source and path.exists(source):
         with io.open(source, "r") as fh:
             text = fh.read()
+    if text.startswith(chr(65279)):      # a byte order mark is not part of the first column's name
+        text = text[1:]
     var rows = _csv.parse(text)
-    if len(rows) == 0:
+    var start = 0                        # blank lines are skipped before the header too
+    while start < len(rows) and rows[start] == [""]:
+        start = start + 1
+    if start == len(rows):
         return DataFrame({})
-    var cols = []
-    var start = 0
+    var cols = rows[start] if header else _defaultcols(len(rows[start]))
     if header:
-        cols = rows[0]
-        start = 1
-    else:
-        cols = _defaultcols(len(rows[0]))
+        start = start + 1
     var newdata = {}
     for c in cols:
         newdata[c] = []
@@ -2578,49 +2609,31 @@ var _parsedec = Function(s):
         return -1
     return v
 
+var _ENTITIES = {"lt": "<", "gt": ">", "amp": "&", "quot": "\"", "apos": "'"}
+
+# The text of the entity named `ent` (without `&` and `;`), or None if it is unknown or malformed.
+var _entity = Function(ent):
+    if not ent.startswith("#"):
+        return _ENTITIES.get(ent)
+    var hex = ent.startswith("#x") or ent.startswith("#X")
+    var code = _parsehex(ent[2:]) if hex else _parsedec(ent[1:])
+    return chr(code) if code >= 0 else None
+
 var _decode = Function(s):
     # &lt; &gt; &amp; &quot; &apos; and numeric &#dd; / &#xHH;
     if "&" not in s:
         return s
-    # Build a List and join once: `out = out + <char>` per char is O(n^2) (a single `&` in a big text
-    # node made decoding ~500x slower). Matches the module's List+join house idiom (see base64/csv).
-    var out = []
-    var i = 0
-    var n = len(s)
-    while i < n:
-        if s[i] == "&":
-            var semi = s.find(";", i)
-            if semi < 0:
-                out.append("&")
-                i = i + 1
-                continue
-            var ent = s[i + 1:semi]
-            if ent == "lt":
-                out.append("<")
-            elif ent == "gt":
-                out.append(">")
-            elif ent == "amp":
-                out.append("&")
-            elif ent == "quot":
-                out.append("\"")
-            elif ent == "apos":
-                out.append("'")
-            elif len(ent) > 0 and ent[0] == "#":
-                var code = -1
-                if len(ent) > 1 and (ent[1] == "x" or ent[1] == "X"):
-                    code = _parsehex(ent[2:])
-                else:
-                    code = _parsedec(ent[1:])
-                if code >= 0:
-                    out.append(chr(code))
-                else:
-                    out.append(s[i:semi + 1])   # malformed numeric entity: keep verbatim (lenient)
-            else:
-                out.append(s[i:semi + 1])   # unknown entity: keep verbatim
-            i = semi + 1
+    # Each piece after an `&` holds at most one entity, so a stray `&` never swallows a later entity.
+    var pieces = s.split("&")
+    var out = [pieces[0]]
+    for piece in pieces[1:]:
+        var semi = piece.find(";")
+        var value = _entity(piece[0:semi]) if semi >= 0 else None
+        if value == None:
+            out.append("&" + piece)      # stray `&`, unknown or malformed entity: keep verbatim
         else:
-            out.append(s[i])
-            i = i + 1
+            out.append(value)
+            out.append(piece[semi + 1:])
     return "".join(out)
 
 var _escape = Function(s):
@@ -2879,40 +2892,43 @@ var clean = Function(s) -> String:
         t = t[1:]
     return t.strip()
 
-# Parse a strict "MAJOR.MINOR.PATCH[-pre][+build]" into a Dict, or throw. `pre`/`build` are Lists of
-# dot-separated identifier Strings. A leading 'v' is tolerated.
-var parse = Function(s):
-    var raw = clean(s)
+# Split "MAJOR.MINOR.PATCH[-pre][+build]" (after clean()) into {"core", "prerelease", "build"}, Lists of
+# dot-separated Strings. Validates the identifiers; `core` is left to the caller, since a range may shorten it.
+var _split = Function(s):
+    var core = clean(s)
     var build = []
-    var plus = raw.find("+")
-    var core = raw
+    var plus = core.find("+")
     if plus >= 0:
-        build = raw[plus + 1:].split(".")
-        core = raw[0:plus]
+        build = core[plus + 1:].split(".")
+        core = core[0:plus]
     var pre = []
     var dash = core.find("-")
     if dash >= 0:
         pre = core[dash + 1:].split(".")
         core = core[0:dash]
-    var nums = core.split(".")
-    if len(nums) != 3:
-        throw "invalid version '" + s + "': need MAJOR.MINOR.PATCH"
-    if not (_isnum(nums[0]) and _isnum(nums[1]) and _isnum(nums[2])):
-        throw "invalid version '" + s + "': non-numeric core"
-    # prerelease identifiers must be non-empty and drawn from [0-9A-Za-z-]
     for p in pre:
         if len(p) == 0:
             throw "invalid version '" + s + "': empty prerelease identifier"
         if not _isident(p):
             throw "invalid version '" + s + "': invalid prerelease identifier '" + p + "'"
-    # build identifiers must be non-empty and drawn from [0-9A-Za-z-]
     for b in build:
         if len(b) == 0:
             throw "invalid version '" + s + "': empty build identifier"
         if not _isident(b):
             throw "invalid version '" + s + "': invalid build identifier '" + b + "'"
+    return {"core": core.split("."), "prerelease": pre, "build": build}
+
+# Parse a strict "MAJOR.MINOR.PATCH[-pre][+build]" into a Dict, or throw. `pre`/`build` are Lists of
+# dot-separated identifier Strings. A leading 'v' is tolerated.
+var parse = Function(s):
+    var parts = _split(s)
+    var nums = parts["core"]
+    if len(nums) != 3:
+        throw "invalid version '" + s + "': need MAJOR.MINOR.PATCH"
+    if not (_isnum(nums[0]) and _isnum(nums[1]) and _isnum(nums[2])):
+        throw "invalid version '" + s + "': non-numeric core"
     return {"major": Integer(nums[0]), "minor": Integer(nums[1]), "patch": Integer(nums[2]),
-            "prerelease": pre, "build": build, "raw": raw}
+            "prerelease": parts["prerelease"], "build": parts["build"], "raw": clean(s)}
 
 # Is `s` a valid semver? Returns the cleaned string, or None.
 var valid = Function(s):
@@ -2940,7 +2956,10 @@ var _cmpident = Function(x, y):
     var xn = _isnum(x)
     var yn = _isnum(y)
     if xn and yn:
-        return _cmpint(Integer(x), Integer(y))
+        # By digits, not through Integer(): the spec sets no size limit (timestamps exceed 64 bits).
+        var a = x.lstrip("0")
+        var b = y.lstrip("0")
+        return _cmpint(len(a), len(b)) if len(a) != len(b) else _cmpint(a, b)
     if xn:
         return -1                 # numeric identifiers have lower precedence than alphanumeric
     if yn:
@@ -2963,21 +2982,23 @@ var _cmppre = Function(a, b):
         i = i + 1
     return _cmpint(len(a), len(b))   # all shared identifiers equal -> the longer one wins
 
+# Compare a parsed version dict to another (precedence only).
+var _cmpv = Function(a, b):
+    var c = _cmpint(a["major"], b["major"])
+    if c != 0:
+        return c
+    c = _cmpint(a["minor"], b["minor"])
+    if c != 0:
+        return c
+    c = _cmpint(a["patch"], b["patch"])
+    if c != 0:
+        return c
+    return _cmppre(a["prerelease"], b["prerelease"])
+
 # Compare two version strings: -1 if a < b, 0 if equal precedence, 1 if a > b. Build metadata is
 # ignored (per the spec).
 var compare = Function(a, b):
-    var pa = parse(a)
-    var pb = parse(b)
-    var c = _cmpint(pa["major"], pb["major"])
-    if c != 0:
-        return c
-    c = _cmpint(pa["minor"], pb["minor"])
-    if c != 0:
-        return c
-    c = _cmpint(pa["patch"], pb["patch"])
-    if c != 0:
-        return c
-    return _cmppre(pa["prerelease"], pb["prerelease"])
+    return _cmpv(parse(a), parse(b))
 
 var eq = Function(a, b):
     return compare(a, b) == 0
@@ -3031,113 +3052,66 @@ var inc = Function(s, release) -> String:
 var _mkver = Function(mj, mn, pt, pre):
     return {"major": mj, "minor": mn, "patch": pt, "prerelease": pre, "build": []}
 
-# Compare a parsed version dict to another (precedence only).
-var _cmpv = Function(a, b):
-    var c = _cmpint(a["major"], b["major"])
-    if c != 0:
-        return c
-    c = _cmpint(a["minor"], b["minor"])
-    if c != 0:
-        return c
-    c = _cmpint(a["patch"], b["patch"])
-    if c != 0:
-        return c
-    return _cmppre(a["prerelease"], b["prerelease"])
+var _WILDCARDS = ["x", "X", "*"]
+
+# The (possibly partial) version in a range: {"nums", "prerelease"}. `nums` are three Integers, with None
+# for a wildcard and everything after it. Whatever is not a version must throw here: `kpm` takes an
+# invalid range for a git ref, and a branch such as `x-feature` or `1.0-maintenance` is one.
+var _partial = Function(s):
+    var parts = _split(s)
+    if len(parts["core"]) > 3:
+        throw "invalid version '" + s + "': need MAJOR.MINOR.PATCH"
+    var nums = []
+    for part in parts["core"]:
+        if not (part in _WILDCARDS or _isnum(part)):
+            throw "invalid version '" + s + "': non-numeric core"
+        nums.append(None if part in _WILDCARDS or None in nums else Integer(part))
+    while len(nums) < 3:
+        nums.append(None)
+    if None in nums and (len(parts["prerelease"]) > 0 or len(parts["build"]) > 0):
+        throw "invalid version '" + s + "': need MAJOR.MINOR.PATCH"
+    return {"nums": nums, "prerelease": parts["prerelease"]}
+
+# The lowest version a partial version covers, and the lowest one above `~` of it.
+var _floor = Function(v):
+    var nums = v["nums"]
+    return _mkver(nums[0] or 0, nums[1] or 0, nums[2] or 0, v["prerelease"])
+var _above = Function(v):
+    var nums = v["nums"]
+    return _mkver(nums[0] + 1, 0, 0, []) if nums[1] == None else _mkver(nums[0], nums[1] + 1, 0, [])
+
+# The first version `^` excludes: the next one at the leftmost non-zero number.
+var _nextbreaking = Function(v):
+    var nums = v["nums"]
+    if nums[0] > 0 or nums[1] == None:
+        return _mkver(nums[0] + 1, 0, 0, [])
+    if nums[1] > 0 or nums[2] == None:
+        return _mkver(0, nums[1] + 1, 0, [])
+    return _mkver(0, 0, nums[2] + 1, [])
+
+var _OPERATORS = [">=", "<=", ">", "<", "=", "^", "~"]
 
 # Expand one token ("^1.2", "~1", ">=1.0.0", "1.2.x", "*", "1.2.3") into a List of comparators.
 var _expand = Function(tok):
-    if tok == "" or tok == "*" or tok == "x" or tok == "X":
-        return [{"op": ">=", "v": _mkver(0, 0, 0, [])}]
     var op = ""
-    var rest = tok
-    if rest[0:2] == ">=" or rest[0:2] == "<=":
-        op = rest[0:2]
-        rest = rest[2:]
-    elif rest[0] == ">" or rest[0] == "<" or rest[0] == "=":
-        op = rest[0]
-        rest = rest[1:]
-    elif rest[0] == "^" or rest[0] == "~":
-        op = rest[0]
-        rest = rest[1:]
-    rest = clean(rest)
-    # split the (possibly partial / x) version into up to 3 parts
-    var parts = rest.split("-")[0].split(".")
-    # reject a 4th+ component (1.2.3.4) — `valid` is strict about this, so a range must be too, else
-    # validrange("1.2.3.4") would disagree with valid("1.2.3.4")
-    if len(parts) > 3:
-        throw "invalid version (too many components): " + rest
-    var prepart = []
-    var dash = rest.find("-")
-    if dash >= 0:
-        prepart = rest[dash + 1:].split(".")
-    var hasx = Function(p):
-        return p == "x" or p == "X" or p == "*" or p == ""
-    var mj = 0
-    var mn = 0
-    var pt = 0
-    var xmj = len(parts) < 1 or hasx(parts[0])
-    var xmn = len(parts) < 2 or hasx(parts[1])
-    var xpt = len(parts) < 3 or hasx(parts[2])
-    if not xmj:
-        mj = Integer(parts[0])
-    if not xmn:
-        mn = Integer(parts[1])
-    if not xpt:
-        pt = Integer(parts[2])
+    for candidate in _OPERATORS:
+        if op == "" and tok.startswith(candidate):
+            op = candidate
+    var v = _partial(tok[len(op):])
+    if v["nums"][0] == None:             # `>*` and `<*` contain nothing, every other `*` everything
+        return [{"op": "<" if op == ">" or op == "<" else ">=", "v": _floor(v)}]
     if op == "^":
-        var lo = _mkver(mj, mn, pt, prepart)
-        var hi = None
-        if mj > 0 or xmn:
-            hi = _mkver(mj + 1, 0, 0, [])
-        elif mn > 0 or xpt:
-            hi = _mkver(0, mn + 1, 0, [])
-        else:
-            hi = _mkver(0, 0, pt + 1, [])
-        return [{"op": ">=", "v": lo}, {"op": "<", "v": hi}]
-    if op == "~":
-        var lo = _mkver(mj, mn, pt, prepart)
-        var hi = None
-        if xmn:
-            hi = _mkver(mj + 1, 0, 0, [])      # ~1 -> >=1.0.0 <2.0.0
-        else:
-            hi = _mkver(mj, mn + 1, 0, [])      # ~1.2 / ~1.2.3 -> >=1.2.x <1.3.0
-        return [{"op": ">=", "v": lo}, {"op": "<", "v": hi}]
-    if op == "" or op == "=":
-        # x-ranges: a missing/x part widens to a range; a full version is exact.
-        if xmj:
-            return [{"op": ">=", "v": _mkver(0, 0, 0, [])}]
-        if xmn:
-            return [{"op": ">=", "v": _mkver(mj, 0, 0, [])}, {"op": "<", "v": _mkver(mj + 1, 0, 0, [])}]
-        if xpt:
-            return [{"op": ">=", "v": _mkver(mj, mn, 0, [])}, {"op": "<", "v": _mkver(mj, mn + 1, 0, [])}]
-        return [{"op": "=", "v": _mkver(mj, mn, pt, prepart)}]
-    # explicit comparator (>, >=, <, <=) on a PARTIAL/x version. node-semver rounds up the two
-    # "open at the top" operators — `>` and `<=` — but fills with 0 for `>=` and `<`:
-    #   >1    -> >=2.0.0    >1.2  -> >=1.3.0        <=1  -> <2.0.0     <=1.2 -> <1.3.0
-    #   >=1   -> >=1.0.0    <1    -> <1.0.0         (0-fill is already correct for these two)
-    # An x-major (`>x`/`>*`) degenerates: `>*`/`<*` match nothing, `>=*`/`<=*` match everything.
-    if op == ">":
-        if xmj:
-            return [{"op": "<", "v": _mkver(0, 0, 0, [])}]           # >* -> nothing
-        if xmn:
-            return [{"op": ">=", "v": _mkver(mj + 1, 0, 0, [])}]
-        if xpt:
-            return [{"op": ">=", "v": _mkver(mj, mn + 1, 0, [])}]
-        return [{"op": ">", "v": _mkver(mj, mn, pt, prepart)}]
-    if op == "<=":
-        if xmj:
-            return [{"op": ">=", "v": _mkver(0, 0, 0, [])}]          # <=* -> everything
-        if xmn:
-            return [{"op": "<", "v": _mkver(mj + 1, 0, 0, [])}]
-        if xpt:
-            return [{"op": "<", "v": _mkver(mj, mn + 1, 0, [])}]
-        return [{"op": "<=", "v": _mkver(mj, mn, pt, prepart)}]
-    # >= and < : fill missing parts with 0 (already correct)
-    if xmj:
-        if op == "<":
-            return [{"op": "<", "v": _mkver(0, 0, 0, [])}]           # <* -> nothing
-        return [{"op": ">=", "v": _mkver(0, 0, 0, [])}]              # >=* -> everything
-    return [{"op": op, "v": _mkver(mj, mn, pt, prepart)}]
+        return [{"op": ">=", "v": _floor(v)}, {"op": "<", "v": _nextbreaking(v)}]
+    var partial = v["nums"][2] == None
+    if op == "~" or (partial and (op == "" or op == "=")):
+        return [{"op": ">=", "v": _floor(v)}, {"op": "<", "v": _above(v)}]
+    # Like node-semver, `>` and `<=` count everything a partial version covers as equal to it:
+    # `>1` is `>=2.0.0` and `<=1` is `<2.0.0`.
+    if partial and op == ">":
+        return [{"op": ">=", "v": _above(v)}]
+    if partial and op == "<=":
+        return [{"op": "<", "v": _above(v)}]
+    return [{"op": op if op != "" else "=", "v": _floor(v)}]
 
 # Parse a range string into a List of comparator sets (OR of ANDs).
 var _parserange = Function(rng):
@@ -3147,15 +3121,12 @@ var _parserange = Function(rng):
         for t in orpart.strip().split(" "):
             if len(t) > 0:
                 toks.append(t)
-        # node-semver allows whitespace between a comparator operator and its version (">= 1.2.0"),
-        # which split(" ") tears into two tokens (">=", "1.2.0") that were then ANDed into
-        # ">=0.0.0 AND =1.2.0" (exact-match only) -> satisfies("1.5.0", ">= 1.2.0") wrongly False, so
-        # kpm resolved the wrong version. Re-join a lone operator with the token that follows it.
+        # An operator may stand apart from its version (">= 1.2.0"): join it with the token after it.
         var joined = []
         var j = 0
         while j < len(toks):
             var tk = toks[j]
-            if (tk == ">" or tk == ">=" or tk == "<" or tk == "<=" or tk == "=") and j + 1 < len(toks):
+            if tk in _OPERATORS and j + 1 < len(toks):
                 joined.append(tk + toks[j + 1])
                 j = j + 2
             else:
@@ -3167,14 +3138,12 @@ var _parserange = Function(rng):
         while i < len(toks):
             # hyphen range:  A - B  -> >=A <=B
             if i + 2 < len(toks) and toks[i + 1] == "-":
-                var lo = _expand(toks[i])
-                var hi = _expand(toks[i + 2])
-                comps.append({"op": ">=", "v": lo[0]["v"]})
-                # upper bound: a partial hi (e.g. "2.3") becomes "<next", else "<=hi"
-                if len(hi) == 2:
-                    comps.append(hi[1])
-                else:
-                    comps.append({"op": "<=", "v": hi[0]["v"]})
+                comps.append({"op": ">=", "v": _floor(_partial(toks[i]))})
+                var hi = _partial(toks[i + 2])
+                if hi["nums"][2] != None:
+                    comps.append({"op": "<=", "v": _floor(hi)})
+                elif hi["nums"][0] != None:          # a partial end is included whole; `A - *` has no end
+                    comps.append({"op": "<", "v": _above(hi)})
                 i = i + 3
             else:
                 for c in _expand(toks[i]):
@@ -3231,22 +3200,16 @@ var validrange = Function(rng) -> Bool:
     catch as e:
         return False
 
-# Sort version strings by precedence (insertion sort with compare(); invalid versions are dropped).
+# Orders a version string by precedence, parsed once.
+class _Precedence:
+    var _init_ = Function(self, version):
+        self.parsed = parse(version)
+    var _lt_ = Function(self, other):
+        return _cmpv(self.parsed, other.parsed) < 0
+
+# Sort version strings by precedence, O(n log n); invalid versions are dropped.
 var _sortby = Function(versions, rev):
-    var arr = []
-    for v in versions:
-        if valid(v) != None:
-            arr.append(v)
-    var i = 1
-    while i < len(arr):
-        var key = arr[i]
-        var j = i - 1
-        while j >= 0 and (compare(arr[j], key) < 0 if rev else compare(arr[j], key) > 0):
-            arr[j + 1] = arr[j]
-            j = j - 1
-        arr[j + 1] = key
-        i = i + 1
-    return arr
+    return sorted(filter(Function(v): return valid(v) != None, versions), key = _Precedence, reverse = rev)
 # ascending by precedence
 var sort = Function(versions):
     return _sortby(versions, False)

@@ -1,0 +1,62 @@
+# What a _setstate_ and a _hash_ see while a graph with cycles, or a class new to this VM, is restored.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+
+class Tag:
+    var _init_ = Function(self, name):
+        self.name = name
+        self.home = None
+    var _hash_ = Function(self): return ord(self.name[0])
+    var _eq_ = Function(self, other): return self.name == other.name
+    var _getstate_ = Function(self): return [self.name, self.home]
+    var _setstate_ = Function(self, state):
+        self.name = state[0]
+        self.home = state[1]
+        self.seen = 0 if state[1] == None else len(state[1])
+
+class Person:
+    var _init_ = Function(self, name, account):
+        self.name = name
+        self.account = account
+    var _hash_ = Function(self): return ord(self.name[0])
+    var _eq_ = Function(self, other): return self.name == other.name
+
+for codec in [dump, serialize]:
+    var copy = Function(value): return codec.loads(codec.dumps(value))
+
+    # A Set holds a key whose state is that Set: hashed only after the key is restored.
+    var tags = Set([Tag("a"), Tag("b")])
+    for t in tags:
+        t.home = tags
+    var tags2 = copy(tags)
+    io.print("set", len(tags2), Tag("a") in tags2, Tag("b") in tags2, List(map(Function(t): return id(t.home) == id(tags2), tags2)))
+    var first = copy(sorted(tags, key = Function(t): return t.name)[0])
+    io.print("from a member", len(first.home), first in first.home, Tag("b") in first.home)
+
+    # A Dict is complete before a value that refers back to it is restored.
+    var table = {}
+    table[Bytes("k1")] = Tag("v1")
+    table[Bytes("k2")] = Tag("v2")
+    for k in table.keys():
+        table[k].home = table
+    io.print("dict", List(map(Function(v): return v.seen, copy(table).values())))
+
+    # The same through an instance that is itself a key.
+    var people = Set()
+    people.add(Person("p", Tag("x")))
+    people.add(Person("q", Tag("y")))
+    for p in people:
+        p.account.home = people
+    io.print("instances", List(map(Function(p): return p.account.seen, copy(people))))
+
+# A renamed class is unknown here, so it is built from the source in the blob, with its captured variables.
+var unit = Tag("unit")
+var double = Function(x): return x * 2
+class Gauge:
+    var _getstate_ = Function(self): return 21
+    var _setstate_ = Function(self, state):
+        self.value = double(state)
+        self.unit = unit.name
+var gauge = serialize.loads(serialize.dumps([Gauge()]).replace("Gauge", "Meter"))[0]
+io.print(type(gauge), gauge.value, gauge.unit)

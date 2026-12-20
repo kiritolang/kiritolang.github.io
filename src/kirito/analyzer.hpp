@@ -73,7 +73,7 @@ inline CallCheck builtinCallCheck(KiritoVM& vm) {
             std::vector<NamedArg> named;
             for (const auto& k : keywords) named.push_back({k, Handle{}});
             try { fn->bindArgs(std::vector<Handle>(positional), named); }
-            catch (const KiritoError& e) { return std::string(e.what()); }
+            catch (const KiritoError& e) { return e.message(); }
             break;
         }
         return std::string();

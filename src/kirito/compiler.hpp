@@ -994,7 +994,7 @@ private:
                 try {
                     key = foldConstKey(*valExpr);
                 } catch (const KiritoError& e) {   // a constant that errors while folding (`case 1/0`)
-                    throw KiritoError(e.what(), valExpr->span);
+                    throw KiritoError(e.message(), valExpr->span);
                 }
                 if (!key)
                     throw KiritoError("a switch case label must be a constant scalar — a literal or an "

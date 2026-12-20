@@ -51,6 +51,18 @@ struct IoStream {
     virtual void streamFlush() {}
 };
 
+// A C++ stream reports a failed write only in its state bits; these turn it into an error. Old bits are
+// cleared first, so that one failure (or the end of a file) does not condemn every later write — but only
+// if there are any: workers write to std::cout at the same time.
+inline void writeChecked(std::ostream& out, const std::string& data, const std::string& target) {
+    if (!out.good()) out.clear();
+    if (!(out << data)) throw KiritoError("write failed: " + target);
+}
+inline void flushChecked(std::ostream& out, const std::string& target) {
+    if (!out.good()) out.clear();
+    if (!out.flush()) throw KiritoError("write failed: " + target);
+}
+
 // A file/stream object. Holds an fstream (closed automatically when the value is collected) and
 // exposes read/readline/write/close plus enter/exit so it works as a `with` context manager.
 class FileVal : public NativeClass<FileVal>, public IoStream {
@@ -64,7 +76,7 @@ public:
 
     FileVal(const std::string& p, std::ios::openmode mode, bool bin = false)
         : path(p), binary(bin), writable((mode & std::ios::out) != 0), readable((mode & std::ios::in) != 0) {
-        stream.open(p, mode);
+        stream.open(std::filesystem::path(p), mode);   // on Windows a String is read in the ANSI code page
     }
 
     // I/O on a closed or wrong-mode file throws (a silent no-op would lose data invisibly).
@@ -88,9 +100,7 @@ public:
 
     void streamWrite(const std::string& s) override {
         requireWritable();
-        stream.clear();
-        stream << s;
-        if (stream.fail()) throw KiritoError("write failed: " + path);
+        writeChecked(stream, s, path);
     }
     std::string streamRead(std::optional<std::size_t> n) override {
         requireReadable();
@@ -131,7 +141,17 @@ public:
         std::getline(stream, line);
         return line;
     }
-    void streamFlush() override { stream.flush(); }
+    void streamFlush() override {
+        requireOpen();
+        flushChecked(stream, path);
+    }
+    // The last buffered data is written here, so closing can fail like a write. The file is closed anyway.
+    void close() {
+        if (!stream.is_open()) return;
+        stream.clear();
+        stream.close();
+        if (stream.fail()) throw KiritoError("write failed: " + path);
+    }
 
     // Iterating a file yields its remaining lines (so `for line in f:` works). Lazily — one line per
     // step — so a multi-GB log is never buffered whole (A10-5). The cursor keeps this FileVal rooted,
@@ -197,7 +217,7 @@ public:
             });
         if (name == "close" || name == "_exit_")
             return bind("close", {}, [self, file](KiritoVM& vm, std::span<const Handle>) {
-                file(vm, self).stream.close();
+                file(vm, self).close();
                 return vm.none();
             });
         if (name == "readlines")
@@ -221,7 +241,7 @@ public:
             });
         if (name == "flush")
             return bind("flush", {}, [self, file](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                file(vm, self).stream.flush();
+                file(vm, self).streamFlush();
                 return vm.none();
             });
         if (name == "tell")
@@ -417,16 +437,17 @@ public:
     explicit StdStream(Dir d) : dir(d) {}
 
     std::string str(StringifyCtx&) const override {
-        return dir == Dir::Out ? "<stdout>" : dir == Dir::Err ? "<stderr>" : "<stdin>";
+        return target();
     }
     void streamWrite(const std::string& s) override {
         if (dir == Dir::In) throw KiritoError("stdin is not writable");
-        (dir == Dir::Err ? std::cerr : std::cout) << s;
+        writeChecked(out(), s, target());
     }
     void streamFlush() override {
-        if (dir == Dir::Err) std::cerr.flush();
-        else if (dir == Dir::Out) std::cout.flush();
+        if (dir != Dir::In) flushChecked(out(), target());
     }
+    std::ostream& out() const { return dir == Dir::Err ? std::cerr : std::cout; }
+    const char* target() const { return dir == Dir::Out ? "<stdout>" : dir == Dir::Err ? "<stderr>" : "<stdin>"; }
     std::string streamRead(std::optional<std::size_t> n) override {
         if (dir != Dir::In) throw KiritoError("a write stream is not readable");
         if (!n) { std::stringstream ss; ss << std::cin.rdbuf(); return ss.str(); }
@@ -548,6 +569,22 @@ inline std::string streamReadFrom(KiritoVM& vm, Handle target, std::optional<std
     if (n) { std::array<Handle, 1> a{rs.add(vm.makeInt(static_cast<int64_t>(*n)))};
              return Value(vm, vm.arena().deref(rf).call(vm, a)).asStringRef("read"); }
     return Value(vm, vm.arena().deref(rf).call(vm, {})).asStringRef("read");
+}
+
+// Write out everything still buffered in the open files of `vm` and in the standard streams, before the
+// process ends. No program is left to catch an error: each one is printed to stderr, and the result is false.
+inline bool flushOutput(KiritoVM& vm) {
+    bool ok = true;
+    auto attempt = [&ok](auto flush) {
+        try { flush(); }
+        catch (const KiritoError& e) { std::cerr << "error: " << e.message() << "\n"; ok = false; }
+    };
+    vm.arena().forEachLive([&](Object& o) {
+        if (auto* file = dynamic_cast<FileVal*>(&o); file && file->stream.is_open()) attempt([&] { file->streamFlush(); });
+    });
+    attempt([] { flushChecked(std::cout, "<stdout>"); });
+    std::cerr.flush();
+    return ok;
 }
 
 // The `io` standard module, authored via the extension API exactly as a third party would.

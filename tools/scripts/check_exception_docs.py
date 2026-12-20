@@ -83,7 +83,6 @@ ALLOWED = {
     "complex.pow expects 2 arguments": "the declared signature reports a wrong argument count first",
     "int: base must be between 2 and 36": "fromstring checks the base first",
     "<op>: unexpected wait result": "the switch above it handles every result",
-    "invalid version (too many components): <text>": "semver catches it: such a range satisfies nothing",
     "regex: pattern cache missing": "the module defines the cache when it is imported",
     "tensor: grad-mode flag missing": "the module defines the flag when it is imported",
     "pbkdf2: iterations must be >= 1": _CHECKED_FIRST,
@@ -283,7 +282,7 @@ class Source:
             message = split_top(tokens[start + 1:closing(tokens, start)], ",")[0]
             if not message or message[0] == "const" or message[:3] == ["std", "::", "string"] and len(message) == 4:
                 continue                                      # a declaration, not a throw
-            if "".join(message) in ("e.what()", "err.what()", "std::string(e.what())"):
+            if "".join(message) in ("e.what()", "e.message()", "err.message()", "std::string(e.what())"):
                 continue                                      # a rethrow
             origin, expression = "%s:%d" % (name, lines[i]), "".join(message)
             texts = list(filter(is_specific, texts_of(message))) or self._resolve(message, tokens, all_files)

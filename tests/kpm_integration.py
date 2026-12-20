@@ -720,6 +720,12 @@ try:
     rc, out, err = kpm("install", "o/r")
     check("repository without a default branch is named", rc == 1 and "no default branch" in err, err)
 
+    # ---- 22b. a branch whose name starts like a version range is still a branch ----
+    for branch in ("x-feature", "1.0-maintenance"):
+        fresh(); publish("o", "r", "v1.0.5", "1.0.5", {"r.ki": "var v=1\n"}); publish("o", "r", branch, "0.0.1", {"r.ki": "var v=2\n"})
+        rc, out, err = kpm("install", "o/r@" + branch)
+        check("@%s installs the branch, not a tag" % branch, rc == 0 and "@" + branch + ")" in out, out + err)
+
     # ---- 23. names: imports use slashes, and `<package>/<module>` resolves too ----
     fresh(); publish("o", "r", "main", "1.0.0", {"extra/util.ki": "var v='nested'\n", "a.b.ki": "var v=1\n", "a/b.ki": "var v=1\n"})
     rc, out, err = kpm("install", "o/r")

@@ -1,0 +1,13 @@
+# find(sub, start) rescanned the whole String on every call, so a parsing loop was quadratic:
+# this program took several minutes.
+var io = import("io")
+var xml = import("xml")
+for cell in ["t", "ż"]:
+    var root = xml.parse("<r>" + ("<a k='v'>" + cell + "</a>") * 20000 + "</r>")
+    io.print(len(root), root[19999].text)
+var s = "ab" * 100000
+var hits = 0
+for i in range(0, 20000):
+    hits = hits + s.find("b", i) - i
+io.print(hits)
+io.print("żaża".find("a", 2), "żaża".rfind("ż", 0, 2), "abc".find("c", -1), "abc".find("a", 1))

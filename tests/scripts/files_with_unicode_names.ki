@@ -1,0 +1,19 @@
+# On Windows a file with a non-ASCII name was opened under a garbled name, and a script with one was not found.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var dump = import("dump")
+var serialize = import("serialize")
+var dir = path.join(path.gettempdir(), "kirito_żółć_漢字")
+path.mkdir(dir, exist_ok = True)
+var file = path.join(dir, "é 中.ki")
+with io.open(file, "w") as f:
+    f.write("import(\"io\").print(\"script ran\")")
+io.print(path.isfile(file), path.listdir(dir))
+with io.open(file) as f:
+    io.print(f.read())
+io.print(sys.createprocess([path.executable, file])["stdout"].strip())
+for m in [dump, serialize]:
+    m.save([1, 2], path.join(dir, "ß"))
+    io.print(path.isfile(path.join(dir, "ß")), m.load(path.join(dir, "ß")))
+path.rmtree(dir)

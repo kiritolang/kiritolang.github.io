@@ -1,0 +1,17 @@
+# Dropping or promoting the last column keeps the rows.
+var io = import("io")
+var tb = import("tabular")
+var df = tb.DataFrame({"a": [1, 2]})
+io.print(df.drop(["a"]).shape(), df[[]].shape(), df.setindex("a").index)
+var back = df.drop(["a"])
+back["b"] = [5, 6]
+io.print(back.shape(), back["b"].tolist())
+# A column longer than the rows of a frame that has columns but no rows is an error, not a broken frame.
+var empty = df[df["a"] > 10]
+try:
+    empty["c"] = [1, 2, 3]
+catch as e:
+    io.print(e)
+io.print(empty.shape(), empty.data)
+# A mask may begin with a missing entry.
+io.print(df[[None, True]].todict())

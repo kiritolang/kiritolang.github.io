@@ -1,0 +1,24 @@
+# A key whose _str_ changes the container being written crashed the interpreter. What is written is the
+# container as it was when its turn came.
+var io = import("io")
+var json = import("json")
+class Key:
+    var _init_ = Function(self, n, target):
+        self.n = n
+        self.target = target
+    var _hash_ = Function(self): return self.n
+    var _eq_ = Function(self, o): return self.n == o.n
+    var _str_ = Function(self):
+        self.target.clear()
+        for i in range(200):
+            discard ["junk", i, [i]]
+        return "k" + String(self.n)
+for indent in [0, 1]:
+    var d = {}
+    d[Key(1, d)] = "v" + String(1)
+    d[Key(2, d)] = "v" + String(2)
+    io.print(json.stringify(d, indent), len(d))
+    var outer = []
+    for i in range(3):
+        outer.append([{Key(i, outer): "value" + String(i), "b": 1}, "tail" + String(i)])
+    io.print(json.stringify(outer, indent), len(outer))

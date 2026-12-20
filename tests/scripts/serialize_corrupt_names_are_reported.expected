@@ -1,0 +1,2 @@
+cannot deserialize: a free-variable name is not a String
+cannot deserialize class 'A<NUL>b': re-parse did not define it

@@ -1,0 +1,15 @@
+# Integers beyond 2**53 were rounded to Float before the mean was subtracted, and Strings were parsed as numbers.
+var io = import("io")
+var st = import("statistics")
+var tb = import("tabular")
+var big = 10 ** 17
+io.print(st.pvariance([big, big + 1, big + 2]), st.variance([big, big + 1, big + 2]), tb.Series([big, big + 2]).variance())
+# Far apart: the difference of the Integers itself would wrap.
+var edge = 9223372036854775807
+io.print(st.pvariance([edge, -edge]) == Float(edge) ** 2)
+io.print(st.pvariance({1, 2, 3}), st.variance([0.1, 0.1, 0.1]), st.variance(range(5)))
+for fn in [st.mean, st.median, st.variance, st.quantiles]:
+    try:
+        io.print(fn(["1", "2", "3"]))
+    catch as e:
+        io.print(e)

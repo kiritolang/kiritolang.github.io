@@ -753,7 +753,7 @@ private:
                 tp->result = dumpfmt::write(worker, r);  // throws if the result isn't serializable
             } catch (const KiritoError&) {
                 // KiritoError derives from KiritoThrow, so this pass-through catch keeps
-                // it going to the outer handler (which uses e.what()) instead of the
+                // it going to the outer handler (which uses e.message()) instead of the
                 // KiritoThrow arm (which would deref a Handle{}). Order matters.
                 throw;
             } catch (const KiritoThrow& t) {
@@ -762,7 +762,7 @@ private:
             }
         } catch (const KiritoError& e) {
             tp->hasError = true;
-            tp->errorText = e.what();
+            tp->errorText = e.message();
         } catch (const std::exception& e) {
             tp->hasError = true;
             tp->errorText = e.what();

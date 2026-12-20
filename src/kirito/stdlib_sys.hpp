@@ -1,6 +1,7 @@
 #ifndef KIRITO_STDLIB_SYS_HPP
 #define KIRITO_STDLIB_SYS_HPP
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -36,21 +37,19 @@ namespace kirito {
 // points; env is the one legitimately-shared global (it is process-scoped, not VM-local).
 inline std::mutex& envMutex() { static std::mutex m; return m; }
 
+// A Kirito String may hold a NUL, but the OS takes NUL-terminated text: everything past the first NUL would
+// be silently discarded, so that what was validated ("evil.sh\0.png") is not what is used ("evil.sh").
+inline void rejectNul(const std::string& s, const char* what) {
+    if (s.find('\0') != std::string::npos) throw KiritoError(std::string(what) + " must not contain a NUL byte");
+}
+
 // Run an external program (argv) with optional cwd / stdin / timeout, returning a Dict
 // {code, stdout, stderr}. Shared by sys.createprocess (argv directly) and sys.shell (argv wrapping a
 // shell). A spawn failure or timeout becomes a clean catchable KiritoError.
 inline Handle runExternalProcess(KiritoVM& vm, const std::vector<std::string>& argv,
                                  Value cwdV, Value inputV, Value timeoutV, bool binary) {
     std::string cwd = cwdV.isNone() ? std::string() : cwdV.asStringRef("cwd");
-    // A Kirito String is byte-transparent and may hold a NUL, but argv/cwd cross the syscall boundary
-    // as NUL-terminated c_str() — everything past the first NUL is silently discarded. That is the
-    // poison-NUL truncation bypass (a validated "evil.sh\0.png" execs as "evil.sh"): validation and
-    // execution disagree about the same value. Reject rather than truncate, as CPython's subprocess
-    // does, and as this codebase already rejects CR/LF in net headers. (`input` is byte-faithful — it
-    // is delivered length-based, not via c_str() — so it is deliberately NOT checked.)
-    auto rejectNul = [](const std::string& s, const char* what) {
-        if (s.find('\0') != std::string::npos) throw KiritoError(std::string(what) + " must not contain a NUL byte");
-    };
+    // `input` is delivered by length, so it may hold NULs.
     for (const auto& s : argv) rejectNul(s, "createprocess/shell: an argument");
     rejectNul(cwd, "createprocess/shell: cwd");
     // `input` accepts a String OR Bytes. A String is fed as its UTF-8 encoding (unchanged); a Bytes
@@ -59,6 +58,7 @@ inline Handle runExternalProcess(KiritoVM& vm, const std::vector<std::string>& a
     // like ffmpeg). `binary=True` likewise returns stdout/stderr as raw Bytes instead of a String.
     std::string input = inputV.isNone() ? std::string() : argStringOrBytes(vm, inputV.handle(), "input");
     double timeout = timeoutV.isNone() ? 0.0 : timeoutV.asFloat("timeout");
+    if (std::isnan(timeout)) throw KiritoError("createprocess/shell: timeout must not be NaN");
     proccompat::ProcResult r;
     try {
         r = proccompat::run(argv, cwd, input, timeout);
@@ -124,6 +124,7 @@ public:
             // getenv(name[, default]) -> String, or default/None if unset.
             Args args(vm, a, "getenv");
             std::string name = args[0].asStringRef("getenv");
+            rejectNul(name, "getenv: the name");
             std::lock_guard<std::mutex> lk(envMutex());  // copy the value before another thread frees it
             const char* v = std::getenv(name.c_str());
             if (v) return Value(vm, v);
@@ -134,6 +135,8 @@ public:
             Args args(vm, a, "setenv");
             std::string name = args[0].asStringRef("setenv");
             std::string value = args[1].asStringRef("setenv");
+            rejectNul(name, "setenv: the name");
+            rejectNul(value, "setenv: the value");
             std::lock_guard<std::mutex> lk(envMutex());
 #if defined(_WIN32)
             bool ok = ::SetEnvironmentVariableA(name.c_str(), value.c_str()) != 0;
@@ -147,6 +150,7 @@ public:
 
         m.fn("unsetenv", {{"name", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string name = Args(vm, a, "unsetenv")[0].asStringRef("unsetenv");
+            rejectNul(name, "unsetenv: the name");
             std::lock_guard<std::mutex> lk(envMutex());
 #if defined(_WIN32)
             ::SetEnvironmentVariableA(name.c_str(), nullptr);
@@ -194,13 +198,9 @@ public:
             // destructors, so the exit is deterministic from any thread (the OS reclaims the rest).
             auto doExit = [&vm](int code) {
                 // Nothing is destroyed, so data still buffered in this VM's open files must be written here.
-                vm.arena().forEachLive([](Object& o) {
-                    if (auto* file = dynamic_cast<FileVal*>(&o)) file->stream.flush();
-                });
-                std::cout.flush();
-                std::cerr.flush();
+                const bool written = flushOutput(vm);
                 std::fflush(nullptr);   // flush every open C stdio stream too
-                std::_Exit(code);
+                std::_Exit(written ? code : 1);
             };
             if (a.empty()) doExit(0);
             const Object& o = vm.arena().deref(a[0]);

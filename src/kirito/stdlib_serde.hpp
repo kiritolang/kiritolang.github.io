@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +23,7 @@
 #include "locals.hpp"
 #include "module.hpp"
 #include "native.hpp"
+#include "stdlib_io.hpp"   // FileVal, for saveBlob
 
 namespace kirito {
 
@@ -113,6 +117,7 @@ inline void flattenFunction(KiritoVM& vm, KiFunction& fn, Node& n, RootScope& ro
     for (const auto& fv : names) {
         auto val = closureCapture(vm, fn.closure(), fv);
         if (!val) continue;                  // a builtin/global — re-resolved on load
+        roots.add(*val);
         n.links.push_back(visit(roots.add(vm.makeString(fv))));
         n.links.push_back(visit(*val));
     }
@@ -135,21 +140,18 @@ inline void flattenClass(KiritoVM& vm, ClassValue& cls, Node& n, RootScope& root
     for (const auto& fv : allSet) (eagerSet.count(fv) ? eager : lazy).push_back(fv);
     std::sort(eager.begin(), eager.end());
     std::sort(lazy.begin(), lazy.end());
-    uint32_t eagerCount = 0;
-    for (const auto& fv : eager) {
-        auto val = closureCapture(vm, cls.closure, fv);
-        if (!val) continue;
-        n.links.push_back(visit(roots.add(vm.makeString(fv))));
-        n.links.push_back(visit(*val));
-        ++eagerCount;
-    }
-    for (const auto& fv : lazy) {
-        auto val = closureCapture(vm, cls.closure, fv);
-        if (!val) continue;
-        n.links.push_back(visit(roots.add(vm.makeString(fv))));
-        n.links.push_back(visit(*val));
-    }
-    n.i = static_cast<int64_t>(eagerCount);
+    auto capture = [&](const std::vector<std::string>& names) {
+        for (const auto& fv : names) {
+            auto val = closureCapture(vm, cls.closure, fv);
+            if (!val) continue;
+            roots.add(*val);
+            n.links.push_back(visit(roots.add(vm.makeString(fv))));
+            n.links.push_back(visit(*val));
+        }
+    };
+    capture(eager);
+    n.i = static_cast<int64_t>(n.links.size() / 2);
+    capture(lazy);
 }
 
 // Walk the graph rooted at `root`, giving every reachable object an id by identity (a value reachable
@@ -161,7 +163,9 @@ inline void flattenClass(KiritoVM& vm, ClassValue& cls, Node& n, RootScope& root
 inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root, const char* verb) {
     fum::unordered_map<const Object*, uint32_t> ids;
     std::vector<Node> nodes;
-    RootScope roots(vm);   // keep synthesized attribute keys + _getstate_ results alive during the walk
+    // A _getstate_ may change any object of the graph, so each container is walked as a snapshot, and
+    // everything reached stays rooted: an `ids` address must not be reused by a new object.
+    RootScope roots(vm);
     int depth = 0;
     std::function<uint32_t(Handle)> visit = [&](Handle h) -> uint32_t {
         const Object* op = &vm.arena().deref(h);
@@ -190,23 +194,14 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
             case ValueKind::Integer: { n.tag = Tag::Integer; n.i = static_cast<IntVal&>(o).value(); } break;
             case ValueKind::Float: { n.tag = Tag::Float; n.f = static_cast<FloatVal&>(o).value(); } break;
             case ValueKind::String: { n.tag = Tag::String; n.s = static_cast<StrVal&>(o).value(); } break;
-            case ValueKind::List: {
-                n.tag = Tag::List;
-                for (Handle e : static_cast<ListVal&>(o).elems) n.links.push_back(visit(e));
-            } break;
-            case ValueKind::Dict: {
-                n.tag = Tag::Dict;
-                auto& d = static_cast<DictVal&>(o);
-                for (Handle k : d.keys()) {
-                    uint32_t kid = visit(k);
-                    uint32_t vid = visit(*d.find(vm.arena(), k));
-                    n.links.push_back(kid);
-                    n.links.push_back(vid);
-                }
-            } break;
+            case ValueKind::List:
+            case ValueKind::Dict:
             case ValueKind::Set: {
-                n.tag = Tag::Set;
-                for (Handle e : static_cast<SetVal&>(o).items()) n.links.push_back(visit(e));
+                n.tag = o.kind() == ValueKind::List ? Tag::List : o.kind() == ValueKind::Dict ? Tag::Dict : Tag::Set;
+                std::vector<Handle> members;
+                o.children(members);             // a Dict gives key0, val0, key1, ... — the order of `links`
+                roots.addAll(members);
+                for (Handle m : members) n.links.push_back(visit(m));
             } break;
             case ValueKind::Instance: {
                 InstanceValue* inst = dynamic_cast<InstanceValue*>(&o);
@@ -237,12 +232,12 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                 if (inst) {
                     n.tag = Tag::Object;
                     n.s = inst->className;
+                    std::vector<Handle> members;
                     for (const auto& [k, v] : inst->attrs) {
-                        uint32_t kid = visit(roots.add(vm.makeString(k)));
-                        uint32_t vid = visit(v);
-                        n.links.push_back(kid);
-                        n.links.push_back(vid);
+                        members.push_back(roots.add(vm.makeString(k)));
+                        members.push_back(roots.add(v));
                     }
+                    for (Handle m : members) n.links.push_back(visit(m));
                     break;
                 }
                 throw KiritoError(std::string("cannot ") + verb + " type '" + o.typeName() +
@@ -284,9 +279,9 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
 
 // Rebuild the graph from a Node table in dependency order — leaves + modules, then function shells,
 // then classes (which re-run their `class ...:` source, so a base class and class-variable initializers
-// must already exist), then containers + instances — after which container links, instance attributes,
-// and stateful state are wired exactly as before, and finally each function/class has its captured free
-// variables bound into its scope (deferred so closure cycles and cross-references resolve). Shared
+// must already exist), then containers + instances — after which container links and instance attributes
+// are wired, each function/class has its captured free variables bound into its scope (deferred so closure
+// cycles and cross-references resolve), and finally every `_setstate_` runs, members before owners. Shared
 // references and cycles are preserved throughout; the root id and every link id are bounds-checked.
 inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t rootId) {
     uint32_t n = static_cast<uint32_t>(nodes.size());
@@ -299,11 +294,11 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
         if (id >= n) throw KiritoError("serialized child id out of range");
         return id;
     };
-    auto nameOf = [&](uint32_t id) -> std::string {
-        Object& o = vm.arena().deref(objs[checkId(id)]);
-        if (o.kind() != ValueKind::String)
+    auto nameOf = [&](uint32_t id) -> const std::string& {
+        const Node& name = nodes[checkId(id)];   // the node: its object may not be built yet
+        if (name.tag != Tag::String)
             throw KiritoError("cannot deserialize: a free-variable name is not a String");
-        return static_cast<StrVal&>(o).value();
+        return name.s;
     };
     // Bind a function/class node's captured free-variable NAMES into `env`: eager ones to their real
     // value (only when `eagerReal` — a class build needs its base/class-var refs now), the rest to a
@@ -393,23 +388,27 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
     // modules, function shells, and containers holding only such nodes. A class, instance or native
     // stateful is excluded — those are built in pass 0c/1/3 — and a container transitively holding one
     // is demoted below, so it keeps its original (pass 1/2) build.
-    std::vector<char> earlyBuilt(n, 0);
-    for (uint32_t i = 0; i < n; ++i) {
-        switch (nodes[i].tag) {
-            case Tag::None: case Tag::Bool: case Tag::Integer: case Tag::Float:
-            case Tag::String: case Tag::Module: case Tag::Function:
-            case Tag::List: case Tag::Set: case Tag::Dict: earlyBuilt[i] = 1; break;
-            default: break;
-        }
-    }
-    for (bool changed = true; changed;) {   // a container is early only if every member is
-        changed = false;
+    std::vector<char> earlyBuilt(n, 1);
+    {
+        std::vector<std::vector<uint32_t>> holders(n);   // node -> the containers it is a member of
+        std::vector<uint32_t> late;                      // nodes whose holders are still to be demoted
         for (uint32_t i = 0; i < n; ++i) {
-            const Node& nd = nodes[i];
-            if (!earlyBuilt[i] || (nd.tag != Tag::List && nd.tag != Tag::Set && nd.tag != Tag::Dict))
-                continue;
-            for (uint32_t m : nd.links)
-                if (!earlyBuilt[checkId(m)]) { earlyBuilt[i] = 0; changed = true; break; }
+            switch (nodes[i].tag) {
+                case Tag::List: case Tag::Set: case Tag::Dict: {
+                    for (uint32_t m : nodes[i].links) holders[checkId(m)].push_back(i);
+                } break;
+                case Tag::Object: case Tag::Stateful: case Tag::Class: {
+                    earlyBuilt[i] = 0;
+                    late.push_back(i);
+                } break;
+                default: break;
+            }
+        }
+        while (!late.empty()) {                          // each node is demoted once: linear in the links
+            uint32_t m = late.back();
+            late.pop_back();
+            for (uint32_t i : holders[m])
+                if (std::exchange(earlyBuilt[i], char{0})) late.push_back(i);
         }
     }
     // Pass 0b: function shells — re-parse each function's source in a fresh scope whose free variables
@@ -424,7 +423,7 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             vm.evalIn("var " + deserName + " = " + nd.s, S, "<deserialized function>",
                       /*indexTopLevel=*/true);
         } catch (const KiritoError& e) {
-            throw KiritoError(std::string("cannot deserialize function: ") + e.what());
+            throw KiritoError(std::string("cannot deserialize function: ") + e.message());
         }
         const Handle* f = static_cast<EnvValue&>(vm.arena().deref(S)).findLocal(deserName);
         if (!f) throw KiritoError("cannot deserialize function: re-parse produced no value");
@@ -527,9 +526,9 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             return true;
         };
         // Bind, for real, the free variables of every function the class's eager initializers can reach.
-        // Pass 0b could only bind None placeholders (their values may not have existed yet) and pass 5
+        // Pass 0b could only bind None placeholders (their values may not have existed yet) and pass 3
         // is far too late — the initializers run HERE. Values still unbuilt at this point (an instance,
-        // a native stateful) keep their placeholder, exactly as before; pass 5 finishes the job.
+        // a native stateful) keep their placeholder; pass 3 finishes the job.
         auto bindEagerHelpers = [&](uint32_t i) {
             for (uint32_t id : frontierCache[i]) {
                 if (nodes[id].tag != Tag::Function || !deserScope[id].slot) continue;
@@ -552,7 +551,7 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             // still travels in the blob purely so an ABSENT class can be rebuilt here.
             const Handle* existing = vm.findClassFuzzy(nd.s2);
             if (existing && vm.arena().deref(*existing).kind() == ValueKind::Class) {
-                objs[i] = roots.add(*existing);   // no scope -> pass 5 skips it (nothing to wire)
+                objs[i] = roots.add(*existing);   // no scope -> pass 3 skips it (nothing to wire)
                 built[i] = 1;
                 --remaining;
                 return;
@@ -568,7 +567,7 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             try {
                 vm.evalIn(nd.s, S, "<deserialized class>", /*indexTopLevel=*/true);
             } catch (const KiritoError& e) {
-                throw KiritoError("cannot deserialize class '" + nd.s2 + "': " + e.what());
+                throw KiritoError("cannot deserialize class '" + nd.s2 + "': " + e.message());
             }
             // The re-parse runs with no module context, so it defines the class under its BARE name;
             // resolve it fuzzily (the blob's name may be qualified `module:Class`).
@@ -626,12 +625,10 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
         allocShell(i);
     }
     // A Set element / Dict KEY that is a Stateful node (Bytes/DateTime/Matrix/…) or an Object instance
-    // has a CONTENT-based hash whose payload/attributes are only restored later (pass 3 for Stateful,
-    // this pass at the member's own higher index for an Object). Hashing it now — while it is still
-    // empty — would bucket it wrong (and an Object's _hash_ reading a not-yet-set attribute even
-    // throws). So a Set/Dict with any such member is DEFERRED to pass 4 and wired after everything is
-    // materialised (A17-1). Scalar/String-keyed containers wire here in pass 2, so a _setstate_ that
-    // reads its state Dict still sees it populated.
+    // has a CONTENT-based hash whose payload/attributes are only restored later. Hashing it while it is
+    // still empty would bucket it wrong (and an Object's _hash_ reading a not-yet-set attribute even
+    // throws). So a Set/Dict with any such member is DEFERRED to pass 4 (A17-1). All other containers are
+    // wired in pass 2, so that even inside a cycle a _setstate_ finds its state populated.
     auto contentHashedMember = [&](const Node& nd) {
         if (nd.tag == Tag::Set) {
             for (uint32_t id : nd.links) {
@@ -672,69 +669,10 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             }
         }
     }
-    // A Stateful node is either a NATIVE type (built by a registered factory: Bytes/Matrix/DateTime/
-    // Random/Tensor) or a USER class (its _getstate_/_setstate_). The distinction drives the restore
-    // order: a native _setstate_ reconstructs from its own List/scalar state and NEVER reads a shared
-    // container, so it can run first (before any deferred container is wired). A user _setstate_ MAY
-    // read a state container, so it must run AFTER the container it reads is wired — but a container
-    // keyed by a still-empty content-hashed member can't be wired until that member is restored. The
-    // resolution: native first, then wire the deferred containers whose content-hashed members are all
-    // early-restorable (native-Stateful [now done] or an Object instance [attrs set in pass 2]), then
-    // the user _setstate_s (which can now read those containers — A14-1), and finally the containers
-    // keyed by a user-Stateful member (whose content only exists after the user pass — keeps A17-1).
-    std::vector<char> userStateful(n, 0);
-    for (uint32_t i = 0; i < n; ++i)
-        if (nodes[i].tag == Tag::Stateful) {
-            const Handle* cls = vm.findClass(nodes[i].s);
-            userStateful[i] = (cls && vm.arena().deref(*cls).kind() == ValueKind::Class) ? 1 : 0;
-        }
-    auto hasUserStatefulMember = [&](const Node& nd) {
-        if (nd.tag == Tag::Set) {
-            for (uint32_t id : nd.links) if (userStateful[checkId(id)]) return true;
-        } else if (nd.tag == Tag::Dict) {
-            for (std::size_t k = 0; k + 1 < nd.links.size(); k += 2)
-                if (userStateful[checkId(nd.links[k])]) return true;
-        }
-        return false;
-    };
-    auto restoreStateful = [&](uint32_t i) {
-        const Node& nd = nodes[i];
-        if (nd.links.empty()) throw KiritoError("cannot deserialize '" + nd.s + "': missing state");
-        Handle state = objs[checkId(nd.links[0])];
-        auto setm = serdeMethod(vm, objs[i], "_setstate_");
-        if (!setm)
-            throw KiritoError("cannot deserialize '" + nd.s + "': it defines _getstate_ but no _setstate_");
-        std::array<Handle, 1> args{state};
-        vm.arena().deref(*setm).call(vm, args);
-    };
-    auto wireDeferredContainer = [&](uint32_t i) {
-        const Node& nd = nodes[i];
-        if (nd.tag == Tag::Set) {
-            auto& s = static_cast<SetVal&>(vm.arena().deref(objs[i]));
-            for (uint32_t id : nd.links) s.add(vm.arena(), objs[checkId(id)]);
-        } else if (nd.tag == Tag::Dict) {
-            auto& d = static_cast<DictVal&>(vm.arena().deref(objs[i]));
-            for (std::size_t k = 0; k + 1 < nd.links.size(); k += 2)
-                d.set(vm.arena(), objs[checkId(nd.links[k])], objs[checkId(nd.links[k + 1])]);
-        }
-    };
-    // Pass 3a: restore NATIVE stateful objects (leaf content; they never read a container).
-    for (uint32_t i = 0; i < n; ++i)
-        if (nodes[i].tag == Tag::Stateful && !userStateful[i]) restoreStateful(i);
-    // Pass 3b: wire deferred containers whose content-hashed members are now all restored (native
-    // key/Object key), so a user _setstate_ in pass 3c can read through them.
-    for (uint32_t i = 0; i < n; ++i)
-        if (contentHashedMember(nodes[i]) && !hasUserStatefulMember(nodes[i])) wireDeferredContainer(i);
-    // Pass 3c: restore USER stateful objects (may read the containers wired in 3b).
-    for (uint32_t i = 0; i < n; ++i)
-        if (nodes[i].tag == Tag::Stateful && userStateful[i]) restoreStateful(i);
-    // Pass 4: wire the remaining deferred containers — those keyed by a user-Stateful member, whose
-    // content only became available in pass 3c (so they bucket under the final hash — A17-1).
-    for (uint32_t i = 0; i < n; ++i)
-        if (contentHashedMember(nodes[i]) && hasUserStatefulMember(nodes[i])) wireDeferredContainer(i);
-    // Pass 5: bind every function/class's captured free variables to their real values, overwriting the
+    // Pass 3: bind every function/class's captured free variables to their real values, overwriting the
     // pass-0b/0c placeholders. Deferred to here so closures over one another — cycles, self-recursion,
-    // forward references — all resolve now that every object in the graph exists.
+    // forward references — all resolve now that every object in the graph exists, and done before pass 4,
+    // whose _setstate_/_hash_ methods use those variables.
     for (uint32_t i = 0; i < n; ++i) {
         if (nodes[i].tag != Tag::Function && nodes[i].tag != Tag::Class) continue;
         if (!deserScope[i].slot) continue;  // a class reconnected to an existing one -> no scope to wire
@@ -744,7 +682,100 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
         for (std::size_t k = 0; k < pairs; ++k)
             env.define(vm.arena(), nameOf(nd.links[2 * k]), objs[checkId(nd.links[2 * k + 1])]);
     }
+    // Pass 4: restore the Stateful nodes and wire the deferred containers, members before owners, so a
+    // _setstate_ sees the finished contents of its state and a container hashes finished keys. Only a cycle
+    // can hide a member: the node that closes it is seen as it is at that moment.
+    std::vector<char> wired(n);
+    for (uint32_t i = 0; i < n; ++i) wired[i] = !contentHashedMember(nodes[i]);
+    enum class Visit : char { Unseen, Open, Done };
+    std::vector<Visit> visited(n, Visit::Unseen);
+    std::vector<std::vector<uint32_t>> waiting(n);   // unrestored key -> the containers to wire after it
+    // The j-th link in walking order: all keys of a Dict before its values, so that it can be wired as
+    // early as possible when a value refers back to it.
+    auto linkAt = [&](const Node& nd, std::size_t j) -> uint32_t {
+        std::size_t pairs = nd.links.size() / 2;
+        if (nd.tag != Tag::Dict) return checkId(nd.links[j]);
+        return checkId(j < pairs ? nd.links[2 * j] : nd.links[2 * (j - pairs) + 1]);
+    };
+    auto unrestoredKey = [&](const Node& nd) -> std::optional<uint32_t> {
+        for (std::size_t k = 0; k < nd.links.size(); k += nd.tag == Tag::Dict ? 2 : 1)
+            if (uint32_t id = checkId(nd.links[k]); nodes[id].tag == Tag::Stateful && visited[id] != Visit::Done) return id;
+        return std::nullopt;
+    };
+    auto wireDeferred = [&](uint32_t i) {
+        const Node& nd = nodes[i];
+        wired[i] = 1;
+        if (nd.tag == Tag::Set) {
+            auto& s = static_cast<SetVal&>(vm.arena().deref(objs[i]));
+            for (uint32_t id : nd.links) s.add(vm.arena(), objs[checkId(id)]);
+        } else {
+            auto& d = static_cast<DictVal&>(vm.arena().deref(objs[i]));
+            for (std::size_t k = 0; k + 1 < nd.links.size(); k += 2)
+                d.set(vm.arena(), objs[checkId(nd.links[k])], objs[checkId(nd.links[k + 1])]);
+        }
+    };
+    auto wireOrWait = [&](uint32_t i) {
+        if (wired[i]) return;
+        if (auto key = unrestoredKey(nodes[i])) waiting[*key].push_back(i);
+        else wireDeferred(i);
+    };
+    auto restoreStateful = [&](uint32_t i) {
+        const Node& nd = nodes[i];
+        if (nd.links.empty()) throw KiritoError("cannot deserialize '" + nd.s + "': missing state");
+        auto setm = serdeMethod(vm, objs[i], "_setstate_");
+        if (!setm)
+            throw KiritoError("cannot deserialize '" + nd.s + "': it defines _getstate_ but no _setstate_");
+        std::array<Handle, 1> args{objs[checkId(nd.links[0])]};
+        vm.arena().deref(*setm).call(vm, args);
+    };
+    auto finish = [&](uint32_t i) {
+        if (nodes[i].tag == Tag::Stateful) restoreStateful(i);
+        visited[i] = Visit::Done;
+        wireOrWait(i);
+        for (uint32_t container : waiting[i]) wireOrWait(container);
+    };
+    auto restoreFrom = [&](uint32_t start) {
+        if (visited[start] != Visit::Unseen) return;
+        std::vector<std::pair<uint32_t, std::size_t>> path{{start, 0}};   // an open node and its next link
+        visited[start] = Visit::Open;
+        while (!path.empty()) {
+            auto& [i, next] = path.back();
+            if (next == nodes[i].links.size()) {
+                uint32_t done = i;
+                path.pop_back();
+                finish(done);
+                continue;
+            }
+            uint32_t child = linkAt(nodes[i], next++);
+            if (visited[child] == Visit::Unseen) {
+                visited[child] = Visit::Open;
+                path.emplace_back(child, 0);
+            } else if (visited[child] == Visit::Open && !wired[child] && !unrestoredKey(nodes[child])) {
+                wireDeferred(child);   // a cycle: whoever refers back to this container may read it
+            }
+        }
+    };
+    // Classes first: an instance has no link to its class, whose captured values its _setstate_ may use.
+    for (uint32_t i = 0; i < n; ++i) if (nodes[i].tag == Tag::Class) restoreFrom(i);
+    for (uint32_t i = 0; i < n; ++i) restoreFrom(i);
     return objs[rootId];
+}
+
+// The file halves of save/load, shared by both formats.
+inline void saveBlob(const std::string& path, const std::string& blob) {
+    requireNoNulPath(path, "save");
+    FileVal file(path, std::ios::binary | std::ios::out | std::ios::trunc);
+    if (!file.stream.is_open()) throw KiritoError("could not open file for saving");
+    file.streamWrite(blob);
+    file.close();
+}
+inline std::string loadBlob(const std::string& path) {
+    requireNoNulPath(path, "load");
+    std::ifstream file(std::filesystem::path(path), std::ios::binary);
+    if (!file) throw KiritoError("could not open file for loading");
+    std::stringstream content;
+    content << file.rdbuf();
+    return content.str();
 }
 
 }  // namespace serde

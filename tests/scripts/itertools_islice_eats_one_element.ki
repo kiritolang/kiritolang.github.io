@@ -1,0 +1,16 @@
+# islice must not draw an element it does not need from a one-shot iterator.
+var io = import("io")
+var it = import("itertools")
+class Countup:
+    var _init_ = Function(self):
+        self.drawn = 0
+    var _iter_ = Function(self):
+        return self
+    var _next_ = Function(self):
+        self.drawn = self.drawn + 1
+        return self.drawn - 1
+var c = Countup()
+io.print(it.islice(c, 0, 3), c.drawn)
+io.print(it.islice(c, 0, 3), c.drawn)
+io.print(it.islice(c, 0, 0), it.islice(c, 5, 2), c.drawn)
+io.print(it.islice(c, 1, 6, 2), c.drawn)

@@ -1,0 +1,14 @@
+cannot serialize a Dict to JSON: two keys have the text '1'
+cannot serialize a Dict to JSON: two keys have the text '1'
+cannot serialize a Dict to JSON: two keys have the text 'null'
+cannot serialize a Dict to JSON: two keys have the text 'null'
+cannot serialize a Dict to JSON: two keys have the text 'true'
+cannot serialize a Dict to JSON: two keys have the text 'true'
+{"1": "a", "2": "b", "null": {"1": 0}}
+{
+  "1": "a",
+  "2": "b",
+  "null": {
+    "1": 0
+  }
+}

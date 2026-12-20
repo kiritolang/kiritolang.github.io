@@ -224,18 +224,12 @@ public:
         m.fn("save", {{"value"}, {"path", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // save(value, path): serialize `value` straight to a file (dumps + write in one step).
             Args args(vm, a, "save");
-            std::string bytes = dumpfmt::write(vm, args[0]);
-            std::ofstream f(args[1].asStringRef("save path"), std::ios::binary);
-            if (!f) throw KiritoError("could not open file for saving");
-            f << bytes;
+            const std::string blob = dumpfmt::write(vm, args[0]);   // first: a failure must not empty the file
+            serde::saveBlob(args[1].asStringRef("save path"), blob);
             return vm.none();
         });
         m.fn("load", {{"path", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::ifstream f(Args(vm, a, "load")[0].asStringRef("load path"), std::ios::binary);
-            if (!f) throw KiritoError("could not open file for loading");
-            std::stringstream ss;
-            ss << f.rdbuf();
-            return dumpfmt::read(vm, ss.str());
+            return dumpfmt::read(vm, serde::loadBlob(Args(vm, a, "load")[0].asStringRef("load path")));
         });
     }
 };

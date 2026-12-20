@@ -517,9 +517,9 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `I/O operation on closed file: <path>` | read/write/seek after `close()` | Reopen or keep the handle open |
+| `I/O operation on closed file: <path>` | read/write/seek/flush after `close()` | Reopen or keep the handle open |
 | `file not open for writing: <path>` / `file not open for reading: <path>` | Read/write against the wrong mode | Open with a matching mode |
-| `write failed: <path>` | Underlying stream write failed (disk full, etc.) | Check the device/permissions |
+| `write failed: <path>` / `write failed: <stdout>` / `write failed: <stderr>` | Data could not be written (disk full, closed pipe, etc.); raised by a write, `flush`, `close`, the end of a `with` block, or `save`, and printed to `stderr` at the end of the program | Check the device/permissions |
 | `stream is not writable` / `stream is not readable` | Read/write on a one-way stream | Use a stream of the right direction |
 | `stdin is not writable` / `a write stream is not readable` | Writing to stdin / reading from stdout/stderr | Direct I/O to the correct std stream |
 | `<who> expects a String or Bytes` | A non-String/Bytes value to `write`/`writelines`/`BytesIO.write` (e.g. `f.write(123)`) | Write a String or Bytes (convert with `String(x)`) |
@@ -560,8 +560,10 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `setenv failed for '<name>'` | OS rejected the env-var set | Use a valid name/value |
 | `createprocess: args must be a List of Strings (the program and its arguments)` / `createprocess: args must be a non-empty List (the program and its arguments)` / `createprocess argument expected String, got '<T>'` | argv not a List / empty List / a non-String element | Pass a non-empty List of Strings |
 | `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (Windows: `failed to start '<program>' (error <code>)` / `failed to change directory to '<cwd>' (error <code>)`) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
-| `pipe failed: <reason>` / `fork failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
-| `process timed out` | The `timeout` elapsed; the child was killed | Raise the timeout |
+| `pipe failed: <reason>` / `fork failed: <reason>` / `poll failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
+| `process timed out` | The `timeout` elapsed before the child had ended and its output was closed; it was killed, with the programs it started | Raise the timeout, or redirect the output of a background program |
+| `createprocess/shell: timeout must not be NaN` | A NaN `timeout` | Pass seconds, or `None` for no limit |
+| `getenv: the name must not contain a NUL byte` / `setenv: the name must not contain a NUL byte` / `setenv: the value must not contain a NUL byte` / `unsetenv: the name must not contain a NUL byte` | A `\0` in the text; the OS would cut it there | Remove the NUL byte |
 | `createprocess/shell: an argument must not contain a NUL byte` / `createprocess/shell: cwd must not contain a NUL byte` | An argv element or `cwd` contains an embedded `\0` (a poison-NUL injection guard) | Remove the NUL byte from the argument/path |
 | `process produced more than 256 MiB of output (capture limit exceeded)` | A child's stdout/stderr exceeded the `kMaxCapture` bound — a catchable error, not a crash (the child is still drained so it can't deadlock) | Have the child write to a file, or filter/limit its output |
 
@@ -774,6 +776,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `JSON parse error: unterminated string` / `JSON parse error: bad escape` / `JSON parse error: bad \u escape` / `JSON parse error: invalid \u escape (expected hex digits)` | Malformed string/escape | Fix the string escaping (a lone/unpaired `\u` surrogate is not an error — it decodes to U+FFFD) |
 | `cannot serialize a cyclic structure to JSON` / `structure too deeply nested to serialize to JSON` | `json.stringify` hit a cycle / >1000 depth | Break the cycle / flatten |
 | `cannot serialize '<T>' to JSON` | A Set/Function/native in the graph | Convert to JSON-native types (List/Dict/scalars) |
+| `cannot serialize a Dict to JSON: two keys have the text '<key>'` | A Dict whose keys differ only in type, like `{1: "a", "1": "b"}` | Use keys with distinct text |
 | `json.stringify: indent too large (maximum 100)` | A huge `indent=` to `stringify` (would overflow/OOM the pad) | Use an indent ≤ 100 |
 
 ### serialize / dump — text (KSER1) & binary (KDMP)
@@ -799,6 +802,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `serialized root id out of range` / `serialized child id out of range` / `cannot deserialize: a free-variable name is not a String` / `cannot deserialize: instance attribute name is not a String` / `cannot deserialize '<name>': missing state` | A well-formed blob with inconsistent contents | Deserialize only trusted data |
 | `loads expects a Bytes (or String) of dump data` | `dump.loads` given the wrong type | Pass the `dumps` Bytes |
 | `could not open file for saving` / `could not open file for loading` | `save`/`load` couldn't open the path | Check the path/permissions |
+| `save: embedded NUL byte in path` / `load: embedded NUL byte in path` | A path containing a `\0` (the OS truncates at it) | Remove the NUL byte |
 
 ### regex
 
@@ -906,6 +910,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `reduce of empty sequence with no initial value` | `functools.reduce(f, [])` without an initializer | Pass an initial value, or a non-empty sequence |
 | `mean requires at least one data point` / `median requires at least one data point` / `pvariance requires at least one data point` | `statistics` central-tendency on an empty list | Provide data |
 | `variance requires at least two data points` / `quantiles requires at least two data points` | `statistics.variance`/`quantiles` on fewer than two points | Provide ≥ 2 points |
+| `statistics: the data must be numbers, got a <T>` | A String or Bool in the data of `mean`, `median`, `quantiles` or a variance | Convert it with `Float(x)` first |
 | `no mode for empty data` | `statistics.mode([])` | Provide data (or use `multimode`, which returns `[]`) |
 | `quantiles: n must be at least 1` | `statistics.quantiles(data, n)` with `n < 1` | Use `n ≥ 1` |
 | `invalid base64 character: '<ch>'` / `invalid base64: a lone trailing character (invalid length)` / `invalid base64: truncated or corrupted input` / `invalid base64: data after padding` | `base64.decode` of malformed input | Decode only valid base64 |
@@ -914,6 +919,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `duplicate enum member: <name>` | Two members with the same name passed to `enum.Enum` | Use unique member names |
 | `no such enum member: <name>` / `no such enum value: <value>` | `e.get(name)` / `e.nameof(value)` for an unknown name or value | Look up an existing member |
 | `unknown option: --<name>` / `unknown option: -<c>` | `arg.Parser.parse` given a flag/option the parser doesn't declare | Declare the option, or drop it |
+| `arg: the name 'rest' is reserved for surplus positionals` / `arg: an argument needs a name` | Declaring an argument named `"rest"` or `""` | Choose another name |
 | `missing required argument: <<name>>` | A required positional not supplied on the command line | Supply the positional |
 | `option --<name> expects an integer, got '<v>'` / `option --<name> expects a number, got '<v>'` | An option whose default is Integer/Float given an unconvertible value | Pass a value of the option's type |
 | `option --<name> requires a value` / `option <token> requires a value` | A value-taking option given at the end with no value | Supply the option's value |
@@ -1095,5 +1101,6 @@ cross-VM errors arrive on the main VM as values, not live throws.
 | The same errors inside the **REPL** | `error: <what()> (line <L>:<C>)` / `error: <what()>`; the loop continues | REPL always `0` on exit |
 | CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` | `2` |
 | Script file cannot be opened | `ki: cannot open '<file>'` | `1` |
+| Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>` to stderr | `1` |
 | Successful run | — | `0` |
 

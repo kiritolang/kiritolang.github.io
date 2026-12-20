@@ -1,0 +1,6 @@
+close throws
+flush throws
+with throws
+serialize.save throws
+dump.save throws
+flush after close throws

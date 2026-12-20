@@ -255,17 +255,12 @@ public:
         });
         m.fn("save", {{"value"}, {"path", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "save");
-            std::ofstream f(args[1].asStringRef("save path"), std::ios::binary);
-            if (!f) throw KiritoError("could not open file for saving");
-            f << serial::dumps(vm, args[0]);
+            const std::string blob = serial::dumps(vm, args[0]);   // first: a failure must not empty the file
+            serde::saveBlob(args[1].asStringRef("save path"), blob);
             return Value::None(vm);
         });
         m.fn("load", {{"path", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::ifstream f(Args(vm, a, "load")[0].asStringRef("load path"), std::ios::binary);
-            if (!f) throw KiritoError("could not open file for loading");
-            std::stringstream ss;
-            ss << f.rdbuf();
-            return serial::loads(vm, ss.str());
+            return serial::loads(vm, serde::loadBlob(Args(vm, a, "load")[0].asStringRef("load path")));
         });
     }
 };

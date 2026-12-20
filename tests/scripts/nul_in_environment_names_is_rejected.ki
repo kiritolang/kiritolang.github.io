@@ -1,0 +1,17 @@
+# A NUL cut the text at the operating-system boundary: getenv("PATH\0x") returned PATH.
+var io = import("io")
+var sys = import("sys")
+var dump = import("dump")
+var serialize = import("serialize")
+var report = Function(f):
+    try:
+        io.print("no error:", f())
+    catch as e:
+        io.print(e)
+report(Function(): return sys.setenv("KIRITO_NUL", "x\0y"))
+report(Function(): return sys.setenv("KIRITO_NUL\0x", "y"))
+report(Function(): return sys.getenv("PATH\0x"))
+report(Function(): return sys.unsetenv("KIRITO_NUL\0x"))
+for m in [serialize, dump]:
+    report(Function(): return m.save(1, "kirito\0x"))
+    report(Function(): return m.load("kirito\0x"))

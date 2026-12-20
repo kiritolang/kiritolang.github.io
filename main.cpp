@@ -109,7 +109,7 @@ int repl(kirito::KiritoVM& vm) {
             if (vm.arena().deref(result).kind() != kirito::ValueKind::None)
                 std::cout << vm.stringify(result) << "\n";
         } catch (const kirito::KiritoError& e) {
-            std::cerr << "error: " << e.what() << " (line " << e.span.line << ":" << e.span.col << ")\n";
+            std::cerr << "error: " << e.message() << " (line " << e.span.line << ":" << e.span.col << ")\n";
         } catch (const std::exception& e) {
             std::cerr << "error: " << e.what() << "\n";  // e.g. an uncaught std::bad_alloc from a native
         }
@@ -252,14 +252,17 @@ int main(int argc, char** argv) {
                   << "  capacity=" << vm.arenaCapacity() << "\n";
     };
 
-    if (file.empty()) return repl(vm);
+    // Data that cannot be written any more (a full disk) must not end in a successful exit.
+    auto finish = [&vm](int code) { return kirito::flushOutput(vm) ? code : 1; };
+
+    if (file.empty()) return finish(repl(vm));
 
     // The script's own directory is also searched for sibling modules.
     std::error_code ec;
     std::filesystem::path scriptPath(file);
     if (scriptPath.has_parent_path()) dispatcher.addLibPath(scriptPath.parent_path().string());
 
-    std::ifstream in(file);
+    std::ifstream in(scriptPath);   // a path, not a String: on Windows that is read in the ANSI code page
     if (!in) { std::cerr << "ki: cannot open '" << file << "'\n"; return 1; }
     std::stringstream buffer;
     buffer << in.rdbuf();
@@ -287,16 +290,16 @@ int main(int argc, char** argv) {
         // traceback first (when the error unwound through function frames), then the error line.
         const std::string& where = e.file.empty() ? file : e.file;
         std::cerr << kirito::formatTraceback(e.traceback);
-        std::cerr << where << ":" << e.span.line << ":" << e.span.col << ": error: " << e.what() << "\n";
+        std::cerr << where << ":" << e.span.line << ":" << e.span.col << ": error: " << e.message() << "\n";
         reportGcStats();
-        return 1;
+        return finish(1);
     } catch (const std::exception& e) {
         // A native that throws a std::exception the user didn't catch (e.g. std::bad_alloc) must not
         // call std::terminate — report it and exit non-zero like any other error.
         std::cerr << file << ": error: " << e.what() << "\n";
         reportGcStats();
-        return 1;
+        return finish(1);
     }
     reportGcStats();
-    return 0;
+    return finish(0);
 }

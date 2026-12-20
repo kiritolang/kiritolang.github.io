@@ -1,0 +1,21 @@
+# A failing flush must reach the caller; a stream without flush is skipped.
+var io = import("io")
+var tee = import("tee")
+class Full:
+    var write = Function(self, data): return len(data)
+    var flush = Function(self): throw "disk full"
+class NoFlush:
+    var write = Function(self, data): return len(data)
+try:
+    tee.Tee(None, Full()).flush()
+    io.print("no error")
+catch as e:
+    io.print(e)
+io.print(tee.Tee(NoFlush(), NoFlush()).flush())
+var before = io.stdout
+try:
+    with tee.tee_stdout(Full()):
+        pass
+catch as e:
+    io.print(e)
+io.print(id(before) == id(io.stdout))

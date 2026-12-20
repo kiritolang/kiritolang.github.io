@@ -20,6 +20,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `tabular`: `Series.astype` throws on an unknown dtype, and `DataFrame(index=...)` checks the index length.
 - `int.isprobableprime` uses 40 rounds by default (was 25).
 - Float `//` is the exact floor and agrees with `%`: `1.0 // 0.1` is `9.0`, not `10.0`. `inf // x` is NaN.
+- `semver` rejects ranges that are not versions, such as `x-feature`, `1.0-maintenance`, `0x1.5.0` and a lone
+  `>=`. They matched nothing or everything, and `kpm install o/r@x-feature` took the highest tag, not the
+  branch.
+- An empty `collections` `deque`, `Counter` or `defaultdict` is falsy.
+- `tabular.readcsv` keeps whole numbers that do not fit an Integer as Strings. As Floats they lost digits.
+- `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, and an empty name.
+- `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`.
+- `sys.createprocess` and `sys.shell`: a child process inherits only its three standard streams, and a
+  `timeout` also covers output kept open by a program left in the background.
 - `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
 
 ### Language
@@ -101,6 +110,23 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `collections.deque` no longer slows down quadratically when popping from alternating ends.
 - `copy.deepcopy` keeps shared references and cycles that cross between containers and class instances.
 - `textwrap.wrap` collapses runs of spaces.
+- `find`, `index`, `count`, `startswith` and their variants with a `start` scanned the whole String on every
+  call, which made loops over one String, such as `xml.parse`, quadratic.
+- `tabular` means and medians of large Integers wrapped (six nanosecond timestamps were enough), and variances
+  there and in `statistics` lost the differences between large Integers. `statistics` parsed Strings as
+  numbers.
+- `tabular`: a table whose last column is dropped keeps its rows, a column of the wrong length no longer
+  breaks a table without rows, a mask may start with `None`, `df["c"] = range(n)` fills the rows,
+  `df.drop("name")` drops only that column, and `readcsv` skips blank lines before the header and a byte order
+  mark.
+- `itertools.combinations` of nearly all elements took exponential time or was refused as too large,
+  `islice` drew one element too many from a one-shot iterator, and `product` with an empty input could throw.
+- `csv.format` wrote a row of one empty field so that `parse` lost it, and long cells took quadratic time.
+- `semver` compares numeric prerelease identifiers of any size, accepts `^ 1.2.3`, `1.2.3 - *` and build
+  metadata in ranges, and sorts in O(n log n).
+- `heapq.nsmallest` and `nlargest` keep the order of equal elements.
+- `xml` decodes an entity that follows a stray `&`.
+- `tee` reports an error while flushing instead of hiding it.
 - `tensor.split` of an empty axis into a huge number of sections throws instead of hanging, and oversized
   section sizes are reported clearly.
 - `random.randrange` over a range close to the full 64 bits draws a member of it. The count of members
@@ -109,6 +135,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Seeking a file beyond what the file system can address throws. It was ignored, and the next read returned
   data from the old position.
 - `sys.exit` lost data that had been written to files still open.
+- A failed write (a full disk) was not reported by `flush`, `close`, the end of a `with` block, `io.print`,
+  `serialize.save`, `dump.save` and the end of the program. They throw, or the exit status is 1.
+- `serialize.save` emptied the existing file before it found out that the value cannot be serialized.
+- `json.stringify` crashed if the `_str_` of a key changed the container being written, and `serialize` and
+  `dump` did if a `_getstate_` changed it.
+- A `_setstate_` sees the restored members of its state and the variables its class captured. Derived values
+  could be silently wrong after `loads` and `copy.deepcopy`.
+- An error message that contains a NUL character was cut there. C++: `KiritoError::message()` returns it whole.
+- Loading a long chain of containers took time quadratic in its length.
+- Programs started by `sys.shell` and `sys.createprocess` ran with SIGPIPE ignored: `yes | head` never ended.
+- Two `parallel` workers that called `sys.createprocess` at the same time could deadlock: each child kept the
+  other's pipes open.
+- Windows: scripts and files with non-ASCII names can be opened.
+- `sys.createprocess` leaked file descriptors when there were too few to start the program.
+- `sys.getenv`, `setenv` and `unsetenv`, and the paths of `save` and `load`, reject a NUL character.
 - `time.make` gave a wrong date for a month above 14 or below -9, and `DateTime.format("%Z")` named the local
   time zone.
 - `math.floor` and `math.ceil` of an Integer beyond 2**53 could be off by one.

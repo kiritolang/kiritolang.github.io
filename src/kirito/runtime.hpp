@@ -1251,15 +1251,20 @@ inline const std::string& asStr(KiritoVM& vm, Handle h, const char* what) {
     return static_cast<const StrVal&>(o).value();
 }
 
-// Map a code-point index (negative counts from the end, out-of-range clamps) to a byte
-// offset into a UTF-8 string — for the optional start/end of the search methods.
-inline std::size_t cpIndexToByte(const std::string& s, int64_t cp) {
-    auto starts = utf8Starts(s);
-    int64_t n = static_cast<int64_t>(starts.size());
-    if (cp < 0) cp += n;
-    if (cp < 0) cp = 0;
-    if (cp >= n) return s.size();
-    return starts[static_cast<std::size_t>(cp)];
+// Map a code-point index (negative counts from the end, out-of-range clamps) to a byte offset and
+// back, for the positions of the search methods. Both use the String's cached offsets, so that a loop
+// of `find(sub, start)` over one long String does not scan it on every call.
+inline std::size_t cpIndexToByte(const StrVal& s, int64_t cp) {
+    const std::size_t count = s.isAscii() ? s.value().size() : s.codePointStarts().size();
+    if (cp < 0) cp = std::max<int64_t>(cp + static_cast<int64_t>(count), 0);
+    if (static_cast<uint64_t>(cp) >= count) return s.value().size();
+    const std::size_t i = static_cast<std::size_t>(cp);
+    return s.isAscii() ? i : s.codePointStarts()[i];
+}
+inline int64_t byteToCpIndex(const StrVal& s, std::size_t byte) {
+    if (s.isAscii()) return static_cast<int64_t>(byte);
+    const auto& starts = s.codePointStarts();
+    return std::lower_bound(starts.begin(), starts.end(), byte) - starts.begin();
 }
 
 // Decode a UTF-8 string to its code points (so edit distance is by character, not byte).
@@ -1310,25 +1315,20 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         // caught inside makeMethod before it None-fills the hole. (A05-2.)
         return makeMethod(vm, nm, std::move(params), std::move(guarded), std::vector<Handle>{self}, minArgs);
     };
-    auto recv = [](KiritoVM& vm, Handle self) -> const std::string& {
-        return static_cast<StrVal&>(vm.arena().deref(self)).value();
+    auto recvStr = [](KiritoVM& vm, Handle self) -> const StrVal& {
+        return static_cast<StrVal&>(vm.arena().deref(self));
     };
-    // Resolve the optional [start[, end]] arguments (args[from] onward) to a byte [lo, hi) window.
-    auto window = [&](KiritoVM& vm, std::span<const Handle> a, std::size_t from, const std::string& s)
-        -> std::pair<std::size_t, std::size_t> {
-        std::size_t lo = 0, hi = s.size();
+    auto recv = [recvStr](KiritoVM& vm, Handle self) -> const std::string& { return recvStr(vm, self).value(); };
+    // The part of the String that the optional [start[, end]] arguments (args[from] onward) select, and
+    // its byte offset.
+    auto window = [](KiritoVM& vm, std::span<const Handle> a, std::size_t from, const StrVal& s)
+        -> std::pair<std::string_view, std::size_t> {
+        std::size_t lo = 0, hi = s.value().size();
         if (a.size() > from && vm.arena().deref(a[from]).kind() != ValueKind::None)
             lo = cpIndexToByte(s, argInt(vm, a[from], "start"));
         if (a.size() > from + 1 && vm.arena().deref(a[from + 1]).kind() != ValueKind::None)
-            hi = cpIndexToByte(s, argInt(vm, a[from + 1], "end"));
-        if (hi < lo) hi = lo;
-        return {lo, hi};
-    };
-    // Byte offset -> code-point index (for returning a position).
-    auto byteToCp = [](const std::string& s, std::size_t bp) -> int64_t {
-        int64_t cp = 0;
-        for (std::size_t st : utf8Starts(s)) { if (st >= bp) break; ++cp; }
-        return cp;
+            hi = std::max(lo, cpIndexToByte(s, argInt(vm, a[from + 1], "end")));
+        return {std::string_view(s.value()).substr(lo, hi - lo), lo};
     };
 
     // Code-point-aware case conversion (handles ASCII + Latin-1 + Latin Extended-A, so Polish and
@@ -1395,18 +1395,16 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         });
     }
     if (name == "startswith")
-        return bindReq("startswith", 1, {"prefix", "start", "end"}, [self, recv, window](KiritoVM& vm, std::span<const Handle> a) {
-            const std::string& s = recv(vm, self);
+        return bindReq("startswith", 1, {"prefix", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
+            const StrVal& s = recvStr(vm, self);
             const std::string& p = asStr(vm, a[0], "startswith");
-            auto [lo, hi] = window(vm, a, 1, s);
-            return vm.makeBool(lo + p.size() <= hi && s.compare(lo, p.size(), p) == 0);
+            return vm.makeBool(window(vm, a, 1, s).first.starts_with(p));
         });
     if (name == "endswith")
-        return bindReq("endswith", 1, {"suffix", "start", "end"}, [self, recv, window](KiritoVM& vm, std::span<const Handle> a) {
-            const std::string& s = recv(vm, self);
+        return bindReq("endswith", 1, {"suffix", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
+            const StrVal& s = recvStr(vm, self);
             const std::string& p = asStr(vm, a[0], "endswith");
-            auto [lo, hi] = window(vm, a, 1, s);
-            return vm.makeBool(hi >= p.size() && hi - p.size() >= lo && s.compare(hi - p.size(), p.size(), p) == 0);
+            return vm.makeBool(window(vm, a, 1, s).first.ends_with(p));
         });
     if (name == "replace")
         return bindReq("replace", 2, {"old", "new", "count"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
@@ -1452,33 +1450,26 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             return vm.makeString(std::move(s));
         });
     if (name == "count")
-        return bindReq("count", 1, {"sub", "start", "end"}, [self, recv, window](KiritoVM& vm, std::span<const Handle> a) {
-            const std::string& s = recv(vm, self);
+        return bindReq("count", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
+            const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], "count");
-            auto [lo, hi] = window(vm, a, 1, s);
+            const auto [text, lo] = window(vm, a, 1, s);
+            // The empty string occurs at every code-point boundary (so "abc".count("") == 4: before each
+            // character and after the last).
+            if (sub.empty()) return vm.makeInt(byteToCpIndex(s, lo + text.size()) - byteToCpIndex(s, lo) + 1);
             int64_t n = 0;
-            if (sub.empty()) {
-                // The empty string occurs at every code-point boundary in the window
-                // (so "abc".count("") == 4 — before each character and after the last).
-                auto starts = utf8Starts(s);
-                starts.push_back(s.size());
-                for (std::size_t b : starts)
-                    if (b >= lo && b <= hi) ++n;
-                return vm.makeInt(n);
-            }
-            for (std::size_t pos = s.find(sub, lo); pos != std::string::npos && pos + sub.size() <= hi;
-                 pos = s.find(sub, pos + sub.size()))
+            for (std::size_t pos = text.find(sub); pos != std::string_view::npos; pos = text.find(sub, pos + sub.size()))
                 ++n;
             return vm.makeInt(n);
         });
     if (name == "find")
-        return bindReq("find", 1, {"sub", "start", "end"}, [self, recv, window, byteToCp](KiritoVM& vm, std::span<const Handle> a) {
-            const std::string& s = recv(vm, self);
+        return bindReq("find", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
+            const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], "find");
-            auto [lo, hi] = window(vm, a, 1, s);
-            std::size_t bp = s.find(sub, lo);
-            if (bp == std::string::npos || bp + sub.size() > hi) return vm.makeInt(-1);
-            return vm.makeInt(byteToCp(s, bp));
+            const auto [text, lo] = window(vm, a, 1, s);
+            const std::size_t at = text.find(sub);
+            if (at == std::string_view::npos) return vm.makeInt(-1);
+            return vm.makeInt(byteToCpIndex(s, lo + at));
         });
     if (name == "split")
         return bind("split", {"sep", "maxsplit"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
@@ -1576,26 +1567,26 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         });
     // index(sub[, start[, end]]): like find but throws if not found.
     if (name == "index")
-        return bindReq("index", 1, {"sub", "start", "end"}, [self, recv, window, byteToCp](KiritoVM& vm, std::span<const Handle> a) {
-            const std::string& s = recv(vm, self);
+        return bindReq("index", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
+            const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], "index");
-            auto [lo, hi] = window(vm, a, 1, s);
-            std::size_t bp = s.find(sub, lo);
-            if (bp == std::string::npos || bp + sub.size() > hi) throw KiritoError("substring not found");
-            return vm.makeInt(byteToCp(s, bp));
+            const auto [text, lo] = window(vm, a, 1, s);
+            const std::size_t at = text.find(sub);
+            if (at == std::string_view::npos) throw KiritoError("substring not found");
+            return vm.makeInt(byteToCpIndex(s, lo + at));
         });
     if (name == "rfind" || name == "rindex") {
         bool raise = name == "rindex";
-        return bindReq(std::string(name), 1, {"sub", "start", "end"}, [self, recv, raise, window, byteToCp](KiritoVM& vm, std::span<const Handle> a) {
-            const std::string& s = recv(vm, self);
+        return bindReq(std::string(name), 1, {"sub", "start", "end"}, [self, recvStr, raise, window](KiritoVM& vm, std::span<const Handle> a) {
+            const StrVal& s = recvStr(vm, self);
             const std::string& sub = asStr(vm, a[0], raise ? "rindex" : "rfind");
-            auto [lo, hi] = window(vm, a, 1, s);
-            std::size_t bp = (hi >= sub.size()) ? s.rfind(sub, hi - sub.size()) : std::string::npos;
-            if (bp == std::string::npos || bp < lo) {
+            const auto [text, lo] = window(vm, a, 1, s);
+            const std::size_t at = text.rfind(sub);
+            if (at == std::string_view::npos) {
                 if (raise) throw KiritoError("substring not found");
                 return vm.makeInt(-1);
             }
-            return vm.makeInt(byteToCp(s, bp));
+            return vm.makeInt(byteToCpIndex(s, lo + at));
         });
     }
     // Character-class predicates (non-empty string, all code points satisfy the test).

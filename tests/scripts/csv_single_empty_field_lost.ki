@@ -1,0 +1,8 @@
+# A last row of one empty field survives format + parse.
+var io = import("io")
+var csv = import("csv")
+for rows in [[[""]], [["a"], [""]], [[""], [""]], [["a", ""]], [["", "x"], [""], ["y"]]]:
+    io.print(csv.format(rows).replace("\n", "|"), csv.parse(csv.format(rows)) == rows)
+# One long cell takes linear time (a minute when every character copies the cell).
+var cell = "x" * 400000
+io.print(len(csv.parse("\"" + cell + "\"")[0][0]))

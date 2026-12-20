@@ -1,0 +1,5 @@
+True ['é 中.ki']
+import("io").print("script ran")
+script ran
+True [1, 2]
+True [1, 2]

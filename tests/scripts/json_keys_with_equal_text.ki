@@ -1,0 +1,9 @@
+# Two keys with the same text were both written, so that reading the JSON back lost one of the values.
+var io = import("io")
+var json = import("json")
+for value in [{1: "a", "1": "b"}, [{None: 1, "null": 2}], {1.5: 1, "x": {True: 1, "true": 2}}, {1: "a", "2": "b", None: {"1": 0}}]:
+    for indent in [0, 2]:
+        try:
+            io.print(json.stringify(value, indent))
+        catch as e:
+            io.print(e)

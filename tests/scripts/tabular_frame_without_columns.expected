@@ -1,0 +1,5 @@
+[2, 0] [2, 0] [1, 2]
+[2, 1] [5, 6]
+DataFrame: new column length must match row count
+[0, 1] {'a': []}
+{'a': [2]}

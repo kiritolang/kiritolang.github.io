@@ -255,12 +255,11 @@ inline void escapeString(const std::string& s, std::string& out) {
 // `true`/`false`/`null` (not Kirito's `"True"`/`"None"`, which would not round-trip); other non-string
 // scalars use their str() text. (Non-string keys already sit outside strict JSON, but at least emit
 // the canonical tokens so a Bool/None key is valid JSON.)
-inline void writeJsonKey(KiritoVM& vm, Handle k, std::string& out) {
+inline std::string keyText(KiritoVM& vm, Handle k) {
     const Object& ko = vm.arena().deref(k);
-    if (ko.kind() == ValueKind::String) { escapeString(static_cast<const StrVal&>(ko).value(), out); return; }
-    if (ko.kind() == ValueKind::Bool) { escapeString(static_cast<const BoolVal&>(ko).value() ? "true" : "false", out); return; }
-    if (ko.kind() == ValueKind::None) { escapeString("null", out); return; }
-    escapeString(vm.stringify(k), out);
+    if (ko.kind() == ValueKind::Bool) return static_cast<const BoolVal&>(ko).value() ? "true" : "false";
+    if (ko.kind() == ValueKind::None) return "null";
+    return vm.stringify(k);
 }
 
 // JSON float text. Finite values use the SHORTEST round-tripping form (so dumps->loads recovers the
@@ -273,7 +272,9 @@ inline std::string jsonFloat(double d) {
     return floatToRoundtrip(d);
 }
 
-inline void write(KiritoVM& vm, Handle h, std::string& out, fum::unordered_set<const Object*>& active) {
+// Append the JSON text of `h` to `out`, with `indent` spaces per nesting level (0: all on one line).
+// `active` holds the containers being written, outermost first.
+inline void write(KiritoVM& vm, Handle h, std::string& out, fum::unordered_set<const Object*>& active, int indent = 0) {
     const Object& o = vm.arena().deref(h);
     switch (o.kind()) {
         case ValueKind::None: { out += "null"; return; } break;
@@ -281,81 +282,45 @@ inline void write(KiritoVM& vm, Handle h, std::string& out, fum::unordered_set<c
         case ValueKind::Integer: { out += std::to_string(static_cast<const IntVal&>(o).value()); return; } break;
         case ValueKind::Float: { out += jsonFloat(static_cast<const FloatVal&>(o).value()); return; } break;
         case ValueKind::String: { escapeString(static_cast<const StrVal&>(o).value(), out); return; } break;
-        default: { break; } break;
+        case ValueKind::List: case ValueKind::Array: case ValueKind::Dict: break;
+        default: throw KiritoError("cannot serialize '" + o.typeName() + "' to JSON");
     }
     if (active.count(&o)) throw KiritoError("cannot serialize a cyclic structure to JSON");
     if (active.size() > 1000) throw KiritoError("structure too deeply nested to serialize to JSON");
-    active.insert(&o);
-    if (o.kind() == ValueKind::List || o.kind() == ValueKind::Array) {
-        out += '[';
-        const auto& l = static_cast<const ListVal&>(o);
-        for (std::size_t i = 0; i < l.elems.size(); ++i) { if (i) out += ", "; write(vm, l.elems[i], out, active); }
-        out += ']';
-    } else if (o.kind() == ValueKind::Dict) {
-        out += '{';
-        const auto& d = static_cast<const DictVal&>(o);
-        bool first = true;
-        for (Handle k : d.keys()) {
-            if (!first) out += ", ";
-            first = false;
-            writeJsonKey(vm, k, out);
-            out += ": ";
-            write(vm, *d.find(vm.arena(), k), out, active);
-        }
-        out += '}';
-    } else {
-        active.erase(&o);
-        throw KiritoError("cannot serialize '" + o.typeName() + "' to JSON");
-    }
-    active.erase(&o);
-}
+    const bool dict = o.kind() == ValueKind::Dict;
+    // The text of a key is Kirito code (_str_) that may change any container of the graph, so write a
+    // rooted snapshot of this one (a Dict gives key0, val0, key1, ...).
+    RootScope roots(vm);
+    std::vector<Handle> members;
+    o.children(members);
+    roots.addAll(members);
+    // Distinct keys may have the same text (1 and "1"), and JSON would keep only one of the values.
+    // Strings alone cannot collide, so only a Dict with other keys pays for the check.
+    bool mixedKeys = false;
+    for (std::size_t i = 0; dict && i < members.size(); i += 2)
+        mixedKeys = mixedKeys || vm.arena().deref(members[i]).kind() != ValueKind::String;
+    fum::unordered_set<std::string> seen;
+    auto newLine = [&] {
+        if (indent > 0) out.append(1, '\n').append(active.size() * static_cast<std::size_t>(indent), ' ');
+    };
 
-// Pretty-printing variant: `indent` spaces per nesting level.
-inline void writeIndented(KiritoVM& vm, Handle h, std::string& out,
-                          fum::unordered_set<const Object*>& active, int indent, int depth) {
-    const Object& o = vm.arena().deref(h);
-    switch (o.kind()) {
-        case ValueKind::None: { out += "null"; return; } break;
-        case ValueKind::Bool: { out += static_cast<const BoolVal&>(o).value() ? "true" : "false"; return; } break;
-        case ValueKind::Integer: { out += std::to_string(static_cast<const IntVal&>(o).value()); return; } break;
-        case ValueKind::Float: { out += jsonFloat(static_cast<const FloatVal&>(o).value()); return; } break;
-        case ValueKind::String: { escapeString(static_cast<const StrVal&>(o).value(), out); return; } break;
-        default: { break; } break;
-    }
-    if (active.count(&o)) throw KiritoError("cannot serialize a cyclic structure to JSON");
-    if (active.size() > 1000) throw KiritoError("structure too deeply nested to serialize to JSON");
     active.insert(&o);
-    std::string pad((depth + 1) * indent, ' '), padEnd(depth * indent, ' ');
-    if (o.kind() == ValueKind::List || o.kind() == ValueKind::Array) {
-        const auto& l = static_cast<const ListVal&>(o);
-        if (l.elems.empty()) { out += "[]"; active.erase(&o); return; }
-        out += "[\n";
-        for (std::size_t i = 0; i < l.elems.size(); ++i) {
-            if (i) out += ",\n";
-            out += pad;
-            writeIndented(vm, l.elems[i], out, active, indent, depth + 1);
-        }
-        out += "\n" + padEnd + "]";
-    } else if (o.kind() == ValueKind::Dict) {
-        const auto& d = static_cast<const DictVal&>(o);
-        auto ks = d.keys();
-        if (ks.empty()) { out += "{}"; active.erase(&o); return; }
-        out += "{\n";
-        bool first = true;
-        for (Handle k : ks) {
-            if (!first) out += ",\n";
-            first = false;
-            out += pad;
-            writeJsonKey(vm, k, out);
+    out += dict ? '{' : '[';
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        if (i) out += indent > 0 ? "," : ", ";
+        newLine();
+        if (dict) {
+            const std::string key = keyText(vm, members[i++]);
+            if (mixedKeys && !seen.insert(key).second)
+                throw KiritoError("cannot serialize a Dict to JSON: two keys have the text '" + key + "'");
+            escapeString(key, out);
             out += ": ";
-            writeIndented(vm, *d.find(vm.arena(), k), out, active, indent, depth + 1);
         }
-        out += "\n" + padEnd + "}";
-    } else {
-        active.erase(&o);
-        throw KiritoError("cannot serialize '" + o.typeName() + "' to JSON");
+        write(vm, members[i], out, active, indent);
     }
     active.erase(&o);
+    if (!members.empty()) newLine();
+    out += dict ? '}' : ']';
 }
 
 }  // namespace json
@@ -373,16 +338,13 @@ public:
         m.fn("stringify", {{"value"}, {"indent", "Integer", vm.makeInt(0)}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // stringify(value[, indent]): compact by default; pretty-printed with `indent` spaces.
             Args args(vm, a, "json.stringify");
-            std::string out;
-            fum::unordered_set<const Object*> active;
-            // Validate indent BEFORE narrowing to int: a huge value would overflow the
-            // `(depth+1)*indent` pad-width arithmetic (signed UB) and, short of that, OOM with a raw
-            // std::string allocator error. Cap it to a sane maximum with a clear message.
+            // A huge indent would run out of memory with a raw allocator error: cap it with a clear message.
             int64_t indent64 = args.size() > 1 ? args[1].asInt("json.stringify indent") : 0;
             if (indent64 > 100) throw KiritoError("json.stringify: indent too large (maximum 100)");
             int indent = indent64 > 0 ? static_cast<int>(indent64) : 0;
-            if (indent > 0) json::writeIndented(vm, args[0], out, active, indent, 0);
-            else json::write(vm, args[0], out, active);
+            std::string out;
+            fum::unordered_set<const Object*> active;
+            json::write(vm, args[0], out, active, indent);
             return Value(vm, std::move(out));
         });
         // Convenience aliases.

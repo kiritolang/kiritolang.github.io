@@ -1,0 +1,27 @@
+# Arguments the library modules accepted and then mistreated.
+var io = import("io")
+var it = import("itertools")
+var tb = import("tabular")
+var arg = import("arg")
+var attempt = Function(fn):
+    try:
+        io.print(fn())
+    catch as e:
+        io.print(e)
+io.print(it.product([range(10000), range(10000), []]))       # empty, not too large
+var df = tb.DataFrame({"n": [1, 2, 3], "name": ["x", "y", "z"]})
+io.print(df.drop("name").columns)                            # not every column whose name is a part of "name"
+df["r"] = range(3)
+df["m"] = map(Function(x): return x * x, [1, 2, 3])
+df["s"] = "ab"
+io.print(df.todict())
+attempt(Function(): return tb.DataFrame([], ["a", "a"]))
+io.print(tb.readcsv(chr(65279) + "id\n1").columns)           # a byte order mark is no part of the name
+attempt(Function(): return arg.Parser().positional("rest"))
+attempt(Function(): return arg.Parser().flag(""))
+attempt(Function(): return arg.Parser().option("rest", 1))
+# Frames without columns.
+var bare = tb.DataFrame(index = ["p", "q"])
+io.print(bare.shape(), bare.torows(), bare[[True, False]].index, bare.head(1).index, tb.concat([bare, bare]).shape())
+attempt(Function(): return bare.assign("c", [1, 2, 3]))
+io.print(bare.assign("c", 7).todict(), tb.DataFrame().assign("c", [1, 2, 3]).shape(), tb.DataFrame([[], []]).shape())

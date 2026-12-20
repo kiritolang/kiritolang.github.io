@@ -1,0 +1,16 @@
+# Range forms that were accepted but matched nothing, or the wrong versions.
+var io = import("io")
+var s = import("semver")
+for c in [["1.2.5", "^ 1.2.3"], ["1.2.5", "~ 1.2.3"], ["5.0.0", "^*"], ["5.0.0", "~x"], ["1.5.0", "1.2.3 - *"],
+          ["1.2.3", "1.2.3+b1"], ["1.5.0", ">=1.2.3+b1 <2"], ["2.0.0", "^ 1.2.3"]]:
+    io.print(c[0], "in", c[1], s.satisfies(c[0], c[1]))
+io.print(s.validrange("0x1.5.0"), s.validrange("+1.2.0"), s.validrange("^1.2.3-be@ta"), s.validrange("^1.2.3-"))
+# Numeric prerelease identifiers have no size limit.
+io.print(s.compare("1.0.0-99999999999999999999", "1.0.0-100000000000000000000"), s.compare("1.0.0-007", "1.0.0-7"))
+io.print(s.sort(["1.0.0", "1.0.0-100000000000000000000", "1.0.0-99999999999999999999", "1.0.0-2"]))
+io.print(s.maxsatisfying(["1.0.0-99999999999999999999", "1.0.0-2"], ">=1.0.0-1"))
+# Equal precedence keeps the input order in both directions.
+io.print(s.sort(["1.0.0+a", "1.0.0+b"]), s.rsort(["1.0.0+a", "1.0.0+b", "2.0.0"]))
+# Sorting is O(n log n): quadratic sorting of these took minutes.
+var many = List(map(Function(i): return "1." + String(i * 7919 % 4000) + ".0", range(4000)))
+io.print(s.sort(many)[3999], s.rsort(many)[0])

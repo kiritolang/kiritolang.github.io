@@ -1,0 +1,28 @@
+# _setstate_ ran before the members of its state were restored, so derived data was silently wrong.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+class Money:
+    var amount = 0
+    var _init_ = Function(self, a):
+        self.amount = a
+    var _hash_ = Function(self): return self.amount
+    var _eq_ = Function(self, o): return self.amount == o.amount
+    var _getstate_ = Function(self): return self.amount
+    var _setstate_ = Function(self, s):
+        self.amount = s
+class Cart:
+    var _init_ = Function(self, items, tags):
+        self.items = items
+        self.tags = tags
+        self.total = sum(map(Function(m): return m.amount, items))
+        self.count = len(tags)
+    var _getstate_ = Function(self): return [self.items, self.tags]
+    var _setstate_ = Function(self, s):
+        self._init_(s[0], s[1])
+var c = Cart([Money(10), Money(20)], Set([Money(5), Money(6)]))
+for m in [dump, serialize]:
+    var r = m.loads(m.dumps(c))
+    io.print(r.total, r.count, Money(5) in r.tags)
+    var outer = m.loads(m.dumps(Cart([Money(1)], Set([]))))
+    io.print(outer.total)

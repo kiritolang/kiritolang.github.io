@@ -1,0 +1,36 @@
+# Data still buffered when the disk was full was lost without an error by close, flush, `with` and save.
+var io = import("io")
+var path = import("path")
+var dump = import("dump")
+var serialize = import("serialize")
+var report = Function(label, f):
+    try:
+        discard f()
+        io.print(label, "no error")
+    catch as e:
+        io.print(label, "throws")
+var closed = Function():
+    var f = io.open("/dev/full", "w")
+    f.write("data")
+    f.close()
+var flushed = Function():
+    with io.open("/dev/full", "w") as f:     # an open file with unwritable data would fail the exit
+        f.write("data")
+        f.flush()
+var scoped = Function():
+    with io.open("/dev/full", "w") as f:
+        f.write("data")
+var after = Function():
+    var f = io.open(path.join(path.gettempdir(), "kirito_flush_closed"), "w")
+    f.close()
+    f.flush()
+if path.exists("/dev/full"):
+    report("close", closed)
+    report("flush", flushed)
+    report("with", scoped)
+    report("serialize.save", Function(): return serialize.save([1], "/dev/full"))
+    report("dump.save", Function(): return dump.save([1], "/dev/full"))
+else:
+    for label in ["close", "flush", "with", "serialize.save", "dump.save"]:
+        io.print(label, "throws")
+report("flush after close", after)

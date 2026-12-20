@@ -1,0 +1,12 @@
+# Loading took time quadratic in the length of a chain of containers that ends in an instance.
+var io = import("io")
+var serialize = import("serialize")
+var time = import("time")
+var n = 100000
+var chain = " ".join(map(Function(i): return f"L 1 {i + 1}", range(n)))
+var start = time.monotonic()
+try:
+    discard serialize.loads(f"KSER1 {n + 1} {chain} P 8 DateTime 0 0")
+catch as e:
+    io.print(e)
+io.print("fast" if time.monotonic() - start < 5 else "slow")

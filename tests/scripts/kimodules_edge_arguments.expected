@@ -1,0 +1,11 @@
+[]
+['n']
+{'n': [1, 2, 3], 'name': ['x', 'y', 'z'], 'r': [0, 1, 2], 'm': [1, 4, 9], 's': ['ab', 'ab', 'ab']}
+DataFrame: duplicate column name a
+['id']
+arg: the name 'rest' is reserved for surplus positionals
+arg: an argument needs a name
+arg: the name 'rest' is reserved for surplus positionals
+[2, 0] [{}, {}] ['p'] ['p'] [4, 0]
+DataFrame: new column length must match row count
+{'c': [7, 7]} [3, 1] [2, 0]

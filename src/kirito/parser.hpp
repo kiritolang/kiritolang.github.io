@@ -1038,7 +1038,7 @@ private:
             Parser sub(std::move(tokens), lex.source(), span, exprDepth_ + 1);  // carry nesting so deep f-string nesting is bounded
             prog = sub.parseProgram();
         } catch (const KiritoError& err) {
-            throw KiritoError(err.what(), span);
+            throw KiritoError(err.message(), span);
         }
         if (prog.stmts.size() != 1)
             throw KiritoError("f-string '{...}' must contain a single expression", span);

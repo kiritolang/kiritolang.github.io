@@ -1,0 +1,8 @@
+setenv: the value must not contain a NUL byte
+setenv: the name must not contain a NUL byte
+getenv: the name must not contain a NUL byte
+unsetenv: the name must not contain a NUL byte
+save: embedded NUL byte in path
+load: embedded NUL byte in path
+save: embedded NUL byte in path
+load: embedded NUL byte in path

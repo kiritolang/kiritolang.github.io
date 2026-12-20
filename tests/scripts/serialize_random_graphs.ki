@@ -1,0 +1,64 @@
+# Random graphs of instances with and without _setstate_, in Lists, Sets and as Dict keys: values derived in
+# _setstate_ are right and every key is found again.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+var random = import("random")
+class S:
+    var _init_ = Function(self, n, kids):
+        self.n = n
+        self.kids = kids
+        self.total = n + sum(map(Function(k): return k.total if type(k) == "S" else 0, kids))
+    var _hash_ = Function(self): return self.n
+    var _eq_ = Function(self, o): return id(self) == id(o) or type(o) == "S" and self.n == o.n
+    var _getstate_ = Function(self): return [self.n, self.kids]
+    var _setstate_ = Function(self, s): self._init_(s[0], s[1])
+class O:
+    var _init_ = Function(self, s): self.s = s
+    var _hash_ = Function(self): return self.s.total
+    var _eq_ = Function(self, o): return type(o) == "O" and self.s == o.s
+var bad = 0
+for seed in range(60):
+    var r = random.Random(seed)
+    var pool = [S(0, [])]
+    for i in range(1, 25):
+        var kids = []
+        for j in range(r.randint(0, 4)):
+            kids.append(pool[r.randint(0, len(pool) - 1)])
+        var pick = r.randint(0, 5)
+        if pick < 3:
+            pool.append(S(i, kids))
+        elif pick == 3:
+            var c = Set()
+            for k in kids:
+                if type(k) == "S" or type(k) == "O":
+                    c.add(k)
+            pool.append(c)
+        elif pick == 4:
+            var d = {}
+            for k in kids:
+                if type(k) == "S" or type(k) == "O":
+                    d[k] = kids
+            pool.append(d)
+        else:
+            pool.append(O(S(100 + i, kids)))
+    for m in [dump, serialize]:
+        var back = m.loads(m.dumps(pool))
+        if String(m.dumps(back)) != String(m.dumps(m.loads(m.dumps(back)))):
+            bad = bad + 1
+        for i in range(len(pool)):
+            var p = pool[i]
+            var b = back[i]
+            if type(p) == "S" and p.total != b.total:
+                bad = bad + 1
+            elif type(p) == "O" and (p.s.total != b.s.total or b != p):
+                bad = bad + 1
+            elif type(p) == "Set":
+                for k in p:
+                    if not (k in b):
+                        bad = bad + 1
+            elif type(p) == "Dict":
+                for k in p.keys():
+                    if not (k in b):
+                        bad = bad + 1
+io.print("bad", bad)

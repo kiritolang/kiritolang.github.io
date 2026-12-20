@@ -139,9 +139,10 @@ Without an `@`, `kpm` installs the repository's **default branch**, not a tag (u
 same install constrains it). To get the newest release, write `@*`.
 
 `kpm` tells refs and constraints apart with `semver.validrange`: a parseable range is a constraint, anything
-else a literal ref. A commit id abbreviated to digits only therefore reads as a version: use a longer one.
-The constraint you wrote is recorded, so `kpm update` / `kpm outdated` **re-resolve** it against tags published
-since. Installing the package again with another constraint replaces it.
+else a literal ref, also a branch such as `x-feature` or `1.0-maintenance`. A commit id abbreviated to digits
+only therefore reads as a version: use a longer one. The constraint you wrote is recorded, so `kpm update` /
+`kpm outdated` **re-resolve** it against tags published since. Installing the package again with another
+constraint replaces it.
 
 **Prereleases** (`v1.2.0-rc.1`) are excluded from constraint matches unless your constraint pins the
 same `major.minor.patch` with its own prerelease (the node-semver default) — so a plain `^1.0.0` never

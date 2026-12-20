@@ -1,0 +1,6 @@
+# A whole number beyond 64 bits stays text: as a Float it would lose digits. Blank lines before the header are skipped.
+var io = import("io")
+var tb = import("tabular")
+var df = tb.readcsv("\n\nid,x\n12345678901234567890,1e3\n-98765432109876543210,7\n")
+io.print(df.columns, df.torows())
+io.print(tb.readcsv(df.tocsv()).todict() == df.todict())

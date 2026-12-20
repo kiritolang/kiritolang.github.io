@@ -474,6 +474,7 @@ class KiritoError : public KiritoThrow {       // exceptions.hpp
 public:
     explicit KiritoError(std::string message, SourceSpan sp = {});
     const char* what() const noexcept override; // returns the message
+    const std::string& message() const noexcept; // the same, also if it contains a NUL
 };
 ```
 

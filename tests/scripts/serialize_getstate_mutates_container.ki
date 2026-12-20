@@ -1,0 +1,46 @@
+# _getstate_ that changes the List, Dict, Set or instance being serialized read freed memory or crashed.
+# What is written is the container as it was when its turn came.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+var items = []
+var table = {}
+var group = Set()
+class Holder:
+    pass
+var holder = Holder()
+class Key:
+    var _hash_ = Function(self): return 1
+    var _eq_ = Function(self, other): return id(self) == id(other)
+    var _setstate_ = Function(self, s): return None
+class Grow(Key):
+    var _getstate_ = Function(self):
+        for i in range(100):
+            items.append("x" + String(i))
+        return 1
+class Clear(Key):
+    var _getstate_ = Function(self):
+        items.clear()
+        table.clear()
+        group.clear()
+        holder.a = None
+        holder.b = None
+        for i in range(200):
+            discard ["junk", i]
+        return 1
+for m in [dump, serialize]:
+    for cls in [Grow, Clear]:
+        for source in [items, table, group]:
+            items.clear()
+            table.clear()
+            group.clear()
+            for i in range(4):
+                items.append(cls())
+                items.append("item" + String(i))
+                table["k" + String(i)] = cls()
+                group.add(cls())
+            var back = m.loads(m.dumps(source))
+            io.print(type(back), len(back), back[7] if type(back) == "List" else "")
+        holder.a = cls()
+        holder.b = ["kept"]
+        io.print(m.loads(m.dumps(holder)).b)

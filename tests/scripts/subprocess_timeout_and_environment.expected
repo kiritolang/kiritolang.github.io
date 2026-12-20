@@ -1,0 +1,6 @@
+timeout enforced
+writer ended
+3
+pipe failed
+0
+createprocess/shell: timeout must not be NaN

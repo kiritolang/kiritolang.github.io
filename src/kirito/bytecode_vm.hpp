@@ -600,7 +600,7 @@ public:
             // swapping the order would send a KiritoError into the throw-handler with
             // .value == Handle{} and mis-unwind.
             appendFrame(e.traceback, ip, code);
-            Handle s = vm_.makeString(e.what());
+            Handle s = vm_.makeString(e.message());
             if (!unwind(s, e.span, ip)) throw;
             vm_.setLastTraceback(e.traceback);
           } catch (KiritoThrow& t) {  // non-const: append this frame to the traceback before re-throwing

@@ -33,8 +33,9 @@ The declaration methods return the parser, so they chain.
 `parse` accepts `--name value`, `--name=value`, and the short forms `-n value` and `-f`, where the letter is
 the first letter of a name (flags are matched before options, each in declaration order). After a bare `--`
 every token is positional. A token such as `-5` is a positional too, so negative numbers need no `--`. Surplus
-positionals are collected under the `"rest"` key, which is always present. Short forms do not combine (`-n5`
-and `-xy` are positionals), and a value attached to a flag is ignored (`--loud=0` still sets it).
+positionals are collected under the `"rest"` key, which is always present, so no argument may have that name
+(declaring one throws, as does an empty name). Short forms do not combine (`-n5` and `-xy` are positionals),
+and a value attached to a flag is ignored (`--loud=0` still sets it).
 
 An unknown option, a missing positional, an option without its value, and a value that cannot be converted
 throw.
@@ -93,8 +94,8 @@ O(log n), an insertion O(n).
 - `Counter([items]) → Counter` — a multiset that counts the elements of an iterable.
 - `defaultdict(factory) → defaultdict` — a mapping that fills a missing key with `factory()`.
 
-None of them defines `==` by content: two containers are equal only if they are the same object. There is no
-ordered dict, because a `Dict` keeps insertion order.
+An empty one is falsy, so `while queue:` works. None of them defines `==` by content: two containers are equal
+only if they are the same object. There is no ordered dict, because a `Dict` keeps insertion order.
 
 ### deque object
 
@@ -314,7 +315,8 @@ this.
 
 - `parse(text: String) → List` — the rows, each a List of String fields.
 - `parserow(line: String) → List` — the fields of one row; a newline outside quotes is ordinary data here.
-- `format(rows) → String` — rows joined with `\n`, without a trailing newline.
+- `format(rows) → String` — rows joined with `\n`, without a trailing newline. A row of one empty field is
+  written as `""`, so `parse` returns the same rows.
 - `formatrow(fields) → String` — one row. A field that contains a comma, a quote or a line break is quoted.
 
 A quote opens a quoted field only at the start of the field; elsewhere it is ordinary data (`a"b` is the field
@@ -445,6 +447,8 @@ A min-heap kept in an ordinary List. The elements are compared with `<`.
 - `nlargest(n, items) → List` — the `n` largest elements, largest first (`[]` for `n ≤ 0`).
 - `nsmallest(n, items) → List` — the `n` smallest elements, smallest first (`[]` for `n ≤ 0`).
 
+`nlargest` and `nsmallest` sort `items`, and keep equal elements in their order there.
+
 ---
 
 ## int
@@ -520,9 +524,10 @@ Console I/O, files and in-memory buffers. Path and filesystem operations live in
 
 ### Console
 
-The functions act on whatever `io.stdout`, `io.stderr` and `io.stdin` hold. These are module attributes you
-can rebind to a File, a BytesIO, or any object with the methods that are needed (`write` for output,
-`readline` and `read` for input). The `stream =` keyword redirects a single call.
+A write that fails, for example because the disk is full, throws `write failed: …`. The functions act on
+whatever `io.stdout`, `io.stderr` and `io.stdin` hold. These are module attributes you can rebind to a File, a
+BytesIO, or any object with the methods that are needed (`write` for output, `readline` and `read` for input).
+The `stream =` keyword redirects a single call.
 
 - `print(*args, stream = io.stdout) → None` — write the arguments separated by spaces, then a newline, and
   flush.
@@ -565,8 +570,8 @@ text file keeps its `\r`. Positions and sizes count **bytes**, not characters, a
 
 ### File object
 
-Reading from a file not opened for reading, writing to one not opened for writing, and any read, write, `seek`
-or `tell` on a closed file throw. Iterating yields the remaining lines one at a time, without their newlines.
+Reading from a file not opened for reading, writing to one not opened for writing, and any operation but
+`close` on a closed file throw. Iterating yields the remaining lines one at a time, without their newlines.
 
 - `f.read([size]) → String | Bytes` — read up to `size` bytes, or the rest of the file.
 - `f.readline() → String | Bytes` — read one line, without its newline. At the end of the file it returns
@@ -580,6 +585,11 @@ or `tell` on a closed file throw. Iterating yields the remaining lines one at a 
 - `f.flush() → None` — hand buffered output to the operating system.
 - `f.close() → None` — close the file; closing it again does nothing. Leaving a `with` block closes it, and so
   does garbage collection.
+
+Written data is buffered, so a full disk may show only in a later `write`, in `flush`, or in `close`: each of
+them throws `write failed: <path>`. Data still buffered when the program ends is written then; if that fails,
+the error is printed to `stderr` and the exit code is `1`. An error while garbage collection closes a file is
+**not** reported, so use `with`.
 
 ### BytesIO object
 
@@ -617,7 +627,8 @@ argument is a single List, because Kirito has no argument spreading: `chain([[1,
 - `cycle(iterable, times) → List` — the elements of the iterable, `times` times over.
 - `chain(lists) → List` — the elements of a list-of-iterables, one after another.
 - `islice(iterable, start, stop, step = 1) → List` — the elements at positions `start`, `start + step`, ...
-  before `stop`. A negative `start` or `stop` and a `step` below 1 throw.
+  before `stop`. Nothing after position `stop - 1` is drawn from the iterable, so a one-shot iterator can be
+  read piece by piece. A negative `start` or `stop` and a `step` below 1 throw.
 - `accumulate(iterable, func = None) → List` — running sums, or running results of the two-argument `func`.
 - `product(lists) → List` — the Cartesian product of a list-of-iterables; `product([])` is `[[]]`.
 - `permutations(items, r = None) → List` — the orderings of `r` elements (all by default).
@@ -650,7 +661,8 @@ two and `product` throw rather than build more than 10,000,000 results.
 `stringify` accepts `None`, `Bool`, `Integer`, `Float`, `String`, `List` and `Dict`. Anything else, such as a
 `Set`, `Bytes`, `BigInt` or a class instance, throws `cannot serialize '<Type>' to JSON`, and so does a cyclic
 structure. Dict keys that are not Strings are written as their text (`{1: "a", None: "b"}` →
-`{"1": "a", "null": "b"}`) and read back as Strings. Characters outside ASCII are written as they are.
+`{"1": "a", "null": "b"}`) and read back as Strings; two keys with the same text (`{1: "a", "1": "b"}`) throw.
+Characters outside ASCII are written as they are.
 
 Floats round-trip exactly. Non-finite Floats are written as `NaN`, `Infinity` and `-Infinity`, and `parse`
 reads them back; this is an extension that other JSON readers may reject.
@@ -1316,7 +1328,8 @@ range grammar of [node-semver](https://github.com/npm/node-semver). [`kpm`](pack
 versions.
 
 A version is `MAJOR.MINOR.PATCH` with an optional `-prerelease` and `+build`. A leading `v` or `=`,
-surrounding spaces and leading zeros are tolerated. Unless noted, an invalid version throws.
+surrounding spaces and leading zeros are tolerated. Each of the three numbers must fit an Integer. Unless
+noted, an invalid version throws.
 
 - `clean(s: String) → String` — strip spaces and a leading `v` or `=`, without validating.
 - `parse(s: String) → Dict` — `major`, `minor` and `patch` (Integers), `prerelease` and `build` (Lists of
@@ -1340,7 +1353,8 @@ surrounding spaces and leading zeros are tolerated. Unless noted, an invalid ver
   the lower ones, and drop prerelease and build.
 - `satisfies(version, rng) → Bool` — whether the version is in the range. An invalid range contains nothing.
 - `validrange(rng: String) → Bool` — whether the range can be parsed.
-- `sort(versions) → List` — sort by precedence, ascending, dropping invalid versions.
+- `sort(versions) → List` — sort by precedence, ascending, dropping invalid versions. Equal ones keep their
+  order.
 - `rsort(versions) → List` — the same, descending.
 - `maxsatisfying(versions, rng) → String` — the highest version in the range, spelled as in the List, or
   `None`. Invalid versions are skipped.
@@ -1356,6 +1370,10 @@ A range combines these with spaces (all must hold) and `||` (any may hold):
 | `~1.2.3`, `~1.2` | `<1.3.0` |
 | `1.2.x`, `1.2`, `1.x`, `*` | any value for the missing parts |
 | `1.0.0 - 2.0.0` | both ends included |
+
+An operator may be followed by spaces. Build metadata is ignored, and prerelease and build are allowed only
+after a full `MAJOR.MINOR.PATCH`. Everything else is an invalid range, for example `main`, `x-feature` or
+`1.0-maintenance`. An empty range contains everything.
 
 A prerelease is in a range only if a comparator names a prerelease of the same `MAJOR.MINOR.PATCH`.
 
@@ -1381,7 +1399,8 @@ data with other programs, use [`json`](#json).
 - `save(value, path: String) → None` — write `dumps(value)` to a file.
 - `load(path: String)` — read a file written by `save`.
 
-`loads` and `load` throw on malformed or truncated data. Nesting is limited to 8000 levels.
+`loads` and `load` throw on malformed or truncated data. `save` leaves an existing file untouched if the value
+cannot be serialized. Nesting is limited to 8000 levels.
 
 ### Security: never load a blob you do not trust
 
@@ -1422,7 +1441,9 @@ functions and classes recursively, and recursion keeps working. Builtins are loo
 same name already exists where the blob is loaded, the instance uses **that** class. `_init_` does not run on
 loading. A class can control what is stored: `_getstate_(self)` returns the state, and
 `_setstate_(self, state)` restores it. It must define both or neither. Use this to leave out what cannot be
-stored, such as an open file.
+stored, such as an open file. When `_setstate_` runs, everything in `state` is already restored, except in a
+cycle: an object whose state leads back to itself may meet a member that is still waiting for its own
+`_setstate_`.
 
 **Class variables** are computed again when the class is loaded. An initializer may hold a captured instance
 (`var origin = somePoint`) but not read its attributes (`var x = somePoint.x`): they are restored only after
@@ -1466,7 +1487,9 @@ assert id(pair[0]) != id(shared)       # but a new one
   outside the data: `quantiles([1, 2], 4)` is `[0.75, 1.5, 2.25]`.
 
 Sums are accumulated in Float, in order, so nothing overflows as an Integer would, but values of very
-different size lose their last digits.
+different size lose their last digits, and a sum beyond the largest Float is `inf`. The variances are exact
+to Float precision for large Integers that lie close together, such as timestamps. A String or a Bool is not a
+number: all functions except `mode` and `multimode` throw on it.
 
 ---
 
@@ -1515,14 +1538,14 @@ The process, its environment, and other programs.
 - `traceback() → String` — where the last caught error came from, `""` if there was none. Useful in a `catch`.
 - `exit(code: Integer = 0)` — end the process **at once**, also from a worker. Only the low 8 bits of `code`
   count on POSIX (`256` → `0`, `-1` → `255`). `None` means `0`. Any other value is printed to `stderr` and the
-  exit code is `1`.
+  exit code is `1`, as it is if data written earlier cannot be stored (see [File object](#file-object)).
 
 `exit` runs no `finally` block and leaves no `with` block. Data already written to open files and to the
 standard streams is kept; files that other `parallel` workers have open are not flushed.
 
-The environment is shared by all `parallel` workers, and these functions may be called from any of them. On
-Windows, variables go through the ANSI code page, so characters outside it may be lost, and setting a variable
-to `""` removes it.
+A name or value that contains a NUL character throws. The environment is shared by all `parallel` workers, and
+these functions may be called from any of them. On Windows, variables go through the ANSI code page, so
+characters outside it may be lost, and setting a variable to `""` removes it.
 
 ### Running external programs
 
@@ -1538,8 +1561,12 @@ Both return `{"code": Integer, "stdout": String, "stderr": String}`. A failing p
 
 - The working directory is `cwd`, by default that of this process.
 - Its standard input is `input`, a String or a Bytes.
-- After `timeout` seconds the program and those it started are killed and `process timed out` is thrown.
-  `None` or `0` means no limit.
+- It inherits no open file or socket of this process but its three standard streams.
+- The call returns when the program has ended and its output is closed. A program it left running in the
+  background keeps the output open, unless that was redirected.
+- After `timeout` seconds without returning, the program and those it started are killed (on POSIX, all but
+  those that left its process group) and `process timed out` is thrown. `None`, `0` or a negative number means
+  no limit; NaN throws.
 - With `binary = True`, `stdout` and `stderr` are Bytes.
 
 They throw if the program or the directory does not exist, or if the program writes more than 256 MiB to one
@@ -1585,15 +1612,17 @@ output, selection, masks, aggregation, grouping and joins. A missing value is `N
   the name of an existing file if it has no line break (so a misspelled file name is read as CSV text).
   Without `header` the columns are named `col0`, `col1`, .... With `infer` a cell becomes an Integer, a Float,
   a Bool (`True`, `true`, `False`, `false`) or `None` (an empty cell) if it looks like one, else a String;
-  `0x1F` and cells with surrounding spaces stay Strings. Without `infer` every cell is a String. Blank lines
-  are skipped, missing cells at the end of a row are empty, and a row with too many cells throws.
+  `0x1F`, cells with surrounding spaces, and whole numbers that do not fit an Integer (a Float would lose
+  digits) stay Strings. Without `infer` every cell is a String. Blank lines and a byte order mark are skipped,
+  missing cells at the end of a row are empty, and a row with too many cells throws.
 - `merge(left, right, on, how = "inner") → DataFrame` — join two tables on the column `on`. `how` is
   `"inner"`, `"left"`, `"right"` or `"outer"`; the missing side is filled with `None`. Other columns that
   occur in both get the suffixes `_x` and `_y`. A NaN key matches nothing, a `None` key matches `None`.
 - `concat(frames) → DataFrame` — stack tables. The columns are the union, with `None` where a table lacks one.
 - `GroupBy(frame, by) → GroupBy` — the same as `frame.groupby(by)`.
 
-Duplicate column names throw. The methods return new objects; only the assignments `s[...] = v` and
+Duplicate column names throw. A table without columns still has rows, as many as `index` has labels: dropping
+the last column keeps them. The methods return new objects; only the assignments `s[...] = v` and
 `df[...] = v` change one. The tables of `merge` and `concat` have new labels 0, 1, 2, .... Series and
 DataFrames can be serialized and copied.
 
@@ -1653,8 +1682,9 @@ columns. `len(df)` is the number of rows.
 - `df[key]` — a column as a Series, for a name; a table with some columns, for a List of names; the selected
   rows, for a mask (a Series or List of Bools with one entry per row; `None` counts as `False`); a range of
   rows, for a slice. An unknown column throws.
-- `df[name] = value` — add or replace a column, from a Series or List with one value per row, or a scalar for
-  all rows. The labels of a Series are ignored.
+- `df[name] = value` — add or replace a column, from a Series, List, `range` or lazy `map`, `filter`, `zip` or
+  `enumerate` with one value per row, or from any other value for all rows. The labels of a Series are
+  ignored. The first column of a table without rows may have any length.
 - `df.iloc[pos]` — a row by position, as a Series labelled by column; for a List of positions, a table.
 - `df.loc[label]` — a row by label; for a List of labels, a table. The first row with the label is used.
 - `df.rowat(pos) → Series` — the same as `df.iloc[pos]`.
@@ -1670,7 +1700,8 @@ columns. `len(df)` is the number of rows.
   (`df[start:stop]` does not).
 - `df.assign(name, value) → DataFrame` — a copy with the column added.
 - `df.rename(columns: Dict) → DataFrame` — rename columns, given as old name → new name.
-- `df.drop(columns: List) → DataFrame` — remove columns; unknown names are ignored.
+- `df.drop(columns) → DataFrame` — remove a List of columns, or the one a String names; unknown names are
+  ignored.
 - `df.setindex(col) → DataFrame` — turn a column into the row labels.
 - `df.resetindex() → DataFrame` — replace the row labels by 0, 1, 2, ....
 - `df.sortvalues(by, ascending = True) → DataFrame` — sort the rows by a column; missing values come last in
@@ -1734,7 +1765,7 @@ Copy output to several streams, for example everything printed into a log file a
 - `Tee(primary, copies = None) → Tee` — a stream that writes to each copy first, then to `primary`. `copies`
   is a stream or a List of streams; `primary` may be `None`.
 - `tee_stdout(copies)` — a context manager: inside the block `io.stdout` also writes to `copies`. The original
-  is restored on exit, and the copies are flushed but not closed.
+  is restored on exit, and the copies are flushed but not closed. An error while flushing reaches the caller.
 - `tee_stderr(copies)` — the same for `io.stderr`.
 
 ### Tee object
@@ -1743,7 +1774,7 @@ A Tee can be assigned to `io.stdout` or `io.stderr`. As a context manager it flu
 
 - `t.write(data) → Integer` — write to every stream; returns `len(data)`.
 - `t.writelines(lines) → None` — write each element of an iterable.
-- `t.flush() → None` — flush every stream that can be flushed.
+- `t.flush() → None` — flush every stream that has a `flush`.
 - `t.close() → None` — flush. The streams stay open.
 - `t.streams() → List` — the streams in writing order.
 - `t.primary` — the primary stream.
@@ -2142,8 +2173,8 @@ custom entities.
 - `Element(tag, attrib = None) → Element` — a new element with the given attributes (a Dict).
 
 The parser is **lenient**: it never throws on malformed markup but does its best, closing unclosed elements
-and ignoring the names in end tags. An unknown entity is kept as text. Of several top-level elements the last
-is returned. Do not use it to check that a document is valid.
+and ignoring the names in end tags. An unknown entity and a stray `&` are kept as text. Of several top-level
+elements the last is returned. Do not use it to check that a document is valid.
 
 ### Element object
 
