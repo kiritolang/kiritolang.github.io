@@ -35,6 +35,8 @@ die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 OS="$(uname -s)"
 ARCH="$(uname -m)"
+# A 32-bit system can run on a 64-bit kernel, which is all `uname` reports.
+if [ "$ARCH" = "x86_64" ] && [ "$(getconf LONG_BIT 2>/dev/null || echo 64)" = "32" ]; then ARCH="i686"; fi
 mkdir -p "$BIN_DIR" "$KIRITO_HOME/packages"
 
 # Pick a downloader.
@@ -63,14 +65,13 @@ build_from_source() {
 
 download_release() {
     case "$OS/$ARCH" in
-        Linux/x86_64|Linux/amd64)
-            url="https://github.com/$REPO/releases/latest/download/ki-linux-x64"
-            say "downloading ki-linux-x64"
-            if fetch "$url" "$BIN_DIR/ki"; then chmod +x "$BIN_DIR/ki"; return 0; fi
-            return 1 ;;
-        *)
-            return 1 ;;
+        Linux/x86_64|Linux/amd64) asset="ki-linux-x64" ;;
+        Linux/i[3-6]86)           asset="ki-linux-x86" ;;
+        *)                        return 1 ;;
     esac
+    say "downloading $asset"
+    fetch "https://github.com/$REPO/releases/latest/download/$asset" "$BIN_DIR/ki" || return 1
+    chmod +x "$BIN_DIR/ki"
 }
 
 if [ "$FROM_SOURCE" = "1" ]; then

@@ -224,7 +224,7 @@ inline tensor::Shape readShape(Value v) {
     for (Value e : v.items()) {
         int64_t d = e.asInt("shape dimension");
         if (d < 0) throw KiritoError("Tensor shape dimensions must be non-negative");
-        s.push_back(static_cast<std::size_t>(d));
+        s.push_back(toSize(d));
     }
     return s;
 }
@@ -776,25 +776,26 @@ inline const FT& reqFloat(const TensorVal& t, const char* who) {
 
 // --- slicing / fancy indexing ---
 
-// A resolved single-axis slice (stop exclusive in the walk direction).
-struct SliceRange { std::ptrdiff_t start, stop, step; };
+// A resolved single-axis slice (stop exclusive in the walk direction). 64-bit on every target: the step is
+// an arbitrary user Integer, and only start and stop are clamped to the axis.
+struct SliceRange { int64_t start, stop, step; };
 inline SliceRange resolveSlice(KiritoVM& vm, Handle sH, Handle eH, Handle stH, std::size_t len) {
-    std::ptrdiff_t n = static_cast<std::ptrdiff_t>(len);
-    auto opt = [&](Handle h, bool& has) -> std::ptrdiff_t {
+    int64_t n = static_cast<int64_t>(len);
+    auto opt = [&](Handle h, bool& has) -> int64_t {
         if (vm.arena().deref(h).kind() == ValueKind::None) { has = false; return 0; }
-        has = true; return static_cast<std::ptrdiff_t>(Value(vm, h).asInt("slice bound"));
+        has = true; return Value(vm, h).asInt("slice bound");
     };
     bool hasStep, hasS, hasE;
-    std::ptrdiff_t step = opt(stH, hasStep); if (!hasStep) step = 1;
+    int64_t step = opt(stH, hasStep); if (!hasStep) step = 1;
     if (step == 0) throw KiritoError("slice step cannot be zero");
-    std::ptrdiff_t s = opt(sH, hasS), e = opt(eH, hasE);
-    auto wrap = [&](std::ptrdiff_t i) { return i < 0 ? i + n : i; };
+    int64_t s = opt(sH, hasS), e = opt(eH, hasE);
+    auto wrap = [&](int64_t i) { return i < 0 ? i + n : i; };
     if (step > 0) {
-        s = hasS ? std::clamp<std::ptrdiff_t>(wrap(s), 0, n) : 0;
-        e = hasE ? std::clamp<std::ptrdiff_t>(wrap(e), 0, n) : n;
+        s = hasS ? std::clamp<int64_t>(wrap(s), 0, n) : 0;
+        e = hasE ? std::clamp<int64_t>(wrap(e), 0, n) : n;
     } else {
-        s = hasS ? std::clamp<std::ptrdiff_t>(wrap(s), -1, n - 1) : n - 1;
-        e = hasE ? std::clamp<std::ptrdiff_t>(wrap(e), -1, n - 1) : -1;
+        s = hasS ? std::clamp<int64_t>(wrap(s), -1, n - 1) : n - 1;
+        e = hasE ? std::clamp<int64_t>(wrap(e), -1, n - 1) : -1;
     }
     return {s, e, step};
 }
@@ -802,24 +803,24 @@ inline SliceRange resolveSlice(KiritoVM& vm, Handle sH, Handle eH, Handle stH, s
 // One resolved subscript axis for numpy basic indexing.
 struct IndexAxis {
     enum Kind { Int, Range, NewAxis } kind;
-    std::ptrdiff_t idx = 0;                            // Int: the wrapped/validated index
-    std::ptrdiff_t start = 0, count = 0, step = 1;     // Range: from resolveSlice (start, element count, step)
+    int64_t idx = 0;                            // Int: the wrapped/validated index
+    int64_t start = 0, count = 0, step = 1;     // Range: from resolveSlice (start, element count, step)
 };
 
 // Element count of a resolved [start, stop) strided range (start/stop already clamped by resolveSlice).
 // The span (|stop - start|) is bounded by the axis length, but `step` is an arbitrary user value: adding
 // it to the span, or negating it, would overflow for a near-INT64 step (UB). So divide the bounded span
 // by the step MAGNITUDE (via unsigned two's-complement negation, well-defined even for INT64_MIN); a
-// huge step simply yields a count of 1. The result is ≤ span, so it fits back into ptrdiff_t.
-inline std::ptrdiff_t rangeCount(std::ptrdiff_t start, std::ptrdiff_t stop, std::ptrdiff_t step) {
+// huge step simply yields a count of 1. The result is ≤ span, so it fits back into int64_t.
+inline int64_t rangeCount(int64_t start, int64_t stop, int64_t step) {
     if (step > 0) {
         if (start >= stop) return 0;
-        return static_cast<std::ptrdiff_t>((static_cast<std::uint64_t>(stop - start) - 1) /
+        return static_cast<int64_t>((static_cast<std::uint64_t>(stop - start) - 1) /
                                            static_cast<std::uint64_t>(step) + 1);
     }
     if (start <= stop) return 0;
     std::uint64_t mag = ~static_cast<std::uint64_t>(step) + 1;   // |step|, valid even for INT64_MIN
-    return static_cast<std::ptrdiff_t>((static_cast<std::uint64_t>(start - stop) - 1) / mag + 1);
+    return static_cast<int64_t>((static_cast<std::uint64_t>(start - stop) - 1) / mag + 1);
 }
 
 // The selected region of a source shape under a basic-index plan: a constant base offset, the output
@@ -839,15 +840,15 @@ inline IndexGeom indexGeometry(const tensor::Shape& srcShape, const std::vector<
         if (ax.kind == IndexAxis::NewAxis) { g.outShape.push_back(1); g.outStride.push_back(0); continue; }
         std::ptrdiff_t ss = static_cast<std::ptrdiff_t>(srcStrides[srcAxis++]);
         if (ax.kind == IndexAxis::Int) {
-            g.constOff += ax.idx * ss;
+            g.constOff += static_cast<std::ptrdiff_t>(ax.idx) * ss;
         } else {
-            g.constOff += ax.start * ss;
+            g.constOff += static_cast<std::ptrdiff_t>(ax.start) * ss;
             g.outShape.push_back(static_cast<std::size_t>(ax.count));
             // The per-output stride `ax.step * ss` is only ever multiplied by a coordinate in
             // [0, count); when count <= 1 that coordinate is always 0, so the product is unused — and
             // for a near-INT64 step it would overflow (UB). Only form it when count > 1, where a
             // multi-element range forces |step| < axis length, keeping step*stride bounded by numel.
-            g.outStride.push_back(ax.count > 1 ? ax.step * ss : 0);
+            g.outStride.push_back(ax.count > 1 ? static_cast<std::ptrdiff_t>(ax.step) * ss : 0);
         }
     }
     return g;
@@ -888,7 +889,7 @@ inline std::vector<IndexAxis> buildIndexPlan(KiritoVM& vm, const tensor::Shape& 
             plan.push_back({IndexAxis::NewAxis, 0, 0, 0, 1});
         } else if (kk == ValueKind::Ellipsis) {
             for (std::size_t f = 0; f < ellipsisFill; ++f, ++axis)
-                plan.push_back({IndexAxis::Range, 0, 0, static_cast<std::ptrdiff_t>(sh[axis]), 1});
+                plan.push_back({IndexAxis::Range, 0, 0, static_cast<int64_t>(sh[axis]), 1});
         } else if (kk == ValueKind::Slice) {
             const auto& sv = static_cast<const SliceVal&>(ko);
             SliceRange r = resolveSlice(vm, sv.startH(), sv.stopH(), sv.stepH(), sh[axis]);
@@ -898,12 +899,12 @@ inline std::vector<IndexAxis> buildIndexPlan(KiritoVM& vm, const tensor::Shape& 
             int64_t v = Value(vm, k).asInt("tensor index");
             if (v < 0) v += static_cast<int64_t>(sh[axis]);
             if (v < 0 || v >= static_cast<int64_t>(sh[axis])) throw KiritoError("Tensor index out of range");
-            plan.push_back({IndexAxis::Int, static_cast<std::ptrdiff_t>(v), 0, 0, 1});
+            plan.push_back({IndexAxis::Int, v, 0, 0, 1});
             ++axis;
         }
     }
     while (axis < nd) {   // fewer keys than rank (no ellipsis): trailing axes are full slices
-        plan.push_back({IndexAxis::Range, 0, 0, static_cast<std::ptrdiff_t>(sh[axis]), 1});
+        plan.push_back({IndexAxis::Range, 0, 0, static_cast<int64_t>(sh[axis]), 1});
         ++axis;
     }
     return plan;
@@ -917,7 +918,7 @@ inline Handle g_sliceAxis(KiritoVM& vm, Handle ah, std::size_t axis, SliceRange 
     tensor::Shape ash = a.shape;
     FT out = tensor::sliceAxis(a, axis, r.start, r.stop, r.step);
     if (!wantsGrad(vm, {&A})) return make(vm, std::move(out));
-    std::vector<std::ptrdiff_t> picks = tensor::slicePicks(r.start, r.stop, r.step);
+    std::vector<int64_t> picks = tensor::slicePicks(r.start, r.stop, r.step);
     auto bw = [ash, axis, picks](const FT& g) -> std::vector<FT> {
         FT d(ash);
         tensor::Shape ost = tensor::rowMajorStrides(ash);
@@ -934,7 +935,7 @@ inline Handle g_sliceAxis(KiritoVM& vm, Handle ah, std::size_t axis, SliceRange 
 }
 
 // Differentiable gather of rows along axis 0 (fancy / boolean indexing); backward scatter-adds.
-inline Handle g_takeAxis0(KiritoVM& vm, Handle ah, const std::vector<std::ptrdiff_t>& idx) {
+inline Handle g_takeAxis0(KiritoVM& vm, Handle ah, const std::vector<int64_t>& idx) {
     TensorVal& A = asT(vm, ah);
     if (A.isComplex()) return make(vm, tensor::takeAxis0(std::get<CT>(A.store), idx));
     const FT& a = std::get<FT>(A.store);
@@ -944,9 +945,9 @@ inline Handle g_takeAxis0(KiritoVM& vm, Handle ah, const std::vector<std::ptrdif
     auto bw = [ash, idx](const FT& g) -> std::vector<FT> {
         FT d(ash);
         std::size_t block = d.data.size() / (ash[0] ? ash[0] : 1);
-        std::ptrdiff_t dim = static_cast<std::ptrdiff_t>(ash[0]);
+        int64_t dim = static_cast<int64_t>(ash[0]);
         for (std::size_t i = 0; i < idx.size(); ++i) {
-            std::ptrdiff_t r = idx[i];
+            int64_t r = idx[i];
             if (r < 0) r += dim;   // mirror takeAxis0's negative-index normalization — else a far-OOB scatter
             for (std::size_t j = 0; j < block; ++j)
                 d.data[static_cast<std::size_t>(r) * block + j] += g.data[i * block + j];
@@ -1104,7 +1105,7 @@ inline Handle g_expandDims(KiritoVM& vm, Handle ah, int64_t axis) {
     std::ptrdiff_t nd = static_cast<std::ptrdiff_t>(sh.size());
     if (axis < 0) axis += nd + 1;
     if (axis < 0 || axis > nd) throw KiritoError("expanddims axis out of range");
-    tensor::Shape ns = sh; ns.insert(ns.begin() + axis, 1);
+    tensor::Shape ns = sh; ns.insert(ns.begin() + static_cast<std::ptrdiff_t>(axis), 1);
     return g_reshape(vm, ah, ns);
 }
 inline Handle g_swapaxes(KiritoVM& vm, Handle ah, int64_t a1, int64_t a2) {
@@ -1120,7 +1121,7 @@ inline Handle g_flip(KiritoVM& vm, Handle ah, int64_t axis) {
     TensorVal& A = asT(vm, ah);
     std::size_t nd = A.ndim();
     std::vector<std::size_t> axes;
-    if (axis >= 0) { if (static_cast<std::size_t>(axis) >= nd) throw KiritoError("flip axis out of range"); axes.push_back(static_cast<std::size_t>(axis)); }
+    if (axis >= 0) { if (toSize(axis) >= nd) throw KiritoError("flip axis out of range"); axes.push_back(static_cast<std::size_t>(axis)); }
     else for (std::size_t d = 0; d < nd; ++d) axes.push_back(d);
     if (A.isComplex()) { CT t = std::get<CT>(A.store); for (std::size_t ax : axes) t = tensor::flip(t, ax); return make(vm, std::move(t)); }
     const FT& a = std::get<FT>(A.store);
@@ -1164,10 +1165,10 @@ inline Handle g_concat(KiritoVM& vm, const std::vector<Handle>& hs, std::size_t 
     std::vector<std::size_t> sizes; std::vector<bool> isg; std::vector<Handle> parents;
     for (Handle h : hs) { bool g = asT(vm, h).requiresGrad; sizes.push_back(asT(vm, h).shape()[axis]); isg.push_back(g); if (g) parents.push_back(h); }
     auto bw = [axis, sizes, isg](const FT& g) -> std::vector<FT> {
-        std::vector<FT> r; std::ptrdiff_t base = 0;
+        std::vector<FT> r; int64_t base = 0;
         for (std::size_t i = 0; i < sizes.size(); ++i) {
-            if (isg[i]) r.push_back(tensor::sliceAxis(g, axis, base, base + static_cast<std::ptrdiff_t>(sizes[i]), 1));
-            base += static_cast<std::ptrdiff_t>(sizes[i]);
+            if (isg[i]) r.push_back(tensor::sliceAxis(g, axis, base, base + static_cast<int64_t>(sizes[i]), 1));
+            base += static_cast<int64_t>(sizes[i]);
         }
         return r;
     };
@@ -1188,10 +1189,10 @@ inline Handle g_stack(KiritoVM& vm, const std::vector<Handle>& hs, int64_t axis)
 inline Handle g_split(KiritoVM& vm, Handle ah, const std::vector<std::size_t>& sizes, std::size_t axis) {
     RootScope rs(vm);
     auto list = std::make_unique<ListVal>();
-    std::ptrdiff_t base = 0;
+    int64_t base = 0;
     for (std::size_t s : sizes) {
-        list->elems.push_back(rs.add(g_sliceAxis(vm, ah, axis, {base, base + static_cast<std::ptrdiff_t>(s), 1})));
-        base += static_cast<std::ptrdiff_t>(s);
+        list->elems.push_back(rs.add(g_sliceAxis(vm, ah, axis, {base, base + static_cast<int64_t>(s), 1})));
+        base += static_cast<int64_t>(s);
     }
     return vm.alloc(std::move(list));
 }
@@ -1749,8 +1750,8 @@ inline Handle TensorVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
         }
         if (k0.kind() == ValueKind::List || k0.kind() == ValueKind::Array) {  // fancy index along axis 0
             tns::warnDetach(vm, "[] fancy indexing (use .take() to keep gradients)", *this);
-            std::vector<std::ptrdiff_t> idxs;
-            for (Value e : Value(vm, keys[0]).items()) idxs.push_back(static_cast<std::ptrdiff_t>(e.asInt("index")));
+            std::vector<int64_t> idxs;
+            for (Value e : Value(vm, keys[0]).items()) idxs.push_back(e.asInt("index"));
             return tns::wrap([&]() -> Handle {
                 if (isComplex()) return tns::make(vm, tensor::takeAxis0(std::get<CT>(store), idxs));
                 return tns::make(vm, tensor::takeAxis0(std::get<FT>(store), idxs));
@@ -2140,8 +2141,8 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         int64_t axis = (a.size() > 1) ? axisOf(vm, std::span<const Handle>(a.data() + 1, a.size() - 1)) : -1;
         auto& t = self_t(vm, self);
         return tns::wrap([&]() -> Handle {
-            if (t.isComplex()) return tns::make(vm, tns::repeatAlong(std::get<CT>(t.store), static_cast<std::size_t>(count), axis));
-            return tns::make(vm, tns::repeatAlong(std::get<FT>(t.store), static_cast<std::size_t>(count), axis));
+            if (t.isComplex()) return tns::make(vm, tns::repeatAlong(std::get<CT>(t.store), toSize(count), axis));
+            return tns::make(vm, tns::repeatAlong(std::get<FT>(t.store), toSize(count), axis));
         });
     });
     if (name == "tile") return bind("tile", {"reps"}, [self, self_t](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -2168,8 +2169,8 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     });
     if (name == "take") return bind("take", {"indices", "axis"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "take").require(1);   // makeMethod's positional fast path forwards args verbatim; guard before a[0]
-        std::vector<std::ptrdiff_t> idxs;
-        for (Value e : Value(vm, a[0]).items()) idxs.push_back(static_cast<std::ptrdiff_t>(e.asInt("index")));
+        std::vector<int64_t> idxs;
+        for (Value e : Value(vm, a[0]).items()) idxs.push_back(e.asInt("index"));
         int64_t axis = 0;
         if (a.size() > 1 && vm.arena().deref(a[1]).kind() != ValueKind::None)
             axis = Value(vm, a[1]).asInt("axis");
@@ -2273,7 +2274,7 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         if (items.size() < 3) throw KiritoError("Tensor _setstate_: malformed state");
         std::string dtype = items[0].asStringRef("dtype");
         tensor::Shape shape;
-        for (Value e : items[1].items()) shape.push_back(static_cast<std::size_t>(e.asInt("dim")));
+        shape = tns::readShape(items[1]);
         tns::checkSize(shape);
         if (dtype == "Complex") {
             std::vector<cdouble> data;
@@ -2437,7 +2438,7 @@ public:
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             int64_t ni = Args(vm, a, "eye")[0].asInt("n");
             if (ni < 0) throw KiritoError("eye: n must be non-negative");
-            std::size_t n = static_cast<std::size_t>(ni);
+            std::size_t n = toSize(ni);
             tns::checkSize(tensor::Shape{n, n});  // before filling: n*n can overflow size_t -> tiny buffer, OOB write
             bool wantC = a.size() > 1 && tns::wantsComplex(vm, a[1]);
             bool reqGrad = a.size() > 2 && vm.arena().deref(a[2]).truthy();
@@ -2511,7 +2512,7 @@ public:
                 int64_t n = ax.asInt("axes");
                 if (n < 0) throw KiritoError("tensordot: the axis count must be non-negative");
                 std::size_t an = tns::asT(vm, a[0]).ndim();
-                if (static_cast<std::size_t>(n) > an) throw KiritoError("tensordot: axis count exceeds the tensor rank");
+                if (toSize(n) > an) throw KiritoError("tensordot: axis count exceeds the tensor rank");
                 for (int64_t i = 0; i < n; ++i) { aaxes.push_back(static_cast<int64_t>(an) - n + i); baxes.push_back(i); }
             } else if (ax.isList()) {
                 auto it = ax.items();
@@ -2546,7 +2547,7 @@ public:
             double start = args[0].asFloat("start"), stop = args[1].asFloat("stop");
             int64_t num = args[2].asInt("num");
             if (num < 0) throw KiritoError("linspace: num must be non-negative");
-            std::size_t n = static_cast<std::size_t>(num);
+            std::size_t n = toSize(num);
             tns::checkSize({n});
             std::vector<double> data(n);
             for (std::size_t i = 0; i < n; ++i) data[i] = n == 1 ? start : start + (stop - start) * static_cast<double>(i) / static_cast<double>(n - 1);
@@ -2572,8 +2573,11 @@ public:
             int64_t k = Args(vm, a, "diag")[1].asInt("k");
             // |k| as an unsigned magnitude — negating INT64_MIN would be UB. A huge |k| makes the
             // result shape exceed the size cap and throw "Tensor too large" cleanly.
-            std::size_t koff = static_cast<std::size_t>(k < 0 ? (0ull - static_cast<uint64_t>(k)) : static_cast<uint64_t>(k));
+            uint64_t mag = k < 0 ? (0ull - static_cast<uint64_t>(k)) : static_cast<uint64_t>(k);
             return tns::wrap([&]() -> Handle {
+                // An offset beyond every possible axis selects nothing or is too large, whatever its value,
+                // so cap it where adding an index cannot overflow.
+                const std::size_t koff = toSize(std::min<uint64_t>(mag, tns::kMaxElems + 1));
                 if (t.ndim() == 1) {
                     std::size_t n = t.size() + koff;
                     tns::checkSize(tensor::Shape{n, n});  // bound n*n -> clean "Tensor too large", not bad_alloc
@@ -2635,7 +2639,7 @@ public:
             int64_t axisRaw = Args(vm, a, "concatenate")[1].asInt("axis");
             std::size_t nd = static_cast<const TensorVal&>(vm.arena().deref(hs[0])).ndim();
             if (axisRaw < 0) axisRaw += static_cast<int64_t>(nd);  // NumPy-style negative-axis wrap (as stack does)
-            if (axisRaw < 0 || static_cast<std::size_t>(axisRaw) >= nd) throw KiritoError("concatenate axis out of range");
+            if (axisRaw < 0 || toSize(axisRaw) >= nd) throw KiritoError("concatenate axis out of range");
             std::size_t axis = static_cast<std::size_t>(axisRaw);
             return tns::wrap([&]() { return tns::g_concat(vm, hs, axis); });
         });
@@ -2652,23 +2656,25 @@ public:
             if (!t) throw KiritoError("split expects a Tensor");
             int64_t axisRaw = Args(vm, a, "split")[2].asInt("axis");
             if (axisRaw < 0) axisRaw += static_cast<int64_t>(t->ndim());  // NumPy-style negative-axis wrap (as stack does)
-            if (axisRaw < 0 || static_cast<std::size_t>(axisRaw) >= t->ndim()) throw KiritoError("split axis out of range");
+            if (axisRaw < 0 || toSize(axisRaw) >= t->ndim()) throw KiritoError("split axis out of range");
             std::size_t axis = static_cast<std::size_t>(axisRaw);
             std::vector<std::size_t> sizes;
             Value secs = Value(vm, a[1]);
             if (secs.isInt()) {  // split into N equal parts
                 int64_t n = secs.asInt("sections");
-                if (n <= 0 || t->shape()[axis] % static_cast<std::size_t>(n) != 0) throw KiritoError("split: axis length is not divisible into that many sections");
-                std::size_t each = t->shape()[axis] / static_cast<std::size_t>(n);
+                const std::size_t len = t->shape()[axis], parts = n > 0 ? toSize(n) : 0;
+                // More sections than elements only "divides" for an empty axis, where the count is arbitrary.
+                if (parts == 0 || len % parts != 0 || parts > tns::kMaxElems) throw KiritoError("split: axis length is not divisible into that many sections");
+                std::size_t each = len / parts;
                 for (int64_t i = 0; i < n; ++i) sizes.push_back(each);
             } else {
                 std::size_t total = 0;
                 for (Value e : secs.items()) {
                     int64_t si = e.asInt("section");
-                    if (si < 0) throw KiritoError("split: section sizes must be non-negative");  // else the
-                        // size_t cast wraps to ~SIZE_MAX, the sum overflows past the axis length, and
-                        // g_split reads out of bounds (heap-buffer-overflow).
-                    std::size_t s = static_cast<std::size_t>(si);
+                    if (si < 0) throw KiritoError("split: section sizes must be non-negative");
+                    // Checked per section: a wrapped sum could equal the axis length and read out of bounds.
+                    std::size_t s = toSize(si);
+                    if (s > t->shape()[axis] - total) throw KiritoError("split: section sizes must sum to the axis length");
                     sizes.push_back(s); total += s;
                 }
                 if (total != t->shape()[axis]) throw KiritoError("split: section sizes must sum to the axis length");

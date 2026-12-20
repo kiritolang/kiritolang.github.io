@@ -2,13 +2,21 @@
 #define KIRITO_COMMON_HPP
 
 #include <algorithm>
+#include <cfloat>
+#include <concepts>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
+
+#if defined(__unix__) || defined(__APPLE__)
+#  include <sys/types.h>
+#endif
 
 // AddressSanitizer/ThreadSanitizer detection (GCC defines __SANITIZE_ADDRESS__; Clang exposes
 // __has_feature). Sanitizer builds use much larger native frames (redzones + shadow), so recursive
@@ -23,7 +31,28 @@
 #  endif
 #endif
 
+// Two silent failures of a misconfigured 32-bit build, made loud. x87 arithmetic keeps extra precision in
+// registers, so a Float result would depend on register spills and differ from every other platform; and
+// 32-bit file offsets corrupt positions beyond 2 GB. CMakeLists.txt sets the flags; an embedder compiling
+// for 32-bit x86 needs the same ones.
+static_assert(FLT_EVAL_METHOD == 0 || FLT_EVAL_METHOD == 1,
+              "Kirito needs IEEE double arithmetic: compile 32-bit x86 with -msse2 -mfpmath=sse");
+#if defined(__unix__) || defined(__APPLE__)
+static_assert(sizeof(off_t) == 8, "Kirito needs 64-bit file offsets: compile with -D_FILE_OFFSET_BITS=64");
+#endif
+
 namespace kirito {
+
+// A non-negative count or index as a size_t, SATURATING where size_t is narrower (32-bit targets). A
+// request too big for the machine thus stays too big, and the bounds or "too large" check that follows
+// rejects it with the same message as on 64-bit; a plain cast would turn 2^32 + 1 into a valid-looking 1.
+template <std::integral Int>
+constexpr std::size_t toSize(Int v) noexcept {
+    using U = std::make_unsigned_t<Int>;
+    if constexpr (sizeof(Int) > sizeof(std::size_t))
+        if (static_cast<U>(v) > std::numeric_limits<std::size_t>::max()) return std::numeric_limits<std::size_t>::max();
+    return static_cast<std::size_t>(v);
+}
 
 // Position of a token / node in source, for diagnostics. 1-based line/col.
 struct SourceSpan {

@@ -462,18 +462,18 @@ inline Shape unravel(std::size_t lin, const Shape& shape) {
 // The index sequence for a resolved slice. Count-driven (not `i += step`): a near-INT64_MAX step
 // would signed-overflow that increment (UB) and fail to terminate. start/stop are clamped to the axis
 // length by resolveSlice, so the span and element count can't overflow.
-inline std::vector<std::ptrdiff_t> slicePicks(std::ptrdiff_t start, std::ptrdiff_t stop, std::ptrdiff_t step) {
-    std::vector<std::ptrdiff_t> picks;
+inline std::vector<std::int64_t> slicePicks(std::int64_t start, std::int64_t stop, std::int64_t step) {
+    std::vector<std::int64_t> picks;
     if (step > 0 && stop > start) {
-        std::ptrdiff_t count = (stop - start - 1) / step + 1;
-        picks.reserve(static_cast<std::size_t>(count));
-        for (std::ptrdiff_t k = 0; k < count; ++k) picks.push_back(start + k * step);
+        std::int64_t count = (stop - start - 1) / step + 1;
+        picks.reserve(toSize(count));
+        for (std::int64_t k = 0; k < count; ++k) picks.push_back(start + k * step);
     } else if (step < 0 && start > stop) {
         uint64_t span = static_cast<uint64_t>(start - stop);
         uint64_t mag = static_cast<uint64_t>(-(step + 1)) + 1ULL;  // |step|, safe even at INT64_MIN
-        std::ptrdiff_t count = static_cast<std::ptrdiff_t>((span - 1) / mag + 1);
-        picks.reserve(static_cast<std::size_t>(count));
-        for (std::ptrdiff_t k = 0; k < count; ++k) picks.push_back(start + k * step);
+        std::int64_t count = static_cast<std::int64_t>((span - 1) / mag + 1);
+        picks.reserve(toSize(count));
+        for (std::int64_t k = 0; k < count; ++k) picks.push_back(start + k * step);
     }
     return picks;
 }
@@ -481,10 +481,10 @@ inline std::vector<std::ptrdiff_t> slicePicks(std::ptrdiff_t start, std::ptrdiff
 // A single-axis strided slice. start/stop are already resolved (0 <= start, stop within [0,len],
 // stop exclusive in the walk direction); step != 0 (may be negative).
 template <class T>
-Tensor<T> sliceAxis(const Tensor<T>& t, std::size_t axis, std::ptrdiff_t start, std::ptrdiff_t stop, std::ptrdiff_t step) {
+Tensor<T> sliceAxis(const Tensor<T>& t, std::size_t axis, std::int64_t start, std::int64_t stop, std::int64_t step) {
     if (axis >= t.ndim()) throw TensorError("slice axis out of range");
     if (step == 0) throw TensorError("slice step cannot be zero");
-    std::vector<std::ptrdiff_t> picks = slicePicks(start, stop, step);
+    std::vector<std::int64_t> picks = slicePicks(start, stop, step);
     Shape outshape = t.shape;
     outshape[axis] = picks.size();
     Tensor<T> out(outshape);
@@ -542,17 +542,17 @@ Tensor<T> concatenate(const std::vector<const Tensor<T>*>& parts, std::size_t ax
 
 // Gather rows along axis 0 by an index list (fancy indexing / np.take with axis 0).
 template <class T>
-Tensor<T> takeAxis0(const Tensor<T>& t, const std::vector<std::ptrdiff_t>& idx) {
+Tensor<T> takeAxis0(const Tensor<T>& t, const std::vector<std::int64_t>& idx) {
     if (t.ndim() == 0) throw TensorError("cannot index a 0-D tensor");
     Shape outshape = t.shape;
     outshape[0] = idx.size();
     Tensor<T> out(outshape);
     std::size_t block = t.size() / (t.shape[0] == 0 ? 1 : t.shape[0]);
-    std::ptrdiff_t dim = static_cast<std::ptrdiff_t>(t.shape[0]);
+    std::int64_t dim = static_cast<std::int64_t>(t.shape[0]);
     for (std::size_t i = 0; i < idx.size(); ++i) {
-        std::ptrdiff_t r = idx[i];
+        std::int64_t r = idx[i];
         if (r < 0) r += dim;   // NumPy-style: negatives count from the end, like scalar/slice indexing
-        if (r < 0 || static_cast<std::size_t>(r) >= t.shape[0]) throw TensorError("index out of range");
+        if (r < 0 || toSize(r) >= t.shape[0]) throw TensorError("index out of range");
         std::copy(t.data.begin() + static_cast<std::ptrdiff_t>(r) * static_cast<std::ptrdiff_t>(block),
                   t.data.begin() + (static_cast<std::ptrdiff_t>(r) + 1) * static_cast<std::ptrdiff_t>(block),
                   out.data.begin() + static_cast<std::ptrdiff_t>(i) * static_cast<std::ptrdiff_t>(block));

@@ -179,7 +179,7 @@ public:
         return d && d->epoch == epoch;
     }
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return std::hash<int64_t>{}(epoch); }
+    HashValue hash() const override { return hashmix::hashInt(epoch); }
 
     std::vector<std::string> inspectMembers() const override {
         return {"year: Integer", "month: Integer", "day: Integer", "hour: Integer",

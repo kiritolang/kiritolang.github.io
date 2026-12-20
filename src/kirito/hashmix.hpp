@@ -21,9 +21,17 @@
 //     so the seed must enter at the byte level via a keyed PRF (SipHash-2-4, as used by Rust/Python
 //     hash maps) that an attacker cannot invert without the (unseen) seed.
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
+
+namespace kirito {
+// What Object::hash() returns: 64 bits on every target. Where size_t already is 64-bit this IS size_t, so
+// an embedder's `std::size_t hash() const override` keeps compiling there.
+using HashValue = std::conditional_t<sizeof(std::size_t) == 8, std::size_t, std::uint64_t>;
+}  // namespace kirito
 
 namespace kirito::hashmix {
 
@@ -38,8 +46,41 @@ inline std::uint64_t splitmix64(std::uint64_t x) {
 
 // Disperse an already-computed intrinsic hash with the seed (bijective, so equal hashes stay equal —
 // the Dict/Set equality invariant is preserved).
-inline std::size_t seededMix(std::uint64_t seed, std::size_t h) {
+inline std::size_t seededMix(std::uint64_t seed, HashValue h) {
     return static_cast<std::size_t>(splitmix64(seed ^ static_cast<std::uint64_t>(h)));
+}
+
+// --- the logical hash, Object::hash() ---------------------------------------------------------------
+// `hash.hash()` promises a value that is the same everywhere, so these are fixed algorithms rather than
+// std::hash, whose results differ between standard libraries and between 32- and 64-bit builds.
+
+constexpr HashValue hashInt(std::int64_t v) noexcept { return static_cast<HashValue>(v); }
+
+// MurmurHash64A over bytes read as little-endian (what 64-bit libstdc++ uses for std::hash<std::string>).
+inline HashValue hashBytes(const void* p, std::size_t n) noexcept {
+    constexpr std::uint64_t mul = 0xc6a4a7935bd1e995ULL;
+    auto mix = [](std::uint64_t v) { return v ^ (v >> 47); };
+    const auto* in = static_cast<const unsigned char*>(p);
+    auto load = [&](std::size_t at, std::size_t count) {
+        std::uint64_t v = 0;
+        if (std::endian::native == std::endian::little) { std::memcpy(&v, in + at, count); return v; }
+        for (std::size_t i = count; i-- > 0;) v = (v << 8) | in[at + i];
+        return v;
+    };
+    std::uint64_t h = 0xc70f6907ULL ^ (static_cast<std::uint64_t>(n) * mul);
+    const std::size_t whole = n & ~std::size_t{7};
+    for (std::size_t at = 0; at < whole; at += 8) h = (h ^ (mix(load(at, 8) * mul) * mul)) * mul;
+    if (n != whole) h = (h ^ load(whole, n - whole)) * mul;
+    return static_cast<HashValue>(mix(mix(h) * mul));
+}
+
+// 0.0 and -0.0 are equal, so they hash alike.
+inline HashValue hashDouble(double d) noexcept {
+    if (d == 0.0) return 0;
+    const std::uint64_t bits = std::bit_cast<std::uint64_t>(d);
+    unsigned char bytes[8];
+    for (int i = 0; i < 8; ++i) bytes[i] = static_cast<unsigned char>(bits >> (8 * i));
+    return hashBytes(bytes, sizeof bytes);
 }
 
 // SipHash-2-4 (Aumasson & Bernstein): a keyed pseudo-random function. Reference implementation;

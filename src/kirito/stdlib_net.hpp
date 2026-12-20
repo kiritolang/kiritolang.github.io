@@ -497,10 +497,10 @@ inline std::string dechunk(const std::string& body) {
         std::string sizeHex = body.substr(i, eol - i);
         std::size_t semi = sizeHex.find(';');
         if (semi != std::string::npos) sizeHex = sizeHex.substr(0, semi);
-        long sz = std::strtol(sizeHex.c_str(), nullptr, 16);
+        const long long sz = std::strtoll(sizeHex.c_str(), nullptr, 16);
         i = eol + 2;
         if (sz <= 0) break;
-        if (i + static_cast<std::size_t>(sz) > body.size()) { out.append(body, i, std::string::npos); break; }
+        if (toSize(sz) > body.size() - i) { out.append(body, i, std::string::npos); break; }
         out.append(body, i, static_cast<std::size_t>(sz));
         i += static_cast<std::size_t>(sz) + 2;  // data + trailing CRLF
     }

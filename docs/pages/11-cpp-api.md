@@ -663,7 +663,7 @@ public:
 
     explicit operator bool()        const;   bool   operator!()             const;   // truthiness
     bool   contains  (const Value&) const;                            // the `in` operator
-    std::size_t hash() const;                                         // throws on unhashable
+    HashValue hash() const;                                           // throws on unhashable
 
     // callable & attribute access — through the object protocol
     Value  call    (std::span<const Handle> args) const;
@@ -1306,7 +1306,7 @@ Override only what your type supports; every slot defaults to a clear "unsupport
 | `contains(vm, value)` | `x in obj` |
 | `str(ctx)` | stringify (`String(obj)`, printing, nesting) |
 | `equals(arena, other)` | `==` |
-| `hash()` | use as a Set element / Dict key |
+| `hash()` | use as a Set element / Dict key. Returns `HashValue`, 64 bits on every target (where `std::size_t` is 64-bit it is that type) |
 | `children(out)` | GC reachability — push every `Handle` your object owns |
 
 If your type holds Kirito values (a container, say), implement `children()` so the garbage
@@ -1423,7 +1423,7 @@ public:
 
     // optional
     virtual bool                     hashable() const;                       // default false
-    virtual std::size_t              hash() const;                           // throws by default
+    virtual HashValue                hash() const;                           // throws by default
     virtual void                     children(std::vector<Handle>&) const;   // GC + serialize reachability
     virtual std::vector<std::string> inspectMembers() const;                 // one entry per member for `inspect()`
 

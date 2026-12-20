@@ -280,7 +280,7 @@ public:
 
     // Hash. Throws (`unhashable type '<T>'`) on an unhashable object — same policy as Set/Dict
     // insertion. Value-protocol identity is preserved: two `equals`-equal values hash the same.
-    std::size_t hash() const {
+    HashValue hash() const {
         const Object& o = ref();
         if (!o.hashable()) throw unhashableError(o.typeName());
         return o.hash();

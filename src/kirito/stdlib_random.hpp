@@ -278,15 +278,15 @@ public:
                 if (!items) throw KiritoError("sample expects an iterable population");
                 std::vector<Handle> pool = items.value();
                 int64_t k = asInt(vm, a[1]);
-                if (k < 0 || static_cast<std::size_t>(k) > pool.size())
+                if (k < 0 || toSize(k) > pool.size())
                     throw KiritoError("sample: k out of range");
                 RootScope rs(vm);
                 auto out = std::make_unique<ListVal>();
-                for (int64_t picked = 0; picked < k; ++picked) {
+                for (std::size_t picked = 0; picked < toSize(k); ++picked) {
                     std::size_t j = std::visit(
                         [picked, &pool](auto& e) {
                             return std::uniform_int_distribution<std::size_t>(
-                                static_cast<std::size_t>(picked), pool.size() - 1)(e);
+                                picked, pool.size() - 1)(e);
                         },
                         rng(vm, self).engine);
                     std::swap(pool[picked], pool[j]);

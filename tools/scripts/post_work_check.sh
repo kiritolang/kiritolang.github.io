@@ -27,19 +27,24 @@
 #   tsan       — ThreadSanitizer, hardened warnings, TLS ON; data-race + lock-order-inversion gate for
 #                the multiprocessing dispatcher (the only concurrent code — TLS-independent, so TLS ON
 #                merely also compiles the OpenSSL glue under TSan at no cost to race coverage). (binaryDir: build-tsan)
+#   release32  — the release build for 32-bit x86 Linux, TLS ON (binaryDir: build-release32)
+#   asan32     — the asan build for 32-bit x86 Linux, TLS ON (binaryDir: build-asan32). Where size_t is
+#                32-bit, a size narrowed before its range check is a wrong result or an overflow that no
+#                64-bit variant can show. ThreadSanitizer does not exist for 32-bit.
 #
 # THE WORKFLOW GATE (run sequentially, in THIS order):
 #   1. build + test `release`.
 #   2. If release is green -> COMMIT AND PUSH. This is the point at which the work becomes durable; do it
 #      BEFORE the long sanitizer runs so a crash/preemption/rollback can't lose it. (release is the sole
 #      non-sanitized functional build, so it is the pre-push gate.)
-#   3. build + test `asan`, `asan-notls`, then `tsan`; fix any error, then re-run (and push the fix).
+#   3. build + test `asan`, `asan-notls`, `tsan`, `release32`, then `asan32`; fix any error, then re-run
+#      (and push the fix).
 #
 # This script runs the variants in that order and reports each. It does NOT git-commit for you (the
 # commit message/branch is a decision for the author), but after release passes it prints a clear
 # READY-TO-PUSH marker, then continues into the sanitizers.
 #
-# DISK HYGIENE: the build dirs are large and ALL FOUR together (~1.3 GB release + ~12 GB asan + ~12 GB
+# DISK HYGIENE: the build dirs are large and the four 64-bit ones together (~1.3 GB release + ~12 GB asan + ~12 GB
 # asan-notls + ~9 GB tsan ≈ 34 GB) can fill a small disk mid-run (a `No space left on device` build abort).
 # So each variant's build dir is REMOVED as soon as that variant's tests PASS — but its `ki` executable
 # is first COPIED to `build-bin/ki-<variant>` (override the dir with PW_BIN_DIR), so a built binary of
@@ -61,7 +66,7 @@
 # than from the core count. NEVER run two variants side by side to "save time" — it costs the machine.
 # PW_MAX_JOBS=N caps jobs (default 16); PW_SANITIZER_JOBS=N overrides just the asan/tsan build.
 #
-# Usage:  scripts/post_work_check.sh [--no-asan] [--keep-builds]
+# Usage:  scripts/post_work_check.sh [--no-asan] [--only V[,V...]] [--keep-builds]
 # TLS: release, asan and tsan build with -DKIRITO_ENABLE_TLS on (they find_package(OpenSSL REQUIRED)),
 # so the OpenSSL + HTTPS/TLS glue is compiled AND run under -O2, ASan+UBSan and TSan — a TLS-only build
 # error, a leaked OpenSSL allocation, or a failing HTTPS/deep-TLS test surfaces here. asan-notls builds
@@ -72,7 +77,9 @@
 # own internal locking, add a NARROW suppression scoped to libcrypto/libssl (external code) rather than
 # dropping TLS from the sanitizers. The Windows-OpenSSL path is covered by build_all.sh's mingw cross-build.
 #
-#   --no-asan       run release only (the commit gate); skip the slow asan/asan-notls/tsan passes.
+#   --no-asan       run release only (the commit gate); skip every other variant.
+#   --only LIST     run just these variants (comma-separated), in gate order — for re-checking a fix. Not a
+#                   full gate, and it says so.
 #   --keep-builds   do NOT delete a variant's build dir after it passes (keep all artifacts). Without
 #                   it, each passing variant's `ki` is still preserved to build-bin/ki-<variant>.
 #
@@ -81,15 +88,27 @@
 set -u
 cd "$(dirname "$0")/../.."
 
-NO_ASAN=0
+ALL_VARIANTS=(release asan asan-notls tsan release32 asan32)
+VARIANTS=("${ALL_VARIANTS[@]}")
 KEEP_BUILDS=0
-for arg in "$@"; do
-    case "$arg" in
-        --no-asan)     NO_ASAN=1 ;;
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-asan)     VARIANTS=(release) ;;
+        --only)
+            IFS=, read -ra wanted <<< "${2:-}"
+            [ "${#wanted[@]}" -gt 0 ] || { echo "--only needs a list of: ${ALL_VARIANTS[*]}" >&2; exit 2; }
+            for w in "${wanted[@]}"; do
+                [[ " ${ALL_VARIANTS[*]} " == *" $w "* ]] || { echo "unknown variant '$w' (known: ${ALL_VARIANTS[*]})" >&2; exit 2; }
+            done
+            VARIANTS=()
+            for v in "${ALL_VARIANTS[@]}"; do [[ " ${wanted[*]} " == *" $v "* ]] && VARIANTS+=("$v"); done
+            shift ;;
         --keep-builds) KEEP_BUILDS=1 ;;
-        *) echo "unknown option: $arg" >&2; exit 2 ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
+    shift
 done
+selected() { [[ " ${VARIANTS[*]} " == *" $1 "* ]]; }
 
 # --- single-instance lock ------------------------------------------------------------------------
 # Two of these side by side is what takes the machine down (see MEMORY HYGIENE in the header): each run
@@ -202,8 +221,13 @@ preflight_prereqs() {
 if ! preflight_prereqs; then
     echo "DO NOT PUSH: host build prerequisites missing — install them and re-run." ; exit 1
 fi
+# Provisions the 32-bit toolchain and OpenSSL under .deps/ on first use; a quick check afterwards.
+if selected release32 || selected asan32; then
+    tools/scripts/setup_x86_openssl.sh || { echo "DO NOT PUSH: the 32-bit toolchain is not available." ; exit 1; }
+fi
 
-declare -A DIR=( [debug]=build-debug [release]=build-release [asan]=build-asan [asan-notls]=build-asan-notls [tsan]=build-tsan )
+declare -A DIR=( [debug]=build-debug [release]=build-release [asan]=build-asan [asan-notls]=build-asan-notls [tsan]=build-tsan
+                  [release32]=build-release32 [asan32]=build-asan32 )
 PRESERVED_BIN="${PW_BIN_DIR:-build-bin}"   # each passing variant's `ki` is kept here as ki-<variant>
 FAILED=0
 GREEN_GATE=1   # cleared if release fails
@@ -224,7 +248,7 @@ run_variant() {
     # Override the sanitizer figure with PW_SANITIZER_JOBS=N.
     local bjobs
     case "$name" in
-        asan|asan-notls|tsan) bjobs="${PW_SANITIZER_JOBS:-$(jobs_for 4)}" ;;
+        asan|asan-notls|tsan|asan32) bjobs="${PW_SANITIZER_JOBS:-$(jobs_for 4)}" ;;
         *)                    bjobs="$(jobs_for 2)" ;;
     esac
     echo "[$name] building with -j$bjobs (cores=$CORES, MemAvailable=$(avail_gb) GB)"
@@ -234,7 +258,7 @@ run_variant() {
         FAILED=1; return 1
     fi
     local pre=""
-    if [ "$name" = asan ] || [ "$name" = asan-notls ]; then
+    if [ "$name" = asan ] || [ "$name" = asan-notls ] || [ "$name" = asan32 ]; then
         ulimit -s 262144 2>/dev/null || true
         pre="ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
     elif [ "$name" = tsan ]; then
@@ -282,25 +306,25 @@ run_variant() {
     FAILED=1; return 1
 }
 
-run_variant release || GREEN_GATE=0
-
-echo "==================== COMMIT GATE ===================="
-if [ "$GREEN_GATE" -eq 1 ]; then
-    echo "READY TO PUSH: release (TLS-on, -O2) is GREEN — commit and push now, before the sanitizers."
-else
-    echo "DO NOT PUSH: release failed — fix before committing."
+if selected release; then
+    run_variant release || GREEN_GATE=0
+    echo "==================== COMMIT GATE ===================="
+    if [ "$GREEN_GATE" -eq 1 ]; then
+        echo "READY TO PUSH: release (TLS-on, -O2) is GREEN — commit and push now, before the sanitizers."
+    else
+        echo "DO NOT PUSH: release failed — fix before committing."
+    fi
 fi
-
-[ "$NO_ASAN" -eq 0 ] && run_variant asan
-[ "$NO_ASAN" -eq 0 ] && run_variant asan-notls
-[ "$NO_ASAN" -eq 0 ] && run_variant tsan
+for v in "${VARIANTS[@]}"; do [ "$v" = release ] || run_variant "$v"; done
 
 echo "==================== SUMMARY ===================="
-for v in release asan asan-notls tsan; do
-    [ "$v" != "release" ] && [ "$NO_ASAN" -eq 1 ] && { echo "$v: <skipped>"; continue; }
+for v in "${ALL_VARIANTS[@]}"; do
+    selected "$v" || { echo "$v: <skipped>"; continue; }
     line=$(grep -hE 'tests passed|TESTS FAILED|BUILD FAILED|CONFIG FAILED' \
                  "/tmp/pw_$v.test.log" "/tmp/pw_$v.build.log" "/tmp/pw_$v.cfg.log" 2>/dev/null | tail -1)
     echo "$v: ${line:-<not run>}"
 done
-[ "$FAILED" -eq 0 ] && echo "ALL GREEN" || echo "FAILURES PRESENT"
+if [ "$FAILED" -ne 0 ]; then echo "FAILURES PRESENT"
+elif [ "${#VARIANTS[@]}" -lt "${#ALL_VARIANTS[@]}" ]; then echo "SELECTED VARIANTS GREEN (not the full gate)"
+else echo "ALL GREEN"; fi
 exit "$FAILED"

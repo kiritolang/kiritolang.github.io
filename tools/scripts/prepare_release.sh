@@ -3,11 +3,13 @@
 #
 #   release/ki-linux-x64        the shippable Linux interpreter (Release, static-as-possible, TLS on)
 #   release/ki-windows-x64.exe  the shippable Windows interpreter (fully static mingw-w64 cross-build)
+#   release/ki-linux-x86        both again for 32-bit x86
+#   release/ki-windows-x86.exe
 #   release/debug_builds.zip    the asan + tsan sanitizer interpreters (maximal compression)
 #   release/docs.zip            the entire docs/ directory (maximal compression)
 #
-# The four binaries are produced by tools/scripts/build_all.sh (into dist/); this script drives that
-# build, then copies the two shippable interpreters and packs the sanitizer builds + docs into zips.
+# The binaries are produced by tools/scripts/build_all.sh (into dist/); this script drives that
+# build, then copies the shippable interpreters and packs the sanitizer builds + docs into zips.
 # Finally it SMOKE-TESTS every release executable with the end-to-end .ki suites (via
 # tools/scripts/test_release.sh) — this is NON-BLOCKING: a failing test never aborts the assembly, it is
 # just reported so you can decide whether to ship, with a recap of which executable failed which tests.
@@ -22,6 +24,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+BINARIES=(ki-linux-x64 ki-windows-x64.exe ki-linux-x86 ki-windows-x86.exe)
 OUT="release"
 SKIP_BUILD=0
 SKIP_TEST=0
@@ -37,7 +40,7 @@ done
 
 require() { [ -f "$1" ] || { echo "ERROR: expected $1 but it is missing." >&2; exit 1; }; }
 
-# 1. Build the four binaries into dist/ (Linux + Windows Release, asan + tsan sanitizer builds).
+# 1. Build every binary into dist/ (Linux + Windows Release for x64 and x86, asan + tsan sanitizer builds).
 if [ "$SKIP_BUILD" -eq 1 ]; then
     echo "prepare-release: --no-build — reusing existing dist/"
 else
@@ -51,15 +54,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
-# 3. The two shippable interpreters, copied as-is.
-require dist/ki-linux-x64
-cp dist/ki-linux-x64 "$OUT/ki-linux-x64"
-if [ ! -f dist/ki-windows-x64.exe ]; then
-    echo "ERROR: dist/ki-windows-x64.exe is missing — the Windows cross-build was skipped." >&2
-    echo "       Install the cross compiler and re-run:  sudo apt-get install -y mingw-w64" >&2
-    exit 1
-fi
-cp dist/ki-windows-x64.exe "$OUT/ki-windows-x64.exe"
+# 3. The shippable interpreters, copied as-is.
+for bin in "${BINARIES[@]}"; do
+    require "dist/$bin"
+    cp "dist/$bin" "$OUT/$bin"
+done
 
 # 4. debug_builds.zip — the asan + tsan interpreters, flat, maximal compression (-9).
 require dist/debug-asan
@@ -79,7 +78,7 @@ echo "packed  $OUT/docs.zip"
 #    it in, so a corrupted or tampered download is never executed. Must be uploaded with the release.
 command -v sha256sum >/dev/null 2>&1 || { echo "ERROR: sha256sum (coreutils) is required to write SHA256SUMS." >&2; exit 1; }
 rm -f "$OUT/SHA256SUMS"
-( cd "$OUT" && sha256sum ki-linux-x64 ki-windows-x64.exe debug_builds.zip docs.zip > SHA256SUMS )
+( cd "$OUT" && sha256sum "${BINARIES[@]}" debug_builds.zip docs.zip > SHA256SUMS )
 echo "wrote   $OUT/SHA256SUMS"
 
 echo "=================================================================="
@@ -88,7 +87,7 @@ ls -la "$OUT"
 
 # 6. Smoke-test the release executables with the end-to-end .ki suites — NON-BLOCKING. A failing test
 #    never aborts the assembly (the release above is already complete); it is reported so you can decide
-#    whether to ship. test_release.sh (no args) runs every dist/ binary: ki-linux-x64, ki-windows-x64.exe
+#    whether to ship. test_release.sh (no args) runs every dist/ binary: the Linux ones, the Windows ones
 #    (under Wine, if installed), and the asan + tsan sanitizer builds. It already groups its output per
 #    binary ("=== <exe> ===" header + "FAIL <script>" lines + a per-binary tally); we tee that and add a
 #    concise which-executable-failed-which-tests recap at the end.

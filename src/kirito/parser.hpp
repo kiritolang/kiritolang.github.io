@@ -1198,6 +1198,8 @@ private:
         return node;
     }
 
+    std::vector<Token> toks_;
+
     // Source-capture support (empty when the parser was constructed without source): the verbatim
     // newline-normalized source plus the byte offset of each line start, so a token's absolute
     // (line, col) maps to a byte offset. col counts BYTES (the lexer advances one column per byte), so
@@ -1261,7 +1263,6 @@ private:
         return text;
     }
 
-    std::vector<Token> toks_;
     size_t pos_ = 0;
     bool blockJustClosed_ = false;
     int loopDepth_ = 0;   // > 0 inside a while/for body (for break/continue validity)

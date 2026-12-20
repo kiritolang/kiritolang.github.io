@@ -31,7 +31,10 @@ struct NamedArg { std::string name; Handle value; };
 template <>
 struct std::hash<kirito::Handle> {
     std::size_t operator()(const kirito::Handle& h) const noexcept {
-        return (static_cast<std::size_t>(h.generation) << 32) ^ h.slot;
+        const std::uint64_t id = (static_cast<std::uint64_t>(h.generation) << 32) | h.slot;
+        if constexpr (sizeof(std::size_t) == sizeof id) return static_cast<std::size_t>(id);
+        // Narrower: fold both halves in, so handles differing only in generation do not all collide.
+        else return static_cast<std::size_t>((id * 0x9E3779B97F4A7C15ULL) >> 32);
     }
 };
 

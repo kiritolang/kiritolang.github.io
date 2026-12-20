@@ -179,7 +179,7 @@ public:
                 std::optional<std::size_t> n;
                 if (!a.empty()) {
                     int64_t want = Value(vm, a[0]).asInt("read");
-                    if (want >= 0) n = static_cast<std::size_t>(want);
+                    if (want >= 0) n = toSize(want);
                 }
                 auto& f = file(vm, self);
                 return f.wrapRead(vm, f.streamRead(n));      // Bytes if binary, else String
@@ -258,6 +258,10 @@ public:
                 if (target < 0) throw KiritoError("seek: resulting position is negative");
                 s.seekg(target, std::ios::beg);
                 s.seekp(target, std::ios::beg);
+                if (s.fail()) {   // beyond what the file system can address: say so, or a read would silently
+                    s.clear();    // continue from wherever the stream was
+                    throw KiritoError("seek: resulting position is out of range");
+                }
                 return vm.makeInt(static_cast<int64_t>(s.tellg()));    // returns the new position
             });
         if (name == "_enter_")
@@ -275,7 +279,7 @@ public:
     static constexpr const char* kTypeName = "BytesIO";
     static constexpr std::size_t kMaxBuf = 256ull * 1024 * 1024;  // bound the in-memory buffer (matches Bytes)
     std::string buf;
-    std::size_t pos = 0;
+    uint64_t pos = 0;   // may lie past the end, at any position a 64-bit seek can name
 
     BytesIO() = default;
     explicit BytesIO(std::string initial) : buf(std::move(initial)) {}
@@ -287,23 +291,24 @@ public:
     void streamWrite(const std::string& data) override {
         if (pos > kMaxBuf || data.size() > kMaxBuf - pos)       // e.g. write after seek(9e18): overflow-safe
             throw KiritoError("BytesIO too large");
-        if (pos + data.size() > buf.size()) buf.resize(pos + data.size());  // overwrite-at-cursor
+        const std::size_t end = toSize(pos) + data.size();
+        if (end > buf.size()) buf.resize(end);                  // overwrite-at-cursor
         std::copy(data.begin(), data.end(), buf.begin() + static_cast<std::ptrdiff_t>(pos));
         pos += data.size();
     }
     std::string streamRead(std::optional<std::size_t> n) override {
         if (pos >= buf.size()) return "";           // cursor at/past end (e.g. after seek-beyond-end)
-        std::size_t avail = buf.size() - pos;
+        const std::size_t from = toSize(pos), avail = buf.size() - from;
         std::size_t take = n ? std::min(avail, *n) : avail;
-        std::string out = buf.substr(pos, take);
+        std::string out = buf.substr(from, take);
         pos += out.size();
         return out;
     }
     std::string streamReadLine() override {
         if (pos >= buf.size()) return "";           // cursor at/past end: nothing to read
-        std::size_t nl = buf.find('\n', pos);
+        const std::size_t from = toSize(pos), nl = buf.find('\n', from);
         std::size_t end = (nl == std::string::npos) ? buf.size() : nl + 1;  // include the newline
-        std::string out = buf.substr(pos, end - pos);
+        std::string out = buf.substr(from, end - from);
         pos = end;
         if (!out.empty() && out.back() == '\n') out.pop_back();  // strip trailing newline, like getline
         return out;
@@ -346,7 +351,7 @@ public:
                 std::optional<std::size_t> n;
                 if (!a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None) {
                     int64_t want = Value(vm, a[0]).asInt("read");   // throw on a non-Integer size, not silently read-all
-                    if (want >= 0) n = static_cast<std::size_t>(want);
+                    if (want >= 0) n = toSize(want);
                 }
                 return vm.makeString(io(vm, self).streamRead(n));
             });
@@ -376,7 +381,7 @@ public:
                 int64_t np;
                 if (__builtin_add_overflow(base, off, &np)) throw KiritoError("seek: resulting position is out of range");
                 if (np < 0) np = 0;  // BytesIO clamps a before-start seek to 0 (by design, unlike File.seek which throws)
-                b.pos = static_cast<std::size_t>(np);
+                b.pos = static_cast<uint64_t>(np);
                 return vm.makeInt(np);
             });
         if (name == "size" || name == "_len_")
@@ -390,7 +395,7 @@ public:
                 // materialize the whole buffer, so it honours the same size cap as streamWrite —
                 // else `b.seek(4e8); b.truncate()` silently allocated 400 MB past the write guard.
                 if (b.pos > BytesIO::kMaxBuf) throw KiritoError("BytesIO too large");
-                b.buf.resize(b.pos);
+                b.buf.resize(toSize(b.pos));
                 return vm.makeInt(static_cast<int64_t>(b.buf.size()));
             });
         if (name == "_enter_")
@@ -494,7 +499,7 @@ public:
         if (name == "read")
             return bind("read", {"size"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 std::optional<std::size_t> n;
-                if (!a.empty()) { int64_t w = Value(vm, a[0]).asInt("read"); if (w >= 0) n = static_cast<std::size_t>(w); }
+                if (!a.empty()) { int64_t w = Value(vm, a[0]).asInt("read"); if (w >= 0) n = toSize(w); }
                 return vm.makeString(me(vm, self).streamRead(n));
             });
         if (name == "readline")
@@ -636,7 +641,7 @@ public:
                                     std::span<const NamedArg> named) -> Handle {
             Handle src = pickStream(vm, named, "stdin", "read");
             std::optional<std::size_t> n;
-            if (!a.empty()) { int64_t w = Value(vm, a[0]).asInt("read"); if (w >= 0) n = static_cast<std::size_t>(w); }
+            if (!a.empty()) { int64_t w = Value(vm, a[0]).asInt("read"); if (w >= 0) n = toSize(w); }
             return vm.makeString(streamReadFrom(vm, src, n));
         });
         // write(*args, stream=io.stdout): raw, no separator, no newline.

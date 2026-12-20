@@ -23,6 +23,7 @@
 #include "lexer.hpp"
 #include "module.hpp"
 #include "native.hpp"
+#include "wide_int.hpp"
 #include "object.hpp"
 #include "parser.hpp"
 #include "stdlib_io.hpp"
@@ -360,13 +361,13 @@ inline bool FloatVal::equals(const ObjectArena&, const Object& other) const {
         return intFloatEqual(static_cast<const IntVal&>(other).value(), value_);
     return false;
 }
-inline std::size_t FloatVal::hash() const {
+inline HashValue FloatVal::hash() const {
     // An integral Float that denotes an exact int64 must hash identically to that Integer, so `==`
     // agrees with hashing (Set/Dict membership). The range must match intFloatEqual EXACTLY: [-2^63, 2^63)
     // (NaN/±inf fall through to the double hash — inf == floor(inf) but is out of range).
     if (value_ == std::floor(value_) && doubleFitsInt64(value_))
-        return std::hash<int64_t>{}(static_cast<int64_t>(value_));
-    return std::hash<double>{}(value_);
+        return hashmix::hashInt(static_cast<int64_t>(value_));
+    return hashmix::hashDouble(value_);
 }
 inline Handle FloatVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
     return numericBinary(vm, op, self, rhs);
@@ -392,7 +393,7 @@ inline Handle makeNumericCompare(KiritoVM& vm, Handle self) {
             if (!isNumeric(rel) || !isNumeric(abst))
                 throw KiritoError("compare() rel_tol and abs_tol must be numbers");
             const Object& selfO = v.arena().deref(self);
-            // Both Integer: take the difference EXACTLY (in __int128, so opposite-sign extremes don't
+            // Both Integer: take the difference EXACTLY (unsigned, so opposite-sign extremes don't
             // overflow) instead of rounding each to double first — otherwise two int64 that differ by 1
             // above 2^53 collapse to the same double and compare "close" even at zero tolerance, the one
             // spot in the numeric stack that would disagree with exact ==/</>. The tolerance formula is
@@ -400,8 +401,8 @@ inline Handle makeNumericCompare(KiritoVM& vm, Handle self) {
             if (selfO.kind() == ValueKind::Integer && other.kind() == ValueKind::Integer) {
                 int64_t ia = static_cast<const IntVal&>(selfO).value();
                 int64_t ib = static_cast<const IntVal&>(other).value();
-                __extension__ __int128 d = static_cast<__int128>(ia) - static_cast<__int128>(ib);
-                if (d < 0) d = -d;
+                const uint64_t ua = static_cast<uint64_t>(ia), ub = static_cast<uint64_t>(ib);
+                const uint64_t d = ia > ib ? ua - ub : ub - ua;
                 double bound = std::max(asDouble(rel) * std::max(std::fabs(static_cast<double>(ia)),
                                                                  std::fabs(static_cast<double>(ib))),
                                         asDouble(abst));
@@ -608,7 +609,7 @@ inline void ListVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle 
             // between capturing `result` and re-appending, so the captured handles stay live).
             std::vector<Handle> result;
             result.reserve(static_cast<std::size_t>(r.start) + repl.size() + (elems.size() - static_cast<std::size_t>(r.stop)));
-            for (std::ptrdiff_t i = 0; i < r.start; ++i) result.push_back(elems[static_cast<std::size_t>(i)]);
+            for (int64_t i = 0; i < r.start; ++i) result.push_back(elems[static_cast<std::size_t>(i)]);
             for (Handle h : repl) result.push_back(h);
             for (std::size_t i = static_cast<std::size_t>(r.stop); i < elems.size(); ++i) result.push_back(elems[i]);
             clearElems();
@@ -617,11 +618,11 @@ inline void ListVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle 
             // extended slice: element counts must match; assign in place. Count is computed
             // overflow-safely (a near-INT64 step must not be walked via `i += step`); each concrete
             // index r.start + j*r.step then stays within the clamped range, so it can't overflow.
-            std::ptrdiff_t count = tns::rangeCount(r.start, r.stop, r.step);
+            int64_t count = tns::rangeCount(r.start, r.stop, r.step);
             if (static_cast<std::size_t>(count) != repl.size())
                 throw KiritoError("list slice assignment size mismatch: " + std::to_string(count) +
                                   " target(s) but " + std::to_string(repl.size()) + " value(s)");
-            for (std::ptrdiff_t j = 0; j < count; ++j)
+            for (int64_t j = 0; j < count; ++j)
                 setElem(vm.arena(), static_cast<std::size_t>(r.start + j * r.step), repl[static_cast<std::size_t>(j)]);
         }
         return;
@@ -701,7 +702,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                         throw KiritoError("pop index out of range");
                 }
                 Handle v = list.elems[static_cast<std::size_t>(idx)];
-                list.elems.erase(list.elems.begin() + idx);
+                list.elems.erase(list.elems.begin() + static_cast<std::ptrdiff_t>(idx));
                 list.gcReorderShift();   // erase-mid shifts later elements off their cards
                 return v;
             },
@@ -1215,8 +1216,9 @@ inline Handle StrVal::slice(KiritoVM& vm, Handle s, Handle e, Handle st) {
     int64_t len = static_cast<int64_t>(starts.size());
     std::string out;
     for (int64_t i : sliceIndices(vm, len, s, e, st)) {
-        std::size_t b = starts[i];
-        std::size_t en = (i + 1 < len) ? starts[i + 1] : value_.size();
+        const std::size_t at = static_cast<std::size_t>(i);
+        std::size_t b = starts[at];
+        std::size_t en = (i + 1 < len) ? starts[at + 1] : value_.size();
         out.append(value_, b, en - b);
     }
     return vm.makeString(std::move(out));
@@ -1562,7 +1564,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                     } else {
                         for (char ch : spec)
                             if (ch < '0' || ch > '9') throw KiritoError("format field must be an index");
-                        try { idx = static_cast<std::size_t>(std::stoull(spec)); }
+                        try { idx = toSize(std::stoull(spec)); }
                         catch (const std::out_of_range&) { throw KiritoError("format index out of range"); }
                     }
                     if (idx >= a.size()) throw KiritoError("format index out of range");
@@ -1760,7 +1762,7 @@ inline std::vector<std::string> StrVal::inspectMembers() const {
 inline Handle ListVal::slice(KiritoVM& vm, Handle s, Handle e, Handle st) {
     auto result = std::make_unique<ListVal>();
     for (int64_t i : sliceIndices(vm, static_cast<int64_t>(elems.size()), s, e, st))
-        result->elems.push_back(elems[i]);  // existing handles, reachable from this list
+        result->elems.push_back(elems[static_cast<std::size_t>(i)]);  // existing handles, reachable from this list
     return vm.alloc(std::move(result));
 }
 // Value equality that respects a user class's `_eq_` (so `in`, `index`, `count`, `remove` on a List
@@ -1966,7 +1968,7 @@ inline bool InstanceValue::truthy() const {
     return static_cast<const BoolVal&>(r).value();
 }
 
-inline std::size_t InstanceValue::hash() const {
+inline HashValue InstanceValue::hash() const {
     KiritoVM* vm = ownerVM_ ? ownerVM_ : KiritoVM::activeVM();   // owner first — multi-VM safe (A19.1-1)
     if (!vm)
         throw KiritoError("_hash_ requires an active interpreter context");
@@ -1985,7 +1987,7 @@ inline std::size_t InstanceValue::hash() const {
         throw KiritoError("'" + className + "'._hash_ must return an Integer, got '" + r.typeName() + "'");
     // Fold the signed Integer into size_t: negative values wrap via reinterpret; Dict/Set only need
     // "equal objects yield the same bucket", not any specific numeric identity.
-    return static_cast<std::size_t>(static_cast<uint64_t>(static_cast<const IntVal&>(r).value()));
+    return hashmix::hashInt(static_cast<const IntVal&>(r).value());
 }
 
 // Structural equality on user instances remains IDENTITY by default — deliberately, so that adding
@@ -3403,7 +3405,7 @@ public:
         if (other.kind() == ValueKind::List || other.kind() == ValueKind::Array) {
             const auto& l = static_cast<const ListVal&>(other);
             if (l.elems.size() != n) return false;
-            for (uint64_t k = 0; k < n; ++k) {
+            for (std::size_t k = 0; k < l.elems.size(); ++k) {
                 const Object& e = arena.deref(l.elems[k]);
                 if (e.kind() != ValueKind::Integer || static_cast<const IntVal&>(e).value() != at(k)) return false;
             }
@@ -4302,14 +4304,13 @@ inline void KiritoVM::installBuiltins() {
             // residue (C++ truncated `%` vs Kirito's floor `%`); reject it (docs scope this to
             // non-negative Integers) instead of returning a misleading number.
             if (mod < 0) throw KiritoError("pow modulus must be positive");
-            // Reduce in __int128: `(base % mod) + mod` in int64 overflows for a modulus above ~2^62
-            // (base%mod can be close to mod), silently corrupting the result. Widen first so the
-            // normalization and every multiply stay exact.
-            __extension__ __int128 m = mod;
-            __extension__ __int128 result = 1 % m, b = ((static_cast<__int128>(base) % m) + m) % m;
+            // Every product needs an exact 128-bit intermediate, or a modulus above 2^32 corrupts silently.
+            const uint64_t m = static_cast<uint64_t>(mod);
+            const int64_t reduced = base % mod;
+            uint64_t result = 1 % m, b = static_cast<uint64_t>(reduced < 0 ? reduced + mod : reduced);
             while (exp > 0) {
-                if (exp & 1) result = (result * b) % mod;
-                b = (b * b) % mod;
+                if (exp & 1) result = wide::mulMod(result, b, m);
+                b = wide::mulMod(b, b, m);
                 exp >>= 1;
             }
             return vm.makeInt(static_cast<int64_t>(result));

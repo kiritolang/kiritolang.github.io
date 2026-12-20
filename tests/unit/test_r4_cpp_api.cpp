@@ -66,7 +66,7 @@ struct Pair : NativeClass<Pair> {
 
     bool truthy() const override { return true; }
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return 0xABCD; }  // constant — distinct Pairs collide but compare by value
+    HashValue hash() const override { return 0xABCD; }  // constant — distinct Pairs collide but compare by value
 
     bool equals(const ObjectArena& arena, const Object& other) const override {
         const auto* o = dynamic_cast<const Pair*>(&other);

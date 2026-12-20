@@ -185,7 +185,7 @@ public:
     virtual bool equals(const ObjectArena&, const Object& other) const = 0;
 
     virtual bool hashable() const { return false; }
-    virtual std::size_t hash() const { throw unhashableError(typeName()); }
+    virtual HashValue hash() const { throw unhashableError(typeName()); }
 
     // Bucket index hash for Dict/Set placement, folding in the VM's random `seed`
     // (ObjectArena::hashSeed()) to defeat HashDoS. DELIBERATELY DISTINCT from hash() — the logical,

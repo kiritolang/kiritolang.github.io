@@ -89,7 +89,7 @@ public:
         if (o.kind() != ValueKind::Integer) throw KiritoError("Matrix index must be Integer");
         int64_t v = static_cast<const IntVal&>(o).value();
         if (v < 0) throw KiritoError("Matrix index out of range");
-        return static_cast<std::size_t>(v);
+        return toSize(v);
     }
 };
 
@@ -309,8 +309,8 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         // skips it), yielding a matrix with rows()==-1 from untrusted state. Reject it up front
         // (the complex-matrix sibling already does). ints are non-negative counts.
         if (r64 < 0 || c64 < 0) throw KiritoError("Matrix _setstate_: negative dimension");
-        std::size_t r = static_cast<std::size_t>(r64);
-        std::size_t c = static_cast<std::size_t>(c64);
+        std::size_t r = toSize(r64);
+        std::size_t c = toSize(c64);
         if (c != 0 && r > mat::kMaxMatrixElems / c) throw KiritoError("Matrix too large");
         std::vector<double> data;
         for (Value e : items[2].items()) data.push_back(e.asFloat("element"));
@@ -343,7 +343,7 @@ public:
                 if (a.size() >= 2) { if (hasC) throw KiritoError("Matrix() got multiple values for 'cols'"); c = Value(vm, a[1]).asInt("Matrix cols"); hasC = true; }
                 if (!hasR || !hasC) throw KiritoError("Matrix(rows, cols) needs both rows and cols");
                 if (r < 0 || c < 0) throw KiritoError("Matrix dimensions must be non-negative");
-                return vm.alloc(mat::make(static_cast<std::size_t>(r), static_cast<std::size_t>(c)));
+                return vm.alloc(mat::make(toSize(r), toSize(c)));
             }
             Args args(vm, a, "Matrix");
             if (args.size() != 1) throw KiritoError("Matrix expects a nested list or (rows, cols)");
@@ -365,18 +365,18 @@ public:
             Args args(vm, a, "zeros");
             auto rows = args[0].asInt("rows"), cols = args[1].asInt("cols");
             if (rows < 0 || cols < 0) throw KiritoError("matrix.zeros: dimensions must be non-negative");
-            return vm.alloc(mat::make(static_cast<std::size_t>(rows), static_cast<std::size_t>(cols), 0.0));
+            return vm.alloc(mat::make(toSize(rows), toSize(cols), 0.0));
         });
         m.fn("ones", {{"rows", "Integer"}, {"cols", "Integer"}}, "Matrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "ones");
             auto rows = args[0].asInt("rows"), cols = args[1].asInt("cols");
             if (rows < 0 || cols < 0) throw KiritoError("matrix.ones: dimensions must be non-negative");
-            return vm.alloc(mat::make(static_cast<std::size_t>(rows), static_cast<std::size_t>(cols), 1.0));
+            return vm.alloc(mat::make(toSize(rows), toSize(cols), 1.0));
         });
         m.fn("identity", {{"n", "Integer"}}, "Matrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto n64 = Args(vm, a, "identity")[0].asInt("n");
             if (n64 < 0) throw KiritoError("matrix.identity: dimension must be non-negative");
-            std::size_t n = static_cast<std::size_t>(n64);
+            std::size_t n = toSize(n64);
             auto mtx = mat::make(n, n);
             for (std::size_t i = 0; i < mtx->rows(); ++i) mtx->at(i, i) = 1.0;
             return vm.alloc(std::move(mtx));

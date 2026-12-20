@@ -96,10 +96,9 @@ if(KIRITO_ENABLE_TLS)
 endif()
 
 # ONE precompiled header for the whole build. src/kirito.hpp pulls in the entire header-only
-# interpreter; parsing it dominates compile time and it is included by main.cpp AND every test TU
-# (~156 in all). Compile it into a PCH ONCE here (a tiny carrier TU) and have `ki` plus every test
-# REUSE_FROM it, so the core is parsed a single time per build instead of once per TU. Defined here
-# (not under tests) so the `ki` target below can reuse it too.
+# interpreter; parsing it dominates compile time and every test TU includes it. Compile it into a PCH
+# ONCE here (a tiny carrier TU) and have every test REUSE_FROM it, so the core is parsed a single time
+# per build instead of once per TU.
 # -Winvalid-pch (with the presets' -Werror) makes a silently-unusable PCH a hard error, so a flag
 # mismatch that would quietly drop the PCH and reparse everything can never slip through.
 add_library(kirito_pch STATIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/pch_carrier.cpp)
@@ -115,7 +114,9 @@ target_link_libraries(ki PRIVATE kirito)
 if(NOT MSVC)
     target_compile_options(ki PRIVATE -Wall -Wextra -Wpedantic -Winvalid-pch)
 endif()
-target_precompile_headers(ki REUSE_FROM kirito_pch)  # reuse the one shared PCH (parsed once)
+# `ki` deliberately does NOT reuse the PCH: CMake marks a precompiled header as a system header, which
+# silences every warning inside it. This is the one target that compiles the interpreter with the presets'
+# -Werror set in force; the tests only see it through the PCH.
 
 # Windows defaults to a small stack (1 MB MSVC / 2 MB mingw) vs ~8 MB on Linux, and reaching the
 # parser's nesting guard (kMaxParseDepth) descends the full precedence chain per level — a few MB of

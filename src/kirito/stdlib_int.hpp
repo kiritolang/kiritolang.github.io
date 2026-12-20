@@ -25,6 +25,7 @@
 #include "collections.hpp"
 #include "native.hpp"
 #include "rand_compat.hpp"
+#include "wide_int.hpp"
 
 namespace kirito {
 
@@ -451,7 +452,7 @@ inline Big randomInRange(const Big& lo, const Big& hi) {   // [lo, hi]
 inline constexpr uint64_t kAksDefaultMaxDegree = 1u << 20;  // sane, very high: realistic inputs never reach it
 
 inline uint64_t mulmodU64(uint64_t a, uint64_t b, uint64_t m) {
-    return static_cast<uint64_t>((static_cast<unsigned __int128>(a) * b) % m);
+    return wide::mulMod(a, b, m);
 }
 inline uint64_t gcdU64(uint64_t a, uint64_t b) { while (b) { uint64_t t = a % b; a = b; b = t; } return a; }
 
@@ -534,7 +535,7 @@ struct ModU64 {
     bool isZero(T x) const { return x == 0; }
     bool eq(T x, T y) const { return x == y; }
     T fromU64v(uint64_t v) const { return v % n; }
-    T add(T x, T y) const { return static_cast<uint64_t>((static_cast<unsigned __int128>(x) + y) % n); }
+    T add(T x, T y) const { return x >= n - y ? x - (n - y) : x + y; }   // both below n; x + y could overflow
     T mul(T x, T y) const { return mulmodU64(x, y, n); }
 };
 struct ModBig {
@@ -552,14 +553,14 @@ struct ModBig {
 // Multiply two length-r polynomials in the cyclotomic ring (indices wrap mod r), coefficients mod n.
 template <class Mod>
 std::vector<typename Mod::T> aksPolyMul(const Mod& M, const std::vector<typename Mod::T>& x,
-                                        const std::vector<typename Mod::T>& y, uint64_t r) {
+                                        const std::vector<typename Mod::T>& y, std::size_t r) {
     using T = typename Mod::T;
     std::vector<T> out(r, M.zero());
-    for (uint64_t i = 0; i < r; ++i) {
+    for (std::size_t i = 0; i < r; ++i) {
         if (M.isZero(x[i])) continue;
-        for (uint64_t j = 0; j < r; ++j) {
+        for (std::size_t j = 0; j < r; ++j) {
             if (M.isZero(y[j])) continue;
-            uint64_t k = i + j; if (k >= r) k -= r;
+            std::size_t k = i >= r - j ? i - (r - j) : i + j;
             out[k] = M.add(out[k], M.mul(x[i], y[j]));
         }
     }
@@ -568,9 +569,9 @@ std::vector<typename Mod::T> aksPolyMul(const Mod& M, const std::vector<typename
 
 // The AKS congruence: (x + a)^n == x^(n mod r) + a  in (Z/nZ)[x]/(x^r - 1) ?
 template <class Mod>
-bool aksCongruenceHolds(const Mod& M, const Big& n, uint64_t r, uint64_t a) {
+bool aksCongruenceHolds(const Mod& M, const Big& n, std::size_t r, uint64_t a) {
     using T = typename Mod::T;
-    uint64_t nModR = modU64(n, r);
+    const std::size_t nModR = static_cast<std::size_t>(modU64(n, r));   // below r
     std::vector<T> base(r, M.zero());
     base[0] = M.fromU64v(a);
     base[1] = M.add(base[1], M.one());                       // + x  (r >= 2 here)
@@ -584,7 +585,7 @@ bool aksCongruenceHolds(const Mod& M, const Big& n, uint64_t r, uint64_t a) {
     std::vector<T> rhs(r, M.zero());                         // rhs = x^(n mod r) + a
     rhs[nModR] = M.add(rhs[nModR], M.one());
     rhs[0] = M.add(rhs[0], M.fromU64v(a));
-    for (uint64_t i = 0; i < r; ++i) if (!M.eq(result[i], rhs[i])) return false;
+    for (std::size_t i = 0; i < r; ++i) if (!M.eq(result[i], rhs[i])) return false;
     return true;
 }
 
@@ -630,15 +631,16 @@ inline bool isPrimeAKS(const Big& n, uint64_t maxdegree = kAksDefaultMaxDegree) 
     if (cmp(n, fromU64(r)) <= 0) return true;                // step 4: n <= r => prime
     uint64_t s = ceilSqrtU64(eulerPhiU64(r));                // step 5: check a = 1..floor(sqrt(phi(r))*log2 n)
     uint64_t L = static_cast<uint64_t>(bitLength(n));
-    unsigned __int128 lim128 = static_cast<unsigned __int128>(s) * L;
-    uint64_t lim = lim128 > static_cast<unsigned __int128>(UINT64_MAX) ? UINT64_MAX : static_cast<uint64_t>(lim128);
+    uint64_t lim;
+    if (__builtin_mul_overflow(s, L, &lim)) lim = UINT64_MAX;
+    const std::size_t ring = toSize(r);   // a ring too big for memory fails to allocate, it never wraps
     uint64_t nU64 = 0;
     if (toUint64(n, nU64)) {
         ModU64 M{nU64};
-        for (uint64_t a = 1; a <= lim; ++a) if (!aksCongruenceHolds(M, n, r, a)) return false;
+        for (uint64_t a = 1; a <= lim; ++a) if (!aksCongruenceHolds(M, n, ring, a)) return false;
     } else {
         ModBig M{n};
-        for (uint64_t a = 1; a <= lim; ++a) if (!aksCongruenceHolds(M, n, r, a)) return false;
+        for (uint64_t a = 1; a <= lim; ++a) if (!aksCongruenceHolds(M, n, ring, a)) return false;
     }
     return true;
 }
@@ -699,10 +701,10 @@ public:
     std::string str(StringifyCtx&) const override { return bigint::toString(val, 10); }
 
     bool hashable() const override { return true; }
-    std::size_t hash() const override {
+    HashValue hash() const override {
         int64_t v;
-        if (bigint::toInt64(val, v)) return std::hash<int64_t>{}(v);   // agree with an equal Integer
-        std::size_t h = val.neg ? 1u : 0u;
+        if (bigint::toInt64(val, v)) return hashmix::hashInt(v);   // agree with an equal Integer
+        HashValue h = val.neg ? 1u : 0u;
         for (uint32_t limb : val.mag) h = h * 1000003u + limb;
         return h;
     }

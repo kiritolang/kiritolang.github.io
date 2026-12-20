@@ -43,7 +43,7 @@ int main() {
         std::vector<int> load(nbuckets, 0);
         for (std::uint64_t i = 0; i < nbuckets; ++i) {
             std::uint64_t adversarial = i << 40;   // == 0 (mod nbuckets) for every i -> unseeded collision
-            load[hashmix::seededMix(seed, static_cast<std::size_t>(adversarial)) & mask]++;
+            load[hashmix::seededMix(seed, static_cast<HashValue>(adversarial)) & mask]++;
         }
         int worst = *std::max_element(load.begin(), load.end());
         CHECK(worst < 20);   // uniform load is ~1; unseeded this would be 4096. Huge margin either way.

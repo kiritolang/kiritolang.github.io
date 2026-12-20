@@ -769,10 +769,8 @@ var latestRelease = Function(repo):
 var kiAssetName = Function() -> String:
     var os = sys.platform
     var arch = sys.arch
-    if os == "linux" and arch == "x64":
-        return "ki-linux-x64"
-    if os == "windows" and arch == "x64":
-        return "ki-windows-x64.exe"
+    if arch in ["x64", "x86"] and os in ["linux", "windows"]:
+        return f"ki-{os}-{arch}" + (".exe" if os == "windows" else "")
     throw "no prebuilt ki binary for " + os + "/" + arch + " — build from source (install.sh --from-source)"
 
 # Extract `KPM_VERSION = "x.y.z"` from kpm.ki source text, or None. The assignment near the top of the

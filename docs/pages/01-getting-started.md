@@ -16,8 +16,9 @@ curl -fsSL https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/mai
 irm https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools/scripts/install.ps1 | iex
 ```
 
-Prebuilt 64-bit binaries (`ki-linux-x64`, `ki-windows-x64.exe`) are also attached to each GitHub
-Release for manual download. That's all you need to start — jump straight to your first script below.
+Prebuilt binaries are also attached to each GitHub Release for manual download: `ki-linux-x64` and
+`ki-windows-x64.exe`, and `ki-linux-x86` and `ki-windows-x86.exe` for 32-bit systems (see
+[32-bit systems](#32-bit-systems)). That's all you need to start — jump straight to your first script below.
 Prefer to build from source? Skip to [Building from source](#building-from-source).
 
 ## Running
@@ -97,13 +98,15 @@ Presets (`CMakePresets.json`):
 | Preset | What it is |
 |--------|-----------|
 | `debug` | `-O0` (fast compiles for the dev loop) with the hardened warning set (`-Werror -Wall -Wextra -Wconversion -Wpedantic -fstack-protector-all -Wshadow ...`) — the strictest warning gate (binary dir `build-debug`) |
-| `release` | `-O2`, the looser warnings-as-errors set (no `-Wconversion`/`-Wshadow`); the build to benchmark and ship, and the gate for optimization-only warnings like `-Wmaybe-uninitialized` (`build-release`) |
+| `release` | `-O2` with the same hardened warning set; the build to benchmark and ship (`build-release`) |
 | `asan` | AddressSanitizer + UBSan at `-O1` with the same hardened warnings (memory/UB checks) (`build-asan`) |
+| `asan-notls` | `asan` without OpenSSL: the fallbacks of a build with no TLS (`build-asan-notls`) |
 | `tsan` | ThreadSanitizer at `-O1` — the data-race + lock-order check for the multiprocessing dispatcher (`build-tsan`) |
+| `release32`, `asan32` | the `release` and `asan` builds for 32-bit x86 Linux; run `tools/scripts/setup_x86_openssl.sh` once first (`build-release32`, `build-asan32`) |
 
 Every preset shares **one precompiled header**: the umbrella `src/kirito.hpp` is compiled once and
-reused (`REUSE_FROM`) by `ki` and all the test executables, so the header-only core is parsed a single
-time per build rather than once per translation unit. A faster linker (mold, else lld) is auto-selected
+reused (`REUSE_FROM`) by all the test executables, so they need not each parse the header-only core. `ki`
+itself is compiled without it, because a compiler reports no warnings from inside a precompiled header. A faster linker (mold, else lld) is auto-selected
 when installed. The standalone binary is statically linked by default, so `build-debug/ki` (or the
 release build's `build-release/ki`) is self-contained.
 
@@ -119,6 +122,20 @@ adversarial/fuzz suite, and an embedding test). Run it with:
 ctest --test-dir build-debug --output-on-failure
 ```
 
-The `tools/scripts/post_work_check.sh` routine clean-builds the variants **sequentially** — `debug`,
-then `release`, commit+push once both are green, then `asan` and `tsan` — running the whole suite for
-each: the bar a change must clear before it's "done".
+The `tools/scripts/post_work_check.sh` routine clean-builds the variants **sequentially** — `release`,
+commit+push once it is green, then `asan`, `asan-notls`, `tsan`, `release32` and `asan32` — running the
+whole suite for each: the bar a change must clear before it's "done".
+
+### 32-bit systems
+
+Kirito runs on 32-bit x86 Linux and Windows with the same language, standard library and results:
+`Integer` is 64-bit everywhere, and an oversized index or count gives the same error. The differences:
+
+- The processor needs **SSE2** (any x86 made since about 2004).
+- One process can use at most 2 to 4 GB of memory, so a very large container fails sooner, with a
+  catchable error.
+- 64-bit arithmetic takes more instructions: expect ordinary code to run about 1.5 times slower, and
+  `int.isprimeaks` about 8 times slower.
+
+Compiling for 32-bit x86 by hand needs `-msse2 -mfpmath=sse -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64`
+(CMake adds them); without them the build stops with a message saying so.

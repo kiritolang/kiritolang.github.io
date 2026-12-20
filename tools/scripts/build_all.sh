@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build shippable, 64-bit `ki` binaries into dist/ — Release, with HTTPS/TLS enabled and linked as
+# Build the shippable `ki` binaries into dist/ — Release, with HTTPS/TLS enabled and linked as
 # statically as possible:
 #
 #   dist/ki-linux-x64        native gcc + the system OpenSSL; OpenSSL/libstdc++/libgcc are static,
@@ -7,6 +7,8 @@
 #                            which the net module needs).
 #   dist/ki-windows-x64.exe  mingw-w64 cross-compile + a from-source static OpenSSL — fully static,
 #                            a standalone .exe with no DLL dependencies.
+#   dist/ki-linux-x86        the same pair for 32-bit x86 (any CPU with SSE2), from the toolchain that
+#   dist/ki-windows-x86.exe  tools/scripts/setup_x86.sh provisions; both link a from-source static OpenSSL.
 #   dist/debug-asan          native gcc, Debug + AddressSanitizer/UBSan, dynamically linked and
 #                            unstripped (-g). NOT a shippable binary — a sanitizer-instrumented
 #                            interpreter for third-party automated testing (no TLS). No tests run here.
@@ -14,7 +16,7 @@
 #
 # Prerequisites (Debian/Ubuntu/WSL):
 #   sudo apt-get update
-#   sudo apt-get install -y build-essential cmake ninja-build git perl libssl-dev mingw-w64
+#   sudo apt-get install -y build-essential cmake ninja-build git perl libssl-dev mingw-w64 wine64
 #
 # The Windows OpenSSL is built once and cached under .deps/, so re-running only recompiles `ki`.
 # This is the only release-build path — the project has no CI; upload dist/* to a GitHub Release
@@ -65,17 +67,22 @@ build_ki ki-linux-x64 -DCMAKE_EXE_LINKER_FLAGS="-s"
 build_ki_san debug-asan address,undefined
 build_ki_san debug-tsan thread
 
-# --- Windows x86_64 via mingw-w64 (skipped if the cross compiler isn't installed) ---
-if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
-    build_static_openssl win-x64 mingw64 x86_64-w64-mingw32-
-    build_ki ki-windows-x64.exe \
-        -DCMAKE_SYSTEM_NAME=Windows \
-        -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
-        -DOPENSSL_ROOT_DIR="$ROOT/ssl-win-x64" \
-        -DCMAKE_EXE_LINKER_FLAGS="-s -static"
-else
-    echo "SKIP[ki-windows-x64.exe]: x86_64-w64-mingw32-g++ not found (sudo apt-get install -y mingw-w64)"
-fi
+# --- Windows x86_64 via mingw-w64 ---
+command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1 ||
+    { echo "build_all.sh: x86_64-w64-mingw32-g++ not found (sudo apt-get install -y mingw-w64)" >&2; exit 1; }
+build_static_openssl win-x64 mingw64 x86_64-w64-mingw32-
+build_ki ki-windows-x64.exe \
+    -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
+    -DOPENSSL_ROOT_DIR="$ROOT/ssl-win-x64" \
+    -DCMAKE_EXE_LINKER_FLAGS="-s -static"
+
+# --- 32-bit x86, both systems ---
+tools/scripts/setup_x86_openssl.sh
+build_ki ki-linux-x86 -DCMAKE_TOOLCHAIN_FILE="$PWD/tools/cmake/linux-x86.cmake" \
+    -DCMAKE_SKIP_BUILD_RPATH=ON -DCMAKE_EXE_LINKER_FLAGS="-s"
+build_ki ki-windows-x86.exe -DCMAKE_TOOLCHAIN_FILE="$PWD/tools/cmake/windows-x86.cmake" \
+    -DCMAKE_EXE_LINKER_FLAGS="-s -static"
 
 echo "=================================================================="
 ls -la dist/ | grep -E 'ki-|debug-' || echo "(no binaries produced)"

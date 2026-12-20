@@ -51,20 +51,16 @@ function Build-FromSource {
 }
 
 function Download-Release {
-    if ([System.Environment]::Is64BitOperatingSystem) {
-        $url = "https://github.com/$Repo/releases/latest/download/ki-windows-x64.exe"
-        Say "downloading ki-windows-x64.exe"
-        Invoke-WebRequest -Uri $url -OutFile (Join-Path $BinDir "ki.exe")
-        return $true
-    }
-    return $false
+    $asset = if ([System.Environment]::Is64BitOperatingSystem) { "ki-windows-x64.exe" } else { "ki-windows-x86.exe" }
+    Say "downloading $asset"
+    Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$asset" -OutFile (Join-Path $BinDir "ki.exe")
 }
 
 if ($FromSource) {
     Build-FromSource
 } else {
     try {
-        if (-not (Download-Release)) { throw "no prebuilt binary for this architecture" }
+        Download-Release
     } catch {
         Warn "release download failed ($_); building from source"
         Build-FromSource

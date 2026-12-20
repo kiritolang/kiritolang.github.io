@@ -142,7 +142,7 @@ int main() {
 
     // ---------- kiAssetName: the release-asset filename for this platform ----------
     CHECK(ev("kpm.kiAssetName().startswith(\"ki-\")") == "True");
-    CHECK(ev("\"x64\" in kpm.kiAssetName()") == "True");  // CI toolchains are x64
+    CHECK(ev("import(\"sys\").arch in kpm.kiAssetName()") == "True");
 
     // ---------- hasFlag ----------
     CHECK(ev("kpm.hasFlag([\"a\", \"--force\"], \"--force\")") == "True");

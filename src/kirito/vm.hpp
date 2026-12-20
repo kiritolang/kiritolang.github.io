@@ -88,7 +88,7 @@ public:
 
     // Value-construction helpers — also the embedding surface for C++ callers.
     Handle makeInt(int64_t v) {
-        if (v >= kSmallIntLo && v <= kSmallIntHi) return smallInts_[v - kSmallIntLo];  // interned
+        if (v >= kSmallIntLo && v <= kSmallIntHi) return smallInts_[static_cast<std::size_t>(v - kSmallIntLo)];  // interned
         return alloc(std::make_unique<IntVal>(v));
     }
     Handle makeFloat(double v) { return alloc(std::make_unique<FloatVal>(v)); }

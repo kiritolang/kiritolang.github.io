@@ -154,7 +154,7 @@ public:
         return other.kind() == ValueKind::None;
     }
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return 0; }
+    HashValue hash() const override { return 0; }
 };
 
 // The Ellipsis singleton (`...`) — a basic-indexing placeholder that expands to as many full slices as
@@ -167,7 +167,7 @@ public:
     std::string str(StringifyCtx&) const override { return "..."; }
     bool equals(const ObjectArena&, const Object& other) const override { return other.kind() == ValueKind::Ellipsis; }
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return 0x2e2e2eu; }
+    HashValue hash() const override { return 0x2e2e2eu; }
 };
 
 // A slice (start:stop:step) as a first-class value. Each bound is a Handle that may be None (omitted —
@@ -225,7 +225,7 @@ public:
     // AMONG Bools (equal Bools share a hash), which the two-valued `value_` satisfies trivially. Hashing
     // to 0/1 via the same std::hash<int64_t> the Integer/BigInt families use is just a simple, stable
     // choice: True and Integer 1 may land in the same bucket, but equals() keeps them separate keys.
-    std::size_t hash() const override { return std::hash<int64_t>{}(value_ ? 1 : 0); }
+    HashValue hash() const override { return hashmix::hashInt(value_ ? 1 : 0); }
 
 private:
     bool value_;
@@ -234,7 +234,7 @@ private:
 // Immutable text. Hash is computed once and cached.
 class StrVal : public Object {
 public:
-    explicit StrVal(std::string v) : value_(std::move(v)), hash_(std::hash<std::string>{}(value_)) {
+    explicit StrVal(std::string v) : value_(std::move(v)), hash_(hashmix::hashBytes(value_.data(), value_.size())) {
         ascii_ = true;
         for (unsigned char c : value_) if (c >= 0x80) { ascii_ = false; break; }
     }
@@ -260,7 +260,7 @@ public:
                static_cast<const StrVal&>(other).value_ == value_;
     }
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return hash_; }
+    HashValue hash() const override { return hash_; }
     // A String's hash() is a fixed std::hash an attacker can precompute collisions for, so bucket
     // placement keys the VM's random seed in at the byte level (SipHash) — see hashmix.hpp / Object.
     std::size_t bucketHash(std::uint64_t seed) const override {
@@ -287,7 +287,7 @@ public:
 
 private:
     std::string value_;
-    std::size_t hash_;
+    HashValue hash_;
     bool ascii_;
     mutable std::optional<std::vector<std::size_t>> starts_;  // lazily built code-point offsets (non-ASCII)
     mutable std::size_t bucketHash_ = 0;                      // cached seeded SipHash (see bucketHash)
@@ -306,7 +306,7 @@ public:
     std::string str(StringifyCtx&) const override { return std::to_string(value_); }
     bool equals(const ObjectArena&, const Object& other) const override;
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return std::hash<int64_t>{}(value_); }
+    HashValue hash() const override { return hashmix::hashInt(value_); }
 
     Handle binary(KiritoVM&, BinOp, Handle self, Handle rhs) override;
     Handle unary(KiritoVM&, UnOp, Handle self) override;
@@ -330,7 +330,7 @@ public:
     std::string str(StringifyCtx&) const override { return floatToString(value_); }
     bool equals(const ObjectArena&, const Object& other) const override;
     bool hashable() const override { return true; }
-    std::size_t hash() const override;
+    HashValue hash() const override;
 
     Handle binary(KiritoVM&, BinOp, Handle self, Handle rhs) override;
     Handle unary(KiritoVM&, UnOp, Handle self) override;

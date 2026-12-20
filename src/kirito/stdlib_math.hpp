@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <numeric>
 #include <span>
 #include <string>
 
@@ -259,15 +260,14 @@ public:
             // The running value r stays the EXACT partial binomial C(n-k+i, i), which is monotone up to
             // the final C(n,k) — so if the result fits int64, every partial does too. Only the
             // INTERMEDIATE r*(n-k+i) (before dividing by i) can exceed u64 near the central coefficient
-            // (e.g. comb(64,32) whose result 1.83e18 < INT64_MAX). Widen just that product to 128-bit so
-            // a representable result isn't falsely rejected as "too large".
+            // (e.g. comb(64,32) whose result 1.83e18 < INT64_MAX). So divide BEFORE multiplying: with
+            // g = gcd(r, i), i/g must divide the other factor, and a representable result never overflows.
             unsigned long long r = 1;
             for (int64_t i = 1; i <= k; ++i) {
-                __extension__ unsigned __int128 t = static_cast<unsigned __int128>(r) * static_cast<unsigned long long>(n - k + i);
-                t /= static_cast<unsigned long long>(i);  // exact: the partial is an integer
-                if (t > static_cast<unsigned long long>(INT64_MAX))
+                const unsigned long long d = static_cast<unsigned long long>(i), g = std::gcd(r, d);
+                if (__builtin_mul_overflow(r / g, static_cast<unsigned long long>(n - k + i) / (d / g), &r) ||
+                    r > static_cast<unsigned long long>(INT64_MAX))
                     throw KiritoError("comb/perm result too large for Integer");
-                r = static_cast<unsigned long long>(t);
             }
             return Value(vm, static_cast<int64_t>(r));
         };

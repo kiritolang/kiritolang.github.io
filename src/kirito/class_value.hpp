@@ -88,9 +88,9 @@ public:
 
     // Install a method binding (barriered: an old class value gaining a young method handle). Used by
     // BuildClass; the raw `methods[...]=` writes it replaces would bypass the generational barrier.
-    void defineMethod(ObjectArena& arena, const std::string& name, Handle h) {
+    void defineMethod(ObjectArena& arena, const std::string& methodName, Handle h) {
         gcWriteBarrier(arena, this, h);
-        methods[name] = h;
+        methods[methodName] = h;
     }
 
     // Method resolution walks the base chain.
@@ -144,7 +144,7 @@ public:
     // invokes the Kirito method via KiritoVM::activeVM() and folds the returned Integer into a
     // `size_t` (Dict/Set only care that equal objects yield equal buckets).
     bool hashable() const override { return hasHashDunder; }
-    std::size_t hash() const override;
+    HashValue hash() const override;
     void children(std::vector<Handle>& out) const override {
         out.push_back(cls);
         for (const auto& [k, v] : attrs) out.push_back(v);

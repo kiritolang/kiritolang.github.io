@@ -126,7 +126,7 @@ public:
             // Deliberately the LOGICAL hash() (stable, documented: Integer hashes to itself), NOT the
             // seeded Object::bucketHash() Dict/Set place keys with. The two are intentionally decoupled
             // (see hashmix.hpp): this is a portable, reproducible value; bucket placement is a
-            // seed-randomized HashDoS defence that must never surface. Reinterpret size_t as int64_t so
+            // seed-randomized HashDoS defence that must never surface. Reinterpret it as int64_t so
             // the Integer preserves every bit (identity is what matters, not the numeric value).
             return Value(vm, static_cast<int64_t>(o.hash()));
         });

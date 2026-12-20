@@ -68,7 +68,7 @@ public:
         return b && b->data == data;
     }
     bool hashable() const override { return true; }
-    std::size_t hash() const override { return std::hash<std::string>{}(data); }
+    HashValue hash() const override { return hashmix::hashBytes(data.data(), data.size()); }
     // Like String: seed the byte-level hash for bucket placement so crafted collisions can't survive.
     std::size_t bucketHash(std::uint64_t seed) const override {
         return hashmix::seededBytes(seed, data.data(), data.size());

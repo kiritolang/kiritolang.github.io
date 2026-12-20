@@ -1,0 +1,17 @@
+# `hash.hash` promises the same value everywhere: every platform, 32- or 64-bit, every compiler. These
+# are pinned, so a build that falls back to its standard library's own hash fails here.
+var io = import("io")
+var hash = import("hash")
+var big = import("int")
+
+for value in [0, 1, 0 - 1, 2 ** 32, 2 ** 32 + 1, 2 ** 62, 0 - 2 ** 62, True, False, None]:
+    io.print(value, hash.hash(value))
+for value in [0.0, 1.0, 1.5, 0 - 1.5, 2.0 ** 62, 1.0e300, 5.0e-324, Float("inf"), 0.1]:
+    io.print(value, hash.hash(value))
+# Every length from 0 to 17 covers the whole-word and the trailing-byte paths, each remainder included.
+var text = "abcdefghijklmnopq"
+for n in range(18):
+    io.print(n, hash.hash(text[:n]), hash.hash(text[:n]) == hash.hash(text[:n].encode()))
+io.print(hash.hash("żółć→🙂"), hash.hash(Bytes([0, 255, 128, 0])))
+io.print(hash.hash(big.big(2) ** 100), hash.hash(big.big(0) - big.big(2) ** 100), hash.hash(big.big(2 ** 40)) == hash.hash(2 ** 40))
+io.print(hash.hash(0.0) == hash.hash(0 - 0.0), hash.hash(3) == hash.hash(3.0))

@@ -100,14 +100,14 @@ public:
 
     std::pair<std::vector<serde::Node>, uint32_t> decode() {
         if (token() != "KSER1") throw KiritoError("bad serialization header");
-        long n = toLong(token());
+        int64_t n = toInt(token());
         if (n < 0 || static_cast<std::size_t>(n) > s_.size())
             throw KiritoError("corrupt serialized data: bad object count");
         // Grow incrementally rather than sizing to the untrusted `n` (a Node is ~80 B, min record a few
         // B) so a modest hostile blob can't force a multi-GB zeroed pre-allocation.
         std::vector<serde::Node> nodes;
         nodes.reserve(std::min<std::size_t>(static_cast<std::size_t>(n), std::size_t{1} << 16));
-        for (long idx = 0; idx < n; ++idx) {
+        for (int64_t idx = 0; idx < n; ++idx) {
             nodes.emplace_back();
             serde::Node& nd = nodes.back();
             std::string t = token();
@@ -115,56 +115,56 @@ public:
             if (t.size() != 1) throw KiritoError("bad serialization tag '" + t + "'");
             switch (t[0]) {
                 case 'N': { nd.tag = serde::Tag::None; } break;
-                case 'B': { nd.tag = serde::Tag::Bool; nd.b = toLong(token()) != 0; } break;
-                case 'I': { nd.tag = serde::Tag::Integer; nd.i = toLL(token()); } break;
+                case 'B': { nd.tag = serde::Tag::Bool; nd.b = toInt(token()) != 0; } break;
+                case 'I': { nd.tag = serde::Tag::Integer; nd.i = toInt(token()); } break;
                 case 'F': { nd.tag = serde::Tag::Float; nd.f = parseDouble(token()); } break;   // parseDouble: subnormals don't trap
-                case 'S': { nd.tag = serde::Tag::String; long len = countToken(); nd.s = rawBytes(len); } break;
+                case 'S': { nd.tag = serde::Tag::String; int64_t len = countToken(); nd.s = rawBytes(len); } break;
                 case 'L': { nd.tag = serde::Tag::List; readIds(nd.links); } break;
                 case 'T': { nd.tag = serde::Tag::Set; readIds(nd.links); } break;
                 case 'D': {
                     nd.tag = serde::Tag::Dict;
-                    long pairs = countToken();
-                    for (long k = 0; k < static_cast<long>(pairs) * 2; ++k) nd.links.push_back(static_cast<uint32_t>(toLong(token())));
+                    int64_t pairs = countToken();
+                    for (int64_t k = 0; k < pairs * 2; ++k) nd.links.push_back(toId(token()));
                 } break;
                 case 'O': {
                     nd.tag = serde::Tag::Object;
-                    long len = countToken();
+                    int64_t len = countToken();
                     nd.s = rawBytes(len);
-                    long pairs = countToken();
-                    for (long k = 0; k < static_cast<long>(pairs) * 2; ++k) nd.links.push_back(static_cast<uint32_t>(toLong(token())));
+                    int64_t pairs = countToken();
+                    for (int64_t k = 0; k < pairs * 2; ++k) nd.links.push_back(toId(token()));
                 } break;
                 case 'P': {
                     nd.tag = serde::Tag::Stateful;
-                    long len = countToken();
+                    int64_t len = countToken();
                     nd.s = rawBytes(len);
-                    nd.links.push_back(static_cast<uint32_t>(toLong(token())));
+                    nd.links.push_back(toId(token()));
                 } break;
                 case 'U': {
                     nd.tag = serde::Tag::Function;
-                    long len = countToken();
+                    int64_t len = countToken();
                     nd.s = rawBytes(len);
-                    long pairs = countToken();
-                    for (long k = 0; k < static_cast<long>(pairs) * 2; ++k) nd.links.push_back(static_cast<uint32_t>(toLong(token())));
+                    int64_t pairs = countToken();
+                    for (int64_t k = 0; k < pairs * 2; ++k) nd.links.push_back(toId(token()));
                 } break;
                 case 'C': {
                     nd.tag = serde::Tag::Class;
-                    long slen = countToken();
+                    int64_t slen = countToken();
                     nd.s = rawBytes(slen);
-                    long nlen = countToken();
+                    int64_t nlen = countToken();
                     nd.s2 = rawBytes(nlen);
-                    nd.i = toLL(token());
-                    long pairs = countToken();
-                    for (long k = 0; k < static_cast<long>(pairs) * 2; ++k) nd.links.push_back(static_cast<uint32_t>(toLong(token())));
+                    nd.i = toInt(token());
+                    int64_t pairs = countToken();
+                    for (int64_t k = 0; k < pairs * 2; ++k) nd.links.push_back(toId(token()));
                 } break;
                 case 'M': {
                     nd.tag = serde::Tag::Module;
-                    long len = countToken();
+                    int64_t len = countToken();
                     nd.s = rawBytes(len);
                 } break;
                 default: { throw KiritoError("bad serialization tag '" + t + "'"); } break;
             }
         }
-        uint32_t rootId = static_cast<uint32_t>(toUL(token()));
+        uint32_t rootId = toId(token());
         while (pos_ < s_.size() && s_[pos_] == ' ') ++pos_;   // trailing spaces are fine
         if (pos_ != s_.size()) throw KiritoError("trailing data after serialized root (corrupt or concatenated blob)");
         return {std::move(nodes), rootId};
@@ -178,23 +178,27 @@ private:
     void requireWhole(const std::string& t, std::size_t p) {
         if (p != t.size()) throw KiritoError("corrupt serialized data: trailing characters in number '" + t + "'");
     }
-    long toLong(const std::string& t)        { std::size_t p = 0; long v = std::stol(t, &p);           requireWhole(t, p); return v; }
-    long long toLL(const std::string& t)     { std::size_t p = 0; long long v = std::stoll(t, &p);      requireWhole(t, p); return v; }
-    unsigned long toUL(const std::string& t) { std::size_t p = 0; unsigned long v = std::stoul(t, &p);  requireWhole(t, p); return v; }
+    // One width on every platform: `long` is 32-bit on Windows and on 32-bit Linux.
+    int64_t toInt(const std::string& t) { std::size_t p = 0; int64_t v = std::stoll(t, &p); requireWhole(t, p); return v; }
+    // An object id. One that does not fit saturates, so the range checks on ids reject it rather than a
+    // truncated value quietly naming another object.
+    uint32_t toId(const std::string& t) {
+        const int64_t v = toInt(t);
+        return v < 0 || v > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(v);
+    }
 
     // A non-negative element/pair count from untrusted text, bounded by the blob length (you cannot have
     // more elements than bytes), so `count*2`/loops can't overflow and a crafted huge/negative count
-    // throws cleanly instead of looping wild or signed-overflowing (UB). Returned as `long`, not `int`:
-    // a blob larger than INT_MAX would make a narrowing `static_cast<int>` implementation-defined
-    // (possibly negative), so the width matches the s_.size() bound it is checked against.
-    long countToken() {
-        long v = toLong(token());
-        if (v < 0 || v > static_cast<long>(s_.size())) throw KiritoError("corrupt serialized data: bad count");
+    // throws cleanly instead of looping wild or signed-overflowing (UB). 64-bit, so no blob length
+    // can be narrowed on the way to the s_.size() bound it is checked against.
+    int64_t countToken() {
+        int64_t v = toInt(token());
+        if (v < 0 || v > static_cast<int64_t>(s_.size())) throw KiritoError("corrupt serialized data: bad count");
         return v;
     }
     void readIds(std::vector<uint32_t>& out) {
-        long c = countToken();
-        for (long k = 0; k < c; ++k) out.push_back(static_cast<uint32_t>(toLong(token())));
+        int64_t c = countToken();
+        for (int64_t k = 0; k < c; ++k) out.push_back(toId(token()));
     }
     std::string token() {
         while (pos_ < s_.size() && s_[pos_] == ' ') ++pos_;
@@ -203,10 +207,10 @@ private:
         if (start == pos_) throw KiritoError("unexpected end of serialized data");
         return s_.substr(start, pos_ - start);
     }
-    std::string rawBytes(long len) {
+    std::string rawBytes(int64_t len) {
         if (len < 0) throw KiritoError("corrupt serialized data: bad string length");
         if (pos_ < s_.size() && s_[pos_] == ' ') ++pos_;  // single separator
-        if (pos_ + static_cast<std::size_t>(len) > s_.size()) throw KiritoError("truncated string");
+        if (toSize(len) > s_.size() - pos_) throw KiritoError("truncated string");
         std::string out = s_.substr(pos_, static_cast<std::size_t>(len));
         pos_ += static_cast<std::size_t>(len);
         return out;

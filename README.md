@@ -71,7 +71,7 @@ And why did i call it after MC of SAO? For a long time, even I had forgotten.
 
 ## Installing
 
-Prebuilt 64-bit `ki` binaries for **Windows and Linux** are attached to each
+Prebuilt `ki` binaries for **Windows and Linux**, 64-bit (x64) and 32-bit (x86), are attached to each
 [GitHub Release](../../releases): optimized builds with HTTPS (TLS) support, linked as statically as
 possible (OpenSSL and the C/C++ runtime are bundled in), so they run with no other dependencies.
 
@@ -97,7 +97,7 @@ irm https://raw.githubusercontent.com/kiritolang/kiritolang.github.io/main/tools
 
 Installs `ki.exe` + `kpm.cmd` under `%LOCALAPPDATA%\Programs\Kirito` and adds it to your user `PATH`.
 
-**Manual** — download `ki-linux-x64` / `ki-windows-x64.exe` from the latest release, put it on your
+**Manual** — download `ki-linux-x64` / `ki-windows-x64.exe` (or the `-x86` one) from the latest release, put it on your
 `PATH` (rename to `ki`/`ki.exe`), and `chmod +x` it on Unix.
 
 ### Packages (`kpm`)
@@ -358,25 +358,29 @@ TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ctest --test-dir build-tsan
 > `echo 'vm.mmap_rnd_bits=28' | sudo tee /etc/sysctl.d/99-tsan.conf`), then re-run — no rebuild needed.
 > This is a kernel/sanitizer knob, not a Kirito issue (debug/release/asan are unaffected).
 
-To build **and** test all four variants in sequence (`debug → release → asan → tsan`, each a clean
-build of the whole auto-discovered CTest suite) with one command:
+To build **and** test all six variants in sequence (`release → asan → asan-notls → tsan → release32 →
+asan32`, each a clean build of the whole auto-discovered CTest suite) with one command:
 
 ```sh
-tools/scripts/post_work_check.sh        # debug+release first, then asan+tsan; prints a green/red summary
+tools/scripts/post_work_check.sh                     # the full gate; prints a green/red summary
+tools/scripts/post_work_check.sh --only release32    # just some variants, to re-check a fix
 ```
+
+The two 32-bit variants fetch their toolchain into `.deps/` on first use
+(`tools/scripts/setup_x86.sh`; no root needed, Debian/Ubuntu with `mingw-w64` and `wine64` installed).
 
 It does not touch git — it only builds and tests, then reports which variants are green so you decide
 whether to commit.
 
 ### Building the release binaries (static, TLS)
 
-`tools/scripts/build_all.sh` builds the shippable 64-bit binaries into `dist/` — `ki-linux-x64` and, when
-the mingw cross compiler is installed, `ki-windows-x64.exe` (it builds a static OpenSSL for the
-Windows target from source, cached under `.deps/`). On Debian/Ubuntu/WSL:
+`tools/scripts/build_all.sh` builds the shippable binaries into `dist/`: `ki-linux-x64`,
+`ki-windows-x64.exe`, `ki-linux-x86` and `ki-windows-x86.exe` (it builds a static OpenSSL from source for
+all but the first, cached under `.deps/`). On Debian/Ubuntu/WSL:
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build git perl libssl-dev mingw-w64
+sudo apt-get install -y build-essential cmake ninja-build git perl libssl-dev mingw-w64 wine64
 tools/scripts/build_all.sh
 ```
 
@@ -385,8 +389,8 @@ binary keeps only glibc dynamic; the Windows `.exe` is fully static). `build_all
 **non-shippable** sanitizer interpreters for third-party automated testing — `dist/debug-asan`
 (AddressSanitizer + UBSan) and `dist/debug-tsan` (ThreadSanitizer) — Debug, dynamically linked, and
 unstripped; they are built but not tested here. To cut a release, bump the version in
-`src/kirito/version.hpp`, build with `build_all.sh`, and upload `dist/ki-linux-x64` and
-`dist/ki-windows-x64.exe` to a GitHub Release tagged with the bare version (e.g. `1.7.0`). The
+`src/kirito/version.hpp`, assemble everything with `prepare_release.sh`, and upload the contents of
+`release/` to a GitHub Release tagged with the bare version (e.g. `1.7.0`). The
 project does not use CI.
 
 ### Testing the built executables

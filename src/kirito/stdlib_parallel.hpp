@@ -503,7 +503,7 @@ public:
                  int64_t maxsize = a.empty() ? 0 : Args(v, a, "Queue")[0].asInt("Queue maxsize");
                  if (maxsize < 0) throw KiritoError("parallel.Queue: maxsize must be >= 0");
                  auto qv = std::make_unique<QueueVal>();
-                 qv->q = d.createQueue(static_cast<std::size_t>(maxsize));
+                 qv->q = d.createQueue(toSize(maxsize));
                  return v.alloc(std::move(qv));
              });
         m.fn("Lock", {}, "Lock", [](KiritoVM& v, std::span<const Handle>) -> Handle {

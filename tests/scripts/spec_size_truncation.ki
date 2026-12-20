@@ -1,0 +1,180 @@
+# Sizes, indexes, counts and steps far beyond any real container, through every API that takes one. The
+# values sit on both sides of 2**32, where a 32-bit build that narrows before checking sees a small, valid
+# number: 2**32 + 1 becomes 1. Every platform must print exactly this output.
+var io = import("io")
+var tensor = import("tensor")
+var matrix = import("matrix")
+var complex = import("complex")
+var random = import("random")
+var path = import("path")
+var regex = import("regex")
+var itertools = import("itertools")
+var serialize = import("serialize")
+
+var MAX = 2 ** 62 - 1 + 2 ** 62
+var HUGE = [2 ** 31, 2 ** 32, 2 ** 32 + 1, 2 ** 32 + 2, 2 ** 33 - 1, 2 ** 62, MAX]
+
+# Print one line per distinct outcome over all the huge values; normally there is exactly one.
+var check = Function(label, f, values = HUGE):
+    var outcomes = {}
+    for v in values:
+        var outcome = ""
+        try:
+            outcome = String(f(v))
+        catch as e:
+            outcome = "throws: " + String(e)
+        if outcome in outcomes:
+            outcomes[outcome] = outcomes[outcome] + 1
+        else:
+            outcomes[outcome] = 1
+    for outcome, count in outcomes.items():
+        io.print(f"{label}: {outcome} (x{count})")
+
+var t3 = tensor.Tensor([1.0, 2.0, 3.0])
+var grid = tensor.Tensor([[1.0, 2.0], [3.0, 4.0]])
+
+io.print("--- tensor creation")
+check("zeros", Function(n): return tensor.zeros([n]))
+check("zeros 2-D", Function(n): return tensor.zeros([2, n]))
+check("zeros product wraps 32 bits", Function(n): return tensor.zeros([65536, n]), [65536, 65537, 131072])
+check("zero-length axis beside a huge one", Function(n): return tensor.zeros([n, 0]).tolist() == [], [0])
+check("eye", Function(n): return tensor.eye(n))
+check("linspace", Function(n): return tensor.linspace(0, 1, n))
+check("arange", Function(n): return tensor.arange(n))
+check("reshape", Function(n): return t3.reshape([n]))
+check("broadcastto", Function(n): return tensor.Tensor([1.0]).broadcastto([n]))
+check("repeat", Function(n): return t3.repeat(n))
+check("tile", Function(n): return t3.tile([n]))
+check("diag of a vector", Function(n): return tensor.diag(t3, n))
+check("diag of a vector, below", Function(n): return tensor.diag(t3, 0 - n))
+check("diag of a matrix", Function(n): return tensor.diag(grid, n).tolist())
+check("tril", Function(n): return tensor.tril(grid, n).tolist())
+io.print("--- tensor indexing")
+check("index", Function(n): return t3[n])
+check("negative index", Function(n): return t3[0 - n])
+check("slice stop", Function(n): return t3[0:n].tolist())
+check("slice start", Function(n): return t3[n:].tolist())
+check("slice step", Function(n): return t3[1::n].tolist())
+check("slice negative step", Function(n): return t3[::0 - n].tolist())
+check("multi-axis slice", Function(n): return grid[:n, ::n].tolist())
+check("fancy index", Function(n): return t3[[n]])
+check("take", Function(n): return t3.take([n]))
+check("axis", Function(n): return grid.sum(n))
+check("flip axis", Function(n): return grid.flip(n))
+check("expanddims", Function(n): return t3.expanddims(n))
+check("concatenate axis", Function(n): return tensor.concatenate([t3, t3], n))
+check("stack axis", Function(n): return tensor.stack([t3, t3], n))
+check("split into n", Function(n): return len(tensor.split(t3, n)))
+check("split an empty axis", Function(n): return len(tensor.split(tensor.zeros([0]), n)))
+check("split sizes", Function(n): return len(tensor.split(t3, [n, 3])))
+check("split sizes that wrap to the length", Function(n): return len(tensor.split(t3, [n, n, 5])), [MAX])
+check("tensordot axes", Function(n): return tensor.tensordot(grid, grid, n))
+var target = tensor.Tensor([0.0, 0.0, 0.0])
+target[0:2 ** 32 + 1] = 7.0
+io.print("slice assignment:", target.tolist())
+
+io.print("--- matrix and complex")
+check("matrix.zeros", Function(n): return matrix.zeros(n, 1))
+check("matrix.ones", Function(n): return matrix.ones(1, n))
+check("matrix.identity", Function(n): return matrix.identity(n))
+check("Matrix(rows, cols)", Function(n): return matrix.Matrix(n, 2))
+check("matrix row", Function(n): return matrix.Matrix([[1, 2]])[n])
+check("matrix cell", Function(n): return matrix.Matrix([[1, 2]])[0, n])
+check("complex.zeros", Function(n): return complex.zeros(n, 1))
+check("complex.identity", Function(n): return complex.identity(n))
+check("complex cell", Function(n): return complex.identity(2)[0, n])
+
+io.print("--- sequences")
+check("list index", Function(n): return [1, 2][n])
+check("list repeat", Function(n): return [1, 2] * n)
+check("list slice", Function(n): return [1, 2, 3][1:n])
+check("list step", Function(n): return [1, 2, 3][1::n])
+check("list negative step", Function(n): return [1, 2, 3][::0 - n])
+check("list pop", Function(n): return [1, 2].pop(n))
+var inserted = Function(n):
+    var xs = [1, 2]
+    xs.insert(n, 3)
+    return xs
+check("list insert", inserted)
+var assigned = Function(n):
+    var xs = [1, 2, 3]
+    xs[1::n] = [9]
+    return xs
+check("list step assignment", assigned)
+check("string index", Function(n): return "ab"[n])
+check("string repeat", Function(n): return "ab" * n)
+check("string slice", Function(n): return "añb"[1:n])
+check("ljust", Function(n): return "a".ljust(n))
+check("zfill", Function(n): return "a".zfill(n))
+check("split limit", Function(n): return "a b c".split(" ", n))
+check("replace count", Function(n): return "aaa".replace("a", "b", n))
+check("count window", Function(n): return "aaa".count("a", 0, n))
+check("format width", Function(n): return format(1, String(n)))
+check("format precision", Function(n): return format(1.5, "." + String(n) + "f"))
+check("format field", Function(n): return ("{" + String(n) + "}").format("a", "b"))
+check("bytes of length n", Function(n): return Bytes(n))
+check("bytes repeat", Function(n): return Bytes([1]) * n)
+check("bytes index", Function(n): return Bytes([1, 2])[n])
+check("range index", Function(n): return range(5)[n])
+check("range length", Function(n): return len(range(n)))
+check("islice", Function(n): return List(itertools.islice(range(4), 0, n)))
+
+io.print("--- random")
+check("choices", Function(n): return random.Random(1).choices([1], n))
+check("sample", Function(n): return random.Random(1).sample([1, 2], n))
+check("randombytes", Function(n): return random.randombytes(n))
+
+io.print("--- streams")
+var buffer = io.BytesIO("hello")
+var readBuffer = Function(n):
+    buffer.seek(0)
+    return buffer.read(n)
+check("BytesIO read", readBuffer)
+# A position past the end is legal and must be reported back exactly; reading there yields nothing.
+var seekBuffer = Function(n):
+    buffer.seek(n)
+    return [buffer.tell() == n, buffer.read(1), buffer.read()]
+check("BytesIO seek", seekBuffer)
+var writeFar = Function(n):
+    var b = io.BytesIO("x")
+    b.seek(n)
+    return b.write("y")
+check("BytesIO write after seek", writeFar)
+var name = path.join(path.gettempdir(), "kirito_size_truncation.txt")
+with io.open(name, "w") as out:
+    discard out.write("hello world")
+var readFile = Function(n):
+    with io.open(name, "r") as handle:
+        return handle.read(n)
+check("file read", readFile)
+var seekFile = Function(n):
+    with io.open(name, "r") as handle:
+        return [handle.seek(n) == n, handle.read()]
+check("file seek", seekFile, [2 ** 31, 2 ** 32, 2 ** 32 + 1, 2 ** 33 - 1])
+# How far a file can be addressed depends on the file system, but a seek must reach its target or throw.
+var seekOrThrow = Function(n):
+    with io.open(name, "r") as handle:
+        try:
+            return handle.seek(n) == n
+        catch as e:
+            return String(e) == "seek: resulting position is out of range"
+check("file seek, extreme", seekOrThrow, [2 ** 62, MAX])
+path.remove(name)
+
+io.print("--- regex")
+check("search from", Function(n): return regex.compile("a").search("aaa", n))
+check("search until", Function(n): return len(regex.compile("a").findall("aaa", 0, n)))
+
+io.print("--- serialized text with object ids and lengths beyond 32 bits")
+var blob = serialize.dumps([[7], "s"])
+check("ids and counts", Function(n): return serialize.loads(blob.replace(" 2 ", " " + String(n) + " ")))
+
+io.print("--- 64-bit arithmetic that needs a 128-bit intermediate")
+var math = import("math")
+var big = import("int")
+io.print(pow(3, 10 ** 17, 2 ** 62 + 1), pow(0 - 7, 5, MAX), pow(MAX - 1, MAX - 1, MAX), pow(5, 0, 1))
+io.print(math.comb(64, 32), math.comb(66, 33), math.comb(62, 31), math.perm(20))
+check("comb", Function(n): return math.comb(n, 2), [67, 2 ** 32, 2 ** 33])
+check("comb too large", Function(n): return math.comb(n, 33), [67, 68])
+io.print((2 ** 62).compare(0 - 2 ** 62, 0.0, 0.0), (2 ** 53 + 1).compare(2 ** 53, 0.0, 0.0), (2 ** 53 + 1).compare(2 ** 53, 0.0, 1.0))
+io.print(MAX.compare(0 - MAX - 1, 0.0, 1.9e19), big.isprimeaks(1009), big.isprimeaks(1011))
