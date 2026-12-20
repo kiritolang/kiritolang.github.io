@@ -61,7 +61,7 @@ script passes to `sys.exit`.
 
 With no file, `ki` starts a Read-Eval-Print Loop. Type an expression to see its value (`None` is not shown);
 type a statement to run it. An error is reported and the session goes on. When a line ends with `:` (opening
-an indented block), the prompt switches to `...` and keeps reading until you enter a blank line. Ctrl-D exits.
+an indented block), the prompt switches to `...` and keeps reading until you enter a blank line. Ctrl-D exits, on Windows Ctrl-Z then Enter.
 
 ```
 >>> var x = 41

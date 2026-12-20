@@ -69,10 +69,30 @@ void usage() {
 }
 
 
+// One line of typed source, without its line ending. A source file's CRLF becomes LF in the lexer, and the REPL
+// reads source the same way: on Windows standard input is binary (see main), so every line from the console or a
+// pipe ends in '\r', which would hide a block's ':' and make a blank line not blank.
+std::string withoutCarriageReturn(std::string line) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    return line;
+}
+
+// Ctrl-Z then Enter, the end of input on Windows. A binary console delivers it as the character 0x1A, so it is
+// recognized here; on any platform such a line holds no source.
+bool endsInput(const std::string& line) { return !line.empty() && line[0] == '\x1a'; }
+
+#ifdef _WIN32
+constexpr const char* kExitKey = "Ctrl-Z then Enter";
+#else
+constexpr const char* kExitKey = "Ctrl-D";
+#endif
+
 int repl(kirito::KiritoVM& vm) {
-    std::cout << "Kirito (ki) " << kirito::kVersion << " REPL - Ctrl-D to exit\n";
+    std::cout << "Kirito (ki) " << kirito::kVersion << " REPL - " << kExitKey << " to exit\n";
     std::string line;
     while (std::cout << ">>> " && std::getline(std::cin, line)) {
+        line = withoutCarriageReturn(std::move(line));
+        if (endsInput(line)) break;
         if (line.empty()) continue;
 
         // Multiline blocks: if a line opens an indented suite (ends with ':', ignoring trailing
@@ -96,10 +116,13 @@ int repl(kirito::KiritoVM& vm) {
         };
 
         std::string source = line;
+        bool ended = false;   // Ctrl-Z inside a block: run what was typed, then stop, as at the end of input
         if (opensBlock(line)) {
             std::string more;
             while (std::cout << "... " && std::getline(std::cin, more)) {
-                if (more.empty()) break;  // a blank line ends the block
+                more = withoutCarriageReturn(std::move(more));
+                ended = endsInput(more);
+                if (more.empty() || ended) break;  // a blank line ends the block
                 source += "\n" + more;
             }
         }
@@ -113,6 +136,7 @@ int repl(kirito::KiritoVM& vm) {
         } catch (const std::exception& e) {
             std::cerr << "error: " << e.what() << "\n";  // e.g. an uncaught std::bad_alloc from a native
         }
+        if (ended) break;
     }
     std::cout << "\n";
     return 0;

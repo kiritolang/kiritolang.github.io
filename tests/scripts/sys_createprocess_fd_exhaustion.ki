@@ -29,5 +29,5 @@ else:
     var script = path.join(path.gettempdir(), "sys_createprocess_fd_exhaustion_child.ki")
     with io.open(script, "w") as file:
         discard file.write(program)
-    io.write(sys.shell(f"ulimit -n 64; '{path.executable}' '{script}'")["stdout"])
+    io.write(sys.shell(f"ulimit -n 256; '{path.executable}' '{script}'")["stdout"])
     discard path.remove(script)

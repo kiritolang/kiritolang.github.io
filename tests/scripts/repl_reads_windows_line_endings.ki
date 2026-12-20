@@ -1,0 +1,18 @@
+# The REPL reads typed lines as a source file is read: with CRLF line endings (Windows consoles and pipes), a line
+# ending in ':' still opens a block and an empty line still ends it. Ctrl-Z then Enter ends the session, as Ctrl-D
+# does. The banner names the platform's exit key, so it is left out.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var session = Function(typed):
+    var out = sys.createprocess([path.executable], input = typed)["stdout"].replace("\r", "")
+    return out[out.find("\n") + 1:]
+var lines = ["var io = import(\"io\")", "var x = Function():", "    return 5", "", "x()", "if x() > 4:  # a comment",
+             "    io.print(\"big\")", "", "x() + 1"]
+var unix = session("\n".join(lines) + "\n")
+io.print(unix)
+io.print(session("\r\n".join(lines) + "\r\n") == unix)
+# What follows Ctrl-Z is not run, also when it ends a block.
+io.print(session("1 + 1\r\n\x1a\r\n2 + 2\r\n"))
+io.print(session("var f = Function():\r\n    return 7\r\n\x1a\r\nf()\r\n"))
+io.print(session("var f = Function():\n    return 7\n"))

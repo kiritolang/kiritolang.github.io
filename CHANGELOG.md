@@ -114,6 +114,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- The REPL on Windows (cmd.exe, PowerShell, Git Bash) could not take a block: a line ending in `:` was run at once
+  ("expected an indented block"), because the line kept its `\r`. Ctrl-Z then Enter now ends the session there; only
+  Ctrl-C did.
 - Adding to a `Dict` or `Set` after many `popitem()` or `pop()` calls could lose entries, duplicate members or
   hang.
 - `xs[5:2] = ys` duplicated elements, and a slice assignment whose right side changes `xs` wrote out of bounds.

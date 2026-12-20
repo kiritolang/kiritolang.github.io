@@ -182,6 +182,10 @@ kirito_test(bench bench/bench.cpp)
 # compile to an empty main without TLS. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
 set(tls_only_scripts unit_crypto spec_net_tls)
+# Goldens a sanitizer cannot run: they use up every file descriptor, and the sanitizer runtime needs one of its own to
+# inspect memory, so it reports a false "invalid vptr". They run in the builds without a sanitizer.
+set(no_sanitizer_scripts sys_createprocess_fd_exhaustion)
+string(FIND "${CMAKE_CXX_FLAGS}" "-fsanitize" _kirito_sanitized)
 # Goldens that PRINT a traceback / sys.traceback() frame list. An inlined call is not its own stack
 # frame, so these legitimately differ between inlining-on and --no-inline (one fewer frame per inlined
 # call) — they are the one documented exception to the "identical output both ways" invariant and so are
@@ -198,6 +202,9 @@ foreach(script ${ki_scripts})
         continue()
     endif()
     if((nm IN_LIST tls_only_scripts) AND NOT KIRITO_ENABLE_TLS)
+        continue()
+    endif()
+    if((nm IN_LIST no_sanitizer_scripts) AND NOT _kirito_sanitized EQUAL -1)
         continue()
     endif()
     set(input ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.in)
