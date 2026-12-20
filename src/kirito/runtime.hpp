@@ -4366,10 +4366,8 @@ inline void KiritoVM::retainChunk(std::unique_ptr<ast::Program> chunk) {
 }
 
 inline KiritoVM::~KiritoVM() {
-    // Remove exactly this VM from the thread's active stack, wherever it sits — so any destruction
-    // order (LIFO or not) leaves activeVM() pointing at a still-live VM or null (A06-1).
-    auto& s = _activeStack();
-    s.erase(std::remove(s.begin(), s.end(), this), s.end());
+    for (KiritoVM** link = &activeHead_; *link; link = &(*link)->olderActive_)
+        if (*link == this) { *link = olderActive_; break; }
 }
 
 inline Handle KiritoVM::evalIn(std::string_view source, Handle scope, std::string_view chunkName,

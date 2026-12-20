@@ -30,6 +30,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 ### Platforms
 
 - 32-bit x86 Linux and Windows are supported, with prebuilt binaries. Results match the 64-bit builds.
+- A seeded `Random` gives the same integers on every platform.
 - `hash.hash` returns the same value on every platform and compiler. Values on 64-bit Linux and Windows are
   unchanged.
 
@@ -63,6 +64,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `textwrap.wrap` collapses runs of spaces.
 - `tensor.split` of an empty axis into a huge number of sections throws instead of hanging, and oversized
   section sizes are reported clearly.
+- `random.randrange` over a range close to the full 64 bits draws a member of it. The count of members
+  overflowed, and the result was arbitrary.
+- Windows: a thread exiting could crash the process (seen in 32-bit builds using `parallel`).
 - Seeking a file beyond what the file system can address throws. It was ignored, and the next read returned
   data from the old position.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.

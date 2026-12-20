@@ -1132,14 +1132,10 @@ Object-based RNG — no global state; create a generator and call methods on it.
   negative `sigma` throws.
 - `r.expovariate(lambd) → Float` — exponential distribution.
 
-> **Seeded reproducibility is per-platform, not cross-platform.** For a fixed seed and generator the
-> underlying engine (`xoshiro256++` / `mt19937_64`) produces a bit-for-bit identical raw integer
-> stream on every platform. The distribution-shaped draws above (`random`, `uniform`, `randint`,
-> `randrange`, `choice`/`choices`, `sample`, `shuffle`, `gauss`/`normalvariate`, `expovariate`) are
-> generated through the C++ `<random>` distribution objects, whose sampling algorithms are
-> **implementation-defined** — so the exact values they yield can differ between standard-library
-> implementations (libstdc++, libc++, MSVC) even with the same seed. Reproducibility is guaranteed
-> within one build/platform; do not rely on a seeded distribution stream matching across toolchains.
+> **What a seed reproduces.** For a fixed seed and generator, the integer draws (`randint`, `randrange`,
+> `choice`, `choices`, `sample`, `shuffle`) are identical on every platform. The Float draws (`random`,
+> `uniform`, `gauss`, `expovariate`) come from the C++ standard library, whose algorithms are
+> implementation-defined, so they are only guaranteed to repeat within one build.
 
 ### Secure random (OS CSPRNG)
 

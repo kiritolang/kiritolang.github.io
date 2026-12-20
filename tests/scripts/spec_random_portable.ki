@@ -1,0 +1,19 @@
+# A seed gives the same integers on every platform. Pinned, because the C++ standard library's own integer
+# distribution picks another algorithm, and so another sequence, where there is no 128-bit integer.
+var io = import("io")
+var random = import("random")
+var MAX = 2 ** 62 - 1 + 2 ** 62
+for generator in ["xoshiro", "mersenne_twister"]:
+    var r = random.Random(20261220, generator)
+    io.print(generator)
+    io.print([r.randint(1, 6), r.randint(0 - 5, 5), r.randint(0, 2 ** 40), r.randint(7, 7)])
+    # Ranges where a fair draw must sometimes be rejected and repeated, and the full 64-bit range.
+    io.print(List(map(Function(i): return r.randint(0, 2 ** 62 + 1), range(4))))
+    io.print([r.randint(0 - MAX - 1, MAX), r.randint(0 - MAX, MAX)])
+    io.print([r.randrange(10), r.randrange(0, 1000, 7), r.randrange(10, 0, 0 - 3)])
+    # So wide that rounding the number of members up used to overflow to zero members.
+    var wide = List(map(Function(i): return r.randrange(0 - MAX, MAX, 3), range(50)))
+    io.print(wide[:2], len(Set(wide)), all(map(Function(x): return x % 3 == (0 - MAX) % 3, wide)))
+    var xs = List(range(12))
+    r.shuffle(xs)
+    io.print(xs, r.sample(range(100), 6), r.choices("abc", 8), r.choice([1.5, 2.5, 3.5]))

@@ -85,7 +85,7 @@ int main() {
     const hashing::HashAlgo* algos[] = {md5, sha1, sha256, sha384, sha512};
     for (int t = 0; t < 3000; ++t) {
         const hashing::HashAlgo& al = *algos[rng() % 5];
-        std::size_t klen = rng() % 200, mlen = rng() % 300;
+        std::size_t klen = toSize(rng() % 200), mlen = toSize(rng() % 300);
         std::string key, msg;
         for (std::size_t i = 0; i < klen; ++i) key += static_cast<char>(rng() & 0xFF);
         for (std::size_t i = 0; i < mlen; ++i) msg += static_cast<char>(rng() & 0xFF);
@@ -106,7 +106,7 @@ int main() {
         // Avalanche: flipping one message bit changes the MAC (non-empty message only).
         if (!msg.empty()) {
             std::string m2 = msg;
-            m2[rng() % m2.size()] ^= static_cast<char>(1u << (rng() % 8));
+            m2[toSize(rng() % m2.size())] ^= static_cast<char>(1u << (rng() % 8));
             CHECK(hashing::hmacRaw(al, key, m2) != mac);
         }
     }

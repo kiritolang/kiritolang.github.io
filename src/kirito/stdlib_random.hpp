@@ -17,6 +17,7 @@
 #include "fum/xoshiro256.hpp"
 #include "hashing.hpp"      // toHex (randomhex)
 #include "native.hpp"
+#include "wide_int.hpp"
 #include "rand_compat.hpp"  // OS CSPRNG (randombytes/randombelow)
 
 namespace kirito {
@@ -104,15 +105,29 @@ public:
         return asNum(vm, a[i]);
     }
 
+    // A uniform integer in [0, n), n > 0. Lemire's method, which is what libstdc++ does on 64-bit targets;
+    // written out so that a seed gives the same integers on every platform and standard library.
+    uint64_t below(uint64_t n) {
+        return std::visit([n](auto& e) {
+            wide::U128 product = wide::mulWide(e(), n);
+            if (product.lo < n)
+                for (const uint64_t unfair = (0 - n) % n; product.lo < unfair;) product = wide::mulWide(e(), n);
+            return product.hi;
+        }, engine);
+    }
+    // A uniform integer in [lo, hi]. The full 64-bit range has no representable size, but needs none.
+    int64_t between(int64_t lo, int64_t hi) {
+        const uint64_t span = static_cast<uint64_t>(hi) - static_cast<uint64_t>(lo);
+        const uint64_t offset = span == UINT64_MAX ? std::visit([](auto& e) -> uint64_t { return e(); }, engine)
+                                                   : below(span + 1);
+        return static_cast<int64_t>(static_cast<uint64_t>(lo) + offset);
+    }
+    std::size_t indexBelow(std::size_t n) { return static_cast<std::size_t>(below(n)); }
+
     // Draw one element uniformly from `pool` WITH replacement — the shared primitive behind `choice`
     // (the k = 1 case, unwrapped to the element) and `choices` (k draws collected into a List).
     static Handle pickOne(RandomState& st, const std::vector<Handle>& pool) {
-        std::size_t idx = std::visit(
-            [&pool](auto& e) {
-                return std::uniform_int_distribution<std::size_t>(0, pool.size() - 1)(e);
-            },
-            st.engine);
-        return pool[idx];
+        return pool[st.indexBelow(pool.size())];
     }
 
     std::vector<std::string> inspectMembers() const override {
@@ -192,9 +207,7 @@ public:
                 if (a.size() < 2) throw KiritoError("randint expects (a, b)");
                 int64_t lo = asInt(vm, a[0]), hi = asInt(vm, a[1]);
                 if (lo > hi) throw KiritoError("randint: empty range");
-                int64_t v = std::visit(
-                    [lo, hi](auto& e) { return std::uniform_int_distribution<int64_t>(lo, hi)(e); },
-                    rng(vm, self).engine);
+                int64_t v = rng(vm, self).between(lo, hi);
                 return vm.makeInt(v);
             });
         if (name == "randrange")  // randrange(stop) | randrange(start, stop[, step]) — like range
@@ -215,15 +228,11 @@ public:
                 uint64_t span = step > 0 ? static_cast<uint64_t>(stop) - static_cast<uint64_t>(start)
                                          : static_cast<uint64_t>(start) - static_cast<uint64_t>(stop);
                 uint64_t ustep = step > 0 ? static_cast<uint64_t>(step) : (0ull - static_cast<uint64_t>(step));
-                uint64_t count = (span + ustep - 1) / ustep;   // number of members
+                uint64_t count = span / ustep + (span % ustep != 0 ? 1 : 0);   // rounded up; span + ustep could wrap
                 if (count > static_cast<uint64_t>(INT64_MAX)) throw KiritoError("randrange: range too large to sample");
-                int64_t k = std::visit(
-                    [count](auto& e) {
-                        return std::uniform_int_distribution<int64_t>(0, static_cast<int64_t>(count) - 1)(e);
-                    },
-                    rng(vm, self).engine);
+                const uint64_t k = rng(vm, self).below(count);
                 // start + k*step, overflow-safe; the result is in range by construction so it fits int64
-                return vm.makeInt(static_cast<int64_t>(static_cast<uint64_t>(start) + static_cast<uint64_t>(k) * static_cast<uint64_t>(step)));
+                return vm.makeInt(static_cast<int64_t>(static_cast<uint64_t>(start) + k * static_cast<uint64_t>(step)));
             });
         if (name == "choice")   // one random element (scalar) — the k = 1 case of choices, unwrapped
             return bind("choice", {"seq"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -262,11 +271,7 @@ public:
                 if (o.kind() != ValueKind::List) throw KiritoError("shuffle requires a List");
                 auto& e = static_cast<ListVal&>(o).elems;
                 for (std::size_t i = e.size(); i > 1; --i) {
-                    std::size_t j = std::visit(
-                        [i](auto& en) {
-                            return std::uniform_int_distribution<std::size_t>(0, i - 1)(en);
-                        },
-                        rng(vm, self).engine);
+                    const std::size_t j = rng(vm, self).indexBelow(i);
                     std::swap(e[i - 1], e[j]);
                 }
                 return vm.none();
@@ -283,12 +288,7 @@ public:
                 RootScope rs(vm);
                 auto out = std::make_unique<ListVal>();
                 for (std::size_t picked = 0; picked < toSize(k); ++picked) {
-                    std::size_t j = std::visit(
-                        [picked, &pool](auto& e) {
-                            return std::uniform_int_distribution<std::size_t>(
-                                picked, pool.size() - 1)(e);
-                        },
-                        rng(vm, self).engine);
+                    const std::size_t j = picked + rng(vm, self).indexBelow(pool.size() - picked);
                     std::swap(pool[picked], pool[j]);
                     out->elems.push_back(rs.add(pool[picked]));
                 }

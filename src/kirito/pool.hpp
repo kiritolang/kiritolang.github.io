@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <new>
+#include <type_traits>
 
 #include "common.hpp"  // KIRITO_SANITIZER_BUILD
 
@@ -26,6 +27,7 @@ namespace kirito::pool {
 
 inline void* allocate(std::size_t n) { return ::operator new(n); }
 inline void deallocate(void* p, std::size_t) noexcept { ::operator delete(p); }
+class ThreadCacheLease {};
 
 #else
 
@@ -38,21 +40,21 @@ inline constexpr std::size_t kClasses = kMaxPooled / kAlign;  // 16,32,...,224-b
 
 struct FreeBlock { FreeBlock* next; };
 
-// The per-thread free-lists live inside a thread_local OBJECT so its destructor runs at thread exit
-// and RETURNS every recycled-but-unused block to the general allocator. Without this, a raw pointer
-// array would just be discarded on exit and leak its whole chain — and because `parallel.spawn` runs
-// each worker on a fresh, short-lived OS thread, that leaked ~0.87 MB PER SPAWN, unbounded, and was
-// invisible to the sanitizers (which bypass the pool entirely). The VM and all its Objects are stack-
-// scoped within the worker's thread function, so they are destroyed (returning their blocks here)
-// before this thread_local destructor drains the lists — no use-after-free.
-struct FreeLists {
-    FreeBlock* lists[kClasses] = {};
-    ~FreeLists() {
-        for (FreeBlock*& head : lists)
-            for (FreeBlock* b = head; b;) { FreeBlock* next = b->next; ::operator delete(b); b = next; }
-    }
+// The calling thread's free lists, plus how many VMs are alive on it. Deliberately TRIVIALLY destructible:
+// on MinGW a thread's local storage can be freed before thread_local destructors run, so a destructor here
+// walked recycled memory and crashed at thread exit. ThreadCacheLease empties the lists instead, at a
+// well-defined point.
+struct ThreadCache {
+    FreeBlock* lists[kClasses];
+    std::size_t vms;
 };
-inline thread_local FreeLists tls;
+static_assert(std::is_trivially_destructible_v<ThreadCache>);
+inline thread_local ThreadCache tls{};
+
+inline void releaseThreadCache() noexcept {
+    for (FreeBlock*& head : tls.lists)
+        while (FreeBlock* b = head) { head = b->next; ::operator delete(b); }
+}
 
 inline std::size_t classOf(std::size_t n) { return (n + kAlign - 1) / kAlign - 1; }  // 1..64 -> 0..3
 
@@ -74,6 +76,20 @@ inline void deallocate(void* p, std::size_t n) noexcept {
     b->next = tls.lists[classOf(n)];
     tls.lists[classOf(n)] = b;
 }
+
+// Held by every VM as its FIRST member, so it is destroyed after all of the VM's objects. When the thread's
+// last VM goes, the recycled blocks go back to the general allocator: each `parallel.spawn` runs a VM on a
+// fresh OS thread, and keeping its cache would leak most of a megabyte per spawn.
+class ThreadCacheLease {
+public:
+    ThreadCacheLease() noexcept { ++tls.vms; }
+    ~ThreadCacheLease() {
+        if (tls.vms > 0) --tls.vms;   // 0 only if this VM was created on another thread
+        if (tls.vms == 0) releaseThreadCache();
+    }
+    ThreadCacheLease(const ThreadCacheLease&) = delete;
+    ThreadCacheLease& operator=(const ThreadCacheLease&) = delete;
+};
 
 #endif
 
