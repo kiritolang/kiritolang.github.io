@@ -1,14 +1,19 @@
 #ifndef KIRITO_STDLIB_TIME_HPP
 #define KIRITO_STDLIB_TIME_HPP
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 #include "builtins.hpp"
 #include "collections.hpp"
@@ -81,23 +86,6 @@ inline void gmtimeCompat(int64_t secs, std::tm& tm) {
     tm.tm_yday = static_cast<int>(days - timegmCompat(jan) / 86400);
 }
 
-// strftime takes the zone (%Z, %z) and the epoch (%s) from the local time zone; a DateTime is always UTC.
-inline std::string resolveUtcDirectives(const std::string& format, int64_t epoch) {
-    std::string out;
-    for (std::size_t i = 0; i < format.size(); ++i) {
-        if (format[i] != '%') { out += format[i]; continue; }
-        if (i + 1 == format.size()) { out += "%%"; break; }   // a lone % at the end is not a valid directive
-        const char directive = format[++i];
-        switch (directive) {
-            case 'Z': { out += "UTC"; } break;
-            case 'z': { out += "+0000"; } break;
-            case 's': { out += std::to_string(epoch); } break;
-            default: { out += '%'; out += directive; } break;
-        }
-    }
-    return out;
-}
-
 // Days in a (1-based) month of a proleptic-Gregorian year, for field-range validation.
 inline int daysInMonthUTC(int64_t year, int month) {
     static const int dim[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -109,47 +97,216 @@ inline int daysInMonthUTC(int64_t year, int month) {
     return dim[month - 1];
 }
 
+// Formats a UTC time by the directives of glibc's strftime, with its flags, widths and modifiers, in the C
+// locale. The C library's own strftime will not do: it takes the zone (%Z, %z) and the epoch (%s) from the
+// local time zone, and which directives it knows depends on the platform.
+class DateFormatter {
+public:
+    DateFormatter(const std::tm& tm, int64_t epoch)
+        : tm_(tm), year_(static_cast<int64_t>(tm.tm_year) + 1900), epoch_(epoch) {}
+
+    std::string format(std::string_view fmt) const {
+        std::string out;
+        for (std::size_t at = 0; at < fmt.size();) {
+            const std::size_t percent = std::min(fmt.find('%', at), fmt.size());
+            out += fmt.substr(at, percent - at);
+            at = percent;
+            if (at < fmt.size()) {
+                const Directive d = parse(fmt.substr(at));
+                out += expand(d);
+                at += d.source.size();
+            }
+            if (out.size() > kMaxRepeat) throw KiritoError("format result too large");
+        }
+        return out;
+    }
+
+private:
+    struct Directive {
+        std::string_view source;             // all of it, from the '%' to the letter
+        char pad = 0;                        // the last of the flags '_', '-' and '0'
+        bool upper = false, swapCase = false;
+        std::size_t width = 0;
+        char modifier = 0;                   // 'E' or 'O'
+        char letter = 0;                     // 0 if the format ends before it
+    };
+    struct Number { int64_t value; std::size_t digits; char fill; };
+
+    static Directive parse(std::string_view s) {
+        Directive d;
+        std::size_t i = 1;
+        auto more = [&] { return i < s.size(); };
+        for (; more(); ++i) {
+            if (s[i] == '_' || s[i] == '-' || s[i] == '0') d.pad = s[i];
+            else if (s[i] == '^') d.upper = true;
+            else if (s[i] == '#') d.swapCase = true;
+            else break;
+        }
+        for (; more() && s[i] >= '0' && s[i] <= '9'; ++i) {
+            d.width = d.width * 10 + static_cast<std::size_t>(s[i] - '0');
+            if (d.width > kMaxRepeat) throw KiritoError("format width too large");
+        }
+        if (more() && (s[i] == 'E' || s[i] == 'O')) d.modifier = s[i++];
+        if (more()) d.letter = s[i++];
+        d.source = s.substr(0, i);
+        return d;
+    }
+
+    static std::string padded(std::string_view text, std::size_t width, char fill) {
+        return std::string(width > text.size() ? width - text.size() : 0, fill).append(text);
+    }
+
+    static std::string formatNumber(Number n, const Directive& d) {
+        const std::string sign = n.value < 0 ? "-" : "";
+        const std::string digits = std::to_string(n.value).substr(sign.size());
+        if (d.pad == '-') return padded(sign + digits, d.width, ' ');
+        const char fill = d.pad == '_' ? ' ' : d.pad == '0' ? '0' : n.fill;
+        const std::size_t width = std::max(d.width, n.digits);
+        if (fill == ' ') return padded(sign + digits, width, ' ');
+        return sign + padded(digits, width - std::min(width, sign.size()), '0');
+    }
+
+    static bool takesModifier(char modifier, char letter) {
+        const std::string_view refused = modifier == 'E' ? "aAbBdDeFgGhHIjklmMSUVwW" : modifier == 'O' ? "aAcDFxXY" : "";
+        return refused.find(letter) == std::string_view::npos;
+    }
+
+    std::string expand(const Directive& d) const {
+        const char fill = d.pad == '0' ? '0' : ' ';
+        std::string out;
+        if (!takesModifier(d.modifier, d.letter)) out = padded(d.source, d.width, fill);
+        else if (d.letter == 'z') out = padded("+", d.width, fill) + formatNumber({0, 4, '0'}, d);
+        else if (auto n = number(d.letter)) out = formatNumber(*n, d);
+        else if (auto pattern = composed(d.letter); !pattern.empty()) out = padded(format(pattern), d.width, fill);
+        else out = padded(word(d.letter).value_or(std::string(d.source)), d.width, fill);
+
+        auto is = [&](std::string_view letters) { return letters.find(d.letter) != std::string_view::npos; };
+        if (d.swapCase && is("pZ"))
+            for (char& c : out) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a'); }
+        else if ((d.upper && d.letter != 'P') || (d.swapCase && is("aAbBh")))
+            for (char& c : out) { if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A'); }
+        return out;
+    }
+
+    std::optional<Number> number(char letter) const {
+        switch (letter) {
+            case 'C': { return Number{(year_ - floorMod(year_, 100)) / 100, 1, '0'}; } break;
+            case 'd': { return Number{tm_.tm_mday, 2, '0'}; } break;
+            case 'e': { return Number{tm_.tm_mday, 2, ' '}; } break;
+            case 'g': { return Number{floorMod(isoWeek().first, 100), 2, '0'}; } break;
+            case 'G': { return Number{isoWeek().first, 1, '0'}; } break;
+            case 'H': { return Number{tm_.tm_hour, 2, '0'}; } break;
+            case 'I': { return Number{hour12(), 2, '0'}; } break;
+            case 'j': { return Number{tm_.tm_yday + 1, 3, '0'}; } break;
+            case 'k': { return Number{tm_.tm_hour, 2, ' '}; } break;
+            case 'l': { return Number{hour12(), 2, ' '}; } break;
+            case 'm': { return Number{tm_.tm_mon + 1, 2, '0'}; } break;
+            case 'M': { return Number{tm_.tm_min, 2, '0'}; } break;
+            case 's': { return Number{epoch_, 1, ' '}; } break;
+            case 'S': { return Number{tm_.tm_sec, 2, '0'}; } break;
+            case 'u': { return Number{daysSinceMonday() + 1, 1, '0'}; } break;
+            case 'U': { return Number{(tm_.tm_yday + 7 - tm_.tm_wday) / 7, 2, '0'}; } break;
+            case 'V': { return Number{isoWeek().second, 2, '0'}; } break;
+            case 'w': { return Number{tm_.tm_wday, 1, '0'}; } break;
+            case 'W': { return Number{(tm_.tm_yday + 7 - daysSinceMonday()) / 7, 2, '0'}; } break;
+            case 'y': { return Number{floorMod(year_, 100), 2, '0'}; } break;
+            case 'Y': { return Number{year_, 1, '0'}; } break;
+            default: { return std::nullopt; } break;
+        }
+    }
+
+    static std::string_view composed(char letter) {
+        switch (letter) {
+            case 'c': { return "%a %b %e %H:%M:%S %Y"; } break;
+            case 'D': case 'x': { return "%m/%d/%y"; } break;
+            case 'F': { return "%Y-%m-%d"; } break;
+            case 'r': { return "%I:%M:%S %p"; } break;
+            case 'R': { return "%H:%M"; } break;
+            case 'T': case 'X': { return "%H:%M:%S"; } break;
+            default: { return ""; } break;
+        }
+    }
+
+    std::optional<std::string> word(char letter) const {
+        static constexpr std::array<const char*, 7> days = {
+            "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+        static constexpr std::array<const char*, 12> months = {
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"};
+        const std::string day = days[static_cast<std::size_t>(tm_.tm_wday)];
+        const std::string month = months[static_cast<std::size_t>(tm_.tm_mon)];
+        switch (letter) {
+            case 'a': { return day.substr(0, 3); } break;
+            case 'A': { return day; } break;
+            case 'b': case 'h': { return month.substr(0, 3); } break;
+            case 'B': { return month; } break;
+            case 'p': { return tm_.tm_hour < 12 ? "AM" : "PM"; } break;
+            case 'P': { return tm_.tm_hour < 12 ? "am" : "pm"; } break;
+            case 'Z': { return "UTC"; } break;
+            case 'n': { return "\n"; } break;
+            case 't': { return "\t"; } break;
+            case '%': { return "%"; } break;
+            default: { return std::nullopt; } break;
+        }
+    }
+
+    static int64_t floorMod(int64_t a, int64_t b) { return (a % b + b) % b; }
+    int hour12() const { return (tm_.tm_hour + 11) % 12 + 1; }
+    int daysSinceMonday() const { return (tm_.tm_wday + 6) % 7; }
+    // The ISO 8601 year and week: a week belongs to the year its Thursday is in.
+    std::pair<int64_t, int> isoWeek() const {
+        auto daysInYear = [](int64_t year) { return 337 + daysInMonthUTC(year, 2); };
+        const int thursday = tm_.tm_yday - daysSinceMonday() + 3;
+        if (thursday < 0) return {year_ - 1, (thursday + daysInYear(year_ - 1)) / 7 + 1};
+        if (thursday >= daysInYear(year_)) return {year_ + 1, 1};
+        return {year_, thursday / 7 + 1};
+    }
+
+    const std::tm& tm_;
+    int64_t year_;
+    int64_t epoch_;
+};
+
 // Minimal strptime covering the common UTC fields (%Y %m %d %H %M %S and literal separators). Avoids
 // the platform strptime (absent on Windows). Returns false if the text doesn't match the format —
 // which includes out-of-range fields (month 99, day 32, hour 25) and any unconverted trailing input,
 // so malformed text fails to parse instead of silently normalizing to a
 // garbage-but-plausible date. (Construction via `time.make` deliberately keeps C-mktime rollover.)
-inline bool strptimeCompat(const char* s, const char* fmt, std::tm& tm) {
-    auto num = [&](int width, int& out) -> bool {
-        int v = 0, n = 0;
-        while (*s >= '0' && *s <= '9' && n < width) { v = v * 10 + (*s - '0'); ++s; ++n; }
-        if (n == 0) return false;
+inline bool strptimeCompat(std::string_view text, std::string_view fmt, std::tm& tm) {
+    std::size_t at = 0;
+    auto number = [&](std::size_t width, int& out) {
+        const std::size_t start = at;
+        int v = 0;
+        for (; at < text.size() && at - start < width && text[at] >= '0' && text[at] <= '9'; ++at)
+            v = v * 10 + (text[at] - '0');
         out = v;
-        return true;
+        return at > start;
     };
-    tm.tm_mday = 1;  // sensible defaults so a partial format still yields a valid date
-    while (*fmt) {
-        if (*fmt == '%') {
-            ++fmt;
-            int v = 0;
-            switch (*fmt) {
-                case 'Y': { if (!num(4, v)) return false; tm.tm_year = v - 1900; } break;
-                case 'm': { if (!num(2, v)) return false; tm.tm_mon = v - 1; } break;
-                case 'd': { if (!num(2, v)) return false; tm.tm_mday = v; } break;
-                case 'H': { if (!num(2, v)) return false; tm.tm_hour = v; } break;
-                case 'M': { if (!num(2, v)) return false; tm.tm_min = v; } break;
-                case 'S': { if (!num(2, v)) return false; tm.tm_sec = v; } break;
-                case '%': { if (*s != '%') return false; ++s; } break;
-                default: { return false; } break;  // unsupported directive
-            }
-            ++fmt;
-        } else {
-            if (*s != *fmt) return false;  // literal must match
-            ++s; ++fmt;
+    auto literal = [&](char c) { return at < text.size() && text[at++] == c; };
+    int year = 1900, month = 1, day = 1;   // what a partial format leaves unset
+    for (std::size_t i = 0; i < fmt.size(); ++i) {
+        if (fmt[i] != '%') {
+            if (!literal(fmt[i])) return false;
+            continue;
+        }
+        if (++i == fmt.size()) return false;
+        switch (fmt[i]) {
+            case 'Y': { if (!number(4, year)) return false; } break;
+            case 'm': { if (!number(2, month)) return false; } break;
+            case 'd': { if (!number(2, day)) return false; } break;
+            case 'H': { if (!number(2, tm.tm_hour)) return false; } break;
+            case 'M': { if (!number(2, tm.tm_min)) return false; } break;
+            case 'S': { if (!number(2, tm.tm_sec)) return false; } break;
+            case '%': { if (!literal('%')) return false; } break;
+            default: { return false; } break;  // unsupported directive
         }
     }
-    if (*s != '\0') return false;  // unconverted trailing input ("2024-01-01XYZ") -> no match
-    int year = tm.tm_year + 1900, month = tm.tm_mon + 1;
-    if (month < 1 || month > 12) return false;
-    if (tm.tm_mday < 1 || tm.tm_mday > daysInMonthUTC(year, month)) return false;
-    if (tm.tm_hour < 0 || tm.tm_hour > 23) return false;
-    if (tm.tm_min < 0 || tm.tm_min > 59) return false;
-    if (tm.tm_sec < 0 || tm.tm_sec > 59) return false;
+    if (at != text.size()) return false;  // unconverted trailing input ("2024-01-01XYZ") -> no match
+    if (day < 1 || day > daysInMonthUTC(year, month)) return false;   // a month outside 1..12 has 0 days
+    if (tm.tm_hour > 23 || tm.tm_min > 59 || tm.tm_sec > 59) return false;
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month - 1;
+    tm.tm_mday = day;
     return true;
 }
 
@@ -259,27 +416,7 @@ public:
                     auto& dt = static_cast<DateTime&>(vm.arena().deref(self));
                     const Object& o = vm.arena().deref(a[0]);
                     if (o.kind() != ValueKind::String) throw KiritoError("format expects a String");
-                    const std::string fmt = resolveUtcDirectives(static_cast<const StrVal&>(o).value(), dt.epoch);
-                    // The format string is intentionally user-supplied (that's the feature), so the
-                    // non-literal-format warning is expected here; silence it locally. Grow the buffer
-                    // when strftime returns 0 (didn't fit) so a long result isn't silently truncated to "".
-                    std::string out;
-                    if (!fmt.empty()) {
-                        std::vector<char> buf(256);
-                        for (int tries = 0; tries < 6; ++tries) {
-#if defined(__GNUC__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#endif
-                            std::size_t n = std::strftime(buf.data(), buf.size(), fmt.c_str(), &dt.tm);
-#if defined(__GNUC__)
-#  pragma GCC diagnostic pop
-#endif
-                            if (n > 0) { out.assign(buf.data(), n); break; }
-                            buf.resize(buf.size() * 4);
-                        }
-                    }
-                    return vm.makeString(out);
+                    return vm.makeString(DateFormatter(dt.tm, dt.epoch).format(static_cast<const StrVal&>(o).value()));
                 }, std::vector<Handle>{self});
         // --- serialization (serialize / dump): a DateTime is fully determined by its epoch. ---
         if (name == "_getstate_")
@@ -408,8 +545,8 @@ public:
         m.fn("strptime", {{"text", "String"}, {"format", "String"}}, "DateTime", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "strptime");
             std::tm tm{};
-            if (!strptimeCompat(args[0].asStringRef("strptime text").c_str(),
-                                args[1].asStringRef("strptime format").c_str(), tm))
+            if (!strptimeCompat(args[0].asStringRef("strptime text"),
+                                args[1].asStringRef("strptime format"), tm))
                 throw KiritoError("strptime: text does not match format");
             return vm.alloc(std::make_unique<DateTime>(timegmCompat(tm)));
         });

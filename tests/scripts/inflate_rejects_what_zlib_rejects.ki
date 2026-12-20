@@ -1,0 +1,25 @@
+# Bytes after a DEFLATE stream were ignored, and Huffman codes that no valid stream can contain were accepted.
+# The verdicts are those of zlib, which also accepts an empty distance code and one of a single bit.
+var io = import("io")
+var zlib = import("zlib")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ":", f())
+    catch as e:
+        io.print(label + ":", e)
+var streams = [
+    ["one distance code of one bit", "0de0010400000080200000000000000000080000000000000000000000000000000000000000000000f82c"],
+    ["no distance code", "05e00104000000802000000000000000000800000000000000000000000000000000000000000000000801"],
+    ["over-subscribed lengths", "05e001040000008020000000000000000028000000000000000000000000000000000000000000000010"],
+    ["incomplete lengths", "05e00104000000802000000000000000001800000000000000000000000000000000000000000000001802"],
+    ["incomplete distances", "05e00104000000802000000000000000000800000000000000000000000000000000000000000000006801"],
+    ["incomplete code lengths", "05e001040000000020000000000000000008000000000000000000000000000000000000000000000088"],
+    ["no end of block", "05e001040000008020000000000000000028000000000000000000000000000000000000000000000080"],
+    ["287 length symbols", "f5e00104000000802000000000000000000800000000000000000000000000000000000000000000000800000020"]]
+for label, stream in streams:
+    attempt(label, Function(): return zlib.inflate(fromhex(stream)))
+var raw = zlib.deflate(Bytes("text"))
+var packed = zlib.compress(Bytes("text"))
+attempt("raw stream", Function(): return zlib.inflate(raw))
+attempt("surplus bytes", Function(): return zlib.inflate(raw + Bytes("x")))
+attempt("surplus before the checksum", Function(): return zlib.decompress(packed[:-4] + Bytes("x") + packed[-4:]))

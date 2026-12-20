@@ -969,7 +969,8 @@ public:
         // Integer math (exact/unbounded analogues of the int64 `math` builtins).
         m.fn("gcd", {{"a"}, {"b"}}, "BigInt", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "gcd");
-            return make(vm, gcd(coerce(vm, args[0].handle(), "gcd a"), coerce(vm, args[1].handle(), "gcd b")));
+            const Big x = coerce(vm, args[0].handle(), "gcd a"), y = coerce(vm, args[1].handle(), "gcd b");
+            return make(vm, gcd(x, y));
         });
         m.fn("lcm", {{"a"}, {"b"}}, "BigInt", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "lcm");
@@ -1016,7 +1017,8 @@ public:
         });
         m.fn("modinv", {{"a"}, {"m"}}, "BigInt", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "modinv");
-            return make(vm, modinv(coerce(vm, args[0].handle(), "modinv a"), coerce(vm, args[1].handle(), "modinv m")));
+            const Big x = coerce(vm, args[0].handle(), "modinv a"), m = coerce(vm, args[1].handle(), "modinv m");
+            return make(vm, modinv(x, m));
         });
 
         // Primality. `isprime` is the deterministic naive O(sqrt n) trial division — exact, fast for

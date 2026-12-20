@@ -37,7 +37,7 @@ public:
         codec("compress", deflate::zlibCompress);
         codec("decompress", deflate::zlibDecompress);
         codec("deflate", deflate::compress);     // raw DEFLATE (no zlib header/trailer)
-        codec("inflate", deflate::inflate);
+        codec("inflate", [](const std::string& in) { return deflate::inflate(in); });
     }
 };
 

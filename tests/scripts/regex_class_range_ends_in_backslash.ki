@@ -1,0 +1,9 @@
+# A character class whose range ends in a lone backslash at the end of the pattern read past the pattern.
+var io = import("io")
+var re = import("regex")
+for p in ["[a-\\", "[a-\\x", "x[0-9a-\\", "[\\"]:
+    try:
+        discard re.compile(p)
+        io.print("compiled", p)
+    catch as e:
+        io.print(e)

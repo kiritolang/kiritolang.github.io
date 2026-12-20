@@ -132,5 +132,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   of one `nograd()` object; a List that contains itself is an error.
 - `random.uniform` never returns its upper bound or infinity.
 - `lstrip`, `rstrip`, `rindex` and `rpartition` name themselves in their error messages.
+- `regex.compile` read past the end of a pattern such as `"[a-\\"`, and hung on nested repetitions of an empty
+  group.
+- Regex group numbers, counts and flags beyond 32 bits are no longer cut down, and unknown flags throw.
+- `DateTime.format` gives the same result on every platform. With a flag, width or modifier, `%Z`, `%z` and
+  `%s` used the local time zone; a text of 262,144 characters or more became `""`, and a NUL cut it.
+- `time.strptime` ignored everything after a NUL.
+- `zlib.inflate` and `decompress` reject surplus bytes after the stream, and all decompression rejects invalid
+  Huffman codes, as zlib does.
 - C++: using an empty `Value` throws instead of crashing.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.

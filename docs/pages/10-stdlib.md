@@ -1196,17 +1196,18 @@ assert pick >= 0 and pick < 6
 ## regex
 
 Regular expressions with **linear-time** matching: the engine simulates an automaton (as RE2 does) instead of
-backtracking, so a match takes O(text × pattern) and `(a+)+b` cannot blow up. The price is that
+backtracking, so one match takes O(text × pattern) and `(a+)+b` cannot blow up. The price is that
 **backreferences** (`\1`) and **lookaround** (`(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`) are not supported and
 throw.
 
 Positions and spans count characters (code points), like String indices.
 
-- `IGNORECASE`, `I` — match letters regardless of case, also non-ASCII ones.
+- `IGNORECASE`, `I` — match letters regardless of case. This covers the letters that `String.lower` converts:
+  ASCII, Latin-1 and Latin Extended-A, so `é` but not Cyrillic or Greek.
 - `MULTILINE`, `M` — `^` and `$` also match at line breaks.
 - `DOTALL`, `S` — `.` also matches a newline.
 
-Combine flags with `+`: `regex.I + regex.M`.
+Combine flags with `+`, each at most once: `regex.I + regex.M`. Any other number throws.
 
 ### Supported syntax
 
@@ -1228,13 +1229,17 @@ Combine flags with `+`: `regex.I + regex.M`.
 A backslash before any other character means that character, so the property classes of other engines do not
 work (`\p{L}` matches the text `p{L}`). `{,n}` is ordinary text too.
 
-A pattern that is too expensive throws: repetition counts are limited to 1000, groups to 1000, nesting to 2000
-levels, and a single match to a fixed amount of work, which only patterns with hundreds of groups on long
+A pattern that is too expensive throws: repetition counts are limited to 1000, groups to 1000, nesting to 999
+groups, and a single match to a fixed amount of work, which only patterns with hundreds of groups on long
 texts reach.
 
-When a repeated group can match the empty text, such as `(a*)*`, the text captured by that **group** can
-differ from backtracking engines such as Python's: `fullmatch("(a*)*", "aaa")` captures `"aaa"` where Python
-captures `""`. The match itself is the same.
+`findall`, `finditer`, `sub` and `split` start a new match after each one found, and the limit applies to each
+match. If a match has to look at the whole rest of the text to find out that it ends early, the total time is
+quadratic: `findall("a.*b|a", "a" * 16000)` takes seconds.
+
+When the body of a repetition can match the empty text, the result can differ from backtracking engines such as
+Python's, both in the groups and in the match itself: `fullmatch("(a*)*", "aaa")` captures `"aaa"` where Python
+captures `""`, and `search("(?:|\\w)*", "A1")` matches `"A1"` where Python matches `""`.
 
 ### Module functions
 
@@ -2096,7 +2101,7 @@ Clocks and calendar time. All calendar functions use UTC; there are no time zone
   January is 1 February.
 - `strptime(text: String, format: String) → DateTime` — parse a text. The format may contain
   `%Y %m %d %H %M %S` and `%%`; anything else must match exactly. An impossible date, an unknown directive and
-  surplus text throw. Missing parts default to the first of January, 00:00:00.
+  surplus text throw. Missing parts default to 1900-01-01 00:00:00.
 
 ### DateTime object
 
@@ -2113,8 +2118,10 @@ An immutable point in time with a resolution of one second, for the years −999
 - `dt.timestamp → Integer` — seconds since 1970.
 - `dt.iso() → String` — `"2024-01-31T12:00:00"`, without a zone (alias `dt.isoformat()`).
 - `dt.format(fmt: String) → String` — format with the directives of C's `strftime`, such as
-  `%Y-%m-%d %H:%M:%S`, `%A`, `%b` and `%j`. Which others exist depends on the platform. The zone is always UTC
-  (`%Z` is `UTC`, `%z` is `+0000`).
+  `%Y-%m-%d %H:%M:%S`, `%A`, `%b` and `%j`. The result is the same on every platform: names are English, the
+  zone is UTC (`%Z` is `UTC`, `%z` is `+0000`), and the extensions of the GNU C library work: `%s` (the
+  timestamp), `%k`, `%l` and `%P`, the flags `_ - 0 ^ #` and a width, as in `%-d`, `%^a` and `%6Y`. An unknown
+  directive stays in the text as it is.
 - `dt.add(seconds: Number) → DateTime` — a later time (a fraction is cut off).
 - `dt.sub(seconds: Number) → DateTime` — an earlier time.
 - `dt.diff(other: DateTime) → Integer` — `dt - other` in seconds.
@@ -2181,4 +2188,4 @@ was given; use `Bytes` for data that is not text. For the gzip format see [`gzip
   checksum.
 - `inflate(data) → String | Bytes` — decompress one.
 
-Corrupt data throws, and so does a result of more than 256 MiB.
+Corrupt data throws, and so do surplus bytes after the stream and a result of more than 256 MiB.

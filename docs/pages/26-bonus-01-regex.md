@@ -196,7 +196,8 @@ io.print(re.split(r"(\s+)", "one two"))         # => ['one', ' ', 'two']   (sepa
 
 Flags change how a pattern matches. Combine different ones with `+` (each at most once):
 
-- `re.IGNORECASE` (`re.I`) — case-insensitive.
+- `re.IGNORECASE` (`re.I`) — case-insensitive, for the letters that `String.lower` converts (ASCII and the Latin
+  letters of European languages).
 - `re.MULTILINE` (`re.M`) — `^` and `$` match at every line, not just the whole string.
 - `re.DOTALL` (`re.S`) — `.` also matches newlines.
 
@@ -263,7 +264,7 @@ regex — turning unstructured text into structured data in a few lines.
 
 ## The linear-time guarantee (and what's left out)
 
-Kirito's engine is built so matching is always **O(text length × pattern size)** — there is no
+Kirito's engine is built so one match always takes **O(text length × pattern size)** — there is no
 backtracking. The famous pattern that brings other engines to their knees runs instantly here:
 
 ```kirito
@@ -275,8 +276,12 @@ A *backtracking* regular-expression engine runs `(a+)+b` on a long run of `a`'s 
 time — effectively a hang, and a real source of denial-of-service bugs. Kirito can't fall into that
 trap: its engine is linear-time by construction.
 
-A huge pattern on a huge text can still mean a lot of work. Past a fixed budget of about a billion steps the call
-throws an error instead of running on.
+A huge pattern on a huge text can still mean a lot of work. Past a fixed budget of about a billion steps a match
+throws an error instead of running on. Finding *every* match takes as many searches as there are matches, so `findall`,
+`sub` and `split` can be slow on a long text if each match has to read far ahead, as with `a.*b|a`.
+
+The engine also differs from a backtracking one when the repeated part can match nothing: `(?:|\w)*` matches all of
+`A1` here, but the empty text in Python.
 
 The price of the guarantee (the same trade-off the RE2 library makes) is that two features which
 *require* backtracking are not supported, and throw a clear error rather than misbehaving:

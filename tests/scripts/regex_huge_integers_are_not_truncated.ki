@@ -1,0 +1,21 @@
+# 64-bit group numbers and counts were cut to 32 bits: group 2**32 was group 0, count 2**32+1 was 1.
+var io = import("io")
+var re = import("regex")
+var m = re.search("(a)(b)?", "xab")
+for g in [4294967296, 4294967297, -4294967296]:
+    try:
+        io.print(m.group(g))
+    catch as e:
+        io.print(e)
+io.print(re.sub("a", "b", "aaaa", 4294967297))
+io.print(re.split("a", "xaxaxa", 4294967297))
+io.print(re.compile("a").sub("b", "aaaa", -4294967295), re.compile("a").split("xaxaxa", -4294967295))
+io.print(re.sub("a", "b", "aaaa", 3), re.split("a", "xaxaxa", 2))
+for flags in [4294967297, 8, -1]:
+    for f in [Function(): return re.compile("a", flags), Function(): return re.search("a", "A", flags),
+              Function(): return re.sub("a", "b", "A", 0, flags), Function(): return re.split("a", "A", 0, flags)]:
+        try:
+            io.print(f())
+        catch as e:
+            io.print(e)
+io.print(re.findall("a.", "A\nab", re.I + re.M + re.S))

@@ -1,0 +1,11 @@
+one distance code of one bit: b'AAAA'
+no distance code: b'AA'
+over-subscribed lengths: zlib: over-subscribed Huffman code
+incomplete lengths: zlib: incomplete Huffman code
+incomplete distances: zlib: incomplete Huffman code
+incomplete code lengths: zlib: incomplete Huffman code
+no end of block: zlib: missing end-of-block code
+287 length symbols: zlib: too many length or distance symbols
+raw stream: b'text'
+surplus bytes: zlib: trailing data after the deflate stream
+surplus before the checksum: zlib: trailing data after the deflate stream

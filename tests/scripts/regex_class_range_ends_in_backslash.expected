@@ -1,0 +1,4 @@
+invalid regex: trailing backslash in character class
+invalid regex: incomplete \x/\u escape
+invalid regex: trailing backslash in character class
+invalid regex: trailing backslash in character class

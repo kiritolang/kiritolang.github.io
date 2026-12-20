@@ -577,6 +577,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `DateTime arithmetic overflow` | `add`/`sub` moves the epoch past the 64-bit range (a non-finite delta reports `add/sub: cannot convert NaN to Integer`) | Pass a finite, in-range delta |
 | `diff expects 1 argument (a DateTime)` / `diff expects a DateTime` | Bad arg to `diff` | Pass a DateTime |
 | `format expects a String` | Non-String format to `format` | Pass a format String |
+| `format width too large` / `format result too large` | A directive's width, or the whole result of `format`, exceeds 256 MiB | Use a smaller width |
 | `sleep: seconds must be a finite number` / `sleep: seconds too large (maximum 1e9)` | `time.sleep(inf/nan)` or an absurdly large duration | Pass a finite, in-range number of seconds |
 | `DateTime _setstate_: expected an Integer epoch` / `DateTime _setstate_: cannot re-initialize an established DateTime (it is immutable once built)` | Deserializing a corrupt DateTime, or calling `_setstate_` on an existing one | Deserialize only trusted data |
 
@@ -810,6 +811,7 @@ Compile rejections are thrown as **RegexError** inside the engine and re-wrapped
 | `invalid regex: nothing to repeat` / `invalid regex: bad repetition bounds {<lo>,<hi>}` / `invalid regex: repetition count too large (max 1000)` | A misplaced/oversized quantifier | Fix the quantifier |
 | `invalid regex: pattern nested too deeply` / `invalid regex: compiled pattern too large` | A pathological pattern | Simplify the pattern |
 | `invalid regex: bad character range in class` / `invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)` / `invalid regex: trailing backslash in pattern` / `invalid regex: trailing backslash in character class` / `invalid regex: incomplete \x/\u escape` / `invalid regex: escape value out of range (above U+10FFFF)` / `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | Malformed class/escape | Fix the class/escape |
+| `unknown regex flags <n>` | `flags` is not a sum of `IGNORECASE`, `MULTILINE` and `DOTALL` | Combine only those, each at most once |
 | `invalid regex: too many capture groups (max 1000)` | A pattern with more than 1000 capturing groups | Reduce the group count / use non-capturing `(?:…)` |
 | `invalid regex: duplicate group name '<name>'` / `invalid regex: empty group name` / `invalid regex: bad group name '<name>'` / `invalid regex: malformed group name` / `invalid regex: malformed named group (expected '<')` / `invalid regex: unsupported (?...) group` | A malformed group construct | Use a supported group form |
 | `invalid regex: backreferences are not supported (they would break the linear-time guarantee)` / `invalid regex: named backreferences are not supported` / `invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)` / `invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)` | Backrefs/lookaround (rejected by design for linear time) | Restructure without them |
@@ -826,7 +828,8 @@ Both throw **DeflateError** internally, re-wrapped with a `zlib:` / `gzip:` pref
 | Message | Cause | Fix |
 |---|---|---|
 | `zlib: zlib data too short` / `zlib: unsupported zlib compression method` / `zlib: invalid zlib window size` / `zlib: zlib preset dictionary is not supported` / `zlib: invalid zlib header check` / `zlib: zlib checksum mismatch (corrupt data)` | Malformed, unsupported or corrupt zlib stream | Provide a valid zlib stream |
-| `<m>: unexpected end of deflate stream` / `<m>: invalid Huffman code` / `<m>: invalid block type` / `<m>: truncated stored block` / `<m>: truncated stored block header` / `<m>: invalid stored block lengths` / `<m>: invalid length symbol` / `<m>: invalid distance symbol` / `<m>: distance too far back` / `<m>: bad dynamic lengths` / `<m>: invalid repeat` | Corrupt/truncated DEFLATE data | Data is corrupt — re-fetch |
+| `<m>: unexpected end of deflate stream` / `<m>: invalid Huffman code` / `<m>: invalid block type` / `<m>: truncated stored block` / `<m>: truncated stored block header` / `<m>: invalid stored block lengths` / `<m>: invalid length symbol` / `<m>: invalid distance symbol` / `<m>: distance too far back` / `<m>: bad dynamic lengths` / `<m>: invalid repeat` / `<m>: over-subscribed Huffman code` / `<m>: incomplete Huffman code` / `<m>: missing end-of-block code` / `<m>: too many length or distance symbols` | Corrupt/truncated DEFLATE data | Data is corrupt — re-fetch |
+| `zlib: trailing data after the deflate stream` | Surplus bytes after the stream | Strip them |
 | `<m>: decompressed data exceeds the size limit` | Inflate output passed the 256 MiB guard (zip bomb) | Don't decompress the hostile stream |
 | `<m>: deflate: input too large (max 2 GiB)` | Compressing an input larger than 2 GiB | Split the input |
 | `gzip: stream too short` / `gzip: bad magic (not a gzip stream)` / `gzip: unsupported compression method` | Not a valid gzip stream | Provide a real `.gz` stream |

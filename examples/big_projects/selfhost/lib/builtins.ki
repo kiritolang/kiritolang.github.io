@@ -126,7 +126,7 @@ var builtinHasattr = Function(St, a, k):
     var name = need(a[1], "String", "hasattr: name (2nd argument) must be a String")
     var kind = type(obj)
     if kind == INSTANCE:
-        return name == "_super_" or name in obj.attrs or obj.cls.has(name) or obj.cls.native and obj.cls.has("_get_" + name + "_")
+        return not obj.hides(name) and (name == "_super_" or name in obj.attrs or obj.cls.has(name) or obj.cls.native and obj.cls.has("_get_" + name + "_"))
     if kind == values.MODULE:
         return name in obj.members
     if kind in PLAIN:

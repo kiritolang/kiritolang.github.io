@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test_selfhost.sh — run the golden suite through the self-hosted interpreter (Kirito written in Kirito),
-# several programs at a time. Which programs are in scope is decided by
+# test_selfhost.sh — run the golden and error suites through the self-hosted interpreter (Kirito written in
+# Kirito), several programs at a time. Which programs are in scope is decided by
 # examples/big_projects/selfhost/harness.ki.
 #
 # Usage:  tools/scripts/test_selfhost.sh --ki PATH [--jobs N] [--timeout SEC] [--full] [--ki-flag FLAG]... [NAME...]
@@ -9,7 +9,7 @@
 #   --timeout SEC  limit per program (default 600); a timeout counts as a failure
 #   --full         include the slow programs
 #   --ki-flag F    extra interpreter flag, e.g. --ki-flag --no-inline (repeatable)
-#   NAME...        only these programs, in scope or not
+#   NAME...        only these programs, in scope or not: scripts/NAME (or just NAME) and errors/NAME
 # Exit: 0 all passed · 1 failures · 2 bad usage
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -44,14 +44,14 @@ fi
 RESULTS="$(mktemp -d)"; trap 'rm -rf "$RESULTS"' EXIT
 export KI HERE LIMIT RESULTS FLAGS_LINE="${FLAGS[*]:-}"
 run_one() {
-    local start=$SECONDS out rc=0
+    local start=$SECONDS out rc=0 result="$RESULTS/${1//\//_}"
     # shellcheck disable=SC2086  # flags are single words by construction
     out="$(timeout "$LIMIT" "$KI" $FLAGS_LINE --lib "$HERE/lib" "$HERE/run_one.ki" "$1" 2>&1)" || rc=$?
     case "$rc" in
-        0)   echo "$((SECONDS - start)) $1" > "$RESULTS/$1.pass" ;;
-        124) echo "FAIL $1  (no result within ${LIMIT}s)" > "$RESULTS/$1.fail" ;;
+        0)   echo "$((SECONDS - start)) $1" > "$result.pass" ;;
+        124) echo "FAIL $1  (no result within ${LIMIT}s)" > "$result.fail" ;;
         *)   out="$(tail -n 1 <<< "$out")"; [[ "$out" == "FAIL $1"* ]] || out="FAIL $1  (exit $rc: $out)"
-             echo "$out" > "$RESULTS/$1.fail" ;;
+             echo "$out" > "$result.fail" ;;
     esac
 }
 export -f run_one

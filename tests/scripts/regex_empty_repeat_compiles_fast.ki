@@ -1,0 +1,8 @@
+# Repeating an empty body emits no instructions, so the program-size limit never stopped the nested copying.
+var io = import("io")
+var re = import("regex")
+for p in ["(?:(?:(?:(?:){1000}){1000}){1000}){1000}", "(?:(?:(?:(?:(?:){1000}){1000}){1000}){1000}){1000}a"]:
+    try:
+        io.print(re.search(p, "xa").span())
+    catch as e:
+        io.print("invalid regex" in String(e))

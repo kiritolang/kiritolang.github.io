@@ -85,7 +85,7 @@ class Func(Box):
         if code.simple and len(kwargs) == 0 and len(args) == code.arity:
             frame = frame + args + code.locals
         else:
-            if code.native and hidden > 0 and len(args) > code.arity and not code.variadic and code.name not in SIGNATURED:
+            if code.native and hidden > 0 and len(args) > code.arity and not code.variadic and code.name not in SIGNATURED and code.name != "_init_":
                 args = args[:code.arity]  # a native method ignores surplus arguments
             bindArguments(code, args, kwargs, hidden, frame)
             frame.extend(code.locals)
@@ -265,7 +265,11 @@ class Instance(Box):
             throw self.lacks("_call_")
         return method.call([self] + args, kwargs, 0)
 
+    # A native type has no private members to speak of, and its operators are not methods.
+    var hides = Function(self, name): return self.cls.native and (isPrivate(name) or name in OPERATORS)
     var member = Function(self, name, owner):
+        if self.hides(name) and not isNative(owner):
+            throw "type '" + self.cls.name + "' has no attribute '" + name + "'"
         if name == "_super_" and type(owner) == CLASS and owner.find("_super_") == None:
             return superCall(self, owner)
         checkPrivate(self, name, owner)
@@ -532,6 +536,8 @@ var withoutGaps = Function(args): return List(map(Function(v): return None if ty
 # ---- operators ----
 var SPECIAL = {"+": "_add_", "-": "_sub_", "*": "_mul_", "/": "_div_", "//": "_floordiv_", "%": "_mod_",
                "**": "_pow_", "==": "_eq_", "!=": "_ne_", "<": "_lt_", "<=": "_le_", ">": "_gt_", ">=": "_ge_"}
+# The special methods that stand for an operation of a native type.
+var OPERATORS = Set(SPECIAL.values() + ["_init_", "_str_", "_bool_", "_hash_", "_len_", "_iter_", "_contains_", "_getitem_", "_setitem_", "_call_", "_neg_", "_inspectmembers_"])
 var contains = Function(container, item):
     if type(container) in PLAIN:
         return item in container if type(item) in PLAIN else naming(item, Function(): return item in container)

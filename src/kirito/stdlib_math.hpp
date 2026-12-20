@@ -91,7 +91,8 @@ public:
             return Value(vm, std::isfinite(mathNum(vm, a[0])));
         });
         m.fn("copysign", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, std::copysign(mathNum(vm, a[0]), mathNum(vm, a[1])));
+            const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);   // in this order, for the error message
+            return Value(vm, std::copysign(x, y));
         });
         m.fn("fmod", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
@@ -148,11 +149,13 @@ public:
         });
         m.fn("atan2", {{"y", "Number"}, {"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (a.size() != 2) throw KiritoError("atan2 expected 2 arguments");
-            return Value(vm, std::atan2(mathNum(vm, a[0]), mathNum(vm, a[1])));
+            const double y = mathNum(vm, a[0]), x = mathNum(vm, a[1]);
+            return Value(vm, std::atan2(y, x));
         });
         m.fn("hypot", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (a.size() != 2) throw KiritoError("hypot expected 2 arguments");
-            return Value(vm, std::hypot(mathNum(vm, a[0]), mathNum(vm, a[1])));
+            const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
+            return Value(vm, std::hypot(x, y));
         });
         m.fn("fabs", {{"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             return Value(vm, std::fabs(mathNum(vm, a[0])));
@@ -247,7 +250,7 @@ public:
             int64_t n = geti(a[0], comb ? "comb" : "perm");
             // perm(n) (k omitted / None) means perm(n, n) == n!; comb always needs both.
             bool haveK = a.size() > 1 && vm.arena().deref(a[1]).kind() != ValueKind::None;
-            int64_t k = haveK ? geti(a[1], comb ? "comb" : "perm") : n;
+            int64_t k = haveK || comb ? geti(a[1], comb ? "comb" : "perm") : n;
             if (n < 0 || k < 0) throw KiritoError("comb/perm require non-negative Integers");
             if (k > n) return Value(vm, 0);
             if (comb && k > n - k) k = n - k;  // symmetry: fewer multiplications

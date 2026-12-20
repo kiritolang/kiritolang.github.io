@@ -315,6 +315,7 @@ public:
             });
         if (name == "_setstate_")
             return bind("_setstate_", {"state"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                requireArgs(a, 1, "_setstate_");
                 const Object& o = vm.arena().deref(a[0]);
                 if (o.kind() != ValueKind::String)
                     throw KiritoError("Random _setstate_: expected the engine-state String");

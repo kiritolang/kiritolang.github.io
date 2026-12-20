@@ -19,13 +19,23 @@ var readIfPresent = Function(name) -> String: return readFile(name) if path.exis
 var nonEmptyLines = Function(text) -> List: return List(filter(Function(line): return line != "", text.split("\n")))
 
 # Out of scope: what pure Kirito cannot do, because it needs the operating system in a way no Kirito program
-# has, or OpenSSL. Being slow, or hard, is never a reason.
-var THREADS = "runs isolated interpreters on OS threads (the parallel module)"
-var SOCKETS = "opens network sockets"
-var TLS = "needs OpenSSL"
-var EXCLUDED = {}
+# has, or OpenSSL. Being slow, or hard, is never a reason. Programs that import `parallel` are out of scope
+# without being named.
+var THREADS = "isolated interpreters on OS threads"
+var SOCKETS = "network sockets"
+var TLS = "OpenSSL"
+var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS, "scripts/probe_http_client_abuse": SOCKETS,
+    "scripts/probe_surface": THREADS, "scripts/r10_net": SOCKETS, "scripts/r6_net": SOCKETS, "scripts/spec_net_primitives": SOCKETS,
+    "scripts/unit_audit_v113": SOCKETS, "scripts/unit_net_primitives": SOCKETS, "scripts/verify_net": SOCKETS,
+    "scripts/unit_crypto": TLS}
+# What a program needs that the self-host cannot provide, or "".
+var missing = Function(name) -> String:
+    if name in EXCLUDED:
+        return EXCLUDED[name]
+    return THREADS if "import(\"parallel\")" in readFile(TESTS + "/" + name + ".ki") else ""
 # Programs taking more than about a minute: only run in full.
-var SLOW = Set([])
+var SLOW = Set(["scripts/cov_hash_compress", "scripts/r4_compress_regex", "scripts/r5_serde", "scripts/r8_serde_data",
+    "scripts/random_prng_quality", "scripts/spec_audit_v114", "scripts/unit_compress_hash_deep", "scripts/unit_hash"])
 
 # The programs in scope, sorted. `full` adds the SLOW ones. Finding none means a wrong working directory,
 # which must not look like a pass.
@@ -34,7 +44,7 @@ var selectCases = Function(full : Bool) -> List:
     for kind, expectation in [["scripts", ".expected"], ["errors", ".experr"]]:
         for entry in path.listdir(TESTS + "/" + kind):
             var name = kind + "/" + entry.removesuffix(".ki")
-            if entry.endswith(".ki") and path.exists(TESTS + "/" + name + expectation) and name not in EXCLUDED and (full or name not in SLOW):
+            if entry.endswith(".ki") and path.exists(TESTS + "/" + name + expectation) and missing(name) == "" and (full or name not in SLOW):
                 cases.append(name)
     if len(cases) == 0:
         throw "no self-host cases under " + TESTS + " — run from the repository root"

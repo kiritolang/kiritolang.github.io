@@ -28,7 +28,7 @@ struct RegexError : std::runtime_error {
     explicit RegexError(const std::string& m) : std::runtime_error(m) {}
 };
 
-enum Flags : int { IGNORECASE = 1, MULTILINE = 2, DOTALL = 4 };
+enum Flags : int { IGNORECASE = 1, MULTILINE = 2, DOTALL = 4, ALL_FLAGS = IGNORECASE | MULTILINE | DOTALL };
 
 // A character class: a union of inclusive code-point ranges, optionally negated.
 struct CharClass {
@@ -387,6 +387,7 @@ private:
                 int32_t hi = peek();
                 if (hi == '\\') {
                     ++pos_;
+                    if (pos_ >= s_.size()) throw RegexError("trailing backslash in character class");
                     int32_t esc = next();
                     // a shorthand class (\d \w \s and negations) is a SET, not a scalar, so it cannot be
                     // a range endpoint — Python raises "bad character range" rather than degrade \d to 'd'.
@@ -497,7 +498,12 @@ private:
     }
     void compileRepeat(const Node& n) {
         const Node& body = n.kids[0];
-        for (int i = 0; i < n.rmin; ++i) compile(body);          // n mandatory copies
+        for (int i = 0; i < n.rmin; ++i) {                       // n mandatory copies
+            const int before = here();
+            compile(body);
+            // Copies of an empty body add nothing, so emit()'s size limit would never stop nested ones.
+            if (here() == before) return;
+        }
         if (n.rmax == -1) {
             compileStar(body, n.greedy);                         // {n,}: n copies above, then * for the rest
         } else {

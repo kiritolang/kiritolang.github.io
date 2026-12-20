@@ -1,0 +1,20 @@
+no such group: 4294967296
+no such group: 4294967297
+no such group: -4294967296
+bbbb
+['x', 'x', 'x', '']
+bbbb ['x', 'x', 'x', '']
+bbba ['x', 'x', 'xa']
+unknown regex flags 4294967297
+unknown regex flags 4294967297
+unknown regex flags 4294967297
+unknown regex flags 4294967297
+unknown regex flags 8
+unknown regex flags 8
+unknown regex flags 8
+unknown regex flags 8
+unknown regex flags -1
+unknown regex flags -1
+unknown regex flags -1
+unknown regex flags -1
+['A\n', 'ab']

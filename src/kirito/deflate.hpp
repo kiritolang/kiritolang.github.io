@@ -199,10 +199,20 @@ struct Huffman {
     std::vector<int> counts;   // number of codes of each length
     std::vector<int> symbols;  // symbols sorted by (length, value)
 
-    void build(const std::vector<int>& lengths, int maxBits) {
+    // The codes must fill the code space exactly. As in zlib, a distance or literal table may also hold no
+    // code or a single one of one bit (`sparseAllowed`): decoding any other bits fails.
+    void build(const std::vector<int>& lengths, int maxBits, bool sparseAllowed = false) {
         counts.assign(maxBits + 1, 0);
         for (int l : lengths) counts[l]++;
         counts[0] = 0;
+        int unused = 1, codes = 0;
+        for (int len = 1; len <= maxBits; ++len) {
+            unused = 2 * unused - counts[len];
+            if (unused < 0) throw DeflateError("over-subscribed Huffman code");
+            codes += counts[len];
+        }
+        const bool sparse = codes == 0 || (codes == 1 && counts[1] == 1);
+        if (unused > 0 && !(sparseAllowed && sparse)) throw DeflateError("incomplete Huffman code");
         std::vector<int> offsets(maxBits + 2, 0);
         for (int i = 1; i <= maxBits; ++i) offsets[i + 1] = offsets[i] + counts[i];
         symbols.assign(lengths.size(), 0);
@@ -259,7 +269,7 @@ inline Huffman fixedLitHuffman() {
     Huffman h; h.build(lengths, 9); return h;
 }
 inline Huffman fixedDistHuffman() {
-    std::vector<int> lengths(30, 5);
+    std::vector<int> lengths(32, 5);   // symbols 30 and 31 have codes, but never occur in a valid stream
     Huffman h; h.build(lengths, 5); return h;
 }
 
@@ -301,6 +311,7 @@ inline std::string inflateImpl(std::string_view in, std::size_t maxOut, std::siz
             int hlit = static_cast<int>(br.bits(5)) + 257;
             int hdist = static_cast<int>(br.bits(5)) + 1;
             int hclen = static_cast<int>(br.bits(4)) + 4;
+            if (hlit > 286 || hdist > 30) throw DeflateError("too many length or distance symbols");
             static const int order[19] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
             std::vector<int> clLengths(19, 0);
             for (int i = 0; i < hclen; ++i) clLengths[order[i]] = static_cast<int>(br.bits(3));
@@ -326,8 +337,9 @@ inline std::string inflateImpl(std::string_view in, std::size_t maxOut, std::siz
             if (static_cast<int>(lengths.size()) != hlit + hdist) throw DeflateError("bad dynamic lengths");
             std::vector<int> litLengths(lengths.begin(), lengths.begin() + hlit);
             std::vector<int> distLengths(lengths.begin() + hlit, lengths.end());
-            Huffman lit; lit.build(litLengths, 15);
-            Huffman dist; dist.build(distLengths, 15);
+            if (litLengths[256] == 0) throw DeflateError("missing end-of-block code");
+            Huffman lit; lit.build(litLengths, 15, true);
+            Huffman dist; dist.build(distLengths, 15, true);
             inflateBlock(br, lit, dist, out, maxOut);
         } break;
         default: {
@@ -339,9 +351,14 @@ inline std::string inflateImpl(std::string_view in, std::size_t maxOut, std::siz
     return out;
 }
 
-// Public single-argument entry point (the type `&inflate` callers — zlib/net — expect). Output is
-// bounded by the zip-bomb guard; use inflateImpl when the consumed-byte count is needed (gzip).
-inline std::string inflate(const std::string& in) { return inflateImpl(in, kMaxInflateOut, nullptr); }
+// Inflate input that is exactly one stream; output is bounded by the zip-bomb guard. Use inflateImpl when
+// more data may follow the stream (gzip).
+inline std::string inflate(std::string_view in) {
+    std::size_t consumed = 0;
+    std::string out = inflateImpl(in, kMaxInflateOut, &consumed);
+    if (consumed != in.size()) throw DeflateError("trailing data after the deflate stream");
+    return out;
+}
 
 // ---- zlib wrapper (RFC 1950): 2-byte header + deflate + 4-byte Adler-32 ----------------------
 inline std::string zlibCompress(const std::string& in) {
@@ -371,8 +388,7 @@ inline std::string zlibDecompress(const std::string& in) {
     if (flg & 0x20) throw DeflateError("zlib preset dictionary is not supported");
     // FCHECK: the 16-bit CMF*256+FLG must be a multiple of 31 (RFC 1950 §2.2).
     if (((static_cast<uint32_t>(cmf) << 8) | flg) % 31 != 0) throw DeflateError("invalid zlib header check");
-    std::string body = in.substr(2, in.size() - 6);  // strip 2-byte header + 4-byte trailer
-    std::string out = inflate(body);
+    std::string out = inflate(std::string_view(in).substr(2, in.size() - 6));  // strip 2-byte header + 4-byte trailer
     // verify Adler-32 trailer (big-endian)
     std::size_t t = in.size() - 4;
     uint32_t expect = (static_cast<uint8_t>(in[t]) << 24) | (static_cast<uint8_t>(in[t + 1]) << 16) |

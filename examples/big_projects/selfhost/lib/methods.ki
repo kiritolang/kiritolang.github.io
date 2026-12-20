@@ -694,7 +694,11 @@ var compare = Function(x, a):
         return True
     if x - x != 0 or y - y != 0:          # NaN or infinite
         return False
-    return abs(x - y) <= max(at(a, 1, 1e-9) * max(abs(x), abs(y)), at(a, 2, 0.0))
+    var bound = max(at(a, 1, 1e-9) * max(abs(Float(x)), abs(Float(y))), at(a, 2, 0.0))
+    # Integers are compared exactly, so different ones are at least 1 apart; their difference may not fit one.
+    if type(x) == "Integer" and type(y) == "Integer" and bound < 1:
+        return False
+    return abs(Float(x) - y if abs(Float(x) - y) > 1e18 else x - y) <= bound
 var COMPARE = [["other", "rel_tol", "abs_tol"], 1, "compare() missing required argument 'other'", compare]
 
 var sliceIndices = Function(s, a):

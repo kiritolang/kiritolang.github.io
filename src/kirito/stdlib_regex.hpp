@@ -61,9 +61,9 @@ public:
     int groupOf(KiritoVM& vm, Handle key) const {
         const Object& o = vm.arena().deref(key);
         if (o.kind() == ValueKind::Integer) {
-            int g = static_cast<int>(static_cast<const IntVal&>(o).value());
+            const int64_t g = static_cast<const IntVal&>(o).value();
             if (g < 0 || g > numGroups) throw KiritoError("no such group: " + std::to_string(g));
-            return g;
+            return static_cast<int>(g);
         }
         if (o.kind() == ValueKind::String) {
             auto it = nameToGroup.find(static_cast<const StrVal&>(o).value());
@@ -160,16 +160,16 @@ inline Handle makeMatch(KiritoVM& vm, Handle subject, const reng::MatchResult& r
     return vm.alloc(std::make_unique<MatchVal>(subject, r.slots, p.numGroups, p.groupNames, p.nameToGroup));
 }
 
-// Successive non-overlapping matches over the whole text (incl. the
-// empty-match advance). Returns the raw results so callers can build Matches/strings/splits.
+// Successive non-overlapping matches over the whole text (incl. the empty-match advance), at most
+// `maxCount` of them if it is positive. Returns the raw results so callers can build Matches/strings/splits.
 inline std::vector<reng::MatchResult> allMatches(const reng::Program& p, const std::vector<int32_t>& text,
-                                                 int maxCount, int startPos = 0) {
+                                                 int64_t maxCount, int startPos = 0) {
     std::vector<reng::MatchResult> out;
     int n = static_cast<int>(text.size());
     int pos = startPos < 0 ? 0 : startPos;
     bool mustAdvance = false;   // after an empty match, the next search must not accept an empty match
     while (pos <= n) {          // at the SAME position — Python's must_advance, so a higher-priority
-        if (maxCount >= 0 && static_cast<int>(out.size()) >= maxCount) break;   // empty alternative
+        if (maxCount > 0 && static_cast<int64_t>(out.size()) >= maxCount) break;   // empty alternative
         reng::MatchResult r = redetail::runGuarded(p, text, pos, /*anchored=*/false, /*requireEnd=*/false, mustAdvance);
         if (!r.matched) break;   // doesn't mask a non-empty match (`|\w`, `a??`, `a||b`, …).
         int a = r.slots[0], b = r.slots[1];
@@ -305,7 +305,7 @@ public:
                 int pos = redetail::resolvePosEndpos(vm, args, a, text);
                 RootScope rs(vm);
                 List out(vm);
-                for (auto& r : redetail::allMatches(R.prog, text, -1, pos))
+                for (auto& r : redetail::allMatches(R.prog, text, 0, pos))
                     out.push(rs.add(redetail::makeMatch(vm, args[0].handle(), r, R.prog)));
                 return out.handle();
             });
@@ -318,7 +318,7 @@ public:
                 auto starts = utf8Starts(s);
                 int pos = redetail::resolvePosEndpos(vm, args, a, text);
                 List out(vm);
-                for (auto& r : redetail::allMatches(R.prog, text, -1, pos)) {
+                for (auto& r : redetail::allMatches(R.prog, text, 0, pos)) {
                     auto gtext = [&](int g) { return r.slots[2 * g] < 0 ? std::string("")
                                               : cpSlice(s, starts, r.slots[2 * g], r.slots[2 * g + 1]); };
                     if (R.prog.numGroups == 0) {
@@ -339,7 +339,7 @@ public:
                 Args args(vm, a, "sub");
                 Handle repl = args.at(0).handle();
                 std::string s = args.at(1).asStringRef("sub string");
-                int count = (a.size() > 2) ? static_cast<int>(args[2].asInt("count")) : 0;
+                int64_t count = (a.size() > 2) ? args[2].asInt("count") : 0;
                 auto text = reng::toCodepoints(s);
                 auto starts = utf8Starts(s);
                 const Object& ro = vm.arena().deref(repl);
@@ -350,7 +350,7 @@ public:
                 RootScope rs(vm);
                 std::string out;
                 int lastEnd = 0;
-                for (auto& r : redetail::allMatches(R.prog, text, count > 0 ? count : -1)) {
+                for (auto& r : redetail::allMatches(R.prog, text, count)) {
                     int aPos = r.slots[0], bPos = r.slots[1];
                     out += cpSlice(s, starts, lastEnd, aPos);
                     if (isStr) {
@@ -374,13 +374,12 @@ public:
                 RegexVal& R = re(vm, self);
                 Args args(vm, a, "split");
                 std::string s = args.at(0).asStringRef("split");
-                int maxsplit = (a.size() > 1) ? static_cast<int>(args[1].asInt("maxsplit")) : 0;
+                int64_t maxsplit = (a.size() > 1) ? args[1].asInt("maxsplit") : 0;
                 auto text = reng::toCodepoints(s);
                 auto starts = utf8Starts(s);
                 List out(vm);
-                int lastEnd = 0, splits = 0;
-                for (auto& r : redetail::allMatches(R.prog, text, -1)) {
-                    if (maxsplit > 0 && splits >= maxsplit) break;
+                int lastEnd = 0;
+                for (auto& r : redetail::allMatches(R.prog, text, maxsplit)) {
                     int aPos = r.slots[0], bPos = r.slots[1];
                     // Split on empty matches too, so an empty-capable pattern yields the
                     // leading/inter-character ''s — consistent with findall over the same matches.
@@ -388,7 +387,7 @@ public:
                     for (int g = 1; g <= R.prog.numGroups; ++g)        // include captured groups
                         out.push(r.slots[2 * g] < 0 ? vm.none()
                                 : vm.makeString(cpSlice(s, starts, r.slots[2 * g], r.slots[2 * g + 1])));
-                    lastEnd = bPos; ++splits;
+                    lastEnd = bPos;
                 }
                 out.push(vm.makeString(cpSlice(s, starts, lastEnd, static_cast<int>(text.size()))));
                 return out.handle();
@@ -437,7 +436,7 @@ public:
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "compile");
             return compileRegex(vm, args.at(0).asStringRef("pattern"),
-                                a.size() > 1 ? static_cast<int>(args[1].asInt("flags")) : 0);
+                                a.size() > 1 ? args[1].asInt("flags") : 0);
         });
 
         // escape(s) -> a String safe to drop into a pattern as a literal
@@ -474,7 +473,7 @@ public:
             Args args(vm, a, "sub");
             // Thread the optional `flags` (5th arg) into compilation, like Python's re.sub(..., flags=).
             Handle rx = compileRegex(vm, args.at(0).asStringRef("pattern"),
-                                     a.size() > 4 ? static_cast<int>(args[4].asInt("flags")) : 0);
+                                     a.size() > 4 ? args[4].asInt("flags") : 0);
             RootScope rs(vm); rs.add(rx);
             Handle method = vm.arena().deref(rx).getAttr(vm, rx, "sub");
             std::array<Handle, 3> ma{args.at(1).handle(), args.at(2).handle(),
@@ -484,7 +483,8 @@ public:
     }
 
 private:
-    static Handle compileRegex(KiritoVM& vm, const std::string& pattern, int flags) {
+    static Handle compileRegex(KiritoVM& vm, const std::string& pattern, int64_t flags) {
+        if (flags < 0 || flags > reng::ALL_FLAGS) throw KiritoError("unknown regex flags " + std::to_string(flags));
         // Consult the per-VM cache: on a hit, copy the compiled Program (cheap) instead of recompiling.
         RegexCacheVal& cache = regexCache(vm);
         std::string key = std::to_string(flags) + '\x1f' + pattern;
@@ -492,7 +492,7 @@ private:
             return vm.alloc(std::make_unique<RegexVal>(it->second, pattern));
         reng::Program prog;
         try {
-            prog = reng::compile(pattern, flags);
+            prog = reng::compile(pattern, static_cast<int>(flags));
         } catch (const reng::RegexError& e) {
             throw KiritoError(std::string("invalid regex: ") + e.what());
         }
@@ -504,7 +504,7 @@ private:
     static Handle oneShot(KiritoVM& vm, std::span<const Handle> a, const char* method) {
         Args args(vm, a, method);
         Handle rx = compileRegex(vm, args.at(0).asStringRef("pattern"),
-                                 a.size() > 2 ? static_cast<int>(args[2].asInt("flags")) : 0);
+                                 a.size() > 2 ? args[2].asInt("flags") : 0);
         RootScope rs(vm); rs.add(rx);
         Handle fn = vm.arena().deref(rx).getAttr(vm, rx, method);
         std::array<Handle, 1> ma{args.at(1).handle()};
@@ -514,7 +514,7 @@ private:
     static Handle oneShotExtra(KiritoVM& vm, std::span<const Handle> a, const char* method) {
         Args args(vm, a, method);
         Handle rx = compileRegex(vm, args.at(0).asStringRef("pattern"),
-                                 a.size() > 3 ? static_cast<int>(args[3].asInt("flags")) : 0);
+                                 a.size() > 3 ? args[3].asInt("flags") : 0);
         RootScope rs(vm); rs.add(rx);
         Handle fn = vm.arena().deref(rx).getAttr(vm, rx, method);
         std::array<Handle, 2> ma{args.at(1).handle(), a.size() > 2 ? args[2].handle() : vm.makeInt(0)};
