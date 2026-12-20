@@ -122,6 +122,8 @@ class Database:
         for c in cols:
             if not tbl.has_column(c):
                 throw SqlError("no such column '" + c + "' in table '" + tbl.name + "'")
+        if len(Set(cols)) != len(cols):
+            throw SqlError("INSERT names a column more than once")
         # Build + validate every row BEFORE committing any, so a failure part-way through a
         # multi-row INSERT leaves the table unchanged (atomicity).
         var staged = []
@@ -158,15 +160,15 @@ class Database:
                     return [0, 0]
                 return [1, v]
             matched = sorted(matched, keyfn, stmt["order"]["dir"] == "desc")
+        # COUNT(*) is a single result row, so LIMIT does not change what it counts
+        if stmt["count"]:
+            return {"ok": True, "type": "count", "table": tbl.name, "count": len(matched)}
         # LIMIT
         if stmt["limit"] != None:
             var lim = stmt["limit"]
             if lim < 0:
                 throw SqlError("LIMIT cannot be negative")
             matched = matched[0:lim]
-        # COUNT(*)
-        if stmt["count"]:
-            return {"ok": True, "type": "count", "table": tbl.name, "count": len(matched)}
         # projection
         var out_cols = tbl.col_names
         if stmt["projection"] != "star" and stmt["projection"] != None:

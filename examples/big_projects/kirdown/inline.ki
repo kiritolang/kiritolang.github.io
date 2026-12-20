@@ -14,6 +14,9 @@
 #   emph:        *...*      → <em>...</em>                 (or _..._)
 #   line break:  '  \n' at end of line handled at the block level
 #
+# A marker opens only before text and closes only after text, and `_` never does so inside a word, so
+# "2 * 3 * 4" and "my_var_name" are plain text. A backslash makes the punctuation character after it
+# literal; before any other character it is itself literal ("C:\temp").
 # Ambiguity is resolved by scanning left-to-right and preferring the longer marker (** over *).
 
 var regex = import("regex")
@@ -64,6 +67,10 @@ var _safeUrl = Function(url : String) -> String:
         return "#"
     return url
 
+var _PUNCTUATION = Set("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+var _isEscape = Function(s : String, i : Integer) -> Bool:
+    return s[i] == "\\" and i + 1 < len(s) and s[i + 1] in _PUNCTUATION
+
 # Match `code`, `` code `` (and n-tick variants). Returns [inner, end_index] or None.
 var _matchCodeSpan = Function(s : String, i : Integer) -> [List, None]:
     var n = len(s)
@@ -92,7 +99,7 @@ var _findMatchedBracket = Function(s : String, i : Integer) -> [Integer, None]:
     var depth = 1
     while j < n:
         var c = s[j]
-        if c == "\\" and j + 1 < n:
+        if _isEscape(s, j):
             j = j + 2
         elif c == "[":
             depth = depth + 1
@@ -117,7 +124,7 @@ var _parseParenUrl = Function(s : String, i : Integer) -> [List, None]:
     var buf = ""
     while j < n:
         var c = s[j]
-        if c == "\\" and j + 1 < n:
+        if _isEscape(s, j):
             buf = buf + s[j + 1]
             j = j + 2
         elif c == "(":
@@ -135,6 +142,36 @@ var _parseParenUrl = Function(s : String, i : Integer) -> [List, None]:
             j = j + 1
     return None
 
+# The emphasis `marker` ("*", "_", "**" or "__") at `i` opens there: the index of the marker that closes
+# it, or None if it does not open or is never closed. Escapes and code spans are skipped, and so is a run
+# of the other length, which belongs to a nested emphasis; of a run of 3 or more the last ones close.
+var _findClose = Function(s : String, i : Integer, marker : String) -> [Integer, None]:
+    var isText = Function(k : Integer) -> Bool:
+        return 0 <= k and k < len(s) and not s[k].isspace()
+    var isWord = Function(k : Integer) -> Bool:
+        return 0 <= k and k < len(s) and (s[k].isalnum() or s[k] == "_")
+    var c = marker[0]
+    var start = i + len(marker)
+    if not isText(start) or s[start] == c and len(marker) == 1 or c == "_" and isWord(i - 1):
+        return None
+    var j = start
+    while j < len(s):
+        if _isEscape(s, j):
+            j = j + 2
+            continue
+        var code = _matchCodeSpan(s, j) if s[j] == "`" else None
+        if code != None:
+            j = code[1]
+            continue
+        var runEnd = j
+        while runEnd < len(s) and s[runEnd] == c:
+            runEnd = runEnd + 1
+        var run = runEnd - j
+        if j > start and (run == len(marker) or run > 2) and isText(j - 1) and not (c == "_" and isWord(runEnd)):
+            return runEnd - len(marker)
+        j = max(runEnd, j + 1)
+    return None
+
 var _autolinkPattern = regex.compile("^<((?:https?|ftp|mailto):[^\\s>]+)>")
 
 # The main inline pass. Right-recursive on link text so bold/italic inside a link work. `depth`
@@ -150,7 +187,7 @@ var _renderD = Function(s : String, depth : Integer) -> String:
     while i < n:
         var c = s[i]
         # backslash escape: `\*` is a literal '*'
-        if c == "\\" and i + 1 < n:
+        if _isEscape(s, i):
             out = out + escapeHtml(s[i + 1])
             i = i + 2
             continue
@@ -189,37 +226,15 @@ var _renderD = Function(s : String, depth : Integer) -> String:
                 out = out + "<a href=\"" + escapeAttr(url) + "\">" + escapeHtml(url) + "</a>"
                 i = i + len(mm.group(0))
                 continue
-        # strong: ** or __. When the found close `**` is itself followed by another `*` (so we're
-        # sitting on a `***` run), the LAST two markers close the outer strong and the leading `*`
-        # belongs to inner emphasis — skip and keep scanning.
-        if (c == "*" or c == "_") and i + 1 < n and s[i + 1] == c:
-            var j = i + 2
-            var closed = False
-            while j + 1 < n:
-                if s[j] == c and s[j + 1] == c:
-                    if j + 2 < n and s[j + 2] == c:
-                        j = j + 1
-                        continue
-                    var inner = s[i + 2:j]
-                    out = out + "<strong>" + _renderD(inner, depth + 1) + "</strong>"
-                    i = j + 2
-                    closed = True
-                    break
-                j = j + 1
-            if closed:
-                continue
-        # emph: * or _
+        # strong: ** or __, emph: * or _
         if c == "*" or c == "_":
-            var j = i + 1
-            while j < n:
-                if s[j] == c:
-                    var inner = s[i + 1:j]
-                    if len(inner) > 0:
-                        out = out + "<em>" + _renderD(inner, depth + 1) + "</em>"
-                        i = j + 1
-                        break
-                j = j + 1
-            if j < n:
+            var marker = c + c if s[i:i + 2] == c + c else c
+            var close = _findClose(s, i, marker)
+            if close != None:
+                var tag = "em" if len(marker) == 1 else "strong"
+                var inner = s[i + len(marker):close]
+                out = out + "<" + tag + ">" + _renderD(inner, depth + 1) + "</" + tag + ">"
+                i = close + len(marker)
                 continue
         # fall-through: escape the character
         out = out + escapeHtml(c)

@@ -12,8 +12,10 @@ import argparse
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,12 +104,21 @@ def main():
         st, body, _ = http("GET", host, port, "/api/add?a=2")
         check(st == 400, "missing query param -> 400")
 
+        st, body, _ = http("GET", host, port, "/api/add?a=x&b=1")
+        check(st == 400, "non-integer query param -> 400")
+
         st, body, _ = http("GET", host, port, "/api/time")
         check(st == 200 and "epoch" in json.loads(body), "json api /api/time")
 
         payload = json.dumps({"nested": {"a": [1, 2, 3]}, "s": "héllo"})
         st, body, _ = http("POST", host, port, "/echo", payload)
         check(st == 200 and json.loads(body)["you_sent"]["s"] == "héllo", "POST /echo round-trips JSON")
+
+        raw_utf8 = '{"s": "zażółć 🦊"}'
+        st, body, _ = http("POST", host, port, "/echo", raw_utf8)
+        check(json.loads(body) == {"you_sent": json.loads(raw_utf8), "bytes": len(raw_utf8.encode())},
+              "POST /echo round-trips raw UTF-8 and counts its bytes")
+        check("Hello, żółć!" in raw(host, port, "GET /hello/żółć HTTP/1.1\r\n\r\n").decode(), "raw UTF-8 in a path")
 
         st, body, hdrs = http("GET", host, port, "/static/about.html")
         check(st == 200 and "About this server" in body, "static file served")
@@ -119,6 +130,8 @@ def main():
         check(st == 405, "wrong method -> 405")
         st, _, _ = http("POST", host, port, "/echo", "not valid json")
         check(st == 400, "bad JSON body -> 400")
+        for bad in [b"Content-Length: abc\r\n\r\n{}", b"Content-Length: -5\r\n\r\n", b"Content-Length: 1\r\n\r\n\xff"]:
+            check(b" 400 " in raw(host, port, b"POST /echo HTTP/1.1\r\n" + bad), "malformed request -> 400: %r" % bad)
         # path traversal must be refused
         st = raw(host, port, "GET /static/../server.ki HTTP/1.0\r\n\r\n")
         check(b"403" in st or b"404" in st, "path traversal refused")
@@ -142,6 +155,13 @@ def main():
                 check(True, "survived hostile input: %r" % h[:30])
             except Exception as e:
                 check(False, "hostile input crashed connection: %r (%s)" % (h[:30], e))
+        # more connection resets than the server has workers: each worker must survive its own
+        for _ in range((os.cpu_count() or 1) + 4):
+            s = socket.create_connection((host, port))
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # close() sends RST
+            s.sendall(b"GET / HTTP/1.1\r\nX-H: ")
+            time.sleep(0.02)
+            s.close()
         # after all that abuse, a normal request still works (server is alive)
         st, body, _ = http("GET", host, port, "/hello/again")
         check(st == 200 and body == "Hello, again!", "server still healthy after adversarial inputs")

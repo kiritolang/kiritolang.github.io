@@ -13,12 +13,10 @@ Mar 1 — the parser catches that before it corrupts the book).
 | `regex`       | transaction-header, posting-line, and comment patterns — every one pre-compiled |
 | `arg`         | subcommand-style CLI: `command` + `target` positionals, `--file/--from/--to` options |
 | `enum`        | five-way chart of accounts (Assets / Liabilities / Income / Expenses / Equity) |
-| `heapq`       | `nlargest` for the top-expenses report (decorated so the sort is stable) |
 | `statistics`  | mean / median for the expenses summary |
 | `csv`         | export postings as RFC-4180 CSV (`csv.format`) |
 | `hash`        | `sha256` prefix — the `stats` command prints a stable digest so a downstream tool can watch for book drift |
 | `path` + `io` | reading the ledger file + writing the CSV; `gettempdir` for the self-test fixture |
-| `time`        | domain-checks a date via `time.make` (the parser then STRICTLY validates day-in-month up front) |
 
 ## Layout
 
@@ -29,7 +27,7 @@ ledger/
   book.ki                # in-memory model: balances, filters, category enum
   report.ki              # pretty-printers for each subcommand
   fmt.ki                 # money + iso-date formatting
-  test_ledger.ki         # 56 checks; matched against test_ledger.expected
+  test_ledger.ki         # 58 checks; matched against test_ledger.expected
   samples/
     demo.ledger
 ```
@@ -50,7 +48,7 @@ ki examples/big_projects/ledger/main.ki income "" \
 ki examples/big_projects/ledger/main.ki register Expenses:Food \
    -f examples/big_projects/ledger/samples/demo.ledger
 
-# top 5 expenses
+# the 5 largest expenses by absolute amount
 ki examples/big_projects/ledger/main.ki top 5 \
    -f examples/big_projects/ledger/samples/demo.ledger
 
@@ -91,7 +89,7 @@ Rules:
 
 ```
 ki examples/big_projects/ledger/test_ledger.ki
-# → ledger: 56 checks passed
+# → ledger: 58 checks passed
 ```
 
 CTest wires this as `script_ledger`. Passes clean under ASAN.

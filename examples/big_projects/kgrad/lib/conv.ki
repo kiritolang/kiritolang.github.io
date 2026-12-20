@@ -58,11 +58,8 @@ var conv2d = Function(x, w, b, stride, pad):
                 oi = oi + 1
             co = co + 1
         n = n + 1
-    var out_nd = nd.from_flat(out, [N, Cout, OH, OW])
 
-    # backward closure over the result tensor
-    var result = ag.record(out_nd, [x, w, b], None)
-    var back = Function():
+    var back = Function(result):
         var go = result.grad.contiguous().buf      # (N,Cout,OH,OW)
         var dx = nd.zeros(xs).buf
         var dw = nd.zeros(ws).buf
@@ -103,8 +100,7 @@ var conv2d = Function(x, w, b, stride, pad):
             w.accum(nd.from_flat(dw, ws))
         if b.requires_grad:
             b.accum(nd.from_flat(db, [Cout]))
-    result.grad_fn = back
-    return result
+    return ag.record(nd.from_flat(out, [N, Cout, OH, OW]), [x, w, b], back)
 
 class Conv2d(nn.Module):
     var _init_ = Function(self, in_channels, out_channels, kernel_size, stride, pad):

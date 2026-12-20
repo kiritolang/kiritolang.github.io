@@ -15,7 +15,7 @@
 var regex = import("regex")
 
 # --- pre-compiled patterns (linear-time, so re-using them is cheap but the intent is clear) ---
-var _atxRe    = regex.compile("^(#{1,6})\\s+(.+?)\\s*#*\\s*$")
+var _atxRe    = regex.compile("^(#{1,6})\\s+(.+?)(?:\\s+#+)?\\s*$")
 var _fenceRe  = regex.compile("^```([A-Za-z0-9_+.-]*)\\s*$")
 var _closeFenceRe = regex.compile("^```\\s*$")
 var _hrRe     = regex.compile("^(?:-{3,}|_{3,}|\\*{3,})\\s*$")

@@ -10,6 +10,13 @@ var mean = Function(xs):
         total = total + x
     return total / len(xs)
 
+var median = Function(xs):
+    var s = sorted(xs)
+    var mid = len(s) // 2
+    if len(s) % 2 == 1:
+        return s[mid]
+    return (s[mid - 1] + s[mid]) / 2
+
 var stddev = Function(xs):
     var m = mean(xs)
     var sumSq = 0.0
@@ -18,14 +25,10 @@ var stddev = Function(xs):
         sumSq = sumSq + d * d
     return math.sqrt(sumSq / len(xs))
 
-var sorted = []
-for x in data:
-    sorted.append(x)
-sorted.sort()
-
 io.print(f"count:  {len(data)}")
-io.print(f"min:    {sorted[0]}")
-io.print(f"max:    {sorted[-1]}")
+io.print(f"min:    {min(data)}")
+io.print(f"max:    {max(data)}")
 io.print(f"mean:   {mean(data)}")
-io.print(f"median: {sorted[len(sorted) // 2]}")
+io.print(f"median: {median(data)}")
 io.print(f"stddev: {stddev(data)}")
+assert median(data) == 44 and median([3, 1, 2]) == 2, "an even count takes the mean of the two middle values"

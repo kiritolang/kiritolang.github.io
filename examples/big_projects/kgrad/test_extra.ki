@@ -5,6 +5,7 @@ var ag = import("autograd")
 var nn = import("nn")
 var conv = import("conv")
 var optim = import("optim")
+var models = import("models")
 
 var pass_n = [0]
 var fail_n = [0]
@@ -204,7 +205,30 @@ check("no_grad output records no parents", len(ngout.prev_) == 0)
 var det = ag.tensor([[3.0]], True).detach()
 check("detach yields a non-grad tensor", det.requires_grad == False)
 
-# ---- view ops (previously untested) ----
+check("no_grad output has no grad_fn", ngout.grad_fn == None)
+
+# ---- operators between two tensors, and with a number ----
+var opa = ag.tensor([2.0], True)
+var opb = ag.tensor([4.0], True)
+check("tensor operators", [(opa + opb).item(), (opa - opb).item(), (opa * opb).item(), (opa / opb).item()] == [6.0, -2.0, 8.0, 0.5])
+check("tensor operator with a number", (opa * 3 + 1.0).item() == 7.0)
+
+# ---- a retained graph: a second backward adds the same gradient once more ----
+var twice = (opa * opb * 3).sum()
+twice.backward()
+check("first backward", opa.grad.item() == 12.0)
+twice.backward()
+check("second backward accumulates only in the leaves", opa.grad.item() == 24.0)
+
+# ---- PCA: the principal axis may be orthogonal to the constant vector ----
+var anti = models.PCA(1).fit([[1.0, -1.0], [2.0, -2.0], [3.0, -3.0]])
+check("PCA of anti-correlated columns", anti.explained_variance[0].compare(2.0, abs_tol = 1e-9))
+
+# ---- a checkpoint must fit the model ----
+var ckpt = nn.Linear(2, 3)
+check("load_state_dict rejects a wrong shape", "shape" in probe(Function(): return ckpt.load_state_dict({"weight": [[1.0]], "bias": [0.0]})))
+
+# ---- view ops ----
 var vv = nd.array([[1.0, 2.0], [3.0, 4.0]])
 check("select0 picks a row", vv.select0(0).to_nested() == [1.0, 2.0])
 check("slice0 picks rows", vv.slice0(0, 1).to_nested() == [[1.0, 2.0]])

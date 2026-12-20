@@ -59,12 +59,18 @@ ok(r2.method == "POST" and r2.body == "hello", "body read per Content-Length")
 ok(parseReq("") == None, "empty stream -> None (clean EOF)")
 var r3 = parseReq("GET /a%20b HTTP/1.1\r\n\r\n")
 ok(r3.path == "/a b", "percent-encoded path is decoded")
+var r4 = parseReq("GET /a+b%2Fc?q=a+b HTTP/1.1\r\n\r\n")
+ok(r4.path == "/a+b/c" and r4.query["q"] == "a b", "'+' is a space in a query and itself in a path")
+var r5 = http.parse_request(http.Reader(FakeConn("POST /ż HTTP/1.1\r\nContent-Length: 4\r\n\r\nżó".encode())))
+ok(r5.path == "/ż" and r5.body == "żó", "the URL and the body are UTF-8")
 
 # =============================================================================
 # http.parse_request: malformed / oversized requests are rejected (server -> 400)
 # =============================================================================
 ok(throws(Function(): return parseReq("GARBAGE\r\n\r\n")), "a request line with <3 fields throws")
 ok(throws(Function(): return parseReq("GET / HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n")), "an over-limit Content-Length is rejected")
+ok(throws(Function(): return parseReq("GET / HTTP/1.1\r\nContent-Length: abc\r\n\r\n")), "a non-numeric Content-Length is rejected")
+ok(throws(Function(): return parseReq("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\n")), "a negative Content-Length is rejected")
 var manyHeaders = "GET / HTTP/1.1\r\n"
 var hi = 0
 while hi < 200:

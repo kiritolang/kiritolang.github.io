@@ -20,6 +20,7 @@ import os
 import random
 import socket
 import string
+import struct
 import subprocess
 import sys
 import time
@@ -206,6 +207,11 @@ def protocol_tests(c, host, port, r):
         r.check(reply.get("ok") is False, "non-object envelope rejected: %r" % raw)
     # object without 'sql'
     r.check(c.request_raw(b'{"notql": "x"}\n').get("ok") is False, "missing sql field")
+    # a 'sql' field that is not a String must not reach the engine
+    for raw in [b'{"sql": 5}\n', b'{"sql": null}\n', b'{"sql": ["SELECT"]}\n']:
+        r.check(c.request_raw(raw).get("ok") is False, "non-string sql rejected: %r" % raw)
+    r.check(c.request("SELECT COUNT(*) FROM users")["ok"], "database owner alive after a non-string sql")
+    r.check(c.request_raw(b'{"sql": "\xff"}\n').get("ok") is False, "invalid UTF-8 rejected")
     # malformed JSON envelope
     r.check(c.request_raw(b'{"sql": \n').get("ok") is False, "truncated JSON envelope")
     r.check(c.request_raw(b'{not json}\n').get("ok") is False, "garbage JSON envelope")
@@ -220,6 +226,29 @@ def protocol_tests(c, host, port, r):
     r.check(isinstance(reply, dict) and "ok" in reply, "deeply nested WHERE handled (no crash)")
     # after all the hostile envelopes, the same connection still serves valid requests correctly
     r.check(c.request("SELECT COUNT(*) FROM users")["ok"], "connection healthy after hostile envelopes")
+
+
+def unicode_tests(c, r):
+    """Text must come back as it was sent, whether the client escapes it or sends raw UTF-8."""
+    print("[unicode]")
+    c.request("CREATE TABLE words (w TEXT)")
+    c.request_raw("{\"sql\": \"INSERT INTO words VALUES ('zażółć 🦊')\"}\n".encode())
+    r.eq(c.request("SELECT w FROM words")["rows"], [{"w": "zażółć 🦊"}], "raw UTF-8 round-trips")
+    r.eq(c.request("SELECT COUNT(*) FROM words WHERE w = 'zażółć 🦊'")["count"], 1, "escaped text equals raw UTF-8")
+
+
+def reset_tests(host, port, r):
+    """More connection resets than the server has workers: each worker must survive its own."""
+    print("[resets]")
+    for _ in range((os.cpu_count() or 1) + 4):
+        s = socket.create_connection((host, port))
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # close() sends RST
+        s.sendall(b'{"sql": "x"}\n' * 50)
+        time.sleep(0.02)
+        s.close()
+    c = Client(host, port)
+    r.check(c.request("SELECT COUNT(*) FROM users")["ok"], "server answers after a storm of resets")
+    c.close()
 
 
 def fuzz_tests(c, r, n, seed=1234):
@@ -290,10 +319,11 @@ def main():
         functional_tests(c, r)
         error_tests(c, r)
         protocol_tests(c, host, port, r)
+        unicode_tests(c, r)
         fuzz_tests(c, r, args.fuzz)
         c.close()
-        # The server is sequential (one connection at a time, no threads), but state persists across
-        # connections: reconnect and confirm a prior write is still visible.
+        reset_tests(host, port, r)
+        # State persists across connections: reconnect and confirm a prior write is still visible.
         c3 = Client(host, port)
         r.check(c3.request("SELECT COUNT(*) FROM users")["ok"], "reconnect sees persisted state")
         c3.close()

@@ -17,10 +17,12 @@ pip install numpy scikit-learn
 python3 compare.py ../../../build-release/ki    # any ki built with TLS
 ```
 
+It exits with status 1 if a Kirito project fails or prints no metric.
+
 The metrics agree to within the noise of different RNG seeds and train/test splits — for example PCA's
 explained variance matches scikit-learn **exactly** (0.738), and the breast-cancer accuracy matches
-(0.965). Because the architectures, hyper-parameters, and data are the same, this is direct evidence
-that Kirito's tensor engine, autograd, and the conv backward are correct.
+(0.965). Because the architectures, hyper-parameters, and data are the same, agreement
+is evidence that Kirito's tensor engine, autograd, and the conv backward are correct.
 
 A representative run:
 

@@ -4,7 +4,8 @@ A companion **server** and **client** that together exercise the full `net` HTTP
 plus a Python harness that runs them as an integration test.
 
 - `server.ki` — a small HTTP/1.1 server (raw `net.Socket`) with endpoints for text, JSON, an echo,
-  a redirect, cookies, basic auth, query params, and `/shutdown`. Prints `LISTENING <port>`.
+  a redirect, cookies, basic auth, query params, and `/shutdown`. It serves one connection at a time; a
+  malformed request or a broken connection ends only itself. Prints `LISTENING <port>`.
 - `client.ki` — a real client using the unified HTTP API: `net.get`/`post`/`request`, the `Response`
   object (`.status`/`.ok`/`.text`/`.json()`/`.header()`/`.raiseforstatus()`), redirect following,
   basic `auth`, query `params`, JSON and form bodies, and a `net.Session()` that persists cookies.

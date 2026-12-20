@@ -321,7 +321,7 @@ add_test(NAME script_kirdown
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
 
 # --- the `ledger` example package: plain-text double-entry accounting in pure Kirito ---
-# Exercises regex, arg, enum, heapq, statistics, csv, hash, path, io, and time. The self-test
+# Exercises regex, arg, enum, statistics, csv, hash, path and io. The self-test
 # creates its own temp fixture files under path.gettempdir(); modules live alongside the script.
 set(_ledger_dir ${CMAKE_SOURCE_DIR}/examples/big_projects/ledger)
 add_test(NAME script_ledger

@@ -5,7 +5,8 @@ loaders return exactly the CSVs the Kirito projects download) with the same hype
 the NumPy port of the knn library (nn_np.py). It then runs the actual Kirito project and prints the
 two results side by side, so the Kirito tensor/autograd stack can be checked against a reference.
 
-Usage:  python3 compare.py [path-to-ki]      (default ../../../build-tls/ki — a TLS build)
+Usage:  python3 compare.py [path-to-ki]      (default: build-release/ki; it needs TLS for the downloads)
+Exit status 1 if a Kirito project failed or printed no metric.
 """
 import os
 import re
@@ -22,7 +23,8 @@ import nn_np as nn
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
-KI = sys.argv[1] if len(sys.argv) > 1 else os.path.join(PROJ, "..", "..", "build-tls", "ki")
+# absolute, because the projects run in their own directory
+KI = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(PROJ, "..", "..", "build-release", "ki"))
 
 
 # ---- shared preprocessing (mirrors lib/data.ki) ---------------------------------------------------
@@ -220,19 +222,23 @@ def np_denoise():
 
 # ---- run the actual Kirito project and pull its metric --------------------------------------------
 def kirito_metric(script, pattern):
+    """The metric the project prints, or None (with the reason on stderr) if it fails."""
     try:
-        out = subprocess.run([KI, "--lib", "lib", script], cwd=PROJ, capture_output=True,
-                             text=True, timeout=300).stdout
-    except Exception as e:
-        return None, f"(ki error: {e})"
-    m = re.search(pattern, out)
-    return (float(m.group(1)) if m else None), out.strip().splitlines()[-1] if out else "(no output)"
+        run = subprocess.run([KI, "--lib", "lib", script], cwd=PROJ, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"{script}: {e}", file=sys.stderr)
+        return None
+    m = re.search(pattern, run.stdout)
+    if run.returncode != 0 or m is None:
+        print(f"{script}: exit status {run.returncode}, no metric\n{run.stderr.strip()}", file=sys.stderr)
+        return None
+    return float(m.group(1))
 
 
 TASKS = [
     ("01 iris MLP",            "acc",  np_iris,        "01_iris_mlp.ki",            r"test accuracy ([0-9.]+)"),
     ("02 digits CNN",          "acc",  np_digits_conv, "02_digits_conv.ki",         r"final test accuracy ([0-9.]+)"),
-    ("03 diabetes regression", "R2",   np_diabetes,    "03_diabetes_regression.ki", r"R\^2 ([0-9.]+)"),
+    ("03 diabetes regression", "R2",   np_diabetes,    "03_diabetes_regression.ki", r"R\^2 (-?[0-9.]+)"),
     ("04 digits autoencoder",  "MSE",  np_autoencoder, "04_digits_autoencoder.ki",  r"reconstruction MSE ([0-9.]+)"),
     ("05 breast-cancer BCE",   "acc",  np_breast,      "05_breast_cancer_binary.ki",r"test accuracy ([0-9.]+)"),
     ("06 wine MLP",            "acc",  np_wine,        "06_wine_mlp.ki",            r"test accuracy ([0-9.]+)"),
@@ -246,15 +252,19 @@ TASKS = [
 def main():
     print(f"{'project':<26}{'metric':<8}{'Kirito':>10}{'NumPy/sklearn':>16}")
     print("-" * 60)
+    failed = False
     for name, metric, np_fn, script, pat in TASKS:
         np_val = np_fn()
-        ki_val, _ = kirito_metric(script, pat)
-        if name.startswith("08"):           # Kirito prints a percentage
-            ki_val = ki_val / 100 if ki_val is not None else None
-        ki_s = f"{ki_val:.3f}" if ki_val is not None else "  n/a"
+        ki_val = kirito_metric(script, pat)
+        if ki_val is None:
+            failed = True
+            ki_s = "failed"
+        else:
+            ki_s = f"{ki_val / 100 if metric == 'var' else ki_val:.3f}"     # project 08 prints a percentage
         print(f"{name:<26}{metric:<8}{ki_s:>10}{np_val:>16.3f}")
     print("-" * 60)
     print("(metrics agree to within the noise of different RNGs/splits — same models, same data)")
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

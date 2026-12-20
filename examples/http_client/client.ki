@@ -30,6 +30,9 @@ check("post json echo", echo["x"] == 42 and echo["msg"] == "hello")
 var fecho = net.post(base + "/echo", {"data": {"a": "1", "b": "two words"}})
 check("post form body", "a=1" in fecho.text and "b=two%20words" in fecho.text)
 
+# --- non-ASCII text survives both ways ---
+check("utf-8 echo", net.post(base + "/echo", {"data": "zażółć 🦊"}).text == "zażółć 🦊")
+
 # --- redirect following ---
 var rr = net.get(base + "/redirect")
 check("redirect followed", rr.text == "redirected ok" and rr.url.endswith("/target"))

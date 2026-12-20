@@ -54,3 +54,12 @@ var A4 = C.Matrix([
 ])
 var b4 = [C.real(6), C.real(0), C.real(6)]
 report("3x3 underdetermined (infinite)", A4, b4)
+
+# --- A singular system whose second row is 7 times the first only up to rounding --------------
+var A5 = C.Matrix([
+    [C.real(0.1), C.real(0.3)],
+    [C.real(0.7), C.real(2.1)]
+])
+report("2x2 singular, inconsistent (none)", A5, [C.real(1), C.real(2)])
+report("2x2 singular, consistent (infinite)", A5, [C.real(1), C.real(7)])
+assert solver.solve(A5, [C.real(1), C.real(2)])["kind"] == "none", "a rounding rest must not be used as a pivot"

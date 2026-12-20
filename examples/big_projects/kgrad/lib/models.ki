@@ -4,6 +4,7 @@ var nd = import("ndarray")
 var ag = import("autograd")
 var nn = import("nn")
 var math = import("math")
+var random = import("random")
 
 # ---- PCA (via covariance + power iteration with deflation) ---------------------------------------
 
@@ -13,8 +14,14 @@ var _norm = Function(v):
         s = s + x * x
     return math.sqrt(s)
 
-var _power_iteration = Function(cov, d, iters):
-    var v = nd.full([d, 1], 1.0 / math.sqrt(Float(d)))
+# The start is random because a fixed vector can be orthogonal to the wanted eigenvector, which the
+# iteration then never finds.
+var _power_iteration = Function(cov, d, iters, rng):
+    var start = []
+    for i in range(d):
+        start.append([rng.gauss(0.0, 1.0)])
+    var v = nd.array(start)
+    v = nd.mul_scalar(v, 1.0 / _norm(v))
     for it in range(iters):
         var w = nd.matmul(cov, v)             # (d,1)
         var nrm = _norm(w)
@@ -41,8 +48,9 @@ class PCA:
         var comps = []
         var eig = []
         var c = cov
+        var rng = random.Random(0)                   # seeded: the same data gives the same components
         for ci in range(self.k):
-            var v = _power_iteration(c, d, 100)      # (d,1) unit eigenvector
+            var v = _power_iteration(c, d, 100, rng)      # (d,1) unit eigenvector
             var cv = nd.matmul(c, v)                 # (d,1)
             var lam = 0.0
             for a, b in zip(v.contiguous().buf, cv.contiguous().buf):

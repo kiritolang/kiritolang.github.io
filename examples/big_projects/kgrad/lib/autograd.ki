@@ -1,7 +1,7 @@
 # Reverse-mode automatic differentiation over a computational graph.
 #
 # A Tensor wraps an NdArray `data`, an optional `grad` (NdArray), a `requires_grad` flag, the list of
-# parent Tensors `prev_`, and a `grad_fn` closure that pushes gradients to those parents. Each
+# parent Tensors `prev_`, and a `grad_fn` that pushes gradients to those parents. Each
 # differentiable op builds the forward value AND records a graph node (parents + backward). Calling
 # `loss.backward()` topologically orders the graph and runs the backward closures in reverse, so
 # gradients accumulate correctly (gradient accumulation is the default — call `zero_grad`/`zero_()`
@@ -54,7 +54,7 @@ class Tensor:
         self.requires_grad = requires_grad
         self.grad = None                 # NdArray or None
         self.prev_ = []                  # parent Tensors
-        self.grad_fn = None            # Function() -> None
+        self.grad_fn = None              # Function(out): push out.grad to the parents, or None for a leaf
         self.visited_ = False
 
     var shape = Function(self):
@@ -105,18 +105,17 @@ class Tensor:
     var mean = Function(self):
         return mean_all(self)
 
-    # seed gradients and run reverse-mode backprop from this (scalar) tensor.
+    # Seed this (scalar) tensor with 1 and run reverse-mode backprop. The graph is retained: each pass
+    # starts its inner nodes from zero, and only the leaves accumulate from pass to pass.
     var backward = Function(self):
-        var topo = []
-        _build_topo(self, topo)
-        if self.grad == None:
-            self.grad = nd.ones(self.data.shape)
+        var topo = compile_graph(self)
+        for node in topo:
+            if node.grad_fn != None:
+                node.zero_grad()
+        self.accum(nd.ones(self.data.shape))
         for node in reversed(topo):
             if node.grad_fn != None:
-                node.grad_fn()
-        # clear visit marks so the graph can be traversed again (retain-graph)
-        for node in topo:
-            node.visited_ = False
+                node.grad_fn(node)
 
 var _build_topo = Function(node, topo):
     if not node.visited_:
@@ -135,9 +134,9 @@ var compile_graph = Function(root):
     return topo
 
 var _astensor = Function(x):
-    if type(x) == "Tensor":
+    if isinstance(x, Tensor):
         return x
-    if type(x) == "Integer" or type(x) == "Float":
+    if isinstance(x, Integer) or isinstance(x, Float):
         return Tensor(nd.from_flat([Float(x)], []), False)
     return Tensor(nd.array(x), False)
 
@@ -159,188 +158,151 @@ var _make = Function(data, parents, backward):
     return out
 
 # Public builder for custom differentiable ops (e.g. Conv2d): wraps `data`, records `parents` and a
-# `backward` closure, and turns grad-tracking on only when an input requires it and grad is enabled.
+# `backward` function (it receives the result Tensor and pushes its grad to the parents), and turns
+# grad-tracking on only when an input requires it and grad is enabled.
 var record = Function(data, parents, backward):
     return _make(data, parents, backward)
 
 # ---- differentiable ops --------------------------------------------------------------------------
 
 var add = Function(a, b):
-    var out = _make(nd.add(a.data, b.data), [a, b], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(unbroadcast(out.grad, a.data.shape))
         if b.requires_grad:
             b.accum(unbroadcast(out.grad, b.data.shape))
-    out.grad_fn = bw
-    return out
+    return _make(nd.add(a.data, b.data), [a, b], bw)
 
 var sub = Function(a, b):
-    var out = _make(nd.sub(a.data, b.data), [a, b], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(unbroadcast(out.grad, a.data.shape))
         if b.requires_grad:
             b.accum(unbroadcast(nd.neg(out.grad), b.data.shape))
-    out.grad_fn = bw
-    return out
+    return _make(nd.sub(a.data, b.data), [a, b], bw)
 
 var mul = Function(a, b):
-    var out = _make(nd.mul(a.data, b.data), [a, b], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(unbroadcast(nd.mul(out.grad, b.data), a.data.shape))
         if b.requires_grad:
             b.accum(unbroadcast(nd.mul(out.grad, a.data), b.data.shape))
-    out.grad_fn = bw
-    return out
+    return _make(nd.mul(a.data, b.data), [a, b], bw)
 
 var div = Function(a, b):
-    var out = _make(nd.div(a.data, b.data), [a, b], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(unbroadcast(nd.div(out.grad, b.data), a.data.shape))
         if b.requires_grad:
             # -g * a / b^2
             var num = nd.mul(nd.neg(out.grad), a.data)
             b.accum(unbroadcast(nd.div(num, nd.mul(b.data, b.data)), b.data.shape))
-    out.grad_fn = bw
-    return out
+    return _make(nd.div(a.data, b.data), [a, b], bw)
 
 var matmul = Function(a, b):
-    var out = _make(nd.matmul(a.data, b.data), [a, b], None)
-    var bw = Function():
+    var bw = Function(out):
         # only the 2-D @ 2-D case is differentiated here (what the layers use)
         if a.requires_grad:
             a.accum(nd.matmul(out.grad, b.data.transpose(0, 1)))
         if b.requires_grad:
             b.accum(nd.matmul(a.data.transpose(0, 1), out.grad))
-    out.grad_fn = bw
-    return out
+    return _make(nd.matmul(a.data, b.data), [a, b], bw)
 
 var neg = Function(a):
-    var out = _make(nd.neg(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(nd.neg(out.grad))
-    out.grad_fn = bw
-    return out
+    return _make(nd.neg(a.data), [a], bw)
 
 var exp = Function(a):
-    var out = _make(nd.exp(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(nd.mul(out.grad, out.data))
-    out.grad_fn = bw
-    return out
+    return _make(nd.exp(a.data), [a], bw)
 
 var log = Function(a):
-    var out = _make(nd.log(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(nd.div(out.grad, a.data))
-    out.grad_fn = bw
-    return out
+    return _make(nd.log(a.data), [a], bw)
 
 var relu = Function(a):
-    var out = _make(nd.relu(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             var mask = nd.unary(a.data, "sign_pos")
             a.accum(nd.mul(out.grad, mask))
-    out.grad_fn = bw
-    return out
+    return _make(nd.relu(a.data), [a], bw)
 
 var sigmoid = Function(a):
     # stable: out = 1/(1+exp(-x)); d/dx = out*(1-out)
     var negx = nd.neg(a.data)
     var s = nd.div(nd.ones(a.data.shape), nd.add_scalar(nd.exp(negx), 1.0))
-    var out = _make(s, [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             var one_minus = nd.add_scalar(nd.neg(out.data), 1.0)
             a.accum(nd.mul(out.grad, nd.mul(out.data, one_minus)))
-    out.grad_fn = bw
-    return out
+    return _make(s, [a], bw)
 
 var tanh = Function(a):
-    var out = _make(nd.tanh(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             # 1 - tanh^2
             var d = nd.add_scalar(nd.neg(nd.mul(out.data, out.data)), 1.0)
             a.accum(nd.mul(out.grad, d))
-    out.grad_fn = bw
-    return out
+    return _make(nd.tanh(a.data), [a], bw)
 
 var sqrt = Function(a):
-    var out = _make(nd.sqrt(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             # d/dx sqrt(x) = 0.5 / sqrt(x) = 0.5 / out
             a.accum(nd.mul(out.grad, nd.mul_scalar(nd.div(nd.ones(out.data.shape), out.data), 0.5)))
-    out.grad_fn = bw
-    return out
+    return _make(nd.sqrt(a.data), [a], bw)
 
 var mul_scalar = Function(a, s : [Integer, Float]):
-    var out = _make(nd.mul_scalar(a.data, s), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(nd.mul_scalar(out.grad, s))
-    out.grad_fn = bw
-    return out
+    return _make(nd.mul_scalar(a.data, s), [a], bw)
 
 var add_scalar = Function(a, s : [Integer, Float]):
-    var out = _make(nd.add_scalar(a.data, s), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(out.grad)
-    out.grad_fn = bw
-    return out
+    return _make(nd.add_scalar(a.data, s), [a], bw)
 
 var reshape = Function(a, shape):
     var orig = a.data.shape
-    var out = _make(a.data.reshape(shape), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(out.grad.reshape(orig))
-    out.grad_fn = bw
-    return out
+    return _make(a.data.reshape(shape), [a], bw)
 
 var transpose = Function(a, i, j):
-    var out = _make(a.data.transpose(i, j), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(out.grad.transpose(i, j))
-    out.grad_fn = bw
-    return out
+    return _make(a.data.transpose(i, j), [a], bw)
 
 var sum_all = Function(a):
-    var out = _make(nd.sum_all(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             a.accum(nd.mul_scalar(nd.ones(a.data.shape), out.grad.item()))
-    out.grad_fn = bw
-    return out
+    return _make(nd.sum_all(a.data), [a], bw)
 
 var mean_all = Function(a):
-    var out = _make(nd.mean_all(a.data), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             var scale = out.grad.item() / Float(a.data.size())
             a.accum(nd.mul_scalar(nd.ones(a.data.shape), scale))
-    out.grad_fn = bw
-    return out
+    return _make(nd.mean_all(a.data), [a], bw)
 
 var sum_axis = Function(a, axis):
-    var out = _make(nd.sum_axis(a.data, axis), [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             # broadcast grad back along the reduced axis
             var g = out.grad.reshape(_with_one(a.data.shape, axis))
             a.accum(g.broadcast_to(a.data.shape).contiguous())
-    out.grad_fn = bw
-    return out
+    return _make(nd.sum_axis(a.data, axis), [a], bw)
 
 # softmax over the last axis of a 2-D tensor (numerically stable), then -log on the true class for CE.
 var softmax_rows = Function(a):
@@ -349,12 +311,10 @@ var softmax_rows = Function(a):
     var e = nd.exp(shifted)
     var denom = nd.sum_axis(e, 1).reshape([a.data.shape[0], 1]).broadcast_to(a.data.shape).contiguous()
     var sm = nd.div(e, denom)
-    var out = _make(sm, [a], None)
-    var bw = Function():
+    var bw = Function(out):
         if a.requires_grad:
             # dx = sm * (g - sum(g*sm, axis=1, keepdim))
             var gs = nd.mul(out.grad, out.data)
             var ss = nd.sum_axis(gs, 1).reshape([a.data.shape[0], 1]).broadcast_to(a.data.shape).contiguous()
             a.accum(nd.mul(out.data, nd.sub(out.grad, ss)))
-    out.grad_fn = bw
-    return out
+    return _make(sm, [a], bw)

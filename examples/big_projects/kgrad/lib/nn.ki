@@ -30,6 +30,13 @@ var _init_matrix = Function(fan_in, fan_out):
         rows.append(row)
     return rows
 
+# The array stored in state dict `sd` under `name`; it must have the shape of the `current` one.
+var _load_like = Function(current, name, sd):
+    var loaded = nd.array(sd[name])
+    if loaded.shape != current.shape:
+        throw f"load_state_dict: '{name}' has shape {loaded.shape}, the model needs {current.shape}"
+    return loaded
+
 class Module:
     var _init_ = Function(self):
         self.params_ = {}      # name -> Tensor
@@ -88,9 +95,9 @@ class Module:
         self._load_state("", sd)
     var _load_state = Function(self, prefix, sd):
         for name in self.params_.keys():
-            self.params_[name].data = nd.array(sd[prefix + name])
+            self.params_[name].data = _load_like(self.params_[name].data, prefix + name, sd)
         for bname in self.buffers_.keys():
-            self.buffers_[bname] = nd.array(sd[prefix + bname])
+            self.buffers_[bname] = _load_like(self.buffers_[bname], prefix + bname, sd)
         for mname in self.modules_.keys():
             self.modules_[mname]._load_state(prefix + mname + ".", sd)
 

@@ -119,6 +119,7 @@ ok("(no Expenses postings)" in report.top([], 5), "top on an empty book explains
 ok(fmt.money(1234.5) == "1,234.50", "money format with thousands separator")
 ok(fmt.money(-5.0) == "-5.00", "money format keeps the negative sign")
 ok(fmt.money(0.0) == "0.00", "money format for zero")
+ok(fmt.money(-0.0) == "0.00" and fmt.money(-0.004) == "0.00", "an amount that rounds to zero has no sign")
 ok(fmt.iso({"y": 2024, "m": 1, "d": 5}) == "2024-01-05", "iso date pads month/day")
 ok(fmt.iso({"y": 2024, "m": 12, "d": 31}) == "2024-12-31", "iso date at year end")
 
@@ -196,6 +197,7 @@ ok(sd[0]["desc"] == "first" and sd[1]["desc"] == "second" and sd[2]["desc"] == "
 # report: numeric assertions (not just substring presence).
 # =============================================================================
 var incomeOut = report.income(demo)
+ok("Income:            0.00" in report.income(jan), "income without any Income posting is 0.00, not -0.00")
 ok("Net:       " in incomeOut and "490.00" in incomeOut, "income Net = 500 income - 10 expenses = 490.00")
 
 io.print("ledger: " + String(n) + " checks passed")

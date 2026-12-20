@@ -10,19 +10,19 @@
 
 var xml = import("xml")
 
+# The text of an element without the line breaks and spaces that surround it in an indented document.
 var _text = Function(elt) -> String:
     if elt == None or elt.text == None:
         return ""
-    return elt.text
+    return elt.text.strip()
 
-# Atom link element: <link href="..."/>. RSS link element: <link>...</link>.
+# The page an Atom feed or entry is about: the <link href="..."/> whose rel is "alternate", which is also
+# what a missing rel means. The other rels (self, edit, enclosure, ...) point elsewhere.
 var _atomLink = Function(elt) -> String:
-    if elt == None:
-        return ""
-    var href = elt.get("href")
-    if href != None:
-        return href
-    return _text(elt)
+    for c in elt.children:
+        if _stripNs(c.tag) == "link" and c.get("rel", "alternate") == "alternate":
+            return c.get("href", "").strip()
+    return ""
 
 # The Atom namespace prefix ({http://www.w3.org/2005/Atom}) appears on every tag name when
 # `xml.fromstring` parses the document. Strip it so callers can look up by bare tag name.
@@ -94,7 +94,7 @@ var _parseAtom = Function(root) -> Dict:
     for c in root.children:
         if _stripNs(c.tag) != "entry":
             continue
-        var link = _atomLink(_findChild(c, "link"))
+        var link = _atomLink(c)
         var id = _text(_findChild(c, "id"))
         if id == "":                                   # id -> link -> title, mirroring RSS above
             id = link
@@ -109,7 +109,7 @@ var _parseAtom = Function(root) -> Dict:
         })
     return {
         "title":  _text(_findChild(root, "title")),
-        "link":   _atomLink(_findChild(root, "link")),
+        "link":   _atomLink(root),
         "kind":   "atom",
         "items":  items,
     }

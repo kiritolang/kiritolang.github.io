@@ -23,6 +23,7 @@ var conn_worker = Function(workq, host, port, stop, static_dir):
         if fd != None:
             var conn = net.fromfd(fd = fd)
             try:
+                conn.settimeout(seconds = 30)   # a silent client must not hold the worker for ever
                 var reader = http.Reader(conn = conn)
                 var req = None
                 try:
@@ -74,7 +75,13 @@ if argmain:
 
     var running = True
     while running:
-        var conn = srv.accept()
+        var conn = None
+        try:
+            conn = srv.accept()
+        catch as e:
+            # Some systems report a client that gave up while it was queued here.
+            io.eprint("accept error: " + String(x = e))
+            continue
         if stop.isset():
             conn.close()
             running = False

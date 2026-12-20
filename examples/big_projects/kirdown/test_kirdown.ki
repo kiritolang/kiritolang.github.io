@@ -2,8 +2,7 @@
 # advances a counter; the final line prints "kirdown: N checks passed" which the CTest harness
 # matches against test_kirdown.expected.
 #
-# Run:  ki --lib examples/big_projects/kirdown/lib examples/big_projects/kirdown/test_kirdown.ki
-# The --lib flag makes the kirdown modules resolvable.
+# Run:  ki examples/big_projects/kirdown/test_kirdown.ki
 
 var io = import("io")
 var path = import("path")
@@ -54,6 +53,13 @@ ok(inline.render("") == "", "empty input")
 # Deliberately malformed: an unbalanced marker falls through as literal.
 ok(inline.render("**unclosed") == "**unclosed", "unclosed strong falls through")
 ok(inline.render("*unclosed") == "*unclosed", "unclosed em falls through")
+# A marker that is not next to text, or an underscore inside a word, is not markup.
+for plain in ["call my_var_name now", "a__b__c", "2 * 3 * 4", "2 ** 3 ** 4", "open C:\\temp", "trailing \\"]:
+    ok(inline.render(plain) == plain, "no text is lost or changed in: " + plain)
+ok(inline.render("*a **b** c*") == "<em>a <strong>b</strong> c</em>", "nested strong inside em")
+ok(inline.render("***x***") == "<strong><em>x</em></strong>", "a run of three is strong and em")
+ok(inline.render("*a \\* b* and *c `*` d*") == "<em>a * b</em> and <em>c <code>*</code> d</em>", "an escaped or code `*` does not close em")
+ok("href=\"a\\b)\"" in inline.render("[x](a\\b\\))"), "a URL keeps a backslash that escapes nothing")
 ok("&#39;" in inline.render("it's"), "single quote is escaped to &#39;")
 
 # =============================================================================
@@ -70,6 +76,7 @@ var b3 = mkBlocks("####### too many")
 ok(b3[0]["kind"] == "paragraph", "seven # is a paragraph, not a heading")
 var b4 = mkBlocks("# heading ###")
 ok(b4[0]["text"] == "heading", "trailing # after heading is stripped")
+ok(mkBlocks("# Learning C#")[0]["text"] == "Learning C#", "a # that is part of the last word stays")
 
 var b5 = mkBlocks("just some\nprose\nwrapped")
 ok(len(b5) == 1 and b5[0]["kind"] == "paragraph" and b5[0]["text"] == "just some\nprose\nwrapped", "multi-line paragraph")

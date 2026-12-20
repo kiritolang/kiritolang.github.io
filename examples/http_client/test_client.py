@@ -11,8 +11,10 @@ Exit code 0 iff the client printed "ALL OK" and exited cleanly.
 import argparse
 import os
 import socket
+import struct
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -46,6 +48,14 @@ def main():
                 break
         if not ready:
             print("server failed to start"); return 1
+
+        # a malformed request and a connection reset must not stop the server
+        for data in (b"GARBAGE\r\n\r\n", b"GET /hello HTTP/1.1\r\nX-H: "):
+            s = socket.create_connection(("127.0.0.1", int(port)))
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # close() sends RST
+            s.sendall(data)
+            time.sleep(0.05)
+            s.close()
 
         client = subprocess.run([ki, os.path.join(HERE, "client.ki"), port],
                                 capture_output=True, text=True, timeout=60)

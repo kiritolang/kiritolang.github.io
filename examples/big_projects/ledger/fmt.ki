@@ -1,15 +1,11 @@
 # ledger/fmt.ki — small formatting helpers so the reports stay legible without pulling in the
 # full `tabular` module for every line.
 
-# Money: two decimal places, thousands-separator comma, explicit sign for negatives.
+# Money: two decimal places, thousands-separator comma, a minus sign for negatives. What rounds to
+# zero has no sign.
 var money = Function(x : Float) -> String:
-    var abs_val = x
-    if x < 0.0:
-        abs_val = 0.0 - x
-    var s = format(abs_val, ",.2f")
-    if x < 0.0:
-        return "-" + s
-    return s
+    var s = format(x, ",.2f")
+    return "0.00" if s == "-0.00" else s
 
 # Format a {"y": Y, "m": M, "d": D} record as ISO YYYY-MM-DD.
 var iso = Function(d : Dict) -> String:

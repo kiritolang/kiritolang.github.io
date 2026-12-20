@@ -1,8 +1,8 @@
 # knn — a small PyTorch-like deep-learning library, in pure Kirito, built on the native `tensor`
 # module's reverse-mode autograd. Layers/losses/optimizers compose tensor ops; the autograd graph and
 # `backward()` come from the engine. A model is any object with `forward(x)` (and `_call_` so it is
-# callable) and `parameters()` (a flat List of Parameter). Keep dimensions small — this is a
-# tree-walking interpreter.
+# callable) and `parameters()` (a flat List of Parameter). Keep dimensions small: the layers
+# run in the Kirito VM, only the tensor ops are native.
 var T = import("tensor")
 var random = import("random")
 var math = import("math")
@@ -358,6 +358,8 @@ var load_weights = Function(model, path : String):
         throw f"checkpoint has {len(weights)} tensors but the model has {len(params)} parameters"
     var i = 0
     while i < len(params):
+        if weights[i].shape() != params[i].t.shape():
+            throw f"checkpoint tensor {i} has shape {weights[i].shape()}, the model needs {params[i].t.shape()}"
         params[i].t = weights[i].detach()
         params[i].t.requiresgrad(True)
         i = i + 1

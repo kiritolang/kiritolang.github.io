@@ -26,8 +26,9 @@ test_webserver.ki  tests of the library without a server (matched against test_w
 - **Responses**: `Response().text(...)`, `.html(...)`, `.json(value, status)`, custom headers.
 - **Middleware** run before every handler (the demo logs each request to stderr).
 - **Static files** under a URL prefix, with content-type by extension and path-traversal refused.
-- **Robust errors**: a missing route is `404`, a wrong method `405`, a bad JSON body `400`, and any
-  handler exception becomes a `500` — the accept loop never dies on a bad request.
+- **Robust errors**: a missing route is `404`, a wrong method `405`, a malformed request or a bad JSON
+  body `400`, and any handler exception becomes a `500`. A connection that fails (a reset, or a client
+  silent for 30 seconds) ends only itself: the worker logs it to stderr and takes the next one.
 
 The server is **concurrent**: a stateless pool of connection-worker VMs (via the `parallel` module)
 serves many clients at once, each worker owning its own read-only `App` (the same `parallel`
@@ -51,8 +52,10 @@ ki --lib examples/big_projects/webserver/lib \
 Demo routes: `GET /`, `GET /hello/:name[?loud=1]`, `GET /api/time`, `GET /api/add?a=&b=`,
 `POST /echo` (echoes a JSON body), and `GET /static/...`. `GET /__shutdown__` stops the server.
 
-## Two details worth copying
+## Three details worth copying
 
+- **Decode complete messages, not chunks.** A `recv` can end in the middle of a UTF-8 character, so the `Reader`
+  buffers latin-1 text (one character per byte) and `parse_request` decodes the whole URL and body as UTF-8.
 - **`Content-Length` is a byte count.** `len(s)` counts code points, so `http.ki` measures the UTF-8 length of
   the body instead (`byte_len`).
 - **Handlers are named functions.** Only a single-`return` `Function(x): return ...` can be written inside a
@@ -61,5 +64,5 @@ Demo routes: `GET /`, `GET /hello/:name[?loud=1]`, `GET /api/time`, `GET /api/ad
 ## Known limitations
 
 - One request per connection (`Connection: close`); no keep-alive, chunked encoding, or HTTPS.
-- Static files are read in text mode, so binary assets (images) aren't byte-faithful yet.
+- A request body must be UTF-8 text; a binary upload is answered with `400`.
 - The worker pool is fixed-size (`parallel.cpucount()` workers); there is no per-request thread.

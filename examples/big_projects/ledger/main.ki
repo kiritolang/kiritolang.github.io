@@ -80,7 +80,9 @@ var _main = Function() -> Integer:
             try:
                 n = Integer(target)
             catch:
-                io.eprint("ledger: top: expected an integer count, got: " + target)
+                n = -1
+            if n < 0:
+                io.eprint("ledger: top: expected a count (0 or more), got: " + target)
                 return 2
         io.write(report.top(txs, n))
         return 0

@@ -9,11 +9,13 @@ var port = 8088
 if len(arglist) >= 1:
     port = Integer(arglist[0])
 
-# Read a full request: headers up to the blank line, then any Content-Length body.
+# Read a full request: headers up to the blank line, then any Content-Length body. The buffer is latin-1
+# text, one character per byte, because a chunk can end in the middle of a UTF-8 character; the body is
+# decoded as UTF-8 once it is complete.
 var readRequest = Function(conn):
     var buf = ""
     while buf.find("\r\n\r\n") < 0:
-        var chunk = conn.recv(4096).decode("latin-1")   # socket gives Bytes; decode for text
+        var chunk = conn.recv(4096).decode("latin-1")
         if len(chunk) == 0:
             return [buf, ""]
         buf = buf + chunk
@@ -29,7 +31,7 @@ var readRequest = Function(conn):
         if len(more) == 0:
             break
         body = body + more
-    return [head, body]
+    return [head, body.encode("latin-1").decode("utf-8")]
 
 var parseHeaders = Function(head):
     var headers = {}
@@ -45,7 +47,7 @@ var parseHeaders = Function(head):
 var respond = Function(conn, status, ctype, body, extra):
     var msg = "HTTP/1.1 " + String(status) + " S\r\n"
     msg = msg + "Content-Type: " + ctype + "\r\n"
-    msg = msg + "Content-Length: " + String(len(body)) + "\r\n"
+    msg = msg + "Content-Length: " + String(len(body.encode())) + "\r\n"   # bytes, not characters
     msg = msg + "Connection: close\r\n" + extra + "\r\n" + body
     conn.send(msg)
     conn.close()
@@ -57,8 +59,10 @@ io.print("LISTENING " + String(port))
 
 var running = True
 while running:
-    var conn = srv.accept()
+    var conn = None
     try:
+        conn = srv.accept()
+        conn.settimeout(30)                        # a silent client must not block the others for ever
         var req = readRequest(conn)
         var headers = parseHeaders(req[0])
         var body = req[1]
@@ -101,8 +105,10 @@ while running:
             default:
                 respond(conn, 404, "text/plain", "not found", "")
     catch as e:
+        # One bad request or broken connection must not stop the server.
         io.eprint("server error: " + String(e))
-        conn.close()
+        if conn != None:
+            conn.close()
 
 srv.close()
 io.print("STOPPED")

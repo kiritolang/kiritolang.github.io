@@ -49,6 +49,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - New: `KiritoVM::setInliningEnabled` / `inliningEnabled`, `KiritoDispatcher::setInliningEnabled`.
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
 
+### Example programs
+
+- A malformed request or a series of connection resets no longer stops the `sqldb` servers.
+- `sqldb`, `webserver` and `http_client` decode requests as UTF-8; malformed HTTP requests get a 400.
+- `kgrad` operators accept two tensors, a second `backward()` accumulates only in the leaves, `no_grad()` records
+  nothing, PCA finds every principal axis, and loading weights of another shape throws.
+- `linsolve` recognizes a system that is singular up to rounding. `kirdown` keeps `my_var_name`, `2 * 3 * 4`,
+  `C:\temp` and the last `#` of `# Learning C#`.
+
 ### kpm 1.6.0 and the installers
 
 - A token was sent to any host with "github" or "gitlab" in its name, including one named in a package's

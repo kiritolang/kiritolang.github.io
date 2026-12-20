@@ -1,7 +1,7 @@
 # SQLDB — a networked SQL database in pure Kirito
 
 A complete, if compact, SQL database server written entirely in Kirito (`.ki`), plus a Python test
-harness that drives it over TCP with functional, error, protocol, and fuzz suites. It exists both as
+harness that drives it over TCP with functional, error, protocol, connection-reset, and fuzz suites. It exists both as
 a substantial example program and as a **stress test for the Kirito interpreter** — every request
 round-trips through Kirito's lexer/parser/evaluator, classes, collections, exceptions, string
 handling, sockets, and the `json` module, so bugs and performance cliffs surface quickly.
@@ -22,20 +22,23 @@ test_sqldb.ki       tests of the library without a server (matched against test_
 
 - `CREATE TABLE t (col INTEGER|TEXT [PRIMARY KEY], ...)` and `DROP TABLE t`
 - `INSERT INTO t [(cols)] VALUES (...), (...)` — column reordering, NULL defaults, type coercion
-- `SELECT */cols/COUNT(*) FROM t [WHERE ...] [ORDER BY col ASC|DESC] [LIMIT n]`
+- `SELECT */cols/COUNT(*) FROM t [WHERE ...] [ORDER BY col ASC|DESC] [LIMIT n]` — `LIMIT` applies to the
+  result rows, so it does not change what `COUNT(*)` counts
 - `UPDATE t SET col = val, ... [WHERE ...]` and `DELETE FROM t [WHERE ...]`
 - `WHERE`: `= != <> < <= > >=`, `IS [NOT] NULL`, `AND`/`OR`/`NOT`, parentheses
 - Types: `INTEGER` (int64) and `TEXT`; `PRIMARY KEY` uniqueness + NOT NULL enforced
 
 ## Protocol
 
-Newline-framed. The client sends one JSON object per line `{"sql": "..."}`; the server replies with
+Newline-framed UTF-8, at most 1 MiB per request line. The client sends one JSON object per line `{"sql": "..."}`; the server replies with
 one JSON object per line: `{"ok": true, "type": "...", ...}` on success, or
-`{"ok": false, "error": "..."}` on any lex/parse/engine error. The special request
+`{"ok": false, "error": "..."}` on a malformed request or any lex/parse/engine error. The special request
 `{"sql": "__shutdown__"}` stops the server. The server is **concurrent** (via the `parallel` module's
 actor model): one DB-owner VM holds the single in-memory `Database` and serializes every query through
 a request queue, while a pool of connection-worker VMs handles socket I/O — so many clients are served
-at once with no shared-state races, and state persists across connections.
+at once with no shared-state races, and state persists across connections. A connection that fails (a reset,
+say) ends only itself; its worker logs the error and takes the next one. An open connection holds its
+worker, so at most `parallel.cpucount()` clients are served at a time and further ones wait.
 
 ## Running
 

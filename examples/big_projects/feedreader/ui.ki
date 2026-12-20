@@ -8,11 +8,11 @@ var _tagRe = regex.compile("<[^>]+>")
 var _wsRe  = regex.compile("\\s+")
 var stripHtml = Function(s : String) -> String:
     var t = _tagRe.sub("", s)
-    t = t.replace("&amp;",  "&")
     t = t.replace("&lt;",   "<")
     t = t.replace("&gt;",   ">")
     t = t.replace("&quot;", "\"")
     t = t.replace("&#39;",  "'")
+    t = t.replace("&amp;",  "&")     # last, or "&amp;lt;" would be decoded twice
     return _wsRe.sub(" ", t.strip())
 
 var _pad = Function(s : String, w : Integer) -> String:

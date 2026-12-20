@@ -140,6 +140,7 @@ ok(len(store.itemKey("u", "i")) == 16, "itemKey is 16 hex chars")
 # =============================================================================
 ok(ui.stripHtml("<p>hello <em>world</em></p>") == "hello world", "stripHtml drops tags and folds whitespace")
 ok(ui.stripHtml("a &amp; b &lt; c &gt; d &quot;e&quot; &#39;f&#39;") == "a & b < c > d \"e\" 'f'", "stripHtml decodes named entities")
+ok(ui.stripHtml("write &amp;lt; for a less-than") == "write &lt; for a less-than", "stripHtml decodes an entity once")
 ok(ui.stripHtml("  <p>  hi   </p>  ") == "hi", "stripHtml strips + collapses whitespace")
 ok(ui.stripHtml("<a href=\"x\">click</a>") == "click", "stripHtml keeps link text but drops the anchor")
 
@@ -166,6 +167,12 @@ var nsRss = "<?xml version=\"1.0\"?>\n<rss version=\"2.0\" xmlns:atom=\"http://w
 var nsFeed = feed.parseString(nsRss)
 ok(nsFeed["link"] == "https://example.com/site", "channel <link> wins over a preceding <atom:link>")
 ok(nsFeed["items"][0]["link"] == "https://example.com/item1", "item <link> wins over a preceding <atom:link>")
+
+var selfFirst = feed.parseString("<feed xmlns=\"http://www.w3.org/2005/Atom\">\n  <title>T</title>\n  <link rel=\"self\" href=\"https://example.com/feed.xml\"/>\n  <link rel=\"alternate\" href=\"https://example.com/\"/>\n  <entry>\n    <id>e1</id>\n    <link rel=\"edit\" href=\"https://example.com/edit/1\"/>\n  </entry>\n</feed>")
+ok(selfFirst["link"] == "https://example.com/", "the alternate atom link wins over a preceding rel=self")
+ok(selfFirst["items"][0]["link"] == "", "a rel=edit link is not the link of an entry")
+var indented = feed.parseString("<rss><channel><link>\n    https://example.com/site\n  </link><item><guid>\n g1 </guid></item></channel></rss>")
+ok(indented["link"] == "https://example.com/site" and indented["items"][0]["id"] == "g1", "line breaks around a value are not part of it")
 
 # =============================================================================
 # feed: id fallbacks so items are never silently dropped.

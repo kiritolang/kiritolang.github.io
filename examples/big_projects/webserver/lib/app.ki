@@ -34,8 +34,13 @@ var api_time = Function(req):
 var api_add = Function(req):
     if "a" not in req.query or "b" not in req.query:
         return http.Response().json({"error": "need query params a and b"}, 400)
-    var a = Integer(req.query["a"])
-    var b = Integer(req.query["b"])
+    var a = None
+    var b = None
+    try:
+        a = Integer(req.query["a"])
+        b = Integer(req.query["b"])
+    catch as e:
+        return http.Response().json({"error": "a and b must be integers"}, 400)
     return http.Response().json({"a": a, "b": b, "sum": a + b}, 200)
 
 # POST /echo -> echo back the parsed JSON body, with its byte length.
@@ -45,7 +50,7 @@ var echo = Function(req):
         parsed = json.parse(req.body)
     catch as e:
         return http.Response().json({"error": "invalid JSON body"}, 400)
-    return http.Response().json({"you_sent": parsed, "bytes": len(req.body)}, 200)
+    return http.Response().json({"you_sent": parsed, "bytes": http.byte_len(req.body)}, 200)
 
 # A request logger middleware -> stderr (so it never corrupts a response written to stdout).
 var logger = Function(req):

@@ -110,7 +110,7 @@ else
     skip=$((skip + 1))
 fi
 
-# --- Python harnesses (sqldb, webserver, and their _kwargs twins) ---------------------------
+# --- Python harnesses (sqldb, webserver, their _kwargs twins, and the HTTP client) ---------------------------
 for proj in sqldb sqldb_kwargs webserver webserver_kwargs; do
     d="examples/big_projects/$proj"
     for harness in test_client.py test_concurrent.py; do
@@ -119,6 +119,7 @@ for proj in sqldb sqldb_kwargs webserver webserver_kwargs; do
                 bash -c "cd '$d' && python3 '$harness' --ki '$KI'"
         fi
     done
+run examples/http_client/test_client.py python3 examples/http_client/test_client.py --ki "$KI"
 done
 
 echo

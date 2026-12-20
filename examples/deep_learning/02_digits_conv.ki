@@ -3,7 +3,7 @@
 # CNN of two ConvNormAct blocks (Conv2d -> BatchNorm2d -> ReLU), average pooling, then a linear
 # classifier, trained with softmax cross-entropy and Adam through the native tensor autograd (the conv
 # is a differentiable im2col, gradient-checked). It trains on the full training set for enough epochs
-# to reach high accuracy, while staying small enough to run in the tree-walking interpreter.
+# to reach high accuracy, while staying small enough to run in the Kirito interpreter.
 var io = import("io")
 var T = import("tensor")
 var nn = import("nn")

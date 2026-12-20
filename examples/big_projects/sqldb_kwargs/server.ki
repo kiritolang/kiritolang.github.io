@@ -11,6 +11,12 @@ var json = import(name = "json")
 var parallel = import(name = "parallel")
 var eng = import(name = "sql_engine")
 
+# A request line longer than this is refused, so that no client can exhaust the server's memory.
+var MAX_LINE = 1024 * 1024
+
+# A buffered line reader over a connection: recv in chunks and hand back one '\n'-terminated line at a
+# time (leftover bytes retained for the next call). Returns None at EOF. The buffer is latin-1 text, one
+# character per byte, because a chunk can end in the middle of a UTF-8 character.
 class LineReader:
     var _init_ = Function(self, conn):
         self._conn = conn
@@ -22,6 +28,8 @@ class LineReader:
                 var line = self._buf[0:nl]
                 self._buf = self._buf[nl + 1:]
                 return line
+            if len(x = self._buf) > MAX_LINE:
+                throw "request line too long"
             var chunk = self._conn.recv(n = 8192).decode(encoding = "latin-1")
             if len(x = chunk) == 0:
                 if len(x = self._buf) == 0:
@@ -31,13 +39,25 @@ class LineReader:
                 return rest
             self._buf = self._buf + chunk
 
+# Decode one request line into its SQL text; throws a String that says what is wrong with it.
+var parse_request = Function(line : String) -> String:
+    var text = line.encode(encoding = "latin-1").decode(encoding = "utf-8").strip()
+    if len(x = text) == 0:
+        throw "empty request"
+    var req = json.parse(text = text)
+    if type(x = req) != "Dict" or type(x = req.get(key = "sql")) != "String":
+        throw "request must be a JSON object with a String 'sql' field"
+    return req["sql"]
+
+# Run one SQL statement against `db`, returning a JSON-serializable result Dict (errors included).
 var handle_sql = Function(db, sql : String):
     try:
         return db.run(sql = sql)
     catch as e:
         return {"ok": False, "error": String(x = e)}
 
-# The single owner of the Database: serves [sql, replyq] messages from reqq. Exits when reqq closes.
+# The single owner of the Database: it is the only VM that touches `db`. It serves [sql, replyq]
+# messages from `reqq`, posting each result back on that connection's `replyq`. Exits when reqq closes.
 var db_owner = Function(reqq):
     var db = eng.Database()
     var running = True
@@ -50,9 +70,32 @@ var db_owner = Function(reqq):
         if msg != None:
             msg[1].put(item = handle_sql(db = db, sql = msg[0]))
 
-# A connection worker: serves handed-off fds, forwarding each SQL to the owner via reqq.
-var conn_worker = Function(workq, reqq, host, port, stop):
+# Serve one connection until the client leaves or asks for a shutdown. Each SQL goes to the owner via
+# `reqq`; `replyq` belongs to this connection alone, so a late reply cannot reach another client.
+var serve = Function(conn, reqq, stop):
+    var reader = LineReader(conn = conn)
     var replyq = parallel.Queue()
+    while not stop.isset():
+        var line = reader.read_line()
+        if line == None:
+            return
+        var sql = None
+        var reply = None
+        try:
+            sql = parse_request(line = line)
+        catch as e:
+            reply = {"ok": False, "error": "bad request: " + String(x = e)}
+        if sql == "__shutdown__":
+            stop.set()
+            reply = {"ok": True, "type": "shutdown"}
+        elif sql != None:
+            reqq.put(item = [sql, replyq])
+            reply = replyq.get(block = True, timeout = 30)   # a timeout throws, which ends the connection
+        discard conn.send(data = json.dumps(value = reply) + "\n")
+
+# One of N connection workers: pulls handed-off fds from `workq` and serves them one at a time. On a
+# shutdown request it wakes the acceptor with a throwaway connection.
+var conn_worker = Function(workq, reqq, host, port, stop):
     var serving = True
     while serving:
         var fd = None
@@ -62,38 +105,14 @@ var conn_worker = Function(workq, reqq, host, port, stop):
             serving = False
         if fd != None:
             var conn = net.fromfd(fd = fd)
-            var reader = LineReader(conn = conn)
-            var open = True
-            while open:
-                var line = reader.read_line()
-                if line == None:
-                    open = False
-                else:
-                    var reply = None
-                    var stripped = line.strip()
-                    if len(x = stripped) == 0:
-                        reply = {"ok": False, "error": "empty request"}
-                    else:
-                        var req = None
-                        var bad = False
-                        try:
-                            req = json.parse(text = stripped)
-                        catch as e:
-                            bad = True
-                            reply = {"ok": False, "error": "bad request JSON: " + String(x = e)}
-                        if not bad:
-                            if type(x = req) != "Dict" or "sql" not in req:
-                                reply = {"ok": False, "error": "request must be a JSON object with a 'sql' field"}
-                            elif req["sql"] == "__shutdown__":
-                                reply = {"ok": True, "type": "shutdown"}
-                                open = False
-                                stop.set()
-                            else:
-                                reqq.put(item = [req["sql"], replyq])
-                                reply = replyq.get(block = True, timeout = 30)
-                    discard conn.send(data = json.dumps(value = reply) + "\n")
+            try:
+                serve(conn = conn, reqq = reqq, stop = stop)
+            catch as e:
+                # A connection-level failure (a reset, say) must not take the worker down.
+                io.eprint("connection error: " + String(x = e))
             conn.close()
             if stop.isset():
+                # The acceptor is blocked in accept(); a throwaway connection wakes it to notice `stop`.
                 var waker = net.Socket()
                 try:
                     waker.connect(host = host, port = port)
@@ -127,7 +146,13 @@ if argmain:
 
     var running = True
     while running:
-        var conn = srv.accept()
+        var conn = None
+        try:
+            conn = srv.accept()
+        catch as e:
+            # Some systems report a client that gave up while it was queued here.
+            io.eprint("accept error: " + String(x = e))
+            continue
         if stop.isset():
             conn.close()
             running = False

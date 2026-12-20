@@ -21,7 +21,7 @@ lib/conv.ki        Conv2d (fused autograd op with exact, gradient-checked backwa
 lib/optim.ki       SGD (+momentum), Adam
 lib/data.ki        TensorDataset, DataLoader (batching + shuffling + iteration)
 lib/checkpoint.ki  weight save/load (graph-independent), via the stdlib `serialize` module
-lib/models.ki      PCA (power iteration), LogisticRegression
+lib/models.ki      PCA (power iteration from a seeded random start), LogisticRegression
 test_kgrad.ki      end-to-end: losses, trains logreg + an MLP that solves XOR, PCA, dataloader, save/load
 test_extra.ki      BatchNorm, custom layer, Conv2d gradient-check, edge + adversarial cases
 ```
@@ -64,12 +64,12 @@ An `NdArray` is `(device, buffer, offset, shape, strides)` — the NumPy/PyTorch
 
 ### Reverse-mode autodiff over a computational graph
 
-A `Tensor` wraps an `NdArray` plus `grad`, `requires_grad`, its parent tensors, and a `grad_fn`
-closure. Each differentiable op builds the forward value **and** records a graph node. `backward()`
+A `Tensor` wraps an `NdArray` plus `grad`, `requires_grad`, its parent tensors, and a `grad_fn`. Each differentiable op builds the forward value **and** records a graph node. `backward()`
 topologically orders the graph and runs the `grad_fn`s in reverse, accumulating gradients (gradient
 accumulation is the default — clear with `zero_grad`). Supported: `requires_grad`, `detach()` (a
 graph-free view), `no_grad()` (a context manager suspending graph construction), and graph retention
-(visit-marks are cleared after each `backward`, so a graph can be traversed again). Correctness is
+(`backward` can run again on the same graph: inner nodes start from zero each time, so only the leaves
+accumulate). Correctness is
 verified by finite-difference gradient checks for every op (errors ~1e-10).
 
 `compile_graph(root)` performs the topological "build-then-run" compile step (validating/ordering the
@@ -90,7 +90,7 @@ sub-modules; it supports `parameters()`, `zero_grad()`, `train()`/`eval()`, and
 
 `state_dict()` produces a plain `Dict` of dotted-name → nested numbers (no graph, no objects), so
 `checkpoint.save`/`load` persist weights independently of any model definition; `load_state_dict`
-restores them into any model with a matching parameter layout.
+restores them into any model with a matching parameter layout, and throws on a tensor of another shape.
 
 ## What's implemented
 

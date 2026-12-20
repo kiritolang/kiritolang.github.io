@@ -13,7 +13,7 @@ var net = import("net")
 var json = import("json")
 
 # Build the API URL. Tags are space-separated; the API wants '+' between them.
-# rule34 requires HTTPS, so build ki with -DKIRITO_ENABLE_TLS=ON (links OpenSSL).
+# rule34 requires HTTPS, so it needs a ki built with TLS, such as a published binary.
 var buildUrl = Function(tags, limit):
     var joined = "+".join(tags.split(" "))
     return "https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&json=1&limit=" + String(limit) + "&tags=" + joined
@@ -42,8 +42,8 @@ var downloadPost = Function(post, dir):
     var resp = net.get(url)
     if resp.status != 200:
         throw "download failed: status " + String(resp.status)
-    with io.open(path, "w") as f:
-        f.write(resp.text)
+    with io.open(path, "wb") as f:
+        f.write(resp.content)
     return path
 
 # --- main -------------------------------------------------------------------------------------
@@ -71,5 +71,5 @@ try:
     io.print("Downloaded " + String(saved) + " / " + String(len(posts)) + " images")
 catch as e:
     # No network / no TLS support / API down: report cleanly rather than crashing.
-    # (If you see an https error, rebuild ki with -DKIRITO_ENABLE_TLS=ON.)
+    # (An https error means that this ki was built without TLS.)
     io.print("Could not reach rule34 API: " + e)

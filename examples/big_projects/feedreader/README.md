@@ -14,7 +14,7 @@ pair into a stable 16-char key so read markers survive across syncs.
 | `xml`         | the real workhorse: `xml.fromstring` for both RSS and Atom trees, walked with the ElementTree-style `element.children` / `element.get(attr)` API |
 | `net`         | `net.get(url)` + `Response.raiseforstatus()` when the source is `http://` / `https://` |
 | `regex`       | `stripHtml` (drops inline tags) + whitespace collapse; search subcommand accepts an arbitrary regex |
-| `hash`        | `sha256(feedUrl + item_id)[0:16]` — a stable, opaque, fixed-length key for the read set |
+| `hash`        | `sha256(feedUrl + "\|" + itemId)[0:16]` — a stable, opaque, fixed-length key for the read set |
 | `json`        | on-disk state format (`store.load` / `store.save`); pretty-printed with `indent = 2` |
 | `arg`         | subcommand-style CLI + `--store`, `--tag`, `--width` options |
 | `textwrap`    | wraps the summary body in `show` |
@@ -28,7 +28,7 @@ feedreader/
   feed.ki                  # RSS+Atom XML parser (namespace-stripped)
   store.ki                 # persistent state (feeds + read markers + tags)
   ui.ki                    # listItems / listFeeds / detail + stripHtml
-  test_feedreader.ki       # 63 checks; matched against test_feedreader.expected
+  test_feedreader.ki       # 67 checks; matched against test_feedreader.expected
   samples/
     sample_rss.xml
     sample_atom.xml
@@ -77,7 +77,7 @@ after all fetches complete.
 
 ```
 ki examples/big_projects/feedreader/test_feedreader.ki
-# → feedreader: 63 checks passed
+# → feedreader: 67 checks passed
 ```
 
 Wired as `script_feedreader`. Uses only the local sample XML files, so it works

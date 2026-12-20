@@ -127,8 +127,7 @@ var train_test_split = Function(X : List, y : List, ratio : Float = 0.8, seed : 
         i = i + 1
     return [Xtr, ytr, Xte, yte]
 
-# Yield (X_batch, y_batch) index ranges over a shuffled epoch. Returns a List of [start, indices]
-# where `indices` is a List of row indices for one mini-batch.
+# The mini-batches of one shuffled epoch over `n` rows: a List of Lists of row indices.
 var minibatches = Function(n : Integer, batch_size : Integer, rng) -> List:
     var idx = []
     var i = 0

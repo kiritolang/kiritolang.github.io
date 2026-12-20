@@ -68,6 +68,7 @@ ok(len(sel["rows"]) == 1 and sel["rows"][0]["name"] == "Bob", "WHERE = filters")
 var ordered = db.run(sql = "SELECT id FROM users ORDER BY id DESC")
 ok(ordered["rows"][0]["id"] == 3 and ordered["rows"][2]["id"] == 1, "ORDER BY DESC")
 ok(len(db.run(sql = "SELECT * FROM users LIMIT 2")["rows"]) == 2, "LIMIT")
+ok(db.run(sql = "SELECT COUNT(*) FROM users LIMIT 1")["count"] == 3, "LIMIT does not change what COUNT(*) counts")
 ok(db.run(sql = "UPDATE users SET name = 'Alice2' WHERE id = 1")["count"] == 1, "UPDATE count")
 ok(db.run(sql = "SELECT name FROM users WHERE id = 1")["rows"][0]["name"] == "Alice2", "UPDATE applied")
 ok(db.run(sql = "DELETE FROM users WHERE id = 3")["count"] == 1, "DELETE count")
@@ -79,6 +80,7 @@ ok(db.run(sql = "SELECT COUNT(*) FROM users")["count"] == 2, "row removed after 
 ok(throws(Function(): return db.run(sql = "INSERT INTO users VALUES (1, 'dup')")), "duplicate PRIMARY KEY rejected")
 ok(throws(Function(): return db.run(sql = "SELECT * FROM nosuch")), "SELECT on a missing table throws")
 ok(throws(Function(): return db.run(sql = "INSERT INTO users VALUES ('x', 'y')")), "TEXT into an INTEGER PK rejected")
+ok(throws(Function(): return db.run(sql = "INSERT INTO users (id, id) VALUES (8, 9)")), "a column named twice in INSERT rejected")
 ok(throws(Function(): return eng.Database().run(sql = "CREATE TABLE d (a INTEGER, a TEXT)")), "duplicate column name rejected")
 
 # INSERT atomicity: an intra-batch duplicate PK rejects the WHOLE statement (no partial rows).

@@ -31,7 +31,7 @@ var save = Function(file : String, state : Dict):
     with io.open(file, "w") as fh:      # `with` closes even if dumps/write throws
         fh.write(json.dumps(state, indent = 2))
 
-# Stable hash of a feed URL + item ID pair. sha256(url + "\0" + id)[0:16] gives 64 bits of key.
+# Stable hash of a feed URL + item ID pair. sha256(url + "|" + id)[0:16] gives 64 bits of key.
 var itemKey = Function(feedUrl : String, itemId : String) -> String:
     return hash.sha256(feedUrl + "|" + itemId)[0:16]
 

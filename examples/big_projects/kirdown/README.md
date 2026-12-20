@@ -5,7 +5,8 @@ solid CommonMark subset: ATX headings, paragraphs, bold/italic/inline-code, fenc
 code blocks with a language class, unordered and ordered lists, blockquotes,
 horizontal rules, links, images, and auto-links. Every HTML-special character is
 escaped, so a Markdown document is safe to serve as-is (`<script>` in a paragraph
-is rendered as literal text, not executed).
+is rendered as literal text, not executed). Text that only looks like markup stays
+as it is: `my_var_name`, `2 * 3 * 4`, `C:\temp`, the final `#` of `# Learning C#`.
 
 ## Standard-library surface exercised
 
@@ -27,7 +28,7 @@ kirdown/
   block.ki               # block parser: lines → block-node AST
   render.ki              # AST → HTML string; also a full <html> page shell
   kirdown.ki             # public facade: toBody / toPage
-  test_kirdown.ki        # self-test (72 checks; matched against test_kirdown.expected)
+  test_kirdown.ki        # self-test (83 checks; matched against test_kirdown.expected)
   samples/
     index.md
     guide.md
@@ -58,7 +59,7 @@ The single-file mode also accepts `--body` (no `<html>/<head>` wrapper) and
 
 ```
 ki examples/big_projects/kirdown/test_kirdown.ki
-# → kirdown: 72 checks passed
+# → kirdown: 83 checks passed
 ```
 
 CTest wires this as `script_kirdown` — a fresh interpreter run whose stdout must

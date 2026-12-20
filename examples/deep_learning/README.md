@@ -19,7 +19,7 @@ Models are built from composable modules, exactly like PyTorch:
 - **Optimizers:** `SGD` (with momentum) and `Adam`. Each `step()` reads the parameters' `.grad`
   (filled by `loss.backward()`) and updates them.
 - **Helpers:** `argmax_rows`, `accuracy`, `onehot`, `save_weights` / `load_weights` (checkpoint a
-  model via the `serialize` module).
+  model via the `serialize` module; loading checks every shape).
 
 A model is any object exposing `forward(x)` (and `_call_`, so `model(x)` works) and `parameters()` (a
 flat List of `Parameter`). The `Conv2d` backward is gradient-checked against finite differences.

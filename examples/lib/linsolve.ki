@@ -10,8 +10,17 @@
 
 var C = import("complex")
 
-# Reduce the augmented matrix to reduced row-echelon form in place, returning the pivot column for
-# each row (or -1 if the row is all zero in the coefficient part).
+# What elimination leaves of a dependent row is rounding noise, not exactly zero. A value this much
+# smaller than the largest input counts as zero.
+var EPSILON = 1e-12
+
+var _largest = Function(values) -> Float:
+    var best = 0.0
+    for v in values:
+        best = max(best, v.abs())
+    return best
+
+# Solve A x = b; see the header for the result.
 var solve = Function(A, b):
     var n = A.rows()
     var m = A.cols()
@@ -24,6 +33,11 @@ var solve = Function(A, b):
         row.append(b[i])
         aug.append(row)
 
+    var coeffTolerance = 0.0
+    for row in aug:
+        coeffTolerance = max(coeffTolerance, EPSILON * _largest(row[0:m]))
+    var rhsTolerance = EPSILON * _largest(b)
+
     var width = m + 1
     var pivotCols = []   # for each pivot, which column it lives in
     var row = 0
@@ -31,9 +45,9 @@ var solve = Function(A, b):
     while row < n and col < m:
         # Find a pivot in this column at or below `row` (largest magnitude for stability).
         var pivot = -1
-        var best = 0.0
+        var best = coeffTolerance
         for r in range(row, n):
-            var mag = aug[r][col].norm2()
+            var mag = aug[r][col].abs()
             if mag > best:
                 best = mag
                 pivot = r
@@ -51,7 +65,7 @@ var solve = Function(A, b):
                 aug[row][c] = aug[row][c] * inv
             # Eliminate this column from all other rows.
             for r in range(n):
-                if r != row and not aug[r][col].iszero():
+                if r != row:
                     var factor = aug[r][col]
                     for c in range(width):
                         aug[r][c] = aug[r][c] - factor * aug[row][c]
@@ -61,14 +75,10 @@ var solve = Function(A, b):
 
     var rank = len(pivotCols)
 
-    # Inconsistency check: a row with all-zero coefficients but a non-zero augmented entry means
-    # 0 == (non-zero) -> no solution.
-    for r in range(n):
-        var allZero = True
-        for c in range(m):
-            if not aug[r][c].iszero():
-                allZero = False
-        if allZero and not aug[r][m].iszero():
+    # The rows below the last pivot have only zero coefficients, so a non-zero right-hand side there
+    # means 0 == (non-zero) -> no solution.
+    for r in range(rank, n):
+        if aug[r][m].abs() > rhsTolerance:
             return {"kind": "none", "x": None, "rank": rank}
 
     # Build a particular solution: free variables = 0, pivot variables read from the augmented col.
