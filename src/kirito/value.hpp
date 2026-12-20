@@ -162,7 +162,10 @@ public:
     // implicit → Handle for interop with the raw protocol.
     operator Handle() const { return h_; }
     Handle handle() const { return h_; }
-    KiritoVM& vm() const { requireBound(); return *vm_; }
+    KiritoVM& vm() const {
+        if (!vm_) unbound();
+        return *vm_;
+    }
     bool bound() const { return vm_ != nullptr; }
 
     ValueKind kind() const { return ref().kind(); }
@@ -319,14 +322,12 @@ public:
     }
 
 protected:
-    Object& ref() const { requireBound(); return vm_->arena().deref(h_); }
+    Object& ref() const { return vm().arena().deref(h_); }
     bool compare(BinOp op, const Value& r) const;
     [[noreturn]] void typeError(const char* who, const char* want) const {
         throw KiritoError(std::string(who) + " expected " + want + ", got '" + typeName() + "'");
     }
-    void requireBound() const {
-        if (!vm_) throw KiritoError("uninitialised Value (no VM)");
-    }
+    [[noreturn]] static void unbound() { throw KiritoError("uninitialised Value (no VM)"); }
     // Adopt an allocation: store its handle AND pin it so a subsequent GC can't sweep it before the
     // user finishes building. Used by every fresh-alloc constructor (List(vm, {…}), Dict(vm, {…}),
     // Value(vm, "hi"), …). Copies of the wrapper share the pin via shared_ptr.

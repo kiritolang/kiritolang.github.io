@@ -219,11 +219,11 @@ int main() {
         Value empty;
         CHECK(!empty.bound());
         CHECK_THROWS(empty.typeName());
-    {
-        const Value empty;
+        CHECK_THROWS(empty.asInt());
+        CHECK_THROWS(empty.truthy());
+        CHECK_THROWS(empty.len());
         const Value one(vm, 1);
         CHECK_THROWS(empty.str());
-        CHECK_THROWS(empty.len());
         CHECK_THROWS(empty.items());
         CHECK_THROWS(empty.equals(one));
         CHECK_THROWS(empty.contains(one));
@@ -236,10 +236,6 @@ int main() {
         CHECK_THROWS(empty == one);
         CHECK_THROWS(empty < one);
         CHECK_THROWS(one + empty);
-    }
-        CHECK_THROWS(empty.asInt());
-        CHECK_THROWS(empty.truthy());
-        CHECK_THROWS(empty.len());
     }
 
     return RUN_TESTS();
