@@ -1,21 +1,26 @@
-# CLI front-end for the self-hosted interpreter: run a .ki file through Kirito-in-Kirito.
+# Command line of the self-hosted interpreter: run a program through Kirito-in-Kirito.
 #
-#   ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run.ki program.ki
+#   ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run.ki program.ki [argument...]
 #
-# Whatever the inner program prints is forwarded to this process's stdout.
-
+# Run from the repository root. The program gets this process's standard input and finds modules next to itself.
+# Its output appears when it ends. An uncaught error is reported as `ki` does, with exit status 1.
 var io = import("io")
+var path = import("path")
 var sys = import("sys")
 var kirito = import("kirito")
 
-# `arglist` is the host CLI's global list of the script's own arguments (arglist[0] is the first one).
-if len(arglist) < 1:
-    io.eprint("usage: run.ki <program.ki>")
+if len(arglist) < 1 or not path.isfile(arglist[0]):
+    io.eprint("usage: run.ki PROGRAM.ki [ARGUMENT...]")
     sys.exit(2)
 
-var path = arglist[0]
-var fh = io.open(path, "r")
-var src = fh.read()
-fh.close()
-
-io.write(kirito.run(src))
+var program = arglist[0]
+var source = ""
+with io.open(program, "r") as file:
+    source = file.read()
+try:
+    var dirs = [kirito.STDMODS, path.dirname(program) if "/" in program else "."]
+    io.write(kirito.runProgram(source, io.read(), dirs, arglist[1:], program))
+catch Dict as failure:
+    io.write(failure["out"])
+    io.eprint(failure["report"])
+    sys.exit(1)

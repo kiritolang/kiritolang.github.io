@@ -1,8 +1,8 @@
 # Kirito-in-Kirito — a Kirito interpreter written in Kirito
 
-A complete tree-walking interpreter for the Kirito language, **written entirely in Kirito** (`.ki`).
-It lexes, parses and evaluates Kirito source, and is exercised by running the main project's own
-`tests/scripts/*.ki` suite through it and checking each program reproduces its recorded output.
+A complete interpreter for the Kirito language, **written entirely in Kirito** (`.ki`). It lexes, parses,
+resolves, compiles and runs Kirito source, and is tested by running the main project's own test programs through
+it and checking that each does what the native interpreter does.
 
 This is the ultimate stress test for the real interpreter: every token, AST node and evaluation step
 of the inner programs runs through thousands of lines of Kirito — closures, classes, exceptions,
@@ -10,24 +10,16 @@ dictionaries, recursion and string processing — all at once.
 
 ## Running
 
-```sh
-cmake --build build                                                   # build the host interpreter
-ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run_tests.ki
-```
-
-(run from the repository root, so the `tests/scripts` paths resolve). It prints `PASS`/`FAIL` per
-program and ends with `ALL SELF-HOST TESTS PASSED`. Pass `full` to also run the slow crypto/compression
-programs.
-
-This is a **standalone big project**, deliberately **not** wired into the main CTest suite: it's the
-slowest test by far (a tree-walker running on a tree-walker) and it tracks the **core language**, not
-the native stdlib. Run it by hand now and then with the command above — it isn't part of every build.
-
-To run a single program through the self-host from C++/CLI, use `run.ki`:
+From the repository root, with a `ki` built from this tree:
 
 ```sh
-ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run.ki path/to/program.ki
+tools/scripts/test_selfhost.sh --ki "$PWD/build-bin/ki-release"          # the test run, several programs at a time
+tools/scripts/test_selfhost.sh --ki "$PWD/build-bin/ki-release" --full   # ... with the slow programs
+ki --lib examples/big_projects/selfhost/lib examples/big_projects/selfhost/run.ki program.ki [argument...]
 ```
+
+`run_tests.ki` does the same test run in one process and ends with `ALL SELF-HOST TESTS PASSED`; `run_one.ki`
+runs a single test program. The test run takes minutes, so it is not part of the CTest suite.
 
 ## Architecture
 
@@ -98,22 +90,11 @@ It proves the interpreter is complete enough to host itself.
 
 ## Test coverage
 
-The harness auto-discovers every `tests/scripts/*.ki` that has a matching `.expected` and runs
-the vast majority of them, reproducing the real interpreter's output byte-for-byte. The authoritative,
-always-current list of what is skipped (and why) lives in `run_tests.ki` as two sets:
+The harness takes every program of the main project's test suite: each `tests/scripts/*.ki` with a recorded output
+must print exactly that, and each `tests/errors/*.ki` must fail with the recorded message. `harness.ki` names the
+only exceptions, with the reason for each: programs that need OS threads (`parallel`), network sockets or OpenSSL,
+which no Kirito program can provide for itself. `SLOW` there lists programs that take more than about a minute; they
+run with `--full` and must pass as well.
 
-- **`EXCLUDE`** — programs that can't (or shouldn't) match the native interpreter through a pure-Kirito
-  self-host: `parallel` (true multiprocessing — no sequential equivalent); the native-object
-  introspection format (self-host values are ordinary classes, so `inspect` shows `<Name> instance:`
-  with Kirito-shaped signatures, not the native `<Name> object:`) and `net.Socket`; instances used as
-  Dict/Set keys (the host Dict/Set can't key on a boxed instance); and a couple of intentional
-  pure-Kirito divergences. (The `tensor`, `complex`, `gzip`/`zlib`/`hash`, `Bytes`, `matrix.vector`
-  and `semver` features ARE implemented now — see the module table above.)
-- **`SLOW`** — programs that **pass** but whose KB-scale crypto/compression (the pure-Kirito
-  md5/sha1/sha256 + LZ77) costs minutes under the doubly-interpreted runtime, so they run only with the
-  `full` argument (`spec_gzip`, `probe_compress_fuzz`).
-
-Pass `full` (`run_tests.ki full`) to run *every* discovered program including the slow ones. The
-performance ceiling is inherent to running a tree-walking interpreter on top of a tree-walking
-interpreter; it is a speed limit, not a correctness one.
-
+An interpreter on top of an interpreter is slow: a guest operation costs some tens of host operations. That is a
+limit of speed, not of correctness.

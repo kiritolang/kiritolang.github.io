@@ -406,6 +406,5 @@ var runProgram = Function(source, inputText, importdirs, arglist, file):
                "out": "".join(St["stdout"]), "traceback": St["lasttraceback"], "report": report}
     return "".join(St["stdout"])
 var run4 = Function(source, inputText, importdirs): return run5(source, inputText, importdirs, [])
-var run3 = Function(source, inputText, moddir): return run4(source, inputText, [moddir])
 var runWithInput = Function(source, inputText): return run4(source, inputText, [STDMODS])
 var run = Function(source): return runWithInput(source, "")
