@@ -90,7 +90,10 @@ exception is `InlineFunction`, which you ask for.
 An inlined call costs no frame and no scope. The compiler inlines a `Function` call by itself when all of this holds:
 
 - The body is a single `return` of an expression without a nested function.
-- It has no type annotations and no parameter defaults, and the call passes exactly its positional arguments.
+- The call binds: its positional and keyword arguments and the defaults fill every parameter. Defaults are evaluated and
+  annotations checked at each call, as always. A default may use literals, built-ins and the parameters before it; a
+  function whose default reads any other variable is called normally. So is a call that cannot bind, which throws when it
+  runs.
 - The function is called directly, `(Function(x): return x + 1)(a)`, or through a name that is declared once with `var`
   and never assigned again, not even by another function: `var sq = Function(x): return x * x`. The call has to be in
   the same function body (or module top level) as that `var`, below it, and in the same block or one nested in it. A
@@ -103,20 +106,21 @@ An inlined call costs no frame and no scope. The compiler inlines a `Function` c
 The body may read its parameters, globals, and variables it captures. A captured variable is read at the call, so a
 closure over a changing variable stays correct. The inlined body never sees the caller's other variables.
 
-Three kinds of built-in calls take a lambda *literal* that meets the same conditions into their own loop:
+Three kinds of built-in calls take a function that meets the same conditions into their own loop. It may be a literal, or
+a name that could be called inline at that point; its parameters after the first need defaults:
 
 - **`for x in map(f, xs):` and `for x in filter(p, xs):`** become one loop over `xs`, without a `map` or `filter` object.
   The loop must have a single target.
 - **`sorted(xs, key = f)`, `min(xs, key = f)` and `max(xs, key = f)`** with one iterable compute the keys in line. The
   comparisons and the stable sort are the usual ones. A `min`/`max` with a `default`, or a `sorted` whose `reverse` is not
   a literal, is an ordinary call.
-- A name in place of the literal, or a `map`, `min`, … that you have redefined, means an ordinary call.
+- A callback that cannot be inlined, or a `map`, `min`, … that you have redefined, means an ordinary call.
 
 ### `InlineFunction`: inlining you can rely on
 
 `InlineFunction` turns the optimization into a promise: a direct call in the scope that declares the function is inlined,
-or the program **does not compile**. It accepts more than the automatic form: defaults, keyword arguments, type
-annotations (checked as usual) and a body of several statements, including loops, `try`, `with` and `switch`.
+or the program **does not compile**. It accepts more than the automatic form: a body of several statements, including
+loops, `try`, `with` and `switch`. A one-expression body runs equally fast either way.
 
 It cannot be recursive, be a class method, or contain a class or a nested function; a default may not read a captured or
 module-level variable; the nesting limit of 8 applies, and one call may grow to 20000 instructions; its name may have no

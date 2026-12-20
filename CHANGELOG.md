@@ -98,11 +98,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `tensor.solve` factorizes instead of inverting (about 3 times faster for one right-hand side, 1.5 for
   many). Its results may differ from earlier versions in the last digits. `matmul` is 1.2 to 1.4 times faster,
   2.4 for a matrix times a vector, with bit-identical results.
-- Single-`return` functions are inlined automatically, and `for x in map(...)` / `filter(...)` over a lambda
-  compiles to one loop.
-- `for a, b in zip(...)` and `enumerate(...)` no longer build a pair per element (2.5 to 3 times faster), and a
-  lambda `key` of `min`, `max` and `sorted` runs without a call per element (about 2 times faster for `min` and
-  `max`; about 1.4 for `sorted`, less when the key itself is slow).
+- Functions whose body is a single `return` are inlined automatically, also with annotations, defaults and
+  keyword arguments (about 1.4 to 2.3 times faster than a call).
+- `for x in map(...)` / `filter(...)` over such a function, a lambda or a named one, compiles to one loop.
+- `for a, b in zip(...)` and `enumerate(...)` no longer build a pair per element (2.5 to 3 times faster), and
+  a one-expression `key` of `min`, `max` and `sorted`, a lambda or a named function, runs without a call per
+  element (1.7 to 2 times faster for `min` and `max`; about 1.4 for `sorted`, less when the key is slow).
 
 ### Fixed
 

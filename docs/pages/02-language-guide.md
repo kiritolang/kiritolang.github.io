@@ -445,7 +445,8 @@ loop iterates directly, or be the `key` of `sorted`/`min`/`max`. Anywhere else �
 making it a class method — it is not a first-class value, and using it as one is a compile error (use
 `Function`). But **binding it to a name** —
 `var sq = InlineFunction(x): return x * x` — is fine: `sq` is an ordinary function value (you can pass it,
-alias it, call it from a nested function) that *additionally* inlines its **direct, same-scope** calls.
+alias it, call it from a nested function) that *additionally* inlines its **direct, same-scope** calls, and
+with a one-expression body also its use as such a callback there.
 A same-scope `sq(a)` that cannot be inlined is the compile error above; a call from another function is a
 normal call. So that every same-scope call knows its function, the name may have only **one binding** — a
 second `var`, a `sq = ...`, or a loop variable of that name is a compile error — and the call must stand

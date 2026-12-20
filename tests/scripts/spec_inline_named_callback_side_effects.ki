@@ -1,0 +1,59 @@
+# A named callback taken into the builtin's loop may throw, change the source or recurse: as in a real call.
+var io = import("io")
+class Box:
+    var _init_ = Function(self, v): self.v = v
+    var _lt_ = Function(self, other): return self.v < other.v
+var attempt = Function(which, xs):
+    var strict = Function(v: [Integer, Float], limit = 100): return v if v < limit else 1 // (v - v)
+    var growing = Function(v, done = xs.append(v + 10) if len(xs) < 6 else None): return v
+    var clearing = Function(v, done = xs.clear()) -> Integer: return 0 - v
+    var boxed = Function(v, box = Box): return box(v * 7 % 5)
+    var out = []
+    try:
+        switch which:
+            case 0:
+                out.append(sorted(xs, key = strict))
+            case 1:
+                out.append(max(xs, key = strict))
+            case 2:
+                for v in map(strict, xs):
+                    out.append(v)
+            case 3:
+                out.append(sorted(xs, key = growing))
+            case 4:
+                out.append(min(xs, key = growing))
+            case 5:
+                for v in map(growing, xs):
+                    out.append(v)
+            case 6:
+                out.append(sorted(xs, key = clearing, reverse = True))
+            case 7:
+                out.append(max(xs, key = clearing))
+            case 8:
+                for v in filter(clearing, xs):
+                    out.append(v)
+            case 9:
+                out.append([sorted(xs, boxed), min(xs, key = boxed), max(xs, key = boxed)])
+    catch as e:
+        out.append("error: " + String(e))
+    return [out, xs]
+for which in range(10):
+    io.print(which, attempt(which, [300000003, 100000001, 200000002]), attempt(which, [3, 1, 2]), attempt(which, [3, "x"]))
+
+# A keyed loop inside the key, and a key that reads a variable the loop changes.
+var digits = Function(n: Integer, sign = -1): return max([n % 10, n // 10], key = Function(d, s = 1): return d * s) * sign
+io.print(sorted([19, 45, 72], key = digits), [min([19, 45, 72], key = digits), digits(72, sign = 1)])
+var base = 0
+var near = Function(v, w: Integer = 2): return (v - base) ** w
+for v in map(near, [1, 2, 3]):
+    base = base + 1
+    io.print(v, base, min([0, 5], key = near))
+
+# StopIteration thrown by a spliced callback ends nothing: it is an error like in a call.
+var halt = Function(): throw StopIteration()
+var stop = Function(v, w = 1): return v if v < 2 else halt()
+try:
+    for v in map(stop, [1, 2, 3]):
+        io.print(v)
+catch as e:
+    io.print("stopped:", type(e))

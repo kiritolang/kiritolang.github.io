@@ -299,13 +299,6 @@ private:
         return r ? r->value.get() : nullptr;
     }
 
-    // Neither an annotation to check nor a default to fill: all that a `Function` inlined by itself may have.
-    static bool hasPlainSignature(const ast::FunctionExpr& fn) {
-        return fn.returnAnnotation.empty() &&
-               std::all_of(fn.params.begin(), fn.params.end(),
-                           [](const ast::Param& p) { return p.annotation.empty() && !p.defaultValue; });
-    }
-
     // Can the body and the defaults of `fn` be spliced into a caller? Fills `caps` with the captured NameExprs
     // (enclosing variables the body reads). Arity and context are the caller's concern.
     static bool isInlinable(const ast::FunctionExpr& fn, std::vector<const ast::NameExpr*>& caps) {
@@ -451,10 +444,10 @@ private:
     };
     std::optional<ElementCallback> elementCallback(const ast::Expr& callback) const {
         ElementCallback out;
-        const auto* literal = dynamic_cast<const ast::FunctionExpr*>(&callback);
-        if (!literal || !hasPlainSignature(*literal)) return std::nullopt;
         out.fn = inlinableFunction(callback, out.caps);
-        if (!out.fn || !returnedExpr(*out.fn) || out.fn->params.size() != 1) return std::nullopt;
+        if (!out.fn || !returnedExpr(*out.fn) || out.fn->params.empty()) return std::nullopt;
+        for (std::size_t i = 1; i < out.fn->params.size(); ++i)
+            if (!out.fn->params[i].defaultValue) return std::nullopt;
         return out;
     }
 
@@ -556,8 +549,6 @@ private:
         std::vector<const ast::NameExpr*> caps;
         const ast::FunctionExpr* fn = inlinableFunction(*e.callee, caps);
         if (!fn) return false;
-        const bool keywords = std::any_of(e.args.begin(), e.args.end(), [](const auto& a) { return !a.name.empty(); });
-        if (!fn->mustInline && (keywords || !hasPlainSignature(*fn))) return false;
         const ArgumentBinding binding = bindArguments(e, *fn);
         if (binding.error) return false;
         const int n = inlineCounter_++;
