@@ -55,10 +55,7 @@ var grow = Function():
 show("expanddims past 64", grow)
 show("expanddims once", Function(): return tensor.zeros([1]).expanddims(0).ndim())
 show("einsum eye", Function(): return tensor.einsum("ij,jk->ik", tensor.eye(3), tensor.eye(3)).tolist())
-var big = Function():
-    var product = tensor.einsum("ij,jk->ik", tensor.ones([100, 7000]), tensor.ones([7000, 100]))
-    return [product.shape(), product.tolist()[0][0]]
-show("einsum 7e7", big)
+# (einsum over 7e7 points: einsum_seventy_million_points_is_computed.ki)
 var overflowing = Function():
     var a = tensor.ones([1000, 1000])
     return tensor.einsum("ij,jk,kl,lm,mn,no,op->ip", a, a, a, a, a, a, a)

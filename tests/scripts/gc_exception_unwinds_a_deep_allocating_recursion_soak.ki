@@ -1,0 +1,18 @@
+# An exception thrown 300 calls deep in a recursion that allocates at every level unwinds, and every value made
+# before and after it is intact. Registered in gc_soak_scripts: under --gc-threshold 1 a frame's young values are
+# collected while the unwinding passes them. A separate golden because the self-hosted interpreter cannot recurse
+# 300 guest calls deep (harness.ki, DEPTH). (Moved out of gc_old_containers_keep_young_values_soak.ki.)
+var io = import("io")
+
+# an exception thrown deep in an allocating recursion unwinds and leaves everything usable
+var deep = Function(n):
+    var junk = [n, n + 1, n + 2]
+    if n > 300:
+        throw "deep enough"
+    return deep(n + 1)
+var caught = "no"
+try:
+    discard deep(0)
+catch as e:
+    caught = e
+io.print(caught, [1, 2, 3])

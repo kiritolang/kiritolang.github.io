@@ -1,0 +1,7 @@
+# einsum rejects only a contraction count that overflows: a product of 7e7 points (100x7000 . 7000x100) is
+# computed. A separate golden because the self-hosted interpreter takes about 43 minutes for it (harness.ki,
+# SCALE). (Moved out of audit_v112_regressions.ki, finding TENSOR-2 of the v1.12 audit.)
+var io = import("io")
+var tensor = import("tensor")
+var product = tensor.einsum("ij,jk->ik", tensor.ones([100, 7000]), tensor.ones([7000, 100]))
+io.print(product.shape(), product.tolist()[0][0], product.tolist()[99][99])

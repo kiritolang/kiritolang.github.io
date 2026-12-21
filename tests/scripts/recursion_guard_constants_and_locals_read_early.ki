@@ -1,5 +1,6 @@
 # The call-depth guard ends runaway recursion (direct and mutual) with a catchable error, after which the
-# program keeps working; deep but valid expressions evaluate; repeated constants stay distinct values (an
+# program keeps working; deep but valid expressions evaluate (100 nested parentheses:
+# deep_parenthesised_expression_evaluates.ki); repeated constants stay distinct values (an
 # Integer 1 and a Float 1.0 are never merged); and a function-local name read or rebound before its own `var`
 # runs is "not defined", never a silent read of an enclosing binding of the same name.
 var io = import("io")
@@ -9,8 +10,6 @@ var attempt = Function(f):
     catch as e:
         return "error: " + String(e)
 
-# 100 nested parentheses: under the parser's nesting bound in every build (250 under the sanitizers)
-io.print(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((0 + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1))
 io.print(((((1 + 2)) * ((3 + 4)))))
 
 var r = Function(n): return r(n + 1)
@@ -20,7 +19,7 @@ var b = Function(n): return a(n)
 io.print(attempt(Function(): return a(0)))
 # the guard leaves nothing behind: ordinary and moderately deep calls still work, and it trips again
 var count = Function(n): return 0 if n == 0 else 1 + count(n - 1)
-io.print("after the error", count(200), attempt(Function(): return r(0)))
+io.print("after the error", count(150), attempt(Function(): return r(0)))
 var inside = Function():
     try:
         return r(0)

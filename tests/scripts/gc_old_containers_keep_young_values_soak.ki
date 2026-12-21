@@ -1,8 +1,8 @@
 # Containers that survive collections (old) and then gain fresh (young) values keep them: Lists appended to,
 # overwritten in place and reordered, Dicts and Sets grown and thinned past a rehash, past the 8192 entries one
 # card word covers, cleared and refilled; instance attributes, module globals, a class with several methods, a
-# cyclic instance graph through dump; closures and bound methods; deep nesting; and an exception unwinding a deep,
-# allocating recursion. Registered in gc_soak_scripts: under --gc-threshold 1 a missed write barrier frees a value
+# cyclic instance graph through dump; closures and bound methods; and deep nesting (an exception unwinding a deep, allocating recursion is
+# gc_exception_unwinds_a_deep_allocating_recursion_soak.ki). Registered in gc_soak_scripts: under --gc-threshold 1 a missed write barrier frees a value
 # that is still reachable. Values are past the interned small Integers or fresh Strings, so each one is a real
 # young object. (Moved from tests/unit/test_gc.cpp, test_gc_stress.cpp, test_gc_generational.cpp and
 # test_exceptions_cpp.cpp.)
@@ -143,15 +143,3 @@ for i in range(1000):
     nested = [nested, i]
 io.print(nested[1], nested[0][1])
 
-# an exception thrown deep in an allocating recursion unwinds and leaves everything usable
-var deep = Function(n):
-    var junk = [n, n + 1, n + 2]
-    if n > 300:
-        throw "deep enough"
-    return deep(n + 1)
-var caught = "no"
-try:
-    discard deep(0)
-catch as e:
-    caught = e
-io.print(caught, [1, 2, 3])

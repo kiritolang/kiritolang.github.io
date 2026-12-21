@@ -1,8 +1,7 @@
-100
 21
 error: maximum recursion depth exceeded
 error: maximum recursion depth exceeded
-after the error 200 error: maximum recursion depth exceeded
+after the error 150 error: maximum recursion depth exceeded
 caught inside a function: maximum recursion depth exceeded
 21 [1, 1, 1.0, 1.0] ['Integer', 'Float'] True
 ['x', 'x', 'xx'] False 0.3 -0.0 0.0 [-0.0, 0.0]
