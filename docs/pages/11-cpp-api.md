@@ -435,9 +435,10 @@ public:
 };
 ```
 
-`value()` gives a `Value` view, `handle()` (or the implicit conversion) the `Handle`, `pinned()` tells whether it
-holds anything, and `reset()` releases the pin early. **Destroy every `PinnedHandle` and every `Value` before
-the VM**: both call into it when they release their pin.
+`value()` gives a `Value` view, `handle()` (or the implicit conversion) the `Handle`, `pinned()` tells whether
+it holds anything, and `reset()` releases the pin early. On an empty `PinnedHandle` (default-constructed,
+reset or moved from), `value()` and `vm()` throw `empty PinnedHandle (no VM)`. **Destroy every `PinnedHandle`
+and every `Value` before the VM**: both call into it when they release their pin.
 
 `GcPauseScope` (vm.hpp) switches automatic collection off for its lifetime and then restores the previous
 setting. Use it for a batch of allocations where rooting each value would be impractical.
@@ -1856,7 +1857,9 @@ A lexical scope: names in order of definition plus an optional parent scope. `en
 the chain. Lookup is linear in the size of a scope, because function scopes are small and module names are resolved
 at compile time.
 
-To run code in a scope that you control, and read its variables afterwards, combine `newModuleScope` with `evalIn`:
+The scope of `evalIn` and the parent of `newScope` must be `vm.global()` or a handle that `newScope` or
+`newModuleScope` returned; both throw `KiritoError` for a handle of any other kind. To run code in a scope that
+you control, and read its variables afterwards, combine `newModuleScope` with `evalIn`:
 
 ```cpp
 RootScope rs(vm);

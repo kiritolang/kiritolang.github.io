@@ -79,6 +79,13 @@ kirito_test(test_compress_hash_deep unit/test_compress_hash_deep.cpp)
 kirito_test(test_fum_transparent unit/test_fum_transparent.cpp)
 kirito_test(test_cppref_deep unit/test_cppref_deep.cpp)
 kirito_test(test_pinned_handle unit/test_pinned_handle.cpp)
+# The C++ embedding API, member by member (the inventory of docs/pages/11-cpp-api.md): the VM and dispatcher,
+# values, roots, native extensions, and the free helpers.
+kirito_test(test_api_vm unit/test_api_vm.cpp)
+kirito_test(test_api_value unit/test_api_value.cpp)
+kirito_test(test_api_roots unit/test_api_roots.cpp)
+kirito_test(test_api_native unit/test_api_native.cpp)
+kirito_test(test_api_helpers unit/test_api_helpers.cpp)
 kirito_test(test_audit_1141 unit/test_audit_1141.cpp)
 
 # Multiprocessing (KiritoDispatcher + the `parallel` module). Every blocking scenario runs under an

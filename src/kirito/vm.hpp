@@ -119,7 +119,10 @@ public:
         return static_cast<const EnvValue&>(arena_.deref(global_)).at(i);
     }
     // A fresh scope whose parent is the given one (defaults to a module scope under global).
-    Handle newScope(Handle parent) { return alloc(std::make_unique<EnvValue>(parent)); }
+    Handle newScope(Handle parent) {
+        requireScope(parent, "newScope");
+        return alloc(std::make_unique<EnvValue>(parent));
+    }
     // A module/file scope under global, with the per-file `arglist` and `argmain` bound into it.
     // `isMain` is true for a directly-run file (or the REPL), false for an imported module — so a
     // file can do `if argmain:` to run code only when executed directly. Defined in runtime.hpp
@@ -517,6 +520,14 @@ public:
     static KiritoVM* activeVM() { return activeHead_; }
 
 private:
+    // Every reader of a scope casts it to EnvValue, so a handle of another kind is rejected where an embedder
+    // hands one in (newScope, evalIn) instead of being read as the wrong type.
+    void requireScope(Handle h, const char* who) const {
+        const Object& o = arena_.deref(h);
+        if (o.kind() != ValueKind::Environment)
+            throw KiritoError(std::string(who) + ": expected a scope (global(), newScope or newModuleScope), got '" +
+                              o.typeName() + "'");
+    }
     [[no_unique_address]] pool::ThreadCacheLease poolLease_;   // first, so it outlives every object below
 
     // The live VMs of this thread, most recent first, linked through the VMs themselves: destruction in

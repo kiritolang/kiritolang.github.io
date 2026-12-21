@@ -4508,6 +4508,7 @@ inline std::string describeUncaught(KiritoVM& vm, Handle value) {
 
 inline Handle KiritoVM::evalIn(std::string_view source, Handle scope, std::string_view chunkName,
                               bool indexTopLevel, std::string_view moduleName) {
+    requireScope(scope, "evalIn");
     requireStackForSource();
     try {
         // functions defined here carry this file and module

@@ -1116,6 +1116,8 @@ so a native that peeks-then-wraps fails loudly instead of reading garbage.
 | `<who> expected <Type>, got '<actual>'` | `arg.asInt("who")` / `.asString(...)` / `.asDict()` … on a value of another kind | Peek first (`arg.isInt()`, `arg.isDict()`) before the typed read, or accept the type mismatch as the error |
 | `unhashable type '<T>'` | using a non-hashable `Value` as a Dict key / Set element / `.hash()` target from C++ | Only hash hashable kinds |
 | `uninitialised Value (no VM)` | calling a method on a default-constructed `Value{}` (no bound VM) | Construct values as `Value(vm, …)`; never operate on a `Value{}` |
+| `empty PinnedHandle (no VM)` | `value()` or `vm()` of a `PinnedHandle` that holds nothing: default-constructed, `reset()` or moved from | Check `pinned()` first |
+| `<who>: expected a scope (global(), newScope or newModuleScope), got '<T>'` | `evalIn(src, scope)` or `newScope(parent)` given a handle of another kind (`who` is `evalIn` or `newScope`) | Pass `vm.global()` or a handle that `newScope` / `newModuleScope` returned |
 | `Dict has no key '<k>'` / `List index out of range` / `String index out of range` / `pop from empty list` | `Dict::at(k)`, `List::at(i)`, `String::at(i)`, `List::pop()` (the C++ throwing accessors) with nothing there | Check with `.contains(k)` / `.size()` first |
 
 ### The shared limits behind the guards

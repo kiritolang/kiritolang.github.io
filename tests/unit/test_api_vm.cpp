@@ -1,0 +1,811 @@
+// The KiritoVM and KiritoDispatcher surface of the C++ embedding API (docs/pages/11-cpp-api.md, sections 2, 13
+// and 15): running code (runSource / runRepl / evalIn / stringify), building scalars, scopes and arguments,
+// registering globals and modules, the class and deserializer registries, GC control and statistics, the call
+// limits, the diagnostics getters, several VMs on one thread, and the settings a dispatcher forwards.
+// Why C++ and not a .ki golden: every check here calls a C++ member of KiritoVM or KiritoDispatcher, or reads a
+// C++-only result of one (a Handle, a KiritoError field, a GC counter). Kirito code has none of these names;
+// runSource is used only to create the Kirito-side state those members are checked against.
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <memory>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "../check.hpp"
+#include "kirito.hpp"
+
+using namespace kirito;
+
+namespace {
+
+int64_t intOf(KiritoVM& vm, Handle h) { return Value(vm, h).asInt("test"); }
+
+std::string strOf(KiritoVM& vm, Handle h) { return vm.stringify(h); }
+
+KiritoError errorFrom(KiritoVM& vm, std::string_view src, std::string_view chunk = "<main>") {
+    try {
+        vm.runSource(src, chunk);
+    } catch (const KiritoError& e) {
+        return e;
+    }
+    return KiritoError("no error");
+}
+
+const EnvValue& envOf(KiritoVM& vm, Handle h) { return static_cast<const EnvValue&>(vm.arena().deref(h)); }
+
+// ---- running code ---------------------------------------------------------------------------------------
+void runSourceContract() {
+    KiritoVM vm;
+    CHECK(intOf(vm, vm.runSource("1 + 2\n")) == 3);                              // value of the last expression
+    CHECK(vm.runSource("var a = 5\n") == vm.none());                             // a statement: None
+    CHECK(vm.runSource("") == vm.none());                                        // empty source: None
+    CHECK(vm.runSource("# only a comment\n") == vm.none());
+    // A fresh module scope per call: the name of an earlier call is unknown, a compile-time error.
+    CHECK_THROWS_MSG(vm.runSource("a\n"), "name 'a' is not defined");
+
+    // A syntax error carries the chunk name and a 1-based position.
+    KiritoError syn = errorFrom(vm, "var ok = 1\nvar = 2\n", "conf.ki");
+    CHECK(syn.file == "conf.ki");
+    CHECK(syn.span.line == 2);
+    CHECK(syn.value == Handle{});
+
+    // An uncaught Kirito throw becomes a KiritoError "uncaught exception: <value>" that keeps span, file and
+    // the traceback, innermost frame first.
+    KiritoError un = errorFrom(vm, "var f = Function():\n    throw 42\nvar g = Function():\n    f()\ng()\n", "job.ki");
+    CHECK(un.message() == "uncaught exception: 42");
+    CHECK(std::string(un.what()) == "uncaught exception: 42");
+    CHECK(un.file == "job.ki");
+    CHECK(un.span.line == 2);
+    CHECK(un.value == Handle{});
+    CHECK(un.traceback.size() == 3);
+    if (un.traceback.size() == 3) {
+        CHECK(un.traceback[0].function == "f" && un.traceback[0].line == 2 && un.traceback[0].file == "job.ki");
+        CHECK(un.traceback[1].function == "g" && un.traceback[1].line == 4);
+        CHECK(un.traceback[2].function == "<module>" && un.traceback[2].line == 5);
+    }
+    // An uncaught throw of a value whose _str_ fails still reports, with the failure inside the text.
+    KiritoError bad = errorFrom(vm, "class B:\n    var _str_ = Function(self): return 1 // 0\nthrow B()\n");
+    CHECK(bad.message().find("uncaught exception: <B object> (its _str_ failed: ") == 0);
+
+    // A runtime error from the C++ side keeps the chunk name too.
+    KiritoError rt = errorFrom(vm, "var x = 1\nx // 0\n", "calc.ki");
+    CHECK(rt.file == "calc.ki" && rt.span.line == 2);
+    CHECK(rt.message().find("division by zero") != std::string::npos);
+    // The VM is usable after every error above.
+    CHECK(intOf(vm, vm.runSource("40 + 2\n")) == 42);
+}
+
+void nativeExceptionsPassThrough() {
+    KiritoVM vm;
+    // Any std::exception from a native function passes through runSource unchanged (doc, section 4).
+    vm.registerGlobal("boom", vm.alloc(std::make_unique<NativeFunction>(
+        "boom", [](KiritoVM&, std::span<const Handle>) -> Handle { throw std::runtime_error("native boom"); })));
+    bool sawRuntime = false;
+    try {
+        vm.runSource("boom()\n");
+    } catch (const KiritoError&) {
+        sawRuntime = false;
+    } catch (const std::runtime_error& e) {
+        sawRuntime = std::string(e.what()) == "native boom";
+    }
+    CHECK(sawRuntime);
+    // Kirito code catches it as a String carrying what().
+    CHECK(strOf(vm, vm.runSource("var r = \"\"\ntry:\n    boom()\ncatch String as e:\n    r = \"failed: \" + e\nr\n"))
+          == "failed: native boom");
+    // A KiritoThrow of a Kirito value from C++ reaches a typed catch.
+    Handle cls = vm.runSource("class Oops:\n    var _init_ = Function(self, n): self.n = n\nOops\n");
+    vm.registerGlobal("Oops", cls);
+    vm.registerGlobal("raise", vm.alloc(std::make_unique<NativeFunction>(
+        "raise", [](KiritoVM& v, std::span<const Handle>) -> Handle {
+            Value inst = Value(v, v.runSource("Oops(7)\n"));
+            RootScope rs(v);
+            rs.add(inst.handle());
+            throw KiritoThrow(inst.handle());
+        })));
+    CHECK(intOf(vm, vm.runSource("var n = 0\ntry:\n    raise()\ncatch Oops as e:\n    n = e.n\nn\n")) == 7);
+}
+
+void runReplContract() {
+    KiritoVM vm;
+    CHECK(vm.runRepl("var total = 10\n") == vm.none());
+    CHECK(intOf(vm, vm.runRepl("total = total + 5\ntotal\n")) == 15);
+    // A closure from an earlier line still sees the binding.
+    vm.runRepl("var bump = Function(): total = total + 1\n");
+    vm.runRepl("bump()\n");
+    CHECK(intOf(vm, vm.runRepl("total\n")) == 16);
+    // The REPL scope is separate from runSource's fresh scopes.
+    CHECK_THROWS_MSG(vm.runSource("total\n"), "name 'total' is not defined");
+    // An error leaves the persistent scope usable and its bindings intact.
+    CHECK_THROWS_MSG(vm.runRepl("total // 0\n"), "division by zero");
+    CHECK(intOf(vm, vm.runRepl("total\n")) == 16);
+    // REPL code runs as the main file.
+    CHECK(strOf(vm, vm.runRepl("argmain\n")) == "True");
+}
+
+void evalInContract() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    Handle scope = rs.add(vm.newModuleScope());
+    vm.evalIn("var width = 640\nvar height = width // 2\n", scope, "settings.ki", true);
+    const Handle* height = envOf(vm, scope).findLocal("height");
+    CHECK(height && intOf(vm, *height) == 320);
+    // A second evalIn into the same scope sees the earlier names.
+    CHECK(intOf(vm, vm.evalIn("width + height\n", scope, "settings.ki", true)) == 960);
+    // An error is attributed to the given chunk name.
+    try {
+        vm.evalIn("var z = 1\nz // 0\n", scope, "settings.ki", true);
+        CHECK(false);
+    } catch (const KiritoError& e) {
+        CHECK(e.file == "settings.ki" && e.span.line == 2);
+    }
+    // A plain child scope of global (newScope) works too, without indexing.
+    Handle child = rs.add(vm.newScope(vm.global()));
+    CHECK(intOf(vm, vm.evalIn("var q = 3\nq * 3\n", child)) == 9);
+    CHECK(envOf(vm, child).findLocal("q") != nullptr);
+    // A stale scope handle is detected.
+    Handle gone;
+    {
+        RootScope inner(vm);
+        gone = vm.newModuleScope();
+    }
+    vm.collectGarbage();
+    CHECK_THROWS_MSG(vm.evalIn("1\n", gone), "dangling handle");
+}
+
+// evalIn reads its scope as an EnvValue. A handle of any other kind used to be cast blindly (undefined
+// behaviour: a read of the wrong object type); it must be a clear error instead.
+void evalInRejectsANonScopeHandle() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    Handle notScope = rs.add(vm.makeInt(500));
+    CHECK_THROWS_MSG(vm.evalIn("1\n", notScope), "evalIn: expected a scope (global(), newScope or newModuleScope), got 'Integer'");
+    Handle list = rs.add(vm.runSource("[1]\n"));
+    CHECK_THROWS_MSG(vm.evalIn("1\n", list), "got 'List'");
+    // newScope's parent is checked the same way: a scope whose parent is not a scope would be read blindly
+    // by every lookup through it.
+    CHECK_THROWS_MSG(vm.newScope(notScope), "newScope: expected a scope (global(), newScope or newModuleScope), got 'Integer'");
+    CHECK(intOf(vm, vm.evalIn("2\n", rs.add(vm.newScope(vm.global())))) == 2);
+}
+
+void stringifyContract() {
+    KiritoVM vm;
+    CHECK(strOf(vm, vm.makeString("plain")) == "plain");                    // top level: raw text
+    CHECK(strOf(vm, vm.runSource("[\"a\", 1, 2.5, None, True]\n")) == "['a', 1, 2.5, None, True]");
+    CHECK(strOf(vm, vm.ellipsis()) == "...");
+    CHECK(strOf(vm, vm.none()) == "None");
+    // A cyclic List prints its back reference as [...].
+    CHECK(strOf(vm, vm.runSource("var l = [1]\nl.append(l)\nl\n")) == "[1, [...]]");
+    // Bad handles: out-of-range slot, the Handle{} sentinel, a stale generation.
+    CHECK_THROWS_MSG(vm.stringify(Handle{0xFFFFFFF0u, 1}), "dangling handle (slot out of range)");
+    CHECK_THROWS_MSG(vm.stringify(Handle{}), "dangling handle (stale generation)");
+    Handle gone = vm.makeFloat(1.5);
+    vm.collectGarbage();
+    CHECK_THROWS_MSG(vm.stringify(gone), "dangling handle (stale generation)");
+    // A _str_ that throws a value propagates as that KiritoThrow.
+    RootScope rs(vm);
+    Handle s = rs.add(vm.runSource("class S:\n    var _str_ = Function(self): throw \"no\"\nS()\n"));
+    bool threwValue = false;
+    try {
+        vm.stringify(s);
+    } catch (const KiritoError&) {
+    } catch (const KiritoThrow& t) {
+        threwValue = Value(vm, t.value).asStringRef() == "no";
+    }
+    CHECK(threwValue);
+}
+
+// ---- building values ------------------------------------------------------------------------------------
+void scalarConstruction() {
+    KiritoVM vm;
+    // -256..256 are interned; outside that range each call makes a new object.
+    CHECK(vm.makeInt(-256) == vm.makeInt(-256));
+    CHECK(vm.makeInt(256) == vm.makeInt(256));
+    CHECK(vm.makeInt(0) == vm.makeInt(0));
+    {
+        RootScope rs(vm);
+        Handle a = rs.add(vm.makeInt(257)), b = rs.add(vm.makeInt(257));
+        CHECK(a != b && Value(vm, a) == Value(vm, b));
+        Handle c = rs.add(vm.makeInt(-257)), d = rs.add(vm.makeInt(-257));
+        CHECK(c != d);
+    }
+    const int64_t lo = std::numeric_limits<int64_t>::min(), hi = std::numeric_limits<int64_t>::max();
+    CHECK(intOf(vm, vm.makeInt(lo)) == lo);
+    CHECK(intOf(vm, vm.makeInt(hi)) == hi);
+    CHECK(strOf(vm, vm.makeInt(lo)) == "-9223372036854775808");
+    // Floats keep every IEEE value: -0.0, the infinities, NaN, the subnormals.
+    CHECK(strOf(vm, vm.makeFloat(-0.0)) == "-0.0");
+    CHECK(strOf(vm, vm.makeFloat(std::numeric_limits<double>::infinity())) == "inf");
+    CHECK(strOf(vm, vm.makeFloat(-std::numeric_limits<double>::infinity())) == "-inf");
+    CHECK(strOf(vm, vm.makeFloat(std::numeric_limits<double>::quiet_NaN())) == "nan");
+    CHECK(Value(vm, vm.makeFloat(std::numeric_limits<double>::denorm_min())).asFloat() ==
+          std::numeric_limits<double>::denorm_min());
+    CHECK(strOf(vm, vm.makeFloat(2.0)) == "2.0");
+    {   // Floats are never interned.
+        RootScope rs(vm);
+        CHECK(rs.add(vm.makeFloat(1.0)) != rs.add(vm.makeFloat(1.0)));
+    }
+    // Strings are byte-exact: an embedded NUL and the empty string survive.
+    const std::string withNul("a\0b", 3);
+    CHECK(Value(vm, vm.makeString(withNul)).asStringRef() == withNul);
+    CHECK(Value(vm, vm.makeString("")).asStringRef().empty());
+    CHECK(Value(vm, vm.makeString(withNul)).len() == 3);
+    // Bool, None, Ellipsis and the internal undefined marker are interned singletons.
+    CHECK(vm.makeBool(true) == vm.makeBool(true) && vm.makeBool(false) == vm.makeBool(false));
+    CHECK(vm.makeBool(true) != vm.makeBool(false));
+    CHECK(vm.none() == vm.runSource("None\n"));
+    CHECK(vm.makeBool(true) == vm.runSource("True\n"));
+    CHECK(vm.arena().deref(vm.ellipsis()).kind() == ValueKind::Ellipsis);
+    CHECK(vm.ellipsis() == vm.runSource("...\n"));
+    CHECK(vm.undefined() != vm.none() && vm.undefined() != Handle{});
+    // The singletons survive any number of collections.
+    vm.collectGarbage();
+    vm.minorCollect();
+    CHECK(strOf(vm, vm.none()) == "None" && strOf(vm, vm.makeBool(false)) == "False");
+    CHECK(intOf(vm, vm.makeInt(-256)) == -256);
+}
+
+void scopesAndArguments() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    // global() holds the built-ins and every registerGlobal name.
+    CHECK(envOf(vm, vm.global()).findLocal("len") != nullptr);
+    CHECK(!envOf(vm, vm.global()).hasParent());
+    vm.registerGlobal("answer", vm.makeInt(42));
+    const Handle* answer = envOf(vm, vm.global()).findLocal("answer");
+    CHECK(answer && intOf(vm, *answer) == 42);
+    // newScope links to its parent.
+    Handle s = rs.add(vm.newScope(vm.global()));
+    CHECK(envOf(vm, s).hasParent() && envOf(vm, s).parent() == vm.global());
+    CHECK(envOf(vm, s).size() == 0);
+    // newModuleScope binds arglist and argmain; an imported (isMain false) scope gets an empty arglist.
+    vm.setArgs({"one", std::string("t\0o", 3), ""});
+    Handle mainScope = rs.add(vm.newModuleScope(true));
+    Handle modScope = rs.add(vm.newModuleScope(false));
+    const Handle* mainArgs = envOf(vm, mainScope).findLocal("arglist");
+    const Handle* mainFlag = envOf(vm, mainScope).findLocal("argmain");
+    CHECK(mainArgs && mainFlag && *mainFlag == vm.makeBool(true));
+    if (mainArgs) {
+        List args(vm, *mainArgs);
+        CHECK(args.size() == 3);
+        CHECK(args[0].asStringRef() == "one");
+        CHECK(args[1].asStringRef() == std::string("t\0o", 3));
+        CHECK(args[2].asStringRef().empty());
+    }
+    const Handle* modArgs = envOf(vm, modScope).findLocal("arglist");
+    const Handle* modFlag = envOf(vm, modScope).findLocal("argmain");
+    CHECK(modArgs && List(vm, *modArgs).empty());
+    CHECK(modFlag && *modFlag == vm.makeBool(false));
+    // runSource sees the arguments; a later setArgs replaces them for later scopes only.
+    CHECK(strOf(vm, vm.runSource("arglist\n")) == "['one', 't\\x00o', '']");
+    vm.setArgs({});
+    CHECK(strOf(vm, vm.runSource("arglist\n")) == "[]");
+    if (mainArgs) CHECK(List(vm, *mainArgs).size() == 3);
+    // The arguments stay alive across collections without any embedder root.
+    vm.setArgs({"keep"});
+    vm.collectGarbage();
+    CHECK(strOf(vm, vm.runSource("arglist\n")) == "['keep']");
+}
+
+// ---- registering ----------------------------------------------------------------------------------------
+void registerGlobalContract() {
+    KiritoVM vm;
+    vm.registerGlobal("greeting", Value(vm, "hi"));
+    CHECK(strOf(vm, vm.runSource("greeting\n")) == "hi");
+    // Re-registering replaces the value.
+    vm.registerGlobal("greeting", Value(vm, "hello"));
+    CHECK(strOf(vm, vm.runSource("greeting\n")) == "hello");
+    // A global keeps its value alive: no embedder root needed.
+    vm.registerGlobal("big", vm.makeString(std::string(1000, 'x')));
+    vm.setGcThreshold(1);
+    vm.runSource("var t = []\nfor i in range(50):\n    t.append(String(i))\n");
+    vm.collectGarbage();
+    CHECK(Value(vm, vm.runSource("big\n")).len() == 1000);
+    // Replacing a built-in affects only this VM.
+    vm.registerGlobal("len", Value(vm, 7));
+    CHECK(intOf(vm, vm.runSource("len\n")) == 7);
+    KiritoVM other;
+    CHECK(intOf(other, other.runSource("len([1, 2])\n")) == 2);
+    CHECK_THROWS_MSG(other.runSource("greeting\n"), "name 'greeting' is not defined");
+}
+
+struct CountingModule : NativeModule {
+    static inline int setups = 0;   // test-local counter; reset by each test that reads it
+    std::string tag;
+    explicit CountingModule(std::string t = "first") : tag(std::move(t)) {}
+    std::string name() const override { return "counting"; }
+    void setup(ModuleBuilder& m) override {
+        ++setups;
+        m.value("tag", Value(m.vm(), tag));
+        m.fn("twice", {{"x", "Integer"}}, "Integer", [](KiritoVM& v, std::span<const Handle> a) -> Handle {
+            return Value(v, Args(v, a, "twice").at(0).asInt("x") * 2);
+        });
+    }
+};
+struct ReplacementModule : NativeModule {
+    std::string name() const override { return "counting"; }
+    void setup(ModuleBuilder& m) override { m.value("tag", Value(m.vm(), "second")); }
+};
+
+void moduleRegistration() {
+    {   // install<T>: setup runs lazily, once per VM, on the first import; the module is cached.
+        KiritoVM vm;
+        CountingModule::setups = 0;
+        vm.install<CountingModule>();
+        CHECK(CountingModule::setups == 0);
+        CHECK(intOf(vm, vm.runSource("import(\"counting\").twice(21)\n")) == 42);
+        CHECK(intOf(vm, vm.runSource("import(\"counting\").twice(x=5)\n")) == 10);
+        CHECK(CountingModule::setups == 1);
+        CHECK(vm.importModule("counting") == vm.importModule("counting"));
+        CHECK(CountingModule::setups == 1);
+        KiritoVM second;                                  // each VM sets its module up again
+        second.install<CountingModule>();
+        second.importModule("counting");
+        CHECK(CountingModule::setups == 2);
+    }
+    {   // A later install with the same name replaces the module before its first import ...
+        KiritoVM vm;
+        vm.install<CountingModule>();
+        vm.install<ReplacementModule>();
+        CHECK(strOf(vm, vm.runSource("import(\"counting\").tag\n")) == "second");
+        // ... but not after it.
+        vm.install<CountingModule>();
+        CHECK(strOf(vm, vm.runSource("import(\"counting\").tag\n")) == "second");
+    }
+    {   // registerModule: the factory runs on first import; a throwing factory is not cached.
+        KiritoVM vm;
+        int calls = 0;
+        bool fail = true;
+        vm.registerModule("flaky", [&calls, &fail](KiritoVM& v) -> Handle {
+            ++calls;
+            if (fail) throw KiritoError("flaky: not ready");
+            Handle h = v.alloc(std::make_unique<ModuleValue>("flaky"));
+            RootScope rs(v);
+            rs.add(h);
+            static_cast<ModuleValue&>(v.arena().deref(h)).setMember(v.arena(), "ok", v.makeBool(true));
+            return h;
+        });
+        CHECK_THROWS_MSG(vm.runSource("import(\"flaky\")\n"), "flaky: not ready");
+        fail = false;
+        CHECK(strOf(vm, vm.runSource("import(\"flaky\").ok\n")) == "True");
+        vm.runSource("import(\"flaky\")\n");
+        CHECK(calls == 2);
+        // Replacing a built-in module before its first import disables it (doc, section 2).
+        vm.registerModule("sys", [](KiritoVM&) -> Handle { throw KiritoError("module 'sys' is disabled in this application"); });
+        CHECK_THROWS_MSG(vm.runSource("import(\"sys\")\n"), "module 'sys' is disabled in this application");
+        CHECK_THROWS_MSG(vm.importModule("sys"), "module 'sys' is disabled in this application");
+    }
+    {   // importModule: unknown names, the module value, the standard library.
+        KiritoVM vm;
+        CHECK_THROWS_MSG(vm.importModule("nope_not_here"), "no module named 'nope_not_here'");
+        Handle math = vm.importModule("math");
+        CHECK(vm.arena().deref(math).kind() == ValueKind::Module);
+        CHECK(static_cast<const ModuleValue&>(vm.arena().deref(math)).name() == "math");
+        CHECK(strOf(vm, Value(vm, math).getAttr("sqrt").call({16})) == "4.0");
+        // A bare VM has no `parallel`: only a dispatcher provides it.
+        CHECK_THROWS_MSG(vm.importModule("parallel"), "no module named 'parallel'");
+    }
+}
+
+void sourceModules() {
+    KiritoVM vm;
+    {
+        std::string src = "var double = Function(x):\n    return x * 2\nvar _hidden = 1\nvar _shown_ = 2\nvar plain = 3\n";
+        vm.registerSourceModule("mymod", src);
+        src.assign(src.size(), '#');                          // the VM keeps its own copy
+    }
+    CHECK(intOf(vm, vm.runSource("import(\"mymod\").double(21)\n")) == 42);
+    Handle mod = vm.importModule("mymod");
+    const auto& members = static_cast<const ModuleValue&>(vm.arena().deref(mod)).members;
+    CHECK(members.count("double") == 1 && members.count("plain") == 1 && members.count("_shown_") == 1);
+    CHECK(members.count("_hidden") == 0);                    // private: one leading underscore, no trailing one
+    CHECK(members.count("arglist") == 0 && members.count("argmain") == 0);
+    // A frozen module runs as an imported module: argmain is False.
+    vm.registerSourceModule("whoami", "var main = argmain\nvar n = len(arglist)\n");
+    vm.setArgs({"x", "y"});
+    CHECK(strOf(vm, vm.runSource("var w = import(\"whoami\")\n[w.main, w.n]\n")) == "[False, 0]");
+    // Errors inside it are reported in the file <name>, at import time.
+    vm.registerSourceModule("broken", "var a = 1\nvar b = a // 0\n");
+    try {
+        vm.runSource("import(\"broken\")\n", "app.ki");
+        CHECK(false);
+    } catch (const KiritoError& e) {
+        CHECK(e.file == "<broken>");
+        CHECK(e.span.line == 2);
+    }
+    vm.registerSourceModule("badsyntax", "var = \n");
+    try {
+        vm.importModule("badsyntax");
+        CHECK(false);
+    } catch (const KiritoError& e) {
+        CHECK(e.file == "<badsyntax>");
+    }
+    // An uncaught throw at import is attributed too.
+    vm.registerSourceModule("thrower", "throw \"at import\"\n");
+    try {
+        vm.importModule("thrower");
+        CHECK(false);
+    } catch (const KiritoThrow& t) {
+        CHECK(t.file == "<thrower>");
+    }
+    // An empty module imports with no members.
+    vm.registerSourceModule("empty", "");
+    CHECK(static_cast<const ModuleValue&>(vm.arena().deref(vm.importModule("empty"))).members.empty());
+}
+
+void libraryPaths() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("kirito_api_vm_" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir / "second");
+    { std::ofstream(dir / "helper.ki") << "var value = 1\nvar who = Function(): return \"first\"\n"; }
+    { std::ofstream(dir / "second" / "helper.ki") << "var value = 2\n"; }
+    { std::ofstream(dir / "second" / "only2.ki") << "var value = 3\n"; }
+    {
+        KiritoVM vm;
+        const std::size_t before = vm.libPaths().size();
+        vm.addLibPath(dir.string());
+        vm.addLibPath((dir / "second").string());
+        CHECK(vm.libPaths().size() == before + 2);
+        CHECK(vm.libPaths()[before] == dir.string());
+        // The earlier directory wins; a later one is searched when the earlier lacks the file.
+        CHECK(intOf(vm, vm.runSource("import(\"helper\").value\n")) == 1);
+        CHECK(intOf(vm, vm.runSource("import(\"only2\").value\n")) == 3);
+        // The ".ki" suffix is accepted and reaches the same cached module.
+        CHECK(vm.importModule("helper.ki") == vm.importModule("helper"));
+        // A function of an imported file reports that file and module while it runs.
+        std::string chunk, module;
+        vm.registerGlobal("where", vm.alloc(std::make_unique<NativeFunction>(
+            "where", [&chunk, &module](KiritoVM& v, std::span<const Handle>) -> Handle {
+                chunk = v.currentChunkFile();
+                module = v.currentModuleName();
+                return v.none();
+            })));
+        { std::ofstream(dir / "probe.ki") << "var run = Function(): where()\n"; }
+        vm.runSource("import(\"probe\").run()\n", "app.ki");
+        CHECK(chunk == (dir / "probe.ki").string());
+        CHECK(module == "probe");
+        vm.runSource("where()\n", "app.ki");
+        CHECK(chunk == "app.ki" && module.empty());
+        CHECK(vm.currentChunkFile().empty() && vm.currentModuleName().empty());   // nothing running
+    }
+    fs::remove_all(dir);
+}
+
+// ---- registries -----------------------------------------------------------------------------------------
+void classAndDeserializerRegistries() {
+    KiritoVM vm;
+    CHECK(vm.findClass("Nope") == nullptr);
+    CHECK(vm.findClassFuzzy("Nope") == nullptr);
+    RootScope rs(vm);
+    Handle point = rs.add(vm.runSource("class Point:\n    var x = 0\nPoint\n"));
+    const Handle* found = vm.findClass("Point");                   // a class statement registers itself
+    CHECK(found && *found == point);
+    // Fuzzy lookup: the same bare name under any module qualifier.
+    Handle other = rs.add(vm.runSource("class Other:\n    var y = 1\nOther\n"));
+    vm.registerClass("geo:Shape", other);
+    CHECK(vm.findClass("Shape") == nullptr);
+    const Handle* fuzzy = vm.findClassFuzzy("Shape");
+    CHECK(fuzzy && *fuzzy == other);
+    const Handle* exact = vm.findClassFuzzy("geo:Shape");
+    CHECK(exact && *exact == other);
+    const Handle* qualified = vm.findClassFuzzy("elsewhere:Point");   // an old qualified name finds a bare one
+    CHECK(qualified && *qualified == point);
+    // registerClass replaces.
+    vm.registerClass("geo:Shape", point);
+    CHECK(*vm.findClass("geo:Shape") == point);
+    // stopIterationClass is the global StopIteration, by identity.
+    CHECK(vm.stopIterationClass() == vm.runSource("StopIteration\n"));
+    // Deserializers: absent, registered, replaced.
+    CHECK(vm.findDeserializer("Thing") == nullptr);
+    vm.registerDeserializer("Thing", [](KiritoVM& v, Handle) -> Handle { return v.makeInt(1); });
+    const auto* d1 = vm.findDeserializer("Thing");
+    CHECK(d1 && intOf(vm, (*d1)(vm, vm.none())) == 1);
+    vm.registerDeserializer("Thing", [](KiritoVM& v, Handle) -> Handle { return v.makeInt(2); });
+    const auto* d2 = vm.findDeserializer("Thing");
+    CHECK(d2 && intOf(vm, (*d2)(vm, vm.none())) == 2);
+    KiritoVM fresh;                                                 // registries are per VM
+    CHECK(fresh.findDeserializer("Thing") == nullptr && fresh.findClass("geo:Shape") == nullptr);
+}
+
+// ---- GC control -----------------------------------------------------------------------------------------
+void gcControlAndStatistics() {
+    KiritoVM vm;
+    CHECK(vm.gcEnabled());
+    // A major collection frees what nothing roots, counts itself and its time.
+    const std::size_t majors = vm.gcMajorCount();
+    {
+        GcPauseScope fill(vm);
+        for (int i = 0; i < 2000; ++i) vm.makeString("junk" + std::to_string(i));
+    }
+    const std::size_t liveBefore = vm.liveCount();
+    vm.collectGarbage();
+    CHECK(vm.gcMajorCount() == majors + 1);
+    CHECK(vm.liveCount() < liveBefore);
+    CHECK(vm.gcMajorNanos() > 0);
+    CHECK(vm.arenaCapacity() >= vm.liveCount());
+    const std::size_t capacity = vm.arenaCapacity();
+    vm.collectGarbage();
+    CHECK(vm.arenaCapacity() == capacity);                          // never shrinks
+    // A minor collection promotes the survivors: the nursery is empty afterwards.
+    const std::size_t minors = vm.gcMinorCount();
+    RootScope rs(vm);
+    Handle kept = rs.add(vm.makeString("young"));
+    CHECK(vm.youngCount() > 0);
+    const uint64_t minorNs = vm.gcMinorNanos();
+    vm.minorCollect();
+    CHECK(vm.gcMinorCount() == minors + 1);
+    CHECK(vm.youngCount() == 0);
+    CHECK(vm.gcMinorNanos() >= minorNs);
+    CHECK(strOf(vm, kept) == "young");
+    // setGcEnabled(false): no automatic collection at all; an explicit one still runs.
+    vm.setGcThreshold(1);
+    vm.setGcEnabled(false);
+    CHECK(!vm.gcEnabled());
+    const std::size_t m0 = vm.gcMinorCount(), M0 = vm.gcMajorCount();
+    for (int i = 0; i < 100; ++i) vm.makeFloat(i);
+    CHECK(vm.gcMinorCount() == m0 && vm.gcMajorCount() == M0);
+    vm.collectGarbage();
+    CHECK(vm.gcMajorCount() == M0 + 1);
+    vm.setGcEnabled(true);
+    // setGcThreshold(1): a collection at every allocation, every 8th of them major.
+    const std::size_t m1 = vm.gcMinorCount(), M1 = vm.gcMajorCount();
+    for (int i = 0; i < 64; ++i) vm.makeFloat(i);
+    CHECK((vm.gcMinorCount() - m1) + (vm.gcMajorCount() - M1) == 64);
+    CHECK(vm.gcMajorCount() - M1 == 8);
+    // setGcThreshold(n): one collection per n allocations.
+    vm.setGcThreshold(10);
+    const std::size_t m2 = vm.gcMinorCount() + vm.gcMajorCount();
+    for (int i = 0; i < 100; ++i) vm.makeFloat(i);
+    const std::size_t collections = vm.gcMinorCount() + vm.gcMajorCount() - m2;
+    CHECK(collections >= 9 && collections <= 11);
+    // GcPauseScope pauses and restores the previous setting, also when nested and when unwinding.
+    {
+        GcPauseScope outer(vm);
+        CHECK(!vm.gcEnabled());
+        {
+            GcPauseScope inner(vm);
+            CHECK(!vm.gcEnabled());
+        }
+        CHECK(!vm.gcEnabled());
+    }
+    CHECK(vm.gcEnabled());
+    try {
+        GcPauseScope p(vm);
+        throw KiritoError("unwind");
+    } catch (const KiritoError&) {
+    }
+    CHECK(vm.gcEnabled());
+    vm.setGcEnabled(false);
+    { GcPauseScope p(vm); }
+    CHECK(!vm.gcEnabled());                                          // restored to off, not forced on
+    vm.setGcEnabled(true);
+    // forEachLive visits exactly liveCount objects; hashSeed is fixed for the VM.
+    std::size_t visited = 0;
+    vm.arena().forEachLive([&visited](Object&) { ++visited; });
+    CHECK(visited == vm.liveCount());
+    CHECK(vm.arena().hashSeed() == vm.arena().hashSeed());
+    CHECK(vm.arena().liveCount() == vm.liveCount() && vm.arena().youngCount() == vm.youngCount());
+    CHECK(vm.arena().capacity() == vm.arenaCapacity());
+}
+
+// ---- call limits ----------------------------------------------------------------------------------------
+void callLimits() {
+    KiritoVM vm;
+    CHECK(vm.callDepth() == 0);
+    // The depth seen by a native called from Kirito code.
+    std::size_t seen = 0;
+    vm.registerGlobal("depth", vm.alloc(std::make_unique<NativeFunction>(
+        "depth", [&seen](KiritoVM& v, std::span<const Handle>) -> Handle { seen = v.callDepth(); return v.none(); })));
+    vm.runSource("var a = Function(): depth()\nvar b = Function(): a()\nb()\n");
+    CHECK(seen >= 2);
+    const std::size_t viaTwo = seen;
+    vm.runSource("var a = Function(): depth()\na()\n");
+    CHECK(seen == viaTwo - 1);
+    CHECK(vm.callDepth() == 0);
+    // setMaxCallDepth: recursion past the limit is the catchable error; the VM recovers.
+    vm.setMaxCallDepth(50);
+    CHECK_THROWS_MSG(vm.runSource("var r = Function(n): return r(n + 1)\nr(0)\n"), "maximum recursion depth exceeded");
+    CHECK(vm.callDepth() == 0);
+    CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(40)\n")) == 40);
+    // enterCall / leaveCall directly: the call past the limit throws and does not count.
+    vm.setMaxCallDepth(2);
+    vm.enterCall();
+    vm.enterCall();
+    CHECK(vm.callDepth() == 2);
+    CHECK_THROWS_MSG(vm.enterCall(), "maximum recursion depth exceeded");
+    CHECK(vm.callDepth() == 2);
+    vm.leaveCall();
+    vm.leaveCall();
+    CHECK(vm.callDepth() == 0);
+    // CallGuard: RAII, restored on unwinding.
+    {
+        CallGuard g1(vm);
+        CHECK(vm.callDepth() == 1);
+        try {
+            CallGuard g2(vm);
+            CallGuard g3(vm);
+            CHECK(false);
+        } catch (const KiritoError& e) {
+            CHECK(std::string(e.what()) == "maximum recursion depth exceeded");
+        }
+        CHECK(vm.callDepth() == 1);
+    }
+    CHECK(vm.callDepth() == 0);
+    // A native that recurses by itself and uses CallGuard is bounded by the same limit.
+    vm.setMaxCallDepth(100);
+    struct Recurse {
+        static int64_t go(KiritoVM& v, int64_t n) {
+            CallGuard g(v);
+            return n == 0 ? 0 : 1 + go(v, n - 1);
+        }
+    };
+    CHECK(Recurse::go(vm, 90) == 90);
+    CHECK_THROWS_MSG(Recurse::go(vm, 1000), "maximum recursion depth exceeded");
+    CHECK(vm.callDepth() == 0);
+    // setMaxStackBytes: a small byte budget stops recursion first, at any call-count limit.
+    vm.setMaxCallDepth(1000000);
+    vm.setMaxStackBytes(64 * 1024);
+    CHECK_THROWS_MSG(vm.runSource("var r = Function(n): return r(n + 1)\nr(0)\n"), "maximum recursion depth exceeded");
+    vm.setMaxStackBytes(6u * 1024 * 1024);
+    vm.setMaxCallDepth(1000);
+    CHECK(intOf(vm, vm.runSource("1\n")) == 1);
+}
+
+// ---- diagnostics ----------------------------------------------------------------------------------------
+void diagnostics() {
+    KiritoVM vm;
+    CHECK(vm.lastTraceback().empty());
+    // lastTraceback: the chain of the last error that Kirito code caught.
+    vm.runSource("var inner = Function(): return 1 // 0\nvar outer = Function(): return inner()\n"
+                 "try:\n    outer()\ncatch String:\n    pass\n", "tb.ki");
+    const auto& tb = vm.lastTraceback();
+    CHECK(tb.size() >= 2);
+    if (tb.size() >= 2) {
+        CHECK(tb[0].function == "inner" && tb[0].line == 1 && tb[0].file == "tb.ki");
+        CHECK(tb[1].function == "outer" && tb[1].line == 2);
+    }
+    // An error that escapes to C++ does not replace it.
+    const std::size_t caughtSize = tb.size();
+    CHECK_THROWS(vm.runSource("1 // 0\n"));
+    CHECK(vm.lastTraceback().size() == caughtSize);
+    // setLastTraceback replaces it; sys.traceback() shows it.
+    vm.setLastTraceback({TraceFrame{"fn", "file.ki", 9}});
+    CHECK(vm.lastTraceback().size() == 1 && vm.lastTraceback()[0].line == 9);
+    CHECK(strOf(vm, vm.runSource("import(\"sys\").traceback()\n")).find("File \"file.ki\", line 9, in fn") != std::string::npos);
+    vm.setLastTraceback({});
+    CHECK(vm.lastTraceback().empty());
+    // Inlining switch.
+    CHECK(vm.inliningEnabled());
+    vm.setInliningEnabled(false);
+    CHECK(!vm.inliningEnabled());
+    CHECK(intOf(vm, vm.runSource("var sq = InlineFunction(x): return x * x\nsq(9)\n")) == 81);
+    // A bare VM has no dispatcher.
+    CHECK(vm.dispatcher() == nullptr);
+    CHECK(!std::string(kVersion).empty());
+    CHECK(strOf(vm, vm.runSource("import(\"sys\").version\n")) == kVersion);
+}
+
+// ---- several VMs on one thread --------------------------------------------------------------------------
+void severalVms() {
+    CHECK(KiritoVM::activeVM() == nullptr);
+    auto a = std::make_unique<KiritoVM>();
+    CHECK(KiritoVM::activeVM() == a.get());
+    auto b = std::make_unique<KiritoVM>();
+    CHECK(KiritoVM::activeVM() == b.get());
+    auto c = std::make_unique<KiritoVM>();
+    CHECK(KiritoVM::activeVM() == c.get());
+    // Destroy the middle one: the newest stays active; destroy the newest: the oldest left is active.
+    b.reset();
+    CHECK(KiritoVM::activeVM() == c.get());
+    c.reset();
+    CHECK(KiritoVM::activeVM() == a.get());
+    a.reset();
+    CHECK(KiritoVM::activeVM() == nullptr);
+    // Two VMs interleaved under a collection at every allocation stay independent.
+    KiritoVM x, y;
+    x.setGcThreshold(1);
+    y.setGcThreshold(1);
+    List lx(x), ly(y);
+    for (int i = 0; i < 200; ++i) {
+        lx.push(Value(x, "x" + std::to_string(i)));
+        ly.push(Value(y, 1000.5 + i));
+    }
+    x.runSource("var tmp = [1, 2, 3] * 10\n");
+    y.collectGarbage();
+    CHECK(lx.size() == 200 && ly.size() == 200);
+    CHECK(lx[199].asStringRef() == "x199");
+    CHECK(ly[0].asFloat() == 1000.5);
+    // The same handle bits name different objects in different VMs: a handle is meaningful only in its VM.
+    Handle hx = x.makeString("only in x");
+    (void)hx;
+    CHECK(x.liveCount() != 0 && y.liveCount() != 0);
+}
+
+// ---- the dispatcher -------------------------------------------------------------------------------------
+void dispatcherSettings() {
+    CHECK(KiritoDispatcher::cpuCount() >= 1);
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("kirito_api_disp_" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir);
+    { std::ofstream(dir / "dmod.ki") << "var v = 99\n"; }
+    {
+        KiritoDispatcher d;
+        // Settings made before the main VM exists are applied when it is created.
+        d.setMaxCallDepth(30);
+        d.setInliningEnabled(false);
+        d.setGcThreshold(1);
+        KiritoVM& vm = d.mainVM();
+        CHECK(&d.mainVM() == &vm);                                       // one main VM
+        CHECK(vm.dispatcher() == &d);
+        CHECK(!vm.inliningEnabled());
+        CHECK_THROWS_MSG(vm.runSource("var r = Function(n): return r(n + 1)\nr(0)\n"), "maximum recursion depth exceeded");
+        CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(20)\n")) == 20);
+        const std::size_t c0 = vm.gcMinorCount() + vm.gcMajorCount();
+        for (int i = 0; i < 16; ++i) vm.makeFloat(i);
+        CHECK(vm.gcMinorCount() + vm.gcMajorCount() - c0 == 16);
+        // Settings made after reach the existing main VM.
+        d.setMaxCallDepth(1000);
+        d.setInliningEnabled(true);
+        CHECK(vm.inliningEnabled());
+        CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(200)\n")) == 200);
+        // setGcThreshold(0) keeps the current cadence (it does not turn collection into every-allocation).
+        d.setGcThreshold(0);
+        const std::size_t c1 = vm.gcMinorCount() + vm.gcMajorCount();
+        for (int i = 0; i < 16; ++i) vm.makeFloat(i);
+        CHECK(vm.gcMinorCount() + vm.gcMajorCount() - c1 == 16);    // still the earlier threshold of 1
+        d.addLibPath(dir.string());
+        bool listed = false;
+        for (const auto& p : vm.libPaths()) listed = listed || p == dir.string();
+        CHECK(listed);
+        CHECK(intOf(vm, vm.runSource("import(\"dmod\").v\n")) == 99);
+        // The main VM has `parallel`.
+        CHECK(vm.arena().deref(vm.importModule("parallel")).kind() == ValueKind::Module);
+        // shutdown is idempotent, and the destructor after it is fine.
+        d.shutdown();
+        d.shutdown();
+    }
+    {   // addLibPath alone creates the main VM.
+        KiritoDispatcher d;
+        d.addLibPath(dir.string());
+        CHECK(intOf(d.mainVM(), d.mainVM().runSource("import(\"dmod\").v\n")) == 99);
+    }
+    {   // configureVM gives a bare VM `parallel` and the dispatcher's settings.
+        KiritoDispatcher d;
+        d.setInliningEnabled(false);
+        KiritoVM bare;
+        CHECK(bare.dispatcher() == nullptr);
+        d.configureVM(bare);
+        CHECK(bare.dispatcher() == &d);
+        CHECK(!bare.inliningEnabled());
+        CHECK(bare.arena().deref(bare.importModule("parallel")).kind() == ValueKind::Module);
+    }
+    fs::remove_all(dir);
+}
+
+}  // namespace
+
+int main() {
+    runSourceContract();
+    nativeExceptionsPassThrough();
+    runReplContract();
+    evalInContract();
+    evalInRejectsANonScopeHandle();
+    stringifyContract();
+    scalarConstruction();
+    scopesAndArguments();
+    registerGlobalContract();
+    moduleRegistration();
+    sourceModules();
+    libraryPaths();
+    classAndDeserializerRegistries();
+    gcControlAndStatistics();
+    callLimits();
+    diagnostics();
+    severalVms();
+    dispatcherSettings();
+    return RUN_TESTS();
+}

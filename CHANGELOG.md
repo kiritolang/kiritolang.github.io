@@ -301,6 +301,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `_getstate_` allocates.
 - C++ API: `Value::equals` gives the answer of Kirito's `==`. It ignored the `_eq_` of instances inside containers,
   and did not compare an Integer with a `Complex`.
+- C++ API: `evalIn` with a scope, or `newScope` with a parent, that is not a scope read the handle as one;
+  both throw `expected a scope (global(), newScope or newModuleScope), got '<type>'`.
+- C++ API: `value()` and `vm()` of an empty `PinnedHandle` used a null VM pointer; they throw
+  `empty PinnedHandle (no VM)`.
 - `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
   garbage collection ran, for example `max(range(100000, 900000, 7))`.
 - Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers

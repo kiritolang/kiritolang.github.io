@@ -966,12 +966,18 @@ public:
     bool pinned() const { return vm_ != nullptr; }
     Handle handle() const { return h_; }
     operator Handle() const { return h_; }
-    KiritoVM& vm() const { return *vm_; }
+    KiritoVM& vm() const {
+        if (!vm_) unbound();
+        return *vm_;
+    }
     // Wrap for use with the ergonomic API. The returned Value is a plain view (not itself pinned) —
     // this PinnedHandle is what keeps the object alive.
-    Value value() const { return Value(*vm_, h_); }
+    Value value() const { return Value(vm(), h_); }
 
 private:
+    // Empty: default-constructed, reset or moved from. Reported like an empty Value, never dereferenced.
+    [[noreturn]] static void unbound() { throw KiritoError("empty PinnedHandle (no VM)"); }
+
     KiritoVM* vm_ = nullptr;
     Handle    h_{};
 };
