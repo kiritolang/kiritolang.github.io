@@ -905,7 +905,7 @@ Both throw **DeflateError** internally, re-wrapped with a `zlib:` / `gzip:` pref
 | `zlib: trailing data after the deflate stream` | Surplus bytes after the stream | Strip them |
 | `<m>: decompressed data exceeds the size limit` | Inflate output passed the 256 MiB guard (zip bomb) | Don't decompress the hostile stream |
 | `<m>: deflate: input too large (max 2 GiB)` | Compressing an input larger than 2 GiB | Split the input |
-| `gzip: stream too short` / `gzip: bad magic (not a gzip stream)` / `gzip: unsupported compression method` | Not a valid gzip stream | Provide a real `.gz` stream |
+| `gzip: stream too short` / `gzip: bad magic (not a gzip stream)` / `gzip: unsupported compression method` / `gzip: reserved header flag bits are set` | Not a valid gzip stream | Provide a real `.gz` stream |
 | `gzip: truncated FEXTRA` / `gzip: truncated header/stream` / `gzip: truncated stream` / `gzip: CRC-32 mismatch (corrupt stream)` / `gzip: ISIZE mismatch (corrupt or truncated stream)` | Corrupt/truncated gzip member | Data is corrupt/truncated |
 | `gzip: trailing data after the last member` / `gzip: trailing data is not a valid gzip member` | Leftover bytes after the stream | Strip the trailing junk |
 

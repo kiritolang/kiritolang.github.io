@@ -56,6 +56,8 @@ inline std::string decompress(const std::string& data) {
                                             : "gzip: bad magic (not a gzip stream)");
         if (b(off + 2) != 0x08) throw deflate::DeflateError("gzip: unsupported compression method");
         unsigned flg = b(off + 3);
+        // RFC 1952 2.3.1: a decoder must reject reserved FLG bits, which may mark fields it cannot skip.
+        if (flg & 0xE0) throw deflate::DeflateError("gzip: reserved header flag bits are set");
         std::size_t pos = off + 10;              // fixed header: magic, CM, FLG, MTIME, XFL, OS
         if (flg & 0x04) {                        // FEXTRA: 2-byte length, then that many bytes
             if (pos + 2 > data.size()) throw deflate::DeflateError("gzip: truncated FEXTRA");

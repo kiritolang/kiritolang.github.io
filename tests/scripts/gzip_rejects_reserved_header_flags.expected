@@ -1,0 +1,7 @@
+0 b'hi'
+32 gzip: reserved header flag bits are set
+64 gzip: reserved header flag bits are set
+128 gzip: reserved header flag bits are set
+224 gzip: reserved header flag bits are set
+33 gzip: reserved header flag bits are set
+b'hi'

@@ -1,0 +1,17 @@
+# RFC 1952 2.3.1: a gzip header with any of the reserved FLG bits (0x20, 0x40, 0x80) set must be rejected, since
+# those bits may announce fields the decoder cannot skip (maintainer decision 2026-12-20). The streams are Python's
+# gzip.compress(b"hi", mtime=0) with the FLG byte changed; FLG 0x08 (FNAME) and 0x00 stay valid.
+var io = import("io")
+var gzip = import("gzip")
+var plain = fromhex("1f8b0800000000000203cbc80400ac2a93d802000000")
+var withflag = Function(flg):
+    var b = List(plain)
+    b[3] = flg
+    return Bytes(b)
+for flg in [0x00, 0x20, 0x40, 0x80, 0xE0, 0x21]:
+    try:
+        io.print(flg, gzip.decompress(withflag(flg)))
+    catch as e:
+        io.print(flg, e)
+# A valid FNAME header (FLG 0x08, name "a\0") still decodes.
+io.print(gzip.decompress(fromhex("1f8b08080000000002036100cbc80400ac2a93d802000000")))

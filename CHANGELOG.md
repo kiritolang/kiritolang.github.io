@@ -176,6 +176,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `gzip.decompress` accepted a header with the reserved flag bits set; RFC 1952 says to reject it, and it now
+  throws `gzip: reserved header flag bits are set`.
 - An error inside an inlined call showed only the caller's frame, at the line of the inlined body; it now
   shows the same frames as a real call (as with `--no-inline`). The inlining depth limit is reported at the
   outermost call of the nest.
