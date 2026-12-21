@@ -191,7 +191,7 @@ var reflErr = "no"
 try:
     discard 5 + All(1)
 catch as e:
-    reflErr = "unsupported operand" in e or "All" in e
+    reflErr = "type 'Integer' does not support the binary operator '+' with 'All'" in e
 assert reflErr, "Integer + instance throws (no reflected dispatch to the instance)"
 # But an instance on the LEFT dispatches its own dunder (here _gt_ receives another All).
 assert (All(10) > All(3)) == True, "instance on the left dispatches its dunder (_gt_)"

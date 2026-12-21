@@ -1,0 +1,2 @@
+# An overlong three-byte encoding (E0 80 80 for U+0000).
+var s = "à€€"

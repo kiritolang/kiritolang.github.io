@@ -1,5 +1,5 @@
 # linspace's first element is start and its last is stop, whatever lies between: with a NaN stop the first is
-# still start (it was NaN, since start + (stop - start) * 0 is NaN). NumPy gives the same.
+# still start (it was NaN, since start + (stop - start) * 0 is NaN), as 10-stdlib.md (tensor.linspace) states.
 var io = import("io")
 var math = import("math")
 var T = import("tensor")

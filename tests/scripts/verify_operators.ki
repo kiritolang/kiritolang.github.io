@@ -392,13 +392,13 @@ class Money:
     var _init_ = Function(self, n): self.n = n
     var _add_ = Function(self, o): return Money(self.n + o.n)
 # Number on the LEFT, instance on the RIGHT -> no reflected dunder -> throws (documented invariant)
-assert raises_msg(Function(): return 3 + Money(5), "unsupported operand type 'Money'"), "3 + Money throws (no reflected _add_)"
-assert raises_msg(Function(): return 2 * Money(5), "unsupported operand type 'Money'"), "2 * Money throws (no reflected _mul_)"
+assert raises_msg(Function(): return 3 + Money(5), "type 'Integer' does not support the binary operator '+' with 'Money'"), "3 + Money throws (no reflected _add_)"
+assert raises_msg(Function(): return 2 * Money(5), "type 'Integer' does not support the binary operator '*' with 'Money'"), "2 * Money throws (no reflected _mul_)"
 # Instance on the LEFT works
 assert (Money(3) + Money(5)).n == 8, "Money + Money works (instance on left)"
 # Strong typing across built-ins: no silent coercion
 assert raises_msg(Function(): return "x" + 5, "can only concatenate String to String"), "String + Integer throws"
-assert raises_msg(Function(): return 5 + "x", "unsupported operand"), "Integer + String throws"
+assert raises_msg(Function(): return 5 + "x", "type 'Integer' does not support the binary operator '+' with 'String'"), "Integer + String throws"
 assert raises_msg(Function(): return True + 1, "does not support the binary operator"), "Bool + Integer throws (Bool is not numeric)"
 # ==/!= across unrelated types never throw — just False/True
 assert (1 == "x") == False and (1 != "x") == True, "cross-type == is False, not an error"

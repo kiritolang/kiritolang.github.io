@@ -1,0 +1,47 @@
+# isinstance / typed-catch type names beyond isinstance_unknown_type_name.ki (09-types.md "Qualified class names"):
+# a qualified name whose module or class does not exist is unknown; the empty String and a non-String non-class are
+# a usage error; a subclass matches its base's name but not the reverse; Bool is neither Integer nor Number (a Bool
+# is not a number); names are case-sensitive; None, Function and the lazy iterator kinds are names; a native type
+# name (Socket) is known without importing its module. A typed catch checks its name only when a throw reaches it.
+var io = import("io")
+var report = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        io.print(label, "ERR", e)
+class Base:
+    pass
+class Sub(Base):
+    pass
+report("qualified unknown module:", Function(): return isinstance(1, "nosuchmod:Shape"))
+report("qualified builtin:", Function(): return isinstance(1, "io:Integer"))
+report("empty name:", Function(): return isinstance(1, ""))
+report("colon only:", Function(): return isinstance(1, ":"))
+report("sub of base:", Function(): return isinstance(Sub(), "Base"))
+report("base of sub:", Function(): return isinstance(Base(), "Sub"))
+report("class value:", Function(): return isinstance(Sub(), Base))
+report("Integer number:", Function(): return isinstance(1, "Number"))
+report("Bool is Integer?:", Function(): return isinstance(True, "Integer"))
+report("Bool is Number?:", Function(): return isinstance(True, "Number"))
+report("type int 5:", Function(): return isinstance(1, 5))
+report("lowercase integer:", Function(): return isinstance(1, "integer"))
+report("Socket, net not imported:", Function(): return isinstance(1, "Socket"))
+report("None type:", Function(): return isinstance(None, "None"))
+report("NoneType:", Function(): return isinstance(None, "NoneType"))
+report("Function:", Function(): return isinstance(report, "Function"))
+report("Iterator:", Function(): return isinstance(iter([1]), "iterator"))
+report("map:", Function(): return isinstance(map(String, [1]), "map"))
+var quiet = Function():
+    try:
+        return "no throw"
+    catch "Strng" as e:
+        return "caught"
+report("typo catch, no throw:", quiet)
+var other = Function():
+    try:
+        throw 5
+    catch "Strng" as e:
+        return "caught"
+    catch as e:
+        return "generic"
+report("typo catch, different throw:", other)

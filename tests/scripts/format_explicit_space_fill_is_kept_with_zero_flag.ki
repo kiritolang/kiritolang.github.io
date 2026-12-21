@@ -1,0 +1,9 @@
+# A fill character given before the alignment is kept, also when it is a space and the spec has the 0 flag:
+# format(7, " <05") is "7    ", as format(7, "x<05") is "7xxxx". The parser could not tell an explicit space from the
+# default fill, so the 0 flag replaced it and gave "70000", which reads as seventy thousand. Without an explicit fill
+# the 0 flag still pads with zeros ("<05" gives "70000", "05" gives "00007"). Expected: Python's format().
+var io = import("io")
+for c in [[7, " <05"], [1.5, " <08"], [-7, " >06"], [7, " ^05"], [-7, " =06"], [7, "<05"], [7, "05"], [-7, "06"],
+          [7, "x<05"], [255, " <#06x"], [1234, " <09,d"]]:
+    io.print("'" + c[1] + "'", "'" + format(c[0], c[1]) + "'")
+io.print("'" + f"{7: <05}" + "'")

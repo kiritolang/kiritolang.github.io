@@ -1,0 +1,3 @@
+# A syntax error inside an f-string field points at the faulty token (the '*' at column 18), not at the start of
+# the field (column 14): the field's sub-parser already knows the absolute position.
+var s = f"ab{1 + * 2}"

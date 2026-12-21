@@ -1,0 +1,30 @@
+# f-string fields (02-language-guide.md): {{ and }} are single braces, even back to back; an empty spec after ':' is
+# no spec; a field can hold a single-quoted key, a subscript of a literal, a conditional expression and a call; a spec
+# is taken LITERALLY, so a {w} inside it is not a nested field: the spec text '{w}' is invalid and throws at run time
+# with the spec in the message; several fields with different specs in one literal; a triple-quoted f-string keeps
+# its newlines; rf keeps backslashes; the fill must be ASCII (08-builtins.md). Values agree with CPython where CPython has the same form.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", "[" + f() + "]")
+    catch as e:
+        io.print(label, "=> ERR", e)
+var w = 6
+var d = {"k": 2}
+var name = "Ki"
+show("braces", Function(): return f"{{}}{{")
+show("brace around field", Function(): return f"{{{w}}}")
+show("empty spec", Function(): return f"{1:}")
+show("quoted key", Function(): return f"{d['k']}")
+show("literal subscript", Function(): return f"{[1, 2][0]:03d}")
+show("conditional", Function(): return f"{1 if w > 5 else 2}")
+show("call", Function(): return f"{len(name):>3}")
+show("three specs", Function(): return f"{1}{255:x}{3:.1f}")
+show("nested field in spec", Function(): return f"{42:{w}}")
+show("field after align", Function(): return f"{1:>{2}}")
+show("empty field in spec", Function(): return f"{1:{}}")
+show("triple", Function(): return f"""a{w}
+b{name}""")
+show("raw", Function(): return rf"\n{w}\t")
+show("non-ASCII around", Function(): return f"é{name}😀{w:*<2}")
+show("non-ASCII fill (ASCII only)", Function(): return f"{w:😀<2}")

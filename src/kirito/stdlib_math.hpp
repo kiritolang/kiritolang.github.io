@@ -207,7 +207,7 @@ public:
             // NB: prod materializes a lazy source (it lives in stdlib_math.hpp, included before runtime.hpp
             // where streamIterate is defined). A lazy source is bounded (the range cap) so this is fine.
             auto items = vm.arena().deref(a[0]).iterate(vm);
-            if (!items) throw KiritoError("prod expects an iterable");
+            if (!items) throw notIterableError("prod expects an iterable", vm.arena().deref(a[0]).typeName());
             bool isFloat = false, intOverflow = false;
             double f = 1.0;
             // The exact product as sign and magnitude: -2^63 is a result although +2^63 is not.

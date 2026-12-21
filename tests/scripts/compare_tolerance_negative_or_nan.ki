@@ -1,0 +1,19 @@
+# Integer/Float .compare: a negative or NaN tolerance throws (docs/pages/09-types.md), naming both tolerances
+# (docs/pages/12-exceptions.md); -0.0 and inf are valid tolerances, and the bound |a - b| <= abs_tol is inclusive.
+var io = import("io")
+var math = import("math")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("(5).compare(5, rel_tol = -1.0)", Function(): return (5).compare(5, rel_tol = -1.0))
+show("(5).compare(6, abs_tol = -1.0)", Function(): return (5).compare(6, abs_tol = -1.0))
+show("(5.0).compare(5.0, nan) positional", Function(): return (5.0).compare(5.0, math.nan))
+show("(5).compare(6, abs_tol = nan)", Function(): return (5).compare(6, abs_tol = math.nan))
+show("(5).compare(5, rel_tol = 'x')", Function(): return (5).compare(5, rel_tol = "x"))
+show("(5).compare(5, rel_tol = -0.0)", Function(): return (5).compare(5, rel_tol = -0.0))
+show("(5).compare(6, abs_tol = inf)", Function(): return (5).compare(6, abs_tol = math.inf))
+show("(5).compare(6, abs_tol = 1.0)", Function(): return (5).compare(6, abs_tol = 1.0))
+show("(5).compare(6, abs_tol = 0.5)", Function(): return (5).compare(6, abs_tol = 0.5))
+show("(5).compare(6, abs_tol = 1)", Function(): return (5).compare(6, abs_tol = 1))

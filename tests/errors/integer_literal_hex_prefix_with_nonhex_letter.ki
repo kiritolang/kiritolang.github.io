@@ -1,0 +1,2 @@
+# A hex prefix followed by a letter beyond f names the whole run.
+var x = 0xg1

@@ -1,0 +1,19 @@
+# Bytes(x, encoding): the encoding applies only to a String source; any other source with an encoding throws the
+# message of docs/pages/12-exceptions.md naming the source's type. Without an encoding those sources still work.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("List + ascii", Function(): return Bytes([70, 71], "ascii"))
+show("Integer + utf-8", Function(): return Bytes(3, "utf-8"))
+show("Bytes + ascii", Function(): return Bytes(Bytes([200]), "ascii"))
+show("None + ascii", Function(): return Bytes(None, "ascii"))
+show("Float + ascii", Function(): return Bytes(1.5, "ascii"))
+show("keywords, List + latin-1", Function(): return Bytes(x = [1], encoding = "latin-1"))
+show("String + latin-1", Function(): return Bytes("é", "latin-1"))
+show("keywords, String + ascii", Function(): return Bytes(x = "A", encoding = "ascii"))
+show("List", Function(): return Bytes([70, 71]))
+show("Integer", Function(): return Bytes(3))
+show("None", Function(): return Bytes(None))

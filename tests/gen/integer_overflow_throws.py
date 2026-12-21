@@ -25,7 +25,8 @@ def operands():
     rng = random.Random(SEED)
     fixed = [HI, LO, LO + 1, HI - 1, -1, 0, 1, 2, 3, -2,
              3037000499, 3037000500, -3037000499, -3037000500,   # floor(sqrt(2**63)) and one past it
-             2**32, -2**32, 2**62, -2**62]
+             2**32, -2**32, 2**62, -2**62,
+             62, 63, 64]                                          # the exponents around the ** boundary
     randoms = [rng.randint(LO, HI) for _ in range(3)] + [rng.randint(-2**31, 2**31) for _ in range(2)]
     return fixed + randoms
 
@@ -50,9 +51,11 @@ def mod(a, b):
 
 def power(a, b):
     # Only exponents >= 0 reach here; |a| >= 2 with b >= 64 is at least 2**64, decided without computing it.
+    # ** binds tighter than unary minus, so the message writes a negative base in parentheses.
+    text = f"({a}) ** {b}" if a < 0 else f"{a} ** {b}"
     if abs(a) >= 2 and b >= 64:
-        return overflow(f"{a} ** {b}")
-    return checked(a ** b, f"{a} ** {b}")
+        return overflow(text)
+    return checked(a ** b, text)
 
 
 BINARY = [

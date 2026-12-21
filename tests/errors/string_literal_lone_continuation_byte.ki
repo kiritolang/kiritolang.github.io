@@ -1,0 +1,2 @@
+# A lone continuation byte (80) with no lead byte.
+var s = "a€"

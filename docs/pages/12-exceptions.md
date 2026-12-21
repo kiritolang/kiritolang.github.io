@@ -118,7 +118,7 @@ re-run.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `invalid numeric literal '<text>'` | A base prefix without a digit of that base (`0x`, `0b2`), or a letter, digit or `_` glued to a number (`1e`, `1_000`, `0x1p3`) | Write at least one digit after `0x`/`0o`/`0b`, give an exponent digits, and leave out separators |
+| `invalid numeric literal '<text>'` | A base prefix without a digit of that base (`0x`), or a letter, digit or `_` glued to a number (`1e`, `1_000`, `0x1p3`, `0b2`); `<text>` is the whole glued run (`0b2`, `0xg1`) | Write at least one digit after `0x`/`0o`/`0b`, give an exponent digits, and leave out separators |
 | `unterminated string` / `unterminated f-string` / `unterminated triple-quoted string` / `unterminated triple-quoted f-string` | A literal reaches the end of the file, a single-line one hits a newline, or a raw string ends on a lone backslash | Close the quote (or use a triple-quoted form to span lines) |
 | `invalid \x escape (expected hex digit)` / `invalid \x escape (expected two hex digits)` | `\x` not followed by two hex digits | Supply two hex digits, e.g. `\x41` |
 | `invalid escape '\<e>'` | An unrecognized backslash escape in a cooked string | Use a valid escape (`\n \t \r \0 \\ \" \'` `\xHH`) or a raw string |
@@ -259,16 +259,12 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `unsupported operand type '<T>' for arithmetic with '<U>'` / `unsupported operand type '<T>' for comparison with '<U>'` | A numeric operator or `<`/`>`/`<=`/`>=` given a non-numeric operand (`1 + "x"`, `1 < "x"`) — `<T>` is the offending operand, `<U>` the other | Convert operands to compatible numeric types |
-| `type '<T>' does not support the binary operator '<op>' with '<U>'` | A built-in type with no such operator (`True + 1`, `None + 1`, `{1} + {2}`) | Use a supported type/operator |
-| `type '<T>' does not support this unary operator` | Unary `-` on a type lacking it | Use a supporting type |
+| `type '<T>' does not support the binary operator '<op>' with '<U>'` | A built-in type with no such operator for that right operand: `<T>` is the left operand's type, `<U>` the right's (`True + 1`, `None + 1`, `{1} + {2}`, `1 + None`, `1 < "x"`, `"a" - "a"`, `[1] < 1`, `(1j) < (2j)`). Sorting (`sorted`/`sort`/`min`/`max`, and the elements of two Lists being compared) orders with `<`, so two unorderable values report the operator `'<'` | Use a supported type/operator |
+| `type '<T>' does not support the unary operator '-'` | Unary `-` on a type lacking it (`-[1]`, `-"a"`, `-True`) | Use a supporting type |
 | `'<Class>' has no operator '<_op_>'` | An operator on an instance whose class does not define its special method (`C() + 1` without `_add_`) | Define the method the message names |
-| `type 'String' does not support this operator` | An operator on a String outside `+`, `*` and comparison with another String | Use a valid String operator |
 | `can only concatenate String to String, not '<T>'` | `"a" + <non-String>` | Concatenate only Strings (convert with `String(x)`) |
 | `can only concatenate List to List, not '<T>'` | `[...] + <non-List>` | Concatenate only Lists |
 | `can only repeat String by an Integer` / `can only repeat List by an Integer` | `"x" * "y"` / `[1] * 2.0` | Repeat by an Integer count |
-| `cannot order '<X>' and '<Y>'` | `sorted`/`sort`/`min`/`max`, or the elements of two Lists being compared, hitting two unorderable values. A *direct* `a < b` raises one of the operator messages above instead | Compare only ordered/like types |
-| `cannot order 'List' and '<T>'` | List ordered against a non-List | Compare List to List |
 | `compare() expects a number, not '<T>'` | `n.compare(other)` with non-numeric `other` | Pass a number |
 | `compare() rel_tol and abs_tol must be numbers` / `compare() rel_tol and abs_tol must be non-negative, got <r> and <a>` | A non-numeric, negative or NaN tolerance to `.compare` | Pass numbers ≥ 0 |
 
@@ -285,7 +281,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `type '<T>' is not callable` / `'<Class>' object is not callable` | Calling a non-callable value, or an instance whose class lacks `_call_` | Call a function/class/callable object, or define `_call_` |
-| `type '<T>' is not iterable` / `'<Class>' is not iterable` | Iterating (`for`, unpack, a constructor such as `List(5)`) a non-iterable | Iterate a collection/string/iterator, or define `_iter_` |
+| `type '<T>' is not iterable` / `'<Class>' is not iterable` | A `for` loop over a non-iterable (a call that asks for the elements names itself instead: see [Iteration](#iteration--join--apply)) | Iterate a collection/string/iterator, or define `_iter_` |
 | `'<Class>' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method` | A user `_iter_` returned a bare List/collection instead of an iterator | Return `iter(collection)`, a native iterator (`range`/`map`/…), or a `_next_`-style iterator object |
 | `type '<T>' is not indexable` / `'<Class>' object is not indexable` | `x[i]` on a non-subscriptable value | Index a List/Dict/String/etc., or define `_getitem_` |
 | `type '<T>' does not support item assignment` / `'<Class>' does not support item assignment` | `x[i] = v` on a value that can't be changed by index (a String, a Bytes, a range) | Use a List/Dict, or define `_setitem_` |
@@ -378,23 +374,25 @@ A Kirito function, a built-in and a built-in method each word these slightly dif
 
 | Message | Cause | Fix |
 |---|---|---|
-| `cannot unpack non-iterable '<T>'` | `a, b = <instance>` whose class has no `_iter_` (a built-in value reports `type '<T>' is not iterable`) | Unpack an iterable |
+| `cannot unpack non-iterable '<T>'` | `a, b = 5`, or an instance whose class has no `_iter_` | Unpack an iterable |
 | `expected <N> value(s) to unpack, got <M>` / `expected <N> value(s) to unpack, got at least <M>` | Count mismatch, no star target. A lazy iterable (a generator, `map`, …) is pulled only until it yields one value too many, so its full count is unknown | Match the target count |
 | `expected at least <N> value(s) to unpack, got <M>` | Too few values for a starred unpack | Provide enough values |
 
 ### Iteration / join / apply
 
-The messages of this table that ask for an iterable appear for an instance whose class has no `_iter_`; a
-built-in value that cannot be iterated reports `type '<T>' is not iterable`.
+A call that asks for the elements of a value that cannot be iterated (a built-in such as an Integer, an instance whose
+class has no `_iter_`, an output stream) reports it in its own words and ends with the value's type: `sum(5)` gives
+`sum() argument is not iterable, got 'Integer'`. The same ending, `, got '<T>'`, follows each message below that asks
+for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.prod` and `random`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `<fn>() argument is not iterable` / `<who> expects an iterable` | `sum`, `min`, `max`, `sorted` / `reversed`, `all`, `any`, `join`, `extend` and the Set-algebra methods | Pass an iterable |
-| `List() argument must be iterable` / `Set() argument must be iterable` / `Dict() argument must be iterable of pairs` | The collection constructors | Pass an iterable (of pairs for Dict) |
+| `<fn>() argument is not iterable, got '<T>'` / `<who> expects an iterable, got '<T>'` / `<who> expects an iterable` | `sum`, `min`, `max`, `sorted` / `reversed`, `all`, `any`, `join`, `extend`, `math.prod` and the Set-algebra methods; the last form is a call without the argument (`[].extend()`) | Pass an iterable |
+| `List() argument must be iterable, got '<T>'` / `Set() argument must be iterable, got '<T>'` / `Dict() argument must be iterable of pairs, got '<T>'` / `Dict() items must be [key, value] pairs, got '<T>'` | The collection constructors (the last: an element of `Dict(xs)` that is not a pair) | Pass an iterable (of pairs for Dict) |
+| `update expects a Dict or an iterable of [key, value] pairs, got '<T>'` / `update: each pair must have exactly 2 elements (key, value), got '<T>'` | `d.update(5)` / `d.update([5])` | Pass a Dict or an iterable of pairs |
 | `'<Class>' iterator has no _next_ method` | The iterator's class lost `_next_` while it was being iterated | Keep the method |
 | `apply expects a function` | `.apply()` (List/Dict/Set/Bytes) without a function | Pass a callable |
 | `String apply: result must be a String` / `Bytes apply: result must be a byte (0..255)` | The function given to `.apply` returns the wrong element type | Return a String / a 0–255 Integer |
-| `update expects a Dict or an iterable of [key, value] pairs` | Bad argument to `update` | Pass a Dict or pairs |
 | `update: each pair must have exactly 2 elements (key, value)` / `Dict() items must be [key, value] pairs` | Malformed pair in Dict update/construction | Provide 2-element pairs |
 
 ### Assert & raw throw
@@ -449,7 +447,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `invalid format spec '<spec>'` | An unparseable format spec, such as a `.` without a precision | Fix the mini-spec syntax |
 | `format type '<c>' needs an Integer` / `format type '<c>' needs a number, not '<T>'` | Value-type mismatch for the spec type, including any number type for a Bool | Match the value type to the format type |
 | `format: alternate form '#' needs type b, o, x or X, not '<c>'` | `#` with `d`, `f`, `e`, `g`, `%` or no type | Drop the `#` |
-| `unknown format type '<c>'` | Unrecognized presentation type char | Use one of `d b o x X f e g % s` |
+| `unknown format type '<c>'` | Unrecognized presentation type char, whatever the value (`format(True, "c")` too: the type letter is checked first) | Use one of `d b o x X f e g % s` |
 | `format: sign not allowed in string format specifier` / `format: alternate form '#' not allowed in string format specifier` / `format: '=' alignment not allowed in string format specifier` / `format: ',' not allowed in string format specifier` | A numbers-only option applied to a String | Drop the option for string formatting |
 | `format: precision not allowed for integer type '<c>'` / `format: ',' not allowed with format type '<c>'` | Illegal option for integer/type combos | Remove the disallowed option |
 | `format spec must be a String` | A non-String second argument to `format` | Pass a String spec |
@@ -459,7 +457,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | Message | Cause | Fix |
 |---|---|---|
 | `cannot convert String to Integer: '<s>'` / `cannot convert String to Float: '<s>'` | `Integer("x")`/`Float("x")` on a non-numeric string, or a string in any base outside the signed 64-bit range (`Integer("0xFFFFFFFFFFFFFFFF")`) | Pass a parseable numeric string within range; a full-width bit pattern is `bits.u64.fromhex(...)` |
-| `integer overflow: <operation> is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)` | An Integer result outside −2⁶³ … 2⁶³−1: `+ - * // **`, unary `-`, `abs`, `sum`, `divmod`, `enumerate`'s index, `bits.shl` of an Integer, or a C++ unsigned value above 2⁶³−1 | Use `int.BigInt` for exact results of any size, or a `bits` type for wrapping arithmetic |
+| `integer overflow: <operation> is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)` | An Integer result outside −2⁶³ … 2⁶³−1: `+ - * // **`, unary `-`, `abs`, `sum`, `divmod`, `enumerate`'s index, `bits.shl` of an Integer, or a C++ unsigned value above 2⁶³−1. `<operation>` is written as Kirito would read it, so a negative base of `**` is in parentheses: `(-2) ** 64` | Use `int.BigInt` for exact results of any size, or a `bits` type for wrapping arithmetic |
 | `integer literal <text> is out of the Integer range (largest 9223372036854775807)` | A literal above 2⁶³−1 in any base (compile error); the smallest Integer is written `-9223372036854775808` | Use a smaller literal, `int.BigInt("…")`, or `bits.u64.fromhex("…")` |
 | `cannot convert '<T>' to Integer` / `cannot convert '<T>' to Float` | Converting an unsupported type | Convert a supported type |
 | `<fn>: cannot convert NaN to Integer` / `<fn>: cannot convert infinity to Integer` / `<fn>: result out of Integer range` | `Integer(x)`, `math.floor(x)`, `math.ceil(x)`, a DateTime offset, … of a non-finite or huge Float | Guard non-finite / out-of-range floats |
@@ -497,7 +495,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `'utf-8' codec can't decode: invalid UTF-8 byte sequence` / `'<enc>' codec can't decode byte <hex>` | `bytes.decode(enc)` on invalid bytes | Use the correct encoding / valid data |
 | `unknown encoding: '<enc>'` | Unsupported encoding name | Use utf-8 / latin-1 / ascii |
 | `fromhex: odd-length hex string` / `fromhex: non-hex digit` | Bad `fromhex` input | Pass an even-length hex string |
-| `Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes` / `Bytes() list elements must be Integers` / `Bytes() element out of range (0..255)` | Bad `Bytes(x)` construction | Pass valid 0–255 Integers / supported types |
+| `Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got '<T>'` / `Bytes() list elements must be Integers` / `Bytes() element out of range (0..255)` | Bad `Bytes(x)` construction | Pass valid 0–255 Integers / supported types |
 | `Bytes too large` / `negative count` | `Bytes(n)` with `n` above 256 Mi, or negative | Use a count in range |
 | `Bytes(): an encoding applies only to a String, got <T>` | `Bytes(x, encoding)` where `x` is not a String | Drop the encoding, or pass a String |
 | `_setstate_ expects the serialized state` / `Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)` | Calling the deserialization hook by hand | Leave `_setstate_` to `serialize`/`dump` |
@@ -576,7 +574,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `stream is not writable` / `stream is not readable` | Read/write on a one-way stream | Use a stream of the right direction |
 | `stdin is not writable` / `a write stream is not readable` | Writing to stdin / reading from stdout/stderr | Direct I/O to the correct std stream |
 | `<who> expects a String or Bytes` | A non-String/Bytes value to `write`/`writelines`/`BytesIO.write` (e.g. `f.write(123)`) | Write a String or Bytes (convert with `String(x)`) |
-| `writelines: argument must be iterable` | A non-iterable passed to `f.writelines(...)` (e.g. `f.writelines(5)`) | Pass an iterable of Strings/Bytes |
+| `writelines: argument must be iterable, got '<T>'` | A non-iterable passed to `f.writelines(...)` (e.g. `f.writelines(5)`) | Pass an iterable of Strings/Bytes |
 
 ### io — seek & BytesIO
 
@@ -738,7 +736,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `seed expects a value` | `Random.seed()` called with no argument | Pass a seed value |
 | `Random _setstate_: expected the engine-state String` / `Random _setstate_: malformed engine state (missing kind prefix)` / `Random _setstate_: malformed xoshiro state` / `Random _setstate_: malformed mt19937_64 state` / `Random _setstate_: unknown generator '<kind>'` | Deserializing a corrupt/foreign Random blob | Deserialize only trusted `dump`/`serialize` output |
 | `choice expects a sequence` / `choices expects a population` | Called without an argument | Pass a sequence |
-| `choice expects an iterable` / `choices expects an iterable population` / `sample expects an iterable population` | An instance whose class is not iterable | Pass a sequence/iterable population |
+| `choice expects an iterable, got '<T>'` / `choices expects an iterable population, got '<T>'` / `sample expects an iterable population, got '<T>'` | A value that is not iterable | Pass a sequence/iterable population |
 | `<fn>: count must be non-negative` / `<fn>: count too large` | A negative or over-cap count to `randombytes`, `randomhex` or `randomurlsafe` | Pass `0 ≤ n ≤` 256 Mi |
 | `randombelow: n must be positive` | `randombelow(n)` with `n ≤ 0` | Pass `n ≥ 1` |
 | `<fn>: OS secure random source unavailable` | The kernel CSPRNG (getrandom / `/dev/urandom` / BCrypt) failed — no weak fallback is ever used | Fix the OS entropy source |
@@ -753,7 +751,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `pow: math domain error (a negative base requires an integer exponent)` / `pow: math domain error (zero to a negative power)` | `math.pow(-2, 0.5)` / `math.pow(0, -1)` | Integer exponent for a negative base (or use `complex`) |
 | `<fn> expects Integers` / `factorial expects an Integer` | A Float/other where `gcd`, `lcm`, `comb`, `perm`, `factorial` require an Integer | Pass Integers |
 | `factorial is not defined for negatives` / `comb/perm require non-negative Integers` | A negative argument | Pass non-negative Integers |
-| `prod expects an iterable` / `prod start must be a number` / `prod expects numbers` | Bad `math.prod` input | Pass an iterable of numbers |
+| `prod expects an iterable, got '<T>'` / `prod start must be a number` / `prod expects numbers` | Bad `math.prod` input | Pass an iterable of numbers |
 | `<fn> result too large for Integer` | Overflow in `gcd`/`lcm`/`factorial`/`prod`/`comb`/`perm` | Use the [`int`](stdlib.html#int) module |
 
 ### complex — scalar & analytic
@@ -766,7 +764,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `complex pow: zero to a negative or complex power` | `0j ** -1` / `0j ** 1j` | Avoid the singularity |
 | `<fn>: math domain error (logarithm of zero)` / `atanh: math domain error (atanh of ±1)` / `atan: math domain error (atan of ±i)` | `complex.log`/`log10` of 0, `atanh(±1)`, or `atan(±i)` (each a pole) | Keep the argument in domain |
 | `math domain error (polar requires finite modulus and angle)` | `complex.polar` with a non-finite `r`/`theta` (would drive `std::polar` to silent NaN) | Pass finite arguments (a negative finite modulus is allowed) |
-| `Complex does not support this operator` / `Complex does not support this unary operator` | An operator outside `+ - * / **` (or unary `-`) on a Complex | Use a supported operator |
+| `type 'Complex' does not support the binary operator '<op>' with '<U>'` | An operator outside `+ - * / ** == !=` on a Complex (`(1j) < (2j)`) | Use a supported operator |
 | `Complex _setstate_: malformed state` | Deserializing a corrupt Complex blob | Deserialize only trusted data |
 
 ### matrix / complex.Matrix
@@ -785,7 +783,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `Matrix expects a nested list or (rows, cols)` / `Matrix expects a nested list of rows` / `Matrix rows must have equal length` | Bad constructor input: not a List, or a row that is not a List (`matrix.Matrix` and `complex.Matrix`), or rows of different lengths | Pass a rectangular nested list |
 | `Matrix dimensions must be non-negative` / `<module>.zeros: dimensions must be non-negative` / `<module>.ones: dimensions must be non-negative` / `<module>.identity: dimension must be non-negative` | A negative size | Pass sizes ≥ 0 |
 | `Matrix() got an unexpected keyword argument '<name>'` / `Matrix() got multiple values for 'rows'` / `Matrix() got multiple values for 'cols'` / `Matrix(rows, cols) needs both rows and cols` | A malformed `Matrix(...)` call | Use `rows=`/`cols=` once each, together |
-| `<Kind> does not support this operator` | An operator past `+ - *` on a matrix | Use a supported matrix operator |
+| `type '<Kind>' does not support the binary operator '<op>' with '<U>'` | An operator past `+ - *` on a matrix (`Matrix`, `ComplexMatrix`) | Use a supported matrix operator |
 | `compare expects a <Kind>` | `.compare(other)` with a non-matrix `other` | Pass a matrix of the same kind |
 | `Matrix _setstate_: negative dimension` / `ComplexMatrix _setstate_: dimensions must be non-negative` / `<Kind> _setstate_: malformed state` / `<Kind> _setstate_: data size does not match shape` / `ComplexMatrix _setstate_: element must be [re, im]` | Corrupt/hostile serialized state | Deserialize only trusted data |
 
@@ -827,7 +825,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `split: axis length is not divisible into that many sections` / `split: section sizes must be non-negative` / `split: section sizes must sum to the axis length` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D` / `take: tensor has no axes` | Bad structural-op args | Match the op's requirements |
 | `<op> expects a Tensor` / `<op> expects two Tensors` / `where expects three Tensors` / `expected at least one Tensor` / `expected a List of Tensors` | A non-Tensor operand, or an empty list to `concatenate`/`stack` | Pass Tensors |
 | `diag expects a 1-D or 2-D tensor` / `tril expects a 2-D tensor` / `triu expects a 2-D tensor` | Wrong rank | Reshape first |
-| `Tensor does not support this operator (use .matmul for matrix products)` / `Tensor does not support this unary operator` | Unsupported operator | Use `.matmul`; only unary `-` is defined |
+| `type 'Tensor' does not support the binary operator '<op>' with '<U>'` | An operator outside `+ - * / % // == !=` and the comparisons on a Tensor | `.matmul` for a matrix product |
 | `Tensor _setstate_: malformed state` / `Tensor _setstate_: complex element must be [re, im]` / `tensor data size does not match its shape` | A corrupt/hostile serialized tensor blob | Deserialize only trusted data |
 | `cannot squeeze an axis whose size is not 1` | `squeeze` of an axis whose length is not 1 | Squeeze only size-1 axes |
 | `concatenate: tensors must have the same rank` / `concatenate: shapes differ off the join axis` | Mismatched inputs to `concatenate` | Match rank and the non-join dimensions |
@@ -947,7 +945,7 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `BigInt expects an Integer, a String, or a BigInt` | `BigInt(x)` on an unsupported type | Pass an Integer/String/BigInt |
 | `<who> expects a BigInt or Integer` | A Float, String, … as operand of BigInt arithmetic or argument of an `int` function | Convert it first |
 | `<who> is too large to use here` | A BigInt where a 64-bit Integer is needed (a factorial argument, a bit count) | Use a smaller value |
-| `BigInt does not support this operator` / `BigInt does not support this unary operator` | An operator BigInt does not define | Use a supported operator |
+| `type 'BigInt' does not support the binary operator '<op>' with '<U>'` | An operator BigInt does not define | Use a supported operator |
 | `int: number too large (exceeds size limit)` / `int: pow result too large (exceeds size limit)` / `pow: exponent too large` | A BigInt operation would exceed about 33 million bits (runaway mul/pow/factorial). `int.pow` and `**` share one power engine, so a trivial base (0, ±1) returns the exact result instead of throwing | Reduce the magnitude/exponent |
 | `int.pow: negative exponent (use ** for a Float, or modpow for modular)` | A negative exponent to `int.pow` | Use `**` (Float) or `modpow` |
 | `integer division by zero` / `integer modulo by zero` / `division by zero` | `//` / `%` / `/` a BigInt by zero | Guard the divisor |
@@ -958,7 +956,7 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `int: OS secure random source unavailable (needed for primality/randomprime)` | `isprobableprime`/`randomprime` when the OS CSPRNG failed (the deterministic `isprime`/`isprimeaks` use no randomness and are unaffected) | Fix the OS entropy source |
 | `isprimeaks: input too large for deterministic AKS (ring degree r exceeds maxdegree)` / `isprimeaks: maxdegree must be >= 2` | `isprimeaks` on an `n` whose required ring degree exceeds `maxdegree` (fail-fast instead of OOM), or a `maxdegree` below 2 | Use `isprime` (trial division) or `isprobableprime` for large `n`, or raise `maxdegree`; pass `maxdegree` ≥ 2 |
 | `isprobableprime: rounds must be >= 1` / `randomprime: rounds must be >= 1` / `randomprime: bits must be >= 2` / `randomprime: bits too large` | A bad Miller-Rabin `rounds` or `randomprime` `bits` | rounds ≥ 1, bits ≥ 2 within the cap |
-| `unsupported operand type 'BigInt' for arithmetic with 'Integer'` | An arithmetic op with a non-BigInt **left** operand — BigInt dispatches on the left, so `3 + BigInt(2)` throws (this core-runtime message) while `BigInt(2) + 3` works | Put the BigInt on the left, or convert |
+| `type 'Integer' does not support the binary operator '<op>' with 'BigInt'` | An arithmetic op with a non-BigInt **left** operand — BigInt dispatches on the left, so `3 + BigInt(2)` throws (this core-runtime message) while `BigInt(2) + 3` works | Put the BigInt on the left, or convert |
 | `toint: value does not fit in a native Integer` | `.toint()` on a BigInt beyond int64 range | Keep it a BigInt / check `.bitlength()` |
 | `BigInt _setstate_: cannot re-initialize an established BigInt (it is immutable once built)` | Calling the deserialization hook by hand | Leave `_setstate_` to `serialize`/`dump` |
 

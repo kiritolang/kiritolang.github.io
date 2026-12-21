@@ -1,5 +1,5 @@
 # Arguments a built-in accepts but then ignores must throw instead (CLAUDE.md: no silent failures). Each line prints
-# "rejected" when the call throws and "ACCEPTED <result>" when it does not.
+# "rejected:" and the message when the call throws (so a refusal for another reason shows) and "ACCEPTED <result>" when it does not.
 #  - String.format: a lone '}' (an f-string rejects it: "single '}' in f-string") and mixing {} with {N} (CPython rejects both).
 #  - min/max: `default` with several positional values, or with none at all (CPython: "Cannot specify a default ..." /
 #    "expected at least 1 argument").
@@ -11,7 +11,7 @@ var check = Function(label, f):
     try:
         io.print(label, "ACCEPTED", f())
     catch as e:
-        io.print(label, "rejected")
+        io.print(label, "rejected:", e)
 check("format: lone }", Function(): return "}".format())
 check("format: {} then lone }", Function(): return "{}}".format(1))
 check("format: auto then manual (allowed by design)", Function(): return "{}{0}".format(1, 2))

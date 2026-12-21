@@ -187,14 +187,15 @@ var callMember = Function(obj, name, args, kwargs, owner):
 # ---- unpacking ----
 var COUNTED = Set(["List", "String", "Bytes", "Dict", "Set", "range"])
 var valueCount = Function(count): return String(count) + (" value" if count == 1 else " values")
+var notUnpackable = Function(value): return "cannot unpack non-iterable '" + typeName(value) + "'"
 var unpackExactly = Function(value, count):
     if type(value) in COUNTED:
         if len(value) != count:
             throw "expected " + valueCount(count) + " to unpack, got " + String(len(value))
         return List(value)
     # One element past the targets proves a surplus; pulling the rest might never end.
-    if type(value) == "None":
-        throw "type 'None' is not iterable"
+    if not values.iterates(value):
+        throw notUnpackable(value)
     var items = []
     for item in value:
         items.append(item)
@@ -206,6 +207,8 @@ var unpackExactly = Function(value, count):
 var unpack = Function(value, count, starAt):
     if starAt < 0:
         return unpackExactly(value, count)
+    if not values.iterates(value):
+        throw notUnpackable(value)
     var items = values.elements(value)
     if len(items) < count - 1:
         throw "expected at least " + valueCount(count - 1) + " to unpack, got " + String(len(items))
@@ -213,7 +216,7 @@ var unpack = Function(value, count, starAt):
     return items[:starAt] + [items[starAt:after]] + items[after:]
 
 # A call of a builtin with as many arguments as it has parameters needs no binding.
-var directCall = Function(node, plain, named):
+var directCall = Function(node, plain, named, note):
     var fn = node["fn"]
     if fn["k"] != "name" or fn["hops"] >= 0 or type(fn["value"]) != values.NATIVE or len(named) > 0:
         return None
@@ -223,7 +226,12 @@ var directCall = Function(node, plain, named):
     var St = native.St
     var run = native.run
     var args = positional(plain)
-    return Function(f): return run(St, args(f), NO_KEYWORDS)
+    return Function(f):
+        var given = args(f)
+        try:
+            return run(St, given, NO_KEYWORDS)
+        catch as error:
+            throw note(error)
 
 # A case label as the source would write it: a String quoted, other scalars as printed.
 var caseLabelText = Function(label): return String([label])[1:-1] if type(label) == "String" else String(label)
@@ -341,7 +349,13 @@ class Compiler:
     var unary = Function(self, node):
         var operand = self.expression(node["e"])
         if node["op"] == "-":
-            return Function(f): return values.negate(operand(f))
+            var note = self.note(node)
+            return Function(f):
+                var v = operand(f)
+                try:
+                    return values.negate(v)
+                catch as error:
+                    throw note(error)
         return Function(f):
             var v = operand(f)
             return not v if type(v) != INSTANCE else values.invert(v)
@@ -395,7 +409,7 @@ class Compiler:
                     return callMember(obj, name, given, pairs, f[OWNER])
                 catch as error:
                     throw note(error)
-        var direct = directCall(node, plain, named)
+        var direct = directCall(node, plain, named, note)
         if direct != None:
             return direct
         var callee = self.expression(node["fn"])
@@ -837,7 +851,8 @@ var renderTrace = Function(St, name, file):
     var lines = ["Traceback (most recent call last):"]
     St["origin"] = St["trace"][0]
     for entry in St["trace"][::-1]:
-        lines.append("  File \"" + entry[2] + "\", line " + String(entry[1]) + ", in " + entry[0])
+        if entry[0] != None:
+            lines.append("  File \"" + entry[2] + "\", line " + String(entry[1]) + ", in " + entry[0])
     St["lasttraceback"] = "\n".join(lines) + "\n"
     St["trace"].clear()
 

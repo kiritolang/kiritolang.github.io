@@ -1,0 +1,2 @@
+# F4 90 80 80 would be U+110000, past the last code point U+10FFFF.
+var s = "ô€€"

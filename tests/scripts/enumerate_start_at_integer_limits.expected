@@ -1,0 +1,7 @@
+one at MAX [[9223372036854775807, 1]]
+for one at MAX [[9223372036854775807, 'a']]
+break at MAX [[9223372036854775807, 1]]
+two at MAX-1 [[9223372036854775806, 1], [9223372036854775807, 2]]
+three at MAX-1 (for) ERR integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+MIN [[-9223372036854775808, 1], [-9223372036854775807, 2]]
+empty at MAX []

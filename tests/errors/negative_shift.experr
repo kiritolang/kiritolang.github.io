@@ -1,1 +1,1 @@
-negative shift count
+:2:17: error: shl: negative shift count

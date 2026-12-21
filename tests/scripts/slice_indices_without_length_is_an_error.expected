@@ -1,0 +1,9 @@
+slice(1, 2).indices() => ERR indices() expected at least 1 argument(s), got 0
+slice(None, None, -1).indices() => ERR indices() expected at least 1 argument(s), got 0
+after a call that left values on the stack => ERR indices() expected at least 1 argument(s), got 0
+slice(1, 2).indices(length = 5) => [1, 2, 1]
+slice(None, None, -1).indices(5) => [4, -1, -1]
+slice(-100, 100).indices(5) => [0, 5, 1]
+slice(1, 2).indices(0) => [0, 0, 1]
+slice(1, 2).indices(-1) => ERR slice.indices: length must be non-negative
+slice(1, 2, 0).indices(5) => ERR slice step cannot be zero

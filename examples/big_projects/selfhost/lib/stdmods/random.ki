@@ -363,14 +363,14 @@ class Random:
     var choice = Function(self, seq = ...):
         if seq == ...:
             throw "choice expects a sequence"
-        var items = _args.items(seq)
+        var items = _args.elements(seq, "choice expects an iterable")
         if len(items) == 0:
             throw "choice from empty sequence"
         return items[self._below(len(items))]
     var choices = Function(self, population = ..., k = None):
         if population == ... and type(k) == "None":
             throw "choices expects a population"
-        var items = _args.items(_given(population))
+        var items = _args.elements(_given(population), "choices expects an iterable population")
         if len(items) == 0:
             throw "choices from empty population"
         var count = 1 if type(k) == "None" else _args.integer(k, "argument")
@@ -390,7 +390,7 @@ class Random:
     var sample = Function(self, population = ..., k = ...):
         if k == ...:
             throw "sample expects (population, k)"
-        var items = _args.items(_given(population))
+        var items = _args.elements(_given(population), "sample expects an iterable population")
         if _args.integer(k, "argument") < 0 or k > len(items):
             throw "sample: k out of range"
         for i in range(k):

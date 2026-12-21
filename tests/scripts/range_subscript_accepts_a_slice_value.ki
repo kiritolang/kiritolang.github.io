@@ -1,6 +1,6 @@
-# A range accepts r[a:b:c] but rejected the same Slice as a value, r[slice(a, b, c)] ("range indices must be
-# Integers"), although List, String and Bytes accept both (09-types.md "Slices reach _getitem_"). RangeVal::getItem
-# lacks the sliceByValue step the others have. Expected: the same List as the subscript syntax gives.
+# A range accepts a Slice value as well as the r[a:b:c] syntax, like List, String and Bytes (09-types.md "Slices reach
+# _getitem_"). Regression: r[slice(a, b, c)] threw "range indices must be Integers" because RangeVal::getItem lacked the
+# sliceByValue step. Each line compares the two forms.
 var io = import("io")
 var r = range(10)
 io.print(r[slice(None, None, 4)], r[::4])

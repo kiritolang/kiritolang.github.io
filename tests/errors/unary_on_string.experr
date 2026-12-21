@@ -1,1 +1,1 @@
-does not support this unary operator
+:1:9: error: type 'String' does not support the unary operator '-'

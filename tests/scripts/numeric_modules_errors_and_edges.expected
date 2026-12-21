@@ -58,7 +58,7 @@ toint MIN -> -9223372036854775808
 toint below MIN !! toint: value does not fit in a native Integer
 big + Float !! BigInt arithmetic expects a BigInt or Integer
 big < Float !! BigInt arithmetic expects a BigInt or Integer
-Integer < big !! unsupported operand type 'BigInt' for comparison with 'Integer'
+Integer < big !! type 'Integer' does not support the binary operator '<' with 'BigInt'
 big == 5.0 -> True
 5 == big -> True
 dict key big finds Integer -> x
@@ -104,7 +104,7 @@ choice empty !! choice from empty sequence
 choice empty String !! choice from empty sequence
 choice one -> a
 choice Dict key -> k
-choice Integer !! type 'Integer' is not iterable
+choice Integer !! choice expects an iterable, got 'Integer'
 choices k 3 of one -> [1, 1, 1]
 choices k 0 -> []
 choices k -1 !! choices: k must be non-negative
@@ -184,7 +184,7 @@ ordering !! complex numbers are not ordered (no <, <=, >, >=)
 == Integer both ways -> [True, True, True]
 2**53 + 1 rounds on construction -> False
 + String !! Complex arithmetic expects a Complex or a number
-number on the left !! unsupported operand type 'Complex' for arithmetic with 'Integer'
+number on the left !! type 'Integer' does not support the binary operator '+' with 'Complex'
 Complex(Bool) !! Complex re expected a number, got 'Bool'
 Complex(String) !! Complex re expected a number, got 'String'
 polar negative r -> -1.0+0.0i
@@ -218,10 +218,10 @@ permutation determinant -> -1.0
 4 7 2 6 inverse (= [[0.6,-0.7],[-0.2,0.4]]) -> True
 row times column -> [[11.0]]
 inner dimensions !! Matrix multiply: inner dimensions differ
-number on the left !! unsupported operand type 'Matrix' for arithmetic with 'Integer'
+number on the left !! type 'Integer' does not support the binary operator '*' with 'Matrix'
 + shapes !! Matrix +/- requires Matrices of equal shape
-division !! Matrix does not support this operator
-unary minus !! type 'Matrix' does not support this unary operator
+division !! type 'Matrix' does not support the binary operator '/' with 'Integer'
+unary minus !! type 'Matrix' does not support the unary operator '-'
 == shapes -> False
 == NaN -> False
 ragged !! Matrix rows must have equal length

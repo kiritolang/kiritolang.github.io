@@ -1,0 +1,36 @@
+stop+end => ERR range() got multiple values for 'stop'
+stop= only => [0, 1, 2]
+start= only => ERR range() missing required argument 'stop'
+step= stop= => [0, 2, 4]
+1,4,step=2 => [1, 3]
+1,4,2,step=2 => ERR range() got multiple values for 'step'
+R() => ERR range() missing required argument 'stop'
+R(1,2,3,4) => ERR range expects 1 to 3 positional arguments
+R(1.0) => ERR range expects Integers
+R(None) => ERR range expects Integers
+range(10, 0, -3) => [10, 7, 4, 1]
+range(0, 10, -1) => []
+1.0 in range(3) => True
+1.5 in range(3) => False
+True in range(3) => False
+"1" in range(3) => False
+4 in range(0, 10, 2) => True
+5 in range(0, 10, 2) => False
+-2 in range(0, -10, -2) => True
+range(5)[-1] => 4
+range(5)[-5] => 0
+range(5)[-6] => ERR range index out of range
+range(5)[5] => ERR range index out of range
+range(5)[9223372036854775807] => ERR range index out of range
+range(5)[-9223372036854775807 - 1] => ERR range index out of range
+len(range(33554432)) => 33554432
+len(range(33554433)) => ERR range too large
+range(0)[0] => ERR range index out of range
+range(3) == [0, 1, 2.0] => True
+[0, 1, 2] == range(3) => True
+range(3) != [0, 1] => True
+hash keyed => ERR unhashable type 'range'
+range(3).index(2) => ERR type 'range' has no attribute 'index'
+type(range(3)) => range
+range(3)[1:] => [1, 2]
+type(range(3)[1:]) => List

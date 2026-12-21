@@ -137,7 +137,7 @@ inline Handle MatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
     } catch (const tensor::TensorError& e) {
         throw KiritoError(e.what());
     }
-    throw KiritoError("Matrix does not support this operator");
+    throw unsupportedBinaryError("Matrix", op, vm.arena().deref(rhs).typeName());
 }
 
 inline Handle MatrixVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {

@@ -1,0 +1,23 @@
+# Float // and % with an infinite or NaN operand, the sign of a zero result, a quotient past 2**53 and one that
+# overflows, and Float(String) at the halfway points between the subnormals (round half to even: the exact half
+# of the smallest subnormal is 0.0, one digit more is 5e-324). Expected: Python's // % float() and repr(), which
+# follow the same IEEE rules (Python computes x // y as floor((x - x % y) / y), like the language guide's a % b).
+var io = import("io")
+var inf = Float("inf")
+var nan = Float("nan")
+var pairs = [[5.0, inf], [-5.0, inf], [5.0, -inf], [-5.0, -inf], [0.0, inf], [-0.0, inf], [0.0, -inf], [inf, 5.0],
+             [-inf, 5.0], [inf, inf], [nan, 1.0], [1.0, nan], [1.0, 0.1], [2.0 ** 60, 3.0], [1e300, 1e-300],
+             [-7.0, 0.5]]
+var text = Function(f):
+    try:
+        return f().repr()
+    catch as e:
+        return "ERR"
+for p in pairs:
+    var a = p[0]
+    var b = p[1]
+    io.print(a.repr(), b.repr(), text(Function(): return a // b), text(Function(): return a % b))
+io.print((5 % inf).repr(), (-5 // inf).repr(), (-5 % inf).repr())
+for s in ["2.4703282292062327e-324", "2.4703282292062328e-324", "-2.4703282292062328e-324", "3e-324",
+          "7.4109846876186982e-324", "7.4109846876186983e-324", "2.2250738585072011e-308", "2.2250738585072012e-308"]:
+    io.print(s, Float(s).repr())

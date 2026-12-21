@@ -101,7 +101,9 @@ elif argmain:
     block("A06-1", check5)
     gcBlocks()
     io.print("at --gc-threshold 1:")
-    io.print(sys.createprocess([path.executable, "--gc-threshold", "1", me, "gc"])["stdout"].strip())
+    var gcChild = sys.createprocess([path.executable, "--gc-threshold", "1", me, "gc"])
+    io.print(gcChild["stdout"].strip())
+    io.print("gc child exit code:", gcChild["code"])
 
     var tensor = import("tensor")
     var t = tensor.Tensor([[1.0, 2.0], [3.0, 4.0]])
@@ -251,7 +253,9 @@ elif argmain:
     class Alpha:
         var b = factory()
     dump.save(Alpha(), blob)
-    io.print(sys.createprocess([path.executable, me, "load", blob])["stdout"].strip())
+    var loadChild = sys.createprocess([path.executable, me, "load", blob])
+    io.print(loadChild["stdout"].strip())
+    io.print("load child exit code:", loadChild["code"])
     discard path.remove(blob, missingok = True)
 
     class Bag2:

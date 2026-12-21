@@ -34,7 +34,7 @@ assert [1, 2] < [1, 2, 3], "prefix is less"
 assert [1, 3] > [1, 2], "element compare wins over length"
 assert [1, 2, 3] >= [1, 2, 3] and [1, 2] <= [1, 2], "non-strict on equal"
 assert not ([1, 2, 3] < [1, 2]), "longer-but-greater-prefix is not less"
-assert raises_msg(Function(): return [1] < "x", "cannot order"), "ordering List vs non-List raises"
+assert raises_msg(Function(): return [1] < "x", "type 'List' does not support the binary operator '<' with 'String'"), "ordering List vs non-List raises"
 
 # `in`, `+`, `*`
 assert 30 in xs and 99 not in xs, "membership"

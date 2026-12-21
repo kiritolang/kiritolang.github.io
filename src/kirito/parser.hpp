@@ -1029,8 +1029,8 @@ private:
         if (b != std::string::npos && b > 0) span.col += static_cast<uint32_t>(b);
         // The embedded expression is lexed/parsed by a sub Lexer+Parser SEEDED at the f-string token's
         // line/col, so every AST node it produces carries a span absolute to the source file (not line 1)
-        // — runtime/resolver errors inside an f-string then report the real file location (A02-2). Parse
-        // errors are also re-anchored to the token span for the same reason.
+        // — runtime/resolver errors inside an f-string then report the real file location (A02-2). A parse
+        // error therefore already points at the faulty token; only one without a position takes the field's.
         ast::Program prog;
         try {
             Lexer lex(code, span.line, span.col);
@@ -1038,7 +1038,7 @@ private:
             Parser sub(std::move(tokens), lex.source(), span, exprDepth_ + 1);  // carry nesting so deep f-string nesting is bounded
             prog = sub.parseProgram();
         } catch (const KiritoError& err) {
-            throw KiritoError(err.message(), span);
+            throw KiritoError(err.message(), err.span.line != 0 ? err.span : span);
         }
         if (prog.stmts.size() != 1)
             throw KiritoError("f-string '{...}' must contain a single expression", span);

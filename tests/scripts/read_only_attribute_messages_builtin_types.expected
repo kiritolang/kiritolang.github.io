@@ -1,0 +1,13 @@
+Integer.compare => cannot assign to 'compare': it is read-only on type 'Integer'
+Float.repr => cannot assign to 'repr': it is read-only on type 'Float'
+String.upper => cannot assign to 'upper': it is read-only on type 'String'
+Dict.keys => cannot assign to 'keys': it is read-only on type 'Dict'
+Set.add => cannot assign to 'add': it is read-only on type 'Set'
+Bytes.hex => cannot assign to 'hex': it is read-only on type 'Bytes'
+Slice.stop => cannot assign to 'stop': it is read-only on type 'Slice'
+String.nosuch => type 'String' has no attribute 'nosuch'
+None.x => type 'None' has no attribute 'x'
+Bool.x => type 'Bool' has no attribute 'x'
+instance member => no error
+instance new member => no error
+2 3

@@ -17,7 +17,7 @@ Bytes("a", "utf8") => b'a'
 Bytes("a", "latin1") => b'a'
 Bytes(Bytes([1, 2])) => b'\x01\x02'
 Bytes(None) => b''
-Bytes(1.5) => ERR type 'Float' is not iterable
+Bytes(1.5) => ERR Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
 Bytes(range(3)) => b'\x00\x01\x02'
 Bytes("ab".encode()) => b'ab'
 Bytes([0, 255])[1] => 255
@@ -92,3 +92,4 @@ Bytes([1, 2, 3])[1:2][0] => 2
 Bytes([5]) <= Bytes([5]) => True
 fromhex("ff").hex() => ff
 fromhex("0g") => ERR fromhex: non-hex digit
+String(Bytes([39]))  (CPython: b"'") => b'\''

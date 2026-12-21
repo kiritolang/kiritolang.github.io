@@ -2,14 +2,16 @@
 // the parallel primitives have no Kirito surface of their own. Nor do the embedder's duties and contracts below:
 // the write barrier of a native type, AuxRoots, PinnedHandle and VM lifetimes, install<T>() twice, a missing
 // deserializer, KiritoError::traceback, the settings a dispatcher hands its workers, and `parallel` installed in
-// a VM without a dispatcher (`ki` always has one).
+// a VM without a dispatcher (`ki` always has one). Nor do Args' bounds and the base iterate() contract.
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -131,8 +133,8 @@ void lazyIteration() {
     RootScope rs(vm);
     const auto first = it->next(vm);
     CHECK(first && Value(vm, rs.add(*first)).asFloat() == 1.5);
-    CHECK(errorOf([&] { streamIterate(vm, vm.makeInt(1), "unused", [](Handle) { return true; }); }) ==
-          "type 'Integer' is not iterable");
+    CHECK(errorOf([&] { streamIterate(vm, vm.makeInt(1), "fold expects an iterable", [](Handle) { return true; }); }) ==
+          "fold expects an iterable, got 'Integer'");
     vm.registerGlobal("halves", halves);
     CHECK(vm.stringify(vm.runSource("var xs = []\nfor x in halves:\n    xs.append(x)\nxs\n")) ==
           "[1.5, 2.5, 3.5, 4.5, 5.5]");
@@ -483,6 +485,28 @@ void parallelWithoutADispatcherRefuses() {
     CHECK(Value(vm, vm.runSource("1 + 1")).asInt("sum") == 2);
 }
 
+// Args[i] past the arguments a native function was given throws, as at(i) does: it read stale VM stack slots, so
+// slice.indices() without its length took whatever value lay there.
+void argsIndexPastTheEndThrows() {
+    KiritoVM vm;
+    std::array<Handle, 1> one{vm.makeInt(7)};
+    const Args a(vm, std::span<const Handle>(one), "demo");
+    CHECK(a[0].asInt("first") == 7);
+    CHECK(errorOf([&] { (void)a[1]; }) == "demo missing argument 2");
+    CHECK(errorOf([&] { (void)a.at(1); }) == "demo missing argument 2");
+    const Args none(vm, std::span<const Handle>(), "empty");
+    CHECK(errorOf([&] { (void)none[0]; }) == "empty missing argument 1");
+}
+
+// A type without iteration gives nothing from iterate(), and each caller words the error with its own call and the
+// type (sum(5) -> "sum() argument is not iterable, got 'Integer'", pinned by a .ki golden); the base used to throw a
+// generic text, so those messages never appeared. Value::items() has no call to name, so it keeps the generic text.
+void aTypeWithoutIterationGivesNothing() {
+    KiritoVM vm;
+    CHECK(!vm.arena().deref(vm.makeInt(5)).iterate(vm).has_value());
+    CHECK(errorOf([&] { Value(vm, vm.makeInt(5)).items(); }) == "type 'Integer' is not iterable");
+}
+
 }  // namespace
 
 int main() {
@@ -505,5 +529,7 @@ int main() {
     tracebackOfAKiritoError();
     dispatcherSettingsReachWorkers();
     parallelWithoutADispatcherRefuses();
+    argsIndexPastTheEndThrows();
+    aTypeWithoutIterationGivesNothing();
     return RUN_TESTS();
 }

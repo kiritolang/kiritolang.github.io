@@ -139,6 +139,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   host: Float digits come from the exact binary value, `round` follows the x87 long double steps. `reversed`
   and the `path` text functions are Kirito too. An error in a frozen module names it as natively
   (`<functools>`), and keywords to a native `_call_` throw as they do natively.
+- The self-hosted interpreter reports like `ki`: an error in a function compiled at its first call ends its
+  traceback at that call, a builtin call or a unary `-` is located at its own column, an `_eq_` arity error
+  does not count the receiver, and a value that cannot be iterated is reported by the call that asked for it.
 
 ### kpm 1.6.0 and the installers
 
@@ -182,6 +185,25 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `slice(...).indices()` without its length read past its arguments and returned a value that depended on the
+  VM stack; it throws `indices() expected at least 1 argument(s), got 0`. The C++ `Args[i]` is bounds-checked
+  like `Args::at(i)`.
+- A call that asks for the elements of a value that cannot be iterated says so in its own words, with the
+  type: `sum(5)` gives `sum() argument is not iterable, got 'Integer'` and `Dict([1])` names the pair (both
+  said `type 'Integer' is not iterable`); `a, b = 5` gives `cannot unpack non-iterable 'Integer'`. In C++,
+  `Object::iterate` of a type without iteration returns `std::nullopt` instead of throwing.
+- Every unsupported operator names the operator and both types, `type 'String' does not support the binary
+  operator '-' with 'String'` and `type 'List' does not support the unary operator '-'`: the String, unary,
+  Integer/Float, Complex, BigInt, Matrix and Tensor paths and ordering (`cannot order`, `for comparison with`)
+  used other wordings, some without the operator.
+- An explicit space fill with the `0` flag was replaced by zeros: `format(7, " <05")` gave `70000`, a
+  different number; it gives `7    `, as in Python.
+- `format(True, "c")` reports the unknown type `c` (it said `c` needs a number); the type letter is checked
+  first.
+- `0b2`, `0o8` and `0xg1` are reported whole as the invalid literal, not as the bare prefix `'0b'`.
+- The overflow message of `**` writes a negative base in parentheses, `(-2) ** 64`, since `-2 ** 64` means
+  `-(2 ** 64)`.
+- A syntax error inside an f-string field points at the faulty token, not at the start of the field.
 - A `Matrix` or `ComplexMatrix` product too large for the 16M-element cap is refused before it is computed; far
   past it, the message named the tensor engine (`Tensor too large`) instead of the matrix type.
 - `gzip.decompress` accepted a header with the reserved flag bits set; RFC 1952 says to reject it, and it now

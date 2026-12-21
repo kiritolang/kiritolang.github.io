@@ -73,6 +73,21 @@ inline KiritoError unhashableError(const std::string& typeName) {
     return KiritoError("unhashable type '" + typeName + "'");
 }
 
+// Single source of the unsupported-operator diagnostics, for every type and for sorting (which orders with '<'):
+// the message names the operator and both operand types, so `x - y` in a long expression says which part failed.
+inline KiritoError unsupportedBinaryError(const std::string& left, BinOp op, const std::string& right) {
+    return KiritoError("type '" + left + "' does not support the binary operator '" + binOpSymbol(op) + "' with '" +
+                       right + "'");
+}
+// A value that cannot be iterated, as the code asking for its elements words it ("sum() argument is not iterable"),
+// plus the value's type: Object::iterate gives nothing for such a value, and the caller reports it with this.
+inline KiritoError notIterableError(const std::string& context, const std::string& typeName) {
+    return KiritoError(context + ", got '" + typeName + "'");
+}
+inline KiritoError unsupportedUnaryError(const std::string& typeName, UnOp op) {
+    return KiritoError("type '" + typeName + "' does not support the unary operator '" + unOpSymbol(op) + "'");
+}
+
 }  // namespace kirito
 
 #endif

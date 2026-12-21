@@ -47,7 +47,7 @@ assert [1, 2] < [1, 2, 0], "list prefix-shorter is less"
 assert [1, 2, 3] <= [1, 2, 3] and [1, 2, 3] >= [1, 2, 3], "list le/ge equal"
 assert [2] > [1, 9, 9] and [1, 9] >= [1, 9], "list gt/ge"
 assert not ([1, 2] < [1, 2]), "list lt equal is False"
-assert raises_msg(Function(): return [1] < 5, "cannot order 'List' and 'Integer'"), "list order non-list raises"
+assert raises_msg(Function(): return [1] < 5, "type 'List' does not support the binary operator '<' with 'Integer'"), "list order non-list raises"
 
 # ============================================================ LIST — append / pop / insert
 var la = [1, 2, 3]
@@ -108,9 +108,8 @@ le.extend([3, 4])
 assert le == [1, 2, 3, 4], "extend list"
 le.extend("ab")
 assert le == [1, 2, 3, 4, "a", "b"], "extend iterable (String)"
-# A non-iterable arg throws "type 'Integer' is not iterable" (iterate() throws before the
-# "extend expects an iterable" fallback, which only fires for a nullopt-returning iterate()).
-assert raises_msg(Function(): return [1].extend(5), "not iterable"), "extend non-iterable raises"
+# A non-iterable arg is reported by extend itself, with its type.
+assert raises_msg(Function(): return [1].extend(5), "extend expects an iterable, got 'Integer'"), "extend non-iterable raises"
 var lc = [[1], 2]
 var lcopy = lc.copy()
 lcopy.append(3)
@@ -258,9 +257,8 @@ assert du["b"] == 20 and du["c"] == 3 and len(du) == 3, "update from Dict (overr
 du.update([["d", 4]])
 assert du["d"] == 4, "update from [key, value] pairs"
 assert raises_msg(Function(): return {}.update([[1]]), "each pair must have exactly 2 elements"), "update bad pair raises"
-# Like extend, a scalar throws "type 'Integer' is not iterable" (iterate() throws before the
-# "update expects a Dict or an iterable" fallback, reachable only for a nullopt iterate()).
-assert raises_msg(Function(): return {}.update(5), "not iterable"), "update non-iterable raises"
+# Like extend, update reports a scalar itself, with its type.
+assert raises_msg(Function(): return {}.update(5), "update expects a Dict or an iterable of [key, value] pairs, got 'Integer'"), "update non-iterable raises"
 var dc = {"a": 1}
 var dcopy = dc.copy()
 dcopy["b"] = 2

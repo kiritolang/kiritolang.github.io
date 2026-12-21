@@ -57,7 +57,7 @@ try:
 catch as e:
     r5.append(e)
 io.print(5, r5)
-# with-target unpacking
+# the _enter_ value is bound as is (a List stays one value; `with x as a, b` is a syntax error)
 class Pair:
     var _enter_ = Function(self): return [1, 2]
     var _exit_ = Function(self): pass

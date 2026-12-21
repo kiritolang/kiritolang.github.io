@@ -186,8 +186,7 @@ inline int numericCompare(const Object& a, const Object& b) {
 // Shared arithmetic dispatch for Integer/Float. Integer⊕Integer stays Integer (except `/`),
 // any Float promotes to Float, and `/` always yields Float.
 inline Handle Object::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
-    throw KiritoError("type '" + typeName() + "' does not support the binary operator '" + binOpSymbol(op) +
-                      "' with '" + vm.arena().deref(rhs).typeName() + "'");
+    throw unsupportedBinaryError(typeName(), op, vm.arena().deref(rhs).typeName());
 }
 
 inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
@@ -197,13 +196,7 @@ inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
     // operand's binary(), but builtins (pow / round / divmod) call this directly with raw args, so
     // a non-numeric `a` is possible — guard it, otherwise asDouble() would downcast it to FloatVal
     // (type-confusion UB) instead of throwing a clean error.
-    if (!isNumeric(a) || !isNumeric(b)) {
-        bool cmp = op == BinOp::Lt || op == BinOp::Le || op == BinOp::Gt || op == BinOp::Ge;
-        const Object& bad = !isNumeric(a) ? a : b;
-        const Object& other = !isNumeric(a) ? b : a;
-        throw KiritoError("unsupported operand type '" + bad.typeName() + "' for " +
-                          (cmp ? "comparison" : "arithmetic") + " with '" + other.typeName() + "'");
-    }
+    if (!isNumeric(a) || !isNumeric(b)) throw unsupportedBinaryError(a.typeName(), op, b.typeName());
 
     if (op == BinOp::Div) {
         double db = asDouble(b);
@@ -307,7 +300,7 @@ inline Handle IntVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
 }
 inline Handle IntVal::unary(KiritoVM& vm, UnOp op, Handle) {
     if (op == UnOp::Neg) return vm.makeInt(checkedNeg(value_));
-    throw KiritoError("Integer does not support this unary operator");
+    throw unsupportedUnaryError("Integer", op);
 }
 
 inline bool FloatVal::equals(const ObjectArena&, const Object& other) const {
@@ -328,7 +321,7 @@ inline Handle FloatVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) 
 }
 inline Handle FloatVal::unary(KiritoVM& vm, UnOp op, Handle) {
     if (op == UnOp::Neg) return vm.makeFloat(-value_);
-    throw KiritoError("Float does not support this unary operator");
+    throw unsupportedUnaryError("Float", op);
 }
 
 // `.compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool` — approximate equality (rel/abs tolerance)
@@ -432,6 +425,7 @@ inline Handle SliceVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
     // Tensor slicers apply.
     if (name == "indices")
         return makeMethod(vm, "indices", {"length"}, [self](KiritoVM& v, std::span<const Handle> a) -> Handle {
+            requireArgs(a, 1, "indices");
             const auto& sl = static_cast<const SliceVal&>(v.arena().deref(self));
             int64_t n = Args(v, a, "slice.indices")[0].asInt("slice.indices length");
             if (n < 0) throw KiritoError("slice.indices: length must be non-negative");
@@ -491,7 +485,7 @@ inline Handle StrVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
             default: { } break;
         }
     }
-    throw KiritoError("type 'String' does not support this operator");
+    throw unsupportedBinaryError("String", op, b.typeName());
 }
 
 // --- Collection out-of-line members ----------------------------------------------------------
@@ -554,7 +548,7 @@ inline bool kiLessThan(KiritoVM& vm, Handle a, Handle b) {
         if (!inst || inst->findMethod(vm.arena(), "_lt_"))
             return vm.arena().deref(vm.arena().deref(a).binary(vm, BinOp::Lt, a, b)).truthy();
     }
-    throw KiritoError("cannot order '" + x.typeName() + "' and '" + y.typeName() + "'");
+    throw unsupportedBinaryError(x.typeName(), BinOp::Lt, y.typeName());
 }
 
 // -1, 0 or 1: the first pair of elements that differs decides, then the length. Nested Lists compare three-way
@@ -696,7 +690,7 @@ inline Handle ListVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
     // Ordering: lexicographic, element-by-element (compareLists), only against another List.
     if (op == BinOp::Lt || op == BinOp::Le || op == BinOp::Gt || op == BinOp::Ge) {
         if (b.kind() != ValueKind::List && b.kind() != ValueKind::Array)
-            throw KiritoError("cannot order 'List' and '" + b.typeName() + "'");
+            throw unsupportedBinaryError("List", op, b.typeName());
         const int order = compareLists(vm, self, rhs);
         switch (op) {
             case BinOp::Lt: { return vm.makeBool(order < 0); } break;
@@ -1128,7 +1122,7 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             auto result = std::make_unique<SetVal>();
             auto& s = set_of(vm, self);
             auto other = vm.arena().deref(a[0]).iterate(vm);
-            if (!other) throw KiritoError(op + " expects an iterable");
+            if (!other) throw notIterableError(op + " expects an iterable", vm.arena().deref(a[0]).typeName());
             // GC-root the elements of both sides for the whole operation: iterating a String/Bytes/range
             // yields FRESHLY allocated handles reachable from no root, and a user _hash_/_eq_ may empty
             // either Set while `result` is not in the arena yet.
@@ -1161,7 +1155,7 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             if (a.empty()) throw KiritoError(op + " expects an iterable");
             auto& s = set_of(vm, self);
             auto other = vm.arena().deref(a[0]).iterate(vm);
-            if (!other) throw KiritoError(op + " expects an iterable");
+            if (!other) throw notIterableError(op + " expects an iterable", vm.arena().deref(a[0]).typeName());
             // Root the elements of both sides, as the union family does (A08-5). `otherSet` is a stack
             // local invisible to the GC, so its elements live in `rs` too.
             RootScope rs(vm);
@@ -3122,6 +3116,11 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
     }
 }
 
+// The presentation types of a format spec (08-builtins.md): d b o x X f e g % s.
+constexpr bool isFormatType(char type) {
+    return std::string_view("dboxXfeg%s").find(type) != std::string_view::npos;
+}
+
 // Mini format-spec: [[fill]align][sign][#][0][width][,][.precision][type].
 // Supports align <^>= , sign +/-/space, zero-pad, width, thousands ',', precision, and types
 // b/o/x/X/d/f/e/g/s/% . Returns the formatted String. Throws on a malformed spec.
@@ -3131,14 +3130,15 @@ inline FormatSpec parseFormatSpec(const std::string& spec) {
     std::size_t i = 0;
     // optional fill+align (fill only valid when an align char follows)
     auto isAlign = [](char c) { return c == '<' || c == '>' || c == '^' || c == '='; };
-    if (i + 1 < spec.size() && isAlign(spec[i + 1])) { fs.fill = spec[i]; fs.align = spec[i + 1]; i += 2; }
+    bool explicitFill = false;
+    if (i + 1 < spec.size() && isAlign(spec[i + 1])) { fs.fill = spec[i]; fs.align = spec[i + 1]; explicitFill = true; i += 2; }
     else if (i < spec.size() && isAlign(spec[i])) { fs.align = spec[i]; ++i; }
     if (i < spec.size() && (spec[i] == '+' || spec[i] == '-' || spec[i] == ' ')) { fs.sign = spec[i]; fs.hasSign = true; ++i; }
     if (i < spec.size() && spec[i] == '#') { fs.alt = true; ++i; }  // alternate form (base prefix for b/o/x)
     // The '0' flag zero-pads to the width. The '0' fill applies even when an explicit align is
-    // given (format(7, ">06d") == "000007"); only an explicit FILL char overrides it. Default align
-    // for a bare '0' is sign-aware '='.
-    if (i < spec.size() && spec[i] == '0') { fs.zero = true; if (fs.fill == ' ') fs.fill = '0'; if (!fs.align) fs.align = '='; ++i; }
+    // given (format(7, ">06d") == "000007"); only an explicit FILL char overrides it, a space too
+    // (format(7, " <05") == "7    "). Default align for a bare '0' is sign-aware '='.
+    if (i < spec.size() && spec[i] == '0') { fs.zero = true; if (!explicitFill) fs.fill = '0'; if (!fs.align) fs.align = '='; ++i; }
     while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') {
         fs.width = fs.width * 10 + static_cast<std::size_t>(spec[i] - '0');
         if (fs.width > kMaxRepeat) throw KiritoError("format width too large");
@@ -3193,6 +3193,9 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
         if (o.kind() == ValueKind::Float) type = 'g';
         else if (o.kind() == ValueKind::Bool) type = 's';
     }
+    // The type letter is checked before the value, so a letter that is no type is reported as such whatever the value.
+    if (type != 0 && !isFormatType(type))
+        throw KiritoError("unknown format type '" + std::string(1, type) + "'");
     // Bool is not a number (as for abs, bin, sum): it formats only as text.
     if (o.kind() == ValueKind::Bool && type != 's')
         throw KiritoError("format type '" + std::string(1, type) + "' needs a number, not 'Bool'");
@@ -3240,7 +3243,7 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
         if (alt && base != 10)
             signStr += base == 2 ? "0b" : base == 8 ? "0o" : (type == 'X' ? "0X" : "0x");
         body = digits;
-    } else if (type == 'f' || type == 'e' || type == 'g' || type == '%') {
+    } else {   // f, e, g or %: the only types left after the isFormatType check
         if (o.kind() != ValueKind::Float && o.kind() != ValueKind::Integer)
             throw KiritoError("format type '" + std::string(1, type) + "' needs a number, not '" + o.typeName() + "'");
         double d = o.kind() == ValueKind::Float ? static_cast<const FloatVal&>(o).value()
@@ -3266,8 +3269,6 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
             body = groupThousands(body.substr(0, end)) + body.substr(end);
         }
         signStr = neg ? "-" : (sign == '+' ? "+" : sign == ' ' ? " " : "");
-    } else {
-        throw KiritoError("unknown format type '" + std::string(1, type) + "'");
     }
 
     if (width > kMaxRepeat) throw KiritoError("format width too large");
@@ -3316,7 +3317,7 @@ inline std::vector<Handle> rootedIterate(KiritoVM& vm, Handle src, RootScope& rs
     if (auto lazy = vm.arena().deref(src).lazyIterate(vm, src))
         return drainLazy(vm, *lazy, rs);
     auto items = vm.arena().deref(src).iterate(vm);
-    if (!items) throw KiritoError(err);
+    if (!items) throw notIterableError(err, vm.arena().deref(src).typeName());
     for (Handle h : items.value()) rs.add(h);
     return std::move(items.value());
 }
@@ -3344,7 +3345,7 @@ inline void streamIterate(KiritoVM& vm, Handle src, const char* err, F&& fn) {
         return;
     }
     auto items = o.iterate(vm);
-    if (!items) throw KiritoError(err);
+    if (!items) throw notIterableError(err, o.typeName());
     RootScope rs(vm);
     for (Handle h : items.value()) rs.add(h);
     for (Handle h : items.value()) if (!fn(h)) break;

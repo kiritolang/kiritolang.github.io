@@ -1,0 +1,15 @@
+# decode("utf-8") at the edges of each sequence length, with Python's bytes.decode as the oracle: overlong forms
+# (C0 80, C1 BF, E0 80 80, E0 9F BF, F0 80 80 80, F0 8F BF BF), a lead past F4, a bad continuation in the middle and a
+# lone lead byte are refused; the largest scalar U+10FFFF, the last code point before the surrogates (U+D7FF), the
+# first after them (U+E000), the smallest 2-byte form (U+0080), NUL and DEL decode to exactly their code points.
+var io = import("io")
+var cases = [[0xC0, 0x80], [0xC1, 0xBF], [0xE0, 0x80, 0x80], [0xE0, 0x9F, 0xBF], [0xF0, 0x80, 0x80, 0x80],
+             [0xF0, 0x8F, 0xBF, 0xBF], [0xF4, 0x8F, 0xBF, 0xBF], [0xED, 0x9F, 0xBF], [0xEE, 0x80, 0x80], [0xC2, 0x80],
+             [0], [0x7F], [0xE2, 0x82], [0xE2, 0x28, 0xA1], [0xF5, 0x80, 0x80, 0x80], [0xFF], [0xC2],
+             [0x61, 0xC0, 0x80, 0x62]]
+for raw in cases:
+    try:
+        var s = Bytes(raw).decode("utf-8")
+        io.print(raw, len(s), List(map(ord, s)))
+    catch as e:
+        io.print(raw, e)

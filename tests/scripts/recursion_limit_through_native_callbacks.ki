@@ -1,0 +1,21 @@
+# Unbounded recursion that passes through a native callback each level (map, sorted's key, filter, _str_ of a List
+# element, _hash_ of a Set element, List.apply, String.format) piles C++ frames between the Kirito frames: each must still
+# stop with the catchable "maximum recursion depth exceeded" (not a crashed C++ stack), and the program goes on.
+var io = import("io")
+var viaMap = Function(n): return List(map(Function(x): return viaMap(x + 1), [n]))
+var viaSorted = Function(n): return sorted([n], key = Function(x): return viaSorted(x + 1))
+var viaFilter = Function(n): return List(filter(Function(x): return viaFilter(x + 1), [n]))
+class Nest:
+    var _init_ = Function(self, n): self.n = n
+    var _str_ = Function(self): return String([Nest(self.n + 1)])
+class HashRec:
+    var _hash_ = Function(self): return len(Set([HashRec()]))
+var viaApply = Function(n): return [n].apply(Function(x): return viaApply(x + 1))
+var viaFormat = Function(n): return "{}".format(Nest(n))
+for pair in [["map", Function(): return viaMap(0)], ["sorted", Function(): return viaSorted(0)], ["filter", Function(): return viaFilter(0)], ["str", Function(): return String(Nest(0))], ["hash", Function(): return {HashRec()}], ["apply", Function(): return viaApply(0)], ["format", Function(): return viaFormat(0)]]:
+    try:
+        discard pair[1]()
+        io.print(pair[0], "no error?!")
+    catch as e:
+        io.print(pair[0], e)
+io.print("still alive")

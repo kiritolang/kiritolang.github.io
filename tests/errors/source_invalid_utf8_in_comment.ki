@@ -1,0 +1,3 @@
+# The whole source must be UTF-8, not only its literals: a stray Latin-1 byte inside a comment is refused, at its
+# own line and column (the byte after "caf").
+var x = 1  # café

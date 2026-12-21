@@ -1,0 +1,6 @@
+hasattr private, outside True
+hasattr missing private False
+class private via class ERR type 'Base' has no attribute '_cls'
+class private via instance ERR cannot access private member '_cls' of 'Base' outside its class
+super private inside private class var
+assign new private outside ERR cannot access private member '_new' of 'Base' outside its class

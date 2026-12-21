@@ -386,11 +386,12 @@ class Parser:
             left = binaryAt(sign, sign["v"], left, self.unary())
         return left
     var unary = Function(self):
-        if self.eatOp("-"):
+        if self.atOp("-"):
+            var sign = self.advance()
             if self.isEdgeLiteral():
                 discard self.advance()
                 return {"k": "const", "v": -9223372036854775807 - 1}
-            return {"k": "unary", "op": "-", "e": self.unary()}
+            return {"k": "unary", "op": "-", "e": self.unary(), "line": sign["line"], "col": sign["col"]}
         var base = self.postfix()
         if self.atOp("**") and not self.justClosed():
             var sign = self.advance()
@@ -525,8 +526,15 @@ class Parser:
             if part["t"] == "lit":
                 parts.append({"e": None, "v": part["v"]})
             else:
-                var inner = Parser(part["v"], lexer.tokenize(part["v"]))
-                var hole = inner.expression()
+                var inner = None
+                var hole = None
+                try:
+                    inner = Parser(part["v"], lexer.tokenize(part["v"]))
+                    hole = inner.expression()
+                catch lexer.SyntaxFault as fault:
+                    # Where the faulty token is in the file, as the native sub-parser seeded at the field reports it.
+                    var col = part["col"] + fault.col - 1 if fault.line == 1 else fault.col
+                    throw lexer.SyntaxFault(t["line"] + fault.line - 1, col, fault.message)
                 var at = {"line": t["line"], "col": part["col"]}
                 if inner.atOp("="):          # an assignment is a statement
                     self.fail("f-string '{...}' must contain an expression", at)

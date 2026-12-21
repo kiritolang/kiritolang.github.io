@@ -1,0 +1,4 @@
+(-2) ** 64 -> integer overflow: (-2) ** 64 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+pow(-3, 41) -> integer overflow: (-3) ** 41 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+(-2) ** 63 fits -> -9223372036854775808
+2 ** 63 -> integer overflow: 2 ** 63 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)

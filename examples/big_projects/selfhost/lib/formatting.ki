@@ -14,15 +14,19 @@ var isDigit = Function(c): return c >= "0" and c <= "9"
 
 # ---- the spec: [[fill]align][sign][#][0][width][,][.precision][type] ----
 # The native parser reads bytes, so a fill or a type is one ASCII character: a longer one leaves bytes unread.
+# The presentation types (08-builtins.md).
+var TYPES = ["d", "b", "o", "x", "X", "f", "e", "g", "%", "s"]
 var invalid = Function(spec): return "invalid format spec '" + spec + "'"
 var parse = Function(spec):
     var fs = {"fill": " ", "align": "", "sign": "-", "hassign": False, "alt": False, "zero": False, "width": 0,
         "comma": False, "precision": -1, "type": ""}
     var n = len(spec)
     var i = 0
+    var explicitfill = False
     if i + 1 < n and spec[i + 1] in ALIGNS and ord(spec[i]) < 128:
         fs["fill"] = spec[i]
         fs["align"] = spec[i + 1]
+        explicitfill = True
         i = i + 2
     elif i < n and spec[i] in ALIGNS:
         fs["align"] = spec[i]
@@ -34,11 +38,11 @@ var parse = Function(spec):
     if i < n and spec[i] == "#":
         fs["alt"] = True
         i = i + 1
-    # The '0' flag pads with zeros even after an explicit align; only an explicit fill overrides it. Its own
-    # default align is the sign-aware '='.
+    # The '0' flag pads with zeros even after an explicit align; only an explicit fill overrides it, a space
+    # too. Its own default align is the sign-aware '='.
     if i < n and spec[i] == "0":
         fs["zero"] = True
-        if fs["fill"] == " ":
+        if not explicitfill:
             fs["fill"] = "0"
         if fs["align"] == "":
             fs["align"] = "="
@@ -267,6 +271,9 @@ var formatParsed = Function(v, fs):
         kind = "g"
     elif kind == "" and type(v) == "Bool":
         kind = "s"
+    # The type letter is checked before the value, so a letter that is no type is reported as such.
+    if kind != "" and kind not in TYPES:
+        throw "unknown format type '" + kind + "'"
     if type(v) == "Bool" and kind != "s":
         throw "format type '" + kind + "' needs a number, not 'Bool'"
     if fs["alt"] and isNumber(v) and kind not in ["b", "o", "x", "X", "s"]:
@@ -279,10 +286,8 @@ var formatParsed = Function(v, fs):
             align = "<"
     elif kind in ["b", "o", "x", "X", "d", ""]:
         parts = integerBody(v, fs, kind)
-    elif kind in ["f", "e", "g", "%"]:
+    else:                                   # f, e, g or %: the only types left
         parts = floatBody(v, fs, kind)
-    else:
-        throw "unknown format type '" + kind + "'"
     var body = parts[1]
     # Zero padding with ',' grouping pads the whole part with grouped zeros (format(1234, "08,d") is
     # "0,001,234"); only the '0' flag's own sign-aware padding does, not an explicit fill or align.

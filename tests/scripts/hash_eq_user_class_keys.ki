@@ -122,14 +122,15 @@ class H:
 var s2 = {H(1)}
 S.add(H(5))
 t(Function(): return len(S))
-var L = [3, 1, 2]
+# sorted() sorts its own copy, so an _lt_ that clears the SOURCE List (L2 itself) does not disturb it: all three come back, in order.
 class Lt:
     var _init_ = Function(self, n): self.n = n
     var _lt_ = Function(self, o):
-        L.clear()
+        L2.clear()
         return self.n < o.n
 var L2 = [Lt(3), Lt(1), Lt(2)]
-t(Function(): return len(sorted(L2)))
+t(Function(): return List(map(Function(v): return v.n, sorted(L2))))
+t(Function(): return len(L2))
 var L3 = [1, 2, 3]
 class EqM:
     var _eq_ = Function(self, o):

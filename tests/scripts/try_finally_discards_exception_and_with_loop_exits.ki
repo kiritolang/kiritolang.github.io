@@ -1,0 +1,93 @@
+# try/finally exits beyond try_finally_control_flow_combinations.ki: return, break and continue in finally each
+# DISCARD an in-flight exception (Python: the exception is lost); a return in finally discards one thrown by catch;
+# break/continue out of a with block run _exit_ once; an exception swallowed by finally leaves a later try clean.
+var io = import("io")
+var f1 = Function():
+    try:
+        throw "lost"
+    finally:
+        return "fin-return"
+io.print(1, f1())
+var f2 = Function():
+    var out = []
+    for i in [1, 2]:
+        try:
+            throw "lost" + String(i)
+        finally:
+            out.append(i)
+            break
+    return out
+io.print(2, f2())
+var f3 = Function():
+    var out = []
+    for i in [1, 2, 3]:
+        try:
+            if i == 2:
+                throw "lost"
+            out.append(i)
+        finally:
+            continue
+    return out
+io.print(3, f3())
+var f4 = Function():
+    try:
+        throw "a"
+    catch as e:
+        throw e + "b"
+    finally:
+        return "fin"
+io.print(4, f4())
+class CM:
+    var _init_ = Function(self, out, tag):
+        self.out = out
+        self.tag = tag
+    var _enter_ = Function(self):
+        self.out.append("enter" + self.tag)
+        return self
+    var _exit_ = Function(self):
+        self.out.append("exit" + self.tag)
+var o5 = []
+for i in [1, 2, 3]:
+    with CM(o5, String(i)) as c:
+        if i == 1:
+            continue
+        if i == 2:
+            break
+        o5.append("body")
+io.print(5, o5)
+var o6 = []
+var f6 = Function():
+    with CM(o6, "a") as a:
+        with CM(o6, "b") as b:
+            throw "x"
+try:
+    f6()
+catch as e:
+    o6.append(e)
+io.print(6, o6)
+var f7 = Function():
+    var r = []
+    for i in range(3):
+        try:
+            try:
+                throw i
+            finally:
+                if i < 2:
+                    continue
+        catch as e:
+            r.append(["caught", e])
+        r.append(i)
+    return r
+io.print(7, f7())
+var f8 = Function(n):
+    var r = []
+    while True:
+        try:
+            n = n - 1
+            if n < 0:
+                throw "neg"
+        finally:
+            r.append(n)
+            if n < 0:
+                return r
+io.print(8, f8(2))

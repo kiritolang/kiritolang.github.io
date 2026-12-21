@@ -1,0 +1,45 @@
+bitand(12, u8(10)) -> 8 u8
+bitor(2**100, u128(1)) -> 1267650600228229401496703205377 u128
+bitxor(-1, i8(5)) -> -6 i8
+bitand(300, u8(1)) !! bitand: 300 is out of the range of u8 (0 to 255); use u8.wrap(300)
+bitor(-1, u8(1)) !! bitor: -1 is out of the range of u8 (0 to 255); use u8.wrap(-1)
+bitxor(True, u8(1)) !! bitxor: cannot use Bool as a u8 operand
+u128 field(60, 8) -> 171 u8
+u128 field(0, 128) == x -> True
+u128 field(127, 1) -> 1 u1
+u200 field(63, 70) hex -> 3fffffffffffffffff
+i8(-1) field(4, 4) -> 15 u4
+i128 min field(64, 64) -> 9223372036854775808 u64
+i8(0) withbit(7, True) -> -128 i8
+i8(-1) withbit(7, False) -> 127 i8
+i1(0) withbit(0, True) -> -1 i1
+u128(0) withbit(64, True) -> 18446744073709551616 u128
+i1 min max -> [-1, 0]
+i1(-1) // -1 -> -1 i1
+i1(-1) * -1 -> -1 i1
+i8(-128) // -1 -> -128 i8
+i8(-128) % -1 -> 0 i8
+i8 floor signs -> [-4, 1, -4, -1]
+u8(3) ** MAX -> 171 u8
+u8(0) ** 0 -> 1 u8
+u8(2) ** BigInt !! bits: the exponent of ** must be a non-negative Integer
+u8 vs nan -> [False, True, False, False]
+i8 vs -0.5 and -0.0 -> [True, True, True, True]
+u64.max vs 2.0**64 -> [False, True]
+u128 key by 2.0**100 -> k
+i128 key by -5.0 -> k
+i64 min key by Integer -> k
+sum u8 wraps -> 44 u8
+sum with Integer start -> 6 u8
+sum empty keeps start -> 7 u8
+min max -> [2, 5]
+abs(i8) !! abs expects a number
+Integer(u8) !! cannot convert 'Bits' to Integer
+Float(u8) !! cannot convert 'Bits' to Float
+hex(u8) !! hex expects an Integer
+index by u8 !! index must be Integer, not 'Bits'
+format(u8, x) !! format type 'x' needs an Integer
+u8(value = 1) !! this callable does not accept keyword arguments
+u8.wrap(value = 300) -> 44 u8
+not u8(0) -> True
+f-string -> -5

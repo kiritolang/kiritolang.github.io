@@ -1,0 +1,26 @@
+# A _bool_ that throws, met by the truth tests errors_raised_by_truth_tests_and_parameter_defaults.ki leaves out:
+# the plain if and while statements, assert, Bool(), a bare `not`, all() and any(). Each error reaches the caller
+# unchanged, and the VM stays usable.
+var io = import("io")
+class Liar:
+    var _bool_ = Function(self):
+        throw "no truth here"
+var liar = Liar()
+var ifplain = Function():
+    if liar:
+        return 1
+    return 2
+var whileplain = Function():
+    while liar:
+        return 1
+    return 2
+var asserting = Function():
+    assert liar, "unreached message"
+    return 1
+for probe in [ifplain, whileplain, asserting, Function(): return Bool(liar), Function(): return not liar,
+              Function(): return all([liar]), Function(): return any([liar])]:
+    try:
+        io.print("no error:", probe())
+    catch as e:
+        io.print(e)
+io.print(1 if True else 2)

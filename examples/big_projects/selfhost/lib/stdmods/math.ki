@@ -159,7 +159,7 @@ var perm = Function(n : Integer, k = None) -> Integer:
     return out
 # The product, an Integer if every factor is one.
 var prod = Function(iterable, start = 1) -> Number:
-    var factors = _args.items(iterable)
+    var factors = _args.elements(iterable, "prod expects an iterable")
     if type(start) != "Integer" and type(start) != "Float":
         throw "prod start must be a number"
     var exact = type(start) == "Integer"

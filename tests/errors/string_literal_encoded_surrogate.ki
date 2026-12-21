@@ -1,0 +1,2 @@
+# An encoded UTF-16 surrogate (ED A0 80 is U+D800) is not UTF-8; alone in its file so that nothing earlier fails first.
+var s = "í €"

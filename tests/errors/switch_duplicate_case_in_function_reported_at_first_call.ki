@@ -1,0 +1,11 @@
+# A duplicate label inside a function is a compile error when the function is first called (02-language-guide.md),
+# so the error carries the traceback line of that call (a top-level duplicate has none) and points at the label.
+var io = import("io")
+var pick = Function(v):
+    switch v:
+        case "x":
+            return 1
+        case "y", "x":
+            return 2
+io.print("before the call")
+discard pick("x")

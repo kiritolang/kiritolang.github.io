@@ -1,0 +1,6 @@
+# 0.0 and -0.0 are equal Floats (a -0.0 subject matches case 0.0), so labels 0.0 and -0.0 are one value twice.
+switch 0.0:
+    case 0.0:
+        pass
+    case -0.0:
+        pass

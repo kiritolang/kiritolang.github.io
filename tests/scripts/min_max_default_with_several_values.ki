@@ -1,0 +1,20 @@
+# min/max `default`: returned for an empty single iterable, ignored for a non-empty one, and an error beside several
+# positional values or with no values at all (docs/pages/08-builtins.md; messages docs/pages/12-exceptions.md).
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("min(2, 3, 1, default = 0)", Function(): return min(2, 3, 1, default = 0))
+show("max(5, 3, default = 99)", Function(): return max(5, 3, default = 99))
+show("min(default = 5)", Function(): return min(default = 5))
+show("max()", Function(): return max())
+show("min(5, default = 1)", Function(): return min(5, default = 1))
+show("min([], default = 7)", Function(): return min([], default = 7))
+show("min([4, 2], default = 7)", Function(): return min([4, 2], default = 7))
+show("max([], key = len, default = 'z')", Function(): return max([], key = len, default = "z"))
+show("min('', default = 'e')", Function(): return min("", default = "e"))
+show("max(range(0), default = -1)", Function(): return max(range(0), default = -1))
+show("min([3], default = None)", Function(): return min([3], default = None))
+show("max([], default = None)", Function(): return max([], default = None))

@@ -16,7 +16,7 @@ var throwsMsg = Function(f, needle):
 # --- scalar multiply is left-operand-only: m * k works, k * m does not ---
 assert M.identity(2) * 3 == M.Matrix([[3, 0], [0, 3]]), "matrix * scalar scales elementwise"
 # reflected scalar multiply is unsupported: Integer has no rule for a Matrix rhs
-assert throwsMsg(Function(): return 3 * M.identity(2), "unsupported operand"), "scalar * matrix is unsupported"
+assert throwsMsg(Function(): return 3 * M.identity(2), "type 'Integer' does not support the binary operator '*' with 'Matrix'"), "scalar * matrix is unsupported"
 
 # --- determinant edge values: empty product is 1, a 1x1 det is its lone element ---
 assert M.Matrix(0, 0).determinant() == 1.0, "determinant of a 0x0 matrix is the empty product 1"

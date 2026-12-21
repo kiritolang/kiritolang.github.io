@@ -1,0 +1,5 @@
+# -2**63 // -1 is the one Integer quotient out of range; the fast path steps aside and the overflow is reported at
+# the operator, with the operation named.
+var m = -9223372036854775807 - 1
+var d = -1
+var r = m // d

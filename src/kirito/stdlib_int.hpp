@@ -854,12 +854,12 @@ inline Handle BigIntVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
         case BinOp::Ge: return vm.makeBool(cmp(val, b) >= 0);
         default: break;
     }
-    throw KiritoError("BigInt does not support this operator");
+    throw unsupportedBinaryError("BigInt", op, vm.arena().deref(rhs).typeName());
 }
 
 inline Handle BigIntVal::unary(KiritoVM& vm, UnOp op, Handle) {
     if (op == UnOp::Neg) return bigint::make(vm, bigint::negate(val));
-    throw KiritoError("BigInt does not support this unary operator");
+    throw unsupportedUnaryError("BigInt", op);
 }
 
 inline Handle BigIntVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) {

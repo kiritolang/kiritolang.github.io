@@ -12,7 +12,7 @@
 14 False
 15 True
 16 A+
-17 ERR unsupported operand type 'A' for arithmetic with 'Integer'
+17 ERR type 'Integer' does not support the binary operator '+' with 'A'
 18 ERR 'A' has no operator '_sub_'
 19 ERR 'A' has no operator '_neg_'
 20 ERR 'A' has no operator '_lt_'

@@ -1,0 +1,42 @@
+# bits.shl / bits.shr on plain Integers at the edges of the Integer range, negative side included: shl is exact
+# and throws once a*2**n leaves [-2**63, 2**63 - 1]; shr is arithmetic (floor). Expected values: Python's << / >>
+# with the same range check (docs/pages/10-stdlib.md, bits; message from docs/pages/12-exceptions.md).
+var io = import("io")
+var bits = import("bits")
+var MIN = -9223372036854775807 - 1
+var MAX = 9223372036854775807
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("shl(-1, 63)", Function(): return bits.shl(-1, 63))
+show("shl(-1, 64)", Function(): return bits.shl(-1, 64))
+show("shl(-2, 62)", Function(): return bits.shl(-2, 62))
+show("shl(-2, 63)", Function(): return bits.shl(-2, 63))
+show("shl(-3, 61)", Function(): return bits.shl(-3, 61))
+show("shl(-5, 61)", Function(): return bits.shl(-5, 61))
+show("shl(MAX, 0)", Function(): return bits.shl(MAX, 0))
+show("shl(MIN, 0)", Function(): return bits.shl(MIN, 0))
+show("shl(MAX, 1)", Function(): return bits.shl(MAX, 1))
+show("shl(0, MAX)", Function(): return bits.shl(0, MAX))
+show("shl(-1, MAX)", Function(): return bits.shl(-1, MAX))
+show("shl(3, 61)", Function(): return bits.shl(3, 61))
+show("shl(4, 61)", Function(): return bits.shl(4, 61))
+show("shr(MIN, 1)", Function(): return bits.shr(MIN, 1))
+show("shr(MIN, 63)", Function(): return bits.shr(MIN, 63))
+show("shr(MIN, 64)", Function(): return bits.shr(MIN, 64))
+show("shr(MIN, MAX)", Function(): return bits.shr(MIN, MAX))
+show("shr(MAX, 62)", Function(): return bits.shr(MAX, 62))
+show("shr(MAX, 63)", Function(): return bits.shr(MAX, 63))
+show("shr(-3, 1)", Function(): return bits.shr(-3, 1))
+show("shr(3, 1)", Function(): return bits.shr(3, 1))
+show("shr(-1, 0)", Function(): return bits.shr(-1, 0))
+# shr undoes every shl that fits
+var roundtrips = True
+for pair in [[-1, 63], [-2, 62], [-3, 61], [3, 61], [1, 62], [MAX, 0], [MIN, 0], [-7, 3]]:
+    if bits.shr(bits.shl(pair[0], pair[1]), pair[1]) != pair[0]:
+        roundtrips = False
+io.print("shr undoes shl", roundtrips)
+# the VM is usable after an overflow
+show("after an error", Function(): return bits.shl(1, 3))

@@ -1,0 +1,16 @@
+braces => [{}{]
+brace around field => [{6}]
+empty spec => [1]
+quoted key => [2]
+literal subscript => [001]
+conditional => [1]
+call => [  2]
+three specs => [1ff3.0]
+nested field in spec => ERR invalid format spec '{w}'
+field after align => ERR invalid format spec '>{2}'
+empty field in spec => ERR invalid format spec '{}'
+triple => [a6
+bKi]
+raw => [\n6\t]
+non-ASCII around => [éKi😀6*]
+non-ASCII fill (ASCII only) => ERR invalid format spec '😀<2'

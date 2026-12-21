@@ -1,0 +1,38 @@
+# Dict(d) is a SHALLOW copy (Python's dict(d)): a new Dict with the same pairs in the same order, sharing the values
+# (a mutated List value shows through both), independent in its own keys (adding/removing on one leaves the other),
+# and a Dict that holds itself copies to a Dict whose value is the ORIGINAL. Dict()/Dict(None)/Dict([]) are empty;
+# pairs may be any 2-element iterable (a 2-character String included, as in Python); a later pair wins; equal
+# keys 0, 0.0, -0.0 are one key that keeps the FIRST key and the LAST value (Python: {0: 'n'}); the keyword form works.
+# Wrong shapes throw; a third positional argument is refused.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+var inner = [1]
+var src = {"k": inner, 2: "b", 1: "a"}
+var c = Dict(src)
+inner.append(2)
+io.print(c, id(c["k"]) == id(src["k"]), List(c.keys()) == List(src.keys()))
+src[3] = "z"
+discard src.remove(2)
+io.print(c, src)
+var cyc = {}
+cyc["me"] = cyc
+var cc = Dict(cyc)
+io.print(id(cc["me"]) == id(cyc), id(cc) == id(cyc), len(cc))
+show("Dict()", Function(): return Dict())
+show("Dict(None)", Function(): return Dict(None))
+show("Dict([])", Function(): return Dict([]))
+show("Dict([\"ab\"])", Function(): return Dict(["ab"]))
+show("Dict([[1, 2], [1, 3]])", Function(): return Dict([[1, 2], [1, 3]]))
+show("Dict(0, 0.0, -0.0)", Function(): return Dict([[0, "i"], [0.0, "f"], [-0.0, "n"]]))
+show("Dict(iterable = {1: 2})", Function(): return Dict(iterable = {1: 2}))
+show("Dict(zip)", Function(): return Dict(zip([1, 2], ["a", "b"])))
+show("Dict(enumerate)", Function(): return Dict(enumerate("xy")))
+show("Dict([[1, 2, 3]])", Function(): return Dict([[1, 2, 3]]))
+show("Dict([[1]])", Function(): return Dict([[1]]))
+show("Dict([[[1], 2]])", Function(): return Dict([[[1], 2]]))
+var ctor = [Dict][0]
+show("Dict({1: 2}, 3)", Function(): return ctor({1: 2}, 3))

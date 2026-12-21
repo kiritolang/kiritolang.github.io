@@ -180,10 +180,12 @@ class Dense:
         _checkSize("Tensor", self._height, o._width, TENSOR_ELEMENTS)
         _checkSize(type(self), self._height, o._width)
         return self._new(self._height, o._width, multiply(self._data, o._data, self._height, self._width, o._width, self._ZERO))
-    var _div_ = Function(self, o): return self._fail("does not support this operator")
-    var _floordiv_ = _div_
-    var _mod_ = _div_
-    var _pow_ = _div_
+    var _unsupported = Function(self, symbol, o):
+        throw "type '" + type(self) + "' does not support the binary operator '" + symbol + "' with '" + type(o) + "'"
+    var _div_ = Function(self, o): return self._unsupported("/", o)
+    var _floordiv_ = Function(self, o): return self._unsupported("//", o)
+    var _mod_ = Function(self, o): return self._unsupported("%", o)
+    var _pow_ = Function(self, o): return self._unsupported("**", o)
     var _lt_ = _div_
     var _le_ = _div_
     var _gt_ = _div_

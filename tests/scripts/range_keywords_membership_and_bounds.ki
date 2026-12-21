@@ -1,0 +1,48 @@
+# range beyond range_slice_reference.ki (08-builtins.md): the keyword forms (stop or its alias end, not both; step by
+# keyword; start alone is not enough), the positional count and argument types, membership by value and type (a Float
+# equal to a member is in; a Bool and a String are not: a Bool is not a number), indexing at both ends and at the
+# Integer limits, the 2^25-element cap at exactly 2^25 and one past it, equality with a List in both directions, and
+# that a range is not hashable and its slice is a List. Values agree with CPython except where the docs differ (Bool).
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+var R = [range][0]
+show("stop+end", Function(): return R(1, stop = 4, end = 5))
+show("stop= only", Function(): return R(stop = 3))
+show("start= only", Function(): return R(start = 1))
+show("step= stop=", Function(): return R(step = 2, stop = 5))
+show("1,4,step=2", Function(): return R(1, 4, step = 2))
+show("1,4,2,step=2", Function(): return R(1, 4, 2, step = 2))
+show("R()", Function(): return R())
+show("R(1,2,3,4)", Function(): return R(1, 2, 3, 4))
+show("R(1.0)", Function(): return R(1.0))
+show("R(None)", Function(): return R(None))
+show("range(10, 0, -3)", Function(): return range(10, 0, -3))
+show("range(0, 10, -1)", Function(): return range(0, 10, -1))
+show("1.0 in range(3)", Function(): return 1.0 in range(3))
+show("1.5 in range(3)", Function(): return 1.5 in range(3))
+show("True in range(3)", Function(): return True in range(3))
+show("\"1\" in range(3)", Function(): return "1" in range(3))
+show("4 in range(0, 10, 2)", Function(): return 4 in range(0, 10, 2))
+show("5 in range(0, 10, 2)", Function(): return 5 in range(0, 10, 2))
+show("-2 in range(0, -10, -2)", Function(): return -2 in range(0, -10, -2))
+show("range(5)[-1]", Function(): return range(5)[-1])
+show("range(5)[-5]", Function(): return range(5)[-5])
+show("range(5)[-6]", Function(): return range(5)[-6])
+show("range(5)[5]", Function(): return range(5)[5])
+show("range(5)[9223372036854775807]", Function(): return range(5)[9223372036854775807])
+show("range(5)[-9223372036854775807 - 1]", Function(): return range(5)[-9223372036854775807 - 1])
+show("len(range(33554432))", Function(): return len(range(33554432)))
+show("len(range(33554433))", Function(): return len(range(33554433)))
+show("range(0)[0]", Function(): return range(0)[0])
+show("range(3) == [0, 1, 2.0]", Function(): return range(3) == [0, 1, 2.0])
+show("[0, 1, 2] == range(3)", Function(): return [0, 1, 2] == range(3))
+show("range(3) != [0, 1]", Function(): return range(3) != [0, 1])
+show("hash keyed", Function(): return {range(2): 1})
+show("range(3).index(2)", Function(): return range(3).index(2))
+show("type(range(3))", Function(): return type(range(3)))
+show("range(3)[1:]", Function(): return range(3)[1:])
+show("type(range(3)[1:])", Function(): return type(range(3)[1:]))

@@ -1,6 +1,8 @@
 # format() and its mini format spec, checked against CPython 3: every value line is what CPython's format() gives for the same call.
 # Kirito's documented differences (a Float with no type uses 'g' with six digits, every value accepts 's', None and Lists
-# format as text) appear only where the docs state them. An ERR line pins Kirito's message for a spec that CPython rejects too.
+# format as text) appear only where the docs state them. An ERR line pins Kirito's message; CPython rejects the same spec too,
+# except where 08-builtins.md narrows the spec on purpose: only the types d b o x X f e g % s (so 'c', 'n' and '_' are
+# unknown), an ASCII fill, '#' only with b/o/x/X, and '0' on text (which CPython 3.10+ accepts as a fill).
 var io = import("io")
 # Prints the value of each expression, or ERR and the message it throws.
 var show = Function(label, f):

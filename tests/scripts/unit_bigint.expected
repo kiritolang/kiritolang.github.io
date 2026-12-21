@@ -9,9 +9,9 @@
 2.5
 Float
 5
-unsupported operand type 'BigInt' for arithmetic with 'Integer'
-unsupported operand type 'BigInt' for arithmetic with 'Integer'
-unsupported operand type 'BigInt' for comparison with 'Integer'
+type 'Integer' does not support the binary operator '+' with 'BigInt'
+type 'Integer' does not support the binary operator '*' with 'BigInt'
+type 'Integer' does not support the binary operator '<' with 'BigInt'
 True
 True
 True

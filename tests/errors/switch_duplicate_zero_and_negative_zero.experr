@@ -1,0 +1,1 @@
+switch_duplicate_zero_and_negative_zero.ki:5:10: error: duplicate switch case value -0.0

@@ -1,0 +1,79 @@
+# A call that asks for the elements of a value that cannot be iterated words the error itself and names the value's
+# type (12-exceptions.md, "Iteration"). Regression: the base iterate() threw "type 'Integer' is not iterable" first,
+# so the callers' own messages ("sum() argument is not iterable", "Dict() argument must be iterable of pairs", ...)
+# never appeared, and the error did not say which call failed. A for loop has no call to name and keeps the generic
+# text; unpacking says "cannot unpack non-iterable". Iterable values still work through every one of these calls.
+var io = import("io")
+var math = import("math")
+var random = import("random")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+
+class NoIter:
+    var _init_ = Function(self): self.x = 1
+
+var unpackTwo = Function(v):
+    var a, b = v
+    return [a, b]
+var unpackStar = Function(v):
+    var a, *rest = v
+    return [a, rest]
+var loopOver = Function(v):
+    var n = 0
+    for x in v:
+        n = n + 1
+    return n
+
+# builtins, with an Integer, a Float, None, a Function and an instance of a class without _iter_
+for bad in [5, 2.5, None, len, NoIter()]:
+    show("sum", Function(): return sum(bad))
+show("min", Function(): return min(5))
+show("max", Function(): return max(5))
+show("min key", Function(): return min(5, key = Function(x): return x))
+show("max key", Function(): return max(5, key = Function(x): return x))
+show("sorted", Function(): return sorted(5))
+show("sorted key", Function(): return sorted(5, key = Function(x): return x))
+show("reversed", Function(): return reversed(5))
+show("all", Function(): return all(5))
+show("any", Function(): return any(5))
+show("List", Function(): return List(5))
+show("Set", Function(): return Set(5))
+show("Dict", Function(): return Dict(5))
+show("Dict of non-pairs", Function(): return Dict([1]))
+show("Dict of an instance", Function(): return Dict([NoIter()]))
+show("Bytes", Function(): return Bytes(2.5))
+# methods
+show("join", Function(): return ",".join(5))
+show("extend", Function(): return [].extend(5))
+show("update", Function(): return {}.update(5))
+show("update of non-pairs", Function(): return {}.update([5]))
+show("Set.union", Function(): return {1}.union(5))
+show("Set.intersection", Function(): return {1}.intersection(5))
+show("Set.difference", Function(): return {1}.difference(5))
+show("Set.symmetricdifference", Function(): return {1}.symmetricdifference(5))
+show("Set.issubset", Function(): return {1}.issubset(5))
+show("Set.issuperset", Function(): return {1}.issuperset(5))
+show("Set.isdisjoint", Function(): return {1}.isdisjoint(5))
+show("writelines", Function(): return io.BytesIO().writelines(5))
+# modules
+show("math.prod", Function(): return math.prod(5))
+var rng = random.Random(1)
+show("random.choice", Function(): return rng.choice(5))
+show("random.choices", Function(): return rng.choices(5))
+show("random.sample", Function(): return rng.sample(5, 1))
+# unpacking and the for loop
+show("unpack", Function(): return unpackTwo(5))
+show("unpack an instance", Function(): return unpackTwo(NoIter()))
+show("star unpack", Function(): return unpackStar(5))
+show("for", Function(): return loopOver(5))
+show("for an instance", Function(): return loopOver(NoIter()))
+# the same calls over iterables
+show("sum ok", Function(): return sum(range(4)))
+show("Dict ok", Function(): return Dict([[1, 2], "ab"]))
+show("sorted ok", Function(): return sorted({3, 1, 2}))
+show("join ok", Function(): return ",".join("abc"))
+show("union ok", Function(): return {1}.union("a"))
+show("unpack ok", Function(): return unpackStar("abc"))

@@ -1,0 +1,81 @@
+# Paths of the bits module that the other bits goldens leave out: an Integer or BigInt on the LEFT of a bit function
+# with a Bits on the right (the result takes the Bits' type), field() across a 64-bit word boundary and of a signed
+# value (the field is unsigned), withbit on the sign bit, a power with the largest Integer exponent, Float keys
+# of wide values, NaN and signed-zero comparisons, the folds of sum, and the builtins that do not take a Bits.
+# Expected values: Python integers reduced modulo 2**width (computed independently), and the docs for the errors.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+var show = Function(label, f):
+    try:
+        var v = f()
+        if type(v) == "Bits":
+            io.print(label, "->", v, v.type)
+        else:
+            io.print(label, "->", v)
+    catch as e:
+        io.print(label, "!!", e)
+
+# a Bits on the right of a bit function
+show("bitand(12, u8(10))", Function(): return bits.bitand(12, bits.u8(10)))
+show("bitor(2**100, u128(1))", Function(): return bits.bitor(int.big(2) ** 100, bits.u128(1)))
+show("bitxor(-1, i8(5))", Function(): return bits.bitxor(-1, bits.i8(5)))
+show("bitand(300, u8(1))", Function(): return bits.bitand(300, bits.u8(1)))
+show("bitor(-1, u8(1))", Function(): return bits.bitor(-1, bits.u8(1)))
+show("bitxor(True, u8(1))", Function(): return bits.bitxor(True, bits.u8(1)))
+
+# field: across the word boundary, the whole width, the top bit, a signed source
+var hi = bits.u128.wrap(int.big(0xab) * int.big(2) ** 60)
+show("u128 field(60, 8)", Function(): return hi.field(60, 8))
+show("u128 field(0, 128) == x", Function(): return bits.u128.wrap(-1).field(0, 128) == bits.u128.wrap(-1))
+show("u128 field(127, 1)", Function(): return bits.u128.wrap(-1).field(127, 1))
+show("u200 field(63, 70) hex", Function(): return bits.Bits(200).wrap(int.big(2) ** 133 - int.big(2) ** 63).field(63, 70).hex())
+show("i8(-1) field(4, 4)", Function(): return bits.i8(-1).field(4, 4))
+show("i128 min field(64, 64)", Function(): return bits.i128.wrap(int.big(2) ** 127).field(64, 64))
+
+# withbit on the sign bit and on a one-bit type
+show("i8(0) withbit(7, True)", Function(): return bits.i8(0).withbit(7, True))
+show("i8(-1) withbit(7, False)", Function(): return bits.i8(-1).withbit(7, False))
+show("i1(0) withbit(0, True)", Function(): return bits.Bits(1, signed = True)(0).withbit(0, True))
+show("u128(0) withbit(64, True)", Function(): return bits.u128(0).withbit(64, True))
+
+# signed one-bit type: its only values are -1 and 0
+var i1 = bits.Bits(1, signed = True)
+show("i1 min max", Function(): return [i1.min, i1.max])
+show("i1(-1) // -1", Function(): return i1(-1) // -1)
+show("i1(-1) * -1", Function(): return i1(-1) * -1)
+show("i8(-128) // -1", Function(): return bits.i8(-128) // -1)
+show("i8(-128) % -1", Function(): return bits.i8(-128) % -1)
+show("i8 floor signs", Function(): return [bits.i8(-7) // 2, bits.i8(-7) % 2, bits.i8(7) // -2, bits.i8(7) % -2])
+
+# ** with the largest Integer exponent: 3 ** (2**63 - 1) mod 256 is 171 (Python pow(3, 2**63 - 1, 256))
+show("u8(3) ** MAX", Function(): return bits.u8(3) ** 9223372036854775807)
+show("u8(0) ** 0", Function(): return bits.u8(0) ** 0)
+show("u8(2) ** BigInt", Function(): return bits.u8(2) ** int.big(2))
+
+# comparisons with NaN and signed zero, and Float keys of values beyond 64 bits
+var nan = Float("nan")
+show("u8 vs nan", Function(): return [bits.u8(3) == nan, bits.u8(3) != nan, bits.u8(3) < nan, bits.u8(3) >= nan])
+show("i8 vs -0.5 and -0.0", Function(): return [bits.i8(-1) < -0.5, bits.i8(0) > -0.5, bits.i8(0) <= -0.0, bits.i8(0) == -0.0])
+show("u64.max vs 2.0**64", Function(): return [bits.u64.wrap(-1) == 2.0 ** 64, bits.u64.wrap(-1) < 2.0 ** 64])
+show("u128 key by 2.0**100", Function(): return {bits.u128.wrap(int.big(2) ** 100): "k"}[2.0 ** 100])
+show("i128 key by -5.0", Function(): return {bits.i128(-5): "k"}[-5.0])
+show("i64 min key by Integer", Function(): return {bits.i64(-9223372036854775807 - 1): "k"}[-9223372036854775807 - 1])
+
+# sum folds with the Bits' own +, which wraps; min and max order the values
+show("sum u8 wraps", Function(): return sum([bits.u8(200), bits.u8(100)]))
+show("sum with Integer start", Function(): return sum([bits.u8(1)], 5))
+show("sum empty keeps start", Function(): return sum([], bits.u8(7)))
+show("min max", Function(): return [min(bits.u8(3), bits.u8(2)), max([bits.i8(-1), bits.i8(5)])])
+
+# what does not take a Bits value
+show("abs(i8)", Function(): return abs(bits.i8(-3)))
+show("Integer(u8)", Function(): return Integer(bits.u8(3)))
+show("Float(u8)", Function(): return Float(bits.u8(3)))
+show("hex(u8)", Function(): return hex(bits.u8(3)))
+show("index by u8", Function(): return [1, 2, 3][bits.u8(1)])
+show("format(u8, x)", Function(): return format(bits.u8(5), "x"))
+show("u8(value = 1)", Function(): return bits.u8(value = 1))
+show("u8.wrap(value = 300)", Function(): return bits.u8.wrap(value = 300))
+show("not u8(0)", Function(): return not bits.u8(0))
+show("f-string", Function(): return f"{bits.i8(-5)}")

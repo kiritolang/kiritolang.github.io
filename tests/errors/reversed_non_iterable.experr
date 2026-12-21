@@ -1,1 +1,1 @@
-is not iterable
+:1:17: error: reversed expects an iterable, got 'Integer'

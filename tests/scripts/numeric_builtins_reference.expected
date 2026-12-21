@@ -146,7 +146,7 @@ True == 1 => False
 None == 0 => False
 None == None => True
 "1" == 1 => False
-1 < "a" => ERR unsupported operand type 'String' for comparison with 'Integer'
+1 < "a" => ERR type 'Integer' does not support the binary operator '<' with 'String'
 None < 1 => ERR type 'None' does not support the binary operator '<' with 'Integer'
 True < 2 => ERR type 'Bool' does not support the binary operator '<' with 'Integer'
 False < True => ERR type 'Bool' does not support the binary operator '<' with 'Bool'

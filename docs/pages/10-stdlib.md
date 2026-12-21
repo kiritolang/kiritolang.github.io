@@ -1622,7 +1622,7 @@ assert id(pair[0]) != id(shared)       # but a new one
 
 ## statistics
 
-`data` is a collection of numbers with a length (a List, Set or range, not a `map` or a generator).
+`data` is a collection of Integers and Floats with a length (a List, Set or range, not a `map` or a generator).
 
 - `mean(data) → Float` — the arithmetic mean; throws if `data` is empty.
 - `median(data) → Float` — the middle value, or the mean of the two middle values; throws if `data` is empty.
@@ -1641,8 +1641,9 @@ Sums are accumulated in Float, in order, so nothing overflows as an Integer woul
 different size lose their last digits. The mean and the median of finite numbers are always finite; a
 variance beyond the largest Float is `inf`, and so is its square root; a variance that fits is finite,
 however large the values (they are scaled by a power of two). The variances are exact to Float
-precision for large Integers that lie close together, such as timestamps. A String or a Bool is not a
-number: all functions except `mode` and `multimode` throw on it.
+precision for large Integers that lie close together, such as timestamps. Any other value (a String, a Bool, a
+`BigInt`) makes all functions except `mode` and `multimode` throw; convert a BigInt first (`x / 1` is its nearest
+Float).
 
 ---
 

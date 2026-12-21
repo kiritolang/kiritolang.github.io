@@ -88,6 +88,7 @@ constexpr const char* binOpSymbol(BinOp op) {
     return "?";
 }
 enum class UnOp { Neg, Not };
+constexpr const char* unOpSymbol(UnOp op) { return op == UnOp::Neg ? "-" : "not"; }
 
 // One frame of an error's call-stack traceback — the function, source file, and line that were
 // executing. Accumulated as an error unwinds (each escaped VM frame appends itself, innermost first),
@@ -295,6 +296,11 @@ inline std::optional<std::size_t> firstInvalidUtf8(std::string_view s) {
 inline std::string binaryText(int64_t a, const char* op, int64_t b) {
     return std::to_string(a) + " " + op + " " + std::to_string(b);
 }
+// ** binds tighter than unary minus, so a negative base is written in parentheses: -2 ** 64 would mean -(2 ** 64).
+inline std::string powerText(int64_t base, int64_t exp) {
+    const std::string digits = std::to_string(base);
+    return (base < 0 ? "(" + digits + ")" : digits) + " ** " + std::to_string(exp);
+}
 inline int64_t checkedAdd(int64_t a, int64_t b) {
     int64_t r;
     if (__builtin_add_overflow(a, b, &r)) throwIntegerOverflow(binaryText(a, "+", b));
@@ -340,10 +346,10 @@ inline int64_t checkedPow(int64_t base, int64_t exp) {
     if (base == -1) return (exp & 1) ? -1 : 1;
     int64_t result = 1, b = base;
     for (int64_t e = exp;;) {
-        if ((e & 1) && __builtin_mul_overflow(result, b, &result)) throwIntegerOverflow(binaryText(base, "**", exp));
+        if ((e & 1) && __builtin_mul_overflow(result, b, &result)) throwIntegerOverflow(powerText(base, exp));
         e >>= 1;
         if (e == 0) return result;
-        if (__builtin_mul_overflow(b, b, &b)) throwIntegerOverflow(binaryText(base, "**", exp));
+        if (__builtin_mul_overflow(b, b, &b)) throwIntegerOverflow(powerText(base, exp));
     }
 }
 // An unsigned C++ value as an Integer: exact, or it throws (the C++ API never bit-casts 2**63 and above to negative).

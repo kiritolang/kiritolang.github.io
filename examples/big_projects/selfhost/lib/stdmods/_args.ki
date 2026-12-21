@@ -28,5 +28,16 @@ var items = Function(v):
     if type(v) == "None":
         throw "type 'None' is not iterable"
     return List(v)
+# The elements of an iterable argument in a new List, for a native binding that words a value it cannot iterate
+# itself: `message`, then the value's type. Only that refusal of List() is reworded; an error raised while the
+# elements are produced (a guest _iter_ or _next_) passes through unchanged.
+var elements = Function(v, message):
+    var refusal = message + ", got '" + type(v) + "'"
+    if type(v) == "None":
+        throw refusal
+    try:
+        return List(v)
+    catch as e:
+        throw refusal if e == "List() argument must be iterable, got '" + type(v) + "'" else e
 # base ** exponent modulo a positive modulus: the builtin, for modules with a `pow` of their own.
 var modularpower = Function(base, exponent, modulus): return pow(base, exponent, modulus)

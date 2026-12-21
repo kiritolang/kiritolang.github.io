@@ -8,9 +8,9 @@
 4c [2, 1]
 5 ERR min() arg is an empty sequence
 5b ERR max() arg is an empty sequence
-5c ERR type 'Integer' is not iterable
-5d ERR type 'Integer' is not iterable
-5e ERR cannot order 'Integer' and 'String'
+5c ERR max() argument is not iterable, got 'Integer'
+5d ERR sorted() argument is not iterable, got 'Integer'
+5e ERR type 'Integer' does not support the binary operator '<' with 'String'
 5f [1, 'b']
 5g [0, 'z']
 5h 1
@@ -19,7 +19,7 @@
 7 ERR division by zero
 8 1
 8b 1
-9 ERR cannot order 'None' and 'None'
+9 ERR type 'None' does not support the binary operator '<' with 'None'
 9src [3, 1, 2, 0, 0]
 10 ERR argument 'x' must be Integer, got String
 11 ['T', 'Integer', 'String']

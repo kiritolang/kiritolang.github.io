@@ -17,5 +17,5 @@ True
 42
 choices from empty population
 choices: k must be non-negative
-type 'Integer' is not iterable
+choices expects an iterable population, got 'Integer'
 True

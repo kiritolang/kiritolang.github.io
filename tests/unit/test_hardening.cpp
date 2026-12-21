@@ -23,10 +23,10 @@ int main() {
         CHECK_THROWS_MSG(ev(vm, "pow(2, 3, 0)"), "pow modulus must be non-zero");
         CHECK_THROWS_MSG(ev(vm, "isinstance(5, 42)"), "isinstance second argument must be a class");
         CHECK_THROWS_MSG(ev(vm, "divmod(1, 0)"), "integer division by zero");
-        CHECK_THROWS_MSG(ev(vm, "reversed(5)"), "type 'Integer' is not iterable");
-        CHECK_THROWS_MSG(ev(vm, "all(5)"), "type 'Integer' is not iterable");
-        CHECK_THROWS_MSG(ev(vm, "List(5)"), "type 'Integer' is not iterable");
-        CHECK_THROWS_MSG(ev(vm, "Dict([1, 2, 3])"), "type 'Integer' is not iterable");
+        CHECK_THROWS_MSG(ev(vm, "reversed(5)"), "reversed expects an iterable, got 'Integer'");
+        CHECK_THROWS_MSG(ev(vm, "all(5)"), "all expects an iterable, got 'Integer'");
+        CHECK_THROWS_MSG(ev(vm, "List(5)"), "List() argument must be iterable, got 'Integer'");
+        CHECK_THROWS_MSG(ev(vm, "Dict([1, 2, 3])"), "Dict() items must be [key, value] pairs, got 'Integer'");
         // boundary values that must NOT throw
         CHECK(ev(vm, "chr(0)") == std::string(1, '\0'));
         CHECK(ev(vm, "chr(1114111)") != "");    // U+10FFFF is valid

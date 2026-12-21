@@ -217,9 +217,9 @@ assert sorted(["bb", "a", "ccc"], key = len, reverse = True) == ["ccc", "bb", "a
 assert sorted([]) == [], "sorted empty"
 # Stability: equal keys keep input order.
 assert sorted([[1, "a"], [1, "b"], [0, "c"]], key = Function(p): return p[0]) == [[0, "c"], [1, "a"], [1, "b"]], "sorted stable"
-assert "cannot order" in emsg(Function(): return sorted([1, "a"])), "sorted mixed types throws"
-assert "is not iterable" in emsg(Function(): return sorted(5)), "sorted non-iterable throws"
-assert "is not iterable" in emsg(Function(): return reversed(5)), "reversed non-iterable throws"
+assert "type 'String' does not support the binary operator '<' with 'Integer'" in emsg(Function(): return sorted([1, "a"])), "sorted mixed types throws"
+assert "sorted() argument is not iterable, got 'Integer'" in emsg(Function(): return sorted(5)), "sorted non-iterable throws"
+assert "reversed expects an iterable, got 'Integer'" in emsg(Function(): return reversed(5)), "reversed non-iterable throws"
 
 # ============================================================================
 # sum
@@ -240,7 +240,7 @@ assert sum([Money(1), Money(2)], Money(100)).amt == 103, "sum folds a value type
 assert "sum expects numbers" in emsg(Function(): return sum(["a", "b"])), "sum of strings throws (no concat)"
 assert "sum start must be a number" in emsg(Function(): return sum([1], "x")), "sum non-number start throws"
 assert "sum start must be a number" in emsg(Function(): return sum([[1]], [])), "sum List start throws (no concat)"
-assert "is not iterable" in emsg(Function(): return sum(5)), "sum non-iterable throws"
+assert "sum() argument is not iterable, got 'Integer'" in emsg(Function(): return sum(5)), "sum non-iterable throws"
 
 # ============================================================================
 # min / max
@@ -255,7 +255,7 @@ assert min(["ab", "c", "def"], key = len) == "c", "min key=len"
 assert min([5]) == 5, "min single-element iterable"
 assert "empty sequence" in emsg(Function(): return min([])), "min empty throws"
 assert "empty sequence" in emsg(Function(): return max([])), "max empty throws"
-assert "is not iterable" in emsg(Function(): return min(5)), "min single non-iterable throws"
+assert "min() argument is not iterable, got 'Integer'" in emsg(Function(): return min(5)), "min single non-iterable throws"
 assert "unexpected keyword argument 'bad'" in emsg(Function(): return min([1], bad = 1)), "min bad kwarg throws"
 
 # ============================================================================
@@ -267,8 +267,8 @@ assert all([1, 0]) == False, "all with falsy"
 assert any([]) == False, "any([]) False"
 assert any([0, 1]) == True, "any with truthy"
 assert any([0, 0, False]) == False, "any all falsy"
-assert "is not iterable" in emsg(Function(): return all(5)), "all non-iterable throws"
-assert "is not iterable" in emsg(Function(): return any(5)), "any non-iterable throws"
+assert "all expects an iterable, got 'Integer'" in emsg(Function(): return all(5)), "all non-iterable throws"
+assert "any expects an iterable, got 'Integer'" in emsg(Function(): return any(5)), "any non-iterable throws"
 
 # ============================================================================
 # abs
@@ -402,9 +402,9 @@ assert len(Set()) == 0, "Set() empty"
 assert len(Set([1, 1, 2, 2, 3])) == 3, "Set dedups"
 assert len(Dict()) == 0, "Dict() empty"
 assert Dict([[1, 2], [3, 4]]) == {1: 2, 3: 4}, "Dict from pairs"
-assert "is not iterable" in emsg(Function(): return List(5)), "List non-iterable throws"
-assert "is not iterable" in emsg(Function(): return Set(5)), "Set non-iterable throws"
-assert "is not iterable" in emsg(Function(): return Dict(5)), "Dict non-iterable throws"
+assert "List() argument must be iterable, got 'Integer'" in emsg(Function(): return List(5)), "List non-iterable throws"
+assert "Set() argument must be iterable, got 'Integer'" in emsg(Function(): return Set(5)), "Set non-iterable throws"
+assert "Dict() argument must be iterable of pairs, got 'Integer'" in emsg(Function(): return Dict(5)), "Dict non-iterable throws"
 assert "[key, value] pairs" in emsg(Function(): return Dict([[1, 2, 3]])), "Dict bad pair length throws"
 
 # ============================================================================

@@ -1,14 +1,14 @@
 # A built-in method given more positional arguments than it has parameters must throw, like a builtin function does
 # (len(1, 2) -> "takes at most 1 positional argument(s) but 2 given"). Regression for the symptom that makeMethod's
 # positional fast path forwarded every argument unchecked, so "a b".split(" ", 1, 2) or d.get(k, d1, d2) silently
-# dropped the surplus. Each line prints "rejected" when the call throws and "ACCEPTED <result>" when it does not;
-# the wording of the error is left to the fix. String.format is variadic and must keep accepting any count.
+# dropped the surplus. Each line prints "rejected:" and the message when the call throws, "ACCEPTED <result>" when it does not,
+# so a call refused for another reason (a bad argument value) is noticed. String.format is variadic and must keep accepting any count.
 var io = import("io")
 var check = Function(label, f):
     try:
         io.print(label, "ACCEPTED", f())
     catch as e:
-        io.print(label, "rejected")
+        io.print(label, "rejected:", e)
 check("str.upper", Function(): return "a".upper(1))
 check("str.lower", Function(): return "a".lower(1))
 check("str.isdigit", Function(): return "a".isdigit(1))
@@ -67,6 +67,24 @@ check("bytes.hex", Function(): return Bytes([1]).hex(1))
 check("bytes.decode", Function(): return Bytes([1]).decode("utf-8", 1))
 check("bytes.apply", Function(): return Bytes([1]).apply(String, 1))
 check("slice.indices", Function(): return slice(1, 2).indices(5, 1))
+# The rest of each type's documented methods (09-types.md):
+check("str.join", Function(): return ",".join(["a"], 1))
+check("str.rfind", Function(): return "a".rfind("a", 0, 1, 2))
+check("str.index", Function(): return "a".index("a", 0, 1, 2))
+check("str.rindex", Function(): return "a".rindex("a", 0, 1, 2))
+check("str.removesuffix", Function(): return "a".removesuffix("a", 1))
+check("str.rjust", Function(): return "a".rjust(3, " ", 1))
+check("str.rpartition", Function(): return "a".rpartition("a", 1))
+check("list.count", Function(): return [1].count(1, 2))
+check("set.contains", Function(): return {1}.contains(1, 2))
+check("set.intersection", Function(): return {1}.intersection([1], 2))
+check("set.difference", Function(): return {1}.difference([1], 2))
+check("set.symmetricdifference", Function(): return {1}.symmetricdifference([1], 2))
+check("set.issuperset", Function(): return {1}.issuperset([1], 2))
+check("set.isdisjoint", Function(): return {1}.isdisjoint([1], 2))
+check("dict.update", Function(): return {1: 2}.update({}, 2))
+check("int.compare", Function(): return (1).compare(1, 0.0, 0.0, 1))
+check("float.repr", Function(): return (1.5).repr(1))
 # Already checked today, kept as the reference behaviour:
 check("list.append", Function(): return [1].append(1, 2))
 check("set.add", Function(): return {1}.add(1, 2))

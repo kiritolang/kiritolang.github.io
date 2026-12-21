@@ -1,0 +1,2 @@
+# A sequence cut short by the closing quote: E2 82 starts a three-byte character (E2 82 AC is the euro sign).
+var s = "aâ‚"

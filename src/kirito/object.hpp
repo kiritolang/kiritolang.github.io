@@ -308,8 +308,8 @@ inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value);
 inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value, std::size_t entryIndex);
 
 // Object::binary is defined in runtime.hpp: its message names the right operand, which needs the arena.
-inline Handle Object::unary(KiritoVM&, UnOp, Handle) {
-    throw KiritoError("type '" + typeName() + "' does not support this unary operator");
+inline Handle Object::unary(KiritoVM&, UnOp op, Handle) {
+    throw unsupportedUnaryError(typeName(), op);
 }
 inline Handle Object::call(KiritoVM&, std::span<const Handle>) {
     throw KiritoError("type '" + typeName() + "' is not callable");
@@ -344,8 +344,9 @@ inline Handle singleKey(const Object& self, std::span<const Handle> keys) {
 inline Handle Object::slice(KiritoVM&, Handle, Handle, Handle) {
     throw KiritoError("type '" + typeName() + "' does not support slicing");
 }
+// Not iterable: nothing, so the caller words the error for its own call (notIterableError), naming it.
 inline std::optional<std::vector<Handle>> Object::iterate(KiritoVM&) {
-    throw KiritoError("type '" + typeName() + "' is not iterable");
+    return std::nullopt;
 }
 inline std::optional<int64_t> Object::length(KiritoVM&) {
     throw KiritoError("type '" + typeName() + "' has no length");

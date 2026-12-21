@@ -1,0 +1,31 @@
+"a" - "a" => ERR type 'String' does not support the binary operator '-' with 'String'
+"a" / 2 => ERR type 'String' does not support the binary operator '/' with 'Integer'
+"a" ** 2 => ERR type 'String' does not support the binary operator '**' with 'Integer'
+"a" < 1 => ERR type 'String' does not support the binary operator '<' with 'Integer'
+1 + None => ERR type 'Integer' does not support the binary operator '+' with 'None'
+1.5 - "a" => ERR type 'Float' does not support the binary operator '-' with 'String'
+1 < "a" => ERR type 'Integer' does not support the binary operator '<' with 'String'
+-[1] => ERR type 'List' does not support the unary operator '-'
+-"a" => ERR type 'String' does not support the unary operator '-'
+-True => ERR type 'Bool' does not support the unary operator '-'
+{1: 2} + {3: 4} (reference) => ERR type 'Dict' does not support the binary operator '+' with 'Dict'
+1 < None => ERR type 'Integer' does not support the binary operator '<' with 'None'
+2.5 // [1] => ERR type 'Float' does not support the binary operator '//' with 'List'
+[1] < 1 => ERR type 'List' does not support the binary operator '<' with 'Integer'
+[1] >= "a" => ERR type 'List' does not support the binary operator '>=' with 'String'
+[[1]] < [["a"]] (elements) => ERR type 'Integer' does not support the binary operator '<' with 'String'
+sorted([1, "a"]) => ERR type 'String' does not support the binary operator '<' with 'Integer'
+min([None, 1]) => ERR type 'Integer' does not support the binary operator '<' with 'None'
+[3, None].sort() => ERR type 'None' does not support the binary operator '<' with 'Integer'
+Complex < Complex => ERR complex numbers are not ordered (no <, <=, >, >=)
+Complex // 2 => ERR type 'Complex' does not support the binary operator '//' with 'Integer'
+BigInt % "a" => ERR BigInt arithmetic expects a BigInt or Integer
+BigInt ** None => ERR BigInt arithmetic expects a BigInt or Integer
+Matrix / Matrix => ERR type 'Matrix' does not support the binary operator '/' with 'Matrix'
+-(Matrix) => ERR type 'Matrix' does not support the unary operator '-'
+-(Complex) (supported) => -1.0-2.0i
+-(BigInt) (supported) => -2
+-(Tensor) (supported) => [-1.0]
+1 + 2.5 (supported) => 3.5
+"a" < "b" (supported) => True
+[1] < [2] (supported) => True

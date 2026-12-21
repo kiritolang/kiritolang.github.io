@@ -100,9 +100,9 @@ var _readNumber = Function(src, n, i, line, col):
         while i < n and src[i] in allowed:
             digits = digits + src[i]
             i = i + 1
+        _rejectGlued(src, n, start, i, line, col)      # first: 0b2 is reported whole, not as the bare prefix
         if len(digits) == 0:
             lexError(line, col, "invalid numeric literal '0" + base + "'")
-        _rejectGlued(src, n, start, i, line, col)
         var radix = 16 if base in "xX" else (8 if base in "oO" else 2)
         return [_intToken(digits, radix, line, col, start, i), i]
     while i < n and _isDigit(src[i]):

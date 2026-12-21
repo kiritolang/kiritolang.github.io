@@ -1,0 +1,21 @@
+# slice(...).indices() without its required length must throw, the same way on every run. It read the argument
+# span past its end (Args::operator[] is unchecked and makeMethod's positional fast path does not pad), so it
+# returned [1, 1, 1] for slice(1, 2) and "length expected Integer, got 'None'" for slice(None, None, -1): a
+# stale stack slot taken as the length. It throws the arity error now.
+# The keyword form and the documented results (Python's slice.indices) are pinned alongside.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("slice(1, 2).indices()", Function(): return slice(1, 2).indices())
+show("slice(None, None, -1).indices()", Function(): return slice(None, None, -1).indices())
+var keep = [7, 8, 9]
+show("after a call that left values on the stack", Function(): return slice(keep[0], keep[1]).indices())
+show("slice(1, 2).indices(length = 5)", Function(): return slice(1, 2).indices(length = 5))
+show("slice(None, None, -1).indices(5)", Function(): return slice(None, None, -1).indices(5))
+show("slice(-100, 100).indices(5)", Function(): return slice(-100, 100).indices(5))
+show("slice(1, 2).indices(0)", Function(): return slice(1, 2).indices(0))
+show("slice(1, 2).indices(-1)", Function(): return slice(1, 2).indices(-1))
+show("slice(1, 2, 0).indices(5)", Function(): return slice(1, 2, 0).indices(5))

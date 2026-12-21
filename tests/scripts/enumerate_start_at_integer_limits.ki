@@ -1,0 +1,32 @@
+# enumerate's counter at the Integer limits: the index MAX itself is produced (one element, or a loop that breaks
+# there), the step past it throws the overflow error only when a further element needs it (overflow throws, a 2.0.0
+# decision), and an empty source at MAX or a start at MIN never overflows. Same with and without inlining.
+var io = import("io")
+var t = Function(label, f):
+    try:
+        io.print(label, f())
+    catch as e:
+        io.print(label, "ERR", e)
+var forOne = Function():
+    var r = []
+    for p in enumerate(["a"], 9223372036854775807):
+        r.append(p)
+    return r
+var breakAtMax = Function():
+    var r = []
+    for p in enumerate([1, 2, 3], 9223372036854775807):
+        r.append(p)
+        break
+    return r
+var twoThenFail = Function():
+    var r = []
+    for p in enumerate([1, 2, 3], 9223372036854775806):
+        r.append(p)
+    return r
+t("one at MAX", Function(): return List(enumerate([1], 9223372036854775807)))
+t("for one at MAX", forOne)
+t("break at MAX", breakAtMax)
+t("two at MAX-1", Function(): return List(enumerate([1, 2], 9223372036854775806)))
+t("three at MAX-1 (for)", twoThenFail)
+t("MIN", Function(): return List(enumerate([1, 2], -9223372036854775807 - 1)))
+t("empty at MAX", Function(): return List(enumerate([], 9223372036854775807)))

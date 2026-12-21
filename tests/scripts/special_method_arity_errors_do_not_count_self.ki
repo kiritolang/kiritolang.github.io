@@ -23,4 +23,6 @@ var setter = Function():
     x[1, 2] = 3
 tryit(setter)
 tryit(Function(): return M() + 1)
+# -M() passes NO argument to _neg_(self, extra): a too-FEW case, kept here as the unary reference (see
+# special_method_too_few_arguments.ki for the rest).
 tryit(Function(): return -M())

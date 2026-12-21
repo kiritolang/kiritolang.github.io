@@ -1,0 +1,23 @@
+# upper()/lower() over every code point of ASCII, Latin-1 and Latin Extended-A (U+0000-U+017F), the range 09-types.md
+# calls Unicode-aware: each prints the code points whose case changes, as [code point, upper, lower] (decimal). The
+# expected list is Python's str.upper/str.lower restricted to the documented 1:1 rule (Unicode's simple case mapping):
+# a 1:many result (ß -> SS, ŉ -> ʼN) leaves the character unchanged, İ lowers to plain i, and µ keeps itself because
+# its uppercase (U+039C) is Greek, outside the range. Each result is one code point; a String of all 384 keeps its length
+# under both, and does NOT round-trip (ı -> I -> i, ſ -> S -> s), as in the same model.
+var io = import("io")
+var changed = []
+var all = ""
+var cp = 0
+while cp < 0x180:
+    var c = chr(cp)
+    var up = c.upper()
+    var lo = c.lower()
+    if len(up) != 1 or len(lo) != 1:
+        io.print("not 1:1 at", cp)
+    if up != c or lo != c:
+        changed.append([cp, ord(up), ord(lo)])
+    all = all + c
+    cp = cp + 1
+io.print(len(changed))
+io.print(changed)
+io.print(len(all.upper()), len(all.lower()), all.upper().lower() == all.lower(), all.lower().upper() == all.upper())

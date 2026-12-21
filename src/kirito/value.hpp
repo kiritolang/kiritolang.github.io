@@ -889,11 +889,12 @@ public:
         : vm_(&vm), a_(a), fn_(fn) {}
     std::size_t size() const { return a_.size(); }
     bool empty() const { return a_.empty(); }
-    Value operator[](std::size_t i) const { return Value(*vm_, a_[i]); }
+    // Checked like at(): a native body that reads past the span it was given would otherwise read stale VM stack slots.
+    Value operator[](std::size_t i) const { return at(i); }
     Value at(std::size_t i) const {
         if (i >= a_.size())
             throw KiritoError(std::string(fn_) + " missing argument " + std::to_string(i + 1));
-        return (*this)[i];
+        return Value(*vm_, a_[i]);
     }
     Value opt(std::size_t i, Value dflt) const { return i < a_.size() ? (*this)[i] : dflt; }
     // Raw underlying span, for delegating to the low-layer protocol.

@@ -1,1 +1,1 @@
-must be an Integer
+:2:20: error: bitand: a must be an Integer or Bits

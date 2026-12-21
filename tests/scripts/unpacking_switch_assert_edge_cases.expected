@@ -5,7 +5,7 @@
 5 []
 6 ['x', 'y']
 7 ['k', 'j']
-8 ERR type 'Integer' is not iterable
+8 ERR cannot unpack non-iterable 'Integer'
 9 [2, 1]
 10 [1, [0, 9]]
 11 [[1, [2, 3]], [4, []], ['x', ['y']]]

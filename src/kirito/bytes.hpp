@@ -314,7 +314,7 @@ inline Handle makeBytes(KiritoVM& vm, Handle x, const std::string& enc = "utf-8"
     auto it = o.iterate(vm);
     // Any iterable of Integers is accepted (Set/range/Dict-keys too), coherent with Kirito's iteration
     // protocol — so the message says "iterable", not "List", to match what the code actually takes.
-    if (!it) throw KiritoError("Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes");
+    if (!it) throw notIterableError("Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes", o.typeName());
     std::string out;
     out.reserve(it->size());
     for (Handle h : *it) {

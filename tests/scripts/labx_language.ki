@@ -158,7 +158,7 @@ assert raises_msg(forBad, "expected 2 values to unpack, got 1"), "for-unpack mis
 var nonIter = Function():
     var a, b = 42
     return [a, b]
-assert raises_msg(nonIter, "is not iterable"), "unpack a non-iterable throws"
+assert raises_msg(nonIter, "cannot unpack non-iterable"), "unpack a non-iterable throws"
 
 # =====================================================================================
 # 4. CONTROL FLOW — if/elif/else, while, for, break/continue, pass/todo/discard, return

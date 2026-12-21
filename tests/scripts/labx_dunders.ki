@@ -35,8 +35,8 @@ class Money:
 assert (Money(3) + Money(5)).n == 8, "instance-on-left _add_"
 assert (Money(3) * 4).n == 12, "instance-on-left _mul_"
 # Number on the left, instance on the right -> NO reflected dunder -> throws
-assert raises_msg(Function(): return 3 + Money(5), "unsupported operand"), "3 + Money throws (no reflected _add_)"
-assert raises_msg(Function(): return 4 * Money(5), "unsupported operand"), "4 * Money throws (no reflected _mul_)"
+assert raises_msg(Function(): return 3 + Money(5), "type 'Integer' does not support the binary operator '+' with 'Money'"), "3 + Money throws (no reflected _add_)"
+assert raises_msg(Function(): return 4 * Money(5), "type 'Integer' does not support the binary operator '*' with 'Money'"), "4 * Money throws (no reflected _mul_)"
 assert raises(Function(): return 3 < Money(5)), "3 < Money throws (no reflected _gt_ on the number)"
 # ==/!= ARE symmetric: a bare number on the left consults the right instance's _eq_.
 class ReflEq:

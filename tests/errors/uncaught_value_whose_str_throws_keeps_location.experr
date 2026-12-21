@@ -1,1 +1,1 @@
-uncaught_value_whose_str_throws_keeps_location.ki:5:1: error: uncaught exception:
+uncaught_value_whose_str_throws_keeps_location.ki:5:1: error: uncaught exception: <Unprintable object> (its _str_ threw a value)

@@ -1684,7 +1684,7 @@ inline Handle TensorVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs)
         }
         // --- arithmetic + - * / ---
         char c = op == BinOp::Add ? '+' : op == BinOp::Sub ? '-' : op == BinOp::Mul ? '*' : op == BinOp::Div ? '/' : 0;
-        if (!c) throw KiritoError("Tensor does not support this operator (use .matmul for matrix products)");
+        if (!c) throw unsupportedBinaryError("Tensor", op, vm.arena().deref(rhs).typeName());
         if (ot) {  // tensor OP tensor
             if (!isComplex() && !ot->isComplex()) return tns::g_binop(vm, c, self, rhs);
             // A grad-tracking Float operand combined with a Complex one produces a (non-grad) Complex
@@ -1724,7 +1724,7 @@ inline Handle TensorVal::slice(KiritoVM& vm, Handle start, Handle stop, Handle s
 }
 
 inline Handle TensorVal::unary(KiritoVM& vm, UnOp op, Handle self) {
-    if (op != UnOp::Neg) throw KiritoError("Tensor does not support this unary operator");
+    if (op != UnOp::Neg) throw unsupportedUnaryError("Tensor", op);
     if (isComplex()) return tns::make(vm, tensor::negate(std::get<CT>(store)));
     return tns::g_neg(vm, self);
 }

@@ -1,0 +1,29 @@
+prod [MIN, -1] !! prod result too large for Integer
+prod [MIN, 1] -> -9223372036854775808 Integer
+prod [2**62, -2] -> -9223372036854775808 Integer
+prod [-2**62, 2] -> -9223372036854775808 Integer
+prod [2**62, 2] !! prod result too large for Integer
+prod [2**62, 2, 0] -> 0 Integer
+prod [0, 2**62, 2] -> 0 Integer
+prod [2**62, 2, -1] -> -9223372036854775808 Integer
+prod [-1, -1, MIN] -> -9223372036854775808 Integer
+prod [] -> 1 Integer
+gcd(MIN, 0) !! gcd result too large for Integer
+gcd(MIN, 2) -> 2 Integer
+gcd(MIN, MIN) !! gcd result too large for Integer
+gcd(0, 0) -> 0 Integer
+int.gcd(MIN, 0) -> 9223372036854775808 BigInt
+lcm(MIN, 1) !! lcm result too large for Integer
+lcm(2**62, 2) -> 4611686018427387904 Integer
+lcm(2**62, 3) !! lcm result too large for Integer
+lcm(0, MIN) -> 0 Integer
+factorial(20) -> 2432902008176640000 Integer
+factorial(21) !! factorial result too large for Integer
+comb(66,33) -> 7219428434016265740 Integer
+comb(67,33) !! comb/perm result too large for Integer
+comb(62,31) -> 465428353255261088 Integer
+perm(20,20) -> 2432902008176640000 Integer
+perm(21,21) !! comb/perm result too large for Integer
+perm(MAX,1) -> 9223372036854775807 Integer
+comb(MAX,MAX-1) -> 9223372036854775807 Integer
+comb(MAX,2) !! comb/perm result too large for Integer

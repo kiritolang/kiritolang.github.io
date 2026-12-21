@@ -1,0 +1,20 @@
+qualified unknown module: ERR unknown type 'nosuchmod:Shape' in isinstance (name a built-in type or a class that exists)
+qualified builtin: ERR unknown type 'io:Integer' in isinstance (name a built-in type or a class that exists)
+empty name: ERR isinstance second argument must be a class, a built-in type, or a type-name String
+colon only: ERR unknown type ':' in isinstance (name a built-in type or a class that exists)
+sub of base: True
+base of sub: False
+class value: True
+Integer number: True
+Bool is Integer?: False
+Bool is Number?: False
+type int 5: ERR isinstance second argument must be a class, a built-in type, or a type-name String
+lowercase integer: ERR unknown type 'integer' in isinstance (name a built-in type or a class that exists)
+Socket, net not imported: False
+None type: True
+NoneType: ERR unknown type 'NoneType' in isinstance (name a built-in type or a class that exists)
+Function: True
+Iterator: True
+map: True
+typo catch, no throw: no throw
+typo catch, different throw: ERR unknown type 'Strng' in catch (name a built-in type or a class that exists)

@@ -615,7 +615,7 @@ class MulOnly:
         self.v = v
     var _mul_ = Function(self, k):
         return MulOnly(self.v * k)
-ok("unsupported operand type 'MulOnly'" in prose_err(Function(): return 3 * MulOnly(2)), "no reflected operator: instance must be on the left")
+ok("type 'Integer' does not support the binary operator '*' with 'MulOnly'" in prose_err(Function(): return 3 * MulOnly(2)), "no reflected operator: instance must be on the left")
 var ann_ret = Function(x) -> Integer:
     if x > 0:
         return 1

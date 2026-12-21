@@ -1,0 +1,15 @@
+# The overflow message names the operation "as the user wrote it" (common.hpp). In Kirito -2 ** 64 is -(2 ** 64)
+# (the golden integer_overflow_folded_at_compile_time pins that), so a negative base must be written (-2) ** 64,
+# or the message names a different expression than the one that failed. The other operators need no parentheses:
+# "0 - -9223372036854775808" and "-9223372036854775808 * -1" read correctly.
+var io = import("io")
+var report = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "->", e)
+var b = -2
+report("(-2) ** 64", Function(): return b ** 64)
+report("pow(-3, 41)", Function(): return pow(-3, 41))
+report("(-2) ** 63 fits", Function(): return b ** 63)
+report("2 ** 63", Function(): return 2 ** 63)

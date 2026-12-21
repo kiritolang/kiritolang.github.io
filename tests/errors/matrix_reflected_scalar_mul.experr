@@ -1,1 +1,1 @@
-unsupported operand
+:3:11: error: type 'Integer' does not support the binary operator '*' with 'Matrix'

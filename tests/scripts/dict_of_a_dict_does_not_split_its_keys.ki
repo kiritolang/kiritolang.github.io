@@ -1,8 +1,7 @@
-# Dict(d) for a Dict d iterates d's KEYS as if they were [key, value] pairs, so a Dict whose keys are 2-character
-# Strings silently becomes garbage ({'ab': 1} -> {'a': 'b'}) and any other Dict throws "type 'Integer' is not
-# iterable". d.update(other) accepts a Dict, List(xs)/Set(s) copy their own type, and CPython's dict(d) copies:
-# Dict(d) must give a copy with the same pairs (or, if the maintainer prefers, throw for every Dict — then this file
-# changes to expect the error). tests/scripts/r9_builtins_err.ki's "Dict(dict) throws" only holds for 1-char keys.
+# Dict(d) of a Dict copies it, like List(xs) and Set(s) (maintainer decision 2026-12-20; CPython's dict(d)). Regression:
+# Dict(d) iterated d's KEYS as if they were [key, value] pairs, so {'ab': 1} became {'a': 'b'} and any other Dict threw
+# "type 'Integer' is not iterable". The copy has the same pairs and is a new Dict; dict_copy_constructor_edge_cases.ki
+# covers shallowness, order, cycles and the error shapes.
 var io = import("io")
 var src = {"ab": 1, "cd": 2}
 var copy = Dict(src)

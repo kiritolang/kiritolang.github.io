@@ -180,10 +180,12 @@ class Complex:
         return _divide(self.re, self.im, b.re, b.im)
     var _pow_ = Function(self, o): return power(self, coerce(o, "Complex arithmetic"))
     var _neg_ = Function(self): return Complex(-self.re, -self.im)
-    var _mod_ = Function(self, o):
+    # The native message of an operator Complex lacks, after the operand is checked as for the others.
+    var _unsupported = Function(self, symbol, o):
         discard coerce(o, "Complex arithmetic")
-        throw "Complex does not support this operator"
-    var _floordiv_ = _mod_
+        throw "type 'Complex' does not support the binary operator '" + symbol + "' with '" + type(o) + "'"
+    var _mod_ = Function(self, o): return self._unsupported("%", o)
+    var _floordiv_ = Function(self, o): return self._unsupported("//", o)
     var _lt_ = Function(self, o): throw "complex numbers are not ordered (no <, <=, >, >=)"
     var _le_ = _lt_
     var _gt_ = _lt_

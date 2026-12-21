@@ -1,0 +1,39 @@
+# Too FEW arguments to a special method reached through an operator, a builtin or an index, the counterpart of
+# special_method_arity_errors_do_not_count_self.ki (which takes too many). Each special method below declares one
+# parameter more than its protocol passes; the error names the missing parameter (12-exceptions.md: "function missing
+# required argument '<name>'"). A protocol that passes MORE than declared reports the method by name.
+var io = import("io")
+var tryit = Function(label, thunk):
+    try:
+        discard thunk()
+        io.print(label, "no error?!")
+    catch as e:
+        io.print(label, "=>", e)
+class M:
+    var m2 = Function(self, a): return a
+    var _call_ = Function(self, a, b = 2): return [a, b]
+    var _getitem_ = Function(self, k, j): return k
+    var _setitem_ = Function(self, k): pass
+    var _add_ = Function(self, o, p): return 1
+    var _neg_ = Function(self, extra): return 2
+    var _eq_ = Function(self): return True
+    var _len_ = Function(self, x): return 1
+    var _str_ = Function(self, x): return "s"
+    var _contains_ = Function(self): return True
+    var _bool_ = Function(self, x): return True
+    var _hash_ = Function(self, x): return 1
+tryit("method m2()", Function(): return M().m2())
+tryit("call M()()", Function(): return M()())
+tryit("index M()[1]", Function(): return M()[1])
+var setter = Function():
+    var x = M()
+    x[1] = 3
+tryit("store x[1] = 3", setter)
+tryit("M() + 1", Function(): return M() + 1)
+tryit("-M()", Function(): return -M())
+tryit("M() == 1", Function(): return M() == 1)
+tryit("len(M())", Function(): return len(M()))
+tryit("String(M())", Function(): return String(M()))
+tryit("1 in M()", Function(): return 1 in M())
+tryit("Bool(M())", Function(): return Bool(M()))
+tryit("{M(): 1}", Function(): return {M(): 1})

@@ -1,0 +1,5 @@
+True True 7 [131072, 32, 120, 128512, 46, 107, 105]
+astral script ran
+False True True True
+import("io").print("astral script ran")
+False

@@ -148,12 +148,12 @@ inline Handle ComplexVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
         case BinOp::Ne: { return vm.makeBool(z != b); } break;
         default: { } break;
     }
-    throw KiritoError("Complex does not support this operator");
+    throw unsupportedBinaryError("Complex", op, vm.arena().deref(rhs).typeName());
 }
 
 inline Handle ComplexVal::unary(KiritoVM& vm, UnOp op, Handle) {
     if (op == UnOp::Neg) return cpx::make(vm, -z);
-    throw KiritoError("Complex does not support this unary operator");
+    throw unsupportedUnaryError("Complex", op);
 }
 
 inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) {
@@ -328,7 +328,7 @@ inline Handle ComplexMatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rh
     } catch (const tensor::TensorError& e) {
         throw KiritoError(e.what());
     }
-    throw KiritoError("ComplexMatrix does not support this operator");
+    throw unsupportedBinaryError("ComplexMatrix", op, vm.arena().deref(rhs).typeName());
 }
 
 inline Handle ComplexMatrixVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {

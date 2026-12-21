@@ -1,6 +1,8 @@
 # Bytes construction, indexing, slicing, operators, decode (incl. malformed, overlong and surrogate UTF-8), hex and fromhex,
-# checked against CPython 3 bytes. Documented differences: 'in' with an out-of-range Integer is False rather than an error,
-# and a repr escapes a quote with a backslash. An ERR line pins Kirito's message for a call CPython rejects too.
+# checked against CPython 3 bytes. Differences: Bytes(String) encodes as UTF-8 without an explicit encoding (CPython:
+# TypeError), Bytes(None) is empty (TypeError), a Bool is not a byte (CPython: Bytes([True]) is b'\x01'), 'in' with an
+# out-of-range Integer is False rather than an error, and a repr always uses single quotes, escaping a quote with a
+# backslash (CPython switches to double quotes for b"'"). An ERR line pins Kirito's message for a call CPython rejects too.
 var io = import("io")
 # Prints the value of each expression, or ERR and the message it throws.
 var show = Function(label, f):
@@ -102,3 +104,4 @@ show("Bytes([1, 2, 3])[1:2][0]", Function(): return Bytes([1, 2, 3])[1:2][0])
 show("Bytes([5]) <= Bytes([5])", Function(): return Bytes([5]) <= Bytes([5]))
 show("fromhex(\"ff\").hex()", Function(): return fromhex("ff").hex())
 show("fromhex(\"0g\")", Function(): return fromhex("0g"))
+show("String(Bytes([39]))  (CPython: b\"'\")", Function(): return String(Bytes([39])))

@@ -1,62 +1,79 @@
-str.upper rejected
-str.lower rejected
-str.isdigit rejected
-str.isalpha rejected
-str.isalnum rejected
-str.isspace rejected
-str.islower rejected
-str.isupper rejected
-str.strip rejected
-str.lstrip rejected
-str.rstrip rejected
-str.split rejected
-str.replace rejected
-str.startswith rejected
-str.endswith rejected
-str.find rejected
-str.count rejected
-str.center rejected
-str.ljust rejected
-str.zfill rejected
-str.partition rejected
-str.removeprefix rejected
-str.encode rejected
-str.levenshtein rejected
-str.apply rejected
-list.copy rejected
-list.clear rejected
-list.reverse rejected
-list.pop rejected
-list.extend rejected
-list.insert rejected
-list.remove rejected
-list.index rejected
-list.sort rejected
-list.apply rejected
-dict.keys rejected
-dict.values rejected
-dict.items rejected
-dict.copy rejected
-dict.clear rejected
-dict.popitem rejected
-dict.get rejected
-dict.pop rejected
-dict.setdefault rejected
-dict.remove rejected
-dict.apply rejected
-set.copy rejected
-set.clear rejected
-set.pop rejected
-set.discard rejected
-set.remove rejected
-set.union rejected
-set.issubset rejected
-set.apply rejected
-bytes.hex rejected
-bytes.decode rejected
-bytes.apply rejected
-slice.indices rejected
-list.append rejected
-set.add rejected
-float.compare rejected
+str.upper rejected: upper() takes at most 0 positional argument(s) but 1 given
+str.lower rejected: lower() takes at most 0 positional argument(s) but 1 given
+str.isdigit rejected: isdigit() takes at most 0 positional argument(s) but 1 given
+str.isalpha rejected: isalpha() takes at most 0 positional argument(s) but 1 given
+str.isalnum rejected: isalnum() takes at most 0 positional argument(s) but 1 given
+str.isspace rejected: isspace() takes at most 0 positional argument(s) but 1 given
+str.islower rejected: islower() takes at most 0 positional argument(s) but 1 given
+str.isupper rejected: isupper() takes at most 0 positional argument(s) but 1 given
+str.strip rejected: strip() takes at most 1 positional argument(s) but 2 given
+str.lstrip rejected: lstrip() takes at most 1 positional argument(s) but 2 given
+str.rstrip rejected: rstrip() takes at most 1 positional argument(s) but 2 given
+str.split rejected: split() takes at most 2 positional argument(s) but 3 given
+str.replace rejected: replace() takes at most 3 positional argument(s) but 4 given
+str.startswith rejected: startswith() takes at most 3 positional argument(s) but 4 given
+str.endswith rejected: endswith() takes at most 3 positional argument(s) but 4 given
+str.find rejected: find() takes at most 3 positional argument(s) but 4 given
+str.count rejected: count() takes at most 3 positional argument(s) but 4 given
+str.center rejected: center() takes at most 2 positional argument(s) but 3 given
+str.ljust rejected: ljust() takes at most 2 positional argument(s) but 3 given
+str.zfill rejected: zfill() takes at most 1 positional argument(s) but 2 given
+str.partition rejected: partition() takes at most 1 positional argument(s) but 2 given
+str.removeprefix rejected: removeprefix() takes at most 1 positional argument(s) but 2 given
+str.encode rejected: encode() takes at most 1 positional argument(s) but 2 given
+str.levenshtein rejected: levenshtein() takes at most 1 positional argument(s) but 2 given
+str.apply rejected: apply() takes at most 1 positional argument(s) but 2 given
+list.copy rejected: copy() takes at most 0 positional argument(s) but 1 given
+list.clear rejected: clear() takes at most 0 positional argument(s) but 1 given
+list.reverse rejected: reverse() takes at most 0 positional argument(s) but 1 given
+list.pop rejected: pop() takes at most 1 positional argument(s) but 2 given
+list.extend rejected: extend() takes at most 1 positional argument(s) but 2 given
+list.insert rejected: insert() takes at most 2 positional argument(s) but 3 given
+list.remove rejected: remove() takes at most 1 positional argument(s) but 2 given
+list.index rejected: index() takes at most 3 positional argument(s) but 4 given
+list.sort rejected: sort() takes at most 2 positional argument(s) but 3 given
+list.apply rejected: apply() takes at most 1 positional argument(s) but 2 given
+dict.keys rejected: keys() takes at most 0 positional argument(s) but 1 given
+dict.values rejected: values() takes at most 0 positional argument(s) but 1 given
+dict.items rejected: items() takes at most 0 positional argument(s) but 1 given
+dict.copy rejected: copy() takes at most 0 positional argument(s) but 1 given
+dict.clear rejected: clear() takes at most 0 positional argument(s) but 1 given
+dict.popitem rejected: popitem() takes at most 0 positional argument(s) but 1 given
+dict.get rejected: get() takes at most 2 positional argument(s) but 3 given
+dict.pop rejected: pop() takes at most 2 positional argument(s) but 3 given
+dict.setdefault rejected: setdefault() takes at most 2 positional argument(s) but 3 given
+dict.remove rejected: remove() takes at most 1 positional argument(s) but 2 given
+dict.apply rejected: apply() takes at most 1 positional argument(s) but 2 given
+set.copy rejected: copy() takes at most 0 positional argument(s) but 1 given
+set.clear rejected: clear() takes at most 0 positional argument(s) but 1 given
+set.pop rejected: pop() takes at most 0 positional argument(s) but 1 given
+set.discard rejected: discard() takes at most 1 positional argument(s) but 2 given
+set.remove rejected: remove() takes at most 1 positional argument(s) but 2 given
+set.union rejected: union() takes at most 1 positional argument(s) but 2 given
+set.issubset rejected: issubset() takes at most 1 positional argument(s) but 2 given
+set.apply rejected: apply() takes at most 1 positional argument(s) but 2 given
+bytes.hex rejected: hex() takes at most 0 positional argument(s) but 1 given
+bytes.decode rejected: decode() takes at most 1 positional argument(s) but 2 given
+bytes.apply rejected: apply() takes at most 1 positional argument(s) but 2 given
+slice.indices rejected: indices() takes at most 1 positional argument(s) but 2 given
+str.join rejected: join() takes at most 1 positional argument(s) but 2 given
+str.rfind rejected: rfind() takes at most 3 positional argument(s) but 4 given
+str.index rejected: index() takes at most 3 positional argument(s) but 4 given
+str.rindex rejected: rindex() takes at most 3 positional argument(s) but 4 given
+str.removesuffix rejected: removesuffix() takes at most 1 positional argument(s) but 2 given
+str.rjust rejected: rjust() takes at most 2 positional argument(s) but 3 given
+str.rpartition rejected: rpartition() takes at most 1 positional argument(s) but 2 given
+list.count rejected: count() takes at most 1 positional argument(s) but 2 given
+set.contains rejected: contains() takes at most 1 positional argument(s) but 2 given
+set.intersection rejected: intersection() takes at most 1 positional argument(s) but 2 given
+set.difference rejected: difference() takes at most 1 positional argument(s) but 2 given
+set.symmetricdifference rejected: symmetricdifference() takes at most 1 positional argument(s) but 2 given
+set.issuperset rejected: issuperset() takes at most 1 positional argument(s) but 2 given
+set.isdisjoint rejected: isdisjoint() takes at most 1 positional argument(s) but 2 given
+dict.update rejected: update() takes at most 1 positional argument(s) but 2 given
+int.compare rejected: compare() takes at most 3 positional argument(s) but 4 given
+float.repr rejected: repr() takes at most 0 positional argument(s) but 1 given
+list.append rejected: append() takes at most 1 positional argument(s) but 2 given
+set.add rejected: add() takes at most 1 positional argument(s) but 2 given
+float.compare rejected: compare() takes at most 3 positional argument(s) but 4 given
 str.format (variadic) ACCEPTED 1

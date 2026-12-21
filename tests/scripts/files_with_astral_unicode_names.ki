@@ -1,0 +1,22 @@
+# File names outside the Basic Multilingual Plane (an emoji, U+1F600, and a CJK Extension B ideograph, U+20000): on
+# Windows each is a UTF-16 surrogate pair, the case files_with_unicode_names.ki (BMP only) does not reach. Create,
+# list, read back, rename, run as a script and remove; the names come back byte-identical (len counts code points).
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var dir = path.join(path.gettempdir(), "kirito_astral_😀")
+path.mkdir(dir, existok = True)
+var name = "𠀀 x😀.ki"
+var file = path.join(dir, name)
+with io.open(file, "w") as f:
+    f.write("import(\"io\").print(\"astral script ran\")")
+var listed = path.listdir(dir)
+io.print(path.isfile(file), listed == [name], len(listed[0]), List(map(ord, listed[0])))
+io.print(sys.createprocess([path.executable, file])["stdout"].strip())
+var renamed = path.join(dir, "😀😀")
+path.rename(file, renamed)
+io.print(path.isfile(file), path.isfile(renamed), path.listdir(dir) == ["😀😀"], path.basename(renamed) == "😀😀")
+with io.open(renamed) as f:
+    io.print(f.read())
+path.rmtree(dir)
+io.print(path.exists(dir))

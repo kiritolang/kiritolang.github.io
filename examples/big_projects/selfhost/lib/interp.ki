@@ -134,6 +134,7 @@ class Stream(values.Box):
         if self.kind != "BytesIO":
             throw "type '" + self.kind + "' has no length"
         return len(self.data)
+    var iterates = Function(self): return self.kind == "File" or not (self.kind == "BytesIO" or self.noelements)
     var _iter_ = Function(self):
         if self.kind == "File":
             return iter(self.handle)
@@ -159,9 +160,7 @@ class Lines:
 var nothing = Function(s, a): return None
 var itself = Function(s, a): return s
 var writeLines = Function(s, a):
-    if values.givesNoElements(a[0]):
-        throw "writelines: argument must be iterable"
-    for line in a[0]:
+    for line in values.iterable(a[0], "writelines: argument must be iterable"):
         if type(line) != "String" and type(line) != "Bytes":
             throw "writelines expects a String or Bytes"
         discard writeTo(s, line)

@@ -18,9 +18,9 @@ ComplexMatrix index needs 1 (row) or 2 (element) indices
 ComplexMatrix element assignment needs two indices: m[i, j] = v
 dot expects a ComplexMatrix vector
 cross expects a ComplexMatrix vector
-ComplexMatrix does not support this operator
-unsupported operand type 'ComplexMatrix' for arithmetic with 'Integer'
-unsupported operand type 'ComplexMatrix' for arithmetic with 'Float'
+type 'ComplexMatrix' does not support the binary operator '/' with 'Integer'
+type 'Integer' does not support the binary operator '*' with 'ComplexMatrix'
+type 'Float' does not support the binary operator '*' with 'ComplexMatrix'
 lcm expects Integers
 perm expects Integers
 5.0

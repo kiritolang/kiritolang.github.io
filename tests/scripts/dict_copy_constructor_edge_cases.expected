@@ -1,0 +1,16 @@
+{'k': [1, 2], 2: 'b', 1: 'a'} True True
+{'k': [1, 2], 2: 'b', 1: 'a'} {'k': [1, 2], 1: 'a', 3: 'z'}
+True False 1
+Dict() => {}
+Dict(None) => {}
+Dict([]) => {}
+Dict(["ab"]) => {'a': 'b'}
+Dict([[1, 2], [1, 3]]) => {1: 3}
+Dict(0, 0.0, -0.0) => {0: 'n'}
+Dict(iterable = {1: 2}) => {1: 2}
+Dict(zip) => {1: 'a', 2: 'b'}
+Dict(enumerate) => {0: 'x', 1: 'y'}
+Dict([[1, 2, 3]]) => ERR Dict() items must be [key, value] pairs
+Dict([[1]]) => ERR Dict() items must be [key, value] pairs
+Dict([[[1], 2]]) => ERR unhashable type 'List'
+Dict({1: 2}, 3) => ERR Dict() takes at most 1 positional argument(s) but 2 given

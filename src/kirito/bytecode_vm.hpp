@@ -510,10 +510,12 @@ public:
                         cursor->source = iterable;   // keep the stream rooted for the loop's duration
                     } else {
                         auto items = located(in.span, [&] { return vm_.arena().deref(iterable).iterate(vm_); });
-                        if (!items)
-                            throw KiritoError(in.a ? proto.names[in.a - 1]
-                                                   : "type '" + vm_.arena().deref(iterable).typeName() + "' is not iterable",
+                        if (!items) {
+                            const std::string type = vm_.arena().deref(iterable).typeName();
+                            throw KiritoError(in.a ? notIterableError(proto.names[in.a - 1], type).message()
+                                                   : "type '" + type + "' is not iterable",
                                               in.span);
+                        }
                         for (Handle it : items.value()) rs.add(it);
                         cursor->items = std::move(items.value());
                     }

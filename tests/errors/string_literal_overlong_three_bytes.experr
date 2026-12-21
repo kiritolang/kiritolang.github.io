@@ -1,0 +1,2 @@
+string_literal_overlong_three_bytes.ki:2:
+invalid UTF-8

@@ -1,0 +1,11 @@
+List + ascii => ERR Bytes(): an encoding applies only to a String, got List
+Integer + utf-8 => ERR Bytes(): an encoding applies only to a String, got Integer
+Bytes + ascii => ERR Bytes(): an encoding applies only to a String, got Bytes
+None + ascii => ERR Bytes(): an encoding applies only to a String, got None
+Float + ascii => ERR Bytes(): an encoding applies only to a String, got Float
+keywords, List + latin-1 => ERR Bytes(): an encoding applies only to a String, got List
+String + latin-1 => b'\xe9'
+keywords, String + ascii => b'A'
+List => b'FG'
+Integer => b'\x00\x00\x00'
+None => b''

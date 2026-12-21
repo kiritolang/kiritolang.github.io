@@ -6,8 +6,8 @@ True
 True
 True
 True
-cannot order 'List' and 'Integer'
-cannot order 'List' and 'String'
+type 'List' does not support the binary operator '<' with 'Integer'
+type 'List' does not support the binary operator '<' with 'String'
 [1, 2, 3, 4]
 [1]
 [1]

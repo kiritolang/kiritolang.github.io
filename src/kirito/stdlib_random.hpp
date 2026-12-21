@@ -244,7 +244,7 @@ public:
             return bind("choice", {"seq"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.empty()) throw KiritoError("choice expects a sequence");
                 auto items = vm.arena().deref(a[0]).iterate(vm);
-                if (!items) throw KiritoError("choice expects an iterable");
+                if (!items) throw notIterableError("choice expects an iterable", vm.arena().deref(a[0]).typeName());
                 if (items.value().empty()) throw KiritoError("choice from empty sequence");
                 return pickOne(rng(vm, self), items.value());
             });
@@ -252,7 +252,7 @@ public:
             return bind("choices", {"population", "k"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.empty()) throw KiritoError("choices expects a population");
                 auto items = vm.arena().deref(a[0]).iterate(vm);
-                if (!items) throw KiritoError("choices expects an iterable population");
+                if (!items) throw notIterableError("choices expects an iterable population", vm.arena().deref(a[0]).typeName());
                 const std::vector<Handle>& pool = items.value();
                 if (pool.empty()) throw KiritoError("choices from empty population");
                 // k defaults to 1 (like choice, but as a 1-element List); an explicit None is also 1.
@@ -286,7 +286,7 @@ public:
             return bind("sample", {"population", "k"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.size() < 2) throw KiritoError("sample expects (population, k)");
                 auto items = vm.arena().deref(a[0]).iterate(vm);
-                if (!items) throw KiritoError("sample expects an iterable population");
+                if (!items) throw notIterableError("sample expects an iterable population", vm.arena().deref(a[0]).typeName());
                 std::vector<Handle> pool = items.value();
                 int64_t k = asInt(vm, a[1]);
                 if (k < 0 || toSize(k) > pool.size())

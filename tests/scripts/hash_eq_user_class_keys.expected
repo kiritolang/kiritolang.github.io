@@ -54,7 +54,8 @@ ERR Dict changed size during a key comparison
 ERR Dict changed size during a key comparison
 ERR Dict changed size during a key comparison
 51
-3
+[1, 2, 3]
+0
 0
 False
 ERR remove: value not in List

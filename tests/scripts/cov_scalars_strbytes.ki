@@ -337,7 +337,7 @@ assert "unknown encoding" in emsg(Function(): return "hi".encode("utf-16")), "un
 # Surplus positional arguments to a method throw, as for a builtin function.
 assert emsg(Function(): return "hi".upper("x", "y")) == "upper() takes at most 0 positional argument(s) but 2 given", "upper rejects extra args"
 assert emsg(Function(): return "HI".lower(5)) == "lower() takes at most 0 positional argument(s) but 1 given", "lower rejects an extra arg"
-assert threw(Function(): return "1".isdigit(9)), "isdigit rejects an extra arg"
+assert emsg(Function(): return "1".isdigit(9)) == "isdigit() takes at most 0 positional argument(s) but 1 given", "isdigit rejects an extra arg"
 assert emsg(Function(): return "hi".strip("h", "x")) == "strip() takes at most 1 positional argument(s) but 2 given", "strip rejects a 2nd positional"
 
 # ============================================================================

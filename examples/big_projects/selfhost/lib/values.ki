@@ -28,17 +28,15 @@ var EXIT = type(Exit(0))
 # Is this the owner of code in a stand-in?
 var isNative = Function(owner): return type(owner) == "String" or type(owner) == CLASS and owner.native
 
-# A value that cannot be iterated, as the caller words it (a native iterate() that gives nothing, not an error).
-var givesNoElements = Function(v): return type(v) not in PLAIN and hasattr(v, "noelements") and v.noelements
 
 # ---- boxes ----
 class Box:
     var resource = False                  # holds something of the operating system, such as a file
-    var noelements = False                # True: not iterable, which the code asking for elements reports (an output stream)
+    var iterates = Function(self): return False     # can the host iterate it? (see `iterable` below)
     # The host's message for an unsupported operation would name the box's class, not the guest type.
     var _iter_ = Function(self): throw "type '" + self.typename() + "' is not iterable"
     var _hash_ = Function(self): throw "unhashable type '" + self.typename() + "'"
-    var _lt_ = Function(self, other): throw "cannot order '" + self.typename() + "' and '" + typeName(other) + "'"
+    var _lt_ = Function(self, other): throw unsupportedBinary(self.typename(), "<", other)
     var call = Function(self, args, kwargs, hidden): throw "type '" + self.typename() + "' is not callable"
     var member = Function(self, name, owner): throw "type '" + self.typename() + "' has no attribute '" + name + "'"
     var setMember = Function(self, name, value, owner): throw "type '" + self.typename() + "' has no attribute '" + name + "'"
@@ -92,10 +90,18 @@ class Func(Box):
             bindArguments(code, args, kwargs, hidden, frame)
             frame.extend(code.locals)
         var run = code.run
-        if run == None:
-            code.St["compile"](code)
-            run = code.run
         var St = code.St
+        if run == None:
+            try:
+                St["compile"](code)
+            catch as e:
+                # The body fails to compile before its frame exists: the error points into the body, and the
+                # traceback ends at the call (an entry without a name is the origin alone, not a frame).
+                if St["line"] > 0:
+                    St["trace"].append([None, St["line"], code.node["file"], St["col"]])
+                    St["line"] = 0
+                throw e
+            run = code.run
         # Not restored when the body throws: whoever catches does that (see compiler.ki).
         var depth = St["depth"]
         St["depth"] = depth + 1
@@ -231,7 +237,7 @@ class Instance(Box):
             return False
         method = other.cls.find("_eq_")
         if method != None:
-            return Bool(method.call([other, self], NO_KEYWORDS, 0))
+            return Bool(method.call([other, self], NO_KEYWORDS, 1))       # an arity error leaves the receiver out
         return id(self) == id(other)
     var _hash_ = Function(self):
         if self.cls.find("_hash_") == None:
@@ -244,7 +250,7 @@ class Instance(Box):
         if self.cls.find("_lt_") == None:
             if self.cls.native:
                 throw self.lacks("_lt_", [other])
-            throw "cannot order '" + self.cls.name + "' and '" + typeName(other) + "'"
+            throw unsupportedBinary(self.cls.name, "<", other)
         return Bool(self.special("_lt_", [other]))
     var _bool_ = Function(self):
         var method = self.cls.find("_bool_")
@@ -261,7 +267,10 @@ class Instance(Box):
         if n < 0:
             throw "_len_ must return a non-negative Integer"
         return n
+    var iterates = Function(self): return self.cls.find("_iter_") != None
     var _iter_ = Function(self):
+        if self.cls.find("_iter_") == None:          # as a built-in value: nothing to iterate, worded by the loop
+            throw "type '" + self.cls.name + "' is not iterable"
         var it = self.special("_iter_", [])
         var kind = type(it)
         if kind == INSTANCE and it.cls.find("_next_") != None:
@@ -310,8 +319,7 @@ var MAX_STRING_CHAIN = 100                # lower than the native limit of 1000:
 var LACKS = {"_call_": ["object is not callable", "is not callable"], "_getitem_": ["object is not indexable", "is not indexable"],
     "_setitem_": ["does not support item assignment", "does not support item assignment"],
     "_len_": ["has no length", "has no length"], "_contains_": ["does not support 'in'", "does not support 'in'"],
-    "_iter_": ["is not iterable", "is not iterable"],
-    "_neg_": ["has no operator '_neg_'", "does not support this unary operator"],
+    "_neg_": ["has no operator '_neg_'", "does not support the unary operator '-'"],
     "_enter_": ["object has no attribute '_enter_'", "has no attribute '_enter_'"],
     "write": ["object has no 'write' method", "has no attribute 'write'"],
     "read": ["object has no 'read' method", "has no attribute 'read'"],
@@ -349,6 +357,7 @@ class Lazy(Box):
         self.source = source
     var typename = Function(self): return self.kind
     var _str_ = Function(self): return "<iterator>" if self.kind == "iterator" else "<" + self.kind + " object>"
+    var iterates = Function(self): return True
     var _iter_ = Function(self): return iter(self.source)
 
 # Drives a guest object with `_next_`.
@@ -392,6 +401,16 @@ var PLAIN = Set(["Integer", "Float", "String", "Bool", "None", "List", "Dict", "
 var typeName = Function(v):
     var kind = type(v)
     return kind if kind in PLAIN else v.typename()
+
+# ---- iteration ----
+var ITERABLE_PLAIN = Set(["String", "List", "Dict", "Set", "Bytes", "range"])
+var iterates = Function(v): return type(v) in ITERABLE_PLAIN if type(v) in PLAIN else v.iterates()
+# `v`, checked to be iterable: one that is not gets the caller's own message and its type, as a native
+# iterate() that gives nothing is reported by the code that asked for the elements.
+var iterable = Function(v, message):
+    if not iterates(v):
+        throw message + ", got '" + typeName(v) + "'"
+    return v
 
 # ---- members ----
 var bindMember = Function(receiver, found, name):
@@ -609,11 +628,11 @@ var HOST_OPERATORS = {
 # == through the _eq_ of l's class. Two native types need not know each other alike (int.big(5) == bits.u8(5):
 # only the Bits knows the BigInt), so a no from one of them asks the other, as natively.
 var askEqual = Function(l, r, method):
-    var answer = method.call([l, r], NO_KEYWORDS, 0)
+    var answer = method.call([l, r], NO_KEYWORDS, 1)       # an arity error leaves the receiver out
     if type(answer) == "Bool" and not answer and l.cls.native and type(r) == INSTANCE and r.cls.native and id(r.cls) != id(l.cls):
         var theirs = r.cls.find("_eq_")
         if theirs != None:
-            return theirs.call([r, l], NO_KEYWORDS, 0)
+            return theirs.call([r, l], NO_KEYWORDS, 1)
     return answer
 var boxedBinary = Function(op, l, r):
     if op == "==":
@@ -637,7 +656,7 @@ var negate = Function(v):
         return -v
     if type(v) == INSTANCE:
         return v.special("_neg_", [])
-    throw "type '" + v.typename() + "' does not support this unary operator"
+    throw "type '" + v.typename() + "' does not support the unary operator '-'"
 # `not` on an instance may be overloaded, and then returns whatever _not_ does.
 var invert = Function(v):
     if type(v) == INSTANCE:

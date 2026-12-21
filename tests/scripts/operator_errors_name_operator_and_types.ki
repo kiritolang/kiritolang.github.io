@@ -1,0 +1,48 @@
+# Every unsupported-operator error names the operator and both operand types, as the generic path does for
+# {1: 2} + {3: 4} ("type 'Dict' does not support the binary operator '+' with 'Dict'", CHANGELOG 2.0.0). The String
+# path said only "does not support this operator", unary minus "this unary operator", and an Integer or Float on the
+# left "unsupported operand type 'X' for arithmetic with 'Integer'" without the operator.
+# Ordering was worded three ways ("for comparison with", "cannot order", "this operator"); sorting orders with '<', so
+# two unorderable elements report that operator too. The module types (Complex, BigInt, Matrix, Tensor) use the same
+# wording. A supported operator still works on every path.
+var io = import("io")
+var cx = import("complex")
+var int = import("int")
+var mx = import("matrix")
+var T = import("tensor")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("\"a\" - \"a\"", Function(): return "a" - "a")
+show("\"a\" / 2", Function(): return "a" / 2)
+show("\"a\" ** 2", Function(): return "a" ** 2)
+show("\"a\" < 1", Function(): return "a" < 1)
+show("1 + None", Function(): return 1 + None)
+show("1.5 - \"a\"", Function(): return 1.5 - "a")
+show("1 < \"a\"", Function(): return 1 < "a")
+show("-[1]", Function(): return -[1])
+show("-\"a\"", Function(): return -"a")
+show("-True", Function(): return -True)
+show("{1: 2} + {3: 4} (reference)", Function(): return {1: 2} + {3: 4})
+show("1 < None", Function(): return 1 < None)
+show("2.5 // [1]", Function(): return 2.5 // [1])
+show("[1] < 1", Function(): return [1] < 1)
+show("[1] >= \"a\"", Function(): return [1] >= "a")
+show("[[1]] < [[\"a\"]] (elements)", Function(): return [[1]] < [["a"]])
+show("sorted([1, \"a\"])", Function(): return sorted([1, "a"]))
+show("min([None, 1])", Function(): return min([None, 1]))
+show("[3, None].sort()", Function(): return [3, None].sort())
+show("Complex < Complex", Function(): return cx.Complex(1, 2) < cx.Complex(1, 2))
+show("Complex // 2", Function(): return cx.Complex(1, 2) // 2)
+show("BigInt % \"a\"", Function(): return int.big(2) % "a")
+show("BigInt ** None", Function(): return int.big(2) ** None)
+show("Matrix / Matrix", Function(): return mx.Matrix([[1]]) / mx.Matrix([[1]]))
+show("-(Matrix)", Function(): return -mx.Matrix([[1]]))
+show("-(Complex) (supported)", Function(): return -cx.Complex(1, 2))
+show("-(BigInt) (supported)", Function(): return -int.big(2))
+show("-(Tensor) (supported)", Function(): return -T.Tensor([1.0]))
+show("1 + 2.5 (supported)", Function(): return 1 + 2.5)
+show("\"a\" < \"b\" (supported)", Function(): return "a" < "b")
+show("[1] < [2] (supported)", Function(): return [1] < [2])

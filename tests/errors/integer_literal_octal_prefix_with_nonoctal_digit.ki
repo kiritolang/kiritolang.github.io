@@ -1,0 +1,3 @@
+# A base prefix followed directly by a digit beyond its base names the whole run, as 0b102 does: 0o8 is one
+# malformed literal, not the prefix 0o alone.
+var x = 0o8

@@ -32,8 +32,8 @@ u8 ** 1.0 -> bits: the exponent of ** must be a non-negative Integer
 u8 ** u8(2) -> bits: the exponent of ** must be a non-negative Integer
 u8 < 'a' -> bits: cannot compare u8 with String
 u8 < True -> bits: cannot compare u8 with Bool
-1 + u8 -> unsupported operand type 'Bits' for arithmetic with 'Integer'
-1 < u8 -> unsupported operand type 'Bits' for comparison with 'Integer'
+1 + u8 -> type 'Integer' does not support the binary operator '+' with 'Bits'
+1 < u8 -> type 'Integer' does not support the binary operator '<' with 'Bits'
 u8[0] -> type 'Bits' is not indexable
 len(u8) -> type 'Bits' has no length
 bitand(u8, u16) -> bitand: cannot combine u8 and u16; convert one with cast

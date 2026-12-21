@@ -67,7 +67,7 @@ assert (True == True) and (False == False) and not (True == False), "Bool equali
 assert True != 1 and False != 0, "Bool != Integer (strong typing)"
 assert not (True == 1) and not (1 == True) and not (1.0 == True), "Bool not equal to numbers"
 assert raises_msg(Function(): return True + 1, "type 'Bool' does not support the binary operator"), "True + 1 is a type error"
-assert raises_msg(Function(): return 1 + True, "unsupported operand type 'Bool' for arithmetic with 'Integer'"), "1 + True is a type error"
+assert raises_msg(Function(): return 1 + True, "type 'Integer' does not support the binary operator '+' with 'Bool'"), "1 + True is a type error"
 assert raises(Function(): return True * 2), "True * 2 raises"
 assert raises(Function(): return True < False), "Bool has no ordering"
 # convert explicitly to count/sum truth values
@@ -117,8 +117,7 @@ assert overflows(Function(): return imax + 1, "9223372036854775807 + 1"), "INT64
 assert overflows(Function(): return imin - 1, "-9223372036854775808 - 1"), "INT64_MIN - 1 throws"
 assert overflows(Function(): return imin * -1, "-9223372036854775808 * -1"), "INT64_MIN * -1 throws"
 assert overflows(Function(): return -imin, "-(-9223372036854775808)"), "unary negate of INT64_MIN throws"
-# DISCREPANCY (minor): a DECIMAL literal exceeding INT64_MAX silently wraps rather than erroring
-# (the docs only promise wraparound on *arithmetic* overflow) — pinned to current behaviour.
+# an Integer literal past INT64_MAX is a compile error: tests/errors/integer_literal_range_*.ki
 
 # ============================================================ Integer — hex/oct/bin builtins, compare
 assert hex(255) == "0xff" and oct(8) == "0o10" and bin(5) == "0b101", "hex/oct/bin render"

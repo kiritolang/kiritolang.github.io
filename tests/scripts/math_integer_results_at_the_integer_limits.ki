@@ -1,0 +1,43 @@
+# math functions with an Integer result exactly at and just past the Integer range: a result that fits is returned
+# even when a partial product does not (prod([2**62, 2, -1]) is -2**63), one that does not fit throws, and gcd of
+# -2**63 (2**63) does not fit while int.gcd returns it as a BigInt. Expected: Python math (each value checked
+# against the int64 range). The messages are pinned as they are; they are not on the exceptions page yet.
+var io = import("io")
+var math = import("math")
+var int = import("int")
+var t = Function(label, f):
+    try:
+        var v = f()
+        io.print(label, "->", v, type(v))
+    catch as e:
+        io.print(label, "!!", e)
+var MIN = -9223372036854775807 - 1
+t("prod [MIN, -1]", Function(): return math.prod([MIN, -1]))
+t("prod [MIN, 1]", Function(): return math.prod([MIN, 1]))
+t("prod [2**62, -2]", Function(): return math.prod([2 ** 62, -2]))
+t("prod [-2**62, 2]", Function(): return math.prod([-(2 ** 62), 2]))
+t("prod [2**62, 2]", Function(): return math.prod([2 ** 62, 2]))
+t("prod [2**62, 2, 0]", Function(): return math.prod([2 ** 62, 2, 0]))
+t("prod [0, 2**62, 2]", Function(): return math.prod([0, 2 ** 62, 2]))
+t("prod [2**62, 2, -1]", Function(): return math.prod([2 ** 62, 2, -1]))
+t("prod [-1, -1, MIN]", Function(): return math.prod([-1, -1, MIN]))
+t("prod []", Function(): return math.prod([]))
+t("gcd(MIN, 0)", Function(): return math.gcd(MIN, 0))
+t("gcd(MIN, 2)", Function(): return math.gcd(MIN, 2))
+t("gcd(MIN, MIN)", Function(): return math.gcd(MIN, MIN))
+t("gcd(0, 0)", Function(): return math.gcd(0, 0))
+t("int.gcd(MIN, 0)", Function(): return int.gcd(MIN, 0))
+t("lcm(MIN, 1)", Function(): return math.lcm(MIN, 1))
+t("lcm(2**62, 2)", Function(): return math.lcm(2 ** 62, 2))
+t("lcm(2**62, 3)", Function(): return math.lcm(2 ** 62, 3))
+t("lcm(0, MIN)", Function(): return math.lcm(0, MIN))
+t("factorial(20)", Function(): return math.factorial(20))
+t("factorial(21)", Function(): return math.factorial(21))
+t("comb(66,33)", Function(): return math.comb(66, 33))
+t("comb(67,33)", Function(): return math.comb(67, 33))
+t("comb(62,31)", Function(): return math.comb(62, 31))
+t("perm(20,20)", Function(): return math.perm(20, 20))
+t("perm(21,21)", Function(): return math.perm(21, 21))
+t("perm(MAX,1)", Function(): return math.perm(9223372036854775807, 1))
+t("comb(MAX,MAX-1)", Function(): return math.comb(9223372036854775807, 9223372036854775806))
+t("comb(MAX,2)", Function(): return math.comb(9223372036854775807, 2))

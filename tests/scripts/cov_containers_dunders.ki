@@ -155,7 +155,7 @@ var sortmixed = Function():
     var m = [1, "a"]
     m.sort()
     return m
-assert "cannot order 'String' and 'Integer'" in emsg(sortmixed), "sort of mixed types errors"
+assert "type 'String' does not support the binary operator '<' with 'Integer'" in emsg(sortmixed), "sort of mixed types errors"
 
 # ============================================================================
 # Set
@@ -379,7 +379,7 @@ assert "key not found: z" in emsg(Function(): return {"a": 1}.remove("z")), "rem
 assert "key not found: z" in emsg(Function(): return {"a": 1}["z"]), "getitem missing message"
 assert "unhashable type 'List'" in emsg(Function(): return {}[[1]]), "unhashable list key lookup"
 assert "unhashable type 'Set'" in emsg(Function(): return {Set(): 1}), "unhashable set key literal"
-assert "is not iterable" in emsg(Function(): return {}.update(5)), "update from non-iterable message"
+assert "update expects a Dict or an iterable of [key, value] pairs, got 'Integer'" in emsg(Function(): return {}.update(5)), "update from non-iterable message"
 
 # ============================================================================
 # Dunder protocol
@@ -690,7 +690,7 @@ assert isinstance(StopIteration(), StopIteration), "StopIteration is a class"
 
 # --- dunder HARDENING -------------------------------------------------------
 # reflected operators are not consulted: instance must be on the left
-assert "unsupported operand" in emsg(Function(): return 3 * va), "no reflected _rmul_ (instance must be left)"
+assert "type 'Integer' does not support the binary operator '*' with" in emsg(Function(): return 3 * va), "no reflected _rmul_ (instance must be left)"
 # an undefined operator throws a clear "no operator" error
 assert "has no operator '_div_'" in emsg(Function(): return va / vb), "undefined _div_ message"
 # ordering operators do NOT derive from each other

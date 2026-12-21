@@ -89,7 +89,7 @@ assert words == ["ant", "bee", "cat", "dog"], "insort works on Strings"
 
 # ============================================================ HARDENING
 # comparing incompatible element/target types must raise
-assert raises_msg(Function(): return bisect.bisectleft([1, 2, 3], "x"), "comparison"), "bisect mixed types raises"
+assert raises_msg(Function(): return bisect.bisectleft([1, 2, 3], "x"), "does not support the binary operator '<'"), "bisect mixed types raises"
 assert raises_msg(Function(): return bisect.insortright([1, 2, 3], "x"), "operator"), "insort mixed types raises"
 
 # ============================================================ documented surface: no underscored aliases

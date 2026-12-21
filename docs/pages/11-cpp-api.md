@@ -939,7 +939,7 @@ public:
     Args(KiritoVM& vm, std::span<const Handle> a, const char* fn = "function");
     std::size_t size() const;
     bool empty() const;
-    Value operator[](std::size_t i) const;       // unchecked: undefined behaviour past the end
+    Value operator[](std::size_t i) const;       // same as at(i)
     Value at(std::size_t i) const;               // throws "fn missing argument N"
     Value opt(std::size_t i, Value dflt) const;  // substitutes a default
     void  require(std::size_t n) const;          // throws "fn() expected at least N argument(s), got M"
@@ -947,7 +947,8 @@ public:
 };
 ```
 
-`at(i)` bounds-checks; `opt(i, dflt)` substitutes when absent. The `fn` label is spliced into the
+`a[i]` and `at(i)` both bounds-check, so reading past the arguments the caller passed throws instead of
+reading stale memory; `opt(i, dflt)` substitutes when absent. The `fn` label is spliced into the
 error message so a bad argument reports the function name (`"demo missing argument 1"`,
 `"x expected Integer, got 'Float'"`).
 

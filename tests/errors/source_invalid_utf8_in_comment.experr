@@ -1,0 +1,1 @@
+source_invalid_utf8_in_comment.ki:3:17: error: invalid UTF-8 in source

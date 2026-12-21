@@ -224,10 +224,10 @@ private:
             };
             bool any = false;
             while (isBaseDigit(peek())) { text += peek(); advance(); any = true; }
+            rejectGlued(text, line, col);   // first, so 0b2 is reported whole, not as the bare prefix '0b'
             if (!any)
                 throw KiritoError("invalid numeric literal '" + text + "'",
                                   SourceSpan{line, col, static_cast<uint32_t>(text.size())});
-            rejectGlued(text, line, col);
             return make(TokenType::Integer, line, col, std::move(text));
         }
         while (std::isdigit(static_cast<unsigned char>(peek()))) { text += peek(); advance(); }

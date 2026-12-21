@@ -121,7 +121,8 @@ parameter name.
   `Integer`/`Float` scalars use a fast accumulator (an `Integer` if every element and `start` are
   Integers, else a `Float`); instances (`BigInt`, `Complex`, a class with `_add_`) fold via their own `+`, giving a
   value of that type. Any other element or `start` (a Bool too) throws — `sum` does **not** concatenate Strings
-  or Lists. `sum([])` is `start` (`0` by default).
+  or Lists. `sum([])` is `start` (`0` by default). Only the final Integer total must fit the Integer range, not each
+  partial sum: `sum([9223372036854775807, 1, -1])` is `9223372036854775807`.
 - `min(*args[, key][, default]) → value` / `max(*args[, key][, default]) → value` — the smallest /
   largest of a single iterable (`min(xs)`) or of several positional values (`min(a, b, c)`). `key` is
   an optional function producing the comparison key (`None` for no key); `default` is returned when the (single) iterable
@@ -170,7 +171,7 @@ f-string takes the same spec after a colon (`f"{x:.2f}"`). Without a spec, `form
 
 | Part | Meaning |
 |------|---------|
-| fill | any one ASCII character; needs an `align` after it |
+| fill | any one ASCII character, a space too; needs an `align` after it. It takes the place of the zeros of `0` (`format(7, " <05")` is `"7    "`) |
 | align | `<` left, `>` right, `^` center, `=` pad between the sign and the digits. Default: left for text, right for numbers |
 | sign | `+` always, a space for a blank before non-negative numbers, `-` (default) only negatives |
 | alternate form `#` | put `0b`/`0o`/`0x` before a `b`/`o`/`x` number (other types throw) |

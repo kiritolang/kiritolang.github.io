@@ -12,14 +12,7 @@ var Lazy = values.Lazy
 var at = methods.at
 var need = methods.need
 
-# ---- iteration ----
-# `v`, checked to be iterable: a guest object without `_iter_` gets the caller's own message.
-var iterable = Function(v, message):
-    if values.givesNoElements(v):
-        throw message
-    if type(v) == INSTANCE and v.cls.find("_iter_") == None:
-        throw "type '" + v.cls.name + "' is not iterable" if v.cls.native else message
-    return v
+var iterable = values.iterable
 var lengthOf = Function(v):
     if type(v) in PLAIN:
         return len(v)

@@ -1,0 +1,26 @@
+# Assigning a member that a built-in value HAS (a method) says it is read-only, on every built-in type, not only the
+# List and the native types read_only_attribute_messages.ki takes; a member it lacks says "has no attribute". A
+# member of a user instance can be rebound, and a new one added (02-language-guide.md: instances accept new attributes).
+var io = import("io")
+var show = Function(label, f):
+    try:
+        f()
+        io.print(label, "=> no error")
+    catch as e:
+        io.print(label, "=>", e)
+show("Integer.compare", Function(): (5).compare = 1)
+show("Float.repr", Function(): (1.5).repr = 1)
+show("String.upper", Function(): "s".upper = 1)
+show("Dict.keys", Function(): {1: 2}.keys = 1)
+show("Set.add", Function(): {1}.add = 1)
+show("Bytes.hex", Function(): Bytes([1]).hex = 1)
+show("Slice.stop", Function(): slice(1, 2).stop = 1)
+show("String.nosuch", Function(): "s".nosuch = 1)
+show("None.x", Function(): None.x = 1)
+show("Bool.x", Function(): True.x = 1)
+class Box:
+    var v = 1
+var b = Box()
+show("instance member", Function(): b.v = 2)
+show("instance new member", Function(): b.w = 3)
+io.print(b.v, b.w)

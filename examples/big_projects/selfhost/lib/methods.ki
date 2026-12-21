@@ -383,7 +383,7 @@ var lessThan = Function(a, b):
         return len(a) < len(b)
     if l == INSTANCE:
         return a._lt_(b)
-    throw "cannot order '" + typeName(a) + "' and '" + typeName(b) + "'"
+    throw values.unsupportedBinary(typeName(a), "<", b)
 
 # The items of a List in stable order of `key(item)`, called once per item. A merge sort that compares in the
 # same order as the native one, so that even an inconsistent `_lt_` gives the same result.
@@ -455,7 +455,7 @@ var listReverse = Function(xs, a):
         xs[i] = xs[n - 1 - i]
         xs[n - 1 - i] = x
 var extend = Function(xs, a):
-    for x in a[0]:
+    for x in values.iterable(a[0], "extend expects an iterable"):
         xs.append(x)
 var listSort = Function(xs, a):
     # A key or comparison may change the List; the result would undo that change.
@@ -498,8 +498,8 @@ var dictUpdate = Function(d, a):
         for key, value in a[0].items():
             d[key] = value
         return None
-    for pair in a[0]:
-        var items = List(pair)
+    for pair in values.iterable(a[0], "update expects a Dict or an iterable of [key, value] pairs"):
+        var items = List(values.iterable(pair, "update: each pair must have exactly 2 elements (key, value)"))
         if len(items) != 2:
             throw "update: each pair must have exactly 2 elements (key, value)"
         d[items[0]] = items[1]
@@ -550,7 +550,7 @@ var selected = Function(xs, keep):
     return out
 var union = Function(s, a):
     var out = selected(s, Function(x): return True)
-    for x in a[0]:
+    for x in values.iterable(a[0], "union expects an iterable"):
         out.add(x)
     return out
 var difference = Function(s, other): return selected(s, Function(x): return x not in other)
@@ -563,7 +563,7 @@ var setClear = Function(s, a):
         discard s.pop()
 # An operation with another iterable.
 var withOther = Function(name, f):
-    return [["other"], 1, name + " expects an iterable", Function(s, a): return f(s, Set(values.elements(a[0])))]
+    return [["other"], 1, name + " expects an iterable", Function(s, a): return f(s, Set(values.elements(values.iterable(a[0], name + " expects an iterable"))))]
 var SET = {"add": [["value"], 1, "add expected 1 argument", Function(s, a): return s.add(a[0])],
     "discard": [["value"], 1, "discard expects a value", Function(s, a): return s.discard(a[0])],
     "remove": [["value"], 1, "remove expects a value", setRemove],
@@ -598,7 +598,7 @@ var split = Function(s, a):
     return _splitWsN(s, limit) if at(a, 0) == None else _split(s, text(a[0], "split"), limit)
 var join = Function(s, a):
     var parts = []
-    for part in a[0]:
+    for part in values.iterable(a[0], "join expects an iterable"):
         if len(parts) > 0 and s != "":
             parts.append(s)
         parts.append(text(part, "join"))
@@ -746,7 +746,7 @@ var sliceIndices = Function(s, a):
         return max(low, min(high, v + n if v < 0 else v))
     return [bound(s.start, high if step < 0 else low), bound(s.stop, low if step < 0 else high), step]
 var SLICE_FIELDS = ["start", "stop", "step"]
-var METHODS = {"Slice": {"indices": [["length"], 1, "indices() missing required argument 'length'", sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
+var METHODS = {"Slice": {"indices": [["length"], 1, "indices() expected at least 1 argument(s), got 0", sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
     "Float": {"compare": COMPARE, "repr": [[], 0, "", Function(x, a): return x.repr()]}}
 # Every method rejects surplus positional arguments but String.format, which takes any number.
 

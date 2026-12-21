@@ -1,0 +1,2 @@
+# Invalid UTF-8 is rejected in a comment too: the whole source file must be UTF-8, not only its literals.
+var x = 1   # À€

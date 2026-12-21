@@ -1,1 +1,1 @@
-must be an Integer
+:3:19: error: bitor: a must be an Integer or Bits

@@ -1,0 +1,16 @@
+# A letter that is not a format type is reported as an unknown type whatever the value: format(True, "c") must say
+# "unknown format type 'c'" as format(65, "c") and format("x", "c") do, not "needs a number, not 'Bool'" (which claims
+# 'c' is a number type). Documented types: d b o x X f e g % s (08-builtins.md, 12-exceptions.md).
+# The formatter checks the type letter before the value.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+for spec in ["c", "E", "F", "G", "n", "r", "z"]:
+    show("format(True, " + spec + ")", Function(): return format(True, spec))
+    show("format(65, " + spec + ")", Function(): return format(65, spec))
+    show("format(\"x\", " + spec + ")", Function(): return format("x", spec))
+show("format(True, s)", Function(): return format(True, "s"))
+show("format(True, d)", Function(): return format(True, "d"))

@@ -11,7 +11,7 @@ Integer spec -> error: format spec must be a String
 empty spec of a Float -> 2.0
 Bool as d -> error: format type 'd' needs a number, not 'Bool'
 Bool padded ->   False  
-explicit space fill with 0 -> 70000
+explicit space fill with 0 -> 7    
 f-string bad type -> error: unknown format type 'q'
 f-string unevaluated bad spec -> skipped
 smallest d -> -9223372036854775808

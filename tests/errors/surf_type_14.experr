@@ -1,1 +1,1 @@
-type 'String' does not support this operator
+:2:13: error: type 'String' does not support the binary operator '**' with 'String'

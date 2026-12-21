@@ -93,7 +93,7 @@ int main() {
         std::array<Handle, 1> k{vm.makeInt(0)};
         CHECK_THROWS_MSG(o.call(vm, {}), "is not callable");            // not callable
         CHECK_THROWS_MSG(o.getItem(vm, k), "is not indexable");          // not indexable
-        CHECK_THROWS_MSG(o.iterate(vm), "is not iterable");             // not iterable
+        CHECK(!o.iterate(vm).has_value());                               // not iterable: nothing, the caller words it
         CHECK_THROWS_MSG(o.length(vm), "has no length");              // no length
         CHECK_THROWS_MSG(o.getAttr(vm, n, "nope"), "has no attribute 'nope'");  // no attribute
         Handle noneh = vm.none();

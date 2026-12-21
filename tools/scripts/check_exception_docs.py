@@ -47,8 +47,9 @@ CARRIERS = {
     "fail": (0, "JSON parse error: {}"),
     "sslError": (0, "{}" + WILD),
     "invokeOp": (4, "{}"),
-    "rootedIterate": (3, "{}"),
-    "streamIterate": (2, "{}"),
+    "rootedIterate": (3, "{}, got '" + WILD + "'"),
+    "streamIterate": (2, "{}, got '" + WILD + "'"),
+    "notIterableError": (0, "{}, got '" + WILD + "'"),
     "pathFailure": (0, "{}: '" + WILD + "': " + WILD),
 }
 
@@ -56,6 +57,7 @@ CARRIERS = {
 PASSED_ON = {
     ("runtime.hpp", "notFound"): "invokeOp, see CARRIERS",
     ("runtime.hpp", "err"): "rootedIterate and streamIterate, see CARRIERS",
+    ("exceptions.hpp", 'context+", got \'"+typeName+"\'"'): "notIterableError, see CARRIERS",
     ("lexer.hpp", "err"): "decodeCookedEscape, see OUT_PARAMETERS",
     ("parser.hpp", "err"): "decodeCookedEscape, see OUT_PARAMETERS",
     ("stdlib_complex.hpp", 'std::string(nm)+": "+msg'): "the domain predicates, see PREDICATES",
@@ -82,8 +84,6 @@ ALLOWED = {
     "dangling backslash in string": "the lexer reports an unterminated string first",
     "_bool_ requires an active interpreter context": "an instance always knows the VM that owns it",
     "_hash_ requires an active interpreter context": "an instance always knows the VM that owns it",
-    "Integer does not support this unary operator": "`-` is supported and `not` never asks the operand",
-    "Float does not support this unary operator": "`-` is supported and `not` never asks the operand",
     "complex.pow expects 2 arguments": "the declared signature reports a wrong argument count first",
     "int: base must be between 2 and 36": "fromstring checks the base first",
     "<op>: unexpected wait result": "the switch above it handles every result",

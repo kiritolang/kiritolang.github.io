@@ -1,0 +1,4 @@
+# A zero divisor makes the fast path of // step aside; the general path reports the error at the operator.
+var z = 0
+var q = 7
+var r = q // z
