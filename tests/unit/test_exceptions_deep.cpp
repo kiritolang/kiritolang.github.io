@@ -13,11 +13,11 @@
 //   G) Deeply nested C++ calls (native -> Kirito -> native -> Kirito -> throw) unwind cleanly.
 //   H) Fuzz: throw ~1000 different value shapes; every one round-trips through the boundary
 //      without corruption + is stringify-safe.
-//   I) Adversarial: cyclic value, exception inside _str_, throw during a _hash_, throw during
-//      Dict-key insertion, tiny recursion cap.
 //   J) The VM is REUSABLE after every exception path (no leaked GC state, no broken invariant).
 //   K) The catch-order pitfall — `catch (KiritoThrow&)` first WOULD miss KiritoError's message;
 //      we prove the correct order works.
+// C++ because every case catches on the C++ side or calls through the C++ API. What `ki` reports for an uncaught
+// throw (a cyclic List, a _str_ that throws) is tests/scripts/uncaught_throw_reports_the_value.ki.
 
 #include <array>
 #include <cstdint>
@@ -247,48 +247,6 @@ catch String as e:
                 std::string s = vm.stringify(t.value);
                 CHECK(!s.empty());
             }
-        }
-    }
-
-    // ============================================================================================
-    // I) Adversarial: exception thrown INSIDE _str_ during runSource's stringify wrap.
-    // ============================================================================================
-    {
-        KiritoVM vm;
-        // MyBadStr._str_ throws. When Kirito's runSource wrap tries to stringify the escaping
-        // throw, it re-throws — and the runtime funnels that back into a well-formed KiritoError.
-        // (The specific message here is implementation-defined; we just require it doesn't crash.)
-        bool caught = false;
-        try {
-            vm.runSource(R"KI(
-class Bad:
-    var _init_ = Function(self):
-        pass
-    var _str_ = Function(self) -> String:
-        throw "str failed"
-throw Bad()
-)KI");
-        } catch (const std::exception&) {
-            caught = true;
-        }
-        CHECK(caught);
-        // VM must still be usable.
-        CHECK(evalStr(vm, "1 + 1") == "2");
-    }
-
-    // Adversarial: a self-referential List — Kirito's stringify has a cycle guard, so this must
-    // not blow the stack. Throw it and catch it; stringify shows the "..." elision.
-    {
-        KiritoVM vm;
-        try {
-            vm.runSource(R"KI(
-var xs = []
-xs.append(xs)
-throw xs
-)KI");
-            CHECK(false && "expected throw");
-        } catch (const std::exception& e) {
-            CHECK(std::string(e.what()).find("...") != std::string::npos);
         }
     }
 

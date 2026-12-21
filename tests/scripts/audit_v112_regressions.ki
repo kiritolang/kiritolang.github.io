@@ -1,0 +1,163 @@
+# Findings of the v1.12 audit that a program can reach: a user instance compared with a native value, modular pow
+# near 2**63, recursion through native higher-order builtins, the tensor rank cap and einsum's contraction count,
+# semver comparators with a space, multi-member gzip, captured child output, replace/join, symmetric ==/!= with a
+# right-hand _eq_/_ne_, keyword calls that skip a required argument, a default naming an earlier parameter, \xHH
+# escapes, missing values in tabular sorts, functools.reduce's explicit None seed, and privacy along a class chain.
+# (Moved from tests/unit/test_audit_v112.cpp; the GC-rooting cases are gc_fresh_elements_survive_callbacks_soak.ki,
+# the error locations error_locations_in_fstrings_and_conditions.ki.)
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# A07-1: a user instance compared with a native value (Bytes, DateTime) is unequal, never a bad downcast
+class NeverEqual:
+  var _eq_ = Function(self, o): return False
+class Hashed:
+  var _hash_ = Function(self): return 0
+  var _eq_ = Function(self, o): return False
+class Hashed7:
+  var _hash_ = Function(self): return 7
+  var _eq_ = Function(self, o): return False
+var time = import("time")
+var keys = {}
+keys[Hashed()] = 1
+keys[Bytes("")] = 2
+io.print(Bytes("") in [NeverEqual()], NeverEqual() in [Bytes("")], len(keys), len({Hashed7(), time.make(2020, 1, 1)}))
+
+# A09-1: modular pow with a modulus just under 2**63 does not overflow
+io.print(pow(9223372036854775806, 2, 9223372036854775807), pow(9223372036854775805, 2, 9223372036854775807))
+io.print(pow(7, 0, 9223372036854775807), pow(-1, 3, 5), pow(2, 62, 9223372036854775807), pow(0, 0, 7))
+show("pow(2, 10, 0)", Function(): return pow(2, 10, 0))
+show("pow(2, -1, 5)", Function(): return pow(2, -1, 5))
+
+# A04-1: recursion through a native higher-order builtin is caught, as plain recursion is; bounded recursion works
+var g = Function(n): return sorted([n], key = g)
+var h = Function(n): return [n].apply(h)
+var m = Function(n): return max([n, n], key = m)
+var r = Function(n): return r(n + 1)
+show("through sorted", Function(): return g(0))
+show("through apply", Function(): return h(0))
+show("through max", Function(): return m(0))
+show("plain", Function(): return r(0))
+var fact = Function(n): return 1 if n <= 1 else n * fact(n - 1)
+show("fact(20)", Function(): return fact(20))
+
+# TENSOR-1/2: the 64-dimension cap holds for expanddims; einsum rejects only a contraction count that overflows
+var tensor = import("tensor")
+var grow = Function():
+    var a = tensor.zeros([1])
+    for k in range(100):
+        a = a.expanddims(0)
+    return a.ndim()
+show("expanddims past 64", grow)
+show("expanddims once", Function(): return tensor.zeros([1]).expanddims(0).ndim())
+show("einsum eye", Function(): return tensor.einsum("ij,jk->ik", tensor.eye(3), tensor.eye(3)).tolist())
+var big = Function():
+    var product = tensor.einsum("ij,jk->ik", tensor.ones([100, 7000]), tensor.ones([7000, 100]))
+    return [product.shape(), product.tolist()[0][0]]
+show("einsum 7e7", big)
+var overflowing = Function():
+    var a = tensor.ones([1000, 1000])
+    return tensor.einsum("ij,jk,kl,lm,mn,no,op->ip", a, a, a, a, a, a, a)
+show("einsum 1e24", overflowing)
+
+# A20-1: a semver comparator may have a space before the version
+var semver = import("semver")
+for pair in [["1.5.0", ">= 1.2.0"], ["1.0.0", ">= 1.2.0"], ["1.5.0", "> 1.2.0"], ["1.5.0", ">=1.2.0"],
+             ["1.5.0", ">= 1.2.0 < 2.0.0"], ["2.5.0", ">= 1.2.0 < 2.0.0"], ["1.2.0", "<= 1.2.0"], ["1.2.0", "< 1.2.0"]]:
+    io.print("satisfies", pair[0], "'" + pair[1] + "'", semver.satisfies(pair[0], pair[1]))
+
+# A16-1: a stream of several gzip members decompresses to their concatenation
+var gzip = import("gzip")
+io.print(gzip.decompress(gzip.compress("hello ") + gzip.compress("world!")), gzip.decompress(gzip.compress("") + gzip.compress("x")))
+
+# A10-4: a child's output is captured whole
+io.print(import("sys").shell("echo hello-kirito")["stdout"].strip())
+
+# T-GUARD: replace and join
+io.print(("a" * 5).replace("a", "bb"), ",".join(["a", "b", "c"]), "[" + ",".join([]) + "]", "ab".replace("b", ""))
+
+# A05-1: == and != honour a right-hand instance's _eq_ and _ne_; arithmetic does not reflect
+class AlwaysNe:
+  var _ne_ = Function(self, o): return True
+class NeverNe:
+  var _ne_ = Function(self, o): return False
+class AlwaysEq:
+  var _eq_ = Function(self, o): return True
+class NeverEq:
+  var _eq_ = Function(self, o): return False
+class EqFive:
+  var _eq_ = Function(self, o): return o == 5
+class Mul:
+  var _mul_ = Function(self, o): return 1
+io.print(5 != AlwaysNe(), 5 != NeverNe(), 5 == AlwaysEq(), 5 != AlwaysEq(), 5 != NeverEq())
+io.print([5 == EqFive(), EqFive() == 5, 5 != EqFive(), EqFive() != 5, 6 == EqFive()])
+show("3 * Mul()", Function(): return 3 * Mul())
+show("Mul() * 3", Function(): return Mul() * 3)
+
+# A05-2: a keyword call that skips a required leading argument fails and names it; the other forms work
+show("setdefault(default=7)", Function(): return {1: 2}.setdefault(default = 7))
+show("get(default=9)", Function(): return {"a": 1}.get(default = 9))
+show("pop(default=9)", Function(): return {"a": 1}.pop(default = 9))
+show("insert(item=99)", Function(): return [1].insert(item = 99))
+var withKey = Function():
+    var d = {}
+    discard d.setdefault("k", 7)
+    discard d.setdefault(key = "j", default = 8)
+    return d
+show("setdefault forms", withKey)
+show("get(key=a)", Function(): return {"a": 1}.get(key = "a"))
+show("get(key=z, default=9)", Function(): return {"a": 1}.get(key = "z", default = 9))
+var inserted = Function():
+    var xs = [1, 2]
+    xs.insert(index = 1, item = 99)
+    xs.insert(0, 9)
+    return xs
+show("insert forms", inserted)
+show("split(maxsplit=1)", Function(): return "a b c".split(maxsplit = 1))
+
+# A03-3: a default may name an earlier parameter, which it binds; a later one is not defined yet
+var pair = Function(a, b = a): return [a, b]
+var a = 999
+var pow2 = Function(base, exp = base): return base ** exp
+io.print(pair(7), pair(7, 8), pow2(3))
+var kc = import("kichild")
+var dir = kc.scratch("audit_v112_regressions")
+io.print(kc.lastline(kc.run(dir, "var g = Function(a, b = c, c = 1): return a\n")).split("<dir>/")[-1])
+discard import("path").rmtree(dir)
+
+# A01-1: \xHH is the code point U+00HH, not a byte
+io.print(len("\xC3\x28"), ord("\xC3"), len("\xff"), ord("\x41"), ord("\x00"))
+io.print(len("\xff".encode("utf-8")), len("\xff".encode("latin-1")), "\xff".encode("latin-1").decode("latin-1") == "\xff")
+io.print("\xff".encode("utf-8").decode("utf-8") == "\xff", List("\xff".encode("utf-8")), "\x41\x42" == "AB")
+
+# A20-5: missing values (None and NaN) sort last in both directions
+var tabular = import("tabular")
+var math = import("math")
+io.print(tabular.Series([3, None, 1]).sortvalues().tolist(), tabular.Series([3, None, 1]).sortvalues(False).tolist())
+io.print(tabular.Series([3.0, math.nan, 1.0]).sortvalues().tolist(), tabular.Series([3, None, 1, None, 2]).sortvalues(False).tolist())
+io.print(tabular.Series([None, None]).sortvalues().tolist(), tabular.Series([]).sortvalues().tolist())
+var frame = tabular.DataFrame({"a": [3, None, 1], "b": [1, 2, 3]})
+io.print(frame.sortvalues("a").column("a").tolist(), frame.sortvalues("a", False).column("a").tolist(), frame.sortvalues("a").column("b").tolist())
+
+# A20-4: reduce with an explicit None seed uses it; without a seed an empty sequence throws
+var functools = import("functools")
+var plus = Function(x, y): return x + y
+io.print(functools.reduce(plus, [], None), functools.reduce(plus, [1, 2, 3]), functools.reduce(plus, [1, 2, 3], 10), functools.reduce(plus, [4]))
+show("reduce(plus, [])", Function(): return functools.reduce(plus, []))
+
+# A07-3: privacy is per class chain, in both directions; an unrelated class and outside code are refused
+class Base:
+  var _init_ = Function(self): self._x = 10
+  var peek = Function(self, o): return o._x
+class Derived(Base):
+  var read = Function(self): return self._x
+  var peekbase = Function(self, o): return o._x
+class Other:
+  var peek = Function(self, o): return o._x
+io.print(Derived().read(), Derived().peekbase(Base()), Base().peek(Derived()))
+show("unrelated class", Function(): return Other().peek(Base()))
+show("outside code", Function(): return Base()._x)

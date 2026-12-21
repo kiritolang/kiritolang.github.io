@@ -1,8 +1,11 @@
 // Adversarial GC + memory-management stress, complementing test_gc.cpp. Focuses on the pieces the
 // 1.11 C++ facade added or leans on: wrapper GC-pins surviving an EXPLICIT collection with automatic
 // GC disabled, raw pinHandle/unpinHandle + RootScope protecting bare allocations, mark-sweep
-// reclaiming reference CYCLES, deeply-nested reachable structures surviving aggressive collection, and
+// reclaiming reference CYCLES, and
 // the small-object pool churning through 100k+ short-lived boxes without growing the live set.
+// C++ because each case pins, roots or collects by hand, or reads liveCount/youngCount, which no program can see.
+// Deep nesting and an old List gaining young values under frequent collection are
+// tests/scripts/gc_old_containers_keep_young_values_soak.ki.
 #include <cstddef>
 #include <string>
 
@@ -70,21 +73,6 @@ while i < 5000:
         CHECK(vm.liveCount() < 5000);                               // cyclic garbage was collected
     }
 
-    // ===== a deeply-nested reachable structure survives aggressive collection =====
-    {
-        KiritoVM vm;
-        vm.setGcThreshold(50);
-        std::string out = vm.stringify(vm.runSource(R"(
-var x = 0
-var i = 0
-while i < 1000:
-    x = [x, i]
-    i = i + 1
-x[1]
-)"));
-        CHECK(out == "999");                                        // innermost value intact
-    }
-
     // ===== the small-object pool churns 100k short-lived boxes; live set stays bounded =====
     {
         KiritoVM vm;
@@ -128,23 +116,6 @@ while i < 100000:
         CHECK(vm.stringify(h) == "survivor");
         vm.collectGarbage();                    // a major reclaims it
         CHECK_THROWS(vm.arena().deref(h));
-    }
-
-    // ===== GENERATIONAL: write barrier holds a cross-generation edge across MANY minors (mutating an
-    // old module-level list every iteration under GC-on-every-alloc — the barrier's whole reason) =====
-    {
-        KiritoVM vm;
-        vm.setGcThreshold(1);                  // collect on every allocation
-        std::string out = vm.stringify(vm.runSource(R"(
-var acc = []
-var i = 0
-while i < 500:
-    acc.append(i * i)              # old list <- fresh young Integer, 500 times, each behind a collection
-    var junk = [i, [i], {"k": i}]  # churn
-    i = i + 1
-String(len(acc)) + ":" + String(acc[499]) + ":" + String(sum(acc))
-)"));
-        CHECK(out == "500:249001:41541750");   // sum(i*i, i=0..499) == 41541750
     }
 
     // ===== GENERATIONAL: a cycle spanning both generations is reclaimed by a major, not leaked =====

@@ -2,7 +2,8 @@
 // ModuleBuilder::kwfn (keyword-aware variadic native), ModuleBuilder::value/alias, the signatured fn
 // + argInt/argString helpers and their throws, makeMethod keyword binding + its error paths, a bare
 // NativeClass's CRTP defaults, registerSourceModule (third-party frozen module), registerClass/
-// findClass, and makeBool interning.
+// findClass. C++ because each case registers or builds natives through the API. (That True and False are each one
+// object is tests/scripts/core_language_behaviour_pins.ki.)
 #include <span>
 #include <string>
 #include <vector>
@@ -116,9 +117,6 @@ int main() {
     CHECK(vm.findClass("Foo") != nullptr);
     CHECK(vm.findClass("Nope") == nullptr);
 
-    // ---- makeBool interning (True/False are singletons) ----
-    CHECK(ev(vm, "id(True) == id(True)") == "True");
-    CHECK(ev(vm, "id(True) == id(False)") == "False");
 
     return RUN_TESTS();
 }

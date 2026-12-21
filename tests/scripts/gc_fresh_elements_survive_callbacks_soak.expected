@@ -1,0 +1,24 @@
+10 3 10
+['a!', 'b!', 'c!', 'd!', 'e!', 'f!', 'g!', 'h!'] 10
+['a', 'b', 'c', 'd'] True False
+[['a', 'd'], ['b', 'e'], ['c', 'f']] [4, 'e'] ['e', 'd', 'c', 'b', 'a'] a,b,c,d,e
+b 0 [] 
+['aa!', 'bb!', 'cc!', 'dd!', 'ee!'] [] ['aa!', 'bb!', 'cc!', 'dd!', 'ee!'] Set()
+6 4 1 4
+[5, 3, 4, 1, 2, 99, 99, 99, 99, 99, 'sort: the List was changed while it was being sorted']
+sort with a mutating _lt_ !! sort: the List was changed while it was being sorted
+grew: True
+True True False True
+True True
+[300, 2] [300, 2] [300, 2]
+[299, 299]
+[0.0, 1.0] [1.0, 0.0] [2.0, 8.0, 18.0]
+example.com {'user': 'ada', 'host': 'kirito.dev'}
+dgram True
+[1, [2]] [2] True {'a': {'b': [1, 2]}}
+['w5000', 'x5001', 'y5002', 'z5003'] ['aw', 'bx', 'cy', 'dz'] [1000, 2001, 3002, 4003]
+[1000, 1002, 1004, 1006] 499500
+captured: hi
+x
+True 64 String
+True

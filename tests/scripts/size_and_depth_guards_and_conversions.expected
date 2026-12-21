@@ -1,0 +1,73 @@
+ab * 1e11 !! repeated String too large
+x * MAX !! repeated String too large
+ljust !! ljust width too large
+rjust !! rjust width too large
+center !! center width too large
+zfill !! zfill width too large
+format width !! format width too large
+range 1e10 !! range too large
+range down 1e10 !! range too large
+List * 1e11 !! repeated List too large
+len(ab * 1000) -> 2000
+len(range(1000)) -> 1000
+ljust(5) -> x    |
+08d -> 00000005
+ab * 0 -> |
+ab * -5 -> |
+ljust(0) -> xyz
+ljust(-3) -> xyz
+zfill(-1) -> -5
+zfill(4) -> -005
+String(deep) !! structure too deeply nested to stringify
+json.dumps(deep) !! structure too deeply nested to serialize to JSON
+serialize.dumps(deep) !! structure too deeply nested to serialize
+dump.dumps(deep) !! structure too deeply nested to dump
+deep == deep -> True
+json.parse(deep text) !! JSON parse error: nesting too deep
+String nested -> [[1, [2, [3]]]]
+json nested -> 3
+parentheses 1  expression nested too deeply
+list literal 1  expression nested too deeply
+unary minus 1  expression nested too deeply
+left-leaning sum 1  expression nested too deeply
+not chain 1  expression nested too deeply
+moderate 0 9 True 7 
+1000.0 1500.0 0.002 100000.0 Float True 10 100.0 5.0
+Integer(inf) !! Integer: cannot convert infinity to Integer
+Integer(nan) !! Integer: cannot convert NaN to Integer
+Integer(1e300) !! Integer: result out of Integer range
+Integer(-inf) !! Integer: cannot convert infinity to Integer
+floor(inf) !! floor: cannot convert infinity to Integer
+ceil(1e300) !! ceil: result out of Integer range
+round(inf) !! cannot round infinity to Integer
+round(1e300) !! rounded value out of Integer range
+round(nan) !! cannot round NaN to Integer
+3 -3 0 3 -4 2 3 4 3.14
+5 5 2.5 0.0 9223372036854775807
+abs(MIN) !! integer overflow: abs(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+155117520 184756 126410606437752 465428353255261088
+1 1 720 0 2432902008176640000
+comb(70, 35) !! comb/perm result too large for Integer
+comb(-1, 1) !! comb/perm require non-negative Integers
+31 31 15 10 -255 255
+Integer('0xZZ') !! cannot convert String to Integer: '0xZZ'
+Integer('0b3') !! cannot convert String to Integer: '0b3'
+Integer('0x') !! cannot convert String to Integer: '0x'
+Integer('42abc') !! cannot convert String to Integer: '42abc'
+Integer('12.5') !! cannot convert String to Integer: '12.5'
+Integer('') !! cannot convert String to Integer: ''
+Integer('  ') !! cannot convert String to Integer: '  '
+Integer('0x0x5') !! cannot convert String to Integer: '0x0x5'
+Integer('- 5') !! cannot convert String to Integer: '- 5'
+Integer('+-5') !! cannot convert String to Integer: '+-5'
+Float('1.5x') !! cannot convert String to Float: '1.5x'
+Float('abc') !! cannot convert String to Float: 'abc'
+Float('') !! cannot convert String to Float: ''
+Float('1..5') !! cannot convert String to Float: '1..5'
+42 -7 7 1.5 2.0 True
+<dir>/main.ki:1:1: error: uncaught exception: boom
+<dir>/main.ki:3:1: error: uncaught exception: x
+<dir>/main.ki:1:1: error: uncaught exception: nope
+<dir>/main.ki:2:5: error: uncaught exception: deep
+<dir>/main.ki:2:5: error: uncaught exception: t
+<dir>/main.ki:3:5: error: uncaught exception: in g

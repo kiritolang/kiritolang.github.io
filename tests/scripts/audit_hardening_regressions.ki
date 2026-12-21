@@ -1,0 +1,120 @@
+# Fixes of the deep hardening audit that a program can reach: math.comb near the Integer limit, Integer() with a
+# doubled base prefix, a huge format precision, a lone surrogate escape and too many groups in a regex, f-string
+# placeholders with a quoted ':' or '}', a NUL character inside a String literal, a zlib stream that needs a preset
+# dictionary, hostile dump headers, tensor.norm with ord -inf, a shape with a 0 axis, a 4000-deep nest of f-strings,
+# and break, continue and return in a finally reached by an exception. A child ki runs the generated source.
+# (Moved from tests/unit/test_audit_hardening.cpp; the GC and reentrancy cases are
+# gc_fresh_elements_survive_callbacks_soak.ki and containers_changed_by_their_own_keys_soak.ki.)
+var io = import("io")
+var path = import("path")
+var math = import("math")
+var regex = import("regex")
+var tensor = import("tensor")
+var dump = import("dump")
+var kc = import("kichild")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# comb: representable results are exact, larger ones throw
+io.print(math.comb(64, 32), math.comb(52, 5), math.comb(0, 0), math.comb(66, 33), math.comb(1000, 1), math.comb(1000, 999))
+show("comb(100000, 50000)", Function(): return math.comb(100000, 50000))
+show("comb(68, 34)", Function(): return math.comb(68, 34))
+
+# Integer(): one base prefix, never two
+io.print(Integer("0x1F"), Integer("0o17"), Integer("0b1010"), Integer("0x0"), Integer("-0b1"))
+show("0x0x5", Function(): return Integer("0x0x5"))
+show("0xZ", Function(): return Integer("0xZ"))
+show("0b0b1", Function(): return Integer("0b0b1"))
+show("0o0x1", Function(): return Integer("0o0x1"))
+
+# format precision: a huge one is an error, an ordinary one works
+show(".2345678901f", Function(): return format(1.5, ".2345678901f"))
+show(".3f", Function(): return format(3.14159, ".3f"))
+show("f-string .3f", Function(): return f"{3.14159:.3f}")
+show(".0f", Function(): return format(2.5, ".0f"))
+show(".100f length", Function(): return len(format(1.5, ".100f")))
+
+# padding with multi-byte fill characters
+io.print("x".ljust(5, "."), "[" + "x".center(5) + "]", "x".ljust(4, "é"), "x".rjust(3, "世"), "x".center(4, "→"))
+
+# regex: a lone surrogate escape is refused, more than 1000 groups are refused at compile time
+show("\\uD800", Function(): return regex.compile(r"\uD800"))
+show("\\uDFFF", Function(): return regex.compile(r"\uDFFF"))
+show("search A", Function(): return regex.search(r"A", "xAy") != None)
+show("\\u00e9", Function(): return regex.search(r"\u00e9", "café") != None)
+show("2000 groups", Function(): return regex.compile("()" * 2000))
+show("1001 groups", Function(): return regex.compile("()" * 1001))
+show("500 groups", Function(): return regex.compile("()" * 500) != None)
+show("1000 groups", Function(): return regex.compile("()" * 1000) != None)
+
+# f-string placeholders: a ':' or '}' inside a quoted String is data
+var braces = {"}": 9, ":": 8}
+io.print(f"{'a:b'}", f"{'x:y':>6}", f"{braces['}']}", f"{braces[':']}", f"{'{'}", f"{'a}b'}")
+
+# a NUL character inside a String literal is a character, not the end of the source
+var dir = kc.scratch("audit_hardening_regressions")
+var nul = kc.run(dir, "var io = import(\"io\")\nvar s = \"" + chr(0) + "Z\"\nio.print(len(s), ord(s[0]), s[1])\n")
+io.print("NUL literal:", nul)
+
+# zlib: a stream that needs a preset dictionary (FDICT) is refused
+show("FDICT", Function(): return import("zlib").decompress(Bytes([120, 32, 0, 0, 0, 0, 0, 0])))
+
+# dump: a hostile object count and a truncated body are refused
+show("count 2**32-1", Function(): return dump.loads(Bytes([75, 68, 77, 80, 1, 255, 255, 255, 255])))
+show("truncated", Function(): return dump.loads(Bytes([75, 68, 77, 80, 1, 4, 0, 0, 0])))
+show("header only", Function(): return dump.loads(Bytes([75, 68, 77, 80])))
+show("empty", Function(): return dump.loads(Bytes([])))
+
+# tensor: norm with ord -inf is the smallest magnitude, +inf the largest; a 0 axis makes 0 elements
+var t = tensor.Tensor([3.0, -1.0, 4.0])
+io.print(tensor.norm(t, ord = Float("-inf")), tensor.norm(t, ord = Float("inf")), tensor.norm(tensor.Tensor([-2.0]), ord = Float("-inf")))
+show("zeros([100000, 0])", Function(): return tensor.zeros([100000, 0]).shape())
+show("zeros([0])", Function(): return tensor.zeros([0]).tolist())
+
+# f-strings nest only with a different quote each level (a placeholder cannot reuse an enclosing quote), so 4000
+# levels of alternating quotes are rejected cleanly, at the third level; two levels, and four with all four quote
+# forms, work
+var nest = Function(quotes):
+    var source = "0"
+    for q in quotes:
+        source = "f" + q + "{" + source + "}" + q
+    return source
+var deep = kc.run(dir, "var x = " + nest(["\"", "'"] * 2000) + "\n")
+io.print("4000 nested f-strings:", deep[0], kc.lastline(deep).split(": error: ")[-1])
+for quotes in [["'", "\""], ["\"", "'", "\""], ["'", "\"", "\"\"\"", "\'\'\'"], ["\"", "\""]]:
+    var r = kc.run(dir, "var io = import(\"io\")\nio.print(" + nest(quotes) + ")\n")
+    io.print(len(quotes), "nested f-strings:", r[0], r[1], kc.lastline(r).split(": error: ")[-1] if r[0] != 0 else "")
+discard path.rmtree(dir)
+
+# break, continue and return in a finally that an exception reached; without them the exception goes on
+var out = []
+for i in [1, 2, 3]:
+    try:
+        throw "x"
+    finally:
+        out.append(i)
+        continue
+var stopped = []
+for i in [1, 2, 3]:
+    try:
+        throw "y"
+    finally:
+        stopped.append(i)
+        break
+var returns = Function():
+    try:
+        throw "boom"
+    finally:
+        return 42
+var log = []
+try:
+    try:
+        throw "boom"
+    finally:
+        log.append("fin")
+catch as e:
+    log.append(e)
+io.print(out, stopped, returns(), log)

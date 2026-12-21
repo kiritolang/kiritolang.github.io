@@ -1,0 +1,31 @@
+7 512 -4 4
+3 -4 -4 3
+2 -2 -1 1
+2.0 0.5 -0.5 0.0
+True True False True False
+hi 0 1 default []
+ABABAB! Kirito:3.14:0xff:00042 HELLO -0042 0x0
+15
+[1, 2, 3, 4, 9] [2, 3, 4] [1, 3, 5] 3 True True
+False True True True False
+18 4950 0
+[2, 1] [1, [2, 3, 4]] [[1, 2], 3] [7, []] 3
+b b a d d d
+49 [101, 3] 720 1 15 123
+(4,6) AB A
+boom caught 2 ['c', 'f', 'r']
+5 ['exit', 'exit', 'inside']
+15 [1, 2, 3] [0, 1, 2] [] [3, 2, 1]
+[1, 2, 3] List
+499500 249500 Integer
+True False True True
+None + 1 !! type 'None' does not support the binary operator '+' with 'Integer'
+missing key !! key not found: missing
+List + Integer !! can only concatenate List to List, not 'Integer'
+1  <dir>/main.ki:1:1: error: invalid assignment target
+1  <dir>/main.ki:2:10: error: positional argument follows keyword argument
+1  <dir>/main.ki:1:1: error: name 'nonexistent_name' is not defined
+1  <dir>/main.ki:1:1: error: name 'undefined_name' is not defined
+1  <dir>/main.ki:1:1: error: uncaught exception: assertion failed
+1  <dir>/main.ki:1:1: error: uncaught exception: why
+1  <dir>/main.ki:1:1: error: uncaught exception: boom

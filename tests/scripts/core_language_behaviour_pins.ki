@@ -1,0 +1,183 @@
+# One pin per core-language behaviour of the bytecode engine: arithmetic and precedence, comparisons and short
+# circuits, strings and f-string specs, collections, loops, unpacking, switch, functions, classes, exceptions and
+# finally, with, builtins, bare-comma packing; runtime errors; compile errors and an uncaught throw or assert,
+# which a child `ki` reports. (Moved from tests/unit/test_bytecode.cpp.)
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# arithmetic, precedence, division kinds
+io.print(1 + 2 * 3, 2 ** 3 ** 2, -2 ** 2, (-2) ** 2)
+io.print(7 // 2, -7 // 2, 7 // -2, -7 // -2)
+io.print(-7 % 3, 7 % -3, -7 % -3, 7 % 3)
+io.print(4 / 2, 1 / 2, -1 / 2, 0 / 5)
+
+# comparisons, equality across types, short circuits, conditional expression
+io.print(1 < 2 and 2 <= 2, 3 > 4 or not False, 1 == "x", 1 == 1.0, "1" == 1)
+io.print("hi" if 3 > 2 else "lo", 0 and 1 // 0, 1 or 1 // 0, "" or "default", [] and 1)
+
+# strings, f-strings, format specs
+var n = "Kirito"
+var p = 3.14159
+io.print("AB" * 3 + "!", f"{n}:{p:.2f}:{255:#x}:{42:05d}", "Hello".lower().upper(), f"{-42:05d}", f"{0:#x}")
+
+# var, assignment, rebinding
+var x = 10
+x = x + 5
+io.print(x)
+
+# collections: literals, indexing, slicing, membership, methods
+var xs = [1, 2, 3, 4]
+xs.append(9)
+var d = {"a": 1}
+d["b"] = 2
+io.print(xs, [1, 2, 3, 4, 5][1:4], [1, 2, 3, 4, 5][::2], d["a"] + d["b"], "b" in {"a": 1, "b": 2}, 3 in {1, 2, 3})
+io.print(1 in {"a": 1}, "a" in "cat", "" in "", [] in [[]], 4 in {1, 2, 3})
+
+# loops: while with continue and break, for over a range
+var i = 0
+var t = 0
+while i < 10:
+    i = i + 1
+    if i == 3:
+        continue
+    if i == 7:
+        break
+    t = t + i
+var s = 0
+for k in range(100):
+    s = s + k
+var none = 0
+for k in range(0):
+    none = none + 1
+io.print(t, s, none)
+
+# unpacking: var, assignment swap, starred, for over items
+var a, b = [1, 2]
+a, b = b, a
+var first, *rest = [1, 2, 3, 4]
+var *init, last = [1, 2, 3]
+var only, *empty = [7]
+var total = 0
+for key, v in {"a": 1, "b": 2}.items():
+    total = total + v
+io.print([a, b], [first, rest], [init, last], [only, empty], total)
+
+# switch: exact type matching (case 1 does not match 1.0), several values in one case, default
+var pick = Function(value):
+    switch value:
+        case 1:
+            return "a"
+        case 2, 3:
+            return "b"
+        default:
+            return "d"
+io.print(pick(2), pick(3), pick(1), pick(1.0), pick(True), pick("1"))
+
+# functions: closures, defaults, recursion, keyword arguments
+var sq = Function(v): return v * v
+var add = Function(a, b = 100): return a + b
+var fac = Function(n):
+    if n <= 1:
+        return 1
+    return n * fac(n - 1)
+var make = Function(base):
+    return Function(y): return y + base
+var abc = Function(a, b, c): return a * 100 + b * 10 + c
+io.print(sq(7), [add(1), add(1, 2)], fac(6), fac(0), make(10)(5), abc(c = 3, a = 1, b = 2))
+
+# classes: inheritance, _super_, operators, _str_
+class P:
+    var _init_ = Function(self, x, y):
+        self.x = x
+        self.y = y
+    var _add_ = Function(self, o): return P(self.x + o.x, self.y + o.y)
+    var _str_ = Function(self): return f"({self.x},{self.y})"
+class A:
+    var who = Function(self): return "A"
+class B(A):
+    var who = Function(self): return self._super_().who() + "B"
+io.print(String(P(1, 2) + P(3, 4)), B().who(), A().who())
+
+# exceptions: the caught value, finally overriding return, a re-throw from a handler runs finally
+var caught = Function():
+    try:
+        throw "boom"
+    catch as e:
+        return e
+var divCaught = Function():
+    try:
+        var q = 1 / 0
+    catch as e:
+        return "caught"
+var finallyWins = Function():
+    try:
+        return 1
+    finally:
+        return 2
+var order = []
+try:
+    try:
+        throw "x"
+    catch as e:
+        order.append("c")
+        throw "r"
+    finally:
+        order.append("f")
+catch as e:
+    order.append(e)
+io.print(caught(), divCaught(), finallyWins(), order)
+
+# with: _enter_'s value is bound, _exit_ runs on a normal exit and on a throw
+var exits = []
+class CM:
+    var _enter_ = Function(self): return 5
+    var _exit_ = Function(self): exits.append("exit")
+var got = 0
+with CM() as c:
+    got = c
+try:
+    with CM() as c:
+        throw "inside"
+catch as e:
+    exits.append(e)
+io.print(got, exits)
+
+# builtins over iterables and callables
+io.print(sum([1, 2, 3, 4, 5]), sorted([3, 1, 2]), List(range(3)), sorted([]), List(range(3, 0, -1)))
+
+# bare-comma packing makes a List
+var packed = 1, 2, 3
+io.print(packed, type(packed))
+
+# a bigger loop, and frequent allocation in a loop body (the operand stack stays rooted)
+var z = 0
+for k in range(1000):
+    z = z + k
+var acc = 0
+for k in range(500):
+    var pair = [k, k * 2]
+    var holder = {"k": pair}
+    acc = acc + holder["k"][1]
+io.print(z, acc, type(acc))
+
+# True, False and None are each one object (moved from tests/unit/test_embedding_extra.cpp)
+io.print(id(True) == id(True), id(True) == id(False), id(False) == id(1 == 2), id(None) == id(None))
+
+# runtime errors
+show("None + 1", Function(): return None + 1)
+show("missing key", Function(): return {}["missing"])
+show("List + Integer", Function(): return [1, 2, 3] + 5)
+
+# compile errors, an uncaught throw and a failed assert, as a child ki reports them
+var dir = kc.scratch("core_language_behaviour_pins")
+for source in ["1 + 2 = 3\n", "var f = Function(a, b): return a\nf(a = 1, 2)\n", "nonexistent_name\n",
+               "undefined_name + 1\n", "assert 1 == 2\n", "assert 1 == 2, \"why\"\n", "throw \"boom\"\n"]:
+    var r = kc.run(dir, source)
+    io.print(r[0], r[1], kc.lastline(r))
+discard path.rmtree(dir)

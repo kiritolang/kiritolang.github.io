@@ -1,0 +1,84 @@
+# import() of .ki modules: top-level names become members; a module is loaded once per run, so every import is the
+# same object and a change to one of its globals is seen by later imports; "name.ki" is the same module; a missing
+# module and a module with a parse error throw, the latter naming the module's own file; native modules work beside
+# them; an imported module (directly or through another) is not main and sees no arguments; a diamond shares its
+# leaf; a module that imports itself, a pair and a ring of three are refused as circular, also when retried, and
+# imports work afterwards. Arguments of random words reach arglist unchanged. Child ki processes run it all, with
+# the generated modules on --lib. (Moved from tests/unit/test_imports.cpp.)
+var io = import("io")
+var path = import("path")
+var random = import("random")
+var kc = import("kichild")
+var dir = kc.scratch("imports_cache_modules_and_refuse_cycles")
+var lib = path.join(dir, "lib")
+discard path.mkdir(lib, existok = True)
+var modules = {
+    "mymod": "var answer = 42\nvar add = Function(a, b):\n    return a + b\nclass Greeter:\n    var _init_ = Function(self, who):\n        self.who = who\n    var hello = Function(self):\n        return \"hi \" + self.who\n",
+    "broken": "var bad = Function(a, : return a\n",
+    "argmod": "var seenMain = argmain\nvar seenArgs = arglist\n",
+    "leaf": "var m = argmain\nvar a = arglist\n",
+    "mid": "var leaf = import(\"leaf\")\nvar m = argmain\nvar a = arglist\n",
+    "selfimp": "var me = import(\"selfimp\")\n",
+    "cyca": "var b = import(\"cycb\")\nvar x = 1\n",
+    "cycb": "var a = import(\"cyca\")\nvar y = 2\n",
+    "c3a": "var x = import(\"c3b\")\n",
+    "c3b": "var x = import(\"c3c\")\n",
+    "c3c": "var x = import(\"c3a\")\n",
+    "dleaf": "var val = 99\n",
+    "dmid1": "var d = import(\"dleaf\")\n",
+    "dmid2": "var d = import(\"dleaf\")\n",
+    "dtop": "var a = import(\"dmid1\")\nvar b = import(\"dmid2\")\n"}
+for name, text in modules.items():
+    kc.write(path.join(lib, name + ".ki"), text)
+
+var main = '''var io = import("io")
+var attempt = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+var m = import("mymod")
+io.print(m.answer, m.add(3, 4), m.Greeter("Kirito").hello())
+io.print("cached:", id(import("mymod")) == id(m), "with .ki:", id(import("mymod.ki")) == id(m), import("mymod.ki").answer)
+m.answer = 100
+io.print("shared:", import("mymod").answer)
+attempt("missing", Function(): return import("does_not_exist"))
+attempt("broken", Function(): return import("broken"))
+io.print(import("math").sqrt(49))
+io.print("main:", argmain, arglist)
+io.print("argmod:", import("argmod").seenMain, import("argmod").seenArgs)
+io.print("mid:", import("mid").m, import("mid").a, "leaf:", import("mid").leaf.m, import("mid").leaf.a)
+attempt("self", Function(): return import("selfimp"))
+attempt("pair", Function(): return import("cyca"))
+attempt("ring", Function(): return import("c3a"))
+io.print("after cycles:", import("math").sqrt(81), import("mymod").answer)
+attempt("pair again", Function(): return import("cyca"))
+var top = import("dtop")
+io.print("diamond:", top.a.d.val, id(top.a.d) == id(top.b.d), id(top.a.d) == id(import("dleaf")))
+'''
+var r = kc.run(dir, main, options = ["-w", "--lib", lib], args = ["alpha", "beta"])
+io.print("exit", r[0])
+io.print(r[1])
+io.print("stderr:", r[2])
+# uncaught, the parse error names the module's file
+io.print(kc.lastline(kc.run(dir, "discard import(\"broken\")\n", options = ["-w", "--lib", lib])))
+
+# arguments of random words reach arglist unchanged
+var rng = random.Random(41665)
+var echo = path.join(dir, "echo.ki")
+kc.write(echo, "var io = import(\"io\")\nio.print(len(arglist))\nfor a in arglist:\n    io.print(\"[\" + a + \"]\")\n")
+var agreed = 0
+for iteration in range(40):
+    var args = []
+    for i in range(rng.randint(0, 7)):
+        var word = ""
+        for j in range(rng.randint(0, 5)):
+            word = word + chr(97 + rng.randint(0, 25))
+        args.append(word)
+    var want = [String(len(args))]
+    for a in args:
+        want.append("[" + a + "]")
+    if kc.runfile(dir, echo, ["-w"], args)[1] == "\n".join(want):
+        agreed = agreed + 1
+io.print("random arguments agreed:", agreed, "of 40")
+discard path.rmtree(dir)

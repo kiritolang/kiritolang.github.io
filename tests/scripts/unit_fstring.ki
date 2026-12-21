@@ -1,8 +1,7 @@
 # f-string interpolation: basic substitution, {{ }} escapes, expressions, format specs, the same
 # f-string across all four flavours, raw-f, and single-quote keys inside a double-quoted f-string
-# (converted from tests/unit/test_fstring.cpp — the pure evalStr()-vs-hand-written-value cases). The
-# 3 placeholder-source-location checks (errLoc, using KiritoError::span, a C++-API-only concept with
-# no Kirito-level accessor) are not expressible in Kirito and stay in tests/unit/test_fstring.cpp.
+# (converted from tests/unit/test_fstring.cpp). Where an error inside a placeholder points is
+# error_locations_in_fstrings_and_conditions.ki.
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 

@@ -2,7 +2,8 @@
 // gaps: the five never-called tryX() optionals, the unsigned/float primitive ctor overloads, the
 // raw-Handle-key Dict/List overloads, Dict::tryGet(Value), .compare with a non-default rel_tol only,
 // Value::at() on a String (negative + out of range), multi-byte String concat, the Bytes
-// string_view ctor, and Value::equals on a cyclic structure (must terminate, not hang).
+// string_view ctor, and Value::equals on a cyclic structure (must terminate, not hang). C++ because every case is a
+// call of the C++ facade; the cyclic == of the language is tests/scripts/adversarial_operations_fail_cleanly.ki.
 #include <optional>
 #include <string>
 

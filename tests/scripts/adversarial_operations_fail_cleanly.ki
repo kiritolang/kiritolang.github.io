@@ -1,0 +1,150 @@
+# Pathological inputs compute a defined value or throw a catchable error, never crash or loop: Integer overflow at
+# both ends of the range, division by zero of every kind, unbounded recursion, cyclic containers, unhashable keys,
+# total slicing, code-point indexing, empty reductions, repetition counts, operator type errors, deep nesting.
+# (Moved from tests/unit/test_adversarial.cpp; run it on an ASan build to catch UB.)
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# Integer overflow throws; MIN is computed, so no literal is folded
+var MAX = 9223372036854775807
+var MIN = -9223372036854775807 - 1
+show("MAX + 1", Function(): return MAX + 1)
+show("MAX * 2", Function(): return MAX * 2)
+show("MIN - 1", Function(): return MIN - 1)
+show("-MIN", Function(): return -MIN)
+show("MIN // -1", Function(): return MIN // -1)
+show("MIN % -1", Function(): return MIN % -1)
+show("2 ** 200", Function(): return 2 ** 200)
+show("2 ** 63", Function(): return 2 ** 63)
+show("2 ** 62", Function(): return 2 ** 62)
+show("MAX + 0", Function(): return MAX + 0)
+show("MIN + 0", Function(): return MIN + 0)
+show("MIN * -1", Function(): return MIN * -1)
+show("MIN * 1", Function(): return MIN * 1)
+show("MAX - MIN", Function(): return MAX - MIN)
+
+# division and modulo by zero, Integer and Float
+show("1 // 0", Function(): return 1 // 0)
+show("1 % 0", Function(): return 1 % 0)
+show("1 / 0", Function(): return 1 / 0)
+show("1.0 / 0.0", Function(): return 1.0 / 0.0)
+show("1.0 // 0.0", Function(): return 1.0 // 0.0)
+show("1.0 % 0.0", Function(): return 1.0 % 0.0)
+show("0 / 0", Function(): return 0 / 0)
+show("-1.0 / -0.0", Function(): return -1.0 / -0.0)
+
+# unbounded recursion is a catchable error, plain and mutual; the program goes on afterwards
+var f = Function(n):
+    return f(n + 1)
+show("recursion", Function(): return f(0))
+var a = Function(n):
+    return b(n)
+var b = Function(n):
+    return a(n)
+show("mutual recursion", Function(): return a(0))
+show("after recursion", Function(): return 1 + 1)
+
+# self-referential containers: stringify and equality terminate
+var selfList = Function():
+    var xs = [1]
+    xs.append(xs)
+    return xs
+show("String(cyclic List)", Function(): return String(selfList()))
+var case1 = Function():
+    var xs = selfList()
+    return xs == xs
+show("cyclic == itself", case1)
+var case2 = Function():
+    var d = {}
+    d["k"] = d
+    return String(d)
+show("String(cyclic Dict)", case2)
+var case3 = Function():
+    var p = []
+    var q = [p]
+    p.append(q)
+    return String(p)
+show("String(mutually cyclic)", case3)
+var case4 = Function():
+    var xs = []
+    xs.append(xs)
+    var d = {}
+    d[xs] = 1
+    return d
+show("cyclic List as key", case4)
+var case5 = Function():
+    var p = []
+    p.append(p)
+    var q = []
+    q.append(q)
+    return p == q
+show("equal-shaped cycles", case5)
+
+# mutable values are unhashable
+var case6 = Function():
+    var d = {}
+    d[[1, 2]] = 3
+    return d
+show("List key", case6)
+var case7 = Function():
+    var d = {}
+    d[{1: 2}] = 3
+    return d
+show("Dict key", case7)
+show("Set member List", Function(): return Set([[1]]))
+
+# slicing is total for any indices and step; a zero step is rejected
+var five = [1, 2, 3, 4, 5]
+show("[10:20]", Function(): return five[10:20])
+show("[-100:100]", Function(): return five[-100:100])
+show("[::-1]", Function(): return five[::-1])
+show("[::2]", Function(): return five[::2])
+show("[3:1]", Function(): return five[3:1])
+show("[-1:-100:-2]", Function(): return five[-1:-100:-2])
+show("[0:5:0]", Function(): return [1][0:5:0])
+show("String [5:1:-1]", Function(): return "héllo"[5:1:-1])
+
+# Strings are indexed by code point, never by byte
+show("len héllo→世界", Function(): return len("héllo→世界"))
+show("héllo→世界[6]", Function(): return "héllo→世界"[6])
+show("héllo→世界[-1]", Function(): return "héllo→世界"[-1])
+show("len 😀", Function(): return len("😀"))
+show("abc世[::-1]", Function(): return "abc世"[::-1])
+show("😀x[1]", Function(): return "😀x"[1])
+
+# empty reductions throw rather than read out of bounds; sum of nothing is 0
+show("min([])", Function(): return min([]))
+show("max([])", Function(): return max([]))
+show("sum([])", Function(): return sum([]))
+show("[][0]", Function(): return [][0])
+show("[][-1]", Function(): return [][-1])
+show("{}[missing]", Function(): return {}["missing"])
+show("''[0]", Function(): return ""[0])
+
+# String repetition: zero and negative counts give "", large counts work
+show("ab * 0", Function(): return "ab" * 0)
+show("ab * -5", Function(): return "ab" * -5)
+show("len(ab * 100000)", Function(): return len("ab" * 100000))
+show("[1] * -1", Function(): return [1] * -1)
+
+# operator type errors name the operation
+show("1 + 'a'", Function(): return 1 + "a")
+show("1 < 'a'", Function(): return 1 < "a")
+show("None()", Function(): return None())
+show("None.foo", Function(): return None.foo)
+show("'abc'[10]", Function(): return "abc"[10])
+show("'abc'[-4]", Function(): return "abc"[-4])
+
+# deeply nested structures build and are torn down without crashing
+var case8 = Function():
+    var nest = []
+    var i = 0
+    while i < 20000:
+        nest = [nest]
+        i = i + 1
+    return len(nest)
+show("20000 deep", case8)

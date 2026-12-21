@@ -1,0 +1,40 @@
+chr(-1) !! chr argument out of Unicode range
+chr(1114112) !! chr argument out of Unicode range
+ord('') !! ord expects a single character
+ord('ab') !! ord expects a single character
+bin('x') !! bin expects an Integer
+pow(2, 3, 0) !! pow modulus must be non-zero
+isinstance(5, 42) !! isinstance second argument must be a class, a built-in type, or a type-name String
+divmod(1, 0) !! integer division by zero
+reversed(5) !! reversed expects an iterable, got 'Integer'
+all(5) !! all expects an iterable, got 'Integer'
+List(5) !! List() argument must be iterable, got 'Integer'
+Dict([1, 2, 3]) !! Dict() items must be [key, value] pairs, got 'Integer'
+Dict([[1]]) !! Dict() items must be [key, value] pairs
+chr('a') !! chr expects an Integer
+chr(0) is NUL -> True
+ord(chr(1114111)) -> 1114111
+bin(0) -> 0b0
+bin(-5) -> -0b101
+divmod(0, 1) -> [0, 0]
+divmod(-7, 2) -> [-4, 1]
+all([]) -> True
+Dict([]) -> {}
+chr/ord round trips: True wrong: 0
+unpacking agreed: 200 of 200; failures among them: True
+starred right: 100 of 100
+module recursion !! maximum recursion depth exceeded
+after -> 2
+deque: 500 500 999
+base64 round trips: 50 of 50
+heap order: True 500
+inspect Integer True
+inspect Float True
+inspect String True
+inspect Bool True
+inspect None True
+inspect List True
+inspect Dict True
+inspect Module True
+inspect Function True
+bumps: 2

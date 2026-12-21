@@ -1,0 +1,81 @@
+# Inlining changes speed, not results: each program below runs in a child ki twice, as it is and with --no-inline,
+# and prints its value (or its error) and whether the two runs agree. The programs cover calls that are inlined (a
+# direct call of a lambda literal, a lambda bound to a name that is never rebound, map/filter fused into a for loop,
+# nested inlines) and those that are not (annotated, several statements, capturing, rebound, recursive, a builtin
+# name shadowed), errors thrown inside inlined code, hygiene (a parameter named like a caller's local), an argument
+# evaluated exactly once (a fused filter's predicate too, once per element, in order), and the ban on rebinding a captured variable, which both modes report alike. A program is
+# its own module, as the inliner sees it; its last expression is printed. (Moved from tests/unit/test_inline.cpp;
+# the generated differential fuzzers stay there. Edge 6, a multi-line lambda as an argument, is a parse error in
+# both modes, as it was there; the last two programs check what it meant to.)
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var battery = [
+    "var f = Function():\n return (Function(x): return x * x)(6)\nf()",
+    "var f = Function():\n return (Function(x): return x + x + x)(7)\nf()",
+    "var f = Function():\n return (Function(x): return (Function(z): return z + 1)(x) * 2)(10)\nf()",
+    "var f = Function():\n return (Function(s): return len(s) + 1)(\"abcd\")\nf()",
+    "var f = Function():\n return (Function(n): return \"even\" if n % 2 == 0 else \"odd\")(9)\nf()",
+    "var f = Function():\n return (Function(x : Integer) -> Integer: return x + 1)(4)\nf()",
+    "var f = Function():\n var g = Function(x):\n  var y = x + 1\n  return y * 2\n return g(5)\nf()",
+    "var f = Function():\n var base = 100\n return (Function(x): return x + base)(5)\nf()",
+    "(Function(x): return x * 3)(11)",
+    "var f = Function():\n return (Function(x): return x / 0)(1)\nf()",
+    "var f = Function():\n return (Function(x): return [1, 2][x])(9)\nf()",
+    "(Function(x): return x * 4 + 1)(9)",
+    "var out = []\nfor x in map(Function(v): return v * v, range(6)):\n out.append(x)\nout",
+    "var out = []\nfor x in filter(Function(v): return v % 3 == 0, range(12)):\n out.append(x)\nout",
+    "var f = Function(xs):\n var s = 0\n for x in map(Function(v): return v + 1, xs):\n  s = s + x\n return s\nf([1, 2, 3])",
+    "var out = []\nfor x in map(Function(v): return v, range(10)):\n if x == 2:\n  continue\n if x == 5:\n  break\n out.append(x)\nout",
+    "var k = 10\nvar out = []\nfor x in map(Function(v): return v + k, [1, 2]):\n out.append(x)\nout",
+    "var sq = Function(v): return v * v\nvar out = []\nfor x in map(sq, [3, 4]):\n out.append(x)\nout",
+    "var sq = Function(x): return x * x\nvar t = 0\nfor i in range(5):\n t = t + sq(i)\nt",
+    "var f = Function():\n var sq = Function(x): return x * x\n return sq(6) + sq(7)\nf()",
+    "var g = Function(x): return x + 1\ng = Function(x): return x + 100\ng(5)",
+    "var fac = Function(n): return 1 if n <= 1 else n * fac(n - 1)\nfac(6)",
+    "var f = Function():\n var len = Function(x): return 999\n var use = Function(s): return len(s)\n return use(\"ab\")\nf()"]
+var edges = [
+    "var base = 10\n(Function(x): return x + base)(5)",
+    "var f = Function():\n var base = 100\n var g = Function(x): return x + base\n var h = Function():\n  return g(5)\n return h()\nf()",
+    "var sq = Function(x): return x * x\nvar f = Function():\n var sq = Function(x): return x + 1000\n return sq(5)\nf()",
+    "var sq = Function(x): return x * x\n[sq(6), List(map(sq, range(4)))]",
+    "var a = Function(x): return x + 1\nvar b = Function(x): return a(x) + 1\nvar c = Function(x): return b(x) + 1\nvar d = Function(x): return c(x) + 1\nd(10)",
+    "var f = Function(xs):\n for x in map(Function(v): return v * 10, xs):\n  if x == 20:\n   return x\n return -1\nf([1, 2, 3])",
+    "var log = []\nvar out = []\nfor x in filter(Function(v):\n log.append(v)\n return v % 2 == 0\n, range(5)):\n out.append(x)\n[out, log]",
+    "var base = 0\nvar out = []\nfor x in map(Function(e): return e + base, range(5)):\n base = base + 1\n out.append(x)\nout",
+    "List(map(Function(x): return x * x, range(6)))",
+    "List(filter(Function(x): return x % 2 == 0, range(10)))",
+    "List(Set(map(Function(x): return x % 3, range(9))))",
+    "sum(map(Function(x): return x * x, range(5)))",
+    "len(List(filter(Function(x): return x > 3, range(20))))",
+    "var f = Function(x): return x + 1\nList(map(f, range(4)))",
+    "var f = Function():\n var acc = []\n var g = Function(x): discard acc.append(x)\n g(1)\n g(2)\n return acc\nf()",
+    "var out = []\nfor x in map(Function(e): return (Function(z): return z + 1)(e), range(5)):\n out.append(x)\nout",
+    "var out = []\nfor c in map(Function(ch): return ch + \"!\", \"abc\"):\n out.append(c)\nout"]
+var more = [
+    "var f = Function():\n var y = 100\n var r = (Function(y): return y + 1)(7)\n return [r, y]\nf()",
+    "var f = Function():\n var a = (Function(x): return x + 1)(10)\n var b = (Function(x): return x + 2)(20)\n return [a, b]\nf()",
+    "var log = []\nvar bump = Function():\n log.append(1)\n return 3\nvar f = Function():\n return (Function(x): return x + x + x)(bump())\nvar r = f()\n[r, len(log)]",
+    "var log = []\nvar bump = Function():\n log.append(1)\n return 3\nvar f = Function():\n return (Function(x): return 42)(bump())\nvar r = f()\n[r, len(log)]",
+    "var f = Function():\n var c = 0\n var g = Function():\n  c = c + 1\n  return c\n return g()\nf()",
+    "var f = Function():\n var a = 1\n var g = Function():\n  a, b = 2, 3\n  return a\n return g()\nf()",
+    "var n = 0\nvar f = Function(): return n\nn = 5\nf()",
+    "var f = Function():\n var box = [0]\n var g = Function():\n  box[0] = box[0] + 1\n  return box[0]\n return g() + g()\nf()",
+    "var sq = Function(x): return x * x\nvar t = 0\nfor i in range(10):\n t = t + sq(i)\nt",
+    "var log = []\nvar out = []\nfor x in filter(Function(v): return log.append(v) == None and v % 2 == 0, range(5)):\n out.append(x)\n[out, log]",
+    "var log = []\nvar keep = Function(v):\n log.append(v)\n return v % 2 == 0\nvar out = []\nfor x in filter(keep, range(5)):\n out.append(x)\n[out, log]"]
+var dir = kc.scratch("inlining_changes_speed_not_results")
+var outcome = Function(r):
+    return r[1] if r[0] == 0 else "error: " + kc.lastline(r).split(": error: ")[-1]
+var check = Function(label, programs):
+    for i, program in enumerate(programs):
+        var lines = program.split("\n")
+        lines[-1] = "io.print(" + lines[-1] + ")"
+        var source = "var io = import(\"io\")\n" + "\n".join(lines) + "\n"
+        var inlined = outcome(kc.run(dir, source))
+        var called = outcome(kc.run(dir, source, options = ["-w", "--no-inline"]))
+        io.print(label, i, inlined, "same" if inlined == called else "DIFFERENT: " + called)
+check("battery", battery)
+check("edge", edges)
+check("more", more)
+discard path.rmtree(dir)

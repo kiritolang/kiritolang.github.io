@@ -446,6 +446,14 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   run. `parallel_worker_inline_flag` tells whether a VM inlines by importing a module that compiles only
   without inlining (its traceback probe could no longer tell), and the child processes of
   `audit_v1151_regressions` run with `--no-inline` when the test does.
+- Tests of the language that were C++ programs running Kirito snippets are `.ki` goldens now: 17 new goldens
+  take the cases of 20 C++ files, 7 of which are gone; what stays in C++ tests the embedding API or VM
+  internals, and each file says why. `tests/scripts/kichild.ki` runs generated source, compile errors and the
+  command line in a child `ki`, with `--no-inline` when the golden has it. Three goldens joined the `--gc-
+  threshold 1` soak list. Two C++ checks had tested nothing: a nested f-string 4000 deep never reached the
+  depth limit (a placeholder cannot reuse an enclosing quote, so the third level is already an error), and a
+  fused `filter` with a side-effecting predicate was a parse error in both inlining modes; the goldens check
+  what they meant to.
 - Test runners: a golden's temporary directory is also its `TMP` and `TEMP`, not only `TMPDIR`. The
   `--no-inline` runs of the goldens limited to 60 s are limited too, and every other golden and error case
   stops after 600 s instead of CTest's 1500 s.

@@ -1,3 +1,7 @@
+// The helpers behind ki's import path: splitPathList, userPackagesDir and environmentLibPaths (KIRITO_PATH first, then
+// ~/.kirito/packages and each package in it). C++ because these are the functions themselves, given inputs no run of
+// ki can vary in one process (several homes, separators); the paths as a program sees them are
+// tests/scripts/cli_import_paths_hash_seed_and_warnings.ki and cli_arguments_belong_to_the_script.ki.
 #include <algorithm>
 #include <filesystem>
 #include <fstream>

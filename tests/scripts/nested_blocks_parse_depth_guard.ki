@@ -1,0 +1,19 @@
+# A pyramid of nested blocks deeper than the parser's depth limit is a clean parse error, never a native stack
+# overflow; a moderate pyramid runs. The source is generated (5000 levels take 12.5 MB of indentation, too big to
+# commit) and run by a child ki. (Moved from tests/unit/test_audit_regressions.cpp; the shapes that need only O(N)
+# source are tests/errors/unit_audit_regressions_deep_*.ki.)
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var pyramid = Function(levels, body):
+    var lines = []
+    for i in range(levels):
+        lines.append(" " * i + "if True:\n")
+    lines.append(" " * levels + body + "\n")
+    return "".join(lines)
+var dir = kc.scratch("nested_blocks_parse_depth_guard")
+var deep = kc.run(dir, pyramid(5000, "discard 1"))
+io.print("5000 levels:", deep[0], deep[1], kc.lastline(deep).split(": error: ")[-1])
+var moderate = kc.run(dir, "var io = import(\"io\")\n" + pyramid(100, "io.print(\"reached\")"))
+io.print("100 levels:", moderate)
+discard path.rmtree(dir)

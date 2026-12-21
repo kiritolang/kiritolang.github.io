@@ -1,0 +1,109 @@
+# Resource guards: absurd repetition, padding, format widths and ranges throw instead of exhausting memory, and
+# legitimate sizes work; deeply nested values and deeply nested source throw instead of overflowing the native
+# stack; scientific literals; Float to Integer conversions of non-finite or huge values; abs of the most negative
+# Integer; comb and perm near the Integer limit; Integer() and Float() parsing; and the location an uncaught
+# throw or assert reports. (Moved from tests/unit/test_hardening2.cpp.)
+var io = import("io")
+var path = import("path")
+var math = import("math")
+var json = import("json")
+var serialize = import("serialize")
+var dump = import("dump")
+var kc = import("kichild")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# absurd sizes throw
+show("ab * 1e11", Function(): return "ab" * 100000000000)
+show("x * MAX", Function(): return "x" * 9223372036854775807)
+show("ljust", Function(): return "x".ljust(10000000000))
+show("rjust", Function(): return "x".rjust(10000000000))
+show("center", Function(): return "x".center(10000000000))
+show("zfill", Function(): return "5".zfill(10000000000))
+show("format width", Function(): return format(5, "9999999999d"))
+show("range 1e10", Function(): return range(10000000000))
+show("range down 1e10", Function(): return range(0, -10000000000, -1))
+show("List * 1e11", Function(): return [1, 2] * 100000000000)
+# legitimate sizes work
+show("len(ab * 1000)", Function(): return len("ab" * 1000))
+show("len(range(1000))", Function(): return len(range(1000)))
+show("ljust(5)", Function(): return "x".ljust(5) + "|")
+show("08d", Function(): return format(5, "08d"))
+show("ab * 0", Function(): return "ab" * 0 + "|")
+show("ab * -5", Function(): return "ab" * -5 + "|")
+show("ljust(0)", Function(): return "xyz".ljust(0))
+show("ljust(-3)", Function(): return "xyz".ljust(-3))
+show("zfill(-1)", Function(): return "-5".zfill(-1))
+show("zfill(4)", Function(): return "-5".zfill(4))
+
+# a 50000-deep List: every recursive operation throws instead of overflowing the stack
+var deep = [1]
+for k in range(50000):
+    deep = [deep]
+show("String(deep)", Function(): return String(deep))
+show("json.dumps(deep)", Function(): return json.dumps(deep))
+show("serialize.dumps(deep)", Function(): return serialize.dumps(deep))
+show("dump.dumps(deep)", Function(): return dump.dumps(deep))
+show("deep == deep", Function(): return deep == deep)
+var deepText = "[" * 20000 + "]" * 20000
+show("json.parse(deep text)", Function(): return json.parse(deepText))
+# moderate nesting works
+show("String nested", Function(): return String([[1, [2, [3]]]]))
+show("json nested", Function(): return json.parse("[[1],[2,[3]]]")[1][1][0])
+
+# deeply nested source throws at compile time (in a child ki); moderate nesting runs
+var dir = kc.scratch("size_and_depth_guards_and_conversions")
+var deepSum = "var x = 1" + " + 1" * 8000 + "\n"
+var sources = [["parentheses", "var x = " + "(" * 5000 + "1" + ")" * 5000 + "\n"],
+               ["list literal", "var x = " + "[" * 5000 + "]" * 5000 + "\n"],
+               ["unary minus", "var x = " + "-" * 5000 + "1\n"],
+               ["left-leaning sum", deepSum],
+               ["not chain", "var x = " + "not " * 6000 + "True\n"],
+               ["moderate", "var io = import(\"io\")\nio.print(((((1 + 2)) * 3)), not not True, " + "(" * 50 + "7" + ")" * 50 + ")\n"]]
+for pair in sources:
+    var r = kc.run(dir, pair[1])
+    io.print(pair[0], r[0], r[1], kc.lastline(r).split(": error: ")[-1])
+
+# scientific notation lexes as Float; a name starting with e after a number is not swallowed
+var elephant = 7
+io.print(String(1e3), String(1.5e3), String(2e-3), String(1E5), type(1e10), 1e2 == 100.0, 3 + elephant, 1e+2, 5e0)
+
+# Float to Integer: non-finite and out-of-range values throw; in-range values truncate or round
+show("Integer(inf)", Function(): return Integer(math.inf))
+show("Integer(nan)", Function(): return Integer(math.nan))
+show("Integer(1e300)", Function(): return Integer(1e300))
+show("Integer(-inf)", Function(): return Integer(-math.inf))
+show("floor(inf)", Function(): return math.floor(math.inf))
+show("ceil(1e300)", Function(): return math.ceil(1e300))
+show("round(inf)", Function(): return round(math.inf))
+show("round(1e300)", Function(): return round(1e300))
+show("round(nan)", Function(): return round(math.nan))
+io.print(Integer(3.9), Integer(-3.9), Integer(-0.0), math.floor(3.7), math.floor(-3.7), round(2.4), round(2.5), round(3.5), String(round(3.14159, 2)))
+
+# abs: the most negative Integer has no positive counterpart
+io.print(abs(-5), abs(5), String(abs(-2.5)), abs(-0.0), abs(9223372036854775807))
+show("abs(MIN)", Function(): return abs(-9223372036854775807 - 1))
+
+# comb and perm: results that fit are exact, larger ones throw
+io.print(math.comb(30, 15), math.comb(20, 10), math.comb(50, 25), math.comb(62, 31))
+io.print(math.comb(10, 0), math.comb(10, 10), math.perm(10, 3), math.comb(10, 11), math.perm(20, 20))
+show("comb(70, 35)", Function(): return math.comb(70, 35))
+show("comb(-1, 1)", Function(): return math.comb(-1, 1))
+
+# Integer() takes 0x/0o/0b prefixes, a sign and surrounding spaces; trailing garbage is rejected
+io.print(Integer("0x1F"), Integer("0X1F"), Integer("0o17"), Integer("0b1010"), Integer("-0xFF"), Integer("  0xFF  "))
+for text in ["0xZZ", "0b3", "0x", "42abc", "12.5", "", "  ", "0x0x5", "- 5", "+-5"]:
+    show("Integer('" + text + "')", Function(): return Integer(text))
+for text in ["1.5x", "abc", "", "1..5"]:
+    show("Float('" + text + "')", Function(): return Float(text))
+io.print(Integer("42"), Integer("  -7  "), Integer("+7"), String(Float("1.5")), String(Float("  2.0 ")), Integer("100") + Float("0.5") == 100.5)
+
+# the location an uncaught throw or assert reports: the throw site, not the call site or the finally
+for source in ["throw \"boom\"\n", "var a = 1\nvar b = 2\nthrow \"x\"\n", "assert 1 == 2, \"nope\"\n",
+               "var f = Function():\n    throw \"deep\"\nf()\n", "try:\n    throw \"t\"\nfinally:\n    var x = 1\n",
+               "var g = Function():\n    var h = 0\n    assert h == 1, \"in g\"\ng()\n"]:
+    io.print(kc.lastline(kc.run(dir, source)))
+discard path.rmtree(dir)

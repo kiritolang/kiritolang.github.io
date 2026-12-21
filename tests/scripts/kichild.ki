@@ -1,0 +1,46 @@
+# Not a golden (it has no .expected): goldens import it to run Kirito source in a separate `ki` process, the same
+# executable that runs them. A program cannot observe its own compile error, nor run source it generated, nor its
+# own command line; a child process can. Paths of the scratch directory are printed as <dir>, so the output does
+# not depend on where the temporary directory is.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var time = import("time")
+
+# A child runs the way this program runs: with --no-inline when this run has it. inlining_probe.ki fails to compile
+# exactly when inlining is on.
+var inlining = Function() -> Bool:
+    try:
+        discard import("inlining_probe")
+        return False
+    catch as e:
+        assert "is recursive" in String(e), "inlining_probe failed for another reason: " + String(e)
+        return True
+var inherited = [] if inlining() else ["--no-inline"]
+
+# A new, empty directory for one golden; `tag` keeps runs of different goldens apart, the clock repeated runs.
+var scratch = Function(tag: String) -> String:
+    var dir = path.join(path.gettempdir(), "kirito_" + tag + "_" + String(time.timens()))
+    discard path.mkdir(dir, existok = True)
+    return dir
+
+var write = Function(file: String, text: String) -> None:
+    with io.open(file, "w") as f:
+        discard f.write(text)
+
+# Run the program `file` (already written) with `options` before it and `args` after it; `options` follow the
+# inherited --no-inline, if any.
+# Returns [exit code, stdout, stderr], each stream stripped and with `dir` shown as <dir>.
+var runfile = Function(dir: String, file: String, options: List = [], args: List = []) -> List:
+    var r = sys.createprocess([path.executable] + inherited + options + [file] + args)
+    return [r["code"], r["stdout"].replace(dir, "<dir>").strip(), r["stderr"].replace(dir, "<dir>").strip()]
+
+# Write `source` to `name` in `dir` and run it. Warnings are off unless `options` asks otherwise.
+var run = Function(dir: String, source: String, options: List = ["-w"], args: List = [], name: String = "main.ki") -> List:
+    var file = path.join(dir, name)
+    write(file, source)
+    return runfile(dir, file, options, args)
+
+# The last line of a child's stderr: for a failed run, `<dir>/FILE:LINE:COL: error: MESSAGE`.
+var lastline = Function(result: List) -> String:
+    return result[2].split("\n")[-1]

@@ -1,0 +1,24 @@
+# Where an uncaught error points (FILE:LINE:COL as a child ki reports it): an error inside an f-string placeholder
+# names the placeholder itself, on its own physical line, at any offset within the literal and in a triple-quoted
+# f-string, for a runtime error and an undefined name alike; a _bool_ that returns no Bool points at the if or
+# while condition. (Moved from tests/unit/test_fstring.cpp and the errLine cases of test_audit_v112.cpp.)
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var dir = kc.scratch("error_locations_in_fstrings_and_conditions")
+var cases = [
+    "var d = {}\nf\"{d[1]}\"\n",                               # placeholder at the start of the literal: 2:5
+    "var d = {}\nf\"xxxxxxxxxx{d[1]}\"\n",                     # ten more characters before it: 2:15
+    "var d = {}\nvar s = f\"\"\"L1\nL2 {d[1]}\"\"\"\n",        # triple-quoted, second physical line: 3:6
+    "var d = {}\nvar s = f\"a{1}b{d[1]}\"\n",                  # the second placeholder of two
+    "var d = {}\nvar s = f\"{f'{d[1]}'}\"\n",                  # a placeholder inside a nested f-string
+    "var x = 0\n\n\nf\"{1 / x}\"\n",                           # runtime error, line 4
+    "\n\nf\"{undefined_name_here}\"\n",                        # undefined name, line 3
+    "var x = 0\n\n\nvar y = 1 / x\n",                          # the same error outside an f-string, line 4
+    "class Bad:\n  var _bool_ = Function(self): return 5\n\nwhile Bad():\n  break\n",
+    "class Bad:\n  var _bool_ = Function(self): return 5\n\nif Bad():\n  pass\n",
+    "class Bad:\n  var _bool_ = Function(self): return 5\n\nvar v = 1 if Bad() else 2\n",
+    "class Bad:\n  var _bool_ = Function(self): return 5\n\nvar v = not Bad()\n"]
+for source in cases:
+    io.print(kc.lastline(kc.run(dir, source)))
+discard path.rmtree(dir)

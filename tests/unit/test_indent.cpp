@@ -1,3 +1,5 @@
+// The lexer's INDENT/DEDENT tokens for blocks, blank and comment lines, a bad dedent and mixed tabs and spaces.
+// C++ because it inspects the token stream of the Lexer class, which no program can see.
 #include <vector>
 
 #include "../check.hpp"

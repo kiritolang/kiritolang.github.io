@@ -1,0 +1,76 @@
+# The ki command line, as a child ki sees it: everything after the script belongs to the script (arglist, in order,
+# with spaces, dashes and `--` kept), so `--lib` before the script adds an import directory and after it is only an
+# argument; several --lib directories, KIRITO_PATH with one or two directories, and the script's own directory
+# are searched; argmain is True only in the script run, and an imported module sees an empty arglist; -w and
+# --no-warn silence the analyzer; `parallel` works in a run. (Moved from tests/unit/test_cli_args.cpp; --version,
+# -v, --bogus, a --lib without a directory, a missing file and --lib=DIR were already pinned by
+# cli_options_and_exit_codes.ki and cli_import_paths_hash_seed_and_warnings.ki.)
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var kc = import("kichild")
+var dir = kc.scratch("cli_arguments_belong_to_the_script")
+var sub = Function(name):
+    var d = path.join(dir, name)
+    discard path.mkdir(d, existok = True)
+    return d
+
+var help = kc.runfile(dir, "--help")
+io.print("--help names --lib and --version:", "--lib" in help[1], "--version" in help[1])
+
+var probe = "var io = import(\"io\")\nio.print(\"argmain=\", argmain)\nio.print(\"arglist=\", arglist)\nio.print(\"len=\", len(arglist), type(arglist))\n"
+io.print(kc.run(dir, probe, args = ["hello", "42", "a b"]))
+io.print(kc.run(dir, probe))
+io.print(kc.run(dir, probe, args = ["", "café", "007"]))
+
+# --lib before the script is an import directory; after it, an argument of the script
+var lib1 = sub("lib1")
+var lib2 = sub("lib2")
+kc.write(path.join(lib1, "marker_lib1.ki"), "var probe = \"from-lib1\"\n")
+kc.write(path.join(lib2, "marker_lib2.ki"), "var probe = \"from-lib2\"\n")
+var split = "var io = import(\"io\")\nio.print(\"arglist=\", arglist)\nio.print(\"lib1.probe=\", import(\"marker_lib1\").probe)\ntry:\n    io.print(\"WRONG\", import(\"marker_lib2\").probe)\ncatch as e:\n    io.print(\"lib2 not imported:\", e)\n"
+io.print(kc.run(dir, split, options = ["-w", "--lib", lib1], args = ["--lib", lib2]))
+
+# several --lib directories
+var libA = sub("libA")
+var libB = sub("libB")
+kc.write(path.join(libA, "modA.ki"), "var name = \"A\"\n")
+kc.write(path.join(libB, "modB.ki"), "var name = \"B\"\n")
+io.print(kc.run(dir, "var io = import(\"io\")\nio.print(import(\"modA\").name, import(\"modB\").name)\n", options = ["-w", "--lib", libA, "--lib", libB]))
+
+# the script's own directory is searched
+var project = sub("project")
+kc.write(path.join(project, "sibling.ki"), "var v = \"sib\"\n")
+kc.write(path.join(project, "main.ki"), "var io = import(\"io\")\nio.print(import(\"sibling\").v)\n")
+io.print(kc.runfile(dir, path.join(project, "main.ki"), ["-w"]))
+
+# an imported module is not the main script and sees no arguments
+var libImport = sub("libImport")
+kc.write(path.join(libImport, "imported.ki"), "var io = import(\"io\")\nio.print(\"imported.argmain=\", argmain)\nio.print(\"imported.arglist=\", arglist)\nvar hello = Function(): return \"hi\"\n")
+io.print(kc.run(dir, "var io = import(\"io\")\nio.print(\"main.argmain=\", argmain)\nio.print(import(\"imported\").hello())\n", options = ["-w", "--lib", libImport], args = ["script-arg"]))
+
+# the analyzer's warnings, and -w / --no-warn
+var unused = "var io = import(\"io\")\nvar f = Function():\n    var unused = 99\n    return 1\nio.print(f())\n"
+io.print(kc.run(dir, unused, options = []))
+io.print(kc.run(dir, unused, options = ["--no-warn"]))
+io.print(kc.run(dir, unused, options = ["-w"]))
+
+# KIRITO_PATH with one directory, then two
+var sep = ";" if sys.platform == "windows" else ":"
+var envlib = sub("envlib")
+var envlib2 = sub("envlib2")
+kc.write(path.join(envlib, "envmod.ki"), "var marker = \"from-env\"\n")
+kc.write(path.join(envlib2, "envmod2.ki"), "var v = 42\n")
+sys.setenv("KIRITO_PATH", envlib)
+io.print(kc.run(dir, "var io = import(\"io\")\nio.print(import(\"envmod\").marker)\n"))
+sys.setenv("KIRITO_PATH", envlib + sep + envlib2)
+io.print(kc.run(dir, "var io = import(\"io\")\nio.print(import(\"envmod\").marker, import(\"envmod2\").v)\n"))
+sys.setenv("KIRITO_PATH", "")
+
+# arguments keep their order, count and leading dashes, `--` included
+var tokens = "var io = import(\"io\")\nfor i, a in enumerate(arglist):\n    io.print(i, a)\n"
+io.print(kc.run(dir, tokens, args = ["-x", "--foo=bar", "5", "with spaces", "--", "--after-doubledash", "-w"]))
+
+# a run has a dispatcher, so parallel works
+io.print(kc.run(dir, "var io = import(\"io\")\nvar n = import(\"parallel\").cpucount()\nio.print(\"positive=\", n > 0, type(n))\n"))
+discard path.rmtree(dir)

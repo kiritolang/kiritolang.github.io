@@ -1,0 +1,19 @@
+exit 0
+42 7 hi Kirito
+cached: True with .ki: True 42
+shared: 100
+missing !! no module named 'does_not_exist'
+broken !! expected a parameter name
+7.0
+main: True ['alpha', 'beta']
+argmod: False []
+mid: False [] leaf: False []
+self !! circular import detected: selfimp -> selfimp
+pair !! circular import detected: cyca -> cycb -> cyca
+ring !! circular import detected: c3a -> c3b -> c3c -> c3a
+after cycles: 9.0 100
+pair again !! circular import detected: cyca -> cycb -> cyca
+diamond: 99 True True
+stderr: 
+<dir>/lib/broken.ki:1:23: error: expected a parameter name
+random arguments agreed: 40 of 40

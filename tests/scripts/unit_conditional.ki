@@ -1,7 +1,6 @@
 # Conditional expression `then if cond else orelse`: edge cases, precedence/associativity, short-
-# circuit, and use in every value position (converted from tests/unit/test_conditional.cpp — the
-# deterministic value cases). The adversarial parse-error checks and the two randomized fuzz sweeps
-# against a C++ oracle remain in test_conditional.cpp. Runs identically with `ki` and `ki --no-inline`.
+# circuit, and use in every value position. The parse errors and the two seeded sweeps are
+# conditional_expression_parse_errors_and_fuzz.ki. Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 
 # ---- basic + edge cases (truthiness of the condition) ----

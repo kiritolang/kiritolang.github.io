@@ -1,0 +1,53 @@
+False False 2 2
+1 4
+1 4 4611686018427387904 1
+pow(2, 10, 0) !! pow modulus must be non-zero
+pow(2, -1, 5) !! pow exponent must be non-negative with a modulus
+through sorted !! maximum recursion depth exceeded
+through apply !! maximum recursion depth exceeded
+through max !! maximum recursion depth exceeded
+plain !! maximum recursion depth exceeded
+fact(20) -> 2432902008176640000
+expanddims past 64 !! Tensor has too many dimensions (max 64)
+expanddims once -> 2
+einsum eye -> [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+einsum 7e7 -> [[100, 100], 7000.0]
+einsum 1e24 !! einsum: contraction size overflows
+satisfies 1.5.0 '>= 1.2.0' True
+satisfies 1.0.0 '>= 1.2.0' False
+satisfies 1.5.0 '> 1.2.0' True
+satisfies 1.5.0 '>=1.2.0' True
+satisfies 1.5.0 '>= 1.2.0 < 2.0.0' True
+satisfies 2.5.0 '>= 1.2.0 < 2.0.0' False
+satisfies 1.2.0 '<= 1.2.0' True
+satisfies 1.2.0 '< 1.2.0' False
+hello world! x
+hello-kirito
+bbbbbbbbbb a,b,c [] a
+True False True False True
+[True, True, False, False, False]
+3 * Mul() !! type 'Integer' does not support the binary operator '*' with 'Mul'
+Mul() * 3 -> 1
+setdefault(default=7) !! setdefault() missing required argument 'key'
+get(default=9) !! get() missing required argument 'key'
+pop(default=9) !! pop() missing required argument 'key'
+insert(item=99) !! insert() missing required argument 'index'
+setdefault forms -> {'k': 7, 'j': 8}
+get(key=a) -> 1
+get(key=z, default=9) -> 9
+insert forms -> [9, 1, 99, 2]
+split(maxsplit=1) -> ['a', 'b c']
+[7, 7] [7, 8] 27
+main.ki:1:25: error: name 'c' is not defined
+2 195 1 65 0
+2 1 True
+True [195, 191] True
+[1, 3, None] [3, 1, None]
+[1.0, 3.0, nan] [3, 2, 1, None, None]
+[None, None] []
+[1, 3, None] [3, 1, None] [3, 1, 2]
+None 6 16 4
+reduce(plus, []) !! reduce of empty sequence with no initial value
+10 10 10
+unrelated class !! cannot access private member '_x' of 'Base' outside its class
+outside code !! cannot access private member '_x' of 'Base' outside its class

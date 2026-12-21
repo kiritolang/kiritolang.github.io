@@ -1,0 +1,53 @@
+# The conditional expression `then if cond else orelse`: each malformed form is a parse error with its own
+# message, an 8000-deep else chain is rejected cleanly, and two seeded sweeps check generated chains and
+# conditions against an oracle computed here. A child ki runs the generated source: one program of 4000 chains,
+# one of 2000 conditions, each printing a value per line. (Moved from tests/unit/test_conditional.cpp; the fixed
+# cases are tests/scripts/unit_conditional.ki.)
+var io = import("io")
+var path = import("path")
+var random = import("random")
+var kc = import("kichild")
+var dir = kc.scratch("conditional_expression_parse_errors_and_fuzz")
+
+for source in ["1 if True\n", "1 if else 2\n", "if True else 2\n", "1 if True else\n", "1 else 2\n",
+               "1 if True else 2 else 3\n", "(1 if True) else 2\n"]:
+    io.print(source.strip(), "->", kc.lastline(kc.run(dir, source)).split("<dir>/")[-1])
+var chain = "0 if False else " * 8000 + "9\n"
+var deep = kc.run(dir, "var x = " + chain)
+io.print("8000-deep else chain:", deep[0], kc.lastline(deep).split(": error: ")[-1])
+var moderate = kc.run(dir, "var io = import(\"io\")\nio.print(" + "0 if False else " * 100 + "9)\n")
+io.print("100-deep else chain:", moderate[0], moderate[1])
+
+# chains `v0 if c0 else v1 if c1 else ... else vN`: the value is the first one whose condition holds, else the last
+var rng = random.Random(49374)
+var program = ["var io = import(\"io\")\n"]
+var expected = []
+for iteration in range(4000):
+    var parts = []
+    var want = None
+    for k in range(rng.randint(1, 6)):
+        var value = rng.randint(0, 999)
+        var holds = rng.randint(0, 1) == 1
+        parts.append(String(value) + (" if True else " if holds else " if False else "))
+        if holds and want == None:
+            want = value
+    var last = rng.randint(0, 999)
+    program.append("io.print(" + "".join(parts) + String(last) + ")\n")
+    expected.append(String(want if want != None else last))
+var r = kc.run(dir, "".join(program))
+io.print("chains:", r[0], len(expected), r[1].split("\n") == expected)
+
+# conditions of every truthiness
+var forms = [["0", False], ["1", True], ["\"\"", False], ["\"x\"", True], ["[]", False], ["[1]", True],
+             ["None", False], ["2 - 2", False], ["3 % 2", True], ["{}", False], ["0.0", False], ["-0.0", False],
+             ["0.5", True], ["Set()", False], ["{0}", True]]
+rng = random.Random(12345)
+program = ["var io = import(\"io\")\n"]
+expected = []
+for iteration in range(2000):
+    var form = forms[rng.randint(0, len(forms) - 1)]
+    program.append("io.print(\"T\" if " + form[0] + " else \"F\")\n")
+    expected.append("T" if form[1] else "F")
+r = kc.run(dir, "".join(program))
+io.print("conditions:", r[0], len(expected), r[1].split("\n") == expected)
+discard path.rmtree(dir)

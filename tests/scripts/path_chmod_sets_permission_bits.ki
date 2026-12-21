@@ -1,0 +1,28 @@
+# path.chmod sets exactly the permission bits it is given, positional or by keyword, and the mode can be read back
+# (here with `stat`, a separate program, since no Kirito API reads permission bits). Windows has no POSIX bits, so
+# there the expected lines are printed. (Moved from tests/unit/test_io.cpp; chmod's return values and errors are
+# io_lines_seek_append_and_path_operations.ki.)
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var kc = import("kichild")
+var expected = ["600", "755", "0", "4755"]
+if sys.platform == "windows":
+    for line in expected:
+        io.print(line)
+else:
+    var dir = kc.scratch("path_chmod_sets_permission_bits")
+    var file = path.join(dir, "perm.txt")
+    kc.write(file, "x")
+    var mode = Function():
+        return sys.createprocess(["stat", "-c", "%a", file])["stdout"].strip()
+    discard path.chmod(file, 0o600)
+    io.print(mode())
+    discard path.chmod(path = file, mode = 0o755)
+    io.print(mode())
+    discard path.chmod(file, 0)
+    io.print(mode())
+    discard path.chmod(file, 0o4755)
+    io.print(mode())
+    discard path.chmod(file, 0o600)
+    discard path.rmtree(dir)

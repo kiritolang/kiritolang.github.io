@@ -18,8 +18,6 @@ kirito_test(test_arena unit/test_arena.cpp)
 kirito_test(test_lexer unit/test_lexer.cpp)
 kirito_test(test_cli_paths unit/test_cli_paths.cpp)
 kirito_test(test_indent unit/test_indent.cpp)
-kirito_test(test_conditional unit/test_conditional.cpp)
-kirito_test(test_bytecode unit/test_bytecode.cpp)
 kirito_test(test_resolver unit/test_resolver.cpp)
 kirito_test(test_hashmix unit/test_hashmix.cpp)
 kirito_test(test_wide_int unit/test_wide_int.cpp)
@@ -36,16 +34,6 @@ kirito_test(test_audit_v1151 unit/test_audit_v1151.cpp)
 kirito_test(test_native_default_binding unit/test_native_default_binding.cpp)
 kirito_test(test_vm_serialization unit/test_vm_serialization.cpp)
 kirito_test(test_audit_hardening unit/test_audit_hardening.cpp)
-# CLI argument-handling test: drives the built ki as a subprocess (popen). The actual ki binary
-# isn't a link-time dependency, but the test needs it on disk — depend on the ki target and pass
-# its location as argv[1] so the test is hermetic.
-add_executable(test_cli_args unit/test_cli_args.cpp)
-target_compile_features(test_cli_args PRIVATE cxx_std_20)
-target_link_libraries(test_cli_args PRIVATE kirito)
-target_compile_options(test_cli_args PRIVATE -Winvalid-pch)
-target_precompile_headers(test_cli_args REUSE_FROM kirito_pch)
-add_dependencies(test_cli_args ki)
-add_test(NAME test_cli_args COMMAND test_cli_args $<TARGET_FILE:ki>)
 kirito_test(test_protocol unit/test_protocol.cpp)
 kirito_test(test_value_extra unit/test_value_extra.cpp)
 kirito_test(test_embedding_extra unit/test_embedding_extra.cpp)
@@ -57,7 +45,6 @@ kirito_test(test_r8_embed_api unit/test_r8_embed_api.cpp)
 kirito_test(test_proc unit/test_proc.cpp)
 kirito_test(test_serde unit/test_serde.cpp)
 kirito_test(test_serialize_native unit/test_serialize_native.cpp)
-kirito_test(test_fstring unit/test_fstring.cpp)
 kirito_test(test_imports unit/test_imports.cpp)
 kirito_test(test_secure_random unit/test_secure_random.cpp)
 kirito_test(test_tensor unit/test_tensor.cpp)
@@ -72,7 +59,6 @@ kirito_test(test_hash_crypto unit/test_hash_crypto.cpp)
 kirito_test(test_regex unit/test_regex.cpp)
 kirito_test(test_regex_corpus unit/test_regex_corpus.cpp)
 kirito_test(test_io unit/test_io.cpp)
-kirito_test(test_adversarial unit/test_adversarial.cpp)
 # kpm end-to-end integration: drives the REAL kpm under `ki` against a localhost mock git host
 # (GitHub- and GitLab-shaped), exercising install/deps/semver/update/remove/version-conflict and every
 # misconfiguration failure mode. Needs python3 + the built `ki`; skipped if python3 is absent.
@@ -89,8 +75,6 @@ if(KPM_PYTHON)
     endif()
 endif()
 kirito_test(test_warnings unit/test_warnings.cpp)
-kirito_test(test_hardening unit/test_hardening.cpp)
-kirito_test(test_hardening2 unit/test_hardening2.cpp)
 kirito_test(test_inline unit/test_inline.cpp)
 kirito_test(test_runtime_flags unit/test_runtime_flags.cpp)
 kirito_test(test_value unit/test_value.cpp)
@@ -267,7 +251,8 @@ set(gc_soak_extra_scripts
     spec_sort_matches_insertion_sort setstate_members_in_cycles serialize_getstate_mutates_container
     spec_serialization unit_dump spec_iter_returns_native_object spec_dict_set_match_a_model cov_containers_dunders
     spec_unpack_infinite_iterator itertools_islice_eats_one_element spec_finally_control spec_copy_unserializable
-    unit_with labx_dunders probe_dunders spec_bool_dunder gc_worker_thrown_value_rooted)
+    unit_with labx_dunders probe_dunders spec_bool_dunder gc_worker_thrown_value_rooted
+    gc_fresh_elements_survive_callbacks_soak gc_old_containers_keep_young_values_soak containers_changed_by_their_own_keys_soak)
 set(gc_soak_scripts spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
            integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
            integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors

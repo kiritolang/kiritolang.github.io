@@ -1,3 +1,4 @@
+// C++ because fum::unordered_map is a C++ container of the implementation, with no Kirito surface.
 // Deep test of fum::unordered_map heterogeneous ("transparent") lookup (added so instance-attribute
 // access can look up by string_view without constructing a temporary std::string key). Covers:
 // transparent find/count/contains, string / string_view / const char* consistency, adversarial keys,

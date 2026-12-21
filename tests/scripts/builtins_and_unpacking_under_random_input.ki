@@ -1,0 +1,145 @@
+# Builtins given bad arguments throw a clean error, and their boundary values work; seeded random sweeps check
+# chr/ord round trips, unpacking counts (exact and starred), base64 round trips and heap order against
+# expectations computed here; recursion through a module is bounded; deque churn, inspect of every value kind,
+# and discard evaluating once. (Moved from tests/unit/test_hardening.cpp.)
+var io = import("io")
+var random = import("random")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# bad arguments
+show("chr(-1)", Function(): return chr(-1))
+show("chr(1114112)", Function(): return chr(1114112))
+show("ord('')", Function(): return ord(""))
+show("ord('ab')", Function(): return ord("ab"))
+show("bin('x')", Function(): return bin("x"))
+show("pow(2, 3, 0)", Function(): return pow(2, 3, 0))
+show("isinstance(5, 42)", Function(): return isinstance(5, 42))
+show("divmod(1, 0)", Function(): return divmod(1, 0))
+show("reversed(5)", Function(): return reversed(5))
+show("all(5)", Function(): return all(5))
+show("List(5)", Function(): return List(5))
+show("Dict([1, 2, 3])", Function(): return Dict([1, 2, 3]))
+show("Dict([[1]])", Function(): return Dict([[1]]))
+show("chr('a')", Function(): return chr("a"))
+# boundary values that do not throw
+show("chr(0) is NUL", Function(): return chr(0) == "\x00" and len(chr(0)) == 1 and ord(chr(0)) == 0)
+show("ord(chr(1114111))", Function(): return ord(chr(1114111)))
+show("bin(0)", Function(): return bin(0))
+show("bin(-5)", Function(): return bin(-5))
+show("divmod(0, 1)", Function(): return divmod(0, 1))
+show("divmod(-7, 2)", Function(): return divmod(-7, 2))
+show("all([])", Function(): return all([]))
+show("Dict([])", Function(): return Dict([]))
+
+# ord(chr(c)) == c for 500 random code points (surrogates are no scalar values, so they are skipped)
+var rng = random.Random(2024)
+var tried = 0
+var wrong = 0
+for k in range(500):
+    var cp = rng.randint(0, 1114111)
+    if cp >= 55296 and cp <= 57343:
+        continue
+    tried = tried + 1
+    if ord(chr(cp)) != cp:
+        wrong = wrong + 1
+io.print("chr/ord round trips:", tried > 450, "wrong:", wrong)
+
+# unpacking checks the count exactly: target counts 2..5 against random List lengths 0..5
+var two = Function(xs):
+    var v0, v1 = xs
+    return v1
+var three = Function(xs):
+    var v0, v1, v2 = xs
+    return v2
+var four = Function(xs):
+    var v0, v1, v2, v3 = xs
+    return v3
+var five = Function(xs):
+    var v0, v1, v2, v3, v4 = xs
+    return v4
+var unpackers = [two, three, four, five]
+rng = random.Random(7)
+var agreed = 0
+var failures = 0
+for k in range(200):
+    var length = rng.randint(0, 5)
+    var targets = rng.randint(2, 5)
+    var want = targets - 1 if length == targets else "expected " + String(targets) + " values to unpack, got " + String(length)
+    var got = None
+    try:
+        got = unpackers[targets - 2](List(range(length)))
+    catch as e:
+        got = e
+        failures = failures + 1
+    if got == want:
+        agreed = agreed + 1
+io.print("unpacking agreed:", agreed, "of 200; failures among them:", failures > 0)
+
+# a starred target takes the rest, however long
+rng = random.Random(11)
+var starredRight = 0
+for k in range(100):
+    var count = rng.randint(2, 9)
+    var head, *tail = List(range(count))
+    if head == 0 and tail == List(range(1, count)):
+        starredRight = starredRight + 1
+io.print("starred right:", starredRight, "of 100")
+
+# recursion through a function that a module import precedes is bounded; the program goes on
+var functools = import("functools")
+var rec = Function(n):
+    return rec(n + 1)
+show("module recursion", Function(): return rec(0))
+show("after", Function(): return 1 + 1)
+
+# a deque under churn
+var collections = import("collections")
+var dq = collections.deque()
+for k in range(1000):
+    dq.append(k)
+while len(dq) > 500:
+    discard dq.popleft()
+io.print("deque:", len(dq), dq.popleft(), dq.pop())
+
+# base64 round trips random byte Lists, empty included
+var base64 = import("base64")
+rng = random.Random(99)
+var roundTrips = 0
+for trial in range(50):
+    var data = []
+    for k in range(rng.randint(0, 39)):
+        data.append(rng.randint(0, 255))
+    if String(base64.decode(base64.encode(data))) == String(data) and List(base64.decode(base64.encode(data))) == data:
+        roundTrips = roundTrips + 1
+io.print("base64 round trips:", roundTrips, "of 50")
+
+# heappop returns the pushed values in sorted order
+var heapq = import("heapq")
+rng = random.Random(5)
+var heap = []
+var pushed = []
+for k in range(500):
+    var value = rng.randint(0, 100000)
+    pushed.append(value)
+    heapq.heappush(heap, value)
+var popped = []
+while len(heap) > 0:
+    popped.append(heapq.heappop(heap))
+io.print("heap order:", popped == sorted(pushed), len(popped))
+
+# inspect describes every kind of value
+for value in [5, 3.14, "s", True, None, [1], {1: 2}, import("math"), Function(x): return x]:
+    io.print("inspect", type(value), len(inspect(value)) > 0)
+
+# discard evaluates its expression exactly once
+var bumps = 0
+var bump = Function():
+    bumps = bumps + 1
+    return bumps
+discard bump()
+discard bump()
+io.print("bumps:", bumps)

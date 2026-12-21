@@ -1,0 +1,12 @@
+<dir>/main.ki:2:5: error: key not found: 1
+<dir>/main.ki:2:15: error: key not found: 1
+<dir>/main.ki:3:6: error: key not found: 1
+<dir>/main.ki:2:18: error: key not found: 1
+<dir>/main.ki:2:16: error: key not found: 1
+<dir>/main.ki:4:6: error: division by zero
+<dir>/main.ki:3:4: error: name 'undefined_name_here' is not defined
+<dir>/main.ki:4:11: error: division by zero
+<dir>/main.ki:4:1: error: 'Bad'._bool_ must return a Bool, got 'Integer'
+<dir>/main.ki:4:1: error: 'Bad'._bool_ must return a Bool, got 'Integer'
+<dir>/main.ki:4:11: error: 'Bad'._bool_ must return a Bool, got 'Integer'
+<dir>/main.ki:4:9: error: 'Bad'._bool_ must return a Bool, got 'Integer'

@@ -1,0 +1,124 @@
+# A Dict or Set whose key's _eq_ (or _hash_) changes that same container while it is probed (adding, clearing,
+# popping) throws a catchable error, every time, instead of using a freed bucket; a Set == Set whose member clears
+# the left Set is refused too. Registered in gc_soak_scripts: under --gc-threshold 1 a bucket freed and reused
+# shows at once (ASan: use after free). Ends with a mixed batch repeated 50 times, so the program goes on working
+# after all of it. (Moved from tests/unit/test_audit_hardening.cpp.)
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+# a Dict key whose _eq_ inserts into the Dict: 200 attempts, 200 clean errors
+var d = {}
+class Reentrant:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        d["injected"] = 1
+        return False
+d[Reentrant()] = 1
+var caught = 0
+var message = None
+for i in range(200):
+    try:
+        d[Reentrant()] = 2
+    catch as e:
+        caught = caught + 1
+        message = e
+io.print("Dict insert:", caught, message, len(d))
+var hits = 0
+for i in range(50):
+    try:
+        discard Reentrant() in d
+    catch as e:
+        hits = hits + 1
+io.print("Dict lookup:", hits)
+
+# the same through a Set: add, clear and pop inside _eq_
+var st = Set()
+class AddsToSet:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        st.add(1)
+        return False
+var addTwice = Function():
+    st.add(AddsToSet())
+    st.add(AddsToSet())
+show("Set add in _eq_", addTwice)
+var cleared = Set()
+class ClearsSet:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        cleared.clear()
+        return False
+var clearTwice = Function():
+    cleared.add(ClearsSet())
+    cleared.add(ClearsSet())
+show("Set clear in _eq_", clearTwice)
+var popped = Set()
+class PopsSet:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        discard popped.pop()
+        return False
+var popTwice = Function():
+    popped.add(PopsSet())
+    popped.add(PopsSet())
+show("Set pop in _eq_", popTwice)
+var dc = {}
+class ClearsDict:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        dc.clear()
+        return False
+var clearDict = Function():
+    dc[ClearsDict()] = 1
+    dc[ClearsDict()] = 2
+show("Dict clear in _eq_", clearDict)
+var dp = {}
+class PopsDict:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        discard dp.popitem()
+        return False
+var popDict = Function():
+    dp[PopsDict()] = 1
+    dp[PopsDict()] = 2
+show("Dict popitem in _eq_", popDict)
+var left = Set()
+class ClearsLeft:
+    var _init_ = Function(self): pass
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        left.clear()
+        return False
+left.add(ClearsLeft())
+var right = Set()
+right.add(ClearsLeft())
+show("Set == Set", Function(): return left == right)
+
+# a key whose _hash_ changes the container
+var dh = {}
+class HashInserts:
+    var _hash_ = Function(self):
+        dh["x"] = 1
+        return 0
+show("Dict _hash_ inserts", Function(): return dh.get(HashInserts()))
+
+# the program keeps working: a mixed batch, 50 times
+var total = 0
+for i in range(50):
+    var a = [3, 1, 2]
+    a.sort()
+    var s = {1}
+    discard s.union("xy")
+    discard format(1.5, ".2f")
+    total = total + a[0]
+io.print("batch:", total, 1 + 1)

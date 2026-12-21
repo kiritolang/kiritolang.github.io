@@ -1,0 +1,21 @@
+# What `ki` reports for a value thrown and never caught: `uncaught exception: ` and the value's text, through the
+# class's _str_ when it has one, with the cycle marker for a self-referential List; a _str_ that itself throws still
+# gives a clean report and exit status 1. A child ki runs each program. (Moved from tests/unit/test_exceptions_cpp.cpp
+# and test_exceptions_deep.cpp.)
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var dir = kc.scratch("uncaught_throw_reports_the_value")
+var programs = [
+    "class Err:\n    var _init_ = Function(self, code):\n        self.code = code\n    var _str_ = Function(self) -> String:\n        return \"Err(\" + String(self.code) + \")\"\nthrow Err(42)\n",
+    "class Bad:\n    var _init_ = Function(self):\n        pass\n    var _str_ = Function(self) -> String:\n        throw \"str failed\"\nthrow Bad()\n",
+    "class Plain:\n    var _init_ = Function(self):\n        pass\nthrow Plain()\n",
+    "var xs = []\nxs.append(xs)\nthrow xs\n",
+    "throw None\n",
+    "throw {\"k\": [1, 2.5]}\n",
+    "var f = Function(n):\n    if n == 0:\n        throw \"bottom\"\n    return f(n - 1)\ndiscard f(3)\n",
+    "try:\n    throw 1\ncatch as e:\n    throw e + 1\n"]
+for source in programs:
+    var r = kc.run(dir, source)
+    io.print(r[0], r[1], kc.lastline(r).split("<dir>/")[-1])
+discard path.rmtree(dir)

@@ -1,3 +1,5 @@
+// The Lexer class: token types and texts for literals, names, operators and keywords. C++ because it inspects the
+// token stream, which no program can see.
 #include <vector>
 
 #include "../check.hpp"

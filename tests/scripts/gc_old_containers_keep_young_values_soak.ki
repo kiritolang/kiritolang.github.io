@@ -1,0 +1,157 @@
+# Containers that survive collections (old) and then gain fresh (young) values keep them: Lists appended to,
+# overwritten in place and reordered, Dicts and Sets grown and thinned past a rehash, past the 8192 entries one
+# card word covers, cleared and refilled; instance attributes, module globals, a class with several methods, a
+# cyclic instance graph through dump; closures and bound methods; deep nesting; and an exception unwinding a deep,
+# allocating recursion. Registered in gc_soak_scripts: under --gc-threshold 1 a missed write barrier frees a value
+# that is still reachable. Values are past the interned small Integers or fresh Strings, so each one is a real
+# young object. (Moved from tests/unit/test_gc.cpp, test_gc_stress.cpp, test_gc_generational.cpp and
+# test_exceptions_cpp.cpp.)
+var io = import("io")
+var churn = Function(n):
+    for k in range(n):
+        discard [k, [k], {"k": k}]
+
+# instance attribute, module List and Dict gaining values every step
+class Acc:
+    var _init_ = Function(self): self.total = 0
+    var bump = Function(self, x): self.total = self.total + x
+var acc = Acc()
+var xs = []
+var d = {}
+for i in range(300):
+    acc.bump(i)
+    xs.append(i)
+    d[i] = i
+io.print(acc.total, len(xs), len(d), xs[299])
+var squares = []
+for i in range(500):
+    squares.append(i * i)
+    churn(1)
+io.print(len(squares), squares[499], sum(squares))
+
+# a class with several methods, and a cyclic instance graph rebuilt by dump.loads
+class Widget:
+    var _init_ = Function(self, n): self.n = n
+    var a = Function(self): return self.n + 1
+    var b = Function(self): return self.n * 2
+    var c = Function(self): return self.n - 3
+var w = Widget(10)
+io.print(w.a(), w.b(), w.c())
+var dump = import("dump")
+class Node:
+    var _init_ = Function(self, v): self.v = v
+var first = Node(1)
+var second = Node(2)
+first.peer = second
+second.peer = first
+var nodes = []
+for i in range(50):
+    nodes.append(Node(i))
+var back = dump.loads(dump.dumps([first, nodes]))
+io.print(back[0].v, back[0].peer.v, id(back[0].peer.peer) == id(back[0]), back[1][49].v, len(back[1]))
+
+# Lists: appended, overwritten in place, reordered
+var appended = []
+for i in range(400):
+    appended.append("v" + String(i * 7 + 300))
+io.print(appended[0], appended[399], len(appended))
+var overwritten = []
+for j in range(300):
+    overwritten.append(j + 1000)
+overwritten[150] = "replaced"
+churn(200)
+io.print(overwritten[150], overwritten[149], overwritten[299])
+var reordered = []
+for m in range(300):
+    reordered.append("z" + String(700 - m))
+reordered.sort()
+discard reordered.pop(5)
+reordered.remove(reordered[10])
+reordered.reverse()
+churn(200)
+io.print(reordered[-1], reordered[0], len(reordered))
+
+# Dicts and Sets: grown, thinned with tombstones and a rehash, fresh String keys
+var grown = {}
+for i in range(400):
+    grown["k" + String(i * 3 + 500)] = "v" + String(i * 3 + 500)
+churn(300)
+io.print(grown["k500"], grown["k1697"], len(grown))
+var thinned = {}
+for j in range(200):
+    thinned[j] = "e" + String(j + 900)
+for g in range(100):
+    discard thinned.pop(g * 2)
+churn(200)
+io.print(thinned[1], thinned[199], len(thinned), 0 in thinned)
+var members = Set()
+for a in range(200):
+    members.add("s" + String(a + 400))
+for b in range(100):
+    members.discard("s" + String(b * 2 + 400))
+churn(200)
+io.print("s401" in members, "s400" in members, len(members))
+var freshKeys = {}
+freshKeys["k" + String(400 + 1)] = "x"
+freshKeys["live"] = "y"
+churn(100)
+io.print(len(freshKeys), freshKeys["live"], freshKeys["k401"])
+
+# past 8192 entries (beyond one card word), and a List cleared and refilled
+var long = []
+for i in range(9200):
+    long.append("v" + String(i))
+long[9000] = "spill-sentinel"
+long.append("tail-" + String(9200))
+churn(300)
+io.print(long[9000], long[9200], long[8191], long[8192], len(long))
+var wide = {}
+for i in range(9200):
+    wide["k" + String(i)] = "v" + String(i)
+wide["k9000"] = "spill-v"
+churn(300)
+io.print(wide["k9000"], wide["k9199"], len(wide))
+var many = Set()
+for i in range(9200):
+    many.add("m" + String(i))
+churn(300)
+io.print("m9000" in many, "m9199" in many, "m9200" in many, len(many))
+var refilled = []
+for i in range(9200):
+    refilled.append("a" + String(i))
+refilled.clear()
+for k in range(200):
+    refilled.append("b" + String(k + 5000))
+churn(200)
+io.print(refilled[0], refilled[199], len(refilled))
+
+# closures, bound methods, nested structures and reachable values across churn
+var keep = [1, [2, 3], {"k": 4}]
+var makeAdder = Function(n):
+    return Function(x):
+        return x + n
+var add10 = makeAdder(10)
+var data = []
+var appendTo = data.append
+for i in range(1000):
+    appendTo(i)
+    discard [i, i, i]
+churn(500)
+io.print(keep[0] + keep[1][1] + keep[2]["k"], add10(5), len(data), data[999])
+var nested = 0
+for i in range(1000):
+    nested = [nested, i]
+io.print(nested[1], nested[0][1])
+
+# an exception thrown deep in an allocating recursion unwinds and leaves everything usable
+var deep = Function(n):
+    var junk = [n, n + 1, n + 2]
+    if n > 300:
+        throw "deep enough"
+    return deep(n + 1)
+var caught = "no"
+try:
+    discard deep(0)
+catch as e:
+    caught = e
+io.print(caught, [1, 2, 3])

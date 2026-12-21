@@ -1,0 +1,38 @@
+1832624140942590534 2598960 1 7219428434016265740 1000 1000
+comb(100000, 50000) !! comb/perm result too large for Integer
+comb(68, 34) !! comb/perm result too large for Integer
+31 15 10 0 -1
+0x0x5 !! cannot convert String to Integer: '0x0x5'
+0xZ !! cannot convert String to Integer: '0xZ'
+0b0b1 !! cannot convert String to Integer: '0b0b1'
+0o0x1 !! cannot convert String to Integer: '0o0x1'
+.2345678901f !! format precision too large
+.3f -> 3.142
+f-string .3f -> 3.142
+.0f -> 2
+.100f length -> 102
+x.... [  x  ] xééé 世世x →x→→
+\uD800 !! invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
+\uDFFF !! invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
+search A -> True
+\u00e9 -> True
+2000 groups !! invalid regex: too many capture groups (max 1000)
+1001 groups !! invalid regex: too many capture groups (max 1000)
+500 groups -> True
+1000 groups -> True
+a:b    x:y 9 8 { a}b
+NUL literal: [0, '2 0 Z', '']
+FDICT !! zlib: zlib preset dictionary is not supported
+count 2**32-1 !! corrupt dump: object count exceeds data size
+truncated !! truncated dump data
+header only !! truncated dump data
+empty !! truncated dump data
+1.0 4.0 2.0
+zeros([100000, 0]) -> [100000, 0]
+zeros([0]) -> []
+4000 nested f-strings: 1 unmatched '{' in f-string
+2 nested f-strings: 0 0 
+3 nested f-strings: 1  unmatched '{' in f-string
+4 nested f-strings: 0 0 
+2 nested f-strings: 1  unmatched '{' in f-string
+[1, 2, 3] [1] 42 ['fin', 'boom']

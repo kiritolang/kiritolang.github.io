@@ -1,3 +1,6 @@
+// The object arena and the per-thread block pool: None interned, a stale Handle rejected, two VMs with separate
+// arenas, pooled blocks returned when the last VM of a thread goes. C++ because handles, arenas and the pool have no
+// Kirito surface.
 #include <memory>
 #include <thread>
 

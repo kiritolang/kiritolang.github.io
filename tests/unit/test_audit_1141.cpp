@@ -1,11 +1,11 @@
-// test_audit_1141.cpp — regression tests for the v1.14.1 audit fixes that live in the C++ core /
-// embedding API (the Kirito-reachable ones are pinned in scripts/spec_audit_1141.ki):
-//   A06-2 / A04-X1  io stream + BytesIO/Random/hash native setup must not dangle under GC pressure
-//   A09-1           a signatured native's heap default (hash.hmac's algo="sha256") survives its alloc
+// test_audit_1141.cpp — regression tests for the v1.14.1 audit fixes that only C++ can reach (the Kirito-reachable
+// ones are scripts/spec_audit_1141.ki, and native module setup under collection is
+// scripts/gc_fresh_elements_survive_callbacks_soak.ki):
 //   A09-2           Value::isBytes/asBytes discriminate the native Bytes from a user `class Bytes`
 //   A09-3           Value::call(initializer_list) roots its argument handles across the call
 //   A06-1           the active-VM thread-local tolerates non-LIFO multi-VM teardown
-//   A13-1/2/3       net Host header (port + IPv6) and protocol-relative redirect resolution
+//   A13-1/2/3       net::hostHeader (port + IPv6) and net::resolveUrl (protocol-relative, RFC 3986 5.4); a program
+//                   reaches them only through a real HTTP request and its redirects
 #include <memory>
 #include <string>
 
@@ -14,33 +14,7 @@
 
 using namespace kirito;
 
-static bool runs(KiritoVM& vm, const std::string& src) {
-    try { vm.runSource(src, "<t>"); return true; }
-    catch (...) { return false; }
-}
-
 int main() {
-    // ---- A06-2 / A04-X1 / A09-1: native module setup + signatured-default under collect-on-every-alloc.
-    // Before the fix, io setup stored dangling stdout/stderr/stdin handles and hash.hmac's "sha256"
-    // default was swept during the NativeFunction alloc, so these threw "dangling handle". ----
-    {
-        KiritoVM vm;
-        vm.setGcThreshold(1);                              // collect on EVERY allocation
-        // redirect output into an in-memory buffer (also exercises BytesIO's swept setup default arg)
-        CHECK(runs(vm, "var io = import(\"io\")\n"
-                       "io.stdout = io.BytesIO()\n"
-                       "io.print(\"hi\")\n"
-                       "io.write(\"x\")\n"
-                       "io.eprint(\"e\")"));
-        Handle mac{};
-        bool hmacOk = true;
-        try { mac = vm.runSource("var h = import(\"hash\")\nh.hmac(\"key\", \"msg\")"); }
-        catch (...) { hmacOk = false; }
-        CHECK(hmacOk);                                     // A09-1: kw-omitted default resolved, not dangling
-        CHECK(hmacOk && Value(vm, mac).isString());
-        CHECK(runs(vm, "var r = import(\"random\")\nvar g = r.Random(42)\ndiscard g.randint(1, 10)"));
-    }
-
     // ---- A09-2: a user `class Bytes` must NOT be mistaken for the native Bytes value (was a SEGV: a
     // static_cast to BytesVal then operator[]). ----
     {

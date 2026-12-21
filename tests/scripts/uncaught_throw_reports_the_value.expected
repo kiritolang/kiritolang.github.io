@@ -1,0 +1,8 @@
+1  main.ki:6:1: error: uncaught exception: Err(42)
+1  main.ki:6:1: error: uncaught exception: <Bad object> (its _str_ threw a value)
+1  main.ki:4:1: error: uncaught exception: <Plain object>
+1  main.ki:3:1: error: uncaught exception: [[...]]
+1  main.ki:1:1: error: uncaught exception: None
+1  main.ki:1:1: error: uncaught exception: {'k': [1, 2.5]}
+1  main.ki:3:9: error: uncaught exception: bottom
+1  main.ki:4:5: error: uncaught exception: 2
