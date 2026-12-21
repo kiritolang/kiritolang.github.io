@@ -4,6 +4,7 @@
 # logical ops, conditional expr, packing/unpacking, functions/closures/kwargs/defaults/annotations,
 # exceptions, context managers, classes/inheritance/_super_/operators/privacy, switch, discard,
 # assert, pass/todo. Typical + edge + malformed (via `throws`) + nesting + interaction cases.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 
@@ -37,7 +38,7 @@ var throws = Function(thunk):
 var impCounter = 0
 var importErr = Function(src, msgsub):
     impCounter = impCounter + 1
-    var fp = "/tmp/r6_lang_" + String(impCounter)
+    var fp = TMPDIR + "/r6_lang_" + String(impCounter)
     var fh = io.open(fp + ".ki", "w")
     fh.write(src)
     fh.close()
@@ -865,16 +866,16 @@ ok(mathA.sqrt(4) == 2.0, "module attribute access")
 ok(argmain == True, "argmain is True in a directly-run script")
 ok(type(arglist) == "List", "arglist is a List")
 # Circular import is detected and reported (not a stack overflow).
-var circSrc = "var self = import(\"/tmp/r6_lang_circ\")\n"
-var circFh = io.open("/tmp/r6_lang_circ.ki", "w")
+var circSrc = "var self = import(\"" + TMPDIR + "/r6_lang_circ\")\n"
+var circFh = io.open(TMPDIR + "/r6_lang_circ.ki", "w")
 circFh.write(circSrc)
 circFh.close()
 var circCaught = False
 try:
-    discard import("/tmp/r6_lang_circ")
+    discard import(TMPDIR + "/r6_lang_circ")
 catch as e:
     circCaught = "circular import detected" in e
 ok(circCaught, "circular self-import throws a clear error")
-path.remove("/tmp/r6_lang_circ.ki", missingok = True)
+path.remove(TMPDIR + "/r6_lang_circ.ki", missingok = True)
 
 io.print("r6_language: " + String(n) + " checks passed")

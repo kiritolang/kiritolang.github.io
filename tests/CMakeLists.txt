@@ -424,6 +424,16 @@ add_test(NAME script_snip
                  -DEXPECTED=${_snip_dir}/test_snip.expected
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
 
+# Every golden and error case runs with a temporary directory of its own: a golden runs in several variants at once
+# (plain, --no-inline, --gc-threshold 1), and goldens use fixed file names under path.gettempdir(), so a shared
+# directory let one variant remove another's file mid-run. The runners create the directory.
+get_property(_kirito_all_tests DIRECTORY PROPERTY TESTS)
+foreach(t ${_kirito_all_tests})
+    if(t MATCHES "^(script|error)_")
+        set_property(TEST ${t} APPEND PROPERTY ENVIRONMENT "KI_TEST_TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/kitmp/${t}")
+    endif()
+endforeach()
+
 # --- the self-host interpreter is a STANDALONE big project, NOT wired into CTest ---
 # examples/big_projects/selfhost is a Kirito interpreter written in Kirito; its run_tests.ki re-runs
 # the .ki suite THROUGH it (a tree-walker on a tree-walker). It's the language's most demanding

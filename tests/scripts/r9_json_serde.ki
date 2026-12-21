@@ -3,6 +3,7 @@
 # serialize round-trips, shared-reference preservation, cycle support, save/load;
 # dump binary round-trips, save/load, bad-bytes rejection;
 # _getstate_/_setstate_ protocol with serialize and dump.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 var json = import("json")
@@ -106,7 +107,7 @@ ok(id(cyc_copy[2]) == id(cyc_copy), "serialize handles cycle: self-reference cor
 ok(type(serialize.dumps(42)) == "String", "serialize.dumps returns String")
 
 # serialize save/load
-var tmppath = "/tmp/r9_serde_test.dat"
+var tmppath = TMPDIR + "/r9_serde_test.dat"
 serialize.save([1, 2, 3], tmppath)
 var loaded = serialize.load(tmppath)
 ok(loaded == [1, 2, 3], "serialize save/load round-trip")
@@ -140,7 +141,7 @@ ok(dcyc_copy[0] == 1, "dump handles cycle: first element")
 ok(id(dcyc_copy[2]) == id(dcyc_copy), "dump handles cycle: self-reference")
 
 # dump save/load
-var dumppath = "/tmp/r9_dump_test.dat"
+var dumppath = TMPDIR + "/r9_dump_test.dat"
 dump.save([10, 20], dumppath)
 var dloaded = dump.load(dumppath)
 ok(dloaded == [10, 20], "dump save/load round-trip")

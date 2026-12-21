@@ -1,6 +1,7 @@
 # Round-3 audit regressions: every fix from the 18-agent re-audit, as in-VM assertions. Output: "OK".
 # (The deep-nesting / native-method-UB crash regressions live in the C++ test_audit_regressions.cpp;
 # this golden pins the behavioural fixes runnable through the `ki` binary.)
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 var io = import("io")
 var path = import("path")
 var throws = Function(f):
@@ -80,15 +81,15 @@ assert throws(Function(): return ser.loads("KSER1 1 D 2000000000 0")), "serializ
 assert throws(Function(): return ser.loads("KSER1 1 L -3 0")), "serialize negative count throws"
 
 # --- io: read() after EOF returns "" (no bad_alloc); remove of a missing file is False ---
-var f = io.open("/tmp/ki_round3.txt", "w")
+var f = io.open(TMPDIR + "/ki_round3.txt", "w")
 discard f.write("hello")
 f.close()
-var g = io.open("/tmp/ki_round3.txt", "r")
+var g = io.open(TMPDIR + "/ki_round3.txt", "r")
 discard g.readlines()
 assert len(g.read(9000000000000000000)) == 0, "read after EOF is empty (capped)"
 g.close()
-assert throws(Function(): return path.remove("/tmp/ki_round3_missing")), "remove of a missing file THROWS by default"
-assert path.remove("/tmp/ki_round3_missing", missingok = True) == False, "remove(missingok=True) of a missing file is False"
+assert throws(Function(): return path.remove(TMPDIR + "/ki_round3_missing")), "remove of a missing file THROWS by default"
+assert path.remove(TMPDIR + "/ki_round3_missing", missingok = True) == False, "remove(missingok=True) of a missing file is False"
 
 # --- net: out-of-range port and negative recv size throw (no silent wrap / bad_alloc) ---
 var net = import("net")

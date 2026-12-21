@@ -12,6 +12,7 @@
 # deflate::zlibCompress directly, none of which are reachable from Kirito script (only real HTTP
 # request/response handling invokes decodeBody, keyed off a Content-Encoding header). Runs identically
 # with `ki` and `ki --no-inline`.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 var io = import("io")
 
 # a non-pathological chain still parses and runs fine (the parse-depth guard does not over-trigger)
@@ -131,10 +132,10 @@ catch as e:
     io.print(e)
 var bigRead = Function():                             # capped to the file's size, not pre-allocated
     var io2 = import("io")
-    var f = io2.open("/tmp/kaudit_reg.txt", "w")
+    var f = io2.open(TMPDIR + "/kaudit_reg.txt", "w")
     discard f.write("hello")
     f.close()
-    var g = io2.open("/tmp/kaudit_reg.txt", "r")
+    var g = io2.open(TMPDIR + "/kaudit_reg.txt", "r")
     var s = g.read(9000000000000000000)
     g.close()
     return len(s)

@@ -8,6 +8,7 @@
 # "OK audit-recipes" if every probe passes; the assertion message names the
 # failing claim.
 # =============================================================================
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 var io = import("io")
 var path = import("path")
 
@@ -18,7 +19,7 @@ var path = import("path")
 # removes the trailing newline. We exercise the documented usage by writing a
 # scratch file first, then reading it back.
 # =============================================================================
-var tmppath = "/tmp/audit_recipes_lines.txt"
+var tmppath = TMPDIR + "/audit_recipes_lines.txt"
 with io.open(tmppath, "w") as out:
     discard out.write("alpha\nbeta\n  gamma  \n\ndelta\n")
 var lines = []

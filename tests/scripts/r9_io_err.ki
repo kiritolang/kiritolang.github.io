@@ -4,6 +4,7 @@
 # splitext/join), io.print/io.write redirect.
 # Key Kirito behaviour (vs Python): readline()/readlines()/iteration strip the
 # trailing newline; path.walk returns a flat List of file path strings (not tuples).
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 var path = import("path")
@@ -21,7 +22,7 @@ var throws = Function(f):
         return True
 
 # =========================================================== Temp directory setup
-var tmpdir = "/tmp/r9_io_test"
+var tmpdir = TMPDIR + "/r9_io_test"
 discard path.mkdir(tmpdir, existok = True)
 var tmpfile = tmpdir + "/test.txt"
 var tmpfile2 = tmpdir + "/test2.txt"
@@ -139,7 +140,7 @@ ok(bcheck[0] == 0, "r+b overwrites first byte in place")
 # =========================================================== Errors
 
 # open non-existent for read throws
-ok(throws(Function(): return io.open("/tmp/r9_io_test/__no_such__.txt", "r")),
+ok(throws(Function(): return io.open(TMPDIR + "/r9_io_test/__no_such__.txt", "r")),
    "open non-existent file for read throws")
 
 # Double-close is safe
@@ -185,7 +186,7 @@ ok(bio5.readline() == "noline", "BytesIO readline with no newline returns all co
 # =========================================================== Filesystem helpers
 
 ok(path.exists(tmpfile), "exists() on real file")
-ok(not path.exists("/tmp/r9_io_test/__nope__.txt"), "exists() on missing file is False")
+ok(not path.exists(TMPDIR + "/r9_io_test/__nope__.txt"), "exists() on missing file is False")
 ok(path.isfile(tmpfile), "isfile() on file")
 ok(not path.isfile(tmpdir), "isfile() on directory is False")
 ok(path.isdir(tmpdir), "isdir() on directory")
@@ -218,7 +219,7 @@ path.remove(newpath, missingok = True)
 ok(not path.exists(newpath), "remove deletes file")
 
 # remove non-existent is a silent no-op (does not throw)
-path.remove("/tmp/r9_io_test/__ghost__.txt", missingok = True)
+path.remove(TMPDIR + "/r9_io_test/__ghost__.txt", missingok = True)
 ok(True, "remove non-existent file is silent no-op")
 
 # path.walk returns flat list of file paths (not tuples like Python os.walk)

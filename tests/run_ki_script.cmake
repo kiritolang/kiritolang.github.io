@@ -18,6 +18,13 @@ if(DEFINED KIFLAGS AND NOT KIFLAGS STREQUAL "")
 else()
     set(_ki_flags)
 endif()
+# The test's own temporary directory, fresh for every run: tests/CMakeLists.txt sets KI_TEST_TMPDIR (always a
+# directory under the build tree's kitmp/), and the program sees it as TMPDIR. Nothing else is ever removed.
+if(DEFINED ENV{KI_TEST_TMPDIR} AND "$ENV{KI_TEST_TMPDIR}" MATCHES "/kitmp/[^/]+$")
+    file(REMOVE_RECURSE "$ENV{KI_TEST_TMPDIR}")
+    file(MAKE_DIRECTORY "$ENV{KI_TEST_TMPDIR}")
+    set(ENV{TMPDIR} "$ENV{KI_TEST_TMPDIR}")
+endif()
 if(DEFINED INPUT AND NOT INPUT STREQUAL "")
     execute_process(COMMAND ${KI} ${_ki_flags} ${SCRIPT} ${_script_args} INPUT_FILE ${INPUT}
                     OUTPUT_VARIABLE actual RESULT_VARIABLE rc)

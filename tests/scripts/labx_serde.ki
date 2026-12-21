@@ -5,6 +5,7 @@
 # attributes and via _getstate_/_setstate_), unknown-class-on-load, resource-like natives that must
 # refuse, and truncated/corrupt binary blobs. Every real check is an assert; the only printed line is
 # the final sentinel.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 var json = import("json")
@@ -236,7 +237,7 @@ var regex = import("regex")
 assert raises_msg(Function(): return dump.dumps(net.Socket()), "cannot dump type 'Socket'"), "socket refuses dump"
 assert raises_msg(Function(): return serialize.dumps(net.Socket()), "cannot serialize type 'Socket'"), "socket refuses serialize"
 assert raises_msg(Function(): return dump.dumps(regex.compile(r"\d+")), "cannot dump type 'Regex'"), "regex refuses dump"
-var fpath = "/tmp/labx_serde_scratch.txt"
+var fpath = TMPDIR + "/labx_serde_scratch.txt"
 var fh = io.open(fpath, "w")
 assert raises_msg(Function(): return dump.dumps(fh), "cannot dump type 'File'"), "open file refuses dump"
 discard fh.write("x")

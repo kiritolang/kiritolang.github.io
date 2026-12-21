@@ -1,6 +1,7 @@
 # Deep audit of docs/pages/02-language-guide.md against the live interpreter.
 # Each claim from the doc gets a probe; the script asserts the documented behavior. Each section
 # header below names the doc section being verified.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 
@@ -29,16 +30,16 @@ if True:
     assert True, "':' + newline + indent introduces a block"
 
 # Ambiguous tab/space mixing is rejected.
-var f = io.open("/tmp/audit_lg_badindent.ki", "w")
+var f = io.open(TMPDIR + "/audit_lg_badindent.ki", "w")
 f.write("if True:\n\tvar a = 1\n        var b = 2\n")
 f.close()
 var threw = False
 try:
-    discard import("/tmp/audit_lg_badindent")
+    discard import(TMPDIR + "/audit_lg_badindent")
 catch as e:
     threw = "indent" in e or "tabs" in e or "spaces" in e
 assert threw, "ambiguous tabs+spaces indentation is rejected"
-path.remove("/tmp/audit_lg_badindent.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_badindent.ki", missingok = True)
 
 # ============================================================================
 # Section: Variables and assignment
@@ -229,32 +230,32 @@ var writeFile = Function(path, body):
     fh.write(body)
     fh.close()
 
-writeFile("/tmp/audit_lg_ret.ki", "return 5\n")
+writeFile(TMPDIR + "/audit_lg_ret.ki", "return 5\n")
 threw = False
 try:
-    discard import("/tmp/audit_lg_ret")
+    discard import(TMPDIR + "/audit_lg_ret")
 catch as e:
     threw = "return" in e
 assert threw, "return outside function is a parse-time error"
-path.remove("/tmp/audit_lg_ret.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_ret.ki", missingok = True)
 
-writeFile("/tmp/audit_lg_brk.ki", "break\n")
+writeFile(TMPDIR + "/audit_lg_brk.ki", "break\n")
 threw = False
 try:
-    discard import("/tmp/audit_lg_brk")
+    discard import(TMPDIR + "/audit_lg_brk")
 catch as e:
     threw = "break" in e
 assert threw, "break outside loop is a parse-time error"
-path.remove("/tmp/audit_lg_brk.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_brk.ki", missingok = True)
 
-writeFile("/tmp/audit_lg_cont.ki", "continue\n")
+writeFile(TMPDIR + "/audit_lg_cont.ki", "continue\n")
 threw = False
 try:
-    discard import("/tmp/audit_lg_cont")
+    discard import(TMPDIR + "/audit_lg_cont")
 catch as e:
     threw = "continue" in e
 assert threw, "continue outside loop is a parse-time error"
-path.remove("/tmp/audit_lg_cont.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_cont.ki", missingok = True)
 
 # for iterates a snapshot: appending inside loop doesn't visit new elements.
 var snap = [1, 2, 3]
@@ -722,46 +723,46 @@ assert argmain == True, "argmain True in directly-run script"
 assert type(arglist) == "List", "arglist is a List"
 
 # Imported module: argmain == False, arglist == []
-var fmod = io.open("/tmp/audit_lg_argmod.ki", "w")
+var fmod = io.open(TMPDIR + "/audit_lg_argmod.ki", "w")
 fmod.write("var argmain_seen = argmain\nvar arglist_seen = arglist\n")
 fmod.close()
-var modImp = import("/tmp/audit_lg_argmod")
+var modImp = import(TMPDIR + "/audit_lg_argmod")
 assert modImp.argmain_seen == False, "imported module: argmain is False"
 assert modImp.arglist_seen == [], "imported module: arglist is []"
-path.remove("/tmp/audit_lg_argmod.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_argmod.ki", missingok = True)
 
 # Circular import detected and reported as 'circular import detected: ...'.
 # The inner import reaches back via the same absolute path so we don't depend on cwd/search-path.
-var fcirc = io.open("/tmp/audit_lg_circ.ki", "w")
-fcirc.write("var audit_lg_circ = import(\"/tmp/audit_lg_circ\")\n")
+var fcirc = io.open(TMPDIR + "/audit_lg_circ.ki", "w")
+fcirc.write("var audit_lg_circ = import(\"" + TMPDIR + "/audit_lg_circ\")\n")
 fcirc.close()
 threw = False
 try:
-    discard import("/tmp/audit_lg_circ")
+    discard import(TMPDIR + "/audit_lg_circ")
 catch as e:
     threw = "circular import detected" in e
 assert threw, "circular self-import: clear error"
-path.remove("/tmp/audit_lg_circ.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_circ.ki", missingok = True)
 
 # Diamond (non-cyclic) is fine — `a` -> {`b`, `c`} -> `d` loads `d` once.
-var fd = io.open("/tmp/audit_lg_d.ki", "w")
+var fd = io.open(TMPDIR + "/audit_lg_d.ki", "w")
 fd.write("var d_marker = 7\n")
 fd.close()
-var fb = io.open("/tmp/audit_lg_b.ki", "w")
-fb.write("var d = import(\"/tmp/audit_lg_d\")\nvar marker = d.d_marker\n")
+var fb = io.open(TMPDIR + "/audit_lg_b.ki", "w")
+fb.write("var d = import(\"" + TMPDIR + "/audit_lg_d\")\nvar marker = d.d_marker\n")
 fb.close()
-var fc = io.open("/tmp/audit_lg_c.ki", "w")
-fc.write("var d = import(\"/tmp/audit_lg_d\")\nvar marker = d.d_marker\n")
+var fc = io.open(TMPDIR + "/audit_lg_c.ki", "w")
+fc.write("var d = import(\"" + TMPDIR + "/audit_lg_d\")\nvar marker = d.d_marker\n")
 fc.close()
-var fa = io.open("/tmp/audit_lg_a.ki", "w")
-fa.write("var b = import(\"/tmp/audit_lg_b\")\nvar c = import(\"/tmp/audit_lg_c\")\nvar both = [b.marker, c.marker]\n")
+var fa = io.open(TMPDIR + "/audit_lg_a.ki", "w")
+fa.write("var b = import(\"" + TMPDIR + "/audit_lg_b\")\nvar c = import(\"" + TMPDIR + "/audit_lg_c\")\nvar both = [b.marker, c.marker]\n")
 fa.close()
-var aMod = import("/tmp/audit_lg_a")
+var aMod = import(TMPDIR + "/audit_lg_a")
 assert aMod.both == [7, 7], "diamond import resolves cleanly (d loaded once, shared)"
-path.remove("/tmp/audit_lg_a.ki", missingok = True)
-path.remove("/tmp/audit_lg_b.ki", missingok = True)
-path.remove("/tmp/audit_lg_c.ki", missingok = True)
-path.remove("/tmp/audit_lg_d.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_a.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_b.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_c.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_d.ki", missingok = True)
 
 # ============================================================================
 # Section: discard / pass / todo
@@ -797,49 +798,49 @@ assert " łódź ".strip() == "łódź", "strip handles Unicode"
 assert len("héllo") == 5, "len in code points"
 
 # String-literal lex errors: bad escape, unterminated, raw ends with backslash
-var fbad = io.open("/tmp/audit_lg_badesc.ki", "w")
+var fbad = io.open(TMPDIR + "/audit_lg_badesc.ki", "w")
 fbad.write("var s = \"\\q\"\n")
 fbad.close()
 threw = False
 try:
-    discard import("/tmp/audit_lg_badesc")
+    discard import(TMPDIR + "/audit_lg_badesc")
 catch as e:
     threw = True
 assert threw, "bad backslash escape rejected"
-path.remove("/tmp/audit_lg_badesc.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_badesc.ki", missingok = True)
 
-var funt = io.open("/tmp/audit_lg_unterm.ki", "w")
+var funt = io.open(TMPDIR + "/audit_lg_unterm.ki", "w")
 funt.write("var s = \"oops\n")
 funt.close()
 threw = False
 try:
-    discard import("/tmp/audit_lg_unterm")
+    discard import(TMPDIR + "/audit_lg_unterm")
 catch as e:
     threw = True
 assert threw, "unterminated string rejected"
-path.remove("/tmp/audit_lg_unterm.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_unterm.ki", missingok = True)
 
-var fraw = io.open("/tmp/audit_lg_rawbs.ki", "w")
+var fraw = io.open(TMPDIR + "/audit_lg_rawbs.ki", "w")
 fraw.write("var s = r\"\\\"\n")
 fraw.close()
 threw = False
 try:
-    discard import("/tmp/audit_lg_rawbs")
+    discard import(TMPDIR + "/audit_lg_rawbs")
 catch as e:
     threw = True
 assert threw, "raw string ending in lone backslash rejected"
-path.remove("/tmp/audit_lg_rawbs.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_rawbs.ki", missingok = True)
 
 # Negative literal-arity in switch arm — second `default` must be rejected
-var fsw = io.open("/tmp/audit_lg_sw.ki", "w")
+var fsw = io.open(TMPDIR + "/audit_lg_sw.ki", "w")
 fsw.write("switch 1:\n    case 1:\n        var x = 1\n    default:\n        var y = 1\n    default:\n        var z = 1\n")
 fsw.close()
 threw = False
 try:
-    discard import("/tmp/audit_lg_sw")
+    discard import(TMPDIR + "/audit_lg_sw")
 catch as e:
     threw = "default" in e
 assert threw, "second 'default' rejected"
-path.remove("/tmp/audit_lg_sw.ki", missingok = True)
+path.remove(TMPDIR + "/audit_lg_sw.ki", missingok = True)
 
 io.print("OK audit-langguide")

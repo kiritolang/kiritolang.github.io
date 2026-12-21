@@ -25,6 +25,7 @@
 #   - fixed-seed fuzz: the floor-div/mod identity `a == (a//b)*b + a%b` with sign-of-divisor remainder,
 #     and a ternary/switch classification oracle.
 # Self-checking: every assertion bumps a counter; the final line reports the total.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 
@@ -59,7 +60,7 @@ var throws = Function(thunk):
 var impCounter = 0
 var importErr = Function(src, sub):
     impCounter = impCounter + 1
-    var fp = "/tmp/r8_lang_" + String(impCounter)
+    var fp = TMPDIR + "/r8_lang_" + String(impCounter)
     var fh = io.open(fp + ".ki", "w")
     fh.write(src)
     fh.close()

@@ -3,6 +3,13 @@
 # .experr file (each line is a required substring — kept loose so exact line:col numbers can shift
 # without breaking the test, while the human-actionable message text is pinned).
 # Args (via -D): KI (interpreter), SCRIPT, EXPECTED (the .experr file).
+# The test's own temporary directory, fresh for every run: tests/CMakeLists.txt sets KI_TEST_TMPDIR (always a
+# directory under the build tree's kitmp/), and the program sees it as TMPDIR. Nothing else is ever removed.
+if(DEFINED ENV{KI_TEST_TMPDIR} AND "$ENV{KI_TEST_TMPDIR}" MATCHES "/kitmp/[^/]+$")
+    file(REMOVE_RECURSE "$ENV{KI_TEST_TMPDIR}")
+    file(MAKE_DIRECTORY "$ENV{KI_TEST_TMPDIR}")
+    set(ENV{TMPDIR} "$ENV{KI_TEST_TMPDIR}")
+endif()
 execute_process(COMMAND ${KI} ${SCRIPT}
                 OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 

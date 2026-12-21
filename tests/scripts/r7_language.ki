@@ -13,6 +13,7 @@
 #   - lazy assert-message evaluation, _init_ return ignored, param-ordering/default-scoping rules,
 #   - all six analyzer warnings present (via a subprocess) + their absence on clean/discard code.
 # Self-checking: every assertion bumps a counter; the final line reports the total.
+var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 
 var io = import("io")
 var path = import("path")
@@ -37,7 +38,7 @@ var throws = Function(thunk):
 var impCounter = 0
 var importErr = Function(src, sub):
     impCounter = impCounter + 1
-    var fp = "/tmp/r7_lang_" + String(impCounter)
+    var fp = TMPDIR + "/r7_lang_" + String(impCounter)
     var fh = io.open(fp + ".ki", "w")
     fh.write(src)
     fh.close()
@@ -495,20 +496,20 @@ ok(throws(compareCyclic), "comparing cyclic structures throws a catchable recurs
 # We run a child `ki` over a temp file and inspect its stderr, because warnings go to stderr and
 # would otherwise pollute THIS script's clean output.
 var warnStderr = Function(src):
-    var fh = io.open("/tmp/r7_warn.ki", "w")
+    var fh = io.open(TMPDIR + "/r7_warn.ki", "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess([path.executable, "/tmp/r7_warn.ki"], "", "", 10.0)
-    path.remove("/tmp/r7_warn.ki", missingok = True)
+    var res = sys.createprocess([path.executable, TMPDIR + "/r7_warn.ki"], "", "", 10.0)
+    path.remove(TMPDIR + "/r7_warn.ki", missingok = True)
     return res["stderr"]
 
 # Same, but pass `-w` so the analyzer is silenced.
 var warnStderrNoWarn = Function(src):
-    var fh = io.open("/tmp/r7_warn.ki", "w")
+    var fh = io.open(TMPDIR + "/r7_warn.ki", "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess([path.executable, "-w", "/tmp/r7_warn.ki"], "", "", 10.0)
-    path.remove("/tmp/r7_warn.ki", missingok = True)
+    var res = sys.createprocess([path.executable, "-w", TMPDIR + "/r7_warn.ki"], "", "", 10.0)
+    path.remove(TMPDIR + "/r7_warn.ki", missingok = True)
     return res["stderr"]
 
 ok("assigned but never used" in warnStderr("var f = Function():\n    var u = 1\n    return 2\nvar r = f()\n"),

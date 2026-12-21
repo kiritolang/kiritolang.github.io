@@ -8,6 +8,8 @@
 # error cases are runtime, folded inline via try/catch. Runs identically with `ki` and `ki --no-inline`
 # (the spawned child always runs with default inlining, which does not affect the value under test).
 var io = import("io")
+# The plain, gc1 and no-inline runs of this golden run at the same time: each uses its own temporary files.
+var runid = import("random").randomhex(8)
 var d = import("dump")
 var path = import("path")
 
@@ -73,7 +75,7 @@ io.print(cyclesRoundTrip())
 
 # save / load to a binary file
 var saveLoadFile = Function():
-    var f = path.gettempdir() + "/kirito_dump_test.bin"
+    var f = path.gettempdir() + "/kirito_dump_test_" + runid + ".bin"
     var data = {"name": "Kirito", "scores": [10, 20, 30], "nested": {"x": [1, 2]}}
     d.save(data, f)
     var loaded = d.load(f)
@@ -89,8 +91,8 @@ io.print(saveLoadFile())
 var crossVMInstanceCarriesClass = Function():
     var sys = import("sys")
     var tmp = path.gettempdir()
-    var blobPath = path.join(tmp, "kirito_inst_carry_ki.bin")
-    var loaderPath = path.join(tmp, "kirito_inst_carry_loader.ki")
+    var blobPath = path.join(tmp, "kirito_inst_carry_ki_" + runid + ".bin")
+    var loaderPath = path.join(tmp, "kirito_inst_carry_loader_" + runid + ".ki")
 
     class Carry:
         var _init_ = Function(self, n):
@@ -116,7 +118,7 @@ io.print(crossVMInstanceCarriesClass())
 
 # module-level save(value, path) (symmetric with serialize.save): dumps + write in one step
 var moduleSave = Function():
-    var f = path.gettempdir() + "/kirito_dump_save.bin"
+    var f = path.gettempdir() + "/kirito_dump_save_" + runid + ".bin"
     d.save([1, 2, {"k": "v"}], f)
     var loaded = d.load(f)
     var result = String(loaded[2]["k"]) + ":" + String(len(loaded))
