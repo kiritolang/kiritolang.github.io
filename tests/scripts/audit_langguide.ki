@@ -2,6 +2,8 @@
 # Each claim from the doc gets a probe; the script asserts the documented behavior. Each section
 # header below names the doc section being verified.
 var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
+# TMPDIR inside a generated string literal: a Windows path's backslashes would otherwise be read as escapes
+var TMPDIR_LITERAL = TMPDIR.replace("\\", "\\\\")
 
 var io = import("io")
 
@@ -734,7 +736,7 @@ path.remove(TMPDIR + "/audit_lg_argmod.ki", missingok = True)
 # Circular import detected and reported as 'circular import detected: ...'.
 # The inner import reaches back via the same absolute path so we don't depend on cwd/search-path.
 var fcirc = io.open(TMPDIR + "/audit_lg_circ.ki", "w")
-fcirc.write("var audit_lg_circ = import(\"" + TMPDIR + "/audit_lg_circ\")\n")
+fcirc.write("var audit_lg_circ = import(\"" + TMPDIR_LITERAL + "/audit_lg_circ\")\n")
 fcirc.close()
 threw = False
 try:
@@ -749,13 +751,13 @@ var fd = io.open(TMPDIR + "/audit_lg_d.ki", "w")
 fd.write("var d_marker = 7\n")
 fd.close()
 var fb = io.open(TMPDIR + "/audit_lg_b.ki", "w")
-fb.write("var d = import(\"" + TMPDIR + "/audit_lg_d\")\nvar marker = d.d_marker\n")
+fb.write("var d = import(\"" + TMPDIR_LITERAL + "/audit_lg_d\")\nvar marker = d.d_marker\n")
 fb.close()
 var fc = io.open(TMPDIR + "/audit_lg_c.ki", "w")
-fc.write("var d = import(\"" + TMPDIR + "/audit_lg_d\")\nvar marker = d.d_marker\n")
+fc.write("var d = import(\"" + TMPDIR_LITERAL + "/audit_lg_d\")\nvar marker = d.d_marker\n")
 fc.close()
 var fa = io.open(TMPDIR + "/audit_lg_a.ki", "w")
-fa.write("var b = import(\"" + TMPDIR + "/audit_lg_b\")\nvar c = import(\"" + TMPDIR + "/audit_lg_c\")\nvar both = [b.marker, c.marker]\n")
+fa.write("var b = import(\"" + TMPDIR_LITERAL + "/audit_lg_b\")\nvar c = import(\"" + TMPDIR_LITERAL + "/audit_lg_c\")\nvar both = [b.marker, c.marker]\n")
 fa.close()
 var aMod = import(TMPDIR + "/audit_lg_a")
 assert aMod.both == [7, 7], "diamond import resolves cleanly (d loaded once, shared)"

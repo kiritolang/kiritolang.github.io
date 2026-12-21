@@ -1,6 +1,9 @@
 # An error of the system in a path operation names the path (and, for rename, both paths) beside the system's
 # reason; before, getsize/mkdir/remove/rmtree/rename printed only the system's text ("getsize: No such file or
-# directory"). io.open says why it failed. The temporary directory is printed as <dir>. POSIX reasons (glibc).
+# directory"). io.open says why it failed. The temporary directory is printed as <dir>, and the system's reason
+# (after the last "': ") as <reason>: its text is the operating system's ("Directory not empty" on Linux, "Access
+# denied" under Wine), only its presence is Kirito's. A path below a file does not exist on every system: remove
+# with missingok returns False (POSIX used to throw "Not a directory" while Windows returned False).
 var io = import("io")
 var path = import("path")
 var time = import("time")
@@ -17,13 +20,19 @@ var show = Function(label, call):
     try:
         io.print(label, "=>", call())
     catch as e:
-        io.print(label, "=> ERR", String(e).replace(d, "<dir>"))
+        var msg = String(e).replace(d, "<dir>")
+        var cut = msg.rfind("': ")
+        if cut >= 0:
+            var reason = msg[cut + 3:]
+            msg = msg[0:cut + 3] + ("<reason>" if len(reason) > 0 else "<NO REASON>")
+        io.print(label, "=> ERR", msg)
 show("getsize of a missing file", Function(): return path.getsize(path.join(d, "missing")))
 show("getsize of a directory", Function(): return path.getsize(d))
 show("getsize of a file", Function(): return path.getsize(file))
 show("mkdir below a file", Function(): return path.mkdir(path.join(file, "sub")))
 show("remove a directory that is not empty", Function(): return path.remove(full))
 show("remove below a file", Function(): return path.remove(path.join(file, "x"), missingok = True))
+show("remove below a file, missingok False", Function(): return path.remove(path.join(file, "x")))
 show("rename a missing file", Function(): return path.rename(path.join(d, "missing"), path.join(d, "new")))
 show("rename a directory onto a file", Function(): return path.rename(full, file))
 show("rename into a missing directory", Function(): return path.rename(file, path.join(d, "no", "where.txt")))

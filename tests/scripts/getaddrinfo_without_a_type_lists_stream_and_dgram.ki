@@ -1,0 +1,26 @@
+# net.getaddrinfo without a type lists each address once as "stream" and once as "dgram", on every system. Windows
+# answers such a query with one entry of type 0 ("any") per address, which the raw-socket filter dropped, so the
+# list was empty there; Linux lists stream, dgram and raw entries, and the raw ones are left out. With a type,
+# only that type is listed. Numeric hosts only, so no name service is needed.
+var io = import("io")
+var net = import("net")
+var summary = Function(entries):
+    var types = []
+    var hosts = []
+    for e in entries:
+        types.append(e["type"])
+        if not (e["host"] in hosts):
+            hosts.append(e["host"])
+    types.sort()
+    return [len(entries), types, hosts, entries[0]["family"], entries[0]["port"]]
+io.print("ipv4, no type", summary(net.getaddrinfo("127.0.0.1", 80)))
+io.print("ipv4, no port", summary(net.getaddrinfo("127.0.0.1")))
+io.print("ipv4, inet, no type", summary(net.getaddrinfo("127.0.0.1", 443, "inet")))
+io.print("ipv4, stream", summary(net.getaddrinfo("127.0.0.1", 80, "", "stream")))
+io.print("ipv4, dgram", summary(net.getaddrinfo("127.0.0.1", 53, "inet", "dgram")))
+io.print("service name port", summary(net.getaddrinfo("127.0.0.1", "0")))
+var every = net.getaddrinfo("10.1.2.3", 65535)
+var typesOk = True
+for e in every:
+    typesOk = typesOk and (e["type"] == "stream" or e["type"] == "dgram")
+io.print("every entry is stream or dgram", typesOk, len(every))

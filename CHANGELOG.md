@@ -396,6 +396,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   Huffman codes, as zlib does.
 - C++: using an empty `Value` throws instead of crashing.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.
+- Windows: `round(0.49999999999999994)` was `1` (the C library adds one half); `round` and `Tensor.round`
+  now round half away from zero themselves on every platform.
+- `round(x, ndigits)` is the Float nearest to the exact decimal rounding of `x`, on every platform. It scaled by
+  `10**ndigits` in long double, where the C library's `powl` is one bit off for some `ndigits`, and used
+  `printf` then `strtod` where there is no long double. A NaN or an infinity with an `ndigits` below `-323`
+  became a zero; it passes through, as documented.
+- Windows: `net.getaddrinfo` without a type returned `[]`; every address is listed as `stream` and `dgram`.
+- Windows: `sys.shell` mangled every command holding a `"`, so a quoted program path failed with exit code
+  9009; the command reaches `cmd.exe /d /s /c` as written. A process that cannot start names the system's
+  reason (`failed to start '<program>': <reason>`) instead of `(error <code>)`.
+- Windows: `sys.getenv` reported a variable set to `""` by `setenv` as not set.
+- A file opened in mode `"a"` reported position `0` until its first write on Windows, and after `seek` and a
+  write `tell` gave the seek target plus the bytes written on every platform; it now reports the end.
+- `path.remove` of a path below a file threw `Not a directory` on POSIX even with `missingok = True`; such a
+  path does not exist, as on Windows and for `rmtree`.
 - Test runners: an error case passes only with exit status 1 (a crash after the right message failed to fail),
   golden outputs are compared byte for byte including the last newline, every program has a time limit
   (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake list

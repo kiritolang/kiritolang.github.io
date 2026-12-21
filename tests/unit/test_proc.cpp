@@ -13,13 +13,13 @@
 using namespace kirito::proccompat;
 
 #if !defined(_WIN32)
-static std::vector<std::string> sh(const std::string& c) { return {"/bin/sh", "-c", c}; }
+static Invocation sh(const std::string& c) { return shellInvocation(c); }
 #endif
 
 int main() {
     // Spawn failures are catchable ProcErrors on every platform (no crash).
-    CHECK_THROWS_MSG(run({}, "", "", 0.0), "empty argument list");                              // empty argv
-    CHECK_THROWS_MSG(run({"no_such_program_zzz_kirito_xyz"}, "", "", 0.0), "no_such_program_zzz_kirito_xyz");  // not found
+    CHECK_THROWS_MSG(run(programInvocation({}), "", "", 0.0), "empty argument list");                              // empty argv
+    CHECK_THROWS_MSG(run(programInvocation({"no_such_program_zzz_kirito_xyz"}), "", "", 0.0), "no_such_program_zzz_kirito_xyz");  // not found
 
 #if !defined(_WIN32)
     // --- exit codes ---
@@ -38,7 +38,7 @@ int main() {
     // --- stdin is delivered, including embedded NUL bytes (length-based, byte-faithful) ---
     {
         std::string in("a\0b\0\0c", 6);
-        ProcResult r = run({"/bin/cat"}, "", in, 0.0);
+        ProcResult r = run(programInvocation({"/bin/cat"}), "", in, 0.0);
         CHECK(r.out.size() == 6);
         CHECK(r.out == in);
     }
@@ -105,14 +105,19 @@ int main() {
     }
 #else
     // Windows portable smoke (the rich cases above run on the Linux sanitizer matrix).
-    CHECK(run({"cmd.exe", "/c", "exit 0"}, "", "", 0.0).code == 0);
-    CHECK(run({"cmd.exe", "/c", "exit 7"}, "", "", 0.0).code == 7);
+    CHECK(run(programInvocation({"cmd.exe", "/c", "exit 0"}), "", "", 0.0).code == 0);
+    CHECK(run(programInvocation({"cmd.exe", "/c", "exit 7"}), "", "", 0.0).code == 7);
     {
-        ProcResult r = run({"cmd.exe", "/c", "echo hi"}, "", "", 0.0);
+        ProcResult r = run(programInvocation({"cmd.exe", "/c", "echo hi"}), "", "", 0.0);
         CHECK(r.code == 0);
         CHECK(r.out.find("hi") != std::string::npos);
     }
-    CHECK_THROWS_MSG(run({"cmd.exe", "/c", "ping -n 10 127.0.0.1 >NUL"}, "", "", 0.3), "process timed out");  // timeout
+    CHECK_THROWS_MSG(run(programInvocation({"cmd.exe", "/c", "ping -n 10 127.0.0.1 >NUL"}), "", "", 0.3), "process timed out");  // timeout
+    {   // cmd.exe takes the shell command as written, quotes included (an argv-quoted one arrived as \")
+        ProcResult r = run(shellInvocation("\"cmd.exe\" /c \"echo quoted\""), "", "", 0.0);
+        CHECK(r.code == 0);
+        CHECK(r.out.find("quoted") != std::string::npos);
+    }
 #endif
 
     return RUN_TESTS();

@@ -31,4 +31,4 @@ round just inside the range -> -9223372036854775808
 round half away -> [1, -1, 2, 3, -3]
 round negative to zero digits -> -0.0
 round of an Integer, digits -> 5.0
-round of NaN, digits -> [nan, 0.0, -0.0]
+round of NaN, digits -> [nan, nan, nan]

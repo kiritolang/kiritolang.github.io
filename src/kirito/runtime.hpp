@@ -20,6 +20,7 @@
 #include "ast.hpp"
 #include "builtins.hpp"
 #include "class_value.hpp"
+#include "decimal_round.hpp"
 #include "collections.hpp"
 #include "function.hpp"
 #include "lexer.hpp"
@@ -4032,39 +4033,13 @@ inline void KiritoVM::installBuiltins() {
             const Object& no = vm.arena().deref(a[1]);
             if (no.kind() != ValueKind::Integer) throw KiritoError("round ndigits must be an Integer");
             int64_t nd = static_cast<const IntVal&>(no).value();
-            // Extreme ndigits: beyond a double's reach, pow(10, nd) would overflow to inf and yield
-            // NaN. Rounding to more places than a double holds is a no-op; rounding past its magnitude
-            // gives a signed zero (e.g. round(x, 10**18) / round(x, -10**18)).
-            if (nd > 323) return vm.makeFloat(x);
-            if (nd < -323) return vm.makeFloat(std::copysign(0.0, x));
-            // Scale with long double so the intermediate x*f doesn't double-round (e.g. 2.675*100 in
-            // plain double becomes 267.5 -> 268; in extended precision it stays 267.4999... -> 267,
-            // i.e. round(2.675, 2) == 2.67). Keeps Kirito's documented half-away-from-zero rounding.
-#if LDBL_MANT_DIG > DBL_MANT_DIG
-            long double f = std::pow(10.0L, static_cast<long double>(nd));
-            return vm.makeFloat(static_cast<double>(std::round(static_cast<long double>(x) * f) / f));
-#else
-            // No extended precision here (e.g. MSVC, where long double == double): the extended-precision
-            // scaling trick above is a no-op, so `x * 10^nd` double-rounds and round(2.675, 2) would be
-            // wrong. Fall back to the C library's correctly-rounded decimal conversion (platform-
-            // independent) for nd >= 0; for negative nd, scaling in double is exact enough (10^|nd| is a
-            // power of ten within double's integer range for the reachable |nd| <= 323).
-            if (nd >= 0) {
-                char buf[512];
-                std::snprintf(buf, sizeof(buf), "%.*f", static_cast<int>(nd), x);
-                return vm.makeFloat(std::strtod(buf, nullptr));
-            }
-            double f = std::pow(10.0, static_cast<double>(nd));
-            double scaled = x * f;
-            double r = (scaled >= 0.0) ? std::floor(scaled + 0.5) : std::ceil(scaled - 0.5);
-            return vm.makeFloat(r / f);
-#endif
+            return vm.makeFloat(roundToDecimalPlaces(x, nd));
         }
         if (xo.kind() == ValueKind::Integer) return a[0];   // a Float could not hold every Integer
         if (std::isnan(x)) throw KiritoError("cannot round NaN to Integer");
         if (std::isinf(x)) throw KiritoError("cannot round infinity to Integer");
         if (!doubleFitsInt64(x)) throw KiritoError("rounded value out of Integer range");
-        return vm.makeInt(static_cast<int64_t>(std::llround(x)));  // round(x) -> Integer
+        return vm.makeInt(static_cast<int64_t>(roundHalfAwayFromZero(x)));  // round(x) -> Integer
     });
     // range is variadic by position (range(stop) / range(start, stop) / range(start, stop, step))
     // but also names its three parameters: start, stop (alias end), and step. Positionals bind by the

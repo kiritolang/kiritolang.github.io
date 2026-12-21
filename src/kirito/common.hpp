@@ -203,6 +203,16 @@ inline std::size_t decodeCookedEscape(std::string_view src, std::size_t i, std::
     return 2;
 }
 
+// Round half away from zero (Kirito's documented rounding), computed here rather than by the C library's
+// round/llround: mingw-w64's add 0.5 and truncate, which turns 0.49999999999999994 (the largest double
+// below one half) into 1. x - trunc(x) is exact in binary floating point, so the comparison with one half
+// sees the true fraction. inf and NaN come back unchanged; the sign of zero is kept (round(-0.3) is -0.0).
+template <std::floating_point T>
+T roundHalfAwayFromZero(T x) {
+    const T whole = std::trunc(x);
+    return std::fabs(x - whole) >= T(0.5) ? whole + std::copysign(T(1), x) : whole;
+}
+
 // Approximate float comparison: |a-b| <= max(relTol*max(|a|,|b|), absTol). NaN is never close; equal
 // infinities are close. The single source of truth for the numeric `.compare()` tolerance, shared by
 // the runtime's Integer/Float compare and the matrix/complex/tensor modules (defined here, in the

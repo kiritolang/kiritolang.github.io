@@ -1,0 +1,60 @@
+# round(x, ndigits) is the Float nearest to the exact decimal rounding, half away from zero, of the exact binary
+# value of x, on every platform. It was roundl(x * 10**n) / 10**n in long double (a C-library powl one ulp off
+# for some n, and printf then strtod where there is no long double). For each of 40 seeded values (halfway
+# cases, values ending in 5 at some decimal place, subnormals, the largest Float, -0.0, infinities, NaN) every
+# ndigits from -330 to 330 is rounded. A line holds x, the number of different results, the SHA-256 of the
+# results (each printed with 17 significant digits, one per line), and the results for ndigits -1, 0, 1, 2, 17. The
+# expected lines come from an exact model in Python fractions (tests/gen/format_round_oracles.py).
+var io = import("io")
+var hash = import("hash")
+var VALUES = [
+    2.675,
+    1.005,
+    0.125,
+    2.5,
+    -2.5,
+    0.5,
+    -0.5,
+    0.49999999999999994,
+    1234.5,
+    999999.5,
+    0.045,
+    99.995,
+    123.456,
+    -0.3,
+    0.0,
+    -0.0,
+    5e-324,
+    -1e-310,
+    2.2250738585072014e-308,
+    1.7976931348623157e+308,
+    -1.7976931348623157e+308,
+    1e+16,
+    1e+22,
+    1e+23,
+    9007199254740992.0,
+    Float("inf"),
+    -Float("inf"),
+    Float("nan"),
+    78814.000000005,
+    3.3544970320536316e+285,
+    -738.995,
+    1.5,
+    3812.8005,
+    9.9999995,
+    4.2797568373744684e+111,
+    5e-05,
+    1339.43,
+    4.0693267507919705e+203,
+    7.80738731498818e-11,
+    2.2250738585072014e-308,
+]
+var SAMPLES = [-1, 0, 1, 2, 17]
+for x in VALUES:
+    var results = []
+    for n in range(-330, 331):
+        results.append(format(round(x, n), ".17g"))
+    var fields = [format(x, ".17g"), String(len(Set(results))), hash.sha256("\n".join(results))]
+    for n in SAMPLES:
+        fields.append(results[n - (-330)])
+    io.print(" ".join(fields))

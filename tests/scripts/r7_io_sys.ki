@@ -420,12 +420,9 @@ ok(sys.environ()["R7_IOSYS_VAR"] == "value-123", "environ value matches")
 sys.unsetenv("R7_IOSYS_VAR")
 ok(sys.getenv("R7_IOSYS_VAR") == None, "unsetenv removes the variable")
 ok(("R7_IOSYS_VAR" in sys.environ()) == False, "environ no longer lists an unset variable")
-# empty-string value: round-trips as "" on POSIX; Windows treats setting "" as unsetting the variable
+# empty-string value: round-trips as "" on every system (Windows used to report it as unset)
 sys.setenv("R7_IOSYS_EMPTY", "")
-if sys.platform == "windows":
-    ok(sys.getenv("R7_IOSYS_EMPTY") == None, "an empty-string env value is unset on Windows")
-else:
-    ok(sys.getenv("R7_IOSYS_EMPTY") == "", "an empty-string env value round-trips on POSIX")
+ok(sys.getenv("R7_IOSYS_EMPTY") == "", "an empty-string env value round-trips")
 sys.unsetenv("R7_IOSYS_EMPTY")
 # kwargs on env functions
 sys.setenv(name = "R7_IOSYS_KW", value = "kwv")

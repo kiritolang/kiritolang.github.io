@@ -613,7 +613,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 |---|---|---|
 | `setenv failed for '<name>'` / `unsetenv failed for '<name>'` | The OS rejected the name (`""`, or one holding `=`) | Use a valid name/value |
 | `createprocess: args must be a List of Strings (the program and its arguments)` / `createprocess: args must be a non-empty List (the program and its arguments)` / `createprocess argument expected String, got '<T>'` | argv not a List / empty List / a non-String element | Pass a non-empty List of Strings |
-| `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (Windows: `failed to start '<program>' (error <code>)` / `failed to change directory to '<cwd>' (error <code>)`) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
+| `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (the reason is the system's text) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
 | `pipe failed: <reason>` / `fork failed: <reason>` / `poll failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
 | `process timed out` | The `timeout` elapsed before the child had ended and its output was closed; it was killed, with the programs it started | Raise the timeout, or redirect the output of a background program |
 | `createprocess/shell: timeout must not be NaN` / `createprocess/shell: timeout must not be negative (0 means no limit)` | A `timeout` that is no length of time | Pass seconds, or `0` or `None` for no limit |

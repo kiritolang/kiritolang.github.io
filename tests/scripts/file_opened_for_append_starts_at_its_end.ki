@@ -1,0 +1,33 @@
+# A File opened in mode "a" or "ab" reports its position at the end of the file before the first write, on every
+# system: the Windows C runtime starts an append stream at 0 (glibc at the end), so tell() said 0 there. Writes
+# still go to the end after a seek. Covered: an existing file, an empty one, a new one, text and binary mode,
+# tell after writes, and seek(0) followed by a write.
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var d = path.join(path.gettempdir(), "kirito_append_tell_" + String(time.timens()))
+discard path.mkdir(d)
+var p = path.join(d, "f.txt")
+with io.open(p, "w") as f:
+    f.write("hello, world!")
+with io.open(p, "a") as f:
+    io.print("existing, before a write", f.tell())
+    f.write("+")
+    io.print("after a write", f.tell())
+    io.print("seek to 0", f.seek(0))
+    f.write("z")
+    io.print("after a write at position 0", f.tell())
+with io.open(p, "ab") as f:
+    io.print("binary mode", f.tell())
+with io.open(p, "rb") as f:
+    io.print("contents", f.read())
+var empty = path.join(d, "empty.txt")
+with io.open(empty, "w") as f:
+    discard f
+with io.open(empty, "a") as f:
+    io.print("empty file", f.tell())
+with io.open(path.join(d, "new.txt"), "a") as f:
+    io.print("new file", f.tell())
+    f.write("abc")
+    io.print("new file after a write", f.tell())
+discard path.rmtree(d)

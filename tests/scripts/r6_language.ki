@@ -5,6 +5,8 @@
 # exceptions, context managers, classes/inheritance/_super_/operators/privacy, switch, discard,
 # assert, pass/todo. Typical + edge + malformed (via `throws`) + nesting + interaction cases.
 var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
+# TMPDIR inside a generated string literal: a Windows path's backslashes would otherwise be read as escapes
+var TMPDIR_LITERAL = TMPDIR.replace("\\", "\\\\")
 
 var io = import("io")
 
@@ -866,7 +868,7 @@ ok(mathA.sqrt(4) == 2.0, "module attribute access")
 ok(argmain == True, "argmain is True in a directly-run script")
 ok(type(arglist) == "List", "arglist is a List")
 # Circular import is detected and reported (not a stack overflow).
-var circSrc = "var self = import(\"" + TMPDIR + "/r6_lang_circ\")\n"
+var circSrc = "var self = import(\"" + TMPDIR_LITERAL + "/r6_lang_circ\")\n"
 var circFh = io.open(TMPDIR + "/r6_lang_circ.ki", "w")
 circFh.write(circSrc)
 circFh.close()

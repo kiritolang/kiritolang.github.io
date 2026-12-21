@@ -44,18 +44,37 @@ inline std::mutex& envMutex() { static std::mutex m; return m; }
 
 // A Kirito String may hold a NUL, but the OS takes NUL-terminated text: everything past the first NUL would
 // be silently discarded, so that what was validated ("evil.sh\0.png") is not what is used ("evil.sh").
+// The value of an environment variable, or nullopt when it is not set; the caller holds envMutex(). On Windows it
+// comes from the Win32 environment, the one environ() lists and child processes inherit: the C runtime's copy
+// cannot hold an empty value (_putenv_s with "" removes the name), so getenv there would lose setenv(name, "").
+inline std::optional<std::string> readEnvironmentVariable(const std::string& name) {
+#if defined(_WIN32)
+    std::string value;
+    for (DWORD capacity = 1;;) {
+        value.assign(capacity, '\0');
+        ::SetLastError(ERROR_SUCCESS);
+        const DWORD n = ::GetEnvironmentVariableA(name.c_str(), value.data(), capacity);
+        if (n == 0 && ::GetLastError() == ERROR_ENVVAR_NOT_FOUND) return std::nullopt;
+        if (n < capacity) { value.resize(n); return value; }   // n excludes the NUL when the value fit
+        capacity = n;                                          // n is the size needed, NUL included
+    }
+#else
+    const char* v = std::getenv(name.c_str());
+    return v ? std::optional<std::string>(v) : std::nullopt;
+#endif
+}
+
 inline void rejectNul(const std::string& s, const char* what) {
     if (s.find('\0') != std::string::npos) throw KiritoError(std::string(what) + " must not contain a NUL byte");
 }
 
-// Run an external program (argv) with optional cwd / stdin / timeout, returning a Dict
-// {code, stdout, stderr}. Shared by sys.createprocess (argv directly) and sys.shell (argv wrapping a
-// shell). A spawn failure or timeout becomes a clean catchable KiritoError.
-inline Handle runExternalProcess(KiritoVM& vm, const std::vector<std::string>& argv,
+// Run an external program or shell command with optional cwd / stdin / timeout, returning a Dict
+// {code, stdout, stderr}. Shared by sys.createprocess and sys.shell, whose callers have rejected NULs in what
+// `invocation` was built from. A spawn failure or timeout becomes a clean catchable KiritoError.
+inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& invocation,
                                  Value cwdV, Value inputV, Value timeoutV, bool binary) {
     std::string cwd = cwdV.isNone() ? std::string() : cwdV.asStringRef("cwd");
     // `input` is delivered by length, so it may hold NULs.
-    for (const auto& s : argv) rejectNul(s, "createprocess/shell: an argument");
     rejectNul(cwd, "createprocess/shell: cwd");
     // `input` accepts a String OR Bytes. A String is fed as its UTF-8 encoding (unchanged); a Bytes
     // is fed VERBATIM — the only way to hand a subprocess arbitrary binary (a String built from
@@ -67,7 +86,7 @@ inline Handle runExternalProcess(KiritoVM& vm, const std::vector<std::string>& a
     if (timeout < 0) throw KiritoError("createprocess/shell: timeout must not be negative (0 means no limit)");
     proccompat::ProcResult r;
     try {
-        r = proccompat::run(argv, cwd, input, timeout);
+        r = proccompat::run(invocation, cwd, input, timeout);
     } catch (const proccompat::ProcError& e) {
         throw KiritoError(std::string(e.what()));
     }
@@ -132,8 +151,8 @@ public:
             std::string name = args[0].asStringRef("getenv");
             rejectNul(name, "getenv: the name");
             std::lock_guard<std::mutex> lk(envMutex());  // copy the value before another thread frees it
-            const char* v = std::getenv(name.c_str());
-            if (v) return Value(vm, v);
+            const std::optional<std::string> v = readEnvironmentVariable(name);
+            if (v) return Value(vm, *v);
             return args.opt(1, Value::None(vm));
         });
 
@@ -145,8 +164,11 @@ public:
             rejectNul(value, "setenv: the value");
             std::lock_guard<std::mutex> lk(envMutex());
 #if defined(_WIN32)
+            // The C runtime's copy first, for C code that reads it; then the Win32 environment, which getenv,
+            // environ() and child processes read. In this order: _putenv_s also writes the Win32 environment,
+            // and with an empty value it removes the name there.
+            ::_putenv_s(name.c_str(), value.c_str());
             bool ok = ::SetEnvironmentVariableA(name.c_str(), value.c_str()) != 0;
-            ::_putenv_s(name.c_str(), value.c_str());  // keep the CRT view (getenv) consistent too
 #else
             bool ok = ::setenv(name.c_str(), value.c_str(), 1) == 0;
 #endif
@@ -248,12 +270,13 @@ public:
             std::vector<std::string> argv;
             for (Value e : args[0].items()) argv.push_back(e.asStringRef("createprocess argument"));
             if (argv.empty()) throw KiritoError("createprocess: args must be a non-empty List (the program and its arguments)");
-            return runExternalProcess(vm, argv, args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
+            for (const auto& s : argv) rejectNul(s, "createprocess/shell: an argument");
+            return runExternalProcess(vm, proccompat::programInvocation(argv), args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
                                       args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).asBool("binary"));
         });
 
         // shell(command, cwd=None, input="", timeout=None) -> {code, stdout, stderr}. Runs `command`
-        // through the system shell (/bin/sh -c on POSIX, cmd.exe /c on Windows), so shell features
+        // through the system shell (/bin/sh -c on POSIX, cmd.exe /d /s /c on Windows), so shell features
         // (pipes, redirection, globbing, scripts) work. Capture the output with sys.shell(cmd)["stdout"].
         m.fn("shell",
              {{"command", "String"}, {"cwd", "", vm.none()}, {"input", "", vm.makeString("")}, {"timeout", "", vm.none()},
@@ -261,13 +284,8 @@ public:
              "Dict", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "shell");
             std::string cmd = args[0].asStringRef("shell");
-            std::vector<std::string> argv;
-#if defined(_WIN32)
-            argv = {"cmd.exe", "/c", cmd};
-#else
-            argv = {"/bin/sh", "-c", cmd};
-#endif
-            return runExternalProcess(vm, argv, args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
+            rejectNul(cmd, "createprocess/shell: an argument");
+            return runExternalProcess(vm, proccompat::shellInvocation(cmd), args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
                                       args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).asBool("binary"));
         });
     }

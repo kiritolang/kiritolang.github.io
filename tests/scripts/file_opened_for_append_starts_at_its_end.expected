@@ -1,0 +1,9 @@
+existing, before a write 13
+after a write 14
+seek to 0 0
+after a write at position 0 15
+binary mode 15
+contents b'hello, world!+z'
+empty file 0
+new file 0
+new file after a write 3

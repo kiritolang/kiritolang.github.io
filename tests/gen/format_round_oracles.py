@@ -1,7 +1,8 @@
 # Usage: python3 tests/gen/format_round_oracles.py tests/scripts   (regenerates format_float_digits_match_python and
-# round_ndigits_matches_x87_model there; deterministic)
-# Generates tests/scripts/format_float_digits_match_python.ki/.expected and round_ndigits_matches_x87_model.ki/.expected
-import random, math, sys
+# round_ndigits_is_the_exact_decimal_rounding there; deterministic)
+# Generates tests/scripts/format_float_digits_match_python.ki/.expected and
+# round_ndigits_is_the_exact_decimal_rounding.ki/.expected
+import hashlib, random, math, sys
 from fractions import Fraction as F
 OUT = sys.argv[1]
 rng = random.Random(20261221)
@@ -68,79 +69,55 @@ with open(OUT + '/format_float_digits_match_python.expected', 'w') as f:
     for _, _, out in cases:
         f.write(out + '\n')
 
-# ---- round(x, n): the x87 model ----
-def round_bits(q, bits):  # Fraction q > 0 -> nearest with `bits` significant bits, half even
-    e = q.numerator.bit_length() - q.denominator.bit_length()
-    if F(2) ** e > q: e -= 1
-    while F(2) ** (e + 1) <= q: e += 1
-    scale = F(2) ** (e - bits + 1)
-    m = q / scale
-    fl = m.numerator // m.denominator
-    rest = m - fl
-    if rest > F(1, 2) or (rest == F(1, 2) and fl % 2 == 1): fl += 1
-    return fl * scale
-def ext(q):
-    if q == 0: return q
-    return round_bits(q, 64) if q > 0 else -round_bits(-q, 64)
-def powl10(k):
-    if k >= 0: return ext(F(10) ** k)
-    if k >= -3:
-        x = ext(F(1, 10)); res = F(1); base = x; left = -k
-        while left:
-            if left & 1: res = ext(res * base)
-            base = ext(base * base); left >>= 1
-        return res
-    return ext(F(1, 10 ** -k))
-def roundl(q):  # half away from zero
-    a = abs(q); fl = a.numerator // a.denominator
-    if a - fl >= F(1, 2): fl += 1
-    return fl if q >= 0 else -fl
-def x87(x, nd):
-    if nd > 323: return float(x)
-    if nd < -323: return math.copysign(0.0, x)
-    if x == 0 or math.isinf(x): return x
-    f = powl10(nd)
-    r = roundl(ext(F(x) * f))
-    if r == 0: return math.copysign(0.0, x)
-    q = ext(F(r) / f)
+# ---- round(x, n): the exact model ----
+# round(x, n) is the Float nearest to the exact decimal rounding, half away from zero, of the exact binary value of x.
+def exact_round(x, n):
+    if math.isnan(x) or math.isinf(x) or x == 0: return x
+    scaled = F(x) * F(10) ** n
+    whole = abs(scaled.numerator) // scaled.denominator
+    if abs(scaled) - whole >= F(1, 2): whole += 1
+    if whole == 0: return math.copysign(0.0, x)
     try:
-        return float(q)   # Fraction -> float rounds half even, subnormals included
+        y = float(F(whole) / F(10) ** n)   # Fraction -> float is correctly rounded, half to even, subnormals included
     except OverflowError:
-        return math.inf if q > 0 else -math.inf
-def msvc(x, nd):
-    if nd > 323: return float(x)
-    if nd < -323: return math.copysign(0.0, x)
-    if nd >= 0: return float('%.*f' % (nd, x))
-    f = 10.0 ** nd; s = x * f
-    r = math.floor(s + 0.5) if s >= 0 else math.ceil(s - 0.5)
-    try:
-        return r / f
-    except OverflowError:
-        return math.inf if r > 0 else -math.inf
-rcases = []
-for x, nd in [(2.675, 2), (1.005, 2), (0.125, 2), (2.5, 0), (-2.5, 0), (-0.3, 0), (123.456, -1), (1e300, -308),
-              (1.7976931348623157e308, -308), (5.0, 400), (-5.0, -400), (1e-322, 323), (0.5, 0), (1234.5, -1)]:
-    rcases.append((x, nd))
-while len(rcases) < 400:
+        y = math.inf
+    return math.copysign(y, x)
+NDIGITS = range(-330, 331)
+SAMPLES = [-1, 0, 1, 2, 17]
+values = [2.675, 1.005, 0.125, 2.5, -2.5, 0.5, -0.5, 0.49999999999999994, 1234.5, 999999.5, 0.045, 99.995, 123.456,
+          -0.3, 0.0, -0.0, 5e-324, -1e-310, 2.2250738585072014e-308, 1.7976931348623157e308, -1.7976931348623157e308,
+          1e16, 1e22, 1e23, 9007199254740993.0, math.inf, -math.inf, math.nan]
+while len(values) < 40:
     x = anyfloat()
-    if math.isnan(x): continue
-    nd = rng.choice(list(range(-3, 28)) + [324, 400, -324, -400])
-    if rng.random() < 0.3: x = round(x * 10 ** nd) / 10 ** nd + rng.choice([0, 0.5, -0.5]) / 10 ** nd if abs(x) < 1e15 and 0 <= nd <= 15 else x
-    rcases.append((x, nd))
-kept = [(x, nd, x87(x, nd)) for x, nd in rcases if not math.isnan(x)]
-kept = [(x, nd, y) for x, nd, y in kept if (math.isinf(y) and math.isinf(msvc(x, nd))) or repr(y) == repr(msvc(x, nd))]
-with open(OUT + '/round_ndigits_matches_x87_model.ki', 'w') as f:
-    f.write('# round(x, ndigits) on %d seeded cases: halfway cases, scaled values that land near a half, subnormals,\n'
-            '# the largest Float and ndigits past the long double\'s reach. The expected Floats come from an exact model\n'
-            '# in Python fractions of what the native code computes: roundl(x * 10**n) / 10**n with each step rounded to\n'
-            '# a 64-bit mantissa (10**n squared from 1/10 for n of -1 to -3, as glibc\'s powl does), then to a Float. Only\n'
-            '# cases where that agrees with the platforms without a long double (printf then strtod) are kept. Each result\n'
-            '# is printed with 17 significant digits, which tell every Float apart.\n'
-            'var io = import("io")\nvar CASES = [\n' % len(kept))
-    for x, nd, _ in kept:
-        f.write('    [%s, %d],\n' % (lit(x), nd))
-    f.write(']\nfor case in CASES:\n    io.print(format(round(case[0], case[1]), ".17g"))\n')
-with open(OUT + '/round_ndigits_matches_x87_model.expected', 'w') as f:
-    for _, _, y in kept:
-        f.write(format(y, '.17g') + '\n')
-print(len(cases), len(kept))
+    if rng.random() < 0.5 and abs(x) < 1e15:   # a value whose decimal expansion ends in 5 at some place
+        k = rng.randint(0, 12)
+        x = (round(x * 10 ** k) + 0.5) / 10 ** k
+    values.append(x)
+def line(x):
+    results = [format(exact_round(x, n), '.17g') for n in NDIGITS]
+    digest = hashlib.sha256('\n'.join(results).encode()).hexdigest()
+    return ' '.join([format(x, '.17g'), str(len(set(results))), digest] + [results[n - NDIGITS[0]] for n in SAMPLES])
+with open(OUT + '/round_ndigits_is_the_exact_decimal_rounding.ki', 'w') as f:
+    f.write('# round(x, ndigits) is the Float nearest to the exact decimal rounding, half away from zero, of the exact binary\n'
+            '# value of x, on every platform. It was roundl(x * 10**n) / 10**n in long double (a C-library powl one ulp off\n'
+            '# for some n, and printf then strtod where there is no long double). For each of %d seeded values (halfway\n'
+            '# cases, values ending in 5 at some decimal place, subnormals, the largest Float, -0.0, infinities, NaN) every\n'
+            '# ndigits from -330 to 330 is rounded. A line holds x, the number of different results, the SHA-256 of the\n'
+            '# results (each printed with 17 significant digits, one per line), and the results for ndigits %s. The\n'
+            '# expected lines come from an exact model in Python fractions (tests/gen/format_round_oracles.py).\n'
+            'var io = import("io")\nvar hash = import("hash")\nvar VALUES = [\n' % (len(values), ', '.join(map(str, SAMPLES))))
+    for x in values:
+        f.write('    %s,\n' % lit(x))
+    f.write(']\nvar SAMPLES = [%s]\n' % ', '.join(map(str, SAMPLES)))
+    f.write('for x in VALUES:\n'
+            '    var results = []\n'
+            '    for n in range(%d, %d):\n'
+            '        results.append(format(round(x, n), ".17g"))\n'
+            '    var fields = [format(x, ".17g"), String(len(Set(results))), hash.sha256("\\n".join(results))]\n'
+            '    for n in SAMPLES:\n'
+            '        fields.append(results[n - (%d)])\n'
+            '    io.print(" ".join(fields))\n' % (NDIGITS[0], NDIGITS[-1] + 1, NDIGITS[0]))
+with open(OUT + '/round_ndigits_is_the_exact_decimal_rounding.expected', 'w') as f:
+    for x in values:
+        f.write(line(x) + '\n')
+print(len(cases), len(values))

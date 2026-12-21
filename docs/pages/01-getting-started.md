@@ -170,7 +170,10 @@ when all six pass.
 ### 32-bit systems
 
 Kirito runs on 32-bit x86 Linux and Windows with the same language, standard library and results:
-`Integer` is 64-bit everywhere, and an oversized index or count gives the same error. The differences:
+`Integer` is 64-bit everywhere, and an oversized index or count gives the same error. The transcendental
+functions of `math` and `complex` are the exception on any system: they follow the platform's C math library,
+which can differ in the last digits and for huge arguments (the Windows builds use MinGW's; see
+[math](stdlib.html#math)). The differences of 32-bit systems:
 
 - The processor needs **SSE2** (any x86 made since about 2004).
 - One process can use at most 4 GB of memory (2 to 3 GB on some systems), so a very large container fails

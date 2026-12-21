@@ -323,13 +323,14 @@ var roundToInteger = Function(x):
         return whole - 1
     return whole
 
-# round(x, ndigits) computes, natively, roundl(x * 10**ndigits) / 10**ndigits in the x87's 64-bit-mantissa long
-# double (so that 2.675 * 100 stays below 267.5), then converts to a Float. An exact value here is
-# [mantissa natural, exponent] for mantissa * 2**exponent; each step rounds as the x87 does, half to even.
-var EXTENDED = 64
+# round(x, ndigits) is the Float nearest to the exact decimal rounding, half away from zero, of the exact binary
+# value of x, as natively (roundToDecimalPlaces, src/kirito/decimal_round.hpp): on naturals only, the value of |x|
+# being mantissa * 2**exponent.
 var DOUBLE = 53
-var GUARD = 2                                    # quotient bits beyond the kept ones: a remainder covers the rest
+var GUARD = 2                                    # quotient bits below the kept ones: a remainder covers the rest
 var ONE = natural.of(1)
+var PLACES_KEEPING_EVERY_FLOAT = 1074            # from here on every Float is a multiple of 10**-ndigits
+var PLACES_ZEROING_EVERY_FLOAT = -309            # from here down every Float is below half of 10**|ndigits|
 # [natural, exponent] of n * 2**e (plus a positive amount below one unit of n when `inexact`) rounded half to
 # even to a multiple of 2**lowest.
 var roundedAt = Function(n, e, lowest, inexact):
@@ -345,68 +346,43 @@ var roundedAt = Function(n, e, lowest, inexact):
         q = natural.add(q, ONE)
     return [q, lowest]
 var topBit = Function(n, e): return natural.bitLength(n) - 1 + e
-var toExtended = Function(n, e, inexact):
-    if natural.isZero(n):
-        return [n, e]
-    return roundedAt(n, e, topBit(n, e) - EXTENDED + 1, inexact)
-# a / b of exact values, rounded to the long double: the quotient keeps GUARD bits more, the remainder the rest.
-var quotient = Function(a, b):
-    var shift = max(0, natural.bitLength(b[0]) + EXTENDED + GUARD - natural.bitLength(a[0]))
-    var division = natural.divide(natural.shiftLeft(a[0], shift), b[0])
-    return toExtended(division[0], a[1] - shift - b[1], not natural.isZero(division[1]))
-# 10**k as the long double the native powl(10.0L, k) returns. glibc's x87 powl takes an integer power of at most 3
-# by squaring (1/x first when k is negative), each product rounded; any other power is close to the nearest long
-# double, which is what this gives. (10**k for 0 <= k <= 27 is exact either way.)
-var SQUARED_POWERS = 3
-var product = Function(a, b): return toExtended(natural.times(a[0], b[0]), a[1] + b[1], False)
-var squared = Function(x, k):
-    var result = [ONE, 0]
-    var base = x
-    var left = k
-    while left > 0:
-        if left % 2 == 1:
-            result = product(result, base)
-        base = product(base, base)
-        left = left // 2
-    return result
-var tenTo = Function(k):
-    if k >= 0:
-        return toExtended(natural.power(5, k), k, False)
-    if -k <= SQUARED_POWERS:
-        return squared(quotient([ONE, 0], [natural.of(10), 0]), -k)
-    var unit = quotient([ONE, 0], [natural.power(5, -k), 0])
-    return [unit[0], unit[1] + k]
-# roundl: half away from zero, to an integer.
-var wholeOf = Function(v):
-    if v[1] >= 0:
-        return v
-    var shift = -v[1]
-    var q = natural.shiftRight(v[0], shift)
-    var rest = natural.subtract(v[0], natural.shiftLeft(q, shift))
-    if natural.compare(rest, natural.shiftLeft(ONE, shift - 1)) >= 0:
-        q = natural.add(q, ONE)
-    return [q, 0]
-var toFloat = Function(negative, v):
-    var lowest = max(topBit(v[0], v[1]) - DOUBLE + 1, floats.LOWEST)
-    var r = roundedAt(v[0], v[1], lowest, False)
+# The Float of the sign and n * 2**e (plus a positive amount below one unit of n when `inexact`), rounded.
+var toFloat = Function(negative, n, e, inexact):
+    var r = roundedAt(n, e, max(topBit(n, e) - DOUBLE + 1, floats.LOWEST), inexact)
     return floats.fromParts(negative, natural.toInteger(r[0]), r[1])
-var LIMIT = 323                                  # beyond it 10**ndigits leaves the long double's range of use
+# The Float nearest to a / b (naturals, a > 0, b > 0), with the sign `negative`. The quotient lies between
+# 2**(top - 1) and 2**(top + 1), so its last bit at 2**(lowest - GUARD) is below the last one a Float keeps.
+var ratioToFloat = Function(negative, a, b):
+    var top = natural.bitLength(a) - natural.bitLength(b)
+    var shift = GUARD - max(top - DOUBLE, floats.LOWEST)
+    var division = natural.divide(natural.shiftLeft(a, shift), b) if shift >= 0 else natural.divide(a, natural.shiftLeft(b, -shift))
+    return toFloat(negative, division[0], -shift, not natural.isZero(division[1]))
+# a / b rounded half up (b > 0): (2a + b) // 2b.
+var quotientHalfUp = Function(a, b):
+    return natural.divide(natural.add(natural.shiftLeft(a, 1), b), natural.shiftLeft(b, 1))[0]
 var signedZero = Function(negative): return -0.0 if negative else 0.0
 var roundToDigits = Function(x, ndigits):
     var d = Float(x)
-    if ndigits > LIMIT:
+    if not floats.isFinite(d) or d == 0.0 or ndigits >= PLACES_KEEPING_EVERY_FLOAT:
         return d
-    if ndigits < -LIMIT:
-        return signedZero(floats.isNegative(d))
-    if not floats.isFinite(d) or d == 0.0:
-        return d                                 # roundl and the scaling keep them
     var p = floats.parts(d)
-    var scale = tenTo(ndigits)
-    var scaled = toExtended(natural.times(scale[0], natural.of(p[1])), scale[1] + p[2], False)
-    var whole = wholeOf(scaled)
-    if natural.isZero(whole[0]):
+    if ndigits <= PLACES_ZEROING_EVERY_FLOAT:
         return signedZero(p[0])
-    return toFloat(p[0], quotient(whole, scale))
+    var fractionBits = max(0, -p[2])
+    if ndigits >= fractionBits:
+        return d                                 # d * 10**ndigits is an integer already
+    var m = natural.of(p[1])
+    if ndigits >= 0:                             # |d| * 10**n = m * 5**n / 2**(fractionBits - n)
+        var scaled = quotientHalfUp(natural.times(m, natural.power(5, ndigits)), natural.shiftLeft(ONE, fractionBits - ndigits))
+        if natural.isZero(scaled):
+            return signedZero(p[0])
+        return ratioToFloat(p[0], scaled, natural.power(10, ndigits))
+    var tens = natural.power(10, -ndigits)       # |d| / 10**p = m * 2**exponent / 10**p
+    var numerator = natural.shiftLeft(m, p[2]) if p[2] >= 0 else m
+    var whole = quotientHalfUp(numerator, natural.shiftLeft(tens, fractionBits))
+    if natural.isZero(whole):
+        return signedZero(p[0])
+    return toFloat(p[0], natural.times(whole, tens), 0, False)
 
 var round = Function(x, ndigits):
     if not isNumber(x):

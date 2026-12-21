@@ -677,7 +677,7 @@ removed.
 |---|---|
 | `"r"` | read; the file must exist |
 | `"w"` | write; an existing file is emptied |
-| `"a"` | write at the end; the file is created if needed |
+| `"a"` | write at the end; the file is created if needed, and the position starts at its end |
 | `"r+"` | read and write; the file must exist |
 
 A final `b` (`"rb"`, `"wb"`, `"ab"`, `"r+b"`) selects **binary** mode, in which reading returns
@@ -700,10 +700,11 @@ Reading from a file not opened for reading, writing to one not opened for writin
 - `f.writelines(lines) → None` — write each String or Bytes of an iterable. No newlines are added.
 - `f.seek(offset: Integer, whence: Integer = 0) → Integer` — move the position and return it. `whence` is `0`
   (from the start), `1` (from the current position) or `2` (from the end). A position before the start throws.
-- `f.tell() → Integer` — the current position.
+- `f.tell() → Integer` — the current position; in mode `"a"`, after a write, the end of the file.
 - `f.flush() → None` — hand buffered output to the operating system.
 - `f.close() → None` — close the file; closing it again does nothing. Leaving a `with` block closes it, and so
-  does garbage collection.
+  does garbage collection. Windows refuses to remove or rename a file (or a directory holding one) while it is
+  open, so close a file before `path.remove` or `path.rmtree` reaches it.
 
 Written data is buffered, so a full disk may show only in a later `write`, in `flush`, or in `close`: each of
 them throws `write failed: <path>`. Data still buffered when the program ends is written then; if that fails,
@@ -807,8 +808,11 @@ Float first, so beyond ±2⁵³ it may lose precision, except in `floor`, `ceil`
 An argument outside the domain of a function throws a `math domain error`: `sqrt(-1)`, `log(0)`, `asin(2)`,
 `acosh(0)`, `atanh(1)`, `gamma(0)`, `pow(-2, 0.5)`, `pow(0, -1)`, `fmod(1, 0)` and the like. NaN passes
 through unchanged, and a result that is too large becomes `inf` (`exp(1000)`). `sin`, `cos` and `tan` of an
-infinity return NaN. Results of transcendental functions come from the platform's C library and may differ in
-the last digit between platforms.
+infinity return NaN. The transcendental functions (here and in [`complex`](#complex)) follow the platform's C
+math library, which can differ in the last digits and, more, for huge arguments, near overflow and underflow,
+and near branch points: `sin(1e16)` is wrong after the fifth digit in the Windows builds (MinGW's library),
+whose `gamma(200)` is NaN rather than `inf`. Everything Kirito computes itself is the same everywhere: domain
+errors, `round`, `floor`, `ceil`, `trunc`, `fabs`, `copysign` and the Integer functions.
 
 - `pi → Float` — π, 3.14159...
 - `e → Float` — Euler's number, 2.71828...
@@ -1278,7 +1282,8 @@ io.print(path.splitext(full)[1])                       # => .csv
 - `mkdir(path: String, existok: Bool = False) → Bool` — create a directory and its missing parents, and
   return `True`. An existing directory throws, or returns `False` with `existok = True`. An existing file throws.
 - `remove(path: String, missingok: Bool = False) → Bool` — delete a file or an empty directory, and return
-  `True`. If it does not exist it throws, or returns `False` with `missingok = True`.
+  `True`. If it does not exist (also when a component of it is a file) it throws, or returns `False` with
+  `missingok = True`.
 - `rmtree(path: String, missingok: Bool = False) → Bool` — delete a directory with **everything** in it, or a
   single file; otherwise like `remove`. Links are removed, not followed.
 - `rename(src: String, dst: String) → None` — rename or move within a filesystem. An existing file `dst` is
@@ -1681,6 +1686,7 @@ The process, its environment, and other programs.
   [`path.executable`](#path).
 - `getenv(name: String, default = None)` — an environment variable, or `default` if it is not set.
 - `setenv(name: String, value: String) → None` — set a variable, for this process and the programs it starts.
+  An empty value is kept as one: `getenv` then returns `""`.
 - `unsetenv(name: String) → None` — remove a variable; one that is not set is no error. A name the system
   refuses (`""`, or one holding `=`) throws, as for `setenv`.
 - `environ() → Dict` — a copy of all variables.
@@ -1702,8 +1708,9 @@ characters outside it may be lost, and setting a variable to `""` removes it.
   program and wait for it. `args[0]` is the program, looked up on `PATH`; the other Strings are passed to it
   unchanged, without a shell.
 - `shell(command: String, cwd = None, input = "", timeout = None, binary: Bool = False) → Dict` — run a
-  command line through `/bin/sh -c`, or `cmd.exe /c` on Windows, so that pipes, redirection and wildcards
-  work.
+  command line through `/bin/sh -c`, or `cmd.exe /d /s /c` on Windows, so that pipes, redirection and wildcards
+  work. The command reaches the shell exactly as written, quotes included: `shell("\"" + path.executable +
+  "\" --version")` runs on both.
 
 Both return `{"code": Integer, "stdout": String, "stderr": String}`. A failing program does not throw: check
 `code`. On POSIX a program killed by a signal reports `128 + signal`.

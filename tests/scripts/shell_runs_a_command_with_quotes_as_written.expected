@@ -1,0 +1,5 @@
+program quoted 0
+program and script quoted [0, '[]']
+an argument with a space [0, "['a b', 'c']"]
+an empty argument [0, "['', 'end']"]
+exit code through the shell 3

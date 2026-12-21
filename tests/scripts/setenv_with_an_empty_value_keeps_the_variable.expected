@@ -1,0 +1,7 @@
+getenv ['']
+environ [True, '']
+overwritten now set
+emptied again ['']
+long value kept True
+value with = a=b=c
+unset unset

@@ -1,0 +1,20 @@
+# sys.setenv(name, "") sets the variable to an empty value, and getenv returns "" on every system. On Windows
+# getenv read the C runtime's copy of the environment, which cannot hold an empty value (_putenv_s removes the
+# name), so it said the variable was not set although environ() and child processes had it. Covered: an empty
+# value, overwriting it, a long value (longer than any first buffer), a value holding "=", and unsetenv after.
+var io = import("io")
+var sys = import("sys")
+sys.setenv("KIRITO_EMPTY_VALUE", "")
+io.print("getenv", [sys.getenv("KIRITO_EMPTY_VALUE", "unset")])
+io.print("environ", ["KIRITO_EMPTY_VALUE" in sys.environ(), sys.environ().get("KIRITO_EMPTY_VALUE", "unset")])
+sys.setenv("KIRITO_EMPTY_VALUE", "now set")
+io.print("overwritten", sys.getenv("KIRITO_EMPTY_VALUE"))
+sys.setenv("KIRITO_EMPTY_VALUE", "")
+io.print("emptied again", [sys.getenv("KIRITO_EMPTY_VALUE")])
+var long = "x" * 5000
+sys.setenv("KIRITO_LONG_VALUE", long)
+io.print("long value kept", sys.getenv("KIRITO_LONG_VALUE") == long)
+sys.setenv("KIRITO_EQUALS_VALUE", "a=b=c")
+io.print("value with =", sys.getenv("KIRITO_EQUALS_VALUE"))
+sys.unsetenv("KIRITO_EMPTY_VALUE")
+io.print("unset", sys.getenv("KIRITO_EMPTY_VALUE", "unset"))

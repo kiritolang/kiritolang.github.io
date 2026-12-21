@@ -2,8 +2,9 @@
 # directory, a working directory that is a file, a missing program, and the checks of the arguments. The child is
 # this interpreter (path.executable) running a generated helper, so no system program is needed. The reason the
 # OS gives after "': " differs between systems and is printed as <reason>. Expected from the docs (sys, Running
-# external programs). The timeout case takes 0.3 s. POSIX only as written: on Windows a failed chdir reads
-# "... (error N)" and the shell line quotes for cmd.exe differently.
+# external programs). The timeout case takes 0.3 s. The same on Windows: a failure there names the system's
+# reason after "': " too (it read "(error N)"), and the shell line with its four quotes reaches cmd.exe as written
+# (it was quoted as one argument, so cmd.exe saw \" and could not find the program).
 var io = import("io")
 var path = import("path")
 var sys = import("sys")

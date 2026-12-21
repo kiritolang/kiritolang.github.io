@@ -80,10 +80,15 @@ public:
     bool binary = false;   // opened with a "b" mode: read() yields Bytes, write() accepts Bytes
     bool writable = false;
     bool readable = false;
+    bool appending = false;   // mode "a": every write goes to the end, wherever seek put the position
 
     FileVal(const std::string& p, std::ios::openmode mode, bool bin = false)
-        : path(p), binary(bin), writable((mode & std::ios::out) != 0), readable((mode & std::ios::in) != 0) {
+        : path(p), binary(bin), writable((mode & std::ios::out) != 0), readable((mode & std::ios::in) != 0),
+          appending((mode & std::ios::app) != 0) {
         stream.open(std::filesystem::path(p), mode);   // on Windows a String is read in the ANSI code page
+        // Where an append-mode file starts is up to the C library (glibc: the end; the Windows runtime: 0 until
+        // the first write), so tell() would differ by platform. Every write goes to the end anyway.
+        if (stream.is_open() && appending) stream.seekp(0, std::ios::end);
     }
 
     // I/O on a closed or wrong-mode file throws (a silent no-op would lose data invisibly).
@@ -258,6 +263,9 @@ public:
                 if (!f.stream.good()) f.stream.clear();   // a prior read that hit EOF leaves eof/fail
                                                           // set; that's not an error for tell() — clear
                                                           // so tellg() reports the position, not -1.
+                // Buffered output counts from the position seek set, but the system appends it at the end:
+                // written out first, the position is where it really went.
+                if (f.appending) f.streamFlush();
                 return vm.makeInt(static_cast<int64_t>(f.stream.tellg()));
             });
         if (name == "seek")

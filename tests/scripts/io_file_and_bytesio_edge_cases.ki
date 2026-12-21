@@ -2,7 +2,9 @@
 # after the end, seeking (negative, past the end, whence 1 and 2, bad whence), every operation on a closed file and
 # on a file of the other direction, writelines with a lazy iterable and with a write stream, append mode ignoring
 # seek, r+ overwriting in place, every refused mode, BytesIO's clamped seek, zero-filled gaps and truncate, the
-# stream= keyword and the standard streams' direction checks. Paths are printed as <dir>.
+# stream= keyword and the standard streams' direction checks. Paths are printed as <dir>. A file opened in mode "a"
+# starts at its end on every system (the Windows C runtime alone would report 0 until the first write). Every
+# file is closed before the directory is removed: Windows refuses to remove an open file.
 var io = import("io")
 var path = import("path")
 var DIR = [""]
@@ -84,7 +86,12 @@ with io.open(p, "r+") as rw:
     show("r+", Function(): return [rw.read(3), rw.write("_"), rw.tell(), rw.read(3), rw.seek(0), rw.read()])
 # modes
 for m in ["", "rb+", "w+", "x", "R", "rw", "ab", "a+", "b", "r+b", "wbb"]:
-    show("mode " + m, Function(): return String(io.open(path.join(d, "m.txt"), m))[0:4])
+    var openedPrefix = Function():
+        var opened = io.open(path.join(d, "m.txt"), m)
+        var prefix = String(opened)[0:4]
+        opened.close()
+        return prefix
+    show("mode " + m, openedPrefix)
 show("open-missing", Function(): return io.open(path.join(d, "nope", "x.txt")))
 show("open-missing-r", Function(): return io.open(path.join(d, "nope.txt")))
 show("open-dir-w", Function(): return io.open(d, "w"))
@@ -93,7 +100,10 @@ show("open-empty", Function(): return io.open(""))
 show("open-int", Function(): return io.open(5))
 show("open-mode-int", Function(): return io.open(p, 5))
 show("open-3", Function(): return io.open(p, "r", "x"))
-show("open-kw", Function(): return io.open(path = p, mode = "rb").read(3))
+var readByKeywords = Function():
+    with io.open(path = p, mode = "rb") as byKeywords:
+        return byKeywords.read(3)
+show("open-kw", readByKeywords)
 discard path.rmtree(d)
 # ---- BytesIO and the standard streams
 var b = io.BytesIO("hello")

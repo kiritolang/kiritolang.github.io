@@ -141,8 +141,11 @@ These functions take the built-in numbers; `abs`, `round`, `divmod` and `pow` do
 - `round(x[, ndigits]) → Number` — with `ndigits` omitted (or `None`), round to the nearest
   `Integer`; with `ndigits` given, round to that many decimal places, yielding a `Float`.
   `round(pi, ndigits = 2)`. Ties round **half away from zero** (`round(0.5) == 1`, `round(-1.5) == -2`),
-  not round-half-to-even. A `NaN`/infinite `x` throws in the `→ Integer` form (no `ndigits`) but passes
-  through unchanged when `ndigits` is given (`round(nan, 2)` is `nan`).
+  not round-half-to-even. The tie is judged on the exact binary value of `x`: `2.675` is stored as
+  `2.67499999999999982236431605997495353221893310546875`, so `round(2.675, 2)` is `2.67`. With `ndigits` the result is
+  the Float nearest to that exact rounding, the same on every platform; one beyond the largest Float is `inf`
+  (`round(1.7976931348623157e308, -308)`). A `NaN`/infinite `x` throws in the `→ Integer` form (no `ndigits`)
+  but passes through unchanged when `ndigits` is given (`round(nan, 2)` is `nan`).
 - `divmod(a, b) → List` — `[a // b, a % b]` in one step. Both round toward negative infinity, so the
   remainder takes the sign of the divisor: `divmod(-7, 3) == [-3, 2]`.
 - `pow(base, exp[, mod]) → Number` — exponentiation; the 3-argument form is modular,

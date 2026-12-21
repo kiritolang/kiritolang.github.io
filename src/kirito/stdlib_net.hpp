@@ -248,6 +248,15 @@ inline const char* familyName(int f) {
 }
 inline const char* typeName(int t) { return t == SOCK_DGRAM ? "dgram" : "stream"; }
 
+// The socket types one getaddrinfo entry stands for, among those net can create. Without a type hint Linux lists
+// stream, datagram and raw entries separately, while Windows gives one entry of type 0 ("any") per address:
+// that entry stands for both, so the two systems report the same list.
+inline std::vector<int> creatableSocketTypes(int aiSocktype) {
+    if (aiSocktype == 0) return {SOCK_STREAM, SOCK_DGRAM};
+    if (aiSocktype == SOCK_STREAM || aiSocktype == SOCK_DGRAM) return {aiSocktype};
+    return {};
+}
+
 // A port number of a socket call or a lookup: 0 (any) to 65535.
 inline void requirePort(int64_t port) {
     if (port < 0 || port > 65535)
@@ -1846,14 +1855,14 @@ public:
                  RootScope rs(vm);
                  List out(vm);
                  for (const addrinfo* ai = res.get(); ai; ai = ai->ai_next) {
-                     // Without a type filter the system also lists raw sockets, which net cannot create
-                     if (ai->ai_socktype != SOCK_STREAM && ai->ai_socktype != SOCK_DGRAM) continue;
                      std::string ip; int port;
                      net::formatAddr(ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen), ip, port);
-                     Dict d(vm, {{"family", net::familyName(ai->ai_family)},
-                                 {"type", net::typeName(ai->ai_socktype)},
-                                 {"host", ip}, {"port", static_cast<int64_t>(port)}});
-                     out.push(d);
+                     for (const int type : net::creatableSocketTypes(ai->ai_socktype)) {
+                         Dict d(vm, {{"family", net::familyName(ai->ai_family)},
+                                     {"type", net::typeName(type)},
+                                     {"host", ip}, {"port", static_cast<int64_t>(port)}});
+                         out.push(d);
+                     }
                  }
                  return out.handle();
              });

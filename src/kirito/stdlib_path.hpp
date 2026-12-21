@@ -258,6 +258,8 @@ public:
             bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
             bool removed = std::filesystem::remove(p, ec);   // false = nothing was there (no error set)
+            // A path below a file does not exist: Windows and rmtree say so, POSIX remove() says ENOTDIR.
+            if (ec == std::errc::not_a_directory) ec.clear();
             if (ec) throw KiritoError(pathFailure("remove", p, ec));
             if (!removed && !missingok)
                 throw KiritoError("remove: '" + p + "' does not exist (pass missingok = True to ignore)");

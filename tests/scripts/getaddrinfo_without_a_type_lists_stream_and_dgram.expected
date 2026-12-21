@@ -1,0 +1,7 @@
+ipv4, no type [2, ['dgram', 'stream'], ['127.0.0.1'], 'inet', 80]
+ipv4, no port [2, ['dgram', 'stream'], ['127.0.0.1'], 'inet', 0]
+ipv4, inet, no type [2, ['dgram', 'stream'], ['127.0.0.1'], 'inet', 443]
+ipv4, stream [1, ['stream'], ['127.0.0.1'], 'inet', 80]
+ipv4, dgram [1, ['dgram'], ['127.0.0.1'], 'inet', 53]
+service name port [2, ['dgram', 'stream'], ['127.0.0.1'], 'inet', 0]
+every entry is stream or dgram True 2

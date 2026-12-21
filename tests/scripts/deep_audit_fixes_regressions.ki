@@ -163,10 +163,14 @@ var fileStateErrors = Function():
     attempt(Function(): return f.write("lost"))
     var r = io.open(p, "r")
     attempt(Function(): return r.write("inject"))
-    attempt(Function(): return io.open(p2, "w").read())
+    # Every handle is closed before the files are removed: Windows refuses to remove an open file.
+    var writeOnly = io.open(p2, "w")
+    attempt(Function(): return writeOnly.read())
+    writeOnly.close()
     r.close()
     attempt(Function(): return r.read())
-    errors.append(io.open(p).read())
+    with io.open(p) as contents:
+        errors.append(contents.read())
     path.remove(p)
     path.remove(p2, missingok = True)
     return errors

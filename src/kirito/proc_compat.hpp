@@ -1,7 +1,7 @@
 #ifndef KIRITO_PROC_COMPAT_HPP
 #define KIRITO_PROC_COMPAT_HPP
 
-// Cross-platform child-process execution: run a program (given as an argv vector) with optional
+// Cross-platform child-process execution: run a program (given as an argv vector) or a shell command with optional
 // stdin, capturing its stdout, stderr and exit code. The platform-specific bits (fork+execvp+pipe
 // on POSIX; CreateProcessW+CreatePipe on Windows) live behind a single run() so the `sys` module —
 // and therefore Kirito code — is identical on every platform. Mirrors net_compat.hpp's structure.
@@ -73,6 +73,19 @@ struct ProcError : std::runtime_error {
     explicit ProcError(const std::string& m) : std::runtime_error(m) {}
 };
 
+// What run() starts, in the form the system takes it. POSIX passes an argument vector. On Windows every program
+// splits one command line itself, and cmd.exe does not follow the quoting rules the other programs share, so a
+// shell command must reach it verbatim: quoting it as an argument would turn its own quotes into \".
+// Built by programInvocation (a program and its arguments) or shellInvocation (a command for the system shell).
+struct Invocation {
+    std::string program;                 // named in "failed to start" messages
+#if defined(_WIN32)
+    std::wstring commandLine;
+#else
+    std::vector<std::string> argv;
+#endif
+};
+
 // The time limit of one run, counted from its construction; `seconds` <= 0 means no limit.
 class Deadline {
 public:
@@ -125,6 +138,35 @@ inline std::wstring quoteArgW(const std::wstring& arg) {
     out.push_back(L'"');
     return out;
 }
+inline Invocation programInvocation(const std::vector<std::string>& argv) {
+    if (argv.empty()) throw ProcError("empty argument list");
+    std::wstring commandLine;
+    for (std::size_t i = 0; i < argv.size(); ++i) {
+        if (i) commandLine.push_back(L' ');
+        commandLine += quoteArgW(utf8ToWide(argv[i]));
+    }
+    return Invocation{argv[0], std::move(commandLine)};
+}
+// /s: cmd.exe removes exactly the outer quotes and runs the rest as typed, whatever quotes the command holds
+// (without it, a command with more than two quotes loses its first and last one). /d: no AutoRun commands
+// from the registry, so the command runs the same on every machine.
+inline Invocation shellInvocation(const std::string& command) {
+    return Invocation{"cmd.exe", L"cmd.exe /d /s /c \"" + utf8ToWide(command) + L"\""};
+}
+
+// The system's text for a Win32 error code, like strerror's: no trailing period or line break.
+inline std::string systemErrorText(DWORD code) {
+    wchar_t* text = nullptr;
+    const DWORD n = ::FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                                         FORMAT_MESSAGE_IGNORE_INSERTS,
+                                     nullptr, code, 0, reinterpret_cast<wchar_t*>(&text), 0, nullptr);
+    std::string out = n > 0 ? wideToUtf8(text, static_cast<int>(n)) : std::string();
+    if (text) ::LocalFree(text);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ' || out.back() == '.'))
+        out.pop_back();
+    return out.empty() ? "system error " + std::to_string(code) : out;
+}
+
 inline void drainHandle(HANDLE h, std::string& out, std::atomic<bool>& truncated) {
     char buf[65536];
     DWORD n = 0;
@@ -137,10 +179,8 @@ inline void drainHandle(HANDLE h, std::string& out, std::atomic<bool>& truncated
     }
 }
 
-inline ProcResult run(const std::vector<std::string>& argv, const std::string& cwd,
+inline ProcResult run(const Invocation& invocation, const std::string& cwd,
                       const std::string& input, double timeoutSecs) {
-    if (argv.empty()) throw ProcError("empty argument list");
-
     SECURITY_ATTRIBUTES sa{};
     sa.nLength = sizeof(sa);
     sa.bInheritHandle = TRUE;
@@ -168,7 +208,7 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
         const DWORD e = ::GetLastError();
         if (attrsReady) ::DeleteProcThreadAttributeList(attrs);
         for (HANDLE h : {inR, inW, outR, outW, errR, errW}) ::CloseHandle(h);
-        throw ProcError("failed to start '" + argv[0] + "' (error " + std::to_string(e) + ")");
+        throw ProcError("failed to start '" + invocation.program + "': " + systemErrorText(e));
     }
 
     STARTUPINFOEXW si{};
@@ -180,12 +220,7 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
     si.lpAttributeList = attrs;
     PROCESS_INFORMATION pi{};
 
-    std::wstring cmdline;
-    for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (i) cmdline.push_back(L' ');
-        cmdline += quoteArgW(utf8ToWide(argv[i]));
-    }
-    std::vector<wchar_t> cmdbuf(cmdline.begin(), cmdline.end());
+    std::vector<wchar_t> cmdbuf(invocation.commandLine.begin(), invocation.commandLine.end());
     cmdbuf.push_back(L'\0');  // CreateProcessW requires a mutable buffer
     std::wstring cwdW = utf8ToWide(cwd);
 
@@ -213,8 +248,8 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
         // A bad `cwd` fails the whole CreateProcessW as ERROR_DIRECTORY / ERROR_PATH_NOT_FOUND; report
         // it as a directory error rather than blaming the program (mirrors the POSIX chdir/exec split).
         if (!cwd.empty() && (e == ERROR_DIRECTORY || e == ERROR_PATH_NOT_FOUND))
-            throw ProcError("failed to change directory to '" + cwd + "' (error " + std::to_string(e) + ")");
-        throw ProcError("failed to start '" + argv[0] + "' (error " + std::to_string(e) + ")");
+            throw ProcError("failed to change directory to '" + cwd + "': " + systemErrorText(e));
+        throw ProcError("failed to start '" + invocation.program + "': " + systemErrorText(e));
     }
     if (job) ::AssignProcessToJobObject(job, pi.hProcess);
     const Deadline deadline(timeoutSecs);
@@ -371,9 +406,17 @@ inline void feedSome(Fd& fd, const std::string& input, std::size_t& offset) {
     if (offset == input.size() || (n < 0 && errno != EINTR && errno != EAGAIN)) fd.reset();
 }
 
-inline ProcResult run(const std::vector<std::string>& argv, const std::string& cwd,
-                      const std::string& input, double timeoutSecs) {
+inline Invocation programInvocation(const std::vector<std::string>& argv) {
     if (argv.empty()) throw ProcError("empty argument list");
+    return Invocation{argv[0], argv};
+}
+inline Invocation shellInvocation(const std::string& command) {
+    return Invocation{"/bin/sh", {"/bin/sh", "-c", command}};
+}
+
+inline ProcResult run(const Invocation& invocation, const std::string& cwd,
+                      const std::string& input, double timeoutSecs) {
+    const std::vector<std::string>& argv = invocation.argv;
     ensureSigpipeIgnored();
 
     Pipe in, out, err, startError;
@@ -418,7 +461,7 @@ inline ProcResult run(const std::vector<std::string>& argv, const std::string& c
         child.wait();
         if (e.stage == 'c')
             throw ProcError("failed to change directory to '" + cwd + "': " + std::strerror(e.err));
-        throw ProcError("failed to start '" + argv[0] + "': " + std::strerror(e.err));
+        throw ProcError("failed to start '" + invocation.program + "': " + std::strerror(e.err));
     }
 
     const Deadline deadline(timeoutSecs);

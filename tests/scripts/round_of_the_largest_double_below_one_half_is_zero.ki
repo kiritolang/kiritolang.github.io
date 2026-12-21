@@ -1,0 +1,35 @@
+# round() rounds half away from zero on every platform. The C library's round/llround of mingw-w64 (the Windows
+# x64 build) add one half and truncate, so round(0.49999999999999994), the largest double below one half, gave 1
+# there (and -1 for its negative): the sum is 1.0 after rounding. Covered: the scalar round() to an Integer, round
+# with ndigits = 0 (a Float, the sign of zero kept), Tensor.round(), the exact halves, the doubles beside them,
+# values from 2^52 up (already integral: x + 0.5 is not exact there), and a seeded random property check: the
+# result is integral, within one half of x, and a tie goes away from zero. Expected values: Python's Decimal with
+# ROUND_HALF_UP on the exact binary value of each double.
+var io = import("io")
+var math = import("math")
+var random = import("random")
+var T = import("tensor")
+var xs = [0.49999999999999994, -0.49999999999999994, 0.5, -0.5, 0.5000000000000001, 1.4999999999999998, 1.5,
+          2.5, -2.5, 3.5, -3.5, 0.0, -0.0, 0.3, -0.3, 4503599627370495.5, 4503599627370497.0, -4503599627370497.0,
+          9007199254740993.0, 1e300]
+for x in xs:
+    var floats = [x.repr(), round(x, 0).repr(), T.Tensor([x]).round().tolist()[0].repr()]
+    if math.fabs(x) < 1e18:
+        io.print(floats[0], round(x), floats[1], floats[2])
+    else:
+        io.print(floats[0], floats[1], floats[2])
+io.print("inf and nan", round(math.inf, 0), round(-math.inf, 0), math.isnan(round(math.nan, 0)))
+var rng = random.Random(20261221)
+var bad = 0
+for i in range(20000):
+    var x = (rng.random() - 0.5) * 2.0 ** rng.randint(-3, 60)
+    if i % 4 == 0:
+        x = Float(rng.randint(-1000000, 1000000)) + 0.5     # an exact tie
+    var r = Float(round(x))
+    var integral = r == math.floor(r)
+    var near = math.fabs(x - r) <= 0.5
+    var tieAway = math.fabs(x - r) != 0.5 or math.fabs(r) > math.fabs(x)
+    if not (integral and near and tieAway):
+        bad = bad + 1
+        io.print("BAD", x, r)
+io.print("random round checks, bad:", bad)

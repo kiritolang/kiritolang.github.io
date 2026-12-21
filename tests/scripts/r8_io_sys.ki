@@ -288,12 +288,9 @@ sys.setenv("R8_IOSYS_OW", "first")
 sys.setenv("R8_IOSYS_OW", "second")
 ok(sys.getenv("R8_IOSYS_OW") == "second", "setenv overwrites an existing value")
 sys.unsetenv("R8_IOSYS_OW")
-# empty-string value: "" round-trips on POSIX, is treated as unset on Windows (documented)
+# empty-string value: "" round-trips on every system (Windows used to report it as unset)
 sys.setenv("R8_IOSYS_EMPTY", "")
-if sys.platform == "windows":
-    ok(sys.getenv("R8_IOSYS_EMPTY") == None, "an empty value is unset on Windows")
-else:
-    ok(sys.getenv("R8_IOSYS_EMPTY") == "", "an empty value round-trips on POSIX")
+ok(sys.getenv("R8_IOSYS_EMPTY") == "", "an empty value round-trips")
 sys.unsetenv("R8_IOSYS_EMPTY")
 
 # ============================================================ sys: version / executable (fresh checks)
