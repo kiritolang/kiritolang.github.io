@@ -104,6 +104,8 @@ var _scalar = Function(text, chars, at):
         return [value, at + len(word)]
     if c == "-":
         return [-1e999, at + 9] if text[at:at + 9] == "-Infinity" else _number(text, chars, at)
+    if at >= len(chars) - 2:
+        _fail("unexpected end of input")
     _fail("unexpected character")
 # The key and the colon of an object's next member.
 var _memberName = Function(text, chars, at):

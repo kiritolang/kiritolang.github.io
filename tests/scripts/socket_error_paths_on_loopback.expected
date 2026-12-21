@@ -6,7 +6,7 @@ listen on UDP -> listen failed: <reason>
 accept without listen -> accept failed: <reason>
 accept on UDP -> accept failed: <reason>
 recv unconnected -> recv failed: <reason>
-recvall unconnected -> recv failed: <reason>
+recvall unconnected -> recvall failed: <reason>
 recvfrom unconnected TCP -> recvfrom failed: <reason>
 send unconnected -> send failed: <reason>
 shutdown unconnected -> shutdown failed: <reason>

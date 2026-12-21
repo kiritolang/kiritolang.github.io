@@ -143,6 +143,11 @@ hashable (usable as Dict keys / Set elements). f-strings (`f"{expr}"`) and the `
 apply the mini-format-spec (fill/align/sign/width/precision/type); the `.format()` method does only
 positional `{}`/`{N}` substitution (no format spec — see its entry below).
 
+A String holds UTF-8. Text that comes from outside the program is checked when it becomes a String: a
+text-mode file read, standard input, a process's output without `binary = True` and an HTTP response's `text`
+throw `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence` on bytes that are not
+UTF-8, as `Bytes.decode()` does. Read such data as [`Bytes`](#bytes) and decode it with the encoding it is in.
+
 ```kirito
 var s = "café"
 io.print(len(s), s[3], s[::-1])     # => 4 é éfac

@@ -573,6 +573,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `write failed: <path>` / `write failed: <stdout>` / `write failed: <stderr>` | Data could not be written (disk full, closed pipe, etc.); raised by a write, `flush`, `close`, the end of a `with` block, or `save`, and printed to `stderr` at the end of the program | Check the device/permissions |
 | `stream is not writable` / `stream is not readable` | Read/write on a one-way stream | Use a stream of the right direction |
 | `stdin is not writable` / `a write stream is not readable` | Writing to stdin / reading from stdout/stderr | Direct I/O to the correct std stream |
+| `'utf-8' codec can't decode file '<path>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode stdin at byte <n>: invalid UTF-8 byte sequence` | A text read (`read`, `readline`, `readlines`, iteration, `io.read`, `io.input`) met bytes that are not UTF-8; `<n>` counts from the start of the file, or every byte taken from standard input. A `read(size)` that would end inside a character lands here too. A file that cannot tell its position (a pipe) says `at byte <n> of the text read` | Open the file in binary mode (`"rb"`) and `decode` with the right encoding; read by bytes in binary mode |
 | `<who> expects a String or Bytes` | A non-String/Bytes value to `write`/`writelines`/`BytesIO.write` (e.g. `f.write(123)`) | Write a String or Bytes (convert with `String(x)`) |
 | `writelines: argument must be iterable, got '<T>'` | A non-iterable passed to `f.writelines(...)` (e.g. `f.writelines(5)`) | Pass an iterable of Strings/Bytes |
 
@@ -580,7 +581,6 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 
 | Message | Cause | Fix |
 |---|---|---|
-| `seek expects an offset` | `seek()` with no offset | Pass an integer offset |
 | `seek: whence must be 0 (set), 1 (cur), or 2 (end)` | Out-of-range `whence` | Use 0, 1, or 2 |
 | `seek: resulting position is out of range` / `seek: resulting position is negative` | The target position does not fit the file system, or lies before the start of a file (a `BytesIO` goes to 0 instead) | Seek to a valid non-negative position |
 | `BytesIO too large` | The in-memory buffer grew past the 256 MiB cap (via `write` or a `truncate` that extends after a large `seek`) | Stream to a file instead |
@@ -616,6 +616,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (the reason is the system's text) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
 | `pipe failed: <reason>` / `fork failed: <reason>` / `poll failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
 | `process timed out` | The `timeout` elapsed before the child had ended and its output was closed; it was killed, with the programs it started | Raise the timeout, or redirect the output of a background program |
+| `'utf-8' codec can't decode the process's stdout at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the process's stderr at byte <n>: invalid UTF-8 byte sequence` | `createprocess`/`shell` without `binary = True` got output that is not UTF-8 (on Windows also text in the console's code page); `<n>` counts from the start of that stream | Pass `binary = True` and `decode` the Bytes with the right encoding |
 | `createprocess/shell: timeout must not be NaN` / `createprocess/shell: timeout must not be negative (0 means no limit)` | A `timeout` that is no length of time | Pass seconds, or `0` or `None` for no limit |
 | `getenv: the name must not contain a NUL byte` / `setenv: the name must not contain a NUL byte` / `setenv: the value must not contain a NUL byte` / `unsetenv: the name must not contain a NUL byte` | A `\0` in the text; the OS would cut it there | Remove the NUL byte |
 | `createprocess/shell: an argument must not contain a NUL byte` / `createprocess/shell: cwd must not contain a NUL byte` | An argv element or `cwd` contains an embedded `\0` (a poison-NUL injection guard) | Remove the NUL byte from the argument/path |
@@ -646,10 +647,11 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `<op>: '<host>' is an IPv6 address, but the socket is 'inet' (create it with net.socket("inet6"))` / `<op>: '<host>' is an IPv4 address, but the socket is 'inet6' (create it with net.socket("inet"))` | `connect`/`bind`/`sendto` with a numeric address of the other family | Create the socket with the address's family |
 | `connect: could not resolve host '<host>': <err>` | DNS resolve failed (connect) | Check the hostname/DNS |
 | `connect failed: <err>` | TCP connect failed | Check host/port/reachability |
+| `<op> timed out after <t> s` | The socket's `settimeout` limit, or the HTTP client's `timeout`, passed before `<op>` (`connect`, `connect to <host>`, `accept`, `send`, `recv`, `recvall`, `sendto`, `recvfrom`, `TLS handshake with <host>`) could finish; the same text on every system | Raise the timeout, or check that the peer answers |
 | `bind: could not resolve host '<host>': <err>` / `bind failed: <err>` | Bind address unresolvable / port in use | Use a valid, free local address |
-| `listen failed: <err>` / `accept failed: <err>` | listen/accept on the socket failed | Ensure the socket is bound / listening |
+| `listen failed: <err>` / `accept failed: <err>` | listen/accept on the socket failed (on a non-blocking socket also: no connection is waiting) | Ensure the socket is bound / listening |
 | `send expects a String or Bytes` | Non-String/Bytes to `send` | Pass String or Bytes |
-| `send failed: <err>` / `recv failed: <err>` | Socket write/read failed | Peer closed — reconnect / handle EOF |
+| `send failed: <err>` / `recv failed: <err>` / `recvall failed: <err>` | Socket write/read failed: the connection was reset or is not connected, or a non-blocking socket had nothing to do at once (a timeout says `timed out` instead) | Reconnect; on a non-blocking socket, try again later |
 | `recv size must be non-negative` | Negative `recv(n)` | Pass n ≥ 0 |
 | `recvall: received data exceeds the size limit` | `recvall` accumulated past the cap | Read in bounded chunks |
 | `<op>: socket is closed` | Any op (send/recv/bind/detach/fileno/…) on a closed or detached socket — a second `detach()` or a `fileno()` on a dead socket lands here too | Don't reuse a socket after `close()`/`detach()` |
@@ -688,7 +690,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `net: option '<name>' must be <type>, got <T>` / `net: option 'timeout' must be >= 0` / `net: option 'maxredirects' must be >= 0` / `net: option 'files' must map '<field>' to a String, a Bytes or [filename, content]` / `net: options must be a Dict, got <T>` | A value of the wrong type or range | See the [table of options](stdlib.html#http-client) |
 | `invalid HTTP method '<method>'` / `invalid header name '<name>'` | A method or header name that is empty or contains a space, a colon or another separator | Use letters, digits and `-` |
 | `invalid cookie '<name>': a name must not be empty or contain '=' or ';', a value must not contain ';'` | Text that would change the other cookies of the request | Encode the value, for example with `net.quote` |
-| `could not resolve host '<host>'` / `could not connect to <host>: <reason>` / `could not connect to <host>: no usable address` | DNS/connect failed during the exchange | Check the host/reachability |
+| `could not resolve host '<host>'` / `could not connect to <host>: <reason>` / `could not connect to <host>: no usable address` | DNS/connect failed during the exchange (a connect that the `timeout` stopped says `connect to <host> timed out after <t> s`) | Check the host/reachability |
 | `header contains a control character (CR/LF): '<k>'` / `cookie contains a control character (CR/LF): '<name>'` | A request header/cookie name or value with an embedded CR or LF (a header/response-splitting injection guard) | Strip CR/LF from user-supplied header/cookie data |
 | `multipart field name must not contain CR or LF` / `multipart filename must not contain CR or LF` | A `files=` field name or filename with an embedded CR/LF (a multipart header-injection guard) | Strip CR/LF from the field name/filename |
 | `HTTP response: the connection closed without one` / `HTTP response: the connection closed within the headers` / `not an HTTP response` / `HTTP response: invalid Content-Length '<value>'` | The server closed the connection early, or what answers is not an HTTP server | Check host and port; retry |
@@ -699,16 +701,16 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
 | `Response indexing takes a single string key` / `Response index must be a String key` / `Response has no field '<name>'` | Bad `resp[...]`/attribute access | Use `"status"`/`"body"` or a documented field |
 | `header() expected at least 1 argument (the header name)` | `header()` with no name | Pass the header name |
+| `'utf-8' codec can't decode the HTTP response from <url> at byte <n>: invalid UTF-8 byte sequence` | `text`, `body` or `json()` of a response whose body (after chunked and gzip decoding) is not UTF-8 | Read `content` (Bytes) and `decode` it with the right encoding |
 
 ### net — TLS (`KIRITO_ENABLE_TLS`)
 
 | Message | Cause | Fix |
 |---|---|---|
-| `TLS handshake failed<why>` / `TLS handshake with <host> failed<why>` | Handshake failed; `<why>` names the reason, such as no trusted CA, `hostname mismatch` or an expired certificate | No trusted CA: set `SSL_CERT_FILE` or pass `verify=False`. Otherwise the certificate does not belong to this host |
+| `TLS handshake failed<why>` / `TLS handshake with <host> failed<why>` | Handshake failed; `<why>` names the reason, such as no trusted CA, `hostname mismatch` or an expired certificate (a peer that never answers within the timeout gives `TLS handshake with <host> timed out after <t> s`, see [TCP sockets](#net-tcp-sockets)) | No trusted CA: set `SSL_CERT_FILE` or pass `verify=False`. Otherwise the certificate does not belong to this host |
 | `TLS certificate verification failed (pass verify=False to skip)` / `TLS certificate verification failed for <host> (pass verify=False to skip)` | The peer cert didn't verify | Trust the CA or pass `verify=False` |
 | `SSL_write failed: <err>` / `SSL_read failed` | TLS write/read error mid-request (HTTPS client, or a `starttls`'d socket's `send`/`recvall`) | Reconnect |
 | `recvall exceeds the size limit` | A `starttls`'d socket's `recvall` accumulated past the cap | Read in bounded chunks |
-| `HTTPS recv timed out` | The `timeout` elapsed waiting for the TLS response — a stalled or black-hole peer (never surfaced as a silent empty body) | Raise the `timeout`, or check the peer |
 | `https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise` | HTTPS on a non-TLS build | Rebuild with TLS or use http:// |
 | `SSL_CTX_new failed` | OpenSSL could not create the TLS context | Environment/OpenSSL problem — retry |
 | `starttls: only a stream (TCP) socket can use TLS` | `socket.starttls` on a UDP/datagram socket | TLS needs a stream socket |
@@ -815,7 +817,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `this math op is Float-only on tensors (use the complex module for complex math)` / `** is Float-only on tensors (use the complex module for complex powers)` / `pow is Float-only on tensors` / `% and // are Float-only on tensors` / `<who>: Float tensors only (this op is not defined for Complex)` | A Float-only op on a Complex tensor | Use a Float tensor / the `complex` module |
 | `ordering comparisons are not defined for Complex tensors (complex is unordered)` | `<`/`>`/… on a Complex tensor | Complex is unordered — use a Float tensor |
 | `backward: gradients are Float-only` / `backward: this tensor does not require grad` / `backward: the seed must be a Float Tensor` / `backward: the seed gradient shape must match the tensor` / `backward: a seed gradient is required for a non-scalar tensor` | Misuse of `.backward()` | Float leaf, `requiresgrad=True`, matching seed |
-| `gradients are Float-only (a Complex tensor cannot require grad)` / `cannot serialize a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)` | Grad on a Complex tensor / serializing a grad tensor | Float tensors only; `.detach()` before serializing |
+| `gradients are Float-only (a Complex tensor cannot require grad)` / `cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)` | Grad on a Complex tensor / serializing or dumping a grad tensor | Float tensors only; `.detach()` before serializing |
 | `mean of an empty tensor` / `min of an empty tensor` / `max of an empty tensor` / `median of an empty tensor` / `median of an empty axis` / `argmin/argmax of an empty tensor` / `zero-size reduction: cannot reduce over an empty axis` / `std/var: not enough elements for the given ddof` | Reduction over an empty/degenerate axis | Reduce a non-empty tensor |
 | `trace requires a square 2-D tensor` / `determinant requires a square 2-D tensor` / `inverse requires a square 2-D tensor` / `matrix is singular (no inverse)` / `matrix contains a non-finite value (inf or NaN)` | Bad linear-algebra operand, here and in `matrix` and `complex.Matrix` | Square, invertible, finite matrix |
 | `solve requires a square 2-D A` / `solve: A and B shapes are incompatible` / `kron requires two 2-D tensors` / `cross requires two 3-element vectors` | Malformed linalg operands | Match the required shapes |
@@ -839,6 +841,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | Message | Cause | Fix |
 |---|---|---|
 | `JSON parse error: unexpected character` / `JSON parse error: invalid literal` / `JSON parse error: invalid number` | `json.parse` hit a malformed token | Give well-formed JSON |
+| `JSON parse error: unexpected end of input` | The text ends where a value should start (`""`, `"  "`, `"[1,"`) | Give the whole value |
 | `JSON parse error: trailing characters after JSON value` | Extra non-whitespace after the top-level value | Parse one value; strip trailing junk |
 | `JSON parse error: nesting too deep` | Arrays/objects nested past 1000 | Flatten the structure |
 | `JSON parse error: expected string key` / `JSON parse error: expected ':'` / `JSON parse error: expected ',' or '}'` / `JSON parse error: expected ',' or ']'` | Malformed object/array structure | Fix the separators/keys |

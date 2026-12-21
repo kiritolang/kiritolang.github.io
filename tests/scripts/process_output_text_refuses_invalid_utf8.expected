@@ -1,0 +1,13 @@
+out FF after 'ab' error: 'utf-8' codec can't decode the process's stdout at byte 2: invalid UTF-8 byte sequence
+out surrogate ED A0 80 at 0 error: 'utf-8' codec can't decode the process's stdout at byte 0: invalid UTF-8 byte sequence
+out overlong C1 81 at 1 error: 'utf-8' codec can't decode the process's stdout at byte 1: invalid UTF-8 byte sequence
+out cut short E2 82 at the end error: 'utf-8' codec can't decode the process's stdout at byte 1: invalid UTF-8 byte sequence
+out binary [0, b'a\xff\xed\xa0\x80\x00', b'']
+out valid [0, 'aé€😀\x00\x01\n', '']
+err FF after 'ab' error: 'utf-8' codec can't decode the process's stderr at byte 2: invalid UTF-8 byte sequence
+err surrogate ED A0 80 at 0 error: 'utf-8' codec can't decode the process's stderr at byte 0: invalid UTF-8 byte sequence
+err overlong C1 81 at 1 error: 'utf-8' codec can't decode the process's stderr at byte 1: invalid UTF-8 byte sequence
+err cut short E2 82 at the end error: 'utf-8' codec can't decode the process's stderr at byte 1: invalid UTF-8 byte sequence
+err binary [0, b'', b'a\xff\xed\xa0\x80\x00']
+err valid [0, '', 'aé€😀\x00\x01\n']
+shell error: 'utf-8' codec can't decode the process's stdout at byte 2: invalid UTF-8 byte sequence

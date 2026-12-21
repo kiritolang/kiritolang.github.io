@@ -1,0 +1,56 @@
+# Edge cases of random's OS-entropy functions, beyond random_from_os_entropy_properties.ki:
+#  - randomurlsafe(n) is unpadded base64url, so its length is ceil(4n/3): 0 2 3 4 6 7 8 for n = 0..6 (Python's
+#    base64.urlsafe_b64encode(...).rstrip(b"=") agrees);
+#  - the size cap is 256 MiB for every function (268435457 = 2**28 + 1 is one past it), checked before allocating;
+#  - each parameter rejects None, Bool, Float, BigInt and a String, a missing argument is named, a keyword works;
+#  - randombelow is unbiased where a plain `r % n` is not: for n = 3 * 2**61, 2**64 holds 2 2/3 copies of n, so
+#    without the rejection loop P(v < n/2) is 9/16 = 0.5625. With it, it is 1/2: 20000 draws must land in
+#    0.485 .. 0.515 (4.2 standard deviations, while the biased value is 17 away);
+#  - randombelow(2**63 - 1) stays in range.
+var io = import("io")
+var random = import("random")
+var int = import("int")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+
+var lengths = []
+for n in range(7):
+    lengths.append(len(random.randomurlsafe(n)))
+io.print("randomurlsafe lengths", lengths)
+io.print("randomhex(1)", len(random.randomhex(1)), "randombytes(1)", len(random.randombytes(1)))
+io.print("keyword", len(random.randombytes(n = 3)), len(random.randomhex(n = 2)), len(random.randomurlsafe(n = 3)))
+
+for f in [Function(): return random.randombytes(268435457), Function(): return random.randomhex(268435457),
+          Function(): return random.randomurlsafe(268435457), Function(): return random.randombytes(9223372036854775807),
+          Function(): return random.randombytes(-9223372036854775808)]:
+    io.print(attempt(f))
+var big = int.BigInt("18446744073709551616")
+for bad in [None, True, 1.0, big, "3"]:
+    io.print([bad], attempt(Function(): return random.randombytes(bad)), "|", attempt(Function(): return random.randombelow(bad)))
+io.print(attempt(Function(): return random.randombelow()))
+io.print(attempt(Function(): return random.randombelow(1, 2)))
+io.print(attempt(Function(): return random.randombytes(m = 1)))
+
+var n = 3 * 2 ** 61
+var low = 0
+var outside = 0
+for i in range(20000):
+    var v = random.randombelow(n)
+    if v < 0 or v >= n:
+        outside = outside + 1
+    elif v < n // 2:
+        low = low + 1
+io.print("randombelow(3 * 2**61): outside", outside, "unbiased", low > 9700 and low < 10300)
+var top = 9223372036854775807
+var inrange = True
+for i in range(200):
+    var v = random.randombelow(top)
+    inrange = inrange and v >= 0 and v < top
+io.print("randombelow(2**63 - 1) in range", inrange)
+var bits = Set()
+for i in range(64):
+    bits.add(random.randombelow(2))
+io.print("randombelow(2) gives only 0 and 1", bits <= Set([0, 1]), "randombelow(1) always 0", random.randombelow(1) + random.randombelow(1))

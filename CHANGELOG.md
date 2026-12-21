@@ -96,6 +96,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `net.getaddrinfo` throws on a port outside 0..65535 (`70000` answered for port 4464) and lists only stream
   and datagram entries (raw-socket entries were named `"stream"`).
 - `Socket.cipher()` on a closed socket throws, like every other operation on it.
+- **Text read from outside the program must be UTF-8.** A text-mode file read, standard input, the output of
+  `sys.createprocess`/`shell` without `binary = True` and an HTTP response's `text` and `json()` throw
+  `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence`. They returned a String
+  holding the bytes, which later operations corrupted (`upper()` made the byte FF into U+0178). A text-mode
+  `read(size)` that would end inside a character throws too. Binary reads, Bytes and `content` are unchanged.
 
 ### Language
 
@@ -533,3 +538,24 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Tests: goldens that start a `ki` child run it with `--no-inline` when they run with it (through
   `kichild.ki`), and the `--gc-threshold 1` twins pass the threshold to children in `KIRITO_GC_THRESHOLD`;
   `spec_net_tls` takes its port from the system.
+- A socket or HTTP call that its timeout stopped threw the system's words for the stall (`recv failed:
+  Resource temporarily unavailable` on Linux, a Winsock code on Windows), also for `accept`, and a TLS
+  handshake with a silent peer said only `failed`. All say `<operation> timed out after <seconds> s` now
+  (`recv timed out after 0.3 s`, `TLS handshake with example.com timed out after 2.0 s`), HTTPS included,
+  which said `HTTPS recv timed out`. A non-blocking socket's stall still fails with the system's reason. A
+  socket from `accept` or `fromfd` knows the timeout it inherited. `recvall` names itself in its errors (it
+  said `recv failed`).
+- `seek()` without an offset and `BytesIO.write()` without data give the shared arity message (`seek()
+  expected at least 1 argument(s), got 0`); `json.loads("")` says `unexpected end of input`; a Tensor that
+  requires a gradient says `cannot serialize or dump`, since `dump` refuses it too.
+- Tests: `test_net_tls` (an OpenSSL server in the test's process) is back, so every TLS build tests the TLS
+  client, also where python3, the openssl command or a POSIX shell is missing; it pins the hostile-peer and
+  timeout messages. `spec_net_tls` and `tls_client_against_python_server` fail when a tool is missing instead
+  of printing their pass line, are registered only where the tools exist, and `test_release.sh` skips them for
+  a Windows binary. `tests/net_tls_server.py` ends itself after 900 s, so a failed golden cannot leave it
+  running. `serialized_graphs_load_in_a_fresh_process` passes paths as arguments, since a Windows path in a
+  string literal reads as escapes. New goldens: random OS entropy, Integer/Float comparison, json numbers,
+  name resolution, native values through both codecs, HTTP redirect rules and HEAD, socket and TLS timeouts,
+  and invalid UTF-8 from a file, standard input, a process and an HTTP response. The random-arguments fuzz
+  checks the values of `math.sqrt`, `log` and `factorial` (which never succeeded in it before), and the
+  inflate size cap is tested at exactly the cap and one past it.

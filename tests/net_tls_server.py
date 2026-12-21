@@ -26,6 +26,8 @@ import sys
 import threading
 import time
 
+LIFETIME = 900
+
 
 def handle(conn, ctx):
     try:
@@ -172,6 +174,12 @@ def main():
     modes = len(args) == 6 and args[3] == "--modes"
     if len(args) != 3 and not modes:
         sys.exit("usage: net_tls_server.py <port> <certfile> <keyfile> [--modes <certfile2> <keyfile2>] [--portfile <path>]")
+    # The goldens start this server in the background and kill it when they finish. A golden that fails before
+    # that point would otherwise leave it listening forever, so it ends itself after LIFETIME seconds, well past
+    # the goldens' own CTest timeouts.
+    lifetime = threading.Timer(LIFETIME, os._exit, args=(0,))
+    lifetime.daemon = True   # never what keeps the process alive: a usage error below still exits at once
+    lifetime.start()
     port = int(args[0])
     if portfile is not None and port != 0:
         sys.exit("net_tls_server.py: --portfile needs port 0 (the system chooses every port)")

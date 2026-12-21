@@ -104,17 +104,45 @@ public:
         if (!readable) throw KiritoError("file not open for reading: " + path);
     }
 
+    // Bytes just read as text. `consumed` is how many bytes the read took from the file (a line's newline too):
+    // the position is looked up only for the error, so that a valid read costs no system call.
+    std::string text(std::string bytes, std::size_t consumed) {
+        if (!firstInvalidUtf8(bytes)) return bytes;
+        stream.clear();                               // a read that reached the end leaves eof set, and tellg -1
+        const std::streamoff after = stream.tellg();
+        const bool known = after >= 0 && static_cast<uint64_t>(after) >= consumed;
+        return outsideText(std::move(bytes), "file '" + path + "'",
+                           known ? std::optional<uint64_t>(static_cast<uint64_t>(after) - consumed) : std::nullopt);
+    }
     // Wrap raw bytes read from the stream as a Bytes (binary mode) or a String (text mode).
-    Handle wrapRead(KiritoVM& vm, std::string s) const {
+    Handle wrapRead(KiritoVM& vm, std::string s, std::size_t consumed) {
         if (binary) return vm.alloc(std::make_unique<BytesVal>(std::move(s)));
-        return vm.makeString(std::move(s));
+        return vm.makeString(text(std::move(s), consumed));
+    }
+    // One line, without its newline, and how many bytes it took from the file; nullopt at the end.
+    std::optional<std::pair<std::string, std::size_t>> nextLine() {
+        requireReadable();
+        std::string line;
+        if (!std::getline(stream, line)) return std::nullopt;
+        const std::size_t consumed = line.size() + (stream.eof() ? 0 : 1);
+        return std::pair{std::move(line), consumed};
     }
 
     void streamWrite(const std::string& s) override {
         requireWritable();
         writeChecked(stream, s, path);
     }
+    // io.read and io.input take a File as text, whatever its mode: they return Strings.
     std::string streamRead(std::optional<std::size_t> n) override {
+        std::string bytes = readBytes(n);
+        const std::size_t consumed = bytes.size();
+        return text(std::move(bytes), consumed);
+    }
+    std::string streamReadLine() override {
+        auto line = nextLine();
+        return line ? text(std::move(line->first), line->second) : std::string();
+    }
+    std::string readBytes(std::optional<std::size_t> n) {
         requireReadable();
         if (!n) { std::stringstream ss; ss << stream.rdbuf(); return ss.str(); }
         std::size_t want = *n;
@@ -147,12 +175,6 @@ public:
         buf.resize(static_cast<std::size_t>(stream.gcount()));
         return buf;
     }
-    std::string streamReadLine() override {
-        requireReadable();
-        std::string line;
-        std::getline(stream, line);
-        return line;
-    }
     void streamFlush() override {
         requireOpen();
         flushChecked(stream, path);
@@ -173,10 +195,9 @@ public:
         explicit LineIter(Handle s) : src(s) {}
         std::optional<Handle> next(KiritoVM& vm) override {
             auto& f = static_cast<FileVal&>(vm.arena().deref(src));
-            f.requireReadable();
-            std::string line;
-            if (!std::getline(f.stream, line)) return std::nullopt;
-            return f.wrapRead(vm, std::move(line));
+            auto line = f.nextLine();
+            if (!line) return std::nullopt;
+            return f.wrapRead(vm, std::move(line->first), line->second);
         }
     };
     std::unique_ptr<LazyIterator> lazyIterate(KiritoVM&, Handle self) override {
@@ -189,8 +210,7 @@ public:
         requireReadable();
         RootScope rs(vm);
         std::vector<Handle> lines;
-        std::string line;
-        while (std::getline(stream, line)) lines.push_back(rs.add(wrapRead(vm, line)));
+        while (auto line = nextLine()) lines.push_back(rs.add(wrapRead(vm, std::move(line->first), line->second)));
         return lines;
     }
 
@@ -214,12 +234,15 @@ public:
                     if (want >= 0) n = toSize(want);
                 }
                 auto& f = file(vm, self);
-                return f.wrapRead(vm, f.streamRead(n));      // Bytes if binary, else String
+                std::string bytes = f.readBytes(n);
+                const std::size_t consumed = bytes.size();
+                return f.wrapRead(vm, std::move(bytes), consumed);      // Bytes if binary, else String
             });
         if (name == "readline")
             return bind("readline", {}, [self, file](KiritoVM& vm, std::span<const Handle>) {
                 auto& f = file(vm, self);
-                return f.wrapRead(vm, f.streamReadLine());
+                auto line = f.nextLine();
+                return line ? f.wrapRead(vm, std::move(line->first), line->second) : f.wrapRead(vm, std::string(), 0);
             });
         if (name == "write")
             return bind("write", {"data"}, [self, file](KiritoVM& vm, std::span<const Handle> a) {
@@ -238,8 +261,7 @@ public:
                 auto& f = file(vm, self);
                 f.requireReadable();
                 auto list = std::make_unique<ListVal>();
-                std::string line;
-                while (std::getline(f.stream, line)) list->elems.push_back(rs.add(f.wrapRead(vm, line)));
+                while (auto line = f.nextLine()) list->elems.push_back(rs.add(f.wrapRead(vm, std::move(line->first), line->second)));
                 return vm.alloc(std::move(list));
             });
         if (name == "writelines")
@@ -271,7 +293,7 @@ public:
         if (name == "seek")
             return bind("seek", {"offset", "whence"}, [self, file](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 file(vm, self).requireOpen();
-                if (a.empty()) throw KiritoError("seek expects an offset");
+                Args(vm, a, "seek").require(1);
                 int64_t off = Value(vm, a[0]).asInt("seek");
                 int64_t whence = (a.size() > 1) ? Value(vm, a[1]).asInt("seek") : 0;  // 0=set, 1=cur, 2=end
                 if (whence < 0 || whence > 2) throw KiritoError("seek: whence must be 0 (set), 1 (cur), or 2 (end)");
@@ -368,7 +390,7 @@ public:
         };
         if (name == "write")
             return bind("write", {"data"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                Args(vm, a, "BytesIO.write").require(1);                                // guard the positional fast path (a[0] OOB otherwise)
+                Args(vm, a, "write").require(1);                                // guard the positional fast path (a[0] OOB otherwise)
                 const std::string& data = ioRawBytes(vm, a[0], "BytesIO.write");   // String or Bytes
                 BytesIO& b = io(vm, self);
                 const std::size_t before = b.nativeBytes();
@@ -416,7 +438,7 @@ public:
         if (name == "seek")
             return bind("seek", {"offset", "whence"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 auto& b = io(vm, self);
-                if (a.empty()) throw KiritoError("seek expects an offset");
+                Args(vm, a, "seek").require(1);
                 int64_t off = Value(vm, a[0]).asInt("seek");
                 const int64_t whence = a.size() > 1 ? Value(vm, a[1]).asInt("seek") : 0;
                 if (whence < 0 || whence > 2) throw KiritoError("seek: whence must be 0 (set), 1 (cur), or 2 (end)");
@@ -458,7 +480,18 @@ public:
     static constexpr const char* kTypeName = "StdStream";
     enum class Dir { Out, Err, In };
     Dir dir;
+    uint64_t consumed = 0;   // bytes this stream has taken from standard input: where an invalid one was
     explicit StdStream(Dir d) : dir(d) {}
+
+    // One line of standard input, as text without its newline; nullopt at the end.
+    std::optional<std::string> nextLine() {
+        std::string line;
+        if (!std::getline(std::cin, line)) return std::nullopt;
+        const uint64_t start = consumed;
+        consumed += line.size() + (std::cin.eof() ? 0 : 1);   // the newline too
+        stripCR(line);
+        return outsideText(std::move(line), "stdin", start);
+    }
 
     std::string str(StringifyCtx&) const override {
         return target();
@@ -474,6 +507,12 @@ public:
     const char* target() const { return dir == Dir::Out ? "<stdout>" : dir == Dir::Err ? "<stderr>" : "<stdin>"; }
     std::string streamRead(std::optional<std::size_t> n) override {
         if (dir != Dir::In) throw KiritoError("a write stream is not readable");
+        std::string bytes = readBytes(n);
+        const uint64_t start = consumed;
+        consumed += bytes.size();
+        return outsideText(std::move(bytes), "stdin", start);
+    }
+    static std::string readBytes(std::optional<std::size_t> n) {
         if (!n) { std::stringstream ss; ss << std::cin.rdbuf(); return ss.str(); }
         std::string out;                              // read in chunks: a huge n must not pre-allocate n bytes
         std::size_t remaining = *n;
@@ -500,30 +539,32 @@ public:
     }
     std::string streamReadLine() override {
         if (dir != Dir::In) throw KiritoError("a write stream is not readable");
-        std::string line; std::getline(std::cin, line); stripCR(line); return line;
+        return nextLine().value_or(std::string());
     }
 
     // `for line in io.stdin:` reads stdin line-by-line — LAZILY, one line per step, so interactive /
     // piped / `tail -f` input is processed as it arrives instead of buffered to EOF first (A10-5).
+    // The cursor keeps the stream rooted, so `src` stays valid for the loop's duration.
     struct StdinLineIter : LazyIterator {
+        Handle src;
+        explicit StdinLineIter(Handle s) : src(s) {}
         std::optional<Handle> next(KiritoVM& vm) override {
-            std::string line;
-            if (!std::getline(std::cin, line)) return std::nullopt;
-            stripCR(line);
-            return vm.makeString(std::move(line));
+            auto line = static_cast<StdStream&>(vm.arena().deref(src)).nextLine();
+            if (!line) return std::nullopt;
+            return vm.makeString(std::move(*line));
         }
     };
-    std::unique_ptr<LazyIterator> lazyIterate(KiritoVM&, Handle) override {
+    std::unique_ptr<LazyIterator> lazyIterate(KiritoVM&, Handle self) override {
         if (dir != Dir::In) return nullptr;   // a write stream isn't iterable -> eager path throws
-        return std::make_unique<StdinLineIter>();
+        return std::make_unique<StdinLineIter>(self);
     }
     // Eager iterate() stays for direct consumers (list(io.stdin), sorted(io.stdin)); the for-loop
     // prefers lazyIterate above. A write stream is not iterable.
     std::optional<std::vector<Handle>> iterate(KiritoVM& vm) override {
         if (dir != Dir::In) return std::nullopt;
         RootScope rs(vm);
-        std::vector<Handle> lines; std::string line;
-        while (std::getline(std::cin, line)) { stripCR(line); lines.push_back(rs.add(vm.makeString(line))); }
+        std::vector<Handle> lines;
+        while (auto line = nextLine()) lines.push_back(rs.add(vm.makeString(std::move(*line))));
         return lines;
     }
 

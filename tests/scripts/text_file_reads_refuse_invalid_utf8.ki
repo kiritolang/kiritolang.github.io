@@ -1,0 +1,139 @@
+# A text-mode read of a file returns Strings, and a String holds UTF-8: bytes that are not UTF-8 throw
+# "'utf-8' codec can't decode file '<path>' at byte <offset>: invalid UTF-8 byte sequence", where the offset counts
+# from the start of the file. It used to return a String holding the bytes, which a later operation corrupted
+# (upper() made the byte FF into U+0178). Every way of reading text is checked: read(), read(n), readline(),
+# readlines(), iteration, and io.read / io.input given the file as their stream. A binary read returns the same
+# bytes unchanged. read(n) counts bytes, so on a valid file a read that would end inside a character throws too
+# (the "valid text" case: the second read(4) would end after the first byte of the 3-byte euro sign); binary mode
+# reads by bytes. Valid files read exactly as before, also with multi-byte characters across the 4096-, 8192- and
+# 65536-byte boundaries of the stream's buffers, inside one long line and at line starts. A seeded random fuzz
+# compares every read with a UTF-8 decoder written here from the standard's table (an independent oracle):
+# whether it throws, and at which byte.
+var io = import("io")
+var path = import("path")
+var random = import("random")
+var dir = path.join(path.gettempdir(), "kirito_text_file_reads_refuse_invalid_utf8")
+discard path.rmtree(dir, missingok = True)
+discard path.mkdir(dir)
+var file = path.join(dir, "t.txt")
+var put = Function(data):
+    with io.open(file, "wb") as f:
+        discard f.write(data)
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e).replace(file, "<file>")
+var forloop = Function(f):
+    var lines = []
+    for line in f:
+        lines.append(line)
+    return lines
+var reads = {
+    "read": Function(f): return f.read(),
+    "readline": Function(f): return [f.readline(), f.readline()],
+    "readlines": Function(f): return f.readlines(),
+    "iterate": Function(f): return List(f),
+    "for": forloop,
+    "read(4)": Function(f): return [f.read(4), f.read(4), f.read(4)],
+    "io.read": Function(f): return io.read(stream = f),
+    "io.input": Function(f): return [io.input(stream = f), io.input(stream = f)]}
+var readwith = Function(how):
+    with io.open(file, "r") as f:
+        return how(f)
+var each = Function(data):
+    put(data)
+    for name in reads:
+        io.print(" ", name, failure(Function(): return readwith(reads[name])))
+    with io.open(file, "rb") as f:
+        io.print("  binary", f.read() == data)
+
+io.print("the reported file: a surrogate (ED A0 80), then 'ab', then FF")
+each(Bytes([0xED, 0xA0, 0x80, 0x61, 0x62, 0xFF, 0x0A]))
+io.print("a valid first line, then a bad byte inside the second")
+each("ok line\nsecond ".encode() + Bytes([0xC3, 0x28]) + " x\n".encode())
+io.print("overlong '/' (C0 AF) after 3 bytes")
+each("abc".encode() + Bytes([0xC0, 0xAF]) + "\n".encode())
+io.print("cut short at the end of the file (E2 82, no third byte)")
+each("price ".encode() + Bytes([0xE2, 0x82]))
+io.print("a lone continuation byte, and a code point above U+10FFFF")
+each(Bytes([0x80]))
+each("x".encode() + Bytes([0xF4, 0x90, 0x80, 0x80]))
+io.print("valid text, every width of character")
+each(("h" + chr(233) + "llo " + chr(8364) + " " + chr(128512) + "\nline 2\n").encode())
+
+# Multi-byte characters across the stream's buffer boundaries: one long line, then lines that start there.
+var text = ""
+var widths = [chr(233), chr(8364), chr(128512)]
+var k = 0
+while len(text.encode()) < 70000:
+    text = text + "a" * 7 + widths[k % 3]
+    k = k + 1
+put(text.encode())
+with io.open(file, "r") as f:
+    io.print("one long line of", len(text.encode()), "bytes: read", f.read() == text)
+with io.open(file, "r") as f:
+    io.print("readline", f.readline() == text)
+var lines = []
+for boundary in [4095, 4096, 8191, 8192, 65535, 65536]:
+    lines.append("x" * (boundary - 1) + chr(128512) + chr(233))
+put("\n".join(lines).encode())
+with io.open(file, "r") as f:
+    io.print("lines across boundaries: iterate", List(f) == lines)
+with io.open(file, "r") as f:
+    io.print("readlines", f.readlines() == lines)
+
+# The oracle: the offset of the first byte that starts no well-formed sequence (Unicode table 3-7), or -1.
+var firstinvalid = Function(b):
+    var i = 0
+    while i < len(b):
+        var c = b[i]
+        var need = 0
+        var lo = 0x80
+        var hi = 0xBF
+        if c < 0x80:
+            i = i + 1
+            continue
+        elif c >= 0xC2 and c <= 0xDF:
+            need = 1
+        elif c >= 0xE0 and c <= 0xEF:
+            need = 2
+            lo = 0xA0 if c == 0xE0 else 0x80
+            hi = 0x9F if c == 0xED else 0xBF
+        elif c >= 0xF0 and c <= 0xF4:
+            need = 3
+            lo = 0x90 if c == 0xF0 else 0x80
+            hi = 0x8F if c == 0xF4 else 0xBF
+        else:
+            return i
+        if i + need >= len(b):
+            return i
+        if b[i + 1] < lo or b[i + 1] > hi:
+            return i
+        for j in range(2, need + 1):
+            if b[i + j] < 0x80 or b[i + j] > 0xBF:
+                return i
+        i = i + need + 1
+    return -1
+var rng = random.Random(20261221)
+var pool = [0x00, 0x0A, 0x41, 0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0, 0xC1, 0xC2, 0xDF, 0xE0, 0xE1, 0xEC, 0xED,
+            0xEE, 0xEF, 0xF0, 0xF1, 0xF3, 0xF4, 0xF5, 0xFF]
+var agree = 0
+var invalid = 0
+var disagreements = []
+for round in range(400):
+    var bytes = []
+    for i in range(rng.randint(0, 12)):
+        bytes.append(pool[rng.randint(0, len(pool) - 1)])
+    var data = Bytes(bytes)
+    put(data)
+    var bad = firstinvalid(data)
+    var want = "ok" if bad < 0 else "error: 'utf-8' codec can't decode file '<file>' at byte " + String(bad) + ": invalid UTF-8 byte sequence"
+    var got = failure(Function(): return readwith(Function(f): return "ok" if type(f.read()) == "String" else "?"))
+    if got == want:
+        agree = agree + 1
+    else:
+        disagreements.append([data, got, want])
+    invalid = invalid + (1 if bad >= 0 else 0)
+io.print("fuzz: 400 random files,", invalid, "of them invalid; agree with the oracle:", agree, disagreements)
+discard path.rmtree(dir)

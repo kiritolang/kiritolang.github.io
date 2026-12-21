@@ -1,7 +1,9 @@
 # Seeded fuzz over stdlib functions: random short strings (printable ASCII, quotes and backslashes included)
 # and random Integers (small, negative, and anywhere in the 64-bit range) go to functions that parse,
 # decompress, hash or allocate. Every call must return a value or throw a catchable error; a crash ends the
-# program and fails the golden. The tally per function is deterministic for the seed.
+# program and fails the golden. The tally per function is deterministic for the seed. One number in eight is drawn
+# from 0..25, so that math.factorial also succeeds (0..20) and overflows just past its range; a value math.sqrt,
+# math.log and math.factorial return is checked against an independent computation, and a wrong one is listed.
 # Each batch of 100 calls runs in a fresh `ki`: the collector counts allocations, not the bytes a native value
 # holds, so a run of discarded large matrices with nothing else allocated would otherwise pile up past the
 # memory limit (and an exhausted allocation is not a catchable error).
@@ -31,20 +33,43 @@ var text = Function():
         s = s + chr(r.randint(33, 122))
     return s
 var number = Function():
+    if r.randint(0, 7) == 0:
+        return r.randint(0, 25)
     var v = r.randint(0, 4999)
     if r.randint(0, 3) == 0:
         v = -v
     if r.randint(0, 7) == 0:
         v = r.randint(-9223372036854775808, 9223372036854775807)
     return v
+var wrong = []
+var verify = Function(holds, what):
+    if not holds:
+        wrong.append(what)
+var product = Function(n):
+    var p = 1
+    for k in range(2, n + 1):
+        p = p * k
+    return p
+var sqrtchecked = Function():
+    var x = number()
+    var y = math.sqrt(x)
+    verify((y * y).compare(x), "sqrt(" + String(x) + ") = " + String(y))
+var logchecked = Function():
+    var x = number()
+    var y = math.log(x)
+    verify(math.exp(y).compare(x), "log(" + String(x) + ") = " + String(y))
+var factorialchecked = Function():
+    var n = number()
+    var y = math.factorial(n)
+    verify(y == product(n), "factorial(" + String(n) + ") = " + String(y))
 var ops = [
     ["hash.sha256", Function(): return hash.sha256(text())],
     ["zlib.decompress", Function(): return zlib.decompress(text())],
     ["zlib.compress", Function(): return zlib.compress(text())],
     ["json.parse", Function(): return json.parse(text())],
-    ["math.sqrt", Function(): return math.sqrt(number())],
-    ["math.log", Function(): return math.log(number())],
-    ["math.factorial", Function(): return math.factorial(number())],
+    ["math.sqrt", sqrtchecked],
+    ["math.log", logchecked],
+    ["math.factorial", factorialchecked],
     ["matrix.identity", Function(): return matrix.identity(number())],
     ["matrix.zeros", Function(): return matrix.zeros(number(), number())],
     ["net.parseqs", Function(): return net.parseqs(text())],
@@ -64,6 +89,8 @@ var runbatch = Function():
             tally[op[0]][1] = tally[op[0]][1] + 1
     for op in ops:
         io.print(op[0], tally[op[0]][0], tally[op[0]][1])
+    for what in wrong:
+        io.print("wrong", what)
 
 if len(arglist) == 1:
     runbatch()
@@ -78,10 +105,14 @@ elif argmain:
             failed.append([b, child["code"], child["stderr"].strip()])
             continue
         for line in child["stdout"].strip().split("\n"):
+            if line.startswith("wrong "):
+                wrong.append(line[6:])
+                continue
             var f = line.split(" ")
             total[f[0]][0] = total[f[0]][0] + Integer(f[1])
             total[f[0]][1] = total[f[0]][1] + Integer(f[2])
     io.print("batches that did not exit 0", failed)
+    io.print("wrong values", wrong)
     var calls = 0
     for op in ops:
         io.print(op[0], "returned", total[op[0]][0], "threw", total[op[0]][1])

@@ -1,6 +1,6 @@
-# HTTPS client vs a real in-process TLS server (Python + an openssl-generated self-signed cert). The
-# script needs a TLS build and is not registered for others. Only a missing python3 or openssl command skips it,
-# which is reported on stderr, because stdout must match the golden; every other setup problem is a failure.
+# HTTPS client vs a real TLS server (Python + an openssl-generated self-signed cert). The script needs a TLS build,
+# python3, the openssl command and a POSIX shell, and is registered only where they exist. A missing tool is a
+# failure, never a skip that prints the pass line: tests/unit/test_net_tls.cpp covers the client elsewhere.
 var net = import("net")
 var io = import("io")
 var sys = import("sys")
@@ -18,17 +18,13 @@ var finish = Function():
     io.print("OK net_tls")
     sys.exit(0)
 
-var skip = Function(reason):
-    io.eprint("skipped net_tls: " + reason)
-    finish()
 
 assert net.tlsenabled, "this golden needs a build with TLS"
 
 # Need python3 (the server) and the openssl CLI (to mint a self-signed cert).
-if sys.shell("python3 -c 'import ssl, socket, threading' 2>/dev/null", None, "", 5)["code"] != 0:
-    skip("no python3")
-if sys.shell("openssl version 2>/dev/null", None, "", 5)["code"] != 0:
-    skip("no openssl command")
+var pythonready = sys.shell("python3 -c 'import ssl, socket, threading' 2>/dev/null", None, "", 5)["code"] == 0
+assert pythonready, "net_tls needs python3 with ssl, socket and threading"
+assert sys.shell("openssl version 2>/dev/null", None, "", 5)["code"] == 0, "net_tls needs the openssl command"
 
 # Locate the server harness (tests run from the repo root under ctest / test_release.sh).
 var candidates = ["tests/net_tls_server.py",

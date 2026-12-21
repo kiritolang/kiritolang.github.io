@@ -35,7 +35,7 @@ assert raises_msg(Function(): return json.parse("{\"a\":1"), "expected ',' or '}
 assert raises_msg(Function(): return json.parse("[1,2"), "expected ',' or ']'"), "unclosed bracket"
 assert raises_msg(Function(): return json.parse("\"\\x\""), "bad escape"), "bad string escape"
 assert raises_msg(Function(): return json.parse("\"unterminated"), "unterminated string"), "unterminated string"
-assert raises_msg(Function(): return json.parse(""), "unexpected character"), "empty input"
+assert raises_msg(Function(): return json.parse(""), "unexpected end of input"), "empty input"
 assert raises_msg(Function(): return json.parse("nul"), "invalid literal"), "truncated literal"
 assert raises_msg(Function(): return json.parse("[1] [2]"), "trailing characters"), "two values"
 assert raises_msg(Function(): return json.parse("{1:2}"), "expected string key"), "non-string key"

@@ -2280,7 +2280,8 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "_getstate_") return bind("_getstate_", {}, [self, self_t](KiritoVM& vm, std::span<const Handle>) -> Handle {
         auto& t = self_t(vm, self);
         if (t.requiresGrad)
-            throw KiritoError("cannot serialize a Tensor that requires grad; call detach() first "
+            // serialize and dump both call this, so the message names both
+            throw KiritoError("cannot serialize or dump a Tensor that requires grad; call detach() first "
                               "(only gradient-free tensors are serializable)");
         List st(vm);
         st.push(Value(vm, std::string(t.dtypeName())));                 // [0] dtype

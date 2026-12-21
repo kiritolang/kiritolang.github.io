@@ -68,7 +68,12 @@ for k, v in {"a": 1}.items():
     keys.append([k, v])
 for i in range(3):
     discard i
-io.print(x, keys, "early read of a later local:", early() if False else "compiles")
+var earlyread = "no error"
+try:
+    discard early()
+catch as e:
+    earlyread = e
+io.print(x, keys, "early read of a later local compiles, and at run time:", earlyread)
 class P:
     var _init_ = Function(self, x):
         self.x = x

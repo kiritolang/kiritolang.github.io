@@ -56,7 +56,7 @@ gradients are Float-only (a Complex tensor cannot require grad)
 comparison: Float tensors only (this op is not defined for Complex)
 True
 True
-cannot serialize a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
+cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
 42.0
 Float
 0.0

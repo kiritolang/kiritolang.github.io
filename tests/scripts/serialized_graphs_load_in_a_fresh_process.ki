@@ -7,7 +7,8 @@
 # those, so the class body really runs again), _getstate_/_setstate_, every native value type (B imports the
 # module first so its loader is registered), Random continuing its stream, Bytes, a 500-element mixed structure.
 # Loading a class runs its body, so a blob is code: the last case shows an eager initializer's side effect in B.
-# Resources are refused and corrupt blobs throw, in this process.
+# Resources are refused and corrupt blobs throw, in this process. The blob path reaches each child as its first
+# argument, never pasted into its source: a Windows path holds backslashes, which a string literal reads as escapes.
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
@@ -22,8 +23,8 @@ var write = Function(name, text):
     with io.open(p, "w") as f:
         discard f.write(text)
     return p
-var child = Function(p):
-    var r = sys.createprocess(kc.command + ["-w", p])
+var child = Function(p, args = []):
+    var r = sys.createprocess(kc.command + ["-w", p] + args)
     return [r["code"], r["stdout"].strip(), r["stderr"].replace(tmp, "<tmp>").strip()]
 
 # one case through one codec; the last line of `check` is the value B prints
@@ -31,14 +32,14 @@ var crossvm = Function(codec, build, prelude, check):
     serial = serial + 1
     var blob = path.join(tmp, "blob" + String(serial))
     var mode = "b" if codec == "dump" else ""
-    var a = write("a" + String(serial) + ".ki", prelude + "\nvar kiio = import(\"io\")\nvar c = import(\"" + codec + "\")\n" + build + "\nwith kiio.open(\"" + blob + "\", \"w" + mode + "\") as f:\n    discard f.write(c.dumps(graph))\n")
-    var made = child(a)
+    var a = write("a" + String(serial) + ".ki", prelude + "\nvar kiio = import(\"io\")\nvar c = import(\"" + codec + "\")\n" + build + "\nwith kiio.open(arglist[0], \"w" + mode + "\") as f:\n    discard f.write(c.dumps(graph))\n")
+    var made = child(a, [blob])
     if made[0] != 0:
         return "building failed: " + String(made)
     var lines = check.split("\n")
     var last = lines.pop()
-    var b = write("b" + String(serial) + ".ki", prelude + "\nvar kiio = import(\"io\")\nvar c = import(\"" + codec + "\")\nvar blob = None\nwith kiio.open(\"" + blob + "\", \"r" + mode + "\") as f:\n    blob = f.read()\nvar x = c.loads(blob)\n" + "\n".join(lines) + "\nkiio.print(" + last + ")\n")
-    var loaded = child(b)
+    var b = write("b" + String(serial) + ".ki", prelude + "\nvar kiio = import(\"io\")\nvar c = import(\"" + codec + "\")\nvar blob = None\nwith kiio.open(arglist[0], \"r" + mode + "\") as f:\n    blob = f.read()\nvar x = c.loads(blob)\n" + "\n".join(lines) + "\nkiio.print(" + last + ")\n")
+    var loaded = child(b, [blob])
     if loaded[0] != 0:
         return "loading failed: " + String(loaded)
     return loaded[1]
@@ -159,22 +160,22 @@ var sys = import("sys")
 class Eager:
     var marker = sys.setenv("KIRITO_A10_1_PROBE", "ran")
     var hi = Function(self): return "hi"
-with io.open("''' + eagerblob + '''", "wb") as f:
+with io.open(arglist[0], "wb") as f:
     discard f.write(d.dumps(Eager))
 ''')
-io.print("eager class built", child(eager)[0])
+io.print("eager class built", child(eager, [eagerblob])[0])
 var loader = write("eager_b.ki", '''var io = import("io")
 var d = import("dump")
 var sys = import("sys")
 sys.unsetenv("KIRITO_A10_1_PROBE")
 io.print(sys.getenv("KIRITO_A10_1_PROBE", "absent"))
 var blob = None
-with io.open("''' + eagerblob + '''", "rb") as f:
+with io.open(arglist[0], "rb") as f:
     blob = f.read()
 io.print(d.loads(blob)().hi())
 io.print(sys.getenv("KIRITO_A10_1_PROBE", "absent"))
 ''')
-io.print("loading the class runs its body", child(loader))
+io.print("loading the class runs its body", child(loader, [eagerblob]))
 
 var attempt = Function(f):
     try:

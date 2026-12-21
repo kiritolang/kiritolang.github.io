@@ -1,0 +1,123 @@
+# The HTTP client's redirect rules and HEAD, against scripted servers on 127.0.0.1 (the cases
+# http_client_against_scripted_server.ki does not reach), each checked on the request as the server received it:
+#  - a HEAD reply announcing Content-Length: 5 has no body, so the client must not wait for one (the server closes
+#    right after the head; a client reading 5 body bytes would report a cut-short body);
+#  - per the net docs, a 303 (after any method) and a 301 or 302 after a POST continue as a body-less GET, a HEAD
+#    stays a HEAD, and a 307 or 308 repeats the method and body;
+#  - Authorization is dropped when the port changes (a second server), kept on the same host and port;
+#  - allowredirects False and maxredirects 0 return the redirect itself; a 302 without Location is returned as is;
+#  - option values of the wrong type or range are rejected with their message before any connection.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+# One HTTP exchange per connection until /quit; requests to /rec... are recorded on `seen` as received.
+var serve = Function(fd, replies, seen):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(30)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode("latin-1")
+            if part == "":
+                break
+            request = request + part
+        var head = request.split("\r\n\r\n")[0]
+        var length = 0
+        for line in head.split("\r\n"):
+            if line.lower().startswith("content-length:"):
+                length = Integer(line.split(":")[1].strip())
+        while len(request) - len(head) - 4 < length:
+            request = request + c.recv().decode("latin-1")
+        target = head.split("\r\n")[0].split(" ")[1]
+        if target.startswith("/rec"):
+            seen.put(request)
+        if target in replies:
+            discard c.send(replies[target].encode("latin-1"))
+        else:
+            discard c.send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".encode("latin-1"))
+        c.close()
+
+var listen = Function():
+    var s = net.socket()
+    s.bind("127.0.0.1", 0)
+    s.listen(16)
+    return s
+var header = Function(request, name):
+    for line in request.split("\r\n\r\n")[0].split("\r\n"):
+        if line.lower().startswith(name.lower() + ":"):
+            return line
+    return None
+var line1 = Function(request): return request.split("\r\n")[0]
+var body = Function(request): return request[len(request.split("\r\n\r\n")[0]) + 4:]
+var redirect = Function(code, location):
+    return "HTTP/1.1 " + String(code) + " R\r\nLocation: " + location + "\r\nContent-Length: 0\r\n\r\n"
+
+if argmain:
+    var la = listen()
+    var lb = listen()
+    var pa = String(la.getsockname()[1])
+    var pb = String(lb.getsockname()[1])
+    var other = "http://127.0.0.1:" + pb
+    var replies = {
+        "/rec/head": "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-H: 1\r\n\r\n",
+        "/rec/r301": redirect(301, "/rec/to"), "/rec/r302": redirect(302, "/rec/to"), "/rec/r303": redirect(303, "/rec/to"),
+        "/rec/r307": redirect(307, "/rec/to"), "/rec/r308": redirect(308, "/rec/to"),
+        "/rec/away": redirect(302, other + "/rec/there"), "/rec/stay": redirect(302, "/rec/here"),
+        "/rec/nolocation": "HTTP/1.1 302 Found\r\nContent-Length: 5\r\n\r\nmoved"}
+    var seen = parallel.Queue()
+    var sa = parallel.spawn(serve, la.detach(), replies, seen)
+    var sb = parallel.spawn(serve, lb.detach(), {}, seen)
+    var base = "http://127.0.0.1:" + pa
+    var take = Function(): return seen.get(timeout = 5)
+
+    var r = net.request("HEAD", base + "/rec/head", {"timeout": 2})
+    io.print("HEAD", r.status, [r.text], r.header("X-H"), line1(take()))
+
+    for code in [301, 302, 303, 307, 308]:
+        r = net.post(base + "/rec/r" + String(code), {"data": "payload", "timeout": 5})
+        var first = take()
+        var second = take()
+        io.print("POST then", code, line1(first), [body(first)], "->", line1(second), [body(second)], header(second, "Content-Length"), r.status)
+    for code in [302, 303]:
+        r = net.request("HEAD", base + "/rec/r" + String(code), {"timeout": 5})
+        discard take()
+        io.print("HEAD then", code, "->", line1(take()), r.status)
+    r = net.request("PUT", base + "/rec/r303", {"data": "x", "timeout": 5})
+    discard take()
+    var after = take()
+    io.print("PUT then 303 ->", line1(after), [body(after)])
+
+    r = net.get(base + "/rec/away", {"auth": ["user", "pass"], "timeout": 5})
+    io.print("auth sent first", header(take(), "Authorization"))
+    io.print("auth after a port change", header(take(), "Authorization"), r.status, r.url == other + "/rec/there")
+    r = net.get(base + "/rec/stay", {"auth": ["user", "pass"], "timeout": 5})
+    discard take()
+    io.print("auth on the same host and port", header(take(), "Authorization"))
+
+    r = net.get(base + "/rec/r302", {"allowredirects": False})
+    discard take()
+    io.print("allowredirects False", r.status, r.header("Location"))
+    r = net.get(base + "/rec/r302", {"maxredirects": 0})
+    discard take()
+    io.print("maxredirects 0", r.status)
+    r = net.get(base + "/rec/nolocation")
+    discard take()
+    io.print("302 without Location", r.status, r.text)
+
+    for options in [{"timeout": -1}, {"maxredirects": -1}, {"allowredirects": 1}, {"timeout": "5"}, {"auth": ["only-user"]},
+                    {"headers": [1]}, {"nosuchoption": 1}]:
+        try:
+            discard net.get(base + "/never", options)
+            io.print(options, "no error")
+        catch as e:
+            io.print(options, "->", e)
+    discard net.get(base + "/quit")
+    discard net.get(other + "/quit")
+    sa.join()
+    sb.join()
+    io.print("server queue empty", seen.empty())

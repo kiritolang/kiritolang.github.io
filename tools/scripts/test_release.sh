@@ -12,7 +12,7 @@
 #
 # Goldens the CMake suite does not register for a build are skipped here too, read from the same lists in
 # tests/CMakeLists.txt: tls_only_scripts when the binary reports crypto.enabled False (dist/debug-* are built without
-# OpenSSL), and no_sanitizer_scripts for the sanitizer builds dist/debug-asan and dist/debug-tsan, which run with the
+# OpenSSL), python_tls_scripts for a Windows binary or without python3 and the openssl command, and no_sanitizer_scripts for the sanitizer builds dist/debug-asan and dist/debug-tsan, which run with the
 # post-work gate's sanitizer options and stack. Each run names what it skipped and why.
 #
 # Usage:
@@ -136,6 +136,12 @@ run_binary() {
     if [ "$tls" -eq 1 ]; then
         skip="$(cmake_list tls_only_scripts)" || return 1
         echo "  skipped (built without OpenSSL, as in a KIRITO_ENABLE_TLS=OFF CMake build):" $skip
+    elif [ "${bin%.exe}" != "$bin" ] || ! command -v python3 >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+        local pytls
+        pytls="$(cmake_list python_tls_scripts)" || return 1
+        echo "  skipped (they start a Python TLS server through a POSIX shell, which needs python3 and the openssl" \
+             "command and is not what a Windows binary's sys.shell runs; tests/unit/test_net_tls.cpp covers the TLS client):" $pytls
+        skip="$(printf '%s\n%s' "$skip" "$pytls")"
     fi
     case "$label" in
         debug-asan|debug-tsan)

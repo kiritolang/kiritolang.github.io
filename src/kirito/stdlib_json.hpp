@@ -74,6 +74,7 @@ private:
         if (c == 'I') { if (match("Infinity")) return roots_.add(vm_.makeFloat(HUGE_VAL)); fail("invalid literal"); }
         if (c == '-' && s_.compare(pos_, 9, "-Infinity") == 0) { pos_ += 9; return roots_.add(vm_.makeFloat(-HUGE_VAL)); }
         if (c == '-' || (c >= '0' && c <= '9')) return number();
+        if (pos_ >= s_.size()) fail("unexpected end of input");
         fail("unexpected character");
     }
 

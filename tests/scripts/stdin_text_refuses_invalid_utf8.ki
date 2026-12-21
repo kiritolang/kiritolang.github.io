@@ -1,0 +1,24 @@
+# Standard input read as text must be UTF-8: a line or read holding other bytes throws
+# "'utf-8' codec can't decode stdin at byte <offset>: invalid UTF-8 byte sequence", the offset counting every byte
+# the program has taken from standard input. The line is consumed, so reading goes on with the next one. The input
+# (stdin_text_refuses_invalid_utf8.in) is "h\xc3\xa9llo\n" (7 bytes), "b\xe2\x82ad line\n" (a cut-short euro sign
+# at byte 8), "third\n", "fourth \xf0\x9f\x98\x80\n" (valid), "\xc0\xafover\n" (overlong, at byte 36) and
+# "last \xed\xa0\x80 rest" (a surrogate at byte 48, no final newline).
+var io = import("io")
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+io.print(failure(Function(): return io.input()))
+io.print(failure(Function(): return io.input()))
+io.print(failure(Function(): return io.stdin.readline()))
+var seen = []
+try:
+    for line in io.stdin:
+        seen.append(line)
+catch as e:
+    seen.append("error: " + String(e))
+io.print(seen)
+io.print(failure(Function(): return io.read()))
+io.print("at the end", [io.input()], [io.read()])

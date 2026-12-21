@@ -283,6 +283,17 @@ inline std::optional<std::size_t> firstInvalidUtf8(std::string_view s) {
     return std::nullopt;
 }
 
+// Bytes from outside the program (a text file, standard input, a process's output, an HTTP body) as the content of
+// a String: they must be well-formed UTF-8, or later String operations would work on bytes that are no characters.
+// `source` names where they came from; `start` is the offset of their first byte there, if known (a pipe has none).
+inline std::string outsideText(std::string bytes, std::string_view source, std::optional<uint64_t> start) {
+    const auto bad = firstInvalidUtf8(bytes);
+    if (!bad) return bytes;
+    const std::string where = start ? " at byte " + std::to_string(*start + *bad)
+                                    : " at byte " + std::to_string(*bad) + " of the text read";
+    throw KiritoError("'utf-8' codec can't decode " + std::string(source) + where + ": invalid UTF-8 byte sequence");
+}
+
 // Integer arithmetic is exact or it throws: an Integer is a 64-bit two's-complement number, and a result outside
 // that range is an error, never a silent wrap. Code that wants wrapping uses the `bits` module; code that wants
 // unbounded numbers uses int.BigInt. These helpers are the one implementation of that rule (SSOT): the

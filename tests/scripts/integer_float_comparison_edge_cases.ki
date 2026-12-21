@@ -1,0 +1,30 @@
+# Edges of exact Integer/Float comparison beyond integer_float_comparison_is_exact.ki: every operator at 2**63 (the
+# Float just above the largest Integer) and at -2**63 (equal to the smallest); 2**63 - 1024, the largest Float
+# below 2**63, against its neighbours; a Float key and an equal Integer key beyond 2**53 in a Set and a Dict;
+# subnormals against 0; a BigInt against Floats beyond the Integer range (== and != only: BigInt ordering takes
+# a BigInt or Integer, see the int docs), its hashing, and NaN. Expected values agree with Python, whose
+# int/float comparisons are exact; the two NaN-in-List lines differ from Python on purpose (NaN equals
+# nothing, not even itself, so no identity shortcut).
+var io = import("io")
+var int = import("int")
+var math = import("math")
+var M = 9223372036854775807
+var F = 9.223372036854776e18
+io.print(M < F, M <= F, M > F, M >= F, M == F, M != F)
+io.print(F > M, F >= M, F < M, F <= M, F == M, F != M)
+var m = -9223372036854775808
+var mf = -9.223372036854776e18
+io.print(m == mf, m < mf, m <= mf, m > mf, m >= mf, m != mf, mf == m)
+io.print(M == M + 0.0, M < M + 0.0, m == m + 0.0)
+var e = 9223372036854774784.0
+io.print(9223372036854774784 == e, 9223372036854774785 == e, 9223372036854774785 > e, 9223372036854774783 < e, e < M)
+io.print(4611686018427387904.0 in {4611686018427387904}, {4611686018427387904: 1}[4611686018427387904.0], 9007199254740993 in {9007199254740992.0}, 9007199254740993 in {9007199254740993.0})
+io.print(5e-324 > 0, 0 < 5e-324, -5e-324 < 0, 0 == 5e-324, -5e-324 == 0, 1 > 0.9999999999999999, 1 == 0.9999999999999999, -1 < -0.9999999999999999)
+var b = int.BigInt("9007199254740993")
+var two64 = int.BigInt("18446744073709551616")
+var two64p1 = int.BigInt("18446744073709551617")
+io.print(b == 9007199254740992.0, 9007199254740992.0 == b, b != 9007199254740992.0, two64 == 1.8446744073709552e19, 1.8446744073709552e19 == two64, two64p1 == 1.8446744073709552e19, two64p1 != 1.8446744073709552e19)
+io.print(int.BigInt("100") == 100.0, int.BigInt("0") == -0.0, int.BigInt("5") == math.nan, int.BigInt("5") != math.nan, int.BigInt("1") == math.inf)
+io.print(len({int.BigInt("3"), 3, 3.0}), len({two64, 1.8446744073709552e19}), len({two64p1, 1.8446744073709552e19}))
+var nan = math.nan
+io.print([nan] == [nan], nan in [nan], max(1, 1.0), max(1.0, 1), min(1, 1.0), min(1.0, 1), sorted([1.0, 1]), sorted([1, 1.0]))

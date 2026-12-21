@@ -6,7 +6,7 @@ seek-neg ERR seek: resulting position is negative
 seek-neg-cur ERR seek: resulting position is negative
 tell-after-neg 0
 whence3 ERR seek: whence must be 0 (set), 1 (cur), or 2 (end)
-seek-none ERR seek expects an offset
+seek-none ERR seek() expected at least 1 argument(s), got 0
 seek-float ERR seek expected Integer, got 'Float'
 seek-bool ERR seek expected Integer, got 'Bool'
 read-neg [0, 'one\ntwo\r\nthree']
@@ -72,7 +72,7 @@ seek-big [9223372036854775807, 9223372036854775807, '', '']
 write-after-big ERR BytesIO too large
 truncate-big ERR BytesIO too large
 seek-whence ERR seek: whence must be 0 (set), 1 (cur), or 2 (end)
-seek-none ERR seek expects an offset
+seek-none ERR seek() expected at least 1 argument(s), got 0
 seek-float ERR seek expected Integer, got 'Float'
 truncate-mid [3, 3, 'Jel', 3]
 truncate-extend [6, 6, 'Jel\x00\x00\x00', 6]

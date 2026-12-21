@@ -1,0 +1,34 @@
+# Name resolution in places names_are_resolved_before_the_program_runs.ki does not reach. Compile errors (exit 1,
+# nothing printed, the error at its line:column): an unknown name in an f-string field, a class base, a
+# subscript or attribute assignment target, a for iterable, a with subject, a while condition, an assert, a
+# throw, an unpacking source and a parameter default naming its own parameter. Run-time "not defined" (the name
+# is declared in scope, so the program starts, prints "ran", and fails where the read happens): `var x = x` at
+# module level, a local read above its own `var` in a function (never the outer `io` or an outer variable of
+# the same name), a catch name when nothing was caught, a for name after an empty loop. Names that are bound by
+# then work: a catch name after a catch, a for name after a non-empty loop, a name declared in an `if` body.
+# Every case runs in a child `ki` (kichild passes --no-inline through).
+var io = import("io")
+var path = import("path")
+var kichild = import("kichild")
+var dir = kichild.scratch("names_resolution_edge_cases")
+var prefix = "var io = import(\"io\")\nio.print(\"ran\")\n"
+var show = Function(source):
+    var r = kichild.run(dir, prefix + source)
+    io.print([source], r[0], [r[1]], kichild.lastline(r))
+
+io.print("compile errors")
+for source in ["io.print(f\"{nope}\")", "class X(Nope):\n    pass", "nope[0] = 1", "nope.a = 1", "for i in nope:\n    pass",
+               "with nope as c:\n    pass", "while nope:\n    pass", "assert nope", "throw nope", "var a, b = nope",
+               "var f = Function(a = a): return a", "var g = Function():\n    return undefinedcall()\n"]:
+    show(source)
+io.print("run-time errors")
+for source in ["var x = x", "var f = Function():\n    io.print(later)\n    var later = 1\nf()",
+               "var v = 1\nvar f = Function():\n    var w = v\n    var v = 2\n    return w\nio.print(f())",
+               "var g = Function():\n    var a = bb\n    var bb = 5\n    return a\nio.print(g())",
+               "try:\n    pass\ncatch as e:\n    pass\nio.print(e)", "for i in range(0):\n    pass\nio.print(i)"]:
+    show(source)
+io.print("bound by then")
+for source in ["try:\n    throw 1\ncatch as e:\n    pass\nio.print(e)", "for i in range(2):\n    pass\nio.print(i)",
+               "if True:\n    var inner = 1\nio.print(inner)", "var x = 5\nvar x = x + 1\nio.print(x)"]:
+    show(source)
+path.rmtree(dir)

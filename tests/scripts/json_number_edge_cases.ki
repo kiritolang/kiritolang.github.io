@@ -1,0 +1,17 @@
+# json.loads number edges beyond json_number_forms.ki: the Integer range ends (-2**63 is an Integer, one below it
+# and 2**64 become Floats, as the json docs say), underflow to 0.0, the smallest subnormal, the largest Float and
+# one just past it (inf), the documented NaN/Infinity extension and what it does not accept (-NaN, lower case),
+# leniency on "00", "-01", "1.e5", "1e+" and "1E-", surrounding whitespace, and spellings that are not numbers.
+# Each Float is also shown with repr(), the shortest text that round-trips; every Float value agrees with
+# Python's float() of the same text, and every Integer with int().
+var io = import("io")
+var json = import("json")
+for text in ["-9223372036854775808", "-9223372036854775809", "18446744073709551616", "123456789012345678901234567890",
+             "1e-400", "5e-324", "2.2250738585072014e-308", "1.7976931348623157e308", "1.7976931348623159e308",
+             "NaN", "Infinity", "-Infinity", "-0e0", "0.1", "00", "-01", "1.e5", "1e+5", "1e05", "1e+", "1E-", "  7  ",
+             "[-0, -0.0, 1e2, 1E2]", "-NaN", "nan", "infinity", "0x10", "1_000", "-", "- 1", "1 2", ""]:
+    try:
+        var v = json.loads(text)
+        io.print([text], "->", v, type(v), v.repr() if type(v) == "Float" else "")
+    catch as e:
+        io.print([text], "-> error:", e)

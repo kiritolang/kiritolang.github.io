@@ -1,0 +1,63 @@
+# Response.text (and .body, the same) and Response.json() decode the body as UTF-8: a body with other bytes throws
+# "'utf-8' codec can't decode the HTTP response from <url> at byte <offset>: invalid UTF-8 byte sequence" when they
+# are read, while .content returns the bytes unchanged and the rest of the response (status, headers) stays usable.
+# It used to return a String holding the bytes. Valid bodies, of every character width, read as before; the
+# offset counts from the start of the body after any chunked or gzip decoding. A scripted server on 127.0.0.1
+# answers each path with fixed bytes.
+var io = import("io")
+var net = import("net")
+var gzip = import("gzip")
+var parallel = import("parallel")
+
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(30)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = Bytes([])
+        while not ("\r\n\r\n".encode() in request):
+            var part = c.recv()
+            if len(part) == 0:
+                break
+            request = request + part
+        target = request.decode("latin-1").split(" ")[1]
+        discard c.send(replies[target] if target in replies else "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".encode())
+        c.close()
+
+var reply = Function(body, headers = ""):
+    return ("HTTP/1.1 200 OK\r\n" + headers + "Content-Length: " + String(len(body)) + "\r\n\r\n").encode() + body
+var bad = Bytes([0x6F, 0x6B, 0x20, 0xFF, 0x21])
+var zipped = gzip.compress("{\"k\": \"".encode() + Bytes([0xC3, 0x28]) + "\"}".encode())
+var replies = {
+    "/bad": reply(bad, "Content-Type: text/plain\r\n"),
+    "/surrogate": reply(Bytes([0xED, 0xA0, 0x80])),
+    "/cut": reply("caf".encode() + Bytes([0xC3])),
+    "/chunked": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\n".encode() + Bytes([0xE2, 0x82]) +
+                "\r\n0\r\n\r\n".encode(),
+    "/gzip": reply(zipped, "Content-Encoding: gzip\r\n"),
+    "/json": reply("[\"".encode() + Bytes([0xF5]) + "\"]".encode()),
+    "/valid": reply(("a" + chr(233) + chr(8364) + chr(128512)).encode()),
+    "/validjson": reply(("{\"t\": \"" + chr(8364) + "\"}").encode())}
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen(16)
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    var failure = Function(f):
+        try:
+            return f()
+        catch as e:
+            return "error: " + String(e).replace(base, "<base>")
+    for target in ["/bad", "/surrogate", "/cut", "/chunked", "/gzip", "/json", "/valid", "/validjson"]:
+        var r = net.get(base + target, {"timeout": 5})
+        io.print(target, r.status, len(r.content), "|", failure(Function(): return r.text), "|",
+                 failure(Function(): return r.body == r.text), "|", failure(Function(): return r.json()))
+    var r = net.get(base + "/bad", {"timeout": 5})
+    io.print("bytes kept", r.content == bad, "headers usable", r.header("Content-Type"), r.ok)
+    discard net.get(base + "/quit", {"timeout": 5})
+    server.join()

@@ -114,7 +114,7 @@ assert "expected ',' or ']'" in emsg(Function(): return json.parse("[1 2]"))
 assert "expected ',' or ']'" in emsg(Function(): return json.parse("[1,2"))
 assert "invalid literal" in emsg(Function(): return json.parse("tru"))
 assert "unexpected character" in emsg(Function(): return json.parse("{\"a\":}"))
-assert "unexpected character" in emsg(Function(): return json.parse(""))
+assert "unexpected end of input" in emsg(Function(): return json.parse(""))
 assert "bad escape" in emsg(Function(): return json.parse("\"a\\x\""))
 var _deep = ""
 var _di = 0

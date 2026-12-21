@@ -42,15 +42,20 @@ with io.open(uf, "r") as f:
 assert back == uni, "text-mode Unicode round-trips byte-for-byte"
 assert len(back) == 5, "read-back is 5 code points"
 
-# read(n) in TEXT mode counts BYTES, not code points: reading 1 unit off a 2-byte 'é' yields a single
-# raw byte (0xc3), and the remaining reads reassemble the original. (The doc phrases this as
-# "characters"; the implementation reads bytes — see the report.)
+# read(n) in TEXT mode counts BYTES, not code points. A read that would end inside a 2-byte 'é' would give a
+# String holding half a character, which is no text: it throws, naming the byte. Binary mode reads by bytes.
 with io.open(uf, "r") as f:
     var c1 = f.read(1)
-    var c2 = f.read(1)
     assert c1 == "h", "read(1) is the ASCII 'h'"
-    assert c2.encode("latin-1") == Bytes([0xc3]), "read(1) returns ONE byte (the lead byte of 'é')"
-    assert len(c2) == 1, "a single raw byte is length 1"
+    var split = "no error"
+    try:
+        discard f.read(1)
+    catch as e:
+        split = e
+    assert split == "'utf-8' codec can't decode file '" + uf + "' at byte 1: invalid UTF-8 byte sequence", split
+with io.open(uf, "rb") as f:
+    discard f.read(1)
+    assert f.read(1) == Bytes([0xc3]), "a binary read(1) returns ONE byte (the lead byte of 'é')"
 with io.open(uf, "r") as f:
     var head = f.read(1)
     var tail = f.read()

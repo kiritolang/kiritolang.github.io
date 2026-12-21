@@ -1,0 +1,78 @@
+the reported file: a surrogate (ED A0 80), then 'ab', then FF
+  read error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  readline error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  readlines error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  iterate error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  for error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  io.read error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  io.input error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  binary True
+a valid first line, then a bad byte inside the second
+  read error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  readline error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  readlines error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  iterate error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  for error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  read(4) ['ok l', 'ine\n', 'seco']
+  io.read error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  io.input error: 'utf-8' codec can't decode file '<file>' at byte 15: invalid UTF-8 byte sequence
+  binary True
+overlong '/' (C0 AF) after 3 bytes
+  read error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  readline error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  readlines error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  iterate error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  for error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  io.read error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  io.input error: 'utf-8' codec can't decode file '<file>' at byte 3: invalid UTF-8 byte sequence
+  binary True
+cut short at the end of the file (E2 82, no third byte)
+  read error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  readline error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  readlines error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  iterate error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  for error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  io.read error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  io.input error: 'utf-8' codec can't decode file '<file>' at byte 6: invalid UTF-8 byte sequence
+  binary True
+a lone continuation byte, and a code point above U+10FFFF
+  read error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  readline error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  readlines error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  iterate error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  for error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  io.read error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  io.input error: 'utf-8' codec can't decode file '<file>' at byte 0: invalid UTF-8 byte sequence
+  binary True
+  read error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  readline error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  readlines error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  iterate error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  for error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  io.read error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  io.input error: 'utf-8' codec can't decode file '<file>' at byte 1: invalid UTF-8 byte sequence
+  binary True
+valid text, every width of character
+  read héllo € 😀
+line 2
+
+  readline ['héllo € 😀', 'line 2']
+  readlines ['héllo € 😀', 'line 2']
+  iterate ['héllo € 😀', 'line 2']
+  for ['héllo € 😀', 'line 2']
+  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 7: invalid UTF-8 byte sequence
+  io.read héllo € 😀
+line 2
+
+  io.input ['héllo € 😀', 'line 2']
+  binary True
+one long line of 70009 bytes: read True
+readline True
+lines across boundaries: iterate True
+readlines True
+fuzz: 400 random files, 352 of them invalid; agree with the oracle: 400 []

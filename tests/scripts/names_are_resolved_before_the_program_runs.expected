@@ -14,7 +14,7 @@
 1  expression nested too deeply
 1  expression nested too deeply
 120 True False 1 7 15 3 [0, 1, 2] True
-6 [['a', 1]] early read of a later local: compiles
+6 [['a', 1]] early read of a later local compiles, and at run time: name 'bb' is not defined
 3 B<A> 7
 catch binds x
 with binds 1

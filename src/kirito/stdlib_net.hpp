@@ -56,14 +56,35 @@ namespace kirito {
 #  pragma GCC diagnostic ignored "-Wshadow"
 #endif
 
-#ifdef KIRITO_ENABLE_TLS
 namespace net {
-inline void tlsSendAll(SSL* ssl, const std::string& data) {
+// The one message of an operation that a timeout stopped, for sockets, HTTP and HTTPS alike: the system's own
+// words for the stall (EAGAIN's "Resource temporarily unavailable", or a Winsock code) would not say what happened.
+inline KiritoError timedOutError(const std::string& op, double seconds) {
+    return KiritoError(op + " timed out after " + floatToString(seconds) + " s");
+}
+// A socket call that failed. `timeout` is the limit in force (0: none, or a non-blocking socket, whose stall is
+// no timeout); a stall under it is that timeout, anything else keeps the system's reason.
+inline KiritoError socketError(const std::string& op, double timeout) {
+    if (timeout > 0 && netcompat::lastErrorIsStall()) return timedOutError(op, timeout);
+    return KiritoError(op + " failed: " + netcompat::lastError());
+}
+
+#ifdef KIRITO_ENABLE_TLS
+// Whether a TLS call (its SSL_get_error code) stopped because the socket stalled, not because the peer failed.
+inline bool tlsStalled(int sslError) {
+    return sslError == SSL_ERROR_WANT_READ || sslError == SSL_ERROR_WANT_WRITE ||
+           (sslError == SSL_ERROR_SYSCALL && netcompat::lastErrorIsStall());
+}
+inline void tlsSendAll(SSL* ssl, const std::string& data, double timeout) {
     std::size_t sent = 0;
     while (sent < data.size()) {
         const std::size_t chunk = std::min(data.size() - sent, netcompat::kIoChunk);
+        ERR_clear_error();   // SSL_get_error reports a leftover error as the error of this write
         const int n = SSL_write(ssl, data.data() + sent, static_cast<int>(chunk));
-        if (n <= 0) throw KiritoError("SSL_write failed: " + netcompat::lastError());
+        if (n <= 0) {
+            if (timeout > 0 && tlsStalled(SSL_get_error(ssl, n))) throw timedOutError("send", timeout);
+            throw KiritoError("SSL_write failed: " + netcompat::lastError());
+        }
         sent += static_cast<std::size_t>(n);
     }
 }
@@ -71,8 +92,8 @@ inline int tlsRead(SSL* ssl, char* buf, std::size_t n) {
     ERR_clear_error();   // SSL_get_error reports a leftover error as the error of this read
     return SSL_read(ssl, buf, static_cast<int>(std::min(n, netcompat::kIoChunk)));
 }
-}  // namespace net
 #endif
+}  // namespace net
 
 // A socket. Wraps an OS socket handle (POSIX fd or Winsock SOCKET), closed automatically when the
 // value is collected. There is no global state; you create a Socket and operate on it. The family
@@ -98,6 +119,7 @@ public:
     int socktype = SOCK_STREAM;
     bool closed = false;
     double timeout = 0.0;   // settimeout() value (seconds); 0 = blocking. Bounds connect() too.
+    bool blocking = true;   // setblocking(); a non-blocking socket stalls at once, which is no timeout
     std::string peerHost;   // the host last connect()ed to — starttls uses it as the default SNI/verify name.
 #ifdef KIRITO_ENABLE_TLS
     // When a TLS session is active (after starttls) send/recv route through it. The Socket owns both
@@ -124,7 +146,7 @@ public:
     // family/type. All three are required — on POSIX socket_t IS int, so a defaulted 2-arg overload
     // would be ambiguous with SocketVal(fam, type).
     SocketVal(netcompat::socket_t existing, int fam, int type)
-        : fd(existing), family(fam), socktype(type) {}
+        : fd(existing), family(fam), socktype(type), timeout(netcompat::ioTimeout(existing)) {}
     ~SocketVal() override { closeFd(); }
 
     void closeFd() {
@@ -138,10 +160,13 @@ public:
 #ifdef KIRITO_ENABLE_TLS
     // TLS input (only reached when isTls()): a clean peer close (SSL_ERROR_ZERO_RETURN) is EOF, anything
     // else is a hard error, also a connection that ends without the close alert: it may have been cut.
-    long long tlsRecv(char* buf, std::size_t n) {
+    long long tlsRecv(char* buf, std::size_t n, const char* op) {
         const int got = net::tlsRead(ssl_, buf, n);
         if (got > 0) return got;
-        return SSL_get_error(ssl_, got) == SSL_ERROR_ZERO_RETURN ? 0 : -1;
+        const int err = SSL_get_error(ssl_, got);
+        if (err == SSL_ERROR_ZERO_RETURN) return 0;
+        if (ioTimeout() > 0 && net::tlsStalled(err)) throw net::timedOutError(op, ioTimeout());
+        return -1;
     }
     // Read to EOF over TLS, bounded by `maxBytes` (the caller passes net::kMaxRecvAll — not visible
     // from this in-class context, since the `net` namespace opens further down the header).
@@ -149,7 +174,7 @@ public:
         std::string raw;
         char buf[4096];
         long long got;
-        while ((got = tlsRecv(buf, sizeof(buf))) > 0) {
+        while ((got = tlsRecv(buf, sizeof(buf), "recvall")) > 0) {
             raw.append(buf, static_cast<std::size_t>(got));
             if (raw.size() > maxBytes) throw KiritoError("recvall exceeds the size limit");
         }
@@ -157,6 +182,8 @@ public:
         return raw;
     }
 #endif
+    // The limit that bounds the next call: a stall of a non-blocking socket is not a timeout.
+    double ioTimeout() const { return blocking ? timeout : 0.0; }
     // The fd for a syscall, or a clean error if the socket was closed/detached — so an operation on a
     // dead socket throws "recv: socket is closed" instead of a raw EBADF or touching a stale handle.
     netcompat::socket_t fdOrThrow(const char* op) const {
@@ -321,11 +348,11 @@ inline std::string payloadBytes(KiritoVM& vm, Handle h, const char* who) {
     throw KiritoError(std::string(who) + " expects a String or Bytes");
 }
 
-inline void sendAll(netcompat::socket_t fd, const std::string& data) {
+inline void sendAll(netcompat::socket_t fd, const std::string& data, double timeout) {
     std::size_t sent = 0;
     while (sent < data.size()) {
         long long n = netcompat::sendBytes(fd, data.data() + sent, data.size() - sent);
-        if (n <= 0) throw KiritoError("send failed: " + netcompat::lastError());
+        if (n <= 0) throw socketError("send", timeout);
         sent += static_cast<std::size_t>(n);
     }
 }
@@ -336,12 +363,12 @@ inline void sendAll(netcompat::socket_t fd, const std::string& data) {
 // compiled under KIRITO_ENABLE_TLS) share the one bound.
 inline constexpr std::size_t kMaxRecvAll = 256ull * 1024 * 1024;
 
-inline std::string recvAll(netcompat::socket_t fd) {
+inline std::string recvAll(netcompat::socket_t fd, double timeout, const char* op) {
     std::string out;
     char buf[4096];
     while (true) {
         long long n = netcompat::recvBytes(fd, buf, sizeof(buf));
-        if (n < 0) throw KiritoError("recv failed: " + netcompat::lastError());
+        if (n < 0) throw socketError(op, timeout);
         if (n == 0) break;
         out.append(buf, static_cast<std::size_t>(n));
         if (out.size() > kMaxRecvAll) throw KiritoError("recvall: received data exceeds the size limit");
@@ -840,17 +867,20 @@ inline netcompat::socket_t dialTcp(const Url& u, double timeout = 0.0) {
     if (u.host.empty() || !res) throw KiritoError("could not resolve host '" + u.host + "'");
     netcompat::socket_t fd = netcompat::kInvalidSocket;
     std::string lastErr;
+    bool timedOut = false;   // of the last address tried
     for (const addrinfo* ai = res.get(); ai; ai = ai->ai_next) {
         fd = ::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-        if (!netcompat::isValid(fd)) { lastErr = netcompat::lastError(); continue; }
+        if (!netcompat::isValid(fd)) { lastErr = netcompat::lastError(); timedOut = false; continue; }
         // `timeout` bounds the connect too (not just send/recv): a black-hole host would otherwise
         // hang for the OS default regardless of the request timeout.
-        if (netcompat::connectWithTimeout(fd, ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen), timeout) == 0)
-            break;  // connected
+        const auto result = netcompat::connectWithTimeout(fd, ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen), timeout);
+        if (result == netcompat::ConnectResult::connected) break;
         lastErr = netcompat::lastError();
+        timedOut = result == netcompat::ConnectResult::timedOut;
         netcompat::closeSocket(fd);
         fd = netcompat::kInvalidSocket;
     }
+    if (!netcompat::isValid(fd) && timedOut) throw timedOutError("connect to " + u.host, timeout);
     if (!netcompat::isValid(fd))
         throw KiritoError("could not connect to " + u.host + ": " + (lastErr.empty() ? "no usable address" : lastErr));
     return fd;
@@ -880,7 +910,7 @@ inline void addWindowsRootCerts(SSL_CTX* ctx) {
 // success returns the new SSL + its SSL_CTX via out-params (the caller owns and must free both); on
 // failure it frees whatever it allocated and throws — it never closes `fd` (the caller owns that).
 // Shared by the HTTP/HTTPS client and by Socket.starttls so the two can't drift.
-inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, bool verify,
+inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, bool verify, double timeout,
                                SSL*& sslOut, SSL_CTX*& ctxOut) {
     static bool inited = [] { SSL_library_init(); SSL_load_error_strings(); return true; }();
     (void)inited;
@@ -900,7 +930,13 @@ inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, 
         SSL_set_hostflags(ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
         SSL_set1_host(ssl, host.c_str());
     }
-    if (SSL_connect(ssl) != 1) {
+    ERR_clear_error();   // SSL_get_error reports a leftover error as the error of this handshake
+    if (const int rc = SSL_connect(ssl); rc != 1) {
+        const std::string who = "TLS handshake" + (host.empty() ? std::string() : " with " + host);
+        if (timeout > 0 && tlsStalled(SSL_get_error(ssl, rc))) {
+            SSL_free(ssl); SSL_CTX_free(ctx);
+            throw timedOutError(who, timeout);
+        }
         long vr = SSL_get_verify_result(ssl);
         unsigned long e = ERR_peek_last_error();
         std::string why;
@@ -911,7 +947,7 @@ inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, 
             why += " (no trusted CA found; set the SSL_CERT_FILE env var to a CA bundle, or pass verify=False)";
         if (vr == X509_V_OK && e) { char b[256]; ERR_error_string_n(e, b, sizeof(b)); why = std::string(": ") + b; }
         SSL_free(ssl); SSL_CTX_free(ctx);
-        throw KiritoError("TLS handshake" + (host.empty() ? std::string() : " with " + host) + " failed" + why);
+        throw KiritoError(who + " failed" + why);
     }
     if (verify && SSL_get_verify_result(ssl) != X509_V_OK) {
         SSL_shutdown(ssl); SSL_free(ssl); SSL_CTX_free(ctx);
@@ -925,17 +961,18 @@ inline void tlsClientHandshake(netcompat::socket_t fd, const std::string& host, 
 struct TlsSession {
     SSL* ssl = nullptr;
     SSL_CTX* ctx = nullptr;
-    TlsSession(netcompat::socket_t fd, const std::string& host, bool verify) {
-        tlsClientHandshake(fd, host, verify, ssl, ctx);
+    TlsSession(netcompat::socket_t fd, const std::string& host, bool verify, double timeout) {
+        tlsClientHandshake(fd, host, verify, timeout, ssl, ctx);
     }
     ~TlsSession() { SSL_shutdown(ssl); SSL_free(ssl); SSL_CTX_free(ctx); }
     TlsSession(const TlsSession&) = delete;
     TlsSession& operator=(const TlsSession&) = delete;
 };
 
-inline RawResponse tlsExchange(netcompat::socket_t fd, const Url& u, const std::string& request, bool verify) {
-    const TlsSession session(fd, u.host, verify);
-    tlsSendAll(session.ssl, request);
+inline RawResponse tlsExchange(netcompat::socket_t fd, const Url& u, const std::string& request, bool verify,
+                               double timeout) {
+    const TlsSession session(fd, u.host, verify, timeout);
+    tlsSendAll(session.ssl, request, timeout);
     RawResponse raw;
     char buf[4096];
     for (;;) {
@@ -947,9 +984,7 @@ inline RawResponse tlsExchange(netcompat::socket_t fd, const Url& u, const std::
             continue;
         }
         const int err = SSL_get_error(session.ssl, n);
-        const bool timedOut = err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE ||
-                              (err == SSL_ERROR_SYSCALL && netcompat::lastErrorIsWouldBlock());
-        if (timedOut) throw KiritoError("HTTPS recv timed out");
+        if (timeout > 0 && tlsStalled(err)) throw timedOutError("recv", timeout);
         // Many servers just close the connection. That is fine if the framing shows a complete body, so
         // the decision is the parser's.
         raw.properlyClosed = err == SSL_ERROR_ZERO_RETURN;
@@ -973,10 +1008,10 @@ inline RawResponse httpExchange(const Url& u, const std::string& request, double
     const Connection c{dialTcp(u, timeout)};
     if (!netcompat::setIoTimeout(c.fd, timeout)) throw KiritoError("settimeout failed: " + netcompat::lastError());
 #ifdef KIRITO_ENABLE_TLS
-    if (u.tls) return tlsExchange(c.fd, u, request, verify);
+    if (u.tls) return tlsExchange(c.fd, u, request, verify, timeout);
 #endif
-    sendAll(c.fd, request);
-    return {recvAll(c.fd)};
+    sendAll(c.fd, request, timeout);
+    return {recvAll(c.fd, timeout, "recv")};
 }
 
 }  // namespace net
@@ -996,6 +1031,8 @@ public:
 
     void children(std::vector<Handle>& out) const override { out.push_back(headersH); out.push_back(cookiesH); }
     std::string str(StringifyCtx&) const override { return "<Response [" + std::to_string(status) + "]>"; }
+    // The body as text; `content` gives its bytes as they are.
+    std::string bodyText() const { return outsideText(body, "the HTTP response from " + url, 0); }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;
     // Dict-style indexing for convenience: r["status"]/r["body"]/... map to the same fields as the
     // attributes, so a Response can be consumed like a Dict.
@@ -1008,7 +1045,7 @@ public:
         if (name == "reason") return vm.makeString(reason);
         if (name == "ok") return vm.makeBool(status >= 100 && status < 400);
         if (name == "url") return vm.makeString(url);
-        if (name == "text" || name == "body") return vm.makeString(body);
+        if (name == "text" || name == "body") return vm.makeString(bodyText());
         if (name == "content") return vm.alloc(std::make_unique<BytesVal>(body));
         if (name == "headers") return headersH;
         if (name == "cookies") return cookiesH;
@@ -1435,8 +1472,10 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             net::requireAddressFamily(host, s.family, "connect");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err))
                 throw KiritoError("connect: could not resolve host '" + host + "': " + err);
-            if (netcompat::connectWithTimeout(s.fdOrThrow("connect"), reinterpret_cast<sockaddr*>(&ss), sl, s.timeout) != 0)
-                throw KiritoError("connect failed: " + netcompat::lastError());
+            const auto result = netcompat::connectWithTimeout(s.fdOrThrow("connect"), reinterpret_cast<sockaddr*>(&ss), sl,
+                                                              s.ioTimeout());
+            if (result == netcompat::ConnectResult::timedOut) throw net::timedOutError("connect", s.ioTimeout());
+            if (result == netcompat::ConnectResult::failed) throw net::socketError("connect", 0.0);
             s.peerHost = host;   // remembered as starttls's default SNI / verify name
             return vm.none();
         });
@@ -1469,7 +1508,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         return bind("accept", {}, [self, sock](KiritoVM& vm, std::span<const Handle>) -> Handle {
             auto& s = sock(vm, self);
             netcompat::socket_t c = ::accept(s.fdOrThrow("accept"), nullptr, nullptr);
-            if (!netcompat::isValid(c)) throw KiritoError("accept failed: " + netcompat::lastError());
+            if (!netcompat::isValid(c)) throw net::socketError("accept", s.ioTimeout());
             return vm.alloc(std::make_unique<SocketVal>(c, s.family, s.socktype));  // inherit family/type
         });
     if (name == "send")
@@ -1478,9 +1517,9 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             auto& s = sock(vm, self);
             (void)s.fdOrThrow("send");
 #ifdef KIRITO_ENABLE_TLS
-            if (s.ssl_) { net::tlsSendAll(s.ssl_, data); return vm.makeInt(static_cast<int64_t>(data.size())); }
+            if (s.ssl_) { net::tlsSendAll(s.ssl_, data, s.ioTimeout()); return vm.makeInt(static_cast<int64_t>(data.size())); }
 #endif
-            net::sendAll(s.fd, data);
+            net::sendAll(s.fd, data, s.ioTimeout());
             return vm.makeInt(static_cast<int64_t>(data.size()));
         });
     if (name == "recv")
@@ -1497,11 +1536,11 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             (void)s.fdOrThrow("recv");
             long long got;
 #ifdef KIRITO_ENABLE_TLS
-            if (s.ssl_) got = s.tlsRecv(buf.data(), n);
+            if (s.ssl_) got = s.tlsRecv(buf.data(), n, "recv");
             else
 #endif
             got = netcompat::recvBytes(s.fd, buf.data(), n);
-            if (got < 0) throw KiritoError("recv failed: " + netcompat::lastError());
+            if (got < 0) throw net::socketError("recv", s.ioTimeout());
             // Bytes, not String: a socket carries raw bytes (binary video, gzip, ...). Decode for text.
             return vm.alloc(std::make_unique<BytesVal>(std::string(buf.data(), static_cast<std::size_t>(got))));
         });
@@ -1512,7 +1551,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
 #ifdef KIRITO_ENABLE_TLS
             if (s.ssl_) return vm.alloc(std::make_unique<BytesVal>(s.tlsRecvAll(net::kMaxRecvAll)));
 #endif
-            return vm.alloc(std::make_unique<BytesVal>(net::recvAll(s.fd)));
+            return vm.alloc(std::make_unique<BytesVal>(net::recvAll(s.fd, s.ioTimeout(), "recvall")));
         });
     if (name == "settimeout")
         return bindReq("settimeout", 1, {"seconds"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -1538,7 +1577,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
                 throw KiritoError("sendto: could not resolve host '" + host + "': " + err);
             long long n = netcompat::sendTo(s.fdOrThrow("sendto"), data.data(), data.size(),
                                             reinterpret_cast<sockaddr*>(&ss), sl);
-            if (n < 0) throw KiritoError("sendto failed: " + netcompat::lastError());
+            if (n < 0) throw net::socketError("sendto", s.ioTimeout());
             return vm.makeInt(n);
         });
     if (name == "recvfrom")   // recvfrom([n]) -> [Bytes, [host, port]]
@@ -1548,9 +1587,10 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             std::size_t n = static_cast<std::size_t>(std::min<int64_t>(reqN, 64ll * 1024 * 1024));
             std::vector<char> buf(n);
             sockaddr_storage ss{}; socklen_t sl = sizeof(ss);
-            long long got = netcompat::recvFrom(sock(vm, self).fdOrThrow("recvfrom"), buf.data(), n,
+            auto& s = sock(vm, self);
+            long long got = netcompat::recvFrom(s.fdOrThrow("recvfrom"), buf.data(), n,
                                                 reinterpret_cast<sockaddr*>(&ss), &sl);
-            if (got < 0) throw KiritoError("recvfrom failed: " + netcompat::lastError());
+            if (got < 0) throw net::socketError("recvfrom", s.ioTimeout());
             std::string host; int port;
             net::formatAddr(reinterpret_cast<sockaddr*>(&ss), sl, host, port);
             RootScope rs(vm);
@@ -1635,8 +1675,10 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "setblocking")
         return bindReq("setblocking", 1, {"flag"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             bool blocking = Value(vm, a[0]).asBool("setblocking");
-            if (!netcompat::setBlocking(sock(vm, self).fdOrThrow("setblocking"), blocking))
+            auto& s = sock(vm, self);
+            if (!netcompat::setBlocking(s.fdOrThrow("setblocking"), blocking))
                 throw KiritoError("setblocking failed: " + netcompat::lastError());
+            s.blocking = blocking;
             return vm.none();
         });
     if (name == "fileno")   // the raw fd, non-destructively (cf. detach, which relinquishes ownership)
@@ -1684,7 +1726,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             if (verify && host.empty())
                 throw KiritoError("starttls: a serverhostname is required for certificate verification (or pass verify=False)");
             SSL* ssl = nullptr; SSL_CTX* ctx = nullptr;
-            net::tlsClientHandshake(s.fd, host, verify, ssl, ctx);  // throws (fd left open) on any failure
+            net::tlsClientHandshake(s.fd, host, verify, s.ioTimeout(), ssl, ctx);  // throws (fd left open) on any failure
             s.ssl_ = ssl; s.sslCtx_ = ctx;
             return vm.none();
 #else
@@ -1712,7 +1754,7 @@ inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view n
     if (name == "reason") return vm.makeString(reason);
     if (name == "ok") return vm.makeBool(status >= 100 && status < 400);
     if (name == "url") return vm.makeString(url);
-    if (name == "text" || name == "body") return vm.makeString(body);   // decoded text (a String)
+    if (name == "text" || name == "body") return vm.makeString(bodyText());
     if (name == "content") return vm.alloc(std::make_unique<BytesVal>(body));  // raw bytes (Bytes)
     if (name == "headers") return headersH;
     if (name == "cookies") return cookiesH;
@@ -1723,7 +1765,7 @@ inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view n
         return bind("json", {}, [self](KiritoVM& vm, std::span<const Handle>) -> Handle {
             auto& r = static_cast<ResponseVal&>(vm.arena().deref(self));
             RootScope rs(vm);
-            return json::Parser(vm, r.body, rs).parse();
+            return json::Parser(vm, r.bodyText(), rs).parse();
         });
     if (name == "raiseforstatus")
         return bind("raiseforstatus", {}, [self](KiritoVM& vm, std::span<const Handle>) -> Handle {

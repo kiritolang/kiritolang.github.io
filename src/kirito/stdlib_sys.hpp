@@ -72,9 +72,9 @@ inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& inv
     if (binary) {   // raw, byte-exact — the process's stdout/stderr bytes are preserved unmangled
         d.set("stdout", Bytes(vm, r.out));
         d.set("stderr", Bytes(vm, r.err));
-    } else {        // default: a String (UTF-8 storage) — back-compat with every existing caller
-        d.set("stdout", Value(vm, r.out));
-        d.set("stderr", Value(vm, r.err));
+    } else {        // default: a String, so the output must be UTF-8
+        d.set("stdout", Value(vm, outsideText(std::move(r.out), "the process's stdout", 0)));
+        d.set("stderr", Value(vm, outsideText(std::move(r.err), "the process's stderr", 0)));
     }
     return d;
 }

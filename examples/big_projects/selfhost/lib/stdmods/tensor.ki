@@ -350,7 +350,7 @@ class Tensor:
 
     var _getstate_ = Function(self):
         if self._requires:
-            throw "cannot serialize a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)"
+            throw "cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)"
         return [self.dtype(), self.shape(), List(map(_complex.pack, self._array.data)) if self._array.complex else self._array.data[:]]
     var _setstate_ = Function(self, state): self._init_(_restored(_args.items(state)))
     var _inspectmembers_ = Function(self):

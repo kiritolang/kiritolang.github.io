@@ -668,7 +668,9 @@ The `stream =` keyword redirects a single call.
 The original streams have the methods `write(data)` (a String only), `read([size])`, `readline()`, `flush()`
 and `close()`, which does nothing. Writing to `stdin` or reading from an output stream throws. Iterating over
 `io.stdin` yields its lines as they arrive. On Windows a `\r` at the end of a line of standard input is
-removed.
+removed. Standard input is read as text, so it must be UTF-8: a line or read holding other bytes throws
+`'utf-8' codec can't decode stdin at byte <n>: invalid UTF-8 byte sequence`, where `<n>` counts every byte
+read from standard input so far; the line is consumed, and the next read goes on after it.
 
 ### Files and buffers
 
@@ -687,8 +689,11 @@ A final `b` (`"rb"`, `"wb"`, `"ab"`, `"r+b"`) selects **binary** mode, in which 
 [`Bytes`](types.html#bytes) instead of Strings. Any other mode throws.
 
 Both modes transfer bytes unchanged on every platform: there is no newline translation, so a line of a Windows
-text file keeps its `\r`. Positions and sizes count **bytes**, not characters, also in text mode; a text-mode
-`read(size)` can therefore split a multi-byte character.
+text file keeps its `\r`. A text-mode read returns Strings, which hold UTF-8, so what it reads must be UTF-8:
+other bytes throw `'utf-8' codec can't decode file '<path>' at byte <n>: invalid UTF-8 byte sequence`, where
+`<n>` counts from the start of the file. Read such a file in binary mode and `decode` it. Positions and sizes
+count **bytes**, not characters, also in text mode, so a text-mode `read(size)` that would end inside a
+multi-byte character throws the same way; count bytes in binary mode.
 
 ### File object
 
@@ -959,7 +964,7 @@ key or a value of the wrong type throws; a value of `None` counts as absent.
 | `files` | Dict of uploads (`multipart/form-data`): field → content, or field → `[filename, content]`, where the content is a String or a Bytes. It replaces `data` and `json` |
 | `auth` | `[user, password]`, two Strings, for HTTP Basic authentication |
 | `cookies` | Dict of cookies to send |
-| `timeout` | seconds, default `10`; it bounds the connect and each send or receive, not the whole request. `0` waits forever |
+| `timeout` | seconds, default `10`; it bounds the connect, the TLS handshake and each send or receive, not the whole request, and when it passes the call throws `<operation> timed out after <seconds> s`. `0` waits forever |
 | `allowredirects` | a Bool: whether to follow redirects, default `True` |
 | `maxredirects` | default `10`; the next redirect response is returned as it is |
 | `verify` | a Bool: whether to verify the TLS certificate, default `True` |
@@ -1005,13 +1010,14 @@ Every attribute is also available by index (`r["status"]`).
 - `r.reason → String` — the reason phrase.
 - `r.ok → Bool` — whether the status is between 100 and 399.
 - `r.url → String` — the final URL, after redirects.
-- `r.text → String` — the body (alias `r.body`).
+- `r.text → String` — the body (alias `r.body`). It must be UTF-8: other bytes throw `'utf-8' codec can't
+  decode the HTTP response from <url> at byte <n>` when it is read, so read `content` for anything else.
 - `r.content → Bytes` — the body as raw bytes. Chunked, gzip and deflate encoding of the transfer is already
   undone; a `.gz` file served as such still needs `gzip.decompress`.
 - `r.headers → Dict` — the response headers, spelled as received. Of repeated headers only the last is kept.
 - `r.cookies → Dict` — the cookies of the request and those the server set.
 - `r.header(name[, default])` — look up a header, ignoring case; `default` or `None` if absent.
-- `r.json()` — parse the body as JSON.
+- `r.json()` — parse the body as JSON; like `text`, it must be UTF-8.
 - `r.raiseforstatus() → Response` — throw if the status is 400 or more, else return the response.
 
 ### URL helpers
@@ -1065,10 +1071,12 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
   in `n` bytes is lost.
 - `s.getsockname() → List` — the local `[host, port]`.
 - `s.getpeername() → List` — the remote `[host, port]`.
-- `s.settimeout(seconds: Number) → None` — bound each later `connect`, send and receive; `0` means no limit.
-  A wait is at least a millisecond and at most 24 days. An operation that times out throws.
+- `s.settimeout(seconds: Number) → None` — bound each later `connect`, `accept`, send and receive, and the
+  handshake of `starttls`; `0` means no limit. A wait is at least a millisecond and at most 24 days. An
+  operation that times out throws `<operation> timed out after <seconds> s`, for example `recv timed out after
+  0.5 s` or `TLS handshake with example.com timed out after 2.0 s`, the same text on every system.
 - `s.setblocking(flag: Bool) → None` — switch blocking mode. In non-blocking mode an operation that would wait
-  throws.
+  throws `<operation> failed: <reason>` at once, with the system's reason; that is not a timeout.
 - `s.setsockopt(option: String, value: Integer) → None` — set `reuseaddr`, `broadcast`, `keepalive`, `rcvbuf`,
   `sndbuf`, `nodelay`, or `reuseport` where the system has it.
 - `s.getsockopt(option: String) → Integer` — read one of these, or `error`, `type` or `acceptconn`.
@@ -1731,7 +1739,9 @@ Both return `{"code": Integer, "stdout": String, "stderr": String}`. A failing p
 - After `timeout` seconds without returning, the program and those it started are killed (on POSIX, all but
   those that left its process group) and `process timed out` is thrown. `0` and `None` mean no limit; a
   negative number and NaN throw.
-- With `binary = True`, `stdout` and `stderr` are Bytes.
+- With `binary = True`, `stdout` and `stderr` are Bytes. Otherwise they are Strings, so the output must be
+  UTF-8: other bytes throw `'utf-8' codec can't decode the process's stdout at byte <n>` (or `stderr`). A
+  Windows program writing in the console's code page needs `binary = True` and a `decode` with that encoding.
 
 They throw if the program or the directory does not exist, or if the program writes more than 256 MiB to one
 stream.

@@ -36,6 +36,13 @@ elif m == "argsraw":
     io.write(chr(0).join(parts))
 elif m == "argcount":
     io.write(String(len(arglist) - 1))
+elif m == "rawecho" or m == "rawechoerr":
+    # bytes, not text: a text read of stdin refuses bytes that are not UTF-8, and Kirito has no binary standard
+    # streams, so the POSIX device files carry them
+    with io.open("/dev/stdin", "rb") as f:
+        var data = f.read()
+    with io.open("/dev/stdout" if m == "rawecho" else "/dev/stderr", "wb") as f:
+        f.write(data)
 """
 var fh = io.open(helper, "w")
 discard fh.write(src)
@@ -160,9 +167,9 @@ ok(both["stdout"] == "p" + chr(0) + "q" and both["code"] == 0, "binary stdout ca
 # >= 0x80 into a multi-byte UTF-8 sequence and corrupt a binary consumer. The `ki` echo helper is
 # byte-transparent, so a Bytes -> Bytes round-trip is exact even here.
 var rawEcho = Function(b):
-    return sys.createprocess(kc.command + [helper, "echo"], input = b, binary = True)["stdout"]
+    return sys.createprocess(kc.command + [helper, "rawecho"], input = b, binary = True)["stdout"]
 var rawEchoErr = Function(b):
-    return sys.createprocess(kc.command + [helper, "echoerr"], input = b, binary = True)["stderr"]
+    return sys.createprocess(kc.command + [helper, "rawechoerr"], input = b, binary = True)["stderr"]
 # high bytes (0x80-0xFF) + control bytes + invalid-UTF-8 sequences that String mode would mangle
 var binpayload = Bytes([255, 128, 195, 40, 0, 65, 10, 13, 26, 254, 192, 191])
 ok(type(rawEcho(binpayload)) == "Bytes", "binary=True returns Bytes")

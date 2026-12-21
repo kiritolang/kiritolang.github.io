@@ -1,8 +1,9 @@
 # tensor: einsum rejects an output label that appears twice (it once overran the output buffer) and still
 # computes transposes and traces; backward runs iteratively, so a chain thousands of operations deep finishes
 # with the exact gradient (y = y + x, d times, gives dy/dx = d); a non-differentiable operation on a tensor that
-# requires a gradient warns on stderr once per operation, and so does a Float-gradient tensor combined with a
-# Complex one (the gradient breaks, never silently). The warnings come from a child `ki`, whose stderr is read.
+# requires a gradient warns on stderr once per kind of operation (a second a.min() does not warn again), and so
+# does a Float-gradient tensor combined with a Complex one (the gradient breaks, never silently). The warnings come
+# from a child `ki`, whose stderr is read.
 var io = import("io")
 var t = import("tensor")
 var path = import("path")

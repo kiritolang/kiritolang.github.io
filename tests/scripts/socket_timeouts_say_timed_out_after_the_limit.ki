@@ -1,0 +1,68 @@
+# A call that a socket's timeout stops throws "<operation> timed out after <seconds> s", the same text on every
+# system, for plain sockets and the HTTP client alike; tls_handshake_with_a_silent_peer_times_out.ki covers HTTPS
+# and the TLS handshake. It used to throw the system's words for the stall ("recv failed: Resource temporarily
+# unavailable" on Linux). A socket without a timeout but in non-blocking mode keeps "failed": that stall is no
+# timeout. Each wait is short, so the whole program takes about two seconds.
+var io = import("io")
+var net = import("net")
+var time = import("time")
+var failure = Function(f):
+    try:
+        discard f()
+        return "no error"
+    catch as e:
+        return String(e)
+# The system's reason at the end of a "failed" message differs between systems: only what comes before it.
+var operation = Function(message): return message.split(":")[0]
+
+var listener = net.socket()
+listener.bind("127.0.0.1", 0)
+listener.listen(8)
+var port = listener.getsockname()[1]
+
+listener.settimeout(0.2)
+var t0 = time.monotonic()
+io.print(failure(Function(): return listener.accept()))
+io.print("accept waited about the limit", time.monotonic() - t0 >= 0.15)
+
+var client = net.Socket()
+client.settimeout(0.25)
+client.connect("127.0.0.1", port)
+var server = listener.accept()
+io.print(failure(Function(): return client.recv()))
+io.print(failure(Function(): return client.recv(1)))
+io.print(failure(Function(): return client.recvall()))
+# a fraction of a second as written, and a whole number of seconds
+client.settimeout(0.1)
+io.print(failure(Function(): return client.recv()))
+client.settimeout(1)
+discard server.send("x")
+io.print("data before the limit", client.recv())
+client.close()
+server.close()
+
+# send: the peer never reads, so its buffers fill and the next send waits for room
+var pair = net.socketpair()
+pair[0].settimeout(0.2)
+io.print(failure(Function(): return pair[0].send(Bytes([0]) * (64 * 1024 * 1024))))
+pair[0].close()
+pair[1].close()
+
+var udp = net.udpsocket()
+udp.bind("127.0.0.1", 0)
+udp.settimeout(0.15)
+io.print(failure(Function(): return udp.recvfrom()))
+# non-blocking: a call that cannot finish at once fails at once, with the system's reason, not as a timeout
+udp.setblocking(False)
+io.print(operation(failure(Function(): return udp.recvfrom())))
+udp.close()
+
+# the HTTP client: a server that accepts and never answers (the listener's backlog holds the connection)
+var stall = net.socket()
+stall.bind("127.0.0.1", 0)
+stall.listen(8)
+var url = "http://127.0.0.1:" + String(stall.getsockname()[1]) + "/"
+io.print(failure(Function(): return net.get(url, {"timeout": 0.3})))
+io.print(failure(Function(): return net.post(url, {"timeout": 0.2, "data": "x"})))
+stall.close()
+listener.close()

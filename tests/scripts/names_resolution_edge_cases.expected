@@ -1,0 +1,25 @@
+compile errors
+['io.print(f"{nope}")'] 1 [''] <dir>/main.ki:3:13: error: name 'nope' is not defined
+['class X(Nope):\n    pass'] 1 [''] <dir>/main.ki:3:9: error: name 'Nope' is not defined
+['nope[0] = 1'] 1 [''] <dir>/main.ki:3:1: error: name 'nope' is not defined
+['nope.a = 1'] 1 [''] <dir>/main.ki:3:1: error: name 'nope' is not defined
+['for i in nope:\n    pass'] 1 [''] <dir>/main.ki:3:10: error: name 'nope' is not defined
+['with nope as c:\n    pass'] 1 [''] <dir>/main.ki:3:6: error: name 'nope' is not defined
+['while nope:\n    pass'] 1 [''] <dir>/main.ki:3:7: error: name 'nope' is not defined
+['assert nope'] 1 [''] <dir>/main.ki:3:8: error: name 'nope' is not defined
+['throw nope'] 1 [''] <dir>/main.ki:3:7: error: name 'nope' is not defined
+['var a, b = nope'] 1 [''] <dir>/main.ki:3:12: error: name 'nope' is not defined
+['var f = Function(a = a): return a'] 1 [''] <dir>/main.ki:3:22: error: name 'a' is not defined
+['var g = Function():\n    return undefinedcall()\n'] 1 [''] <dir>/main.ki:4:12: error: name 'undefinedcall' is not defined
+run-time errors
+['var x = x'] 1 ['ran'] <dir>/main.ki:3:9: error: name 'x' is not defined
+['var f = Function():\n    io.print(later)\n    var later = 1\nf()'] 1 ['ran'] <dir>/main.ki:4:14: error: name 'later' is not defined
+['var v = 1\nvar f = Function():\n    var w = v\n    var v = 2\n    return w\nio.print(f())'] 1 ['ran'] <dir>/main.ki:5:13: error: name 'v' is not defined
+['var g = Function():\n    var a = bb\n    var bb = 5\n    return a\nio.print(g())'] 1 ['ran'] <dir>/main.ki:4:13: error: name 'bb' is not defined
+['try:\n    pass\ncatch as e:\n    pass\nio.print(e)'] 1 ['ran'] <dir>/main.ki:7:10: error: name 'e' is not defined
+['for i in range(0):\n    pass\nio.print(i)'] 1 ['ran'] <dir>/main.ki:5:10: error: name 'i' is not defined
+bound by then
+['try:\n    throw 1\ncatch as e:\n    pass\nio.print(e)'] 0 ['ran\n1'] 
+['for i in range(2):\n    pass\nio.print(i)'] 0 ['ran\n1'] 
+['if True:\n    var inner = 1\nio.print(inner)'] 0 ['ran\n1'] 
+['var x = 5\nvar x = x + 1\nio.print(x)'] 0 ['ran\n6'] 

@@ -50,11 +50,10 @@ inline void setLastErrorCode(int code) { ::WSASetLastError(code); }
 inline constexpr int kConnectPending = WSAEWOULDBLOCK;
 inline constexpr int kTimedOut = WSAETIMEDOUT;
 inline std::string lastError() { return "winsock error " + std::to_string(::WSAGetLastError()); }
-// True when the last socket error is a non-blocking/timeout stall (a recv under SO_RCVTIMEO that
-// expired), as opposed to a peer close or hard transport error. Lets the TLS read loop tell a
-// timed-out read apart from an end-of-stream close.
-inline bool lastErrorIsWouldBlock() {
-    int e = ::WSAGetLastError();
+// True when the last socket call stalled: a send, recv or accept that SO_RCVTIMEO/SO_SNDTIMEO stopped
+// (Windows reports WSAETIMEDOUT) or that a non-blocking socket could not finish at once.
+inline bool lastErrorIsStall() {
+    const int e = ::WSAGetLastError();
     return e == WSAEWOULDBLOCK || e == WSAETIMEDOUT;
 }
 // One-time Winsock startup, triggered the first time the net module is used.
@@ -75,11 +74,11 @@ inline void setLastErrorCode(int code) { errno = code; }
 inline constexpr int kConnectPending = EINPROGRESS;
 inline constexpr int kTimedOut = ETIMEDOUT;
 inline std::string lastError() { return std::strerror(errno); }
-// True when the last socket error is a non-blocking/timeout stall (a recv under SO_RCVTIMEO that
-// expired), as opposed to a peer close or hard transport error. Lets the TLS read loop tell a
-// timed-out read apart from an end-of-stream close.
-inline bool lastErrorIsWouldBlock() {
-    return errno == EWOULDBLOCK || errno == EAGAIN || errno == ETIMEDOUT;
+// True when the last socket call stalled: a send, recv or accept that SO_RCVTIMEO/SO_SNDTIMEO stopped
+// or that a non-blocking socket could not finish at once. ETIMEDOUT is not one: it is TCP giving up on the
+// peer, whatever the socket's timeout.
+inline bool lastErrorIsStall() {
+    return errno == EWOULDBLOCK || errno == EAGAIN;
 }
 // Ignore SIGPIPE process-wide so that writing to a peer that has closed its end returns EPIPE
 // (a catchable error) instead of killing the whole process with an uncatchable signal — the
@@ -178,6 +177,23 @@ inline bool setIoTimeout(socket_t s, double seconds) {
            ::setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, p, sizeof(limit)) == 0;
 }
 
+// The receive timeout the system holds for a socket, in seconds (0: none). An accepted socket inherits its
+// listener's on some systems and not on others; reading it back keeps a Socket's notion of its timeout true.
+inline double ioTimeout(socket_t s) {
+#if defined(_WIN32)
+    DWORD limit = 0;
+#else
+    timeval limit{};
+#endif
+    socklen_t len = static_cast<socklen_t>(sizeof(limit));
+    if (::getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<char*>(&limit), &len) != 0) return 0.0;
+#if defined(_WIN32)
+    return static_cast<double>(limit) / 1000.0;
+#else
+    return static_cast<double>(limit.tv_sec) + static_cast<double>(limit.tv_usec) / 1e6;
+#endif
+}
+
 // Wait until a connect in progress has finished, well or not: 1, or 0 on timeout, or -1 on error.
 inline int waitConnected(socket_t s, double seconds) {
 #if defined(_WIN32)
@@ -203,26 +219,30 @@ inline int waitConnected(socket_t s, double seconds) {
 #endif
 }
 
+enum class ConnectResult { connected, failed, timedOut };
+
 // Connect with a bounded wait. A plain blocking ::connect() to a black-hole host (silently dropped
 // SYNs) hangs for the OS default (tens of seconds to minutes) regardless of any SO_*TIMEO — those
 // only bound send/recv. When `seconds > 0` this connects in non-blocking mode and waits for the result.
-// Returns 0 on success, -1 on error/timeout (see lastError(); a timeout reports ETIMEDOUT /
-// WSAETIMEDOUT). Leaves the socket in blocking mode.
-inline int connectWithTimeout(socket_t s, const sockaddr* addr, socklen_t addrlen, double seconds) {
-    if (seconds <= 0) return ::connect(s, addr, addrlen);
-    if (!setBlocking(s, false)) return -1;
+// `timedOut` means that `seconds` passed; on `failed`, lastError() says why. Leaves the socket in blocking mode.
+inline ConnectResult connectWithTimeout(socket_t s, const sockaddr* addr, socklen_t addrlen, double seconds) {
+    if (seconds <= 0) return ::connect(s, addr, addrlen) == 0 ? ConnectResult::connected : ConnectResult::failed;
+    if (!setBlocking(s, false)) return ConnectResult::failed;
     int error = 0;
+    bool expired = false;
     if (::connect(s, addr, addrlen) != 0) {
         error = lastErrorCode();
         if (error == kConnectPending) {
             const int ready = waitConnected(s, seconds);
-            if (ready == 0) error = kTimedOut;
+            expired = ready == 0;
+            if (expired) error = kTimedOut;
             else if (ready < 0 || !getSockOptInt(s, SOL_SOCKET, SO_ERROR, error)) error = lastErrorCode();
         }
     }
     setBlocking(s, true);
     setLastErrorCode(error);
-    return error == 0 ? 0 : -1;
+    if (expired) return ConnectResult::timedOut;
+    return error == 0 ? ConnectResult::connected : ConnectResult::failed;
 }
 
 // A connected pair of sockets (like Python socket.socketpair). POSIX has a native socketpair() over

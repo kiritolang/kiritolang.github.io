@@ -16,6 +16,13 @@ var readFile = Function(name) -> String:
     with io.open(name, "r") as handle:
         return handle.read()
 var readIfPresent = Function(name) -> String: return readFile(name) if path.exists(name) else ""
+# A test program as the String the guest lexes: its bytes as they are. Some error cases hold bytes that are not
+# UTF-8 on purpose, for the lexer to report, and a text read refuses them; a BytesIO's content keeps them.
+var readSource = Function(name) -> String:
+    var buffer = io.BytesIO()
+    with io.open(name, "rb") as handle:
+        discard buffer.write(handle.read())
+    return buffer.getvalue()
 var nonEmptyLines = Function(text) -> List: return List(filter(Function(line): return line != "", text.split("\n")))
 
 # Out of scope: what pure Kirito cannot do, because it needs the operating system in a way no Kirito program
@@ -28,6 +35,7 @@ var TLS = "OpenSSL"
 var DEPTH = "recursion deeper than the host's call limit allows a guest"
 var SCALE = "a native complexity check: its 65536-bit loops through an interpreted interpreter take far over the time budget"
 var NATIVEMEMORY = "the native collector's handling of native buffers, measured as the process's peak memory: a guest's values are guest Lists"
+var RAWSTDIN = "standard input that is not UTF-8: a guest's standard input is a String, which cannot hold it"
 var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS, "scripts/probe_http_client_abuse": SOCKETS,
     "scripts/probe_surface": THREADS, "scripts/r10_net": SOCKETS, "scripts/r6_net": SOCKETS,
     "scripts/socket_connect_with_many_open_files": SOCKETS, "scripts/socket_extreme_time_limits": SOCKETS, "scripts/spec_net_primitives": SOCKETS,
@@ -37,12 +45,14 @@ var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS,
     "scripts/net_socket_fails_when_descriptors_run_out": SOCKETS, "scripts/getaddrinfo_without_a_type_lists_stream_and_dgram": SOCKETS,
     "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH, "scripts/bits_wide_operations_scale": SCALE, "scripts/gc_discarded_large_values_are_reclaimed": NATIVEMEMORY,
     "scripts/exceptions_deep": DEPTH, "scripts/recursion_limit_recovery_and_closures": DEPTH,
-    "scripts/import_nesting_depth_and_paths": DEPTH}
+    "scripts/import_nesting_depth_and_paths": DEPTH, "scripts/stdin_text_refuses_invalid_utf8": RAWSTDIN,
+    "scripts/socket_timeouts_say_timed_out_after_the_limit": SOCKETS, "scripts/tls_handshake_with_a_silent_peer_times_out": TLS,
+    "scripts/tls_client_against_python_server": TLS}
 # What a program needs that the self-host cannot provide, or "".
 var missing = Function(name) -> String:
     if name in EXCLUDED:
         return EXCLUDED[name]
-    return THREADS if "import(\"parallel\")" in readFile(TESTS + "/" + name + ".ki") else ""
+    return THREADS if "import(\"parallel\")" in readSource(TESTS + "/" + name + ".ki") else ""
 # Programs taking more than about a minute: only run in full.
 var SLOW = Set(["scripts/cov_hash_compress", "scripts/r4_compress_regex", "scripts/r5_serde", "scripts/r8_serde_data",
     "scripts/random_prng_quality", "scripts/spec_audit_v114", "scripts/unit_compress_hash_deep", "scripts/unit_hash",
@@ -79,7 +89,7 @@ var runCase = Function(name) -> String:
     # The native search order: the standard library, the program's own directory, then the current directory.
     var dirs = [STDMODS, TESTS + "/errors" if mustFail else SCRIPTS, "."]
     try:
-        var got = kirito.runProgram(readFile(base + ".ki"), readIfPresent(base + ".in"), dirs, arguments, base + ".ki")
+        var got = kirito.runProgram(readSource(base + ".ki"), readIfPresent(base + ".in"), dirs, arguments, base + ".ki")
         if mustFail:
             return "ran without an error"
         var want = readFile(base + ".expected")

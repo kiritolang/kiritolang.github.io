@@ -1,0 +1,19 @@
+randomurlsafe lengths [0, 2, 3, 4, 6, 7, 8]
+randomhex(1) 2 randombytes(1) 1
+keyword 3 4 4
+error: randombytes: count too large
+error: randomhex: count too large
+error: randomurlsafe: count too large
+error: randombytes: count too large
+error: randombytes: count must be non-negative
+[None] error: randombytes n expected Integer, got 'None' | error: randombelow n expected Integer, got 'None'
+[True] error: randombytes n expected Integer, got 'Bool' | error: randombelow n expected Integer, got 'Bool'
+[1.0] error: randombytes n expected Integer, got 'Float' | error: randombelow n expected Integer, got 'Float'
+[18446744073709551616] error: randombytes n expected Integer, got 'BigInt' | error: randombelow n expected Integer, got 'BigInt'
+['3'] error: randombytes n expected Integer, got 'String' | error: randombelow n expected Integer, got 'String'
+error: randombelow() missing required argument 'n'
+error: randombelow() takes at most 1 positional argument(s) but 2 given
+error: randombytes() got an unexpected keyword argument 'm'
+randombelow(3 * 2**61): outside 0 unbiased True
+randombelow(2**63 - 1) in range True
+randombelow(2) gives only 0 and 1 True randombelow(1) always 0 0

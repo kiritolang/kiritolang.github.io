@@ -1,9 +1,10 @@
 # The TLS client (HTTPS and Socket.starttls) against tests/net_tls_server.py with its --modes ports (moved from a
 # C++ unit test): certificate and host-name failures named as such, chunked/gzip/large bodies over TLS,
 # starttls before and after plaintext, byte-exact binary echo, and peers that abort, answer in plaintext or stay
-# silent. spec_net_tls.ki covers verify=False/True and SSL_CERT_FILE trust. The script needs a TLS build and is
-# registered only for one. Like spec_net_tls, only a missing python3 or openssl command skips the server part
-# (reported on stderr); the server checks are compared in the script and print one line, which a skip prints too.
+# silent. spec_net_tls.ki covers verify=False/True and SSL_CERT_FILE trust. The script needs a TLS build, python3,
+# the openssl command and a POSIX shell, and is registered only where they exist; a missing tool is a failure, never
+# a skip that prints the pass line. tests/unit/test_net_tls.cpp covers the client where this cannot run. The server
+# checks are compared in the script and print one line.
 var net = import("net")
 var io = import("io")
 var sys = import("sys")
@@ -43,13 +44,8 @@ var finish = Function():
     io.print("tls client checks:", "all hold" if len(problems) == 0 else problems)
     sys.exit(0)
 
-# Only an absent command skips: a python3 without the modules the server needs is a setup failure, not a skip.
-if sys.shell("command -v python3 >/dev/null 2>&1", None, "", 5)["code"] != 0:
-    io.eprint("skipped tls client checks: no python3")
-    finish()
-if sys.shell("command -v openssl >/dev/null 2>&1", None, "", 5)["code"] != 0:
-    io.eprint("skipped tls client checks: no openssl command")
-    finish()
+assert sys.shell("command -v python3 >/dev/null 2>&1", None, "", 5)["code"] == 0, "the tls client checks need python3"
+assert sys.shell("command -v openssl >/dev/null 2>&1", None, "", 5)["code"] == 0, "the tls client checks need the openssl command"
 var imports = sys.shell("python3 -c 'import ssl, socket, threading, gzip'", None, "", 30)
 assert imports["code"] == 0, "python3 cannot import what the server needs: " + imports["stderr"]
 var server = "tests/net_tls_server.py"
@@ -79,7 +75,10 @@ var ports = []
 var attempt = 0
 while attempt < 300 and len(ports) == 0:
     if path.exists(portfile):
-        for p in io.open(portfile, "r").read().split(" "):
+        var text = ""
+        with io.open(portfile, "r") as f:
+            text = f.read()
+        for p in text.split(" "):
             ports.append(Integer(p))
     else:
         time.sleep(0.1)
@@ -182,11 +181,11 @@ if up:
     # hostile peers end the handshake with an error, never a crash or a hang
     for offset in [3, 4]:
         s = connect(offset)
-        expect("hostile " + String(offset), failure(Function(): return s.starttls(verify = False)) != "no error", True)
+        expect("hostile " + String(offset), failure(Function(): return s.starttls(verify = False)).startswith("TLS handshake with 127.0.0.1 failed"), True)
         s.close()
     s = connect(5, 0.3)
     var t0 = time.monotonic()
-    expect("silent peer", failure(Function(): return s.starttls(verify = False)) != "no error", True)
+    expect("silent peer", failure(Function(): return s.starttls(verify = False)), "TLS handshake with 127.0.0.1 timed out after 0.3 s")
     expect("silent peer bounded", time.monotonic() - t0 < 1.5, True)
     s.close()
 else:

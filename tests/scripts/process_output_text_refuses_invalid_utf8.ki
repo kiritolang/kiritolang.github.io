@@ -1,0 +1,35 @@
+# sys.createprocess and sys.shell return a process's output as Strings unless binary = True, and a String holds
+# UTF-8: output with other bytes throws "'utf-8' codec can't decode the process's stdout at byte <offset>: invalid
+# UTF-8 byte sequence" (or stderr), the offset counted from the start of that stream. It used to return a String
+# holding the bytes. binary = True returns them unchanged as Bytes, and valid output (all character widths, NUL
+# and control bytes) reads as before. The child is `ki` itself; it writes raw bytes by printing a BytesIO's content,
+# which holds the bytes as they are.
+var io = import("io")
+var sys = import("sys")
+var kc = import("kichild")
+var dir = kc.scratch("process_output_text_refuses_invalid_utf8")
+var path = import("path")
+var child = path.join(dir, "emit.ki")
+kc.write(child, "var io = import(\"io\")\nvar b = io.BytesIO()\ndiscard b.write(Bytes(List(map(Integer, arglist[1:]))))\n" +
+         "io.write(b.getvalue(), stream = io.stdout if arglist[0] == \"out\" else io.stderr)\n")
+var run = Function(stream, bytes, binary):
+    try:
+        var r = sys.createprocess(kc.command + [child, stream] + List(map(String, bytes)), binary = binary)
+        return [r["code"], r["stdout"], r["stderr"]]
+    catch as e:
+        return "error: " + String(e)
+for stream in ["out", "err"]:
+    io.print(stream, "FF after 'ab'", run(stream, [0x61, 0x62, 0xFF], False))
+    io.print(stream, "surrogate ED A0 80 at 0", run(stream, [0xED, 0xA0, 0x80, 0x0A], False))
+    io.print(stream, "overlong C1 81 at 1", run(stream, [0x0A, 0xC1, 0x81], False))
+    io.print(stream, "cut short E2 82 at the end", run(stream, [0x78, 0xE2, 0x82], False))
+    io.print(stream, "binary", run(stream, [0x61, 0xFF, 0xED, 0xA0, 0x80, 0x00], True))
+    io.print(stream, "valid", run(stream, List(("a" + chr(233) + chr(8364) + chr(128512) + chr(0) + chr(1) + "\n").encode()), False))
+# sys.shell takes the same path
+var viashell = Function():
+    try:
+        return sys.shell("\"" + path.executable + "\"" + kc.flagtext + " \"" + child + "\" out 111 107 255")["stdout"]
+    catch as e:
+        return "error: " + String(e)
+io.print("shell", viashell())
+path.rmtree(dir)

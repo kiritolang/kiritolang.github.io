@@ -24,5 +24,5 @@ café
 "a\u0000b"
 3
 JSON parse error: expected string key
-JSON parse error: unexpected character
+JSON parse error: unexpected end of input
 cannot serialize a cyclic structure to JSON

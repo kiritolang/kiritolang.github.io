@@ -1,0 +1,23 @@
+HEAD 200 [''] 1 HEAD /rec/head HTTP/1.1
+POST then 301 POST /rec/r301 HTTP/1.1 ['payload'] -> GET /rec/to HTTP/1.1 [''] None 200
+POST then 302 POST /rec/r302 HTTP/1.1 ['payload'] -> GET /rec/to HTTP/1.1 [''] None 200
+POST then 303 POST /rec/r303 HTTP/1.1 ['payload'] -> GET /rec/to HTTP/1.1 [''] None 200
+POST then 307 POST /rec/r307 HTTP/1.1 ['payload'] -> POST /rec/to HTTP/1.1 ['payload'] Content-Length: 7 200
+POST then 308 POST /rec/r308 HTTP/1.1 ['payload'] -> POST /rec/to HTTP/1.1 ['payload'] Content-Length: 7 200
+HEAD then 302 -> HEAD /rec/to HTTP/1.1 200
+HEAD then 303 -> HEAD /rec/to HTTP/1.1 200
+PUT then 303 -> GET /rec/to HTTP/1.1 ['']
+auth sent first Authorization: Basic dXNlcjpwYXNz
+auth after a port change None 200 True
+auth on the same host and port Authorization: Basic dXNlcjpwYXNz
+allowredirects False 302 /rec/to
+maxredirects 0 302
+302 without Location 302 moved
+{'timeout': -1} -> net: option 'timeout' must be >= 0
+{'maxredirects': -1} -> net: option 'maxredirects' must be >= 0
+{'allowredirects': 1} -> net: option 'allowredirects' must be a Bool, got Integer
+{'timeout': '5'} -> net: option 'timeout' must be a number of seconds, got String
+{'auth': ['only-user']} -> net: option 'auth' must be [user, password] with two Strings, got List
+{'headers': [1]} -> net: option 'headers' must be a Dict, got List
+{'nosuchoption': 1} -> net: unknown option 'nosuchoption' (valid: headers, params, data, json, files, auth, cookies, timeout, allowredirects, maxredirects, verify)
+server queue empty True

@@ -1,0 +1,6 @@
+héllo
+error: 'utf-8' codec can't decode stdin at byte 8: invalid UTF-8 byte sequence
+third
+['fourth 😀', "error: 'utf-8' codec can't decode stdin at byte 36: invalid UTF-8 byte sequence"]
+error: 'utf-8' codec can't decode stdin at byte 48: invalid UTF-8 byte sequence
+at the end [''] ['']

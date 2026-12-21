@@ -1,0 +1,57 @@
+# Native values through both graph codecs (serialize = text, dump = binary), the cases
+# native_values_round_trip_both_codecs.ki does not reach: a Tensor holding NaN, inf, -inf and the smallest
+# subnormal (== cannot compare NaN, so elements are printed with repr()), a Complex tensor (its dtype and
+# elements, the -0.0 imaginary part checked by sign), a Matrix holding NaN (restored NaN, and unequal to the
+# original as NaN is to itself), a Tensor that requires a gradient (refused by both codecs, naming the fix),
+# both Random generators continuing their stream after a checkpoint and a never-used Random, a DateTime equal and
+# hashing alike after the trip, and one native value referenced twice staying one object.
+var io = import("io")
+var ser = import("serialize")
+var dmp = import("dump")
+var tensor = import("tensor")
+var matrix = import("matrix")
+var complex = import("complex")
+var random = import("random")
+var time = import("time")
+var math = import("math")
+var hash = import("hash").hash
+var both = Function(v):
+    return [ser.loads(ser.dumps(v)), dmp.loads(dmp.dumps(v))]
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var reprs = Function(xs):
+    var out = []
+    for x in xs:
+        out.append(x.repr())
+    return out
+
+for x in both(tensor.Tensor([math.nan, math.inf, -math.inf, 5e-324, -0.0])):
+    io.print("float tensor", reprs(x.tolist()), x.shape())
+for x in both(tensor.Tensor([complex.of(1, 2), complex.of(0.0, -0.0)], dtype = "Complex")):
+    var items = x.tolist()
+    io.print("complex tensor", type(items[0]), items[0].re, items[0].im, items[1].re, math.copysign(1.0, items[1].im))
+var m = matrix.Matrix([[math.nan, 1.0]])
+for x in both(m):
+    io.print("NaN matrix", x.get(0, 0).repr(), x.get(0, 1), x == m)
+var g = tensor.Tensor([1.0, 2.0], requiresgrad = True)
+io.print(attempt(Function(): return ser.dumps(g)))
+io.print(attempt(Function(): return dmp.dumps(g)))
+io.print("detached copy", both(g.detach())[1].tolist())
+for gen in ["xoshiro", "mersenne_twister"]:
+    var r = random.Random(77, generator = gen)
+    discard r.random()
+    var pair = both(r)
+    var a = r.random()
+    var b = r.randint(0, 1000000000)
+    io.print(gen, pair[0].random() == a, pair[1].random() == a, pair[0].randint(0, 1000000000) == b, pair[1].randint(0, 1000000000) == b)
+var fresh = both(random.Random(9))
+io.print("never used", fresh[0].random() == random.Random(9).random(), fresh[1].random() == random.Random(9).random())
+var d = time.make(2021, 12, 31, 23, 59, 59)
+for x in both(d):
+    io.print(x, x == d, hash(x) == hash(d), {d: 1}[x])
+var c = complex.of(1, 1)
+var pair = both([c, c, matrix.identity(2)])
+io.print("shared native", id(pair[0][0]) == id(pair[0][1]), id(pair[1][0]) == id(pair[1][1]), pair[0][2] == matrix.identity(2), pair[1][2] == matrix.identity(2))

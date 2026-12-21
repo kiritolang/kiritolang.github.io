@@ -1,0 +1,12 @@
+accept timed out after 0.2 s
+accept waited about the limit True
+recv timed out after 0.25 s
+recv timed out after 0.25 s
+recvall timed out after 0.25 s
+recv timed out after 0.1 s
+data before the limit b'x'
+send timed out after 0.2 s
+recvfrom timed out after 0.15 s
+recvfrom failed
+recv timed out after 0.3 s
+recv timed out after 0.2 s

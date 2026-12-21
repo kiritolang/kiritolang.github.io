@@ -41,7 +41,7 @@ bad-chunk-size throws: HTTP response body: malformed chunk
 bad-gzip throws: HTTP response body: could not decode Content-Encoding 'gzip' (gzip: stream too short)
 empty throws: HTTP response: the connection closed without one
 fuzz round trips 2000 []
-read timeout throws: recv failed
+read timeout throws: recv timed out after 0.2 s
 timeout under 1.5 s True
 refused throws: could not connect to 127.0.0.1
 quote a%20b%2Fc a b/c

@@ -31,6 +31,31 @@ int main() {
     // Stored block with LEN=5 but a body shorter than 5 bytes -> "truncated stored block".
     CHECK(inflateErr(std::string("\x01\x05\x00\xfa\xff\x41", 6)) == "truncated stored block");
 
+    // The output cap (kMaxInflateOut, 256 MiB, the zip-bomb guard). Kirito reaches it only by inflating past
+    // 256 MiB, about 0.8 GB of memory, so the same inflateImpl runs here with a small cap. Exactly the cap is
+    // accepted and one byte more throws, on both paths: Huffman blocks (checked before each token, so the
+    // end-of-block code is never reached past the cap) and stored blocks (checked before the copy).
+    auto capped = [](const std::string& in, std::size_t maxOut) -> std::string {
+        std::size_t consumed = 0;
+        try { return std::to_string(deflate::inflateImpl(in, maxOut, &consumed).size()); }
+        catch (const deflate::DeflateError& e) { return e.what(); }
+    };
+    const std::string thousand(1000, 'a');
+    const std::string squeezed = deflate::compress(thousand);   // back-references: a tiny stream for 1000 bytes
+    CHECK(squeezed.size() < 100);
+    CHECK(capped(squeezed, 1000) == "1000");
+    CHECK(capped(squeezed, 999) == "decompressed data exceeds the size limit");
+    CHECK(capped(squeezed, 0) == "decompressed data exceeds the size limit");
+    const std::string stored("\x01\x05\x00\xfa\xff" "ABCDE", 10);   // one final stored block of 5 bytes
+    CHECK(capped(stored, 5) == "5");
+    CHECK(capped(stored, 4) == "decompressed data exceeds the size limit");
+    // Two stored blocks of 5: the second starts past a cap of 9 and is refused before its copy.
+    const std::string twoStored = std::string("\x00\x05\x00\xfa\xff" "ABCDE", 10) + stored;
+    CHECK(capped(twoStored, 10) == "10");
+    CHECK(capped(twoStored, 9) == "decompressed data exceeds the size limit");
+    // An empty final stored block inflates to nothing under any cap, 0 included.
+    CHECK(capped(std::string("\x01\x00\x00\xff\xff", 5), 0) == "0");
+
     if (kitest::failures == 0) std::printf("test_compress_hash_deep: all passed\n");
     return RUN_TESTS();
 }

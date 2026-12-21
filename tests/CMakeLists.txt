@@ -51,6 +51,11 @@ kirito_test(test_hash_crypto unit/test_hash_crypto.cpp)
 kirito_test(test_regex unit/test_regex.cpp)
 kirito_test(test_regex_corpus unit/test_regex_corpus.cpp)
 kirito_test(test_io unit/test_io.cpp)
+# The TLS client against an OpenSSL server in the test's own process: it needs only the TLS build, so it runs where
+# the Python-server goldens below cannot (no python3, openssl command or POSIX shell, e.g. Windows). Without TLS the
+# TU is a main returning 77, which CTest reports as skipped.
+kirito_test(test_net_tls unit/test_net_tls.cpp)
+set_tests_properties(test_net_tls PROPERTIES SKIP_RETURN_CODE 77)
 # kpm end-to-end integration: drives the REAL kpm under `ki` against a localhost mock git host
 # (GitHub- and GitLab-shaped), exercising install/deps/semver/update/remove/version-conflict and every
 # misconfiguration failure mode. Needs python3 + the built `ki`; skipped if python3 is absent.
@@ -146,7 +151,23 @@ kirito_test(bench bench/bench.cpp)
 # -DKIRITO_ENABLE_TLS=OFF (the asan-notls variant) those operations throw a clear "requires
 # KIRITO_ENABLE_TLS" error, so the goldens are not registered there. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
-set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers tls_client_against_python_server)
+set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers tls_client_against_python_server
+    tls_handshake_with_a_silent_peer_times_out)
+# Goldens that start tests/net_tls_server.py through a POSIX shell, which needs python3 and the openssl command. They
+# fail when a tool is missing (a skip that printed the pass line would pass having tested nothing), so they are
+# registered only where all three are found; elsewhere unit/test_net_tls.cpp still runs the TLS client, and the
+# configure step says what was left out.
+set(python_tls_scripts spec_net_tls tls_client_against_python_server)
+find_program(KIRITO_TLS_PYTHON python3)
+find_program(KIRITO_TLS_OPENSSL openssl)
+find_program(KIRITO_TLS_SH sh)
+set(_kirito_python_tls_ready FALSE)
+if(KIRITO_TLS_PYTHON AND KIRITO_TLS_OPENSSL AND KIRITO_TLS_SH AND NOT WIN32)
+    set(_kirito_python_tls_ready TRUE)
+elseif(KIRITO_ENABLE_TLS)
+    message(STATUS "Not registering ${python_tls_scripts}: they need python3, the openssl command and a POSIX sh "
+                   "(found: '${KIRITO_TLS_PYTHON}' '${KIRITO_TLS_OPENSSL}' '${KIRITO_TLS_SH}'); test_net_tls covers the TLS client")
+endif()
 # Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion and
 # net_socket_fails_when_descriptors_run_out use up every file descriptor, and the sanitizer runtime needs one of its
 # own to inspect memory (it reports a false "invalid vptr"); recursion_limit_is_1000 pins the release call limit,
@@ -165,6 +186,7 @@ function(kirito_require_goldens listname)
     endforeach()
 endfunction()
 kirito_require_goldens(tls_only_scripts ${tls_only_scripts})
+kirito_require_goldens(python_tls_scripts ${python_tls_scripts})
 kirito_require_goldens(no_sanitizer_scripts ${no_sanitizer_scripts})
 # Every golden also runs with --no-inline against the same .expected, traceback-printing ones included: an inlined
 # call keeps its traceback frame (2.0.0), so no golden's output depends on inlining. There is no exclusion list.
@@ -176,6 +198,9 @@ foreach(script ${ki_scripts})
         continue()
     endif()
     if((nm IN_LIST tls_only_scripts) AND NOT KIRITO_ENABLE_TLS)
+        continue()
+    endif()
+    if((nm IN_LIST python_tls_scripts) AND NOT _kirito_python_tls_ready)
         continue()
     endif()
     if((nm IN_LIST no_sanitizer_scripts) AND NOT _kirito_sanitized EQUAL -1)
@@ -293,11 +318,11 @@ foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversaria
            parallel_mapreduce_partial_sums_match_serial
            http_client_error_paths http_client_protocol http_head_after_303_stays_head
            http_redirect_absolute_location_dot_segments http_redirect_rfc3986_examples
-           http_response_header_with_non_string_keys http_client_against_scripted_server
+           http_response_header_with_non_string_keys http_client_against_scripted_server http_client_redirect_rules_and_head
            tls_client_against_python_server)
     if(TEST script_${nm})
         set_tests_properties(script_${nm} script_${nm}_noinl PROPERTIES TIMEOUT 60)
-    elseif(NOT (nm IN_LIST tls_only_scripts))
+    elseif(NOT (nm IN_LIST tls_only_scripts) AND NOT (nm IN_LIST python_tls_scripts))
         message(FATAL_ERROR "the timeout list names '${nm}', which is not a registered golden")
     endif()
 endforeach()
