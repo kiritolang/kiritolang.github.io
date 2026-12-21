@@ -1,0 +1,17 @@
+# path.getcwd() when the current directory has been removed: the system cannot give its path, so getcwd throws
+# (as Python's os.getcwd does) instead of returning "" (a String that is not a path; joining onto it gives a
+# relative path that resolves nowhere). A child runs in a directory it removes. Windows refuses to remove the
+# current directory of a running process, so there the case cannot arise.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+if sys.platform == "windows":
+    io.print("getcwd throws: True")
+else:
+    var d = path.join(path.gettempdir(), "kirito_getcwd_gone")
+    discard path.mkdir(d, existok = True)
+    var child = path.join(path.gettempdir(), "kirito_getcwd_gone_child.ki")
+    with io.open(child, "w") as f:
+        f.write("var path = import(\"path\")\nvar io = import(\"io\")\ndiscard path.rmtree(path.getcwd())\ntry:\n    io.print(\"getcwd returned\", [path.getcwd()])\ncatch as e:\n    io.print(\"getcwd throws:\", String(e).startswith(\"getcwd: \"))\n")
+    io.print(sys.createprocess([path.executable, child], cwd = d)["stdout"].strip())
+    discard path.remove(child)

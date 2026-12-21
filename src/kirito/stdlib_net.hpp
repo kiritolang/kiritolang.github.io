@@ -1453,7 +1453,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
             net::requireAddressFamily(host, s.family, "bind");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err, /*passive=*/true))
-                throw KiritoError("bind: cannot resolve host '" + host + "': " + err);
+                throw KiritoError("bind: could not resolve host '" + host + "': " + err);
             if (::bind(s.fd, reinterpret_cast<sockaddr*>(&ss), sl) != 0)
                 throw KiritoError("bind failed: " + netcompat::lastError());
             return vm.none();

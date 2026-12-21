@@ -1,0 +1,12 @@
+FNAME without its NUL !! gzip: truncated header/stream
+FCOMMENT without its NUL !! gzip: truncated header/stream
+FEXTRA longer than the stream !! gzip: truncated header/stream
+FHCRC past the end !! gzip: truncated header/stream
+FEXTRA of length 0 -> b'hi'
+FEXTRA of 3 bytes -> b'hi'
+FHCRC (not checked) -> b'hi'
+FTEXT -> b'hi'
+empty FNAME -> b'hi'
+FNAME and FCOMMENT -> b'hi'
+all optional fields -> b'hi'
+second member !! gzip: truncated header/stream

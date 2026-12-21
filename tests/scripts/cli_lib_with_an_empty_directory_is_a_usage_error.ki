@@ -1,0 +1,20 @@
+# "--lib=" and --lib "" named no directory but were accepted, silently adding "" to the import path; they are the
+# usage error that --lib without a value is (exit 2, "ki: --lib needs a directory", the script not run). A real
+# directory after them still works, and "--lib=" with a value is unchanged.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var dir = path.join(path.gettempdir(), "kirito_lib_empty")
+discard path.mkdir(dir, existok = True)
+var program = path.join(dir, "main.ki")
+with io.open(program, "w") as f:
+    f.write("var io = import(\"io\")\nio.print(\"ran\")\n")
+var run = Function(options):
+    var r = sys.createprocess([path.executable] + options + [program])
+    io.print(options, r["code"], [r["stdout"].strip()], [r["stderr"].strip()])
+run(["--lib="])
+run(["--lib", ""])
+run(["--lib=."])
+run(["--lib", "."])
+run(["--lib=.", "--lib="])
+discard path.rmtree(dir)

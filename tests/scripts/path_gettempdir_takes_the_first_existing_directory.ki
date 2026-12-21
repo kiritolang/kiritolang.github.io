@@ -1,0 +1,62 @@
+# path.gettempdir() takes the first of TMPDIR, TMP and TEMP that names an existing directory, then the platform
+# default (/tmp on POSIX, GetTempPathW on Windows), and returns it as written. A variable that is not set, empty,
+# missing, or a file is skipped. It used only the first variable that was set (libstdc++'s temp_directory_path)
+# and fell back to "/tmp" silently, even when TMP named a good directory, and "/tmp" is no path on Windows.
+# When nothing is usable it throws, listing every candidate: on POSIX /tmp always exists, so only Windows (where
+# GetTempPathW itself answers with the unusable TMP) reaches that here. fasttemp() is /dev/shm where that exists
+# (Linux), else the same as gettempdir(). Each case runs in a child, the variables set for it alone.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var windows = sys.platform == "windows"
+var base = path.join(path.gettempdir(), "kirito_gettempdir_order")
+discard path.rmtree(base, missingok = True)
+var good1 = path.join(base, "good1")
+var good2 = path.join(base, "good2")
+discard path.mkdir(good1)
+discard path.mkdir(good2)
+var missing = path.join(base, "missing")
+var afile = path.join(base, "afile")
+with io.open(afile, "w") as f:
+    f.write("not a directory")
+var child = path.join(base, "child.ki")
+with io.open(child, "w") as f:
+    f.write("var path = import(\"path\")\nvar io = import(\"io\")\nfor fn in [path.gettempdir, path.fasttemp]:\n    try:\n        io.print(fn())\n    catch as e:\n        io.print(\"ERR \" + String(e))\n")
+var names = ["TMPDIR", "TMP", "TEMP"]
+var saved = []
+for n in names:
+    saved.append(sys.getenv(n))
+var labels = {good1: "good1", good2: "good2", missing: "missing", afile: "afile", "": "''"}
+# Runs the child with the three variables set to `values` (None = unset); answers [gettempdir, fasttemp].
+var run = Function(values):
+    for i in range(3):
+        if values[i] == None:
+            sys.unsetenv(names[i])
+        else:
+            sys.setenv(names[i], values[i])
+    return sys.createprocess([path.executable, child])["stdout"].strip().split("\n")
+var show = Function(label, values):
+    var r = run(values)
+    var fast = r[1] == "/dev/shm" or r[1] == r[0]
+    io.print(label, "->", labels.get(r[0], r[0]), "| fasttemp", fast)
+show("all three good", [good1, good2, good2])
+show("TMPDIR missing", [missing, good2, None])
+show("TMPDIR a file, TMP missing", [afile, missing, good1])
+show("TMPDIR empty, TMP unset", ["", None, good2])
+show("only TEMP", [None, None, good1])
+show("TMPDIR unset, TMP a file", [None, afile, good2])
+# Nothing set: the platform default, an existing directory, which is /tmp exactly on POSIX.
+var r = run([None, None, None])
+io.print("nothing set -> a directory", path.isdir(r[0]), "| /tmp exactly on POSIX", (r[0] == "/tmp") != windows)
+# Nothing usable: POSIX falls back to /tmp; on Windows the default (GetTempPathW, which reads TMP) is no directory
+# either, so it throws and names every candidate and its value.
+r = run([missing, afile, ""])
+var listed = "none of these is an existing directory: TMPDIR ('" + missing + "'), TMP ('" + afile + "'), TEMP (''), the default ("
+var expected = r[0].startswith("ERR gettempdir: " + listed) if windows else r[0] == "/tmp"
+io.print("nothing usable -> the default or a listing error", expected)
+for i in range(3):
+    if saved[i] == None:
+        sys.unsetenv(names[i])
+    else:
+        sys.setenv(names[i], saved[i])
+discard path.rmtree(base)

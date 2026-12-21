@@ -3,11 +3,16 @@
 
 #include <cstring>
 #include <filesystem>
+#include <mutex>
+#include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "collections.hpp"
+#include "env_compat.hpp"   // the temp-directory variables, read under envMutex
 #include "native.hpp"
+#include "proc_compat.hpp"  // wideToUtf8 (Windows)
 
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -70,6 +75,51 @@ inline std::string currentExecutablePath() {
 // The message of an OS failure of `op` on `path`: it names the path, which the OS text alone does not.
 inline std::string pathFailure(const char* op, const std::string& path, const std::error_code& ec) {
     return std::string(op) + ": '" + path + "': " + ec.message();
+}
+
+// Where a temporary directory may come from: an environment variable (`value` is nullopt when it is not set) or,
+// last, the platform default.
+struct TempDirectoryCandidate {
+    std::string source;
+    std::optional<std::string> value;
+};
+
+// The first candidate that names an existing directory, verbatim. When none does, the error lists every candidate
+// and its value: a silent fallback to a directory the user did not choose (or /tmp on Windows) hides the mistake.
+inline std::string firstTempDirectory(const char* op, const std::vector<TempDirectoryCandidate>& candidates) {
+    std::string tried;
+    for (const auto& c : candidates) {
+        std::error_code ec;
+        if (c.value && std::filesystem::is_directory(*c.value, ec)) return *c.value;
+        tried += (tried.empty() ? "" : ", ") + c.source + (c.value ? " ('" + *c.value + "')" : " (not set)");
+    }
+    throw KiritoError(std::string(op) + ": none of these is an existing directory: " + tried);
+}
+
+// The directory the system names when no variable does: on Windows the one GetTempPathW gives, else /tmp.
+inline std::optional<std::string> platformTempDirectory() {
+#if defined(_WIN32)
+    wchar_t buf[MAX_PATH + 1];
+    const DWORD n = ::GetTempPathW(static_cast<DWORD>(std::size(buf)), buf);
+    if (n == 0 || n >= std::size(buf)) return std::nullopt;
+    std::string dir = proccompat::wideToUtf8(buf, static_cast<int>(n));
+    if (dir.size() > 3 && (dir.back() == '\\' || dir.back() == '/')) dir.pop_back();   // a drive root keeps its separator
+    return dir;
+#else
+    return std::string("/tmp");
+#endif
+}
+
+// The candidates in the order Python's tempfile and POSIX use them. The variables are read together, under
+// envMutex, so a worker's concurrent sys.setenv cannot race the read.
+inline std::vector<TempDirectoryCandidate> tempDirectoryCandidates() {
+    std::vector<TempDirectoryCandidate> out;
+    {
+        std::lock_guard<std::mutex> lock(envMutex());
+        for (const char* name : {"TMPDIR", "TMP", "TEMP"}) out.push_back({name, readEnvironmentVariable(name)});
+    }
+    out.push_back({"the default", platformTempDirectory()});
+    return out;
 }
 
 // The largest mode chmod takes: the permission bits plus setuid, setgid and sticky.
@@ -198,17 +248,18 @@ public:
             }
             return out;
         });
+        // getcwd() of a directory that has been removed has no path to give: "" would join into a relative path.
         m.fn("getcwd", {}, "String", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::current_path(ec).string());
+            const std::filesystem::path cwd = std::filesystem::current_path(ec);
+            if (ec) throw KiritoError("getcwd: " + ec.message());
+            return Value(vm, cwd.string());
         });
-        // gettempdir() -> the system temp directory (honors TMPDIR/TMP/TEMP, falls back to /tmp) — a
+        // gettempdir() -> the first of TMPDIR, TMP, TEMP and the platform default that is an existing directory — a
         // stable scratch location to build temp file paths with path.join. A filesystem location, so
         // (like path.executable) it lives here in `path`, the single home for path/filesystem surface.
         m.fn("gettempdir", {}, "String", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
-            std::error_code ec;
-            auto p = std::filesystem::temp_directory_path(ec);
-            return Value(vm, ec ? std::string("/tmp") : p.string());
+            return Value(vm, firstTempDirectory("gettempdir", tempDirectoryCandidates()));
         });
         // fasttemp() -> the FASTEST available scratch directory: a RAM-backed tmpfs where the OS
         // publishes one (Linux `/dev/shm`), otherwise the ordinary system temp dir. Portable and
@@ -217,15 +268,13 @@ public:
         // gettempdir() on macOS/Windows, which expose no public RAM disk. Same usage as gettempdir:
         // build a path with path.join(path.fasttemp(), name).
         m.fn("fasttemp", {}, "String", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
-            std::error_code ec;
 #if !defined(_WIN32)
             // Linux exposes a world-writable tmpfs at /dev/shm; prefer it when it is a real directory.
+            std::error_code ec;
             if (std::filesystem::is_directory("/dev/shm", ec) && !ec)
                 return Value(vm, std::string("/dev/shm"));
-            ec.clear();
 #endif
-            auto p = std::filesystem::temp_directory_path(ec);
-            return Value(vm, ec ? std::string("/tmp") : p.string());
+            return Value(vm, firstTempDirectory("fasttemp", tempDirectoryCandidates()));
         });
         // executable: absolute path of the running `ki` binary ("" if undeterminable) — a filesystem
         // location, used e.g. by kpm for self-replacement.
@@ -258,7 +307,7 @@ public:
             bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
             bool removed = std::filesystem::remove(p, ec);   // false = nothing was there (no error set)
-            // A path below a file does not exist: Windows and rmtree say so, POSIX remove() says ENOTDIR.
+            // A path below a file does not exist: Windows says so, POSIX remove() says ENOTDIR.
             if (ec == std::errc::not_a_directory) ec.clear();
             if (ec) throw KiritoError(pathFailure("remove", p, ec));
             if (!removed && !missingok)
@@ -275,6 +324,8 @@ public:
             bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
             auto count = std::filesystem::remove_all(p, ec);   // number of entries deleted (0 = absent)
+            // As in remove: a path below a file does not exist, though POSIX remove_all says ENOTDIR.
+            if (ec == std::errc::not_a_directory) { ec.clear(); count = 0; }
             if (ec) throw KiritoError(pathFailure("rmtree", p, ec));
             if (count == 0 && !missingok)
                 throw KiritoError("rmtree: '" + p + "' does not exist (pass missingok = True to ignore)");

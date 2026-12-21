@@ -1,0 +1,7 @@
+the variable B=C
+name with = unset
+name with = and no default None
+name ending in = unset
+empty name unset
+name = unset
+not in environ False

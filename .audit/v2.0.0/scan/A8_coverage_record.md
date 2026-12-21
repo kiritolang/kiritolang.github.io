@@ -48,7 +48,7 @@ are the rows here that are not `test`.
 | 1025-1026 | Session.children, str(Session) | test net_text_forms_and_refused_socket_options |
 | 1109 | files entry [non-String name, content] | test net_text_forms_and_refused_socket_options |
 | 1391-1392 | Session.request | test net_text_forms_and_refused_socket_options |
-| 1447 | bind: cannot resolve host | test net_text_forms_and_refused_socket_options |
+| 1447 | bind: could not resolve host | test net_text_forms_and_refused_socket_options |
 | 1513 | settimeout failed | test net_text_forms_and_refused_socket_options (fromfd on a descriptor that is not a socket) |
 | 1529 | sendto: could not resolve host | test net_text_forms_and_refused_socket_options |
 | 1607 | getsockopt failed | test net_text_forms_and_refused_socket_options (TCP option on a UDP socket) |

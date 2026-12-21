@@ -1,0 +1,12 @@
+start 10
+seek 3, tell 3 3
+after a write at 3 12
+seek -2 from the current position 10
+seek 0 from the end 12
+after writelines 15
+read: file not open for reading
+second writer starts at 15
+tells 16 17
+content 0123456789abxyzGF
+binary append 19
+size 19

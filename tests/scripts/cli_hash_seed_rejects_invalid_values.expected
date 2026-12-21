@@ -1,0 +1,29 @@
+['42'] 0 [1, 2, 3] False
+['0x2a'] 0 [1, 2, 3] False
+['0X2A'] 0 [1, 2, 3] False
+['0'] 0 [1, 2, 3] False
+['0x0'] 0 [1, 2, 3] False
+['010'] 0 [1, 2, 3] False
+['18446744073709551615'] 0 [1, 2, 3] False
+['0xffffffffffffffff'] 0 [1, 2, 3] False
+['0x00000000000000000001'] 0 [1, 2, 3] False
+[''] 0 [1, 2, 3] False
+['bad'] 2  True
+['-1'] 2  True
+['+1'] 2  True
+['42x'] 2  True
+[' 42'] 2  True
+['42 '] 2  True
+['18446744073709551616'] 2  True
+['0x10000000000000000'] 2  True
+['0x'] 2  True
+['0x-1'] 2  True
+['0x+1'] 2  True
+['1e3'] 2  True
+['0b101'] 2  True
+['0o17'] 2  True
+['x2a'] 2  True
+['4_2'] 2  True
+['１'] 2  True
+ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '-1'
+before the script 2

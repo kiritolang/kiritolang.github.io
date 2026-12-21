@@ -12,6 +12,7 @@
 #include "builtins.hpp"
 #include "bytes.hpp"      // argStringOrBytes / Bytes — binary stdin/stdout for createprocess/shell
 #include "collections.hpp"
+#include "env_compat.hpp"  // envMutex, readEnvironmentVariable
 #include "native.hpp"
 #include "proc_compat.hpp"
 #include "stdlib_io.hpp"    // FileVal, flushed by exit()
@@ -36,34 +37,8 @@ extern "C" void __gcov_dump(void);
 
 namespace kirito {
 
-// The process environment is a single global shared by ALL worker VMs (parallel runs one VM per OS
-// thread). getenv returns a pointer that a concurrent setenv/unsetenv in another thread can free or
-// rewrite — a data race / use-after-free. This one process-wide mutex serializes the four env entry
-// points; env is the one legitimately-shared global (it is process-scoped, not VM-local).
-inline std::mutex& envMutex() { static std::mutex m; return m; }
-
 // A Kirito String may hold a NUL, but the OS takes NUL-terminated text: everything past the first NUL would
 // be silently discarded, so that what was validated ("evil.sh\0.png") is not what is used ("evil.sh").
-// The value of an environment variable, or nullopt when it is not set; the caller holds envMutex(). On Windows it
-// comes from the Win32 environment, the one environ() lists and child processes inherit: the C runtime's copy
-// cannot hold an empty value (_putenv_s with "" removes the name), so getenv there would lose setenv(name, "").
-inline std::optional<std::string> readEnvironmentVariable(const std::string& name) {
-#if defined(_WIN32)
-    std::string value;
-    for (DWORD capacity = 1;;) {
-        value.assign(capacity, '\0');
-        ::SetLastError(ERROR_SUCCESS);
-        const DWORD n = ::GetEnvironmentVariableA(name.c_str(), value.data(), capacity);
-        if (n == 0 && ::GetLastError() == ERROR_ENVVAR_NOT_FOUND) return std::nullopt;
-        if (n < capacity) { value.resize(n); return value; }   // n excludes the NUL when the value fit
-        capacity = n;                                          // n is the size needed, NUL included
-    }
-#else
-    const char* v = std::getenv(name.c_str());
-    return v ? std::optional<std::string>(v) : std::nullopt;
-#endif
-}
-
 inline void rejectNul(const std::string& s, const char* what) {
     if (s.find('\0') != std::string::npos) throw KiritoError(std::string(what) + " must not contain a NUL byte");
 }
@@ -150,8 +125,7 @@ public:
             Args args(vm, a, "getenv");
             std::string name = args[0].asStringRef("getenv");
             rejectNul(name, "getenv: the name");
-            std::lock_guard<std::mutex> lk(envMutex());  // copy the value before another thread frees it
-            const std::optional<std::string> v = readEnvironmentVariable(name);
+            const std::optional<std::string> v = readEnvironmentVariableLocked(name);
             if (v) return Value(vm, *v);
             return args.opt(1, Value::None(vm));
         });

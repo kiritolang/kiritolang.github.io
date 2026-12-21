@@ -1,8 +1,12 @@
 // path.chmod sets the exact POSIX permission bits. C++ because no Kirito API reads permission bits back, so
 // only std::filesystem can check what chmod wrote. The rest of the io/path file checks, chmod's return values
 // included, are tests/scripts/io_lines_seek_append_and_path_operations.ki.
+// Also path.gettempdir's choice when no candidate is usable: C++ because on POSIX the default /tmp always exists,
+// so Kirito code cannot reach that error. The rest: tests/scripts/path_gettempdir_takes_the_first_existing_directory.ki.
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "../check.hpp"
 #include "kirito.hpp"
@@ -28,6 +32,21 @@ int main() {
     CHECK((perm & fs::perms::owner_all) == fs::perms::owner_all);
     CHECK((perm & fs::perms::group_exec) == fs::perms::group_exec);
     CHECK((perm & fs::perms::others_write) == fs::perms::none);
+
+    // firstTempDirectory: the first candidate that is an existing directory, verbatim; else an error naming each.
+    const std::string sub = (dir / "sub").generic_string();
+    fs::create_directories(sub);
+    const std::string missing = (dir / "missing").generic_string();
+    using C = std::vector<TempDirectoryCandidate>;
+    CHECK(firstTempDirectory("gettempdir", C{{"TMPDIR", sub}, {"TMP", f}}) == sub);
+    CHECK(firstTempDirectory("gettempdir", C{{"TMPDIR", std::nullopt}, {"TMP", ""}, {"TEMP", f},
+                                             {"the default", sub}}) == sub);
+    CHECK_THROWS_MSG(firstTempDirectory("fasttemp", C{{"TMPDIR", missing}, {"TMP", std::nullopt}, {"TEMP", ""},
+                                                      {"the default", f}}),
+                     ("fasttemp: none of these is an existing directory: TMPDIR ('" + missing +
+                      "'), TMP (not set), TEMP (''), the default ('" + f + "')").c_str());
+    CHECK_THROWS_MSG(firstTempDirectory("gettempdir", C{{"the default", std::nullopt}}),
+                     "gettempdir: none of these is an existing directory: the default (not set)");
 
     fs::remove_all(dir);
     return RUN_TESTS();

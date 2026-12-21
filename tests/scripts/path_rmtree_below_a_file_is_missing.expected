@@ -1,0 +1,8 @@
+remove below a file, missingok => False
+rmtree below a file, missingok => False
+rmtree two levels below a file, missingok => False
+remove below a file => ERR remove: '<dir>/file.txt/x' does not exist (pass missingok = True to ignore)
+rmtree below a file => ERR rmtree: '<dir>/file.txt/x' does not exist (pass missingok = True to ignore)
+the file is intact => [True, 3]
+rmtree of the file itself => True
+rmtree of the file again, missingok => False

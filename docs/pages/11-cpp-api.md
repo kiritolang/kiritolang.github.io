@@ -97,9 +97,11 @@ Kirito's own build shares one precompiled header across all its tests in the sam
 `assert` guards a few usage rules (such as [adding to a non-innermost `RootScope`](#the-rooting-rule)), so
 develop without `-DNDEBUG`.
 
-The library reads one environment variable, `KIRITO_HASH_SEED`, which fixes the seed of `Dict` and `Set`
-bucket placement. `KIRITO_PATH`, `KIRITO_GC_THRESHOLD` and `KIRITO_NO_INLINE` belong to the `ki` program:
-an embedder calls `addLibPath`, `setGcThreshold` and `setInliningEnabled` instead.
+The library reads no environment variable of its own. `KIRITO_PATH`, `KIRITO_GC_THRESHOLD`,
+`KIRITO_NO_INLINE` and `KIRITO_HASH_SEED` belong to the `ki` program: an embedder calls `addLibPath`,
+`setGcThreshold` and `setInliningEnabled` instead, and fixes the seed of `Dict` and `Set` bucket placement by
+constructing `KiritoVM(seed)` or `KiritoDispatcher(seed)` (every VM of that dispatcher, workers included, uses
+it). Without a seed, each VM draws its own from the operating system.
 
 ### 32-bit targets
 

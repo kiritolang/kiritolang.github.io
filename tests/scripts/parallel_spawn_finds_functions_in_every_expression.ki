@@ -1,0 +1,53 @@
+# A worker finds the spawned function by its line and column in the re-parsed file, so the search must descend into
+# every expression and statement that can hold a function literal. parallel_spawn_finds_functions_in_every_construct
+# spawns functions from a switch, a conditional and a List; its slice and destructuring lambdas are only called on
+# the main thread, so a search that skipped those constructs would still pass there. Here each function literal is
+# itself spawned: in a slice start/stop/step, an index, a destructuring declaration, a Dict value and key, a Set, a
+# logical, unary and binary operand, a call argument, a parameter default, a while/if/for/try/assert/switch head,
+# a thrown value, an f-string, and after a class. Function k returns x + k, so worker k answers 100 + k.
+var parallel = import("parallel")
+var io = import("io")
+var keep = []
+var grab = Function(f):
+    keep.append(f)
+    return 1
+var ident = Function(f): return f
+var slicestart = [0, 1, 2][grab(Function(x): return x + 1):]
+var slicestop = [0, 1, 2][:grab(Function(x): return x + 2)]
+var slicestep = [0, 1, 2][::grab(Function(x): return x + 3)]
+var index = [0, 1][grab(Function(x): return x + 4)]
+var t5, t6 = ident(Function(x): return x + 5), ident(Function(x): return x + 6)
+var dictvalue = {"k": Function(x): return x + 7}
+var dictkey = {grab(Function(x): return x + 8): 1}
+var setmember = {grab(Function(x): return x + 9)}
+var logical = None or Function(x): return x + 10
+var unary = not grab(Function(x): return x + 11)
+var binary = 1 + grab(Function(x): return x + 12)
+var callarg = ident(Function(x): return x + 13)
+var withdefault = Function(f = Function(x): return x + 14): return f
+var loops = 0
+while loops < 1 and grab(Function(x): return x + 15):
+    loops = loops + 1
+if grab(Function(x): return x + 16):
+    pass
+for i in [grab(Function(x): return x + 17)]:
+    pass
+try:
+    throw Function(x): return x + 18
+catch as thrown:
+    keep.append(thrown)
+assert grab(Function(x): return x + 19), "never shown"
+switch grab(Function(x): return x + 20):
+    case 1:
+        pass
+var text = f"{grab(Function(x): return x + 21)}"
+class Holder:
+    var unused = 0
+var afterclass = Function(x): return x + 22
+if argmain:
+    var others = [t5, t6, dictvalue["k"], logical, callarg, withdefault(), afterclass]
+    var answers = []
+    for f in keep + others:
+        answers.append(parallel.spawn(f, 100).join() - 100)
+    io.print(sorted(answers) == List(range(1, 23)), len(answers))
+    io.print(sorted(answers))

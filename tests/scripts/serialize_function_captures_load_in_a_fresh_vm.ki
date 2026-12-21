@@ -1,0 +1,56 @@
+# serialize_function_captures_names_in_every_construct loads the functions in the VM that still has every global they
+# name, so a name the capture scan missed would be found there anyway. Here a child dumps the same functions and
+# another child, with none of those globals, loads and runs them: only names carried in the dump can resolve.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var dir = path.join(path.gettempdir(), "kirito_serialize_fresh_vm")
+discard path.mkdir(dir, existok = True)
+var at = Function(name): return path.join(dir, name).replace("\\", "/")
+var writer = """var io = import("io")
+var serialize = import("serialize")
+var a = 1
+var b = 2
+var xs = [3, 4]
+var Err = "boom"
+var label = "L"
+var choice = 2
+var f = Function():
+    var s = {a, b}
+    var t = f"{label}{a}"
+    var head = 0
+    var parts = []
+    head, *parts = xs
+    var r = None
+    try:
+        throw Err
+    catch String as e:
+        r = e
+    finally:
+        r = r + "!"
+    switch choice:
+        case 1, 2:
+            r = r + "two"
+        default:
+            r = r + "other"
+    return [s, t, head, parts, r]
+var g = Function():
+    var pair = a, b
+    return pair
+var h = Function(n = a + b):
+    while n < xs[1]:
+        n = n + 1
+    assert n == 4, label
+    return n
+"""
+with io.open(at("writer.ki"), "w") as f:
+    f.write(writer + "serialize.save([f, g, h], \"" + at("blob.bin") + "\")\n")
+var reader = "var io = import(\"io\")\nvar fs = import(\"serialize\").load(\"" + at("blob.bin") + "\")\nfor fn in fs:\n    io.print(fn())\n"
+with io.open(at("reader.ki"), "w") as f:
+    f.write(reader)
+var w = sys.createprocess([path.executable, "-w", at("writer.ki")])
+io.print("dumped", w["code"], w["stderr"])
+var r = sys.createprocess([path.executable, "-w", at("reader.ki")])
+io.print("loaded", r["code"], r["stderr"])
+io.write(r["stdout"])
+discard path.rmtree(dir)

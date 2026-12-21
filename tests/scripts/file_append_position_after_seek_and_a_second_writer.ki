@@ -1,0 +1,37 @@
+# Mode "a" beyond file_opened_for_append_starts_at_its_end: tell() right after a seek (before a write) is where the
+# seek put it; relative and end seeks; writelines in append mode; two File objects appending to one file, each
+# write landing at the end whatever the other wrote (O_APPEND), and each tell() naming the real end after its own
+# write; reading a file opened for append throws. Positions count bytes: "0123456789" is 10.
+var io = import("io")
+var path = import("path")
+var p = path.join(path.gettempdir(), "kirito_append_seek_two_writers.txt")
+with io.open(p, "w") as f:
+    f.write("0123456789")
+var f = io.open(p, "a")
+io.print("start", f.tell())
+io.print("seek 3, tell", f.seek(3), f.tell())
+f.write("ab")
+io.print("after a write at 3", f.tell())
+io.print("seek -2 from the current position", f.seek(-2, 1))
+io.print("seek 0 from the end", f.seek(0, 2))
+f.writelines(["x", "yz"])
+io.print("after writelines", f.tell())
+try:
+    discard f.read()
+catch as e:
+    io.print("read:", String(e).split(":")[0])
+var g = io.open(p, "a")
+io.print("second writer starts at", g.tell())
+g.write("G")
+f.write("F")
+io.print("tells", g.tell(), f.tell())
+f.close()
+g.close()
+with io.open(p, "r") as h:
+    io.print("content", h.read())
+var b = io.open(p, "ab")
+b.write(Bytes("QQ"))
+io.print("binary append", b.tell())
+b.close()
+io.print("size", path.getsize(p))
+discard path.remove(p)

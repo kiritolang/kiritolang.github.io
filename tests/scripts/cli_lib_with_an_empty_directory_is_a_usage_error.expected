@@ -1,0 +1,5 @@
+['--lib='] 2 [''] ['ki: --lib needs a directory']
+['--lib', ''] 2 [''] ['ki: --lib needs a directory']
+['--lib=.'] 0 ['ran'] ['']
+['--lib', '.'] 0 ['ran'] ['']
+['--lib=.', '--lib='] 2 [''] ['ki: --lib needs a directory']

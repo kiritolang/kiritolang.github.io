@@ -1,0 +1,7 @@
+KIRITO_CHILD_EMPTY [''] True
+KIRITO_CHILD_SET ['x'] True
+KIRITO_CHILD_EMPTY ['unset'] False
+KIRITO_CHILD_SET [''] True
+KIRITO_CHILD_EMPTY ['unset'] False
+KIRITO_CHILD_SET ['unset'] False
+parent ['unset', 'unset']

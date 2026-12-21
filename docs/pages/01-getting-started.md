@@ -46,11 +46,14 @@ Options come before the script name; everything after it belongs to the script.
 | `KIRITO_PATH` | more import directories, separated by `:` (`;` on Windows) |
 | `KIRITO_NO_INLINE` | if set and not empty, the same as `--no-inline` |
 | `KIRITO_GC_THRESHOLD` | the same as `--gc-threshold`, which takes precedence |
-| `KIRITO_HASH_SEED` | fixes the internal hash seed (decimal or `0x` hex), to reproduce a memory layout when debugging |
+| `KIRITO_HASH_SEED` | fixes the internal hash seed, to reproduce a memory layout when debugging: a decimal or `0x` hex number from 0 to 2⁶⁴ − 1 (a leading `0` is still decimal); if empty, the same as unset |
 
-`import("name")` looks for a [standard-library module](stdlib.html) first, then for `name.ki` in: the current
-directory, the `--lib` directories, the `KIRITO_PATH` directories, `~/.kirito/packages` and each package in
-it, and the directory of the script.
+An empty `--lib` directory, or a `KIRITO_GC_THRESHOLD` or `KIRITO_HASH_SEED` that is not a valid number, is a
+bad option (exit code `2`).
+
+`import("name")` looks for a [standard-library module](stdlib.html) first, then for `name.ki` in: the directory
+of the script, the current directory, the `--lib` directories, the `KIRITO_PATH` directories, and
+`~/.kirito/packages` and each package in it.
 
 Warnings and errors go to stderr. An uncaught error prints its traceback and location
 (`file:line:column: error: ...`). The exit code is `0` on success, `1` after an error, when output

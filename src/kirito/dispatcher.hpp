@@ -533,13 +533,16 @@ inline void unpackArgs(KiritoVM& vm, Handle packed, std::vector<Handle>& pos, st
 class KiritoDispatcher {
 public:
     KiritoDispatcher() = default;
+    // Every VM it makes, the main one and each worker, uses this Dict/Set bucket seed (ObjectArena::hashSeed);
+    // with nullopt, each draws its own.
+    explicit KiritoDispatcher(std::optional<std::uint64_t> hashSeed) : hashSeed_(hashSeed) {}
     KiritoDispatcher(const KiritoDispatcher&) = delete;
     KiritoDispatcher& operator=(const KiritoDispatcher&) = delete;
     ~KiritoDispatcher() { shutdown(); }
 
     KiritoVM& mainVM() {
         if (!main_) {
-            main_ = std::make_unique<KiritoVM>();
+            main_ = std::make_unique<KiritoVM>(vmHashSeed());
             configureVM(*main_);
         }
         return *main_;
@@ -757,7 +760,7 @@ private:
                    const std::string& argsBlob, const std::string& moduleName,
                    const std::string& functionSource) {
         try {
-            KiritoVM worker;
+            KiritoVM worker(vmHashSeed());
             configureVM(worker);
             try {
                 RootScope rs(worker);
@@ -826,6 +829,10 @@ private:
         tp->done.store(true);
     }
 
+    // Set once at construction and only read after, so worker threads read it without a lock.
+    std::uint64_t vmHashSeed() const { return hashSeed_ ? *hashSeed_ : ObjectArena::randomHashSeed(); }
+
+    const std::optional<std::uint64_t> hashSeed_;
     std::unique_ptr<KiritoVM> main_;
     std::vector<std::string> libPaths_;
     std::size_t maxCallDepth_ = 0;  // 0 == leave the VM default

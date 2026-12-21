@@ -59,8 +59,7 @@ inline std::string decompress(const std::string& data) {
         // RFC 1952 2.3.1: a decoder must reject reserved FLG bits, which may mark fields it cannot skip.
         if (flg & 0xE0) throw deflate::DeflateError("gzip: reserved header flag bits are set");
         std::size_t pos = off + 10;              // fixed header: magic, CM, FLG, MTIME, XFL, OS
-        if (flg & 0x04) {                        // FEXTRA: 2-byte length, then that many bytes
-            if (pos + 2 > data.size()) throw deflate::DeflateError("gzip: truncated FEXTRA");
+        if (flg & 0x04) {                        // FEXTRA: 2-byte length (present: off + 18 <= size), then the bytes
             std::size_t xlen = b(pos) | (b(pos + 1) << 8);
             pos += 2 + xlen;
         }

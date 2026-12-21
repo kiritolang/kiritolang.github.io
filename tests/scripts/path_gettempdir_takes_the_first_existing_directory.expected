@@ -1,0 +1,8 @@
+all three good -> good1 | fasttemp True
+TMPDIR missing -> good2 | fasttemp True
+TMPDIR a file, TMP missing -> good1 | fasttemp True
+TMPDIR empty, TMP unset -> good2 | fasttemp True
+only TEMP -> good1 | fasttemp True
+TMPDIR unset, TMP a file -> good2 | fasttemp True
+nothing set -> a directory True | /tmp exactly on POSIX True
+nothing usable -> the default or a listing error True

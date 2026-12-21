@@ -1,0 +1,14 @@
+# No environment variable can have "=" in its name (setenv and unsetenv refuse such names), so getenv of one returns
+# the default. glibc's getenv("KX=B") matches the entry "KX=B=C" by prefix and returned "C", a part of another
+# variable's value; Windows finds nothing. An empty name is never set either.
+var io = import("io")
+var sys = import("sys")
+sys.setenv("KIRITO_EQ_PROBE", "B=C")
+io.print("the variable", sys.getenv("KIRITO_EQ_PROBE"))
+io.print("name with =", sys.getenv("KIRITO_EQ_PROBE=B", "unset"))
+io.print("name with = and no default", sys.getenv("KIRITO_EQ_PROBE=B"))
+io.print("name ending in =", sys.getenv("KIRITO_EQ_PROBE=", "unset"))
+io.print("empty name", sys.getenv("", "unset"))
+io.print("name =", sys.getenv("=", "unset"))
+io.print("not in environ", "KIRITO_EQ_PROBE=B" in sys.environ())
+sys.unsetenv("KIRITO_EQ_PROBE")

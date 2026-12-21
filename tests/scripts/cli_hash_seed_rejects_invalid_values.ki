@@ -1,0 +1,25 @@
+# KIRITO_HASH_SEED takes a decimal or 0x-hex number from 0 to 2**64 - 1 (docs/pages/01-getting-started.md). An
+# invalid value is a usage error (exit 2, the variable named on stderr), as an invalid KIRITO_GC_THRESHOLD is; an
+# empty one counts as unset. It was read with strtoull and no check: "bad" and "" became seed 0, "-1" wrapped to
+# 2**64-1, "010" was octal 8, and 2**64 saturated, all silently. A leading 0 is decimal ("010" is 10, accepted).
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var program = path.join(path.gettempdir(), "kirito_hash_seed_values.ki")
+with io.open(program, "w") as f:
+    f.write("var io = import(\"io\")\nio.print(sorted({3, 1, 2}))\n")
+var accepted = ["42", "0x2a", "0X2A", "0", "0x0", "010", "18446744073709551615", "0xffffffffffffffff",
+                "0x00000000000000000001", ""]
+var refused = ["bad", "-1", "+1", "42x", " 42", "42 ", "18446744073709551616", "0x10000000000000000", "0x",
+               "0x-1", "0x+1", "1e3", "0b101", "0o17", "x2a", "4_2", "１"]
+for value in accepted + refused:
+    sys.setenv("KIRITO_HASH_SEED", value)
+    var r = sys.createprocess([path.executable, program])
+    io.print([value], r["code"], r["stdout"].strip(), "KIRITO_HASH_SEED" in r["stderr"])
+# The whole message, once.
+sys.setenv("KIRITO_HASH_SEED", "-1")
+io.write(sys.createprocess([path.executable, program])["stderr"])
+# The variable is checked before the script is even read.
+io.print("before the script", sys.createprocess([path.executable, program + ".missing"])["code"])
+sys.unsetenv("KIRITO_HASH_SEED")
+discard path.remove(program)

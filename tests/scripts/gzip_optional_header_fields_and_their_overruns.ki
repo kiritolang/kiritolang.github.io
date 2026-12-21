@@ -1,0 +1,31 @@
+# The optional fields of a gzip header (RFC 1952 2.3.1): FEXTRA, FNAME, FCOMMENT, FHCRC and FTEXT are skipped and
+# the body decodes; a field that runs past the end of the stream (a name or comment without its NUL, an FEXTRA
+# length beyond the data, an FHCRC after the last byte) throws. Every stream is at least 18 bytes, so the check
+# reached is the field's own, not "stream too short". Which streams decode and which fail is Python's
+# gzip.decompress; the body is gzip.compress(b"hi")'s deflate data and trailer. The header CRC is not checked
+# (RFC 1952 allows that; Python does not check it either).
+var io = import("io")
+var gzip = import("gzip")
+var cases = [
+    ["FNAME without its NUL", "1f8b08080000000000036e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"],
+    ["FCOMMENT without its NUL", "1f8b08100000000000036363636363636363636363636363636363636363"],
+    ["FEXTRA longer than the stream", "1f8b0804000000000003ffff78787878787878787878"],
+    ["FHCRC past the end", "1f8b080a00000000000361626364656667000000"],
+    ["FEXTRA of length 0", "1f8b08040000000000030000cbc80400ac2a93d802000000"],
+    ["FEXTRA of 3 bytes", "1f8b0804000000000003030078797acbc80400ac2a93d802000000"],
+    ["FHCRC (not checked)", "1f8b0802000000000003deadcbc80400ac2a93d802000000"],
+    ["FTEXT", "1f8b0801000000000003cbc80400ac2a93d802000000"],
+    ["empty FNAME", "1f8b080800000000000300cbc80400ac2a93d802000000"],
+    ["FNAME and FCOMMENT", "1f8b08180000000000036e006300cbc80400ac2a93d802000000"],
+    ["all optional fields", "1f8b081e0000000000030100656e0063000000cbc80400ac2a93d802000000"],
+]
+for c in cases:
+    try:
+        io.print(c[0], "->", gzip.decompress(fromhex(c[1])))
+    catch as e:
+        io.print(c[0], "!!", e)
+# A valid member followed by a second one whose FNAME has no NUL: the error is the second member's.
+try:
+    discard gzip.decompress(fromhex(cases[7][1] + cases[0][1]))
+catch as e:
+    io.print("second member", "!!", e)

@@ -546,7 +546,7 @@ every compiler, so it may be stored. It is not a cryptographic digest: collision
 
 A `Dict` or `Set` does not use this value to place its keys. It mixes in a random per-VM seed, so an attacker
 who chooses the keys cannot make them collide. The seed never affects program output. The `KIRITO_HASH_SEED`
-environment variable (decimal or `0x` hex) fixes it for debugging.
+environment variable of [`ki`](getting-started.html#running) fixes it for debugging.
 
 ---
 
@@ -1270,9 +1270,12 @@ io.print(path.splitext(full)[1])                       # => .csv
 - `walk(dir: String) → List` — the paths of all files under `dir`, recursively, each starting with `dir`.
   Directories themselves are not listed, links to directories not followed, unreadable ones skipped; a missing
   `dir` gives `[]`.
-- `getcwd() → String` — the current working directory.
-- `gettempdir() → String` — the system's temporary directory (on POSIX from `TMPDIR`, `TMP`, `TEMP` or
-  `TEMPDIR`, else `/tmp`).
+- `getcwd() → String` — the current working directory. If it has been removed (possible on POSIX), it has no
+  path and `getcwd` throws.
+- `gettempdir() → String` — the system's temporary directory: the first of `TMPDIR`, `TMP`, `TEMP` and the
+  platform default (`/tmp` on POSIX, the directory `GetTempPathW` gives on Windows) that names an existing
+  directory, as it is written. A variable that is not set, empty, or names no directory is skipped. If none
+  names one, it throws an error that lists each of them and its value.
 - `fasttemp() → String` — a temporary directory in memory if there is one (`/dev/shm` on Linux), else
   `gettempdir()`.
 - `executable → String` — the path of the running `ki` binary, `""` if unknown.
@@ -1685,7 +1688,8 @@ The process, its environment, and other programs.
   `"unknown"`.
 - `version → String` — the Kirito version, as `ki --version` prints it. The path of the interpreter is
   [`path.executable`](#path).
-- `getenv(name: String, default = None)` — an environment variable, or `default` if it is not set.
+- `getenv(name: String, default = None)` — an environment variable, or `default` if it is not set. A name no
+  variable can have (`""`, or one holding `=`) is never set.
 - `setenv(name: String, value: String) → None` — set a variable, for this process and the programs it starts.
   An empty value is kept as one: `getenv` then returns `""`.
 - `unsetenv(name: String) → None` — remove a variable; one that is not set is no error. A name the system
@@ -1701,7 +1705,7 @@ standard streams is kept; files that other `parallel` workers have open are not 
 
 A name or value that contains a NUL character throws. The environment is shared by all `parallel` workers, and
 these functions may be called from any of them. On Windows, variables go through the ANSI code page, so
-characters outside it may be lost, and setting a variable to `""` removes it.
+characters outside it may be lost.
 
 ### Running external programs
 

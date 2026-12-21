@@ -2,10 +2,12 @@
 // Dict/Set against algorithmic-complexity ("HashDoS") attacks. Verifies the SipHash-2-4 primitive
 // against its published test vectors, that the seeded mixers disperse adversarial key patterns evenly
 // across buckets (the property that keeps a container linear under attack), and that each VM draws its
-// own unpredictable seed (overridable via KIRITO_HASH_SEED for reproducibility).
+// own unpredictable seed unless the embedder passes a fixed one (the ki program reads KIRITO_HASH_SEED).
+// C++ rather than .ki: the seed and the constructors that take it have no Kirito surface.
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -67,7 +69,21 @@ int main() {
         CHECK(a.hashSeed() != 0);
     }
 
-    // --- KIRITO_HASH_SEED pins the seed for reproducible bucket layouts (debugging) ---
+    // --- a seed passed to the constructor pins it, for reproducible bucket layouts (debugging) ---
+    {
+        CHECK(ObjectArena(0x1234).hashSeed() == 0x1234ULL);
+        CHECK(ObjectArena(0).hashSeed() == 0);                                   // any value, 0 included
+        CHECK(ObjectArena(UINT64_MAX).hashSeed() == UINT64_MAX);
+        KiritoVM vm(42);
+        CHECK(vm.arena().hashSeed() == 42);
+        KiritoDispatcher seeded(std::optional<std::uint64_t>(7));
+        CHECK(seeded.mainVM().arena().hashSeed() == 7);
+        KiritoDispatcher unseeded(std::nullopt);
+        KiritoDispatcher other(std::nullopt);
+        CHECK(unseeded.mainVM().arena().hashSeed() != other.mainVM().arena().hashSeed());   // P = 2^-64
+    }
+
+    // --- the library reads no environment: KIRITO_HASH_SEED belongs to the ki program, which validates it ---
     {
 #ifdef _WIN32
         _putenv_s("KIRITO_HASH_SEED", "0x1234");
@@ -75,7 +91,9 @@ int main() {
         setenv("KIRITO_HASH_SEED", "0x1234", 1);
 #endif
         ObjectArena a;
-        CHECK(a.hashSeed() == 0x1234ULL);
+        KiritoVM vm;
+        CHECK(a.hashSeed() != 0x1234ULL);   // P = 2^-64
+        CHECK(vm.arena().hashSeed() != 0x1234ULL);
 #ifdef _WIN32
         _putenv_s("KIRITO_HASH_SEED", "");
 #else

@@ -28,8 +28,6 @@ var _bodyStart = Function(data, size, start):
         throw "gzip: reserved header flag bits are set"
     var at = start + 10
     if _bit.bitand(flags, 4) != 0:
-        if at + 2 > size:
-            throw "gzip: truncated FEXTRA"
         at = at + 2 + data[at] + data[at + 1] * 256
     if _bit.bitand(flags, 8) != 0:
         at = _afterText(data, size, at)

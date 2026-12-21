@@ -593,6 +593,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `join expected at least one path component` | `path.join()` with zero args | Pass ≥1 component |
 | `path: embedded NUL byte in path` / `join: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it) | Remove the NUL byte |
 | `getsize: '<p>': <reason>` | `getsize` on a missing/non-regular path | Ensure the file exists |
+| `getcwd: <reason>` | The current directory has been removed (POSIX), so it has no path | Change to an existing directory |
+| `gettempdir: none of these is an existing directory: <candidates>` / `fasttemp: none of these is an existing directory: <candidates>` | None of `TMPDIR`, `TMP`, `TEMP` and the platform default names an existing directory; each is listed with its value or `(not set)` | Point `TMPDIR` at an existing directory |
 | `chmod: mode must be between 0 and 0o7777 (4095), got <n>` | A mode with bits beyond the permission, setuid, setgid and sticky bits, or negative | Pass a mode such as `0o644` |
 
 ### path — mutation (strict by default)
@@ -644,7 +646,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `<op>: '<host>' is an IPv6 address, but the socket is 'inet' (create it with net.socket("inet6"))` / `<op>: '<host>' is an IPv4 address, but the socket is 'inet6' (create it with net.socket("inet"))` | `connect`/`bind`/`sendto` with a numeric address of the other family | Create the socket with the address's family |
 | `connect: could not resolve host '<host>': <err>` | DNS resolve failed (connect) | Check the hostname/DNS |
 | `connect failed: <err>` | TCP connect failed | Check host/port/reachability |
-| `bind: cannot resolve host '<host>': <err>` / `bind failed: <err>` | Bind address unresolvable / port in use | Use a valid, free local address |
+| `bind: could not resolve host '<host>': <err>` / `bind failed: <err>` | Bind address unresolvable / port in use | Use a valid, free local address |
 | `listen failed: <err>` / `accept failed: <err>` | listen/accept on the socket failed | Ensure the socket is bound / listening |
 | `send expects a String or Bytes` | Non-String/Bytes to `send` | Pass String or Bytes |
 | `send failed: <err>` / `recv failed: <err>` | Socket write/read failed | Peer closed — reconnect / handle EOF |
@@ -904,7 +906,7 @@ Both throw **DeflateError** internally, re-wrapped with a `zlib:` / `gzip:` pref
 | `<m>: decompressed data exceeds the size limit` | Inflate output passed the 256 MiB guard (zip bomb) | Don't decompress the hostile stream |
 | `<m>: deflate: input too large (max 2 GiB)` | Compressing an input larger than 2 GiB | Split the input |
 | `gzip: stream too short` / `gzip: bad magic (not a gzip stream)` / `gzip: unsupported compression method` / `gzip: reserved header flag bits are set` | Not a valid gzip stream | Provide a real `.gz` stream |
-| `gzip: truncated FEXTRA` / `gzip: truncated header/stream` / `gzip: truncated stream` / `gzip: CRC-32 mismatch (corrupt stream)` / `gzip: ISIZE mismatch (corrupt or truncated stream)` | Corrupt/truncated gzip member | Data is corrupt/truncated |
+| `gzip: truncated header/stream` / `gzip: truncated stream` / `gzip: CRC-32 mismatch (corrupt stream)` / `gzip: ISIZE mismatch (corrupt or truncated stream)` | Corrupt/truncated gzip member | Data is corrupt/truncated |
 | `gzip: trailing data after the last member` / `gzip: trailing data is not a valid gzip member` | Leftover bytes after the stream | Strip the trailing junk |
 
 ### hash
@@ -1171,7 +1173,7 @@ cross-VM errors arrive on the main VM as values, not live throws.
 | Uncaught `std::exception` escapes | `<file>: error: <what()>` to stderr (deliberately avoids `std::terminate`) | `1` |
 | Uncaught Kirito `throw <value>` reaches the top | The call-chain traceback, then `<file>:<line>:<col>: error: uncaught exception: <value>` | `1` |
 | The same errors inside the **REPL** | `error: <what()> (line <L>:<C>)` / `error: <what()>`; the loop continues | REPL always `0` on exit |
-| CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` | `2` |
+| CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` (also for an empty one) / `ki: --gc-threshold needs a positive number, got '<text>'` / `ki: KIRITO_GC_THRESHOLD needs a positive number, got '<text>'` / `ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '<text>'` | `2` |
 | Script file cannot be opened, or is a directory | `ki: cannot open '<file>'` | `1` |
 | Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>` to stderr | `1` |
 | Successful run | — | `0` |

@@ -35,7 +35,9 @@ struct RootScope;
 // singletons. No global/static mutable state, so independent VMs never interfere.
 class KiritoVM {
 public:
-    KiritoVM() {
+    KiritoVM() : KiritoVM(ObjectArena::randomHashSeed()) {}
+    // A fixed Dict/Set bucket seed (ObjectArena::hashSeed), to reproduce a bucket layout when debugging.
+    explicit KiritoVM(std::uint64_t hashSeed) : arena_(hashSeed) {
         // Publish self as the thread's active VM so const/no-arg protocol slots (Object::hash,
         // Object::equals) can reach interpreter services when the value is a user-class instance
         // (`_hash_`, `_eq_`). The share-nothing rule — one OS thread per VM at a time — makes this

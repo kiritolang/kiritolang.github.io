@@ -1,0 +1,48 @@
+# A 101, 204 or 304 response ends at the blank line after its headers, whatever its headers announce and whatever
+# bytes the server sends after them (RFC 9112 section 6.3); http_cut_body_is_an_error covers 304 and
+# http_head_after_303_stays_head covers HEAD. A 100 Continue in front only announces the real response. The 200
+# with the same bytes is the control: there they are the body.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+var serve = Function(fd):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var replies = {
+        "/200": "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+        "/204": "HTTP/1.1 204 No Content\r\nContent-Length: 5\r\n\r\nhello",
+        "/204-chunked": "HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+        "/101": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\nhello",
+        "/100-then-204": "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 204 No Content\r\nContent-Length: 5\r\n\r\nhello",
+        "/304-no-length": "HTTP/1.1 304 Not Modified\r\n\r\nhello",
+    }
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        target = request.split("\r\n")[0].split(" ")[1]
+        c.send(replies.get(target, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach())
+    for target in ["/200", "/204", "/204-chunked", "/101", "/100-then-204", "/304-no-length"]:
+        try:
+            var r = net.get(base + target, {"timeout": 5})
+            io.print(target, r.status, "[" + r.text + "]", len(r.content))
+        catch as e:
+            io.print(target, "!!", e)
+    discard net.get(base + "/quit", {"timeout": 5})
+    discard server.join()

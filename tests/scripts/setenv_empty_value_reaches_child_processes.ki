@@ -1,0 +1,20 @@
+# A variable set to "" is inherited by a child process as set and empty, and an unset one is not inherited: the
+# Windows fix reads the Win32 environment, which child processes receive, so the child must agree with getenv here.
+# The child is this interpreter, so the check does not depend on a shell's handling of empty variables.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var child = path.join(path.gettempdir(), "kirito_setenv_empty_child.ki")
+with io.open(child, "w") as f:
+    f.write("var sys = import(\"sys\")\nvar io = import(\"io\")\nfor n in [\"KIRITO_CHILD_EMPTY\", \"KIRITO_CHILD_SET\"]:\n    io.print(n, [sys.getenv(n, \"unset\")], n in sys.environ())\n")
+var run = Function(): return sys.createprocess([path.executable, child])["stdout"]
+sys.setenv("KIRITO_CHILD_EMPTY", "")
+sys.setenv("KIRITO_CHILD_SET", "x")
+io.write(run())
+sys.setenv("KIRITO_CHILD_SET", "")
+sys.unsetenv("KIRITO_CHILD_EMPTY")
+io.write(run())
+sys.unsetenv("KIRITO_CHILD_SET")
+io.write(run())
+io.print("parent", [sys.getenv("KIRITO_CHILD_EMPTY", "unset"), sys.getenv("KIRITO_CHILD_SET", "unset")])
+discard path.remove(child)

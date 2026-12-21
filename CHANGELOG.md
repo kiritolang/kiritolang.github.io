@@ -431,8 +431,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Windows: `sys.getenv` reported a variable set to `""` by `setenv` as not set.
 - A file opened in mode `"a"` reported position `0` until its first write on Windows, and after `seek` and a
   write `tell` gave the seek target plus the bytes written on every platform; it now reports the end.
-- `path.remove` of a path below a file threw `Not a directory` on POSIX even with `missingok = True`; such a
-  path does not exist, as on Windows and for `rmtree`.
+- `path.remove` and `path.rmtree` of a path below a file threw `Not a directory` on POSIX even with
+  `missingok = True`; such a path does not exist, as on Windows.
 - Test runners: an error case passes only with exit status 1 (a crash after the right message failed to fail),
   golden outputs are compared byte for byte including the last newline, every program has a time limit
   (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake list
@@ -463,3 +463,16 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Weak checks made real: the TLS `verify` rejections and the `starttls` argument errors pin their messages, a
   machine without IPv6 says on stderr that it skipped the `::1` round trip, and a check that compared the `id`
   of two names holding the same small Integer (always equal) now rebinds one of them.
+- `sys.getenv` of a name holding `=` returned part of another variable's value on POSIX (`getenv("A=B")` read
+  `A=B=C`); such a name, like `""`, is never set.
+- `KIRITO_HASH_SEED` was read without a check: `bad` and `""` gave seed 0, `-1` wrapped, `010` was octal and
+  a value past 2**64 - 1 saturated. An invalid value is now a usage error (exit 2) naming the variable; an empty
+  one counts as unset. Workers read it while another could run `sys.setenv`; `ki` now reads it once and gives
+  it to every worker, and the library reads no environment (`KiritoVM(seed)`, `KiritoDispatcher(seed)`).
+- `path.getcwd()` returned `""` when the current directory had been removed; it throws.
+- `--lib=` and `--lib ""` added an empty import directory; they are a usage error, as `--lib` alone is.
+- `bind: cannot resolve host` reads `bind: could not resolve host`, as for `connect` and `sendto`. The check
+  behind `gzip: truncated FEXTRA` could never fail and is gone; such data gives `gzip: truncated
+  header/stream`.
+- Docs: the getting-started page gave the old import order, and the `sys` page said that an empty value removes
+  a variable on Windows.

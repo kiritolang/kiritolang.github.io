@@ -1,0 +1,26 @@
+# A path below a regular file does not exist. path.remove treats it so (False with missingok, "does not exist"
+# without), and the docs say rmtree is "otherwise like remove", but rmtree threw the system's "Not a directory"
+# even with missingok = True (POSIX remove_all reports ENOTDIR; Windows reports "not found"). The file itself
+# must be untouched. A trailing separator after a file name is the same case.
+var io = import("io")
+var path = import("path")
+var d = path.join(path.gettempdir(), "kirito_rmtree_below_a_file")
+discard path.rmtree(d, missingok = True)
+discard path.mkdir(d)
+var file = path.join(d, "file.txt")
+with io.open(file, "w") as f:
+    f.write("abc")
+var show = Function(label, call):
+    try:
+        io.print(label, "=>", call())
+    catch as e:
+        io.print(label, "=> ERR", String(e).replace(d, "<dir>"))
+show("remove below a file, missingok", Function(): return path.remove(path.join(file, "x"), missingok = True))
+show("rmtree below a file, missingok", Function(): return path.rmtree(path.join(file, "x"), missingok = True))
+show("rmtree two levels below a file, missingok", Function(): return path.rmtree(path.join(file, "x", "y"), missingok = True))
+show("remove below a file", Function(): return path.remove(path.join(file, "x")))
+show("rmtree below a file", Function(): return path.rmtree(path.join(file, "x")))
+show("the file is intact", Function(): return [path.isfile(file), path.getsize(file)])
+show("rmtree of the file itself", Function(): return path.rmtree(file))
+show("rmtree of the file again, missingok", Function(): return path.rmtree(file, missingok = True))
+discard path.rmtree(d)

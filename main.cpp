@@ -4,8 +4,10 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifdef _WIN32
@@ -65,6 +67,7 @@ void usage() {
                  "  KIRITO_PATH   extra import directories (PATH-style, " ENV_SEP "-separated)\n"
                  "  KIRITO_GC_THRESHOLD  same as --gc-threshold (stresses barrier coverage across a run)\n"
                  "  KIRITO_NO_INLINE     same as --no-inline (disables the inline transform)\n"
+                 "  KIRITO_HASH_SEED     fixes the Dict/Set hash seed (decimal or 0x hex), for debugging\n"
                  "  packages installed by kpm under ~/.kirito/packages are importable directly\n";
 }
 
@@ -153,6 +156,17 @@ static bool parseGcThreshold(const std::string& text, const char* source, long& 
     return false;
 }
 
+// A hash seed is decimal or 0x hex, the whole of `text`, from 0 to 2**64 - 1. strtoull would accept a prefix
+// ("42x"), a sign ("-1" wraps), spaces and octal ("010"), and saturate past the range, all silently.
+static std::optional<std::uint64_t> parseHashSeed(std::string_view text) {
+    const bool hex = text.starts_with("0x") || text.starts_with("0X");
+    const std::string_view digits = hex ? text.substr(2) : text;
+    std::uint64_t seed = 0;
+    const auto [stop, error] = std::from_chars(digits.data(), digits.data() + digits.size(), seed, hex ? 16 : 10);
+    if (digits.empty() || error != std::errc() || stop != digits.data() + digits.size()) return std::nullopt;
+    return seed;
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     ConsoleUtf8 utf8Console;  // UTF-8 console for the duration of the program
@@ -194,11 +208,13 @@ int main(int argc, char** argv) {
         std::string arg = argv[i];
         if (!file.empty()) {  // everything after the script name belongs to the script
             scriptArgs.push_back(arg);
-        } else if (arg == "--lib") {
-            if (++i >= argc) { std::cerr << "ki: --lib needs a directory\n"; return 2; }
-            libs.emplace_back(argv[i]);
-        } else if (arg.rfind("--lib=", 0) == 0) {
-            libs.push_back(arg.substr(6));
+        } else if (arg == "--lib" || arg.rfind("--lib=", 0) == 0) {
+            // An empty directory ("--lib=", --lib "") would silently add one that is no directory at all.
+            const bool separate = arg == "--lib";
+            if (separate && ++i >= argc) { std::cerr << "ki: --lib needs a directory\n"; return 2; }
+            std::string dir = separate ? std::string(argv[i]) : arg.substr(6);
+            if (dir.empty()) { std::cerr << "ki: --lib needs a directory\n"; return 2; }
+            libs.push_back(std::move(dir));
         } else if (arg == "--no-warn" || arg == "-w") {
             warnings = false;
         } else if (arg == "--no-inline") {
@@ -227,7 +243,18 @@ int main(int argc, char** argv) {
     // The CLI runs every VM through a dispatcher, so the `parallel` module (spawn/Queue/...) is
     // available and worker VMs inherit the same import paths. A bare embedded KiritoVM has no
     // dispatcher and thus no `parallel` module — multiprocessing is a dispatcher-provided capability.
-    kirito::KiritoDispatcher dispatcher;
+    // KIRITO_HASH_SEED fixes the Dict/Set bucket seed of every VM, read here once, before any worker can run
+    // sys.setenv. Like KIRITO_GC_THRESHOLD, an empty value counts as unset and an invalid one is a usage error.
+    std::optional<std::uint64_t> hashSeed;
+    if (const char* env = std::getenv("KIRITO_HASH_SEED"); env && *env) {
+        hashSeed = parseHashSeed(env);
+        if (!hashSeed) {
+            std::cerr << "ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '"
+                      << env << "'\n";
+            return 2;
+        }
+    }
+    kirito::KiritoDispatcher dispatcher(hashSeed);
     kirito::KiritoVM& vm = dispatcher.mainVM();
     // Inlining transform: an explicit --no-inline wins; otherwise KIRITO_NO_INLINE (any non-empty value)
     // disables it for a whole run. A debug/observability switch only — it never changes results, just
