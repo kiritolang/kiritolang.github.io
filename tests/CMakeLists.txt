@@ -288,17 +288,19 @@ set(parallel_soak_scripts
 # Lazy iterators, generators, sorting with callbacks, dunder protocols and serializer goldens: a collection in
 # the middle of any of them must not sweep a live intermediate. Each runs in well under 25 s at threshold 1
 # (spec_gc_adversarial, spec_gc_generational and spec_lazy_iter_returns_nested_combinator take 16 s to over a
-# minute there and stay out).
+# minute there and stay out, and so does gc_worker_result_rooted: it provokes its collections itself, 22 s in a release
+# build and past the 300 s limit under -O0 coverage at threshold 1; bits_matches_python_model is out too: 20,000
+# random operations take 230 s at threshold 1, and bits_reference/bits_properties/bits_errors soak the same code).
 set(gc_soak_extra_scripts
     probe_gc_stress spec_lazy spec_generators spec_iter_mutation spec_v1161_iter verify_itertools
     spec_tensor_stack_lazy_source spec_sort_changes_own_list spec_sort_inconsistent_comparison
     spec_sort_matches_insertion_sort setstate_members_in_cycles serialize_getstate_mutates_container
     spec_serialization unit_dump spec_iter_returns_native_object spec_dict_set_match_a_model cov_containers_dunders
     spec_unpack_infinite_iterator itertools_islice_eats_one_element spec_finally_control spec_copy_unserializable
-    unit_with labx_dunders probe_dunders spec_bool_dunder gc_worker_thrown_value_rooted gc_worker_result_rooted)
+    unit_with labx_dunders probe_dunders spec_bool_dunder gc_worker_thrown_value_rooted)
 set(gc_soak_scripts spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
            integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
-           integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors bits_matches_python_model
+           integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors
            control_flow_matches_python_model control_flow_inlined_matches_python_model
            try_finally_control_flow_combinations try_finally_control_flow_combinations_inlined
            with_statement_exit_ordering unpacking_switch_assert_edge_cases special_methods_contracts_and_errors
