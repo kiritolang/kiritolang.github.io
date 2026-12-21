@@ -549,8 +549,8 @@ void argsIndexPastTheEndThrows() {
     CHECK(a[0].asInt("first") == 7);
     CHECK(errorOf([&] { (void)a[1]; }) == "demo missing argument 2");
     CHECK(errorOf([&] { (void)a.at(1); }) == "demo missing argument 2");
-    const Args none(vm, std::span<const Handle>(), "empty");
-    CHECK(errorOf([&] { (void)none[0]; }) == "empty missing argument 1");
+    const Args noArgs(vm, std::span<const Handle>(), "empty");
+    CHECK(errorOf([&] { (void)noArgs[0]; }) == "empty missing argument 1");
 }
 
 // A type without iteration gives nothing from iterate(), and each caller words the error with its own call and the
