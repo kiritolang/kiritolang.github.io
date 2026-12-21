@@ -1,0 +1,2 @@
+, line 4, in walk
+:4:5: error: type 'Integer' is not iterable

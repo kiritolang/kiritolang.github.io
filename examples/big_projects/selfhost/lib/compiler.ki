@@ -620,6 +620,16 @@ class Compiler:
         var store = self.store(node["target"], True)
         var body = self.sequence(node["body"])
         self.known = known
+        # An error of the iterable itself (not iterable, or failing while it is walked) is the loop's, at its line;
+        # one from the body has already noted its own statement.
+        var loop = self.forLoop(node, iterable, store, body)
+        var note = self.note(node)
+        return Function(f):
+            try:
+                return loop(f)
+            catch as error:
+                throw note(error)
+    var forLoop = Function(self, node, iterable, store, body):
         if node["target"]["k"] == "name":
             var slot = node["target"]["slot"]
             return Function(f):

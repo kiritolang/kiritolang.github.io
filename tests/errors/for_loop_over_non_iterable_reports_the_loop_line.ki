@@ -1,0 +1,7 @@
+# A for loop over a value that is not iterable reports the loop's own line and column, also inside a function.
+var walk = Function(xs):
+    var total = 0
+    for x in xs:
+        total = total + x
+    return total
+discard walk(5)
