@@ -3,6 +3,14 @@
 #   P2 chr() admitted UTF-16 surrogates -> invalid UTF-8 String.
 #   P2 tensor sort/argsort/unique used a bare-< comparator -> UB on NaN.
 var io = import("io")
+
+# The message thunk throws, or "no error".
+var errorof = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var T = import("tensor")
 var math = import("math")
 
@@ -21,8 +29,9 @@ var throws = Function(f):
 var imin = -9223372036854775808
 ok(Integer(String(imin)) == imin, "Integer(String(INT64_MIN)) round-trips")
 ok(Integer("-9223372036854775808") == imin, "Integer INT64_MIN decimal")
-ok(Integer("0xFFFFFFFFFFFFFFFF") == -1, "Integer 0xFFFF...F == -1")
-ok(Integer("0x8000000000000000") == imin, "Integer 0x8000...0 == INT64_MIN")
+ok(errorof(Function(): return Integer("0xFFFFFFFFFFFFFFFF")) == "cannot convert String to Integer: '0xFFFFFFFFFFFFFFFF'", "Integer 0xFFFF...F is out of range")
+ok(errorof(Function(): return Integer("0x8000000000000000")) == "cannot convert String to Integer: '0x8000000000000000'", "Integer 0x8000...0 is out of range")
+ok(Integer("-0x8000000000000000") == imin, "Integer -0x8000...0 == INT64_MIN")
 ok(Integer("42") == 42 and Integer("-42") == -42, "Integer normal cases unchanged")
 ok(throws(Function(): return Integer("999999999999999999999999")), "Integer beyond uint64 still throws")
 ok(throws(Function(): return Integer("42abc")), "Integer trailing garbage still throws")

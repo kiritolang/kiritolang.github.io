@@ -5,6 +5,14 @@
 #
 # Each block prints exactly `True` lines; a trailing counter confirms none silently vanished.
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 var T = import("tensor")
 var C = import("complex")
@@ -52,10 +60,10 @@ for thunk in [Function(): return 0 ** -1, Function(): return 0.0 ** -2]:
 check(negpow_raised == 2)
 n = n + 3
 
-# integer ** uses fast-exponentiation and WRAPS silently (well-defined two's complement); even a
-# 10^12 exponent returns instantly (it is O(log exp)), never hangs and never guards.
-check(10 ** 100 == 0)            # repeated squaring carries a factor 2^k -> wraps to 0
-check(2 ** 1000000000 == 0)
+# integer ** uses fast-exponentiation and throws at the first overflowing product; even a
+# 10^9 exponent throws instantly (it is O(log exp)), never hangs.
+check(overflows(Function(): return 10 ** 100, "10 ** 100"))
+check(overflows(Function(): return 2 ** 1000000000, "2 ** 1000000000"))
 n = n + 2
 
 # scalar division by zero THROWS for /, //, and % (all three)
@@ -68,11 +76,11 @@ for thunk in [Function(): return 1 / 0, Function(): return 1 // 0, Function(): r
 check(div0_raised == 4)
 n = n + 1
 
-# int64 wraparound at the boundaries (MIN/MAX), well-defined, never traps
-check(9223372036854775807 + 1 == -9223372036854775808)
-check(-9223372036854775808 - 1 == 9223372036854775807)
-check(-9223372036854775808 * -1 == -9223372036854775808)   # -MIN overflows back to MIN
-check(abs(-9223372036854775808) == -9223372036854775808)    # abs(MIN) cannot be represented
+# int64 overflow at the boundaries (MIN/MAX) throws
+check(overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"))
+check(overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775808 - 1"))
+check(overflows(Function(): return -9223372036854775808 * -1, "-9223372036854775808 * -1"))   # -MIN is out of range
+check(overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"))    # abs(MIN) cannot be represented
 n = n + 4
 
 # // floors toward -inf, % takes the sign of the divisor, across all sign combinations

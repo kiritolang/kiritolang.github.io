@@ -1,0 +1,4 @@
+# An overflow in the fast path of + reports where it happened, as every other run-time error does.
+var x = 9223372036854775807
+var y = 1
+var z = x + y

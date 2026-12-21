@@ -44,7 +44,7 @@ namespace kirito {
 
 // Forward decls of the shared operation helpers — defined in runtime.hpp. Value's operator
 // overloads delegate here so semantics are byte-identical to a Kirito `a + b` / `a < b` (including
-// numeric wraparound on Integer overflow, true-division `/`, exact IEEE-754 `==`, and per-type
+// the throw on Integer overflow, true-division `/`, exact IEEE-754 `==`, and per-type
 // dispatch via the object protocol). `BinOp`/`UnOp` themselves come from common.hpp.
 Handle applyBinaryOp(KiritoVM& vm, BinOp op, Handle lhs, Handle rhs);
 Handle applyUnaryOp(KiritoVM& vm, UnOp op, Handle operand);
@@ -88,11 +88,11 @@ struct Anything {
     Anything(std::nullptr_t)          : v(nullptr) {}
     Anything(bool b)                  : v(b) {}
     Anything(int x)                   : v(static_cast<int64_t>(x)) {}
-    Anything(unsigned x)              : v(static_cast<int64_t>(x)) {}
+    Anything(unsigned x)              : v(integerFromUnsigned(x)) {}
     Anything(long x)                  : v(static_cast<int64_t>(x)) {}
     Anything(long long x)             : v(static_cast<int64_t>(x)) {}
-    Anything(unsigned long x)         : v(static_cast<int64_t>(x)) {}
-    Anything(unsigned long long x)    : v(static_cast<int64_t>(x)) {}
+    Anything(unsigned long x)         : v(integerFromUnsigned(x)) {}
+    Anything(unsigned long long x)    : v(integerFromUnsigned(x)) {}
     Anything(float x)                 : v(static_cast<double>(x)) {}
     Anything(double x)                : v(x) {}
     Anything(const char* s)           : v(std::string(s)) {}
@@ -146,11 +146,11 @@ public:
     Value(KiritoVM& vm, std::nullptr_t) : vm_(&vm), h_(vm.none()) {}
     Value(KiritoVM& vm, bool b) : vm_(&vm), h_(vm.makeBool(b)) {}
     Value(KiritoVM& vm, int v)                { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
-    Value(KiritoVM& vm, unsigned v)           { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
+    Value(KiritoVM& vm, unsigned v)           { adopt(vm, vm.makeInt(integerFromUnsigned(v))); }
     Value(KiritoVM& vm, long v)               { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
     Value(KiritoVM& vm, long long v)          { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
-    Value(KiritoVM& vm, unsigned long v)      { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
-    Value(KiritoVM& vm, unsigned long long v) { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
+    Value(KiritoVM& vm, unsigned long v)      { adopt(vm, vm.makeInt(integerFromUnsigned(v))); }
+    Value(KiritoVM& vm, unsigned long long v) { adopt(vm, vm.makeInt(integerFromUnsigned(v))); }
     Value(KiritoVM& vm, double v)             { adopt(vm, vm.makeFloat(v)); }
     Value(KiritoVM& vm, const char* s)        { adopt(vm, vm.makeString(std::string(s))); }
     Value(KiritoVM& vm, std::string s)        { adopt(vm, vm.makeString(std::move(s))); }
@@ -260,7 +260,7 @@ public:
     bool equals(const Value& other) const;
 
     // Full operator surface — delegates to the shared BinOp/UnOp dispatch, so a Kirito `a + b` and a
-    // C++ `a + b` produce byte-identical values (same wraparound, same true-division, same throw-on-
+    // C++ `a + b` produce byte-identical values (same overflow error, same true-division, same throw-on-
     // zero-divisor, same per-type dispatch). Definitions below (after applyBinaryOp is declared).
     Value operator+(const Value& r) const;
     Value operator-(const Value& r) const;
@@ -385,9 +385,9 @@ public:
     explicit Integer(KiritoVM& vm, int v)                 { adopt(vm, vm.makeInt(v)); }
     explicit Integer(KiritoVM& vm, long v)                { adopt(vm, vm.makeInt(v)); }
     explicit Integer(KiritoVM& vm, long long v)           { adopt(vm, vm.makeInt(v)); }
-    explicit Integer(KiritoVM& vm, unsigned v)            { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
-    explicit Integer(KiritoVM& vm, unsigned long v)       { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
-    explicit Integer(KiritoVM& vm, unsigned long long v)  { adopt(vm, vm.makeInt(static_cast<int64_t>(v))); }
+    explicit Integer(KiritoVM& vm, unsigned v)            { adopt(vm, vm.makeInt(integerFromUnsigned(v))); }
+    explicit Integer(KiritoVM& vm, unsigned long v)       { adopt(vm, vm.makeInt(integerFromUnsigned(v))); }
+    explicit Integer(KiritoVM& vm, unsigned long long v)  { adopt(vm, vm.makeInt(integerFromUnsigned(v))); }
 
     // Raw int64.
     int64_t value() const { return static_cast<const IntVal&>(ref()).value(); }

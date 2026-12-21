@@ -24,7 +24,7 @@ False
 ababab
 ababab
 [3, 1, 1024, 3.5]
--9223372036854775808
+integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
 division by zero
 [True, True, False, True]
 ['x', 'x', 1, 1, 1]

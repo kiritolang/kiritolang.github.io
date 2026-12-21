@@ -343,10 +343,7 @@ var three = Function(a, b, c):
 assert three(1, 2, 3) == [1, 2, 3], "positional"
 assert three(c=3, a=1, b=2) == [1, 2, 3], "all keyword, any order"
 assert three(1, c=3, b=2) == [1, 2, 3], "positional then keyword"
-# positional-after-keyword is an error (compile diagnostic surfaced when the body first runs)
-var badCall = Function():
-    return three(1, b=2, 3)
-assert raises(badCall), "positional after keyword is rejected"
+# positional-after-keyword is a compile error: tests/errors/positional_after_keyword_call.ki
 
 # default values: omission uses the default
 var pw = Function(base, exp = 2):

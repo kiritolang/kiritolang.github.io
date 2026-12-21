@@ -1,0 +1,2 @@
+integer_overflow_reports_its_line.ki:4:
+integer overflow: 9223372036854775807 + 1 is out of the Integer range

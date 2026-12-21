@@ -3,6 +3,14 @@
 # value semantics, str-vs-repr, exact float ==, .compare tolerance, and the user-class
 # special (dunder) methods + operator overloading. Every assertion is REAL native behavior.
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 var n = 0
 var ok = Function(c, m):
@@ -74,7 +82,7 @@ ok(4 / 2 == 2.0, "4/2==2.0 (still Float)")
 ok(hex(255) == "0xff", "hex()")
 ok(bin(5) == "0b101", "bin()")
 ok(oct(15) == "0o17", "oct()")
-ok(9223372036854775807 + 1 == -9223372036854775808, "two's-complement wraparound")
+ok(overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int64 overflow throws")
 ok(abs(-5) == 5, "abs")
 ok((5).compare(5) == True, "Integer.compare exact")
 ok((5).compare(other = 5) == True, "Integer.compare keyword")

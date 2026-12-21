@@ -128,6 +128,7 @@ re-run.
 | Message | Cause | Fix |
 |---|---|---|
 | `unexpected '!' (did you mean '!=' or 'not'?)` | A bare `!` (Kirito has no `!` unary operator) | Use `not` for negation or `!=` for inequality |
+| `invalid UTF-8 in source` | A byte sequence in the source file (in a string literal, a comment, anywhere) that is not valid UTF-8 | Save the file as UTF-8 |
 | `unexpected character '<c>'` | A character that starts no token (`;`, `$`, `&`, a non-ASCII letter outside a string); a byte that is not printable ASCII is shown as `\xHH` | Remove it. Identifiers use ASCII letters, digits and `_` |
 
 ### Parser — expected token / syntax
@@ -217,18 +218,17 @@ All of these fire only with inlining enabled; `--no-inline` demotes `InlineFunct
 | `cannot inline InlineFunction '<name>': it is called before its declaration or after the block that declares it, where it may not be set — declare it in an enclosing block, or use Function` | A call in the declaring scope that the declaration does not certainly precede, e.g. after the `if` that holds it | Move the declaration to an enclosing block, above the call |
 | `cannot bind InlineFunction '<name>': the name is bound again at line <n>, so a call could not be inlined — give one of them another name, or use Function` | The name of an `InlineFunction` is assigned, declared or used as a loop, `catch` or `with` name elsewhere in its scope, or assigned by a function | Rename one of them, or use `Function` |
 | `cannot inline InlineFunction '<name>': its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture) — use Function` | The body declares a class or a function of its own, or a parameter default references a captured/module name | Move the class or function out of the body, give the default a literal/parameter-only value, or use `Function` |
-| `positional argument follows keyword argument` | `f(x = 1, 2)` as an inlined call (a normal `Function` throws the same text [at run time](#arity-positional-keyword-missing)) | Pass the positional arguments first |
 | `InlineFunction '<name>' takes <n> positional argument(s) but more were given` / `InlineFunction '<name>' got an unexpected keyword argument '<k>'` / `InlineFunction '<name>' got multiple values for argument '<k>'` / `InlineFunction '<name>' missing required argument '<k>'` | An invalid argument list at an inlined call (a normal `Function` reports this [at run time](#arity-positional-keyword-missing)) | Fix the call's arguments |
 
 (A type-annotation violation on an inlined `InlineFunction` — `argument '<x>' must be <T>, got <G>` /
 `function must return <T>, got <G>` — is thrown at run time with the **same** message as a normal
 `Function` call, and is catchable; see the annotations section of the [types](types.html) docs.)
 
-### Compiler — calls (thrown when the call is reached)
+### Compiler — calls
 
 | Message | Cause | Fix |
 |---|---|---|
-| `positional argument follows keyword argument` | A positional argument written after a keyword argument in a call | Put all positional args before keyword args |
+| `positional argument follows keyword argument` | A positional argument written after a keyword argument in a call (a compile error, for every call) | Put all positional args before keyword args |
 ### Static analysis warnings (NOT exceptions)
 
 The analyzer (`analyzer.hpp`) never throws — it prints `file:line:col: warning: <msg>` to stderr and
@@ -403,13 +403,13 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | Message | Cause | Fix |
 |---|---|---|
 | `assertion failed` | `assert cond` with a falsy `cond`. With a message (`assert cond, value`) that value is thrown instead | Fix the condition or the assumption |
-| `uncaught exception: <value>` | A value thrown by `throw` (or `assert`) reached the top of the program, or the C++ host. Inside Kirito you catch the value itself | Catch it, or fix the cause |
+| `uncaught exception: <value>` | A value thrown by `throw` (or `assert`) reached the top of the program, or the C++ host. Inside Kirito you catch the value itself. If the value's `_str_` fails, `<value>` reads `<Name object> (its _str_ failed: …)` and the location is kept | Catch it, or fix the cause |
 
 ### Recursion & nesting guards
 
 | Message | Cause | Fix |
 |---|---|---|
-| `maximum recursion depth exceeded` | More than 3000 nested calls, or about 6 MB of native stack (whichever comes first); or the first `import` of a `.ki` module, or loading a serialized function or class, with more than half of that stack in use, because parsing needs the rest | Reduce recursion; an embedder can raise the count with `setMaxCallDepth` |
+| `maximum recursion depth exceeded` | More than 1000 nested calls (350 in a sanitizer build), or about 6 MB of native stack (whichever comes first); or the first `import` of a `.ki` module, or loading a serialized function or class, with more than half of that stack in use, because parsing needs the rest | Reduce recursion; an embedder can raise the count with `setMaxCallDepth` |
 | `maximum comparison recursion depth exceeded (cyclic structure?)` | Two structures nested more than 1000 deep, or cyclic, compared with `==`/`<`/`sort`/`min`/`max` | Avoid comparing cyclic structures |
 | `structure too deeply nested to stringify` | `String(x)`/print of a structure >1000 deep (a cycle is fine: it prints as `[...]`) | Flatten the structure |
 | `iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)` | A cyclic iterator — e.g. `_iter_` returns `iter(self)` (or `map(f, self)`), so each pulled element re-enters iteration without bottoming out | Return an iterator over a real collection (`iter(self.items)`) or a `_next_` object, not one that iterates the same instance |
@@ -458,7 +458,9 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `cannot convert String to Integer: '<s>'` / `cannot convert String to Float: '<s>'` | `Integer("x")`/`Float("x")` on a non-numeric string, or a decimal string outside the signed 64-bit range | Pass a parseable numeric string within range (use a `0x`/`0o`/`0b` form for a full-width bit pattern) |
+| `cannot convert String to Integer: '<s>'` / `cannot convert String to Float: '<s>'` | `Integer("x")`/`Float("x")` on a non-numeric string, or a string in any base outside the signed 64-bit range (`Integer("0xFFFFFFFFFFFFFFFF")`) | Pass a parseable numeric string within range; a full-width bit pattern is `bits.u64.fromhex(...)` |
+| `integer overflow: <operation> is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)` | An Integer result outside −2⁶³ … 2⁶³−1: `+ - * // **`, unary `-`, `abs`, `sum`, `divmod`, `enumerate`'s index, `bits.shl` of an Integer, or a C++ unsigned value above 2⁶³−1 | Use `int.BigInt` for exact results of any size, or a `bits` type for wrapping arithmetic |
+| `integer literal <text> is out of the Integer range (largest 9223372036854775807)` | A literal above 2⁶³−1 in any base (compile error); the smallest Integer is written `-9223372036854775808` | Use a smaller literal, `int.BigInt("…")`, or `bits.u64.fromhex("…")` |
 | `cannot convert '<T>' to Integer` / `cannot convert '<T>' to Float` | Converting an unsupported type | Convert a supported type |
 | `<fn>: cannot convert NaN to Integer` / `<fn>: cannot convert infinity to Integer` / `<fn>: result out of Integer range` | `Integer(x)`, `math.floor(x)`, `math.ceil(x)`, a DateTime offset, … of a non-finite or huge Float | Guard non-finite / out-of-range floats |
 | `cannot round NaN to Integer` / `cannot round infinity to Integer` / `rounded value out of Integer range` | `round(x)` of a non-finite/huge value | Guard the value |
@@ -470,6 +472,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `<who>() arg is an empty sequence` (min/max) | Empty `min`/`max` with no `default=` | Provide `default=` or non-empty input |
 | `isinstance second argument must be a class, a built-in type, or a type-name String` | Bad 2nd arg to `isinstance` (a value, or `None` — write `"None"`) | Pass a type/class/type-name |
 | `catch type must be a class, a built-in type, or a type-name String` | A typed `catch` whose type expression is not a type (the `None` literal, an Integer, an instance) — it would silently never match | Use a class, a built-in type, or a type-name String (or a bare `catch`) |
+| `unknown type '<name>' in catch (name a built-in type or a class that exists)` / `unknown type '<name>' in isinstance (name a built-in type or a class that exists)` | A type-name String that names no built-in or native type and no class defined so far (a typo would never match) | Fix the name, or pass the class itself |
 | `hasattr: name (2nd argument) must be a String` | Non-String name to `hasattr` | Pass a String name |
 | `pow exponent must be non-negative with a modulus` / `pow modulus must be non-zero` / `pow modulus must be positive` | Bad 3-arg modular `pow` | Non-negative exponent, positive non-zero Integer modulus |
 | `pow base must be Integer with 3 args` / `pow exp must be Integer with 3 args` / `pow mod must be Integer with 3 args` | A non-Integer base, exponent, or modulus in 3-arg `pow` | Use Integers for modular `pow` |

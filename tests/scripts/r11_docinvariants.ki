@@ -68,9 +68,12 @@ assert threw(Function(): return hasattr(ia, 42)), "hasattr non-String name throw
 assert isinstance(3, "Number") == True, "'Number' matches Integer"
 assert isinstance(3.14, "Number") == True, "'Number' matches Float"
 assert isinstance("x", "Number") == False, "'Number' rejects String"
-assert isinstance(42, "Any") == False, "'Any' removed — not a type"
-assert isinstance("x", "Any") == False, "'Any' matches nothing now"
-assert isinstance(None, "Any") == False, "'Any' matches None -> False"
+var unknownTypeError = ""
+try:
+    discard isinstance(42, "Any")
+catch as e:
+    unknownTypeError = String(e)
+assert unknownTypeError.startswith("unknown type 'Any' in isinstance"), "'Any' removed: an unknown type name throws"
 assert isinstance(f, "Function") == True, "'Function' matches a function"
 assert isinstance(math, "Module") == True, "'Module' matches a module"
 assert isinstance(None, "None") == True, "'None' pseudo-type works"

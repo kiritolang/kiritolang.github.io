@@ -44,7 +44,7 @@ ok("abcde"[::0 - 1] == "edcba", "reverse slice unaffected")
 # --- range() with a huge / straddling step: correct, terminates ---
 ok(range(1, 100, BIG) == [1], "range huge step -> single element")
 ok(range(0, 10, 3) == [0, 3, 6, 9], "range normal step unaffected")
-ok(len(range(0 - 9223372036854775808, BIG, BIG)) == 3, "range straddling int64 terminates, exact count")
+ok(len(range(-9223372036854775808, BIG, BIG)) == 3, "range straddling int64 terminates, exact count")
 
 # --- ** negative base ^ fractional exponent throws (was silent NaN) ---
 ok(throws(Function(): return (0 - 2.0) ** 0.5), "neg base ^ fractional throws")

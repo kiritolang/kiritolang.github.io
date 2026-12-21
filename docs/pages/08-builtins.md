@@ -25,9 +25,9 @@ parameter name.
 - `Integer(x) → Integer` — convert to a 64-bit integer. Accepts `Bool` (`True`→`1`), `Float`
   (truncates toward zero; rejects NaN/∞/out-of-range), or a `String` in decimal or `0x`/`0o`/`0b`
   form (the base prefix is case-insensitive — `0X`/`0O`/`0B` also work; surrounding whitespace and a
-  single leading sign allowed). A **decimal** string outside the signed 64-bit range throws (it is not
-  silently wrapped); a `0x`/`0o`/`0b` string is a bit pattern spanning the full 64 bits, so
-  `Integer("0xFFFFFFFFFFFFFFFF")` is `-1`. Throws on anything else or an unparseable String — including a
+  single leading sign allowed). A string outside the signed 64-bit range throws in every base
+  (`Integer("0xFFFFFFFFFFFFFFFF")` throws; that bit pattern is `bits.u64.fromhex("ffffffffffffffff")`). Throws on
+  anything else or an unparseable String — including a
   doubled sign or a space after the sign/prefix (`"--5"`, `"+ 5"`, `"0x-5"`).
 - `Float(x) → Float` — convert to a double. Accepts `Integer`, `Bool`, or a numeric `String`
   (decimal/scientific notation, plus the special values `"inf"`/`"infinity"`/`"nan"`, case-insensitive
@@ -133,8 +133,8 @@ parameter name.
 These functions take the built-in numbers; `abs`, `round`, `divmod` and `pow` do not accept a `BigInt`, a
 `Complex` or a user class — use the operators (`//`, `%`, `**`) or the module's own functions for those.
 
-- `abs(x) → Number` — absolute value of an Integer or Float (Integer `abs` wraps two's-complement at
-  `INT64_MIN`, consistent with Kirito's fixed-width integers).
+- `abs(x) → Number` — absolute value of an Integer or Float; `abs(-9223372036854775808)` throws, its result
+  does not fit an Integer.
 - `round(x[, ndigits]) → Number` — with `ndigits` omitted (or `None`), round to the nearest
   `Integer`; with `ndigits` given, round to that many decimal places, yielding a `Float`.
   `round(pi, ndigits = 2)`. Ties round **half away from zero** (`round(0.5) == 1`, `round(-1.5) == -2`),

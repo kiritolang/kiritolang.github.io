@@ -45,6 +45,15 @@ public:
     Lexer(std::string_view source, uint32_t startLine, uint32_t startCol)
         : src_(normalizeNewlines(source)), line_(startLine), col_(startCol) {}
 
+    // The line and column of a byte offset into the source, counted like the tokens' positions.
+    SourceSpan spanOfOffset(std::size_t offset) const {
+        uint32_t line = line_, col = col_;
+        for (std::size_t i = 0; i < offset; ++i) {
+            if (src_[i] == '\n') { ++line; col = 1; } else { ++col; }
+        }
+        return SourceSpan{line, col, 1};
+    }
+
     // Universal newlines: collapse CRLF and lone CR to a single LF up front, so a file authored on
     // Windows (or copied through a CRLF filesystem, e.g. Windows -> WSL) lexes identically to Unix
     // LF. Indentation, blank-line detection and multiline strings are then all measured against '\n'
@@ -76,6 +85,8 @@ public:
     const std::string& source() const { return src_; }
 
     std::vector<Token> tokenize() {
+        // Source is UTF-8: a byte that starts no valid sequence would put a String literal out of its invariant.
+        if (const auto bad = firstInvalidUtf8(src_)) throw KiritoError("invalid UTF-8 in source", spanOfOffset(*bad));
         std::vector<Token> out;
         indent_ = {{0, 0}};
         bool lineStart = true;

@@ -27,6 +27,14 @@
 # Self-checking: every assertion bumps a counter; the final line reports the total.
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var path = import("path")
 var random = import("random")
 
@@ -71,8 +79,7 @@ ok(007 == 7 and 0042 == 42, "leading-zero decimal literal is decimal (not octal)
 # Base prefixes are case-insensitive (0X / 0B / 0O as well as lowercase).
 ok(0XfF == 255 and 0B1111 == 15 and 0O777 == 511, "uppercase base prefixes 0X/0B/0O")
 # Full-width two's-complement: all-ones hex is -1; the top bit set is INT64_MIN.
-ok(0xFFFFFFFFFFFFFFFF == -1, "all-ones hex literal is -1 (two's-complement)")
-ok(0x8000000000000000 == -9223372036854775808, "top-bit hex literal is INT64_MIN")
+ok(-0x8000000000000000 == -9223372036854775808, "negated top-bit hex literal is INT64_MIN")
 # Scientific notation in either exponent case, with optional sign, yields a Float.
 ok(1E3 == 1000.0 and type(1E3) == "Float", "uppercase-E scientific notation -> Float")
 ok(2e-3 == 0.002 and 1.5e3 == 1500.0, "signed and fractional scientific notation")
@@ -90,13 +97,14 @@ ok(importErr("var x = 0x\n", "numeric"), "a base prefix with no digits is reject
 var i64min = -9223372036854775808
 var i64max = 9223372036854775807
 # Multiply that overflows wraps (well-defined): INT64_MIN * -1 stays INT64_MIN.
-ok(i64min * -1 == i64min, "INT64_MIN * -1 wraps back to INT64_MIN (no UB)")
-ok(i64max * 2 == -2, "INT64_MAX * 2 wraps to -2")
+ok(overflows(Function(): return i64min * -1, "-9223372036854775808 * -1"), "INT64_MIN * -1 throws (no UB)")
+ok(overflows(Function(): return i64max * 2, "9223372036854775807 * 2"), "INT64_MAX * 2 throws")
 # Floor-div / mod at the INT64_MIN / -1 corner are defined (the naive op would be UB).
-ok(i64min // -1 == i64min, "INT64_MIN // -1 wraps to INT64_MIN")
+ok(overflows(Function(): return i64min // -1, "-9223372036854775808 // -1"), "INT64_MIN // -1 throws")
 ok(i64min % -1 == 0, "INT64_MIN % -1 is 0")
 # Subtraction/addition wrap too.
-ok(i64max + 1 == i64min and i64min - 1 == i64max, "add/sub wrap across the INT64 boundary")
+ok(overflows(Function(): return i64max + 1, "9223372036854775807 + 1"), "add throws across the INT64 boundary")
+ok(overflows(Function(): return i64min - 1, "-9223372036854775808 - 1"), "sub throws across the INT64 boundary")
 
 # ============================================================================
 # Floor division and modulo — full 4-sign matrix (int and float)

@@ -6,6 +6,14 @@
 # probe passes. The assert message names the failed claim.
 # ============================================================================
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var close = Function(a, b) -> Bool:
     return abs(a - b) < 0.000001
 
@@ -478,8 +486,8 @@ assert abs(5) == 5, "abs(5)"
 assert abs(-5) == 5, "abs(-5)"
 assert abs(3.14) == 3.14, "abs Float"
 assert abs(-3.14) == 3.14, "abs negative Float"
-# INT64_MIN wraps to itself, per docs ("wraps two's-complement at INT64_MIN")
-assert abs(-9223372036854775808) == -9223372036854775808, "abs(INT64_MIN) wraps"
+# INT64_MIN has no positive counterpart, so abs throws
+assert overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws"
 assert abs(x = -7) == 7, "abs keyword"
 threw = False
 try:

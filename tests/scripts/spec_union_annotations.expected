@@ -6,5 +6,5 @@ optional: 5 None
 default: 10 1.5
 inspect-union: True
 inspect-single: True
-any-isinstance: False False
+any-isinstance: unknown type 'Any' in isinstance (name a built-in type or a class that exists)
 OK spec_union_annotations

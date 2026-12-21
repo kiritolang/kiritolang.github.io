@@ -1,0 +1,39 @@
+# The literal 2**63 is out of the Integer range, but a unary minus directly before it folds into the
+# constant -2**63 (INT64_MIN), in every base and with space after the minus. Anything else applied to
+# the bare literal (a binary minus, parentheses, **) leaves the literal alone: tests/errors/integer_literal_range_*.
+var io = import("io")
+
+var forms = [
+    -9223372036854775808,
+    - 9223372036854775808,
+    -0x8000000000000000,
+    -0X8000000000000000,
+    -0o1000000000000000000000,
+    -0b1000000000000000000000000000000000000000000000000000000000000000]
+for v in forms:
+    io.print(String(v) + " " + type(v) + " " + String(v == -9223372036854775807 - 1))
+
+# The folded constant behaves as any Integer.
+io.print(-9223372036854775808 + 1)
+io.print(-9223372036854775808 // 2)
+io.print(-9223372036854775808 % 10)
+io.print([-9223372036854775808][0] < -9223372036854775807)
+io.print(String(-9223372036854775808) == "-9223372036854775808")
+io.print({-9223372036854775808: "min"}[-9223372036854775807 - 1])
+var f = Function(x = -9223372036854775808): return x
+io.print(f())
+switch -9223372036854775807 - 1:
+    case -9223372036854775808:
+        io.print("switch label folds")
+    default:
+        io.print("not matched")
+
+# A second minus negates the folded constant at run time, which overflows.
+try:
+    discard - -9223372036854775808
+catch as e:
+    io.print(e)
+try:
+    discard 0 - -9223372036854775808
+catch as e:
+    io.print(e)

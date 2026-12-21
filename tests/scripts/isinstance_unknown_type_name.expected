@@ -1,0 +1,7 @@
+Integr: unknown type 'Integr' in isinstance (name a built-in type or a class that exists)
+Shape: True
+Regex: True
+Number of a String: False
+Later (not yet defined): unknown type 'Later' in isinstance (name a built-in type or a class that exists)
+Later (now defined): False
+catch Strng: unknown type 'Strng' in catch (name a built-in type or a class that exists)

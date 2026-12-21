@@ -178,12 +178,13 @@ int main() {
         CHECK(ev(vm, "import(\"base64\").urlsafeencode(\"?\?>>~~\")") == "Pz8-Pn5-");
     }
     // ---- a closure created by a frozen-module function is attributed to that module, not the caller.
-    //      functools.partial(f, 2) returns a closure whose `2.copy()` fails inside <functools>. ----
+    //      functools.partial(f, [2]) returns a closure whose `for x in rest` fails inside <functools>
+    //      when `rest` is not iterable. ----
     {
         KiritoVM vm;
         bool threw = false;
         try {
-            vm.runSource("var d = import(\"functools\").partial(Function(a): return a, 2)\nd([1])\n");
+            vm.runSource("var d = import(\"functools\").partial(Function(a): return a, [2])\nd(5)\n");
         } catch (const KiritoError& e) {
             threw = true;
             CHECK(e.file == "<functools>");          // the closure's defining chunk, not "<input>"

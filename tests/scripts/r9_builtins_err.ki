@@ -151,12 +151,16 @@ ok(isinstance(Bytes([]), Bytes), "isinstance(Bytes([]), Bytes)")
 ok(isinstance(5, "Number"), "isinstance(5, 'Number') pseudo-type")
 ok(isinstance(5.0, "Number"), "isinstance(5.0, 'Number')")
 ok(not isinstance(True, "Number"), "isinstance(True, 'Number') is False (Bool is not Number)")
-ok(not isinstance(5, "Any"), "isinstance(5, 'Any') is False — Any is not a type")
-ok(not isinstance(None, "Any"), "isinstance(None, 'Any') is False")
+var unknownTypeError = ""
+try:
+    discard isinstance(5, "Any")
+catch as e:
+    unknownTypeError = String(e)
+ok(unknownTypeError.startswith("unknown type 'Any' in isinstance"), "isinstance(5, 'Any') throws: Any is not a type")
 ok(isinstance(Function(): return 1, "Function"), "isinstance(fn, 'Function')")
 ok(not isinstance(5, "Function"), "not isinstance(5, 'Function')")
 ok(not isinstance(5, String), "not isinstance(5, String)")
-ok(isinstance(5, "UNKNOWN_TYPE_ZZZ") == False, "isinstance unknown type-name is False (no throw)")
+ok(throws(Function(): return isinstance(5, "UNKNOWN_TYPE_ZZZ")), "isinstance unknown type-name throws")
 ok(throws(Function(): return isinstance(5, None)), "isinstance(5, None) throws")
 ok(throws(Function(): return isinstance(5, 42)), "isinstance(5, 42) non-type throws")
 

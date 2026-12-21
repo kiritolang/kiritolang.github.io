@@ -1,0 +1,25 @@
+# A String type name in isinstance or a typed catch must name a built-in or native type, or a class defined so far: a
+# typo would otherwise never match, silently. Qualified names, native types and classes of this program are known.
+var io = import("io")
+var re = import("regex")
+var report = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        io.print(label, e)
+class Shape:
+    pass
+report("Integr:", Function(): return isinstance(1, "Integr"))
+report("Shape:", Function(): return isinstance(Shape(), "Shape"))
+report("Regex:", Function(): return isinstance(re.compile("a"), "Regex"))
+report("Number of a String:", Function(): return isinstance("x", "Number"))
+report("Later (not yet defined):", Function(): return isinstance(1, "Later"))
+class Later:
+    pass
+report("Later (now defined):", Function(): return isinstance(1, "Later"))
+var caught = Function():
+    try:
+        throw "boom"
+    catch "Strng" as e:
+        return "caught by a typo"
+report("catch Strng:", caught)

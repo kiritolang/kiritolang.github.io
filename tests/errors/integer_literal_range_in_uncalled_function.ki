@@ -1,0 +1,2 @@
+var f = Function():
+    return 9223372036854775808

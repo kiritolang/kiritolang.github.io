@@ -1,0 +1,4 @@
+# A positional argument after a keyword argument is a compile error for every call, even one that never runs.
+var f = Function(a, b): return a + b
+var never = Function():
+    return f(a = 1, 2)

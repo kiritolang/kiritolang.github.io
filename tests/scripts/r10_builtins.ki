@@ -5,6 +5,14 @@
 # abs/round/divmod/pow, bin/oct/hex, bitand/bitor/bitxor/bitnot, shl/shr, ord/chr, format, inspect,
 # import, and keyword-argument hardening.
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 var NAN = math.nan
 var INF = math.inf
@@ -170,7 +178,12 @@ ok(isinstance(1, "Integer") == True, "isinstance type-name string")
 ok(isinstance(1, "Number") == True, "isinstance pseudo Number int")
 ok(isinstance(1.0, "Number") == True, "isinstance pseudo Number float")
 ok(isinstance("x", "Number") == False, "isinstance Number rejects str")
-ok(isinstance(1, "Any") == False, "isinstance pseudo Any removed")
+var unknownTypeError = ""
+try:
+    discard isinstance(1, "Any")
+catch as e:
+    unknownTypeError = String(e)
+ok(unknownTypeError.startswith("unknown type 'Any' in isinstance"), "isinstance Any is an unknown type name")
 ok(isinstance(None, "None") == True, "isinstance pseudo None")
 ok(isinstance(io, "Module") == True, "isinstance pseudo Module")
 ok(isinstance(dbl, "Function") == True, "isinstance pseudo Function")
@@ -179,7 +192,7 @@ ok(isinstance(dog, Animal) == True, "isinstance base class inheritance")
 ok(isinstance(dog, "Animal") == True, "isinstance base by name")
 ok(isinstance(Bytes(), "Bytes") == True, "isinstance native type name")
 ok(isinstance(Dog, "Class") == True, "isinstance class value is Class")
-ok(isinstance(1, "Bogus") == False, "isinstance unknown name -> False")
+ok(throws(Function(): return isinstance(1, "Bogus")), "isinstance unknown name throws")
 ok(isinstance(value = 1, type = Integer) == True, "isinstance keywords")
 ok(throws(Function(): return isinstance(1, 42)), "isinstance non-type 2nd arg")
 ok(throws(Function(): return isinstance(1, [])), "isinstance list as type")
@@ -336,7 +349,7 @@ ok(abs(-5) == 5, "abs negative int")
 ok(abs(5) == 5, "abs positive int")
 ok(abs(-5.5) == 5.5, "abs float")
 ok(type(abs(-5)) == "Integer", "abs int stays Integer")
-ok(abs(-9223372036854775808) == -9223372036854775808, "abs INT64_MIN wraps to itself")
+ok(overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"), "abs INT64_MIN throws")
 ok(abs(x = -9) == 9, "abs keyword")
 ok(throws(Function(): return abs(True)), "abs Bool rejected")
 ok(throws(Function(): return abs("x")), "abs string rejected")

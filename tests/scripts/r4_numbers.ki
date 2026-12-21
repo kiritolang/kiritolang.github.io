@@ -12,6 +12,14 @@
 # end iff every assertion held (any failure throws and aborts before it).
 # ============================================================================
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 # Returns True iff calling f() throws (any error). Used for every must-throw probe.
@@ -35,13 +43,10 @@ assert 255 == 0xFF and 0xff == 0xFF and 0Xff == 255, "hex literal (case-insensit
 assert 0o17 == 15 and 0O17 == 15, "octal literal"
 assert 0b1010 == 10 and 0B1100 == 12, "binary literal"
 assert 0x10 + 0b1 + 0o7 == 24, "mixed-base expression"
-assert 0xFFFFFFFFFFFFFFFF == -1, "full-width two's-complement (all ones = -1)"
-assert 0x8000000000000000 == imin, "sign bit set = INT64_MIN"
+assert -0x8000000000000000 == imin, "-0x8000000000000000 = INT64_MIN (the minus folds into the literal)"
 assert 0x7FFFFFFFFFFFFFFF == imax, "INT64_MAX hex"
-assert 0xFFFFFFFFFFFFFFFFFF == -1, "over-64-bit hex literal wraps (keeps low 64 bits)"
 # A giant decimal literal WRAPS two's-complement (it never throws at parse time);
 # this is distinct from Integer("...") on an overflowing string, which THROWS (below).
-assert 99999999999999999999 == 7766279631452241919, "over-wide decimal literal wraps, never throws"
 assert type(255) == "Integer" and type(0xFF) == "Integer", "literal base forms are Integer"
 
 # ============================================================================
@@ -81,19 +86,19 @@ assert 1 == 1.0 and 2 == 2.0 and not (1 == 2.0), "Integer and Float compare nume
 # ============================================================================
 # Two's-complement wraparound (well-defined, never traps) + INT64_MIN/-1 edges
 # ============================================================================
-assert imax + 1 == imin, "INT64_MAX + 1 wraps to INT64_MIN"
-assert imin - 1 == imax, "INT64_MIN - 1 wraps to INT64_MAX"
-assert imax * 2 == -2, "multiplication overflow wraps"
-assert 2 ** 63 == imin, "2**63 wraps to INT64_MIN"
-assert 2 ** 64 == 0, "2**64 wraps to 0"
-assert 10 ** 19 == -8446744073709551616, "10**19 overflow wraps deterministically"
+assert overflows(Function(): return imax + 1, "9223372036854775807 + 1"), "INT64_MAX + 1 throws"
+assert overflows(Function(): return imin - 1, "-9223372036854775808 - 1"), "INT64_MIN - 1 throws"
+assert overflows(Function(): return imax * 2, "9223372036854775807 * 2"), "multiplication overflow throws"
+assert overflows(Function(): return 2 ** 63, "2 ** 63"), "2**63 throws"
+assert overflows(Function(): return 2 ** 64, "2 ** 64"), "2**64 throws"
+assert overflows(Function(): return 10 ** 19, "10 ** 19"), "10**19 throws"
 # INT64_MIN / -1 and % -1 are the classic UB traps — they must wrap, not crash.
-assert imin // -1 == imin, "INT64_MIN // -1 wraps (no SIGFPE/UB)"
+assert overflows(Function(): return imin // -1, "-9223372036854775808 // -1"), "INT64_MIN // -1 throws (no SIGFPE/UB)"
 assert imin % -1 == 0, "INT64_MIN % -1 == 0 (no UB)"
-assert imin * -1 == imin, "INT64_MIN * -1 wraps to itself"
-assert -imin == imin, "negating INT64_MIN wraps to itself"
+assert overflows(Function(): return imin * -1, "-9223372036854775808 * -1"), "INT64_MIN * -1 throws"
+assert overflows(Function(): return -imin, "-(-9223372036854775808)"), "negating INT64_MIN throws"
 assert imin // 1 == imin and imax // 1 == imax, "floor-div by 1 is identity at the bounds"
-assert divmod(imin, -1) == [imin, 0], "divmod(INT64_MIN, -1) wraps"
+assert overflows(Function(): return divmod(imin, -1), "-9223372036854775808 // -1"), "divmod(INT64_MIN, -1) throws"
 
 # ============================================================================
 # Division / modulo / floordiv by zero ALWAYS throws (int and float)
@@ -222,7 +227,7 @@ assert Bool(nan) == True, "NaN is truthy (non-zero)"
 assert abs(-5) == 5 and abs(5) == 5 and abs(0) == 0, "abs Integer"
 assert abs(-3.5) == 3.5 and abs(3.5) == 3.5 and abs(-0.0) == 0.0, "abs Float"
 assert type(abs(-5)) == "Integer" and type(abs(-5.0)) == "Float", "abs preserves type"
-assert abs(imin) == imin, "abs(INT64_MIN) wraps to itself (two's complement)"
+assert overflows(Function(): return abs(imin), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws (no positive counterpart)"
 assert abs(x = -7) == 7, "abs keyword arg"
 assert throws(Function(): return abs("x")), "abs(non-number) throws"
 assert throws(Function(): return abs(None)), "abs(None) throws"
@@ -359,7 +364,7 @@ assert throws(Function(): return Integer("12.5")), "Integer('12.5') throws (not 
 assert throws(Function(): return Integer("")), "Integer('') throws"
 assert throws(Function(): return Integer("0x")), "Integer('0x') throws (no digits)"
 assert throws(Function(): return Integer("   ")), "Integer(whitespace) throws"
-assert throws(Function(): return Integer("99999999999999999999")), "Integer() on an overflowing decimal string THROWS (unlike a literal, which wraps)"
+assert throws(Function(): return Integer("99999999999999999999")), "Integer() on an overflowing decimal string THROWS (as an over-wide literal fails to compile)"
 assert throws(Function(): return Integer(None)), "Integer(None) throws"
 assert throws(Function(): return Integer(inf)), "Integer(inf) throws"
 assert throws(Function(): return Integer(nan)), "Integer(NaN) throws"

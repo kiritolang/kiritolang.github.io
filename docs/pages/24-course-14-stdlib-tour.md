@@ -123,9 +123,9 @@ var circle_circumference = Function(radius):
     return 2 * pi * radius
 ```
 
-Then import it by name and use it exactly like a built-in module. Kirito searches the current directory,
-any `--lib` directories, the directories in `KIRITO_PATH`, the packages installed by
-[`kpm`](packages.html), and the script's own directory, in that order:
+Then import it by name and use it exactly like a built-in module. After the built-in modules, Kirito searches
+the script's own directory, the current directory, any `--lib` directories, the directories in `KIRITO_PATH`,
+and the packages installed by [`kpm`](packages.html), in that order:
 
 <!--norun (depends on geometry.ki existing on the import path)-->
 ```kirito

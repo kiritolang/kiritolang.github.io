@@ -1,0 +1,38 @@
+# Constant expressions over literals that overflow are left to run time by the constant folder: the
+# program starts, the throw is catchable, and an overflowing constant in a function that never runs
+# is no error at all. Foldable expressions that fit still fold to the exact value.
+var io = import("io")
+
+io.print("started before any overflowing constant runs")
+
+var report = Function(label: String, thunk):
+    try:
+        io.print(label + ": " + String(thunk()))
+    catch as e:
+        io.print(label + ": " + String(e))
+
+var neverCalled = Function():
+    return 9223372036854775807 * 9223372036854775807
+
+report("MAX + 1", Function(): return 9223372036854775807 + 1)
+report("MIN - 1", Function(): return -9223372036854775808 - 1)
+report("MAX * 2", Function(): return 9223372036854775807 * 2)
+report("MIN // -1", Function(): return -9223372036854775808 // -1)
+report("-(MIN)", Function(): return -(-9223372036854775808))
+report("--MIN", Function(): return --9223372036854775808)
+report("2 ** 63", Function(): return 2 ** 63)
+report("-2 ** 63 is -(2 ** 63)", Function(): return -2 ** 63)
+report("1 + MAX - 1 is (1 + MAX) - 1", Function(): return 1 + 9223372036854775807 - 1)
+report("(MAX + 1) * 0 still throws", Function(): return (9223372036854775807 + 1) * 0)
+report("MAX - 1 + 1 fits", Function(): return 9223372036854775807 - 1 + 1)
+report("-MAX - 1 fits", Function(): return -9223372036854775807 - 1)
+report("(-2) ** 63 fits", Function(): return (-2) ** 63)
+report("MIN % -1 fits", Function(): return -9223372036854775808 % -1)
+
+# The same throw outside any helper, caught by a bare try at module level.
+try:
+    discard 9223372036854775807 + 1
+    io.print("not reached")
+catch as e:
+    io.print("module level: " + String(e))
+io.print("finished")

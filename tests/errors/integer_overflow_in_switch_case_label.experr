@@ -1,0 +1,1 @@
+integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)

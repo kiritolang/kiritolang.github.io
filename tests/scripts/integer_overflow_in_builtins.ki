@@ -1,0 +1,93 @@
+# Integer overflow inside builtins: abs, sum (with and without Floats), divmod, enumerate, pow and
+# Integer(String) throw instead of wrapping; results that fit, and the Float paths, are unchanged.
+var io = import("io")
+
+var report = Function(label: String, thunk):
+    try:
+        io.print(label + ": " + String(thunk()))
+    catch as e:
+        io.print(label + ": " + String(e))
+
+var MAX = 9223372036854775807
+var MIN = -9223372036854775808
+
+io.print("-- abs")
+report("abs(MIN)", Function(): return abs(MIN))
+report("abs(MIN + 1)", Function(): return abs(MIN + 1))
+report("abs(MAX)", Function(): return abs(MAX))
+
+io.print("-- sum")
+report("sum([MAX, 1])", Function(): return sum([MAX, 1]))
+report("sum([MIN, -1])", Function(): return sum([MIN, -1]))
+report("sum([MAX, 0])", Function(): return sum([MAX, 0]))
+report("sum([MIN, MAX])", Function(): return sum([MIN, MAX]))
+report("sum([MAX, 1, -1]) only the total must fit", Function(): return sum([MAX, 1, -1]))
+report("sum([MIN, -1, 1, 1]) only the total must fit", Function(): return sum([MIN, -1, 1, 1]))
+report("sum([MAX], 1) start", Function(): return sum([MAX], 1))
+report("sum([], MAX)", Function(): return sum([], MAX))
+report("sum([MAX, 1, 1.0]) Float at the end", Function(): return sum([MAX, 1, 1.0]))
+report("sum([1.0, MAX, 1]) Float first", Function(): return sum([1.0, MAX, 1]))
+report("sum([MAX, 1], 0.0) Float start", Function(): return sum([MAX, 1], 0.0))
+report("sum(range(MAX - 2, MAX)) lazy", Function(): return sum(range(MAX - 2, MAX)))
+
+io.print("-- divmod")
+report("divmod(MIN, -1)", Function(): return divmod(MIN, -1))
+report("divmod(MIN, 1)", Function(): return divmod(MIN, 1))
+report("divmod(MIN, 2)", Function(): return divmod(MIN, 2))
+report("divmod(MAX, -1)", Function(): return divmod(MAX, -1))
+report("divmod(5, 0)", Function(): return divmod(5, 0))
+
+io.print("-- enumerate")
+report("one element at MAX", Function(): return List(enumerate(["a"], MAX)))
+report("two elements from MAX", Function(): return List(enumerate(["a", "b"], MAX)))
+report("empty from MAX", Function(): return List(enumerate([], MAX)))
+report("from MIN", Function(): return List(enumerate(["a", "b"], MIN)))
+var firstonly = Function():
+    for pair in enumerate(["a", "b"], MAX):
+        return pair
+report("lazy: stopping after the last index produces no throw", firstonly)
+var collected = []
+var partial = Function():
+    for pair in enumerate(["a", "b", "c"], MAX - 1):
+        collected.append(pair)
+report("three elements from MAX - 1", partial)
+io.print(collected)
+
+io.print("-- pow and **")
+report("pow(2, 63)", Function(): return pow(2, 63))
+report("pow(2, 62)", Function(): return pow(2, 62))
+report("pow(-2, 63)", Function(): return pow(-2, 63))
+report("pow(-2, 64)", Function(): return pow(-2, 64))
+report("pow(2, 64)", Function(): return pow(2, 64))
+report("pow(3, 39)", Function(): return pow(3, 39))
+report("pow(3, 40)", Function(): return pow(3, 40))
+report("pow(0, MAX)", Function(): return pow(0, MAX))
+report("pow(1, MAX)", Function(): return pow(1, MAX))
+report("pow(-1, MAX)", Function(): return pow(-1, MAX))
+report("pow(-1, MAX - 1)", Function(): return pow(-1, MAX - 1))
+report("pow(2, MAX) fails fast", Function(): return pow(2, MAX))
+report("pow(MIN, 1)", Function(): return pow(MIN, 1))
+report("pow(MIN, 2)", Function(): return pow(MIN, 2))
+report("pow(3037000499, 2)", Function(): return pow(3037000499, 2))
+report("pow(3037000500, 2)", Function(): return pow(3037000500, 2))
+report("pow(2, -1) Float", Function(): return pow(2, -1))
+report("pow(MAX - 1, 2, MAX) modular", Function(): return pow(MAX - 1, 2, MAX))
+report("pow(2, MAX, 1000000007) modular", Function(): return pow(2, MAX, 1000000007))
+
+io.print("-- Integer(String)")
+report("Integer('9223372036854775807')", Function(): return Integer("9223372036854775807"))
+report("Integer('-9223372036854775808')", Function(): return Integer("-9223372036854775808"))
+report("Integer('9223372036854775808')", Function(): return Integer("9223372036854775808"))
+report("Integer('-9223372036854775809')", Function(): return Integer("-9223372036854775809"))
+report("Integer('0x7FFFFFFFFFFFFFFF')", Function(): return Integer("0x7FFFFFFFFFFFFFFF"))
+report("Integer('-0x8000000000000000')", Function(): return Integer("-0x8000000000000000"))
+report("Integer('0x8000000000000000')", Function(): return Integer("0x8000000000000000"))
+report("Integer('0xFFFFFFFFFFFFFFFF')", Function(): return Integer("0xFFFFFFFFFFFFFFFF"))
+report("Integer('-0x8000000000000001')", Function(): return Integer("-0x8000000000000001"))
+report("Integer('0o777777777777777777777')", Function(): return Integer("0o777777777777777777777"))
+report("Integer('0o1000000000000000000000')", Function(): return Integer("0o1000000000000000000000"))
+report("Integer('0b1' + '0' * 63)", Function(): return Integer("0b1" + "0" * 63))
+report("Integer('-0b1' + '0' * 63)", Function(): return Integer("-0b1" + "0" * 63))
+report("Integer('0x1' + '0' * 16)", Function(): return Integer("0x1" + "0" * 16))
+report("Integer(hex(MIN)) round trip", Function(): return Integer(hex(MIN)))
+report("Integer(bin(MAX)) round trip", Function(): return Integer(bin(MAX)))

@@ -3,6 +3,14 @@
 # matches Kirito's `.compare(other, rel_tol, abs_tol)` contract, not `==`. IEEE test vectors from
 # fdlibm / CEPHES were adapted; boundary/domain rules from docs/pages/10-stdlib.md.
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 var close = Function(a, b, rt, at) -> Bool:
@@ -108,13 +116,13 @@ assert math.factorial(10) == 3628800, "factorial(10)"
 assert throws(Function(): return math.gamma(0.0)), "gamma(0) is a domain error"
 assert throws(Function(): return math.log(0.0)), "log(0) is a domain error"
 
-# --- Integer arithmetic wraparound (well-defined) ---------------------------
+# --- Integer arithmetic overflow throws --------------------------------------
 var IMAX = 9223372036854775807
 var IMIN = -9223372036854775808
-assert IMAX + 1 == IMIN, "int64 max + 1 wraps to int64 min"
-assert IMIN - 1 == IMAX, "int64 min - 1 wraps to int64 max"
-assert IMIN * -1 == IMIN, "int64 min * -1 wraps (own negation is itself)"
-assert 0 - IMIN == IMIN, "0 - int64 min wraps"
+assert overflows(Function(): return IMAX + 1, "9223372036854775807 + 1"), "int64 max + 1 throws"
+assert overflows(Function(): return IMIN - 1, "-9223372036854775808 - 1"), "int64 min - 1 throws"
+assert overflows(Function(): return IMIN * -1, "-9223372036854775808 * -1"), "int64 min * -1 throws"
+assert overflows(Function(): return 0 - IMIN, "0 - -9223372036854775808"), "0 - int64 min throws"
 
 # --- Float ==/compare invariants ---------------------------------------------
 assert not (math.nan == math.nan), "NaN != NaN under exact =="

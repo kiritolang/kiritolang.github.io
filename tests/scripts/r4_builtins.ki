@@ -248,7 +248,12 @@ check(isinstance([], List) and isinstance(Set([]), Set) and isinstance({}, Dict)
 check(isinstance(True, Bool) and isinstance(None, "None"), "isinstance Bool/None")
 check(isinstance(Bytes([1]), Bytes), "isinstance Bytes ctor")
 check(not isinstance([1], "Dict") and not isinstance(1, "String"), "isinstance negative")
-check(not isinstance(1, "Frobnicate"), "isinstance unknown type-name is False (no throw)")
+var unknownTypeError = ""
+try:
+    discard isinstance(1, "Frobnicate")
+catch as e:
+    unknownTypeError = String(e)
+check(unknownTypeError.startswith("unknown type 'Frobnicate' in isinstance"), "isinstance of an unknown type name throws")
 # Inheritance-aware.
 class Base:
     var a = 1

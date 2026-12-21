@@ -8,6 +8,14 @@
 # kwargs+defaults in dunders). Every check increments `n`; the final asserted line
 # is produced by r7_types.expected. Run: build-release/ki tools/tests/scripts/r7_types.ki
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 var n = 0
@@ -47,11 +55,11 @@ ok(2 ** 2 ** 3 == 256, "** right-assoc (2 ** (2 ** 3))")
 ok(2 ** 3 ** 2 == 512, "** right-assoc (2 ** (3 ** 2))")
 ok(-2 ** 2 == -4, "unary minus binds looser than **")
 # Two's-complement wraparound past the int64 ceiling in pure exponentiation.
-ok(3 ** 40 == -6289078614652622815, "3 ** 40 wraps (deterministic two's complement)")
-ok(2 ** 63 == imin, "2 ** 63 wraps to INT64_MIN")
-ok(2 ** 64 == 0, "2 ** 64 wraps to 0")
-ok(imax * imax == 1, "INT64_MAX squared wraps to 1")
-ok(imin // -1 == imin, "INT64_MIN // -1 wraps (no SIGFPE)")
+ok(overflows(Function(): return 3 ** 40, "3 ** 40"), "3 ** 40 throws")
+ok(overflows(Function(): return 2 ** 63, "2 ** 63"), "2 ** 63 throws")
+ok(overflows(Function(): return 2 ** 64, "2 ** 64"), "2 ** 64 throws")
+ok(overflows(Function(): return imax * imax, "9223372036854775807 * 9223372036854775807"), "INT64_MAX squared throws")
+ok(overflows(Function(): return imin // -1, "-9223372036854775808 // -1"), "INT64_MIN // -1 throws (no SIGFPE)")
 ok(imin % -1 == 0, "INT64_MIN % -1 == 0 (no UB)")
 # divmod floors; remainder takes the divisor's sign (the doc's worked example).
 ok(divmod(-7, 3) == [-3, 2], "divmod(-7, 3) floors toward -inf")

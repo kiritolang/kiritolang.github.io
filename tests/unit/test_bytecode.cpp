@@ -16,7 +16,7 @@ static std::string run(const std::string& src) {
 static std::string val(const std::string& src) { return run(src); }
 
 int main() {
-    // --- arithmetic, precedence, division kinds, wraparound ---
+    // --- arithmetic, precedence, division kinds ---
     CHECK(val("1 + 2 * 3") == "7");
     CHECK(val("2 ** 3 ** 2") == "512");      // right-assoc
     CHECK(val("-2 ** 2") == "-4");           // ** binds tighter than unary minus

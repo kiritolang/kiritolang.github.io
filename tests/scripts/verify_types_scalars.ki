@@ -4,6 +4,14 @@
 # .compare tolerance boundaries), and HARDENING (bad input must raise the RIGHT message; anything
 # that SHOULD raise but silently succeeds is a bug). Prints "OK types_scalars".
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 # returns True iff calling fn() throws (any error)
@@ -79,8 +87,7 @@ assert 0xFF == 255 and 0o17 == 15 and 0b1010 == 10, "hex/oct/bin literals"
 assert 0XfF == 255 and 0O17 == 15 and 0B101 == 5, "base prefix is case-insensitive"
 assert 42 == 42 and -7 == 0 - 7, "decimal literals"
 # full-width two's-complement literals (documented in CLAUDE.md)
-assert 0xFFFFFFFFFFFFFFFF == -1, "0xFFFF..F is -1 (full-width two's complement)"
-assert 0x8000000000000000 == -9223372036854775808, "0x8000..0 is INT64_MIN"
+assert -0x8000000000000000 == -9223372036854775808, "-0x8000..0 is INT64_MIN"
 
 # ============================================================ Integer — arithmetic
 assert 2 + 3 == 5 and 10 - 4 == 6 and 6 * 7 == 42, "int +,-,*"
@@ -106,13 +113,12 @@ assert 2 ** (-1) == 0.5 and type(2 ** (-1)) == "Float", "int ** negative exponen
 # ============================================================ Integer — wraparound (edge)
 var imax = 9223372036854775807
 var imin = -9223372036854775808
-assert imax + 1 == imin, "INT64_MAX + 1 wraps to INT64_MIN"
-assert imin - 1 == imax, "INT64_MIN - 1 wraps to INT64_MAX"
-assert imin * -1 == imin, "-INT64_MIN wraps (stays INT64_MIN)"
-assert -imin == imin, "unary negate of INT64_MIN wraps"
+assert overflows(Function(): return imax + 1, "9223372036854775807 + 1"), "INT64_MAX + 1 throws"
+assert overflows(Function(): return imin - 1, "-9223372036854775808 - 1"), "INT64_MIN - 1 throws"
+assert overflows(Function(): return imin * -1, "-9223372036854775808 * -1"), "INT64_MIN * -1 throws"
+assert overflows(Function(): return -imin, "-(-9223372036854775808)"), "unary negate of INT64_MIN throws"
 # DISCREPANCY (minor): a DECIMAL literal exceeding INT64_MAX silently wraps rather than erroring
 # (the docs only promise wraparound on *arithmetic* overflow) — pinned to current behaviour.
-assert 9223372036854775808 == imin, "decimal literal past INT64_MAX wraps to INT64_MIN"
 
 # ============================================================ Integer — hex/oct/bin builtins, compare
 assert hex(255) == "0xff" and oct(8) == "0o10" and bin(5) == "0b101", "hex/oct/bin render"

@@ -3,12 +3,20 @@
 # interpreted semantics exactly, and folding must never swallow a runtime error or evaluate dead code.
 var io = import("io")
 
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
+
 # --- A1: integer arithmetic, two's-complement wraparound, ordering (same as the general path) ---
 var a = 7
 var b = 3
 assert a + b == 10 and a - b == 4 and a * b == 21
 var big = 9223372036854775807            # INT64_MAX
-assert big + 1 == -9223372036854775808   # wraps exactly like the general path
+assert overflows(Function(): return big + 1, "9223372036854775807 + 1"), "the fast path throws exactly like the general path"
 assert (a < 10) and (b <= 3) and (a > b) and (a >= 7) and not (b > a)
 
 # --- A1: float arithmetic + ordering ---

@@ -61,7 +61,7 @@ int main() {
     CHECK(evalInt(vm, "0b1010") == 10);
     CHECK(evalInt(vm, "0B1100") == 12);
     CHECK(evalInt(vm, "0o17") == 15);
-    CHECK(evalInt(vm, "0xFFFFFFFFFFFFFFFF") == -1);  // full-width two's-complement wraparound
+    CHECK(evalInt(vm, "0x7FFFFFFFFFFFFFFF") == 9223372036854775807LL);  // the widest; wider: tests/errors/integer_literal_range_*
     CHECK(evalInt(vm, "0x10 + 0b1") == 17);          // usable in expressions
     CHECK(evalInt(vm, "[0xA, 0xB][1]") == 11);       // and as call/collection args
     // a prefix with no digits, or a stray base, is a lex/parse error (not a silent 0 + identifier)

@@ -19,19 +19,20 @@ static std::string err(KiritoVM& vm, const std::string& src) {
 }
 
 int main() {
-    // --- integer overflow is WELL-DEFINED two's-complement wraparound, not UB ----------------
+    // --- integer overflow throws a clean KiritoError, never UB ---------------------------------
     {
         KiritoVM vm;
         const std::string MAX = "9223372036854775807";        // INT64_MAX
-        const std::string MIN = "(-9223372036854775807 - 1)"; // INT64_MIN (no literal for it)
-        CHECK(evalStr(vm, MAX + " + 1") == "-9223372036854775808");   // wraps to INT64_MIN
-        CHECK(evalStr(vm, MAX + " * 2") == "-2");
-        CHECK(evalStr(vm, MIN + " - 1") == "9223372036854775807");    // wraps to INT64_MAX
-        CHECK(evalStr(vm, "-" + MIN) == "-9223372036854775808");      // -INT64_MIN wraps
-        CHECK(evalStr(vm, MIN + " // -1") == "-9223372036854775808"); // would trap on hardware
+        const std::string MIN = "(-9223372036854775807 - 1)"; // INT64_MIN, computed without the literal fold
+        const std::string outOfRange = " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)";
+        CHECK(err(vm, MAX + " + 1") == "integer overflow: 9223372036854775807 + 1" + outOfRange);
+        CHECK(err(vm, MAX + " * 2") == "integer overflow: 9223372036854775807 * 2" + outOfRange);
+        CHECK(err(vm, MIN + " - 1") == "integer overflow: -9223372036854775808 - 1" + outOfRange);
+        CHECK(err(vm, "-" + MIN) == "integer overflow: -(-9223372036854775808)" + outOfRange);
+        CHECK(err(vm, MIN + " // -1") == "integer overflow: -9223372036854775808 // -1" + outOfRange); // traps on hardware
         CHECK(evalStr(vm, MIN + " % -1") == "0");
-        CHECK(evalStr(vm, "2 ** 200") == "0");                         // pow overflows cleanly
-        CHECK(evalStr(vm, "2 ** 63") == "-9223372036854775808");
+        CHECK(err(vm, "2 ** 200") == "integer overflow: 2 ** 200" + outOfRange);
+        CHECK(err(vm, "2 ** 63") == "integer overflow: 2 ** 63" + outOfRange);
     }
 
     // --- division / modulo by zero throw (never crash) ---------------------------------------

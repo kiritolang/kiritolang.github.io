@@ -3,6 +3,14 @@
 # Prints "OK audit-types" iff everything matches; a failing assert names the broken claim.
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 # ============================================================================
@@ -119,9 +127,9 @@ var dm = divmod(-7, 3)
 assert dm[0] == -3 and dm[1] == 2, "divmod(-7, 3) == [-3, 2]"
 
 # Overflow wraps two's-complement (doc claim)
-assert (9223372036854775807 + 1) == -9223372036854775808, "int64 add overflow wraps"
-assert (-9223372036854775808 - 1) == 9223372036854775807, "int64 sub overflow wraps"
-assert 2 ** 63 == -9223372036854775808, "2**63 wraps"
+assert overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int64 add overflow throws"
+assert overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775808 - 1"), "int64 sub overflow throws"
+assert overflows(Function(): return 2 ** 63, "2 ** 63"), "2**63 throws"
 
 # Division by zero throws
 threw = False

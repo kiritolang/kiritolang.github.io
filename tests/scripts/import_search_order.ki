@@ -1,0 +1,33 @@
+# The order in which `ki` looks for a module: the built-in modules first, then the script's own directory, the current
+# directory, the --lib directories, KIRITO_PATH and the installed packages. Each directory holds a module of the same
+# name that tells which one was loaded; removing them one by one walks down the order.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var root = path.join(path.gettempdir(), "kirito_import_search_order")
+discard path.rmtree(root, missing_ok = True)
+var dirs = {"script": path.join(root, "script"), "cwd": path.join(root, "cwd"), "lib": path.join(root, "lib"),
+            "env": path.join(root, "env")}
+for name, d in dirs.items():
+    discard path.mkdir(d, exist_ok = True)
+    with io.open(path.join(d, "searchorderprobe.ki"), "w") as f:
+        discard f.write("var who = \"" + name + "\"\n")
+    # A module named like a built-in one is never loaded in its place.
+    with io.open(path.join(d, "json.ki"), "w") as f:
+        discard f.write("var who = \"" + name + "\"\n")
+var main = path.join(dirs["script"], "main.ki")
+with io.open(main, "w") as f:
+    discard f.write("var io = import(\"io\")\nio.print(import(\"searchorderprobe\").who, type(import(\"json\").stringify))\n")
+var who = Function(options):
+    var r = sys.createprocess([path.executable] + options + [main], cwd = dirs["cwd"])
+    return r["stdout"].strip() if r["code"] == 0 else r["stderr"].strip().split("error: ")[-1]
+sys.setenv("KIRITO_PATH", dirs["env"])
+io.print("all four:", who(["--lib", dirs["lib"]]))
+discard path.remove(path.join(dirs["script"], "searchorderprobe.ki"))
+io.print("no script-dir module:", who(["--lib", dirs["lib"]]))
+discard path.remove(path.join(dirs["cwd"], "searchorderprobe.ki"))
+io.print("no cwd module:", who(["--lib", dirs["lib"]]))
+io.print("no --lib:", who([]))
+sys.setenv("KIRITO_PATH", "")
+io.print("none:", who([]))
+discard path.rmtree(root)

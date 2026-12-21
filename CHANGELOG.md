@@ -6,6 +6,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Breaking
 
+- **Integer overflow throws.** `+ - * // **`, unary `-`, `abs`, `sum`, `divmod` and the index of `enumerate`
+  throw `integer overflow: … is out of the Integer range` instead of wrapping at 64 bits. Use `int.BigInt` for
+  exact results of any size and the new `bits` module for arithmetic that wraps on purpose.
+- An integer literal above 9223372036854775807, in any base, is a compile error; `-9223372036854775808` still
+  works. `Integer("0x…")` above that range throws like a decimal string; it was read as a negative bit
+  pattern.
+- C++ API: an unsigned value above 2⁶³ − 1 passed to `Value`, `Integer` or a container throws instead of
+  becoming a negative Integer.
+- Modules are searched in the script's own directory first, then in the current directory, `--lib`,
+  `KIRITO_PATH` and the installed packages; the current directory came first and the script's directory last.
+- A positional argument after a keyword argument is a compile error for every call (it was a run-time error).
+- `isinstance(x, "name")` and `catch "name"` throw for a type name that names no type or class; a typo was
+  silently never matched.
+- At most 1000 nested calls (was 3000, of which only about 1800 were reachable before the stack limit); a
+  sanitizer build keeps 350.
 - A nested function can no longer rebind a variable captured from an enclosing function; it is a compile
   error. Mutate a captured container, or return the value.
 - The `Any` annotation is gone: omit the annotation to accept any value.

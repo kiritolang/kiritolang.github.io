@@ -1,0 +1,13 @@
+# Release builds allow 1000 nested calls; the next one throws, catchably, and the program goes on recursing afterwards.
+var io = import("io")
+var depth = Function(n):
+    if n == 0:
+        return 0
+    return 1 + depth(n - 1)
+io.print(depth(990))
+for n in [999, 1000, 1001, 5000]:
+    try:
+        io.print(n, depth(n))
+    catch as e:
+        io.print(n, e)
+io.print(depth(500))

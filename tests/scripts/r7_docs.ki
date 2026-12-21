@@ -5,6 +5,14 @@
 # Pages: 04-language-guide, 05-builtins, 06-types, 08-recipes, 11..30 course/bonus lessons.
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var path = import("path")
 var n = 0
 var ok = Function(c, m):
@@ -22,7 +30,7 @@ ok(255 == 0xFF, "hex literal")
 ok(0o377 == 255, "octal literal")
 ok(0b11111111 == 255, "binary literal")
 ok(String(7 / 3) == "2.33333333333333", "/ display")
-ok(9223372036854775807 + 1 == -9223372036854775808, "int overflow wraps")
+ok(overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int overflow throws")
 ok((0.1 + 0.2 == 0.3) == False, "float == is exact (0.1+0.2 != 0.3)")
 ok((0.1 + 0.2).compare(0.3), "compare is tolerant")
 ok(((1.0).compare(1.5)) == False, "compare too far apart")

@@ -3,6 +3,14 @@
 # operator overloading. Every check increments a counter; the final line is asserted by
 # r6_types.expected. Run: build-release/ki tools/tests/scripts/r6_types.ki
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 var n = 0
@@ -57,8 +65,8 @@ ok(0xFF == 255 and 0xff == 255, "hex literal (case-insensitive)")
 ok(0o17 == 15 and 0O17 == 15, "octal literal")
 ok(0b1010 == 10 and 0B1010 == 10, "binary literal")
 # Two's-complement wraparound (well-defined, no UB).
-ok(9223372036854775807 + 1 == -9223372036854775808, "int64 overflow wraps")
-ok(-9223372036854775808 - 1 == 9223372036854775807, "int64 underflow wraps")
+ok(overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int64 overflow throws")
+ok(overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775808 - 1"), "int64 underflow throws")
 # Division forms.
 ok(7 / 2 == 3.5, "true division yields Float")
 ok(4 / 2 == 2.0, "true division of even operands is Float")

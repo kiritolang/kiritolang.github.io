@@ -6,6 +6,14 @@
 # assert, pass/todo. Typical + edge + malformed (via `throws`) + nesting + interaction cases.
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var path = import("path")
 
 var n = 0
@@ -102,7 +110,7 @@ ok(-2 ** 2 == -4, "** binds tighter than unary minus")
 ok(2 ** -1 == 0.5 and type(2 ** -1) == "Float", "integer ** negative -> Float")
 ok(0xFF == 255 and 0o17 == 15 and 0b1010 == 10, "hex/octal/binary literals")
 var i64max = 9223372036854775807
-ok(i64max + 1 == -9223372036854775808, "int64 two's-complement wraparound")
+ok(overflows(Function(): return i64max + 1, "9223372036854775807 + 1"), "int64 overflow throws")
 # Float == is EXACT IEEE-754 (an intended, documented boundary).
 ok((0.1 + 0.2 == 0.3) == False, "float == is exact: 0.1+0.2 != 0.3")
 ok(0.0 == -0.0, "exact float ==: 0.0 == -0.0")
@@ -422,10 +430,7 @@ ok(throws(Function(): return power(badkw = 1)), "unexpected keyword arg throws")
 var twoArgs = Function(p, q): return p + q
 ok(throws(Function(): return twoArgs(p = 1, q = 2, p = 3)), "duplicate keyword throws")
 ok(throws(Function(): return twoArgs(1)), "missing required argument throws")
-# positional-after-keyword is rejected (catchable at the call).
-var posAfterKw = Function():
-    return twoArgs(p = 1, 2)
-ok(throws(posAfterKw), "positional after keyword rejected")
+# positional-after-keyword is a compile error: tests/errors/positional_after_keyword_call.ki
 
 # Deep recursion is bounded by a catchable guard, not a native stack overflow.
 var infRec = Function(d):

@@ -10,6 +10,14 @@
 # hasattr existence semantics, and constructor bad-input hardening.
 # ============================================================================
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 var raises = Function(fn) -> Bool:
@@ -287,8 +295,8 @@ assert sum([1, 2, 3], 10) == 16, "sum positional start"
 assert type(sum([1, 2])) == "Integer", "sum ints -> Integer"
 assert type(sum([1, 2.0])) == "Float", "sum mixed -> Float"
 assert type(sum([1, 2], 1.0)) == "Float", "sum int with Float start -> Float"
-# integer overflow wraps two's-complement (consistent with + operator)
-assert sum([9223372036854775807, 1]) == -9223372036854775808, "sum wraps at INT64_MAX"
+# integer overflow throws (consistent with the + operator)
+assert overflows(Function(): return sum([9223372036854775807, 1]), "sum of the Integers"), "sum throws past INT64_MAX"
 assert raises_msg(Function(): return sum([1, "x"]), "number"), "sum non-number throws"
 assert raises_msg(Function(): return sum([1], "x"), "number"), "sum bad start throws"
 
@@ -309,8 +317,12 @@ assert isinstance(1, "Number") == True, "isinstance Integer is Number"
 assert isinstance(1.0, "Number") == True, "isinstance Float is Number"
 assert isinstance("x", "Number") == False, "isinstance String not Number"
 assert isinstance(True, "Number") == False, "isinstance Bool not Number"
-assert isinstance(5, "Any") == False, "isinstance Any removed (not a type)"
-assert isinstance(None, "Any") == False, "isinstance Any on None is False"
+var unknownTypeError = ""
+try:
+    discard isinstance(5, "Any")
+catch as e:
+    unknownTypeError = String(e)
+assert unknownTypeError.startswith("unknown type 'Any' in isinstance"), "isinstance Any is an unknown type name (Any was removed)"
 assert isinstance(len, "Function") == True, "isinstance builtin fn is Function"
 assert isinstance(Function(): return 1, "Function") == True, "isinstance user fn is Function"
 assert isinstance(io, "Module") == True, "isinstance module"
@@ -412,7 +424,7 @@ assert raises_msg(Function(): return fromhex("zz"), "hex"), "fromhex non-hex thr
 # ==========================================================================
 assert abs(-5) == 5, "abs Integer"
 assert abs(-3.5) == 3.5, "abs Float"
-assert abs(-9223372036854775808) == -9223372036854775808, "abs(INT64_MIN) wraps to itself"
+assert overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws"
 assert raises_msg(Function(): return abs("x"), "number"), "abs(String) throws"
 
 # ============================================================ enumerate / zip

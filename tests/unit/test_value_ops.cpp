@@ -1,6 +1,6 @@
 // Exhaustive coverage of the ergonomic C++ facade's OPERATOR + SCALAR surface (value.hpp): every
 // arithmetic/comparison operator (cross-checked byte-for-byte against the equivalent Kirito source so
-// the "C++ a+b == Kirito a+b" guarantee is actually tested), integer wraparound, throw-on-zero-divisor,
+// the "C++ a+b == Kirito a+b" guarantee is actually tested), the integer-overflow throw, throw-on-zero-divisor,
 // unordered-comparison throws, `contains`/`hash`/`equals`, and the Bool/Integer/Float/String/Bytes
 // typed wrappers with their `.compare` tolerance, code-point indexing, and every type-mismatch error
 // path. Adversarial: wrong-kind reads, out-of-range indices, uninitialised Value.
@@ -35,9 +35,14 @@ int main() {
     CHECK(same("[1, 2] + [3]", List(vm, {1, 2}) + List(vm, {3})));
     CHECK(same("\"ab\" * 3", Value(vm, "ab") * Value(vm, 3)));
 
-    // integer wraparound (two's-complement, well-defined) matches Kirito's
-    CHECK(vm.stringify(Value(vm, static_cast<long long>(INT64_MAX)) + Value(vm, 1)) ==
-          vm.stringify(vm.runSource("9223372036854775807 + 1")));
+    // integer overflow throws the same error as Kirito's
+    auto errorOf = [](const auto& fn) -> std::string {
+        try { fn(); } catch (const KiritoError& e) { return e.what(); }
+        return "";
+    };
+    const std::string overflow = errorOf([&] { (void)(Value(vm, static_cast<long long>(INT64_MAX)) + Value(vm, 1)); });
+    CHECK(overflow == "integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)");
+    CHECK(overflow == errorOf([&] { (void)vm.runSource("9223372036854775807 + 1"); }));
 
     // zero-divisor throws, on every division-flavoured operator
     CHECK_THROWS(Value(vm, 1) / Value(vm, 0));

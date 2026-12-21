@@ -111,14 +111,15 @@ int main() {
         CHECK(run(vm, "String(round(3.14159, 2))") == "3.14");
     }
 
-    // --- abs(INT64_MIN) is well-defined (was UB via std::llabs) ---
+    // --- abs(INT64_MIN) throws (was UB via std::llabs) ---
     {
         KiritoVM vm;
         CHECK(run(vm, "abs(-5)") == "5");
         CHECK(run(vm, "abs(5)") == "5");
         CHECK(run(vm, "String(abs(-2.5))") == "2.5");
-        // INT64_MIN wraps to itself (defined two's-complement), not UB
-        CHECK(run(vm, "abs(-9223372036854775807 - 1)") == "-9223372036854775808");
+        // INT64_MIN has no positive counterpart: abs throws, not UB
+        CHECK(errOf(vm, "abs(-9223372036854775807 - 1)") ==
+              "integer overflow: abs(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)");
     }
 
     // --- comb/perm: results that fit int64 don't spuriously overflow (incremental division) ---

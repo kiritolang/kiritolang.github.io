@@ -44,7 +44,10 @@ io.print("default:", d(), d(1.5))
 io.print("inspect-union:", "[Integer, Float]" in inspect(f))
 io.print("inspect-single:", "x: Integer" in inspect(g))
 
-# --- `Any` is gone: it is no longer a type-name for isinstance (matches nothing) ---
-io.print("any-isinstance:", isinstance(1, "Any"), isinstance(None, "Any"))
+# --- `Any` is gone: as a type-name for isinstance it is unknown, which throws ---
+try:
+    discard isinstance(1, "Any")
+catch as e:
+    io.print("any-isinstance:", e)
 
 io.print("OK spec_union_annotations")

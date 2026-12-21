@@ -659,7 +659,7 @@ private:
     // not this guard. The unbounded-recursion tests only assert that the guard fires at all.
     std::size_t maxCallDepth_ = 350;
 #else
-    std::size_t maxCallDepth_ = 3000;
+    std::size_t maxCallDepth_ = 1000;
 #endif
     // ~6 MB of an 8 MB stack: leaves headroom for the frames below the captured base + the throw path,
     // and trips a deep-native-frame recursion (A04-1) before it can overflow. The same under a sanitizer:

@@ -182,9 +182,10 @@ kirito_test(bench bench/bench.cpp)
 # compile to an empty main without TLS. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
 set(tls_only_scripts unit_crypto spec_net_tls)
-# Goldens a sanitizer cannot run: they use up every file descriptor, and the sanitizer runtime needs one of its own to
-# inspect memory, so it reports a false "invalid vptr". They run in the builds without a sanitizer.
-set(no_sanitizer_scripts sys_createprocess_fd_exhaustion)
+# Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion uses up every
+# file descriptor, and the sanitizer runtime needs one of its own to inspect memory (it reports a false "invalid vptr");
+# recursion_limit_is_1000 pins the release call limit, which a sanitizer build lowers to 350 for its larger frames.
+set(no_sanitizer_scripts sys_createprocess_fd_exhaustion recursion_limit_is_1000)
 string(FIND "${CMAKE_CXX_FLAGS}" "-fsanitize" _kirito_sanitized)
 # Goldens that PRINT a traceback / sys.traceback() frame list. An inlined call is not its own stack
 # frame, so these legitimately differ between inlining-on and --no-inline (one fewer frame per inlined
@@ -284,7 +285,8 @@ set(parallel_soak_scripts
     probe_parallel_fuzz r5_parallel r6_parallel r7_parallel r8_parallel r10_parallel
     spec_cov_parallel spec_parallel_copy_isolation verify_parallel)
 foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
-           ${parallel_soak_scripts})
+           integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
+           integer_literal_min_folds ${parallel_soak_scripts})
     set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
     set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)
     if(EXISTS ${_scr} AND EXISTS ${_exp})

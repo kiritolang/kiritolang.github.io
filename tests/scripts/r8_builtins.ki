@@ -18,6 +18,14 @@
 # Run: build-release/ki tools/tests/scripts/r8_builtins.ki   (must print zero warnings to stderr)
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 var rnd = import("random")
 
@@ -127,8 +135,8 @@ ok(abs(-0.0) == 0.0 and type(abs(-0.0)) == "Float", "abs -0.0 -> Float 0.0")
 
 # ===================================================== pow: wraparound, Float, big modular ===
 # Two-arg Integer pow uses fixed-width int64 with two's-complement wrap (no UB, no bigint).
-ok(pow(2, 63) == 0 - 9223372036854775807 - 1, "pow 2**63 wraps to INT64_MIN")
-ok(pow(10, 19) == 0 - 8446744073709551616, "pow 10**19 wraps (two's-complement)")
+ok(overflows(Function(): return pow(2, 63), "2 ** 63"), "pow 2**63 throws")
+ok(overflows(Function(): return pow(10, 19), "10 ** 19"), "pow 10**19 throws")
 ok(pow(0, 0) == 1 and type(pow(0, 0)) == "Integer", "pow 0**0 == 1 (Integer)")
 ok(pow(2, 0) == 1, "pow x**0 == 1")
 ok(pow(0.0, 0) == 1.0 and type(pow(0.0, 0)) == "Float", "pow Float-base 0.0**0 -> 1.0")
@@ -171,11 +179,16 @@ ok(Integer("0xABCDEF") == 11259375, "Integer of a long uppercase hex string")
 # as do the kind names "Function"/"Module"/"None"; an unknown name is just False (no throw).
 ok(isinstance(1, "Number") and isinstance(1.5, "Number"), "isinstance 'Number' matches Integer/Float")
 ok(isinstance("x", "Number") == False, "isinstance 'Number' rejects a String")
-ok(not isinstance(1, "Any") and not isinstance("x", "Any") and not isinstance(None, "Any"), "isinstance 'Any' matches nothing (Any removed)")
+var unknownTypeError = ""
+try:
+    discard isinstance(1, "Any")
+catch as e:
+    unknownTypeError = String(e)
+ok(unknownTypeError.startswith("unknown type 'Any' in isinstance"), "isinstance 'Any' is an unknown type name (Any removed)")
 ok(isinstance(len, "Function") and isinstance(io.print, "Function"), "isinstance 'Function' name (native + module fn)")
 ok(isinstance(io, "Module"), "isinstance 'Module' name")
 ok(isinstance(None, "None"), "isinstance 'None' name")
-ok(isinstance(1, "Frobnicate") == False, "isinstance unknown type-name is False")
+ok(throws(Function(): return isinstance(1, "Frobnicate")), "isinstance unknown type-name throws")
 # A C++ native object matches its own declared type name.
 var mat = import("matrix").zeros(2, 2)
 ok(type(mat) == "Matrix", "type of a native Matrix object")
@@ -221,7 +234,8 @@ ok(throws(Function(): return len(mat)), "len of a native Matrix throws (no lengt
 ok(throws(Function(): return len(rnd.Random(1))), "len of a native Random throws")
 ok(reversed(range(0, 9, 3)) == [6, 3, 0], "reversed of a stepped range")
 ok(len(range(0, 100, 7)) == 15, "len of a stepped range result")
-ok(List(enumerate(["a", "b"], start = 9223372036854775807)) == [[9223372036854775807, "a"], [0 - 9223372036854775808, "b"]], "enumerate start wraps two's-complement at INT64_MAX")
+ok(List(enumerate(["a"], start = 9223372036854775807)) == [[9223372036854775807, "a"]], "enumerate may start at INT64_MAX")
+ok(overflows(Function(): return List(enumerate(["a", "b"], start = 9223372036854775807)), "9223372036854775807 + 1"), "enumerate throws past INT64_MAX")
 
 # ===================================================== zip / map / filter: fresh corners ===
 ok(List(zip([1, 2], [])) == [], "zip with an empty input is empty")

@@ -149,16 +149,21 @@ io.print(255, 0xFF, 0o377, 0b11111111)   # => 255 255 255 255  (all the same val
 io.print(1e3, 1.5e3, 2e-3)               # => 1000.0 1500.0 0.002
 ```
 
-## Overflow wraps, it doesn't crash
+## Overflow throws, it never wraps
 
-Integer arithmetic is fixed-width 64-bit with **well-defined two's-complement wraparound** — it
-never triggers undefined behavior. You rarely hit this, but it's defined when you do:
+Integers are 64-bit, and a result that does not fit is an **error**, not a wrong number. You rarely hit this,
+but when you do you hear about it:
 
 ```kirito
 var io = import("io")
 var biggest = 9223372036854775807        # the largest Integer
-io.print(biggest + 1)                     # => -9223372036854775808  (wraps around)
+try:
+    io.print(biggest + 1)
+catch as e:
+    io.print(e)                           # => integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
 ```
+
+For numbers of any size use `int.BigInt`.
 
 ## Float equality is exact — use `.compare` for tolerance
 
@@ -254,7 +259,7 @@ Integer("not a number")         # error: cannot convert String to Integer: 'not 
 - `var` declares; `=` updates an existing name (and errors if it doesn't exist).
 - Assignment binds names to values — mutable values are shared, not copied; truthiness rules.
 - `Integer` vs `Float`, why `/` is always a Float while `//` floors, floor `//`/`%` semantics,
-  right-associative `**`; hex/octal/binary/scientific literals; defined integer overflow.
+  right-associative `**`; hex/octal/binary/scientific literals; integer overflow throws (`bits` wraps).
 - Float `==` is **exact** (so `0.1 + 0.2 == 0.3` is `False`); use `x.compare(other, rel_tol, abs_tol)`
   for tolerant comparison.
 - `abs`/`round`/`divmod`, the `math` module, named bitwise builtins, and the type-name converters.

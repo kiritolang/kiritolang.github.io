@@ -10,6 +10,14 @@
 
 var io = import("io")
 
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
+
 var threw = Function(f):
     try:
         discard f()
@@ -86,15 +94,13 @@ assert 2 ** 10 == 1024, "pow"
 assert 2 ** 3 ** 2 == 512, "pow right-associative"
 assert 2 ** -1 == 0.5 and type(2 ** -1) == "Float", "negative int exponent -> Float"
 # most-negative edge:
-assert abs(INTMIN) == INTMIN, "abs of INT64_MIN stays negative (no positive counterpart)"
-assert -INTMIN == INTMIN, "negating INT64_MIN wraps to itself"
-# two's-complement wraparound:
-assert INTMAX + 1 == INTMIN, "max+1 wraps to min"
-assert INTMIN - 1 == INTMAX, "min-1 wraps to max"
-assert INTMAX * 2 == -2, "overflow multiply wraps"
-# source-literal wraparound (docs: keeps low 64 bits):
-assert 9223372036854775808 == INTMIN, "decimal literal past max wraps negative"
-assert 0x10000000000000000 == 0, "129-bit hex literal keeps low 64 bits -> 0"
+assert overflows(Function(): return abs(INTMIN), "abs(-9223372036854775808)"), "abs of INT64_MIN throws (no positive counterpart)"
+assert overflows(Function(): return -INTMIN, "-(-9223372036854775808)"), "negating INT64_MIN throws"
+# overflow throws:
+assert overflows(Function(): return INTMAX + 1, "9223372036854775807 + 1"), "max+1 throws"
+assert overflows(Function(): return INTMIN - 1, "-9223372036854775808 - 1"), "min-1 throws"
+assert overflows(Function(): return INTMAX * 2, "9223372036854775807 * 2"), "overflow multiply throws"
+# over-wide source literals are compile errors: tests/errors/integer_literal_range_*.ki
 # base rendering:
 assert hex(255) == "0xff" and bin(5) == "0b101" and oct(9) == "0o11", "base render"
 assert hex(-1) == "-0x1" and bin(-5) == "-0b101" and oct(-9) == "-0o11", "signed base render"

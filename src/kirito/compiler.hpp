@@ -1242,23 +1242,6 @@ private:
         if (vm_.inliningEnabled())
             if (const ast::FunctionExpr* fn = mustInlineCallee(e)) throwInlineFailure(e, *fn);
         if (tryEmitKeyedReduction(e)) return;
-        // A positional argument after a keyword argument is a (catchable) run-time error, like the old
-        // evaluator: the callee and the arguments up to and including the offending one are evaluated,
-        // then it throws. Detect it here and compile that throw instead of a normal call.
-        {
-            bool sawNamed = false;
-            for (std::size_t i = 0; i < e.args.size(); ++i) {
-                if (!e.args[i].name.empty()) { sawNamed = true; continue; }
-                if (sawNamed) {
-                    compileExpr(*e.callee);
-                    for (std::size_t j = 0; j <= i; ++j) compileExpr(*e.args[j].value);
-                    emit(Op::LoadConst,
-                         addConst(vm_.makeString("positional argument follows keyword argument")));
-                    emitThrow(Op::Throw, e.span);
-                    return;
-                }
-            }
-        }
         CallSpec spec;
         for (const auto& arg : e.args) {
             if (arg.name.empty()) ++spec.positional;

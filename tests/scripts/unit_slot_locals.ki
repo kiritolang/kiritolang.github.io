@@ -184,12 +184,15 @@ var mk22 = Function():
     return P22(5).x
 io.print(mk22())
 
-# --- numeric fast path: identical semantics (exact float ==, wraparound, Py3 division, seq *) ---
+# --- numeric fast path: identical semantics (exact float ==, overflow throw, Py3 division, seq *) ---
 io.print(0.1 + 0.2 == 0.3)
 io.print(3 * "ab")
 io.print("ab" * 3)
 io.print([7 // 2, 7 % 2, 2 ** 10, 7 / 2])
-io.print(9223372036854775807 + 1)   # two's-complement wraparound
+try:
+    discard 9223372036854775807 + 1   # overflow throws on the fast path too
+catch as e:
+    io.print(e)
 try:
     discard 1 / 0                    # zero divisor still throws
 catch as e:

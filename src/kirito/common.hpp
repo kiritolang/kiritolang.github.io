@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <optional>
+#include <string_view>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -222,5 +224,114 @@ inline constexpr uint64_t kMaxRangeCount = 32ull * 1024 * 1024;
 // end so SourceSpan / TraceFrame are already defined, and so the 40+ files that only include
 // common.hpp still get both classes through the chain.
 #include "exceptions.hpp"    // NOLINT(build/include_order): must follow SourceSpan / TraceFrame
+
+namespace kirito {
+
+// Well-formed UTF-8 check: correct lead/continuation bytes, no overlong encodings, no surrogates, in range. The offset of
+// the first byte that starts no valid sequence, or nullopt. Used by decode("utf-8") and by the lexer, so neither a
+// decoded String nor a String literal can hold bytes that are not UTF-8 (they would break code-point indexing and len).
+inline std::optional<std::size_t> firstInvalidUtf8(std::string_view s) {
+    std::size_t i = 0, n = s.size();
+    while (i < n) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        std::size_t len; unsigned cp;
+        if (c < 0x80) { ++i; continue; }
+        else if ((c >> 5) == 0x6) { len = 2; cp = c & 0x1Fu; }
+        else if ((c >> 4) == 0xE) { len = 3; cp = c & 0x0Fu; }
+        else if ((c >> 3) == 0x1E) { len = 4; cp = c & 0x07u; }
+        else return i;                                      // stray continuation byte or 0xF8+ lead
+        if (i + len > n) return i;                          // truncated multibyte sequence
+        for (std::size_t k = 1; k < len; ++k) {
+            unsigned char cc = static_cast<unsigned char>(s[i + k]);
+            if ((cc >> 6) != 0x2) return i;                 // not a 10xxxxxx continuation byte
+            cp = (cp << 6) | (cc & 0x3Fu);
+        }
+        if ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000))
+            return i;                                       // overlong
+        if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return i;  // out of range / surrogate
+        i += len;
+    }
+    return std::nullopt;
+}
+
+// Integer arithmetic is exact or it throws: an Integer is a 64-bit two's-complement number, and a result outside
+// that range is an error, never a silent wrap. Code that wants wrapping uses the `bits` module; code that wants
+// unbounded numbers uses int.BigInt. These helpers are the one implementation of that rule (SSOT): the
+// operators, the VM's fast path, the builtins and the bits module's Integer paths all call them.
+
+// `expression` names the failed operation as the user wrote it, e.g. "9223372036854775807 + 1".
+[[noreturn]] inline void throwIntegerOverflow(const std::string& expression) {
+    throw KiritoError("integer overflow: " + expression +
+                      " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)");
+}
+inline std::string binaryText(int64_t a, const char* op, int64_t b) {
+    return std::to_string(a) + " " + op + " " + std::to_string(b);
+}
+inline int64_t checkedAdd(int64_t a, int64_t b) {
+    int64_t r;
+    if (__builtin_add_overflow(a, b, &r)) throwIntegerOverflow(binaryText(a, "+", b));
+    return r;
+}
+inline int64_t checkedSub(int64_t a, int64_t b) {
+    int64_t r;
+    if (__builtin_sub_overflow(a, b, &r)) throwIntegerOverflow(binaryText(a, "-", b));
+    return r;
+}
+inline int64_t checkedMul(int64_t a, int64_t b) {
+    int64_t r;
+    if (__builtin_mul_overflow(a, b, &r)) throwIntegerOverflow(binaryText(a, "*", b));
+    return r;
+}
+inline int64_t checkedNeg(int64_t a) {
+    if (a == INT64_MIN) throwIntegerOverflow("-(" + std::to_string(a) + ")");
+    return -a;
+}
+inline int64_t checkedAbs(int64_t a) {
+    if (a == INT64_MIN) throwIntegerOverflow("abs(" + std::to_string(a) + ")");
+    return a < 0 ? -a : a;
+}
+// Precondition: b != 0 (the caller reports a zero divisor). Rounds toward negative infinity.
+inline int64_t checkedFloorDiv(int64_t a, int64_t b) {
+    if (a == INT64_MIN && b == -1) throwIntegerOverflow(binaryText(a, "//", b));
+    int64_t q = a / b, r = a % b;
+    if (r != 0 && ((r < 0) != (b < 0))) --q;
+    return q;
+}
+// Precondition: b != 0. The result has the sign of b; it always fits (a % -1 is 0).
+inline int64_t floorMod(int64_t a, int64_t b) {
+    if (b == -1) return 0;           // a % -1 is 0, and INT64_MIN % -1 would be undefined behaviour in C++
+    int64_t r = a % b;
+    if (r != 0 && ((r < 0) != (b < 0))) r += b;
+    return r;
+}
+// Precondition: exp >= 0. Square-and-multiply that squares the base only while bits of the exponent remain, so a
+// square that is never used cannot report a false overflow. Bases 0, 1 and -1 never overflow and cost O(1).
+inline int64_t checkedPow(int64_t base, int64_t exp) {
+    if (base == 0) return exp == 0 ? 1 : 0;
+    if (base == 1) return 1;
+    if (base == -1) return (exp & 1) ? -1 : 1;
+    int64_t result = 1, b = base;
+    for (int64_t e = exp;;) {
+        if ((e & 1) && __builtin_mul_overflow(result, b, &result)) throwIntegerOverflow(binaryText(base, "**", exp));
+        e >>= 1;
+        if (e == 0) return result;
+        if (__builtin_mul_overflow(b, b, &b)) throwIntegerOverflow(binaryText(base, "**", exp));
+    }
+}
+// An unsigned C++ value as an Integer: exact, or it throws (the C++ API never bit-casts 2**63 and above to negative).
+inline int64_t integerFromUnsigned(unsigned long long v) {
+    if (v > static_cast<unsigned long long>(INT64_MAX)) throwIntegerOverflow(std::to_string(v));
+    return static_cast<int64_t>(v);
+}
+// Precondition: n >= 0. a * 2**n, exact or it throws: shifting back must give a again.
+inline int64_t checkedShl(int64_t a, int64_t n) {
+    if (a == 0) return 0;
+    if (n >= 64) throwIntegerOverflow("shl(" + std::to_string(a) + ", " + std::to_string(n) + ")");
+    const int64_t r = static_cast<int64_t>(static_cast<uint64_t>(a) << n);
+    if ((r >> n) != a) throwIntegerOverflow("shl(" + std::to_string(a) + ", " + std::to_string(n) + ")");
+    return r;
+}
+
+}  // namespace kirito
 
 #endif

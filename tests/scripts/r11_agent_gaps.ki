@@ -39,7 +39,7 @@ var bio = io.BytesIO()
 assert isinstance(bio, "BytesIO") == True, "isinstance native BytesIO"
 
 var pat = re.compile("a")
-assert isinstance(pat, "Pattern") == True or isinstance(pat, "Regex") == True, "isinstance native Regex/Pattern"
+assert isinstance(pat, "Regex") == True, "isinstance native Regex"
 var m = re.search("a", "abc")
 assert isinstance(m, "Match") == True, "isinstance native Match"
 

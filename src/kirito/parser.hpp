@@ -603,6 +603,7 @@ private:
         if (at(TokenType::Minus)) {
             DepthGuard g(exprDepth_, peek().span);  // bound deep unary chains (---...---1)
             SourceSpan span = advance().span;
+            if (auto smallest = negatedSmallestInteger(span)) return smallest;
             auto node = std::make_unique<ast::UnaryExpr>();
             node->span = span;
             node->op = UnOp::Neg;
@@ -640,7 +641,14 @@ private:
                 call->callee = std::move(expr);
                 if (!at(TokenType::RParen)) {
                     call->args.push_back(parseArg());
-                    while (at(TokenType::Comma)) { advance(); call->args.push_back(parseArg()); }
+                    while (at(TokenType::Comma)) {
+                        advance();
+                        call->args.push_back(parseArg());
+                        // Which parameter a positional argument after a keyword binds is ambiguous: an error before
+                        // anything runs, for every call (an InlineFunction call already was one).
+                        if (call->args.back().name.empty() && !call->args[call->args.size() - 2].name.empty())
+                            throw KiritoError("positional argument follows keyword argument", call->args.back().value->span);
+                    }
                 }
                 expect(TokenType::RParen, "')' to close the call");
                 expr = std::move(call);
@@ -917,7 +925,7 @@ private:
         switch (t.type) {
             case TokenType::Integer: {
                 advance();
-                return literal(intLiteral(t.text), t.span);
+                return literal(intLiteral(t), t.span);
             } break;
             case TokenType::Float: {
                 advance();
@@ -1148,13 +1156,23 @@ private:
         return node;
     }
 
-    // Decode an Integer literal's text into an int64. Decimal, or a base prefix (0x / 0b / 0o,
-    // validated by the lexer), are accumulated the same way in unsigned 64-bit space, so an
-    // over-wide literal wraps two's-complement (0xFFFFFFFFFFFFFFFF == -1, and 9223372036854775808
-    // == INT64_MIN — which makes `-9223372036854775808` work) instead of overflowing. Crucially this
-    // never throws: a giant decimal like 99999999999999999999 wraps rather than aborting (std::stoll
-    // would throw std::out_of_range).
-    static int64_t intLiteral(const std::string& s) {
+    // `-9223372036854775808`: the smallest Integer, whose magnitude 2**63 alone is out of range. Called after a unary
+    // minus; folds it with a literal of exactly that magnitude into one constant, unless something binds tighter than
+    // the minus (`**`, `.`, `[`, `(`), where the literal stands alone and is out of range.
+    ast::ExprPtr negatedSmallestInteger(SourceSpan minus) {
+        if (!at(TokenType::Integer) || literalMagnitude(peek().text) != std::optional<uint64_t>(kTwoTo63)) return nullptr;
+        const TokenType after = peekAt(1).type;
+        if (after == TokenType::StarStar || after == TokenType::Dot || after == TokenType::LBracket ||
+            after == TokenType::LParen)
+            return nullptr;
+        advance();
+        return literal(std::numeric_limits<int64_t>::min(), minus);
+    }
+    static constexpr uint64_t kTwoTo63 = uint64_t{1} << 63;
+
+    // The exact value of an Integer literal's text (decimal, or a 0x / 0b / 0o prefix validated by the lexer), or
+    // nullopt if it exceeds 2**63 — the largest magnitude a literal may have, and only after a minus.
+    static std::optional<uint64_t> literalMagnitude(const std::string& s) {
         int base = 10;
         std::size_t i = 0;
         if (s.size() >= 2 && s[0] == '0') {
@@ -1169,11 +1187,21 @@ private:
             int d = (c >= '0' && c <= '9') ? c - '0'
                   : (c >= 'a' && c <= 'f') ? c - 'a' + 10
                   : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : 0;
-            v = v * static_cast<uint64_t>(base) + static_cast<uint64_t>(d);
+            if (__builtin_mul_overflow(v, static_cast<uint64_t>(base), &v) ||
+                __builtin_add_overflow(v, static_cast<uint64_t>(d), &v) || v > kTwoTo63)
+                return std::nullopt;
         }
-        return static_cast<int64_t>(v);
+        return v;
     }
-
+    // An Integer literal's value; one beyond 2**63-1 is a compile error (the smallest Integer is written with a minus,
+    // see negatedSmallestInteger).
+    static int64_t intLiteral(const Token& t) {
+        const auto v = literalMagnitude(t.text);
+        if (!v || *v > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+            throw KiritoError("integer literal " + t.text + " is out of the Integer range (largest 9223372036854775807)",
+                              t.span);
+        return static_cast<int64_t>(*v);
+    }
     template <typename T>
     static ast::ExprPtr literal(T value, SourceSpan span) {
         auto node = std::make_unique<ast::LiteralExpr>();

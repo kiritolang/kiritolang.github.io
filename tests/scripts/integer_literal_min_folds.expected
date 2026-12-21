@@ -1,0 +1,16 @@
+-9223372036854775808 Integer True
+-9223372036854775808 Integer True
+-9223372036854775808 Integer True
+-9223372036854775808 Integer True
+-9223372036854775808 Integer True
+-9223372036854775808 Integer True
+-9223372036854775807
+-4611686018427387904
+2
+True
+True
+min
+-9223372036854775808
+switch label folds
+integer overflow: -(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+integer overflow: 0 - -9223372036854775808 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)

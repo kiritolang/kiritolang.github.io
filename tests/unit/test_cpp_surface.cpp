@@ -63,6 +63,21 @@ void wrappersAreValues() {
     CHECK(f.compare(1.5) && Float(vm, 2.0).compare(2) && Float(vm, 2.0).compare(2u));
 }
 
+// C++ API, no Kirito surface: an unsigned C++ value above 2**63-1 has no Integer, so the constructors throw
+// the Integer-overflow error instead of bit-casting it to a negative number.
+void unsignedAboveTheIntegerRangeThrows() {
+    KiritoVM vm;
+    const std::string outOfRange = " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)";
+    const unsigned long long largest = 9223372036854775807ULL;
+    CHECK(Value(vm, largest).asInt() == std::numeric_limits<int64_t>::max());
+    CHECK(Integer(vm, largest).value() == std::numeric_limits<int64_t>::max());
+    CHECK(Integer(vm, 4294967295u).value() == 4294967295LL);
+    CHECK(errorOf([&] { (void)Value(vm, largest + 1); }) == "integer overflow: 9223372036854775808" + outOfRange);
+    CHECK(errorOf([&] { (void)Integer(vm, largest + 1); }) == "integer overflow: 9223372036854775808" + outOfRange);
+    CHECK(errorOf([&] { (void)Integer(vm, std::numeric_limits<unsigned long long>::max()); }) ==
+          "integer overflow: 18446744073709551615" + outOfRange);
+}
+
 void listContainsSurvivesAnEqThatClearsTheList() {
     KiritoVM vm;
     PinnedHandle pair(vm, vm.runSource("var xs = []\n"
@@ -241,6 +256,7 @@ void referencesDoNotCrossDispatchers() {
 
 int main() {
     wrappersAreValues();
+    unsignedAboveTheIntegerRangeThrows();
     listContainsSurvivesAnEqThatClearsTheList();
     equalsIsTheEqualityOfTheLanguage();
     lazyIteration();

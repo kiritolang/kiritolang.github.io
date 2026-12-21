@@ -2,13 +2,20 @@
 # Prints exactly "OK" iff every assertion holds; any failure throws and aborts before "OK".
 var io = import("io")
 
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
+
 # --- integer literals: every base, case-insensitive, full-width wraparound ---
 assert 255 == 0xFF and 0xff == 0xFF and 0Xff == 255, "hex literal"
 assert 0o17 == 15 and 0O17 == 15, "octal literal"
 assert 0b1010 == 10 and 0B1100 == 12, "binary literal"
 assert 0x10 + 0b1 + 0o7 == 24, "mixed-base expression"
-assert 0xFFFFFFFFFFFFFFFF == -1, "full-width two's-complement wraparound"
-assert 0x8000000000000000 == -9223372036854775808, "sign bit"
+assert -0x8000000000000000 == -9223372036854775808, "negated sign-bit literal"
 
 # --- arithmetic + true-division semantics ---
 assert 1 + 2 * 3 == 7, "precedence"
@@ -23,8 +30,8 @@ assert divmod(17, 5) == [3, 2], "divmod positive"
 
 # --- overflow wraps (well-defined), never traps ---
 var mx = 9223372036854775807
-assert mx + 1 == -9223372036854775808, "max+1 wraps"
-assert mx * 2 == -2, "mul overflow wraps"
+assert overflows(Function(): return mx + 1, "9223372036854775807 + 1"), "max+1 throws"
+assert overflows(Function(): return mx * 2, "9223372036854775807 * 2"), "mul overflow throws"
 
 # --- builtins on integers ---
 assert abs(-5) == 5 and abs(5) == 5, "abs int"

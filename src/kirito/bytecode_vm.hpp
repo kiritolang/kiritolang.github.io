@@ -190,9 +190,11 @@ public:
                         int64_t y = static_cast<const IntVal&>(rb).value();
                         fast = true;
                         switch (bop) {
-                            case BinOp::Add: r = vm_.makeInt(wadd(x, y)); break;
-                            case BinOp::Sub: r = vm_.makeInt(wsub(x, y)); break;
-                            case BinOp::Mul: r = vm_.makeInt(wmul(x, y)); break;
+                            // On overflow the fast path steps aside: the general path below throws the same
+                            // error (checkedAdd & co.) with this instruction's source position attached.
+                            case BinOp::Add: { int64_t v; fast = !__builtin_add_overflow(x, y, &v); if (fast) r = vm_.makeInt(v); } break;
+                            case BinOp::Sub: { int64_t v; fast = !__builtin_sub_overflow(x, y, &v); if (fast) r = vm_.makeInt(v); } break;
+                            case BinOp::Mul: { int64_t v; fast = !__builtin_mul_overflow(x, y, &v); if (fast) r = vm_.makeInt(v); } break;
                             case BinOp::Lt:  r = vm_.makeBool(x < y);  break;
                             case BinOp::Le:  r = vm_.makeBool(x <= y); break;
                             case BinOp::Gt:  r = vm_.makeBool(x > y);  break;
@@ -583,6 +585,7 @@ public:
                     // rather than silently never matching and hiding a dead handler.
                     if (!isValidTypeSpec(vm_, type))
                         throw KiritoError("catch type must be a class, a built-in type, or a type-name String", in.span);
+                    requireKnownTypeName(vm_, type, "catch");
                     push(vm_.makeBool(isInstanceOf(vm_, exc, type)));
                 } break;
                 case Op::Throw: { Handle v = pop(); KiritoThrow t{v, in.span}; t.depth = static_cast<int>(vm_.callDepth() + in.a); throw t; } break;

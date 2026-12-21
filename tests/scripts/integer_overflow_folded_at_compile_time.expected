@@ -1,0 +1,17 @@
+started before any overflowing constant runs
+MAX + 1: integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+MIN - 1: integer overflow: -9223372036854775808 - 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+MAX * 2: integer overflow: 9223372036854775807 * 2 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+MIN // -1: integer overflow: -9223372036854775808 // -1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+-(MIN): integer overflow: -(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+--MIN: integer overflow: -(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+2 ** 63: integer overflow: 2 ** 63 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+-2 ** 63 is -(2 ** 63): integer overflow: 2 ** 63 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+1 + MAX - 1 is (1 + MAX) - 1: integer overflow: 1 + 9223372036854775807 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+(MAX + 1) * 0 still throws: integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+MAX - 1 + 1 fits: 9223372036854775807
+-MAX - 1 fits: -9223372036854775808
+(-2) ** 63 fits: -9223372036854775808
+MIN % -1 fits: 0
+module level: integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+finished

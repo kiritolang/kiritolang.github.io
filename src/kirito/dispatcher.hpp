@@ -799,7 +799,7 @@ private:
                 throw;
             } catch (const KiritoThrow& t) {
                 tp->hasError = true;
-                tp->errorText = worker.stringify(t.value);  // stringify while the worker VM is alive
+                tp->errorText = describeUncaught(worker, t.value);  // while the worker VM is alive
             }
         } catch (const KiritoError& e) {
             tp->hasError = true;

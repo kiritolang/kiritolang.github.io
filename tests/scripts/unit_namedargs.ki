@@ -75,10 +75,7 @@ try:
     discard bindf(1)
 catch as e:
     io.print(e)
-try:
-    discard bindf(a = 1, 2)
-catch as e:
-    io.print(e)
+# positional-after-keyword is a compile error: tests/errors/positional_after_keyword_call.ki
 
 # --- enforcing parameter annotations (built-in types) ---
 var keys = Function(d : Dict):

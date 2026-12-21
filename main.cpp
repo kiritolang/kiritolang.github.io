@@ -236,7 +236,11 @@ int main(int argc, char** argv) {
     // VM — otherwise a `parallel` task would silently recompile with inlining left on.
     const char* noInlineEnv = std::getenv("KIRITO_NO_INLINE");
     if (!inlining || (noInlineEnv && *noInlineEnv)) dispatcher.setInliningEnabled(false);
-    dispatcher.addLibPath(".");  // current directory is always on the import path
+    // Import search order (after the built-in modules, which always come first): the script's own directory, so a
+    // program finds its sibling modules wherever it is run from; the current directory; --lib; KIRITO_PATH; kpm packages.
+    if (const std::filesystem::path script(file); !file.empty() && script.has_parent_path())
+        dispatcher.addLibPath(script.parent_path().string());
+    dispatcher.addLibPath(".");
     for (const auto& l : libs) dispatcher.addLibPath(l);
 
     // Environment-contributed import paths: KIRITO_PATH plus the per-user package directory that
@@ -281,10 +285,8 @@ int main(int argc, char** argv) {
 
     if (file.empty()) return finish(repl(vm));
 
-    // The script's own directory is also searched for sibling modules.
     std::error_code ec;
     std::filesystem::path scriptPath(file);
-    if (scriptPath.has_parent_path()) dispatcher.addLibPath(scriptPath.parent_path().string());
 
     std::ifstream in(scriptPath);   // a path, not a String: on Windows that is read in the ANSI code page
     if (!in || std::filesystem::is_directory(scriptPath, ec)) {   // a directory opens, but reads as empty

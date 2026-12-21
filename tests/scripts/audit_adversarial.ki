@@ -5,6 +5,14 @@
 
 var io = import("io")
 
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
+
 # True iff calling `thunk` throws — for asserting domain/edge errors now throw instead of NaN/inf.
 var throws = Function(thunk) -> Bool:
     try:
@@ -14,12 +22,11 @@ var throws = Function(thunk) -> Bool:
     return False
 
 # --- INTEGER + arithmetic edges -----------------------------------------------------------------
-assert (9223372036854775807 + 1) == -9223372036854775808, "int64 overflow wraps to MIN"
-assert (-9223372036854775808 - 1) == 9223372036854775807, "int64 underflow wraps to MAX"
+assert overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int64 overflow throws"
+assert overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775808 - 1"), "int64 underflow throws"
 assert (-9223372036854775808 // 1) == -9223372036854775808, "abs(MIN)/1 stays MIN (overflow-aware)"
 assert 0 ** 0 == 1, "0**0 = 1 (math convention)"
-assert 2 ** 63 == -9223372036854775808, "2**63 wraps to MIN"
-assert 0xFFFFFFFFFFFFFFFF == -1, "all-ones int64 == -1 (two's complement literal)"
+assert overflows(Function(): return 2 ** 63, "2 ** 63"), "2**63 throws"
 assert -7 // 2 == -4 and 7 // -2 == -4, "floor division rounds toward negative infinity"
 assert -7 % 2 == 1 and 7 % -2 == -1, "mod sign follows divisor"
 assert 1 / 2 == 0.5, "/ always yields Float"

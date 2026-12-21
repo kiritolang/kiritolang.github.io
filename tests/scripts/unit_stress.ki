@@ -75,12 +75,13 @@ io.print(format(255, "#08x"))
 io.print(format(-255, "#x"))
 io.print(format(255, "x"))
 
-# ===== integer overflow: defined wraparound, never UB/crash =====
+# ===== integer overflow: throws, never UB/crash =====
 var MIN = -9223372036854775807 - 1
-io.print(String(MIN // -1))  # wraps, no crash
-io.print(String(MIN % -1))
-io.print(String(-MIN))
-io.print(String(abs(MIN)))
+for thunk in [Function(): return MIN // -1, Function(): return MIN % -1, Function(): return -MIN, Function(): return abs(MIN)]:
+    try:
+        io.print(String(thunk()))
+    catch as e:
+        io.print(e)
 
 # ===== NaN / float key semantics (internally consistent, equality-based) =====
 var nan = import("math").nan

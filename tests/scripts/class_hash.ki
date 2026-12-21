@@ -464,7 +464,7 @@ class Composed:
         self.a = a
         self.b = b
     var _hash_ = Function(self) -> Integer:
-        return hash.hash(self.a) * 31 + hash.hash(self.b)
+        return (hash.hash(self.a) % 1000000007) * 31 + hash.hash(self.b) % 1000000007
     var _eq_ = Function(self, other) -> Bool:
         return isinstance(other, Composed) and self.a == other.a and self.b == other.b
 

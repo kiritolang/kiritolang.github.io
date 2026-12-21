@@ -80,7 +80,4 @@ try:
     discard P()              # missing required positional
 catch as e:
     io.print(e)
-try:
-    discard P(a = 1, 2)      # positional-after-keyword
-catch as e:
-    io.print(e)
+# positional-after-keyword is a compile error: tests/errors/positional_after_keyword_call.ki

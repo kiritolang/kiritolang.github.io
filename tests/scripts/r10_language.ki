@@ -4,6 +4,14 @@
 # throws(); parse/compile-time rejections (which cannot be caught) are checked by running a snippet
 # in a child `ki` process and asserting a nonzero exit (and, where useful, a stderr diagnostic).
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var path = import("path")
 var sys = import("sys")
 var time = import("time")
@@ -139,13 +147,12 @@ ok(2 ** 10 == 1024, "'**' exponentiation")
 ok(2 ** 3 ** 2 == 512, "'**' is right-associative")
 ok(type(2 ** 0.5) == "Float" and 4 ** -1 == 0.25, "'**' with a Float/negative exponent -> Float")
 # int64 two's-complement wraparound (well-defined, no trap)
-ok(9223372036854775807 + 1 == -9223372036854775808, "int64 overflow wraps")
-ok(-9223372036854775808 - 1 == 9223372036854775807, "int64 underflow wraps")
+ok(overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int64 overflow throws")
+ok(overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775808 - 1"), "int64 underflow throws")
 # integer literal bases (case-insensitive prefixes)
 ok(0xFF == 255 and 0Xff == 255, "hex literal (either case)")
 ok(0o17 == 15 and 0O17 == 15, "octal literal (either case)")
 ok(0b1010 == 10 and 0B1010 == 10, "binary literal (either case)")
-ok(0xFFFFFFFFFFFFFFFF == -1, "full-width two's-complement hex literal")
 ok(007 == 7, "a leading zero is NOT octal (007 == 7)")
 # scientific notation
 ok(1e10 == 10000000000.0 and type(1e10) == "Float", "scientific literal 1e10 is a Float")

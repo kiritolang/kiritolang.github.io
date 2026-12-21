@@ -3,6 +3,14 @@
 # VM stays usable afterward, resource/recursion guards fire, numeric/unicode boundaries hold, and a
 # randomized operation fuzzer never escapes a try.
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var random = import("random")
 var math = import("math")
 
@@ -64,8 +72,8 @@ assert throws(Function(): return ping(0)), "mutual infinite recursion caught"
 assert 2 + 2 == 4, "VM usable after recursion-guard trips"
 
 # --- numeric boundaries ---
-assert 9223372036854775807 + 1 == -9223372036854775808, "int64 max wraps to min"
-assert -9223372036854775808 - 1 == 9223372036854775807, "int64 min wraps to max"
+assert overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 1"), "int64 max + 1 throws"
+assert overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775808 - 1"), "int64 min - 1 throws"
 assert 0 ** 0 == 1, "0**0 == 1"
 assert 2 ** 0 == 1 and (-2) ** 3 == -8, "power signs"
 assert -7 // 2 == -4 and -7 % 2 == 1, "floor div / modulo sign"
@@ -73,7 +81,7 @@ assert 7 // -2 == -4 and 7 % -2 == -1, "negative divisor sign"
 assert 0xFF == 255 and 0o777 == 511 and 0b1111 == 15, "base literals"
 assert math.isnan(math.nan) and math.isinf(math.inf), "math nan/inf predicates"
 assert 1e308 * 10 == math.inf or math.isinf(1e308 * 10), "float overflow -> inf"
-assert type(2 ** 63) == "Integer", "big integer stays Integer (wraps)"
+assert overflows(Function(): return 2 ** 63, "2 ** 63"), "an Integer power past int64 throws"
 
 # --- unicode + slicing boundaries ---
 var u = "a😀b世c"

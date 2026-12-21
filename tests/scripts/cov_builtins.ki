@@ -4,6 +4,14 @@
 
 var io = import("io")
 
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
+
 var threw = Function(f):
     try:
         discard f()
@@ -58,10 +66,10 @@ assert Integer("0xff") == 255 and Integer("0Xff") == 255, "Integer hex case-inse
 assert Integer(42) == 42, "Integer(Integer) identity"
 assert Integer("9223372036854775807") == 9223372036854775807, "Integer INT64_MAX"
 assert Integer("-9223372036854775808") == -9223372036854775808, "Integer INT64_MIN round-trip"
-assert Integer("0xFFFFFFFFFFFFFFFF") == -1, "Integer full-width hex two's-complement"
+assert emsg(Function(): return Integer("0xFFFFFFFFFFFFFFFF")) == "cannot convert String to Integer: '0xFFFFFFFFFFFFFFFF'", "Integer full-width hex is out of range"
 assert Integer("+5") == 5, "Integer single leading plus sign"
 # Regression: a DECIMAL string past the signed 64-bit range must THROW, not silently wrap to negative
-# (the whole [2^63, 2^64) window used to wrap). Hex/oct/bin bit patterns above still wrap by design.
+# (the whole [2^63, 2^64) window used to wrap). Hex/oct/bin strings are range-checked the same way.
 assert threw(Function(): return Integer("9223372036854775808")), "Integer decimal 2^63 overflows (no silent wrap)"
 assert threw(Function(): return Integer("18446744073709551615")), "Integer decimal 2^64-1 overflows"
 assert threw(Function(): return Integer("-9223372036854775809")), "Integer decimal below INT64_MIN overflows"
@@ -222,7 +230,7 @@ assert sum([], 10) == 10, "sum([], start) is start"
 assert sum([1, 2], start = 5) == 8, "sum start kwarg"
 assert type(sum([1, 2, 3])) == "Integer", "sum of ints stays Integer"
 assert type(sum([1, 2], 0.0)) == "Float", "sum with float start is Float"
-assert sum([9223372036854775807, 1]) == -9223372036854775808, "sum int64 wraps two's-complement"
+assert overflows(Function(): return sum([9223372036854775807, 1]), "sum of the Integers"), "sum int64 overflow throws"
 # Generic fold via a value type's own +.
 class Money:
     var _init_ = Function(self, a): self.amt = a
@@ -267,7 +275,7 @@ assert "is not iterable" in emsg(Function(): return any(5)), "any non-iterable t
 assert abs(-5) == 5 and abs(5) == 5, "abs Integer"
 assert abs(-2.5) == 2.5, "abs Float"
 assert abs(0) == 0 and abs(0.0) == 0.0, "abs zero"
-assert abs(-9223372036854775808) == -9223372036854775808, "abs(INT64_MIN) wraps to itself"
+assert overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws"
 assert "abs expects a number" in emsg(Function(): return abs("x")), "abs non-number throws"
 assert threw(Function(): return abs([1])), "abs List throws"
 
@@ -411,7 +419,12 @@ assert isinstance(True, Bool) == True, "True is Bool"
 # Pseudo-types.
 assert isinstance(1, "Number") == True and isinstance(1.0, "Number") == True, "isinstance Number pseudo-type"
 assert isinstance("x", "Number") == False, "String is not Number"
-assert isinstance(1, "Any") == False and isinstance(None, "Any") == False, "isinstance Any removed (not a type)"
+var unknownTypeError = ""
+try:
+    discard isinstance(1, "Any")
+catch as e:
+    unknownTypeError = String(e)
+assert unknownTypeError.startswith("unknown type 'Any' in isinstance"), "isinstance Any is an unknown type name (Any was removed)"
 assert isinstance(None, "None") == True, "isinstance None pseudo-type"
 assert isinstance(io, "Module") == True, "isinstance Module"
 assert isinstance(Function(): return 1, "Function") == True, "isinstance Function"

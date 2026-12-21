@@ -248,7 +248,7 @@ Deep Kirito recursion uses the native stack. Two limits turn it into the catchab
 
 | Setter | Default | Under a sanitizer |
 |---|---|---|
-| `setMaxCallDepth(n)`: nested calls | 3000 | 350 |
+| `setMaxCallDepth(n)`: nested calls | 1000 | 350 |
 | `setMaxStackBytes(n)`: native stack used since the outermost call | 6 MB | 6 MB |
 
 Parsing a module or a deserialized function may only start while half of the byte limit is free: source text nested to
@@ -643,7 +643,7 @@ public:
     bool                equals(const Value& other) const;            // Kirito's ==, like operator==
 
     // operators — delegate to applyBinaryOp / applyUnaryOp so semantics match Kirito EXACTLY
-    // (wraparound on Integer overflow, true-division /, exact IEEE-754 ==, per-type dispatch).
+    // (the same overflow error, true-division /, exact IEEE-754 ==, per-type dispatch).
     Value  operator+ (const Value&) const;   Value  operator- (const Value&) const;
     Value  operator* (const Value&) const;   Value  operator/ (const Value&) const;
     Value  operator% (const Value&) const;   Value  operator- ()             const;   // unary neg
@@ -677,7 +677,7 @@ public:
 Calling any accessor of an empty (default-constructed) `Value` is an error; check `bound()` first.
 
 **Operators match Kirito bit-for-bit.** `a + b`, `a < b`, `a == b` in C++ route through the same
-`applyBinaryOp` / `applyUnaryOp` the bytecode VM uses, so you inherit Integer wraparound, true-division
+`applyBinaryOp` / `applyUnaryOp` the bytecode VM uses, so you inherit the Integer overflow error, true-division
 `/`, exact IEEE-754 `==`, Set algebra on `-`/`<`/`<=`, list concatenation on `+`, and every user
 `_add_` / `_lt_` override — no separate code path to keep in sync. `//` and `**` have no C++ operator,
 so they are the named members `floordiv` / `pow`. `explicit operator bool()` means `if (v)` and `!v`
@@ -719,7 +719,8 @@ deferred holder that materialises into a `Handle` (via `vm.makeInt` / `makeStrin
 through for an existing `Value`/`Handle`) inside the constructor, which does have the VM. That is why
 `{1, "a", 3.14, someValue}` type-checks with mixed element types.
 
-Integers are converted to `int64_t`: an `unsigned long long` above 2⁶³ - 1 wraps to a negative `Integer`.
+Integers are converted to `int64_t`: an unsigned value above 2⁶³ - 1 throws `KiritoError` (`integer overflow`)
+instead of becoming a negative `Integer`.
 
 **New values root themselves; views don't.** A constructor that ALLOCATES (`List(vm)`, `Dict(vm, {…})`,
 `String(vm, "hi")`, `Integer(vm, 42)`, …) roots the object for as long as the wrapper or any copy of it lives. So
@@ -1615,7 +1616,7 @@ access to the data.
 | `SliceVal` | `a:b:c` inside an index | `vm.alloc(std::make_unique<SliceVal>(start, stop, step))` | `startH()` / `stopH()` / `stepH()` |
 
 `BoolVal`, `IntVal` and `FloatVal` have an `explicit T(v)` constructor and a `value()` accessor.
-`Bool` is **not** a subtype of `Integer`: `True == 1` is `False`. Integer arithmetic wraps on overflow.
+`Bool` is **not** a subtype of `Integer`: `True == 1` is `False`. Integer arithmetic throws on overflow (`integer overflow: …`).
 
 ### `StrVal` (in `builtins.hpp`)
 

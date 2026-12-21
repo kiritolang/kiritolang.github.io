@@ -161,41 +161,6 @@ inline bool floatEqual(double l, double r) {
 }
 // (floatClose — the numeric .compare() tolerance — now lives in common.hpp so the stdlib modules,
 // compiled before this header, can share the one implementation.)
-// Two's-complement wraparound for the int64 operators. Signed overflow is UB in C++, so we do the
-// arithmetic in uint64_t (where wraparound is defined) and reinterpret — giving consistent,
-// well-defined behavior on overflow instead of undefined behavior. (Kirito ints are fixed int64;
-// arbitrary-precision integers are a future enrichment.)
-inline int64_t wadd(int64_t a, int64_t b) {
-    return static_cast<int64_t>(static_cast<uint64_t>(a) + static_cast<uint64_t>(b));
-}
-inline int64_t wsub(int64_t a, int64_t b) {
-    return static_cast<int64_t>(static_cast<uint64_t>(a) - static_cast<uint64_t>(b));
-}
-inline int64_t wmul(int64_t a, int64_t b) {
-    return static_cast<int64_t>(static_cast<uint64_t>(a) * static_cast<uint64_t>(b));
-}
-inline int64_t ifloordiv(int64_t a, int64_t b) {
-    if (b == -1) return wsub(0, a);  // INT64_MIN / -1 would overflow; wrap instead of UB
-    int64_t q = a / b, r = a % b;
-    if (r != 0 && ((r < 0) != (b < 0))) --q;
-    return q;
-}
-inline int64_t imod(int64_t a, int64_t b) {
-    if (b == -1) return 0;           // a % -1 is always 0 (avoids the INT64_MIN/-1 UB)
-    int64_t r = a % b;
-    if (r != 0 && ((r < 0) != (b < 0))) r += b;
-    return r;
-}
-inline int64_t ipow(int64_t base, int64_t exp) {
-    int64_t result = 1;
-    while (exp > 0) {
-        if (exp & 1) result = wmul(result, base);
-        exp >>= 1;
-        if (exp) base = wmul(base, base);
-    }
-    return result;
-}
-
 // Exact ordering of two numeric Objects (Integer/Float in any mix): -1/0/+1, or 2 for UNORDERED (a
 // NaN operand). Integer↔Integer and Integer↔Float compare without precision loss (see compareIntFloat);
 // only Float↔Float uses the native double order. Shared by numericBinary's `<,<=,>,>=` and kiLessThan.
@@ -248,23 +213,23 @@ inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
             case BinOp::Le: { return vm.makeBool(x <= y); } break;
             case BinOp::Gt: { return vm.makeBool(x > y); } break;
             case BinOp::Ge: { return vm.makeBool(x >= y); } break;
-            case BinOp::Add: { return vm.makeInt(wadd(x, y)); } break;
-            case BinOp::Sub: { return vm.makeInt(wsub(x, y)); } break;
-            case BinOp::Mul: { return vm.makeInt(wmul(x, y)); } break;
+            case BinOp::Add: { return vm.makeInt(checkedAdd(x, y)); } break;
+            case BinOp::Sub: { return vm.makeInt(checkedSub(x, y)); } break;
+            case BinOp::Mul: { return vm.makeInt(checkedMul(x, y)); } break;
             case BinOp::FloorDiv: {
                 if (y == 0) throw KiritoError("integer division by zero");
-                return vm.makeInt(ifloordiv(x, y));
+                return vm.makeInt(checkedFloorDiv(x, y));
             } break;
             case BinOp::Mod: {
                 if (y == 0) throw KiritoError("integer modulo by zero");
-                return vm.makeInt(imod(x, y));
+                return vm.makeInt(floorMod(x, y));
             } break;
             case BinOp::Pow: {
                 if (y < 0) {
                     if (x == 0) throw KiritoError("zero cannot be raised to a negative power");
                     return vm.makeFloat(std::pow(static_cast<double>(x), static_cast<double>(y)));
                 }
-                return vm.makeInt(ipow(x, y));
+                return vm.makeInt(checkedPow(x, y));
             } break;
             default: { } break;
         }
@@ -333,7 +298,7 @@ inline Handle IntVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
     return numericBinary(vm, op, self, rhs);
 }
 inline Handle IntVal::unary(KiritoVM& vm, UnOp op, Handle) {
-    if (op == UnOp::Neg) return vm.makeInt(wsub(0, value_));  // wrap (-INT64_MIN would be UB)
+    if (op == UnOp::Neg) return vm.makeInt(checkedNeg(value_));
     throw KiritoError("Integer does not support this unary operator");
 }
 
@@ -2110,7 +2075,8 @@ inline Handle invokeOp(KiritoVM& vm, InstanceValue& inst, const char* method,
     full.reserve(args.size() + 1);
     full.push_back(inst.selfHandle);
     for (Handle a : args) full.push_back(rs.add(a));
-    return vm.arena().deref(mh).call(vm, full);
+    // `self` is a hidden leading argument: an arity error counts only what the caller passed.
+    return applyCall(vm, mh, full, {}, /*hiddenLeading=*/1);
 }
 
 inline Handle InstanceValue::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
@@ -2139,7 +2105,7 @@ inline Handle InstanceValue::callKw(KiritoVM& vm, std::span<const Handle> args,
     for (Handle a : args) full.push_back(rs.add(a));
     Object& mo = vm.arena().deref(mh);
     if (mo.kind() == ValueKind::Function)
-        return static_cast<KiFunction&>(mo).callFull(vm, full, named);
+        return static_cast<KiFunction&>(mo).callFull(vm, full, named, /*hiddenLeading=*/1);
     throw KiritoError("'" + className + "' _call_ does not accept keyword arguments");
 }
 inline Handle InstanceValue::getItem(KiritoVM& vm, std::span<const Handle> keys) {
@@ -2400,6 +2366,28 @@ inline std::string resolveTypeName(KiritoVM& vm, Handle typeH) {
             return n;
     }
     return "";
+}
+
+// The type names a value of the core or the native modules can have, plus "Number" (Integer or Float). A NativeClass
+// added later must add its kTypeName here, or a String type query naming it would be refused as unknown.
+inline bool isBuiltinTypeName(std::string_view name) {
+    static constexpr std::string_view kNames[] = {
+        "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
+        "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
+        "Barrier", "BigInt", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
+        "Matrix", "NoGradContext", "Queue", "Random", "Regex", "RegexCache", "Response", "Semaphore", "Session",
+        "Socket", "StdStream", "Task", "Tensor", "TensorGradFlag"};
+    return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
+}
+
+// A String type query (isinstance, typed catch) must name something that can exist: a built-in or native type, or a
+// class defined so far (bare or `module:Class`). A typo would otherwise never match, silently: a dead handler.
+inline void requireKnownTypeName(KiritoVM& vm, Handle typeH, const char* where) {
+    const Object& t = vm.arena().deref(typeH);
+    if (t.kind() != ValueKind::String) return;
+    const std::string& name = static_cast<const StrVal&>(t).value();
+    if (isBuiltinTypeName(name) || vm.findClassFuzzy(name)) return;
+    throw KiritoError("unknown type '" + name + "' in " + where + " (name a built-in type or a class that exists)");
 }
 
 // Is `typeH` a usable type spec — a class value, a built-in type constructor, or a type-name String?
@@ -3655,15 +3643,21 @@ public:
 
 // ---- enumerate ----
 struct EnumerateLazyIterator : LazyIterator {
-    SourceCursor src; int64_t i;
+    SourceCursor src; int64_t i; bool pastLast = false;   // pastLast: the index after 2**63-1 was asked for
     EnumerateLazyIterator(Handle s, int64_t start) : src(s), i(start) {}
+    // The index of the element just pulled. Throws only when an index beyond the Integer range must be produced.
+    int64_t takeIndex() {
+        if (pastLast) throwIntegerOverflow(std::to_string(INT64_MAX) + " + 1");
+        const int64_t idx = i;
+        if (i == INT64_MAX) pastLast = true; else ++i;
+        return idx;
+    }
     std::optional<Handle> next(KiritoVM& vm) override {
         auto x = src.next(vm);
         if (!x) return std::nullopt;
         LazyRootScope held(vm, *this);
         RootScope rs(vm); rs.add(*x);
-        Handle idx = rs.add(vm.makeInt(i));
-        i = wadd(i, 1);
+        Handle idx = rs.add(vm.makeInt(takeIndex()));
         auto pair = std::make_unique<ListVal>();
         pair->elems.push_back(idx);
         pair->elems.push_back(*x);
@@ -3674,8 +3668,7 @@ struct EnumerateLazyIterator : LazyIterator {
         auto x = src.next(vm);
         if (!x) return PullResult::Exhausted;
         out[1] = *x;                 // first: making the index may collect
-        out[0] = vm.makeInt(i);
-        i = wadd(i, 1);
+        out[0] = vm.makeInt(takeIndex());
         return PullResult::Filled;
     }
     void roots(std::vector<Handle>& out) override { src.roots(out); }
@@ -3861,22 +3854,17 @@ inline void KiritoVM::installBuiltins() {
                     if (i + 1 < s.size() && std::isalpha(static_cast<unsigned char>(s[i + 1])) && !isBaseDigit(s[i + 1]))
                         throw std::invalid_argument("embedded base prefix");
                     std::size_t pos = 0;
-                    // Parse the magnitude as unsigned and bit-cast (two's-complement negate if signed).
-                    // A NON-DECIMAL literal (hex/oct/bin) is a bit pattern, so the full 64-bit range is
-                    // meaningful and wraps intentionally: Integer("0xFFFFFFFFFFFFFFFF") == -1. A DECIMAL
-                    // string, though, is a magnitude converted from arbitrary runtime data: a value that
-                    // doesn't fit int64 must FAIL FAST, not silently wrap. `stoull` alone only rejects
-                    // >= 2^64, so the whole [2^63, 2^64) window would wrap — we range-check base-10 below.
+                    // The magnitude in any base must fit an Integer, as for decimal: "0xFFFFFFFFFFFFFFFF" is
+                    // 2**64-1, not -1 (a bit pattern of that width is bits.u64.fromhex). `stoull` alone only
+                    // rejects >= 2**64, so the [2**63, 2**64) window is range-checked below.
                     uint64_t mag = std::stoull(s.substr(i), &pos, base);
                     // Reject trailing garbage (e.g. "42abc", "12.5") — surrounding whitespace allowed.
                     std::size_t end = i + pos;
                     while (end < s.size() && std::isspace(static_cast<unsigned char>(s[end]))) ++end;
                     if (end != s.size()) throw std::invalid_argument("trailing");
-                    // Decimal overflow guard: a non-negative value must fit INT64_MAX; a negative one may
-                    // reach |INT64_MIN| = 2^63. (INT64_MIN itself still round-trips via the bit-cast.)
-                    if (base == 10 && mag > (neg ? static_cast<uint64_t>(INT64_MAX) + 1ULL
-                                                 : static_cast<uint64_t>(INT64_MAX)))
-                        throw std::out_of_range("decimal magnitude exceeds the 64-bit Integer range");
+                    // A non-negative value must fit INT64_MAX; a negative one may reach |INT64_MIN| = 2**63.
+                    if (mag > (neg ? static_cast<uint64_t>(INT64_MAX) + 1ULL : static_cast<uint64_t>(INT64_MAX)))
+                        throw std::out_of_range("magnitude exceeds the 64-bit Integer range");
                     return vm.makeInt(static_cast<int64_t>(neg ? (~mag + 1ULL) : mag));
                 } catch (...) {
                     throw KiritoError("cannot convert String to Integer: '" + s + "'");
@@ -3987,10 +3975,7 @@ inline void KiritoVM::installBuiltins() {
     defSig("abs", {{"x", "Number"}}, "Number", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         const Object& o = vm.arena().deref(a[0]);
         if (o.kind() == ValueKind::Integer) {
-            int64_t v = static_cast<const IntVal&>(o).value();
-            // std::llabs(INT64_MIN) is UB; negate via unsigned for defined two's-complement
-            // wraparound (abs(INT64_MIN) wraps to itself, consistent with Kirito's int64 semantics).
-            return vm.makeInt(v < 0 ? wsub(0, v) : v);
+            return vm.makeInt(checkedAbs(static_cast<const IntVal&>(o).value()));
         }
         if (o.kind() == ValueKind::Float) return vm.makeFloat(std::fabs(static_cast<const FloatVal&>(o).value()));
         throw KiritoError("abs expects a number");
@@ -4111,12 +4096,26 @@ inline void KiritoVM::installBuiltins() {
         AuxRoots<2> gRoots(vm);   // [0] = accumulator, [1] = the scalar transient during the seed
         bool isFloat = false, generic = false;
         double f = 0;
-        int64_t n = 0;
-        auto scalarHandle = [&]() -> Handle { return isFloat ? vm.makeFloat(f) : vm.makeInt(n); };
+        // The exact Integer total as wraps * 2**64 + low: only the final total must fit an Integer, so an intermediate
+        // that leaves the range ([MAX, 1, -1]) is no error, and a Float element later makes the result the Float total.
+        uint64_t low = 0;
+        int64_t wraps = 0;
+        auto addInteger = [&](int64_t v) {
+            const uint64_t before = low;
+            low += static_cast<uint64_t>(v);
+            wraps += (low < before ? 1 : 0) - (v < 0 ? 1 : 0);   // a negative v added as unsigned is v + 2**64
+        };
+        auto scalarHandle = [&]() -> Handle {
+            if (isFloat) return vm.makeFloat(f);
+            const bool fits = (wraps == 0 && low <= static_cast<uint64_t>(INT64_MAX)) ||
+                              (wraps == -1 && low > static_cast<uint64_t>(INT64_MAX));
+            if (!fits) throwIntegerOverflow("sum of the Integers");
+            return vm.makeInt(static_cast<int64_t>(low));
+        };
         if (a.size() > 1) {  // optional start value (default 0)
             const Object& st = vm.arena().deref(a[1]);
             if (st.kind() == ValueKind::Float) { isFloat = true; f = static_cast<const FloatVal&>(st).value(); }
-            else if (st.kind() == ValueKind::Integer) { int64_t v = static_cast<const IntVal&>(st).value(); n = v; f = static_cast<double>(v); }
+            else if (st.kind() == ValueKind::Integer) { int64_t v = static_cast<const IntVal&>(st).value(); addInteger(v); f = static_cast<double>(v); }
             // A non-scalar start only seeds the generic fold if it is a numeric-like value type
             // (BigInt/Complex/user `_add_`, all ValueKind::Instance). A String/List/Bytes start is
             // rejected — sum concatenates nothing (the deliberate "no list start concat" contract).
@@ -4128,7 +4127,12 @@ inline void KiritoVM::installBuiltins() {
             const ValueKind k = o.kind();
             if (!generic) {
                 if (k == ValueKind::Float) { isFloat = true; f += static_cast<const FloatVal&>(o).value(); return true; }
-                if (k == ValueKind::Integer) { int64_t v = static_cast<const IntVal&>(o).value(); n = wadd(n, v); f += static_cast<double>(v); return true; }
+                if (k == ValueKind::Integer) {
+                    const int64_t v = static_cast<const IntVal&>(o).value();
+                    addInteger(v);
+                    f += static_cast<double>(v);
+                    return true;
+                }
                 if (k == ValueKind::Instance) {
                     // First non-scalar numeric (BigInt/Complex/user `_add_`): fold the accumulated scalar
                     // INTO it (the native type must be on the LEFT — arithmetic dispatches on the left
@@ -4319,6 +4323,7 @@ inline void KiritoVM::installBuiltins() {
         // `catch`, so the two can never disagree.
         if (!isValidTypeSpec(vm, a[1]))
             throw KiritoError("isinstance second argument must be a class, a built-in type, or a type-name String");
+        requireKnownTypeName(vm, a[1], "isinstance");
         return vm.makeBool(isInstanceOf(vm, a[0], a[1]));
     });
     defSig("hasattr", {{"obj"}, {"name", "String"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -4498,6 +4503,18 @@ inline KiritoVM::~KiritoVM() {
         if (*link == this) { *link = olderActive_; break; }
 }
 
+// The text of an uncaught thrown value for the error report. A `_str_` that fails must not take the report's location
+// and traceback with it, so its failure becomes part of the text instead.
+inline std::string describeUncaught(KiritoVM& vm, Handle value) {
+    try {
+        return vm.stringify(value);
+    } catch (const KiritoError& e) {
+        return "<" + vm.arena().deref(value).typeName() + " object> (its _str_ failed: " + e.message() + ")";
+    } catch (const KiritoThrow&) {
+        return "<" + vm.arena().deref(value).typeName() + " object> (its _str_ threw a value)";
+    }
+}
+
 inline Handle KiritoVM::evalIn(std::string_view source, Handle scope, std::string_view chunkName,
                               bool indexTopLevel, std::string_view moduleName) {
     requireStackForSource();
@@ -4521,7 +4538,7 @@ inline Handle KiritoVM::evalIn(std::string_view source, Handle scope, std::strin
             // deref a Handle{} into stringify).
             throw;
         } catch (const KiritoThrow& t) {
-            KiritoError err("uncaught exception: " + stringify(t.value), t.span);
+            KiritoError err("uncaught exception: " + describeUncaught(*this, t.value), t.span);
             err.file = t.file;  // the defining chunk of the function that threw, if it escaped one
             err.traceback = t.traceback;  // carry the call chain so the CLI can print a traceback
             throw err;

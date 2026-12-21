@@ -1,5 +1,13 @@
 # ============================================================ RANGE / RANDRANGE kwargs + numeric edges
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var random = import("random")
 
 # --- range: classic positional ---
@@ -62,9 +70,9 @@ assert 0xFF == 255 and 0o17 == 15 and 0b1010 == 10, "base literals"
 assert 1e3 == 1000.0 and 2e-3 == 0.002, "scientific notation"
 assert type(7 // 2) == "Integer" and type(7 / 2) == "Float", "division types"
 
-# --- int64 wraparound is well-defined (no UB crash) ---
+# --- int64 overflow throws (no UB crash) ---
 var big = 9223372036854775807
-assert big + 1 == -9223372036854775808, "int64 overflow wraps two's complement"
+assert overflows(Function(): return big + 1, "9223372036854775807 + 1"), "int64 overflow throws"
 
 # --- resource guards throw instead of OOMing ---
 assert throws(Function(): return range(0, 10000000000000)), "huge range guarded"

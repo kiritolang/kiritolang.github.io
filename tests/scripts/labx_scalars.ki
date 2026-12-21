@@ -8,6 +8,14 @@
 # parsing, and the exact division/modulo/pow-domain error messages.
 # Prints "OK scalars".
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 var raises = Function(fn) -> Bool:
@@ -52,14 +60,10 @@ assert len(dbk) == 4, "True/False and 1/0 are four distinct keys"
 
 # ============================================================ Integer literals — base max & overflow
 assert 0x7FFFFFFFFFFFFFFF == imax, "hex INT64_MAX"
-assert 0x8000000000000000 == imin, "hex 0x8000..0 == INT64_MIN (two's complement)"
-assert 0xFFFFFFFFFFFFFFFF == -1, "hex 64 set bits == -1"
+assert -0x8000000000000000 == imin, "-0x8000..0 == INT64_MIN (the minus folds into the literal)"
 assert 0o777777777777777777777 == imax, "octal INT64_MAX"
-assert 0o1777777777777777777777 == -1, "octal 64 set bits == -1"
 assert 0b111111111111111111111111111111111111111111111111111111111111111 == imax, "binary INT64_MAX"
-# a base literal WIDER than 64 bits truncates to the low 64 bits (silent, current behaviour)
-assert 0x10000000000000000 == 0, "hex 2^64 truncates to 0"
-assert 0x1FFFFFFFFFFFFFFFF == -1, "hex (2^65-1) keeps low 64 bits == -1"
+# a literal beyond the Integer range is a compile error: tests/errors/integer_literal_range_*.ki
 # case-insensitive prefix AND digits
 assert 0Xabcdef == 0xABCDEF and 0xdeadBEEF == 3735928559, "hex digits case-insensitive"
 
@@ -74,24 +78,26 @@ var _q = -7 // 3
 var _r = -7 % 3
 assert _q * 3 + _r == -7, "floor-div/mod identity a == (a//b)*b + a%b"
 
-# ============================================================ Integer — INT64_MIN / wraparound corners
-assert imax + 1 == imin and imin - 1 == imax, "add/sub wrap at the boundary"
-assert -imin == imin and imin * -1 == imin, "negating INT64_MIN wraps to itself"
-# INT64_MIN // -1 and % -1 would be UB in C — the VM defines them by wrap, no crash
-assert imin // -1 == imin, "INT64_MIN // -1 wraps to INT64_MIN (no UB)"
+# ============================================================ Integer — INT64_MIN / overflow corners
+assert overflows(Function(): return imax + 1, "9223372036854775807 + 1"), "add overflows at the boundary"
+assert overflows(Function(): return imin - 1, "-9223372036854775808 - 1"), "sub overflows at the boundary"
+assert overflows(Function(): return -imin, "-(-9223372036854775808)"), "negating INT64_MIN throws"
+assert overflows(Function(): return imin * -1, "-9223372036854775808 * -1"), "INT64_MIN * -1 throws"
+# INT64_MIN // -1 and % -1 would be UB in C — the VM throws for // and defines % exactly, no crash
+assert overflows(Function(): return imin // -1, "-9223372036854775808 // -1"), "INT64_MIN // -1 throws (no UB)"
 assert imin % -1 == 0, "INT64_MIN % -1 == 0 (no UB)"
 assert imin // 1 == imin and imin % 1 == 0, "INT64_MIN // 1, % 1"
-assert divmod(imin, -1) == [imin, 0], "divmod(INT64_MIN, -1) wraps cleanly"
-# abs of INT64_MIN has no positive representation, so it wraps (stays negative) — pinned behaviour
-assert abs(imin) == imin, "abs(INT64_MIN) wraps (no positive int64 for it)"
+assert overflows(Function(): return divmod(imin, -1), "-9223372036854775808 // -1"), "divmod(INT64_MIN, -1) throws"
+# abs of INT64_MIN has no positive representation, so it throws
+assert overflows(Function(): return abs(imin), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws (no positive int64 for it)"
 
-# ============================================================ Integer — ** right-assoc, overflow wrap, negative exp
+# ============================================================ Integer — ** right-assoc, overflow throw, negative exp
 assert 2 ** 3 ** 2 == 512, "** right-associative: 2**(3**2), not (2**3)**2"
 assert 2 ** 0 == 1 and 0 ** 0 == 1, "x**0 == 1, 0**0 == 1"
 assert (-2) ** 3 == -8 and (-2) ** 2 == 4, "negative base, integer exponent"
 assert 2 ** 62 == 4611686018427387904, "2**62 in range"
-assert 2 ** 63 == imin, "2**63 overflows and wraps to INT64_MIN"
-assert 2 ** 64 == 0, "2**64 wraps to 0"
+assert overflows(Function(): return 2 ** 63, "2 ** 63"), "2**63 overflows and throws"
+assert overflows(Function(): return 2 ** 64, "2 ** 64"), "2**64 overflows and throws"
 # negative exponent on an Integer promotes to Float
 assert 2 ** (-1) == 0.5 and 2 ** (-2) == 0.25, "int ** negative exp -> Float value"
 assert type(2 ** (-2)) == "Float", "int ** negative exp is Float-typed"

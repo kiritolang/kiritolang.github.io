@@ -475,7 +475,7 @@ var mean = Function(data) -> Float:
     if len(data) == 0:
         throw "mean requires at least one data point"
     # Accumulate in Float space: Float(sum(data)) would sum all-Integer data in int64 FIRST, so a
-    # large-integer dataset wraps (two's-complement) before the conversion.
+    # large-integer dataset overflows (and throws) before the conversion.
     var total = 0.0
     for v in data:
         total = total + _float(v)
@@ -811,6 +811,7 @@ var decode = Function(s: String):
         if bits >= 8:
             bits = bits - 8
             out.append((buffer // (2 ** bits)) % 256)
+            buffer = buffer % (2 ** bits)   # keep only the bits not yet written: the buffer stays below 2**14
     # A canonical base64 stream leaves no usable bits over: 6 leftover bits means a lone trailing
     # character (an invalid length), and any non-zero leftover bits mean a truncated/corrupted input.
     # Reject both rather than silently dropping data. Padding-less but
@@ -1748,7 +1749,7 @@ class Series:
                 return True
         return False
     var mean = Function(self):
-        # Not sum() / n: an Integer sum wraps (nanosecond timestamps reach 2**63 after six values).
+        # Not sum() / n: an Integer sum overflows (nanosecond timestamps reach 2**63 after six values).
         var nums = _numeric(self.values)
         return _statistics.mean(nums) if len(nums) > 0 else None
     var min = Function(self):

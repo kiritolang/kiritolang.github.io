@@ -2,6 +2,14 @@
 # extremes, mixed-type comparisons, conversions at the boundary.
 var io = import("io")
 
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
+
 # --- empty collections ---
 assert len([]) == 0 and len("") == 0 and len({}) == 0 and len(Set()) == 0, "empty lengths"
 assert not [] and not "" and not {} and not Set() and not None and not 0 and not 0.0, "empties/zero are falsy"
@@ -36,10 +44,11 @@ assert xs[10:20] == [] and xs[::-2] == [5, 3, 1], "list slice edges"
 # --- integer / float boundaries ---
 var imax = 9223372036854775807
 var imin = -9223372036854775808
-assert imax + 1 == imin and imin - 1 == imax, "int64 wraparound both ways"
+assert overflows(Function(): return imax + 1, "9223372036854775807 + 1"), "int64 overflow throws upward"
+assert overflows(Function(): return imin - 1, "-9223372036854775808 - 1"), "int64 overflow throws downward"
 assert imax // 1 == imax and imin // 1 == imin, "identity floor-div at bounds"
-assert abs(imin) == imin, "abs(INT64_MIN) overflows to itself (two's complement)"
-assert -imin == imin, "negating INT64_MIN wraps to itself"
+assert overflows(Function(): return abs(imin), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws"
+assert overflows(Function(): return -imin, "-(-9223372036854775808)"), "negating INT64_MIN throws"
 assert 0 ** 0 == 1 and 0 ** 5 == 0, "zero powers"
 assert 1 / imax > 0.0 and 1 / imax < 1.0, "tiny float quotient"
 assert 0.0 == -0.0, "signed zero equality"

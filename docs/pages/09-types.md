@@ -13,7 +13,7 @@ names can share one collection and see each other's mutations.
 |------|---------|---------|----------|-------|
 | `None` | `None` | — | yes | the absence of a value; falsy |
 | `Bool` | `True` / `False` | — | yes | a subtype of nothing; falsy when `False` |
-| `Integer` | `42`, `-7`, `0xFF`, `0b101` | — | yes | 64-bit, two's-complement wraparound |
+| `Integer` | `42`, `-7`, `0xFF`, `0b101` | — | yes | 64-bit; overflow throws |
 | `Float` | `3.14`, `1e10`, `2e-3` | — | yes | IEEE-754 double |
 | `String` | `"hi"`, `f"{x}"` | no | yes | Unicode, indexed by code point |
 | `Bytes` | `Bytes([72, 105])` | no | yes | immutable raw bytes (0–255), the binary counterpart to `String` |
@@ -51,14 +51,14 @@ Convert explicitly with `Integer(flag)` when you need to count or sum truth valu
 
 ## Integer
 
-Signed 64-bit integers. Arithmetic wraps on overflow with well-defined two's-complement semantics —
-never undefined behavior. Literals may be decimal (`42`, `-7`), hexadecimal (`0xFF`), octal (`0o17`),
-or binary (`0b1010`); the base prefix is case-insensitive. The same width applies to *literals*: a
-constant wider than 64 bits keeps only its low 64 bits (`0x10000000000000000` → `0`, and a decimal
-literal past `9223372036854775807` wraps into the negative range). For arbitrary precision use the
-[`int`](stdlib.html#int) module. Because there is no positive counterpart to the most-negative value, `abs` of it
-returns the value unchanged (`abs(-9223372036854775808)` is still negative — the one input where `abs`
-can't return a non-negative result).
+Signed 64-bit integers, −9223372036854775808 to 9223372036854775807. Arithmetic is exact or it throws: every
+operation whose result lies outside that range — `+`, `-`, `*`, `//`, `**`, unary `-`, `abs`, `sum`, `divmod`,
+the index of `enumerate` — throws `integer overflow: <operation> is out of the Integer range`, never wraps
+silently. Literals may be decimal (`42`, `-7`), hexadecimal (`0xFF`), octal (`0o17`), or binary (`0b1010`); the
+base prefix is case-insensitive. A literal outside the range is a compile error; the smallest Integer is written
+`-9223372036854775808` (the minus and the literal are read as one constant), not `-2**63`, which computes
+`2**63` first. For arbitrary precision use the [`int`](stdlib.html#int) module; for fixed-width arithmetic that
+wraps on purpose, the [`bits`](stdlib.html#bits) module.
 
 The arithmetic operators are `+`, `-`, `*`, the three division forms below, and `**`
 (exponentiation, right-associative: `2 ** 3 ** 2 == 512`).

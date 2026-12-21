@@ -18,7 +18,6 @@ open() missing required argument 'path'
 function got multiple values for argument 'a'
 function got an unexpected keyword argument 'c'
 function missing required argument 'b'
-positional argument follows keyword argument
 2
 argument 'd' must be Dict, got List
 argument 'd' must be Dict, got Integer

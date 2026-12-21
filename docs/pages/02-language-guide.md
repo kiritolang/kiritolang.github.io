@@ -91,7 +91,7 @@ Dynamically typed, strongly typed. Built-in types:
 |------|----------|
 | `None` | `None` |
 | `Bool` | `True`, `False` |
-| `Integer` | `42`, `-7` (64-bit, two's-complement wraparound on overflow) |
+| `Integer` | `42`, `-7` (64-bit; a result outside the range throws) |
 | `Float` | `3.14`, `1.0`, `2e-3` |
 | `String` | `"hi"`, Unicode, code-point indexed |
 | `Bytes` | raw bytes 0–255, byte indexed — `"hi".encode()`, `Bytes([104, 105])`, `fromhex("6869")` |
@@ -128,7 +128,10 @@ toward negative infinity); `%` modulo; `**` right-associative exponentiation. `%
 2 ** 10     # 1024
 ```
 
-Integer overflow wraps (well-defined), it does not trap.
+Integer arithmetic is exact or it throws: a result outside −2⁶³ … 2⁶³−1 is an error (`integer overflow`), never
+a wrapped value. Use [`int.BigInt`](stdlib.html#int) for exact arithmetic of any size, and the
+[`bits`](stdlib.html#bits) module for fixed-width arithmetic that wraps on purpose (hashes, checksums, random
+generators).
 Integer literals may be written in decimal, hex (`0xFF`), octal (`0o17`), or binary (`0b1010`). A
 leading zero does **not** mean octal — `007 == 7` (octal needs the `0o` prefix). A float literal has a
 fraction, an exponent, or both: `3.0`, `0.5`, `2e-3`, `1.5E10`. Digits are required on both sides of the dot
@@ -609,8 +612,9 @@ with io.open("file.txt", "r") as f:
 ## Modules
 
 `import("name")` returns a module value; access members with `.`. It is an ordinary function: bind its result, usually
-at the top of the file. Modules are resolved from the bundled stdlib, then from `.ki` files on the import path
-(the directory of the program, `--lib` directories, `KIRITO_PATH` and installed packages). Each module loads once
+at the top of the file. Modules are resolved from the bundled stdlib first — a local `json.ki` never replaces `json` —
+then from `.ki` files on the import path, in this order: the directory of the program, the current directory, the
+`--lib` directories, `KIRITO_PATH`, and the installed packages. Each module loads once
 per VM. Every top-level name of a file is a member of its module, except the private ones (`_name`).
 
 ```kirito

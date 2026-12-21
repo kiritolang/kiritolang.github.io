@@ -3,6 +3,14 @@
 # header below names the doc section being verified.
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var path = import("path")
 
 # ============================================================================
@@ -87,9 +95,9 @@ assert 7 % 2 == 1, "'%' modulo"
 assert 2 ** 10 == 1024, "** exponentiation"
 assert 2 ** 3 ** 2 == 512, "** is right-associative"
 
-# Integer overflow wraps (well-defined two's-complement)
+# Integer overflow throws
 var i64max = 9223372036854775807
-assert i64max + 1 == -9223372036854775808, "int64 wraparound on overflow"
+assert overflows(Function(): return i64max + 1, "9223372036854775807 + 1"), "int64 overflow throws"
 
 # Integer literal bases
 assert 0xFF == 255, "hex literal"

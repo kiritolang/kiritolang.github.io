@@ -167,7 +167,7 @@ directly.
 - **Compute-bound code is slower than a mature VM.** Tight interpreter-bound loops are roughly 3 to 7 times
   slower than CPython and 5 to 15 times slower than Lua 5.1. Work done inside the C++ library (strings,
   hashing, regular expressions, tensors) narrows or closes the gap. See [Benchmarks](#benchmarks).
-- **`Integer` is a fixed-width `int64`** with well-defined two's-complement wraparound on overflow; for
+- **`Integer` is a fixed-width `int64`**, and a result that does not fit throws instead of wrapping; for
   unbounded values the `int` module provides an arbitrary-precision `BigInt` type.
 - **Unicode case mapping** (`upper`/`lower`) covers ASCII, Latin-1 and Latin Extended-A, not the full
   Unicode case-folding tables.

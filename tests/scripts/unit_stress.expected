@@ -37,10 +37,10 @@ repeated List too large
 0x0000ff
 -0xff
 ff
--9223372036854775808
+integer overflow: -9223372036854775808 // -1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
 0
--9223372036854775808
--9223372036854775808
+integer overflow: -(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+integer overflow: abs(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
 False
 False
 1

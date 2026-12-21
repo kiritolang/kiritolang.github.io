@@ -7,6 +7,14 @@
 # Run: build-release/ki tools/tests/scripts/r7_builtins.ki   (must print zero warnings to stderr)
 
 var io = import("io")
+
+# True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
+var overflows = Function(thunk, expression: String) -> Bool:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
+    return False
 var math = import("math")
 
 var n = 0
@@ -348,7 +356,7 @@ ok(throws(Function(): return ord("ab")), "ord multi-char throws")
 # ====================================================== abs ===
 ok(abs(0 - 5) == 5 and abs(5) == 5, "abs of Integers")
 ok(abs(0 - 5.5) == 5.5, "abs of a Float")
-ok(abs(0 - 9223372036854775807 - 1) == 0 - 9223372036854775807 - 1, "abs(INT64_MIN) wraps to itself")
+ok(overflows(Function(): return abs(0 - 9223372036854775807 - 1), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws")
 ok(abs(x = 0 - 7) == 7, "abs x keyword")
 
 # ====================================================== inspect: signatures & shapes ===
