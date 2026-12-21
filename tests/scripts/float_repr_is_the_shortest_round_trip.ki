@@ -1,0 +1,7 @@
+# Float.repr() promises "the shortest decimal that round-trips" (09-types.md), but floatToRoundtrip starts at 15
+# significant digits, so a subnormal comes out long: (5e-324).repr() was "4.94065645841247e-324". Expected values are
+# CPython's repr(), which is the shortest round-tripping form; each must also parse back exactly.
+var io = import("io")
+var xs = [5e-324, 1e-323, 2.5e-323, 1e-310, 2.2250738585072014e-308, 0.1, 1e22, 0.30000000000000004]
+for x in xs:
+    io.print(x.repr(), Float(x.repr()) == x)

@@ -72,8 +72,8 @@ ok(shl(1, 64) == 0, "shl by the full width clears all bits")
 ok(shr(-8, 100) == -1, "arithmetic shr of a negative saturates to -1")
 ok(bitxor(0xFF, 0xFF) == 0, "bitxor self is 0")
 # Integer.compare — negative/zero tolerances, 3-arg positional, exact-int vs float.
-ok((5).compare(5, rel_tol = -1.0), "compare of equal values holds for a negative rel_tol")
-ok(not (5).compare(6, abs_tol = -1.0), "compare with a negative abs_tol is False when unequal")
+ok(throws(Function(): return (5).compare(5, rel_tol = -1.0)), "compare with a negative rel_tol throws")
+ok(throws(Function(): return (5).compare(6, abs_tol = -1.0)), "compare with a negative abs_tol throws")
 ok((1.0).compare(1.5, 0.0, 1.0), "compare accepts rel_tol, abs_tol positionally")
 ok((imax).compare(9223372036854775807.0), "compare int64 max to its (rounded) Float is True")
 

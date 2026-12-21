@@ -1,0 +1,62 @@
+ERR 'NoNext' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+ERR 'RetList' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+[2, 1, 0]
+ERR <StopIteration object>
+[]
+[]
+ERR type 'Integer' is not iterable
+iterator
+ERR type 'Integer' is not iterable
+ERR type 'Integer' is not callable
+ERR function missing required argument 'b'
+ERR type 'Integer' is not callable
+ERR type 'Integer' is not iterable
+ERR enumerate() start must be an Integer, got String
+ERR enumerate() start must be an Integer, got Float
+ERR integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+6
+3
+[0, 1, 2, 3]
+True
+{1, 2, 0}
+{2, 1, 0}
+{'a': 1, 'b': 0}
+2,1,0
+b'\x02\x01\x00'
+[0, 1, 0]
+[[1, 0], []]
+[[10, 0], []]
+ERR type 'map' has no length
+ERR type 'map' is not indexable
+ERR type 'map' does not support 'in'
+False
+<map object>
+True
+True
+False
+[1, 2]
+[2, 4, 6, 8, 10]
+zip pairs 2
+map 3 6
+enum 3
+iter-pop 3
+zip-clear 3
+iterdict 2
+[2, 3] [2, 3]
+[1, 2, 3] [1, 2, 3]
+[[5, 'a'], [6, 'b']]
+[]
+[]
+[[1], [2], [3]]
+[[1, 'a', 0], [2, 'b', 1]]
+[1, 'a', [0]]
+map filter zip enumerate iterator range
+[10, 7, 4, 1] 4 10 1 1 True True True True True False False
+[] 0 [] []
+[1, 2] [4, 3, 2, 1, 0] List
+True True True True True
+[-9223372036854775808, -9223372036854775807, -9223372036854775806]
+[9223372036854775805, 9223372036854775806]
+[9223372036854775806]
+[0, 4611686018427387904]
+3

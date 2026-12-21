@@ -334,12 +334,11 @@ assert "codec can't encode" in emsg(Function(): return "é".encode("ascii")), "a
 assert "codec can't encode" in emsg(Function(): return "😀".encode("latin-1")), "latin-1 encode of astral errors"
 assert "unknown encoding" in emsg(Function(): return "hi".encode("utf-16")), "unknown encoding errors"
 
-# DELTA (lax arg validation): these no-arg / single-arg methods SILENTLY IGNORE surplus
-# positional args instead of raising an arity error (see findings file). Captured as-is.
-assert "hi".upper("x", "y") == "HI", "SILENT: upper ignores extra args"
-assert "HI".lower(5) == "hi", "SILENT: lower ignores extra arg"
-assert "1".isdigit(9) == True, "SILENT: isdigit ignores extra arg"
-assert "hi".strip("h", "x") == "i", "SILENT: strip ignores 2nd positional"
+# Surplus positional arguments to a method throw, as for a builtin function.
+assert emsg(Function(): return "hi".upper("x", "y")) == "upper() takes at most 0 positional argument(s) but 2 given", "upper rejects extra args"
+assert emsg(Function(): return "HI".lower(5)) == "lower() takes at most 0 positional argument(s) but 1 given", "lower rejects an extra arg"
+assert threw(Function(): return "1".isdigit(9)), "isdigit rejects an extra arg"
+assert emsg(Function(): return "hi".strip("h", "x")) == "strip() takes at most 1 positional argument(s) but 2 given", "strip rejects a 2nd positional"
 
 # ============================================================================
 # Bytes — construction

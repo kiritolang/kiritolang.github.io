@@ -393,7 +393,7 @@ check("fmt-int-as-f", format(5, ".1f"), "5.0")           # Integer through a flo
 # string + precision (truncation)
 check("fmt-str-precision", format("abcdef", ".3"), "abc")
 check("fmt-str-default-left", format("hi", "6"), "hi    ")
-check("fmt-bool-d", format(True, "d"), "1")
+check("fmt-bool-s", format(True, "s"), "True")
 check("fmt-none-default", format(None, ""), "None")
 # type/value mismatches throw
 var fmtMis1 = False

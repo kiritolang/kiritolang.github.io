@@ -1,0 +1,20 @@
+# Assigning a member that a native value has but does not let you set says it is read-only; a member it does not
+# have says so. Regression: both used to say "has no attribute", although reading the member works.
+var io = import("io")
+var time = import("time")
+var show = Function(label, f):
+    try:
+        f()
+        io.print(label, "=> no error")
+    catch as e:
+        io.print(label, "=>", e)
+var r = import("random").Random(1)
+show("Random.generator", Function(): r.generator = "x")
+show("Random.nosuch", Function(): r.nosuch = 1)
+show("Random.random (a method)", Function(): r.random = 1)
+var d = time.datetime(0)
+show("DateTime.timestamp", Function(): d.timestamp = 5)
+var s = slice(1, 2)
+show("Slice.start", Function(): s.start = 0)
+show("List.append", Function(): [].append = 1)
+show("Integer attr", Function(): (5).real = 1)

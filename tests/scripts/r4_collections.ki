@@ -436,9 +436,9 @@ check({"a": 1, "b": 2} == {"b": 2, "a": 1} and {"a": 1} != {"a": 2}, "Dict equal
 check(String(["a", "b"]) == "['a', 'b']", "List of Strings uses repr")
 check(String({"k": "v"}) == "{'k': 'v'}", "Dict String value uses repr")
 check(String([""]) == "['']", "empty-String element visible via repr")
-check(String([]) == "[]" and String({}) == "{}" and String(Set()) == "{}", "empty containers stringify")
+check(String([]) == "[]" and String({}) == "{}" and String(Set()) == "Set()", "empty containers stringify")
 check(String(Set(["x"])) == "{'x'}", "Set of String uses repr")
-check(String([[], {}, Set()]) == "[[], {}, {}]", "nested empties stringify")
+check(String([[], {}, Set()]) == "[[], {}, Set()]", "nested empties stringify")
 
 # --- cyclic structures stringify with the ... guard (no infinite loop / overflow) ---
 var cyc = [1, 2]

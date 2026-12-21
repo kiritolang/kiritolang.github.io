@@ -1,0 +1,13 @@
+Random.random(1) => ERR random() takes at most 0 positional argument(s) but 1 given
+Random.randint(1, 2, 3) => ERR randint() takes at most 2 positional argument(s) but 3 given
+Random.randint(1, 2) in range => True
+Match.span(1, 2) => ERR span() takes at most 1 positional argument(s) but 2 given
+Match.group(1, 2, 3) => ['a', 'b', 'c']
+Match.group() => abc
+DateTime.add(1, 2) => ERR add() takes at most 1 positional argument(s) but 2 given
+DateTime.add(1).timestamp => 1
+Queue.empty(1) => ERR empty() takes at most 0 positional argument(s) but 1 given
+Bytes.hex(1) => ERR hex() takes at most 0 positional argument(s) but 1 given
+Slice.indices(5, 6) => ERR indices() takes at most 1 positional argument(s) but 2 given
+String.format(1, 2, 3) => 123
+keyword still binds => ['a', 'b']

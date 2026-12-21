@@ -1,0 +1,11 @@
+# A range accepts r[a:b:c] but rejected the same Slice as a value, r[slice(a, b, c)] ("range indices must be
+# Integers"), although List, String and Bytes accept both (09-types.md "Slices reach _getitem_"). RangeVal::getItem
+# lacks the sliceByValue step the others have. Expected: the same List as the subscript syntax gives.
+var io = import("io")
+var r = range(10)
+io.print(r[slice(None, None, 4)], r[::4])
+io.print(r[slice(1, 3)], r[1:3])
+io.print(r[slice(-3, None)], r[-3:])
+io.print(range(10, 0, -2)[slice(None, None, -1)], range(10, 0, -2)[::-1])
+var s = slice(2, 8, 3)
+io.print(range(20)[s] == range(20)[2:8:3])

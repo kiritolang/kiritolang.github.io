@@ -31,16 +31,18 @@ parameter name.
   doubled sign or a space after the sign/prefix (`"--5"`, `"+ 5"`, `"0x-5"`).
 - `Float(x) → Float` — convert to a double. Accepts `Integer`, `Bool`, or a numeric `String`
   (decimal/scientific notation, plus the special values `"inf"`/`"infinity"`/`"nan"`, case-insensitive
-  and sign-prefixable). Throws if a String doesn't parse; a C99 hex-float literal (`"0x1p4"`) is
-  rejected too.
+  and sign-prefixable). A String beyond the largest Float gives `inf` (as the literal `1e400` does).
+  Throws if a String doesn't parse; a C99 hex-float literal (`"0x1p4"`) and `"nan(...)"` are rejected too.
 - `String(x) → String` — the string form of any value (the same text `io.print` would emit).
 - `Bool(x) → Bool` — the truthiness of `x` (empty collections/`0`/`""`/`None` are `False`).
 - `List([iterable]) → List` — an empty list, or a new list built from any iterable. `List(iterable = xs)`.
 - `Set([iterable]) → Set` — an empty set, or a set of the distinct elements of an iterable.
-- `Dict([iterable]) → Dict` — an empty dict, or a dict from an iterable of `[key, value]` pairs.
+- `Dict([iterable]) → Dict` — an empty dict, a copy of a Dict, or a dict from an iterable of `[key, value]`
+  pairs.
 - `Bytes([x][, encoding]) → Bytes` — build a [`Bytes`](types.html#bytes) from an iterable of Integers
   (0–255), an Integer `n` (`n` zero bytes), a `String` (encoded; default `utf-8`, also `latin-1`/`ascii`),
-  or another `Bytes`. No argument (or `None`) gives empty `Bytes`.
+  or another `Bytes`. No argument (or `None`) gives empty `Bytes`. An `encoding` with anything but a String
+  throws.
 - `fromhex(s) → Bytes` — parse a hex `String` (spaces allowed) into `Bytes` (the inverse of the
   `b.hex()` method). E.g. `fromhex("48 69").decode() == "Hi"`.
 - `isinstance(value, type) → Bool` — whether `value` is an instance of `type`. `type` may be a
@@ -123,7 +125,8 @@ parameter name.
 - `min(*args[, key][, default]) → value` / `max(*args[, key][, default]) → value` — the smallest /
   largest of a single iterable (`min(xs)`) or of several positional values (`min(a, b, c)`). `key` is
   an optional function producing the comparison key (`None` for no key); `default` is returned when the (single) iterable
-  is empty — without it, an empty sequence throws. Of equal candidates the first wins.
+  is empty — without it, an empty sequence throws. `default` with several positional values throws, and so
+  does a call without any. Of equal candidates the first wins.
   `max(words, key = len)`.
 - `all(iterable) → Bool` — `True` if every element is truthy (vacuously `True` when empty).
 - `any(iterable) → Bool` — `True` if at least one element is truthy.
@@ -171,8 +174,8 @@ f-string takes the same spec after a colon (`f"{x:.2f}"`). Without a spec, `form
 | fill | any one ASCII character; needs an `align` after it |
 | align | `<` left, `>` right, `^` center, `=` pad between the sign and the digits. Default: left for text, right for numbers |
 | sign | `+` always, a space for a blank before non-negative numbers, `-` (default) only negatives |
-| alternate form `#` | put `0b`/`0o`/`0x` before a `b`/`o`/`x` number |
-| zero padding `0` | pad with zeros after the sign |
+| alternate form `#` | put `0b`/`0o`/`0x` before a `b`/`o`/`x` number (other types throw) |
+| zero padding `0` | pad with zeros after the sign; with `,` the zeros are grouped too (`format(1234, "08,d")` is `"0,001,234"`) |
 | width | minimum width in characters |
 | grouping `,` | group thousands (decimal types only) |
 | precision | digits after the point (`f`, `e`, `%`), significant digits (`g`), or the maximum length (text) |
@@ -190,8 +193,9 @@ format("x", "*^7")       # "***x***"   (custom fill)
 format(-42, "+06d")      # "-00042"    (sign + zero-pad)
 ```
 
-Combinations that make no sense throw instead of being ignored: a sign, `#`, `=` or `,` on text, a precision
-on an Integer type, `,` with `b`/`o`/`x`, and an Integer type for a Float. A Float without a type and
+Combinations that make no sense throw instead of being ignored: a sign, `#`, `=` or `,` on text, `#` with any
+type but `b`/`o`/`x`/`X`, a precision on an Integer type, `,` with `b`/`o`/`x`, an Integer type for a Float,
+and any number type for a Bool (a Bool is not a number; it formats as text). A Float without a type and
 precision shows six significant digits (`format(3.14159265, "10")`), unlike `String(x)`.
 
 ## Introspection and modules

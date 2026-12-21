@@ -66,8 +66,8 @@ assert format(255, "#o") == "0o377", "format #o"
 assert format(255, "#b") == "0b11111111", "format #b"
 assert format(0, "#x") == "0x0", "format #x on zero"
 assert format(-255, "#x") == "-0xff", "format #x negative: sign then 0x"
-# '#' with decimal is a documented no-op (prefix only for non-base-10)
-assert format(42, "#d") == "42", "format #d has no prefix (decimal)"
+# '#' only goes with b, o, x and X
+assert raises(Function(): return format(42, "#d")), "format #d throws"
 # '#' interacts with zero-pad: prefix precedes the zero fill
 assert format(255, "#08x") == "0x0000ff", "format #08x: prefix then zero-pad"
 assert format(255, "#010b") == "0b11111111", "format #010b: width already met"
@@ -88,8 +88,8 @@ assert format(0.25, ".1%") == "25.0%", "format .1%"
 assert format(0.5, "%") == "50.000000%", "format % default precision"
 assert format(0.0, ".2%") == "0.00%", "format .2% zero"
 assert format(42, ".2f") == "42.00", "format int coerces to float for .2f"
-assert format(True, "d") == "1", "format Bool as d -> 1"
-assert format(False, "b") == "0", "format Bool as b -> 0"
+assert raises(Function(): return format(True, "d")), "format Bool as d throws"
+assert raises(Function(): return format(False, "b")), "format Bool as b throws"
 # comma + float precision groups only the integer part
 assert format(1234567.891, ",.2f") == "1,234,567.89", "format ,.2f"
 assert format(1234.5, ",.1f") == "1,234.5", "format ,.1f"
@@ -280,10 +280,10 @@ assert min([], default = 99) == 99, "min empty + default"
 assert max([], default = -1) == -1, "max empty + default"
 assert min([], key = len, default = "z") == "z", "min empty key+default"
 # zero-arg forms: empty sequence -> throw, or default
-assert min(default = 5) == 5, "min() with only default returns it"
+assert raises_msg(Function(): return min(default = 5), "expected at least 1 argument"), "min() with only default throws"
 assert raises_msg(Function(): return min([]), "empty"), "min([]) throws empty"
 assert raises_msg(Function(): return max([]), "empty"), "max([]) throws empty"
-assert raises_msg(Function(): return min(), "empty"), "min() no args throws empty"
+assert raises_msg(Function(): return min(), "expected at least 1 argument"), "min() with no args throws"
 assert raises_msg(Function(): return min([1], bad = 2), "unexpected"), "min unknown kw throws"
 
 # ==========================================================================

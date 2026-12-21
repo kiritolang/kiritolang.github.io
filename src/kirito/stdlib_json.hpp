@@ -204,12 +204,9 @@ private:
             if (isFloat) return roots_.add(vm_.makeFloat(parseDouble(tok)));
             return vm_.makeInt(static_cast<int64_t>(std::stoll(tok)));
         } catch (const std::out_of_range&) {
-            // An integer too large for int64 -> widen to Float (mirroring dynamic languages). If
-            // even the double overflows, represent it as infinity rather than throwing.
-            try { return roots_.add(vm_.makeFloat(parseDouble(tok))); }
-            catch (const std::out_of_range&) {
-                return roots_.add(vm_.makeFloat(tok[0] == '-' ? -HUGE_VAL : HUGE_VAL));
-            }
+            // An integer too large for int64 -> widen to Float (mirroring dynamic languages); a double
+            // overflow is infinity.
+            return roots_.add(vm_.makeFloat(parseDouble(tok)));
         } catch (const std::invalid_argument&) {
             fail("invalid number");
         }

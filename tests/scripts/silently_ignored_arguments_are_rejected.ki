@@ -1,0 +1,38 @@
+# Arguments a built-in accepts but then ignores must throw instead (CLAUDE.md: no silent failures). Each line prints
+# "rejected" when the call throws and "ACCEPTED <result>" when it does not.
+#  - String.format: a lone '}' (an f-string rejects it: "single '}' in f-string") and mixing {} with {N} (CPython rejects both).
+#  - min/max: `default` with several positional values, or with none at all (CPython: "Cannot specify a default ..." /
+#    "expected at least 1 argument").
+#  - Bytes(x, encoding) where x is not a String: the encoding is never used (CPython: "encoding without a string argument").
+#  - Float.compare / Integer.compare with a negative tolerance (math.isclose: "tolerances must be non-negative").
+#  - format(): '#' on f/e/g/% is dropped (the docs: '#' is for b/o/x, and combinations that make no sense throw).
+var io = import("io")
+var check = Function(label, f):
+    try:
+        io.print(label, "ACCEPTED", f())
+    catch as e:
+        io.print(label, "rejected")
+check("format: lone }", Function(): return "}".format())
+check("format: {} then lone }", Function(): return "{}}".format(1))
+check("format: auto then manual (allowed by design)", Function(): return "{}{0}".format(1, 2))
+check("format: manual then auto (allowed by design)", Function(): return "{0}{}".format(1, 2))
+check("min: default with values", Function(): return min(1, 2, default = 0))
+check("max: default with values", Function(): return max(1, 2, default = 0))
+check("min: default only", Function(): return min(default = 5))
+check("max: key only", Function(): return max(key = len))
+check("Bytes: List with encoding", Function(): return Bytes([1], "utf-8"))
+check("Bytes: Integer with encoding", Function(): return Bytes(3, "ascii"))
+check("Bytes: Bytes with encoding", Function(): return Bytes(Bytes([1]), "latin-1"))
+check("compare: negative rel_tol", Function(): return (1.0).compare(1.0000001, rel_tol = -1.0))
+check("compare: negative abs_tol", Function(): return (1.0).compare(1.0, abs_tol = -1.0))
+check("compare: Integer negative abs_tol", Function(): return (1).compare(1, abs_tol = -0.5))
+check("format: # with f", Function(): return format(12.5, "#.0f"))
+check("format: # with g", Function(): return format(12.5, "#g"))
+check("format: # with e", Function(): return format(12.5, "#e"))
+check("format: # with %", Function(): return format(0.5, "#%"))
+# Reference: the same calls without the ignored part work.
+check("format: {{ and }} escapes", Function(): return "{{}}{}".format(1))
+check("min: default on an empty iterable", Function(): return min([], default = 0))
+check("Bytes: String with encoding", Function(): return Bytes("a", "latin-1"))
+check("compare: zero tolerances", Function(): return (1.0).compare(1.0, rel_tol = 0.0, abs_tol = 0.0))
+check("format: # with x", Function(): return format(255, "#x"))

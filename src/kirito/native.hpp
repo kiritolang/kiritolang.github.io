@@ -202,12 +202,18 @@ inline std::vector<NativeParam> toleranceSig(KiritoVM& vm, RootScope& rs) {
 // supplied one is filled with None, and trailing unset slots are dropped — so the impl receives
 // exactly the variable-length span it always did (its own None/arity checks still apply). A
 // positional-only call takes a fast path identical to the original. Unknown/duplicate keywords throw
-// a clear error. Used to give every built-in type method and native-class method keyword support.
+// a clear error. More positional arguments than `params` throw, as for a builtin function, unless the
+// method is declared Arity::Variadic (its impl then checks the count itself, e.g. String.format).
+// Used to give every built-in type method and native-class method keyword support.
+enum class Arity { Fixed, Variadic };
 inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string> params,
-                         NativeFn impl, std::vector<Handle> captures = {}, std::size_t minArgs = 0) {
-    NativeFnKw kw = [name, params, impl, minArgs](KiritoVM& v, std::span<const Handle> pos,
-                                                  std::span<const NamedArg> named) -> Handle {
-        if (named.empty()) return impl(v, pos);  // positional fast path: unchanged behaviour
+                         NativeFn impl, std::vector<Handle> captures = {}, std::size_t minArgs = 0,
+                         Arity arity = Arity::Fixed) {
+    NativeFnKw kw = [name, params, impl, minArgs, arity](KiritoVM& v, std::span<const Handle> pos,
+                                                         std::span<const NamedArg> named) -> Handle {
+        if (arity == Arity::Fixed && pos.size() > params.size())
+            throwTooManyPositional(name, params.size(), pos.size());
+        if (named.empty()) return impl(v, pos);
         std::size_t nparams = params.size();
         std::size_t total = std::max(nparams, pos.size());
         std::vector<Handle> slots(total);

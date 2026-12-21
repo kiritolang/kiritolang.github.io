@@ -270,7 +270,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `cannot order '<X>' and '<Y>'` | `sorted`/`sort`/`min`/`max`, or the elements of two Lists being compared, hitting two unorderable values. A *direct* `a < b` raises one of the operator messages above instead | Compare only ordered/like types |
 | `cannot order 'List' and '<T>'` | List ordered against a non-List | Compare List to List |
 | `compare() expects a number, not '<T>'` | `n.compare(other)` with non-numeric `other` | Pass a number |
-| `compare() rel_tol and abs_tol must be numbers` | Non-numeric tolerance kwarg to `.compare` | Pass numeric `rel_tol`/`abs_tol` |
+| `compare() rel_tol and abs_tol must be numbers` / `compare() rel_tol and abs_tol must be non-negative, got <r> and <a>` | A non-numeric, negative or NaN tolerance to `.compare` | Pass numbers ≥ 0 |
 
 ### Type errors — arguments of built-ins and methods
 
@@ -294,6 +294,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `type '<T>' has no length` / `'<Class>' has no length` | `len(x)` on a value with no length | Use a sized type / define `_len_` |
 | `type '<T>' does not support 'in'` / `'<Class>' does not support 'in'` | `x in y` where `y` has no membership | Use a container / define `_contains_` |
 | `type '<T>' has no attribute '<name>'` | Reading a member a built-in value or a class value lacks, or setting one it cannot hold. `with x:` reads `_enter_`/`_exit_` this way | Use a valid attribute |
+| `cannot assign to '<name>': it is read-only on type '<T>'` | Assigning a member a native value has but does not let you set (`r.generator = …`, `s.family = …`) | Create a new value instead |
 
 ### Attributes & private members
 
@@ -315,7 +316,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `index out of range` / `range index out of range` / `Bytes index out of range` | Index beyond sequence bounds | Index within `0..len-1` (or a valid negative index) |
-| `index must be Integer, not '<T>'` / `range indices must be Integers` / `Bytes index must be Integer, not '<T>'` | Non-Integer sequence index | Use an Integer index |
+| `index must be Integer, not '<T>'` / `range indices must be Integers or a Slice` / `Bytes index must be Integer, not '<T>'` | Non-Integer sequence index | Use an Integer index |
 | `slice indices must be Integer or None` | Non-Integer/None slice bound | Use Integer or `None` bounds |
 | `slice step cannot be zero` | `x[a:b:0]` | Use a non-zero step |
 | `slice.indices: length must be non-negative` | `s.indices(n)` of a Slice with a negative `n` | Pass a length ≥ 0 |
@@ -438,7 +439,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 |---|---|---|
 | `substring not found` | `index`/`rindex` (throwing variants) with a missing substring | Use `find`/`rfind` (return -1) or check first |
 | `empty separator` | `split`/`partition`/`rpartition` with an empty `sep` | Pass a non-empty separator |
-| `unmatched '{' in format string` | Unbalanced brace in `.format()` | Balance braces / escape with `{{` |
+| `unmatched '{' in format string` / `single '}' in format string` | Unbalanced brace in `.format()` | Balance braces / escape with `{{` and `}}` |
 | `format field must be an index` / `format index out of range` | Bad/oversized positional field in `.format()` | Use valid `{0}`-style indices |
 | `'in <String>' requires a String, not '<T>'` | `x in <String>` with non-String `x` | Test with a String substring |
 | `levenshtein expects a String or a List of Strings` / `levenshtein: the List must contain only Strings` | Bad arg to `.levenshtein` | Pass a String or a List of Strings |
@@ -448,7 +449,8 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | Message | Cause | Fix |
 |---|---|---|
 | `invalid format spec '<spec>'` | An unparseable format spec, such as a `.` without a precision | Fix the mini-spec syntax |
-| `format type '<c>' needs an Integer` / `format type '<c>' needs a number, not '<T>'` | Value-type mismatch for the spec type | Match the value type to the format type |
+| `format type '<c>' needs an Integer` / `format type '<c>' needs a number, not '<T>'` | Value-type mismatch for the spec type, including any number type for a Bool | Match the value type to the format type |
+| `format: alternate form '#' needs type b, o, x or X, not '<c>'` | `#` with `d`, `f`, `e`, `g`, `%` or no type | Drop the `#` |
 | `unknown format type '<c>'` | Unrecognized presentation type char | Use one of `d b o x X f e g % s` |
 | `format: sign not allowed in string format specifier` / `format: alternate form '#' not allowed in string format specifier` / `format: '=' alignment not allowed in string format specifier` / `format: ',' not allowed in string format specifier` | A numbers-only option applied to a String | Drop the option for string formatting |
 | `format: precision not allowed for integer type '<c>'` / `format: ',' not allowed with format type '<c>'` | Illegal option for integer/type combos | Remove the disallowed option |
@@ -470,6 +472,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `chr expects an Integer` / `chr argument out of Unicode range` / `chr argument is a UTF-16 surrogate (not a valid scalar code point)` | Bad `chr()` code point | Pass a valid scalar code point |
 | `enumerate() start must be an Integer, got <T>` / `sum start must be a number` / `sum expects numbers` | Bad builtin start/element types | Pass the expected types |
 | `<who>() arg is an empty sequence` (min/max) | Empty `min`/`max` with no `default=` | Provide `default=` or non-empty input |
+| `<who>() expected at least 1 argument, got 0` / `<who>() default applies only to a single iterable, not to <n> arguments` (min/max) | `min()` with no values, or `default=` beside several positional values | Pass one iterable with `default=`, or the values without it |
 | `isinstance second argument must be a class, a built-in type, or a type-name String` | Bad 2nd arg to `isinstance` (a value, or `None` — write `"None"`) | Pass a type/class/type-name |
 | `catch type must be a class, a built-in type, or a type-name String` | A typed `catch` whose type expression is not a type (the `None` literal, an Integer, an instance) — it would silently never match | Use a class, a built-in type, or a type-name String (or a bare `catch`) |
 | `unknown type '<name>' in catch (name a built-in type or a class that exists)` / `unknown type '<name>' in isinstance (name a built-in type or a class that exists)` | A type-name String that names no built-in or native type and no class defined so far (a typo would never match) | Fix the name, or pass the class itself |
@@ -498,6 +501,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `fromhex: odd-length hex string` / `fromhex: non-hex digit` | Bad `fromhex` input | Pass an even-length hex string |
 | `Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes` / `Bytes() list elements must be Integers` / `Bytes() element out of range (0..255)` | Bad `Bytes(x)` construction | Pass valid 0–255 Integers / supported types |
 | `Bytes too large` / `negative count` | `Bytes(n)` with `n` above 256 Mi, or negative | Use a count in range |
+| `Bytes(): an encoding applies only to a String, got <T>` | `Bytes(x, encoding)` where `x` is not a String | Drop the encoding, or pass a String |
 | `_setstate_ expects the serialized state` / `Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)` | Calling the deserialization hook by hand | Leave `_setstate_` to `serialize`/`dump` |
 
 ### Class dunder / super protocol

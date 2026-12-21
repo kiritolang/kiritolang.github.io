@@ -208,9 +208,9 @@ ok(throws(Function(): return "x".format_map({})), "format_map is absent")
 # =============================================================================
 # Bytes — construction edge cases, fromhex, and UTF-8 decode validation
 # =============================================================================
-# The encoding argument is consulted only for a String source; ignored otherwise.
-ok(Bytes([72, 105], "ascii") == Bytes([72, 105]), "Bytes(List, encoding) ignores the encoding")
-ok(Bytes(3, "utf-8") == Bytes([0, 0, 0]), "Bytes(n, encoding) ignores the encoding")
+# The encoding argument applies only to a String source; anything else throws.
+ok(throws(Function(): return Bytes([72, 105], "ascii")), "Bytes(List, encoding) throws")
+ok(throws(Function(): return Bytes(3, "utf-8")), "Bytes(n, encoding) throws")
 ok(Bytes("é", "latin-1") == Bytes([0xe9]), "Bytes(String, 'latin-1') uses the encoding")
 ok(throws(Function(): return Bytes(3.0)), "Bytes(Float) throws (no Float construction)")
 ok(throws(Function(): return Bytes(True)), "Bytes(Bool) throws (Bool is not an Integer)")

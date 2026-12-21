@@ -1,0 +1,24 @@
+"{".format(1) => ERR unmatched '{' in format string
+"{0".format(1) => ERR unmatched '{' in format string
+"{-1}".format(1) => ERR format field must be an index
+"{ 0}".format(1) => ERR format field must be an index
+"{1}".format(1) => ERR format index out of range
+"{}{}".format(1) => ERR format index out of range
+"{a}".format(1) => ERR format field must be an index
+"{:d}".format(1) => ERR format field must be an index
+"{0:d}".format(1) => ERR format field must be an index
+"{}".format() => ERR format index out of range
+"{}".format(None) => None
+"{}".format("x") => x
+"{}".format(["x"]) => ['x']
+"{}".format(1.5) => 1.5
+"{00}".format(7) => 7
+"{99999999999999999999}".format(1) => ERR format index out of range
+"{0}".format(1, 2, 3) => 1
+"}}{{".format() => }{
+"{{{}}}".format(1) => {1}
+"{0!r}".format(1) => ERR format field must be an index
+"{0[0]}".format([1]) => ERR format field must be an index
+"{0.x}".format(1) => ERR format field must be an index
+"x".format(a=1) => ERR format() got an unexpected keyword argument 'a'
+"é{}😀".format("ü") => éü😀

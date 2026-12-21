@@ -1,0 +1,60 @@
+"abcdef"[::-9223372036854775807 - 1] => f
+"abcdef"[::9223372036854775807] => a
+"abcdef"[-9223372036854775807 - 1:9223372036854775807] => abcdef
+"abcdef"[9223372036854775807::-1] => fedcba
+"abcdef"[::0] => ERR slice step cannot be zero
+"abc"["a":] => ERR slice indices must be Integer or None
+"abc"[None:None:None] => abc
+"abc"[1.0:] => ERR slice indices must be Integer or None
+"abc"[True:] => ERR slice indices must be Integer or None
+[0,1,2,3,4][::-9223372036854775807 - 1] => [4]
+[0,1,2,3,4][-9223372036854775807 - 1::-1] => []
+[0,1,2,3,4][2:-9223372036854775807 - 1:-1] => [2, 1, 0]
+Bytes([0,1,2,3])[::-9223372036854775807 - 1] => b'\x03'
+Bytes([0,1,2,3])[::0] => ERR slice step cannot be zero
+slice(1, 5).indices(3) => [1, 3, 1]
+slice(None, None, -1).indices(5) => [4, -1, -1]
+slice(-9223372036854775807 - 1, 9223372036854775807, -9223372036854775807 - 1).indices(10) => [-1, 9, -9223372036854775808]
+slice(None, None, 0).indices(5) => ERR slice step cannot be zero
+slice(1, 2).indices(-1) => ERR slice.indices: length must be non-negative
+slice(1, 2).indices(0) => [0, 0, 1]
+slice("a", 2).indices(5) => ERR slice bound expected Integer, got 'String'
+slice(1.5, 2).indices(5) => ERR slice bound expected Integer, got 'Float'
+slice(1, 2, 3).start => 1
+slice(5) => ERR slice() missing required argument 'stop'
+slice() => ERR slice() missing required argument 'start'
+slice(1, 2, 3, 4) => ERR slice() takes at most 3 positional argument(s) but 4 given
+slice(1, 2) == slice(1, 2) => True
+slice(1, 2) == slice(1, 3) => False
+range(0, 10, 0) => ERR range step cannot be zero
+range(1.0) => ERR range expects Integers
+range("a") => ERR range expects Integers
+range(True) => ERR range expects Integers
+range(33554433) => ERR range too large
+len(range(0, 33554432 * 2, 2)) => 33554432
+range(5)[5] => ERR range index out of range
+range(5)[-6] => ERR range index out of range
+range(5)[-1] => 4
+range(5)[1.0] => ERR range indices must be Integers or a Slice
+range(1, 2, 3, 4) => ERR range expects 1 to 3 positional arguments
+range() => ERR range() missing required argument 'stop'
+range(10, 0, -3) => [10, 7, 4, 1]
+len(range(10, 0, -3)) => 4
+range(10, 0, -3)[-1] => 1
+4 in range(10, 0, -3) => True
+5 in range(10, 0, -3) => False
+4.0 in range(10, 0, -3) => True
+4.5 in range(10, 0, -3) => False
+"a" in range(3) => False
+range(5)[1:3] => [1, 2]
+range(5)[::-1] => [4, 3, 2, 1, 0]
+range(3) == [0, 1, 2] => True
+range(0) == range(5, 2) => True
+range(0, 3, 2) == range(0, 4, 2) => True
+range(-9223372036854775807 - 1, -9223372036854775807 - 1 + 3) => [-9223372036854775808, -9223372036854775807, -9223372036854775806]
+range(9223372036854775807 - 2, 9223372036854775807) => [9223372036854775805, 9223372036854775806]
+range(9223372036854775806, 9223372036854775807, 9223372036854775807) => [9223372036854775806]
+len(range(-9223372036854775807 - 1, 9223372036854775807, 9223372036854775807)) => 3
+range(start = 1, stop = 4) => [1, 2, 3]
+range(1, end = 4) => [1, 2, 3]
+List(range(3, 0, -1)) => [3, 2, 1]

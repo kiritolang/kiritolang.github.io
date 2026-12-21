@@ -314,7 +314,16 @@ inline Handle Object::call(KiritoVM&, std::span<const Handle>) {
 inline Handle Object::getAttr(KiritoVM&, Handle, std::string_view name) {
     throw KiritoError("type '" + typeName() + "' has no attribute '" + std::string(name) + "'");
 }
+// A member that inspectMembers lists ("name", "name: Type", "name(args) -> T") exists but cannot be assigned.
 inline void Object::setAttr(KiritoVM&, std::string_view name, Handle) {
+    for (const std::string& member : inspectMembers()) {
+        const bool named = member.compare(0, name.size(), name) == 0 &&
+                           (member.size() == name.size() || member[name.size()] == ':' ||
+                            member[name.size()] == '(' || member[name.size()] == ' ');
+        if (named)
+            throw KiritoError("cannot assign to '" + std::string(name) + "': it is read-only on type '" +
+                              typeName() + "'");
+    }
     throw KiritoError("type '" + typeName() + "' has no attribute '" + std::string(name) + "'");
 }
 inline Handle Object::getItem(KiritoVM&, std::span<const Handle>) {

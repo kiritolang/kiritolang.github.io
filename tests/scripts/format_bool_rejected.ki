@@ -1,0 +1,17 @@
+# A Bool is not a number (abs, bin, sum and round reject it), so format() with a number type rejects it too
+# (maintainer decision 2026-12-20); without a type or with "s" it formats as the text True/False.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+for spec in ["b", "o", "x", "X", "d", "f", ".1f", "e", "g", "%", "08,d", "+d"]:
+    show("format(True, " + spec + ")", Function(): return format(True, spec))
+show("format(False, \"\")", Function(): return format(False, ""))
+show("format(True, \">6\")", Function(): return format(True, ">6"))
+show("format(False, \"s\")", Function(): return format(False, "s"))
+show("format(True, \"^7s\")", Function(): return format(True, "^7s"))
+show("f-string {True:d}", Function(): return f"{True:d}")
+show("f-string {True}", Function(): return f"{True}")
+show("format(1, \"d\")", Function(): return format(1, "d"))

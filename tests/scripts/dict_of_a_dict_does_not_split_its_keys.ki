@@ -1,0 +1,14 @@
+# Dict(d) for a Dict d iterates d's KEYS as if they were [key, value] pairs, so a Dict whose keys are 2-character
+# Strings silently becomes garbage ({'ab': 1} -> {'a': 'b'}) and any other Dict throws "type 'Integer' is not
+# iterable". d.update(other) accepts a Dict, List(xs)/Set(s) copy their own type, and CPython's dict(d) copies:
+# Dict(d) must give a copy with the same pairs (or, if the maintainer prefers, throw for every Dict — then this file
+# changes to expect the error). tests/scripts/r9_builtins_err.ki's "Dict(dict) throws" only holds for 1-char keys.
+var io = import("io")
+var src = {"ab": 1, "cd": 2}
+var copy = Dict(src)
+io.print(copy)
+io.print(copy == src, id(copy) == id(src))
+copy["ef"] = 3
+io.print(src)
+io.print(Dict({1: "x", 2: "y"}))
+io.print(Dict({}))

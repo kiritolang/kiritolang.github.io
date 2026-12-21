@@ -18,9 +18,9 @@ add/sub: cannot convert NaN to Integer
 90
 add/sub expects a number of seconds
 add/sub expects 1 argument (seconds)
+add() takes at most 1 positional argument(s) but 2 given
 add/sub expects 1 argument (seconds)
-add/sub expects 1 argument (seconds)
-add/sub expects 1 argument (seconds)
+sub() takes at most 1 positional argument(s) but 2 given
 15
 5
 100

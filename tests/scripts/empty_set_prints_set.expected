@@ -1,0 +1,5 @@
+Set() Set() Set() Set()
+True True True
+[Set(), {}, [Set()]] {'k': Set()} {1} {'a', 'b'}
+Set()|  Set()| Set() |
+Set() Set()

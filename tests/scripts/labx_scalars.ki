@@ -151,8 +151,8 @@ assert (0.0).compare(1e-10) == False and (0.0).compare(1e-10, abs_tol = 1e-9) ==
 # both tolerances zero == exact IEEE-754 == (agrees with ==)
 assert (0.3).compare(0.3, rel_tol = 0.0, abs_tol = 0.0) == True, "compare(0,0) == exact =="
 assert (0.1 + 0.2).compare(0.3, rel_tol = 0.0, abs_tol = 0.0) == False, "compare(0,0) mirrors 0.1+0.2!=0.3"
-# a negative rel_tol clamps via max(...,0): only an exact == survives
-assert (1.0).compare(1.0, rel_tol = -1.0) == True and (1.0).compare(2.0, rel_tol = -1.0) == False, "negative rel_tol"
+# a negative tolerance throws
+assert raises(Function(): return (1.0).compare(1.0, rel_tol = -1.0)) and raises(Function(): return (1.0).compare(2.0, abs_tol = -1.0)), "negative tolerances"
 # default rel_tol = 1e-9 window around 1.0
 assert (1.0).compare(1.0 + 1e-10) == True and (1.0).compare(1.0 + 1e-7) == False, "default rel_tol window"
 

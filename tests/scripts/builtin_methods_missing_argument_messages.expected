@@ -1,0 +1,18 @@
+[1].count() => ERR count expected 1 argument
+[1].append() => ERR append expected 1 argument
+[1].index() => ERR index expects a value
+{}.get() => ERR get expects a key
+{}.remove() => ERR remove expects a key
+{}.update() => ERR update expected 1 argument
+{1}.add() => ERR add expected 1 argument
+{1}.contains() => ERR contains expected 1 argument
+Bytes([1]).apply() => ERR apply expects a function
+"a".replace("a") => ERR replace() expected at least 2 argument(s)
+chr(0xD800) => ERR chr argument is a UTF-16 surrogate (not a valid scalar code point)
+chr(0xDFFF) => ERR chr argument is a UTF-16 surrogate (not a valid scalar code point)
+chr(0xE000) == chr(57344) => True
+format(1.5, "d") => ERR format type 'd' needs an Integer
+format("x", "d") => ERR format type 'd' needs an Integer
+format([1], "f") => ERR format type 'f' needs a number, not 'List'
+Integer(None) => ERR cannot convert 'None' to Integer
+Float([1]) => ERR cannot convert 'List' to Float

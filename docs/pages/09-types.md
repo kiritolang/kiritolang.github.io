@@ -78,6 +78,7 @@ The arithmetic operators are `+`, `-`, `*`, the three division forms below, and 
   (`bitand(0xFF, 0x0F) == 15`, `shl(1, 8) == 256`).
 - `n.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — an approximate-equality test (the
   same relative/absolute tolerance shared with [Float](#float)); handy when comparing against a Float result.
+  A negative (or NaN) tolerance throws.
 
 ```kirito
 var n = 255
@@ -255,7 +256,8 @@ An **insertion-ordered** collection of unique, hashable values (iteration visits
 order, stable across deletes). Supports `in`, `len`, iteration, and the usual
 set algebra. Since Kirito has no `|`/`&`/`^` operators, the operator forms are `a - b` (difference)
 and `a < b`/`a <= b`/`a > b`/`a >= b` (proper-/subset, proper-/superset); union, intersection, and
-symmetric difference are the methods below (`==`/`!=` compare by membership).
+symmetric difference are the methods below (`==`/`!=` compare by membership). An empty Set prints
+`Set()` (`{}` is the empty Dict).
 
 ```kirito
 var a = {1, 2, 3}

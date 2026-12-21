@@ -1,0 +1,10 @@
+# An empty Set prints Set(), so it no longer reads the same as the empty Dict {} (maintainer decision 2026-12-20).
+# A non-empty Set still prints its elements in braces.
+var io = import("io")
+var s = {1}
+discard s.pop()
+io.print(Set(), s, Set([]), {1, 2} - {1, 2})
+io.print(String(Set()) == "Set()", String({}) == "{}", String(Set()) != String({}))
+io.print([Set(), {}, [Set()]], {"k": Set()}, {1}, {"a", "b"})
+io.print(f"{Set()}|{Set():>7}|", format(Set(), "<6") + "|")
+io.print(Set().copy(), Set([1]).intersection({2}))

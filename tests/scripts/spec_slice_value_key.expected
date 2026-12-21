@@ -2,4 +2,4 @@ ell ółw b'ell' [2, 3, 4]
 olleh b'lo'  b''
 slice step cannot be zero
 slice indices must be Integer or None
-range indices must be Integers
+[1, 2, 3] range indices must be Integers or a Slice

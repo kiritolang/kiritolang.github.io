@@ -1,0 +1,26 @@
+# A built-in method called without its required argument throws a message naming the method (gaps.txt listed these
+# texts as never or never-checked by any golden). Also the conversions' type errors and chr's surrogate check.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("[1].count()", Function(): return [1].count())
+show("[1].append()", Function(): return [1].append())
+show("[1].index()", Function(): return [1].index())
+show("{}.get()", Function(): return {}.get())
+show("{}.remove()", Function(): return {}.remove())
+show("{}.update()", Function(): return {}.update())
+show("{1}.add()", Function(): return {1}.add())
+show("{1}.contains()", Function(): return {1}.contains())
+show("Bytes([1]).apply()", Function(): return Bytes([1]).apply())
+show("\"a\".replace(\"a\")", Function(): return "a".replace("a"))
+show("chr(0xD800)", Function(): return chr(0xD800))
+show("chr(0xDFFF)", Function(): return chr(0xDFFF))
+show("chr(0xE000) == chr(57344)", Function(): return chr(0xE000) == chr(57344))
+show("format(1.5, \"d\")", Function(): return format(1.5, "d"))
+show("format(\"x\", \"d\")", Function(): return format("x", "d"))
+show("format([1], \"f\")", Function(): return format([1], "f"))
+show("Integer(None)", Function(): return Integer(None))
+show("Float([1])", Function(): return Float([1]))

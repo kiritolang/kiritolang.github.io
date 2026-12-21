@@ -39,6 +39,12 @@ struct NativeParam {
         : name(std::move(n)), annotation(std::move(ann)), hasDefault(true), defaultValue(def) {}
 };
 
+// The one message for a native function or built-in method given more positional arguments than it takes.
+[[noreturn]] inline void throwTooManyPositional(const std::string& name, std::size_t declared, std::size_t given) {
+    throw KiritoError(name + "() takes at most " + std::to_string(declared) + " positional argument(s) but " +
+                      std::to_string(given) + " given");
+}
+
 class NativeFunction : public Object {
 public:
     NativeFunction(std::string name, NativeFn fn, std::vector<Handle> captures = {})
@@ -91,9 +97,7 @@ public:
                                  std::span<const NamedArg> named) const {
         std::vector<Handle> out(sig_.size());
         std::vector<bool> set(sig_.size(), false);
-        if (positional.size() > sig_.size())
-            throw KiritoError(name_ + "() takes at most " + std::to_string(sig_.size()) +
-                              " positional argument(s) but " + std::to_string(positional.size()) + " given");
+        if (positional.size() > sig_.size()) throwTooManyPositional(name_, sig_.size(), positional.size());
         for (std::size_t i = 0; i < positional.size(); ++i) { out[i] = positional[i]; set[i] = true; }
         for (const auto& na : named) {
             std::size_t idx = sig_.size();

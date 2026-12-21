@@ -24,7 +24,7 @@ assert String(x = 42) == "42", "String(x=)"
 assert format(value = 255, spec = "x") == "ff", "format(value=, spec=)"
 assert ord(char = "A") == 65 and chr(codepoint = 65) == "A", "ord(char=)/chr(codepoint=)"
 # -- the binary features added this session --
-assert Bytes(x = [72, 105], encoding = "utf-8") == "Hi".encode(), "Bytes(x=, encoding=)"
+assert Bytes(x = "Hi", encoding = "utf-8") == "Hi".encode(), "Bytes(x=, encoding=)"
 assert fromhex(s = "4869") == Bytes([72, 105]), "fromhex(s=)"
 assert "hi".encode(encoding = "latin-1") == Bytes([104, 105]), "encode(encoding=)"
 assert Bytes([233]).decode(encoding = "latin-1") == "é", "decode(encoding=)"

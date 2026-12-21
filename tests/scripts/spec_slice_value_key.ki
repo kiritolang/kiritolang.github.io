@@ -10,4 +10,4 @@ var message = Function(f):
         return e
 io.print(message(Function(): return "hello"[slice(0, 2, 0)]))
 io.print(message(Function(): return "hello"[slice("a", 2)]))
-io.print(message(Function(): return range(5)[s]))
+io.print(message(Function(): return range(5)[s]), message(Function(): return range(5)[1.5]))

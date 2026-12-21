@@ -339,6 +339,9 @@ inline Handle makeNumericCompare(KiritoVM& vm, Handle self) {
             const Object& abst = v.arena().deref(a[2]);
             if (!isNumeric(rel) || !isNumeric(abst))
                 throw KiritoError("compare() rel_tol and abs_tol must be numbers");
+            if (!(asDouble(rel) >= 0.0) || !(asDouble(abst) >= 0.0))   // also rejects NaN
+                throw KiritoError("compare() rel_tol and abs_tol must be non-negative, got " +
+                                  v.stringify(a[1]) + " and " + v.stringify(a[2]));
             const Object& selfO = v.arena().deref(self);
             // Both Integer: take the difference EXACTLY (unsigned, so opposite-sign extremes don't
             // overflow) instead of rounding each to double first — otherwise two int64 that differ by 1
@@ -898,6 +901,13 @@ inline void DictVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle 
     Handle key = singleKey(*this, keys);
     set(vm.arena(), key, value);
 }
+// A new Dict with the same entries in the same order: d.copy() and Dict(d).
+inline Handle copyDict(KiritoVM& vm, const DictVal& d) {
+    auto c = std::make_unique<DictVal>();
+    c->entries = d.entries; c->index = d.index; c->count = d.count; c->tombstones = d.tombstones;
+    return vm.alloc(std::move(c));   // fresh (young) copy -> no cards to carry
+}
+
 inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) {
     auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
         return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
@@ -977,10 +987,7 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
         });
     if (name == "copy")
         return bind("copy", {}, [self, dict](KiritoVM& vm, std::span<const Handle>) -> Handle {
-            auto c = std::make_unique<DictVal>();
-            auto& d = dict(vm, self);
-            c->entries = d.entries; c->index = d.index; c->count = d.count; c->tombstones = d.tombstones;
-            return vm.alloc(std::move(c));   // fresh (young) copy -> no cards to carry
+            return copyDict(vm, dict(vm, self));
         });
     if (name == "clear")
         return bind("clear", {}, [self, dict](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -1563,7 +1570,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             return vm.makeString(std::move(out));
         });
     if (name == "format")
-        return bind("format", {}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
+        return makeMethod(vm, "format", {}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& tmpl = recv(vm, self);
             std::string out;
             std::size_t auto_i = 0;
@@ -1585,7 +1592,9 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                     if (idx >= a.size()) throw KiritoError("format index out of range");
                     out += vm.stringify(a[idx]);
                     i = close;
-                } else if (tmpl[i] == '}' && i + 1 < tmpl.size() && tmpl[i + 1] == '}') {
+                } else if (tmpl[i] == '}') {
+                    if (i + 1 >= tmpl.size() || tmpl[i + 1] != '}')
+                        throw KiritoError("single '}' in format string");
                     out += '}';
                     ++i;
                 } else {
@@ -1593,7 +1602,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 }
             }
             return vm.makeString(std::move(out));
-        });
+        }, std::vector<Handle>{self}, 0, Arity::Variadic);
     // index(sub[, start[, end]]): like find but throws if not found.
     if (name == "index")
         return bindReq("index", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
@@ -3165,7 +3174,7 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
     };
 
     std::string body, signStr;
-    bool numeric = (o.kind() == ValueKind::Integer || o.kind() == ValueKind::Float || o.kind() == ValueKind::Bool);
+    bool numeric = (o.kind() == ValueKind::Integer || o.kind() == ValueKind::Float);
 
     // An empty presentation type formats by value kind, matching `String()` (the no-type rule):
     // a Float uses general ('g') notation, a Bool stringifies to "True"/"False", an Integer stays
@@ -3175,6 +3184,12 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
         if (o.kind() == ValueKind::Float) type = 'g';
         else if (o.kind() == ValueKind::Bool) type = 's';
     }
+    // Bool is not a number (as for abs, bin, sum): it formats only as text.
+    if (o.kind() == ValueKind::Bool && type != 's')
+        throw KiritoError("format type '" + std::string(1, type) + "' needs a number, not 'Bool'");
+    if (alt && numeric && type != 'b' && type != 'o' && type != 'x' && type != 'X' && type != 's')
+        throw KiritoError("format: alternate form '#' needs type b, o, x or X, not '" +
+                          std::string(1, type ? type : 'd') + "'");
 
     if (type == 's' || (type == 0 && !numeric)) {
         // String presentation rejects numeric-only flags instead of silently ignoring them: a sign,
@@ -3191,7 +3206,7 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
         }
         if (!zero && align == 0) align = '<';  // strings default to left-align
     } else if (type == 'b' || type == 'o' || type == 'x' || type == 'X' || type == 'd' || type == 0) {
-        if (o.kind() != ValueKind::Integer && o.kind() != ValueKind::Bool)
+        if (o.kind() != ValueKind::Integer)
             throw KiritoError("format type '" + std::string(1, type ? type : 'd') + "' needs an Integer");
         // Reject specs that an integer presentation cannot honor, rather than silently
         // dropping them: a precision is meaningless for an integer, and ',' grouping needs base 10.
@@ -3200,8 +3215,7 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
         int base0 = type == 'b' ? 2 : type == 'o' ? 8 : (type == 'x' || type == 'X') ? 16 : 10;
         if (comma && base0 != 10)
             throw KiritoError("format: ',' not allowed with format type '" + std::string(1, type) + "'");
-        int64_t v = o.kind() == ValueKind::Bool ? (static_cast<const BoolVal&>(o).value() ? 1 : 0)
-                                                : static_cast<const IntVal&>(o).value();
+        int64_t v = static_cast<const IntVal&>(o).value();
         bool neg = v < 0;
         uint64_t u = neg ? 0ull - static_cast<uint64_t>(v) : static_cast<uint64_t>(v);
         int base = type == 'b' ? 2 : type == 'o' ? 8 : (type == 'x' || type == 'X') ? 16 : 10;
@@ -3218,11 +3232,10 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
             signStr += base == 2 ? "0b" : base == 8 ? "0o" : (type == 'X' ? "0X" : "0x");
         body = digits;
     } else if (type == 'f' || type == 'e' || type == 'g' || type == '%') {
-        if (o.kind() != ValueKind::Float && o.kind() != ValueKind::Integer && o.kind() != ValueKind::Bool)
+        if (o.kind() != ValueKind::Float && o.kind() != ValueKind::Integer)
             throw KiritoError("format type '" + std::string(1, type) + "' needs a number, not '" + o.typeName() + "'");
         double d = o.kind() == ValueKind::Float ? static_cast<const FloatVal&>(o).value()
-                 : o.kind() == ValueKind::Integer ? static_cast<double>(static_cast<const IntVal&>(o).value())
-                 : (static_cast<const BoolVal&>(o).value() ? 1.0 : 0.0);
+                                                : static_cast<double>(static_cast<const IntVal&>(o).value());
         if (type == '%') d *= 100.0;
         const bool neg = std::signbit(d) && !std::isnan(d);
         char fmtbuf[16];
@@ -3249,6 +3262,20 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
     }
 
     if (width > kMaxRepeat) throw KiritoError("format width too large");
+    // Zero padding with ',' grouping pads the whole part with zeros and groups them too
+    // (format(1234, "08,d") == "0,001,234"): as many zeros as reach the width, one more if the width falls
+    // on a separator. Only the '0' flag's own sign-aware padding does this, not an explicit fill or align.
+    if (zero && comma && align == '=' && fill == '0') {
+        const std::size_t wholeEnd = std::min(body.find_first_not_of("0123456789,"), body.size());
+        std::string whole;
+        for (std::size_t k = 0; k < wholeEnd; ++k) if (body[k] != ',') whole += body[k];
+        const std::string rest = body.substr(wholeEnd);
+        auto groupedLength = [](std::size_t n) { return n + (n - 1) / 3; };
+        if (!whole.empty()) {
+            while (signStr.size() + groupedLength(whole.size()) + utf8Length(rest) < width) whole.insert(0, 1, '0');
+            body = groupThousands(whole) + rest;
+        }
+    }
     std::string s = signStr + body;
     if (utf8Length(s) >= width) return s;  // width counts CODE POINTS, not bytes (multibyte no longer under-pads)
     std::size_t pad = width - utf8Length(s);
@@ -3471,8 +3498,9 @@ public:
     }
     Handle getItem(KiritoVM& vm, std::span<const Handle> keys) override {
         Handle k = singleKey(*this, keys);
+        if (const auto sliced = sliceByValue(vm, *this, k)) return *sliced;
         const Object& ko = vm.arena().deref(k);
-        if (ko.kind() != ValueKind::Integer) throw KiritoError("range indices must be Integers");
+        if (ko.kind() != ValueKind::Integer) throw KiritoError("range indices must be Integers or a Slice");
         int64_t i = static_cast<const IntVal&>(ko).value();
         int64_t n = static_cast<int64_t>(count());
         if (i < 0) i += n;
@@ -3919,11 +3947,13 @@ inline void KiritoVM::installBuiltins() {
     // Bytes(x[, encoding]) — a raw byte sequence from a List of Integers (0..255), an Integer n
     // (n zero bytes), a String (encoded; default utf-8), or another Bytes (copied).
     defSig("Bytes", {{"x", "", none()}, {"encoding", "", none()}}, "Bytes", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
+        bool encodingGiven = args.size() > 1 && vm.arena().deref(args[1]).kind() != ValueKind::None;
+        if (encodingGiven && (args.empty() || vm.arena().deref(args[0]).kind() != ValueKind::String))
+            throw KiritoError("Bytes(): an encoding applies only to a String, got " +
+                              std::string(args.empty() ? "no value" : vm.arena().deref(args[0]).typeName()));
         if (args.empty() || vm.arena().deref(args[0]).kind() == ValueKind::None)
             return vm.alloc(std::make_unique<BytesVal>(std::string()));  // initialized empty value, not the deserializer shell
-        std::string enc = "utf-8";
-        if (args.size() > 1 && vm.arena().deref(args[1]).kind() != ValueKind::None)
-            enc = Value(vm, args[1]).asStringRef("Bytes encoding");
+        std::string enc = encodingGiven ? Value(vm, args[1]).asStringRef("Bytes encoding") : std::string("utf-8");
         return makeBytes(vm, args[0], enc);
     });
     // Bytes.fromhex equivalent as a free builtin: fromhex("48 65") -> Bytes.
@@ -3957,6 +3987,8 @@ inline void KiritoVM::installBuiltins() {
         return sh;
     });
     defSig("Dict", {{"iterable", "", none()}}, "Dict", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
+        if (!args.empty() && vm.arena().deref(args[0]).kind() == ValueKind::Dict)
+            return copyDict(vm, static_cast<const DictVal&>(vm.arena().deref(args[0])));
         RootScope rs(vm);
         Handle dh = rs.add(vm.alloc(std::make_unique<DictVal>()));
         auto& d = static_cast<DictVal&>(vm.arena().deref(dh));
@@ -4185,6 +4217,10 @@ inline void KiritoVM::installBuiltins() {
             bestKey = key;
             has = true;
         };
+        if (a.empty()) throw KiritoError(std::string(who) + "() expected at least 1 argument, got 0");
+        if (hasDefault && a.size() > 1)
+            throw KiritoError(std::string(who) + "() default applies only to a single iterable, not to " +
+                              std::to_string(a.size()) + " arguments");
         if (a.size() == 1) {
             std::string err = std::string(who) + "() argument is not iterable";
             streamIterate(vm, a[0], err.c_str(), [&](Handle h) { consider(h); return true; });

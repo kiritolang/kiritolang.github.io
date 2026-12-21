@@ -10,7 +10,7 @@ type 'Integer' is not iterable
 type 'Integer' is not iterable
 choice from empty sequence
 choices: k too large
-randrange expects 1 to 3 arguments
+randrange() takes at most 3 positional argument(s) but 4 given
 mersenne_twister
 True
 True

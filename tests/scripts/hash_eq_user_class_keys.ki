@@ -1,0 +1,147 @@
+# How a user _eq_/_hash_ meets the built-in values in ==, 'in', List.index/count and as Dict/Set keys (09-types.md,
+# "Hashability"): an instance whose _hash_ returns hash.hash(v) and whose _eq_ accepts v is the same key as v, in
+# both directions; never for a String (seeded hash); _hash_ without _eq_ keys by identity; _eq_ alone is unhashable;
+# == is symmetric; a wrong _hash_ type, a throwing _hash_/_eq_ and an _eq_ that resizes the container all fail cleanly.
+# Each expected line follows from those rules; an ERR line is the clean error the rule calls for.
+var io = import("io")
+var hash = import("hash")
+var t = Function(f):
+    try:
+        io.print(f())
+    catch as e:
+        io.print("ERR", e)
+class One:
+    var _hash_ = Function(self): return 1
+    var _eq_ = Function(self, o): return o == 1 or isinstance(o, One)
+    var _str_ = Function(self): return "One"
+var d = {One(): "inst"}
+t(Function(): return d[1])
+t(Function(): return d[1.0])
+t(Function(): return 1 in d)
+t(Function(): return True in d)
+var d2 = {1: "int"}
+t(Function(): return d2[One()])
+t(Function(): return One() in {1})
+t(Function(): return {1, One()})
+t(Function(): return {One(), 1})
+t(Function(): return One() == 1)
+t(Function(): return 1 == One())
+t(Function(): return [1] == [One()])
+t(Function(): return [One()] == [1])
+t(Function(): return [1, 2].index(One()))
+t(Function(): return [One()].index(1))
+t(Function(): return [1].count(One()))
+t(Function(): return One() in [1])
+t(Function(): return 1 in [One()])
+t(Function(): return {1: 0} == {One(): 0})
+t(Function(): return {One(): 0} == {1: 0})
+t(Function(): return {1} == {One()})
+t(Function(): return hash.hash(One()) == hash.hash(1))
+class S:
+    var _hash_ = Function(self): return hash.hash("a")
+    var _eq_ = Function(self, o): return o == "a"
+t(Function(): return "a" in {S()})
+t(Function(): return S() in {"a"})
+t(Function(): return S() == "a")
+t(Function(): return "a" == S())
+class BadH:
+    var _hash_ = Function(self): return "x"
+t(Function(): return {BadH()})
+class BoolH:
+    var _hash_ = Function(self): return True
+t(Function(): return {BoolH()})
+class FloatH:
+    var _hash_ = Function(self): return 1.0
+t(Function(): return {FloatH()})
+class ThrowH:
+    var _hash_ = Function(self): throw "boom"
+t(Function(): return {ThrowH()})
+t(Function(): return {1: 2}.get(ThrowH(), 5))
+t(Function(): return ThrowH() in {1})
+t(Function(): return ThrowH() in [1])
+class NoEq:
+    var _hash_ = Function(self): return 7
+var a = NoEq()
+t(Function(): return len({a, a, NoEq()}))
+t(Function(): return {a: 1}[a])
+class EqOnly:
+    var _eq_ = Function(self, o): return True
+t(Function(): return {EqOnly()})
+t(Function(): return EqOnly() == 5)
+t(Function(): return 5 == EqOnly())
+t(Function(): return EqOnly() != 5)
+t(Function(): return 5 != EqOnly())
+t(Function(): return [5] == [EqOnly()])
+t(Function(): return EqOnly() in [1])
+class EqNonBool:
+    var _eq_ = Function(self, o): return "yes"
+t(Function(): return EqNonBool() == 1)
+t(Function(): return [EqNonBool()] == [1])
+t(Function(): return EqNonBool() in [1])
+class EqThrow:
+    var _eq_ = Function(self, o): throw "eqboom"
+t(Function(): return EqThrow() == 1)
+t(Function(): return 1 == EqThrow())
+t(Function(): return [1].index(EqThrow()))
+t(Function(): return [EqThrow()] == [EqThrow()])
+var e = EqThrow()
+t(Function(): return [e] == [e])
+t(Function(): return e == e)
+t(Function(): return e in [e])
+# --- an _eq_/_hash_/_lt_ that mutates the container being searched, sorted or counted
+var D = {}
+class K:
+    var _init_ = Function(self, n): self.n = n
+    var _hash_ = Function(self): return 1
+    var _eq_ = Function(self, o):
+        D.clear()
+        for i in range(100):
+            D[i * 1000003] = i
+        return isinstance(o, K) and o.n == self.n
+    var _str_ = Function(self): return f"K{self.n}"
+D[K(1)] = "a"
+t(Function(): return D.get(K(1), "miss"))
+t(Function(): return len(D))
+D.clear()
+D[K(1)] = "a"
+var f1 = Function():
+    D[K(2)] = "b"
+    return len(D)
+t(f1)
+D.clear()
+D[K(1)] = "a"
+t(Function(): return D.pop(K(1), "nope"))
+var S = Set()
+class H:
+    var _init_ = Function(self, n): self.n = n
+    var _hash_ = Function(self):
+        S.clear()
+        for i in range(50):
+            S.add(i)
+        return self.n
+var s2 = {H(1)}
+S.add(H(5))
+t(Function(): return len(S))
+var L = [3, 1, 2]
+class Lt:
+    var _init_ = Function(self, n): self.n = n
+    var _lt_ = Function(self, o):
+        L.clear()
+        return self.n < o.n
+var L2 = [Lt(3), Lt(1), Lt(2)]
+t(Function(): return len(sorted(L2)))
+var L3 = [1, 2, 3]
+class EqM:
+    var _eq_ = Function(self, o):
+        L3.clear()
+        return False
+t(Function(): return L3.index(EqM()) if False else L3.count(EqM()))
+L3 = [1, 2, 3]
+t(Function(): return EqM() in L3)
+L3 = [1, 2, 3]
+t(Function(): return L3.remove(EqM()))
+L3 = [EqM(), EqM(), 3]
+t(Function(): return L3 == [1, 2, 3])
+var A = [EqM(), 1]
+L3 = A
+t(Function(): return A == [EqM(), 1])

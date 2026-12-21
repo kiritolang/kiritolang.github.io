@@ -100,22 +100,19 @@ inline std::string formatTraceback(const std::vector<TraceFrame>& tb) {
 // see the classes. Do NOT move it above — SourceSpan / TraceFrame are used by these classes and
 // need to be defined by the time exceptions.hpp reaches its class bodies.
 
-// Parse a double from `s` without std::stod's underflow trap: std::stod throws std::out_of_range
-// when a value underflows to a subnormal/zero (errno==ERANGE), which would crash the lexer and the
-// serializers on a perfectly representable tiny literal like `5e-324`. std::strtod instead RETURNS
-// the (subnormal/zero) value and merely sets errno, so we accept underflow and only reject a
-// genuine non-parse (no digits consumed) or a true overflow to ±inf. `consumed`, if non-null,
-// receives the number of characters parsed (like std::stod's `pos`), for trailing-garbage checks.
+// Parse a double from `s` with strtod, not std::stod, whose std::out_of_range on underflow would reject a
+// representable tiny value like `5e-324`. Underflow gives the subnormal or zero, overflow gives +-inf
+// (as the literal `1e400` and IEEE arithmetic do). Only a non-parse throws (std::invalid_argument), and
+// so does strtod's `nan(chars)` extension, which no Kirito text format has. `consumed`, if non-null,
+// receives the number of characters parsed, for trailing-garbage checks.
 inline double parseDouble(const std::string& s, std::size_t* consumed = nullptr) {
     const char* begin = s.c_str();
     char* end = nullptr;
-    errno = 0;
     double v = std::strtod(begin, &end);
     if (end == begin) throw std::invalid_argument("parseDouble: no conversion");
-    if (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL))
-        throw std::out_of_range("parseDouble: overflow");   // ±inf — genuine out-of-range
+    if (end > begin && end[-1] == ')') throw std::invalid_argument("parseDouble: nan(...) is not a number");
     if (consumed) *consumed = static_cast<std::size_t>(end - begin);
-    return v;   // underflow (subnormal/zero) is accepted, not thrown
+    return v;
 }
 
 // The numeric value of a hex digit (0–15), or -1 if `d` is not a hex digit. The single source of

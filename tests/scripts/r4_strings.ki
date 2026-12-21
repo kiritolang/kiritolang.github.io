@@ -401,7 +401,7 @@ ck(format(255, "#X") == "0XFF", "fmt-hash-X")
 ck(format(8, "#o") == "0o10", "fmt-hash-o")
 ck(format(5, "#b") == "0b101", "fmt-hash-b")
 ck(format(255, "#08x") == "0x0000ff", "fmt-hash-zeropad")
-ck(format(42, "#d") == "42", "fmt-hash-decimal-noop")
+ck(throws(Function(): return format(42, "#d")), "fmt-hash-decimal-throws")
 # integer bases
 ck(format(5, "b") == "101", "fmt-bin")
 ck(format(64, "o") == "100", "fmt-oct")
@@ -441,8 +441,8 @@ ck(format("café-x", ".4") == "café", "fmt-str-precision-multibyte")  # truncat
 ck(format("hi", "6") == "hi    ", "fmt-str-default-left")
 ck(format("hi", "") == "hi", "fmt-str-empty-spec")
 # Bool / None default
-ck(format(True, "d") == "1", "fmt-bool-d")
-ck(format(False, "d") == "0", "fmt-bool-d-false")
+ck(throws(Function(): return format(True, "d")), "fmt-bool-d-throws")
+ck(throws(Function(): return format(False, "d")), "fmt-bool-d-false-throws")
 ck(format(None, "") == "None", "fmt-none-default")
 ck(format(True, "") == "True", "fmt-bool-empty-spec")
 ck(format(3.14, "") == "3.14", "fmt-float-empty-spec")        # empty type on Float -> general 'g'

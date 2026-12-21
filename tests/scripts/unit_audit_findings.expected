@@ -33,7 +33,7 @@ key not found: missing
 True
 True
 True
-cannot convert String to Float: '1e400'
+inf -inf
 True
 True
 Infinity

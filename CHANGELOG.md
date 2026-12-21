@@ -59,6 +59,18 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `xs.sort()` throws if the key function or `_lt_` changes `xs`. The change was silently lost.
 - A format spec with a `.` but no precision is an error. It counted as a precision of 0.
 - `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
+- A method of a built-in or library type given more positional arguments than it takes throws, as a builtin
+  function does: `"a b".split(" ", 1, 2)` and `d.get(k, 1, 2)` used to drop the extra ones. `String.format`
+  and a regex match's `group(i, j, ...)` still take any number.
+- `Dict(d)` of a Dict copies it; it used to split each key into a pair.
+- `"}".format()` throws `single '}' in format string`.
+- `min`/`max`: `default` beside several positional values throws, and so does a call with no values.
+- `Bytes(x, encoding)` throws unless `x` is a String; the encoding used to be ignored.
+- `.compare` throws on a negative or NaN tolerance.
+- `format`: `#` works only with `b`, `o`, `x` and `X`, and a Bool with a number type throws (a Bool is not a
+  number); both used to be accepted.
+- An empty Set prints `Set()`, no longer `{}` like an empty Dict.
+- `Float("1e400")` is `inf`, like the literal; `Float("nan(1)")` throws.
 
 ### Language
 
@@ -137,6 +149,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `format(1234, "08,d")` gave `0001,234`; zero padding with `,` now groups the zeros (`0,001,234`).
+- `range(5)[slice(1, 3)]` threw; a Slice value now works on a range as on the other sequences.
+- `x.repr()`, `json` and `serialize` wrote subnormal Floats with more digits than needed (`5e-324` as
+  `4.94065645841247e-324`); they now write the shortest text that reads back as the same value.
+- Assigning a member that a native value has but does not let you set said `has no attribute`; it now says
+  the member is read-only.
 - `tabular`: `tocsv` wrote a missing value of a one-column table as an empty line, which `readcsv` skipped,
   so rows were lost.
 - `serialize.loads` and `dump.loads` reported a value thrown by `_setstate_` as corrupt data and lost it.

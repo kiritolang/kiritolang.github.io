@@ -98,10 +98,7 @@ var subnormalLiteral = Function():
 io.print(subnormalLiteral())
 io.print(1e-308 > 0.0)
 io.print(Float("5e-324") > 0.0)
-try:                                  # genuine overflow still throws
-    discard Float("1e400")
-catch as e:
-    io.print(e)
+io.print(Float("1e400"), Float("-1e400"))   # overflow is +-inf, like the literal
 var serdeSubnormal = Function():
     var s = import("serialize")
     var t = 1e-308 * 0.001

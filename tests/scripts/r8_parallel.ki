@@ -299,8 +299,9 @@ if argmain:
     # the actual behavior — see the audit report's KWARGS/INSPECT note.
     var sq = parallel.Queue()
     sq.put(9)
-    ok(sq.get(True, None, "surplus") == 9, "a surplus positional to Queue.get is ignored (actual behavior)")
-    ok(sq.empty(123) == True, "a surplus positional to a 0-param Queue method is ignored (actual behavior)")
+    ok(throws(Function(): return sq.get(True, None, "surplus")), "a surplus positional to Queue.get throws")
+    ok(throws(Function(): return sq.empty(123)), "a surplus positional to a 0-param Queue method throws")
+    ok(sq.get() == 9, "the item is still there")
 
     # a huge maxsize must NOT pre-allocate (no OOM): construct, use, and confirm it isn't full
     var hugeq = parallel.Queue(1000000000)

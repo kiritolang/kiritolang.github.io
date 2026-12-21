@@ -89,7 +89,7 @@ public:
 
         if (name == "string") return subject;          // attribute: the original subject String
         if (name == "group")
-            return bind("group", {"index"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+            return makeMethod(vm, "group", {"index"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 MatchVal& M = me(vm, self);
                 if (a.empty()) return M.groupString(vm, 0);
                 if (a.size() == 1) return M.groupString(vm, M.groupOf(vm, a[0]));
@@ -97,7 +97,7 @@ public:
                 List out(vm);
                 for (Handle k : a) out.push(M.groupString(vm, M.groupOf(vm, k)));
                 return out.handle();
-            });
+            }, std::vector<Handle>{self}, 0, Arity::Variadic);
         if (name == "groups")
             return bind("groups", {"default"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 MatchVal& M = me(vm, self);

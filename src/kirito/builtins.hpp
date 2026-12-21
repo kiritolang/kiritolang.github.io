@@ -2,12 +2,15 @@
 #define KIRITO_BUILTINS_HPP
 #include <span>
 
+#include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "arena.hpp"
@@ -116,13 +119,20 @@ inline std::string floatToString(double d) {
 // Used where a float must survive a serialize/parse cycle (json) — unlike the
 // display floatToString, which favours a clean %.15g and so isn't always round-trippable. Clean for
 // ordinary values (0.1 -> "0.1") yet exact for awkward ones (0.1+0.2 -> "0.30000000000000004").
+// std::to_chars gives the fewest significant digits n that round-trip, and %.*g prints the nearest n-digit
+// decimal, which round-trips whenever any n-digit one does. A normal double has almost 16 digits of precision,
+// so %.15g already rounds it to its shortest form when n <= 15; keeping 15 as the floor keeps %g's choice of
+// layout ("100000.0", not "1e+05"). A subnormal has fewer digits than that, so it uses n itself.
 inline std::string floatToRoundtrip(double d) {
     if (!std::isfinite(d)) return floatToString(d);
+    char sci[32];
+    const auto res = std::to_chars(sci, sci + sizeof(sci), d, std::chars_format::scientific);
+    const std::string_view mantissa(sci, static_cast<std::size_t>(std::find(sci, res.ptr, 'e') - sci));
+    const int digits = static_cast<int>(std::count_if(mantissa.begin(), mantissa.end(),
+                                                      [](char c) { return c >= '0' && c <= '9'; }));
     char buf[32];
-    for (int prec = 15; prec <= 17; ++prec) {
-        std::snprintf(buf, sizeof(buf), "%.*g", prec, d);
-        if (std::strtod(buf, nullptr) == d) break;  // shortest precision that round-trips
-    }
+    const bool subnormal = std::fpclassify(d) == FP_SUBNORMAL;
+    std::snprintf(buf, sizeof(buf), "%.*g", subnormal ? digits : std::max(digits, 15), d);
     std::string s(buf);
     if (s.find_first_of(".eEni") == std::string::npos) s += ".0";
     return s;

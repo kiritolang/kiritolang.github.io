@@ -1,0 +1,23 @@
+format: lone } rejected
+format: {} then lone } rejected
+format: auto then manual (allowed by design) ACCEPTED 11
+format: manual then auto (allowed by design) ACCEPTED 11
+min: default with values rejected
+max: default with values rejected
+min: default only rejected
+max: key only rejected
+Bytes: List with encoding rejected
+Bytes: Integer with encoding rejected
+Bytes: Bytes with encoding rejected
+compare: negative rel_tol rejected
+compare: negative abs_tol rejected
+compare: Integer negative abs_tol rejected
+format: # with f rejected
+format: # with g rejected
+format: # with e rejected
+format: # with % rejected
+format: {{ and }} escapes ACCEPTED {}1
+min: default on an empty iterable ACCEPTED 0
+Bytes: String with encoding ACCEPTED b'a'
+compare: zero tolerances ACCEPTED True
+format: # with x ACCEPTED 0xff

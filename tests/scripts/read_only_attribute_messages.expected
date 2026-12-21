@@ -1,0 +1,7 @@
+Random.generator => cannot assign to 'generator': it is read-only on type 'Random'
+Random.nosuch => type 'Random' has no attribute 'nosuch'
+Random.random (a method) => cannot assign to 'random': it is read-only on type 'Random'
+DateTime.timestamp => cannot assign to 'timestamp': it is read-only on type 'DateTime'
+Slice.start => cannot assign to 'start': it is read-only on type 'Slice'
+List.append => cannot assign to 'append': it is read-only on type 'List'
+Integer attr => type 'Integer' has no attribute 'real'

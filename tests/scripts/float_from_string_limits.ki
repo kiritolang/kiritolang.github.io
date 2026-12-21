@@ -1,0 +1,13 @@
+# Float(String) at the edges of the double range (maintainer decision 2026-12-20): a value beyond the largest
+# Float is +-inf, as the literal 1e400 is; underflow gives the subnormal or zero; strtod's "nan(...)" extension
+# and C99 hex floats are rejected. Python agrees on all but nan(...), which it also rejects.
+var io = import("io")
+var show = Function(text):
+    try:
+        io.print(text, "=>", Float(text))
+    catch as e:
+        io.print(text, "=> ERR", e)
+for t in ["1e400", "-1e400", "1e308", "1.7976931348623157e308", "1.7976931348623159e308", "5e-324", "2e-324",
+          "-1e-400", "inf", "-Infinity", "nan", "NaN", "nan(123)", "nan()", "-nan(0x1)", "0x1p4", " 1e400 "]:
+    show(t)
+io.print(Float("1e400") == 1e400, Float("-1e400") == -1e400)

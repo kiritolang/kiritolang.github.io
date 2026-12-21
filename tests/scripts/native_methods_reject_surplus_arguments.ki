@@ -1,0 +1,26 @@
+# Methods of the standard library's native types reject surplus positional arguments like the built-in types'
+# methods do (makeMethod checks the count). The variadic ones keep taking any number: String.format and a regex
+# Match's group(i, j, ...).
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+var r = import("random").Random(7)
+var m = import("regex").search("(a)(b)(c)", "xabc")
+var d = import("time").datetime(0)
+var q = import("parallel").Queue()
+show("Random.random(1)", Function(): return r.random(1))
+show("Random.randint(1, 2, 3)", Function(): return r.randint(1, 2, 3))
+show("Random.randint(1, 2) in range", Function(): return r.randint(1, 2) in [1, 2])
+show("Match.span(1, 2)", Function(): return m.span(1, 2))
+show("Match.group(1, 2, 3)", Function(): return m.group(1, 2, 3))
+show("Match.group()", Function(): return m.group())
+show("DateTime.add(1, 2)", Function(): return d.add(1, 2))
+show("DateTime.add(1).timestamp", Function(): return d.add(1).timestamp)
+show("Queue.empty(1)", Function(): return q.empty(1))
+show("Bytes.hex(1)", Function(): return Bytes([1]).hex(1))
+show("Slice.indices(5, 6)", Function(): return slice(1, 3).indices(5, 6))
+show("String.format(1, 2, 3)", Function(): return "{}{}{}".format(1, 2, 3))
+show("keyword still binds", Function(): return "a,b".split(sep = ","))

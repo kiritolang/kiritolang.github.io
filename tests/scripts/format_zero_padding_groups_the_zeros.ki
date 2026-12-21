@@ -1,0 +1,11 @@
+# With both the '0' flag and ',' grouping, the padding zeros are grouped too, so the width is honoured by a
+# well-formed number. CPython: format(1234, "08,d") == "0,001,234"; Kirito gave "0001,234" (ungrouped leading zeros).
+var io = import("io")
+io.print(format(1234, "08,d"))
+io.print(format(1234, "09,d"))
+io.print(format(-1234, "09,d"))
+io.print(format(1234567, "012,d"))
+io.print(format(-1234.5, "012,.1f"))
+io.print(format(1234.5, "+012,.2f"))
+io.print(format(1, "06,d"))
+io.print(format(1234, "05,d"))

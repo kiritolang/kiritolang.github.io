@@ -1,0 +1,173 @@
+[1,2,3].pop() => 3
+[1,2,3].pop(0) => 1
+[1,2,3].pop(-1) => 3
+[1,2,3].pop(-3) => 1
+[1,2,3].pop(3) => ERR pop index out of range
+[1,2,3].pop(-4) => ERR pop index out of range
+[].pop() => ERR pop from empty List
+[1,2,3].index(2) => 1
+[1,2,3,2].index(2, 2) => 3
+[1,2,3,2].index(2, -1) => 3
+[1,2,3,2].index(2, 0, 1) => ERR index: value not in List
+[1,2,3,2].index(2, 10) => ERR index: value not in List
+[1,2,3,2].index(2, -100) => 1
+[1,2,3,2].index(2, 1, -1) => 1
+[1,2,3,2].index(2, 2, 100) => 3
+[1, 1.0, True].count(1) => 2
+[1, 1.0, True].count(True) => 1
+[[1], [1]].count([1]) => 2
+[1,2] + [3] => [1, 2, 3]
+[1,2] * 2 => [1, 2, 1, 2]
+[1,2] * 0 => []
+[1,2] * -2 => []
+2 * [1] => [1, 1]
+[] * 5 => []
+[1,2] < [1,2,3] => True
+[1,2] < [1,3] => True
+[] < [] => False
+[2] > [1, 5] => True
+[1,2] == [1,2] => True
+[1,2] == [2,1] => False
+[1, [2, 3]] == [1, [2, 3]] => True
+[1] == [1.0] => True
+[1] == [True] => False
+[1,2,3][::-1] => [3, 2, 1]
+[1,2,3][5:] => []
+[1,2,3][-5:-4] => []
+[1,2,3][1:1] => []
+[1,2,3][::3] => [1]
+[0,1,2,3,4,5][5:0:-2] => [5, 3, 1]
+[0,1,2,3,4,5][-1::-3] => [5, 2]
+[0,1,2,3,4,5][slice(1, None, 2)] => [1, 3, 5]
+[1,2,3][-1] => 3
+[1,2,3][3] => ERR index out of range
+[1,2,3][-4] => ERR index out of range
+[1,2,3][True] => ERR index must be Integer, not 'Bool'
+[1,2,3][1.0] => ERR index must be Integer, not 'Float'
+sorted([3,1,2]) => [1, 2, 3]
+sorted([3,1,2], reverse=True) => [3, 2, 1]
+sorted(["b", "A", "a"]) => ['A', 'a', 'b']
+sorted([[2, "a"], [1, "b"], [1, "a"]]) => [[1, 'a'], [1, 'b'], [2, 'a']]
+sorted([1, 2.5, 0]) => [0, 1, 2.5]
+sorted([1, "a"]) => ERR cannot order 'String' and 'Integer'
+sorted([]) => []
+sorted("cba") => ['a', 'b', 'c']
+sorted({3: 1, 1: 2}) => [1, 3]
+sorted([3,1,2], key=None) => [1, 2, 3]
+sorted(["aa", "b", "ccc"], key=len, reverse=True) => ['ccc', 'aa', 'b']
+min([3,1,2]) => 1
+max([3,1,2]) => 3
+min(3, 1, 2) => 1
+min([]) => ERR min() arg is an empty sequence
+min([], default=7) => 7
+max([1, 3, 3.0], key=None) => 3
+max([3.0, 3]) => 3.0
+min([3, 3.0]) => 3
+min("bca") => a
+min(1) => ERR type 'Integer' is not iterable
+max([[1, 2], [1, 3]]) => [1, 3]
+max(["a", "bb", "cc"], key=len) => bb
+min(5, default=1) => ERR type 'Integer' is not iterable
+sum([1, 2, 3]) => 6
+sum([1, 2.5]) => 3.5
+sum([], 10) => 10
+sum([0.1] * 10) => 1.0
+sum([1, 2], 0.5) => 3.5
+sum(["a", "b"]) => ERR sum expects numbers
+sum([True]) => ERR sum expects numbers
+sum([1], True) => ERR sum start must be a number
+sum(range(101)) => 5050
+sum([9223372036854775807, 1]) => ERR integer overflow: sum of the Integers is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+all([]) => True
+any([]) => False
+all([1, 0]) => False
+any([0, "", None, [], 1]) => True
+all("abc") => True
+reversed([1, 2, 3]) => [3, 2, 1]
+reversed("abc") => ['c', 'b', 'a']
+reversed(range(3)) => [2, 1, 0]
+reversed({1: 2, 3: 4}) => [3, 1]
+reversed({1, 2}) => [2, 1]
+min([1, 2], foo=1) => ERR min() got an unexpected keyword argument 'foo'
+{1: "a", 1.0: "b"} => {1: 'b'}
+{1: "a", True: "b"} => {1: 'a', True: 'b'}
+len({0, 0.0, -0.0, False}) => 2
+{"a": 1}.get("b") => None
+{"a": 1}.get("a", 5) => 1
+{"a": 1}.pop("b", 9) => 9
+{"a": 1}.pop("b") => ERR pop: key not found
+{}.popitem() => ERR popitem: dictionary is empty
+{1: 2, 3: 4}.popitem() => [3, 4]
+{1: 2}.setdefault(3) => None
+{1: 2}.setdefault(1, 9) => 2
+{1: 2} == {1: 2.0} => True
+{1: 2, 3: 4} == {3: 4, 1: 2} => True
+{1: [1]} == {1: [1]} => True
+{1: 2}.keys() => [1]
+{1: 2}.items() => [[1, 2]]
+{1: 2}.values() => [2]
+1 in {1: 2} => True
+2 in {1: 2} => False
+[1] in {1: 2} => ERR unhashable type 'List'
+{[1]: 2} => ERR unhashable type 'List'
+{1: 2}[[1]] => ERR unhashable type 'List'
+{1: 2}[5] => ERR key not found: 5
+{1, 2} - {2, 3} => {1}
+{1, 2} < {1, 2, 3} => True
+{1, 2} < {1, 2} => False
+{1, 2} <= {1, 2} => True
+{1, 2} > {1} => True
+{1, 2} >= {3} => False
+{1, 2} == {2, 1} => True
+{1, 2}.union([2, 3]) => {1, 2, 3}
+{1, 2}.union("ab") => {1, 2, 'a', 'b'}
+{1, 2}.intersection([2, 3, 2]) => {2}
+{1, 2}.difference({1: 0}) => {2}
+{1, 2}.symmetricdifference([2, 3, 3]) => {1, 3}
+{1, 2}.issubset([1, 2, 3]) => True
+{1, 2}.issuperset([1]) => True
+{1, 2}.isdisjoint([3]) => True
+{1, 2}.isdisjoint([]) => True
+{1, 2} - [2] => ERR type 'Set' does not support this binary operator
+{1, 2} < [1, 2, 3] => ERR type 'Set' does not support this binary operator
+{1}.remove(2) => ERR remove: value not in Set
+{1}.discard(2) => None
+{1, 2, 3}.pop() => 3
+{1}.contains([1]) => ERR unhashable type 'List'
+[1] in {1} => ERR unhashable type 'List'
+{1}.add([1]) => ERR unhashable type 'List'
+{1, 2} == [1, 2] => False
+{1: 2} == [[1, 2]] => False
+{1, 2}.issubset(5) => ERR type 'Integer' is not iterable
+Set().pop() => ERR pop from an empty Set
+Dict([[1, 2], [3, 4]]) => {1: 2, 3: 4}
+Set("aab") => {'a', 'b'}
+Set({1: 2}) => {1}
+List({1: 2}) => [1]
+List("ab") => ['a', 'b']
+List(range(3)) => [0, 1, 2]
+Dict([[1, 2], [1, 3]]) => {1: 3}
+{1: 2}.update([[3, 4]]) => None
+{1: 2}.update(5) => ERR type 'Integer' is not iterable
+{1: 2}.update([[1]]) => ERR update: each pair must have exactly 2 elements (key, value)
+{1: 2}.update({1: 3}) => None
+[[1, 2], [3]].index([3]) => 1
+[1, [2]].count([2]) => 1
+[None, None].count(None) => 2
+[1.0, 2].index(2.0) => 1
+[[]] * 3 => [[], [], []]
+[0] < [0.5] => True
+[1, "a"] < [1, "b"] => True
+[1, "a"] < [2, 0] => True
+[1, 2] <= [1, 2] => True
+[3] >= [2, 9] => True
+{"b": 1, "a": 2}.keys() => ['b', 'a']
+{1: 1, 2: 2} == {1: 1} => False
+{} == {} => True
+{1: None}.get(1, 5) => None
+{1: 2}.pop(1) => 2
+{"x": 1}.setdefault("y", []) => []
+sorted({1, 3, 2}) => [1, 2, 3]
+sorted([0.5, -1, 2], reverse=True) => [2, 0.5, -1]
+max("abc", "abd") => abd
+min([[2], [1, 5]]) => [1, 5]

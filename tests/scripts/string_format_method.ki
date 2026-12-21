@@ -1,0 +1,33 @@
+# String.format: positional {} and {N} fields only (09-types.md); value lines agree with CPython's str.format, and an ERR line pins
+# Kirito's message where the docs reject a field (named, with a spec, conversion or attribute) or CPython rejects it too.
+var io = import("io")
+# Prints the value of each expression, or ERR and the message it throws.
+var show = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("\"{\".format(1)", Function(): return "{".format(1))
+show("\"{0\".format(1)", Function(): return "{0".format(1))
+show("\"{-1}\".format(1)", Function(): return "{-1}".format(1))
+show("\"{ 0}\".format(1)", Function(): return "{ 0}".format(1))
+show("\"{1}\".format(1)", Function(): return "{1}".format(1))
+show("\"{}{}\".format(1)", Function(): return "{}{}".format(1))
+show("\"{a}\".format(1)", Function(): return "{a}".format(1))
+show("\"{:d}\".format(1)", Function(): return "{:d}".format(1))
+show("\"{0:d}\".format(1)", Function(): return "{0:d}".format(1))
+show("\"{}\".format()", Function(): return "{}".format())
+show("\"{}\".format(None)", Function(): return "{}".format(None))
+show("\"{}\".format(\"x\")", Function(): return "{}".format("x"))
+show("\"{}\".format([\"x\"])", Function(): return "{}".format(["x"]))
+show("\"{}\".format(1.5)", Function(): return "{}".format(1.5))
+show("\"{00}\".format(7)", Function(): return "{00}".format(7))
+show("\"{99999999999999999999}\".format(1)", Function(): return "{99999999999999999999}".format(1))
+show("\"{0}\".format(1, 2, 3)", Function(): return "{0}".format(1, 2, 3))
+show("\"}}{{\".format()", Function(): return "}}{{".format())
+show("\"{{{}}}\".format(1)", Function(): return "{{{}}}".format(1))
+show("\"{0!r}\".format(1)", Function(): return "{0!r}".format(1))
+show("\"{0[0]}\".format([1])", Function(): return "{0[0]}".format([1]))
+show("\"{0.x}\".format(1)", Function(): return "{0.x}".format(1))
+show("\"x\".format(a=1)", Function(): return "x".format(a=1))
+show("\"é{}😀\".format(\"ü\")", Function(): return "é{}😀".format("ü"))

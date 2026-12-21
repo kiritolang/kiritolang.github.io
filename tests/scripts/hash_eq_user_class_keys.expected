@@ -1,0 +1,62 @@
+inst
+inst
+True
+False
+int
+True
+{1}
+{One}
+True
+True
+True
+True
+0
+0
+1
+True
+True
+True
+True
+True
+True
+False
+False
+True
+True
+ERR 'BadH'._hash_ must return an Integer, got 'String'
+ERR 'BoolH'._hash_ must return an Integer, got 'Bool'
+ERR 'FloatH'._hash_ must return an Integer, got 'Float'
+ERR boom
+ERR boom
+ERR boom
+False
+2
+1
+ERR unhashable type 'EqOnly'
+True
+True
+False
+False
+True
+True
+yes
+True
+True
+ERR eqboom
+ERR eqboom
+ERR eqboom
+ERR eqboom
+ERR eqboom
+ERR eqboom
+ERR eqboom
+ERR Dict changed size during a key comparison
+1
+ERR Dict changed size during a key comparison
+ERR Dict changed size during a key comparison
+51
+3
+0
+False
+ERR remove: value not in List
+False
+False

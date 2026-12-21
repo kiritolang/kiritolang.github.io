@@ -530,6 +530,7 @@ public:
     }
 
     std::string str(StringifyCtx& ctx) const override {
+        if (count == 0) return "Set()";   // "{}" is the empty Dict
         return stringifyGuarded(this, ctx, "{", "}", [&] {
             ProbeScope pguard(probing_);  // a contained value's _str_ can mutate THIS set and realloc
                                           // `entries` — reject it, don't UAF.

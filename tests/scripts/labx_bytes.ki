@@ -22,10 +22,10 @@ var raises_msg = Function(fn, needle) -> Bool:
 # The impl accepts ANY iterable of Integers (not just a literal List) — range is the deterministic one.
 assert Bytes(range(4)) == Bytes([0, 1, 2, 3]), "Bytes(range) builds from an iterable of Integers"
 assert len(Bytes(range(256))) == 256, "Bytes(range(256)) has 256 bytes"
-# the encoding argument is only meaningful for a String source; it is ignored (no throw) otherwise
-assert Bytes([70, 71], "ascii") == Bytes([70, 71]), "encoding ignored for a List source"
-assert Bytes(Bytes([200]), "ascii") == Bytes([200]), "encoding ignored when copying a Bytes"
-assert Bytes(5, "utf-8") == Bytes([0, 0, 0, 0, 0]), "encoding ignored for an Integer-count source"
+# the encoding argument applies only to a String source; anything else throws
+assert raises(Function(): return Bytes([70, 71], "ascii")), "encoding with a List source throws"
+assert raises(Function(): return Bytes(Bytes([200]), "ascii")), "encoding when copying a Bytes throws"
+assert raises(Function(): return Bytes(5, "utf-8")), "encoding with an Integer-count source throws"
 # non-iterable / wrong-kind sources must raise, not silently produce something
 assert raises(Function(): return Bytes(True)), "Bytes(Bool) raises (Bool is not an Integer/iterable)"
 assert raises(Function(): return Bytes(1.5)), "Bytes(Float) raises"
