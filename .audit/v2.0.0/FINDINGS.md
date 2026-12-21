@@ -85,8 +85,8 @@ otherwise. A test is a program in `tests/scripts` or `tests/errors`, or a C++ te
 | L1 | LOW | remove drops the wrong element if `_eq_` shifts the List | fixed (test spec_list_remove_found_element) |
 | L2 | LOW | a range and an equal List of Floats compare unequal | fixed (test spec_range_equals_like_a_list) |
 | L3 | LOW | empty pattern in an empty or inverted window | fixed (test spec_string_empty_window) |
-| L4 | LOW | `Integer("0b0b101")` is accepted | fixed (test spec_integer_doubled_prefix) |
-| L5 | LOW | `"İ".lower()` gives the dotless i | fixed (test spec_lower_dotted_capital_i) |
+| L4 | MED | Windows release binaries under Wine: `round(0.49999999999999994)` (MinGW's x64 `round`), `getaddrinfo` returning nothing, `tell()` in append mode, an empty environment value read as unset, `sys.shell` quoting for `cmd.exe`, `remove` of a path below a file; test bugs (open files removed, Windows paths spliced into source) | fixed (tests round_of_the_largest_double_below_one_half_is_zero, getaddrinfo_without_a_type_lists_stream_and_dgram, file_opened_for_append_starts_at_its_end, setenv_with_an_empty_value_keeps_the_variable, shell_runs_a_command_with_quotes_as_written); transcendental functions of MinGW's math library differ at extremes: kept by maintainer decision, documented, and those golden cases are marked |
+| L5 | LOW | native `round(x, ndigits)` computed in long double through the C library: occasionally one ulp off with glibc, another method with the Microsoft runtime | fixed: the exact decimal rounding with bigint arithmetic on every platform (test round_ndigits_is_the_exact_decimal_rounding, against an exact Fraction model) |
 | L6 | LOW | format spec `.` without digits counts as precision 0 | fixed (test spec_format_missing_precision) |
 | L7 | LOW | items added by the key function during a sort are lost | fixed (test spec_sort_changes_own_list) |
 | L8 | LOW | min and max reject `key = None` | fixed (test spec_min_max_key_none) |
