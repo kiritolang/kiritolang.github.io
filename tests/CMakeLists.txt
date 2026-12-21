@@ -275,6 +275,8 @@ foreach(nm ${gc_soak_scripts})
                      -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1 --no-inline"
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
     set_tests_properties(script_${nm}_gc1_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    # The flag reaches only this program; the variable also reaches the `ki` children a golden starts.
+    set_property(TEST script_${nm}_gc1 script_${nm}_gc1_noinl APPEND PROPERTY ENVIRONMENT "KIRITO_GC_THRESHOLD=1")
 endforeach()
 
 # The parallel golden scripts can block on a real bug; cap them so a regression fails rather than

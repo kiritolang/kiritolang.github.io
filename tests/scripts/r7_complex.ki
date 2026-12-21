@@ -33,8 +33,8 @@ ok(String(C(3, -4)) == "3.0-4.0i", "str 3-4i (minus sign)")
 ok(String(C(5, 0)) == "5.0+0.0i", "str real -> 5.0+0.0i")
 ok(String(C(0, 1)) == "0.0+1.0i", "str of i")
 ok(String(C(-2, -3)) == "-2.0-3.0i", "str both negative")
-# the -0.0 imaginary part is normalized so we never print '+-0.0i'
-ok(String(C(1, -0.0)) == "1.0+0.0i", "str normalizes -0.0 imag to +0.0")
+# a -0.0 imaginary part prints with its sign, as String(-0.0) does
+ok(String(C(1, -0.0)) == "1.0-0.0i", "str keeps the sign of a -0.0 imag")
 # nested in a container uses the same complexToString
 ok(String([C(1, 2)]) == "[1.0+2.0i]", "Complex inside a List")
 

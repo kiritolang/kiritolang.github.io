@@ -150,7 +150,7 @@ public:
     // settings for the main VM and every worker spawned afterwards
     void             addLibPath(const std::string& d);
     void             setMaxCallDepth(std::size_t n);
-    void             setGcThreshold(std::size_t n);  // 0 = keep the adaptive default
+    void             setGcThreshold(std::size_t n);  // 0 = pin nothing; else checked like the VM's
     void             setInliningEnabled(bool on);
 
     void             shutdown();                     // idempotent; wakes blocked workers, joins all
@@ -221,9 +221,13 @@ because the dispatcher provides it. The test `tests/integration/embed_demo.cpp` 
 
 - **One thread per VM.** Nothing in a `KiritoVM` is synchronized. Create, use and destroy a VM on the same
   thread. With a dispatcher, the main VM is created by the first call of `mainVM()` or `addLibPath()`.
-- **Never pass a `Handle` or a `Value` to another thread or another VM.** Send plain C++ data, or bytes made by
-  `dumpfmt::write(vm, handle)` and read back by `dumpfmt::read(vm, blob)` (the [`dump`](stdlib.html#dump)
-  format).
+- **Never pass a `Handle` or a `Value` to another thread or another VM.** Send plain C++ data, or bytes made
+  by `dumpfmt::write(vm, handle)` and read back by `dumpfmt::read(vm, blob)` (the [`dump`](stdlib.html#dump)
+  format). A `Value` knows its VM, so every `Value` operation that takes a second `Value` (an operator,
+  `equals`, `contains`, `setAttr`, `call({...})`, `Value(vm, value)`, a `List` / `Dict` / `Set` constructor,
+  insertion or lookup) throws `<operation>: the Value belongs to another KiritoVM` when the two VMs differ. A
+  raw `Handle` is only an index into one VM's arena and carries no VM, so another VM's `Handle` cannot be
+  detected: it names an unrelated object there, or a stale slot (`dangling handle`).
 - Several VMs on *one* thread are fine, and they may be destroyed in any order.
 - Several dispatchers in one process are independent, each with its own main VM and workers.
 
@@ -1116,6 +1120,10 @@ public:
 - **Shape 3** — for functions that are both variadic **and** accept named options
   (`io.print(..., stream=f)`). Positional and named arguments arrive as they were written.
 
+Each constructor throws for an empty callable (a default-constructed or moved-from `std::function`):
+`NativeFunction '<name>': the C++ callable is empty`. A signature that names a parameter twice throws
+`NativeFunction '<name>': parameter '<p>' is declared twice`.
+
 `captures` is an auxiliary root vector so a bound-method closure's captured handles stay GC-alive
 for the function's lifetime — the mechanism `makeMethod` uses to bind `self` (see
 [Section 8](#8-extending-adding-a-value-type)).
@@ -1171,9 +1179,13 @@ stats.VERSION                 # "1.0"
 inspect(stats)                # lists mean/clamp with their parameter types and returns
 ```
 
-The bundled standard library is installed the same way. `setup` runs once per VM, on the first
-`import`. The VM keeps the `NativeModule` object, so members can refer to its C++ data. A later
-`install` or `registerModule` with the same name replaces the module, unless it has already been imported.
+The bundled standard library is installed the same way. `setup` runs once per VM, on the first `import`. The
+VM keeps the `NativeModule` object, so members can refer to its C++ data. A later `install` or
+`registerModule` with the same name replaces the module, unless it has already been imported. A
+`registerModule` factory must return a module (a `ModuleValue`). Anything else is reported at the import, as
+`module '<name>': its registered factory returned a value of type '<T>', not a module` or, for `Handle{}` or a
+collected handle, `module '<name>': its registered factory returned an empty or stale Handle`; nothing is
+cached, so a later import calls the factory again.
 
 A member function can reach its siblings through `m.moduleHandle()`; capture it in the function's `captures`,
 too, if the function can outlive the module. `alias` throws if the existing name is not registered.
@@ -1552,6 +1564,7 @@ public:
     virtual HashValue                hash() const;                           // throws by default
     virtual std::size_t              bucketHash(std::uint64_t seed) const;   // Dict/Set placement
     virtual void                     children(std::vector<Handle>&) const;   // handles held; default none
+    virtual std::size_t              nativeBytes() const;                    // bytes owned outside the object; default 0
     virtual std::vector<std::string> inspectMembers() const;                 // one line per member, for `inspect`
     virtual std::string              serialTypeName() const;                 // serialized name; default typeName()
 
@@ -1573,6 +1586,19 @@ public:
 
 `inspectMembers()` describes the members as one-line strings such as `"randint(a, b) -> Integer"` or
 `"year: Integer"`.
+
+`nativeBytes()` is the size of the buffers the object owns outside itself, such as its elements, text or pixel data.
+The collector weighs it (see [the cadence](#the-garbage-collectors-cadence)), so override it in a type that can
+hold a large buffer, or a few discarded values of the type can exhaust memory before a collection runs. It must be
+O(1); an estimate such as a vector's `capacity()` is enough. A method that makes an existing value larger without
+allocating a new one reports it, then gives the collector a chance to run:
+
+```cpp
+const std::size_t before = buf.nativeBytes();
+buf.append(data);                                   // the object grew in place
+vm.arena().notePayloadGrowth(buf, before);
+vm.collectIfDue();                                  // every handle still needed must be rooted, as around alloc()
+```
 
 `Object` also has public members whose names start with `gc`, and `isBytesValue()`. They belong to the collector and
 the built-in types: don't override or call them. In particular, `gcNeedsRootRescan()` is only for objects that live
@@ -1720,7 +1746,9 @@ Stringification (in `builtins.hpp` / `collections.hpp`):
 
 UTF-8 (in `builtins.hpp`): `utf8Length(s)`, `utf8Starts(s)` (byte offset of each code point),
 `utf8DecodeAt(s, byteIndex)`, `utf8Encode(cp, out)` (appends), and `utf8ToUpperCp(cp)` / `utf8ToLowerCp(cp)` for
-ASCII, Latin-1 and Latin Extended-A letters. They accept invalid UTF-8 without reading out of bounds.
+ASCII, Latin-1 and Latin Extended-A letters. The readers accept invalid UTF-8 without reading out of bounds.
+`utf8Encode` throws `utf8Encode: U+<hex> is not a Unicode scalar value (above U+10FFFF or a surrogate)` for a
+code point that has no UTF-8 form, and leaves `out` unchanged.
 
 Keys (in `collections.hpp`): `requireHashable(object)` and `requireUsableKey(arena, object)` throw for a value
 that cannot be a key; `keysEqual(arena, stored, key)` is the equality of two handles
@@ -1928,7 +1956,7 @@ public:
     const std::string&              returnType() const;
 
     Handle call  (KiritoVM&, std::span<const Handle> args) override;                     // binds defaults
-    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg>);   // shape 3 only
+    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg>);   // as a Kirito call
 
     // Bind positional + named against the declared signature into a flat positional vector
     // (fills defaults, throws on unknown / duplicate / missing arguments). Shape 2 only.
@@ -1936,6 +1964,9 @@ public:
                                  std::span<const NamedArg> named) const;
 };
 ```
+
+`callKw` follows the rule of a Kirito call: shape 3 receives the keywords, shape 2 binds them with `bindArgs`,
+and shape 1 accepts none (`<name>() got an unexpected keyword argument '<k>'`); without keywords it is `call`.
 
 Its Kirito type name is `Function`, the same as a Kirito function's. `applyCall` is the simplest way to call any
 callable with keyword arguments.
@@ -1987,7 +2018,6 @@ public:
     void        registerModule(std::string name, ModuleFactory factory);
     template<class T> void install();                                    // T : NativeModule
     void        registerSourceModule(std::string name, std::string_view source);
-    void        installStandardLibrary();                                // already done by the constructor
     Handle      importModule(const std::string& name);
     void        addLibPath(std::string dir);
     const std::vector<std::string>& libPaths() const;
@@ -2014,7 +2044,10 @@ public:
     // GC control and statistics
     void        collectGarbage();                // a major collection now
     void        minorCollect();
+    void        collectIfDue();                  // the collection payload growth asks for, if any (a safe point)
     void        setGcThreshold(std::size_t n);   // collect every n allocations, every 8th time fully
+    static constexpr std::size_t maxGcThreshold();          // SIZE_MAX / 8
+    static void requireGcThreshold(std::size_t n);          // throws unless 1 <= n <= maxGcThreshold()
     void        setGcEnabled(bool on);           // GcPauseScope
     bool        gcEnabled() const;
     std::size_t liveCount() const;               // O(capacity)
@@ -2049,10 +2082,26 @@ Public members not listed here (`acquireStack`, `protoGet`, `pinConst`, `internC
 
 ### The garbage collector's cadence
 
-By default a minor collection runs every 32,768 allocations. A major one runs after 4 times as many allocations as
-there were live objects after the previous one, but at least 131,072. The cost of collecting thus stays a constant
-factor per allocation, however large the heap is. `setGcThreshold(n)` fixes both intervals and turns the adaptation
-off.
+By default a minor collection runs every 32,768 allocations. A major one runs after 4 times as many
+allocations as there were live objects after the previous one, but at least 131,072. The cost of collecting
+thus stays a constant factor per allocation, however large the heap is. `setGcThreshold(n)` fixes both
+intervals and turns the adaptation off: a minor collection every `n` allocations, a major one every `8 * n`.
+`n` must be from 1 to `maxGcThreshold()` (`SIZE_MAX / 8`, so that `8 * n` fits); 0 or a larger value throws
+`setGcThreshold: the threshold must be from 1 to <max>, got <n>` and keeps the threshold in force. The
+dispatcher's `setGcThreshold(0)` is different: it means "pin nothing" (see
+[`KiritoDispatcher`](#kiritodispatcher-in-dispatcher-hpp-the-recommended-way)).
+
+The standard library is registered by the constructor, once. There is no call to register it again: that would
+replace a module you registered under a standard name, such as a `sys` you disabled.
+
+The bytes values own outside themselves (`Object::nativeBytes()`: a Matrix's numbers, a String's text, a List's
+elements) are a second trigger, since a single object can own hundreds of megabytes. A minor collection also runs once
+32 MB of them have been allocated, or grown in place, since the last collection, and a major one once the bytes that
+reached the old generation since the last major (promoted by minor collections, or grown in place by old values) equal
+what the last major found live, but at least 64 MB. Memory in use thus stays within about twice the live data plus
+those amounts, and a major collection, which costs O(live objects), still comes at most once per as many bytes
+allocated as are live. This trigger is active under `setGcThreshold(n)` too; with collection paused, nothing
+runs.
 
 ### The inlining switch
 
@@ -2081,7 +2130,7 @@ struct RootScope {                          // roots for a C++ scope (the rootin
 template <std::size_t N> class AuxRoots {   // N root slots that nested RootScopes cannot drop
 public:
     explicit AuxRoots(KiritoVM& vm);
-    Handle& operator[](std::size_t i);
+    Handle& operator[](std::size_t i);      // throws `AuxRoots: slot <i> is out of range for <N> slots`
 };
 
 struct GcPauseScope { explicit GcPauseScope(KiritoVM& v); ~GcPauseScope(); };   // no automatic GC
@@ -2107,6 +2156,7 @@ public:
     std::size_t   capacity() const;              // slots allocated so far; never shrinks
     std::uint64_t hashSeed() const;              // per-VM seed of Dict/Set bucket placement
     template <class Fn> void forEachLive(Fn fn); // fn(Object&) for every live object; must not allocate
+    void notePayloadGrowth(const Object& o, std::size_t before);  // o grew in place from `before` nativeBytes
 };
 ```
 

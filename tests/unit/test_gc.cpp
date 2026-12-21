@@ -47,14 +47,12 @@ while i < 200000:
     // v1.15 A05-1.
     {
         KiritoVM a;
-        a.installStandardLibrary();
         a.setGcThreshold(1);  // every allocation collects: promote A's globals, then hammer the barrier
         a.runSource("var seed = 1");
         a.collectGarbage();
         a.collectGarbage();  // A's global scope is now OLD (survived a major)
 
         KiritoVM b;  // ...and now B is the most recently constructed VM on this thread
-        b.installStandardLibrary();
         b.setGcThreshold(1);
         b.runSource("var other = 2");
 
@@ -86,7 +84,7 @@ while i < 200000:
     // C++ because the count of registered roots has no Kirito surface (a timing test would be flaky).
     {
         auto rootsPerPull = [](const std::string& loop, int n) {
-            KiritoVM vm; vm.installStandardLibrary();
+            KiritoVM vm;
             std::size_t peak = 0;
             vm.registerGlobal("probe", vm.alloc(std::make_unique<NativeFunction>("probe",
                 [&peak](KiritoVM& v, std::span<const Handle> a) -> Handle {

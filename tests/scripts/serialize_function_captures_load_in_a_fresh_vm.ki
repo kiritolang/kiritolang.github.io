@@ -4,6 +4,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var dir = path.join(path.gettempdir(), "kirito_serialize_fresh_vm")
 discard path.mkdir(dir, existok = True)
 var at = Function(name): return path.join(dir, name).replace("\\", "/")
@@ -48,9 +49,9 @@ with io.open(at("writer.ki"), "w") as f:
 var reader = "var io = import(\"io\")\nvar fs = import(\"serialize\").load(\"" + at("blob.bin") + "\")\nfor fn in fs:\n    io.print(fn())\n"
 with io.open(at("reader.ki"), "w") as f:
     f.write(reader)
-var w = sys.createprocess([path.executable, "-w", at("writer.ki")])
+var w = sys.createprocess(kc.command + ["-w", at("writer.ki")])
 io.print("dumped", w["code"], w["stderr"])
-var r = sys.createprocess([path.executable, "-w", at("reader.ki")])
+var r = sys.createprocess(kc.command + ["-w", at("reader.ki")])
 io.print("loaded", r["code"], r["stderr"])
 io.write(r["stdout"])
 discard path.rmtree(dir)

@@ -742,6 +742,7 @@ public:
     explicit BigIntVal(bigint::Big v) : val(std::move(v)) { initialized_ = true; }
 
     bool truthy() const override { return !val.isZero(); }
+    std::size_t nativeBytes() const override { return val.mag.capacity() * sizeof(uint32_t); }
     std::string str(StringifyCtx&) const override { return bigint::toString(val, 10); }
 
     bool hashable() const override { return true; }

@@ -19,7 +19,6 @@ using namespace kirito;
 // Run `src` in a fresh stdlib VM; return stringified result, or "ERR:<msg>" if it threw.
 static std::string run1(bool inlining, const std::string& src) {
     KiritoVM vm;
-    vm.installStandardLibrary();
     vm.setInliningEnabled(inlining);
     try { return vm.stringify(vm.runSource(src)); }
     catch (const KiritoError& e) { return std::string("ERR:") + e.what(); }
@@ -314,8 +313,8 @@ int main() {
     //      usage and both modes yield identical values; this locks that setInliningEnabled is honored and
     //      that inlining is result-preserving even under the debug switch. ----
     {
-        KiritoVM v1; v1.installStandardLibrary(); v1.setInliningEnabled(true);
-        KiritoVM v2; v2.installStandardLibrary(); v2.setInliningEnabled(false);
+        KiritoVM v1; v1.setInliningEnabled(true);
+        KiritoVM v2; v2.setInliningEnabled(false);
         const char* prog = "var sq = Function(x): return x * x\nvar t = 0\nfor i in range(10):\n t = t + sq(i)\nt";
         CHECK(v1.stringify(v1.runSource(prog)) == v2.stringify(v2.runSource(prog)));
         CHECK(v1.inliningEnabled() == true && v2.inliningEnabled() == false);

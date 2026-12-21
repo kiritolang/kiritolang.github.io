@@ -1,0 +1,48 @@
+# dump stores Bytes as they are: 50000 random bytes made a 75000-byte blob, because Bytes travelled as the
+# latin-1 String of their bytes, two bytes in UTF-8 for each byte from 0x80. The record is the documented one
+# (tag 14, the length, the bytes), so the blob is the bytes plus 18 bytes of framing. serialize, whose blob is a
+# String, writes them as text with one character per byte. Every byte value, empty Bytes, Bytes as a Dict key
+# and shared by two Lists round-trip through both. Blobs of the earlier formats (dump 1, KSER1), which hold
+# Bytes as a native state, still load; the new records are refused in them, and damaged new records throw.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+var random = import("random")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return String(e)
+var u32 = Function(n): return Bytes([n % 256, n // 256 % 256, n // 65536 % 256, 0])
+
+var noise = random.Random(31337).choice
+var b = Bytes(List(map(Function(i): return noise(range(256)), range(50000))))
+io.print(len(dump.dumps(b)), len(dump.dumps(b)) == len(b) + 18, dump.loads(dump.dumps(b)) == b)
+io.print(serialize.loads(serialize.dumps(b)) == b)
+
+var every = Bytes(List(range(256)))
+for entry in [["dump", dump], ["serialize", serialize]]:
+    var name, codec = entry
+    var trip = Function(v): return codec.loads(codec.dumps(v))
+    var shared = trip([every, every])
+    var keyed = trip({Bytes([1, 2]): "k", "v": Bytes()})
+    io.print(name, trip(every) == every, trip(Bytes()) == Bytes(), type(trip(every)), id(shared[0]) == id(shared[1]),
+             keyed[Bytes([1, 2])], keyed["v"] == Bytes())
+
+# The current records from the documented layouts: "KDMP", version 2, count 1, tag 14, length, bytes, root 0;
+# serialize: Y, the length of the text in bytes, the text (0xE9 is é, two bytes).
+io.print(dump.dumps(Bytes([0, 255, 65])) == "KDMP".encode() + Bytes([2]) + u32(1) + Bytes([14]) + u32(3) + Bytes([0, 255, 65]) + u32(0))
+io.print(serialize.dumps(Bytes([65, 233, 66])))
+
+# Format 1: a native Stateful (tag 13) named Bytes whose state is the String of the bytes read as latin-1.
+var state = Bytes([0, 255, 65]).decode("latin-1")
+var old = "KDMP".encode() + Bytes([1]) + u32(2) + Bytes([13]) + u32(5) + "Bytes".encode() + u32(1) + Bytes([4]) + u32(len(state.encode())) + state.encode() + u32(0)
+io.print(dump.loads(old) == Bytes([0, 255, 65]))
+io.print(serialize.loads("KSER1 2 Q 5 Bytes 1 S " + String(len(state.encode())) + " " + state + " 0") == Bytes([0, 255, 65]))
+
+# New records in old blobs, and damaged new records.
+io.print(attempt(Function(): return dump.loads("KDMP".encode() + Bytes([1]) + u32(1) + Bytes([14]) + u32(0) + u32(0))))
+io.print(attempt(Function(): return serialize.loads("KSER1 1 Y 1 a 0")))
+io.print(attempt(Function(): return serialize.loads("KSER2 1 Y 2 ā 0")))
+io.print(attempt(Function(): return dump.loads("KDMP".encode() + Bytes([2]) + u32(1) + Bytes([14]) + u32(9) + Bytes([1, 2]))))
+io.print(attempt(Function(): return dump.loads("KDMP".encode() + Bytes([3]) + u32(0) + u32(0))))

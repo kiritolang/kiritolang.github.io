@@ -6,6 +6,7 @@ var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var time = import("time")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var root = path.join(path.gettempdir(), "kirito_cli_paths_" + String(time.timens()))
 var program = path.join(root, "main.ki")
 var lib = path.join(root, "lib")
@@ -22,7 +23,7 @@ put(path.join(second, "fromenv.ki"), "var name = \"fromenv\"\n")
 put(path.join(pkg, "mypkg.ki"), "var name = \"mypkg\"\n")
 var ki = Function(options, source):
     put(program, source)
-    var r = sys.createprocess([path.executable] + options + [program])
+    var r = sys.createprocess(kc.command + options + [program])
     return [r["code"], r["stdout"].strip(), r["stderr"].replace(program, "<prog>").strip()]
 
 var imports = "var io = import(\"io\")\nio.print(import(\"fromlib\").name, import(\"fromenv\").name, import(\"mypkg\").name)\n"

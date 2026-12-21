@@ -62,11 +62,20 @@ public:
     // they mark just that card. insertElem SHIFTS [i,end), moving young children off their cards, so it
     // conservatively markAll()s when old (one full rescan next minor). Removal/reorder ops (pop/erase/
     // reverse/sort) also shift and must call gcReorderShift() — see below and their sites in runtime.hpp.
-    void append(ObjectArena& arena, Handle h) { gcWriteBarrier(arena, this, h, elems.size()); elems.push_back(h); }
+    std::size_t nativeBytes() const override { return elems.capacity() * sizeof(Handle); }
+    void append(ObjectArena& arena, Handle h) {
+        gcWriteBarrier(arena, this, h, elems.size());
+        if (elems.size() < elems.capacity()) { elems.push_back(h); return; }
+        const std::size_t before = ListVal::nativeBytes();   // the storage moves: an old list's growth counts
+        elems.push_back(h);
+        arena.notePayloadGrowth(*this, before);
+    }
     void setElem(ObjectArena& arena, std::size_t i, Handle h) { gcWriteBarrier(arena, this, h, i); elems[i] = h; }
     void insertElem(ObjectArena& arena, std::size_t i, Handle h) {
         bool shifts = i < elems.size();
+        const std::size_t before = ListVal::nativeBytes();
         elems.insert(elems.begin() + static_cast<std::ptrdiff_t>(i), h);
+        arena.notePayloadGrowth(*this, before);
         gcWriteBarrier(arena, this, h, i);
         if (shifts && !gcYoung()) cards.markAll();   // [i,end) moved to new indices -> cards stale
     }
@@ -196,6 +205,7 @@ public:
         slots_[slot] = kDead;
     }
     bool full() const { return used_ * 4 >= slots_.size() * 3; }
+    std::size_t bytes() const { return slots_.capacity() * sizeof(int32_t); }
     void clear() {
         slots_.assign(kMinSize, kEmpty);
         used_ = 0;
@@ -241,6 +251,7 @@ public:
     mutable bool probing_ = false;   // a probe (runs user _hash_/_eq_) is in flight — reject nested mutation
 
     ValueKind kind() const override { return ValueKind::Dict; }
+    std::size_t nativeBytes() const override { return entries.capacity() * sizeof(Entry) + index.bytes(); }
     std::string typeName() const override { return "Dict"; }
     bool truthy() const override { return count > 0; }
 
@@ -278,12 +289,14 @@ public:
         // insert: append the entry only AFTER the probe, so a GC fired by _hash_/_eq_ saw a consistent
         // dict (the append below is a C++ vector op, never a Kirito allocation, so no GC lands mid-write).
         std::size_t np = entries.size();
+        const std::size_t before = DictVal::nativeBytes();
         entries.push_back(Entry{key, value, h});
         index.place(slot, np);
         ++count;
         gcWriteBarrier(arena, this, key, np);
         gcWriteBarrier(arena, this, value, np);
         if (index.full()) reindex(tombstones * 2 >= entries.size());
+        arena.notePayloadGrowth(*this, before);
     }
     const Handle* find(const ObjectArena& arena, Handle key) const {
         const Object& k = arena.deref(key);
@@ -438,6 +451,7 @@ public:
     mutable bool probing_ = false;
 
     ValueKind kind() const override { return ValueKind::Set; }
+    std::size_t nativeBytes() const override { return entries.capacity() * sizeof(Entry) + index.bytes(); }
     std::string typeName() const override { return "Set"; }
     bool truthy() const override { return count > 0; }
 
@@ -464,11 +478,13 @@ public:
         std::size_t slot = 0;
         if (probe(arena, value, h, slot) >= 0) return false;
         std::size_t np = entries.size();
+        const std::size_t before = SetVal::nativeBytes();
         entries.push_back(Entry{value, h});
         index.place(slot, np);
         ++count;
         gcWriteBarrier(arena, this, value, np);
         if (index.full()) reindex(tombstones * 2 >= entries.size());
+        arena.notePayloadGrowth(*this, before);
         return true;
     }
     bool remove(ObjectArena& arena, Handle value) {

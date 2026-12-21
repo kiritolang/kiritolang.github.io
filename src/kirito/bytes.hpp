@@ -37,6 +37,7 @@ public:
     bool truthy() const override { return !data.empty(); }
 
     bool isBytesValue() const override { return true; }
+    std::size_t nativeBytes() const override { return data.size(); }
 
     // repr: b'...' with printable ASCII verbatim and \xHH / \n \t \r \\ \' for the rest.
     std::string str(StringifyCtx&) const override {

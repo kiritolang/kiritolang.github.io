@@ -41,6 +41,9 @@ void handleBasics() {
     CHECK_THROWS_MSG(vm.arena().deref(Handle{}), "dangling handle (stale generation)");
     CHECK(vm.none().generation != 0 && vm.makeInt(1).generation != 0);
     CHECK_THROWS_MSG(vm.arena().deref(Handle{0xFFFFFFFFu, 7}), "dangling handle (slot out of range)");
+    // holds(h) answers whether deref(h) would succeed, without throwing.
+    CHECK(!vm.arena().holds(Handle{}) && !vm.arena().holds(Handle{0xFFFFFFFFu, 7}) && vm.arena().holds(vm.none()));
+    CHECK(!vm.arena().holds(Handle{vm.none().slot, vm.none().generation + 1}));
     // Equality is identity; interned values share a handle.
     RootScope rs(vm);
     Handle a = rs.add(vm.makeString("x")), b = rs.add(vm.makeString("x"));
@@ -64,6 +67,7 @@ void handleBasics() {
     }
     CHECK(reused.slot == slot && reused.generation != old.generation);
     CHECK(!alive(vm, old) && Value(vm, reused).asStringRef().rfind("fresh-", 0) == 0);
+    CHECK(!vm.arena().holds(old) && vm.arena().holds(reused));
 }
 
 void rootScopeContract() {
@@ -179,6 +183,9 @@ void auxRootsContract() {
     {
         AuxRoots<3> roots(vm);
         CHECK(roots[0] == Handle{} && roots[2] == Handle{});           // slots start empty
+        // A slot past the end is reported, not written into memory beyond the slots.
+        CHECK_THROWS_MSG(roots[3], "AuxRoots: slot 3 is out of range for 3 slots");
+        CHECK_THROWS_MSG(roots[SIZE_MAX], ("AuxRoots: slot " + std::to_string(SIZE_MAX) + " is out of range").c_str());
         // A slot written from inside a callback with its own RootScope (the documented use).
         auto callback = [&roots, &vm](int i) {
             RootScope inner(vm);
@@ -192,6 +199,19 @@ void auxRootsContract() {
         vm.minorCollect();
         CHECK(alive(vm, roots[2]));
         kept = roots[0];
+    }
+    vm.collectGarbage();
+    CHECK(!alive(vm, kept));
+    {   // A single slot, and a failed access inside a scope leaves the registration balanced.
+        AuxRoots<1> one(vm);
+        try {
+            one[1] = vm.none();
+            CHECK(false);
+        } catch (const KiritoError&) {
+        }
+        one[0] = kept = fresh(vm, "one");
+        vm.collectGarbage();
+        CHECK(alive(vm, kept));
     }
     vm.collectGarbage();
     CHECK(!alive(vm, kept));

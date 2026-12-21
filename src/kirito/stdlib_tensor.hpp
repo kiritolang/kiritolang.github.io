@@ -79,6 +79,11 @@ public:
     }
 
     bool truthy() const override { return size() != 0; }
+    std::size_t nativeBytes() const override {
+        const std::size_t data = isComplex() ? std::get<CT>(store).data.capacity() * sizeof(cdouble)
+                                             : std::get<FT>(store).data.capacity() * sizeof(double);
+        return data + (grad ? grad->data.capacity() * sizeof(double) : 0);
+    }
 
     // The autograd graph keeps its inputs reachable for the GC.
     void children(std::vector<Handle>& out) const override {

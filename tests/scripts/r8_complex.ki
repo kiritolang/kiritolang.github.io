@@ -36,9 +36,9 @@ var cmp = Function(z, expected): return z.compare(expected, 1e-9, 1e-12)
 ok(String(C(0.5, 0.25)) == "0.5+0.25i", "str fractional 0.5+0.25i")
 ok(String(C(1e10, -2e-3)) == "10000000000.0-0.002i", "str scientific magnitudes")
 ok(String(C(7, 0)) == "7.0+0.0i", "str integral real")
-# only the IMAGINARY -0.0 is collapsed to +0.0; a -0.0 REAL part is printed as-is.
-ok(String(C(-0.0, 0)) == "-0.0+0.0i", "str keeps -0.0 real, normalizes +0.0 imag")
-ok(String(C(2, -0.0)) == "2.0+0.0i", "str normalizes -0.0 imag to +0.0")
+# both parts print as String(Float) prints them, sign of a zero included
+ok(String(C(-0.0, 0)) == "-0.0+0.0i", "str keeps -0.0 real and +0.0 imag")
+ok(String(C(2, -0.0)) == "2.0-0.0i", "str keeps the sign of a -0.0 imag")
 # nested in a Dict value uses complexToString too
 ok(String({"z": C(1, -1)}) == "{'z': 1.0-1.0i}", "Complex as a Dict value")
 

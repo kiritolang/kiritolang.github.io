@@ -42,12 +42,11 @@ inline bool cClose(cdouble a, cdouble b, double relTol, double absTol) {
 }
 
 // Render a complex value as "a+bi" / "a-bi" (negative zero on the imaginary part normalized away).
+// The imaginary part is printed as String(Float) prints it, so its sign is the one String(z.im) shows
+// (`0.0-0.0i` for a -0.0 part, as `z.im` is -0.0); "+" is added only when that text has no sign.
 inline std::string complexToString(cdouble z) {
-    double im = z.imag();
-    if (im == 0.0) im = 0.0;  // collapse -0.0 -> +0.0 so we never print "+-0.0i"
-    std::string s = floatToString(z.real());
-    if (im < 0.0) return s + "-" + floatToString(-im) + "i";
-    return s + "+" + floatToString(im) + "i";
+    const std::string im = floatToString(z.imag());
+    return floatToString(z.real()) + (im.front() == '-' ? "" : "+") + im + "i";
 }
 
 // ------------------------------------------------------------------- the Complex number value
@@ -219,6 +218,7 @@ public:
     ComplexMatrixVal(std::size_t r, std::size_t c, cdouble fill = cdouble(0.0, 0.0))
         : t(tensor::Shape{r, c}, fill) {}
     explicit ComplexMatrixVal(tensor::Tensor<cdouble> tt) : t(std::move(tt)) {}
+    std::size_t nativeBytes() const override { return t.data.capacity() * sizeof(cdouble); }
 
     std::size_t rows() const { return t.shape.empty() ? 0 : t.shape[0]; }
     std::size_t cols() const { return t.shape.size() < 2 ? 0 : t.shape[1]; }
@@ -631,7 +631,11 @@ public:
             return cpx::make(vm, cpx::cpow(cpx::asComplex(vm, a[0]), cpx::asComplex(vm, a[1])));
         });
         m.fn("cbrt", {{"z"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return cpx::make(vm, std::pow(cpx::asComplex(vm, a[0]), cdouble(1.0 / 3.0, 0.0)));
+            // std::pow takes 0 through exp(log 0 / 3), whose zero signs C leaves unspecified: the root of a zero
+            // is exactly 0+0i, as sqrt's is.
+            const cdouble z = cpx::asComplex(vm, a[0]);
+            if (z == cdouble(0.0, 0.0)) return cpx::make(vm, cdouble(0.0, 0.0));
+            return cpx::make(vm, std::pow(z, cdouble(1.0 / 3.0, 0.0)));
         });
 
         // -------- complex matrices --------

@@ -10,6 +10,7 @@ var path = import("path")
 var sys = import("sys")
 var time = import("time")
 var math = import("math")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var threw = Function(f):
     try:
@@ -470,7 +471,7 @@ var exitprobe = tmpfile("exit_probe.ki")
 var runExit = Function(body):
     with io.open(exitprobe, "w") as f:
         f.write("var sys = import(\"sys\")\n" + body + "\n")
-    return sys.createprocess([path.executable, exitprobe])["code"]
+    return sys.createprocess(kc.command + [exitprobe])["code"]
 
 assert runExit("sys.exit(0)") == 0
 assert runExit("sys.exit(3)") == 3
@@ -479,10 +480,10 @@ if sys.platform != "windows":                      # POSIX truncates the exit co
     assert runExit("sys.exit(257)") == 1
     assert runExit("sys.exit(-1)") == 255          # -1 -> 255
 assert runExit("sys.exit()") == 0                  # no arg -> 0
-var strexit = sys.createprocess([path.executable, exitprobe, "unused"])
+var strexit = sys.createprocess(kc.command + [exitprobe, "unused"])
 with io.open(exitprobe, "w") as f:
     f.write("var sys = import(\"sys\")\nsys.exit(\"boom\")\n")
-var strres = sys.createprocess([path.executable, exitprobe])
+var strres = sys.createprocess(kc.command + [exitprobe])
 assert strres["code"] == 1                         # a non-Integer message exits 1, not 0
 assert "boom" in strres["stderr"]
 path.remove(exitprobe)

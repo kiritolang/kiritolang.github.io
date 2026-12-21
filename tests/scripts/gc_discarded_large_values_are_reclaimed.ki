@@ -1,0 +1,59 @@
+# Values that own a large buffer (a Matrix's numbers, a String's text, a BigInt's digits, ...) count toward the
+# garbage collector's trigger by their size, not as one allocation each: 1 GB of discarded values of every such
+# type are reclaimed as the program goes. Before, a collection waited for an allocation count that a few huge
+# values never reach, and 40 discarded 4000x4000 matrices exhausted 2 GB. A BytesIO and a List that grow after
+# they were made (extend repeats one chunk, so the growth allocates nothing) count too.
+# The peak memory is read from /proc/self/status where it exists (Linux); elsewhere the run completing is the
+# check. The bound leaves room: a collector may hold about twice what is live plus some slack, and
+# AddressSanitizer keeps up to 256 MB of freed memory in quarantine (the peak is about 520 MB there, 240 MB in a
+# release build; without the payload trigger the 32 matrices alone stay resident, 1 GB). Every buffer is filled
+# with non-zero data, so its memory is really in use (untouched zero pages are not). Values are made in a
+# function so nothing else refers to them.
+var io = import("io")
+var path = import("path")
+var matrix = import("matrix")
+var complex = import("complex")
+var tensor = import("tensor")
+var int = import("int")
+
+var MB = 1024 * 1024
+var filledbytesio = Function():
+    var b = io.BytesIO()
+    discard b.write("y" * (32 * MB))
+    return b
+var chunk = [1] * (512 * 1024)
+var grownlist = Function():
+    var xs = []
+    for i in range(8):
+        xs.extend(chunk)
+    return xs
+# A 256 kB BigInt, made once: building a large one is slow, adding 1 to it is not and makes a new one.
+var bigbase = int.big(2) ** (2 * MB)
+# [type, how many, a maker of one value of about 32 MB (a BigInt: 256 kB)]
+var makers = [
+    ["Matrix", 32, Function(): return matrix.ones(1024, 4096)],
+    ["ComplexMatrix", 32, Function(): return complex.ones(1024, 2048)],
+    ["Tensor", 32, Function(): return tensor.ones([4096, 1024])],
+    ["String", 32, Function(): return "x" * (32 * MB)],
+    ["Bytes", 32, Function(): return Bytes([7]) * (32 * MB)],
+    ["BigInt", 4000, Function(): return bigbase + 1],
+    ["List", 32, Function(): return [0] * (4 * MB)],
+    ["BytesIO", 32, filledbytesio],
+    ["grown List", 32, grownlist],
+]
+for entry in makers:
+    var name, count, make = entry
+    var made = 0
+    for i in range(count):
+        made = made + (1 if make() != None else 0)
+    io.print(name, made)
+
+# VmHWM: the most resident memory the process ever had, in kB.
+var peakmb = Function():
+    with io.open("/proc/self/status") as f:
+        for line in f.read().split("\n"):
+            if line.startswith("VmHWM:"):
+                return Integer(line.split()[1]) // 1024
+    throw "no VmHWM in /proc/self/status"
+var bounded = peakmb() < 768 if path.exists("/proc/self/status") else True
+io.print("peak under 768 MB:", bounded)

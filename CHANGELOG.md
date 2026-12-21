@@ -6,6 +6,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Breaking
 
+- C++ API: `installStandardLibrary()` is private; the constructor installs the standard library. A second call
+  replaced every module an embedder had registered under a standard name, such as a disabled `sys`.
 - **Integer overflow throws.** `+ - * // **`, unary `-`, `abs`, `sum`, `divmod` and the index of `enumerate`
   throw `integer overflow: … is out of the Integer range` instead of wrapping at 64 bits. Use `int.BigInt` for
   exact results of any size and the new `bits` module for arithmetic that wraps on purpose.
@@ -125,6 +127,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `bitand` and the other bit functions, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `cast`, `field`, bytes in
   either order and hex, compare and hash by value with Integer, BigInt and Float, and can be serialized.
 - `Object::serialTypeName()`: the name a native type's state is stored under (default: its type name).
+- `Object::nativeBytes()`: the bytes a value owns outside itself, which the collector weighs;
+  `ObjectArena::notePayloadGrowth` and `KiritoVM::collectIfDue` for a value that grows in place.
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
 
 ### Example programs
@@ -305,6 +309,22 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   both throw `expected a scope (global(), newScope or newModuleScope), got '<type>'`.
 - C++ API: `value()` and `vm()` of an empty `PinnedHandle` used a null VM pointer; they throw
   `empty PinnedHandle (no VM)`.
+- C++ API: a `Value` of one VM used with a `Value` of another (an operator, `equals`, `contains`, `setAttr`,
+  `call`, `Value(vm, value)`, a `List`/`Dict`/`Set` constructor, insertion or lookup) read an unrelated
+  object; it throws `<operation>: the Value belongs to another KiritoVM`. An empty right operand reports
+  itself.
+- C++ API: `AuxRoots<N>::operator[]` with an index of `N` or more wrote past its slots; it throws.
+- C++ API: a `NativeFunction` made from an empty `std::function` threw `std::bad_function_call` at its first
+  call, and `callKw` on a function that is not keyword-aware did the same; the constructor throws, and
+  `callKw` binds keywords like a Kirito call. A signature that names a parameter twice is rejected when it is
+  made.
+- C++ API: `setGcThreshold(0)` collected at every allocation, and a threshold above `SIZE_MAX / 8` wrapped its
+  major interval; both throw (`KiritoVM::maxGcThreshold()`). The dispatcher's `setGcThreshold(0)` still pins
+  nothing. `ki --gc-threshold` and `KIRITO_GC_THRESHOLD` above the maximum are a usage error.
+- C++ API: `KiritoDispatcher::addLibPath` before the main VM existed gave it the directory twice.
+- C++ API: a `registerModule` factory that returns something other than a module is reported at the import,
+  naming the module, and is not cached.
+- C++ API: `utf8Encode` of a code point above U+10FFFF or of a surrogate wrote invalid UTF-8; it throws.
 - `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
   garbage collection ran, for example `max(range(100000, 900000, 7))`.
 - Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers
@@ -493,3 +513,23 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   header/stream`.
 - Docs: the getting-started page gave the old import order, and the `sys` page said that an empty value removes
   a variable on Windows.
+- The garbage collector counted objects, not the memory they own, so a few huge values never triggered a
+  collection: 40 discarded 4000x4000 matrices exhausted 2 GB. The bytes a value owns outside itself (a
+  Matrix's numbers, a String's text, a List's elements, a BigInt's digits, a Tensor, Bytes, a BytesIO) now
+  count too, also when a value grows in place; memory in use stays within about twice the live data plus 96
+  MB. C++ types report theirs through the new `Object::nativeBytes()`.
+- A `Function` stored as a class variable and called through an instance, with no parameter for the instance,
+  reported "'f' takes 0 positional argument(s) but 0 were given"; the counts include the instance, which the
+  message says: `... but 1 were given (counting the bound receiver)`.
+- A function loaded by `serialize` or `dump` was named `__kirito_deser_result__` in errors and tracebacks,
+  whose columns were shifted by that name; it keeps its own name. `dump` writes format 2 and `serialize`
+  `KSER2`, which carry the name; blobs of the earlier formats still load (their functions show as anonymous).
+- `dump` stored Bytes as a latin-1 String, 1.5 times their size for random data (50000 bytes took 75106); it
+  stores them as they are. `serialize` writes them as one character per byte.
+- A short `\U` escape in a regex said `incomplete \x/\u escape`; each of `\x`, `\u` and `\U` names itself and
+  its digit count: `incomplete \U escape (8 hex digits expected)`.
+- A Complex with a -0.0 imaginary part printed `+0.0i`, unlike its `.im`; both parts print as `String(Float)`
+  does: `complex.of(0.0, -0.0)` is `0.0-0.0i`. `complex.cbrt` of a zero is exactly `0+0i`.
+- Tests: goldens that start a `ki` child run it with `--no-inline` when they run with it (through
+  `kichild.ki`), and the `--gc-threshold 1` twins pass the threshold to children in `KIRITO_GC_THRESHOLD`;
+  `spec_net_tls` takes its port from the system.

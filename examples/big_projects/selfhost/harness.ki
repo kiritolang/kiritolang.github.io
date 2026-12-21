@@ -27,6 +27,7 @@ var TLS = "OpenSSL"
 # A guest call nests several host calls, so a guest program reaches only a fraction of the host's 1000 nested calls.
 var DEPTH = "recursion deeper than the host's call limit allows a guest"
 var SCALE = "a native complexity check: its 65536-bit loops through an interpreted interpreter take far over the time budget"
+var NATIVEMEMORY = "the native collector's handling of native buffers, measured as the process's peak memory: a guest's values are guest Lists"
 var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS, "scripts/probe_http_client_abuse": SOCKETS,
     "scripts/probe_surface": THREADS, "scripts/r10_net": SOCKETS, "scripts/r6_net": SOCKETS,
     "scripts/socket_connect_with_many_open_files": SOCKETS, "scripts/socket_extreme_time_limits": SOCKETS, "scripts/spec_net_primitives": SOCKETS,
@@ -34,7 +35,7 @@ var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS,
     "scripts/socket_error_paths_on_loopback": SOCKETS, "scripts/path_and_sys_inputs_are_checked": SOCKETS,
     "scripts/crypto_and_tls_without_openssl_say_so": SOCKETS, "scripts/net_socket_loopback_primitives": SOCKETS,
     "scripts/net_socket_fails_when_descriptors_run_out": SOCKETS, "scripts/getaddrinfo_without_a_type_lists_stream_and_dgram": SOCKETS,
-    "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH, "scripts/bits_wide_operations_scale": SCALE,
+    "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH, "scripts/bits_wide_operations_scale": SCALE, "scripts/gc_discarded_large_values_are_reclaimed": NATIVEMEMORY,
     "scripts/exceptions_deep": DEPTH, "scripts/recursion_limit_recovery_and_closures": DEPTH,
     "scripts/import_nesting_depth_and_paths": DEPTH}
 # What a program needs that the self-host cannot provide, or "".

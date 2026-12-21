@@ -17,6 +17,13 @@ var inlining = Function() -> Bool:
         assert "is recursive" in String(e), "inlining_probe failed for another reason: " + String(e)
         return True
 var inherited = [] if inlining() else ["--no-inline"]
+# The command line that starts a child the way this program runs, for sys.createprocess: `command + [file, ...]`.
+# The GC threshold reaches a child through the environment: the CTest twins that run a golden with
+# --gc-threshold 1 also set KIRITO_GC_THRESHOLD, which a child inherits.
+var command = [path.executable] + inherited
+# The same flags as text, for a command given to sys.shell after the quoted executable: `" -w"` becomes
+# `flagtext + " -w"`.
+var flagtext = "".join(List(map(Function(flag): return " " + flag, inherited)))
 
 # A new, empty directory for one golden; `tag` keeps runs of different goldens apart, the clock repeated runs.
 var scratch = Function(tag: String) -> String:
@@ -32,7 +39,7 @@ var write = Function(file: String, text: String) -> None:
 # inherited --no-inline, if any.
 # Returns [exit code, stdout, stderr], each stream stripped and with `dir` shown as <dir>.
 var runfile = Function(dir: String, file: String, options: List = [], args: List = []) -> List:
-    var r = sys.createprocess([path.executable] + inherited + options + [file] + args)
+    var r = sys.createprocess(command + options + [file] + args)
     return [r["code"], r["stdout"].replace(dir, "<dir>").strip(), r["stderr"].replace(dir, "<dir>").strip()]
 
 # Write `source` to `name` in `dir` and run it. Warnings are off unless `options` asks otherwise.

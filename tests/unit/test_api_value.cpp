@@ -105,8 +105,12 @@ void emptyValue() {
     CHECK_THROWS_MSG(-v, msg);
     CHECK_THROWS_MSG(v == Value(vm, 1), msg);
     CHECK_THROWS_MSG(static_cast<bool>(v), msg);
-    // An empty right operand names no object of the VM.
-    CHECK_THROWS_MSG(Value(vm, 1) + v, "dangling handle");
+    // An empty right operand is reported as such, before its {0, 0} handle could be read.
+    CHECK_THROWS_MSG(Value(vm, 1) + v, msg);
+    CHECK_THROWS_MSG(Value(vm, 1) == v, msg);
+    CHECK_THROWS_MSG(List(vm).push(v), msg);
+    CHECK_THROWS_MSG(Dict(vm).set(v, Value(vm, 1)), msg);
+    CHECK_THROWS_MSG(List(vm, {v}), msg);
     // Every typed wrapper's default constructor is an empty view too.
     CHECK_THROWS_MSG(List().size(), msg);
     CHECK_THROWS_MSG(Dict().size(), msg);
@@ -119,6 +123,77 @@ void emptyValue() {
     // Assigning a bound Value to an empty one makes it usable.
     v = Value(vm, 5);
     CHECK(v.bound() && v.asInt() == 5);
+}
+
+// A Handle is a bare index into one VM's arena, so a Value of VM `b` read in VM `a` names an unrelated object
+// there. Every operation that combines two Values compares their VMs and names itself in the error.
+void aValueOfAnotherVmIsRejected() {
+    KiritoVM a, b;
+    Value x(a, 1000), y(b, 2000);                        // boxed (not interned) Integers
+    // The danger is real: b's handle is a live slot of a as well, holding something else.
+    CHECK(a.arena().holds(y.handle()) && b.arena().holds(x.handle()));
+    const auto foreign = [](const char* who) { return std::string(who) + ": the Value belongs to another KiritoVM"; };
+    CHECK_THROWS_MSG(x + y, foreign("Value::operator+").c_str());
+    CHECK_THROWS_MSG(x - y, foreign("Value::operator-").c_str());
+    CHECK_THROWS_MSG(x * y, foreign("Value::operator*").c_str());
+    CHECK_THROWS_MSG(x / y, foreign("Value::operator/").c_str());
+    CHECK_THROWS_MSG(x % y, foreign("Value::operator%").c_str());
+    CHECK_THROWS_MSG(x.floordiv(y), foreign("Value::floordiv").c_str());
+    CHECK_THROWS_MSG(x.pow(y), foreign("Value::pow").c_str());
+    CHECK_THROWS_MSG(x == y, foreign("Value::operator==").c_str());
+    CHECK_THROWS_MSG(x != y, foreign("Value::operator!=").c_str());
+    CHECK_THROWS_MSG(x < y, foreign("Value::operator<").c_str());
+    CHECK_THROWS_MSG(x <= y, foreign("Value::operator<=").c_str());
+    CHECK_THROWS_MSG(x > y, foreign("Value::operator>").c_str());
+    CHECK_THROWS_MSG(x >= y, foreign("Value::operator>=").c_str());
+    CHECK_THROWS_MSG(x.equals(y), foreign("Value::equals").c_str());
+    CHECK_THROWS_MSG(Value::adopting(a, a.runSource("[1]\n")).contains(y), foreign("Value::contains").c_str());
+    // Re-hosting a Value on another VM.
+    CHECK_THROWS_MSG(Value(a, y), foreign("Value(vm, value)").c_str());
+    CHECK_THROWS_MSG(Value(a, String(b, "s")), foreign("Value(vm, value)").c_str());
+    // Attributes and calls.
+    Value obj = Value::adopting(a, a.runSource("class P:\n    var f = 0\nP()\n"));
+    CHECK_THROWS_MSG(obj.setAttr("f", y), foreign("Value::setAttr").c_str());
+    CHECK(obj.getAttr("f").asInt() == 0);                // nothing was written
+    Value f = Value::adopting(a, a.runSource("Function(v): return v\n"));
+    CHECK_THROWS_MSG(f.call({y}), foreign("a List, Dict, Set or call argument list").c_str());
+    CHECK(f.call({x}).asInt() == 1000);
+    // Containers: construction, insertion and lookups, none of which changes the container.
+    CHECK_THROWS_MSG(List(a, {1, y}), foreign("a List, Dict, Set or call argument list").c_str());
+    CHECK_THROWS_MSG(Set(a, {y}), foreign("a List, Dict, Set or call argument list").c_str());
+    CHECK_THROWS_MSG(Dict(a, {{"k", y}}), foreign("a List, Dict, Set or call argument list").c_str());
+    CHECK_THROWS_MSG(Dict(a, {{y, 1}}), foreign("a List, Dict, Set or call argument list").c_str());
+    List xs(a, {1, 2});
+    CHECK_THROWS_MSG(xs.push(y), foreign("List::push").c_str());
+    CHECK_THROWS_MSG(xs.push(String(b, "s")), foreign("Value(vm, value)").c_str());
+    CHECK_THROWS_MSG(xs.set(0, y), foreign("List::set").c_str());
+    CHECK_THROWS_MSG(xs.contains(y), foreign("Value::contains").c_str());
+    CHECK(xs.str() == "[1, 2]");
+    Dict d(a, {{"k", 1}});
+    Value key(b, "k");
+    CHECK_THROWS_MSG(d.set(key, x), foreign("Dict::set").c_str());
+    CHECK_THROWS_MSG(d.set(Value(a, "k"), y), foreign("Dict::set").c_str());
+    CHECK_THROWS_MSG(d.set("k", y), foreign("Value(vm, value)").c_str());
+    CHECK_THROWS_MSG(d.at(key), foreign("Dict::at").c_str());
+    CHECK_THROWS_MSG(d[key], foreign("Dict::at").c_str());
+    CHECK_THROWS_MSG(d.get(key, x), foreign("Dict::get").c_str());
+    CHECK_THROWS_MSG(d.tryGet(key), foreign("Dict::tryGet").c_str());
+    CHECK_THROWS_MSG(d.contains(key), foreign("Dict::contains").c_str());
+    CHECK_THROWS_MSG(d.has(key), foreign("Dict::contains").c_str());
+    CHECK_THROWS_MSG(d.remove(key), foreign("Dict::remove").c_str());
+    CHECK(d.str() == "{'k': 1}");
+    Set st(a, {1});
+    CHECK_THROWS_MSG(st.add(y), foreign("Set::add").c_str());
+    CHECK_THROWS_MSG(st.contains(y), foreign("Set::contains").c_str());
+    CHECK_THROWS_MSG(st.discard(y), foreign("Set::discard").c_str());
+    CHECK(st.str() == "{1}");
+    // Reads that never put the other Value's handle into this VM stay allowed: each side reads its own VM.
+    CHECK(Integer(a, 3).compare(Value(b, 3.0)) && Float(a, 2.5).compare(Value(b, 2.5)));
+    CHECK((String(a, "p") + String(b, "q")).utf8() == "pq");
+    CHECK(d.get(Value(a, "zz"), y).asInt() == 2000);      // an absent key returns the default as given
+    // The same operations within one VM are unaffected.
+    CHECK((x + Value(a, 1)).asInt() == 1001 && x < Value(a, 2000) && Value(a, x).asInt() == 1000);
+    CHECK(d.set(Value(a, "m"), x).at(Value(a, "m")).asInt() == 1000);
 }
 
 void kindTestsAndReads() {
@@ -552,6 +627,7 @@ void wrappersUnderGcPressure() {
 int main() {
     primitiveConstructors();
     emptyValue();
+    aValueOfAnotherVmIsRejected();
     kindTestsAndReads();
     universalReads();
     operatorsAtTheLimits();

@@ -179,6 +179,38 @@ void utf8Helpers() {
     std::string e;
     utf8Encode(0x1F600, e);
     CHECK(e == "\xf0\x9f\x98\x80");
+    // The bytes at each edge of the surrogate gap and the top of the code space (Unicode, table 3-7).
+    const auto enc = [](unsigned cp) { std::string o; utf8Encode(cp, o); return o; };
+    CHECK(enc(0xD7FF) == "\xed\x9f\xbf" && enc(0xE000) == "\xee\x80\x80" && enc(0x10FFFF) == "\xf4\x8f\xbf\xbf");
+    // No UTF-8 form: a surrogate, or anything above U+10FFFF. It throws and leaves `out` as it was.
+    CHECK_THROWS_MSG(enc(0xD800), "utf8Encode: U+D800 is not a Unicode scalar value (above U+10FFFF or a surrogate)");
+    CHECK_THROWS_MSG(enc(0xDBFF), "utf8Encode: U+DBFF is not a Unicode scalar value");
+    CHECK_THROWS_MSG(enc(0xDC00), "utf8Encode: U+DC00 is not a Unicode scalar value");
+    CHECK_THROWS_MSG(enc(0xDFFF), "utf8Encode: U+DFFF is not a Unicode scalar value");
+    CHECK_THROWS_MSG(enc(0x110000), "utf8Encode: U+110000 is not a Unicode scalar value");
+    CHECK_THROWS_MSG(enc(0x7FFFFFFF), "utf8Encode: U+7FFFFFFF is not a Unicode scalar value");
+    CHECK_THROWS_MSG(enc(0xFFFFFFFF), "utf8Encode: U+FFFFFFFF is not a Unicode scalar value");
+    std::string kept = "keep";
+    try {
+        utf8Encode(0xD800, kept);
+    } catch (const KiritoError&) {
+    }
+    CHECK(kept == "keep");
+    // Exhaustive over the code space and past it: every scalar value encodes to the shortest valid UTF-8 (judged
+    // by firstInvalidUtf8, a separate validator) and decodes back; every other value throws.
+    bool scalarsOk = true, othersThrow = true;
+    for (unsigned cp = 0; cp <= 0x110100; ++cp) {
+        const bool scalar = cp <= 0x10FFFF && (cp < 0xD800 || cp > 0xDFFF);
+        std::string o;
+        try {
+            utf8Encode(cp, o);
+            const std::size_t width = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+            scalarsOk = scalarsOk && scalar && o.size() == width && !firstInvalidUtf8(o) && utf8DecodeAt(o, 0) == cp;
+        } catch (const KiritoError&) {
+            othersThrow = othersThrow && !scalar && o.empty();
+        }
+    }
+    CHECK(scalarsOk && othersThrow);
     // Case mapping: ASCII, Latin-1, Latin Extended-A; anything else unchanged.
     CHECK(utf8ToUpperCp('a') == 'A' && utf8ToUpperCp('Z') == 'Z' && utf8ToUpperCp('1') == '1');
     CHECK(utf8ToUpperCp(0xE9) == 0xC9 && utf8ToUpperCp(0xFF) == 0x178 && utf8ToUpperCp(0xF7) == 0xF7 && utf8ToUpperCp(0xDF) == 0xDF);

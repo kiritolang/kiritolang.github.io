@@ -358,7 +358,7 @@ A Kirito function, a built-in and a built-in method each word these slightly dif
 
 | Message | Cause | Fix |
 |---|---|---|
-| `'<name>' takes <N> positional argument(s) but <M> were given` / `function takes <N> positional argument(s) but <M> were given` / `<name>() takes at most <N> positional argument(s) but <M> given` | Too many positional args to a named Kirito function, an anonymous one, a built-in. A method's `self` is not counted | Pass at most N |
+| `'<name>' takes <N> positional argument(s) but <M> were given` / `function takes <N> positional argument(s) but <M> were given` / `'<name>' takes <N> positional argument(s) but <M> were given (counting the bound receiver)` / `<name>() takes at most <N> positional argument(s) but <M> given` | Too many positional args to a named Kirito function, an anonymous one, a built-in. A method's `self` is not counted, unless the function has no parameter to receive it (a plain `Function` stored as a class variable and called through an instance): then both counts include the instance | Pass at most N; give a function called through an instance a first parameter for it |
 | `function got an unexpected keyword argument '<name>'` / `<fn>() got an unexpected keyword argument '<name>'` | Keyword not matching any parameter | Use a declared parameter name |
 | `function got multiple values for argument '<name>'` / `<fn>() got multiple values for argument '<name>'` | Same parameter given twice | Pass it once |
 | `function missing required argument '<name>'` / `<fn>() missing required argument '<name>'` | Required parameter unbound | Provide the argument |
@@ -848,7 +848,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `cannot serialize a Dict to JSON: two keys have the text '<key>'` | A Dict whose keys differ only in type, like `{1: "a", "1": "b"}` | Use keys with distinct text |
 | `json.stringify: indent too large (maximum 100)` | A huge `indent=` to `stringify` (would overflow/OOM the pad) | Use an indent ≤ 100 |
 
-### serialize / dump — text (KSER1) & binary (KDMP)
+### serialize / dump — text (KSER2) & binary (KDMP)
 
 `serialize` (text) and `dump` (binary) share one graph walk, so most errors are common to both; `<verb>` is
 `serialize` or `dump`.
@@ -866,8 +866,8 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `cannot deserialize '<name>': no class or registered deserializer in this VM` | A stateful native tag with no factory | `vm.registerDeserializer(name, …)` |
 | `cannot deserialize function: <reason>` / `cannot deserialize class '<name>': <reason>` | A serialized function/class failed to compile or run again (corrupt/foreign source, or a free variable that can't be re-bound) | Deserialize only trusted `serialize`/`dump` output |
 | `cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)` | A blob whose classes have a definition-time cycle (impossible for validly-serialized source) | Deserialize only trusted data |
-| `bad serialization header` / `bad serialization tag '<t>'` / `corrupt serialized data: <what>` / `unexpected end of serialized data` / `truncated string` / `trailing data after serialized root (corrupt or concatenated blob)` | `serialize.loads`/`load` of text that is not intact `serialize` output | Feed real `serialize.dumps` output |
-| `bad dump header` / `unsupported dump version` / `bad dump tag` / `corrupt dump: object count exceeds data size` / `corrupt dump data: <what>` / `truncated dump data` / `trailing data after dump root (corrupt or concatenated blob)` | `dump.loads`/`load` of bytes that are not intact `dump` output | Feed real `dump.dumps` output |
+| `bad serialization header` / `bad serialization tag '<t>'` / `corrupt serialized data: <what>` / `corrupt serialized data: a Bytes record holds a character above U+00FF` / `unexpected end of serialized data` / `truncated string` / `trailing data after serialized root (corrupt or concatenated blob)` | `serialize.loads`/`load` of text that is not intact `serialize` output | Feed real `serialize.dumps` output |
+| `bad dump header` / `unsupported dump version <n>` / `bad dump tag` / `corrupt dump: object count exceeds data size` / `corrupt dump data: <what>` / `truncated dump data` / `trailing data after dump root (corrupt or concatenated blob)` | `dump.loads`/`load` of bytes that are not intact `dump` output | Feed real `dump.dumps` output |
 | `serialized root id out of range` / `serialized child id out of range` / `cannot deserialize: a free-variable name is not a String` / `cannot deserialize: instance attribute name is not a String` / `cannot deserialize '<name>': missing state` | A well-formed blob with inconsistent contents | Deserialize only trusted data |
 | `loads expects a Bytes (or String) of dump data` | `dump.loads` given the wrong type | Pass the `dumps` Bytes |
 | `could not open file for saving` / `could not open file for loading` | `save`/`load` couldn't open the path | Check the path/permissions |
@@ -883,7 +883,7 @@ Compile rejections are thrown as **RegexError** inside the engine and re-wrapped
 | `invalid regex: unbalanced ')' in pattern` / `invalid regex: missing ) in pattern` / `invalid regex: unterminated character class` | Unbalanced grouping/class in the pattern | Balance the parentheses/brackets |
 | `invalid regex: nothing to repeat` / `invalid regex: bad repetition bounds {<lo>,<hi>}` / `invalid regex: repetition count too large (max 1000)` | A misplaced/oversized quantifier | Fix the quantifier |
 | `invalid regex: pattern nested too deeply` / `invalid regex: compiled pattern too large` | A pathological pattern | Simplify the pattern |
-| `invalid regex: bad character range in class` / `invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)` / `invalid regex: trailing backslash in pattern` / `invalid regex: trailing backslash in character class` / `invalid regex: incomplete \x/\u escape` / `invalid regex: escape value out of range (above U+10FFFF)` / `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | Malformed class/escape | Fix the class/escape |
+| `invalid regex: bad character range in class` / `invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)` / `invalid regex: trailing backslash in pattern` / `invalid regex: trailing backslash in character class` / `invalid regex: incomplete \<x, u or U> escape (<2, 4 or 8> hex digits expected)` / `invalid regex: escape value out of range (above U+10FFFF)` / `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | Malformed class/escape | Fix the class/escape |
 | `unknown regex flags <n>` | `flags` is not a sum of `IGNORECASE`, `MULTILINE` and `DOTALL` | Combine only those, each at most once |
 | `invalid regex: too many capture groups (max 1000)` | A pattern with more than 1000 capturing groups | Reduce the group count / use non-capturing `(?:…)` |
 | `invalid regex: duplicate group name '<name>'` / `invalid regex: empty group name` / `invalid regex: bad group name '<name>'` / `invalid regex: malformed group name` / `invalid regex: malformed named group (expected '<')` / `invalid regex: unsupported (?...) group` | A malformed group construct | Use a supported group form |
@@ -1119,6 +1119,13 @@ so a native that peeks-then-wraps fails loudly instead of reading garbage.
 | `empty PinnedHandle (no VM)` | `value()` or `vm()` of a `PinnedHandle` that holds nothing: default-constructed, `reset()` or moved from | Check `pinned()` first |
 | `<who>: expected a scope (global(), newScope or newModuleScope), got '<T>'` | `evalIn(src, scope)` or `newScope(parent)` given a handle of another kind (`who` is `evalIn` or `newScope`) | Pass `vm.global()` or a handle that `newScope` / `newModuleScope` returned |
 | `Dict has no key '<k>'` / `List index out of range` / `String index out of range` / `pop from empty list` | `Dict::at(k)`, `List::at(i)`, `String::at(i)`, `List::pop()` (the C++ throwing accessors) with nothing there | Check with `.contains(k)` / `.size()` first |
+| `<operation>: the Value belongs to another KiritoVM` | a `Value` of one VM combined with a `Value` of another: an operator, `equals`, `contains`, `setAttr`, `call({...})`, `Value(vm, value)`, or a `List` / `Dict` / `Set` constructor, insertion or lookup (`operation` names it, e.g. `Value::operator+`, `Dict::set`) | Keep each VM's values to that VM; move data between VMs as plain C++ data or `dumpfmt` bytes |
+| `AuxRoots: slot <i> is out of range for <N> slots` | `roots[i]` of an `AuxRoots<N>` with `i >= N` | Declare as many slots as you index |
+| `NativeFunction '<name>': the C++ callable is empty` | a `NativeFunction` built from an empty (default-constructed or moved-from) `std::function` | Pass a callable |
+| `NativeFunction '<name>': parameter '<p>' is declared twice` | a signature (`std::vector<NativeParam>`) that names a parameter twice | Give each parameter its own name |
+| `setGcThreshold: the threshold must be from 1 to <max>, got <n>` | `vm.setGcThreshold(n)` (or the dispatcher's, for `n` other than 0) with `n` 0 or above `KiritoVM::maxGcThreshold()` (`SIZE_MAX / 8`) | Pass a count of allocations from 1 to the maximum |
+| `module '<name>': its registered factory returned a value of type '<T>', not a module` / `module '<name>': its registered factory returned an empty or stale Handle` | importing a module whose `registerModule` factory returned something other than a `ModuleValue` | Return `vm.alloc(std::make_unique<ModuleValue>(name))` filled with members, or use `install<T>()` |
+| `utf8Encode: U+<hex> is not a Unicode scalar value (above U+10FFFF or a surrogate)` | `utf8Encode(cp, out)` given a code point with no UTF-8 form; also `upper()` / `lower()` of a String that holds such bytes, which only unchecked bytes can put there | Pass a scalar value (0 to 0x10FFFF, without 0xD800 to 0xDFFF); decode text with `Bytes.decode`, which checks it |
 
 ### The shared limits behind the guards
 
@@ -1175,7 +1182,7 @@ cross-VM errors arrive on the main VM as values, not live throws.
 | Uncaught `std::exception` escapes | `<file>: error: <what()>` to stderr (deliberately avoids `std::terminate`) | `1` |
 | Uncaught Kirito `throw <value>` reaches the top | The call-chain traceback, then `<file>:<line>:<col>: error: uncaught exception: <value>` | `1` |
 | The same errors inside the **REPL** | `error: <what()> (line <L>:<C>)` / `error: <what()>`; the loop continues | REPL always `0` on exit |
-| CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` (also for an empty one) / `ki: --gc-threshold needs a positive number, got '<text>'` / `ki: KIRITO_GC_THRESHOLD needs a positive number, got '<text>'` / `ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '<text>'` | `2` |
+| CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` (also for an empty one) / `ki: --gc-threshold needs a positive number, got '<text>'` / `ki: KIRITO_GC_THRESHOLD needs a positive number, got '<text>'` / `ki: --gc-threshold is at most <max>, got '<text>'` / `ki: KIRITO_GC_THRESHOLD is at most <max>, got '<text>'` / `ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '<text>'` | `2` |
 | Script file cannot be opened, or is a directory | `ki: cannot open '<file>'` | `1` |
 | Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>` to stderr | `1` |
 | Successful run | — | `0` |

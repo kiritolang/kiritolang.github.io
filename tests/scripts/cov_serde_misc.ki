@@ -133,8 +133,8 @@ assert "bad dump header" in emsg(Function(): return dump.loads(Bytes([1, 2, 3, 4
 # empty / truncated
 assert "truncated dump data" in emsg(Function(): return dump.loads(Bytes([]))), "empty blob"
 assert threw(Function(): return dump.loads(blob[0:6])), "truncated valid blob throws"
-# crafted: unsupported version (KDMP + ver=2)
-assert "unsupported dump version" in emsg(Function(): return dump.loads(Bytes([75, 68, 77, 80, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0]))), "unsupported version"
+# crafted: unsupported version (KDMP + ver=3; 1 and 2 are read)
+assert "unsupported dump version 3" in emsg(Function(): return dump.loads(Bytes([75, 68, 77, 80, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0]))), "unsupported version"
 # crafted: bad tag byte (99)
 assert "bad dump tag" in emsg(Function(): return dump.loads(Bytes([75, 68, 77, 80, 1, 1, 0, 0, 0, 99, 0, 0, 0, 0]))), "bad tag"
 # crafted: object count exceeds data size
@@ -158,7 +158,7 @@ assert "defines _setstate_ but no _getstate_" in emsg(Function(): return dump.du
 
 # --- normal round-trips: dumps -> String ----------------------------------------------------
 assert type(serialize.dumps([1, 2, 3])) == "String", "serialize dumps returns String"
-assert serialize.dumps([1, 2, 3]).startswith("KSER1 "), "text blob has KSER1 header"
+assert serialize.dumps([1, 2, 3]).startswith("KSER2 "), "text blob has KSER2 header"
 assert serialize.loads(serialize.dumps([1, 2, 3])) == [1, 2, 3], "text list round-trip"
 
 # --- EDGE: value kinds ----------------------------------------------------------------------

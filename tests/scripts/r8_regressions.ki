@@ -10,6 +10,7 @@ var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var T = import("tensor")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var n = 0
 var ok = Function(c, m):
     assert c, m
@@ -44,7 +45,7 @@ var probe = Function(src):
     var fh = io.open(ppath, "w")
     discard fh.write(src)
     fh.close()
-    var r = sys.createprocess([path.executable, ppath])
+    var r = sys.createprocess(kc.command + [ppath])
     discard path.remove(ppath, missingok = True)
     return r
 var r1 = probe("var xs = [1, 2, 3]\ndiscard xs[]\n")

@@ -4,6 +4,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var n = 0
 var ok = Function(c, m):
@@ -16,7 +17,6 @@ var throws = Function(f):
     catch:
         return True
 
-var KI = path.executable
 var DIR = path.gettempdir()
 var helper = path.join(DIR, "sysproc_helper_k.ki")
 
@@ -42,21 +42,21 @@ discard fh.write(src)
 fh.close()
 
 # --- createprocess: argv, stdout/stderr capture, exit code ---
-var o = sys.createprocess([KI, helper, "out"])
+var o = sys.createprocess(kc.command + [helper, "out"])
 ok(o["code"] == 0, "exit code 0")
 ok("child-stdout-line" in o["stdout"], "stdout captured")
 ok("child-stderr-line" in o["stderr"], "stderr captured (separate stream)")
 ok(not ("child-stderr-line" in o["stdout"]), "stderr is not mixed into stdout")
 
 # --- non-zero exit code is reported ---
-ok(sys.createprocess([KI, helper, "exit3"])["code"] == 3, "non-zero exit code reported")
+ok(sys.createprocess(kc.command + [helper, "exit3"])["code"] == 3, "non-zero exit code reported")
 
 # --- stdin is fed to the child ---
-ok(sys.createprocess([KI, helper, "echo"], input = "ping-123")["stdout"] == "ping-123", "stdin fed + echoed back")
+ok(sys.createprocess(kc.command + [helper, "echo"], input = "ping-123")["stdout"] == "ping-123", "stdin fed + echoed back")
 
 # --- cwd changes the child's working directory ---
-var defc = sys.createprocess([KI, helper, "cwd"])["stdout"].strip()
-var setc = sys.createprocess([KI, helper, "cwd"], cwd = DIR)["stdout"].strip()
+var defc = sys.createprocess(kc.command + [helper, "cwd"])["stdout"].strip()
+var setc = sys.createprocess(kc.command + [helper, "cwd"], cwd = DIR)["stdout"].strip()
 ok(len(setc) > 0 and setc != defc, "cwd argument changes the child working directory")
 
 # --- a missing program throws a clean, catchable error (not a crash) ---
@@ -66,7 +66,7 @@ ok(throws(Function(): return sys.createprocess(["no_such_program_zzz_kirito"])),
 ok(throws(Function(): return sys.createprocess([])), "empty args throws")
 
 # --- timeout kills the child and throws ---
-ok(throws(Function(): return sys.createprocess([KI, helper, "sleep"], timeout = 0.5)), "timeout throws")
+ok(throws(Function(): return sys.createprocess(kc.command + [helper, "sleep"], timeout = 0.5)), "timeout throws")
 
 # --- sys.shell: runs through the shell; `echo` exists in both /bin/sh and cmd.exe ---
 ok("kirito-shell-marker" in sys.shell("echo kirito-shell-marker")["stdout"], "shell echo output captured")

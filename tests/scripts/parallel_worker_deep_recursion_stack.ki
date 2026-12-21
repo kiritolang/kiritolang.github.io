@@ -3,6 +3,7 @@ var io = import("io")
 var parallel = import("parallel")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var rec = Function(n):
     if n == 0:
         return 0
@@ -19,5 +20,5 @@ if argmain:
         var me = "tests/scripts/parallel_worker_deep_recursion_stack.ki"
         for kb in ["8192", "unlimited"]:
             var limit = "" if sys.platform == "windows" else "ulimit -s " + kb + " 2>/dev/null; "
-            var r = sys.shell(limit + "\"" + path.executable + "\" -w " + me + " child")
+            var r = sys.shell(limit + "\"" + path.executable + "\"" + kc.flagtext + " -w " + me + " child")
             io.print(kb, r["code"], r["stdout"].strip())

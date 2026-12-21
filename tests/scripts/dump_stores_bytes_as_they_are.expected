@@ -1,0 +1,13 @@
+50018 True True
+True
+dump True True Bytes True k True
+serialize True True Bytes True k True
+True
+KSER2 1 Y 4 AéB 0
+True
+True
+bad dump tag
+bad serialization tag 'Y'
+corrupt serialized data: a Bytes record holds a character above U+00FF
+truncated dump data
+unsupported dump version 3

@@ -110,8 +110,8 @@ int main() {
         "    return total\n"
         "run()\n";
     std::string mapOn, mapOff;
-    KiritoVM vmMapOn;  vmMapOn.installStandardLibrary();
-    KiritoVM vmMapOff; vmMapOff.installStandardLibrary(); vmMapOff.setInliningEnabled(false);
+    KiritoVM vmMapOn;
+    KiritoVM vmMapOff; vmMapOff.setInliningEnabled(false);
     double tMapOn  = timeMs([&] { mapOn  = vmMapOn.stringify(vmMapOn.runSource(mapWork)); });
     double tMapOff = timeMs([&] { mapOff = vmMapOff.stringify(vmMapOff.runSource(mapWork)); });
     CHECK(mapOn == mapOff);                 // fusion is result-identical to the lazy path

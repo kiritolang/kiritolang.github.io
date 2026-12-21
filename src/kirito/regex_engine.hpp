@@ -325,20 +325,21 @@ private:
             case 'n': { return '\n'; } break; case 't': { return '\t'; } break; case 'r': { return '\r'; } break;
             case 'f': { return '\f'; } break; case 'v': { return '\v'; } break; case 'a': { return '\a'; } break;
             case '0': { return readOctalAfter(0); } break;   // \0, \012, ... octal escape
-            case 'x': { return readHex(2); } break;
-            case 'u': { return readHex(4); } break;
-            case 'U': { return readHex(8); } break;
+            case 'x': { return readHex('x', 2); } break;
+            case 'u': { return readHex('u', 4); } break;
+            case 'U': { return readHex('U', 8); } break;
             default: { return c; } break;  // an escaped metacharacter or any other char is itself
         }
     }
-    int32_t readHex(int n) {
+    int32_t readHex(char letter, int n) {
         uint32_t v = 0;  // unsigned: \U takes 8 hex digits, which overflows a signed int32 (UB)
         for (int i = 0; i < n; ++i) {
             int32_t h = peek(); uint32_t d;
             if (h >= '0' && h <= '9') d = static_cast<uint32_t>(h - '0');
             else if (h >= 'a' && h <= 'f') d = static_cast<uint32_t>(h - 'a' + 10);
             else if (h >= 'A' && h <= 'F') d = static_cast<uint32_t>(h - 'A' + 10);
-            else throw RegexError("incomplete \\x/\\u escape");
+            else throw RegexError(std::string("incomplete \\") + letter + " escape (" + std::to_string(n) +
+                                  " hex digits expected)");
             v = v * 16u + d; ++pos_;
         }
         if (v > 0x10FFFF) throw RegexError("escape value out of range (above U+10FFFF)");

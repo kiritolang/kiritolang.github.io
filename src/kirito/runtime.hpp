@@ -709,6 +709,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
             [self](KiritoVM& vm, std::span<const Handle> args) -> Handle {
                 if (args.size() != 1) throw KiritoError("append expected 1 argument");
                 static_cast<ListVal&>(vm.arena().deref(self)).append(vm.arena(), args[0]);
+                vm.collectIfDue();
                 return vm.none();
             },
             std::vector<Handle>{self});
@@ -808,6 +809,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 if (i < 0) i = 0;
                 if (i > static_cast<int64_t>(list.elems.size())) i = static_cast<int64_t>(list.elems.size());
                 list.insertElem(vm.arena(), static_cast<std::size_t>(i), a[1]);
+                vm.collectIfDue();
                 return vm.none();
             }, std::vector<Handle>{self}, 2);
     if (name == "remove")
@@ -861,6 +863,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                     self_list(vm, self).append(vm.arena(), h);   // re-deref each step: append can't move it (non-moving arena)
                     return true;
                 });
+                vm.collectIfDue();
                 return vm.none();
             }, std::vector<Handle>{self});
     if (name == "copy")
@@ -2459,7 +2462,7 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
     // Compile (once) and execute the body on the bytecode engine — the sole execution path.
     auto runBody = [&](Handle bodyScope, std::span<const Handle> paramValues) -> Handle {
         return runBytecodeBody(vm, bodyScope, def_->body, hasOwner ? ownerClass : Handle{}, hasOwner,
-                               /*isFunction=*/true, def_->name.empty() ? "<function>" : def_->name, def_,
+                               /*isFunction=*/true, name().empty() ? "<function>" : name(), def_,
                                paramValues);
     };
 
@@ -2473,12 +2476,16 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
 
     if (positional.size() > params.size()) {
         // Subtract the implicit leading args (a method's/constructor's `self`) so the reported counts
-        // match the user's call site; name the callee instead of a bare "function" (A09-3).
-        std::size_t declared = params.size() - std::min(hiddenLeading, params.size());
-        std::size_t given = positional.size() - std::min(hiddenLeading, positional.size());
-        std::string who = def_->name.empty() ? "function" : "'" + def_->name + "'";
-        throw KiritoError(who + " takes " + std::to_string(declared) + " positional argument(s) but " +
-                          std::to_string(given) + " were given");
+        // match the user's call site; name the callee instead of a bare "function" (A09-3). A function
+        // with no parameter for the receiver itself (a plain Function stored as a class variable) cannot
+        // hide it: subtracting would report "takes 0 but 0", so the real counts are given and the
+        // receiver is named as part of them.
+        const bool receiverHidable = params.size() >= hiddenLeading;
+        std::size_t hidden = receiverHidable ? hiddenLeading : 0;
+        std::string who = name().empty() ? "function" : "'" + name() + "'";
+        throw KiritoError(who + " takes " + std::to_string(params.size() - hidden) + " positional argument(s) but " +
+                          std::to_string(positional.size() - hidden) + " were given" +
+                          (receiverHidable ? "" : " (counting the bound receiver)"));
     }
     for (std::size_t i = 0; i < positional.size(); ++i) { values[i] = positional[i]; bound[i] = true; }
 
@@ -2901,6 +2908,12 @@ inline Handle KiritoVM::importModule(const std::string& name) {
     auto factory = moduleFactories_.find(name);
     if (factory != moduleFactories_.end()) {
         Handle h = factory->second(*this);
+        // Checked before it is cached: every importer reads the result as a ModuleValue (members, export rules).
+        if (!arena_.holds(h))
+            throw KiritoError("module '" + name + "': its registered factory returned an empty or stale Handle");
+        if (const Object& made = arena_.deref(h); made.kind() != ValueKind::Module)
+            throw KiritoError("module '" + name + "': its registered factory returned a value of type '" +
+                              made.typeName() + "', not a module");
         moduleCache_[name] = h;
         return h;
     }

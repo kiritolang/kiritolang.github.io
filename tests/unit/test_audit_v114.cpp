@@ -19,7 +19,6 @@ int main() {
     // each result AFTER many intervening allocations — under ASan this is the real gate. ===
     {
         KiritoVM vm;
-        vm.installStandardLibrary();
         vm.setGcThreshold(1);                       // collect on every allocation
         auto churn = [&] { for (int i = 0; i < 64; ++i) vm.makeString("gc-churn-padding-string"); };
 

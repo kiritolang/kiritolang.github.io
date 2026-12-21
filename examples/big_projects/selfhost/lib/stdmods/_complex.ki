@@ -217,7 +217,7 @@ class Complex:
     var _inspectmembers_ = Function(self):
         return ["re: Float", "im: Float", "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
             "conjugate() -> Complex", "modulus() -> Float", "argument() -> Float", "norm2() -> Float", "iszero() -> Bool"]
-var _text = Function(re, im): return String(re) + ("-" + String(-im) if im < 0.0 else "+" + String(im + 0.0)) + "i"
+var _text = Function(re, im): return String(re) + ("" if String(im).startswith("-") else "+") + String(im) + "i"
 var ZERO = Complex(0.0, 0.0)
 var ONE = Complex(1.0, 0.0)
 # The state form of a Complex inside a matrix or tensor, and back.

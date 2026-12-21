@@ -20,8 +20,8 @@ int main() {
         "var xs = []\nvar i = 0\nwhile i < 3000:\n xs.append([i, i + 1, \"s\" + String(i)])\n"
         " i = i + 1\nlen(xs)";
     {
-        KiritoVM hot;  hot.installStandardLibrary();  hot.setGcThreshold(1);          hot.runSource(alloc);
-        KiritoVM cold; cold.installStandardLibrary(); cold.setGcThreshold(100000000); cold.runSource(alloc);
+        KiritoVM hot;   hot.setGcThreshold(1);          hot.runSource(alloc);
+        KiritoVM cold; cold.setGcThreshold(100000000); cold.runSource(alloc);
         std::size_t hotTotal  = hot.gcMinorCount()  + hot.gcMajorCount();
         std::size_t coldTotal = cold.gcMinorCount() + cold.gcMajorCount();
         CHECK(hotTotal > 1000);            // per-alloc GC over ~3000 allocations -> thousands of collections
@@ -34,7 +34,7 @@ int main() {
     //      (An error inside an inlined call shows the same traceback frames either way, so frames cannot
     //      tell the modes apart.)
     auto recursiveInline = [](bool inlining) -> std::string {
-        KiritoVM vm; vm.installStandardLibrary(); vm.setInliningEnabled(inlining);
+        KiritoVM vm; vm.setInliningEnabled(inlining);
         try {
             return vm.stringify(vm.runSource("var f = InlineFunction(x): return 0 if x == 0 else f(x - 1)\nf(3)"));
         } catch (const KiritoError& e) { return e.what(); }
@@ -43,7 +43,7 @@ int main() {
     CHECK(recursiveInline(true).find("it is recursive") != std::string::npos);
     // the error itself is identical regardless of the flag (inlining changes frames/speed, not results)
     auto errText = [](bool inlining) -> std::string {
-        KiritoVM vm; vm.installStandardLibrary(); vm.setInliningEnabled(inlining);
+        KiritoVM vm; vm.setInliningEnabled(inlining);
         try { vm.runSource("var f = Function():\n return (Function(x): return x // 0)(1)\nf()"); return "no-throw"; }
         catch (const KiritoError& e) { return e.what(); }
         catch (const std::exception& e) { return std::string("std:") + e.what(); }
@@ -53,7 +53,7 @@ int main() {
 
     // ---- getters reflect setters (the embedding contract) ----
     {
-        KiritoVM vm; vm.installStandardLibrary();
+        KiritoVM vm;
         CHECK(vm.inliningEnabled() == true);            // default on
         vm.setInliningEnabled(false); CHECK(vm.inliningEnabled() == false);
         vm.setInliningEnabled(true);  CHECK(vm.inliningEnabled() == true);

@@ -12,13 +12,13 @@ var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var random = import("random")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
 
-var KI = path.executable
 var DIR = path.gettempdir()
 var helper = path.join(DIR, "sysproc_enc_helper.ki")
 var src = r"""var io = import("io")
@@ -45,14 +45,14 @@ fh.close()
 var argvRoundtrip = Function(testargs):
     if len(testargs) == 0:
         return []
-    return sys.createprocess([KI, helper, "argsraw"] + testargs)["stdout"].split(chr(0))
+    return sys.createprocess(kc.command + [helper, "argsraw"] + testargs)["stdout"].split(chr(0))
 var argCount = Function(testargs):
-    return Integer(sys.createprocess([KI, helper, "argcount"] + testargs)["stdout"])
+    return Integer(sys.createprocess(kc.command + [helper, "argcount"] + testargs)["stdout"])
 # echo a payload through stdin -> stdout (and a stderr variant)
 var echo = Function(payload):
-    return sys.createprocess([KI, helper, "echo"], input = payload)["stdout"]
+    return sys.createprocess(kc.command + [helper, "echo"], input = payload)["stdout"]
 var echoErr = Function(payload):
-    return sys.createprocess([KI, helper, "echoerr"], input = payload)["stderr"]
+    return sys.createprocess(kc.command + [helper, "echoerr"], input = payload)["stderr"]
 
 # ============================================================ ARGV: fixed encoding cases
 ok(argvRoundtrip(["hello", "world"]) == ["hello", "world"], "ascii args round-trip")
@@ -150,7 +150,7 @@ while fp < 30:
 ok(echoErr("e" + chr(0) + chr(10) + "你" + chr(26)) == "e" + chr(0) + chr(10) + "你" + chr(26), "stderr carries control/Unicode bytes exactly")
 ok(echo("") == "", "empty stdin -> empty stdout")
 # binary output and a nonzero exit code coexist (the capture is independent of the exit status)
-var both = sys.createprocess([KI, helper, "echo"], input = "p" + chr(0) + "q")
+var both = sys.createprocess(kc.command + [helper, "echo"], input = "p" + chr(0) + "q")
 ok(both["stdout"] == "p" + chr(0) + "q" and both["code"] == 0, "binary stdout captured alongside the exit code")
 
 # ============================================================ RAW BYTES: Bytes input + binary=True output
@@ -160,9 +160,9 @@ ok(both["stdout"] == "p" + chr(0) + "q" and both["code"] == 0, "binary stdout ca
 # >= 0x80 into a multi-byte UTF-8 sequence and corrupt a binary consumer. The `ki` echo helper is
 # byte-transparent, so a Bytes -> Bytes round-trip is exact even here.
 var rawEcho = Function(b):
-    return sys.createprocess([KI, helper, "echo"], input = b, binary = True)["stdout"]
+    return sys.createprocess(kc.command + [helper, "echo"], input = b, binary = True)["stdout"]
 var rawEchoErr = Function(b):
-    return sys.createprocess([KI, helper, "echoerr"], input = b, binary = True)["stderr"]
+    return sys.createprocess(kc.command + [helper, "echoerr"], input = b, binary = True)["stderr"]
 # high bytes (0x80-0xFF) + control bytes + invalid-UTF-8 sequences that String mode would mangle
 var binpayload = Bytes([255, 128, 195, 40, 0, 65, 10, 13, 26, 254, 192, 191])
 ok(type(rawEcho(binpayload)) == "Bytes", "binary=True returns Bytes")
@@ -170,12 +170,12 @@ ok(rawEcho(binpayload) == binpayload, "Bytes input + binary output round-trips b
 ok(rawEcho(Bytes([])) == Bytes([]), "empty Bytes round-trips")
 ok(rawEchoErr(binpayload) == binpayload, "binary stderr is byte-exact too")
 # a String input with binary output comes back as its UTF-8 storage bytes (pure ASCII: same bytes)
-ok(sys.createprocess([KI, helper, "echo"], input = "AB", binary = True)["stdout"] == Bytes([65, 66]), "String input + binary output = its UTF-8 bytes")
+ok(sys.createprocess(kc.command + [helper, "echo"], input = "AB", binary = True)["stdout"] == Bytes([65, 66]), "String input + binary output = its UTF-8 bytes")
 # a large binary payload (a PNG signature, repeated) survives exactly
 var bigbin = Bytes([137, 80, 78, 71, 13, 10, 26, 10]) * 10000
 ok(rawEcho(bigbin) == bigbin, "80k-byte binary payload round-trips exactly")
 # default (no binary=) still returns a String — back-compat
-ok(type(sys.createprocess([KI, helper, "echo"], input = "z")["stdout"]) == "String", "default output stays a String")
+ok(type(sys.createprocess(kc.command + [helper, "echo"], input = "z")["stdout"]) == "String", "default output stays a String")
 
 discard path.remove(helper, missingok = True)
 io.print("sys_proc_encoding: " + String(n) + " checks passed")

@@ -512,8 +512,8 @@ ok(String(C.of(re = 1, im = 2)) == "1.0+2.0i", "complex keyword constructor")
 var euler = C.exp(C.of(0, import("math").pi))    # complex has no pi; use math.pi (single source of truth)
 ok(euler.re.compare(-1.0, abs_tol = 1e-9) and euler.im.compare(0.0, abs_tol = 1e-9), "Euler identity ~ -1")
 var Mc4 = C.Matrix([[C.of(1, 1), C.of(2, 0)], [C.of(0, 1), C.of(1, -1)]])
-ok(String(Mc4.hermitian()) == "[[1.0-1.0i, 0.0-1.0i], [2.0+0.0i, 1.0+1.0i]]", "complex hermitian")
-ok(String(Mc4.apply(Function(z): return C.conjugate(z))) == "[[1.0-1.0i, 2.0+0.0i], [0.0-1.0i, 1.0+1.0i]]", "complex matrix apply conjugate")
+ok(String(Mc4.hermitian()) == "[[1.0-1.0i, 0.0-1.0i], [2.0-0.0i, 1.0+1.0i]]", "complex hermitian")
+ok(String(Mc4.apply(Function(z): return C.conjugate(z))) == "[[1.0-1.0i, 2.0-0.0i], [0.0-1.0i, 1.0+1.0i]]", "complex matrix apply conjugate")
 
 # ---- Bonus 5: tensor factories/broadcasting/selection (distinct from r7) ----
 var T = import("tensor")
@@ -591,7 +591,7 @@ with T.nograd():
 ok(probe_tracked == False, "nograd block disables tracking")
 var zt5 = T.Tensor([[1, 2], [3, 4]], dtype = "Complex")
 ok(zt5.dtype() == "Complex" and String(zt5[0, 0]) == "1.0+0.0i", "complex tensor dtype + element value")
-ok(String(zt5.conj()) == "[[1.0+0.0i, 2.0+0.0i], [3.0+0.0i, 4.0+0.0i]]", "complex tensor conj")
+ok(String(zt5.conj()) == "[[1.0-0.0i, 2.0-0.0i], [3.0-0.0i, 4.0-0.0i]]", "complex tensor conj")
 
 # ---- Prose claims verified as errors (the docs say these RAISE) ----
 var prose_err = Function(thunk):

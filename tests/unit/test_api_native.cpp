@@ -103,6 +103,58 @@ void nativeFunctionShapes() {
     CHECK(show(vm, Value(vm, withCap).call({})) == "captured value");
 }
 
+// What used to surface as std::bad_function_call at the first call, or as a confusing bind error, is rejected
+// where the NativeFunction is made; callKw follows the rule of a Kirito call for every shape.
+void nativeFunctionMisuse() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    // An empty callable, in each of the three shapes.
+    CHECK_THROWS_MSG(NativeFunction("e1", NativeFn{}), "NativeFunction 'e1': the C++ callable is empty");
+    CHECK_THROWS_MSG(NativeFunction("e2", std::vector<NativeParam>{{"a"}}, "", NativeFn{}),
+                     "NativeFunction 'e2': the C++ callable is empty");
+    CHECK_THROWS_MSG(NativeFunction("e3", NativeFnKw{}), "NativeFunction 'e3': the C++ callable is empty");
+    NativeFn moved = echo;
+    const NativeFn taken = std::move(moved);
+    CHECK(static_cast<bool>(taken));
+    CHECK_THROWS_MSG(NativeFunction("e4", moved), "NativeFunction 'e4': the C++ callable is empty");   // NOLINT(bugprone-use-after-move)
+    // A parameter declared twice, wherever the repeat is and whatever its annotation or default.
+    using Sig = std::vector<NativeParam>;
+    CHECK_THROWS_MSG(NativeFunction("d1", Sig{{"a"}, {"a"}}, "", echo), "NativeFunction 'd1': parameter 'a' is declared twice");
+    CHECK_THROWS_MSG(NativeFunction("d2", Sig{{"a"}, {"b"}, {"c"}, {"b", "Integer", vm.none()}}, "", echo),
+                     "NativeFunction 'd2': parameter 'b' is declared twice");
+    CHECK_THROWS_MSG(NativeFunction("d3", Sig{{"x"}, {"y"}, {"x"}, {"y"}}, "", echo), "parameter 'x' is declared twice");
+    CHECK_THROWS_MSG(NativeFunction("d4", Sig{{""}, {""}}, "", echo), "parameter '' is declared twice");
+    // Names that differ only in case are distinct; so is every name of a long signature.
+    Sig many;
+    for (int i = 0; i < 64; ++i) many.emplace_back("p" + std::to_string(i));
+    NativeFunction longSig("long", many, "", echo);
+    CHECK(longSig.params().size() == 64);
+    NativeFunction cased("cased", Sig{{"a"}, {"A"}}, "", echo);
+    CHECK(cased.params().size() == 2);
+    // callKw on a positional native: without keywords it is call(); with one it names the function and keyword.
+    Handle p = rs.add(vm.alloc(std::make_unique<NativeFunction>("pos", echo)));
+    auto& pf = static_cast<NativeFunction&>(vm.arena().deref(p));
+    std::vector<Handle> two{vm.makeInt(1), vm.makeInt(2)};
+    CHECK(show(vm, pf.callKw(vm, two, {})) == "[1,2]");
+    CHECK_THROWS_MSG(pf.callKw(vm, two, std::vector<NamedArg>{{"x", vm.makeInt(3)}, {"y", vm.none()}}),
+                     "pos() got an unexpected keyword argument 'x'");
+    // callKw on a signatured native binds keywords exactly as a Kirito call does.
+    Handle dash = rs.add(vm.makeString("-"));
+    Handle s = rs.add(vm.alloc(std::make_unique<NativeFunction>("sig", Sig{{"a"}, {"b"}, {"sep", "String", dash}}, "", echo)));
+    auto& sf = static_cast<NativeFunction&>(vm.arena().deref(s));
+    std::vector<Handle> one{vm.makeInt(7)};
+    CHECK(show(vm, sf.callKw(vm, one, std::vector<NamedArg>{{"b", vm.makeInt(8)}})) == "[7,8,-]");
+    CHECK(show(vm, sf.callKw(vm, {}, std::vector<NamedArg>{{"sep", dash}, {"b", vm.none()}, {"a", vm.makeInt(0)}})) == "[0,None,-]");
+    CHECK_THROWS_MSG(sf.callKw(vm, one, std::vector<NamedArg>{}), "sig() missing required argument 'b'");
+    CHECK_THROWS_MSG(sf.callKw(vm, one, std::vector<NamedArg>{{"z", vm.makeInt(1)}}), "sig() got an unexpected keyword argument 'z'");
+    CHECK_THROWS_MSG(sf.callKw(vm, one, std::vector<NamedArg>{{"a", vm.makeInt(1)}}), "sig() got multiple values for argument 'a'");
+    CHECK_THROWS_MSG(sf.callKw(vm, std::vector<Handle>{vm.makeInt(1), vm.makeInt(2), dash, dash}, std::vector<NamedArg>{{"b", dash}}),
+                     "sig() takes at most 3 positional argument(s) but 4 given");
+    // Every callKw result equals applyCall's, the path a Kirito call takes.
+    const std::vector<NamedArg> named{{"b", vm.makeInt(9)}, {"sep", dash}};
+    CHECK(show(vm, sf.callKw(vm, one, named)) == show(vm, applyCall(vm, s, one, named)));
+}
+
 void makeMethodBinding() {
     KiritoVM vm;
     RootScope rs(vm);
@@ -565,6 +617,7 @@ void sliceIndexResolution() {
 
 int main() {
     nativeFunctionShapes();
+    nativeFunctionMisuse();
     makeMethodBinding();
     modulesFromCpp();
     nativeClassDefaults();

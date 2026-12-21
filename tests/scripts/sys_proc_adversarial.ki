@@ -6,6 +6,7 @@ var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var random = import("random")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var n = 0
 var ok = Function(c, m):
@@ -54,7 +55,7 @@ var fh = io.open(helper, "w")
 discard fh.write(src)
 fh.close()
 var P = Function(extra):
-    return [KI, helper] + extra
+    return kc.command + [helper] + extra
 
 # ============================================================ basic round-trips + exit codes
 ok(sys.createprocess(P(["echo"]), input = "hello")["stdout"] == "hello", "echo round-trip")

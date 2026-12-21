@@ -258,19 +258,19 @@ class Parser:
             return CONTROL[c]
         if c == "0":
             return self.octal(0)
-        return self.hexadecimal(HEX_ESCAPE[c]) if c in HEX_ESCAPE else ord(c)
+        return self.hexadecimal(c, HEX_ESCAPE[c]) if c in HEX_ESCAPE else ord(c)
     var octal = Function(self, value):
         for i in range(2):
             if self.peek() not in DIGITS or self.peek() > "7":
                 break
             value = value * 8 + Integer(self.next())
         return value
-    var hexadecimal = Function(self, digits):
+    var hexadecimal = Function(self, letter, digits):
         var value = 0
         for i in range(digits):
             var digit = HEX.find(self.peek().lower()) if self.peek() != "" else -1
             if digit < 0:
-                fail("incomplete \\x/\\u escape")
+                fail("incomplete \\" + letter + " escape (" + String(digits) + " hex digits expected)")
             value = value * 16 + digit
             self.at = self.at + 1
         if value > 1114111:

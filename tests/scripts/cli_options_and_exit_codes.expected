@@ -8,7 +8,7 @@
 ['-x', 'file.ki'] [2, '', "ki: unknown option '-x'"]
 ['--lib'] [2, '', 'ki: --lib needs a directory']
 ['--gc-threshold'] [2, '', 'ki: --gc-threshold needs a number']
-['--gc-threshold', '99999999999999999999'] [2, '', "ki: --gc-threshold needs a positive number, got '99999999999999999999'"]
+['--gc-threshold', '0'] [2, '', "ki: --gc-threshold needs a positive number, got '0'"]
 missing [1, '', "ki: cannot open '<prog>.missing'"]
 directory 1
 throw [1, '', 'Traceback (most recent call last):\n  File "<prog>", line 7, in <module>\n  File "<prog>", line 5, in f\n  File "<prog>", line 3, in g\n<prog>:3:5: error: uncaught exception: boom 2']
@@ -27,3 +27,9 @@ warning [0, '2', "<prog>:3:5: warning: variable 'unused' is assigned but never u
 --gc-stats on error 1 True
 flag wins [0, '1', '']
 env read [2, '', "ki: KIRITO_GC_THRESHOLD needs a positive number, got 'bad'"]
+above the maximum 2  True
+above the maximum 2  True
+above the maximum 2  True
+above the maximum 2  True
+env above the maximum 2 True
+the maximum itself [0, '1', '']

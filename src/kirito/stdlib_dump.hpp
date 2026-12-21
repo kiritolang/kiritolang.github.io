@@ -30,15 +30,20 @@ namespace kirito {
 // graph. The graph walk and reconstruction are shared with the text `serialize` module via
 // serde::flatten / serde::rebuild (stdlib_serde.hpp); this file is only the binary codec.
 //
-// Wire format (little-endian): magic "KDMP" (4 bytes), version u8 = 1, u32 objectCount, then
+// Wire format (little-endian): magic "KDMP" (4 bytes), version u8 = 2, u32 objectCount, then
 // objectCount records each `u8 tag + payload` (tags match serde::Tag: 0 None, 1 Bool u8, 2 Integer
 // i64, 3 Float f64-bits, 4 String u32 len + bytes, 5 List u32 count + ids, 6 Dict u32 count + (k,v)
 // id pairs, 7 Set u32 count + ids, 8 Object [user class] u32 nameLen + name + u32 count + (k,v) id
 // pairs, 9 Stateful [_getstate_-based user class] u32 nameLen + name + single state id, 13 the same for
-// a native type [serde::Node::native]), then u32 rootId.
+// a native type [serde::Node::native], 10 Function u32 len + source + u32 len + name + u32 count +
+// (name,value) id pairs, 11 Class, 12 Module, 14 Bytes u32 len + raw bytes), then u32 rootId.
+// Version 1 (still read) differs only in that a Function record has no name and Bytes travel as a
+// native Stateful whose state is the latin-1 String of the bytes.
 namespace dumpfmt {
 
 inline constexpr uint8_t kNativeStatefulTag = 13;
+inline constexpr uint8_t kVersion = 2;
+inline constexpr uint8_t kVersionWithoutNamesOrBytes = 1;
 
 inline void putU8(std::string& b, uint8_t v) { b.push_back(static_cast<char>(v)); }
 inline void putU32(std::string& b, uint32_t v) {
@@ -98,7 +103,7 @@ private:
 inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId) {
     std::string b;
     b.append("KDMP");
-    putU8(b, 1);
+    putU8(b, kVersion);
     putU32(b, static_cast<uint32_t>(nodes.size()));
     for (const serde::Node& n : nodes) {
         putU8(b, n.native ? kNativeStatefulTag : static_cast<uint8_t>(n.tag));
@@ -107,7 +112,8 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
             case serde::Tag::Bool: { putU8(b, n.b ? 1 : 0); } break;
             case serde::Tag::Integer: { putI64(b, n.i); } break;
             case serde::Tag::Float: { putF64(b, n.f); } break;
-            case serde::Tag::String: { putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s); } break;
+            case serde::Tag::String:
+            case serde::Tag::Bytes: { putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s); } break;
             case serde::Tag::List:
             case serde::Tag::Set: {
                 putU32(b, static_cast<uint32_t>(n.links.size()));
@@ -126,8 +132,9 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
                 putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
                 putU32(b, n.links.empty() ? 0u : n.links[0]);
             } break;
-            case serde::Tag::Function: {  // source text + free-variable (name,value) id pairs
+            case serde::Tag::Function: {  // source text + name + free-variable (name,value) id pairs
                 putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
+                putU32(b, static_cast<uint32_t>(n.s2.size())); b.append(n.s2);
                 putU32(b, static_cast<uint32_t>(n.links.size() / 2));
                 for (uint32_t id : n.links) putU32(b, id);
             } break;
@@ -150,7 +157,10 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
 inline std::pair<std::vector<serde::Node>, uint32_t> decode(const std::string& data) {
     Reader r(data);
     r.expect("KDMP", 4);
-    if (r.u8() != 1) throw KiritoError("unsupported dump version");
+    const uint8_t version = r.u8();
+    if (version != kVersion && version != kVersionWithoutNamesOrBytes)
+        throw KiritoError("unsupported dump version " + std::to_string(version));
+    const bool current = version == kVersion;
     uint32_t n = r.u32();
     // Each record is at least one tag byte, so a count exceeding the input is corrupt — reject before
     // allocating to avoid a huge/bad allocation.
@@ -180,9 +190,13 @@ inline std::pair<std::vector<serde::Node>, uint32_t> decode(const std::string& d
                 nd.tag = serde::Tag::Stateful; nd.native = true;
                 nd.s = r.bytes(r.u32()); nd.links.push_back(r.u32());
             } break;
-            case 10: { nd.tag = serde::Tag::Function; nd.s = r.bytes(r.u32()); uint32_t c = r.u32(); for (uint64_t k = 0; k < static_cast<uint64_t>(c) * 2; ++k) nd.links.push_back(r.u32()); } break;
+            case 10: { nd.tag = serde::Tag::Function; nd.s = r.bytes(r.u32()); if (current) nd.s2 = r.bytes(r.u32()); uint32_t c = r.u32(); for (uint64_t k = 0; k < static_cast<uint64_t>(c) * 2; ++k) nd.links.push_back(r.u32()); } break;
             case 11: { nd.tag = serde::Tag::Class; nd.s = r.bytes(r.u32()); nd.s2 = r.bytes(r.u32()); nd.i = r.u32(); uint32_t c = r.u32(); for (uint64_t k = 0; k < static_cast<uint64_t>(c) * 2; ++k) nd.links.push_back(r.u32()); } break;
             case 12: { nd.tag = serde::Tag::Module; nd.s = r.bytes(r.u32()); } break;
+            case 14: {
+                if (!current) throw KiritoError("bad dump tag");
+                nd.tag = serde::Tag::Bytes; nd.s = r.bytes(r.u32());
+            } break;
             default: { throw KiritoError("bad dump tag"); } break;
         }
     }

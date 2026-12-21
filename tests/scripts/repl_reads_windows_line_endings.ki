@@ -4,8 +4,9 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var session = Function(typed):
-    var out = sys.createprocess([path.executable], input = typed)["stdout"].replace("\r", "")
+    var out = sys.createprocess(kc.command, input = typed)["stdout"].replace("\r", "")
     return out[out.find("\n") + 1:]
 var lines = ["var io = import(\"io\")", "var x = Function():", "    return 5", "", "x()", "if x() > 4:  # a comment",
              "    io.print(\"big\")", "", "x() + 1"]

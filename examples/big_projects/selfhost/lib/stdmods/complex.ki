@@ -76,7 +76,11 @@ var _sqrt = Function(c):
     return _C(larger * out, _copysign(smaller * out, y)) if x > 0.0 else _C(smaller * out, _copysign(larger * out, y))
 var sqrt = Function(z) -> Complex: return _sqrt(_toC(z))
 var pow = Function(z, w) -> Complex: return _values.power(_toC(z), _toC(w))
-var cbrt = Function(z) -> Complex: return _values.exp(_C(1.0 / 3.0, 0.0) * _values.log(_toC(z)))
+var cbrt = Function(z) -> Complex:
+    var c = _toC(z)
+    if c.re == 0.0 and c.im == 0.0:       # exactly 0+0i, whatever the signs of the zeros
+        return _C(0.0, 0.0)
+    return _values.exp(_C(1.0 / 3.0, 0.0) * _values.log(c))
 
 # ---- hyperbolic functions; cos(z) = cosh(i * z) and tan(z) = -i * tanh(i * z) ----
 var _rotated = Function(c): return _C(-c.im, c.re)

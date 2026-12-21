@@ -4,6 +4,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 io.print("read", io.stdin.read(5))
 for line in io.stdin:
     io.print("lazy", line)
@@ -25,5 +26,5 @@ else:
     var child = path.join(path.gettempdir(), "io_stdin_and_file_streams_read_eagerly.ki")
     with io.open(child, "w") as f:
         discard f.write("var io = import(\"io\")\nvar f = io.open(\"/dev/stdin\")\nio.print([f.read(3), f.read(100), f.read(5)])\n")
-    io.print("pipe", sys.createprocess([path.executable, child], input = "abcdefgh")["stdout"].strip())
+    io.print("pipe", sys.createprocess(kc.command + [child], input = "abcdefgh")["stdout"].strip())
     discard path.remove(child)

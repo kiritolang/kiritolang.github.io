@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -47,17 +48,27 @@ struct NativeParam {
 
 class NativeFunction : public Object {
 public:
+    // Each constructor rejects what would otherwise fail only at the first call, far from its cause: an empty
+    // callable (std::bad_function_call) and, in a signature, a parameter name given twice (bindArgs would bind a
+    // keyword to the first and report the second as missing).
     NativeFunction(std::string name, NativeFn fn, std::vector<Handle> captures = {})
-        : name_(std::move(name)), fn_(std::move(fn)), captures_(std::move(captures)) {}
+        : name_(std::move(name)), fn_(std::move(fn)), captures_(std::move(captures)) {
+        requireCallable(static_cast<bool>(fn_));
+    }
     // With a declared signature: enables keyword arguments, defaults, and a precise `inspect`.
     NativeFunction(std::string name, std::vector<NativeParam> sig, std::string returnType, NativeFn fn,
                    std::vector<Handle> captures = {})
         : name_(std::move(name)), fn_(std::move(fn)), captures_(std::move(captures)),
-          sig_(std::move(sig)), returnType_(std::move(returnType)), hasSig_(true) {}
+          sig_(std::move(sig)), returnType_(std::move(returnType)), hasSig_(true) {
+        requireCallable(static_cast<bool>(fn_));
+        requireDistinctParams();
+    }
     // Variadic AND keyword-aware: keeps the raw positional protocol but also receives named args.
     NativeFunction(std::string name, NativeFnKw kwfn, std::vector<Handle> captures = {})
         : name_(std::move(name)), kwFn_(std::move(kwfn)), captures_(std::move(captures)),
-          acceptsKwargs_(true) {}
+          acceptsKwargs_(true) {
+        requireCallable(static_cast<bool>(kwFn_));
+    }
 
     ValueKind kind() const override { return ValueKind::NativeFunction; }
     std::string typeName() const override { return "Function"; }
@@ -78,9 +89,13 @@ public:
         if (hasSig_ && args.size() != sig_.size()) return fn_(vm, bindArgs(args, {}));
         return fn_(vm, args);
     }
-    // Call with named arguments (only for acceptsKwargs() natives).
+    // Call with named arguments, by the rule a Kirito call uses: a keyword-aware native receives them, a
+    // signatured one binds them to its parameters, and any other native accepts none.
     Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) {
-        return kwFn_(vm, args, named);
+        if (acceptsKwargs_) return kwFn_(vm, args, named);
+        if (named.empty()) return call(vm, args);
+        if (!hasSig_) throw KiritoError(name_ + "() got an unexpected keyword argument '" + named.front().name + "'");
+        return fn_(vm, bindArgs(args, named));   // bindArgs allocates nothing: see call()
     }
 
     const std::string& name() const { return name_; }
@@ -125,6 +140,16 @@ public:
     }
 
 private:
+    void requireCallable(bool callable) const {
+        if (!callable) throw KiritoError("NativeFunction '" + name_ + "': the C++ callable is empty");
+    }
+    void requireDistinctParams() const {
+        for (std::size_t i = 0; i < sig_.size(); ++i)
+            for (std::size_t j = 0; j < i; ++j)
+                if (sig_[i].name == sig_[j].name)
+                    throw KiritoError("NativeFunction '" + name_ + "': parameter '" + sig_[i].name + "' is declared twice");
+    }
+
     std::string name_;
     NativeFn fn_;
     NativeFnKw kwFn_;
@@ -144,6 +169,12 @@ public:
 
     const ast::FunctionExpr& def() const { return *def_; }
     Handle closure() const { return closure_; }
+
+    // The name tracebacks and arity errors call this function by: its definition's binding name, or the
+    // name it was saved under when it was rebuilt by serialize/dump (whose re-parse binds it to a
+    // loader-internal variable). Name resolution never reads it.
+    const std::string& name() const { return savedName ? *savedName : def_->name; }
+    std::optional<std::string> savedName;   // set only on a rebuilt function ("" for an anonymous one)
 
     // When this function is a class method, the class it belongs to (so its body may access
     // private members of instances of that class). hasOwner is false for plain functions.

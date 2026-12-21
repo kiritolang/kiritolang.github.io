@@ -21,7 +21,7 @@ var help = ki(["--help"])
 io.print("--help", help[0], help[1].startswith("kirito (ki)"), "--no-inline" in help[1], "KIRITO_NO_INLINE" in help[1])
 io.print("-h same", ki(["-h"]) == help)
 # an option is read only before the script: after it, everything belongs to the script
-for bad in [["--bogus"], ["-"], ["--"], ["-x", "file.ki"], ["--lib"], ["--gc-threshold"], ["--gc-threshold", "99999999999999999999"]]:
+for bad in [["--bogus"], ["-"], ["--"], ["-x", "file.ki"], ["--lib"], ["--gc-threshold"], ["--gc-threshold", "0"]]:
     io.print(bad, ki(bad))
 io.print("missing", ki([program + ".missing"]))
 io.print("directory", ki([path.gettempdir()])[0])
@@ -61,5 +61,16 @@ io.print("--gc-stats on error", failed[0], failed[2].split("\n")[-1].startswith(
 sys.setenv("KIRITO_GC_THRESHOLD", "bad")
 io.print("flag wins", runs("var io = import(\"io\")\nio.print(1)\n", ["--gc-threshold", "5"]))
 io.print("env read", runs("var io = import(\"io\")\nio.print(1)\n"))
+# a threshold above what the VM can pin (its major interval, 8 times it, must fit a size_t: 2**61 - 1 on a 64-bit
+# build, 2**29 - 1 on a 32-bit one) is a usage error, from the flag or the variable, never a wrapped interval
+var gcmax = 2 ** 61 - 1 if sys.arch == "x64" or sys.arch == "arm64" else 2 ** 29 - 1
+var tooBig = "ki: --gc-threshold is at most " + String(gcmax) + ", got '"
+for over in [String(gcmax + 1), "18446744073709551615", "18446744073709551616", "99999999999999999999"]:
+    var r = runs("throw 1\n", ["--gc-threshold", over])
+    io.print("above the maximum", r[0], r[1], r[2] == tooBig + over + "'")
+sys.setenv("KIRITO_GC_THRESHOLD", String(gcmax + 1))
+var envOver = runs("throw 1\n")
+io.print("env above the maximum", envOver[0], envOver[2] == "ki: KIRITO_GC_THRESHOLD is at most " + String(gcmax) + ", got '" + String(gcmax + 1) + "'")
 sys.setenv("KIRITO_GC_THRESHOLD", "")
+io.print("the maximum itself", runs("var io = import(\"io\")\nio.print(1)\n", ["--gc-threshold", String(gcmax)]))
 discard path.remove(program)

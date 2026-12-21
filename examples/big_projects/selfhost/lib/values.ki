@@ -515,7 +515,10 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
         kwargs = NO_KEYWORDS
     if len(args) > len(params):
         var who = "'" + code.name + "'" if code.name != "" else "function"
-        throw who + " takes " + String(len(params) - min(hidden, len(params))) + " positional argument(s) but " + String(len(args) - hidden) + " were given"
+        # A function with no parameter for the receiver cannot leave it out: the real counts, saying so.
+        var shown = hidden if len(params) >= hidden else 0
+        var note = "" if len(params) >= hidden else " (counting the bound receiver)"
+        throw who + " takes " + String(len(params) - shown) + " positional argument(s) but " + String(len(args) - shown) + " were given" + note
     var named = {}
     for pair in kwargs:
         var at = -1

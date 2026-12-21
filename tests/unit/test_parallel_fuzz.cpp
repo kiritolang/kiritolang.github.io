@@ -92,7 +92,7 @@ int main() {
         std::mt19937 rng(0xBEEF);
         kirito::KiritoDispatcher disp;
         kirito::KiritoVM& vmA = disp.mainVM();
-        kirito::KiritoVM vmB;  // bare VM; the dump codec is in installStandardLibrary
+        kirito::KiritoVM vmB;  // bare VM; its constructor installs the dump codec
         auto q = disp.createQueue(0);
         for (int it = 0; it < 300; ++it) {
             kirito::RootScope rsA(vmA);

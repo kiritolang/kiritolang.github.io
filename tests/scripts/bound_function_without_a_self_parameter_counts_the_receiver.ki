@@ -1,0 +1,40 @@
+# A Function stored as a class variable and called through an instance receives the instance as its first
+# argument. When the function declares no parameter for it, the arity error counts it, says so, and gives the
+# real numbers: it said "'makebeta' takes 0 positional argument(s) but 0 were given". A function that does take
+# the receiver keeps reporting the counts the call site shows, without it.
+var io = import("io")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return String(e)
+
+var makebeta = Function(): return "beta"
+var takesone = Function(x): return x
+var anonymous = [Function(): return 0][0]
+var takesself = Function(self, a): return a
+class Holder:
+    var maker = makebeta
+    var one = takesone
+    var anon = anonymous
+    var method = takesself
+var h = Holder()
+
+io.print(attempt(Function(): return h.maker()))
+io.print(attempt(Function(): return h.maker(1, 2)))
+io.print(attempt(Function(): return h.anon()))
+io.print(attempt(Function(): return String(h.one())[0:7]))
+io.print(attempt(Function(): return h.one(5)))
+io.print(attempt(Function(): return h.method(1)))
+io.print(attempt(Function(): return h.method(1, 2, 3)))
+io.print(attempt(Function(): return makebeta(1)))
+
+# The same for a constructor: _init_ receives the new instance.
+class NoSelf:
+    var _init_ = Function(): pass
+class WithSelf:
+    var _init_ = Function(self, a): self.a = a
+io.print(attempt(Function(): return NoSelf()))
+io.print(attempt(Function(): return NoSelf(1)))
+io.print(attempt(Function(): return WithSelf(1, 2)))
+io.print(attempt(Function(): return WithSelf(4).a))

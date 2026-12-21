@@ -1,0 +1,58 @@
+# A function loaded by serialize or dump keeps the name it had: errors inside it, arity errors and tracebacks
+# named it '__kirito_deser_result__', the loader's internal variable. Both codecs, a named and an anonymous
+# function, a closure, a method of a loaded instance, a function loaded twice (dumped again after loading), the
+# exact records the current formats write (from the documented layouts), and blobs of the earlier formats,
+# which hold no name: their functions are reported as anonymous. The traceback is that of an uncaught error,
+# so it is shown by a child process.
+var io = import("io")
+var dump = import("dump")
+var serialize = import("serialize")
+var kc = import("kichild")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return String(e)
+
+var divide = Function(a, b): return a // b
+var anonymous = [Function(a): return a][0]
+var scale = 3
+var scaled = Function(x): return x * scale
+class Box:
+    var _init_ = Function(self, v): self.v = v
+    var take = Function(self, n): return self.v // n
+
+for entry in [["dump", dump], ["serialize", serialize]]:
+    var name, codec = entry
+    var trip = Function(v): return codec.loads(codec.dumps(v))
+    var d = trip(divide)
+    var a = trip(anonymous)
+    var s = trip(scaled)
+    var b = trip(Box(10))
+    io.print(name, attempt(Function(): return d(1)), attempt(Function(): return d(1, 0)))
+    io.print(attempt(Function(): return a(1, 2)), attempt(Function(): return s(1, 2)), s(5))
+    io.print(attempt(Function(): return b.take()), b.take(5))
+    io.print(attempt(Function(): return trip(trip(divide))(1, 2, 3)))
+
+# The current records, byte for byte: dump is "KDMP", version 2, the count, a Function record (tag 10, its
+# source, its name, no captured variables) and the root; serialize is the same as text. The source of a
+# function with its body on the same line is stored in parentheses (the parser's choice, so that it reads the
+# same alone as inside brackets).
+var ident = Function(x): return x
+var source = "(Function(x): return x)"
+var u32 = Function(n): return Bytes([n % 256, n // 256 % 256, 0, 0])
+io.print(dump.dumps(ident) == "KDMP".encode() + Bytes([2]) + u32(1) + Bytes([10]) + u32(len(source)) + source.encode() + u32(5) + "ident".encode() + u32(0) + u32(0))
+io.print(serialize.dumps(ident))
+
+# Format 1 and KSER1: no name in the record.
+var old = "KDMP".encode() + Bytes([1]) + u32(1) + Bytes([10]) + u32(len(source)) + source.encode() + u32(0) + u32(0)
+io.print(attempt(Function(): return dump.loads(old)(1, 2)), dump.loads(old)(7))
+var oldtext = "KSER1 1 U " + String(len(source)) + " " + source + " 0 0"
+io.print(attempt(Function(): return serialize.loads(oldtext)(1, 2)), serialize.loads(oldtext)(8))
+# A record of the current format without its name is cut short.
+io.print(attempt(Function(): return serialize.loads("KSER2 1 U " + String(len(source)) + " " + source + " 0 0")))
+
+var dir = kc.scratch("loaded_function_keeps_its_name")
+var blob = dir + "/f.dump"
+dump.save(divide, blob)
+io.print(kc.run(dir, "var f = import(\"dump\").load(\"" + blob + "\")\nf(1, 0)\n"))

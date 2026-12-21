@@ -1,0 +1,14 @@
+# A \x, \u or \U escape with too few hex digits names the escape it is and how many digits it needs: a short
+# \U said "incomplete \x/\u escape". Too few digits at the end of the pattern, before a non-hex character, inside
+# a character class and as a range end all report it; full-length escapes of each kind still match.
+var io = import("io")
+var re = import("regex")
+var attempt = Function(pattern):
+    try:
+        discard re.compile(pattern)
+        return "compiled " + pattern
+    catch as e:
+        return String(e)
+for p in ["\\U12", "\\U0001F60", "\\U0001F60g", "\\u12", "\\u004g", "\\x", "\\x4", "\\x4z", "[\\U1]", "[a-\\u00]", "a\\U"]:
+    io.print(p, "->", attempt(p))
+io.print(re.match("\\U0001F600", chr(128512)) != None, re.match("\\u00e9", "é") != None, re.match("[\\x41-\\x43]+", "ABC").group(0))

@@ -1,0 +1,33 @@
+# A Complex prints each part as String(Float) prints it, so a -0.0 imaginary part shows its sign: Complex(0.0,
+# -0.0) printed "0.0+0.0i" while its .im is -0.0. Single values, the results that produce a -0.0 part (negation,
+# conjugation), infinities and NaN, the cube root of a zero, a ComplexMatrix and a complex Tensor; then 2000 seeded
+# random values whose printed sign is checked against math.copysign, an independent reading of the sign bit.
+var io = import("io")
+var math = import("math")
+var complex = import("complex")
+var tensor = import("tensor")
+var random = import("random")
+
+for parts in [[0.0, -0.0], [-0.0, -0.0], [-0.0, 0.0], [1.0, -0.0], [1.0, 0.0], [2.5, -3.0], [-2.5, 3.0]]:
+    var z = complex.of(parts[0], parts[1])
+    io.print(z, z.im)
+io.print(-complex.of(2, 0), complex.conjugate(complex.of(3, 0)), complex.of(0, 0) * -1)
+io.print(complex.of(1, math.inf), complex.of(1, -math.inf), complex.of(1, math.nan), complex.of(-math.inf, -0.0))
+# The cube root of a zero is exactly 0+0i, whatever its signs (C leaves the signs of exp(log(0) / 3) open).
+io.print(complex.cbrt(complex.of(0.0, 0.0)), complex.cbrt(complex.of(-0.0, -0.0)), complex.cbrt(complex.of(0.0, -0.0)), complex.cbrt(0))
+io.print(complex.Matrix([[complex.of(1, 0), complex.of(0, -0.0)]]).conjugate())
+io.print(-tensor.Tensor([complex.of(1, 0), complex.of(0, 2)], dtype = "Complex"))
+
+var rng = random.Random(20261221)
+var specials = [0.0, -0.0, 1.0, -1.0, 1e-308, -1e-308, 5e-324, -5e-324, 1e308, -1e308]
+var bad = 0
+for i in range(2000):
+    var re = rng.choice(specials) if rng.random() < 0.3 else rng.uniform(-1e6, 1e6)
+    var im = rng.choice(specials) if rng.random() < 0.3 else rng.uniform(-1e6, 1e6)
+    var text = String(complex.of(re, im))
+    var negative = math.copysign(1.0, im) < 0.0
+    var expect = String(re) + ("-" if negative else "+") + String(math.fabs(im)) + "i"
+    if text != expect:
+        bad = bad + 1
+        io.print("mismatch", re, im, text, expect)
+io.print("random values printed with their signs:", bad == 0)

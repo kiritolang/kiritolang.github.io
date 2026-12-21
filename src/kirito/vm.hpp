@@ -69,22 +69,26 @@ public:
     // Generational cadence: crossing the threshold runs a cheap MINOR (nursery) collection; every
     // kMajorEveryMinors-th collection is instead a full MAJOR, which reclaims old-generation garbage
     // and old-spanning dead cycles a minor leaves floating. An explicit collectGarbage() is a major.
+    //
+    // Payload bytes (Object::nativeBytes: a Matrix's data, a String's text) are a second pressure beside the
+    // object count, since one object can own hundreds of megabytes: a minor is also due once kNurseryBytes
+    // of payload has been allocated since the last collection, and a major once the payload minors promoted
+    // to the old generation, or that old values grew by in place (a List appended to, a BytesIO written:
+    // ObjectArena::notePayloadGrowth), reaches the bytes the last major found live (at least
+    // kMajorBytesFloor), checked whenever a collection is due anyway and at collectIfDue. So the payload in use peaks near twice the live payload plus those floors (what was
+    // live at the last major may have died since, and as much again may have grown), and a major's O(live) cost
+    // stays amortized over at least as many bytes allocated.
     Handle alloc(std::unique_ptr<Object> obj) {
-        if (gcEnabled_) {
-            ++allocsSinceMajor_;
-            if (++allocsSinceGc_ >= minorThreshold_) {
-                // Two independent cadences. A minor costs O(young), so it runs on a small FIXED
-                // nursery — often, but each one cheap and the same size every time. A major costs
-                // O(live), so it runs on a live-proportional cadence, which is what keeps its cost
-                // amortized to O(1) per allocation. Sharing one threshold (as this did) forced a
-                // choice between frequent expensive majors and a nursery so large that a "minor"
-                // cost nearly as much as a major — bimodal pauses, and the whole point of the
-                // generational split thrown away.
-                if (allocsSinceMajor_ >= gcThreshold_) collectGarbage();
-                else minorCollect();
-            }
-        }
-        return arena_.alloc(std::move(obj));
+        const std::size_t payload = obj->nativeBytes();
+        return allocOwning(std::move(obj), payload);
+    }
+
+    // A safe point for code that grew values in place without allocating (List.extend with values that already
+    // exist, BytesIO.write): runs the collection the payload pressure asks for, as the next allocation would,
+    // so a loop that only grows and drops such values still has its garbage collected. Every handle the caller
+    // still needs must be rooted, as around any allocation.
+    void collectIfDue() {
+        if (gcEnabled_) runDueCollection(0);
     }
 
     // Interned singletons.
@@ -96,9 +100,9 @@ public:
     // Value-construction helpers — also the embedding surface for C++ callers.
     Handle makeInt(int64_t v) {
         if (v >= kSmallIntLo && v <= kSmallIntHi) return smallInts_[static_cast<std::size_t>(v - kSmallIntLo)];  // interned
-        return alloc(std::make_unique<IntVal>(v));
+        return allocOwning(std::make_unique<IntVal>(v), 0);
     }
-    Handle makeFloat(double v) { return alloc(std::make_unique<FloatVal>(v)); }
+    Handle makeFloat(double v) { return allocOwning(std::make_unique<FloatVal>(v), 0); }
     Handle makeString(std::string v) { return alloc(std::make_unique<StrVal>(std::move(v))); }
 
     Handle global() const { return global_; }
@@ -235,11 +239,12 @@ public:
             arena_.deref(h).children(childbuf);
             for (Handle c : childbuf) enqueue(c);
         }
-        std::size_t live = arena_.sweep();   // sweep returns the survivor count (L2: skips a 2nd O(capacity) liveCount walk)
+        const ObjectArena::Survivors live = arena_.sweep();   // counted in the sweep: no 2nd O(capacity) walk (L2)
         ++majorCount_;
         tenuredTemps_ = tempRoots_.size();
         allocsSinceMajor_ = 0;
         allocsSinceGc_ = 0;
+        majorBytesBudget_ = std::max(kMajorBytesFloor, live.nativeBytes);
         // Adaptive retarget: the next MAJOR after ~4× the live set (floored). Proportional to live is
         // what amortizes a major's O(live) cost to O(1) per allocation, so this is deliberately NOT
         // capped: a hard ceiling would make a genuinely large heap pay a full mark+sweep every fixed
@@ -247,7 +252,7 @@ public:
         // PAUSE (see kMinorNursery); this bounds the total WORK. Pinned off by setGcThreshold().
         // Measured after the sweep, so `live` is the true surviving set, not floating garbage.
         if (gcAdaptive_)
-            gcThreshold_ = std::max(kGcThresholdFloor, live * 4);
+            gcThreshold_ = std::max(kGcThresholdFloor, live.objects * 4);
     }
 
     // MINOR collection: scans only the young generation. Marks young objects reachable from the roots
@@ -303,12 +308,23 @@ public:
     // Pin an explicit collection threshold; disables the adaptive retarget so the value sticks
     // exactly (tests use setGcThreshold(1) to collect on every allocation).
     void setGcThreshold(std::size_t n) {
+        requireGcThreshold(n);
         // Pins BOTH cadences, preserving this call's original meaning: a collection every n
         // allocations, every kMajorEveryMinors-th of them a major. setGcThreshold(1) therefore still
         // collects on every allocation (the write-barrier soak depends on it).
         minorThreshold_ = n;
         gcThreshold_ = n * kMajorEveryMinors;
         gcAdaptive_ = false;
+    }
+    // The largest threshold whose major interval (n * kMajorEveryMinors) still fits a size_t.
+    static constexpr std::size_t maxGcThreshold() { return SIZE_MAX / kMajorEveryMinors; }
+    // 0 does not mean "never" or "the default" here (the dispatcher's 0 does), and a value above
+    // maxGcThreshold() would wrap the major interval to a small number: both are caller mistakes. Static, so the
+    // dispatcher validates a threshold before any worker VM reads it.
+    static void requireGcThreshold(std::size_t n) {
+        if (n == 0 || n > maxGcThreshold())
+            throw KiritoError("setGcThreshold: the threshold must be from 1 to " + std::to_string(maxGcThreshold()) +
+                              ", got " + std::to_string(n));
     }
     void setGcEnabled(bool on) { gcEnabled_ = on; }
     bool gcEnabled() const { return gcEnabled_; }   // current setting (for a scoped GcPauseScope)
@@ -366,7 +382,6 @@ public:
     using ModuleFactory = std::function<Handle(KiritoVM&)>;
     void registerModule(std::string name, ModuleFactory factory);
     template <class T> void install();              // install a NativeModule subclass (one-liner)
-    void installStandardLibrary();                  // register the bundled stdlib modules
     // Register a module whose body is Kirito source compiled into the binary (a "frozen" module):
     // its top-level bindings become the module's members, evaluated once per VM on first import.
     void registerSourceModule(std::string name, std::string_view source);
@@ -520,6 +535,10 @@ public:
     static KiritoVM* activeVM() { return activeHead_; }
 
 private:
+    // Registers the bundled stdlib modules: the constructor's job alone. While it was public, a second call
+    // re-registered every standard module and so silently replaced an embedder's registerModule override of one
+    // (a disabled `sys` came back).
+    void installStandardLibrary();
     // Every reader of a scope casts it to EnvValue, so a handle of another kind is rejected where an embedder
     // hands one in (newScope, evalIn) instead of being read as the wrong type.
     void requireScope(Handle h, const char* who) const {
@@ -633,6 +652,43 @@ private:
     // every n allocations, every 8th of them a major.
     static constexpr std::size_t kMajorEveryMinors = 8;
     std::size_t allocsSinceMajor_ = 0;
+    // alloc for an object whose nativeBytes() is known to be `payload`: an Integer or a Float owns nothing, and
+    // the hottest allocations skip the virtual call.
+    Handle allocOwning(std::unique_ptr<Object> obj, std::size_t payload) {
+        if (gcEnabled_) {
+            ++allocsSinceMajor_;
+            // Inline, the common case costs one test; a payload adds one more. Old growth is weighed by
+            // runDueCollection, at every collection this triggers and at the safe points (collectIfDue), so a due
+            // major waits at most one nursery.
+            if (++allocsSinceGc_ >= minorThreshold_ || (payload != 0 && arena_.youngBytes() + payload >= kNurseryBytes))
+                runDueCollection(payload);
+            if (payload != 0) arena_.noteAllocatedPayload(payload);   // after the collection: `obj` is not in the arena yet
+        }
+        return arena_.alloc(std::move(obj));
+    }
+    // The collection alloc/collectIfDue owe, if any, before `incoming` payload bytes are allocated.
+    void runDueCollection(std::size_t incoming) {
+        const bool majorPayloadDue = arena_.oldGrowthBytes() >= majorBytesBudget_;
+        if (allocsSinceGc_ >= minorThreshold_ || arena_.youngBytes() + incoming >= kNurseryBytes) {
+            // Two independent cadences. A minor costs O(young), so it runs on a small FIXED
+            // nursery — often, but each one cheap and the same size every time. A major costs
+            // O(live), so it runs on a live-proportional cadence, which is what keeps its cost
+            // amortized to O(1) per allocation. Sharing one threshold (as this did) forced a
+            // choice between frequent expensive majors and a nursery so large that a "minor"
+            // cost nearly as much as a major — bimodal pauses, and the whole point of the
+            // generational split thrown away.
+            if (allocsSinceMajor_ >= gcThreshold_ || majorPayloadDue) collectGarbage();
+            else minorCollect();
+        } else if (majorPayloadDue) {
+            collectGarbage();   // old payload grew past the budget (a minor promoted it, or old values grew)
+        }
+    }
+
+    // The old-generation payload growth (ObjectArena::oldGrowthBytes) a major is due at: the live payload the
+    // last major found, at least kMajorBytesFloor. See alloc.
+    static constexpr std::size_t kNurseryBytes = std::size_t{32} << 20;
+    static constexpr std::size_t kMajorBytesFloor = std::size_t{64} << 20;
+    std::size_t majorBytesBudget_ = kMajorBytesFloor;
     std::size_t minorCount_ = 0;
     std::size_t majorCount_ = 0;
     uint64_t minorNanos_ = 0;
@@ -749,7 +805,12 @@ public:
     ~AuxRoots() { vm_.popAuxRoots(); }
     AuxRoots(const AuxRoots&) = delete;
     AuxRoots& operator=(const AuxRoots&) = delete;
-    Handle& operator[](std::size_t i) { return slots_[i]; }
+    Handle& operator[](std::size_t i) {
+        if (i >= N)
+            throw KiritoError("AuxRoots: slot " + std::to_string(i) + " is out of range for " + std::to_string(N) +
+                              " slots");
+        return slots_[i];
+    }
 
 private:
     KiritoVM& vm_;

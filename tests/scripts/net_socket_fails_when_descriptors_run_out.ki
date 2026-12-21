@@ -4,6 +4,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var program = """
 var io = import("io")
 var net = import("net")
@@ -31,5 +32,5 @@ else:
     var script = path.join(path.gettempdir(), "net_socket_fails_when_descriptors_run_out_child.ki")
     with io.open(script, "w") as file:
         discard file.write(program)
-    io.write(sys.shell(f"ulimit -n 64; '{path.executable}' '{script}'")["stdout"])
+    io.write(sys.shell(f"ulimit -n 64; '{path.executable}'{kc.flagtext} '{script}'")["stdout"])
     discard path.remove(script)

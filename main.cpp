@@ -147,13 +147,24 @@ int repl(kirito::KiritoVM& vm) {
 
 }  // namespace
 
-// A collection threshold is a positive count; anything else is a usage error, not a silent default.
-static bool parseGcThreshold(const std::string& text, const char* source, long& threshold) {
+// A collection threshold is a count from 1 to what the VM can pin; anything else is a usage error, not a silent
+// default. Parsed as a size_t, so the limit and its message are the same whatever the width of `long`.
+static bool parseGcThreshold(const std::string& text, const char* source, std::optional<std::size_t>& threshold) {
     const char* end = text.data() + text.size();
-    const auto [stop, error] = std::from_chars(text.data(), end, threshold);
-    if (error == std::errc() && stop == end && threshold >= 1) return true;
-    std::cerr << "ki: " << source << " needs a positive number, got '" << text << "'\n";
-    return false;
+    std::size_t n = 0;
+    const auto [stop, error] = std::from_chars(text.data(), end, n);
+    const bool tooLarge = error == std::errc::result_out_of_range;   // n is left 0 then
+    if (stop != end || (n == 0 && !tooLarge) || (error != std::errc() && !tooLarge)) {
+        std::cerr << "ki: " << source << " needs a positive number, got '" << text << "'\n";
+        return false;
+    }
+    if (tooLarge || n > kirito::KiritoVM::maxGcThreshold()) {
+        std::cerr << "ki: " << source << " is at most " << kirito::KiritoVM::maxGcThreshold() << ", got '" << text
+                  << "'\n";
+        return false;
+    }
+    threshold = n;
+    return true;
 }
 
 // A hash seed is decimal or 0x hex, the whole of `text`, from 0 to 2**64 - 1. strtoull would accept a prefix
@@ -202,7 +213,7 @@ int main(int argc, char** argv) {
     bool warnings = true;
     bool gcStats = false;
     bool inlining = true;   // --no-inline / KIRITO_NO_INLINE disables the compile-time inline transform
-    long gcThreshold = -1;  // -1 = leave the VM's adaptive default
+    std::optional<std::size_t> gcThreshold;  // none = leave the VM's adaptive default
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -288,12 +299,12 @@ int main(int argc, char** argv) {
     // GC threshold: an explicit --gc-threshold wins; otherwise KIRITO_GC_THRESHOLD lets a whole test
     // run (examples, big projects, the suite) execute under an aggressive fixed threshold — the
     // write-barrier soak, since a missed barrier surfaces as a wrong result or an ASan use-after-free.
-    if (gcThreshold < 0) {
+    if (!gcThreshold) {
         if (const char* env = std::getenv("KIRITO_GC_THRESHOLD");
             env && *env && !parseGcThreshold(env, "KIRITO_GC_THRESHOLD", gcThreshold))
             return 2;
     }
-    if (gcThreshold >= 1) dispatcher.setGcThreshold(static_cast<std::size_t>(gcThreshold));
+    if (gcThreshold) dispatcher.setGcThreshold(*gcThreshold);
 
     // Print the generational-GC statistics gathered over this run (the `--gc-stats` yardstick).
     auto reportGcStats = [&]() {

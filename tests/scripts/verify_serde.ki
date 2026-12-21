@@ -35,7 +35,7 @@ var rd = Function(x): return dump.loads(dump.dumps(x))
 # ============================================================ output types + wire headers
 assert type(ser.dumps(1)) == "String", "serialize.dumps -> String (text)"
 assert type(dump.dumps(1)) == "Bytes", "dump.dumps -> Bytes (binary)"
-assert ser.dumps(1).startswith("KSER1 "), "serialize wire header KSER1"
+assert ser.dumps(1).startswith("KSER2 "), "serialize wire header KSER2"
 assert dump.dumps(1)[0:4] == Bytes("KDMP"), "dump wire magic KDMP"
 # dump.loads also accepts a String carrying the same bytes (latin-1 keeps them byte-exact).
 assert dump.loads(dump.dumps([7, 8]).decode("latin-1")) == [7, 8], "dump.loads accepts a String blob"
@@ -225,7 +225,7 @@ var blob = dump.dumps([1, 2, 3, 4, 5])
 assert raises_msg(Function(): return dump.loads(blob[0:6]), "truncated dump data"), "binary truncated body raises"
 assert raises_msg(Function(): return dump.loads(42), "loads expects a Bytes"), "binary non-Bytes arg raises"
 # unsupported version byte (KDMP, version=2, count=0)
-assert raises_msg(Function(): return dump.loads(Bytes([75, 68, 77, 80, 2, 0, 0, 0, 0, 0, 0, 0, 0])), "unsupported dump version"), "binary bad version raises"
+assert raises_msg(Function(): return dump.loads(Bytes([75, 68, 77, 80, 3, 0, 0, 0, 0, 0, 0, 0, 0])), "unsupported dump version 3"), "binary bad version raises"
 
 # ============================================================ save / load to a temp file (both), cleaned up
 var tmpTxt = path.join(path.gettempdir(), "ki_verify_serde_text.kser")

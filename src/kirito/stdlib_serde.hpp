@@ -16,6 +16,7 @@
 
 #include "fum/unordered_map.hpp"
 #include "builtins.hpp"
+#include "bytes.hpp"
 #include "class_value.hpp"
 #include "collections.hpp"
 #include "environment.hpp"
@@ -46,9 +47,12 @@ namespace serde {
 //   its registered deserializer only, so a user class of the same name cannot stand in for it. It has
 //   its own wire tag (dump 13, serialize 'Q'); a Stateful written without it (blobs from before the
 //   flag) resolves a class first and a deserializer second, as those writers expected.
-// Function: a Kirito function value, self-contained — `s` is its verbatim source text, `links` are
+// Function: a Kirito function value, self-contained — `s` is its verbatim source text, `s2` the name it
+//   is called by (its binding name, "" if anonymous; tracebacks and arity errors use it), `links` are
 //   name/value id pairs (like a Dict) for its captured free variables (closure); re-parsed on load. `i`
 //   is 0 (a function has no definition-time free variables — its body runs only when called).
+// Bytes: `s` is the raw byte string. Its own kind rather than a Stateful with a String state, so the
+//   binary codec stores the bytes as they are (a latin-1 String state costs two bytes per byte >= 0x80).
 // Class: a Kirito class value — `s` is its verbatim `class ...:` source, `s2` its name, `links` the
 //   captured free-variable name/value pairs (EAGER ones first), and `i` the eager count (free variables
 //   the base/class-var initializers need at build time; the rest are lazy method references). Re-run on
@@ -57,7 +61,8 @@ namespace serde {
 //   value), so a serialized function that uses `math`/`json`/… reconnects to the loading VM's module.
 enum class Tag : uint8_t {
     None = 0, Bool = 1, Integer = 2, Float = 3, String = 4, List = 5, Dict = 6, Set = 7,
-    Object = 8, Stateful = 9, Function = 10, Class = 11, Module = 12
+    Object = 8, Stateful = 9, Function = 10, Class = 11, Module = 12,
+    Bytes = 14   // 13 is dump's wire tag for a native Stateful
 };
 
 struct Node {
@@ -66,7 +71,7 @@ struct Node {
     int64_t i = 0;
     double f = 0.0;
     std::string s;
-    std::string s2;   // Class: the class name (Function/others leave it empty)
+    std::string s2;   // Class: the class name; Function: the name it is called by (others leave it empty)
     std::vector<uint32_t> links;
     bool native = false;   // Stateful: a native type, not a user class
 };
@@ -114,6 +119,7 @@ inline void flattenFunction(KiritoVM& vm, KiFunction& fn, Node& n, RootScope& ro
             "captured (a function built through the C++ API without its source)");
     n.tag = Tag::Function;
     n.s = fn.def().source;
+    n.s2 = fn.name();
     n.i = 0;  // a function has no definition-time (eager) free variables
     NameSet fvSet = freeVariables(fn.def());
     std::vector<std::string> names(fvSet.begin(), fvSet.end());
@@ -209,6 +215,11 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                 for (Handle m : members) n.links.push_back(visit(m));
             } break;
             case ValueKind::Instance: {
+                if (o.isBytesValue()) {
+                    n.tag = Tag::Bytes;
+                    n.s = static_cast<BytesVal&>(o).data;
+                    break;
+                }
                 InstanceValue* inst = dynamic_cast<InstanceValue*>(&o);
                 // A USER-class instance pulls its CLASS into the graph too (as a Class node), so the
                 // whole thing round-trips self-contained — a fresh VM rebuilds the class from the blob
@@ -295,7 +306,6 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
     RootScope roots(vm);
     std::vector<Handle> objs(n);
     std::vector<Handle> deserScope(n);   // a Function/Class node -> the scope holding its free variables
-    const std::string deserName = "__kirito_deser_result__";
     auto checkId = [&](uint32_t id) -> uint32_t {
         if (id >= n) throw KiritoError("serialized child id out of range");
         return id;
@@ -384,6 +394,7 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             case Tag::Integer: { objs[i] = roots.add(vm.makeInt(nd.i)); } break;
             case Tag::Float: { objs[i] = roots.add(vm.makeFloat(nd.f)); } break;
             case Tag::String: { objs[i] = roots.add(vm.makeString(nd.s)); } break;
+            case Tag::Bytes: { objs[i] = roots.add(vm.alloc(std::make_unique<BytesVal>(nd.s))); } break;
             case Tag::Module: { objs[i] = roots.add(vm.importModule(nd.s)); } break;
             default: break;  // containers/instances/stateful/function/class -> later passes
         }
@@ -425,15 +436,18 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
         const Node& nd = nodes[i];
         Handle S = roots.add(vm.newScope(vm.global()));
         declareFreeVars(static_cast<EnvValue&>(vm.arena().deref(S)), nd, /*eagerReal=*/false);
+        // The source alone, as the program's last expression: no binding names the function (it keeps the
+        // name saved with it) or shifts the columns of its errors.
+        Handle f;
         try {
-            vm.evalIn("var " + deserName + " = " + nd.s, S, "<deserialized function>",
-                      /*indexTopLevel=*/true);
+            f = roots.add(vm.evalIn(nd.s, S, "<deserialized function>", /*indexTopLevel=*/true));
         } catch (const KiritoError& e) {
             throw KiritoError(std::string("cannot deserialize function: ") + e.message());
         }
-        const Handle* f = static_cast<EnvValue&>(vm.arena().deref(S)).findLocal(deserName);
-        if (!f) throw KiritoError("cannot deserialize function: re-parse produced no value");
-        objs[i] = roots.add(*f);
+        if (vm.arena().deref(f).kind() != ValueKind::Function)
+            throw KiritoError("cannot deserialize function: its source is not a function literal");
+        static_cast<KiFunction&>(vm.arena().deref(f)).savedName = nd.s2;
+        objs[i] = f;
         deserScope[i] = S;
     }
     // Pass 0b2: the `earlyBuilt` containers — allocated AND wired here, before any class body runs, so

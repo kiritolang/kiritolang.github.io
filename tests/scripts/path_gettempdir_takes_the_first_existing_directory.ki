@@ -8,6 +8,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var windows = sys.platform == "windows"
 var base = path.join(path.gettempdir(), "kirito_gettempdir_order")
 discard path.rmtree(base, missingok = True)
@@ -34,7 +35,7 @@ var run = Function(values):
             sys.unsetenv(names[i])
         else:
             sys.setenv(names[i], values[i])
-    return sys.createprocess([path.executable, child])["stdout"].strip().split("\n")
+    return sys.createprocess(kc.command + [child])["stdout"].strip().split("\n")
 var show = Function(label, values):
     var r = run(values)
     var fast = r[1] == "/dev/shm" or r[1] == r[0]

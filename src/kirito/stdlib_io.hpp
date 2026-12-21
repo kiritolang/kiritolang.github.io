@@ -318,6 +318,7 @@ public:
 
     BytesIO() = default;
     explicit BytesIO(std::string initial) : buf(std::move(initial)) {}
+    std::size_t nativeBytes() const override { return buf.capacity(); }
 
     std::string str(StringifyCtx&) const override {
         return "BytesIO(" + std::to_string(buf.size()) + " bytes)";
@@ -369,8 +370,13 @@ public:
             return bind("write", {"data"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 Args(vm, a, "BytesIO.write").require(1);                                // guard the positional fast path (a[0] OOB otherwise)
                 const std::string& data = ioRawBytes(vm, a[0], "BytesIO.write");   // String or Bytes
-                io(vm, self).streamWrite(data);
-                return vm.makeInt(static_cast<int64_t>(data.size()));
+                BytesIO& b = io(vm, self);
+                const std::size_t before = b.nativeBytes();
+                b.streamWrite(data);
+                vm.arena().notePayloadGrowth(b, before);
+                const auto written = static_cast<int64_t>(data.size());   // read before a collection can run
+                vm.collectIfDue();
+                return vm.makeInt(written);
             });
         if (name == "writelines")  // mirrors File.writelines so BytesIO is a complete write stream
             return bind("writelines", {"lines"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -378,7 +384,10 @@ public:
                 auto items = vm.arena().deref(a[0]).iterate(vm);
                 if (!items) throw notIterableError("writelines: argument must be iterable", vm.arena().deref(a[0]).typeName());
                 auto& b = io(vm, self);
+                const std::size_t before = b.nativeBytes();
                 for (Handle h : items.value()) b.streamWrite(ioRawBytes(vm, h, "writelines"));  // String or Bytes
+                vm.arena().notePayloadGrowth(b, before);
+                vm.collectIfDue();
                 return vm.none();
             });
         if (name == "read")

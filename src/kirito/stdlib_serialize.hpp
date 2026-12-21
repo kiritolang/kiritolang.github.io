@@ -20,9 +20,12 @@ namespace kirito {
 // via serde::flatten / serde::rebuild (stdlib_serde.hpp); this file is only the text codec — how a
 // serde::Node table is written to / read from a whitespace-tokenized string.
 //
-// Format: "KSER1 <count> " then one record per object, then the root id. Each record is a one-letter
+// Format: "KSER2 <count> " then one record per object, then the root id. Each record is a one-letter
 // tag and payload: N | B <0|1> | I <int> | F <float> | S <len> <bytes> | L <count> <id…> |
-// D <pairs> <key-id val-id …> | T <count> <id…>.
+// D <pairs> <key-id val-id …> | T <count> <id…> | O, P, Q (instances) | U <len> <source> <len> <name>
+// <pairs> <name-id val-id …> (a function) | C (a class) | M (a module) | Y <len> <text> (Bytes: the
+// latin-1 reading of the bytes, so the blob stays a valid String). "KSER1" blobs are still read: their
+// U record has no name and their Bytes are a Q record whose state is that latin-1 String.
 namespace serial {
 
 inline char tagLetter(serde::Tag t) {
@@ -40,13 +43,14 @@ inline char tagLetter(serde::Tag t) {
         case serde::Tag::Function: { return 'U'; } break;
         case serde::Tag::Class: { return 'C'; } break;
         case serde::Tag::Module: { return 'M'; } break;
+        case serde::Tag::Bytes: { return 'Y'; } break;
     }
     return '?';
 }
 
 inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId) {
     std::ostringstream out;
-    out << "KSER1 " << nodes.size() << " ";
+    out << "KSER2 " << nodes.size() << " ";
     for (const serde::Node& n : nodes) {
         out << (n.native ? 'Q' : tagLetter(n.tag)) << " ";
         switch (n.tag) {
@@ -75,8 +79,8 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
             case serde::Tag::Stateful: {  // class name, then the single state id
                 out << n.s.size() << " " << n.s << " " << (n.links.empty() ? 0 : n.links[0]) << " ";
             } break;
-            case serde::Tag::Function: {  // source text (length-prefixed), then free-var id pairs
-                out << n.s.size() << " " << n.s << " " << (n.links.size() / 2) << " ";
+            case serde::Tag::Function: {  // source text and name (length-prefixed), then free-var id pairs
+                out << n.s.size() << " " << n.s << " " << n.s2.size() << " " << n.s2 << " " << (n.links.size() / 2) << " ";
                 for (uint32_t id : n.links) out << id << " ";
             } break;
             case serde::Tag::Class: {  // source, class name, eager count, then free-var id pairs
@@ -86,6 +90,10 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
             } break;
             case serde::Tag::Module: {  // module import name
                 out << n.s.size() << " " << n.s << " ";
+            } break;
+            case serde::Tag::Bytes: {
+                const std::string text = bytesutil::decode(n.s, "latin-1");
+                out << text.size() << " " << text << " ";
             } break;
         }
     }
@@ -99,7 +107,9 @@ public:
     explicit TextReader(const std::string& s) : s_(s) {}
 
     std::pair<std::vector<serde::Node>, uint32_t> decode() {
-        if (token() != "KSER1") throw KiritoError("bad serialization header");
+        const std::string header = token();
+        if (header != "KSER2" && header != "KSER1") throw KiritoError("bad serialization header");
+        const bool current = header == "KSER2";
         int64_t n = toInt(token());
         if (n < 0 || static_cast<std::size_t>(n) > s_.size())
             throw KiritoError("corrupt serialized data: bad object count");
@@ -145,6 +155,7 @@ public:
                     nd.tag = serde::Tag::Function;
                     int64_t len = countToken();
                     nd.s = rawBytes(len);
+                    if (current) nd.s2 = rawBytes(countToken());
                     int64_t pairs = countToken();
                     for (int64_t k = 0; k < pairs * 2; ++k) nd.links.push_back(toId(token()));
                 } break;
@@ -162,6 +173,11 @@ public:
                     nd.tag = serde::Tag::Module;
                     int64_t len = countToken();
                     nd.s = rawBytes(len);
+                } break;
+                case 'Y': {
+                    if (!current) throw KiritoError("bad serialization tag '" + t + "'");
+                    nd.tag = serde::Tag::Bytes;
+                    nd.s = latin1Bytes(rawBytes(countToken()));
                 } break;
                 default: { throw KiritoError("bad serialization tag '" + t + "'"); } break;
             }
@@ -208,6 +224,13 @@ private:
         while (pos_ < s_.size() && s_[pos_] != ' ') ++pos_;
         if (start == pos_) throw KiritoError("unexpected end of serialized data");
         return s_.substr(start, pos_ - start);
+    }
+    // A Y record's text back to its bytes; a code point above U+00FF cannot come from the writer.
+    static std::string latin1Bytes(const std::string& text) {
+        for (std::size_t st : utf8Starts(text))
+            if (utf8DecodeAt(text, st) > 0xFF)
+                throw KiritoError("corrupt serialized data: a Bytes record holds a character above U+00FF");
+        return bytesutil::encode(text, "latin-1");
     }
     std::string rawBytes(int64_t len) {
         if (len < 0) throw KiritoError("corrupt serialized data: bad string length");

@@ -6,11 +6,12 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var program = path.join(path.gettempdir(), "kirito_source_forms_and_diagnostics.ki")
 var run = Function(source, prefix = Bytes([])):
     with io.open(program, "wb") as f:
         discard f.write(prefix + Bytes(source, "utf-8"))
-    var r = sys.createprocess([path.executable, "-w", program])
+    var r = sys.createprocess(kc.command + ["-w", program])
     var err = r["stderr"].replace(program, "<prog>").strip().split("\n")
     return [r["code"], r["stdout"].strip(), err[-1]]
 

@@ -2,7 +2,8 @@
 var sys = import("sys")
 var path = import("path")
 var io = import("io")
-var r = sys.createprocess([path.executable, path.gettempdir()])
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var r = sys.createprocess(kc.command + [path.gettempdir()])
 io.print(r["code"], "cannot" in r["stderr"])
 # Nor is a directory called `NAME.ki` the module NAME.
 var dir = path.join(path.gettempdir(), "ki_directory_is_no_module")
@@ -10,5 +11,5 @@ discard path.mkdir(path.join(dir, "folder.ki"), existok = True)
 var main = path.join(dir, "main.ki")
 with io.open(main, "w") as f:
     f.write("import(\"folder\")\n")
-io.print("no module named 'folder'" in sys.createprocess([path.executable, main])["stderr"])
+io.print("no module named 'folder'" in sys.createprocess(kc.command + [main])["stderr"])
 path.rmtree(dir)

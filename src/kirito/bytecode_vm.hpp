@@ -371,6 +371,7 @@ public:
                             auto clone = std::make_unique<KiFunction>(&fn.def(), fn.closure());
                             clone->sourceFile = fn.sourceFile;
                             clone->moduleName = fn.moduleName;
+                            clone->savedName = fn.savedName;
                             clone->ownerClass = clsHandle;
                             clone->hasOwner = true;
                             owned.emplace_back(mname, rs.add(vm_.alloc(std::move(clone))));

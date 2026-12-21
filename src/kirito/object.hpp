@@ -213,6 +213,12 @@ public:
     // Enumerate contained handles for the mark-sweep GC and for serialization.
     virtual void children(std::vector<Handle>&) const {}
 
+    // The bytes this value owns OUTSIDE the object itself (text, element storage, matrix data, digits). The
+    // collector adds them to its trigger (KiritoVM::alloc), so a few huge values that become garbage are
+    // reclaimed before they exhaust memory, which counting objects alone would not do. An estimate
+    // (container capacity, not exact allocator use) is enough. Must be O(1): it runs on every allocation.
+    virtual std::size_t nativeBytes() const { return 0; }
+
     // Card-marking hooks for large ordered containers (List/Dict/Set). The 4-arg write barrier marks
     // the card of a written entry; a minor rescans only dirty cards via childrenInDirtyCards. Defaults
     // below keep Env/Instance/Module/Class on the full rescan (they grow only from source, never a

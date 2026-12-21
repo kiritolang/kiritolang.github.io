@@ -48,29 +48,21 @@ var subj = "-subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1,DNS:local
 var genCmd = "openssl req -x509 -newkey rsa:2048 -keyout '" + key + "' -out '" + cert + "' -days 1 -nodes " + subj + " 2>/dev/null"
 assert sys.shell(genCmd, None, "", 30)["code"] == 0, "openssl could not make the certificate"
 
-# Launch the TLS server in the background; record its PID for teardown.
-var port = 52000 + (time.timens() % 8000)
+# Launch the TLS server in the background; record its PID for teardown. It listens on a port the system chooses
+# (a guessed one can be in use) and names it in a file once it listens: the client waits for the file.
 var pidHolder = path.join(certdir, "server.pid")
-var startCmd = "python3 '" + server + "' " + String(port) + " '" + cert + "' '" + key + "' > /dev/null 2>&1 & echo $! > '" + pidHolder + "'"
+var portfile = path.join(certdir, "port")
+var startCmd = "python3 '" + server + "' 0 '" + cert + "' '" + key + "' --portfile '" + portfile + "' > /dev/null 2>&1 & echo $! > '" + pidHolder + "'"
 discard sys.shell(startCmd, None, "", 5)
-
-# Poll a plain TCP connect until the listener is up (the TLS handshake happens on the real requests).
-var up = False
+var port = 0
 var attempt = 0
-while attempt < 50 and not up:
-    var probe = net.Socket()
-    try:
-        probe.settimeout(0.1)
-        probe.connect("127.0.0.1", port)
-        probe.close()
-        up = True
-    catch:
-        try:
-            probe.close()
-        catch:
-            pass
+while attempt < 300 and port == 0:
+    if path.exists(portfile):
+        port = Integer(io.open(portfile, "r").read().strip())
+    else:
         time.sleep(0.1)
     attempt = attempt + 1
+var up = port != 0
 
 var base = "https://127.0.0.1:" + String(port) + "/"
 var ok1 = False

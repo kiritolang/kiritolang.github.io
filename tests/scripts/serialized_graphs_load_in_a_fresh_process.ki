@@ -11,6 +11,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var tmp = path.join(path.gettempdir(), "kirito_serialized_graphs_load_in_a_fresh_process")
 if path.exists(tmp):
     path.rmtree(tmp)
@@ -22,7 +23,7 @@ var write = Function(name, text):
         discard f.write(text)
     return p
 var child = Function(p):
-    var r = sys.createprocess([path.executable, "-w", p])
+    var r = sys.createprocess(kc.command + ["-w", p])
     return [r["code"], r["stdout"].strip(), r["stderr"].replace(tmp, "<tmp>").strip()]
 
 # one case through one codec; the last line of `check` is the value B prints

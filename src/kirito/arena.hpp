@@ -59,6 +59,10 @@ public:
 
     Object& deref(Handle h) { return *at(h).obj; }
     const Object& deref(Handle h) const { return *at(h).obj; }
+    // Whether `h` names a live object here: deref(h) would not throw.
+    bool holds(Handle h) const {
+        return h.slot < slots_.size() && slots_[h.slot].occupied && slots_[h.slot].generation == h.generation;
+    }
 
     // Per-VM random seed for Dict/Set bucket placement (HashDoS defence — see hashmix.hpp / Object::
     // bucketHash). Drawn once from the OS CSPRNG at construction, so every VM (and worker VM) disperses
@@ -113,12 +117,31 @@ public:
         s.obj->gcSetMarked(true);
         return true;
     }
+    // Payload bytes (Object::nativeBytes) the collection trigger (KiritoVM::alloc) weighs. Young: allocated, or
+    // grown in place by young objects, since the last collection. Old growth: what minors promoted, or old
+    // objects grew by in place, since the last major; only a major frees old garbage.
+    std::size_t youngBytes() const { return youngBytes_; }
+    std::size_t oldGrowthBytes() const { return oldGrowth_; }
+    void noteAllocatedPayload(std::size_t bytes) { youngBytes_ += bytes; }
+    // `o` changed in place and its payload was `before` bytes (its nativeBytes() before the change).
+    void notePayloadGrowth(const Object& o, std::size_t before) {
+        const std::size_t now = o.nativeBytes();
+        if (now <= before) return;
+        (o.gcYoung() ? youngBytes_ : oldGrowth_) += now - before;
+    }
+
+    // What survived a collection: objects, and the payload bytes they own (Object::nativeBytes).
+    struct Survivors {
+        std::size_t objects = 0;
+        std::size_t nativeBytes = 0;
+    };
+
     // Free every occupied-but-unmarked slot; promote every survivor to old and reset its cycle flags.
     // A full trace proves reachability, so the nursery is empty afterward (every survivor is old).
-    // Returns the SURVIVOR count — the caller's adaptive retarget needs the live set, and counting it
-    // here (in the walk it already does) saves a second full O(capacity) liveCount() pass.
-    std::size_t sweep() {
-        std::size_t live = 0;
+    // Returns the survivors — the caller's adaptive retargets need the live set, and counting it here
+    // (in the walk it already does) saves a second full O(capacity) liveCount() pass.
+    Survivors sweep() {
+        Survivors live;
         for (uint32_t i = 0; i < slots_.size(); ++i) {
             Slot& s = slots_[i];
             if (!s.occupied) continue;
@@ -129,11 +152,14 @@ public:
                 s.obj->gcSetAge(Object::kGcOldAge);   // survived a full trace => old
                 s.obj->gcSetRemembered(false);
                 s.obj->gcClearCards();                // a full trace re-marks everything; drop stale cards
-                ++live;
+                ++live.objects;
+                live.nativeBytes += s.obj->nativeBytes();
             }
         }
         young_.clear();
         remembered_.clear();   // flags already cleared on survivors above; freed ones are gone
+        oldGrowth_ = 0;        // the survivors are the new baseline
+        youngBytes_ = 0;
         return live;
     }
 
@@ -159,9 +185,9 @@ public:
     // Compacts `young_` IN PLACE (retaining its capacity, so the next allocation burst doesn't
     // reallocate) — with kGcOldAge == 1 every survivor promotes, so it ends empty. Writing young_[keep]
     // while range-iterating is safe: keep never runs ahead of the read cursor, and size is unchanged
-    // until the final resize.
-    std::size_t sweepYoung() {
-        std::size_t freed = 0, keep = 0;
+    // until the final resize. The payload the promoted survivors own adds to oldGrowthBytes().
+    void sweepYoung() {
+        std::size_t keep = 0, promotedBytes = 0;
         for (uint32_t slot : young_) {
             Slot& s = slots_[slot];
             if (!s.occupied) continue;   // defensive: a young slot is only freed here
@@ -169,13 +195,14 @@ public:
                 s.obj->gcSetMarked(false);
                 s.obj->gcPromote();
                 if (s.obj->gcYoung()) young_[keep++] = slot;  // still young (only when kGcOldAge > 1)
+                else promotedBytes += s.obj->nativeBytes();
             } else {
                 freeSlot(slot);
-                ++freed;
             }
         }
         young_.resize(keep);
-        return freed;
+        oldGrowth_ += promotedBytes;
+        youngBytes_ = 0;
     }
 
     std::size_t liveCount() const {
@@ -230,6 +257,8 @@ private:
     std::vector<uint32_t> free_;
     std::vector<uint32_t> young_;       // slot indices of the young generation (the nursery)
     std::vector<Object*> remembered_;   // old objects with an old->young edge (write-barrier set)
+    std::size_t youngBytes_ = 0;        // see youngBytes()
+    std::size_t oldGrowth_ = 0;         // see oldGrowthBytes()
     std::uint64_t hashSeed_;
 };
 

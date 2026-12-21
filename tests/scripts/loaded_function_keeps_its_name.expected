@@ -1,0 +1,14 @@
+dump function missing required argument 'b' integer division by zero
+function takes 1 positional argument(s) but 2 were given 'scaled' takes 1 positional argument(s) but 2 were given 15
+function missing required argument 'n' 2
+'divide' takes 2 positional argument(s) but 3 were given
+serialize function missing required argument 'b' integer division by zero
+function takes 1 positional argument(s) but 2 were given 'scaled' takes 1 positional argument(s) but 2 were given 15
+function missing required argument 'n' 2
+'divide' takes 2 positional argument(s) but 3 were given
+True
+KSER2 1 U 23 (Function(x): return x) 5 ident 0 0
+function takes 1 positional argument(s) but 2 were given 7
+function takes 1 positional argument(s) but 2 were given 8
+unexpected end of serialized data
+[1, '', 'Traceback (most recent call last):\n  File "<dir>/main.ki", line 2, in <module>\n  File "<deserialized function>", line 1, in divide\n<deserialized function>:1:27: error: integer division by zero']

@@ -5,6 +5,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var program = path.join(path.gettempdir(), "kirito_hash_seed_values.ki")
 with io.open(program, "w") as f:
     f.write("var io = import(\"io\")\nio.print(sorted({3, 1, 2}))\n")
@@ -14,12 +15,12 @@ var refused = ["bad", "-1", "+1", "42x", " 42", "42 ", "18446744073709551616", "
                "0x-1", "0x+1", "1e3", "0b101", "0o17", "x2a", "4_2", "１"]
 for value in accepted + refused:
     sys.setenv("KIRITO_HASH_SEED", value)
-    var r = sys.createprocess([path.executable, program])
+    var r = sys.createprocess(kc.command + [program])
     io.print([value], r["code"], r["stdout"].strip(), "KIRITO_HASH_SEED" in r["stderr"])
 # The whole message, once.
 sys.setenv("KIRITO_HASH_SEED", "-1")
-io.write(sys.createprocess([path.executable, program])["stderr"])
+io.write(sys.createprocess(kc.command + [program])["stderr"])
 # The variable is checked before the script is even read.
-io.print("before the script", sys.createprocess([path.executable, program + ".missing"])["code"])
+io.print("before the script", sys.createprocess(kc.command + [program + ".missing"])["code"])
 sys.unsetenv("KIRITO_HASH_SEED")
 discard path.remove(program)

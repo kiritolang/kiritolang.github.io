@@ -8,6 +8,7 @@
 # error cases are runtime, folded inline via try/catch. Runs identically with `ki` and `ki --no-inline`
 # (the spawned child always runs with default inlining, which does not affect the value under test).
 var io = import("io")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 # The plain, gc1 and no-inline runs of this golden run at the same time: each uses its own temporary files.
 var runid = import("random").randomhex(8)
 var d = import("dump")
@@ -108,7 +109,7 @@ var crossVMInstanceCarriesClass = Function():
     discard lf.write(loaderSrc)
     lf.close()
 
-    var r = sys.createprocess([path.executable, loaderPath])
+    var r = sys.createprocess(kc.command + [loaderPath])
     discard path.remove(blobPath)
     discard path.remove(loaderPath)
     if r["code"] != 0:

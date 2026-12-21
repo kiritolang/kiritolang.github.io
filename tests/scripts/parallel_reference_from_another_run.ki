@@ -5,6 +5,7 @@ var json = import("json")
 var parallel = import("parallel")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 if argmain:
     var mine = [parallel.Queue(), parallel.Lock(), parallel.Event(), parallel.Semaphore(), parallel.Barrier(2)]
     if arglist == ["child"]:
@@ -14,7 +15,7 @@ if argmain:
         for p in mine:
             discard dump.loads(dump.dumps(p))
         var me = "tests/scripts/parallel_reference_from_another_run.ki"
-        for line in sys.createprocess([path.executable, "-w", me, "child"])["stdout"].strip().split("\n"):
+        for line in sys.createprocess(kc.command + ["-w", me, "child"])["stdout"].strip().split("\n"):
             try:
                 io.print("rebound to", dump.loads(Bytes(json.loads(line))))
             catch as e:

@@ -4,8 +4,10 @@ var _args = import("_args")
 var _os = import("_os")
 var _io = import("io")
 
-# Q, 13: the state of a native type, rebuilt only by that type (graph.ki).
-var _TAGS = ["N", "B", "I", "F", "S", "L", "D", "T", "O", "P", "U", "C", "M", "Q"]
+# Q, 13: the state of a native type, rebuilt only by that type (graph.ki). Y, 14: Bytes, as they are.
+var _TAGS = ["N", "B", "I", "F", "S", "L", "D", "T", "O", "P", "U", "C", "M", "Q", "Y"]
+# Version 2 added the name of a function (after its source) and Y; version 1 is still read.
+var _VERSION = 2
 var _NAMED = Set(["S", "M", "O", "P", "U", "C", "Q"])
 var _PAIRED = Set(["D", "O", "U", "C"])
 var _COUNTED = Set(["L", "T", "D", "O", "U", "C"])
@@ -16,6 +18,7 @@ var _numbers = Function(values): return fromhex("".join(List(map(Function(n): re
 # The 64 bits of an Integer, as its high and low 32: the floor quotient and remainder by 2**32 hold them whatever the sign.
 var _long = Function(n): return _numbers([n % 4294967296, n // 4294967296 % 4294967296])
 var _text = Function(s): return _numbers([len(s.encode())]) + s.encode().hex()
+var _rawtext = Function(s): return _numbers([len(s)]) + s.encode("latin-1").hex()
 var _record = Function(node):
     var tag, text, name, number, links = node
     var code = format(_TAGS.index(tag), "02x")
@@ -28,21 +31,24 @@ var _record = Function(node):
             return code + _long(_os.floatbits(number))
         case "S", "M":
             return code + _text(text)
+        case "Y":
+            return code + _rawtext(text)
     if tag in _COUNTED:
         links = [len(links) // 2 if tag in _PAIRED else len(links)] + links
     if tag == "C":
         links = [number] + links
-    return code + (_text(text) if tag in _NAMED else "") + (_text(name) if tag == "C" else "") + _numbers(links)
+    return code + (_text(text) if tag in _NAMED else "") + (_text(name) if tag == "C" or tag == "U" else "") + _numbers(links)
 var dumps = Function(value) -> Bytes:
     var nodes, root = _os.flatten(value, "dump")
-    return "KDMP".encode() + Bytes([1]) + fromhex(_numbers([len(nodes)]) + "".join(List(map(_record, nodes))) + _numbers([root]))
+    return "KDMP".encode() + Bytes([_VERSION]) + fromhex(_numbers([len(nodes)]) + "".join(List(map(_record, nodes))) + _numbers([root]))
 
 # ---- reading ----
 var _TRUNCATED = "truncated dump data"
 class _Reader:
-    var _init_ = Function(self, data):
+    var _init_ = Function(self, data, version = _VERSION):
         self.data = data
         self.pos = 0
+        self.version = version
     var take = Function(self, n):
         var start = self.pos
         if start + n > len(self.data):
@@ -60,7 +66,7 @@ class _Reader:
     # A record with text or links, after its tag.
     var record = Function(self, tag):
         var text = self.text() if tag in _NAMED else ""
-        var name = self.text() if tag == "C" else ""
+        var name = self.text() if tag == "C" or tag == "U" and self.version == _VERSION else ""
         var eager = self.number() if tag == "C" else 0
         var links = 1 if tag == "P" or tag == "Q" else self.number() * (2 if tag in _PAIRED else 1) if tag in _COUNTED else 0
         return [tag, text, name, eager, self.numbers(links)]
@@ -72,7 +78,7 @@ class _Reader:
             var at = self.pos
             if at >= size:
                 throw _TRUNCATED
-            if data[at] >= len(_TAGS):
+            if data[at] >= len(_TAGS) or _TAGS[data[at]] == "Y" and self.version != _VERSION:
                 throw "bad dump tag"
             var tag = _TAGS[data[at]]
             var length = _LEAF_SIZES.get(tag, 0)
@@ -85,6 +91,8 @@ class _Reader:
                 out.append([tag, "", "", number if tag == "I" else _os.bitsfloat(number), []])
             elif length == 1:
                 out.append([tag, "", "", data[at + 1], []])
+            elif tag == "Y":
+                out.append([tag, self.take(self.number()).decode("latin-1"), "", 0, []])
             else:
                 out.append([tag, "", "", 0, []] if tag == "N" else self.record(tag))
         return out
@@ -95,8 +103,9 @@ var loads = Function(data):
     var reader = _Reader(data if type(data) == "Bytes" else data.encode())
     if reader.take(4) != "KDMP".encode():
         throw "bad dump header"
-    if reader.take(1)[0] != 1:
-        throw "unsupported dump version"
+    reader.version = reader.take(1)[0]
+    if reader.version != _VERSION and reader.version != 1:
+        throw "unsupported dump version " + String(reader.version)
     var count = reader.number()
     if count > len(reader.data):
         throw "corrupt dump: object count exceeds data size"

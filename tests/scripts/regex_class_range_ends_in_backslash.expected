@@ -1,4 +1,4 @@
 invalid regex: trailing backslash in character class
-invalid regex: incomplete \x/\u escape
+invalid regex: incomplete \x escape (2 hex digits expected)
 invalid regex: trailing backslash in character class
 invalid regex: trailing backslash in character class

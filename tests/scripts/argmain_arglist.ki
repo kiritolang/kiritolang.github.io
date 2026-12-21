@@ -11,6 +11,7 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var n = 0
 var ok = Function(c, m):
@@ -281,7 +282,6 @@ ok(modUnpack.m == False, "amarg_unpack: argmain False")
 # (and the import side) cannot: zero args, spaces, Unicode, an empty-string token, option-shaped
 # tokens and `--`. The runner prints argmain, then the count, then each arg, then END.
 # ============================================================================================
-var KI = path.executable
 var time = import("time")
 var runner = path.join(path.gettempdir(), "amarg_runner_" + String(time.timens()) + ".ki")
 var rsrc = r"""var io = import("io")
@@ -298,7 +298,7 @@ discard rfh.write(rsrc)
 rfh.close()
 
 var spawn = Function(extra):
-    var argv = [KI, runner] + extra
+    var argv = kc.command + [runner] + extra
     var out = sys.createprocess(argv)["stdout"]
     return out.split("\n")
 

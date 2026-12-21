@@ -273,6 +273,9 @@ The real constants live in [`math`](#math) only; `real(math.pi)` lifts one to th
 - `z.norm2() → Float` — the squared magnitude `|z|²`.
 - `z.iszero() → Bool` — whether the magnitude is below `1e-10` (a tolerant check, unlike `==`).
 
+`String(z)` is `re±imi`, each part printed as `String(Float)` prints it, sign of a zero included:
+`String(complex.of(1, -0.0))` is `"1.0-0.0i"`, matching `z.im`, which is `-0.0`.
+
 Operators: `z1 + z2`, `z1 - z2`, `z1 * z2`, `z1 / z2`, `z1 ** z2` and `-z`. A `Complex` must be the **left**
 operand when mixed with a number (`z + 2`, not `2 + z`). Division by zero throws. A whole real exponent of at
 most 100 in size multiplies by repeated squaring (the reciprocal for a negative one), as Python does, so
@@ -290,7 +293,7 @@ unhashable.
 - `log(z) → Complex` — natural logarithm, principal branch.
 - `log10(z) → Complex`
 - `sqrt(z) → Complex` — principal square root.
-- `cbrt(z) → Complex` — principal cube root.
+- `cbrt(z) → Complex` — principal cube root; that of a zero is `0+0i`, whatever the signs of its parts.
 - `pow(z, w) → Complex` — `z` to the power `w`; `pow(0, 0)` is `1`.
 - `sin(z) → Complex`
 - `cos(z) → Complex`
@@ -456,7 +459,7 @@ them, in another format. The two formats are not interchangeable.
 
 - `dumps(value) → Bytes` — serialize to a binary blob.
 - `loads(data)` — reconstruct the value from the `Bytes` of `dumps`. Do not convert the blob to text in
-  between.
+  between. Blobs written by earlier versions (format 1) load too.
 - `save(value, path: String) → None` — write `dumps(value)` to a file.
 - `load(path: String)` — read a file written by `save`.
 
@@ -1553,7 +1556,7 @@ data with other programs, use [`json`](#json).
 - `save(value, path: String) → None` — write `dumps(value)` to a file.
 - `load(path: String)` — read a file written by `save`.
 
-`loads` and `load` throw on malformed or truncated data. `save` leaves an existing file untouched if the value
+`loads` and `load` throw on malformed or truncated data, and read text written by earlier versions too. `save` leaves an existing file untouched if the value
 cannot be serialized. Nesting is limited to 8000 levels.
 
 ### Security: never load a blob you do not trust
@@ -1575,10 +1578,10 @@ against a well-formed malicious one.
 
 | Value | How it is stored |
 |---|---|
-| `None`, `Bool`, `Integer`, `Float`, `String`, `Bytes`, `List`, `Dict`, `Set` | by value, Floats exactly |
+| `None`, `Bool`, `Integer`, `Float`, `String`, `Bytes`, `List`, `Dict`, `Set` | by value, Floats exactly; `dump` stores `Bytes` as they are, `serialize` as text with one character per byte |
 | class instance | by its attributes, together with its class |
 | class | its source, its base class and the variables it uses |
-| `Function` | its source and the variables it captures |
+| `Function` | its source, its name and the variables it captures; errors and tracebacks name a loaded function as they named the original |
 | module | its name; loading imports it again |
 | `Matrix`, `Complex`, `ComplexMatrix`, `BigInt`, `DateTime`, `Random`, `Tensor` | by value; a `Random` continues its sequence, and a `Tensor` must not require gradients |
 | `Series`, `DataFrame` | as class instances |

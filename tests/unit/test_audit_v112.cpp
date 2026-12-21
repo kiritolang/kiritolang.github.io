@@ -13,7 +13,6 @@ int main() {
     // with no explicit setGcThreshold must keep the live set small (collections run + retarget). ===
     {
         KiritoVM vm;
-        vm.installStandardLibrary();
         vm.runSource("var i = 0\nwhile i < 300000:\n  var t = [i, i + 1]\n  i = i + 1\n");
         CHECK(vm.liveCount() < 100000);
     }

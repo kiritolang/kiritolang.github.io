@@ -19,6 +19,7 @@ var random = import("random")
 var tensor = import("tensor")
 var net = import("net")
 var regex = import("regex")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var n = 0
 var ok = Function(c, m):
@@ -340,7 +341,7 @@ ok(throws(Function(): return json.parse(deepj)), "json too-deep nesting throws")
 
 # ============================== serialize (text) + dump (binary) =======================
 ok(type(serialize.dumps(1)) == "String", "serialize.dumps -> String")
-ok(serialize.dumps(1)[0:5] == "KSER1", "serialize header tag")
+ok(serialize.dumps(1)[0:5] == "KSER2", "serialize header tag")
 ok(type(dump.dumps(1)) == "Bytes", "dump.dumps -> Bytes")
 ok(dump.dumps(1)[0] == 75, "dump magic byte K")
 ok(dump.dumps(1)[1] == 68, "dump magic byte D")
@@ -625,7 +626,7 @@ if sys.platform != "windows":  # subprocess block: POSIX-only tools (cat/pwd) + 
         var sp = tmp("exit_child.ki")
         with io.open(sp, "w") as f:
             discard f.write("import(\"sys\").exit(" + arg + ")")
-        var r = sys.createprocess([path.executable, sp])
+        var r = sys.createprocess(kc.command + [sp])
         discard path.remove(sp)
         return r
     ok(runExit("0")["code"] == 0, "sys.exit(0)")

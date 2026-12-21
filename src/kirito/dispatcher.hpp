@@ -548,10 +548,13 @@ public:
         return *main_;
     }
     void addLibPath(const std::string& d) {
+        // The main VM first: creating it applies the paths recorded so far (configureVM), so recording `d`
+        // before it would add `d` to it twice.
+        KiritoVM& first = mainVM();
         // libPaths_/maxCallDepth_ are read by worker threads in configureVM(); guard the write so a
         // set-during-spawn is not a data race (TSan). The lock is NOT held across mainVM()/the VM call.
         { std::lock_guard<std::mutex> lk(registryMutex_); libPaths_.push_back(d); }
-        mainVM().addLibPath(d);
+        first.addLibPath(d);
     }
     void setMaxCallDepth(std::size_t n) {
         { std::lock_guard<std::mutex> lk(registryMutex_); maxCallDepth_ = n; }
@@ -559,8 +562,11 @@ public:
     }
     // Pin an explicit GC threshold on the main VM and every worker VM (via configureVM) — used by the
     // CLI's --gc-threshold / KIRITO_GC_THRESHOLD to run a whole program under an aggressive collector
-    // (the write-barrier soak). 0 leaves the adaptive default.
+    // (the write-barrier soak). 0 means "no pinned threshold": VMs created afterwards keep the adaptive default
+    // (a main VM already pinned stays pinned). Any other value is checked like KiritoVM::setGcThreshold, here,
+    // before a worker could read it and throw on its own thread.
     void setGcThreshold(std::size_t n) {
+        if (n) KiritoVM::requireGcThreshold(n);
         { std::lock_guard<std::mutex> lk(registryMutex_); gcThreshold_ = n; }
         if (main_ && n) main_->setGcThreshold(n);
     }

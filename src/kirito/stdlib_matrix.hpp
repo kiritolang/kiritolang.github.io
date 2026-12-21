@@ -36,6 +36,7 @@ public:
     MatrixVal(std::size_t r, std::size_t c, double fill = 0.0) : t(tensor::Shape{r, c}, fill) {}
     explicit MatrixVal(tensor::Tensor<double> tt) : t(std::move(tt)) {}
 
+    std::size_t nativeBytes() const override { return t.data.capacity() * sizeof(double); }
     std::size_t rows() const { return t.shape.empty() ? 0 : t.shape[0]; }
     std::size_t cols() const { return t.shape.size() < 2 ? 0 : t.shape[1]; }
     std::vector<double>& data() { return t.data; }

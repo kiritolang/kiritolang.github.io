@@ -1,0 +1,10 @@
+Matrix 32
+ComplexMatrix 32
+Tensor 32
+String 32
+Bytes 32
+BigInt 4000
+List 32
+BytesIO 32
+grown List 32
+peak under 768 MB: True

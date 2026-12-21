@@ -4,6 +4,7 @@
 # throws(); parse/compile-time rejections (which cannot be caught) are checked by running a snippet
 # in a child `ki` process and asserting a nonzero exit (and, where useful, a stderr diagnostic).
 var io = import("io")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -38,7 +39,7 @@ var childrun = Function(src):
     var fh = io.open(p, "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess([path.executable, p])
+    var res = sys.createprocess(kc.command + [p])
     path.remove(p, missingok = True)
     return res
 var childfails = Function(src):
@@ -55,7 +56,7 @@ var childrunw = Function(src):
     var fh = io.open(p, "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess([path.executable, "-w", p])
+    var res = sys.createprocess(kc.command + ["-w", p])
     path.remove(p, missingok = True)
     return res
 

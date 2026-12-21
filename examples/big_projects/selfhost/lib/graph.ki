@@ -9,7 +9,9 @@
 #   O instance: text is its class, links its attributes like a Dict
 #   P instance with _getstate_: text is its class, the one link its state
 #   Q the same for a native type: text is its serial name; only that type rebuilds it, never a same-named class
-#   U function: text is its source, links its captured variables like a Dict
+#   U function: text is its source, then the name it is called by ("" if anonymous), links its captured
+#     variables like a Dict
+#   Y Bytes: text holds the bytes, one character per byte (their latin-1 reading)
 #   C class: text is its source, then its name; the first `number` pairs of links are needed to run its body
 var values = import("values")
 var INSTANCE = values.INSTANCE
@@ -109,14 +111,14 @@ var describe = Function(v, verb):
         case "Dict":
             return [["D", "", "", 0, []], pairLinks(v)]
         case "Bytes":
-            return [["Q", "Bytes", "", 0, []], [[LINK, v.decode("latin-1")]]]
+            return [["Y", v.decode("latin-1"), "", 0, []], []]
     if kind == INSTANCE:
         return describeInstance(v, verb)
     if kind == values.MODULE:
         return [["M", v.name, "", 0, []], []]
     if kind == FUNCTION and not v.code.native:
         var captured = captures([v.code.node["params"], v.code.node["body"]], 1, v.frame)
-        return [["U", v.code.node["source"], "", 0, []], namedLinks(captured, sorted(captured.keys()))]
+        return [["U", v.code.node["source"], v.code.name, 0, []], namedLinks(captured, sorted(captured.keys()))]
     if kind == CLASS and not v.native:
         var all = captures(v.node["body"], 1, v.frame)
         all.update(captures(v.node["base"], 0, v.frame))
@@ -180,7 +182,7 @@ var flatten = Function(value, verb):
     return [nodes, 0]
 
 # ---- rebuilding ----
-var LEAVES = Set(["N", "B", "I", "F", "S", "M"])
+var LEAVES = Set(["N", "B", "I", "F", "S", "M", "Y"])
 var CONTAINERS = Set(["L", "T", "D"])
 var INSTANCES = Set(["O", "P", "Q"])
 var STATEFUL = Set(["P", "Q"])
@@ -243,6 +245,8 @@ class Rebuilder:
                 return node[3] != 0
             case "S":
                 return node[1]
+            case "Y":
+                return node[1].encode("latin-1")
             case "M":
                 return self.load(node[1])
         return node[3]
@@ -283,7 +287,11 @@ class Rebuilder:
                 frame[names.index(self.key(pair[0], "a free-variable name")) + 2] = self.made[pair[1]]
     var function = Function(self, i):
         var names, frame = self.run(i, "var __kirito_deser_result__ = " + self.nodes[i][1], [], "cannot deserialize function: ")
-        self.put(i, frame[names.index("__kirito_deser_result__") + 2])
+        var made = frame[names.index("__kirito_deser_result__") + 2]
+        if not isinstance(made, values.Func):
+            throw "cannot deserialize function: its source is not a function literal"
+        made.code.name = self.nodes[i][2]  # its own name, not the binding's: this parse made the code
+        self.put(i, made)
 
     # The object of a container or instance, still empty, so that others can refer to it.
     var shell = Function(self, i):

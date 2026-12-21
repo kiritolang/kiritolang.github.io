@@ -1,5 +1,6 @@
-# The `serialize` module, mirroring src/kirito/stdlib_serialize.hpp: the object graph as text. "KSER1 <count>", one
-# record per node, then the root's index, all separated by spaces (see graph.ki for the nodes).
+# The `serialize` module, mirroring src/kirito/stdlib_serialize.hpp: the object graph as text. "KSER2 <count>", one
+# record per node, then the root's index, all separated by spaces (see graph.ki for the nodes). "KSER1" text, whose
+# functions have no name and which has no Y record, is still read.
 var _args = import("_args")
 var _os = import("_os")
 var _io = import("io")
@@ -19,13 +20,15 @@ var _record = Function(node):
             return tag + " " + String(number)
         case "F":
             return tag + " " + number.repr()
-        case "S", "M":
+        case "S", "M", "Y":
             return tag + " " + _sized(text)
     var out = [tag]
     if tag in _NAMED:
         out.append(_sized(text))
     if tag == "C":
         out.append(_sized(name) + " " + String(number))
+    if tag == "U":
+        out.append(_sized(name))
     if tag in _COUNTED:
         out.append(String(len(links) // 2 if tag in _PAIRED else len(links)))
     for link in links:
@@ -33,7 +36,7 @@ var _record = Function(node):
     return " ".join(out)
 var dumps = Function(value) -> String:
     var nodes, root = _os.flatten(value, "serialize")
-    return " ".join(["KSER1", String(len(nodes))] + List(map(_record, nodes)) + [String(root)])
+    return " ".join(["KSER2", String(len(nodes))] + List(map(_record, nodes)) + [String(root)])
 
 # ---- reading ----
 var _corrupt = Function(message): throw "corrupt serialized data: " + message
@@ -72,6 +75,7 @@ class _Reader:
         var view = data.decode("latin-1")
         self.parts = view.split(" ")
         self.at = 0
+        self.current = True               # KSER2: a function's name, and Y records
         # Without these characters, Integer() reads a part as integer() does. They appear in Strings, so this is
         # only a faster way for data made of numbers.
         self.plain = not any(map(Function(c): return c in view, "xXoObB_\t\n\r" + chr(11) + chr(12)))
@@ -157,10 +161,17 @@ class _Reader:
                 return [tag, "", "", self.float(), []]
             case "S", "M":
                 return [tag, self.text(), "", 0, []]
+            case "Y":
+                if not self.current:
+                    throw "bad serialization tag 'Y'"
+                var bytes = self.text()
+                if any(map(Function(c): return ord(c) > 255, bytes)):
+                    _corrupt("a Bytes record holds a character above U+00FF")
+                return [tag, bytes, "", 0, []]
         if tag not in _NAMED and tag not in _COUNTED:
             throw "bad serialization tag '" + _os.rawtext(tag.encode("latin-1")) + "'"
         var text = self.text() if tag in _NAMED else ""
-        var name = self.text() if tag == "C" else ""
+        var name = self.text() if tag == "C" or tag == "U" and self.current else ""
         var eager = self.integer() if tag == "C" else 0
         var count = 1 if tag == "P" or tag == "Q" else self.count() * (2 if tag in _PAIRED else 1)
         return [tag, text, name, eager, self.integers(count)]
@@ -202,8 +213,10 @@ class _Reader:
         return out
 var loads = Function(text : String):
     var reader = _Reader(_args.string(text, "loads").encode())
-    if reader.token() != "KSER1":
+    var header = reader.token()
+    if header != "KSER2" and header != "KSER1":
         throw "bad serialization header"
+    reader.current = header == "KSER2"
     var count = reader.integer()
     if count < 0 or count > reader.size:
         _corrupt("bad object count")

@@ -187,7 +187,7 @@ ordering !! complex numbers are not ordered (no <, <=, >, >=)
 number on the left !! type 'Integer' does not support the binary operator '+' with 'Complex'
 Complex(Bool) !! Complex re expected a number, got 'Bool'
 Complex(String) !! Complex re expected a number, got 'String'
-polar negative r -> -1.0+0.0i
+polar negative r -> -1.0-0.0i
 polar infinite angle !! math domain error (polar requires finite modulus and angle)
 unhashable !! unhashable type 'Complex'
 truthiness of zeros -> [False, False, True]

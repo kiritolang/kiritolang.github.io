@@ -379,6 +379,29 @@ void moduleRegistration() {
         CHECK_THROWS_MSG(vm.runSource("import(\"sys\")\n"), "module 'sys' is disabled in this application");
         CHECK_THROWS_MSG(vm.importModule("sys"), "module 'sys' is disabled in this application");
     }
+    {   // A factory must return a module: anything else is reported, naming the module, and not cached.
+        KiritoVM vm;
+        vm.registerModule("dictmod", [](KiritoVM& v) -> Handle { return v.runSource("{\"a\": 1}\n"); });
+        vm.registerModule("intmod", [](KiritoVM& v) -> Handle { return v.makeInt(7); });
+        vm.registerModule("nonemod", [](KiritoVM& v) -> Handle { return v.none(); });
+        vm.registerModule("emptymod", [](KiritoVM&) -> Handle { return Handle{}; });
+        vm.registerModule("stalemod", [](KiritoVM& v) -> Handle {
+            Handle gone = v.makeString("about to be collected");
+            v.collectGarbage();
+            return gone;
+        });
+        vm.registerModule("classmod", [](KiritoVM& v) -> Handle { return v.runSource("class C:\n    var x = 1\nC\n"); });
+        CHECK_THROWS_MSG(vm.importModule("dictmod"), "module 'dictmod': its registered factory returned a value of type 'Dict', not a module");
+        CHECK_THROWS_MSG(vm.importModule("intmod"), "module 'intmod': its registered factory returned a value of type 'Integer', not a module");
+        CHECK_THROWS_MSG(vm.importModule("nonemod"), "module 'nonemod': its registered factory returned a value of type 'None', not a module");
+        CHECK_THROWS_MSG(vm.importModule("classmod"), "module 'classmod': its registered factory returned a value of type 'C', not a module");
+        CHECK_THROWS_MSG(vm.importModule("emptymod"), "module 'emptymod': its registered factory returned an empty or stale Handle");
+        CHECK_THROWS_MSG(vm.importModule("stalemod"), "module 'stalemod': its registered factory returned an empty or stale Handle");
+        CHECK_THROWS_MSG(vm.runSource("import(\"dictmod\")\n"), "module 'dictmod': its registered factory returned a value of type 'Dict'");
+        // Not cached: a corrected registration is used by the next import.
+        vm.registerModule("dictmod", [](KiritoVM& v) -> Handle { return v.importModule("math"); });
+        CHECK(intOf(vm, vm.runSource("import(\"dictmod\").floor(2.5)\n")) == 2);
+    }
     {   // importModule: unknown names, the module value, the standard library.
         KiritoVM vm;
         CHECK_THROWS_MSG(vm.importModule("nope_not_here"), "no module named 'nope_not_here'");
@@ -562,6 +585,24 @@ void gcControlAndStatistics() {
     for (int i = 0; i < 100; ++i) vm.makeFloat(i);
     const std::size_t collections = vm.gcMinorCount() + vm.gcMajorCount() - m2;
     CHECK(collections >= 9 && collections <= 11);
+    // 0, and any value whose major interval (8 times it) would not fit a size_t, are rejected; the threshold in
+    // force stays. The largest accepted value is SIZE_MAX / 8.
+    CHECK(KiritoVM::maxGcThreshold() == SIZE_MAX / 8);
+    const std::string range = "setGcThreshold: the threshold must be from 1 to " + std::to_string(SIZE_MAX / 8) + ", got ";
+    CHECK_THROWS_MSG(vm.setGcThreshold(0), (range + "0").c_str());
+    CHECK_THROWS_MSG(vm.setGcThreshold(SIZE_MAX / 8 + 1), (range + std::to_string(SIZE_MAX / 8 + 1)).c_str());
+    CHECK_THROWS_MSG(vm.setGcThreshold(SIZE_MAX), (range + std::to_string(SIZE_MAX)).c_str());
+    CHECK_THROWS_MSG(KiritoVM::requireGcThreshold(0), (range + "0").c_str());
+    const std::size_t m3 = vm.gcMinorCount() + vm.gcMajorCount();
+    for (int i = 0; i < 100; ++i) vm.makeFloat(i);
+    const std::size_t stillTen = vm.gcMinorCount() + vm.gcMajorCount() - m3;
+    CHECK(stillTen >= 9 && stillTen <= 11);
+    // The maximum itself: no collection in a short run (a wrapped interval would collect at once).
+    vm.setGcThreshold(KiritoVM::maxGcThreshold());
+    const std::size_t m4 = vm.gcMinorCount() + vm.gcMajorCount();
+    for (int i = 0; i < 1000; ++i) vm.makeFloat(i);
+    CHECK(vm.gcMinorCount() + vm.gcMajorCount() == m4);
+    vm.setGcThreshold(10);
     // GcPauseScope pauses and restores the previous setting, also when nested and when unwinding.
     {
         GcPauseScope outer(vm);
@@ -591,6 +632,11 @@ void gcControlAndStatistics() {
     CHECK(vm.arena().liveCount() == vm.liveCount() && vm.arena().youngCount() == vm.youngCount());
     CHECK(vm.arena().capacity() == vm.arenaCapacity());
 }
+
+// installStandardLibrary is the constructor's alone: a second call used to re-register every standard module over
+// an embedder's registerModule override (a disabled `sys` came back), so it is private, and the override holds.
+template <class V> concept CanReinstallStandardLibrary = requires(V& v) { v.installStandardLibrary(); };
+static_assert(!CanReinstallStandardLibrary<KiritoVM>);
 
 // ---- call limits ----------------------------------------------------------------------------------------
 void callLimits() {
@@ -754,6 +800,8 @@ void dispatcherSettings() {
         CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(200)\n")) == 200);
         // setGcThreshold(0) keeps the current cadence (it does not turn collection into every-allocation).
         d.setGcThreshold(0);
+        // A threshold the VM cannot pin is rejected by the dispatcher too, before a worker could read it.
+        CHECK_THROWS_MSG(d.setGcThreshold(SIZE_MAX), "setGcThreshold: the threshold must be from 1 to");
         const std::size_t c1 = vm.gcMinorCount() + vm.gcMajorCount();
         for (int i = 0; i < 16; ++i) vm.makeFloat(i);
         CHECK(vm.gcMinorCount() + vm.gcMajorCount() - c1 == 16);    // still the earlier threshold of 1
@@ -768,10 +816,26 @@ void dispatcherSettings() {
         d.shutdown();
         d.shutdown();
     }
-    {   // addLibPath alone creates the main VM.
+    {   // addLibPath alone creates the main VM, and gives it the directory once.
         KiritoDispatcher d;
         d.addLibPath(dir.string());
         CHECK(intOf(d.mainVM(), d.mainVM().runSource("import(\"dmod\").v\n")) == 99);
+        CHECK(d.mainVM().libPaths() == std::vector<std::string>{dir.string()});
+        d.addLibPath("second");
+        CHECK((d.mainVM().libPaths() == std::vector<std::string>{dir.string(), "second"}));
+        // A worker VM configured afterwards gets each directory once too.
+        KiritoVM worker;
+        d.configureVM(worker);
+        CHECK((worker.libPaths() == std::vector<std::string>{dir.string(), "second"}));
+    }
+    {   // A threshold rejected before the main VM exists leaves the main VM (and workers) adaptive.
+        KiritoDispatcher d;
+        CHECK_THROWS_MSG(d.setGcThreshold(KiritoVM::maxGcThreshold() + 1), "setGcThreshold: the threshold must be from 1 to");
+        d.setGcThreshold(KiritoVM::maxGcThreshold());                 // the largest valid value is accepted
+        KiritoVM& vm = d.mainVM();
+        const std::size_t c = vm.gcMinorCount() + vm.gcMajorCount();
+        for (int i = 0; i < 1000; ++i) vm.makeFloat(i);
+        CHECK(vm.gcMinorCount() + vm.gcMajorCount() == c);
     }
     {   // configureVM gives a bare VM `parallel` and the dispatcher's settings.
         KiritoDispatcher d;

@@ -12,6 +12,7 @@
 var io   = import("io")
 var sys  = import("sys")
 var path = import("path")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var emsg = Function(fn) -> String:
     try:
@@ -46,7 +47,7 @@ var probe = path.join(path.gettempdir(), "kirito_spec_cov_sys_exit.ki")
 var runExit = Function(body):
     with io.open(probe, "w") as f:
         f.write("var sys = import(\"sys\")\n" + body + "\n")
-    return sys.createprocess([path.executable, probe])
+    return sys.createprocess(kc.command + [probe])
 
 var rf = runExit("sys.exit(3.9)")
 assert rf["code"] == 1, "exit(Float) exits 1, not the truncated value"

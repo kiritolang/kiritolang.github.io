@@ -12,6 +12,7 @@ var io = import("io")
 var sys = import("sys")
 var path = import("path")
 var random = import("random")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var n = 0
 var ok = Function(c, m):
@@ -48,15 +49,15 @@ discard fh.write(src)
 fh.close()
 
 var rawEcho = Function(b):
-    return sys.createprocess([KI, helper, "echo"], input = b, binary = True)["stdout"]
+    return sys.createprocess(kc.command + [helper, "echo"], input = b, binary = True)["stdout"]
 var rawEchoErr = Function(b):
-    return sys.createprocess([KI, helper, "echoerr"], input = b, binary = True)["stderr"]
+    return sys.createprocess(kc.command + [helper, "echoerr"], input = b, binary = True)["stderr"]
 
 # ============================================================ RETURN TYPES & BACK-COMPAT
 ok(type(rawEcho(Bytes([1, 2, 3]))) == "Bytes", "binary=True stdout is Bytes")
 ok(type(rawEchoErr(Bytes([1, 2, 3]))) == "Bytes", "binary=True stderr is Bytes")
-ok(type(sys.createprocess([KI, helper, "echo"], input = "hi")["stdout"]) == "String", "default stdout is a String")
-ok(type(sys.createprocess([KI, helper, "echo"], input = Bytes([1]))["stdout"]) == "String", "default output is a String even for a Bytes input")
+ok(type(sys.createprocess(kc.command + [helper, "echo"], input = "hi")["stdout"]) == "String", "default stdout is a String")
+ok(type(sys.createprocess(kc.command + [helper, "echo"], input = Bytes([1]))["stdout"]) == "String", "default output is a String even for a Bytes input")
 
 # ============================================================ EXACT ROUND-TRIP: EVERY BYTE VALUE 0..255
 var all256 = []
@@ -104,12 +105,12 @@ ok(rawEcho(ctrlB) == ctrlB and len(rawEcho(ctrlB)) == 34, "all C0 control bytes 
 # ============================================================ STDERR & BOTH STREAMS
 var payload = Bytes([255, 0, 128, 195, 40, 10, 13, 26, 254])
 ok(rawEchoErr(payload) == payload, "binary stderr is byte-exact")
-var bothR = sys.createprocess([KI, helper, "both"], input = payload, binary = True)
+var bothR = sys.createprocess(kc.command + [helper, "both"], input = payload, binary = True)
 ok(bothR["stdout"] == payload and bothR["stderr"] == payload, "binary stdout AND stderr both byte-exact")
 ok(bothR["code"] == 0, "...alongside the exit code")
 
 # ============================================================ EXIT-CODE INTERACTION
-var exr = sys.createprocess([KI, helper, "exitn", "7"], input = Bytes([1, 2, 3]), binary = True)
+var exr = sys.createprocess(kc.command + [helper, "exitn", "7"], input = Bytes([1, 2, 3]), binary = True)
 ok(exr["code"] == 7, "a nonzero exit code coexists with binary mode")
 ok(type(exr["stdout"]) == "Bytes" and exr["stdout"] == Bytes([]), "empty binary stdout on a child that writes nothing")
 
@@ -120,19 +121,19 @@ ok(rawEcho(big) == big, "200k-byte binary payload round-trips exactly")
 ok(len(rawEcho(big)) == 200000, "...exact length preserved")
 
 # ============================================================ STRING INPUT + binary OUTPUT
-ok(sys.createprocess([KI, helper, "echo"], input = "AB", binary = True)["stdout"] == Bytes([65, 66]), "ASCII String input -> its bytes")
+ok(sys.createprocess(kc.command + [helper, "echo"], input = "AB", binary = True)["stdout"] == Bytes([65, 66]), "ASCII String input -> its bytes")
 # a non-ASCII String is fed as its UTF-8 encoding; binary output returns those bytes
-ok(sys.createprocess([KI, helper, "echo"], input = "é", binary = True)["stdout"] == Bytes([0xC3, 0xA9]), "String 'é' input -> its UTF-8 bytes 0xC3 0xA9")
-ok(sys.createprocess([KI, helper, "echo"], input = "", binary = True)["stdout"] == Bytes([]), "empty String input -> empty Bytes")
+ok(sys.createprocess(kc.command + [helper, "echo"], input = "é", binary = True)["stdout"] == Bytes([0xC3, 0xA9]), "String 'é' input -> its UTF-8 bytes 0xC3 0xA9")
+ok(sys.createprocess(kc.command + [helper, "echo"], input = "", binary = True)["stdout"] == Bytes([]), "empty String input -> empty Bytes")
 
 # ============================================================ TYPE / ARGUMENT ADVERSARIAL
-ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = 123)), "Integer input rejected (String or Bytes)")
-ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = [1, 2, 3])), "List input rejected")
-ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = {"a": 1})), "Dict input rejected")
+ok(throws(Function(): return sys.createprocess(kc.command + [helper, "echo"], input = 123)), "Integer input rejected (String or Bytes)")
+ok(throws(Function(): return sys.createprocess(kc.command + [helper, "echo"], input = [1, 2, 3])), "List input rejected")
+ok(throws(Function(): return sys.createprocess(kc.command + [helper, "echo"], input = {"a": 1})), "Dict input rejected")
 ok(throws(Function(): return sys.createprocess([1, 2], input = Bytes([1]))), "non-String argv element rejected")
 # binary= is a Bool: 1 and 0 are refused, not taken by truthiness
-ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = Bytes([65]), binary = 1)), "binary=1 rejected (a Bool)")
-ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = Bytes([65]), binary = 0)), "binary=0 rejected (a Bool)")
+ok(throws(Function(): return sys.createprocess(kc.command + [helper, "echo"], input = Bytes([65]), binary = 1)), "binary=1 rejected (a Bool)")
+ok(throws(Function(): return sys.createprocess(kc.command + [helper, "echo"], input = Bytes([65]), binary = 0)), "binary=0 rejected (a Bool)")
 
 # ============================================================ FUZZ: random Bytes, random length, all values
 var rng = random.Random(20260706)
@@ -150,7 +151,7 @@ while f < 40:
     f = f + 1
 
 # ============================================================ shell() binary mode (cross-platform via ki)
-var shbin = sys.shell(KI + " " + helper + " echo", input = Bytes([255, 254, 253, 252]), binary = True)
+var shbin = sys.shell(KI + kc.flagtext + " " + helper + " echo", input = Bytes([255, 254, 253, 252]), binary = True)
 ok(type(shbin["stdout"]) == "Bytes", "shell() binary=True returns Bytes")
 ok(shbin["stdout"] == Bytes([255, 254, 253, 252]), "shell() feeds a Bytes to stdin verbatim + binary out")
 

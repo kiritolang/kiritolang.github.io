@@ -80,8 +80,17 @@ inline unsigned utf8ToLowerCp(unsigned cp) {
     return cp;
 }
 
-// Append code point `cp` to `out` as UTF-8.
+// Append code point `cp` to `out` as UTF-8. A value above U+10FFFF or a UTF-16 surrogate has no UTF-8 form, and
+// writing its bit pattern anyway would make an invalid String, so it throws. The interpreter's callers hand in a
+// checked value (chr, JSON's \u escapes, a byte) or one decoded from a String, which is a scalar value unless the
+// String was made from unchecked bytes; the check guards those and the C++ API.
 inline void utf8Encode(unsigned cp, std::string& out) {
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+        char hex[16];
+        std::snprintf(hex, sizeof hex, "%04X", cp);
+        throw KiritoError(std::string("utf8Encode: U+") + hex +
+                          " is not a Unicode scalar value (above U+10FFFF or a surrogate)");
+    }
     if (cp < 0x80) out += static_cast<char>(cp);
     else if (cp < 0x800) {
         out += static_cast<char>(0xC0 | (cp >> 6));
@@ -307,6 +316,7 @@ public:
         for (unsigned char c : value_) if (c >= 0x80) { ascii_ = false; break; }
     }
     const std::string& value() const { return value_; }
+    std::size_t nativeBytes() const override { return value_.size(); }
 
     // A pure-ASCII string maps code-point index == byte index, so indexing/slicing/length are O(1)
     // with no scan. Computed once at construction (the value is immutable).

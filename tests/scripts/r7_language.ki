@@ -14,6 +14,7 @@
 #   - all six analyzer warnings present (via a subprocess) + their absence on clean/discard code.
 # Self-checking: every assertion bumps a counter; the final line reports the total.
 var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 
 var io = import("io")
 var path = import("path")
@@ -499,7 +500,7 @@ var warnStderr = Function(src):
     var fh = io.open(TMPDIR + "/r7_warn.ki", "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess([path.executable, TMPDIR + "/r7_warn.ki"], "", "", 10.0)
+    var res = sys.createprocess(kc.command + [TMPDIR + "/r7_warn.ki"], "", "", 10.0)
     path.remove(TMPDIR + "/r7_warn.ki", missingok = True)
     return res["stderr"]
 
@@ -508,7 +509,7 @@ var warnStderrNoWarn = Function(src):
     var fh = io.open(TMPDIR + "/r7_warn.ki", "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess([path.executable, "-w", TMPDIR + "/r7_warn.ki"], "", "", 10.0)
+    var res = sys.createprocess(kc.command + ["-w", TMPDIR + "/r7_warn.ki"], "", "", 10.0)
     path.remove(TMPDIR + "/r7_warn.ki", missingok = True)
     return res["stderr"]
 

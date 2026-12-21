@@ -1,0 +1,12 @@
+'makebeta' takes 0 positional argument(s) but 1 were given (counting the bound receiver)
+'makebeta' takes 0 positional argument(s) but 3 were given (counting the bound receiver)
+function takes 0 positional argument(s) but 1 were given (counting the bound receiver)
+<Holder
+'takesone' takes 0 positional argument(s) but 1 were given
+1
+'takesself' takes 1 positional argument(s) but 3 were given
+'makebeta' takes 0 positional argument(s) but 1 were given
+'_init_' takes 0 positional argument(s) but 1 were given (counting the bound receiver)
+'_init_' takes 0 positional argument(s) but 2 were given (counting the bound receiver)
+'_init_' takes 1 positional argument(s) but 2 were given
+4

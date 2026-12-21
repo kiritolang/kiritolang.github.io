@@ -2,13 +2,14 @@
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
 var dir = path.join(path.gettempdir(), "kirito_lost_output")
 path.mkdir(dir, existok = True)
 var script = path.join(dir, "child.ki")
 var run = Function(source, redirect):
     with io.open(script, "w") as f:
         f.write("var io = import(\"io\")\nvar sys = import(\"sys\")\n" + source)
-    var r = sys.shell(f"'{path.executable}' -w '{script}' {redirect}")
+    var r = sys.shell(f"'{path.executable}'{kc.flagtext} -w '{script}' {redirect}")
     io.print(r["code"], r["stdout"].strip(), r["stderr"].strip().split("error: ")[-1])
 var cases = [
     ["io.print(1)", "> /dev/full"],                                              # print flushes: an error in the program
