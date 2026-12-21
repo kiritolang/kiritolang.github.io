@@ -10,26 +10,23 @@
 using namespace kirito;
 
 static std::string ev(KiritoVM& vm, const std::string& src) { return vm.stringify(vm.runSource(src)); }
-static bool throws(KiritoVM& vm, const std::string& src) {
-    try { vm.runSource(src); return false; } catch (const KiritoError&) { return true; }
-}
 
 int main() {
     // --- builtins on bad arguments throw cleanly (never crash) ---
     {
         KiritoVM vm;
-        CHECK(throws(vm, "chr(-1)"));
-        CHECK(throws(vm, "chr(1114112)"));      // one past U+10FFFF
-        CHECK(throws(vm, "ord(\"\")"));
-        CHECK(throws(vm, "ord(\"ab\")"));
-        CHECK(throws(vm, "bin(\"x\")"));
-        CHECK(throws(vm, "pow(2, 3, 0)"));
-        CHECK(throws(vm, "isinstance(5, 42)"));
-        CHECK(throws(vm, "divmod(1, 0)"));
-        CHECK(throws(vm, "reversed(5)"));
-        CHECK(throws(vm, "all(5)"));
-        CHECK(throws(vm, "List(5)"));
-        CHECK(throws(vm, "Dict([1, 2, 3])"));
+        CHECK_THROWS_MSG(ev(vm, "chr(-1)"), "chr argument out of Unicode range");
+        CHECK_THROWS_MSG(ev(vm, "chr(1114112)"), "chr argument out of Unicode range");      // one past U+10FFFF
+        CHECK_THROWS_MSG(ev(vm, "ord(\"\")"), "ord expects a single character");
+        CHECK_THROWS_MSG(ev(vm, "ord(\"ab\")"), "ord expects a single character");
+        CHECK_THROWS_MSG(ev(vm, "bin(\"x\")"), "bin expects an Integer");
+        CHECK_THROWS_MSG(ev(vm, "pow(2, 3, 0)"), "pow modulus must be non-zero");
+        CHECK_THROWS_MSG(ev(vm, "isinstance(5, 42)"), "isinstance second argument must be a class");
+        CHECK_THROWS_MSG(ev(vm, "divmod(1, 0)"), "integer division by zero");
+        CHECK_THROWS_MSG(ev(vm, "reversed(5)"), "type 'Integer' is not iterable");
+        CHECK_THROWS_MSG(ev(vm, "all(5)"), "type 'Integer' is not iterable");
+        CHECK_THROWS_MSG(ev(vm, "List(5)"), "type 'Integer' is not iterable");
+        CHECK_THROWS_MSG(ev(vm, "Dict([1, 2, 3])"), "type 'Integer' is not iterable");
         // boundary values that must NOT throw
         CHECK(ev(vm, "chr(0)") == std::string(1, '\0'));
         CHECK(ev(vm, "chr(1114111)") != "");    // U+10FFFF is valid
@@ -63,7 +60,13 @@ int main() {
             for (int j = 0; j < targets; ++j) names += (j ? ", " : "") + std::string("v") + std::to_string(j);
             std::string src = "var " + names + " = " + lst + "\n";
             bool shouldFail = (listLen != targets);  // exact count required (no star)
-            CHECK(throws(vm, src) == shouldFail);
+            if (shouldFail) {
+                const std::string want = "expected " + std::to_string(targets) + " values to unpack, got " +
+                                         std::to_string(listLen);
+                CHECK_THROWS_MSG(ev(vm, src), want.c_str());
+            } else {
+                CHECK(ev(vm, src + "v" + std::to_string(targets - 1)) == std::to_string(targets - 1));
+            }
         }
     }
 
@@ -86,8 +89,9 @@ int main() {
     {
         KiritoVM vm;
         vm.setMaxCallDepth(150);
-        CHECK(throws(vm, "var ft = import(\"functools\")\n"
-                         "var rec = Function(n):\n    return rec(n + 1)\nrec(0)\n"));
+        CHECK_THROWS_MSG(ev(vm, "var ft = import(\"functools\")\n"
+                             "var rec = Function(n):\n    return rec(n + 1)\nrec(0)\n"),
+                         "maximum recursion depth exceeded");
         CHECK(ev(vm, "1 + 1") == "2");  // VM still usable
     }
 

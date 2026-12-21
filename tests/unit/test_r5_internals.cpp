@@ -33,11 +33,6 @@ static std::string run(const std::string& src) {
     KiritoVM vm;
     return vm.stringify(vm.runSource(src));
 }
-// True iff `src` throws (compile-time or run-time) on a fresh VM.
-static bool throws(const std::string& src) {
-    KiritoVM vm;
-    try { vm.runSource(src); return false; } catch (...) { return true; }
-}
 // The (compile or run) error text, or "" on success.
 static std::string errOf(const std::string& src) {
     KiritoVM vm;
@@ -146,13 +141,14 @@ int main() {
     }
     {
         // The call-depth guard THROWS a catchable error instead of overflowing the native stack.
-        CHECK(throws("var r = Function(n): return r(n + 1)\nr(0)"));
+        CHECK_THROWS_MSG(run("var r = Function(n): return r(n + 1)\nr(0)"), "maximum recursion depth exceeded");
         // ...and it is catchable from within Kirito (a runtime error, not a hard crash).
         CHECK(run("var r = Function(n): return r(n + 1)\n"
                   "var ok = \"no\"\n"
                   "try:\n    r(0)\ncatch as e:\n    ok = \"caught\"\nok") == "caught");
         // Mutual recursion trips the same guard.
-        CHECK(throws("var a = Function(n): return b(n)\nvar b = Function(n): return a(n)\na(0)"));
+        CHECK_THROWS_MSG(run("var a = Function(n): return b(n)\nvar b = Function(n): return a(n)\na(0)"),
+                         "maximum recursion depth exceeded");
     }
     {
         // Constant dedup is transparent: repeated scalar literals (incl. exact-bit floats) still yield
@@ -166,11 +162,12 @@ int main() {
         // Slot-addressed locals: read/rebind-before-assign is STRICT (no name-walk fallback).
         //  - a bare `=` to a local before its own `var` runs is a "not defined" error, NOT a walk out
         //    to an enclosing binding of the same name (the former find-outer-rebind, [7, 5], is gone).
-        CHECK(throws("var x = 100\nvar f = Function():\n x = 5\n var x = 7\n return x\nf()"));
+        CHECK_THROWS_MSG(run("var x = 100\nvar f = Function():\n x = 5\n var x = 7\n return x\nf()"),
+                         "name 'x' is not defined");
         //  - a read-before-assign with no binding at all is likewise an UnboundLocal-style error.
-        CHECK(throws("var f = Function():\n var y = z\n var z = 1\n return y\nf()"));
+        CHECK_THROWS_MSG(run("var f = Function():\n var y = z\n var z = 1\n return y\nf()"), "name 'z' is not defined");
         //  - a slotted local read before its own assignment, no outer binding -> throws (not garbage).
-        CHECK(throws("var f = Function():\n return q\n var q = 1\nf()"));
+        CHECK_THROWS_MSG(run("var f = Function():\n return q\n var q = 1\nf()"), "name 'q' is not defined");
         //  - loop-counter / accumulator slots compute the right answer (the slotting win case).
         CHECK(run("var f = Function(n):\n var s = 0\n var i = 0\n while i < n:\n  s = s + i\n  i = i + 1\n"
                   " return s\nf(100)") == "4950");
@@ -195,8 +192,8 @@ int main() {
             }
         }
         // No false positives: recursion / forward refs / builtins resolve.
-        CHECK(!throws("var fac = Function(n):\n if n <= 1:\n  return 1\n return n * fac(n-1)\nfac(5)"));
-        CHECK(!throws("len([1, 2, 3])"));
+        CHECK(run("var fac = Function(n):\n if n <= 1:\n  return 1\n return n * fac(n-1)\nfac(5)") == "120");
+        CHECK(run("len([1, 2, 3])") == "3");
     }
     {
         // The Analyzer (non-fatal static pass) surfaces a representative warning set.
@@ -252,8 +249,10 @@ int main() {
     {
         // tensor.einsum with a REPEATED output label throws a catchable error (was an OOB buffer overrun).
         const char* setup = "var t = import(\"tensor\")\n";
-        CHECK(throws(std::string(setup) + "var m = t.eye(3)\nt.einsum(\"ii->ii\", m)"));
-        CHECK(throws(std::string(setup) + "var v = t.arange(3)\nt.einsum(\"i->ii\", v)"));
+        CHECK_THROWS_MSG(run(std::string(setup) + "var m = t.eye(3)\nt.einsum(\"ii->ii\", m)"),
+                         "einsum: output label 'i' appears more than once");
+        CHECK_THROWS_MSG(run(std::string(setup) + "var v = t.arange(3)\nt.einsum(\"i->ii\", v)"),
+                         "einsum: output label 'i' appears more than once");
         // it's a KiritoError carrying a clear message (catchable, not a crash).
         {
             std::string e = errOf(std::string(setup) + "var m = t.eye(3)\nt.einsum(\"ii->ii\", m)");

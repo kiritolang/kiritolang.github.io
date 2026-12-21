@@ -45,11 +45,6 @@ static std::string run(const std::string& src) {
     KiritoVM vm;
     return vm.stringify(vm.runSource(src));
 }
-// True iff `src` throws (compile-time or run-time) on a fresh VM.
-static bool throws(const std::string& src) {
-    KiritoVM vm;
-    try { vm.runSource(src); return false; } catch (...) { return true; }
-}
 // The (compile or run) error text, or "" on success.
 static std::string errOf(const std::string& src) {
     KiritoVM vm;
@@ -241,7 +236,7 @@ int main() {
     }
     {
         // The deep chain must not CRASH; even wrapped in try it should simply succeed (no throw).
-        CHECK(!throws(
+        CHECK(errOf(
             "var t = import(\"tensor\")\n"
             "var x = t.full([1], 1.0, requiresgrad = True)\n"
             "var y = t.zeros([1])\n"
@@ -249,7 +244,7 @@ int main() {
             "while i < 4000:\n"
             "    y = y + x\n"
             "    i = i + 1\n"
-            "y.sum().backward()\n"));
+            "y.sum().backward()\n") == "");
     }
 
     // ============================================================================================
@@ -258,7 +253,8 @@ int main() {
     // ============================================================================================
     {
         // BytesIO.write() with no argument throws.
-        CHECK(throws("var io = import(\"io\")\nvar b = io.BytesIO()\nb.write()"));
+        CHECK_THROWS_MSG(run("var io = import(\"io\")\nvar b = io.BytesIO()\nb.write()"),
+                         "BytesIO.write() expected at least 1 argument(s), got 0");
         {
             std::string e = errOf("var io = import(\"io\")\nvar b = io.BytesIO()\nb.write()");
             CHECK(e.find("write") != std::string::npos);       // message names the method
@@ -270,7 +266,8 @@ int main() {
         CHECK(run("var io = import(\"io\")\nvar b = io.BytesIO()\nb.write(\"abc\")") == "3");
 
         // DateTime.format() with no argument throws.
-        CHECK(throws("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd.format()"));
+        CHECK_THROWS_MSG(run("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd.format()"),
+                         "format() expected at least 1 argument(s), got 0");
         {
             std::string e = errOf("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd.format()");
             CHECK(e.find("format") != std::string::npos);
@@ -279,7 +276,8 @@ int main() {
         CHECK(run("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd.format(\"%Y\")") == "2020");
 
         // DateTime._setstate_() with no argument throws (the deserialization hook; OOB-guarded).
-        CHECK(throws("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd._setstate_()"));
+        CHECK_THROWS_MSG(run("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd._setstate_()"),
+                         "_setstate_() expected at least 1 argument(s), got 0");
         {
             std::string e = errOf("var tm = import(\"time\")\nvar d = tm.make(2020, 1, 2, 3, 4, 5)\nd._setstate_()");
             CHECK(e.find("_setstate_") != std::string::npos);
@@ -292,21 +290,24 @@ int main() {
     {
         const char* re = "var re = import(\"regex\")\n";
         // \UFFFFFFFF (8 F's = 0xFFFFFFFF) is way above U+10FFFF -> throws.
-        CHECK(throws(std::string(re) + "re.compile(\"\\\\UFFFFFFFF\")"));
+        CHECK_THROWS_MSG(run(std::string(re) + "re.compile(\"\\\\UFFFFFFFF\")"),
+                         "invalid regex: escape value out of range (above U+10FFFF)");
         // \U00110000 (one past U+10FFFF) -> throws (the exact boundary).
-        CHECK(throws(std::string(re) + "re.compile(\"\\\\U00110000\")"));
+        CHECK_THROWS_MSG(run(std::string(re) + "re.compile(\"\\\\U00110000\")"),
+                         "invalid regex: escape value out of range (above U+10FFFF)");
         {
             std::string e = errOf(std::string(re) + "re.compile(\"\\\\U00110000\")");
             CHECK(e.find("range") != std::string::npos);       // "out of range (above U+10FFFF)"
         }
         // \U0010FFFF (exactly U+10FFFF, the max code point) is VALID.
-        CHECK(!throws(std::string(re) + "re.compile(\"\\\\U0010FFFF\")"));
+        CHECK(errOf(std::string(re) + "re.compile(\"\\\\U0010FFFF\")") == "");
         // valid short escapes match: \x41 == 'A', A == 'A', \U00000041 == 'A'.
         CHECK(run(std::string(re) + "re.match(\"\\\\x41\", \"A\").group(0)") == "A");
         CHECK(run(std::string(re) + "re.match(\"\\\\u0041\", \"A\").group(0)") == "A");
         CHECK(run(std::string(re) + "re.match(\"\\\\U00000041\", \"A\").group(0)") == "A");
         // an incomplete escape (too few hex digits) throws too.
-        CHECK(throws(std::string(re) + "re.compile(\"\\\\x4\")"));
+        CHECK_THROWS_MSG(run(std::string(re) + "re.compile(\"\\\\x4\")"),
+                         "invalid regex: incomplete \\x/\\u escape");
     }
 
     // ============================================================================================
@@ -315,12 +316,17 @@ int main() {
     {
         const char* cx = "var c = import(\"complex\")\n";
         // zeros / ones with a negative dimension throw.
-        CHECK(throws(std::string(cx) + "c.zeros(-1, 3)"));
-        CHECK(throws(std::string(cx) + "c.zeros(2, -3)"));
-        CHECK(throws(std::string(cx) + "c.ones(-2, 2)"));
-        CHECK(throws(std::string(cx) + "c.ones(2, -1)"));
+        CHECK_THROWS_MSG(run(std::string(cx) + "c.zeros(-1, 3)"),
+                         "complex.zeros: dimensions must be non-negative");
+        CHECK_THROWS_MSG(run(std::string(cx) + "c.zeros(2, -3)"),
+                         "complex.zeros: dimensions must be non-negative");
+        CHECK_THROWS_MSG(run(std::string(cx) + "c.ones(-2, 2)"),
+                         "complex.ones: dimensions must be non-negative");
+        CHECK_THROWS_MSG(run(std::string(cx) + "c.ones(2, -1)"),
+                         "complex.ones: dimensions must be non-negative");
         // identity with a negative dimension throws.
-        CHECK(throws(std::string(cx) + "c.identity(-4)"));
+        CHECK_THROWS_MSG(run(std::string(cx) + "c.identity(-4)"),
+                         "complex.identity: dimension must be non-negative");
         {
             std::string e = errOf(std::string(cx) + "c.zeros(-1, 3)");
             CHECK(e.find("non-negative") != std::string::npos);
@@ -329,10 +335,10 @@ int main() {
         CHECK(run(std::string(cx) + "c.zeros(2, 2).trace() == 0") == "True");
         CHECK(run(std::string(cx) + "c.identity(3).trace() == 3") == "True");
         // a NON-square ones is a legal construction (negative-dim guard is about negatives, not shape).
-        CHECK(!throws(std::string(cx) + "c.ones(2, 3)"));
+        CHECK(run(std::string(cx) + "c.ones(2, 3).shape()") == "[2, 3]");
         // zero is a legal dimension (an empty matrix), not negative — must NOT throw.
-        CHECK(!throws(std::string(cx) + "c.zeros(0, 0)"));
-        CHECK(!throws(std::string(cx) + "c.identity(0)"));
+        CHECK(run(std::string(cx) + "c.zeros(0, 0).shape()") == "[0, 0]");
+        CHECK(run(std::string(cx) + "c.identity(0).shape()") == "[0, 0]");
     }
 
     return RUN_TESTS();

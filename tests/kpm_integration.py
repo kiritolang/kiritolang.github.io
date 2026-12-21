@@ -268,9 +268,10 @@ try:
     check("list shows tools 1.0.0", rc == 0 and "tools" in out and "1.0.0" in out, out)
 
     # ---- 3. remove ----
+    tools_was_installed = os.path.exists(pkgdir("tools"))
     rc, out, err = kpm("remove", "tools")
-    check("remove rc==0", rc == 0, err)
-    check("remove deleted dir", not os.path.exists(pkgdir("tools")))
+    check("remove rc==0", rc == 0 and "removed tools" in out, out + err)
+    check("remove deleted dir", tools_was_installed and not os.path.exists(pkgdir("tools")))
 
     # ---- 4. dependencies (A -> B) ----
     reset_home(); REGISTRY.clear()
@@ -328,9 +329,9 @@ try:
         put_manifest(D, t, "dep", t[1:], ["d.ki"]); put_file(D, t, "d.ki", "var d=1\n")
     rc, out, err = kpm("install", "x/A", "x/C")
     msg = (out + err).lower()
-    check("incompatible constraints fail the install", rc != 0, err)
+    check("incompatible constraints fail the install", rc != 0 and "no version of x/dep" in err, err)
     check("conflict names the unsatisfiable set", "satisfies all constraints" in msg, out + err)
-    check("nothing installed on conflict (atomic resolve)",
+    check("nothing installed on conflict (atomic resolve)", "satisfies all constraints" in msg and
           not os.path.exists(pkgdir("A")) and not os.path.exists(pkgdir("C")) and not os.path.exists(pkgdir("dep")))
 
     # ---- 9. cycle (A<->B) doesn't hang ----
@@ -347,7 +348,9 @@ try:
         reset_home(); REGISTRY.clear(); key_setup()
         rc, out, err = kpm("install", spec)
         msg = (out + err).lower()
-        check(label, rc != 0 and needle.lower() in msg, "rc=%d out=%r err=%r" % (rc, out, err))
+        refused = rc != 0 and needle.lower() in msg
+        check(label, refused, "rc=%d out=%r err=%r" % (rc, out, err))
+        return refused
 
     def m_missing():
         reg("e", "nomanifest")  # no kirito.json served
@@ -365,8 +368,8 @@ try:
         kk = reg("e", "evil")
         put_manifest(kk, "main", "evil", "1.0.0", ["../../escape.ki"])
         put_file(kk, "main", "../../escape.ki", "PWNED\n")
-    expect_fail("path-traversal module rejected", m_traversal, "e/evil", "unsafe")
-    check("path traversal wrote nothing outside", not os.path.exists(os.path.join(HOME, "escape.ki"))
+    traversal_refused = expect_fail("path-traversal module rejected", m_traversal, "e/evil", "unsafe")
+    check("path traversal wrote nothing outside", traversal_refused and not os.path.exists(os.path.join(HOME, "escape.ki"))
           and not os.path.exists(os.path.join(HOME, "..", "escape.ki")))
 
     def m_badname():
@@ -416,7 +419,7 @@ try:
     rc, out, err = kpm("install", "owner2/pkgB")
     msg = (out + err).lower()
     check("cross-package collision rejected", rc != 0 and "already provided by" in msg, out + err)
-    check("collision leaves the loser uninstalled", not os.path.exists(pkgdir("pkgB")))
+    check("collision leaves the loser uninstalled", "already provided by" in msg and not os.path.exists(pkgdir("pkgB")))
     check("collision keeps the winner intact",
           os.path.exists(os.path.join(pkgdir("pkgA"), "shared.ki")))
 
@@ -431,7 +434,7 @@ try:
     msg = (out + err).lower()
     check("intra-manifest duplicate rejected",
           rc != 0 and "same importable name" in msg, out + err)
-    check("intra-manifest duplicate wrote nothing", not os.path.exists(pkgdir("dup")))
+    check("intra-manifest duplicate wrote nothing", "same importable name" in msg and not os.path.exists(pkgdir("dup")))
 
     # 13c. A dependency chain whose two packages would install the same importable name is caught
     #      during the same install run — before any files land.
@@ -445,7 +448,7 @@ try:
     msg = (out + err).lower()
     check("intra-run collision (dep) rejected",
           rc != 0 and "already provided by" in msg, out + err)
-    check("intra-run collision wrote no top", not os.path.exists(pkgdir("top")))
+    check("intra-run collision wrote no top", "already provided by" in msg and not os.path.exists(pkgdir("top")))
 
     # 13d. Reinstalling the SAME package is not a self-collision (excludeName path).
     reset_home(); REGISTRY.clear()
@@ -474,7 +477,7 @@ try:
     rc, out, err = kpm("install", "r/appB")           # needs libX@^2, but installed appA needs libX@^1
     msg = (out + err).lower()
     check("cross-run reverse-dep conflict fails", rc != 0 and "satisfies all constraints" in msg, out + err)
-    check("reverse-dep conflict wrote no appB", not os.path.exists(pkgdir("appB")))
+    check("reverse-dep conflict wrote no appB", "satisfies all constraints" in msg and not os.path.exists(pkgdir("appB")))
     check("reverse-dep conflict left libX at 1.0.0",
           json.load(open(os.path.join(pkgdir("libX"), ".kpm.json"))).get("version") == "1.0.0")
 
@@ -546,9 +549,10 @@ try:
     put_manifest(hostp, "main", "hostp", "1.0.0", ["h.ki"], deps=["w/depp"]); put_file(hostp, "main", "h.ki", "var h=1\n")
     put_manifest(depp, "main", "depp", "1.0.0", ["d.ki"]); put_file(depp, "main", "d.ki", "var d=1\n")
     kpm("install", "w/hostp")
+    depp_was_installed = os.path.exists(pkgdir("depp"))
     rc, out, err = kpm("remove", "depp")
     check("removing a depended-on package warns", rc == 0 and "required by" in (out + err) and "hostp" in (out + err), out + err)
-    check("removed anyway (warning, not a block)", not os.path.exists(pkgdir("depp")))
+    check("removed anyway (warning, not a block)", depp_was_installed and "removed depp" in out and not os.path.exists(pkgdir("depp")))
 
     # ---- 13l. a stalled host is bounded by the request timeout, not left to hang forever. The mock
     #      sleeps 5s for any /slowhost/ path; with KPM_TIMEOUT=1 the install must fail in ~1s. ----
@@ -557,8 +561,9 @@ try:
     t0 = time.time()
     rc, out, err = kpm("install", "slowhost/x", extra={"KPM_TIMEOUT": "1"})
     elapsed = time.time() - t0
-    check("stalled host fails cleanly (does not hang)", rc != 0, out + err)
-    check("stalled host is bounded by the timeout (well under the 5s stall)", elapsed < 4.0, "elapsed=%.1fs" % elapsed)
+    check("stalled host fails cleanly (does not hang)", rc != 0 and "network error fetching" in err, out + err)
+    check("stalled host is bounded by the timeout (well under the 5s stall)",
+          "network error fetching" in err and "/slowhost/x" in err and elapsed < 4.0, "elapsed=%.1fs %s" % (elapsed, err))
 
     # ---- 14. tag pagination: a repo with >100 tags, highest match on page 2 ----
     # Without paging kpm would only see the first 100 tags and resolve ^1.0.0 to v1.99.0; the correct
@@ -615,11 +620,11 @@ try:
     fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
     publish("a", "app", "main", "1.0.0", {"app.ki": "var a=1\n"}, deps=["gitlab+%s/o/r" % BASE])
     rc, out, err = kpm("install", "a/app", extra=secret)
-    check("token not sent to a host named by a dependency", rc == 0 and
+    check("token not sent to a host named by a dependency", rc == 0 and any(p.startswith("/api/v4") for _, p, _ in SEEN) and
           all(h.get("PRIVATE-TOKEN") is None for _, p, h in SEEN if p.startswith("/api/v4")), err)
     fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
     rc, out, err = kpm("install", "gitlab+%s/o/r" % BASE, extra=dict(secret, KPM_TOKEN_HOSTS="git.example.com, " + BASE))
-    check("token sent to a host listed in KPM_TOKEN_HOSTS", rc == 0 and all(t == "SECRET" for _, t in tokens_seen()), err)
+    check("token sent to a host listed in KPM_TOKEN_HOSTS", rc == 0 and tokens_seen() != [] and all(t == "SECRET" for _, t in tokens_seen()), err)
 
     # ---- 18. redirects: tokens stay behind, and nothing but HTTP 200 counts as content ----
     for status in (301, 302, 307, 308):
@@ -635,19 +640,22 @@ try:
     rc, out, err = kpm("install", "o/r")
     check("host-relative redirect is followed", rc == 0 and content("r", "r.ki") == "var moved=1\n", err)
     fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
-    for label, answer in (("redirect loop", (302, {"Location": raw_path("o", "r", "main", "r.ki")}, "<html>moved</html>")),
-                          ("status 300", (300, {}, "<html>choices</html>")),
-                          ("redirect without a usable target", (302, {"Location": "ftp://x/r.ki"}, "<html>ftp</html>"))):
+    for label, answer, why in (("redirect loop", (302, {"Location": raw_path("o", "r", "main", "r.ki")}, "<html>moved</html>"), "-> HTTP 302"),
+                               ("status 300", (300, {}, "<html>choices</html>"), "-> HTTP 300"),
+                               ("redirect without a usable target", (302, {"Location": "ftp://x/r.ki"}, "<html>ftp</html>"),
+                                "unsupported redirect to 'ftp://x/r.ki'")):
         fresh(); publish("o", "r", "main", "1.0.0", {"r.ki": "var v=1\n"})
         OVERRIDE[raw_path("o", "r", "main", "r.ki")] = answer
         rc, out, err = kpm("install", "o/r")
-        check(label + " body is not installed as a module", rc == 1 and not os.path.exists(pkgdir("r")), out + err)
+        check(label + " body is not installed as a module", rc == 1 and "module 'r.ki' not found at o/r@main" in err and why in err
+              and not os.path.exists(pkgdir("r")), out + err)
 
     # ---- 19. installs are all-or-nothing ----
     fresh(); publish("o", "app", "main", "1.0.0", {"app.ki": "var v=1\n"}, deps=["o/lib"])
     publish("o", "lib", "main", "1.0.0", {"lib.ki": "var v=1\n"}); del REGISTRY[("o", "app")]["refs"]["main"]["app.ki"]
     rc, out, err = kpm("install", "o/app")
-    check("failed download installs no package of the plan", rc == 1 and not os.path.exists(pkgdir("lib"))
+    check("failed download installs no package of the plan", rc == 1 and "  + lib.ki" in out
+          and "module 'app.ki' not found at o/app@main" in err and not os.path.exists(pkgdir("lib"))
           and not os.path.exists(pkgdir("app")) and leftovers() == [], out + err + str(leftovers()))
 
     fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n", "gone.ki": "var g=1\n"})
@@ -655,7 +663,7 @@ try:
     publish("o", "r", "v1.1.0", "1.1.0", {"r.ki": "var v=2\n", "new.ki": "var n=1\n"})
     late = REGISTRY[("o", "r")]["refs"]["v1.1.0"].pop("new.ki")
     rc, out, err = kpm("update", "r")
-    check("failed update leaves the old version whole", rc == 1 and content("r", "r.ki") == "var v=1\n"
+    check("failed update leaves the old version whole", rc == 1 and "module 'new.ki' not found at o/r@v1.1.0" in err and content("r", "r.ki") == "var v=1\n"
           and record("r")["version"] == "1.0.0" and os.path.exists(os.path.join(pkgdir("r"), "gone.ki")), out + err)
     put_file(("o", "r"), "v1.1.0", "new.ki", late)
     rc, out, err = kpm("update", "r")
@@ -670,7 +678,7 @@ try:
         os.chmod(pkgdir("app"), 0o555)           # renaming a directory to a new parent needs write access to it
         rc, out, err = kpm("install", "o/app")
         os.chmod(pkgdir("app"), 0o755)
-        check("failed swap restores the packages swapped before it", rc == 1 and content("lib", "lib.ki") == "var v=1\n"
+        check("failed swap restores the packages swapped before it", rc == 1 and "could not put the packages in place" in err and content("lib", "lib.ki") == "var v=1\n"
               and content("app", "app.ki") == "var v=1\n" and leftovers() == [], out + err + str(leftovers()))
 
     # a run killed between the two renames of a swap: the parked copy is the only one left
@@ -683,9 +691,12 @@ try:
     check("stale stage of a killed run is deleted", leftovers() == [], str(leftovers()))
     recent = os.path.join(HOME, ".kirito", "packages", ".kpm-stage-%d" % time.time_ns())
     shutil.copytree(pkgdir("r"), os.path.join(recent, "old", "r"))
+    r_was_installed = os.path.exists(pkgdir("r"))
     rc, out, err = kpm("remove", "r")
+    removed = "removed r" in out
     kpm("install", "o/nothing")
-    check("removed package is not restored from a stage", not os.path.exists(pkgdir("r")) and os.path.exists(recent), err)
+    check("removed package is not restored from a stage", r_was_installed and removed and not os.path.exists(pkgdir("r"))
+          and os.path.exists(recent), out + err)
 
     # killed at arbitrary moments, the package is always one whole version
     fresh(); publish("o", "r", "main", "1", {"a.ki": "1", "b.ki": "1", "c.ki": "1"}); kpm("install", "o/r")
@@ -702,7 +713,7 @@ try:
     fresh(); publish("o", "mine", "main", "1.0.0", {"mine.ki": "var v=1\n"}); os.makedirs(pkgdir("mine"))
     with open(os.path.join(pkgdir("mine"), "notes.txt"), "w") as f: f.write("keep")
     rc, out, err = kpm("install", "o/mine")
-    check("hand-made package directory is not replaced", rc == 1 and content("mine", "notes.txt") == "keep", out + err)
+    check("hand-made package directory is not replaced", rc == 1 and "exists but was not installed by kpm" in err and content("mine", "notes.txt") == "keep", out + err)
 
     # ---- 21. the record follows what the user asked for ----
     fresh(); publish("o", "r", "v1.0.0", "1.0.0", {"r.ki": "var v=1\n"}); kpm("install", "o/r@1.0.0"); kpm("install", "o/r@^1.0.0")
@@ -807,7 +818,7 @@ try:
     check("a pinned version that the new package accepts stays", rc == 0 and record("lib")["version"] == "1.0.0" and "agreement" not in out, out + err)
     rc, out, err = kpm("install", "o/lib@9.9.9", "o/app"); check("a request nothing satisfies is an error", rc == 1 and "no version of o/lib" in err, err)
     del REGISTRY[("o", "lib")]["tags"][0]; rc, out, err = kpm("update", "lib")
-    check("a pin without a matching tag is an error, not another version", rc == 1 and record("lib")["version"] == "1.0.0", out + err)
+    check("a pin without a matching tag is an error, not another version", rc == 1 and "nothing was changed" in err and record("lib")["version"] == "1.0.0", out + err)
     for need, to in (("main", "main"), ("^1.0.0", "v1.5.0")):
         pin = "2.0.0" if need == "main" else "main"
         before = pinned_lib(pin, need); rc, out, err = kpm("install", "o/app")
@@ -923,11 +934,13 @@ try:
     fresh(); publish("o", "a", "main", "1.0.0", {"x.ki": "var v=1\n"}); publish("o", "b", "main", "1.0.0", {"a/x.ki": "var v=2\n"})
     rc, out, err = kpm("install", "o/a", "o/b")
     check("module shadowed by another package's directory is refused", rc == 1 and "already provided by package 'a'" in err, out + err)
-    for label, name, version, modules in (("name", "e\x1b[2J", "1.0.0", ["e.ki"]), ("version", "e", "1.0\x1b]0;x\x07", ["e.ki"]),
-                                          ("module path", "e", "1.0.0", ["e\n.ki"]), ("leading-dot name", ".kpm-stage-1", "1.0.0", ["e.ki"])):
+    for label, name, version, modules, why in (("name", "e\x1b[2J", "1.0.0", ["e.ki"], "invalid package name"),
+                                               ("version", "e", "1.0\x1b]0;x\x07", ["e.ki"], "invalid version"),
+                                               ("module path", "e", "1.0.0", ["e\n.ki"], "unsafe or invalid module path"),
+                                               ("leading-dot name", ".kpm-stage-1", "1.0.0", ["e.ki"], "invalid package name")):
         fresh(); put_manifest(reg("o", "e"), "main", name, version, modules)
         rc, out, err = kpm("install", "o/e")
-        check("hostile %s is refused and not echoed raw" % label, rc == 1 and "\x1b" not in out + err, repr(out + err))
+        check("hostile %s is refused and not echoed raw" % label, rc == 1 and why in err and "\x1b" not in out + err, repr(out + err))
 
     # ---- 24. damaged records, bad settings, unknown arguments ----
     for rec in ("{}", '{"name": "q"}', '{"name": 5, "version": [], "source": "a/b", "ref": "m"}', "[]"):
@@ -981,15 +994,18 @@ try:
         rc, out, err, _ = self_run("update-ki", *flags)
         with open(fake_ki, "rb") as f: return rc, f.read(), out + err
     digest = hashlib.sha256(binary).hexdigest()
-    for label, got, ok in (("verified download", update_ki("99.0.0", digest + "  " + asset + "\n"), True),
-                           ("wrong checksum", update_ki("99.0.0", "0" * 64 + "  " + asset + "\n"), False),
-                           ("unlisted asset", update_ki("99.0.0", digest + "  other\n"), False),
-                           ("missing SHA256SUMS", update_ki("99.0.0", None), False),
-                           ("release tag that is no version", update_ki("nightly", digest + "  " + asset + "\n"), False),
-                           ("release answer without a tag", update_ki("", None), False)):
+    for label, got, ok, why in (("verified download", update_ki("99.0.0", digest + "  " + asset + "\n"), True, "upgraded ki -> 99.0.0"),
+                                ("wrong checksum", update_ki("99.0.0", "0" * 64 + "  " + asset + "\n"), False, "checksum mismatch for " + asset),
+                                ("unlisted asset", update_ki("99.0.0", digest + "  other\n"), False, "SHA256SUMS for 99.0.0 does not list"),
+                                ("missing SHA256SUMS", update_ki("99.0.0", None), False, "release 99.0.0 publishes no SHA256SUMS"),
+                                ("release tag that is no version", update_ki("nightly", digest + "  " + asset + "\n"), False,
+                                 "the latest release does not carry a version tag"),
+                                ("release answer without a tag", update_ki("", None), False, "the latest release does not carry a version tag")):
         check("update-ki %s: %s" % ("installs a" if ok else "keeps the old ki on a", label),
-              got[0] == (0 if ok else 1) and got[1] == (binary if ok else b"old") and "Traceback" not in got[2] and not os.path.exists(fake_ki + ".new"), str(got))
-    check("update-ki never downgrades by itself", update_ki("0.0.1", None)[:2] == (0, b"old"))
+              got[0] == (0 if ok else 1) and got[1] == (binary if ok else b"old") and why in got[2] and "Traceback" not in got[2]
+              and not os.path.exists(fake_ki + ".new"), str(got))
+    got = update_ki("0.0.1", None)
+    check("update-ki never downgrades by itself", got[:2] == (0, b"old") and "ki is up to date (" in got[2], str(got))
     if os.name == "posix": check("update-ki makes the new ki executable", update_ki("99.0.0", None, "--force")[0] == 0 and os.access(fake_ki, os.X_OK))
 
     # ---- 26. homes with spaces, non-ASCII letters, or that do not exist yet ----
