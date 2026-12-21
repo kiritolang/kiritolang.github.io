@@ -319,6 +319,14 @@ behaviour decision, the maintainer took it (2026-12-20/21); "by decision" names 
 | I12 | LOW | fuzzers: return 1, `KiritoThrow` taken for a bug, wrong path comment | fixed |
 | I13 | LOW | vacuous C++ assertions (`CHECK_THROWS` on anything, timeouts that pass when ignored, …) | fixed with `CHECK_THROWS_MSG` and the listed corrections; the local `throws()` helpers of four older unit tests and the negative checks of kpm_integration.py are unchanged |
 | I14 | LOW | C++ unit tests that only run Kirito code | fixed: 14 converted to goldens, every assertion kept |
+| I15 | MED | golden variants that run at the same time shared fixed temporary file names (`unit_dump` failed a release gate) | fixed: each CTest run has its own `TMPDIR`; ten goldens that hard-coded `/tmp` use `path.gettempdir()` |
+| I16 | LOW | the CMake runner cannot compare an output that holds a NUL byte (two reference goldens) | fixed: those values are printed inside a List |
+| I17 | LOW | `asan32` ran out of 32-bit address space on one golden (ASan quarantine of 256 MB) | fixed: `asan32` uses a 64 MB quarantine (post_work_check.sh) |
+| I18 | LOW | two slow goldens in the GC soak list took 200 s and more at threshold 1 | fixed: removed, with the reason in tests/CMakeLists.txt |
+| L1 | MED | Integer `//`, `%`, `==`, `!=` took the general path: `collatz` and `gcd_loop` ran slower than in 1.17.1 | fixed: in the VM fast path, measured with no workload slower (test integer_division_fast_path_agrees_with_python) |
+| L2 | LOW | a Matrix product past the element cap was computed first, and far past it named the tensor engine | fixed (test matrix_product_past_the_element_cap) |
+| L3 | MED | the self-hosted interpreter passed `format` and `round` through to the native implementation | being fixed: both reimplemented in Kirito |
+| L4 | MED | Windows release binaries under Wine: `round(0.49999999999999994)`, `getaddrinfo` returning nothing, `tell()` in append mode, open handles blocking deletion, empty environment values, complex `tanh`/`asin`/`acos` and `sin`/`cos` of huge arguments from the MinGW math library | being fixed; the option for `sin`/`cos` of huge arguments goes to the maintainer |
 
 A coverage cross-check (`tools/scripts/coverage.sh`, new in this round) then listed the interpreter lines no golden or
 error case executed. Each has a test or a recorded reason in [`scan/A8_coverage_record.md`](scan/A8_coverage_record.md);
