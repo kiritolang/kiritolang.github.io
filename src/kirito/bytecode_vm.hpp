@@ -60,6 +60,26 @@ public:
 // with the working operand stack above them; the whole vector is registered as a GC root region so
 // every live value is traced. One frame == one BytecodeVM instance, created and destroyed on the
 // stack; a nested call spins up its own. Non-movable so the registered &stack_ never dangles.
+
+// The result of an Integer operation the VM's fast path does without the general dispatch, or None when the general
+// path must run (another operator, a zero divisor, INT64_MIN // -1: it reports the error).
+struct IntegerOpResult {
+    enum Kind { None, Int, Bool } kind;
+    int64_t value;
+};
+[[gnu::noinline]] inline IntegerOpResult integerOpOutOfLine(BinOp op, int64_t x, int64_t y) {
+    switch (op) {
+        case BinOp::Eq: return {IntegerOpResult::Bool, x == y};
+        case BinOp::Ne: return {IntegerOpResult::Bool, x != y};
+        case BinOp::Mod: return y == 0 ? IntegerOpResult{IntegerOpResult::None, 0}
+                                       : IntegerOpResult{IntegerOpResult::Int, floorMod(x, y)};
+        case BinOp::FloorDiv:
+            if (y == 0 || (x == INT64_MIN && y == -1)) return {IntegerOpResult::None, 0};
+            return {IntegerOpResult::Int, checkedFloorDiv(x, y)};
+        default: return {IntegerOpResult::None, 0};
+    }
+}
+
 class BytecodeVM {
 public:
     BytecodeVM(KiritoVM& vm, Handle scope, Handle ownerClass, bool hasOwner,
@@ -177,8 +197,8 @@ public:
                     Handle lhs = peek(1), rhs = peek(0);  // operands stay rooted on the stack while we operate
                     const BinOp bop = static_cast<BinOp>(in.a);
                     // Inline fast path for the hot, semantics-trivial cases only: Int⊕Int and Float⊕Float
-                    // for + - * and the four ordering comparisons. Every other case (/, //, %, **, ==/!=,
-                    // mixed Int/Float, BigInt/Complex/String/List, user dunders) delegates to the general
+                    // for + - * and the four ordering comparisons, plus Int == != // % out of line. Every other case
+                    // (/, **, a failing // or %, mixed Int/Float, BigInt/Complex/String/List, user dunders) delegates to the general
                     // applyBinaryOp verbatim, so promotion/rounding/error semantics are never duplicated.
                     // Operands are read before any makeX allocation, so the derefs can't be invalidated.
                     Handle r;
@@ -199,7 +219,13 @@ public:
                             case BinOp::Le:  r = vm_.makeBool(x <= y); break;
                             case BinOp::Gt:  r = vm_.makeBool(x > y);  break;
                             case BinOp::Ge:  r = vm_.makeBool(x >= y); break;
-                            default: fast = false; break;
+                            [[unlikely]] default: {
+                                // == != // %: out of line, so the cases above keep the dispatch loop's tight code.
+                                const IntegerOpResult e = integerOpOutOfLine(bop, x, y);
+                                fast = e.kind != IntegerOpResult::None;
+                                if (e.kind == IntegerOpResult::Int) r = vm_.makeInt(e.value);
+                                else if (e.kind == IntegerOpResult::Bool) r = vm_.makeBool(e.value != 0);
+                            } break;
                         }
                     } else if (la.kind() == ValueKind::Float && rb.kind() == ValueKind::Float) {
                         double x = static_cast<const FloatVal&>(la).value();

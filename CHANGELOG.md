@@ -158,6 +158,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Performance
 
+- Integer `//`, `%`, `==` and `!=` run in the VM's fast path: loops built on them, such as a Collatz count or Euclid's
+  algorithm, are about 2 times faster.
 - Building a large `List`, `Set` or `Dict` from a lazy source, `apply` and `sorted` take time proportional to the
   input. It grew with the square.
 - `map`, `filter`, `zip`, `enumerate` and `iter` over a `List`, `Dict`, `Set`, `String` or `Bytes` take time

@@ -1,0 +1,25 @@
+# Integer // % == != run in the VM's fast path; they must agree with the general path and with Python on every
+# sign and at the limits, and the cases that fail (a zero divisor, -9223372036854775808 // -1) must still report the
+# general path's error at the right place. Expected values: Python's floor division and modulo.
+var io = import("io")
+var vals = [0, 1, -1, 2, -2, 3, -3, 7, -7, 10, -10, 9223372036854775807, -9223372036854775807, -9223372036854775808, 4611686018427387904, -4611686018427387905]
+var show = Function(f):
+    try:
+        return String(f())
+    catch as e:
+        return "ERR " + String(e)
+for a in vals:
+    var row = []
+    for b in vals:
+        row.append(show(Function(): return a // b) + " " + show(Function(): return a % b) + " " + String(a == b) + " " + String(a != b))
+    io.print(a, row)
+try:
+    var z = 0
+    discard 5 // z
+catch as e:
+    io.print(e)
+try:
+    var m = -9223372036854775807 - 1
+    discard m // -1
+catch as e:
+    io.print(e)
