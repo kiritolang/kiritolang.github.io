@@ -345,7 +345,7 @@ step])` builtin, so you can store and pass one around:
 ```kirito
 var s = slice(1, 8, 2)              # same as the a:b:c that appears in x[1:8:2]
 io.print(s.start, s.stop, s.step)   # => 1 8 2
-io.print(slice(None, 5, None).indices(3))   # => [0, 3, 1]  — clamped to a length
+io.print(slice(None, 5, None).indices(3))   # => [0, 3, 1]  (clamped to a length)
 ```
 
 `s.indices(length)` resolves the (possibly open or negative) bounds against a concrete `length`,

@@ -25,10 +25,10 @@ A function with no `return` (or a bare `return`) yields `None`. Such functions a
 ```kirito
 var io = import("io")
 var log = Function(message):
-    io.print(f"[log] {message}")
+    io.print(f"[log] {message}")     # => [log] starting up
     # no return -> yields None
 
-var result = log("starting up")     # => [log] starting up
+var result = log("starting up")
 io.print(result)                     # => None
 ```
 

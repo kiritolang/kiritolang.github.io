@@ -1,12 +1,22 @@
 # Regressions of the v1.15.1 audit round, one block per finding (the finding's id names it). Each block keeps
 # its asserts and prints "ok"; where a block only checked that something threw, it prints the message, so a
 # different error cannot pass. The garbage-collection blocks also run in a child at --gc-threshold 1, and the
-# fresh-VM load runs in a child process. (Moved from the C++ test_audit_v1151.)
+# fresh-VM load runs in a child process; both children run with --no-inline when this run does. (Moved from the
+# C++ test_audit_v1151.)
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var dump = import("dump")
 var me = "tests/scripts/audit_v1151_regressions.ki"
+# inlining_probe.ki fails to compile exactly when inlining is on.
+var inlining = Function() -> Bool:
+    try:
+        discard import("inlining_probe")
+        return False
+    catch as e:
+        assert "is recursive" in String(e), "inlining_probe failed for another reason: " + String(e)
+        return True
+var child = [path.executable] if inlining() else [path.executable, "--no-inline"]
 var blob = arglist[1] if len(arglist) == 2 else path.join(path.gettempdir(), "ki_a13_factory_" + String(import("time").timens()) + ".kdmp")
 var block = Function(name, body):
     try:
@@ -101,7 +111,7 @@ elif argmain:
     block("A06-1", check5)
     gcBlocks()
     io.print("at --gc-threshold 1:")
-    var gcChild = sys.createprocess([path.executable, "--gc-threshold", "1", me, "gc"])
+    var gcChild = sys.createprocess(child + ["--gc-threshold", "1", me, "gc"])
     io.print(gcChild["stdout"].strip())
     io.print("gc child exit code:", gcChild["code"])
 
@@ -253,7 +263,7 @@ elif argmain:
     class Alpha:
         var b = factory()
     dump.save(Alpha(), blob)
-    var loadChild = sys.createprocess([path.executable, me, "load", blob])
+    var loadChild = sys.createprocess(child + [me, "load", blob])
     io.print(loadChild["stdout"].strip())
     io.print("load child exit code:", loadChild["code"])
     discard path.remove(blob, missingok = True)

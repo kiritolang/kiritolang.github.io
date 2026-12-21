@@ -45,8 +45,7 @@ io.print("Hello, Kirito!")
 values of any type:
 
 ```kirito
-io.print("the answer is", 42, "and pi is about", 3.14159)
-# => the answer is 42 and pi is about 3.14159
+io.print("the answer is", 42, "and pi is about", 3.14159)   # => the answer is 42 and pi is about 3.14159
 ```
 
 Throughout this course we assume `var io = import("io")` has run at the top of the file; later

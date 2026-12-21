@@ -118,10 +118,9 @@ A `while` loop runs its body as long as the condition is truthy:
 var io = import("io")
 var countdown = 3
 while countdown > 0:
-    io.print(countdown)
+    io.print(countdown)        # => 3 / 2 / 1  (one per line)
     countdown = countdown - 1
-io.print("liftoff!")
-# => 3 / 2 / 1 / liftoff!  (one per line)
+io.print("liftoff!")           # => liftoff!
 ```
 
 The body must eventually make the condition false, or the loop runs forever — `countdown =
@@ -186,14 +185,12 @@ items from several iterables, stopping at the shortest:
 ```kirito
 var io = import("io")
 for pair in enumerate(["red", "green", "blue"]):
-    io.print(f"{pair[0]}: {pair[1]}")
-# => 0: red / 1: green / 2: blue
+    io.print(f"{pair[0]}: {pair[1]}")   # => 0: red / 1: green / 2: blue
 
 var names = ["Ada", "Alan", "Grace"]
 var ages = [36, 41, 45]
 for pair in zip(names, ages):
-    io.print(f"{pair[0]} is {pair[1]}")
-# => Ada is 36 / Alan is 41 / Grace is 45
+    io.print(f"{pair[0]} is {pair[1]}")   # => Ada is 36 / Alan is 41 / Grace is 45
 ```
 
 (The next lesson's unpacking lets you write these as `for index, color in enumerate(...)` and

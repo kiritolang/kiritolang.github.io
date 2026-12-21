@@ -1,0 +1,15 @@
+=== /tmp/system_unique.txt ===
+system: 6 equations, 6 unknowns
+result: unique (rank 6)
+  x = [1.49560201721779-0.170068955914226i, 2.05339482255506-0.0109454648924191i, 1.35108337672087+0.0445988569906404i, 1.10006447589873-0.00832647204833575i, 1.48873215561394-0.0117624623133831i, 1.71652368959547+0.0259759168896584i]
+  verified A*x == b: True
+=== /tmp/system_none.txt ===
+system: 3 equations, 3 unknowns
+result: none (rank 2)
+  no solution exists
+=== /tmp/system_infinite.txt ===
+system: 3 equations, 3 unknowns
+result: infinite (rank 2)
+  x = [3.0+0.0i, 3.0+0.0i, 0.0+0.0i]
+  verified A*x == b: True
+  (one particular solution; free variables set to 0)

@@ -251,7 +251,9 @@ int main() {
         SSL_CTX* ctx = makeServerCtx(good);
         ::unsetenv("SSL_CERT_FILE");   // ensure our cert is NOT trusted
         std::thread server(serveTls, srv, 1, ctx, [](const std::string&) { return httpResp("nope"); });
-        CHECK_THROWS(vm.runSource("import(\"net\").get(\"" + urlFor(port) + "\", {\"verify\": True})\n"));
+        // The chain is the failure, named as such; any other error (a refused connection, a renamed option) is not.
+        CHECK_THROWS_MSG(vm.runSource("import(\"net\").get(\"" + urlFor(port) + "\", {\"verify\": True})\n"),
+                         "no trusted CA found");
         server.join();
         SSL_CTX_free(ctx);
     }
@@ -282,7 +284,9 @@ int main() {
         SSL_CTX* ctx = makeServerCtx(wrong);
         ::setenv("SSL_CERT_FILE", wrongPem.c_str(), 1);   // trusted chain, but wrong hostname
         std::thread server(serveTls, srv, 1, ctx, [](const std::string&) { return httpResp("mismatch"); });
-        CHECK_THROWS(vm.runSource("import(\"net\").get(\"" + urlFor(port) + "\", {\"verify\": True})\n"));
+        // The URL names an IP, so OpenSSL checks the certificate's IP SANs and names that check.
+        CHECK_THROWS_MSG(vm.runSource("import(\"net\").get(\"" + urlFor(port) + "\", {\"verify\": True})\n"),
+                         "TLS handshake with 127.0.0.1 failed: IP address mismatch");
         server.join();
         SSL_CTX_free(ctx);
         ::unsetenv("SSL_CERT_FILE");
@@ -618,18 +622,20 @@ int main() {
 
     // --- BAD INPUT (no server needed): a UDP socket can't upgrade; starttls on a closed socket throws;
     //     istls is False and cipher() is None on a plain socket; a non-String hostname is rejected. ---
-    CHECK_THROWS(vm.runSource(
+    CHECK_THROWS_MSG(vm.runSource(
         "var net = import(\"net\")\n"
         "var u = net.udpsocket()\n"
-        "u.starttls(verify = False)\n"));
-    CHECK_THROWS(vm.runSource(
+        "u.starttls(verify = False)\n"), "starttls: only a stream (TCP) socket can use TLS");
+    CHECK_THROWS_MSG(vm.runSource(
         "var net = import(\"net\")\n"
         "var s = net.Socket()\ns.close()\n"
-        "s.starttls(verify = False)\n"));
-    CHECK_THROWS(vm.runSource(
+        "s.starttls(verify = False)\n"), "starttls: socket is closed");
+    // Pinned: the socket is not connected either, so without the message a missing type check would still "throw".
+    CHECK_THROWS_MSG(vm.runSource(
         "var net = import(\"net\")\n"
         "var s = net.Socket()\n"
-        "s.starttls(serverhostname = 123, verify = False)\n"));   // non-String hostname
+        "s.starttls(serverhostname = 123, verify = False)\n"),
+        "starttls serverhostname expected String, got 'Integer'");
     CHECK(evalStr(vm,
         "var net = import(\"net\")\n"
         "var s = net.Socket()\n"

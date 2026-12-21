@@ -2,7 +2,7 @@
 # adversarial/type-error throws, the module's `inspect()` surface, the io/sys -> path split, and the
 # read-only gettempdir/fasttemp/executable checks (converted from tests/unit/test_path.cpp — fully
 # deterministic, no filesystem writes). The filesystem-query cases against a real temp file/dir, and
-# all filesystem-mutation cases (mkdir/remove/rmtree), depend on real OS state and stay in C++.
+# all filesystem-mutation cases (mkdir/remove/rmtree), are in path_filesystem_queries_and_mutation.ki.
 # The CHECK_THROWS cases are runtime errors, caught inline.
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")

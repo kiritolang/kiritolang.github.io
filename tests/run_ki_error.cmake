@@ -4,11 +4,16 @@
 # without breaking the test, while the human-actionable message text is pinned).
 # Args (via -D): KI (interpreter), SCRIPT, EXPECTED (the .experr file).
 # The test's own temporary directory, fresh for every run: tests/CMakeLists.txt sets KI_TEST_TMPDIR (always a
-# directory under the build tree's kitmp/), and the program sees it as TMPDIR. Nothing else is ever removed.
+# directory under the build tree's kitmp/), and the program sees it as TMPDIR, TMP and TEMP. Nothing else is ever
+# removed.
 if(DEFINED ENV{KI_TEST_TMPDIR} AND "$ENV{KI_TEST_TMPDIR}" MATCHES "/kitmp/[^/]+$")
     file(REMOVE_RECURSE "$ENV{KI_TEST_TMPDIR}")
     file(MAKE_DIRECTORY "$ENV{KI_TEST_TMPDIR}")
+    # path.gettempdir() takes the first of TMPDIR, TMP, TEMP that names a directory, and Windows programs a golden
+    # starts read only TMP and TEMP: setting all three makes the test's directory win whatever the caller had set.
     set(ENV{TMPDIR} "$ENV{KI_TEST_TMPDIR}")
+    set(ENV{TMP} "$ENV{KI_TEST_TMPDIR}")
+    set(ENV{TEMP} "$ENV{KI_TEST_TMPDIR}")
 endif()
 execute_process(COMMAND ${KI} ${SCRIPT}
                 OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)

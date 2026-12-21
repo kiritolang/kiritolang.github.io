@@ -11,14 +11,18 @@ says "this snippet is not runnable on its own":
     <!--norun (reason)-->             same, with a human-readable reason
 
 Blocks are otherwise concatenated with a small preamble that pre-imports `io` (docs commonly use
-`io.print` without an explicit import for brevity) and executed as one program per block.
+`io.print` without an explicit import for brevity) and executed as one program per block. Every block of one run
+has the same fresh temporary directory as its working directory, removed at the end, so a block that writes a file
+never writes into the caller's directory. A reader may run any block alone, so a block creates every file it reads.
 
-Documented output is checked too. A line that is an `io.print(...)` call followed by a `# => VALUE` comment
-must print VALUE: the printed text equals VALUE, or VALUE is the printed text followed by two or more spaces
-and a note (`# => 2  (floor division)`). A line that runs more than once prints its outputs joined by ` / `
-(`# => 0 / 1 / 2`), as does a value that spans lines (its trailing blank lines left out). A commented line
-that never runs fails. Plain comments
-(`# a note`) are prose and are not checked.
+Documented output is checked too. A line that is an `io.print(...)` call followed by a `# => VALUE` comment must
+print VALUE: the printed text equals VALUE, or VALUE is the printed text followed by two or more spaces and a
+note in parentheses (`# => 2  (floor division)`). The parentheses are what make it a note: without them a wrong
+value such as `# => 1  2` for a line printing `1` would pass as `1` plus a note. A line that runs more than once
+prints its outputs joined by ` / ` (`# => 0 / 1 / 2`), as does a value that spans lines (its trailing blank
+lines left out). The printed text is compared as is, trailing spaces included. A commented line that never runs
+fails. A `# =>` anywhere else (on its own line, after another statement) fails too: it would read as verified
+while nothing checks it. Plain comments (`# a note`) are prose and are not checked.
 
 Usage:
     tools/scripts/test_docs_examples.py                 # uses `ki` from PATH
@@ -99,7 +103,9 @@ CHECK_STREAM = "\n".join([
 ])
 CHECK_RECORD = re.compile(r"\x02(\d+)\x03(.*?)\x04", re.DOTALL)
 CHECKED_PRINT = re.compile(r"^(?P<indent>[ \t]*)io\.print\(")
-ARROW_COMMENT = re.compile(r"^\s+#\s*=>\s?(?P<value>.*)$")
+ARROW_COMMENT = re.compile(r"^\s*#\s*=>\s?(?P<value>.*)$")
+# A `# =>` outside a string literal: a documented output, which must be checked or reported, never ignored.
+ARROW_ANYWHERE = re.compile(r"#\s*=>")
 
 
 def call_end(line, open_paren):
@@ -124,6 +130,24 @@ def call_end(line, open_paren):
     return None
 
 
+def has_arrow_comment(line):
+    """Whether the line carries a `# =>` comment (outside string literals)."""
+    i, quote = 0, None
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == "#":
+            return ARROW_ANYWHERE.match(line, i) is not None
+        i += 1
+    return False
+
+
 def instrument(body):
     """Route every `io.print(...)  # => VALUE` line through a DocCheckStream.
 
@@ -137,6 +161,10 @@ def instrument(body):
         if not comment:
             if m and end is None and "# =>" in line:
                 problems.append("line %d: a checked io.print must fit on its line" % number)
+            elif has_arrow_comment(line):
+                # A documented output this script cannot check would read as verified while nothing checks it.
+                problems.append("line %d: `# =>` documents output, but only `io.print(...)  # => VALUE` is checked; "
+                                "write it that way or make the comment prose" % number)
             out.append(line)
             continue
         args = line[m.end():end]
@@ -162,9 +190,15 @@ def printed_outputs(stderr):
     return done
 
 
+NOTE = re.compile(r" {2,}\(.*\)")
+
+
 def matches(printed, documented):
-    """The documented VALUE is the printed text, optionally followed by two or more spaces and a note."""
-    return documented == printed or (documented.startswith(printed + "  ") and printed.strip() != "")
+    """The documented VALUE is the printed text, optionally followed by two or more spaces and a `(note)`."""
+    if documented == printed:
+        return True
+    return (printed.strip() != "" and documented.startswith(printed)
+            and NOTE.fullmatch(documented, len(printed)) is not None)
 
 
 def output_problems(checks, stderr):
@@ -178,14 +212,15 @@ def output_problems(checks, stderr):
         # A value that ends in a newline (a file's text, say) leaves a blank last line; docs leave it out.
         while len(runs) > 1 and runs[-1].strip() == "":
             runs = runs[:-1]
-        printed = " / ".join(r.rstrip() for r in runs)
+        # Only a Windows line end is dropped: a stray trailing space is a difference the reader cannot see.
+        printed = " / ".join(r.removesuffix("\r") for r in runs)
         if not matches(printed, documented):
             problems.append("line %d: documented `# => %s`, printed `%s`" % (number, documented, printed))
     return problems
 
 
-def run_block(ki, body, timeout):
-    """Run `body` under `ki`; return (rc, combined stdout+stderr without check records, output problems)."""
+def run_block(ki, body, timeout, cwd):
+    """Run `body` under `ki` in `cwd`; return (rc, combined stdout+stderr without check records, output problems)."""
     source, checks, problems = instrument(body)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".ki", delete=False, encoding="utf-8") as f:
         f.write(PREAMBLE)
@@ -198,7 +233,7 @@ def run_block(ki, body, timeout):
         # An example that calls io.input gets its line from here: inheriting our stdin would make the result
         # depend on how this script was started (an open terminal or pipe blocks it until the timeout).
         try:
-            p = subprocess.run([ki, "-w", tmp], capture_output=True, timeout=timeout, input=b"Ada\n")
+            p = subprocess.run([ki, "-w", tmp], capture_output=True, timeout=timeout, input=b"Ada\n", cwd=cwd)
         except subprocess.TimeoutExpired:
             return None, "no result within %d s" % timeout, problems
         stderr = p.stderr.decode(errors="replace")
@@ -218,15 +253,23 @@ def main():
     args = ap.parse_args()
     if args.timeout <= 0:
         ap.error("--timeout must be a positive number of seconds")
-    if shutil.which(args.ki) is None:
+    ki = shutil.which(args.ki)
+    if ki is None:
         print("ki not found: " + args.ki, file=sys.stderr)
         return 2
+    # The blocks run in a temporary directory, so a relative --ki must be resolved against ours first.
+    ki = os.path.abspath(ki)
 
     pages = sorted(glob.glob(os.path.join(args.pages, "*.md")))
     if not pages:
         print("no pages found under " + args.pages, file=sys.stderr)
         return 2
 
+    with tempfile.TemporaryDirectory(prefix="kirito-docs-") as cwd:
+        return run_pages(ki, pages, args.timeout, cwd)
+
+
+def run_pages(ki, pages, timeout, cwd):
     total = 0
     ran = 0
     skipped = 0
@@ -241,7 +284,7 @@ def main():
             if skip is not None:
                 skipped += 1
                 continue
-            rc, out, problems = run_block(args.ki, body, args.timeout)
+            rc, out, problems = run_block(ki, body, timeout, cwd)
             ran += 1
             checked += len(instrument(body)[1])
             if rc != 0:

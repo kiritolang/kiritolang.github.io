@@ -126,10 +126,9 @@ class Circle2(Shape2):
 var shapes = [Rectangle(3, 4), Circle2(1), Rectangle(2, 2)]
 var total = 0.0
 for shape in shapes:
-    io.print(f"{shape.name}: {shape.area()}")
+    io.print(f"{shape.name}: {shape.area()}")   # => rectangle: 12.0 / circle: 3.14159 / rectangle: 4.0
     total = total + shape.area()
-io.print(f"total area: {total}")
-# => rectangle: 12.0 / circle: 3.14159 / rectangle: 4.0 / total area: 19.14159
+io.print(f"total area: {total}")               # => total area: 19.14159
 ```
 
 **Walkthrough:** every shape shares the `name` attribute (set once, via `_super_()._init_`) and

@@ -441,3 +441,25 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `coverage`) lists the interpreter lines that no golden or error case executes.
 - C++ tests pin the message of each error they expect instead of accepting any exception, and every negative
   check of the kpm integration test first proves that the action took place: a kpm that does nothing fails.
+- The 13 goldens that print a traceback also run with `--no-inline` (and at `--gc-threshold 1` with it), as
+  every other golden does: an inlined call keeps its frame, so a frame that inlining loses or adds fails the
+  run. `parallel_worker_inline_flag` tells whether a VM inlines by importing a module that compiles only
+  without inlining (its traceback probe could no longer tell), and the child processes of
+  `audit_v1151_regressions` run with `--no-inline` when the test does.
+- Test runners: a golden's temporary directory is also its `TMP` and `TEMP`, not only `TMPDIR`. The
+  `--no-inline` runs of the goldens limited to 60 s are limited too, and every other golden and error case
+  stops after 600 s instead of CTest's 1500 s.
+- The docs checker (`test_docs_examples.py`) fails on a `# =>` it cannot check (on a line of its own, after a
+  call that prints) instead of ignoring it, checks `io.print(x)# => V`, and takes a note only in parentheses,
+  so `# => 1  2` no longer passes for a line that prints `1`. Its blocks run in a fresh temporary directory,
+  not in the caller's. 20 documented outputs that nothing checked and 57 notes were rewritten; one course
+  block read a file that only the block before it wrote.
+- `test_release.sh` skips for `dist/debug-asan` and `dist/debug-tsan` the goldens the sanitized CMake builds
+  skip, and the TLS-only goldens for a binary built without OpenSSL, reading both lists from
+  `tests/CMakeLists.txt` and naming them in its output; `debug-asan` runs with the post-work gate's stack size
+  and leak detection.
+- `test_examples.sh` compares the output of each example with `examples/<name>.expected` (11 of 12; the
+  benchmark prints timings), where it checked the exit status only.
+- Weak checks made real: the TLS `verify` rejections and the `starttls` argument errors pin their messages, a
+  machine without IPv6 says on stderr that it skipped the `::1` round trip, and a check that compared the `id`
+  of two names holding the same small Integer (always equal) now rebinds one of them.

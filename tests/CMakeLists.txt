@@ -184,15 +184,8 @@ function(kirito_require_goldens listname)
 endfunction()
 kirito_require_goldens(tls_only_scripts ${tls_only_scripts})
 kirito_require_goldens(no_sanitizer_scripts ${no_sanitizer_scripts})
-# Goldens that PRINT a traceback / sys.traceback() frame list. An inlined call is not its own stack
-# frame, so these legitimately differ between inlining-on and --no-inline (one fewer frame per inlined
-# call) — they are the one documented exception to the "identical output both ways" invariant and so are
-# EXCLUDED from the whole-suite --no-inline differential below (they still run once, with inlining on).
-set(traceback_scripts
-    cov_containers_dunders cov_system exceptions_deep labx_sys_time parallel_worker_inline_flag
-    r10_datasys r4_math_sys r7_io_sys r9_stdlib_c spec_cov_core spec_traceback verify_sys
-    spec_inline_return_annot_span)
-kirito_require_goldens(traceback_scripts ${traceback_scripts})
+# Every golden also runs with --no-inline against the same .expected, traceback-printing ones included: an inlined
+# call keeps its traceback frame (2.0.0), so no golden's output depends on inlining. There is no exclusion list.
 file(GLOB ki_scripts CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/scripts/*.ki)
 foreach(script ${ki_scripts})
     get_filename_component(nm ${script} NAME_WE)
@@ -233,40 +226,17 @@ foreach(script ${ki_scripts})
     # Whole-suite inlining differential: run the SAME golden ALSO with --no-inline against the SAME
     # .expected. Inlining (automatic `Function` inlining and the `InlineFunction` opt-in, including the
     # multi-statement return-lowering path) is semantics-preserving, so byte-identical output both ways
-    # is proven across the entire corpus — not just a curated handful. Traceback-printing goldens are the
-    # one documented exception (fewer frames when inlined) and are skipped here.
-    if(NOT (nm IN_LIST traceback_scripts))
-        add_test(NAME script_${nm}_noinl
-                 COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${script}
-                         -DEXPECTED=${expected} ${extra} -DKIFLAGS=--no-inline
-                         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-        # A golden and its --no-inline twin exercise the SAME script, so an I/O golden that writes
-        # fixed-name temp files/dirs would have the two instances race if run concurrently. Give each
-        # pair a shared RESOURCE_LOCK so ctest never overlaps them (without serializing the whole suite).
-        set_tests_properties(script_${nm}_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-                             RESOURCE_LOCK golden_${nm})
-        set_tests_properties(script_${nm} PROPERTIES RESOURCE_LOCK golden_${nm})
-    endif()
-endforeach()
-
-# --- inlining differential: run inline-SENSITIVE goldens ALSO with `--no-inline` against the SAME
-# .expected. Inlining is a semantics-preserving optimization, so identical output both ways is the
-# load-bearing "speed, not results" guarantee proven at the user-code (.ki) layer (the C++ side proves
-# it over a far larger fuzzed space). A regression that makes an inlined program diverge fails here. ---
-# These print tracebacks (so they are excluded from the whole-suite --no-inline differential above), but
-# are DELIBERATELY inlining-agnostic — their traced helpers are multi-statement `Function`s that are not
-# inline candidates, or (parallel_worker_inline_flag) the golden asserts a config-invariant — so they DO
-# run both ways here to keep the InlineFunction / worker-propagation coverage.
-set(traceback_noinl_scripts spec_traceback parallel_worker_inline_flag spec_inline_return_annot_span)
-kirito_require_goldens(traceback_noinl_scripts ${traceback_noinl_scripts})
-foreach(nm ${traceback_noinl_scripts})
-    set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
-    set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)
+    # is proven across the entire corpus — not just a curated handful.
     add_test(NAME script_${nm}_noinl
-             COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
-                     -DEXPECTED=${_exp} -DKIFLAGS=--no-inline
+             COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${script}
+                     -DEXPECTED=${expected} ${extra} -DKIFLAGS=--no-inline
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-    set_tests_properties(script_${nm}_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    # A golden and its --no-inline twin exercise the SAME script, so an I/O golden that writes
+    # fixed-name temp files/dirs would have the two instances race if run concurrently. Give each
+    # pair a shared RESOURCE_LOCK so ctest never overlaps them (without serializing the whole suite).
+    set_tests_properties(script_${nm}_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                         RESOURCE_LOCK golden_${nm})
+    set_tests_properties(script_${nm} PROPERTIES RESOURCE_LOCK golden_${nm})
 endforeach()
 
 # --- GC soak (collect on EVERY allocation, `--gc-threshold 1`) for the cheap-call / inlining goldens:
@@ -316,15 +286,11 @@ foreach(nm ${gc_soak_scripts})
                      -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1"
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
     set_tests_properties(script_${nm}_gc1 PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    # A traceback-printing golden has one frame fewer per inlined call, so its --no-inline twin cannot match the
-    # same .expected (the reason it is in traceback_scripts).
-    if(NOT (nm IN_LIST traceback_scripts))
-        add_test(NAME script_${nm}_gc1_noinl
-                 COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
-                         -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1 --no-inline"
-                         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-        set_tests_properties(script_${nm}_gc1_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    endif()
+    add_test(NAME script_${nm}_gc1_noinl
+             COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
+                     -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1 --no-inline"
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
+    set_tests_properties(script_${nm}_gc1_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endforeach()
 
 # The parallel golden scripts can block on a real bug; cap them so a regression fails rather than
@@ -343,7 +309,7 @@ foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversaria
            http_redirect_absolute_location_dot_segments http_redirect_rfc3986_examples
            http_response_header_with_non_string_keys)
     if(TEST script_${nm})
-        set_tests_properties(script_${nm} PROPERTIES TIMEOUT 60)
+        set_tests_properties(script_${nm} script_${nm}_noinl PROPERTIES TIMEOUT 60)
     elseif(NOT (nm IN_LIST tls_only_scripts))
         message(FATAL_ERROR "the timeout list names '${nm}', which is not a registered golden")
     endif()
@@ -428,9 +394,21 @@ add_test(NAME script_snip
 # (plain, --no-inline, --gc-threshold 1), and goldens use fixed file names under path.gettempdir(), so a shared
 # directory let one variant remove another's file mid-run. The runners create the directory.
 get_property(_kirito_all_tests DIRECTORY PROPERTY TESTS)
+# cli_options_and_exit_codes tests KIRITO_NO_INLINE itself, so its twin must not inherit the variable.
+set(_kirito_inline_env_tests script_cli_options_and_exit_codes_noinl)
 foreach(t ${_kirito_all_tests})
     if(t MATCHES "^(script|error)_")
         set_property(TEST ${t} APPEND PROPERTY ENVIRONMENT "KI_TEST_TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/kitmp/${t}")
+        # A hang must fail in minutes, not after CTest's 1500 s default; the lists above set tighter limits.
+        get_test_property(${t} TIMEOUT _kirito_timeout)
+        if(NOT _kirito_timeout)
+            set_tests_properties(${t} PROPERTIES TIMEOUT 600)
+        endif()
+    endif()
+    # A --no-inline twin also sets KIRITO_NO_INLINE, so the `ki` child processes a golden starts run without inlining
+    # too, not only the program itself.
+    if(t MATCHES "_noinl$" AND NOT t IN_LIST _kirito_inline_env_tests)
+        set_property(TEST ${t} APPEND PROPERTY ENVIRONMENT "KIRITO_NO_INLINE=1")
     endif()
 endforeach()
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run every runnable program in examples/ against a `ki` interpreter. This is a smoke test — each
-# example is expected to exit 0; there are no per-example golden outputs at this level (the
-# `tests/scripts/*.ki` suite does that job). Network-only demos are skipped.
+# Run every runnable program in examples/ against a `ki` interpreter. Each example must exit 0, and its stdout
+# must equal examples/<name>.expected byte for byte. An example whose output is not fixed (it prints timings) runs
+# through run_unchecked, which names the reason; an example with neither is a failure. Network-only demos are
+# skipped.
 #
 # Usage:
 #   tools/scripts/test_examples.sh                 # uses `ki` from PATH
@@ -18,7 +19,7 @@ KI="ki"
 while [ $# -gt 0 ]; do
     case "$1" in
         --ki) [ $# -ge 2 ] || { echo "--ki needs a path" >&2; exit 2; }; KI="$2"; shift 2 ;;
-        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -32,16 +33,39 @@ pass=0; fail=0; skip=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-run() {
-    local name="$1"; shift
+# run_unchecked <example.ki> <reason> <argv...>: exit status only, for an example whose output varies.
+run_unchecked() {
+    local name="$1" reason="$2"; shift 2
     if timeout "$KI_TIMEOUT" "$@" >"$tmp/out" 2>"$tmp/err"; then
-        printf "  PASS  %s\n" "$name"
+        printf "  PASS  %s (exit status only: %s)\n" "$name" "$reason"
         pass=$((pass + 1))
     else
         local rc=$?
         printf "  FAIL  %s (exit %d)\n" "$name" "$rc"
         tail -6 "$tmp/err" 2>/dev/null | sed 's/^/          /'
         fail=$((fail + 1))
+    fi
+}
+
+# run <example.ki> <argv...>: exit 0 and stdout equal to <example>.expected.
+run() {
+    local name="$1" expected="${1%.ki}.expected" rc=0; shift
+    if [ ! -f "$expected" ]; then
+        printf "  FAIL  %s (no %s: add it, or run the example with run_unchecked and a reason)\n" "$name" "$expected"
+        fail=$((fail + 1)); return
+    fi
+    timeout "$KI_TIMEOUT" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        printf "  FAIL  %s (exit %d)\n" "$name" "$rc"
+        tail -6 "$tmp/err" 2>/dev/null | sed 's/^/          /'
+        fail=$((fail + 1))
+    elif ! cmp -s "$expected" "$tmp/out"; then
+        printf "  FAIL  %s (output differs from %s)\n" "$name" "$expected"
+        diff "$expected" "$tmp/out" | head -8 | sed 's/^/          /'
+        fail=$((fail + 1))
+    else
+        printf "  PASS  %s\n" "$name"
+        pass=$((pass + 1))
     fi
 }
 
@@ -52,7 +76,7 @@ skip_note() {
 
 # --- standalone examples ---------------------------------------------------------------------
 run examples/complex_linsolve.ki    "$KI" --lib examples/lib examples/complex_linsolve.ki
-run examples/domain_suffix_bench.ki "$KI" examples/domain_suffix_bench.ki
+run_unchecked examples/domain_suffix_bench.ki "it prints timings" "$KI" examples/domain_suffix_bench.ki
 run examples/rpn_calculator.ki      "$KI" examples/rpn_calculator.ki
 run examples/stats.ki               "$KI" examples/stats.ki
 run examples/tabular_iris.ki        "$KI" examples/tabular_iris.ki

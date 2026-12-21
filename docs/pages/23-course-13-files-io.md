@@ -86,13 +86,14 @@ process large files:
 var io = import("io")
 var path = import("path")
 var notes = path.join(path.getcwd(), "notes.txt")
+with io.open(notes, "w") as f:                       # the four lines the example above left in notes.txt
+    f.writelines(["first\n", "second\n", "third\n", "fourth\n"])
 
 var line_number = 0
 with io.open(notes, "r") as f:
     for line in f:
         line_number = line_number + 1
-        io.print(f"{line_number}: {line.strip()}")
-# => 1: first / 2: second / 3: third / 4: fourth
+        io.print(f"{line_number}: {line.strip()}")   # => 1: first / 2: second / 3: third / 4: fourth
 discard path.remove(notes, missingok = True)           # clean up
 ```
 
@@ -149,9 +150,7 @@ io.print("so is this")
 io.stdout = io.__stdout__          # restore the original (kept safe here)
 
 io.print("back to the screen")     # => back to the screen
-io.print("captured was:", capture.getvalue())
-# => captured was: this is captured
-#    so is this
+io.print("captured was:", capture.getvalue())   # => captured was: this is captured / so is this
 ```
 
 For a one-off redirect without rebinding, every console function takes a `stream=` keyword:

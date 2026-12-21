@@ -32,13 +32,17 @@ supports headings, lists, tables, blockquotes, links, inline `code`/**bold**/*it
 code blocks (use ` ```kirito ` for Kirito syntax highlighting).
 
 Every ` ```kirito ` block is a test: it must run without an error.
-`tools/scripts/test_docs_examples.py --ki PATH` runs them all. Put `<!--norun (reason)-->` on the line before a
-block that cannot run on its own.
+`tools/scripts/test_docs_examples.py --ki PATH` runs them all, each block as its own program, all of them in one
+fresh temporary working directory. Put `<!--norun (reason)-->` on the line before a block that cannot run on its
+own. A block creates every file it reads: a reader may run any block alone.
 
-Write the output of a line as `io.print(x)  # => VALUE`: the runner checks that the line prints exactly VALUE.
-A note may follow after two or more spaces (`# => 2  (floor division)`); a line that runs several times, or a
-value that spans lines, is written with ` / ` between the outputs (`# => 0 / 1 / 2`). A plain `# comment` is
-prose and is not checked, so use it for anything that is not the exact output (random values, rounded floats).
+Write the output of a line as `io.print(x)  # => VALUE`, on the `io.print` line itself: the runner checks that
+the line prints exactly VALUE. A note may follow in parentheses after two or more spaces
+(`# => 2  (floor division)`); without the parentheses it would be read as part of the value. A line that runs
+several times, or a value that spans lines, is written with ` / ` between the outputs (`# => 0 / 1 / 2`). A
+`# =>` anywhere else (on a line of its own, after a call that prints) fails the run, because nothing could check
+it. A plain `# comment` is prose and is not checked, so use it for anything that is not the exact output (random
+values, rounded floats).
 
 ## Pages
 

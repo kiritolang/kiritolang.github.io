@@ -1,0 +1,44 @@
+=== product catalog ===
+       product_id       name  price
+0               1   Keyboard  49.99
+1               2      Mouse   24.5
+2               3    Monitor  199.0
+3               4     Webcam  79.95
+4               5  Desk Lamp  34.25
+
+generated 400 orders; first 5:
+       order_id  product_id  qty  region
+0          1000           3    5    East
+1          1001           5    1    West
+2          1002           5    8    West
+3          1003           3    8    East
+4          1004           5    8   South
+
+joined orders+catalog, first 5 (order_id, name, qty, revenue):
+       order_id       name  qty  revenue
+0          1000    Monitor    5    995.0
+1          1001  Desk Lamp    1    34.25
+2          1002  Desk Lamp    8    274.0
+3          1003    Monitor    8   1592.0
+4          1004  Desk Lamp    8    274.0
+
+revenue & units sold by region:
+        revenue  qty
+East   35499.79  457
+West   40254.79  511
+South  26206.91  394
+North   34540.5  458
+
+products ranked by total revenue:
+             product  qty   revenue
+Monitor      Monitor  322   64078.0
+Webcam        Webcam  420   33579.0
+Keyboard    Keyboard  326  16296.74
+Desk Lamp  Desk Lamp  423  14487.75
+Mouse          Mouse  329    8060.5
+
+total revenue:   136501.99
+mean order value: 341.25
+largest order:   1592.0
+
+done.

@@ -20,8 +20,7 @@ with io.open(demo, "w") as file:
 # the file is closed automatically here, even if write() had thrown
 
 with io.open(demo, "r") as file:
-    io.print(file.read())
-# => line one / line two
+    io.print(file.read())    # => line one / line two
 discard path.remove(demo, missingok = True)            # tidy up the demo file
 ```
 
@@ -56,7 +55,7 @@ with Timer("work") as t:
     var total = 0
     for i in range(1000):
         total = total + i
-# => work took <some number> ns   (printed automatically on exit)
+# on exit, prints "work took N ns", N being the elapsed nanoseconds
 ```
 
 **Walkthrough:** `_enter_` stamps the start time and hands back `self`; the block does its work;
@@ -89,10 +88,8 @@ var tee = import("tee")
 
 var log = io.BytesIO()
 with tee.tee_stdout(log):
-    io.print("this goes to the screen AND the log")
-io.print("captured copy:", log.getvalue())
-# => this goes to the screen AND the log
-# => captured copy: this goes to the screen AND the log
+    io.print("this goes to the screen AND the log")   # => this goes to the screen AND the log
+io.print("captured copy:", log.getvalue())       # => captured copy: this goes to the screen AND the log
 ```
 
 When the `with` block ends, `stdout` is restored automatically — again, cleanup you can't forget.

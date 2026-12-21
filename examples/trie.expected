@@ -1,0 +1,3 @@
+TriePrefix: TriePrefix(4 keys) -> ['app', 'apply', 'apt', 'banana']
+TrieSuffix: TrieSuffix(5 keys) -> ['.gz', '.jpeg', '.jpg', '.png', '.tar.gz']
+OK trie

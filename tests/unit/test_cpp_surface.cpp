@@ -461,6 +461,61 @@ void dispatcherSettingsReachWorkers() {
     CHECK(worker.gcMajorCount() > ordinary.gcMajorCount());
 }
 
+// The same settings reach a worker that `parallel.spawn` really starts, so a spawn path that skipped configureVM fails
+// here. The lib path, the depth limit and inlining are observable from Kirito in the worker; the GC threshold is not
+// (no Kirito counter exists), so only the configureVM check above covers it. The plain dispatcher shows that each
+// probe tells the two settings apart.
+std::string settingsSeenBySpawnedWorker(bool tuned) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() /
+                         ("ki_spawn_settings_" + std::to_string(std::random_device{}()) + (tuned ? "_tuned" : "_plain"));
+    fs::create_directories(dir / "lib");
+    std::ofstream(dir / "lib" / "settingslib.ki") << "var answer = 42\n";
+    // Compiles only without inlining: the call makes the recursive InlineFunction an error while inlining is on.
+    std::ofstream(dir / "lib" / "inliningprobe.ki") << "var again = InlineFunction(n): return again(n)\n"
+                                                     "if False:\n"
+                                                     "    discard again(1)\n";
+    const std::string src = "var parallel = import(\"parallel\")\n"
+                            "var reach = Function(n):\n"
+                            "    try:\n"
+                            "        return reach(n + 1)\n"
+                            "    catch as e:\n"
+                            "        return n\n"
+                            "var settings = Function():\n"
+                            "    var inlines = False\n"
+                            "    try:\n"
+                            "        discard import(\"inliningprobe\")\n"
+                            "    catch as e:\n"
+                            "        assert \"is recursive\" in String(e), String(e)\n"
+                            "        inlines = True\n"
+                            "    return [import(\"settingslib\").answer, reach(0) < 40, inlines]\n"
+                            "var seen = None\n"
+                            "if argmain:\n"
+                            "    seen = parallel.spawn(settings).join()\n"
+                            "seen\n";
+    const std::string script = (dir / "main.ki").string();
+    std::ofstream(script) << src;
+    std::string seen;
+    kitest::noDeadlock("settings reach a spawned worker", 60.0, [&] {
+        KiritoDispatcher disp;
+        disp.addLibPath((dir / "lib").string());
+        if (tuned) {
+            disp.setMaxCallDepth(40);
+            disp.setInliningEnabled(false);
+        }
+        seen = disp.mainVM().stringify(disp.mainVM().runSource(src, script));
+        disp.shutdown();
+    });
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    return seen;
+}
+
+void dispatcherSettingsReachSpawnedWorkers() {
+    CHECK(settingsSeenBySpawnedWorker(true) == "[42, True, False]");
+    CHECK(settingsSeenBySpawnedWorker(false) == "[42, False, True]");
+}
+
 // A bare VM has no `parallel` module. Installed by an embedder in a VM without a dispatcher, every constructor and
 // spawn refuses with the documented error naming the call, never touching the missing dispatcher; cpucount needs
 // none.
@@ -528,6 +583,7 @@ int main() {
     aMissingDeserializerIsReported();
     tracebackOfAKiritoError();
     dispatcherSettingsReachWorkers();
+    dispatcherSettingsReachSpawnedWorkers();
     parallelWithoutADispatcherRefuses();
     argsIndexPastTheEndThrows();
     aTypeWithoutIterationGivesNothing();

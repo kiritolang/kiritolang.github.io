@@ -160,7 +160,7 @@ class Coord:
 
 var seen = {Coord(1, 2), Coord(1, 2), Coord(3, 4)}     # a Set with 2 elements
 var byCoord = {Coord(0, 0): "origin"}
-io.print(byCoord[Coord(0, 0)])                          # => origin  — fresh Coord finds the slot
+io.print(byCoord[Coord(0, 0)])                          # => origin  (fresh Coord finds the slot)
 ```
 
 `_hash_` **must return an Integer**, and without `_eq_` collections still key by identity — see

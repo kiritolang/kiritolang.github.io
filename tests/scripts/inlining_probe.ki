@@ -1,0 +1,6 @@
+# Imported by goldens that need to know whether the importing VM inlines (no .expected: not a test itself).
+# The call below makes the recursive InlineFunction a compile error only while inlining is on, so importing
+# this module throws "it is recursive" exactly then; with --no-inline it is a plain Function that never runs.
+var again = InlineFunction(n): return again(n)
+if False:
+    discard again(1)

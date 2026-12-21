@@ -372,8 +372,8 @@ TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 setarch "$(uname -m)" -R ct
 `setarch -R` turns address randomization off for the run. Without it ThreadSanitizer stops every program on
 recent kernels with `FATAL: ThreadSanitizer: unexpected memory mapping`.
 
-Smaller checks run against an already built interpreter, given as `--ki PATH`: `test_examples.sh`,
-`test_big_projects.sh`, `test_selfhost.sh` (the golden suite through the Kirito interpreter written in
+Smaller checks run against an already built interpreter, given as `--ki PATH`: `test_examples.sh` (each example's
+output against `examples/<name>.expected`), `test_big_projects.sh`, `test_selfhost.sh` (the golden suite through the Kirito interpreter written in
 Kirito), `test_docs_examples.py` (every example in the documentation) and `bytecode_stability.sh` (the golden
 suite without CTest), all in `tools/scripts/`.
 
@@ -404,7 +404,10 @@ hand; a nightly GitHub workflow repeats the checks on `main` when it has new com
 
 `tools/scripts/test_release.sh` runs the golden and error suites (`tests/scripts`, `tests/errors`) against the
 binaries in `dist/`, including the two sanitizer builds. Linux binaries run natively; Windows ones run under
-Wine, the 32-bit one through the Wine setup that `setup_x86.sh` provides:
+Wine, the 32-bit one through the Wine setup that `setup_x86.sh` provides. It skips what the CMake suite skips for
+the same kind of build, from the lists in `tests/CMakeLists.txt`, and names each skipped golden: the TLS-only
+goldens for a binary built without OpenSSL, and for the sanitizer builds the goldens that need the release
+recursion limit or every file descriptor. `debug-asan` runs with the post-work gate's stack size and leak detection:
 
 ```sh
 tools/scripts/test_release.sh                       # every binary in dist/

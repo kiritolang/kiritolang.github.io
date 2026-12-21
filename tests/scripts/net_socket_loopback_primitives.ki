@@ -101,12 +101,14 @@ var literalInfo = Function():
 show("getaddrinfo of a literal [count >= 1, host, port]", literalInfo)
 show("gethostbyname of a literal", Function(): return net.gethostbyname("127.0.0.1"))
 
-# Some containers have no IPv6. Only a failing bind counts as that; once ::1 is bound, the round trip must work.
+# Some containers have no IPv6. Only a failing bind counts as that, and it is said on stderr, so a skip never
+# reads as a pass; once ::1 is bound, the round trip must work.
 var ipv6 = Function():
     var rx = None
     try:
         rx = receiver("inet6", "::1")
-    catch:
+    catch as e:
+        io.__stderr__.write(f"SKIPPED ipv6 loopback: binding ::1 failed ({e}); the line below is not a round trip\n")
         return "v6/inet6"
     var tx = net.udpsocket("inet6")
     discard tx.sendto("v6", "::1", rx.getsockname()[1])

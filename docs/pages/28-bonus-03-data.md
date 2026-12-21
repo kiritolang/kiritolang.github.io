@@ -15,7 +15,7 @@ var s = tb.Series([10, 20, 30, 40])
 io.print(s.sum())          # => 100
 io.print(s.mean())         # => 25.0
 io.print(s.max())          # => 40
-io.print((s * 2).tolist()) # => [20, 40, 60, 80]   — element-wise arithmetic
+io.print((s * 2).tolist()) # => [20, 40, 60, 80]   (element-wise arithmetic)
 ```
 
 Comparisons produce a **boolean Series**, which is the key to filtering tables:
@@ -25,7 +25,7 @@ var io = import("io")
 var tb = import("tabular")
 var s = tb.Series([10, 20, 30, 40])
 io.print((s > 20).tolist())    # => [False, False, True, True]
-io.print((s == 20).tolist())   # => [False, True, False, False]  — ==/!= are element-wise too
+io.print((s == 20).tolist())   # => [False, True, False, False]  (==/!= are element-wise too)
 ```
 
 ## Building a DataFrame

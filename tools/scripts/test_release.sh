@@ -10,6 +10,11 @@
 # Linux binaries run natively; Windows .exe binaries run under Wine (sudo apt-get install -y wine64), the
 # 32-bit one with the DLL set from tools/scripts/setup_x86.sh.
 #
+# Goldens the CMake suite does not register for a build are skipped here too, read from the same lists in
+# tests/CMakeLists.txt: tls_only_scripts when the binary reports crypto.enabled False (dist/debug-* are built without
+# OpenSSL), and no_sanitizer_scripts for the sanitizer builds dist/debug-asan and dist/debug-tsan, which run with the
+# post-work gate's sanitizer options and stack. Each run names what it skipped and why.
+#
 # Usage:
 #   scripts/test_release.sh                 # test every binary found in dist/
 #   scripts/test_release.sh ./build/ki      # test one specific interpreter
@@ -55,12 +60,40 @@ export KI_TIMEOUT="${KI_TIMEOUT:-300}"
 [[ "$KI_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { echo "test_release.sh: KI_TIMEOUT must be a positive integer, got '$KI_TIMEOUT'" >&2; exit 2; }
 command -v timeout >/dev/null 2>&1 || { echo "test_release.sh: 'timeout' (coreutils) is required" >&2; exit 2; }
 
-# run_suite <label> <runner argv...>   (the .ki path is appended to the runner); JOBS programs at a time
+# cmake_list NAME: the golden names of `set(NAME ...)` in tests/CMakeLists.txt, one per line. The lists live there
+# alone; an empty result (a renamed or emptied list) is an error, never "nothing to skip".
+cmake_list() {
+    local names
+    names="$(awk -v name="$1" '
+        !inlist && $0 ~ "^[ \t]*set\\(" name "([ \t]|$)" { inlist = 1; sub("^[ \t]*set\\(" name, "") }
+        inlist { closed = sub(/\).*/, ""); for (i = 1; i <= NF; i++) print $i; if (closed) exit }
+    ' tests/CMakeLists.txt)"
+    [ -n "$names" ] || { echo "test_release.sh: tests/CMakeLists.txt has no non-empty set($1 ...)" >&2; return 1; }
+    printf '%s\n' "$names"
+}
+
+# has_tls <runner argv...>: whether the interpreter was built with OpenSSL, as it reports itself.
+has_tls() {
+    local probe answer
+    probe="$(mktemp --suffix=.ki)"
+    echo 'import("io").print(import("crypto").enabled)' > "$probe"
+    answer="$(timeout "$KI_TIMEOUT" "$@" "$probe" < /dev/null 2>&1 | tr -d '\r')"
+    rm -f "$probe"
+    case "$answer" in
+        True) return 0 ;;
+        False) return 1 ;;
+        *) echo "test_release.sh: cannot tell whether $* has TLS: crypto.enabled printed '$answer'" >&2; return 2 ;;
+    esac
+}
+
+# run_suite <label> <runner argv...>   (the .ki path is appended to the runner); JOBS programs at a time.
+# SKIP_GOLDENS, if set, is a newline-separated list of golden names not to run.
 JOBS="${JOBS:-$(( ($(nproc) + 2) / 3 ))}"
 run_suite() {
     local label="$1" s failures failed goldens=() errors=(); shift
     for s in tests/scripts/*.ki; do
         case "$label:$s" in *.exe:*/unit_sys_binary.ki) continue ;; esac   # drives cat, wc and od
+        grep -qxF -- "$(basename "$s" .ki)" <<< "${SKIP_GOLDENS:-}" && continue
         [ ! -f "${s%.ki}.expected" ] || goldens+=("$s")
     done
     for s in tests/errors/*.ki; do
@@ -86,48 +119,69 @@ wine_runner() {
     esac || true
 }
 
+# run_binary <binary> [runner argv...]: the suites against one interpreter, with the exclusions and the sanitizer
+# environment its kind needs. A sanitizer build is recognised by its dist name (debug-asan, debug-tsan).
+run_binary() {
+    local bin="$1" label skip="" tls runner; shift
+    label="$(basename "$bin")"
+    runner=("$@" "$bin")
+    # ThreadSanitizer maps a fixed shadow region at startup and aborts with "unexpected memory mapping" when
+    # ASLR places the binary where it expects shadow to go, so it runs with ASLR off (setarch -R), as in the
+    # gate. Without this the process exits before running a single test and EVERY case reports as failed.
+    if [ "$label" = debug-tsan ] && command -v setarch >/dev/null 2>&1; then
+        runner=(setarch "$(uname -m)" -R "$@" "$bin")
+    fi
+    has_tls "${runner[@]}"; tls=$?
+    [ "$tls" -ne 2 ] || return 1
+    if [ "$tls" -eq 1 ]; then
+        skip="$(cmake_list tls_only_scripts)" || return 1
+        echo "  skipped (built without OpenSSL, as in a KIRITO_ENABLE_TLS=OFF CMake build):" $skip
+    fi
+    case "$label" in
+        debug-asan|debug-tsan)
+            local nosan
+            nosan="$(cmake_list no_sanitizer_scripts)" || return 1
+            echo "  skipped (sanitizer build, as in the sanitized CMake presets: they exhaust file descriptors the" \
+                 "sanitizer runtime needs, or pin the release recursion limit):" $nosan
+            skip="$(printf '%s\n%s' "$skip" "$nosan")" ;;
+    esac
+    case "$label" in
+        # The post-work gate's asan settings: a 256 MB stack (the recursion guard's frames are larger under ASan)
+        # and leak detection on. abort_on_error makes a finding a signal, never an exit status of 1, which an
+        # error case would accept.
+        debug-asan)
+            ( ulimit -s 262144 || exit 1
+              SKIP_GOLDENS="$skip" ASAN_OPTIONS="detect_leaks=1:halt_on_error=1:abort_on_error=1" \
+                  UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1" run_suite "$label" "${runner[@]}" ) ;;
+        debug-tsan)
+            SKIP_GOLDENS="$skip" TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
+                run_suite "$label" "${runner[@]}" ;;
+        *)  SKIP_GOLDENS="$skip" run_suite "$label" "${runner[@]}" ;;
+    esac
+}
+
 rc=0
 
 # explicit binary given on the command line
 if [ "$#" -ge 1 ]; then
     bin="$1"; shift
-    run_suite "$(basename "$bin")" "$@" "$bin" || rc=1
+    run_binary "$bin" "$@" || rc=1
     exit "$rc"
 fi
 
 # otherwise: every binary in dist/
 shopt -s nullglob
 found=0
-for bin in dist/ki-linux-* ; do
+for bin in dist/ki-linux-* dist/debug-asan dist/debug-tsan ; do
+    [ -e "$bin" ] || continue
     found=1; echo "=== $(basename "$bin") ==="
-    run_suite "$(basename "$bin")" "$bin" || rc=1
+    run_binary "$bin" || rc=1
 done
 for bin in dist/ki-windows-*.exe ; do
     found=1; echo "=== $(basename "$bin") ==="
     w="$(wine_runner "$bin")"
-    if [ -n "$w" ]; then run_suite "$(basename "$bin")" "$w" "$bin" || rc=1
+    if [ -n "$w" ]; then run_binary "$bin" "$w" || rc=1
     else echo "  FAIL: no runner — sudo apt-get install -y wine64, and tools/scripts/setup_x86.sh for x86"; rc=1; fi
-done
-# Sanitizer builds from build_all.sh — run the same suites with the sanitizer runtime active so a
-# third party gets a vetted, working interpreter. A sanitizer finding aborts the run loudly; leak
-# detection is left off here (the interpreter's exit-time roots are noisy and off-topic for a smoke
-# test — a third party can re-enable it via ASAN_OPTIONS).
-for bin in dist/debug-asan dist/debug-tsan ; do
-    [ -e "$bin" ] || continue
-    found=1; echo "=== $(basename "$bin") ==="
-    case "$bin" in
-        *asan) ASAN_OPTIONS="halt_on_error=1:abort_on_error=1:detect_leaks=0" \
-               UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1" \
-               run_suite "$(basename "$bin")" "$bin" || rc=1 ;;
-        # ThreadSanitizer maps a fixed shadow region at startup and aborts with "unexpected memory
-        # mapping" when the kernel's ASLR entropy places the binary where it expects shadow to go — so
-        # run it with ASLR disabled (setarch -R), exactly as post_work_check.sh does. Without this the
-        # process exits before running a single test and EVERY case reports as failed.
-        *tsan) runner=("$bin")
-               command -v setarch >/dev/null 2>&1 && runner=(setarch "$(uname -m)" -R "$bin")
-               TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
-               run_suite "$(basename "$bin")" "${runner[@]}" || rc=1 ;;
-    esac
 done
 [ "$found" -eq 0 ] && { echo "no dist/ki-* binaries found — run scripts/build_all.sh first"; exit 1; }
 exit "$rc"

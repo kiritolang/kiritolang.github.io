@@ -61,8 +61,7 @@ var validate_age = Function(age):
 try:
     discard validate_age(-5)
 catch ValidationError as err:               # catch only this type (and subclasses)
-    io.print(f"invalid {err.field}: {err.message}")
-# => invalid age: must not be negative
+    io.print(f"invalid {err.field}: {err.message}")   # => invalid age: must not be negative
 ```
 
 `catch ValidationError as err` matches that class and any subclass of it; other exception types would
@@ -80,14 +79,14 @@ var attempt = Function(should_fail):
     try:
         if should_fail:
             throw "boom"
-        io.print("work succeeded")
+        io.print("work succeeded")                # => work succeeded
     catch as e:
-        io.print(f"work failed: {e}")
+        io.print(f"work failed: {e}")             # => work failed: boom
     finally:
-        io.print("cleanup runs no matter what")
+        io.print("cleanup runs no matter what")   # => cleanup runs no matter what / cleanup runs no matter what
 
-attempt(False)    # => work succeeded / cleanup runs no matter what
-attempt(True)     # => work failed: boom / cleanup runs no matter what
+attempt(False)    # the try succeeds, then the finally runs
+attempt(True)     # the catch runs, then the finally runs
 ```
 
 ## Multiple, specific handlers
@@ -113,15 +112,15 @@ var lookup = Function(key):
 
 var fetch = Function(key):
     try:
-        io.print(lookup(key))
+        io.print(lookup(key))                 # => value for ok
     catch NotFound as e:
-        io.print(f"404: {e.key} not found")
+        io.print(f"404: {e.key} not found")   # => 404: missing not found
     catch Forbidden as e:
-        io.print("403: access denied")
+        io.print("403: access denied")        # => 403: access denied
 
-fetch("ok")        # => value for ok
-fetch("missing")   # => 404: missing not found
-fetch("secret")    # => 403: access denied
+fetch("ok")
+fetch("missing")
+fetch("secret")
 ```
 
 ## `assert` for invariants

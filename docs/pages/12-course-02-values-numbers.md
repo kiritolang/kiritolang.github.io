@@ -15,8 +15,7 @@ var name = "Ada"        # String   — text
 var is_admin = True     # Bool     — True or False
 var nothing = None      # None     — the "no value" value
 
-io.print(type(age), type(price), type(name), type(is_admin), type(nothing))
-# => Integer Float String Bool None
+io.print(type(age), type(price), type(name), type(is_admin), type(nothing))   # => Integer Float String Bool None
 ```
 
 `type(x)` returns the name of a value's type as a String — useful when you're not sure what you're
@@ -53,7 +52,7 @@ var io = import("io")
 var first = [1, 2, 3]   # a List (collections come later)
 var second = first      # second is bound to the SAME list, not a copy
 second.append(4)
-io.print(first)         # => [1, 2, 3, 4]   — first sees the change too
+io.print(first)         # => [1, 2, 3, 4]   (first sees the change too)
 ```
 
 For immutable values (Integer, Float, String, Bool, None) this never surprises you, because you can
@@ -89,8 +88,7 @@ else:
 
 ```kirito
 var io = import("io")
-io.print(Bool(0), Bool(42), Bool(""), Bool("hi"), Bool([]))
-# => False True False True False
+io.print(Bool(0), Bool(42), Bool(""), Bool("hi"), Bool([]))   # => False True False True False
 ```
 
 **`Bool` is its own type, not a number.** `True` is *not* `1`: `True == 1` is `False`,
@@ -117,10 +115,10 @@ var io = import("io")
 io.print(7 + 3)         # => 10
 io.print(7 - 3)         # => 4
 io.print(7 * 3)         # => 21
-io.print(7 / 3)         # => 2.33333333333333   division — ALWAYS a Float
-io.print(7 // 3)        # => 2     floor division — rounds toward negative infinity
-io.print(7 % 3)         # => 1     modulo (remainder)
-io.print(2 ** 10)       # => 1024  exponentiation (right-associative)
+io.print(7 / 3)         # => 2.33333333333333   (division — ALWAYS a Float)
+io.print(7 // 3)        # => 2     (floor division — rounds toward negative infinity)
+io.print(7 % 3)         # => 1     (modulo: the remainder)
+io.print(2 ** 10)       # => 1024  (exponentiation, right-associative)
 ```
 
 Two rules are worth burning in:

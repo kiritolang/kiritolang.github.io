@@ -19,9 +19,12 @@ io.print(3 <= 2)
 io.print("a" < "b")
 io.print(1 != 2)
 io.print(1 == "x")
+# Rebinding a name leaves another name bound to the old object alone. (Comparing id()s here proved nothing: small
+# Integers exist once, so any two names holding 5 share an id.)
 var five = 5
 var alias = five
-io.print(id(alias) == id(five))
+five = 6
+io.print(alias, five)
 var xs = [1, 2]
 var ys = xs
 ys.append(3)

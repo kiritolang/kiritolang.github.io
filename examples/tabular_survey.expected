@@ -1,0 +1,41 @@
+=== raw survey (blanks are None) ===
+           name         city   age  score  plan
+0           Ada       London    36    9.5   pro
+1        Bjarne       Aarhus          8.0  free
+2         Grace     New York    85          pro
+3         Linus     Helsinki    54    7.5  free
+4        Edsger    Rotterdam          9.0   pro
+5           Ken  Murray Hill    79    6.5  free
+6      Margaret    Lancaster    80          pro
+shape: [7, 5]
+
+non-null counts per column:
+name    7
+city    7
+age    5
+score    5
+plan    7
+
+rows with no missing data: 3 of 7
+
+mean known age: 66.8
+after fillna:
+           name         city   age  score  plan
+0           Ada       London    36    9.5   pro
+1        Bjarne       Aarhus  67.0    8.0  free
+2         Grace     New York    85    0.0   pro
+3         Linus     Helsinki    54    7.5  free
+4        Edsger    Rotterdam  67.0    9.0   pro
+5           Ken  Murray Hill    79    6.5  free
+6      Margaret    Lancaster    80    0.0   pro
+
+plan distribution: [4, 3] for ['pro', 'free']
+
+mean score by plan:
+                  score               age
+pro               4.625              67.0
+free   7.33333333333333  66.6666666666667
+
+age decade counts: [2, 2, 1, 1, 1] for [60, 80, 30, 50, 70]
+
+done.

@@ -1,8 +1,7 @@
 # Socket-foundation primitives: arg-validation / error paths and no-I/O option & introspection
 # checks that need no live network. The checks over a real loopback socket are in
-# net_socket_loopback_primitives.ki (both came from the former C++ test_net_primitives).
-# The loopback-I/O, DNS/getaddrinfo, IPv6, fuzz, and GC-churn scenarios stay in the C++ suite (see
-# TRIMMED note there) since they exercise a live socket end-to-end. Runs identically with `ki` and
+# net_socket_loopback_primitives.ki (both came from the former C++ test_net_primitives), including the
+# loopback I/O, getaddrinfo, IPv6, datagram fuzz and socket churn scenarios. Runs identically with `ki` and
 # `ki --no-inline`.
 var io = import("io")
 var net = import("net")
