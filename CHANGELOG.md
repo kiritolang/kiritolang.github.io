@@ -395,5 +395,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Test runners: an error case passes only with exit status 1 (a crash after the right message failed to fail),
   golden outputs are compared byte for byte including the last newline, every program has a time limit
   (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake list
-  stops the configure instead of losing its soak or timeout run. New: `tools/scripts/coverage.sh` (CMake preset
+  stops the configure instead of losing its soak or timeout run. Every golden and error case gets its own temporary
+  directory, so variants that run at the same time no longer remove each other's files. New: `tools/scripts/coverage.sh` (CMake preset
   `coverage`) lists the interpreter lines that no golden or error case executes.
