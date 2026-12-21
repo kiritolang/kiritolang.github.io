@@ -219,13 +219,7 @@ public:
                             case BinOp::Le:  r = vm_.makeBool(x <= y); break;
                             case BinOp::Gt:  r = vm_.makeBool(x > y);  break;
                             case BinOp::Ge:  r = vm_.makeBool(x >= y); break;
-                            [[unlikely]] default: {
-                                // == != // %: out of line, so the cases above keep the dispatch loop's tight code.
-                                const IntegerOpResult e = integerOpOutOfLine(bop, x, y);
-                                fast = e.kind != IntegerOpResult::None;
-                                if (e.kind == IntegerOpResult::Int) r = vm_.makeInt(e.value);
-                                else if (e.kind == IntegerOpResult::Bool) r = vm_.makeBool(e.value != 0);
-                            } break;
+                            default: fast = false; break;
                         }
                     } else if (la.kind() == ValueKind::Float && rb.kind() == ValueKind::Float) {
                         double x = static_cast<const FloatVal&>(la).value();
@@ -241,6 +235,14 @@ public:
                             case BinOp::Ge:  r = vm_.makeBool(x >= y); break;
                             default: fast = false; break;
                         }
+                    }
+                    // Integer == != // % out of line, after the cases above: the tight code of those stays as it was.
+                    if (!fast && la.kind() == ValueKind::Integer && rb.kind() == ValueKind::Integer) [[unlikely]] {
+                        const IntegerOpResult e = integerOpOutOfLine(bop, static_cast<const IntVal&>(la).value(),
+                                                                     static_cast<const IntVal&>(rb).value());
+                        fast = e.kind != IntegerOpResult::None;
+                        if (e.kind == IntegerOpResult::Int) r = vm_.makeInt(e.value);
+                        else if (e.kind == IntegerOpResult::Bool) r = vm_.makeBool(e.value != 0);
                     }
                     if (!fast) r = located(in.span, [&] { return applyBinaryOp(vm_, bop, lhs, rhs); });
                     pop(); pop();
