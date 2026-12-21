@@ -9,7 +9,7 @@ math.log returned 265 threw 55
 math.factorial returned 36 threw 271
 matrix.identity returned 208 threw 126
 matrix.zeros returned 148 threw 153
-net.parseqs returned 289 threw 0
+net.parseqs returned 285 threw 4
 net.unquote returned 299 threw 0
 serialize.loads returned 0 threw 328
 time.make returned 228 threw 96

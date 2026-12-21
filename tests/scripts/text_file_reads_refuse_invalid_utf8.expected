@@ -65,7 +65,7 @@ line 2
   readlines ['héllo € 😀', 'line 2']
   iterate ['héllo € 😀', 'line 2']
   for ['héllo € 😀', 'line 2']
-  read(4) error: 'utf-8' codec can't decode file '<file>' at byte 7: invalid UTF-8 byte sequence
+  read(4) ['héll', 'o € ', '😀\nli']
   io.read héllo € 😀
 line 2
 

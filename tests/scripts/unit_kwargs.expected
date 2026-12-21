@@ -11,6 +11,6 @@ woof
 woofwoofwoof
 WOOFWOOF
 a-b
-_init_() got an unexpected keyword argument 'c'
-_init_() got multiple values for argument 'a'
-_init_() missing required argument 'a'
+P() got an unexpected keyword argument 'c'
+P() got multiple values for argument 'a'
+P() missing required argument 'a'

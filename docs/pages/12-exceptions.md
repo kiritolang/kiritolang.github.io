@@ -18,7 +18,8 @@ std::exception
   division by zero, a stdlib domain error, and so on. It carries a **message** (the text you see) and
   a source **span** (`file:line:col`). Inside Kirito a `try`/`catch` still catches it: the runtime
   **promotes the message to a Kirito `String`** at the catch site, so `catch as e:` binds `e` to that
-  string.
+  string. A message that quotes outside data (a class name from corrupt serialized data, say) may hold bytes
+  that are not UTF-8; in the String each of them is shown as `\xhh`.
 - **`KiritoThrow`** is what a Kirito `throw <value>` produces — it carries the **live value** you threw
   (a String, an instance of your own class, anything), so a **typed catch** (`catch String as e:`,
   `catch MyError as e:`) can route on the value's actual type through the class chain.
@@ -218,7 +219,7 @@ All of these fire only with inlining enabled; `--no-inline` demotes `InlineFunct
 | `cannot inline InlineFunction '<name>': it is called before its declaration or after the block that declares it, where it may not be set — declare it in an enclosing block, or use Function` | A call in the declaring scope that the declaration does not certainly precede, e.g. after the `if` that holds it | Move the declaration to an enclosing block, above the call |
 | `cannot bind InlineFunction '<name>': the name is bound again at line <n>, so a call could not be inlined — give one of them another name, or use Function` | The name of an `InlineFunction` is assigned, declared or used as a loop, `catch` or `with` name elsewhere in its scope, or assigned by a function | Rename one of them, or use `Function` |
 | `cannot inline InlineFunction '<name>': its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture) — use Function` | The body declares a class or a function of its own, or a parameter default references a captured/module name | Move the class or function out of the body, give the default a literal/parameter-only value, or use `Function` |
-| `InlineFunction '<name>' takes <n> positional argument(s) but more were given` / `InlineFunction '<name>' got an unexpected keyword argument '<k>'` / `InlineFunction '<name>' got multiple values for argument '<k>'` / `InlineFunction '<name>' missing required argument '<k>'` | An invalid argument list at an inlined call (a normal `Function` reports this [at run time](#arity-positional-keyword-missing)) | Fix the call's arguments |
+| `<name>() takes at most <n> positional argument(s) but <m> given` / `<name>() got an unexpected keyword argument '<k>'` / `<name>() got multiple values for argument '<k>'` / `<name>() missing required argument '<k>'` | An invalid argument list at an inlined call, reported at compile time in the wording a normal `Function` call has [at run time](#arity-positional-keyword-missing) (an anonymous `InlineFunction` is named `function`) | Fix the call's arguments |
 
 (A type-annotation violation on an inlined `InlineFunction` — `argument '<x>' must be <T>, got <G>` /
 `function must return <T>, got <G>` — is thrown at run time with the **same** message as a normal
@@ -354,13 +355,13 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 ### Arity — positional / keyword / missing
 
-A keyword, a repeated or a missing argument is reported in one wording for every callable: a Kirito function,
-a built-in and a built-in method are named as `<fn>()` (a method by its own name, so `_init_()` for a
-constructor), an anonymous function as `function`. Too many positional arguments are worded per kind.
+Every argument error is reported in one wording for every callable: a Kirito function, a built-in and a
+built-in method are named as `<fn>()` (a method by its own name; a class's `_init_` called by creating an
+instance by the class, `Point()`), an anonymous function as `function`.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `'<name>' takes <N> positional argument(s) but <M> were given` / `function takes <N> positional argument(s) but <M> were given` / `'<name>' takes <N> positional argument(s) but <M> were given (counting the bound receiver)` / `<name>() takes at most <N> positional argument(s) but <M> given` | Too many positional args to a named Kirito function, an anonymous one, a built-in. A method's `self` is not counted, unless the function has no parameter to receive it (a plain `Function` stored as a class variable and called through an instance): then both counts include the instance | Pass at most N; give a function called through an instance a first parameter for it |
+| `<fn>() takes at most <N> positional argument(s) but <M> given` / `function takes at most <N> positional argument(s) but <M> given` / `<fn>() takes at most <N> positional argument(s) but <M> given (counting the bound receiver)` | Too many positional args. A method's `self` is not counted, unless the function has no parameter to receive it (a plain `Function` stored as a class variable and called through an instance): then both counts include the instance | Pass at most N; give a function called through an instance a first parameter for it |
 | `<fn>() got an unexpected keyword argument '<name>'` / `function got an unexpected keyword argument '<name>'` | Keyword not matching any parameter, also any keyword to a callable that takes none (`zip(a, b, x = 1)`, a Bits type `bits.u8(value = 1)`) | Use a declared parameter name, or call positionally |
 | `<fn>() got multiple values for argument '<name>'` / `function got multiple values for argument '<name>'` | Same parameter given twice | Pass it once |
 | `<fn>() missing required argument '<name>'` / `function missing required argument '<name>'` | Required parameter unbound | Provide the argument |
@@ -425,7 +426,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `count: result too large (> <N> elements)` / `repeat: result too large (> <N> elements)` / `cycle: result too large (> <N> elements)` | `itertools.count`, `repeat` or `cycle` would build more than 10 million elements | Ask for fewer elements |
 | `itertools.count step <step> is too small to advance from <x>` | A Float `step` that adding leaves the value unchanged (`count(1e16, 1.0, 1e16 + 4)`) | Use a larger step, or Integers |
 | `range step cannot be zero` | `range(a, b, 0)` | Use a non-zero step |
-| `range() got multiple values for '<start/stop/step>'` / `range() got an unexpected keyword argument '<name>'` / `range() missing required argument 'stop'` / `range expects 1 to 3 positional arguments` / `range expects Integers` | A malformed `range()` call | Fix the `range` args |
+| `range() got multiple values for argument '<start/stop/step>'` / `range() got an unexpected keyword argument '<name>'` / `range() missing required argument 'stop'` / `range() takes at most 3 positional argument(s) but <n> given` / `range expects Integers` | A malformed `range()` call | Fix the `range` args |
 | `<op> width too large` / `zfill width too large` / `format width too large` / `format precision too large` | Padding/format width or precision exceeds the cap | Use a smaller width/precision |
 | `<op> expects an Integer width` / `zfill expects an Integer width` | Non-Integer width to `ljust`/`rjust`/`center`/`zfill` | Pass an Integer width |
 | `<op>: width must be non-negative, got <w>` | A negative width to `ljust`/`rjust`/`center`/`zfill` (`<op>` is the method) | Pass a width ≥ 0 (a width up to the length returns the String unchanged) |
@@ -575,8 +576,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `write failed: <path>` / `write failed: <stdout>` / `write failed: <stderr>` | Data could not be written (disk full, closed pipe, etc.); raised by a write, `flush`, `close`, the end of a `with` block, or `save`, and printed to `stderr` at the end of the program | Check the device/permissions |
 | `stream is not writable` / `stream is not readable` | Read/write on a one-way stream | Use a stream of the right direction |
 | `stdin is not writable` / `a write stream is not readable` | Writing to stdin / reading from stdout/stderr | Direct I/O to the correct std stream |
-| `'utf-8' codec can't decode file '<path>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode stdin at byte <n>: invalid UTF-8 byte sequence` | A text read (`read`, `readline`, `readlines`, iteration, `io.read`, `io.input`) met bytes that are not UTF-8; `<n>` counts from the start of the file, or every byte taken from standard input. A `read(size)` that would end inside a character lands here too. A file that cannot tell its position (a pipe) says `at byte <n> of the text read` | Open the file in binary mode (`"rb"`) and `decode` with the right encoding; read by bytes in binary mode |
-| `<who> expects a String or Bytes` | A non-String/Bytes value to `write`/`writelines`/`BytesIO.write` (e.g. `f.write(123)`) | Write a String or Bytes (convert with `String(x)`) |
+| `'utf-8' codec can't decode file '<path>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode stdin at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode BytesIO at byte <n>: invalid UTF-8 byte sequence` | A text read (`read`, `readline`, `readlines`, iteration, `io.read`, `io.input`, a BytesIO's `getvalue`) met bytes that are not UTF-8; `<n>` counts from the start of the file or buffer, or every byte taken from standard input. A text read after a `seek` into the middle of a character lands here too. A file that cannot tell its position (a pipe) says `at byte <n> of the text read` | Open the file in binary mode (`"rb"`) and `decode` with the right encoding; read binary standard input and BytesIO content with `readbytes` |
+| `<who> expects a String or Bytes` | A non-String/Bytes value to `write`/`writelines`/`BytesIO.write` or a standard stream's `write` (e.g. `f.write(123)`) | Write a String or Bytes (convert with `String(x)`) |
 | `writelines: argument must be iterable, got '<T>'` | A non-iterable passed to `f.writelines(...)` (e.g. `f.writelines(5)`) | Pass an iterable of Strings/Bytes |
 
 ### io — seek & BytesIO
@@ -596,6 +597,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `path: embedded NUL byte in path` / `join: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it) | Remove the NUL byte |
 | `getsize: '<p>': <reason>` | `getsize` on a missing/non-regular path | Ensure the file exists |
 | `getcwd: <reason>` | The current directory has been removed (POSIX), so it has no path | Change to an existing directory |
+| `'utf-8' codec can't decode a name in directory '<path>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode a path under directory '<dir>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the current directory at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the path of the interpreter at byte <n>: invalid UTF-8 byte sequence` | `listdir`, `walk`, `getcwd` or `path.executable` met a name that is not UTF-8 (Linux allows any bytes but `/` and NUL in one); `<n>` counts from the start of that name or path | Rename the file, or list the directory with a tool that reads bytes |
 | `gettempdir: none of these is an existing directory: <candidates>` / `fasttemp: none of these is an existing directory: <candidates>` | None of `TMPDIR`, `TMP`, `TEMP` and the platform default names an existing directory; each is listed with its value or `(not set)` | Point `TMPDIR` at an existing directory |
 | `chmod: mode must be between 0 and 0o7777 (4095), got <n>` | A mode with bits beyond the permission, setuid, setgid and sticky bits, or negative | Pass a mode such as `0o644` |
 
@@ -614,6 +616,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | Message | Cause | Fix |
 |---|---|---|
 | `setenv failed for '<name>'` / `unsetenv failed for '<name>'` | The OS rejected the name (`""`, or one holding `=`) | Use a valid name/value |
+| `'utf-8' codec can't decode the environment variable '<name>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode an environment variable's name at byte <n>: invalid UTF-8 byte sequence` | `getenv`, `environ`, `gettempdir` or `fasttemp` read a variable (or `environ` a name) that is not UTF-8; `<n>` counts from its start | Set the variable to UTF-8 text |
+| `'utf-8' codec can't decode command-line argument <n> at byte <b>: invalid UTF-8 byte sequence` | An argument for the script that is not UTF-8: `ki` prints this after `ki: ` and stops with exit code 2 before the program runs (`<n>` counts from 1). An embedder's `setArgs` throws it | Pass UTF-8 arguments, or a file holding the bytes |
 | `createprocess: args must be a List of Strings (the program and its arguments)` / `createprocess: args must be a non-empty List (the program and its arguments)` / `createprocess argument expected String, got '<T>'` | argv not a List / empty List / a non-String element | Pass a non-empty List of Strings |
 | `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (the reason is the system's text) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
 | `pipe failed: <reason>` / `fork failed: <reason>` / `poll failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
@@ -683,6 +687,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `invalid port in URL '<url>': '<portStr>'` / `port out of range in URL '<url>': <port>` | Non-numeric / out-of-range URL port | Use a numeric port 1–65535 |
 | `URL contains a user name: pass it in the 'auth' option instead` | `http://user@host/…` | `net.get(url, {"auth": [user, password]})` |
 | `URL contains a space or a control character` | A raw space, CR, LF or similar in the URL or in a redirect (a request-splitting guard) | Percent-encode it (`net.quote` for a part of the URL) |
+| `'utf-8' codec can't decode unquote('<s>') at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode parseqs('<query>') at byte <n>: invalid UTF-8 byte sequence` | Percent escapes that decode to bytes that are not UTF-8 (`%FF`); `<n>` counts from the start of the decoded text (for `parseqs`, of the key or value) | Decode such escapes to Bytes yourself |
 
 ### net — HTTP client & Response
 
@@ -698,6 +703,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `HTTP response: the connection closed without one` / `HTTP response: the connection closed within the headers` / `not an HTTP response` / `HTTP response: invalid Content-Length '<value>'` | The server closed the connection early, or what answers is not an HTTP server | Check host and port; retry |
 | `HTTP response body: the connection closed after <n> of <m> bytes` / `HTTP response body: the connection closed before the last chunk` / `HTTP response body: the TLS connection was cut, so the body may be incomplete` | The body was cut short on the way; nothing of it is returned | Retry the request |
 | `HTTP response body: malformed chunk` | Chunked encoding that cannot be read | A server defect |
+| `'utf-8' codec can't decode the HTTP header '<name>' from <url> at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode an HTTP header name from <url> at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the HTTP status line from <url> at byte <n>: invalid UTF-8 byte sequence` | The response's status line or a header holds bytes that are not UTF-8 (they become Strings: `reason`, `headers`, cookies, a redirect's `Location`); `<n>` counts from the start of the value, name or line | A server defect; nothing of the response is returned |
 | `HTTP response body: chunk size '<hex>' is beyond the 256 MiB response limit` | A chunk larger than a whole response may be | A server defect, or a body too large for the client |
 | `HTTP response body: could not decode Content-Encoding '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged; `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
 | `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
@@ -788,7 +794,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `dot requires vectors (a 1×n or n×1 <Kind>)` / `dot requires vectors of equal length` / `cross is only defined for two 3-element vectors` | Malformed vector operands | Use conforming 1×n / n×1 vectors |
 | `Matrix expects a nested list or (rows, cols)` / `Matrix expects a nested list of rows` / `Matrix rows must have equal length` | Bad constructor input: not a List, or a row that is not a List (`matrix.Matrix` and `complex.Matrix`), or rows of different lengths | Pass a rectangular nested list |
 | `Matrix dimensions must be non-negative` / `<module>.zeros: dimensions must be non-negative` / `<module>.ones: dimensions must be non-negative` / `<module>.identity: dimension must be non-negative` | A negative size | Pass sizes ≥ 0 |
-| `Matrix() got an unexpected keyword argument '<name>'` / `Matrix() got multiple values for 'rows'` / `Matrix() got multiple values for 'cols'` / `Matrix(rows, cols) needs both rows and cols` | A malformed `Matrix(...)` call | Use `rows=`/`cols=` once each, together |
+| `Matrix() got an unexpected keyword argument '<name>'` / `Matrix() got multiple values for argument 'rows'` / `Matrix() got multiple values for argument 'cols'` / `Matrix(rows, cols) needs both rows and cols` | A malformed `Matrix(...)` call | Use `rows=`/`cols=` once each, together |
 | `type '<Kind>' does not support the binary operator '<op>' with '<U>'` | An operator past `+ - *` on a matrix (`Matrix`, `ComplexMatrix`) | Use a supported matrix operator |
 | `compare expects a <Kind>` | `.compare(other)` with a non-matrix `other` | Pass a matrix of the same kind |
 | `Matrix _setstate_: negative dimension` / `ComplexMatrix _setstate_: dimensions must be non-negative` / `<Kind> _setstate_: malformed state` / `<Kind> _setstate_: data size does not match shape` / `ComplexMatrix _setstate_: element must be [re, im]` | Corrupt/hostile serialized state | Deserialize only trusted data |
@@ -827,7 +833,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `einsum needs a subscripts string and at least one tensor` / `einsum: the number of operands does not match the subscripts` / `einsum: a subscript length does not match its operand rank` / `einsum: inconsistent dimension for an index` / `einsum: output label '<c>' does not appear in any input` / `einsum: output label '<c>' appears more than once` / `einsum: contraction size overflows` / `einsum: '...' is not supported` / `einsum: invalid subscript character '<c>'` | Malformed `einsum` call | One subscript per operand, one ASCII letter per axis |
 | `Tensor too large` | More than 64 Mi elements | Reduce the size |
 | `Tensor shape dimensions must be non-negative` / `Tensor: nested list is ragged (rows differ in length)` / `Tensor: nested list is ragged or irregular` / `Tensor: too many dimensions (max 64)` / `Tensor has too many dimensions (max 64)` | Bad construction input | Use a rectangular nested list, ≤64 dims |
-| `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange expects 1 to 3 positional arguments` / `arange() got multiple values for '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
+| `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange() takes at most 3 positional argument(s) but <n> given` / `arange() got multiple values for argument '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
 | `split: axis length is not divisible into that many sections` / `split: section sizes must be non-negative` / `split: section sizes must sum to the axis length` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D` / `take: tensor has no axes` | Bad structural-op args | Match the op's requirements |
 | `<op> expects a Tensor` / `<op> expects two Tensors` / `where expects three Tensors` / `expected at least one Tensor` / `expected a List of Tensors` | A non-Tensor operand, or an empty list to `concatenate`/`stack` | Pass Tensors |
 | `diag expects a 1-D or 2-D tensor` / `tril expects a 2-D tensor` / `triu expects a 2-D tensor` | Wrong rank | Reshape first |
@@ -870,6 +876,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `cannot <verb> class '<name>': its source text was not captured` | A class whose defining source wasn't recorded (the built-in `StopIteration`) | Define your own class |
 | `cannot serialize '<name>': it defines _setstate_ but no _getstate_` / `cannot deserialize '<name>': it defines _getstate_ but no _setstate_` | Only one of the two hooks is defined | Define both |
 | `cannot deserialize: class '<name>' is not defined in this VM` | An instance tag names a user class that neither travels in the blob nor is defined here | Define the class first; it normally travels with the instance |
+| `'utf-8' codec can't decode a String in the serialized data at byte <n>: invalid UTF-8 byte sequence` | A String in the data holds bytes that are not UTF-8 (corrupt or foreign data); `<n>` counts from the start of that String | Deserialize only `serialize`/`dump` output |
 | `cannot deserialize '<name>': no class or registered deserializer in this VM` | A stateful native tag with no factory | `vm.registerDeserializer(name, …)` |
 | `cannot deserialize function: <reason>` / `cannot deserialize class '<name>': <reason>` | A serialized function/class failed to compile or run again (corrupt/foreign source, or a free variable that can't be re-bound) | Deserialize only trusted `serialize`/`dump` output |
 | `cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)` | A blob whose classes have a definition-time cycle (impossible for validly-serialized source) | Deserialize only trusted data |
@@ -1132,7 +1139,8 @@ so a native that peeks-then-wraps fails loudly instead of reading garbage.
 | `NativeFunction '<name>': parameter '<p>' is declared twice` | a signature (`std::vector<NativeParam>`) that names a parameter twice | Give each parameter its own name |
 | `setGcThreshold: the threshold must be from 1 to <max>, got <n>` | `vm.setGcThreshold(n)` (or the dispatcher's, for `n` other than 0) with `n` 0 or above `KiritoVM::maxGcThreshold()` (`SIZE_MAX / 8`) | Pass a count of allocations from 1 to the maximum |
 | `module '<name>': its registered factory returned a value of type '<T>', not a module` / `module '<name>': its registered factory returned an empty or stale Handle` | importing a module whose `registerModule` factory returned something other than a `ModuleValue` | Return `vm.alloc(std::make_unique<ModuleValue>(name))` filled with members, or use `install<T>()` |
-| `utf8Encode: U+<hex> is not a Unicode scalar value (above U+10FFFF or a surrogate)` | `utf8Encode(cp, out)` given a code point with no UTF-8 form; also `upper()` / `lower()` of a String that holds such bytes, which only unchecked bytes can put there | Pass a scalar value (0 to 0x10FFFF, without 0xD800 to 0xDFFF); decode text with `Bytes.decode`, which checks it |
+| `utf8Encode: U+<hex> is not a Unicode scalar value (above U+10FFFF or a surrogate)` | `utf8Encode(cp, out)` given a code point with no UTF-8 form; also `upper()` / `lower()` of a String of zlib's or gzip's String form, the only Strings whose bytes are not checked | Pass a scalar value (0 to 0x10FFFF, without 0xD800 to 0xDFFF) |
+| `'utf-8' codec can't decode the bytes of a new String at byte <n>: invalid UTF-8 byte sequence` | `vm.makeString(bytes)`, `Value(vm, text)`, `String(vm, text)`, a string in a `List` / `Dict` / `Set` initializer or a `call({...})`, or a `StrVal` allocated directly, given bytes that are not UTF-8; `<n>` is the first byte that starts no character. Nothing is allocated | Pass UTF-8; keep other bytes in a `Bytes` |
 
 ### The shared limits behind the guards
 
@@ -1190,6 +1198,7 @@ cross-VM errors arrive on the main VM as values, not live throws.
 | Uncaught Kirito `throw <value>` reaches the top | The call-chain traceback, then `<file>:<line>:<col>: error: uncaught exception: <value>` | `1` |
 | The same errors inside the **REPL** | `error: <what()> (line <L>:<C>)` / `error: <what()>`; the loop continues | REPL always `0` on exit |
 | CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` (also for an empty one) / `ki: --gc-threshold needs a positive number, got '<text>'` / `ki: KIRITO_GC_THRESHOLD needs a positive number, got '<text>'` / `ki: --gc-threshold is at most <max>, got '<text>'` / `ki: KIRITO_GC_THRESHOLD is at most <max>, got '<text>'` / `ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '<text>'` | `2` |
+| An argument for the script is not UTF-8 | `ki: 'utf-8' codec can't decode command-line argument <n> at byte <b>: invalid UTF-8 byte sequence` | `2` |
 | Script file cannot be opened, or is a directory | `ki: cannot open '<file>'` | `1` |
 | Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>` to stderr | `1` |
 | Successful run | — | `0` |

@@ -1,0 +1,7 @@
+unquote %FF error: 'utf-8' codec can't decode unquote('%FF') at byte 0: invalid UTF-8 byte sequence
+unquote a%C3%A9%E2%82 error: 'utf-8' codec can't decode unquote('a%C3%A9%E2%82') at byte 3: invalid UTF-8 byte sequence
+unquote valid aé€😀 b
+parseqs error: 'utf-8' codec can't decode parseqs('a=1&b=%ED%A0%80') at byte 0: invalid UTF-8 byte sequence
+parseqs key error: 'utf-8' codec can't decode parseqs('%C0%AF=1') at byte 0: invalid UTF-8 byte sequence
+parseqs valid {'k': '€', 'n': 'é'}
+system checks that differ: 0

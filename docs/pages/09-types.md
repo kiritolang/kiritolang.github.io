@@ -144,9 +144,13 @@ apply the mini-format-spec (fill/align/sign/width/precision/type); the `.format(
 positional `{}`/`{N}` substitution (no format spec — see its entry below).
 
 A String holds UTF-8. Text that comes from outside the program is checked when it becomes a String: a
-text-mode file read, standard input, a process's output without `binary = True` and an HTTP response's `text`
+text-mode file read, standard input, a BytesIO's text, a process's output without `binary = True`, an HTTP
+response's `text`, status line and headers, environment variables, the names `path.listdir` and `path.walk`
+return, the command-line arguments, `net.unquote` and `net.parseqs`, and Strings loaded by `dump` or `serialize`
 throw `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence` on bytes that are not
-UTF-8, as `Bytes.decode()` does. Read such data as [`Bytes`](#bytes) and decode it with the encoding it is in.
+UTF-8, as `Bytes.decode()` does; `<source>` says where they came from. Read such data as [`Bytes`](#bytes) and
+decode it with the encoding it is in. The one exception is the String form of [`zlib`](stdlib.html#zlib) and
+[`gzip`](stdlib.html#gzip), whose String results hold the compressed bytes as they are.
 
 ```kirito
 var s = "café"

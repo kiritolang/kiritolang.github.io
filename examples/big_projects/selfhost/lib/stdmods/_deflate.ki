@@ -410,6 +410,6 @@ var coded = Function(data, name, prefix, codec):
     if type(data) != "Bytes" and type(data) != "String":
         throw name + " expects a String or Bytes"
     try:
-        return codec(data) if type(data) == "Bytes" else _os.rawtext(codec(data.encode()))
+        return codec(data) if type(data) == "Bytes" else _os.stringcodec(prefix[:-1], name, data)
     catch String as e:
         throw e if e.startswith(prefix) else prefix + " " + e

@@ -16,6 +16,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   pattern.
 - C++ API: an unsigned value above 2⁶³ − 1 passed to `Value`, `Integer` or a container throws instead of
   becoming a negative Integer.
+- C++ API: a String made from bytes that are not UTF-8 throws `'utf-8' codec can't decode the bytes of a new
+  String at byte <n>: invalid UTF-8 byte sequence`: `makeString`, `Value(vm, text)`, `String(vm, text)`,
+  strings in container initializers and `call({...})`, and `StrVal` itself. `setArgs` names the argument. They
+  made a String that later operations corrupted.
 - Import order: the standard library first (a local `json.ki` never replaces `json`), then the script's own
   directory, the current directory, `--lib`, `KIRITO_PATH` and the installed packages. The current directory
   came before the script's directory, which came last.
@@ -96,20 +100,31 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `net.getaddrinfo` throws on a port outside 0..65535 (`70000` answered for port 4464) and lists only stream
   and datagram entries (raw-socket entries were named `"stream"`).
 - `Socket.cipher()` on a closed socket throws, like every other operation on it.
-- **Text read from outside the program must be UTF-8.** A text-mode file read, standard input, the output of
-  `sys.createprocess`/`shell` without `binary = True` and an HTTP response's `text` and `json()` throw
-  `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence`. They returned a String
-  holding the bytes, which later operations corrupted (`upper()` made the byte FF into U+0178). A text-mode
-  `read(size)` that would end inside a character throws too. Binary reads, Bytes and `content` are unchanged.
+- **Text from outside the program must be UTF-8.** A text-mode file read, standard input, a BytesIO's `read`,
+  `readline` and `getvalue`, the output of `sys.createprocess`/`shell` without `binary = True`, an HTTP
+  response's `text` and `json()`, its status line and headers (also cookies and redirects), `sys.getenv` and
+  `environ`, the names from `path.listdir` and `walk`, `net.unquote` and `parseqs`, Strings in `dump` and
+  `serialize` data, and the command-line arguments (`ki` exits with 2) throw `'utf-8' codec can't decode
+  <source> at byte <n>: invalid UTF-8 byte sequence`, naming where the bytes came from. They returned a String
+  holding the bytes, which later operations corrupted (`upper()` made the byte FF into U+0178). Binary reads,
+  Bytes and `content` are unchanged; the new `readbytes` reads any bytes (below).
+- Text-mode `read(size)` of a File, standard input, a BytesIO and `io.read(n)` count characters, not bytes; a
+  read never ends inside a character. Positions (`seek`, `tell`) still count bytes.
+- A BytesIO that holds bytes that are not UTF-8 (compressed data, say) is read back with `readbytes`: `read`
+  and `getvalue` throw for them.
 - `ljust`, `rjust`, `center` and `zfill` throw `<name>: width must be non-negative, got <w>` for a negative
   width (it returned the String unchanged; the most negative widths overflowed). A width from 0 to the length
   still returns the String unchanged.
-- One wording for a keyword, repeated or missing argument of every callable, naming it: `f() missing required
-  argument 'b'` (a Kirito function said `function missing ...`), `zip() got an unexpected keyword argument
-  'x'` and `u8() got an unexpected keyword argument 'value'` (both said `this callable does not accept keyword
-  arguments`). Keywords to a native `_call_` reach the native, which reports them as for a direct call (it
-  said `'<class>' _call_ does not accept keyword arguments`). A value that is not callable at all says
-  `type '<T>' is not callable with keyword arguments`.
+- One wording for every argument error of every callable, naming it: `f() missing required argument 'b'` (a
+  Kirito function said `function missing ...`), `f() takes at most 1 positional argument(s) but 2 given` (a
+  Kirito function said `'f' takes 1 positional argument(s) but 2 were given`), `zip() got an unexpected
+  keyword argument 'x'` and `u8() got an unexpected keyword argument 'value'` (both said `this callable does
+  not accept keyword arguments`). A class's constructor is named by the class, `Point() missing required
+  argument 'y'` (it said `_init_()`). An `InlineFunction` call says the same at compile time (it said
+  `InlineFunction 'f' ...`), and so do `range`, `arange` and `Matrix` (`range expects 1 to 3 positional
+  arguments`, `got multiple values for 'stop'`). Keywords to a native `_call_` reach the native, which
+  reports them as for a direct call (it said `'<class>' _call_ does not accept keyword arguments`). A value
+  that is not callable at all says `type '<T>' is not callable with keyword arguments`.
 
 ### Language
 
@@ -133,6 +148,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 - New: `int.isprimeaks`, `BytesIO.writelines`, `csv.parse(text, skipblank = False)`. `tabular` `Series` and
   `DataFrame` can be serialized and copied.
+- Binary standard streams: `io.stdin.readbytes([n])` returns Bytes, and `write` of `io.stdout`/`io.stderr`
+  takes Bytes and writes them as they are. `readbytes` is also a method of File (in either mode) and BytesIO.
+- An error message that quotes outside data with bytes that are not UTF-8 shows them as `\xhh` when a `catch`
+  binds it (catching it failed on its own text).
 - `Object::hash()` and `Value::hash()` return `kirito::HashValue`: 64 bits everywhere, and the same type as
   before on 64-bit targets.
 - New: `KiritoVM::setInliningEnabled` / `inliningEnabled`, `KiritoDispatcher::setInliningEnabled`.
@@ -571,9 +590,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   running. `serialized_graphs_load_in_a_fresh_process` passes paths as arguments, since a Windows path in a
   string literal reads as escapes. New goldens: random OS entropy, Integer/Float comparison, json numbers,
   name resolution, native values through both codecs, HTTP redirect rules and HEAD, socket and TLS timeouts,
-  and invalid UTF-8 from a file, standard input, a process and an HTTP response. The random-arguments fuzz
-  checks the values of `math.sqrt`, `log` and `factorial` (which never succeeded in it before), and the
-  inflate size cap is tested at exactly the cap and one past it.
+  and invalid UTF-8 from a file, standard input, a BytesIO, a process, an HTTP response and its headers, the
+  environment, directory names, arguments, percent escapes and serialized data; text reads by characters at
+  every size (with a seeded fuzz against a model) and binary standard input. The random-arguments fuzz checks
+  the values of `math.sqrt`, `log` and `factorial` (which never succeeded in it before), and the inflate size
+  cap is tested at exactly the cap and one past it. The process goldens use the binary standard streams
+  instead of /dev/stdin and /dev/stdout, so they run on Windows. The self-host lexes a program from its bytes
+  and reads standard input as bytes, so the invalid-UTF-8 standard input goldens run in it too.
 - `json.dumps` accepted a structure nested 1001 deep, which `json.parse`, `==`, `<` and `String` refuse; it
   refuses it too. The 1000 of those five is one constant.
 - `String.replace` and `join` checked the 256 MiB cap only after appending, so the buffer grew several times

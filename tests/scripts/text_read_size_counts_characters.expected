@@ -1,0 +1,25 @@
+every size from 1 to 12 reassembles 10 characters: True
+read(3) by read(3): ['aé€', '😀\nb', 'ß中🎉', 'z']
+binary read(3): b'a\xc3\xa9' b'\xe2\x82\xac'
+prefix 1 bytes, 86002 bytes in 23002 characters: every size reassembles: True
+prefix 2 bytes, 86003 bytes in 23003 characters: every size reassembles: True
+prefix 3 bytes, 86004 bytes in 23004 characters: every size reassembles: True
+read(0): [''] tell 0
+read(-1) is the rest: True tell 22
+read(5) at the end: [''] read() at the end: ['']
+read(1000) past the end: True
+read(-7): True
+read(2) aé tell 3
+readline €😀 tell 11
+read(2) bß tell 14
+read(3) 中🎉z tell 22
+seek(mark) 14 read(1) 中
+seek(0) read(4) 0 aé€😀 tell 10
+seek(2), inside é: error: 'utf-8' codec can't decode file '<file>' at byte 2: invalid UTF-8 byte sequence
+read(3) ab€ read(1) error: 'utf-8' codec can't decode file '<file>' at byte 5: invalid UTF-8 byte sequence
+cut short at the end: read(2) ab read(1) error: 'utf-8' codec can't decode file '<file>' at byte 2: invalid UTF-8 byte sequence
+io.read(3, stream = f): aé€ 😀
+BytesIO read(3) aé€ tell 6 readbytes(5) b'\xf0\x9f\x98\x80\n' tell 11
+BytesIO read(2) after them bß readline 中🎉z rest ['']
+BytesIO: every size reassembles: True
+fuzz: 1800 reads, 0 differ from the model

@@ -44,7 +44,7 @@ var Matrix = Function(_rest, _named):
         throw "Matrix expects a nested list or (rows, cols)"
     for name, value in zip(["rows", "cols"], _rest):
         if name in given:
-            throw "Matrix() got multiple values for '" + name + "'"
+            throw "Matrix() got multiple values for argument '" + name + "'"
         given[name] = _args.integer(value, "Matrix " + name)
     if len(given) != 2:
         throw "Matrix(rows, cols) needs both rows and cols"

@@ -36,7 +36,7 @@ var ddof = n !! std/var: not enough elements for the given ddof
 std axis ddof = n !! std/var: not enough elements for the given ddof
 var negative ddof -> 1.0
 --- arange arguments ---
-arange stop twice !! arange() got multiple values for 'stop'
+arange stop twice !! arange() got multiple values for argument 'stop'
 arange no stop !! arange: missing stop
 arange stop only -> [0.0, 1.0, 2.0]
 arange keyword stop -> [1.0]

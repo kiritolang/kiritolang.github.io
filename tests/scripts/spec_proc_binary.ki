@@ -2,8 +2,8 @@
 #   * a Bytes `input=` is fed to stdin VERBATIM (no UTF-8 ballooning of high bytes);
 #   * `binary=True` returns stdout/stderr as raw Bytes, byte-exact;
 #   * everything is back-compat (String input / default String output unchanged).
-# The child is always `ki` itself running a byte-transparent echo helper, which reads and writes the POSIX
-# device files /dev/stdin, /dev/stdout and /dev/stderr. The round-trip `rawEcho(b) == b` IS the
+# The child is always `ki` itself running a byte-transparent echo helper, which reads standard input with
+# io.stdin.readbytes() and writes Bytes to io.stdout / io.stderr. The round-trip `rawEcho(b) == b` IS the
 # no-ballooning proof: if `[0xFF]` were UTF-8-re-encoded to `[0xC3, 0xBF]` on the way in, the child
 # would echo two bytes and the result would differ from the one-byte input. `len(Bytes)` is a byte
 # count, so length assertions pin it independently. A few POSIX-only checks against `od`/`wc -c`
@@ -29,16 +29,13 @@ var KI = path.executable
 var DIR = path.gettempdir()
 var helper = path.join(DIR, "procbin_helper.ki")
 # helper modes: echo (stdin->stdout), echoerr (stdin->stderr), both (stdin->both), exitn (drain, exit N)
-# The helper moves bytes, not text: a text read of standard input refuses bytes that are not UTF-8, and Kirito has
-# no binary standard streams, so it opens the POSIX device files (this golden therefore needs /dev/stdin).
+# The helper moves bytes, not text: a text read of standard input refuses bytes that are not UTF-8, so it uses
+# the binary methods of the standard streams.
 var src = r"""var io = import("io")
 var sys = import("sys")
-var readin = Function():
-    with io.open("/dev/stdin", "rb") as f:
-        return f.read()
+var readin = Function(): return io.stdin.readbytes()
 var writeto = Function(name, data):
-    with io.open("/dev/" + name, "wb") as f:
-        f.write(data)
+    (io.stdout if name == "stdout" else io.stderr).write(data)
 var m = arglist[0] if len(arglist) >= 1 else ""
 if m == "echo":
     writeto("stdout", readin())

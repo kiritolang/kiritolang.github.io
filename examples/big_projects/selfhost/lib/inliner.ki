@@ -1,6 +1,7 @@
 # The compile-time rules of InlineFunction, mirroring src/kirito/compiler.hpp. The self-host always makes an
 # ordinary call (inlining never changes a result), so what it needs is the guarantee's other half: a literal
 # used as a value, or a call the native compiler could not inline, is an error.
+var values = import("values")
 var USE_FUNCTION = " — use Function"
 var KEYED = Set(["sorted", "min", "max"])
 var ELEMENTWISE = Set(["map", "filter"])
@@ -175,24 +176,25 @@ var checkInlinable = Function(fn):
     if contains(fn["body"], isScope) or contains(defaults, isEnclosing):
         throw cannot + "its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture)" + USE_FUNCTION
 
+# The wording of a run-time call's argument errors (values.ki), at compile time.
 var checkArguments = Function(fn, args):
-    var who = "InlineFunction '" + label(fn) + "' "
+    var callee = fn["name"]
     var names = List(map(Function(p): return p["name"], fn["params"]))
     var bound = Set()
     for i, arg in enumerate(args):
         var name = arg[0]
         if name == None:
             if i >= len(names):
-                throw who + "takes " + String(len(names)) + " positional argument(s) but more were given"
+                throw values.tooManyPositional(callee, len(names), len(List(filter(Function(a): return a[0] == None, args))))
             name = names[i]
         if name not in names:
-            throw who + "got an unexpected keyword argument '" + name + "'"
+            throw values.calleeLabel(callee) + " got an unexpected keyword argument '" + name + "'"
         if name in bound:
-            throw who + "got multiple values for argument '" + name + "'"
+            throw values.calleeLabel(callee) + " got multiple values for argument '" + name + "'"
         bound.add(name)
     for param in fn["params"]:
         if param["name"] not in bound and param["default"] == None:
-            throw who + "missing required argument '" + param["name"] + "'"
+            throw values.calleeLabel(callee) + " missing required argument '" + param["name"] + "'"
 
 # Does any node under `tree` satisfy `test`?
 var contains = Function(tree, test):

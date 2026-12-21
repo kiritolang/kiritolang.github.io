@@ -1,11 +1,11 @@
-stop+end => ERR range() got multiple values for 'stop'
+stop+end => ERR range() got multiple values for argument 'stop'
 stop= only => [0, 1, 2]
 start= only => ERR range() missing required argument 'stop'
 step= stop= => [0, 2, 4]
 1,4,step=2 => [1, 3]
-1,4,2,step=2 => ERR range() got multiple values for 'step'
+1,4,2,step=2 => ERR range() got multiple values for argument 'step'
 R() => ERR range() missing required argument 'stop'
-R(1,2,3,4) => ERR range expects 1 to 3 positional arguments
+R(1,2,3,4) => ERR range() takes at most 3 positional argument(s) but 4 given
 R(1.0) => ERR range expects Integers
 R(None) => ERR range expects Integers
 range(10, 0, -3) => [10, 7, 4, 1]

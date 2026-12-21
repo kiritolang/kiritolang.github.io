@@ -1,1 +1,1 @@
-inlinefn_keyword_repeats_positional.ki:3:10: error: InlineFunction 'f' got multiple values for argument 'a'
+inlinefn_keyword_repeats_positional.ki:3:10: error: f() got multiple values for argument 'a'

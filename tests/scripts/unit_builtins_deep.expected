@@ -1,6 +1,6 @@
 format precision too large
 3.14
-range() got multiple values for 'stop'
+range() got multiple values for argument 'stop'
 [0, 1, 2]
 Integer
 Integer value:

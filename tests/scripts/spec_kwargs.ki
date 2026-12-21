@@ -229,7 +229,7 @@ var rthrew = False
 try:
     discard range(2, 5, start = 1)        # positional start collides with start=
 catch as e:
-    rthrew = "multiple values for 'start'" in e
+    rthrew = "multiple values for argument 'start'" in e
 assert rthrew, "range rejects a positional/keyword collision"
 
 # --- adversarial on member functions: unknown keyword rejected by name ---

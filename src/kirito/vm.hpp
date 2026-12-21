@@ -103,6 +103,7 @@ public:
         return allocOwning(std::make_unique<IntVal>(v), 0);
     }
     Handle makeFloat(double v) { return allocOwning(std::make_unique<FloatVal>(v), 0); }
+    // Bytes that are not well-formed UTF-8 throw: a String holds UTF-8 only.
     Handle makeString(std::string v) { return alloc(std::make_unique<StrVal>(std::move(v))); }
 
     Handle global() const { return global_; }
@@ -830,6 +831,13 @@ struct GcPauseScope {
     GcPauseScope(const GcPauseScope&) = delete;
     GcPauseScope& operator=(const GcPauseScope&) = delete;
 };
+
+namespace detail {
+// A String of bytes the interpreter knows to be UTF-8 (built from Strings, or checked already): no second check.
+inline Handle makeKnownString(KiritoVM& vm, std::string utf8) {
+    return vm.alloc(std::make_unique<StrVal>(KnownUtf8{}, std::move(utf8)));
+}
+}  // namespace detail
 
 }  // namespace kirito
 

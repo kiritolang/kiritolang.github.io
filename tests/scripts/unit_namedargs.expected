@@ -14,7 +14,7 @@ open() missing required argument 'path'
 125
 16
 8
-'bindf' takes 2 positional argument(s) but 3 were given
+bindf() takes at most 2 positional argument(s) but 3 given
 bindf() got multiple values for argument 'a'
 bindf() got an unexpected keyword argument 'c'
 bindf() missing required argument 'b'

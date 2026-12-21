@@ -106,7 +106,7 @@ print-stream-int ERR type 'Integer' has no attribute 'write'
 stdin-write ERR stdin is not writable
 stdout-read ERR a write stream is not readable
 stderr-readline ERR a write stream is not readable
-stdout-write-bytes ERR write expected String, got 'Bytes'
+Astdout-write-bytes None
 stdout-iter ERR List() argument must be iterable, got 'StdStream'
 print-to-stdin ERR stdin is not writable
 input-from-stdout ERR a write stream is not readable

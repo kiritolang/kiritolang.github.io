@@ -8,9 +8,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../check.hpp"
@@ -602,6 +604,54 @@ void argsView() {
 
 // Containers built and filled one element at a time while every allocation collects: the wrappers' own pins
 // and the barriered mutators keep everything alive, also for non-interned elements.
+// A String holds UTF-8, so every public way of making one from C++ bytes checks them: makeString, Value(vm, text),
+// String(vm, text), a string inside a List/Dict/Set initializer or a call's arguments, and a StrVal allocated
+// directly. Bytes that are not UTF-8 throw "'utf-8' codec can't decode the bytes of a new String at byte <n>:
+// invalid UTF-8 byte sequence", <n> being the first byte that starts no character, and nothing is allocated.
+void stringsMustBeUtf8() {
+    KiritoVM vm;
+    const auto message = [](std::size_t at) {
+        return "'utf-8' codec can't decode the bytes of a new String at byte " + std::to_string(at) +
+               ": invalid UTF-8 byte sequence";
+    };
+    // Each kind of malformed sequence, at a known offset (the same cases as Bytes.decode's).
+    const std::vector<std::pair<std::string, std::size_t>> bad = {
+        {"\xff", 0},                       // a byte that never occurs in UTF-8
+        {"ab\x80", 2},                     // a stray continuation byte
+        {"x\xc3", 1},                      // cut short at the end
+        {"\xc3(", 0},                      // a lead byte without its continuation
+        {"\xc0\xaf", 0},                   // overlong ('/' in two bytes)
+        {"\xe0\x80\xaf", 0},               // overlong in three bytes
+        {"ok \xed\xa0\x80", 3},            // a UTF-16 surrogate (U+D800)
+        {"\xf4\x90\x80\x80", 0},           // above U+10FFFF
+        {"\xf8\x88\x80\x80\x80", 0},       // a five-byte form
+        {std::string("a\0\xfe", 3), 2},    // after a NUL, which is valid
+    };
+    const std::size_t live = vm.liveCount();
+    for (const auto& [bytes, at] : bad) {
+        const std::string want = message(at);
+        CHECK_THROWS_MSG(vm.makeString(bytes), want.c_str());
+        CHECK_THROWS_MSG(Value(vm, bytes), want.c_str());
+        CHECK_THROWS_MSG(Value(vm, std::string_view(bytes)), want.c_str());
+        CHECK_THROWS_MSG(String(vm, bytes), want.c_str());
+        CHECK_THROWS_MSG(vm.alloc(std::make_unique<StrVal>(bytes)), want.c_str());
+        CHECK_THROWS_MSG(List(vm, {1, bytes}), want.c_str());
+        CHECK_THROWS_MSG(Dict(vm, {{bytes, 1}}), want.c_str());
+        CHECK_THROWS_MSG(Set(vm, {bytes}), want.c_str());
+    }
+    CHECK_THROWS_MSG(Value(vm, "\xc3"), message(0).c_str());           // const char* too
+    vm.collectGarbage();
+    CHECK(vm.liveCount() <= live);
+    CHECK_THROWS_MSG(Value::adopting(vm, vm.runSource("len\n")).call({std::string("\xe2\x82")}), message(0).c_str());
+    // Valid UTF-8 of every width, NUL included, is taken as it is.
+    const std::string valid = std::string("a\0", 2) + "\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\xf4\x8f\xbf\xbf";
+    CHECK(Value(vm, valid).asStringRef() == valid);
+    CHECK(String(vm, valid).size() == 6);
+    CHECK(Value(vm, vm.makeString(valid)).asStringRef() == valid);
+    // The VM stays usable after a refusal.
+    CHECK(Value(vm, vm.runSource("len(\"\xc3\xa9\")\n")).asInt() == 1);
+}
+
 void wrappersUnderGcPressure() {
     KiritoVM vm;
     vm.setGcThreshold(1);
@@ -638,6 +688,7 @@ int main() {
     dictWrapper();
     setWrapper();
     argsView();
+    stringsMustBeUtf8();
     wrappersUnderGcPressure();
     return RUN_TESTS();
 }

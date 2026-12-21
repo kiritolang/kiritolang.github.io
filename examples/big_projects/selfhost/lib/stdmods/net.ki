@@ -56,7 +56,8 @@ var options = Function(url: String, options = None) -> Response: return _net.req
 # ---- URLs ----
 var quote = Function(s: String) -> String: return _net.quote(_args.string(s, "s"))
 var _HEX = Set("0123456789abcdefABCDEF")
-var _unquote = Function(s):
+# The decoded bytes must be UTF-8 text; an error names `source`, the call (stdlib_net.hpp).
+var _unquote = Function(s, source):
     var parts = s.replace("+", " ").split("%")
     if len(parts) == 1:
         return parts[0]
@@ -67,18 +68,23 @@ var _unquote = Function(s):
             data.extend(part[2:].encode())
         else:
             data.extend(("%" + part).encode())
-    return _os.rawtext(Bytes(data))
-var unquote = Function(s: String) -> String: return _unquote(_args.string(s, "s"))
+    return _os.text(Bytes(data), source, 0)
+var unquote = Function(s: String) -> String:
+    var text = _args.string(s, "s")
+    return _unquote(text, "unquote('" + text + "')")
 var urlencode = Function(params: Dict) -> String:
     if type(params) != "Dict":
         throw "pairs expected Dict, got '" + type(params) + "'"
     return _net.formEncode(_net.textPairs(params))
 var parseqs = Function(query: String) -> Dict:
     var out = {}
-    for pair in _args.string(query, "parseqs").split("&"):
-        var name = _unquote(pair.split("=", 1)[0])
+    var text = _args.string(query, "parseqs")
+    var source = "parseqs('" + text + "')"
+    for pair in text.split("&"):
+        var name = _unquote(pair.split("=", 1)[0], source)
+        var value = _unquote(pair.split("=", 1)[1], source) if "=" in pair else ""
         if name != "":
-            out[name] = _unquote(pair.split("=", 1)[1]) if "=" in pair else ""
+            out[name] = value
     return out
 var urlsplit = Function(url: String) -> Dict:
     var parts = _net.splitScheme(_args.string(url, "urlsplit"))

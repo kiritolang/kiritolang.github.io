@@ -3,6 +3,6 @@
 3
 42
 None
-'f' takes 1 positional argument(s) but 2 were given
+f() takes at most 1 positional argument(s) but 2 given
 f() missing required argument 'x'
 type 'Integer' is not callable

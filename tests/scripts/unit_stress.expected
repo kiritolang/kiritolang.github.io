@@ -57,7 +57,7 @@ other
 [10, 20]
 7
 g() got multiple values for argument 'a'
-'g' takes 2 positional argument(s) but 3 were given
+g() takes at most 2 positional argument(s) but 3 given
 g() missing required argument 'b'
 round() got an unexpected keyword argument 'bogus'
 2

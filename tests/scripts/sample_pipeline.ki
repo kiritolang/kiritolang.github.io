@@ -16,7 +16,7 @@ var digest = hash.sha256(compressed)
 var buf = io.BytesIO()
 buf.write(compressed)
 buf.seek(0)
-var readback = buf.read()
+var readback = buf.readbytes()       # the buffer holds compressed bytes, not text
 
 io.print("hash matches: " + String(hash.sha256(readback) == digest))
 var restored = dump.loads(zlib.decompress(readback))

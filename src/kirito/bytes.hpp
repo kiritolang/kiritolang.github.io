@@ -338,10 +338,12 @@ inline const std::string& argStringOrBytes(KiritoVM& vm, Handle h, const char* w
     if (auto* b = dynamic_cast<BytesVal*>(&o)) return b->data;
     throw KiritoError(std::string(who) + " expects a String or Bytes");
 }
+// The String form holds the codec's output as it is, which for compressed data is not UTF-8: the one place a
+// String may hold other bytes, which the documented String-in/String-out contract of zlib and gzip requires.
 inline Handle makeStringOrBytes(KiritoVM& vm, Handle templateInput, std::string out) {
     if (dynamic_cast<BytesVal*>(&vm.arena().deref(templateInput)))
         return vm.alloc(std::make_unique<BytesVal>(std::move(out)));
-    return vm.makeString(std::move(out));
+    return detail::makeKnownString(vm, std::move(out));
 }
 
 // Base64 (RFC 4648). urlSafe swaps the `+/` alphabet for `-_` (§5); pad toggles the trailing `=`.

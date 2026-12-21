@@ -1,0 +1,26 @@
+# Data loaded by dump.loads (and serialize.loads / load, which share the reader) is outside bytes: a String in it
+# must be UTF-8, or loading throws "'utf-8' codec can't decode a String in the serialized data at byte <offset>:
+# invalid UTF-8 byte sequence" (the offset counts from the start of that String). It used to load as a String
+# holding the bytes. A message that quotes such data (a class name, here) shows each byte that is not UTF-8 as
+# \xhh when a `catch` binds it, so the handler gets the error instead of failing on its text. The data is made by
+# dumps and then one byte is changed.
+var io = import("io")
+var dump = import("dump")
+class Zed:
+    var _init_ = Function(self): self.a = 1
+# The data with `old` (a run of bytes it holds once) replaced by `new`.
+var patched = Function(data, old, new):
+    var bytes = List(data)
+    for i in range(len(bytes) - len(old) + 1):
+        if bytes[i:i + len(old)] == old:
+            return Bytes(bytes[:i] + new + bytes[i + len(old):])
+    throw "not found"
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+io.print(failure(Function(): return dump.loads(patched(dump.dumps("abc"), [97, 98, 99], [97, 255, 99]))))
+io.print(failure(Function(): return dump.loads(patched(dump.dumps(["ok", "x€"]), [120, 226, 130, 172], [120, 226, 130, 65]))))
+io.print([failure(Function(): return dump.loads(patched(dump.dumps(Zed()), [90, 101, 100], [255, 101, 100])))])
+io.print(dump.loads(dump.dumps(["aé€😀", Zed().a])))

@@ -115,13 +115,14 @@ var contextmgr = Function():
     return result
 io.print(contextmgr())
 
-# round-trips a zlib-compressed payload through the buffer (real binary workflow)
+# round-trips a zlib-compressed payload through the buffer (real binary workflow): compressed data is no text,
+# so it comes back with readbytes
 var ziprt = Function():
     var zlib = import("zlib")
     var buf = io.BytesIO()
-    buf.write(zlib.compress("the payload to compress and store"))
+    buf.write(zlib.compress("the payload to compress and store".encode()))
     buf.seek(0)
-    return zlib.decompress(buf.read())
+    return zlib.decompress(buf.readbytes()).decode()
 io.print(ziprt())
 
 # hostile: writing a non-String throws

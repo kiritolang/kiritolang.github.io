@@ -1,0 +1,15 @@
+# Standard input in both forms. Text reads count characters: io.read(n) and io.stdin.read(n) return n characters,
+# never part of one. io.stdin.readbytes(n) returns the next n bytes as Bytes, and readbytes() the rest, whatever they
+# are, so a program can take binary standard input, which a text read refuses. Both kinds of read take from the
+# same input, in order. The input (stdin_readbytes_and_character_reads.in) is "aé€😀\nbß中🎉z\nline two\n" (30 bytes)
+# followed by the bytes 00 FF FE C3 28 00 'e' 'n' 'd' 00: invalid UTF-8 and NULs. The Bytes are printed inside a
+# List, so their NULs appear escaped.
+var io = import("io")
+io.print([io.read(3)], [io.stdin.read(1)])
+io.print([io.stdin.readbytes(1)], [io.stdin.read(2)])
+io.print([io.stdin.readbytes(0)], [io.stdin.read(0)])
+io.print([io.input()])
+io.print([io.stdin.readbytes(4)], [io.stdin.readline()])
+io.print([io.stdin.readbytes(3)])
+io.print([io.stdin.readbytes()])
+io.print("at the end", [io.stdin.readbytes()], [io.stdin.readbytes(5)], [io.read(1)], [io.input()])

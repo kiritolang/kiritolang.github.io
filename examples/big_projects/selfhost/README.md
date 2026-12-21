@@ -81,7 +81,9 @@ An interpreter must bottom out somewhere. The self-host leans on the host for ex
   64 bits of a Float (read from the host's `dump` encoding of it);
 - laziness: the host's lazy `map`, `filter`, `enumerate` and `zip` carry the guest's, because Kirito has no
   way to take one element from an iterator outside a `for` loop;
-- system calls: files, clocks, environment, processes.
+- system calls: files, clocks, environment, processes;
+- the String form of `zlib` and `gzip` (a String holding compressed bytes, which are not UTF-8): a guest String
+  is UTF-8 like any other, so it cannot hold them; the Bytes form is the guest's own codec.
 
 Everything else is Kirito: every builtin, every type method, and every algorithm in the standard modules.
 

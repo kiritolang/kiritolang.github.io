@@ -9,7 +9,7 @@ error: area() missing required argument 'w'
   eval 1
   eval 2
   eval 3
-error: 'area' takes 2 positional argument(s) but 3 were given
+error: area() takes at most 2 positional argument(s) but 3 given
   eval 1
   eval 2
 error: area() got multiple values for argument 'w'

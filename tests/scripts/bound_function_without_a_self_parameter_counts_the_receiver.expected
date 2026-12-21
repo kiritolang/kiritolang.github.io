@@ -1,12 +1,12 @@
-'makebeta' takes 0 positional argument(s) but 1 were given (counting the bound receiver)
-'makebeta' takes 0 positional argument(s) but 3 were given (counting the bound receiver)
-function takes 0 positional argument(s) but 1 were given (counting the bound receiver)
+makebeta() takes at most 0 positional argument(s) but 1 given (counting the bound receiver)
+makebeta() takes at most 0 positional argument(s) but 3 given (counting the bound receiver)
+function takes at most 0 positional argument(s) but 1 given (counting the bound receiver)
 <Holder
-'takesone' takes 0 positional argument(s) but 1 were given
+takesone() takes at most 0 positional argument(s) but 1 given
 1
-'takesself' takes 1 positional argument(s) but 3 were given
-'makebeta' takes 0 positional argument(s) but 1 were given
-'_init_' takes 0 positional argument(s) but 1 were given (counting the bound receiver)
-'_init_' takes 0 positional argument(s) but 2 were given (counting the bound receiver)
-'_init_' takes 1 positional argument(s) but 2 were given
+takesself() takes at most 1 positional argument(s) but 3 given
+makebeta() takes at most 0 positional argument(s) but 1 given
+NoSelf() takes at most 0 positional argument(s) but 1 given (counting the bound receiver)
+NoSelf() takes at most 0 positional argument(s) but 2 given (counting the bound receiver)
+WithSelf() takes at most 1 positional argument(s) but 2 given
 4

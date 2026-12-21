@@ -334,7 +334,12 @@ int main(int argc, char** argv) {
     std::stringstream buffer;
     buffer << in.rdbuf();
 
-    vm.setArgs(scriptArgs);  // bound as `arglist` in every module scope
+    try {
+        vm.setArgs(scriptArgs);  // bound as `arglist` in every module scope
+    } catch (const kirito::KiritoError& e) {
+        std::cerr << "ki: " << e.message() << "\n";
+        return 2;
+    }
 
     // Static analysis (non-fatal warnings) before execution: parse once, lint, print to stderr.
     if (warnings) {

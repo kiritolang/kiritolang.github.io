@@ -342,6 +342,11 @@ private:
     // Which parameter each argument of a call binds, matched positional-then-keyword like the runtime binder.
     // `error` is set if the call cannot bind: the compile error of an InlineFunction, while the call of a
     // Function is left to raise its own at run time.
+    // An argument error of the shared wording (function.hpp), placed at the call.
+    static KiritoError spanned(const KiritoError& e, SourceSpan span) { return KiritoError(e.message(), span); }
+    static std::size_t positionalCount(const ast::CallExpr& e) {
+        return static_cast<std::size_t>(std::count_if(e.args.begin(), e.args.end(), [](const auto& a) { return a.name.empty(); }));
+    }
     struct ArgumentBinding {
         std::vector<std::size_t> params;
         std::optional<KiritoError> error;
@@ -357,26 +362,20 @@ private:
             if (arg.name.empty()) {
                 if (sawNamed) return {{}, KiritoError("positional argument follows keyword argument", e.span)};
                 if (pos >= np)
-                    return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' takes " + std::to_string(np) +
-                                            " positional argument(s) but more were given", e.span)};
+                    return {{}, spanned(tooManyPositionalError(fn.name, np, positionalCount(e)), e.span)};
                 idx = pos++;
             } else {
                 sawNamed = true;
                 while (idx < np && fn.params[idx].name != arg.name) ++idx;
-                if (idx == np)
-                    return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' got an unexpected keyword argument '" +
-                                            arg.name + "'", e.span)};
-                if (bound[idx])
-                    return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' got multiple values for argument '" +
-                                            arg.name + "'", e.span)};
+                if (idx == np) return {{}, spanned(unexpectedKeywordError(fn.name, arg.name), e.span)};
+                if (bound[idx]) return {{}, spanned(repeatedArgumentError(fn.name, arg.name), e.span)};
             }
             bound[idx] = true;
             out.params.push_back(idx);
         }
         for (std::size_t i = 0; i < np; ++i)
             if (!bound[i] && !fn.params[i].defaultValue)
-                return {{}, KiritoError("InlineFunction '" + inlineName(fn) + "' missing required argument '" +
-                                        fn.params[i].name + "'", e.span)};
+                return {{}, spanned(missingArgumentError(fn.name, fn.params[i].name), e.span)};
         return out;
     }
 
@@ -683,7 +682,7 @@ private:
             if (std::holds_alternative<bool>(lit->value)) return vm_.makeBool(std::get<bool>(lit->value));
             if (std::holds_alternative<int64_t>(lit->value)) return vm_.makeInt(std::get<int64_t>(lit->value));
             if (std::holds_alternative<double>(lit->value)) return vm_.makeFloat(std::get<double>(lit->value));
-            if (std::holds_alternative<std::string>(lit->value)) return vm_.makeString(std::get<std::string>(lit->value));
+            if (std::holds_alternative<std::string>(lit->value)) return detail::makeKnownString(vm_, std::get<std::string>(lit->value));
             return std::nullopt;
         }
         if (const auto* un = dynamic_cast<const ast::UnaryExpr*>(&e)) {
@@ -1181,7 +1180,7 @@ private:
         else if (std::holds_alternative<bool>(e.value))
             emit(Op::LoadConst, addConst(vm_.makeBool(std::get<bool>(e.value))));
         else if (std::holds_alternative<std::string>(e.value))
-            emit(Op::LoadConst, addConst(vm_.makeString(std::get<std::string>(e.value))));
+            emit(Op::LoadConst, addConst(detail::makeKnownString(vm_, std::get<std::string>(e.value))));
         else if (std::holds_alternative<ast::EllipsisTag>(e.value))
             emit(Op::LoadConst, addConst(vm_.ellipsis()));   // `...` -> the Ellipsis singleton
         else
@@ -1341,7 +1340,7 @@ private:
     void visit(const ast::FStringExpr& e) override {
         for (const auto& part : e.parts) {
             if (!part.isExpr) {
-                emit(Op::LoadConst, addConst(vm_.makeString(part.literal)));
+                emit(Op::LoadConst, addConst(detail::makeKnownString(vm_, part.literal)));
             } else {
                 compileExpr(*part.expr);
                 emit(Op::FormatValue, addFormatSpec(part.spec), e.span);

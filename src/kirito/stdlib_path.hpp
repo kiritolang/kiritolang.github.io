@@ -116,10 +116,20 @@ inline std::vector<TempDirectoryCandidate> tempDirectoryCandidates() {
     std::vector<TempDirectoryCandidate> out;
     {
         std::lock_guard<std::mutex> lock(envMutex());
-        for (const char* name : {"TMPDIR", "TMP", "TEMP"}) out.push_back({name, readEnvironmentVariable(name)});
+        for (const char* name : {"TMPDIR", "TMP", "TEMP"}) {
+            std::optional<std::string> value = readEnvironmentVariable(name);
+            if (value) requireUtf8(*value, environmentVariableSource(name), 0);
+            out.push_back({name, std::move(value)});
+        }
     }
     out.push_back({"the default", platformTempDirectory()});
     return out;
+}
+
+// A name the file system gave as a String: it must be UTF-8 like any other outside bytes (Linux allows any bytes
+// but '/' and NUL in a name). `source` says where it was found.
+inline std::string fileSystemText(const std::filesystem::path& p, const std::string& source) {
+    return outsideText(p.string(), source, 0);
 }
 
 // The largest mode chmod takes: the permission bits plus setuid, setgid and sticky.
@@ -228,9 +238,10 @@ public:
             std::error_code ec;
             // Manual increment(ec): the range-for's operator++ THROWS on a mid-iteration error, which
             // would break the "tolerant: missing/inaccessible -> []" contract.
-            std::filesystem::directory_iterator it(pathArg(vm, a[0]), ec), end;
+            const std::string dir = pathArg(vm, a[0]);
+            std::filesystem::directory_iterator it(dir, ec), end;
             for (; !ec && it != end; it.increment(ec))
-                out.push(Value(vm, it->path().filename().string()));
+                out.push(String(vm, fileSystemText(it->path().filename(), "a name in directory '" + dir + "'")));
             return out;
         });
         // walk(dir) -> every file path under dir, recursively (flattened; tolerant like listdir).
@@ -241,10 +252,12 @@ public:
             // (e.g. no read permission). increment(ec) reports the error instead; skip_permission_denied
             // keeps the walk going past an unreadable subtree rather than aborting the whole walk.
             auto opts = std::filesystem::directory_options::skip_permission_denied;
-            std::filesystem::recursive_directory_iterator it(pathArg(vm, a[0]), opts, ec), end;
+            const std::string dir = pathArg(vm, a[0]);
+            std::filesystem::recursive_directory_iterator it(dir, opts, ec), end;
             for (; !ec && it != end; it.increment(ec)) {
                 std::error_code sec;
-                if (it->is_regular_file(sec) && !sec) out.push(Value(vm, it->path().string()));
+                if (it->is_regular_file(sec) && !sec)
+                    out.push(String(vm, fileSystemText(it->path(), "a path under directory '" + dir + "'")));
             }
             return out;
         });
@@ -253,7 +266,7 @@ public:
             std::error_code ec;
             const std::filesystem::path cwd = std::filesystem::current_path(ec);
             if (ec) throw KiritoError("getcwd: " + ec.message());
-            return Value(vm, cwd.string());
+            return String(vm, fileSystemText(cwd, "the current directory"));
         });
         // gettempdir() -> the first of TMPDIR, TMP, TEMP and the platform default that is an existing directory — a
         // stable scratch location to build temp file paths with path.join. A filesystem location, so
@@ -278,7 +291,7 @@ public:
         });
         // executable: absolute path of the running `ki` binary ("" if undeterminable) — a filesystem
         // location, used e.g. by kpm for self-replacement.
-        m.value("executable", vm.makeString(currentExecutablePath()));
+        m.value("executable", vm.makeString(outsideText(currentExecutablePath(), "the path of the interpreter", 0)));
 
         // --- mutation (strict by default: throw rather than silently no-op) ---
         // mkdir(path, existok=False) -> Bool: create the directory (and any missing parents). By

@@ -49,7 +49,8 @@ Options come before the script name; everything after it belongs to the script.
 | `KIRITO_HASH_SEED` | fixes the internal hash seed, to reproduce a memory layout when debugging: a decimal or `0x` hex number from 0 to 2⁶⁴ − 1 (a leading `0` is still decimal); if empty, the same as unset |
 
 An empty `--lib` directory, or a `KIRITO_GC_THRESHOLD` or `KIRITO_HASH_SEED` that is not a valid number, is a
-bad option (exit code `2`).
+bad option (exit code `2`), and so is an argument for the script that is not UTF-8 (it would become a String in
+`arglist`).
 
 `import("name")` looks for a [standard-library module](stdlib.html) first, then for `name.ki` in: the directory
 of the script, the current directory, the `--lib` directories, the `KIRITO_PATH` directories, and

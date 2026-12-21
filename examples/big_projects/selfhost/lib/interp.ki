@@ -28,14 +28,15 @@ var STDMODS = "examples/big_projects/selfhost/lib/stdmods"
 var FROZEN = "src/kirito/stdlib_kimodules.hpp"
 
 # ---- modules ----
+# A module's source as its bytes: the lexer reports bytes that are not UTF-8 (lexer.sourceText).
 var readSource = Function(name):
-    with hostIo.open(name, "r") as handle:
+    with hostIo.open(name, "rb") as handle:
         return handle.read()
 var isAbsolute = Function(name): return name.startswith("/") or name.startswith("\\\\") or name[1:2] == ":"
 # The modules the native interpreter carries as Kirito source: name -> source.
 var frozenModules = Function():
     var out = {}
-    for part in readSource(FROZEN).split("string_view ")[1:]:
+    for part in readSource(FROZEN).decode().split("string_view ")[1:]:
         var opened = part.split(" = R\"KI(", 1)
         if len(opened) == 2:
             out[opened[0].removesuffix("_mod")] = opened[1].split(")KI\"", 1)[0]
@@ -54,7 +55,7 @@ var evaluate = Function(St, source, seeded, owner, name, file):
     var names = []
     var run = None
     try:
-        var program = parser.parseProgram(source)
+        var program = parser.parseProgram(lexer.sourceText(source))
         names = resolver.resolveModule(program, List(seeded), St["builtins"], name, file, type(owner) == "String")
         run = compiler.compileModule(St, program, len(seeded), file)
     catch lexer.SyntaxFault as e:
@@ -171,6 +172,41 @@ var writeTo = Function(stream, text):
         throw "type '" + type(stream) + "' has no attribute 'write'"
     return stream.member("write", None).call([text], NO_KEYWORDS, 0)
 
+# Bytes from outside the program as a String: they must be UTF-8 (common.hpp outsideText). `start` is the offset of
+# their first byte in `source`.
+var outsideText = Function(data, source, start):
+    try:
+        return data.decode()
+    catch String:
+        pass
+    throw "'utf-8' codec can't decode " + source + " at byte " + String(start + lexer.firstInvalidUtf8(data)) + ": invalid UTF-8 byte sequence"
+# Bytes quoted in an error message as text: those that are not UTF-8 shown as \xhh (common.hpp diagnosticText). A
+# name read from serialized data is only ever looked up or quoted, so it is held this way.
+var escapedText = Function(data):
+    var out = ""
+    var rest = data
+    var bad = lexer.firstInvalidUtf8(rest)
+    while bad >= 0:
+        out = out + rest[:bad].decode() + "\\x" + format(rest[bad], "02x")
+        rest = rest[bad + 1:]
+        bad = lexer.firstInvalidUtf8(rest)
+    return out + rest.decode()
+# Where `chars` characters from byte `start` of `data` end (common.hpp readUtf8Chars): a byte that starts no character
+# counts as one.
+var charsEnd = Function(data, start, chars):
+    var at = start
+    var taken = 0
+    while taken < chars and at < len(data):
+        var c = data[at]
+        at = at + (1 if c < 192 else (2 if c < 224 else (3 if c < 240 else (4 if c < 248 else 1))))
+        taken = taken + 1
+    return min(at, len(data))
+var sizeIn = Function(a, who):
+    var size = at(a, 0)
+    if size != None:
+        discard need(size, "Integer", who + " expected Integer, got '" + typeName(size) + "'")
+    return -1 if size == None else size
+
 var toBytes = Function(v):
     if type(v) == "Bytes":
         return v
@@ -198,35 +234,41 @@ var bytesSeek = Function(s, a):
         throw "seek: resulting position is out of range"
     s.position = max(0, base + a[0])
     return s.position
+# read(size) counts characters, readbytes(size) bytes; both move the byte position.
+var bytesTake = Function(s, end):
+    var start = min(s.position, len(s.data))
+    s.position = max(s.position, end)
+    return s.data[start:end]
 var bytesRead = Function(s, a):
-    var size = at(a, 0)
-    if size != None:
-        discard need(size, "Integer", "read expected Integer, got '" + typeName(size) + "'")
-    var rest = s.data[s.position:]
-    var chunk = rest if size == None or size < 0 or size >= len(rest) else rest[:size]
-    s.position = s.position + len(chunk)
-    return rawText(chunk)
+    var size = sizeIn(a, "read")
+    var start = s.position
+    var end = len(s.data) if size < 0 else charsEnd(s.data, min(start, len(s.data)), size)
+    return outsideText(bytesTake(s, end), "BytesIO", start)
+var bytesReadBytes = Function(s, a):
+    var size = sizeIn(a, "readbytes")
+    return bytesTake(s, len(s.data) if size < 0 else min(len(s.data), s.position + size))
 var bytesReadLine = Function(s, a):
     var start = s.position
     var end = start
     while end < len(s.data) and s.data[end] != 10:
         end = end + 1
     s.position = end + 1 if end < len(s.data) else max(start, len(s.data))     # past the newline, if there is one
-    return rawText(s.data[start:end])
+    return outsideText(s.data[start:end], "BytesIO", start)
 var bytesTruncate = Function(s, a):
     if s.position > MAX_BYTES:
         throw "BytesIO too large"
     s.data = s.data[:s.position] if s.position <= len(s.data) else s.data + Bytes([0]) * (s.position - len(s.data))
     return len(s.data)
 var BYTESIO = {"write": [["data"], 1, bytesWrite], "writelines": [["lines"], 1, writeLines], "read": [["size"], 0, bytesRead],
-    "readline": [[], 0, bytesReadLine], "seek": [["offset", "whence"], 1, bytesSeek],
+    "readbytes": [["size"], 0, bytesReadBytes], "readline": [[], 0, bytesReadLine], "seek": [["offset", "whence"], 1, bytesSeek],
     "tell": [[], 0, Function(s, a): return s.position], "size": [[], 0, Function(s, a): return len(s.data)],
-    "getvalue": [[], 0, Function(s, a): return rawText(s.data)], "truncate": [[], 0, bytesTruncate],
+    "getvalue": [[], 0, Function(s, a): return outsideText(s.data, "BytesIO", 0)], "truncate": [[], 0, bytesTruncate],
     "flush": [[], 0, nothing], "close": [[], 0, nothing], "_enter_": [[], 0, itself], "_exit_": [[], 0, nothing]}
 
 var FILE = {"write": [["data"], 1, Function(s, a): return s.handle.write(a[0])],
     "writelines": [["lines"], 1, writeLines],
     "read": [["size"], 0, Function(s, a): return s.handle.read() if len(a) == 0 else s.handle.read(a[0])],
+    "readbytes": [["size"], 0, Function(s, a): return s.handle.readbytes() if len(a) == 0 else s.handle.readbytes(a[0])],
     "readline": [[], 0, Function(s, a): return s.handle.readline()],
     "readlines": [[], 0, Function(s, a): return s.handle.readlines()],
     "seek": [["offset", "whence"], 1, Function(s, a): return s.handle.seek(offsetIn(a), at(a, 1, 0))],
@@ -235,33 +277,49 @@ var FILE = {"write": [["data"], 1, Function(s, a): return s.handle.write(a[0])],
     "_exit_": [[], 0, Function(s, a): return s.handle.close()]}
 
 # The standard streams: output is collected in St, input comes from the text the program was started with, or
-# from a Function that is asked for it once the program reads.
-var inputOf = Function(St) -> String:
+# from a Function that is asked for it once the program reads. The input is held as its bytes, and the position
+# counts bytes, as on the native standard input: readbytes may stop inside a character.
+var inputOf = Function(St) -> Bytes:
     if type(St["input"]) == "Function":
         St["input"] = St["input"]()
+    if type(St["input"]) == "String":
+        St["input"] = St["input"].encode()
     return St["input"]
-var emit = Function(s, a): s.St[s.name].append(need(a[0], "String", "write expected String, got '" + typeName(a[0]) + "'"))
+# Output is collected as text; Bytes written to it must be UTF-8 here, as a guest's output is a String.
+var emit = Function(s, a):
+    if type(a[0]) == "Bytes":
+        return s.St[s.name].append(a[0].decode())
+    s.St[s.name].append(need(a[0], "String", "write expects a String or Bytes"))
 var unreadable = Function(s, a): throw "a write stream is not readable"
 var unwritable = Function(s, a): throw "stdin is not writable"
-var inputLine = Function(s, a):
-    var text = inputOf(s.St)
-    if s.St["position"] >= len(text):
-        return ""
-    var line = text[s.St["position"]:].split("\n", 1)[0]
-    s.St["position"] = min(s.St["position"] + len(line) + 1, len(text))
-    return line
-var inputRest = Function(s, a):
-    var text = inputOf(s.St)
+var inputTake = Function(s, end):
     var start = s.St["position"]
-    var size = at(a, 0)
-    var end = len(text) if size == None or size < 0 else min(start + size, len(text))
     s.St["position"] = end
-    return text[start:end]
-var streamTable = Function(write, read, readline):
+    return inputOf(s.St)[start:end]
+var inputLine = Function(s, a):
+    var data = inputOf(s.St)
+    var start = s.St["position"]
+    var end = start
+    while end < len(data) and data[end] != 10:
+        end = end + 1
+    var line = inputTake(s, end)
+    s.St["position"] = min(end + 1, len(data))
+    return outsideText(line, "stdin", start)
+var inputRest = Function(s, a):
+    var data = inputOf(s.St)
+    var size = sizeIn(a, "read")
+    var start = s.St["position"]
+    return outsideText(inputTake(s, len(data) if size < 0 else charsEnd(data, start, size)), "stdin", start)
+var inputBytes = Function(s, a):
+    var data = inputOf(s.St)
+    var size = sizeIn(a, "readbytes")
+    return inputTake(s, len(data) if size < 0 else min(len(data), s.St["position"] + size))
+var streamTable = Function(write, read, readbytes, readline):
     return {"write": [["data"], 1, write], "flush": [[], 0, nothing], "read": [["size"], 0, read],
-            "readline": [[], 0, readline], "_enter_": [[], 0, itself], "_exit_": [[], 0, nothing]}
-var OUTPUT = streamTable(emit, unreadable, unreadable)
-var INPUT = streamTable(unwritable, inputRest, inputLine)
+            "readbytes": [["size"], 0, readbytes], "readline": [[], 0, readline], "_enter_": [[], 0, itself],
+            "_exit_": [[], 0, nothing]}
+var OUTPUT = streamTable(emit, unreadable, unreadable, unreadable)
+var INPUT = streamTable(unwritable, inputRest, inputBytes, inputLine)
 var standardStream = Function(St, name):
     var s = Stream(St, "StdStream", INPUT if name == "stdin" else OUTPUT)
     s.name = name
@@ -384,7 +442,9 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["sleep", ["seconds"], 1, Function(a): return hostTime.sleep(a[0])],
     ["entropy", ["n"], 1, Function(a): return hostRandom.randombytes(a[0])],
     ["hasentropy", [], 0, Function(a): return hostRandom.hasentropy()],
-    ["rawtext", ["data"], 1, Function(a): return rawText(a[0])],
+    ["text", ["data", "source", "start"], 3, Function(a): return outsideText(a[0], a[1], a[2])],
+    ["escapedtext", ["data"], 1, Function(a): return escapedText(a[0])],
+    ["stringcodec", ["module", "name", "data"], 3, Function(a): return stringCodec(a[0], a[1], a[2])],
     ["floatbits", ["x"], 1, Function(a): return floats.floatBits(a[0])],
     ["bitsfloat", ["bits"], 1, Function(a): return floats.bitsFloat(a[0])],
     ["instancehash", ["v"], 1, Function(a): return a[0]._hash_()]]      # with the host's rules and errors
@@ -413,11 +473,14 @@ var pathModule = Function(St):
     out["join"] = Native(St, "join", pathJoin)
     out["executable"] = hostPath.executable
     return out
-# A String holding exactly these bytes, valid UTF-8 or not.
-var rawText = Function(data):
-    var buffer = hostIo.BytesIO()
-    discard buffer.write(data)
-    return buffer.getvalue()
+# zlib's and gzip's String form: a String holding the codec's output as it is, which a guest cannot make (a guest's
+# String is UTF-8, and compressed data is not), so the host's codec gives it (bytes.hpp makeStringOrBytes).
+var hostZlib = import("zlib")
+var hostGzip = import("gzip")
+var STRING_CODECS = {"zlib": {"compress": hostZlib.compress, "decompress": hostZlib.decompress, "deflate": hostZlib.deflate,
+                              "inflate": hostZlib.inflate},
+                     "gzip": {"compress": hostGzip.compress, "decompress": hostGzip.decompress}}
+var stringCodec = Function(module, name, data): return STRING_CODECS[module][name](data)
 var osModule = Function(St):
     var out = wrapped(St, OS)
     out["flatten"] = Native(St, "flatten", Function(St2, a, k): return graph.flatten(a[0], a[1]))

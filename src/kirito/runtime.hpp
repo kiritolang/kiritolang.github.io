@@ -394,7 +394,7 @@ inline Handle FloatVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
         return vm.alloc(std::make_unique<NativeFunction>(
             "repr", std::vector<NativeParam>{}, "String",
             [self](KiritoVM& v, std::span<const Handle>) -> Handle {
-                return v.makeString(floatToRoundtrip(static_cast<const FloatVal&>(v.arena().deref(self)).value()));
+                return detail::makeKnownString(v, floatToRoundtrip(static_cast<const FloatVal&>(v.arena().deref(self)).value()));
             },
             std::vector<Handle>{self}));
     return Object::getAttr(vm, self, name);
@@ -474,13 +474,13 @@ inline Handle StrVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
     if (op == BinOp::Add) {
         if (b.kind() != ValueKind::String)
             throw KiritoError("can only concatenate String to String, not '" + b.typeName() + "'");
-        return vm.makeString(value_ + static_cast<const StrVal&>(b).value());
+        return detail::makeKnownString(vm, value_ + static_cast<const StrVal&>(b).value());
     }
     if (op == BinOp::Mul) {
         if (b.kind() != ValueKind::Integer)
             throw KiritoError("can only repeat String by an Integer");
         int64_t n = static_cast<const IntVal&>(b).value();
-        if (n <= 0 || value_.empty()) return vm.makeString("");
+        if (n <= 0 || value_.empty()) return detail::makeKnownString(vm, "");
         // Guard against absurd allocations from a dumb/hostile count (e.g. "x" * 10**12): reject up
         // front rather than OOM the host. The product is computed in unsigned to avoid overflow UB.
         if (static_cast<uint64_t>(n) > kMaxRepeat / value_.size())
@@ -488,7 +488,7 @@ inline Handle StrVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
         std::string out;
         out.reserve(value_.size() * static_cast<std::size_t>(n));
         for (int64_t i = 0; i < n; ++i) out += value_;
-        return vm.makeString(std::move(out));
+        return detail::makeKnownString(vm, std::move(out));
     }
     if (b.kind() == ValueKind::String) {
         const std::string& r = static_cast<const StrVal&>(b).value();
@@ -1239,13 +1239,13 @@ inline Handle StrVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     if (const auto sliced = sliceByValue(vm, *this, singleKey(*this, keys))) return *sliced;
     if (isAscii()) {  // O(1): code-point index == byte index
         std::size_t i = sequenceIndex(vm, value_.size(), singleKey(*this, keys));
-        return vm.makeString(value_.substr(i, 1));
+        return detail::makeKnownString(vm, value_.substr(i, 1));
     }
     const auto& starts = codePointStarts();  // cached
     std::size_t i = sequenceIndex(vm, starts.size(), singleKey(*this, keys));
     std::size_t b = starts[i];
     std::size_t e = (i + 1 < starts.size()) ? starts[i + 1] : value_.size();
-    return vm.makeString(value_.substr(b, e - b));
+    return detail::makeKnownString(vm, value_.substr(b, e - b));
 }
 
 inline Handle StrVal::slice(KiritoVM& vm, Handle s, Handle e, Handle st) {
@@ -1253,7 +1253,7 @@ inline Handle StrVal::slice(KiritoVM& vm, Handle s, Handle e, Handle st) {
         int64_t len = static_cast<int64_t>(value_.size());
         std::string out;
         for (int64_t i : sliceIndices(vm, len, s, e, st)) out += value_[static_cast<std::size_t>(i)];
-        return vm.makeString(std::move(out));
+        return detail::makeKnownString(vm, std::move(out));
     }
     const auto& starts = codePointStarts();
     int64_t len = static_cast<int64_t>(starts.size());
@@ -1264,7 +1264,7 @@ inline Handle StrVal::slice(KiritoVM& vm, Handle s, Handle e, Handle st) {
         std::size_t en = (i + 1 < len) ? starts[at + 1] : value_.size();
         out.append(value_, b, en - b);
     }
-    return vm.makeString(std::move(out));
+    return detail::makeKnownString(vm, std::move(out));
 }
 
 inline std::optional<std::vector<Handle>> StrVal::iterate(KiritoVM& vm) {
@@ -1272,7 +1272,7 @@ inline std::optional<std::vector<Handle>> StrVal::iterate(KiritoVM& vm) {
     std::vector<Handle> out;
     if (isAscii()) {
         out.reserve(value_.size());
-        for (char c : value_) out.push_back(rs.add(vm.makeString(std::string(1, c))));
+        for (char c : value_) out.push_back(rs.add(detail::makeKnownString(vm, std::string(1, c))));
         return out;
     }
     const auto& starts = codePointStarts();
@@ -1280,7 +1280,7 @@ inline std::optional<std::vector<Handle>> StrVal::iterate(KiritoVM& vm) {
     for (std::size_t i = 0; i < starts.size(); ++i) {
         std::size_t b = starts[i];
         std::size_t e = (i + 1 < starts.size()) ? starts[i + 1] : value_.size();
-        out.push_back(rs.add(vm.makeString(value_.substr(b, e - b))));
+        out.push_back(rs.add(detail::makeKnownString(vm, value_.substr(b, e - b))));
     }
     return out;
 }
@@ -1407,20 +1407,20 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             for (std::size_t i = 0; i < starts.size(); ++i) {
                 std::size_t b = starts[i], e = (i + 1 < starts.size()) ? starts[i + 1] : s.size();
                 RootScope rs(vm);                            // root the per-char arg + result across the call
-                std::array<Handle, 1> args{rs.add(vm.makeString(s.substr(b, e - b)))};
+                std::array<Handle, 1> args{rs.add(detail::makeKnownString(vm, s.substr(b, e - b)))};
                 const Object& r = vm.arena().deref(rs.add(vm.arena().deref(fn).call(vm, args)));
                 if (r.kind() != ValueKind::String) throw KiritoError("String apply: result must be a String");
                 out += static_cast<const StrVal&>(r).value();
             }
-            return vm.makeString(std::move(out));
+            return detail::makeKnownString(vm, std::move(out));
         });
     if (name == "upper")
         return bind("upper", {}, [self, recv, mapCase](KiritoVM& vm, std::span<const Handle>) {
-            return vm.makeString(mapCase(recv(vm, self), utf8ToUpperCp));
+            return detail::makeKnownString(vm, mapCase(recv(vm, self), utf8ToUpperCp));
         });
     if (name == "lower")
         return bind("lower", {}, [self, recv, mapCase](KiritoVM& vm, std::span<const Handle>) {
-            return vm.makeString(mapCase(recv(vm, self), utf8ToLowerCp));
+            return detail::makeKnownString(vm, mapCase(recv(vm, self), utf8ToLowerCp));
         });
     if (name == "strip" || name == "lstrip" || name == "rstrip") {
         bool left = name != "rstrip", right = name != "lstrip";
@@ -1443,7 +1443,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             if (right) while (hi > lo && isTrim(utf8DecodeAt(s, starts[hi - 1]))) --hi;
             std::size_t b = (lo < n) ? starts[lo] : s.size();
             std::size_t e = (hi < n) ? starts[hi] : s.size();
-            return vm.makeString(s.substr(b, e - b));
+            return detail::makeKnownString(vm, s.substr(b, e - b));
         });
     }
     if (name == "startswith")
@@ -1487,7 +1487,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             };
             uint64_t matches = 0;
             forEachMatch([&](std::size_t) { ++matches; });
-            if (matches == 0) return vm.makeString(std::move(s));
+            if (matches == 0) return detail::makeKnownString(vm, std::move(s));
             // The size of the result is known before it is built, so the cap is checked before any
             // allocation and the buffer is allocated once, exactly.
             const uint64_t kept = s.size() - matches * from.size();
@@ -1502,7 +1502,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 prev = pos + from.size();
             });
             out.append(s, prev, std::string::npos);
-            return vm.makeString(std::move(out));
+            return detail::makeKnownString(vm, std::move(out));
         });
     if (name == "count")
         return bindReq("count", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
@@ -1543,7 +1543,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             RootScope rs(vm);
             Handle lh = rs.add(vm.alloc(std::make_unique<ListVal>()));
             auto push = [&](std::string t) {
-                Handle sh = vm.makeString(std::move(t));  // may GC; lh is rooted, prior fields safe
+                Handle sh = detail::makeKnownString(vm, std::move(t));  // may GC; lh is rooted, prior fields safe
                 static_cast<ListVal&>(vm.arena().deref(lh)).append(vm.arena(), sh);
             };
             int64_t splits = 0;
@@ -1591,7 +1591,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 out += item;
                 return true;
             });
-            return vm.makeString(std::move(out));
+            return detail::makeKnownString(vm, std::move(out));
         });
     if (name == "format")
         return makeMethod(vm, "format", {}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
@@ -1625,7 +1625,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                     out += tmpl[i];
                 }
             }
-            return vm.makeString(std::move(out));
+            return detail::makeKnownString(vm, std::move(out));
         }, std::vector<Handle>{self}, 0, Arity::Variadic);
     // index(sub[, start[, end]]): like find but throws if not found.
     if (name == "index")
@@ -1691,16 +1691,16 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         return bindReq("removeprefix", 1, {"prefix"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& s = recv(vm, self);
             const std::string& p = asStr(vm, a[0], "removeprefix");
-            if (s.size() >= p.size() && s.compare(0, p.size(), p) == 0) return vm.makeString(s.substr(p.size()));
-            return vm.makeString(s);
+            if (s.size() >= p.size() && s.compare(0, p.size(), p) == 0) return detail::makeKnownString(vm, s.substr(p.size()));
+            return detail::makeKnownString(vm, s);
         });
     if (name == "removesuffix")
         return bindReq("removesuffix", 1, {"suffix"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& s = recv(vm, self);
             const std::string& p = asStr(vm, a[0], "removesuffix");
             if (!p.empty() && s.size() >= p.size() && s.compare(s.size() - p.size(), p.size(), p) == 0)
-                return vm.makeString(s.substr(0, s.size() - p.size()));
-            return vm.makeString(s);
+                return detail::makeKnownString(vm, s.substr(0, s.size() - p.size()));
+            return detail::makeKnownString(vm, s);
         });
     // Padding/alignment by code-point width.
     if (name == "ljust" || name == "rjust" || name == "center") {
@@ -1710,7 +1710,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             const std::size_t pad = paddingNeeded(vm, a, op, s);
             std::string fill = a.size() > 1 ? asStr(vm, a[1], op.c_str()) : " ";
             if (utf8Length(fill) != 1) throw KiritoError(op + " fill must be a single character");
-            if (pad == 0) return vm.makeString(s);
+            if (pad == 0) return detail::makeKnownString(vm, s);
             // The width bound is a CODE-POINT count, but a fill char is up to 4 UTF-8 bytes, so
             // bound the produced byte length too (else the buffer can reach ~4x the intended cap).
             if (pad > kMaxRepeat / fill.size())
@@ -1721,20 +1721,20 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 for (std::size_t i = 0; i < n; ++i) r += fill;
                 return r;
             };
-            if (op == "ljust") return vm.makeString(s + rep(pad));
-            if (op == "rjust") return vm.makeString(rep(pad) + s);
-            return vm.makeString(rep(pad / 2) + s + rep(pad - pad / 2));  // center
+            if (op == "ljust") return detail::makeKnownString(vm, s + rep(pad));
+            if (op == "rjust") return detail::makeKnownString(vm, rep(pad) + s);
+            return detail::makeKnownString(vm, rep(pad / 2) + s + rep(pad - pad / 2));  // center
         });
     }
     if (name == "zfill")
         return bind("zfill", {"width"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
             const std::size_t pad = paddingNeeded(vm, a, "zfill", s);
-            if (pad == 0) return vm.makeString(s);
+            if (pad == 0) return detail::makeKnownString(vm, s);
             // Keep a leading sign in front of the zero padding.
             std::string sign, body = s;
             if (!s.empty() && (s[0] == '+' || s[0] == '-')) { sign = s.substr(0, 1); body = s.substr(1); }
-            return vm.makeString(sign + std::string(pad, '0') + body);
+            return detail::makeKnownString(vm, sign + std::string(pad, '0') + body);
         });
     if (name == "partition" || name == "rpartition") {
         bool right = name == "rpartition";
@@ -1746,13 +1746,13 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             RootScope rs(vm);
             auto t = std::make_unique<ListVal>();
             if (pos == std::string::npos) {
-                t->elems.push_back(rs.add(vm.makeString(right ? "" : s)));
-                t->elems.push_back(rs.add(vm.makeString("")));
-                t->elems.push_back(rs.add(vm.makeString(right ? s : "")));
+                t->elems.push_back(rs.add(detail::makeKnownString(vm, right ? "" : s)));
+                t->elems.push_back(rs.add(detail::makeKnownString(vm, "")));
+                t->elems.push_back(rs.add(detail::makeKnownString(vm, right ? s : "")));
             } else {
-                t->elems.push_back(rs.add(vm.makeString(s.substr(0, pos))));
-                t->elems.push_back(rs.add(vm.makeString(sep)));
-                t->elems.push_back(rs.add(vm.makeString(s.substr(pos + sep.size()))));
+                t->elems.push_back(rs.add(detail::makeKnownString(vm, s.substr(0, pos))));
+                t->elems.push_back(rs.add(detail::makeKnownString(vm, sep)));
+                t->elems.push_back(rs.add(detail::makeKnownString(vm, s.substr(pos + sep.size()))));
             }
             return vm.alloc(std::move(t));
         });
@@ -1930,7 +1930,7 @@ inline Handle ClassValue::callFull(KiritoVM& vm, std::span<const Handle> args,
         // A Kirito `_init_` binds keyword args; a native `_init_` (rare) takes positional only.
         // hiddenLeading=1: the prepended `self` is subtracted from arity-error counts (A09-3).
         if (initObj.kind() == ValueKind::Function)
-            static_cast<KiFunction&>(initObj).callFull(vm, full, named, /*hiddenLeading=*/1);
+            static_cast<KiFunction&>(initObj).callFull(vm, full, named, /*hiddenLeading=*/1, name);
         else
             initObj.call(vm, full);
     } else if (!named.empty() || !args.empty()) {
@@ -2433,7 +2433,9 @@ inline Handle KiFunction::call(KiritoVM& vm, std::span<const Handle> args) {
 }
 
 inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positional,
-                                   std::span<const NamedArg> named, std::size_t hiddenLeading) {
+                                   std::span<const NamedArg> named, std::size_t hiddenLeading,
+                                   const std::string& callee) {
+    const std::string& calledAs = callee.empty() ? name() : callee;
     CallGuard depth(vm);  // bound native-stack recursion -> catchable error, not a crash
     // While this body runs, the "current chunk" is THIS function's defining file, so any closures it
     // creates at runtime (e.g. functools.partial's returned function) inherit the right source file
@@ -2497,10 +2499,8 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
         // receiver is named as part of them.
         const bool receiverHidable = params.size() >= hiddenLeading;
         std::size_t hidden = receiverHidable ? hiddenLeading : 0;
-        std::string who = name().empty() ? "function" : "'" + name() + "'";
-        throw KiritoError(who + " takes " + std::to_string(params.size() - hidden) + " positional argument(s) but " +
-                          std::to_string(positional.size() - hidden) + " were given" +
-                          (receiverHidable ? "" : " (counting the bound receiver)"));
+        throw tooManyPositionalError(calledAs, params.size() - hidden, positional.size() - hidden,
+                                     receiverHidable ? "" : " (counting the bound receiver)");
     }
     for (std::size_t i = 0; i < positional.size(); ++i) { values[i] = positional[i]; bound[i] = true; }
 
@@ -2510,9 +2510,9 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
         for (std::size_t i = 0; i < params.size(); ++i)
             if (params[i].name == na.name) { idx = i; break; }
         if (idx == params.size())
-            throw unexpectedKeywordError(name(), na.name);
+            throw unexpectedKeywordError(calledAs, na.name);
         if (bound[idx])
-            throw repeatedArgumentError(name(), na.name);
+            throw repeatedArgumentError(calledAs, na.name);
         values[idx] = na.value;
         bound[idx] = true;
     }
@@ -2524,7 +2524,7 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
                 // defaults evaluate in the call scope (closure-visible), once per call
                 values[i] = rs.add(attributed([&] { return runBytecodeExpr(vm, scope, *params[i].defaultValue); }));
             } else {
-                throw missingArgumentError(name(), params[i].name);
+                throw missingArgumentError(calledAs, params[i].name);
             }
         }
         if (!annotationSatisfied(vm, values[i], params[i].annotation)) {
@@ -3951,7 +3951,7 @@ inline void KiritoVM::installBuiltins() {
 
     defSig("String", {{"x"}}, "String", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
         if (args.size() != 1) throw KiritoError("String expected 1 argument");
-        return vm.makeString(vm.stringify(args[0]));
+        return detail::makeKnownString(vm, vm.stringify(args[0]));
     });
 
     defSig("Bool", {{"x"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
@@ -4062,25 +4062,25 @@ inline void KiritoVM::installBuiltins() {
         // Keywords first, so the lone-positional-is-stop overload knows whether stop was named.
         for (const auto& na : named) {
             if (na.name == "start") {
-                if (hasStart) throw KiritoError("range() got multiple values for 'start'");
+                if (hasStart) throw repeatedArgumentError("range", "start");
                 start = iv(na.value); hasStart = true;
             } else if (na.name == "stop" || na.name == "end") {
-                if (hasStop) throw KiritoError("range() got multiple values for 'stop'");
+                if (hasStop) throw repeatedArgumentError("range", "stop");
                 stop = iv(na.value); hasStop = true;
             } else if (na.name == "step") {
-                if (hasStep) throw KiritoError("range() got multiple values for 'step'");
+                if (hasStep) throw repeatedArgumentError("range", "step");
                 step = iv(na.value); hasStep = true;
             } else throw unexpectedKeywordError("range", na.name);
         }
-        if (a.size() > 3) throw KiritoError("range expects 1 to 3 positional arguments");
+        if (a.size() > 3) throwTooManyPositional("range", 3, a.size());
         if (a.size() == 1 && !hasStop) {
             stop = iv(a[0]); hasStop = true;          // range(stop) overload (when stop isn't a keyword)
         } else {                                       // otherwise positionals map 0->start, 1->stop, 2->step
-            if (a.size() >= 1) { if (hasStart) throw KiritoError("range() got multiple values for 'start'");
+            if (a.size() >= 1) { if (hasStart) throw repeatedArgumentError("range", "start");
                                  start = iv(a[0]); hasStart = true; }
-            if (a.size() >= 2) { if (hasStop) throw KiritoError("range() got multiple values for 'stop'");
+            if (a.size() >= 2) { if (hasStop) throw repeatedArgumentError("range", "stop");
                                  stop = iv(a[1]); hasStop = true; }
-            if (a.size() >= 3) { if (hasStep) throw KiritoError("range() got multiple values for 'step'");
+            if (a.size() >= 3) { if (hasStep) throw repeatedArgumentError("range", "step");
                                  step = iv(a[2]); hasStep = true; }
         }
         if (!hasStop) throw missingArgumentError("range", "stop");
@@ -4279,7 +4279,7 @@ inline void KiritoVM::installBuiltins() {
         return vm.alloc(std::make_unique<IterVal>(a[0]));
     });
     defSig("type", {{"x"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        return vm.makeString(vm.arena().deref(a[0]).typeName());
+        return detail::makeKnownString(vm, vm.arena().deref(a[0]).typeName());
     });
     defSig("id", {{"x"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         // Identity of an object: its arena slot — stable and unique for a live object (interned
@@ -4288,7 +4288,7 @@ inline void KiritoVM::installBuiltins() {
     });
     defSig("inspect", {{"x"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         if (a.size() != 1) throw KiritoError("inspect expected 1 argument");
-        return vm.makeString(inspectValue(vm, a[0]));
+        return detail::makeKnownString(vm, inspectValue(vm, a[0]));
     });
     defSig("format", {{"value"}, {"spec", "String", makeString("")}}, "String",
            [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -4303,8 +4303,8 @@ inline void KiritoVM::installBuiltins() {
         // No spec == String(): route through stringify exactly like the f-string path
         // (bytecode_vm.hpp) so `format(2.0)` is `"2.0"`, not the `'g'`-lossy `"2"` that
         // applyFormatSpec's default would give (which doesn't round-trip a Float).
-        if (spec.empty()) return vm.makeString(vm.stringify(a[0]));
-        return vm.makeString(applyFormatSpec(vm, a[0], spec));
+        if (spec.empty()) return detail::makeKnownString(vm, vm.stringify(a[0]));
+        return detail::makeKnownString(vm, applyFormatSpec(vm, a[0], spec));
     });
 
     defSig("all", {{"iterable"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -4392,7 +4392,7 @@ inline void KiritoVM::installBuiltins() {
             throw KiritoError("chr argument is a UTF-16 surrogate (not a valid scalar code point)");
         std::string s;
         utf8Encode(static_cast<unsigned>(cp), s);
-        return vm.makeString(s);
+        return detail::makeKnownString(vm, s);
     });
     auto radix = [](KiritoVM& vm, std::span<const Handle> a, int base, const char* prefix,
                     const char* name) -> Handle {
@@ -4407,7 +4407,7 @@ inline void KiritoVM::installBuiltins() {
         if (u == 0) digits = "0";
         while (u) { digits += alpha[u % base]; u /= base; }
         std::reverse(digits.begin(), digits.end());
-        return vm.makeString((neg ? "-" : "") + std::string(prefix) + digits);
+        return detail::makeKnownString(vm, (neg ? "-" : "") + std::string(prefix) + digits);
     };
     defSig("bin", {{"n", "Integer"}}, "String", [radix](KiritoVM& vm, std::span<const Handle> a) { return radix(vm, a, 2, "0b", "bin"); });
     defSig("oct", {{"n", "Integer"}}, "String", [radix](KiritoVM& vm, std::span<const Handle> a) { return radix(vm, a, 8, "0o", "oct"); });
@@ -4566,11 +4566,13 @@ inline Handle KiritoVM::newModuleScope(bool isMain) {
 }
 
 // Set the command-line arguments (called once by the embedder). They become the `arglist` bound in
-// every module scope thereafter.
+// every module scope thereafter. They are outside bytes (POSIX allows any but NUL), so each must be UTF-8.
 inline void KiritoVM::setArgs(const std::vector<std::string>& args) {
     RootScope rs(*this);
     auto list = std::make_unique<ListVal>();
-    for (const auto& a : args) list->elems.push_back(rs.add(makeString(a)));
+    for (std::size_t i = 0; i < args.size(); ++i)
+        list->elems.push_back(rs.add(detail::makeKnownString(
+            *this, outsideText(args[i], "command-line argument " + std::to_string(i + 1), 0))));
     arglist_ = alloc(std::move(list));
 }
 

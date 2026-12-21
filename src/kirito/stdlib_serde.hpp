@@ -397,7 +397,9 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             case Tag::Bool: { objs[i] = vm.makeBool(nd.b); } break;
             case Tag::Integer: { objs[i] = roots.add(vm.makeInt(nd.i)); } break;
             case Tag::Float: { objs[i] = roots.add(vm.makeFloat(nd.f)); } break;
-            case Tag::String: { objs[i] = roots.add(vm.makeString(nd.s)); } break;
+            case Tag::String: {
+                objs[i] = roots.add(detail::makeKnownString(vm, outsideText(nd.s, "a String in the serialized data", 0)));
+            } break;
             case Tag::Bytes: { objs[i] = roots.add(vm.alloc(std::make_unique<BytesVal>(nd.s))); } break;
             case Tag::Module: { objs[i] = roots.add(vm.importModule(nd.s)); } break;
             default: break;  // containers/instances/stateful/function/class -> later passes

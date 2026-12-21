@@ -700,8 +700,9 @@ inline std::string trimmed(const std::string& s) {
     return first == std::string::npos ? "" : s.substr(first, s.find_last_not_of(" \t") + 1 - first);
 }
 
-// Parse a status line and the header lines after it.
-inline HttpResult parseHead(const std::string& head) {
+// Parse a status line and the header lines after it. Both are text a String will hold, so they must be UTF-8, which
+// is checked before any of it reaches a message: `url` names the server in that error.
+inline HttpResult parseHead(const std::string& head, const std::string& url) {
     HttpResult r;
     const std::size_t statusEnd = std::min(head.find("\r\n"), head.size());
     const std::string statusLine = head.substr(0, statusEnd);
@@ -713,12 +714,16 @@ inline HttpResult parseHead(const std::string& head) {
         (statusLine.size() > code + 3 && statusLine[code + 3] != ' '))
         throw KiritoError("not an HTTP response");
     r.status = std::atoi(statusLine.c_str() + code);
-    if (statusLine.size() > code + 3) r.reason = statusLine.substr(code + 4);
+    if (statusLine.size() > code + 3) r.reason = outsideText(statusLine.substr(code + 4), "the HTTP status line from " + url, code + 4);
     for (std::size_t at = statusEnd + 2; at < head.size();) {
         const std::size_t eol = std::min(head.find("\r\n", at), head.size());
         const std::string line = head.substr(at, eol - at);
         const std::size_t colon = line.find(':');
-        if (colon != std::string::npos) r.headers.emplace_back(line.substr(0, colon), trimmed(line.substr(colon + 1)));
+        if (colon != std::string::npos) {
+            std::string name = outsideText(line.substr(0, colon), "an HTTP header name from " + url, 0);
+            std::string value = outsideText(trimmed(line.substr(colon + 1)), "the HTTP header '" + name + "' from " + url, 0);
+            r.headers.emplace_back(std::move(name), std::move(value));
+        }
         at = eol + 2;
     }
     return r;
@@ -753,7 +758,7 @@ inline std::string frameBody(const HttpResult& r, std::string body, bool properl
 
 // Parse a raw HTTP/1.1 response: status line, headers, and the entity body (de-chunked and
 // decompressed as the response's own headers direct). `head`: it answers a HEAD request.
-inline HttpResult parseRaw(const RawResponse& raw, bool head) {
+inline HttpResult parseRaw(const RawResponse& raw, bool head, const std::string& url) {
     HttpResult r;
     std::size_t at = 0;
     do {   // 1xx responses (except 101, which is final) only announce the real one
@@ -761,7 +766,7 @@ inline HttpResult parseRaw(const RawResponse& raw, bool head) {
         if (headEnd == std::string::npos)
             throw KiritoError(at == raw.bytes.size() ? "HTTP response: the connection closed without one"
                                                      : "HTTP response: the connection closed within the headers");
-        r = parseHead(raw.bytes.substr(at, headEnd - at));
+        r = parseHead(raw.bytes.substr(at, headEnd - at), url);
         at = headEnd + 4;
     } while (r.status / 100 == 1 && r.status != 101);
     // These responses end at the blank line after the headers, whatever their headers say about a body
@@ -1332,7 +1337,7 @@ inline Handle performRequest(KiritoVM& vm, std::string method, const std::string
         if (!body.empty() || expectsBody) req += "Content-Length: " + std::to_string(body.size()) + "\r\n";
         req += "\r\n" + body;
 
-        net::HttpResult r = net::parseRaw(net::httpExchange(u, req, o.timeout, o.verify), method == "HEAD");
+        net::HttpResult r = net::parseRaw(net::httpExchange(u, req, o.timeout, o.verify), method == "HEAD", url);
         r.finalUrl = url;
         for (const auto& [k, v] : r.headers)
             if (net::asciiLower(k) == "set-cookie")
@@ -1861,7 +1866,7 @@ public:
 
         // --- name resolution ---
         m.fn("gethostname", {}, "String", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
-            return vm.makeString(netcompat::hostName());
+            return String(vm, outsideText(netcompat::hostName(), "the host name", 0));
         });
         // gethostbyname(host) -> the first IPv4 address as a string (Python's IPv4-only semantics).
         m.fn("gethostbyname", {{"host", "String"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -1943,7 +1948,8 @@ public:
             return Value(vm, net::percentEncode(Args(vm, a, "quote")[0].asStringRef("s")));
         });
         m.fn("unquote", {{"s", "String"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, net::percentDecode(Args(vm, a, "unquote")[0].asStringRef("s")));
+            const std::string quoted = Args(vm, a, "unquote")[0].asStringRef("s");
+            return String(vm, outsideText(net::percentDecode(quoted), "unquote('" + quoted + "')", 0));
         });
         m.fn("urlencode", {{"params", "Dict"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             return Value(vm, formUrlencode(textPairs(vm, a[0])));
@@ -1956,8 +1962,10 @@ public:
                 std::size_t amp = q.find('&', i);
                 std::string pair = q.substr(i, amp == std::string::npos ? std::string::npos : amp - i);
                 std::size_t eq = pair.find('=');
-                std::string k = net::percentDecode(eq == std::string::npos ? pair : pair.substr(0, eq));
-                std::string v = eq == std::string::npos ? "" : net::percentDecode(pair.substr(eq + 1));
+                std::string k = outsideText(net::percentDecode(eq == std::string::npos ? pair : pair.substr(0, eq)),
+                                            "parseqs('" + q + "')", 0);
+                std::string v = eq == std::string::npos ? "" : outsideText(net::percentDecode(pair.substr(eq + 1)),
+                                                                           "parseqs('" + q + "')", 0);
                 if (!k.empty()) d.set(k, Value(vm, v));
                 if (amp == std::string::npos) break;
                 i = amp + 1;

@@ -20,12 +20,12 @@ var lengthOf = Function(v):
 
 var builtinRange = Function(St, args, kwargs):
     if len(args) > 3:
-        throw "range expects 1 to 3 positional arguments"
+        throw values.tooManyPositional("range", 3, len(args))
     var given = {}
     for pair in kwargs:
         var name = "stop" if pair[0] == "end" else pair[0]
         if name in given:
-            throw "range() got multiple values for '" + name + "'"
+            throw "range() got multiple values for argument '" + name + "'"
         if name != "start" and name != "stop" and name != "step":
             throw "range() got an unexpected keyword argument '" + pair[0] + "'"
         given[name] = pair[1]
@@ -33,7 +33,7 @@ var builtinRange = Function(St, args, kwargs):
     var names = ["stop"] if len(args) == 1 and "stop" not in given else ["start", "stop", "step"]
     for i, value in enumerate(args):
         if names[i] in given:
-            throw "range() got multiple values for '" + names[i] + "'"
+            throw "range() got multiple values for argument '" + names[i] + "'"
         given[names[i]] = value
     if "stop" not in given:
         throw "range() missing required argument 'stop'"
@@ -391,13 +391,13 @@ var VALUE_MEMBERS = {
         "rpartition(sep) -> List", "rstrip(chars) -> String", "split(sep, maxsplit) -> List",
         "startswith(prefix, start, end) -> Bool", "strip(chars) -> String", "upper() -> String",
         "zfill(width) -> String"],
-    "File": ["close()", "flush()", "read(size) -> String", "readline() -> String", "readlines() -> List",
+    "File": ["close()", "flush()", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "readlines() -> List",
         "seek(offset, whence) -> Integer", "tell() -> Integer", "write(data)", "writelines(lines)"],
-    "BytesIO": ["close()", "flush()", "getvalue() -> String", "read(size) -> String", "readline() -> String",
+    "BytesIO": ["close()", "flush()", "getvalue() -> String", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String",
         "seek(offset, whence) -> Integer", "size() -> Integer", "tell() -> Integer", "truncate() -> Integer",
         "write(data) -> Integer"],
     "Slice": ["indices(length) -> List", "start", "step", "stop"],
-    "StdStream": ["flush()", "read(size) -> String", "readline() -> String", "write(data)"]}
+    "StdStream": ["flush()", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "write(data)"]}
 
 # ---- the global scope ----
 # name -> value, for one interpreter state. `importer` implements import().

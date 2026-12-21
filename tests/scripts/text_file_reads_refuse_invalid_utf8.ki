@@ -3,10 +3,10 @@
 # from the start of the file. It used to return a String holding the bytes, which a later operation corrupted
 # (upper() made the byte FF into U+0178). Every way of reading text is checked: read(), read(n), readline(),
 # readlines(), iteration, and io.read / io.input given the file as their stream. A binary read returns the same
-# bytes unchanged. read(n) counts bytes, so on a valid file a read that would end inside a character throws too
-# (the "valid text" case: the second read(4) would end after the first byte of the 3-byte euro sign); binary mode
-# reads by bytes. Valid files read exactly as before, also with multi-byte characters across the 4096-, 8192- and
-# 65536-byte boundaries of the stream's buffers, inside one long line and at line starts. A seeded random fuzz
+# bytes unchanged. read(n) counts characters, so on a valid file it never ends inside one (the "valid text" case:
+# the second read(4) takes the whole 3-byte euro sign); binary mode reads by bytes. Valid files read exactly as
+# before, also with multi-byte characters across the 4096-, 8192- and 65536-byte boundaries of the stream's
+# buffers, inside one long line and at line starts. A seeded random fuzz
 # compares every read with a UTF-8 decoder written here from the standard's table (an independent oracle):
 # whether it throws, and at which byte.
 var io = import("io")

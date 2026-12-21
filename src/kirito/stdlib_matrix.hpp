@@ -344,8 +344,8 @@ public:
                     else throw unexpectedKeywordError("Matrix", na.name);
                 }
                 if (a.size() > 2) throw KiritoError("Matrix expects a nested list or (rows, cols)");
-                if (a.size() >= 1) { if (hasR) throw KiritoError("Matrix() got multiple values for 'rows'"); r = Value(vm, a[0]).asInt("Matrix rows"); hasR = true; }
-                if (a.size() >= 2) { if (hasC) throw KiritoError("Matrix() got multiple values for 'cols'"); c = Value(vm, a[1]).asInt("Matrix cols"); hasC = true; }
+                if (a.size() >= 1) { if (hasR) throw repeatedArgumentError("Matrix", "rows"); r = Value(vm, a[0]).asInt("Matrix rows"); hasR = true; }
+                if (a.size() >= 2) { if (hasC) throw repeatedArgumentError("Matrix", "cols"); c = Value(vm, a[1]).asInt("Matrix cols"); hasC = true; }
                 if (!hasR || !hasC) throw KiritoError("Matrix(rows, cols) needs both rows and cols");
                 if (r < 0 || c < 0) throw KiritoError("Matrix dimensions must be non-negative");
                 return vm.alloc(mat::make(toSize(r), toSize(c)));

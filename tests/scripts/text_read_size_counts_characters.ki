@@ -1,0 +1,158 @@
+# A text-mode read(size) counts characters (code points), not bytes, so it never ends inside a character and never
+# throws on a valid file because of where the size falls; binary mode counts bytes. Positions (tell, seek) count
+# bytes in both modes. The same holds for io.read(n, stream = f) and for a BytesIO. Covered: every size from 1 to
+# past the end of a text of every character width, sizes around the 4096-, 8192- and 65536-byte buffers with
+# 4-byte characters straddling them, size 0, negative sizes, reads at the end, read mixed with readline and
+# seek/tell, a seek into the middle of a character, invalid bytes after valid ones, and a seeded random fuzz that
+# compares every read with a model working on the String itself (slicing by characters, an independent oracle).
+var io = import("io")
+var path = import("path")
+var random = import("random")
+var dir = path.join(path.gettempdir(), "kirito_text_read_size_counts_characters")
+discard path.rmtree(dir, missingok = True)
+discard path.mkdir(dir)
+var file = path.join(dir, "t.txt")
+var put = Function(data):
+    with io.open(file, "wb") as f:
+        f.write(data)
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e).replace(file, "<file>")
+# Read with `size` until the end: the chunks.
+var chunks = Function(f, size) -> List:
+    var out = []
+    var chunk = f.read(size)
+    while chunk != "":
+        out.append(chunk)
+        chunk = f.read(size)
+    return out
+# Whether the chunks rebuild `text` and every one but the last has exactly `size` characters.
+var exact = Function(parts, text, size) -> Bool:
+    if "".join(parts) != text:
+        return False
+    for i in range(len(parts) - 1):
+        if len(parts[i]) != size:
+            return False
+    return len(parts) == 0 or (len(parts[-1]) >= 1 and len(parts[-1]) <= size)
+
+# 1. Every size on a short text of every character width (1 to 4 bytes) and a newline.
+var small = "aé€😀\nbß中🎉z"
+put(small.encode())
+var allgood = True
+for size in range(1, len(small) + 3):
+    with io.open(file, "r") as f:
+        allgood = allgood and exact(chunks(f, size), small, size)
+io.print("every size from 1 to", len(small) + 2, "reassembles", len(small), "characters:", allgood)
+with io.open(file, "r") as f:
+    io.print("read(3) by read(3):", chunks(f, 3))
+with io.open(file, "rb") as f:
+    io.print("binary read(3):", f.read(3), f.read(3))
+
+# 2. Large texts whose 4-byte characters straddle the stream's buffer boundaries (an ASCII prefix of 1, 2 or 3
+# bytes shifts every boundary into a character).
+for prefix in ["x", "xy", "xyz"]:
+    var big = prefix + "😀" * 20000 + "\n" + "é" * 3000
+    put(big.encode())
+    var good = True
+    for size in [1, 3, 4095, 4096, 4097, 8192, 16385, 65535, 65536, 65537, 100000]:
+        with io.open(file, "r") as f:
+            good = good and exact(chunks(f, size), big, size)
+    io.print("prefix", len(prefix), "bytes,", len(big.encode()), "bytes in", len(big), "characters: every size reassembles:", good)
+
+# 3. Size 0, negative sizes, past the end, at the end.
+put(small.encode())
+with io.open(file, "r") as f:
+    io.print("read(0):", [f.read(0)], "tell", f.tell())
+    io.print("read(-1) is the rest:", f.read(-1) == small, "tell", f.tell())
+    io.print("read(5) at the end:", [f.read(5)], "read() at the end:", [f.read()])
+with io.open(file, "r") as f:
+    io.print("read(1000) past the end:", f.read(1000) == small)
+with io.open(file, "r") as f:
+    io.print("read(-7):", f.read(-7) == small)
+
+# 4. read mixed with readline, tell and seek. tell counts bytes; seek takes a byte position.
+with io.open(file, "r") as f:
+    io.print("read(2)", f.read(2), "tell", f.tell())
+    io.print("readline", f.readline(), "tell", f.tell())
+    io.print("read(2)", f.read(2), "tell", f.tell())
+    var mark = f.tell()
+    io.print("read(3)", f.read(3), "tell", f.tell())
+    io.print("seek(mark)", f.seek(mark), "read(1)", f.read(1))
+    io.print("seek(0) read(4)", f.seek(0), f.read(4), "tell", f.tell())
+# a byte position inside a character: the next text read starts there, at a byte that starts no character
+with io.open(file, "r") as f:
+    discard f.seek(2)
+    io.print("seek(2), inside é:", failure(Function(): return f.read(1)))
+
+# 5. Invalid bytes after valid ones: the reads before them succeed; the one that reaches them throws at their offset.
+put("ab€".encode() + Bytes([0xFF]) + "cd".encode())
+with io.open(file, "r") as f:
+    io.print("read(3)", failure(Function(): return f.read(3)), "read(1)", failure(Function(): return f.read(1)))
+put("ab".encode() + Bytes([0xE2, 0x82]))
+with io.open(file, "r") as f:
+    io.print("cut short at the end: read(2)", failure(Function(): return f.read(2)), "read(1)", failure(Function(): return f.read(1)))
+
+# 6. io.read(n, stream = f) counts characters too.
+put(small.encode())
+with io.open(file, "r") as f:
+    io.print("io.read(3, stream = f):", io.read(3, stream = f), io.read(1, stream = f))
+
+# 7. A BytesIO: read(size) counts characters; readbytes counts bytes; positions count bytes.
+var b = io.BytesIO()
+discard b.write(small)
+discard b.seek(0)
+io.print("BytesIO read(3)", b.read(3), "tell", b.tell(), "readbytes(5)", b.readbytes(5), "tell", b.tell())
+io.print("BytesIO read(2) after them", b.read(2), "readline", b.readline(), "rest", [b.read()])
+discard b.seek(0)
+var bgood = True
+for size in range(1, len(small) + 3):
+    discard b.seek(0)
+    var parts = []
+    var chunk = b.read(size)
+    while chunk != "":
+        parts.append(chunk)
+        chunk = b.read(size)
+    bgood = bgood and exact(parts, small, size)
+io.print("BytesIO: every size reassembles:", bgood)
+
+# 8. Seeded fuzz: random texts and random read(k) / readline / read() sequences against a model on the String.
+var rng = random.Random(20261221)
+var pool = ["a", "Z", " ", "\n", "é", "ß", "€", "中", "😀", "🎉"]
+var mismatches = 0
+var reads = 0
+for round in range(150):
+    var text = ""
+    for k in range(rng.randint(0, 60)):
+        text = text + pool[rng.randint(0, len(pool) - 1)]
+    put(text.encode())
+    var at = 0                         # the model's position, in characters
+    with io.open(file, "r") as f:
+        for step in range(12):
+            var op = rng.randint(0, 5)
+            var got = ""
+            var want = ""
+            if op == 0:
+                got = f.readline()
+                var nl = text.find("\n", at)
+                var end = len(text) if nl < 0 else nl + 1
+                want = text[at:end]
+                at = end
+                if want.endswith("\n"):
+                    want = want[:-1]
+            elif op == 1:
+                got = f.read()
+                want = text[at:]
+                at = len(text)
+            else:
+                var k = rng.randint(0, 9)
+                got = f.read(k)
+                want = text[at:min(len(text), at + k)]
+                at = min(len(text), at + k)
+            reads = reads + 1
+            if got != want or f.tell() != len(text[:at].encode()):
+                mismatches = mismatches + 1
+io.print("fuzz:", reads, "reads,", mismatches, "differ from the model")
+
+discard path.rmtree(dir)

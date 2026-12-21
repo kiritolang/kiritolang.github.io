@@ -1,0 +1,39 @@
+# A BytesIO holds bytes; its text reads (read, readline, getvalue, io.read and io.input given it as their stream)
+# return Strings, so what they return must be UTF-8: other bytes throw "'utf-8' codec can't decode BytesIO at byte
+# <offset>: invalid UTF-8 byte sequence", the offset counting from the start of the buffer. A read that throws has
+# moved the cursor past what it read, as a file read does. readbytes returns the same bytes unchanged as Bytes. They
+# used to come back as a String holding the bytes.
+var io = import("io")
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var buffer = Function(data):
+    var b = io.BytesIO()
+    discard b.write(data)
+    discard b.seek(0)
+    return b
+var bad = "ok ".encode() + Bytes([0xFF]) + "\nnext line\n".encode()
+var b = buffer(bad)
+io.print("getvalue", failure(Function(): return b.getvalue()))
+io.print("read()", failure(Function(): return b.read()), "tell", b.tell())
+discard b.seek(0)
+io.print("read(3)", [failure(Function(): return b.read(3))], "read(1)", failure(Function(): return b.read(1)), "tell", b.tell())
+discard b.seek(0)
+io.print("readline", failure(Function(): return b.readline()), "then", [b.readline()])
+discard b.seek(0)
+io.print("io.read", failure(Function(): return io.read(stream = b)))
+discard b.seek(0)
+io.print("io.input", failure(Function(): return io.input(stream = b)), "then", [io.input(stream = b)])
+discard b.seek(0)
+io.print("readbytes", b.readbytes(), "readbytes(2) at 1", b.seek(1), b.readbytes(2))
+# every kind of invalid sequence, at a known offset
+for case in [["surrogate", Bytes([0x61, 0xED, 0xA0, 0x80])], ["overlong", Bytes([0xC0, 0xAF])],
+             ["cut short", Bytes([0x61, 0x62, 0xE2, 0x82])], ["stray continuation", Bytes([0x80])],
+             ["above U+10FFFF", Bytes([0x61, 0xF4, 0x90, 0x80, 0x80])]]:
+    io.print(case[0], failure(Function(): return buffer(case[1]).read()))
+# valid text of every width reads as before, also by characters
+var text = "aé€😀\x00\n"
+var v = buffer(text)
+io.print("valid", [v.read(2)], [v.read(2)], [v.readline()], v.getvalue() == text, len(v))

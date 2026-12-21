@@ -1,0 +1,56 @@
+# A Response's status line and headers become Strings (reason, headers, cookies, and the Location a redirect
+# follows), so they must be UTF-8: other bytes make the request throw "'utf-8' codec can't decode <source> at byte
+# <offset>: invalid UTF-8 byte sequence". <source> is "the HTTP header '<name>' from <url>" for a value (the offset
+# counts from the start of the value), "an HTTP header name from <url>" for a name, and "the HTTP status line from
+# <url>" for the reason phrase (the offset counts from the start of the line). They used to become Strings holding
+# the bytes. Valid UTF-8 of any width reads as before. A scripted server on 127.0.0.1 answers each path with fixed
+# bytes.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(30)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = Bytes([])
+        while not ("\r\n\r\n".encode() in request):
+            var part = c.recv()
+            if len(part) == 0:
+                break
+            request = request + part
+        target = request.decode("latin-1").split(" ")[1]
+        discard c.send(replies[target] if target in replies else "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".encode())
+        c.close()
+
+var response = Function(status, header):
+    return "HTTP/1.1 ".encode() + status + "\r\n".encode() + header + "\r\nContent-Length: 2\r\n\r\nok".encode()
+var replies = {
+    "/value": response("200 OK".encode(), "X-Bad: a".encode() + Bytes([0xFF]) + "b".encode()),
+    "/name": response("200 OK".encode(), "X-".encode() + Bytes([0xFF]) + ": 1".encode()),
+    "/reason": response("200 O".encode() + Bytes([0xFF]) + "K".encode(), "X-Fine: 1".encode()),
+    "/cookie": response("200 OK".encode(), "Set-Cookie: s=".encode() + Bytes([0xED, 0xA0, 0x80])),
+    "/redirect": response("302 Found".encode(), "Location: /x".encode() + Bytes([0xE2, 0x82])),
+    "/valid": response(("200 Fine " + chr(233)).encode(), ("X-Name: " + chr(233) + chr(8364) + chr(128512)).encode())}
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen(16)
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    var failure = Function(f):
+        try:
+            return f()
+        catch as e:
+            return "error: " + String(e).replace(base, "<base>")
+    for target in ["/value", "/name", "/reason", "/cookie", "/redirect"]:
+        io.print(target, failure(Function(): return net.get(base + target, {"timeout": 5}).status))
+    var r = net.get(base + "/valid", {"timeout": 5})
+    io.print("/valid", r.status, r.reason, r.header("X-Name"), r.text)
+    discard net.get(base + "/quit", {"timeout": 5})
+    server.join()

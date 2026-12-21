@@ -475,7 +475,7 @@ public:
                         if (fs.deferred) return applyFormatSpec(vm_, v, fs.raw);  // malformed: runtime error, as documented
                         return formatWithSpec(vm_, v, fs);
                     });
-                    Handle r = vm_.makeString(std::move(s));
+                    Handle r = detail::makeKnownString(vm_, std::move(s));
                     pop();
                     push(r);
                 } break;
@@ -484,7 +484,7 @@ public:
                     std::string out;
                     for (std::size_t i = 0; i < n; ++i)
                         out += static_cast<const StrVal&>(vm_.arena().deref(stack_[base + i])).value();
-                    Handle r = vm_.makeString(std::move(out));
+                    Handle r = detail::makeKnownString(vm_, std::move(out));
                     stack_.resize(base);
                     push(r);
                 } break;
@@ -635,7 +635,7 @@ public:
             // swapping the order would send a KiritoError into the throw-handler with
             // .value == Handle{} and mis-unwind.
             appendFrame(e.traceback, ip, proto);
-            Handle s = vm_.makeString(e.message());
+            Handle s = detail::makeKnownString(vm_, diagnosticText(e.message()));
             if (!unwind(s, e.span, ip)) throw;
             vm_.setLastTraceback(e.traceback);
           } catch (KiritoThrow& t) {  // non-const: append this frame to the traceback before re-throwing
@@ -649,7 +649,7 @@ public:
             // chain and this failing frame would be missing (A04-2).
             std::vector<TraceFrame> tb;
             appendFrame(tb, ip, proto);
-            Handle s = vm_.makeString(e.what());
+            Handle s = detail::makeKnownString(vm_, diagnosticText(e.what()));
             if (!unwind(s, SourceSpan{}, ip)) throw;
             vm_.setLastTraceback(tb);
           }

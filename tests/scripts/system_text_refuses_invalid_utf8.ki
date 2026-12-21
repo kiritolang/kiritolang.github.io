@@ -1,0 +1,65 @@
+# Text the program gets from the system becomes a String, so it must be UTF-8; other bytes throw "'utf-8' codec
+# can't decode <source> at byte <offset>: invalid UTF-8 byte sequence", where <source> names what was read: an
+# environment variable (sys.getenv, sys.environ), a name in a directory (path.listdir) or a path under one
+# (path.walk), a command-line argument (the interpreter then exits with code 2 before the program runs), and the
+# text net.unquote and net.parseqs decode from percent escapes. They used to return Strings holding the bytes.
+# Valid text of any width reads as before. Linux and macOS allow such bytes in all of these; the cases that need
+# them come from a POSIX shell, so on Windows only the net cases run, and the other checks are skipped (each check
+# prints only a mismatch, so the output is the same).
+var io = import("io")
+var sys = import("sys")
+var path = import("path")
+var net = import("net")
+var kc = import("kichild")
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var codec = Function(source, offset): return "error: 'utf-8' codec can't decode " + source + " at byte " + String(offset) + ": invalid UTF-8 byte sequence"
+var mismatches = 0
+var check = Function(what, got, want):
+    if got != want:
+        mismatches = mismatches + 1
+        io.print("MISMATCH", what, [got], "want", [want])
+
+# net: percent escapes decode to bytes, which must be UTF-8 text
+io.print("unquote %FF", failure(Function(): return net.unquote("%FF")))
+io.print("unquote a%C3%A9%E2%82", failure(Function(): return net.unquote("a%C3%A9%E2%82")))
+io.print("unquote valid", net.unquote("a%C3%A9%E2%82%AC%F0%9F%98%80+b"))
+io.print("parseqs", failure(Function(): return net.parseqs("a=1&b=%ED%A0%80")))
+io.print("parseqs key", failure(Function(): return net.parseqs("%C0%AF=1")))
+io.print("parseqs valid", net.parseqs("k=%E2%82%AC&n=%C3%A9"))
+
+if sys.platform != "windows":
+    var dir = kc.scratch("system_text_refuses_invalid_utf8")
+    var ki = "\"" + path.executable + "\"" + kc.flagtext
+    var child = path.join(dir, "child.ki")
+    kc.write(child, "var io = import(\"io\")\nvar sys = import(\"sys\")\n" +
+             "var failure = Function(f):\n    try:\n        return f()\n    catch as e:\n        return \"error: \" + String(e)\n" +
+             "io.print(failure(Function(): return sys.getenv(arglist[0])))\n" +
+             "io.print(failure(Function(): return sys.environ()[arglist[0]]))\n")
+    var run = Function(assignments, name):
+        var r = sys.shell("env " + assignments + " " + ki + " \"" + child + "\" " + name)
+        return r["stdout"].strip().split("\n")
+    # an environment variable: the value, then a name
+    check("getenv/environ bad value", run("KIRITO_BAD=\"$(printf 'ab\\377')\"", "KIRITO_BAD"),
+          [codec("the environment variable 'KIRITO_BAD'", 2), codec("the environment variable 'KIRITO_BAD'", 2)])
+    check("getenv/environ valid", run("KIRITO_GOOD=\"$(printf '\\303\\251\\342\\202\\254')\"", "KIRITO_GOOD"),
+          ["é€", "é€"])
+    check("environ bad name", run("\"$(printf 'KIRITO_\\377')=1\"", "PATH")[1], codec("an environment variable's name", 7))
+    # a name in a directory, and a path under one
+    var sub = path.join(dir, "names")
+    discard path.mkdir(sub)
+    discard sys.shell("cd \"" + sub + "\" && : > \"$(printf 'x\\377y')\" && : > ok")
+    check("listdir", failure(Function(): return path.listdir(sub)), codec("a name in directory '" + sub + "'", 1))
+    check("walk", failure(Function(): return path.walk(sub)),
+          codec("a path under directory '" + sub + "'", len(path.join(sub, "x").encode())))
+    # a command-line argument
+    var r = sys.shell(ki + " \"" + child + "\" fine \"$(printf '\\360\\237\\230')\"")
+    check("argument", [r["code"], r["stdout"], r["stderr"].strip()],
+          [2, "", "ki: 'utf-8' codec can't decode command-line argument 2 at byte 0: invalid UTF-8 byte sequence"])
+    var ok = sys.shell(ki + " \"" + child + "\" \"$(printf '\\360\\237\\230\\200')\"")
+    check("valid argument", ok["code"], 0)
+    path.rmtree(dir)
+io.print("system checks that differ:", mismatches)

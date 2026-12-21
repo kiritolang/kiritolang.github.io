@@ -2,16 +2,16 @@
 # UTF-8: output with other bytes throws "'utf-8' codec can't decode the process's stdout at byte <offset>: invalid
 # UTF-8 byte sequence" (or stderr), the offset counted from the start of that stream. It used to return a String
 # holding the bytes. binary = True returns them unchanged as Bytes, and valid output (all character widths, NUL
-# and control bytes) reads as before. The child is `ki` itself; it writes raw bytes by printing a BytesIO's content,
-# which holds the bytes as they are.
+# and control bytes) reads as before. The child is `ki` itself; it writes the raw bytes as a Bytes to its standard
+# stream, which takes them as they are.
 var io = import("io")
 var sys = import("sys")
 var kc = import("kichild")
 var dir = kc.scratch("process_output_text_refuses_invalid_utf8")
 var path = import("path")
 var child = path.join(dir, "emit.ki")
-kc.write(child, "var io = import(\"io\")\nvar b = io.BytesIO()\ndiscard b.write(Bytes(List(map(Integer, arglist[1:]))))\n" +
-         "io.write(b.getvalue(), stream = io.stdout if arglist[0] == \"out\" else io.stderr)\n")
+kc.write(child, "var io = import(\"io\")\n" +
+         "(io.stdout if arglist[0] == \"out\" else io.stderr).write(Bytes(List(map(Integer, arglist[1:]))))\n")
 var run = Function(stream, bytes, binary):
     try:
         var r = sys.createprocess(kc.command + [child, stream] + List(map(String, bytes)), binary = binary)

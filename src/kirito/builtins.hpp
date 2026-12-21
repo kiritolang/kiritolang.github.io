@@ -18,11 +18,6 @@
 
 namespace kirito {
 
-// Bytes of the UTF-8 code point whose lead byte is `lead` (1 for a byte that cannot lead one, so a
-// malformed string still advances).
-inline std::size_t utf8Width(unsigned char lead) {
-    return lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 1;
-}
 // Byte offset of each UTF-8 code point in s (so strings index/slice by character, not byte).
 inline std::vector<std::size_t> utf8Starts(const std::string& s) {
     std::vector<std::size_t> starts;
@@ -311,10 +306,20 @@ private:
     bool value_;
 };
 
-// Immutable text. Hash is computed once and cached.
+namespace detail {
+// Marks bytes the interpreter itself knows to be UTF-8 (they were built from Strings, or checked already), so a
+// String made of them skips the check. Internal: an embedder's bytes always go through the check.
+struct KnownUtf8 {};
+}  // namespace detail
+
+// Immutable text: well-formed UTF-8, always (indexing, len and the case mappings rely on it). Hash is computed
+// once and cached.
 class StrVal : public Object {
 public:
-    explicit StrVal(std::string v) : value_(std::move(v)), hash_(hashmix::hashBytes(value_.data(), value_.size())) {
+    explicit StrVal(std::string v) : StrVal(detail::KnownUtf8{}, std::move(v)) {
+        if (!ascii_) requireUtf8(value_, "the bytes of a new String", 0);
+    }
+    StrVal(detail::KnownUtf8, std::string v) : value_(std::move(v)), hash_(hashmix::hashBytes(value_.data(), value_.size())) {
         ascii_ = true;
         for (unsigned char c : value_) if (c >= 0x80) { ascii_ = false; break; }
     }

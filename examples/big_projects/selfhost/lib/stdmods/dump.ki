@@ -62,11 +62,13 @@ class _Reader:
         for at in range(len(digits) - 8, -1, -8):
             out.append(Integer("0x" + digits[at:at + 8]))
         return out
-    var text = Function(self): return _os.rawtext(self.take(self.number()))
+    # A String's text must be UTF-8; a name is only looked up or quoted (stdlib_serde.hpp).
+    var text = Function(self): return _os.text(self.take(self.number()), "a String in the serialized data", 0)
+    var name = Function(self): return _os.escapedtext(self.take(self.number()))
     # A record with text or links, after its tag.
     var record = Function(self, tag):
-        var text = self.text() if tag in _NAMED else ""
-        var name = self.text() if tag == "C" or tag == "U" and self.version == _VERSION else ""
+        var text = (self.text() if tag == "S" else self.name()) if tag in _NAMED else ""
+        var name = self.name() if tag == "C" or tag == "U" and self.version == _VERSION else ""
         var eager = self.number() if tag == "C" else 0
         var links = 1 if tag == "P" or tag == "Q" else self.number() * (2 if tag in _PAIRED else 1) if tag in _COUNTED else 0
         return [tag, text, name, eager, self.numbers(links)]

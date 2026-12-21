@@ -42,24 +42,21 @@ with io.open(uf, "r") as f:
 assert back == uni, "text-mode Unicode round-trips byte-for-byte"
 assert len(back) == 5, "read-back is 5 code points"
 
-# read(n) in TEXT mode counts BYTES, not code points. A read that would end inside a 2-byte 'é' would give a
-# String holding half a character, which is no text: it throws, naming the byte. Binary mode reads by bytes.
+# read(n) in TEXT mode counts characters (code points), so a read never ends inside the 2-byte 'é'. Binary mode
+# counts bytes.
 with io.open(uf, "r") as f:
     var c1 = f.read(1)
     assert c1 == "h", "read(1) is the ASCII 'h'"
-    var split = "no error"
-    try:
-        discard f.read(1)
-    catch as e:
-        split = e
-    assert split == "'utf-8' codec can't decode file '" + uf + "' at byte 1: invalid UTF-8 byte sequence", split
+    var c2 = f.read(1)
+    assert c2 == "é", "the next read(1) is the whole 'é', both of its bytes"
+    assert f.tell() == 3, "the position counts bytes: 'h' and the two bytes of 'é'"
 with io.open(uf, "rb") as f:
     discard f.read(1)
     assert f.read(1) == Bytes([0xc3]), "a binary read(1) returns ONE byte (the lead byte of 'é')"
 with io.open(uf, "r") as f:
     var head = f.read(1)
     var tail = f.read()
-    assert head + tail == uni, "a byte-split read still reassembles the whole String"
+    assert head + tail == uni, "a read(1) and the rest reassemble the whole String"
 
 # ============================================================ CRLF / bare-CR line splitting
 # The lexer normalizes CRLF for SOURCE, but file reads do not: readline splits on '\n' only, so a

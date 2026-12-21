@@ -250,8 +250,8 @@ sk.close()
 # print/read reject an unexpected keyword argument, naming it.
 assert raises_msg(Function(): return io.print("x", bogus = 1), "unexpected keyword argument"), "print bad kw raises"
 assert raises_msg(Function(): return io.read(1, bogus = 1), "unexpected keyword argument"), "read bad kw raises"
-# writing Bytes to a text StdStream via its .write() throws (must be a String) — before any output.
-assert raises_msg(Function(): return io.__stdout__.write(Bytes([65])), "expected String"), "StdStream.write Bytes raises"
+# a StdStream's .write() takes a String or Bytes; anything else throws before any output.
+assert raises_msg(Function(): return io.__stdout__.write(65), "write expects a String or Bytes"), "StdStream.write Integer raises"
 # BytesIO expects a byte String initial.
 assert raises_msg(Function(): return io.BytesIO([1, 2]), "byte String"), "BytesIO bad initial raises"
 # BytesIO.read of a non-Integer, non-None size throws (not a silent read-all).

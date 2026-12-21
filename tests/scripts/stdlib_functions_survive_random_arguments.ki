@@ -62,6 +62,14 @@ var factorialchecked = Function():
     var n = number()
     var y = math.factorial(n)
     verify(y == product(n), "factorial(" + String(n) + ") = " + String(y))
+# Percent-decoded bytes must be UTF-8: parseqs throws on those that are not, naming its input, and on nothing else.
+var parseqschecked = Function():
+    var q = text()
+    try:
+        return net.parseqs(q)
+    catch as e:
+        verify(String(e).startswith("'utf-8' codec can't decode parseqs('" + q + "')"), "parseqs(" + q + ") threw " + String(e))
+        throw e
 var ops = [
     ["hash.sha256", Function(): return hash.sha256(text())],
     ["zlib.decompress", Function(): return zlib.decompress(text())],
@@ -72,7 +80,7 @@ var ops = [
     ["math.factorial", factorialchecked],
     ["matrix.identity", Function(): return matrix.identity(number())],
     ["matrix.zeros", Function(): return matrix.zeros(number(), number())],
-    ["net.parseqs", Function(): return net.parseqs(text())],
+    ["net.parseqs", parseqschecked],
     ["net.unquote", Function(): return net.unquote(text())],
     ["serialize.loads", Function(): return serialize.loads(text())],
     ["time.make", Function(): return time.make(number(), number(), number())]]

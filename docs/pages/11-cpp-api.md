@@ -186,14 +186,14 @@ methods, grouped by role:
 | **Run code** | `runSource(src, chunkName = "<main>")` | Run a chunk in a **fresh** module scope; returns the value of its last expression, or `None`. |
 | | `runRepl(src)` | The same, in one scope that persists across `runRepl` calls. |
 | | `stringify(h)` | The `String()` of any value — what `io.print` shows. |
-| **Build values** | `makeInt(int64_t)` / `makeFloat(double)` / `makeBool(bool)` / `makeString(std::string)` | Make a Kirito value from a C++ scalar. |
+| **Build values** | `makeInt(int64_t)` / `makeFloat(double)` / `makeBool(bool)` / `makeString(std::string)` | Make a Kirito value from a C++ scalar. `makeString` takes UTF-8 only: other bytes throw `'utf-8' codec can't decode the bytes of a new String at byte <n>: invalid UTF-8 byte sequence`. |
 | | `none()` | The interned `None` handle. |
 | | `alloc(std::unique_ptr<Object>)` | Hand any `Object` to the VM; used for your own types. For built-in types prefer `Value(vm, x)` and the wrappers `List`/`Dict`/`Set`/`String`/… ([Section 5](#5-working-with-values-the-value-api)). |
 | **Register** | `registerGlobal(name, handle)` | Bind a name visible in all code, like a built-in. |
 | | `install<T>()` | Install a `NativeModule` subclass ([Section 7](#7-extending-adding-a-module)). |
 | | `registerSourceModule(name, src)` | Install a module whose body is Kirito source. |
 | | `addLibPath(dir)` | Add an import search directory (prefer the dispatcher's version). |
-| | `setArgs(argv)` | Set `arglist` for a directly-run file. |
+| | `setArgs(argv)` | Set `arglist` for a directly-run file. An argument that is not UTF-8 throws `'utf-8' codec can't decode command-line argument <n> at byte <b>: ...` (`<n>` from 1) and leaves `arglist` as it was. |
 | **Introspect** | `arena()` | The `ObjectArena` ([Section 16](#16-objectarena-in-arena-hpp)). |
 | | `dispatcher()` | The owning `KiritoDispatcher*`, or `nullptr` for a bare VM. |
 
@@ -804,7 +804,8 @@ if (f.compare(Value(vm, 0.1) + Value(vm, 0.2))) use(f.value());   // tolerant; `
 
 #### `String`
 
-Unicode text. Indexes and counts by **code point**; the raw UTF-8 is still one call away.
+Unicode text. Indexes and counts by **code point**; the raw UTF-8 is still one call away. Constructing one from
+bytes that are not UTF-8 throws (see [`StrVal`](#strval-in-builtins-hpp)).
 
 ```cpp
 class String : public Value {
@@ -1665,7 +1666,7 @@ access to the data.
 ```cpp
 class StrVal : public Object {
 public:
-    explicit StrVal(std::string v);
+    explicit StrVal(std::string v);                          // UTF-8 only; other bytes throw
     const std::string& value() const;
     bool isAscii() const;
     const std::vector<std::size_t>& codePointStarts() const; // lazy, cached
@@ -1673,7 +1674,14 @@ public:
 ```
 
 Immutable UTF-8 text, indexed and sliced by **code point**. An ASCII string needs no table, so its length and
-indexing are O(1). Any other string builds a table of code-point offsets on first use, once.
+indexing are O(1). Any other string builds a table of code-point offsets on first use, once. The constructor
+checks that the bytes are well-formed UTF-8 (no stray continuation bytes, overlong forms, surrogates or code points
+above U+10FFFF), so no String holds anything else: every public way to make one (`makeString`, `Value(vm, text)`,
+`String(vm, text)`, a string in a `List` / `Dict` / `Set` initializer or in `call({...})`) goes through it and
+throws `'utf-8' codec can't decode the bytes of a new String at byte <n>: invalid UTF-8 byte sequence`, allocating
+nothing. The check costs one pass over a non-ASCII string. The interpreter's own Strings built from other Strings
+skip it through an internal factory in namespace `detail`, which is not part of the API. Keep bytes that are not
+UTF-8 in a [`Bytes`](#bytesval-in-bytes-hpp).
 
 ### `BytesVal` (in `bytes.hpp`)
 
@@ -1750,7 +1758,12 @@ Stringification (in `builtins.hpp` / `collections.hpp`):
   shown as by itself.
 - `stringifyGuarded(this, ctx, open, close, emit)` — the cycle and depth guard for containers.
 
-UTF-8 (in `builtins.hpp`): `utf8Length(s)`, `utf8Starts(s)` (byte offset of each code point),
+UTF-8 (in `common.hpp`): `firstInvalidUtf8(bytes)` — the offset of the first byte that starts no character, or
+`nullopt`; `requireUtf8(bytes, source, start)` and `outsideText(bytes, source, start)` — throw `'utf-8' codec can't
+decode <source> at byte <start + offset>: invalid UTF-8 byte sequence` for such bytes (`outsideText` returns them
+otherwise), the check for text a native reads from a file, socket or the system; `readUtf8Chars(n, readRaw)` —
+the bytes of up to `n` characters of a byte source, completing a character its reads split; `utf8Width(lead)`.
+In `builtins.hpp`: `utf8Length(s)`, `utf8Starts(s)` (byte offset of each code point),
 `utf8DecodeAt(s, byteIndex)`, `utf8Encode(cp, out)` (appends), and `utf8ToUpperCp(cp)` / `utf8ToLowerCp(cp)` for
 ASCII, Latin-1 and Latin Extended-A letters. The readers accept invalid UTF-8 without reading out of bounds.
 `utf8Encode` throws `utf8Encode: U+<hex> is not a Unicode scalar value (above U+10FFFF or a surrogate)` for a
@@ -2003,7 +2016,7 @@ public:
     Handle makeBool(bool v) const;
     Handle makeInt   (int64_t v);
     Handle makeFloat (double v);
-    Handle makeString(std::string v);
+    Handle makeString(std::string v);            // UTF-8 only; other bytes throw
 
     // scopes
     Handle global() const;                       // the built-ins and your registerGlobal names
@@ -2411,7 +2424,7 @@ Keep the order in the order-sensitive kernels: the tests compare results bit for
 
 | Header | Purpose |
 |--------|---------|
-| `common.hpp` | `SourceSpan`, `TraceFrame`, `BinOp`/`UnOp`, `formatTraceback`, `toSize`, `parseDouble`, `floatClose`, limits |
+| `common.hpp` | `SourceSpan`, `TraceFrame`, `BinOp`/`UnOp`, `formatTraceback`, `toSize`, `parseDouble`, `floatClose`, limits, the UTF-8 checks (`firstInvalidUtf8`, `requireUtf8`, `outsideText`, `readUtf8Chars`) |
 | `exceptions.hpp` | `KiritoThrow`, `KiritoError`, `unhashableError` |
 | `handle.hpp` | `Handle`, `NamedArg`, `std::hash<Handle>` |
 | `hashmix.hpp` | `HashValue`, `hashInt`, `hashDouble`, `hashBytes`, the seeded bucket hashes |

@@ -1114,10 +1114,10 @@ var arange = Function(_rest, _named):
             throw "arange() got an unexpected keyword argument '" + name + "'"
         given[name] = _args.number(_named[name], name)
     if len(_rest) > 3:
-        throw "arange expects 1 to 3 positional arguments"
+        throw "arange() takes at most 3 positional argument(s) but " + String(len(_rest)) + " given"
     for name, value in zip(["stop"] if len(_rest) == 1 and "stop" not in given else ["start", "stop", "step"], _rest):
         if name in given:
-            throw "arange() got multiple values for '" + name + "'"
+            throw "arange() got multiple values for argument '" + name + "'"
         given[name] = _args.number(value, name)
     if "stop" not in given:
         throw "arange: missing stop"

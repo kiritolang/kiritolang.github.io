@@ -657,7 +657,9 @@ Every file runs with two names already bound in its scope:
 
 - **`arglist`** — a List of the command-line arguments the program was launched with (`arglist[0]`
   is the first; the program name is not included). Only the file **run directly** receives the
-  arguments; a file loaded via `import` gets a fresh **empty** `arglist`.
+  arguments; a file loaded via `import` gets a fresh **empty** `arglist`. The arguments are Strings, so each
+  must be UTF-8: one that is not stops `ki` before the program runs, with exit code 2 and `ki: 'utf-8' codec
+  can't decode command-line argument <n> at byte <b>: invalid UTF-8 byte sequence` (`<n>` counts from 1).
 - **`argmain`** — a Bool that is `True` when this file is the one being **run directly**, and `False`
   when it was loaded by another file via `import`. Guard a file's "run me" code with `if argmain:`
   so it stays dormant when

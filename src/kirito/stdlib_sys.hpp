@@ -79,6 +79,14 @@ inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& inv
     return d;
 }
 
+// Environment variables are outside bytes: a name or value that is not UTF-8 throws, naming the variable (a name
+// that is not UTF-8 cannot be quoted in the message, which must itself be text).
+inline void setEnvironmentEntry(KiritoVM& vm, Dict& d, const std::string& entry, std::size_t eq) {
+    std::string name = outsideText(entry.substr(0, eq), "an environment variable's name", 0);
+    std::string value = outsideText(entry.substr(eq + 1), environmentVariableSource(name), 0);
+    d.set(String(vm, std::move(name)), String(vm, std::move(value)));
+}
+
 // The native-binding idiom below re-uses `vm`/`self` as bound-method lambda parameters that
 // intentionally shadow the enclosing getAttr/setup `vm`/`self` (same VM, by design). Silence
 // -Wshadow for these mechanical bindings; it stays active in the evaluator/parser/lexer core.
@@ -126,7 +134,7 @@ public:
             std::string name = args[0].asStringRef("getenv");
             rejectNul(name, "getenv: the name");
             const std::optional<std::string> v = readEnvironmentVariableLocked(name);
-            if (v) return Value(vm, *v);
+            if (v) return detail::makeKnownString(vm, outsideText(*v, environmentVariableSource(name), 0));
             return args.opt(1, Value::None(vm));
         });
 
@@ -176,7 +184,7 @@ public:
                 for (LPCH p = block; *p; p += std::strlen(p) + 1) {
                     std::string entry(p);
                     std::size_t eq = entry.find('=');
-                    if (eq != std::string::npos && eq > 0) d.set(entry.substr(0, eq), Value(vm, entry.substr(eq + 1)));
+                    if (eq != std::string::npos && eq > 0) setEnvironmentEntry(vm, d, entry, eq);
                 }
                 ::FreeEnvironmentStringsA(block);
             }
@@ -185,7 +193,7 @@ public:
                 for (char** e = environ; *e; ++e) {
                     std::string entry(*e);
                     std::size_t eq = entry.find('=');
-                    if (eq != std::string::npos) d.set(entry.substr(0, eq), Value(vm, entry.substr(eq + 1)));
+                    if (eq != std::string::npos) setEnvironmentEntry(vm, d, entry, eq);
                 }
             }
 #endif

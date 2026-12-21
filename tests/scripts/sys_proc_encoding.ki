@@ -37,12 +37,8 @@ elif m == "argsraw":
 elif m == "argcount":
     io.write(String(len(arglist) - 1))
 elif m == "rawecho" or m == "rawechoerr":
-    # bytes, not text: a text read of stdin refuses bytes that are not UTF-8, and Kirito has no binary standard
-    # streams, so the POSIX device files carry them
-    with io.open("/dev/stdin", "rb") as f:
-        var data = f.read()
-    with io.open("/dev/stdout" if m == "rawecho" else "/dev/stderr", "wb") as f:
-        f.write(data)
+    # bytes, not text: a text read of stdin refuses bytes that are not UTF-8, so the binary methods carry them
+    (io.stdout if m == "rawecho" else io.stderr).write(io.stdin.readbytes())
 """
 var fh = io.open(helper, "w")
 discard fh.write(src)

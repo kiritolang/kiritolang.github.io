@@ -335,7 +335,7 @@ var _parseFstring = Function(raw, line, col, isRaw, bodyCol):
 # The offset of the first byte of `data` that starts no valid UTF-8 sequence (overlong forms and surrogates
 # included), or -1: common.hpp firstInvalidUtf8.
 var _LEAST = [0, 0, 128, 2048, 65536]
-var _firstInvalidUtf8 = Function(data):
+var firstInvalidUtf8 = Function(data):
     var i = 0
     var n = len(data)
     while i < n:
@@ -355,21 +355,19 @@ var _firstInvalidUtf8 = Function(data):
             return i
         i = i + size
     return -1
-# Source is UTF-8: a byte that starts no valid sequence would put a String literal out of its invariant.
-var _checkUtf8 = Function(src):
-    var data = src.encode()
-    try:
-        discard data.decode()
-        return None
-    catch String:
-        pass
-    var bad = _firstInvalidUtf8(data)
-    var newlines = List(filter(Function(i): return data[i] == 10, range(bad)))
+# Source is UTF-8: a byte that starts no valid sequence would put a String literal out of its invariant. A source
+# file arrives as its Bytes (a String cannot hold such bytes); this is its text, or the error at the first bad byte.
+var sourceText = Function(src):
+    if type(src) == "String":
+        return src
+    var bad = firstInvalidUtf8(src)
+    if bad < 0:
+        return src.decode()
+    var newlines = List(filter(Function(i): return src[i] == 10, range(bad)))
     lexError(len(newlines) + 1, bad - (newlines[-1] if len(newlines) > 0 else -1), "invalid UTF-8 in source")
 
 # The main entry point: source -> list of tokens.
 var tokenize = Function(src):
-    _checkUtf8(src)
     var n = len(src)
     var i = 0
     var line = 1

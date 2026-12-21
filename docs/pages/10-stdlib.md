@@ -664,18 +664,27 @@ The `stream =` keyword redirects a single call.
 - `input([prompt], stream = io.stdin) → String` — write `prompt` to `io.stdout` if given, then read one line,
   returned without its newline. At the end of the input it returns `""`, like an empty line; iterate over
   `io.stdin` to tell the two apart.
-- `read([n], stream = io.stdin) → String` — read up to `n` bytes, or everything if `n` is omitted or negative.
+- `read([n], stream = io.stdin) → String` — read up to `n` characters, or everything if `n` is omitted or
+  negative.
 - `stdout` — the current output stream.
 - `stderr` — the current error stream.
 - `stdin` — the current input stream.
 - `__stdout__`, `__stderr__`, `__stdin__` — the original streams, for restoring them.
 
-The original streams have the methods `write(data)` (a String only), `read([size])`, `readline()`, `flush()`
-and `close()`, which does nothing. Writing to `stdin` or reading from an output stream throws. Iterating over
-`io.stdin` yields its lines as they arrive. On Windows a `\r` at the end of a line of standard input is
-removed. Standard input is read as text, so it must be UTF-8: a line or read holding other bytes throws
-`'utf-8' codec can't decode stdin at byte <n>: invalid UTF-8 byte sequence`, where `<n>` counts every byte
-read from standard input so far; the line is consumed, and the next read goes on after it.
+The original streams have the methods `write(data)`, `read([size])`, `readbytes([size])`, `readline()`,
+`flush()` and `close()`, which does nothing. Writing to `stdin` or reading from an output stream throws.
+Iterating over `io.stdin` yields its lines as they arrive. On Windows a `\r` at the end of a line of standard
+input is removed.
+
+- `write(data: String | Bytes) → None` — write the text, or the bytes as they are: Bytes are how a program
+  writes binary data to `stdout` or `stderr`.
+- `read([size]) → String` — up to `size` characters, or the rest; `readline()` one line, without its newline.
+- `readbytes([size]) → Bytes` — up to `size` bytes, or the rest, whatever they are: how a program reads binary
+  standard input. Text and byte reads take from the same input, in order.
+
+Text read from standard input must be UTF-8: a line or read holding other bytes throws `'utf-8' codec can't
+decode stdin at byte <n>: invalid UTF-8 byte sequence`, where `<n>` counts every byte read from standard input
+so far; the line is consumed, and the next read goes on after it.
 
 ### Files and buffers
 
@@ -696,16 +705,19 @@ A final `b` (`"rb"`, `"wb"`, `"ab"`, `"r+b"`) selects **binary** mode, in which 
 Both modes transfer bytes unchanged on every platform: there is no newline translation, so a line of a Windows
 text file keeps its `\r`. A text-mode read returns Strings, which hold UTF-8, so what it reads must be UTF-8:
 other bytes throw `'utf-8' codec can't decode file '<path>' at byte <n>: invalid UTF-8 byte sequence`, where
-`<n>` counts from the start of the file. Read such a file in binary mode and `decode` it. Positions and sizes
-count **bytes**, not characters, also in text mode, so a text-mode `read(size)` that would end inside a
-multi-byte character throws the same way; count bytes in binary mode.
+`<n>` counts from the start of the file. Read such a file in binary mode and `decode` it. A text-mode
+`read(size)` counts **characters**, so it never ends inside one; in binary mode it counts bytes. Positions
+(`seek`, `tell`) count **bytes** in both modes, so `tell()` after reading `"é"` has moved by 2, and a `seek` to
+a byte inside a character makes the next text read throw at that byte.
 
 ### File object
 
 Reading from a file not opened for reading, writing to one not opened for writing, and any operation but
 `close` on a closed file throw. Iterating yields the remaining lines one at a time, without their newlines.
 
-- `f.read([size]) → String | Bytes` — read up to `size` bytes, or the rest of the file.
+- `f.read([size]) → String | Bytes` — read up to `size` characters (text mode) or bytes (binary mode), or the
+  rest of the file.
+- `f.readbytes([size]) → Bytes` — read up to `size` bytes, or the rest, as Bytes in either mode.
 - `f.readline() → String | Bytes` — read one line, without its newline. At the end of the file it returns
   `""`, like an empty line; iterate to tell the two apart.
 - `f.readlines() → List` — all remaining lines.
@@ -726,18 +738,22 @@ the error is printed to `stderr` and the exit code is `1`. An error while garbag
 
 ### BytesIO object
 
-Holds up to 256 MiB. Reading always returns Strings. `len(b)` is the size of the buffer. It is not iterable.
+Holds up to 256 MiB, as bytes. `read`, `readline` and `getvalue` return Strings, so what they return must be
+UTF-8: other bytes throw `'utf-8' codec can't decode BytesIO at byte <n>: invalid UTF-8 byte sequence`, `<n>`
+counting from the start of the buffer (a read that throws has moved the cursor past what it read). `readbytes`
+returns any bytes. `len(b)` is the size of the buffer. It is not iterable.
 
 - `b.write(data: String | Bytes) → Integer` — write at the cursor, overwriting and extending; returns the byte
   count.
 - `b.writelines(lines) → None` — write each String or Bytes of an iterable.
-- `b.read([size]) → String` — read up to `size` bytes from the cursor, or the rest.
+- `b.read([size]) → String` — read up to `size` characters from the cursor, or the rest.
+- `b.readbytes([size]) → Bytes` — read up to `size` bytes from the cursor, or the rest.
 - `b.readline() → String` — read one line, without its newline (`""` at the end).
 - `b.getvalue() → String` — the whole content, wherever the cursor is.
 - `b.seek(offset: Integer, whence: Integer = 0) → Integer` — move the cursor and return its position. A
   position before the start becomes `0` (a File throws). Writing after a position past the end fills the gap
   with zero bytes.
-- `b.tell() → Integer` — the cursor position.
+- `b.tell() → Integer` — the cursor position, in bytes.
 - `b.size() → Integer` — the same as `len(b)`.
 - `b.truncate() → Integer` — cut the buffer at the cursor, or extend it with zero bytes; returns the new size.
 - `b.flush() → None` — does nothing.
@@ -1009,7 +1025,11 @@ Cookies given in the options are sent with that call and not stored.
 
 ### Response object
 
-Every attribute is also available by index (`r["status"]`).
+Every attribute is also available by index (`r["status"]`). The status line and the headers become Strings
+when the response arrives, so they must be UTF-8: other bytes make the request throw `'utf-8' codec can't decode
+the HTTP header '<name>' from <url> at byte <n>` (for a value; the offset counts from its start), `... an HTTP
+header name from <url> ...` or `... the HTTP status line from <url> ...`. Cookies and the `Location` a redirect
+follows come from headers, so they are covered too.
 
 - `r.status → Integer` — the status code (alias `r.statuscode`).
 - `r.reason → String` — the reason phrase.
@@ -1028,10 +1048,13 @@ Every attribute is also available by index (`r["status"]`).
 ### URL helpers
 
 - `quote(s: String) → String` — percent-encode everything but letters, digits and `-._~`.
-- `unquote(s: String) → String` — decode percent escapes, and `+` to a space. A malformed escape is kept.
+- `unquote(s: String) → String` — decode percent escapes, and `+` to a space. A malformed escape is kept. The
+  decoded bytes must be UTF-8: `unquote("%FF")` throws `'utf-8' codec can't decode unquote('%FF') at byte 0:
+  invalid UTF-8 byte sequence`.
 - `urlencode(params: Dict) → String` — build a `k=v&…` query string from the texts of the keys and values.
 - `parseqs(query: String) → Dict` — parse a query string. The last of duplicate keys wins; a pair with an
-  empty key is dropped, and a key without `=` has the value `""`.
+  empty key is dropped, and a key without `=` has the value `""`. Keys and values are decoded as by
+  `unquote`; bytes that are not UTF-8 throw, naming `parseqs('<query>')`.
 - `urlsplit(url: String) → Dict` — split into `scheme`, `host`, `port`, `path`, `query` and `fragment`, all
   Strings and empty if absent (`port` too, use `Integer(d["port"])`). Only a leading `name://` is a scheme. A user name
   and password are dropped, and an IPv6 host keeps its brackets. The text before the first `/` is taken as the
@@ -1282,10 +1305,12 @@ io.print(path.splitext(full)[1])                       # => .csv
 - `getsize(path: String) → Integer` — the size of a file in bytes; throws for a directory or a missing file.
   Errors of the system name the path and the system's reason: `getsize: 'x.txt': No such file or directory`.
 - `listdir(path: String) → List` — the names in a directory, hidden ones included, in no particular order. A
-  missing or unreadable directory gives `[]`.
+  missing or unreadable directory gives `[]`. A name that is not UTF-8 (Linux allows any bytes but `/` and NUL)
+  throws `'utf-8' codec can't decode a name in directory '<path>' at byte <n>: invalid UTF-8 byte sequence`.
 - `walk(dir: String) → List` — the paths of all files under `dir`, recursively, each starting with `dir`.
   Directories themselves are not listed, links to directories not followed, unreadable ones skipped; a missing
-  `dir` gives `[]`.
+  `dir` gives `[]`. A path that is not UTF-8 throws as for `listdir`, naming `a path under directory '<dir>'`
+  and the byte in that path.
 - `getcwd() → String` — the current working directory. If it has been removed (possible on POSIX), it has no
   path and `getcwd` throws.
 - `gettempdir() → String` — the system's temporary directory: the first of `TMPDIR`, `TMP`, `TEMP` and the
@@ -1711,6 +1736,10 @@ The process, its environment, and other programs.
 - `unsetenv(name: String) → None` — remove a variable; one that is not set is no error. A name the system
   refuses (`""`, or one holding `=`) throws, as for `setenv`.
 - `environ() → Dict` — a copy of all variables.
+
+A variable's value becomes a String, so it must be UTF-8: `getenv` and `environ` throw `'utf-8' codec can't
+decode the environment variable '<name>' at byte <n>: invalid UTF-8 byte sequence` (`environ` for the first
+such variable it meets; for a name that is not UTF-8 it says `an environment variable's name`).
 - `traceback() → String` — where the last caught error came from, `""` if there was none. Useful in a `catch`.
 - `exit(code: Integer = 0)` — end the process **at once**, also from a worker. Only the low 8 bits of `code`
   count on POSIX (`256` → `0`, `-1` → `255`). `None` means `0`. Any other value is printed to `stderr` and the
@@ -1721,7 +1750,8 @@ standard streams is kept; files that other `parallel` workers have open are not 
 
 A name or value that contains a NUL character throws. The environment is shared by all `parallel` workers, and
 these functions may be called from any of them. On Windows, variables go through the ANSI code page, so
-characters outside it may be lost.
+characters outside it may be lost, and non-ASCII text is UTF-8 (and readable) only when that code page is
+UTF-8.
 
 ### Running external programs
 

@@ -288,15 +288,76 @@ inline std::optional<std::size_t> firstInvalidUtf8(std::string_view s) {
     return std::nullopt;
 }
 
-// Bytes from outside the program (a text file, standard input, a process's output, an HTTP body) as the content of
-// a String: they must be well-formed UTF-8, or later String operations would work on bytes that are no characters.
-// `source` names where they came from; `start` is the offset of their first byte there, if known (a pipe has none).
-inline std::string outsideText(std::string bytes, std::string_view source, std::optional<uint64_t> start) {
+// Bytes that must be UTF-8 to become a String's content: they must be well-formed, or later String operations would
+// work on bytes that are no characters. `source` names where they came from; `start` is the offset of their first
+// byte there, if known (a pipe has none).
+inline void requireUtf8(std::string_view bytes, std::string_view source, std::optional<uint64_t> start) {
     const auto bad = firstInvalidUtf8(bytes);
-    if (!bad) return bytes;
+    if (!bad) return;
     const std::string where = start ? " at byte " + std::to_string(*start + *bad)
                                     : " at byte " + std::to_string(*bad) + " of the text read";
     throw KiritoError("'utf-8' codec can't decode " + std::string(source) + where + ": invalid UTF-8 byte sequence");
+}
+// Bytes from outside the program (a text file, standard input, a process's output, an HTTP body, an environment
+// variable, a directory listing) as the content of a String.
+inline std::string outsideText(std::string bytes, std::string_view source, std::optional<uint64_t> start) {
+    requireUtf8(bytes, source, start);
+    return bytes;
+}
+
+// An error message as text a String can hold, for a `catch` to bind: a message quoting outside data (a corrupt
+// serialized class name, say) may hold bytes that are not UTF-8, which are shown as \xhh, as the lexer shows a bad
+// byte. Catching an error must not fail on its own message.
+inline std::string diagnosticText(std::string_view message) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out;
+    std::size_t at = 0;
+    while (const auto bad = firstInvalidUtf8(message.substr(at))) {
+        const auto byte = static_cast<unsigned char>(message[at + *bad]);
+        out.append(message.substr(at, *bad)).append("\\x").append(1, kHex[byte >> 4]).append(1, kHex[byte & 0xF]);
+        at += *bad + 1;
+    }
+    return out.append(message.substr(at));
+}
+
+// Bytes of the UTF-8 code point whose lead byte is `lead` (1 for a byte that cannot lead one, so a
+// malformed string still advances).
+inline std::size_t utf8Width(unsigned char lead) {
+    return lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 1;
+}
+inline bool isUtf8Continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0u) == 0x80u; }
+// How many continuation bytes the last character of `bytes` still lacks: a read by size can stop inside one.
+inline std::size_t utf8MissingTail(std::string_view bytes) {
+    std::size_t lead = bytes.size();
+    while (lead > 0 && bytes.size() - lead < 4 && isUtf8Continuation(bytes[lead - 1])) --lead;
+    if (lead == 0) return 0;
+    const std::size_t width = utf8Width(static_cast<unsigned char>(bytes[lead - 1])), have = bytes.size() - lead + 1;
+    return width > have ? width - have : 0;
+}
+inline std::size_t utf8Count(std::string_view bytes) {
+    return static_cast<std::size_t>(std::count_if(bytes.begin(), bytes.end(), [](char b) { return !isUtf8Continuation(b); }));
+}
+// Up to `chars` characters of a byte source, as their bytes, wherever the source's own buffering splits them.
+// `readRaw(k)` returns up to k bytes, fewer only at the end. A character takes at least one byte, so asking for as
+// many bytes as characters are still wanted never reads past the last one: a pipe or terminal is not drained
+// beyond what the caller asked for. Every round gets at least a quarter of what it asks for (a character has at
+// most four bytes), so the rounds are O(log chars) and the bytes read O(chars). Bytes that are not UTF-8 stop the
+// read early; the caller's check reports them.
+template <class ReadRaw>
+std::string readUtf8Chars(std::size_t chars, ReadRaw&& readRaw) {
+    std::string out;
+    std::size_t have = 0;
+    while (have < chars) {
+        const std::size_t want = chars - have;
+        std::string chunk = readRaw(want);
+        const bool ended = chunk.size() < want;
+        if (const std::size_t missing = utf8MissingTail(chunk); missing > 0) chunk += readRaw(missing);
+        have += utf8Count(chunk);
+        const bool invalid = firstInvalidUtf8(chunk).has_value();
+        out += chunk;
+        if (ended || invalid) break;
+    }
+    return out;
 }
 
 // Integer arithmetic is exact or it throws: an Integer is a 64-bit two's-complement number, and a result outside

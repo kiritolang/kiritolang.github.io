@@ -289,6 +289,14 @@ void scopesAndArguments() {
     vm.setArgs({"keep"});
     vm.collectGarbage();
     CHECK(strOf(vm, vm.runSource("arglist\n")) == "['keep']");
+    // Arguments are Strings, so they must be UTF-8: the error names the argument (counted from 1) and the byte. The
+    // arguments set before stay.
+    CHECK_THROWS_MSG(vm.setArgs({"fine", "caf\xc3"}),
+                     "'utf-8' codec can't decode command-line argument 2 at byte 3: invalid UTF-8 byte sequence");
+    CHECK_THROWS_MSG(vm.setArgs({"\xff"}), "command-line argument 1 at byte 0");
+    CHECK(strOf(vm, vm.runSource("arglist\n")) == "['keep']");
+    vm.setArgs({"caf\xc3\xa9", "\xf0\x9f\x98\x80"});
+    CHECK(strOf(vm, vm.runSource("List(map(len, arglist))\n")) == "[4, 1]");
 }
 
 // ---- registering ----------------------------------------------------------------------------------------

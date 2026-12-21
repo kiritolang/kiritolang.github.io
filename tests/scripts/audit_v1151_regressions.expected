@@ -42,9 +42,9 @@ A06-3 ok
 A06-3 sorted cyclic lists ended
 A06-3 mixed sort keys: type 'Integer' does not support the binary operator '<' with 'String'
 A06-3 huge repeat: repeated List too large
-A09-3 method: 'meth' takes 1 positional argument(s) but 2 were given
-A09-3 constructor: '_init_' takes 1 positional argument(s) but 3 were given
-A09-3 function: 'plain' takes 1 positional argument(s) but 2 were given
+A09-3 method: meth() takes at most 1 positional argument(s) but 2 given
+A09-3 constructor: Box() takes at most 1 positional argument(s) but 3 given
+A09-3 function: plain() takes at most 1 positional argument(s) but 2 given
 A01-1 ok
 A01-4 ok
 A13-1 load in a fresh VM ok

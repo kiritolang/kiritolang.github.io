@@ -1,0 +1,13 @@
+getvalue error: 'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence
+read() error: 'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence tell 15
+read(3) ['ok '] read(1) error: 'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence tell 4
+readline error: 'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence then ['next line']
+io.read error: 'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence
+io.input error: 'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence then ['next line']
+readbytes b'ok \xff\nnext line\n' readbytes(2) at 1 1 b'k '
+surrogate error: 'utf-8' codec can't decode BytesIO at byte 1: invalid UTF-8 byte sequence
+overlong error: 'utf-8' codec can't decode BytesIO at byte 0: invalid UTF-8 byte sequence
+cut short error: 'utf-8' codec can't decode BytesIO at byte 2: invalid UTF-8 byte sequence
+stray continuation error: 'utf-8' codec can't decode BytesIO at byte 0: invalid UTF-8 byte sequence
+above U+10FFFF error: 'utf-8' codec can't decode BytesIO at byte 1: invalid UTF-8 byte sequence
+valid ['aé'] ['€😀'] ['\x00'] True 12

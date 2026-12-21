@@ -2498,17 +2498,17 @@ public:
             bool hasStart = false, hasStop = false, hasStep = false;
             auto fv = [&](Handle h, const char* w) { return Value(vm, h).asFloat(w); };
             for (const auto& na : named) {
-                if (na.name == "start") { if (hasStart) throw KiritoError("arange() got multiple values for 'start'"); start = fv(na.value, "start"); hasStart = true; }
-                else if (na.name == "stop") { if (hasStop) throw KiritoError("arange() got multiple values for 'stop'"); stop = fv(na.value, "stop"); hasStop = true; }
-                else if (na.name == "step") { if (hasStep) throw KiritoError("arange() got multiple values for 'step'"); step = fv(na.value, "step"); hasStep = true; }
+                if (na.name == "start") { if (hasStart) throw repeatedArgumentError("arange", "start"); start = fv(na.value, "start"); hasStart = true; }
+                else if (na.name == "stop") { if (hasStop) throw repeatedArgumentError("arange", "stop"); stop = fv(na.value, "stop"); hasStop = true; }
+                else if (na.name == "step") { if (hasStep) throw repeatedArgumentError("arange", "step"); step = fv(na.value, "step"); hasStep = true; }
                 else throw unexpectedKeywordError("arange", na.name);
             }
-            if (a.size() > 3) throw KiritoError("arange expects 1 to 3 positional arguments");
+            if (a.size() > 3) throwTooManyPositional("arange", 3, a.size());
             if (a.size() == 1 && !hasStop) { stop = fv(a[0], "stop"); hasStop = true; }  // arange(stop) overload
             else {
-                if (a.size() >= 1) { if (hasStart) throw KiritoError("arange() got multiple values for 'start'"); start = fv(a[0], "start"); hasStart = true; }
-                if (a.size() >= 2) { if (hasStop) throw KiritoError("arange() got multiple values for 'stop'"); stop = fv(a[1], "stop"); hasStop = true; }
-                if (a.size() >= 3) { if (hasStep) throw KiritoError("arange() got multiple values for 'step'"); step = fv(a[2], "step"); hasStep = true; }
+                if (a.size() >= 1) { if (hasStart) throw repeatedArgumentError("arange", "start"); start = fv(a[0], "start"); hasStart = true; }
+                if (a.size() >= 2) { if (hasStop) throw repeatedArgumentError("arange", "stop"); stop = fv(a[1], "stop"); hasStop = true; }
+                if (a.size() >= 3) { if (hasStep) throw repeatedArgumentError("arange", "step"); step = fv(a[2], "step"); hasStep = true; }
             }
             if (!hasStop) throw KiritoError("arange: missing stop");
             if (step == 0) throw KiritoError("arange step must be non-zero");

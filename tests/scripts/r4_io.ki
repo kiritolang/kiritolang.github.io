@@ -324,7 +324,7 @@ n = n + 1
 assert type(b.read()) == "String", "BytesIO.read returns a String"
 b.seek(0)
 n = n + 1
-assert b.read(5) == "01234", "BytesIO.read(n) reads n bytes"
+assert b.read(5) == "01234", "BytesIO.read(n) reads n characters"
 n = n + 1
 assert type(b.getvalue()) == "String", "BytesIO.getvalue returns a String"
 n = n + 1

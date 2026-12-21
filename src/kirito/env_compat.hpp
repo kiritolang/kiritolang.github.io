@@ -49,6 +49,9 @@ inline std::optional<std::string> readEnvironmentVariable(const std::string& nam
 #endif
 }
 
+// How an error names a variable whose value is not UTF-8 (a String cannot hold it).
+inline std::string environmentVariableSource(const std::string& name) { return "the environment variable '" + name + "'"; }
+
 // readEnvironmentVariable for a caller that does not hold envMutex().
 inline std::optional<std::string> readEnvironmentVariableLocked(const std::string& name) {
     std::lock_guard<std::mutex> lock(envMutex());

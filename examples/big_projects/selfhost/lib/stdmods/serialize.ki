@@ -104,7 +104,7 @@ class _Reader:
         catch String as e:                # no digits, or too many
             _corrupt("malformed number")
         if end < len(token):
-            _corrupt("trailing characters in number '" + _os.rawtext(token.encode("latin-1")) + "'")
+            _corrupt("trailing characters in number '" + _os.escapedtext(token.encode("latin-1")) + "'")
         return value
     # The same, many at once while they are as dumps() writes them.
     var integers = Function(self, count):
@@ -149,7 +149,10 @@ class _Reader:
             self.at = self.at + 1
         out.append(part[:missing])
         self.parts[self.at] = part[missing:]
-        return _os.rawtext(" ".join(out).encode("latin-1"))
+        return " ".join(out)                      # one character per byte (latin-1), as the data is read
+    # A String's text must be UTF-8; a name is only looked up or quoted (stdlib_serde.hpp).
+    var string = Function(self): return _os.text(self.text().encode("latin-1"), "a String in the serialized data", 0)
+    var name = Function(self): return _os.escapedtext(self.text().encode("latin-1"))
     var record = Function(self):
         var tag = self.token()
         switch tag:
@@ -159,19 +162,21 @@ class _Reader:
                 return [tag, "", "", self.integer(), []]
             case "F":
                 return [tag, "", "", self.float(), []]
-            case "S", "M":
-                return [tag, self.text(), "", 0, []]
+            case "S":
+                return [tag, self.string(), "", 0, []]
+            case "M":
+                return [tag, self.name(), "", 0, []]
             case "Y":
                 if not self.current:
                     throw "bad serialization tag 'Y'"
-                var bytes = self.text()
+                var bytes = self.string()
                 if any(map(Function(c): return ord(c) > 255, bytes)):
                     _corrupt("a Bytes record holds a character above U+00FF")
                 return [tag, bytes, "", 0, []]
         if tag not in _NAMED and tag not in _COUNTED:
-            throw "bad serialization tag '" + _os.rawtext(tag.encode("latin-1")) + "'"
-        var text = self.text() if tag in _NAMED else ""
-        var name = self.text() if tag == "C" or tag == "U" and self.current else ""
+            throw "bad serialization tag '" + _os.escapedtext(tag.encode("latin-1")) + "'"
+        var text = self.name() if tag in _NAMED else ""
+        var name = self.name() if tag == "C" or tag == "U" and self.current else ""
         var eager = self.integer() if tag == "C" else 0
         var count = 1 if tag == "P" or tag == "Q" else self.count() * (2 if tag in _PAIRED else 1)
         return [tag, text, name, eager, self.integers(count)]
@@ -211,8 +216,9 @@ class _Reader:
             if len(out) < count:
                 out.append(self.record())
         return out
-var loads = Function(text : String):
-    var reader = _Reader(_args.string(text, "loads").encode())
+var loads = Function(text : String): return _loadBytes(_args.string(text, "loads").encode())
+var _loadBytes = Function(data):
+    var reader = _Reader(data)
     var header = reader.token()
     if header != "KSER2" and header != "KSER1":
         throw "bad serialization header"
@@ -239,4 +245,4 @@ var save = Function(value, path : String):
         discard file.write(data)
 var load = Function(path : String):
     with _opened(path, "rb", "load", "loading") as file:
-        return loads(_os.rawtext(file.read()))
+        return _loadBytes(file.read())

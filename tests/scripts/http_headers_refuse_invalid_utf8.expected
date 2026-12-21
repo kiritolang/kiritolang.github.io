@@ -1,0 +1,6 @@
+/value error: 'utf-8' codec can't decode the HTTP header 'X-Bad' from <base>/value at byte 1: invalid UTF-8 byte sequence
+/name error: 'utf-8' codec can't decode an HTTP header name from <base>/name at byte 2: invalid UTF-8 byte sequence
+/reason error: 'utf-8' codec can't decode the HTTP status line from <base>/reason at byte 14: invalid UTF-8 byte sequence
+/cookie error: 'utf-8' codec can't decode the HTTP header 'Set-Cookie' from <base>/cookie at byte 2: invalid UTF-8 byte sequence
+/redirect error: 'utf-8' codec can't decode the HTTP header 'Location' from <base>/redirect at byte 2: invalid UTF-8 byte sequence
+/valid 200 Fine é é€😀 ok

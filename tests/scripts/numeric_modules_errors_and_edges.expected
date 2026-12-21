@@ -228,8 +228,8 @@ ragged !! Matrix rows must have equal length
 Bool element !! Matrix element expected a number, got 'Bool'
 flat list !! Matrix expects a nested list of rows
 rows keyword -> [2, 3]
-rows twice !! Matrix() got multiple values for 'rows'
-cols twice !! Matrix() got multiple values for 'cols'
+rows twice !! Matrix() got multiple values for argument 'rows'
+cols twice !! Matrix() got multiple values for argument 'cols'
 rows only !! Matrix expects a nested list or (rows, cols)
 negative !! Matrix dimensions must be non-negative
 three positional !! Matrix expects a nested list or (rows, cols)

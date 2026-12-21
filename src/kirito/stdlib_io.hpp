@@ -31,6 +31,14 @@ inline const std::string& ioRawBytes(KiritoVM& vm, Handle h, const char* who) {
     throw KiritoError(std::string(who) + " expects a String or Bytes");
 }
 
+// The size argument of read / readbytes: up to that many (characters or bytes), or the rest when it is absent or
+// negative.
+inline std::optional<std::size_t> readSizeArg(KiritoVM& vm, std::span<const Handle> a, const char* who) {
+    if (a.empty()) return std::nullopt;
+    const int64_t want = Value(vm, a[0]).asInt(who);
+    return want >= 0 ? std::optional<std::size_t>(toSize(want)) : std::nullopt;
+}
+
 // The native-binding idiom below re-uses `vm`/`self` as bound-method lambda parameters that
 // intentionally shadow the enclosing getAttr/setup `vm`/`self` (same VM, by design). Silence
 // -Wshadow for these mechanical bindings; it stays active in the evaluator/parser/lexer core.
@@ -48,7 +56,9 @@ inline const std::string& ioRawBytes(KiritoVM& vm, Handle h, const char* who) {
 struct IoStream {
     virtual ~IoStream() = default;
     virtual void streamWrite(const std::string&) { throw KiritoError("stream is not writable"); }
+    // Text: `n` counts characters. Bytes: `n` counts bytes. nullopt reads the rest.
     virtual std::string streamRead(std::optional<std::size_t>) { throw KiritoError("stream is not readable"); }
+    virtual std::string streamReadBytes(std::optional<std::size_t>) { throw KiritoError("stream is not readable"); }
     virtual std::string streamReadLine() { throw KiritoError("stream is not readable"); }
     virtual void streamFlush() {}
 };
@@ -117,7 +127,7 @@ public:
     // Wrap raw bytes read from the stream as a Bytes (binary mode) or a String (text mode).
     Handle wrapRead(KiritoVM& vm, std::string s, std::size_t consumed) {
         if (binary) return vm.alloc(std::make_unique<BytesVal>(std::move(s)));
-        return vm.makeString(text(std::move(s), consumed));
+        return detail::makeKnownString(vm, text(std::move(s), consumed));
     }
     // One line, without its newline, and how many bytes it took from the file; nullopt at the end.
     std::optional<std::pair<std::string, std::size_t>> nextLine() {
@@ -134,10 +144,11 @@ public:
     }
     // io.read and io.input take a File as text, whatever its mode: they return Strings.
     std::string streamRead(std::optional<std::size_t> n) override {
-        std::string bytes = readBytes(n);
+        std::string bytes = n ? readUtf8Chars(*n, [this](std::size_t k) { return readBytes(k); }) : readBytes(n);
         const std::size_t consumed = bytes.size();
         return text(std::move(bytes), consumed);
     }
+    std::string streamReadBytes(std::optional<std::size_t> n) override { return readBytes(n); }
     std::string streamReadLine() override {
         auto line = nextLine();
         return line ? text(std::move(line->first), line->second) : std::string();
@@ -215,7 +226,7 @@ public:
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"read(size) -> String", "readline() -> String", "readlines() -> List",
+        return {"read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "readlines() -> List",
                 "write(data)", "writelines(lines)", "seek(offset, whence) -> Integer", "tell() -> Integer",
                 "flush()", "close()"};
     }
@@ -228,15 +239,15 @@ public:
         };
         if (name == "read")
             return bind("read", {"size"}, [self, file](KiritoVM& vm, std::span<const Handle> a) {
-                std::optional<std::size_t> n;
-                if (!a.empty()) {
-                    int64_t want = Value(vm, a[0]).asInt("read");
-                    if (want >= 0) n = toSize(want);
-                }
+                const auto n = readSizeArg(vm, a, "read");
                 auto& f = file(vm, self);
-                std::string bytes = f.readBytes(n);
-                const std::size_t consumed = bytes.size();
-                return f.wrapRead(vm, std::move(bytes), consumed);      // Bytes if binary, else String
+                if (f.binary) return vm.alloc(std::make_unique<BytesVal>(f.readBytes(n)));
+                return detail::makeKnownString(vm, f.streamRead(n));
+            });
+        if (name == "readbytes")
+            return bind("readbytes", {"size"}, [self, file](KiritoVM& vm, std::span<const Handle> a) {
+                const auto n = readSizeArg(vm, a, "readbytes");
+                return vm.alloc(std::make_unique<BytesVal>(file(vm, self).readBytes(n)));
             });
         if (name == "readline")
             return bind("readline", {}, [self, file](KiritoVM& vm, std::span<const Handle>) {
@@ -354,13 +365,19 @@ public:
         std::copy(data.begin(), data.end(), buf.begin() + static_cast<std::ptrdiff_t>(pos));
         pos += data.size();
     }
-    std::string streamRead(std::optional<std::size_t> n) override {
+    std::string streamReadBytes(std::optional<std::size_t> n) override {
         if (pos >= buf.size()) return "";           // cursor at/past end (e.g. after seek-beyond-end)
         const std::size_t from = toSize(pos), avail = buf.size() - from;
         std::size_t take = n ? std::min(avail, *n) : avail;
         std::string out = buf.substr(from, take);
         pos += out.size();
         return out;
+    }
+    // The buffer's content as text must be UTF-8 like any other outside bytes: it may hold anything written.
+    std::string streamRead(std::optional<std::size_t> n) override {
+        const uint64_t start = pos;
+        std::string bytes = n ? readUtf8Chars(*n, [this](std::size_t k) { return streamReadBytes(k); }) : streamReadBytes(n);
+        return outsideText(std::move(bytes), "BytesIO", start);
     }
     std::string streamReadLine() override {
         if (pos >= buf.size()) return "";           // cursor at/past end: nothing to read
@@ -369,11 +386,11 @@ public:
         std::string out = buf.substr(from, end - from);
         pos = end;
         if (!out.empty() && out.back() == '\n') out.pop_back();  // strip trailing newline, like getline
-        return out;
+        return outsideText(std::move(out), "BytesIO", from);
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"read(size) -> String", "readline() -> String", "write(data) -> Integer", "writelines(lines)",
+        return {"read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "write(data) -> Integer", "writelines(lines)",
                 "getvalue() -> String", "seek(offset, whence) -> Integer", "tell() -> Integer",
                 "size() -> Integer", "truncate() -> Integer", "flush()", "close()"};
     }
@@ -419,17 +436,22 @@ public:
                     int64_t want = Value(vm, a[0]).asInt("read");   // throw on a non-Integer size, not silently read-all
                     if (want >= 0) n = toSize(want);
                 }
-                return vm.makeString(io(vm, self).streamRead(n));
+                return detail::makeKnownString(vm, io(vm, self).streamRead(n));
+            });
+        if (name == "readbytes")
+            return bind("readbytes", {"size"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                const auto n = readSizeArg(vm, a, "readbytes");
+                return vm.alloc(std::make_unique<BytesVal>(io(vm, self).streamReadBytes(n)));
             });
         if (name == "readline")
             return bind("readline", {}, [self, io](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                return vm.makeString(io(vm, self).streamReadLine());
+                return detail::makeKnownString(vm, io(vm, self).streamReadLine());
             });
         if (name == "flush")
             return bind("flush", {}, [](KiritoVM& vm, std::span<const Handle>) -> Handle { return vm.none(); });
         if (name == "getvalue")
             return bind("getvalue", {}, [self, io](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                return vm.makeString(io(vm, self).buf);
+                return detail::makeKnownString(vm, outsideText(io(vm, self).buf, "BytesIO", 0));
             });
         if (name == "tell")
             return bind("tell", {}, [self, io](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -507,10 +529,16 @@ public:
     const char* target() const { return dir == Dir::Out ? "<stdout>" : dir == Dir::Err ? "<stderr>" : "<stdin>"; }
     std::string streamRead(std::optional<std::size_t> n) override {
         if (dir != Dir::In) throw KiritoError("a write stream is not readable");
-        std::string bytes = readBytes(n);
+        std::string bytes = n ? readUtf8Chars(*n, [](std::size_t k) { return readBytes(k); }) : readBytes(n);
         const uint64_t start = consumed;
         consumed += bytes.size();
         return outsideText(std::move(bytes), "stdin", start);
+    }
+    std::string streamReadBytes(std::optional<std::size_t> n) override {
+        if (dir != Dir::In) throw KiritoError("a write stream is not readable");
+        std::string bytes = readBytes(n);
+        consumed += bytes.size();
+        return bytes;
     }
     static std::string readBytes(std::optional<std::size_t> n) {
         if (!n) { std::stringstream ss; ss << std::cin.rdbuf(); return ss.str(); }
@@ -551,7 +579,7 @@ public:
         std::optional<Handle> next(KiritoVM& vm) override {
             auto line = static_cast<StdStream&>(vm.arena().deref(src)).nextLine();
             if (!line) return std::nullopt;
-            return vm.makeString(std::move(*line));
+            return detail::makeKnownString(vm, std::move(*line));
         }
     };
     std::unique_ptr<LazyIterator> lazyIterate(KiritoVM&, Handle self) override {
@@ -564,12 +592,12 @@ public:
         if (dir != Dir::In) return std::nullopt;
         RootScope rs(vm);
         std::vector<Handle> lines;
-        while (auto line = nextLine()) lines.push_back(rs.add(vm.makeString(std::move(*line))));
+        while (auto line = nextLine()) lines.push_back(rs.add(detail::makeKnownString(vm, std::move(*line))));
         return lines;
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"write(data)", "read(size) -> String", "readline() -> String", "flush()"};
+        return {"write(data)", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "flush()"};
     }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
         auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
@@ -579,18 +607,21 @@ public:
         if (name == "write")
             return bind("write", {"data"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 Args(vm, a, "write").require(1);
-                me(vm, self).streamWrite(Value(vm, a[0]).asStringRef("write"));
+                me(vm, self).streamWrite(ioRawBytes(vm, a[0], "write"));  // a Bytes is written as it is
                 return vm.none();
             });
         if (name == "read")
             return bind("read", {"size"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                std::optional<std::size_t> n;
-                if (!a.empty()) { int64_t w = Value(vm, a[0]).asInt("read"); if (w >= 0) n = toSize(w); }
-                return vm.makeString(me(vm, self).streamRead(n));
+                return detail::makeKnownString(vm, me(vm, self).streamRead(readSizeArg(vm, a, "read")));
+            });
+        if (name == "readbytes")
+            return bind("readbytes", {"size"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                const auto n = readSizeArg(vm, a, "readbytes");
+                return vm.alloc(std::make_unique<BytesVal>(me(vm, self).streamReadBytes(n)));
             });
         if (name == "readline")
             return bind("readline", {}, [self, me](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                return vm.makeString(me(vm, self).streamReadLine());
+                return detail::makeKnownString(vm, me(vm, self).streamReadLine());
             });
         if (name == "flush")
             return bind("flush", {}, [self, me](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -616,7 +647,7 @@ inline void streamWriteTo(KiritoVM& vm, Handle target, const std::string& s, boo
     }
     RootScope rs(vm);
     Handle wf = rs.add(o.getAttr(vm, target, "write"));
-    std::array<Handle, 1> args{rs.add(vm.makeString(s))};
+    std::array<Handle, 1> args{rs.add(detail::makeKnownString(vm, s))};
     vm.arena().deref(wf).call(vm, args);
 }
 inline std::string streamReadLineFrom(KiritoVM& vm, Handle target) {
@@ -735,15 +766,13 @@ public:
                                            std::span<const NamedArg> named) -> Handle {
             Handle src = pickStream(vm, named, "stdin", "input");
             if (!a.empty()) streamWriteTo(vm, slot(vm, "stdout"), vm.stringify(a[0]), /*flush=*/true);
-            return vm.makeString(streamReadLineFrom(vm, src));
+            return detail::makeKnownString(vm, streamReadLineFrom(vm, src));
         });
         // read([n], stream=io.stdin): read n characters (or everything) from `stream` or stdin.
         m.kwfn("read", [pickStream](KiritoVM& vm, std::span<const Handle> a,
                                     std::span<const NamedArg> named) -> Handle {
             Handle src = pickStream(vm, named, "stdin", "read");
-            std::optional<std::size_t> n;
-            if (!a.empty()) { int64_t w = Value(vm, a[0]).asInt("read"); if (w >= 0) n = toSize(w); }
-            return vm.makeString(streamReadFrom(vm, src, n));
+            return detail::makeKnownString(vm, streamReadFrom(vm, src, readSizeArg(vm, a, "read")));
         });
         // write(*args, stream=io.stdout): raw, no separator, no newline.
         m.kwfn("write", [pickStream](KiritoVM& vm, std::span<const Handle> args,

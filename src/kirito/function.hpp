@@ -54,10 +54,15 @@ inline KiritoError missingArgumentError(const std::string& callee, const std::st
     return KiritoError(calleeLabel(callee) + " missing required argument '" + param + "'");
 }
 
-// The one message for a native function or built-in method given more positional arguments than it takes.
+// The one message for any callable given more positional arguments than it takes. `note` qualifies the counts when
+// they include something the caller did not type.
+inline KiritoError tooManyPositionalError(const std::string& callee, std::size_t declared, std::size_t given,
+                                          const std::string& note = "") {
+    return KiritoError(calleeLabel(callee) + " takes at most " + std::to_string(declared) + " positional argument(s) but " +
+                       std::to_string(given) + " given" + note);
+}
 [[noreturn]] inline void throwTooManyPositional(const std::string& name, std::size_t declared, std::size_t given) {
-    throw KiritoError(name + "() takes at most " + std::to_string(declared) + " positional argument(s) but " +
-                      std::to_string(given) + " given");
+    throw tooManyPositionalError(name, declared, given);
 }
 
 class NativeFunction : public Object {
@@ -223,9 +228,10 @@ public:
     // Full call path supporting positional + named args, defaults, and annotation enforcement.
     // `hiddenLeading` is the count of implicit leading args the caller spliced in (1 for a bound
     // method's / constructor's `self`), subtracted from arity-error counts so the numbers match what
-    // the user actually typed (A09-3).
+    // the user actually typed (A09-3). `callee` names the function in argument errors when the user called it by
+    // another name (a class's `_init_` is called as the class); empty means its own name.
     Handle callFull(KiritoVM&, std::span<const Handle> positional, std::span<const NamedArg> named,
-                    std::size_t hiddenLeading = 0);
+                    std::size_t hiddenLeading = 0, const std::string& callee = "");
     Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) override {
         return callFull(vm, args, named);
     }

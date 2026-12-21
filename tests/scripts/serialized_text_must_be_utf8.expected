@@ -1,0 +1,4 @@
+error: 'utf-8' codec can't decode a String in the serialized data at byte 1: invalid UTF-8 byte sequence
+error: 'utf-8' codec can't decode a String in the serialized data at byte 1: invalid UTF-8 byte sequence
+["error: cannot deserialize: class '\\xffed' is not defined in this VM"]
+['aé€😀', 1]
