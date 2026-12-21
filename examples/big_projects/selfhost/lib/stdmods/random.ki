@@ -1,40 +1,95 @@
 # The `random` module, mirroring src/kirito/stdlib_random.hpp: the same two generators with the same seeding,
-# so a seed gives the native stream. 64-bit words are Integers; arithmetic on them wraps.
+# so a seed gives the native stream. A 64-bit word is computed as [high, low] halves of 32 bits, with every
+# intermediate far inside the Integer range; a finished word is handed out as the Integer with its bits.
 var _libm = import("_libm")
 var _os = import("_os")
 var _args = import("_args")
 
 var _MAX_LENGTH = 268435456
-# Unsigned helpers.
-var _logicalShift = Function(x, n): return x if n == 0 else bitand(shr(x, n), shl(1, 64 - n) - 1)
-var _SIGN = shl(1, 63)
-var _less = Function(a, b): return bitxor(a, _SIGN) < bitxor(b, _SIGN)
-# The 128-bit product of unsigned words: [high, low].
-var _product = Function(a, b):
-    var a0 = a % 4294967296
-    var a1 = a // 4294967296 % 4294967296
-    var b0 = b % 4294967296
-    var b1 = b // 4294967296 % 4294967296
-    var low = a0 * b0
-    var middle = a1 * b0 + low // 4294967296 % 4294967296      # at most 2^64 - 2^32: no carry
-    var carried = a0 * b1 + middle % 4294967296
-    return [a1 * b1 + middle // 4294967296 % 4294967296 + carried // 4294967296 % 4294967296, carried * 4294967296 + low % 4294967296]
-# 2^64 mod n for 0 < n < 2^63.
+var _SMALLEST = -9223372036854775807 - 1
+
+# ---- words as halves; arithmetic modulo 2**64 ----
+var _halves = Function(word): return [word // 4294967296 % 4294967296, word % 4294967296]
+var _word = Function(high, low): return (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low
+var _plus = Function(a, b):
+    var low = a[1] + b[1]
+    return [(a[0] + b[0] + low // 4294967296) % 4294967296, low % 4294967296]
+var _minus = Function(a, b):
+    var low = a[1] - b[1]
+    return [(a[0] - b[0] + low // 4294967296) % 4294967296, low % 4294967296]
+var _negated = Function(a): return _minus([0, 0], a)
+var _xor = Function(a, b): return [bitxor(a[0], b[0]), bitxor(a[1], b[1])]
+# The logical right shift by 0 < n < 32.
+var _shifted = Function(a, n):
+    var unit = 2 ** n
+    return [a[0] // unit, a[1] // unit + a[0] % unit * (4294967296 // unit)]
+# [high, low] halves of the product of two halves; y is split in 16 bits so that no partial product passes 2**48.
+var _product32 = Function(x, y):
+    var t = x * (y % 65536)
+    var s = t // 65536 + x * (y // 65536)
+    return [s // 65536, s % 65536 * 65536 + t % 65536]
+var _times = Function(a, b):
+    var low = _product32(a[1], b[1])
+    return [(low[0] + _product32(a[0], b[1])[1] + _product32(a[1], b[0])[1]) % 4294967296, low[1]]
+# The 128-bit product of a word and halves n: [high halves, low halves].
+var _product128 = Function(word, n):
+    var high = word // 4294967296 % 4294967296
+    var low = word % 4294967296
+    var bottom = _product32(low, n[1])
+    var middle1 = _product32(high, n[1])
+    var middle2 = _product32(low, n[0])
+    var top = _product32(high, n[0])
+    var column1 = bottom[0] + middle1[1] + middle2[1]
+    var column2 = column1 // 4294967296 + middle1[0] + middle2[0] + top[1]
+    return [[top[0] + column2 // 4294967296, column2 % 4294967296], [column1 % 4294967296, bottom[1]]]
+# 2**64 mod n, for n > 0 as halves.
 var _wordsMod = Function(n):
-    var x = 1 % n
+    if n[0] >= 2147483648:                # 2**64 - n < n, except for n = 2**63, which divides 2**64
+        return [0, 0] if n == [2147483648, 0] else _negated(n)
+    var m = n[0] * 4294967296 + n[1]
+    var x = 1 % m
     for i in range(64):
-        x = x - (n - x) if x >= n - x else x + x
-    return x
-var _unsigned = Function(x): return String(x) if x >= 0 else _decimal(x)
-var _decimal = Function(x):
-    var tens = _logicalShift(x, 1) // 5
-    return String(tens) + String(x - tens * 10)
-# The first `count` unsigned words of a text, read as a C++ stream does: a minus sign wraps, and whatever
-# follows the last word is ignored.
+        x = x - (m - x) if x >= m - x else x + x
+    return _halves(x)
+# x + 2**63 as halves, for any Integer x, and back: this order of words is the order of the Integers.
+var _biased = Function(x): return _halves(x - _SMALLEST) if x < 0 else [x // 4294967296 + 2147483648, x % 4294967296]
+var _unbiased = Function(a): return (a[0] - 2147483648) * 4294967296 + a[1]
+# a + offset for halves `offset`, where the sum is an Integer: an offset of 2**63 or more comes with a negative a.
+var _offsetFrom = Function(a, offset):
+    if offset[0] < 2147483648:
+        return a + offset[0] * 4294967296 + offset[1]
+    return a - _SMALLEST + (offset[0] - 2147483648) * 4294967296 + offset[1]
+# [quotient, remainder] of the division of halves `span` by 2 <= d < 2**63, through span // 2, which is an Integer.
+var _divided = Function(span, d):
+    var half = span[0] * 2147483648 + span[1] // 2
+    var quotient = half // d * 2
+    var rest = half % d
+    var bit = span[1] % 2
+    if rest + bit >= d - rest:            # 2 * rest + bit >= d
+        return [quotient + 1, rest + bit - (d - rest)]
+    return [quotient, rest + rest + bit]
+
+# ---- the state as text ----
+# The decimal digits of the unsigned word high * 2**32 + low.
+var _unsigned = Function(high, low):
+    var rest = high % 10 * 4294967296 + low
+    var tens = high // 10 * 4294967296 + rest // 10
+    return (String(tens) if tens > 0 else "") + String(rest % 10)
+var _decimalWords = Function(halves): return " ".join(List(map(Function(i): return _unsigned(halves[i], halves[i + 1]), range(0, len(halves), 2))))
+# The halves of an unsigned decimal below 2**64, in parts that each fit: value = top * 10**9 + bottom
+# = high * 65536 + low with high < 2**49 and low < 2**46.
+var _parsedWord = Function(digits):
+    var top = Integer(digits[:-9]) if len(digits) > 9 else 0
+    var bottom = Integer(digits[-9:]) if len(digits) > 0 else 0
+    var low = top % 65536 * 1000000000 + bottom
+    var middle = top // 65536 * 1000000000 + low // 65536
+    return [middle // 65536, middle % 65536 * 65536 + low % 65536]
+# The first `count` unsigned words of a text, as halves, read as a C++ stream does: a minus sign negates modulo
+# 2**64, and whatever follows the last word is ignored.
 var _words = Function(text, count):
     var out = []
     var at = 0
-    while len(out) < count:
+    while len(out) < 2 * count:
         while at < len(text) and text[at].isspace():
             at = at + 1
         var negative = text[at:at + 1] == "-"
@@ -46,24 +101,24 @@ var _words = Function(text, count):
         var digits = text[start:at].lstrip("0")
         if at == start or len(digits) > 20 or len(digits) == 20 and digits > "18446744073709551615":
             throw "not an unsigned word"
-        var value = 0
-        for digit in digits:
-            value = value * 10 + ord(digit) - 48      # wraps into the word's bits
-        out.append(-value if negative else value)
+        var word = _parsedWord(digits)
+        out.extend(_negated(word) if negative else word)
     return out
 
-# An engine makes its words in blocks: the ones not drawn yet wait in the List `words`, the next one last.
-# Below, x // 2**n % 2**(64 - n) is the logical right shift, for `//` and `%` round down.
+# An engine makes its words in blocks: the ones not drawn yet wait in the List `words`, the next one last. Its
+# state is a List of halves, the high half of each word first.
 class _Xoshiro:
     var NAME = "xoshiro"
     var _init_ = Function(self): self.words = []
+    # SplitMix64
     var seed = Function(self, value):
+        var x = _halves(value)
         self.state = []
         for i in range(4):
-            value = value + 0x9E3779B97F4A7C15
-            var v = bitxor(value, _logicalShift(value, 30)) * 0xBF58476D1CE4E5B9
-            v = bitxor(v, _logicalShift(v, 27)) * 0x94D049BB133111EB
-            self.state.append(bitxor(v, _logicalShift(v, 31)))
+            x = _plus(x, [0x9E3779B9, 0x7F4A7C15])
+            var v = _times(_xor(x, _shifted(x, 30)), [0xBF58476D, 0x1CE4E5B9])
+            v = _times(_xor(v, _shifted(v, 27)), [0x94D049BB, 0x133111EB])
+            self.state.extend(_xor(v, _shifted(v, 31)))
         self.words.clear()
     var refill = Function(self):
         self.start = self.state
@@ -72,71 +127,100 @@ class _Xoshiro:
         self.words.extend(made[0][::-1])
     var text = Function(self):
         var state = self.state if len(self.words) == 0 else _xoshiro(self.start, _BLOCK - len(self.words))[1]
-        return " ".join(List(map(_unsigned, state)))
+        return _decimalWords(state)
     var restore = Function(self, text):
         self.state = _words(text, 4)
-        if self.state == [0, 0, 0, 0]:    # the one state the generator cannot leave
+        if self.state == [0] * 8:        # the one state the generator cannot leave
             throw "degenerate"
 var _BLOCK = 32
-# The next `count` words from a state, and the state after them.
+# The next `count` words of xoshiro256++ from a state, and the state after them. Below, x % 2**k * 2**(32 - k)
+# + y // 2**k moves bits between halves for the shifts and rotations.
 var _xoshiro = Function(state, count):
-    var a = state[0]
-    var b = state[1]
-    var c = state[2]
-    var d = state[3]
+    var ah, al, bh, bl, ch, cl, dh, dl = state
     var out = []
     for i in range(count):
-        var sum = a + d
-        out.append(sum * 8388608 + sum // 2199023255552 % 8388608 + a)
-        var shifted = b * 131072
-        c = bitxor(c, a)
-        d = bitxor(d, b)
-        b = bitxor(b, c)
-        a = bitxor(a, d)
-        c = bitxor(c, shifted)
-        d = d * 35184372088832 + d // 524288 % 35184372088832
-    return [out, [a, b, c, d]]
+        var sl = al + dl
+        var sh = (ah + dh + sl // 4294967296) % 4294967296
+        sl = sl % 4294967296
+        # rotl(a + d, 23) + a
+        var low = sl % 512 * 8388608 + sh // 512 + al
+        var high = (sh % 512 * 8388608 + sl // 512 + ah + low // 4294967296) % 4294967296
+        out.append((high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low % 4294967296)
+        var th = bh % 32768 * 131072 + bl // 32768        # b << 17
+        var tl = bl % 32768 * 131072
+        ch = bitxor(ch, ah)
+        cl = bitxor(cl, al)
+        dh = bitxor(dh, bh)
+        dl = bitxor(dl, bl)
+        bh = bitxor(bh, ch)
+        bl = bitxor(bl, cl)
+        ah = bitxor(ah, dh)
+        al = bitxor(al, dl)
+        ch = bitxor(ch, th)
+        cl = bitxor(cl, tl)
+        var rh = dl % 524288 * 8192 + dh // 524288        # rotl(d, 45): the halves swap, then turn by 13
+        dl = dh % 524288 * 8192 + dl // 524288
+        dh = rh
+    return [out, [ah, al, bh, bl, ch, cl, dh, dl]]
 
+# MT19937-64: 312 words, 624 halves.
 class _Mersenne:
     var NAME = "mersenne_twister"
     var _init_ = Function(self): self.words = []
     var seed = Function(self, value):
-        var state = [value]
+        var x = _halves(value)
+        var state = x.copy()
         for i in range(1, 312):
-            value = 6364136223846793005 * bitxor(value, value // 4611686018427387904 % 4) + i
-            state.append(value)
+            x = _plus(_times([0x5851F42D, 0x4C957F2D], [x[0], bitxor(x[1], x[0] // 1073741824)]), [0, i])
+            state.extend(x)
         self.state = state
         self.words.clear()
     var refill = Function(self):
         var s = self.state.copy()
-        for i in range(312):
-            var y = s[i] - s[i] % 2147483648 + s[i + 1] % 2147483648
-            var mixed = bitxor(s[i + 156], y // 2 if y >= 0 else y // 2 - _SIGN)
-            s.append(bitxor(mixed, 0xB5026F5AA96619E9) if y % 2 == 1 else mixed)
-        self.state = s[312:]
+        for i in range(0, 624, 2):
+            # the top bit of word i and the other 63 of word i + 1, shifted right once, into word i + 156
+            var high = s[i]
+            var low = s[i + 1] - s[i + 1] % 2147483648 + s[i + 3] % 2147483648
+            var mh = bitxor(s[i + 312], high // 2)
+            var ml = bitxor(s[i + 313], low // 2 + high % 2 * 2147483648)
+            if low % 2 == 1:
+                mh = bitxor(mh, 0xB5026F5A)
+                ml = bitxor(ml, 0xA96619E9)
+            s.append(mh)
+            s.append(ml)
+        self.state = s[624:]
         self.temper(0)
-    # Make the words from position `at` of the state on.
+    # Make the words from word `at` of the state on.
     var temper = Function(self, at):
         var out = []
-        for z in self.state[at:]:
-            z = bitxor(z, bitand(z // 536870912, 0x555555555))
-            z = bitxor(z, bitand(z * 131072, 0x71D67FFFEDA60000))
-            z = bitxor(z, bitand(z * 137438953472, 0xFFF7EEE000000000))
-            out.append(bitxor(z, z // 8796093022208 % 2097152))
+        var s = self.state
+        for i in range(2 * at, 624, 2):
+            var zh = s[i]
+            var zl = s[i + 1]
+            zl = bitxor(zl, bitand(zl // 536870912 + zh % 536870912 * 8, 0x55555555))     # z ^= (z >> 29) & 0x5555...
+            zh = bitxor(zh, bitand(zh // 536870912, 0x55555555))
+            var shifted = bitand(zh % 32768 * 131072 + zl // 32768, 0x71D67FFF)         # z ^= (z << 17) & 0x71D67FFFEDA60000
+            zl = bitxor(zl, bitand(zl % 32768 * 131072, 0xEDA60000))
+            zh = bitxor(zh, shifted)
+            zh = bitxor(zh, bitand(zl % 134217728 * 32, 0xFFF7EEE0))                    # z ^= (z << 37) & 0xFFF7EEE000000000
+            zl = bitxor(zl, zh // 2048)                                                 # z ^= z >> 43
+            out.append((zh - 4294967296 if zh >= 2147483648 else zh) * 4294967296 + zl)
         self.words.extend(out[::-1])
-    var text = Function(self): return " ".join(List(map(_unsigned, self.state))) + " " + String(312 - len(self.words))
+    var text = Function(self): return _decimalWords(self.state) + " " + String(312 - len(self.words))
     var restore = Function(self, text):
         var words = _words(text, 313)
-        self.state = words[:312]
-        if words[312] >= 0 and words[312] < 312:
-            self.temper(words[312])
+        self.state = words[:624]
+        if words[624] == 0 and words[625] < 312:
+            self.temper(words[625])
 
 var _ENGINES = {"xoshiro": _Xoshiro, "xoshiro256": _Xoshiro, "mersenne_twister": _Mersenne, "mt19937_64": _Mersenne}
-var _systemSeed = Function():
-    var seed = 0
-    for byte in _os.entropy(8):
-        seed = seed * 256 + byte
-    return seed
+# A word from the system's entropy, or with its top bit cleared a non-negative one; the first byte carries the sign.
+var _systemWord = Function(signed):
+    var data = _os.entropy(8)
+    var word = (data[0] - 256 if data[0] >= 128 else data[0]) if signed else data[0] % 128
+    for byte in data[1:]:
+        word = word * 256 + byte
+    return word
 var _number = Function(v):
     if type(v) != "Integer" and type(v) != "Float":
         throw "expected a number"
@@ -153,7 +237,7 @@ var _between = Function(a, b, u):
 # A negative word as a Float in [0, 1): its unsigned value, rounded to a Float, over 2^64.
 var _fraction = Function(word):
     # Halved to fit an Integer; keeping a lost 1 in the lowest bit leaves the rounding as it would be.
-    var half = word // 2 - _SIGN
+    var half = word // 2 - _SMALLEST
     var x = (half + word % 2 * (1 - half % 2)) / 9223372036854775808.0
     return x if x < 1.0 else 0.9999999999999999
 var _given = Function(v): return None if v == ... else v
@@ -163,7 +247,7 @@ class Random:
         if _args.string(generator, "generator") not in _ENGINES:
             throw "Random: unknown generator '" + generator + "' (expected 'xoshiro' or 'mersenne_twister')"
         self._use(_ENGINES[generator]())
-        self._engine.seed(_systemSeed() if type(seed) == "None" else _args.integer(seed, "Random seed"))
+        self._engine.seed(_systemWord(True) if type(seed) == "None" else _args.integer(seed, "Random seed"))
     var _use = Function(self, engine):
         self._engine = engine
         self._words = engine.words
@@ -177,7 +261,7 @@ class Random:
         if len(self._words) == 0:
             self._engine.refill()
         return self._words.pop()
-    # Uniform in [0, n), without bias (Lemire's method). 0 < n < 2^63, or the bits of a larger unsigned n.
+    # Uniform in [0, n), without bias (Lemire's method), for 0 < n < 2**63.
     var _below = Function(self, n):
         var word = self._next()
         if n > 0 and n <= 2147483648:
@@ -186,12 +270,15 @@ class Random:
             var high = word // 4294967296 % 4294967296 * n + low // 4294967296
             if high % 4294967296 != 0 or low % 4294967296 >= n:
                 return high // 4294967296
-        var product = _product(word, n)
-        if _less(product[1], n):
-            # 2^64 mod n. An unsigned n above 2^63 goes in once, 2^63 itself twice.
-            var unfair = _wordsMod(n) if n > 0 else 0 if n == _SIGN else -n
-            while _less(product[1], unfair):
-                product = _product(self._next(), n)
+        var drawn = self._belowWide(word, _halves(n))
+        return drawn[0] * 4294967296 + drawn[1]
+    # The same for 0 < n < 2**64 as halves, with `word` drawn already; the result as halves.
+    var _belowWide = Function(self, word, n):
+        var product = _product128(word, n)
+        if product[1] < n:
+            var unfair = _wordsMod(n)
+            while product[1] < unfair:
+                product = _product128(self._next(), n)
         return product[0]
     var random = Function(self):
         var words = self._words           # as _next does, without the call: this is the hot path
@@ -236,8 +323,11 @@ class Random:
             discard _args.integer(b, "argument")
         if a > b:
             throw "randint: empty range"
-        var size = b - a + 1
-        return self._next() + a if size == 0 else a + self._below(size)
+        var span = _minus(_biased(b), _biased(a))
+        if span[0] < 2147483648 and span != [2147483647, 4294967295]:
+            return a + self._below(span[0] * 4294967296 + span[1] + 1)
+        var size = _plus(span, [0, 1])          # [0, 0] for all 2**64 Integers: then any word will do
+        return _offsetFrom(a, _halves(self._next()) if size == [0, 0] else self._belowWide(self._next(), size))
     var randrange = Function(self, start = ..., stop = ..., step = ..., _surplus = ...):
         if start == ... and stop == ... and step == ... or _surplus != ...:
             throw "randrange expects 1 to 3 arguments"
@@ -252,22 +342,23 @@ class Random:
             throw "randrange: step must not be zero"
         if last <= first if by > 0 else first <= last:
             throw "randrange: empty range"
-        # The number of members, rounded up; as unsigned words, for the distance may exceed an Integer.
-        var distance = last - first if by > 0 else first - last
+        # The number of members, rounded up. The distance may exceed an Integer, so it is halves.
+        var span = _minus(_biased(last), _biased(first)) if by > 0 else _minus(_biased(first), _biased(last))
+        if span[0] < 2147483648 and by != _SMALLEST:
+            var distance = span[0] * 4294967296 + span[1]
+            var size = abs(by)
+            return first + self._below(distance // size + (1 if distance % size != 0 else 0)) * by
+        if by == _SMALLEST:                      # |by| = 2**63
+            return first + _SMALLEST * self._below(1 if span <= [2147483648, 0] else 2)
         var size = abs(by)
-        var count = distance
-        if size > 1:
-            var half = _logicalShift(distance, 1) // size * 2
-            var rest = distance - half * size
-            while not _less(rest, size):
-                rest = rest - size
-                half = half + 1
-            count = half + (1 if rest != 0 else 0)
-        elif size < 0:                           # a step of -2^63
-            count = 1 if not _less(size, distance) else 2
-        if count < 0:
+        if size == 1:                            # the count is the distance, 2**63 or more
             throw "randrange: range too large to sample"
-        return first + self._below(count) * by
+        var parts = _divided(span, size)
+        if parts[0] == 9223372036854775807 and parts[1] != 0:
+            throw "randrange: range too large to sample"
+        # first + k * by: |k * by| is below the distance, a word, but may be no Integer
+        var step = _times(_halves(self._below(parts[0] + (1 if parts[1] != 0 else 0))), _halves(size))
+        return _unbiased(_plus(_biased(first), step) if by > 0 else _minus(_biased(first), step))
     var choice = Function(self, seq = ...):
         if seq == ...:
             throw "choice expects a sequence"
@@ -355,7 +446,7 @@ var randombelow = Function(n : Integer) -> Integer:
         throw "randombelow: n must be positive"
     while True:
         # 63 bits; the top partial multiple of n is rejected so that every remainder is equally likely.
-        var r = _logicalShift(_systemSeed(), 1)
+        var r = _systemWord(False)
         if r - r % n <= 9223372036854775807 - n + 1:
             return r % n
 var hasentropy = Function() -> Bool: return _os.hasentropy()

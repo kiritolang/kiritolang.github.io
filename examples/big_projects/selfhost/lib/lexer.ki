@@ -33,8 +33,9 @@ var _isAlpha = Function(c):
 var _isAlnum = Function(c):
     return _isAlpha(c) or _isDigit(c)
 
-# Parse a string of digits in the given base (2/8/16) into an Integer; the builtin Integer()
-# only accepts base-10, so non-decimal literals are folded by hand (with wraparound, like int64).
+# The value of an integer literal's digits in `base`: [value, edge]. A value past 2**63-1 is None, with `edge`
+# telling whether it is exactly 2**63, which only the literal of -2**63 may be (the parser decides). Every
+# step is checked before it is taken, so no intermediate leaves the Integer range.
 var _digitVal = Function(c):
     if c >= "0" and c <= "9":
         return ord(c) - ord("0")
@@ -42,11 +43,24 @@ var _digitVal = Function(c):
         return ord(c) - ord("a") + 10
     return ord(c) - ord("A") + 10
 
+var _LARGEST = 9223372036854775807
 var _parseRadix = Function(digits, base):
     var val = 0
-    for c in digits:
-        val = val * base + _digitVal(c)
-    return val
+    for at, c in enumerate(digits):
+        var d = _digitVal(c)
+        var room = _LARGEST - d
+        if val > room // base:
+            # val * base + d == 2**63 == room + 1 exactly when room % base == base - 1, as the last digit
+            var edge = at == len(digits) - 1 and room % base == base - 1 and val == room // base + 1
+            return [None, edge]
+        val = val * base + d
+    return [val, False]
+var _intToken = Function(digits, base, line, col, start, end):
+    var val, edge = _parseRadix(digits, base)
+    var token = {"t": "int", "v": val, "line": line, "col": col, "pos": start, "end": end}
+    if edge:
+        token["edge"] = True
+    return token
 
 # What the lexer and the parser throw.
 class SyntaxFault:
@@ -70,14 +84,8 @@ var _readNumber = Function(src, n, i, line, col):
             i = i + 1
         if len(digits) == 0:
             lexError(line, col, "invalid numeric literal '0" + base + "'")
-        var val = 0
-        if base == "x" or base == "X":
-            val = _parseRadix(digits, 16)
-        elif base == "o" or base == "O":
-            val = _parseRadix(digits, 8)
-        else:
-            val = _parseRadix(digits, 2)
-        return [{"t": "int", "v": val, "line": line, "col": col, "pos": start, "end": i}, i]
+        var radix = 16 if base in "xX" else (8 if base in "oO" else 2)
+        return [_intToken(digits, radix, line, col, start, i), i]
     while i < n and _isDigit(src[i]):
         i = i + 1
     if i < n and src[i] == "." and i + 1 < n and _isDigit(src[i + 1]):
@@ -102,9 +110,7 @@ var _readNumber = Function(src, n, i, line, col):
         catch:
             fv = _inf()
         return [{"t": "float", "v": fv, "line": line, "col": col, "pos": start, "end": i}, i]
-    # decimal via the radix folder so out-of-range literals wrap (two's complement) like the real
-    # lexer, instead of the host Integer() throwing on values past INT64_MAX.
-    return [{"t": "int", "v": _parseRadix(text, 10), "line": line, "col": col, "pos": start, "end": i}, i]
+    return [_intToken(text, 10, line, col, start, i), i]
 
 # Decode the body of a string literal (no surrounding quotes) honouring escape sequences.
 var _decodeEscapes = Function(raw, line, col):
@@ -136,7 +142,7 @@ var _decodeEscapes = Function(raw, line, col):
                 if i + 2 >= n or not _isHex(raw[i + 1]) or not _isHex(raw[i + 2]):
                     lexError(line, col, "invalid \\x escape (expected hex digit)")
                 var hx = raw[i + 1:i + 3]
-                out = out + chr(_parseRadix(hx, 16))
+                out = out + chr(_parseRadix(hx, 16)[0])
                 i = i + 2
             else:
                 lexError(line, col, "invalid escape '\\" + e + "'")

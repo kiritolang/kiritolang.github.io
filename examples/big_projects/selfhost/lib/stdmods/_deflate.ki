@@ -51,15 +51,25 @@ var adler32 = Function(data):
         a = a + byte
         b = b + a
     return b % 65521 * 65536 + a % 65521
-# byte -> what eight steps of a reflected CRC make of it
+# byte -> what eight steps of a reflected CRC make of it, for a polynomial of up to 64 bits given as [high, low]
+# halves of 32 bits: [the high halves, the low halves] of the 256 entries.
 var crcTable = Function(polynomial):
-    var out = []
+    var highs = []
+    var lows = []
     for value in range(256):
+        var high = 0
+        var low = value
         for step in range(8):
-            value = bitxor(bitand(shr(value, 1), 0x7fffffffffffffff), polynomial if value % 2 == 1 else 0)
-        out.append(value)
-    return out
-var _CRC32 = crcTable(0xedb88320)
+            var odd = low % 2 == 1
+            low = low // 2 + high % 2 * 2147483648
+            high = high // 2
+            if odd:
+                high = bitxor(high, polynomial[0])
+                low = bitxor(low, polynomial[1])
+        highs.append(high)
+        lows.append(low)
+    return [highs, lows]
+var _CRC32 = crcTable([0, 0xedb88320])[1]
 var crc32 = Function(data):
     var table = _CRC32
     var crc = 0xffffffff

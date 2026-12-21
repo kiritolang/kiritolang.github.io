@@ -1,0 +1,11 @@
+# The hash of an integer beyond the Integer range (hashmix.hpp hashWideInteger), shared by BigInt and the whole
+# Floats equal to one: from the sign and the magnitude's 32-bit words, lowest first, h = h * 1000003 + word
+# modulo 2**64, kept in [high, low] halves of 32 bits so that every intermediate is an Integer.
+var wideInteger = Function(negative, words):
+    var high = 0
+    var low = 1 if negative else 0
+    for word in words:
+        low = low * 1000003 + word
+        high = (high * 1000003 + low // 4294967296) % 4294967296
+        low = low % 4294967296
+    return (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low

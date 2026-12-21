@@ -2,16 +2,19 @@
 #
 # A number is a List of digits to base 10**8, the lowest first and without leading zeros; zero is []. In a
 # negative number every digit is negative, so a sum or a product needs no sign handling: it is computed digit
-# by digit into 64-bit columns, and `_normal` carries once at the end.
+# by digit into columns, and `_normal` carries once at the end.
 var _libm = import("_libm")
 var _os = import("_os")
 var _args = import("_args")
+var _hashmix = import("_hashmix")
 
 var _BASE = 100000000
 var _WIDTH = 8                            # decimals in a digit
 var _MAX_DIGITS = 1262611                 # the native size limit of 2**20 32-bit words
-# A column holds the sum of this many products of two digits without overflow.
-var _SAFE = 900
+# A column of a long division takes at most this many products of a quotient digit (up to about 10**8) and a
+# digit, with room to spare below 2**63.
+var _SAFE = 800
+# Below this many digits a product is computed digit by digit: its columns stay below 24 * 10**16.
 var _KARATSUBA = 24
 
 # ---- digit lists ----
@@ -59,45 +62,33 @@ var _addColumns = Function(a, b):
     return out
 var _plus = Function(a, b): return _normal(_addColumns(a, b))
 var _minus = Function(a, b): return _plus(a, _negative(b))
-# The len(a) + len(b) columns of a product, modulo 2**64: exact once every column is the sum of at most
-# _SAFE products. Karatsuba's method, with the schoolbook one below it.
-var _convolve = Function(a, b):
+# The product of two numbers. Karatsuba's method, with the schoolbook one below it; every part is carried
+# into digits before it is combined, so no column ever holds more than three digits or 24 products.
+var _multiply = Function(a, b):
     if len(a) > len(b):
-        return _convolve(b, a)
-    var out = [0] * (len(a) + len(b))
+        return _multiply(b, a)
     if len(a) < _KARATSUBA:
+        var out = [0] * (len(a) + len(b))
         for i, x in enumerate(a):
             var k = i
             for y in b:
                 out[k] = out[k] + x * y
                 k = k + 1
-        return out
+        return _normal(out)
     var half = (len(b) + 1) // 2
-    var parts = [[0, _convolve(a[:half], b[:half])]]
+    var low = _multiply(a[:half], b[:half])
     if len(a) <= half:
-        parts.append([half, _convolve(a, b[half:])])
-    else:
-        var low = parts[0][1]
-        var high = _convolve(a[half:], b[half:])
-        var cross = _convolve(_addColumns(a[:half], a[half:]), _addColumns(b[:half], b[half:]))
-        parts.append([half, _addColumns(cross, _negative(_addColumns(low, high)))])
-        parts.append([2 * half, high])
-    for part in parts:
-        var k = part[0]
-        for x in part[1]:
-            out[k] = out[k] + x
-            k = k + 1
-    return out
+        return _plus(low, _shifted(_multiply(a, b[half:]), half))
+    var high = _multiply(a[half:], b[half:])
+    var cross = _minus(_multiply(_plus(a[:half], a[half:]), _plus(b[:half], b[half:])), _plus(low, high))
+    return _plus(_plus(low, _shifted(cross, half)), _shifted(high, 2 * half))
+var _shifted = Function(a, places): return [0] * places + a if len(a) > 0 else a
 var _times = Function(a, b):
     if len(a) == 0 or len(b) == 0:
         return []
-    if len(a) > len(b):
-        return _times(b, a)
     if len(a) + len(b) > _MAX_DIGITS:
         throw "int: number too large (exceeds size limit)"
-    if len(a) <= _SAFE:
-        return _normal(_convolve(a, b))
-    return _plus(_times(_trimmed(a[:_SAFE]), b), [0] * _SAFE + _times(a[_SAFE:], b))
+    return _multiply(a, b)
 # [quotient, remainder] of the division by b != 0, rounded down as `//` is.
 var _divide = Function(a, b):
     var n = len(b)
@@ -451,13 +442,13 @@ var _hash = Function(a):
     if _fits(a):
         return _integer(a)                # as the equal Integer
     # The published value is a polynomial of the magnitude's 32-bit words.
-    var out = 1 if a[-1] < 0 else 0
+    var words = []
     var rest = _magnitude(a)
     while len(rest) > 0:
         var step = _divide(rest, [94967296, 42])
-        out = out * 1000003 + _integer(step[1])
+        words.append(_integer(step[1]))
         rest = step[0]
-    return out
+    return _hashmix.wideInteger(a[-1] < 0, words)
 var _read = Function(value):
     if type(value) == "String":
         return _parse(value, 0)

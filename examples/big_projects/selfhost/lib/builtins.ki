@@ -2,6 +2,7 @@
 var values = import("values")
 var methods = import("methods")
 var math = import("math")
+var hostBits = import("bits")      # the host's bit operations stand behind the guest's, until the guest has a `bits` of its own
 var callValue = values.callValue
 var typeName = values.typeName
 var INSTANCE = values.INSTANCE
@@ -106,16 +107,47 @@ var builtinAny = Function(St, a, k):
 # Numbers, and value types with an `_add_` of their own (Complex, BigInt, a user class).
 var isSummable = Function(v): return type(v) == "Integer" or type(v) == "Float" or type(v) == INSTANCE
 var plus = Function(l, r): return l + r if type(l) != INSTANCE and type(r) != INSTANCE else values.boxedBinary("+", l, r)
+# As native: Integers add exactly beside a Float sum of the same terms, which is the result once any Float takes
+# part; only the final Integer total must be in range. The first value type takes over the total so far on its
+# right (addition dispatches on the left operand) and adds everything after it.
 var builtinSum = Function(St, a, k):
-    var total = at(a, 1, 0)
-    if not isSummable(total):
+    var start = at(a, 1, 0)
+    if not isSummable(start):
         throw "sum start must be a number"
+    var generic = type(start) == INSTANCE
+    var total = start                     # in generic mode
+    var exact = _addExact([0, 0], start if type(start) == "Integer" else 0)
+    var real = Float(start) if not generic else 0.0
+    var isFloat = type(start) == "Float"
     for x in iterable(a[0], "sum() argument is not iterable"):
         if not isSummable(x):
             throw "sum expects numbers"
-        # Addition dispatches on the left operand, so the first value type takes the total on its right.
-        total = plus(x, total) if type(x) == INSTANCE and type(total) != INSTANCE else plus(total, x)
-    return total
+        if generic:
+            total = plus(total, x)
+        elif type(x) == INSTANCE:
+            generic = True
+            total = plus(x, _scalarSum(exact, real, isFloat))
+        else:
+            isFloat = isFloat or type(x) == "Float"
+            real = real + x
+            if type(x) == "Integer":
+                exact = _addExact(exact, x)
+    return total if generic else _scalarSum(exact, real, isFloat)
+var _scalarSum = Function(exact, real, isFloat):
+    if isFloat:
+        return real
+    if exact[0] < -4 or exact[0] > 3:     # beyond -2**63 .. 2**63 - 1
+        throw overflowMessage("sum of the Integers")
+    return exact[0] * 2305843009213693952 + exact[1]
+# An exact Integer total as [high, low] = high * 2**61 + low with 0 <= low < 2**61; every part stays in range.
+var _addExact = Function(total, v):
+    var low = total[1] + v % 2305843009213693952
+    return [total[0] + v // 2305843009213693952 + low // 2305843009213693952, low % 2305843009213693952]
+var LARGEST = 9223372036854775807
+var SMALLEST = -LARGEST - 1
+# The message of an Integer operation whose result is out of the range (native throwIntegerOverflow).
+var overflowMessage = Function(expression):
+    return "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
 
 # ---- types and attributes ----
 var builtinIsinstance = Function(St, a, k):
@@ -164,6 +196,8 @@ var builtinAbs = Function(St, a, k):
     var x = number(a[0], "abs expects a number")
     if x == 0:
         return x - x                      # -0.0 -> 0.0
+    if x == SMALLEST and type(x) == "Integer":
+        throw overflowMessage("abs(" + String(x) + ")")
     return x if x > 0 or x != x else -x
 var builtinPow = Function(St, a, k):
     if at(a, 2) == None:
@@ -202,55 +236,17 @@ var _digitChar = Function(d):
     if d < 10:
         return chr(48 + d)
     return chr(87 + d)
-# INT64_MIN's magnitude (2^63) isn't representable as a positive Integer (negation overflows), but
-# its raw two's-complement 64-bit pattern IS exactly that magnitude as an unsigned value — the one
-# case where that identity holds. Extract it bpd bits at a time (bpd = log2(base): 1/3/4 for
-# bin/oct/hex), MSB-first, via bitand/shr (sign-agnostic bitwise ops, unlike arithmetic).
-var _rawBitsToBase = Function(n, bpd):
-    var digits = ""
-    var topSize = 64 % bpd
-    if topSize == 0:
-        topSize = bpd
-    var hi = 63
-    var lo = 64 - topSize
-    while lo >= 0:
-        var v = 0
-        var b = hi
-        while b >= lo:
-            v = v * 2 + bitand(shr(n, b), 1)
-            b = b - 1
-        digits = digits + _digitChar(v)
-        hi = lo - 1
-        lo = hi - bpd + 1
-    return digits
-
+# The digits are taken off the non-positive side, -|n|, which holds every Integer: |-2**63| is not one.
 var _intToBase = Function(n, base, prefix):
     if n == 0:
         return prefix + "0"
-    var neg = n < 0
-    var m = n
-    if neg:
-        m = -m
-        if m < 0:
-            # INT64_MIN: magnitude 2^63 isn't representable as a positive Integer (negation
-            # overflows). Bases 8/16 extract the raw bit pattern (sign-agnostic bitand/shr); base 10
-            # isn't a power of 2 so bit-grouping doesn't apply -- its magnitude is the fixed constant
-            # 9223372036854775808.
-            if base == 10:
-                return "-" + prefix + "9223372036854775808"
-            var bpd = 1
-            if base == 8:
-                bpd = 3
-            elif base == 16:
-                bpd = 4
-            return "-" + prefix + _rawBitsToBase(n, bpd)
+    var rest = n if n < 0 else -n
     var digits = ""
-    while m > 0:
-        digits = _digitChar(m % base) + digits
-        m = m // base
-    if neg:
-        return "-" + prefix + digits
-    return prefix + digits
+    while rest < 0:
+        var low = rest % -base            # in (-base, 0]
+        digits = _digitChar(-low) + digits
+        rest = (rest - low) // base
+    return ("-" if n < 0 else "") + prefix + digits
 
 var inBase = Function(name, base, prefix):
     return Function(St, a, k): return _intToBase(need(a[0], "Integer", name + " expects an Integer"), base, prefix)
@@ -442,12 +438,12 @@ var globals = Function(St, importer):
     define("ord", ["char"], 1, Function(St2, a, k): return ord(a[0]))
     define("chr", ["codepoint"], 1, Function(St2, a, k): return chr(a[0]))
     define("format", ["value", "spec"], 1, Function(St2, a, k): return format(a[0], at(a, 1, "")))
-    define("bitand", ["a", "b"], 2, bitwise("bitand", ["a", "b"], Function(a): return bitand(a[0], a[1])))
-    define("bitor", ["a", "b"], 2, bitwise("bitor", ["a", "b"], Function(a): return bitor(a[0], a[1])))
-    define("bitxor", ["a", "b"], 2, bitwise("bitxor", ["a", "b"], Function(a): return bitxor(a[0], a[1])))
-    define("bitnot", ["a"], 1, bitwise("bitnot", ["a"], Function(a): return bitnot(a[0])))
-    define("shl", ["a", "n"], 2, bitwise("shl", ["a", "n"], Function(a): return shl(a[0], a[1])))
-    define("shr", ["a", "n"], 2, bitwise("shr", ["a", "n"], Function(a): return shr(a[0], a[1])))
+    define("bitand", ["a", "b"], 2, bitwise("bitand", ["a", "b"], Function(a): return hostBits.bitand(a[0], a[1])))
+    define("bitor", ["a", "b"], 2, bitwise("bitor", ["a", "b"], Function(a): return hostBits.bitor(a[0], a[1])))
+    define("bitxor", ["a", "b"], 2, bitwise("bitxor", ["a", "b"], Function(a): return hostBits.bitxor(a[0], a[1])))
+    define("bitnot", ["a"], 1, bitwise("bitnot", ["a"], Function(a): return hostBits.bitnot(a[0])))
+    define("shl", ["a", "n"], 2, bitwise("shl", ["a", "n"], Function(a): return hostBits.shl(a[0], a[1])))
+    define("shr", ["a", "n"], 2, bitwise("shr", ["a", "n"], Function(a): return hostBits.shr(a[0], a[1])))
     define("Bytes", ["x", "encoding"], 0, builtinBytes)
     define("fromhex", ["s"], 1, Function(St2, a, k): return fromhex(a[0]))
     define("slice", ["start", "stop", "step"], 2, Function(St2, a, k): return slice(a[0], at(a, 1), at(a, 2)))

@@ -15,6 +15,7 @@ var boxedBinary = values.boxedBinary
 var callValue = values.callValue
 var typeName = values.typeName
 var methods = import("methods")
+var hostBits = import("bits")      # the host's bit operations stand behind the guest's, until the guest has a `bits` of its own
 
 var BREAK = "break"
 var CONTINUE = "continue"
@@ -103,27 +104,27 @@ var bitandCall = Function(a, b, slow):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return bitand(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+        return hostBits.bitand(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
 var bitorCall = Function(a, b, slow):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return bitor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+        return hostBits.bitor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
 var bitxorCall = Function(a, b, slow):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return bitxor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+        return hostBits.bitxor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
 var shlCall = Function(a, b, slow):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return shl(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+        return hostBits.shl(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
 var shrCall = Function(a, b, slow):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return shr(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
+        return hostBits.shr(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
 var DIRECT = {"bitand": bitandCall, "bitor": bitorCall, "bitxor": bitxorCall, "shl": shlCall, "shr": shrCall}
 # All argument expressions evaluated, in order, into a List.
 var positional = Function(parts):

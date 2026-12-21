@@ -10,6 +10,7 @@ var lexer = import("lexer")
 var COMPARE_OPS = Set(["==", "!=", "<", "<=", ">", ">="])
 var MUL_OPS = Set(["*", "/", "//", "%"])
 var ADD_OPS = Set(["+", "-"])
+var EDGE_BREAKERS = Set(["**", ".", "(", "["])
 var LITERALS = Set(["int", "float", "str", "fstr"])
 var LAYOUT = Set(["newline", "indent", "dedent", "eof"])
 
@@ -384,12 +385,20 @@ class Parser:
         return left
     var unary = Function(self):
         if self.eatOp("-"):
+            if self.isEdgeLiteral():
+                discard self.advance()
+                return {"k": "const", "v": -9223372036854775807 - 1}
             return {"k": "unary", "op": "-", "e": self.unary()}
         var base = self.postfix()
         if self.atOp("**") and not self.justClosed():
             var sign = self.advance()
             return binaryAt(sign, "**", base, self.unary())   # right-associative
         return base
+    # After a minus: a literal of magnitude 2**63 that is the whole operand, so the two make -2**63. Followed by
+    # `**` or a postfix operator it is part of a larger operand, which no Integer can hold.
+    var isEdgeLiteral = Function(self):
+        var next = self.toks[self.i + 1]
+        return "edge" in self.tok and not (next["t"] == "op" and next["v"] in EDGE_BREAKERS)
     var postfix = Function(self):
         var e = self.primary()
         while self.tok["t"] == "op" and not self.justClosed():
@@ -450,6 +459,8 @@ class Parser:
         if kind == "name":
             discard self.advance()
             return {"k": "name", "v": t["v"]}
+        if kind == "int" and t["v"] == None:
+            self.fail("integer literal " + self.source[t["pos"]:t["end"]] + " is out of the Integer range (largest 9223372036854775807)")
         if kind == "int" or kind == "float" or kind == "str":
             discard self.advance()
             return {"k": "const", "v": t["v"]}

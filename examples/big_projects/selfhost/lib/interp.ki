@@ -178,10 +178,9 @@ var bytesSeek = Function(s, a):
     if whence != 0 and whence != 1 and whence != 2:
         throw "seek: whence must be 0 (set), 1 (cur), or 2 (end)"
     var base = [0, s.position, len(s.data)][whence]
-    var target = base + a[0]
-    if (a[0] >= 0 and target < base) or (a[0] < 0 and target > base):      # wrapped around
+    if a[0] > 9223372036854775807 - base:      # base >= 0, so only a positive offset can pass the range
         throw "seek: resulting position is out of range"
-    s.position = max(0, target)
+    s.position = max(0, base + a[0])
     return s.position
 var bytesRead = Function(s, a):
     var size = at(a, 0)
@@ -365,14 +364,16 @@ var rawText = Function(data):
     return buffer.getvalue()
 # The bits of a Float as an Integer, and back: the host's binary format of a Float holds them.
 var FLOAT_AT = 10
+# The eight bytes are little-endian; the top four, read as a signed 32-bit number, carry the sign of the result.
 var floatBits = Function(x):
-    var bits = 0
-    for i, byte in enumerate(hostDump.dumps(x)[FLOAT_AT:FLOAT_AT + 8]):
-        bits = bitor(bits, shl(byte, 8 * i))
-    return bits
+    var data = hostDump.dumps(x)[FLOAT_AT:FLOAT_AT + 8]
+    var high = ((data[7] * 256 + data[6]) * 256 + data[5]) * 256 + data[4]
+    var low = ((data[3] * 256 + data[2]) * 256 + data[1]) * 256 + data[0]
+    return (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low
+# Byte i of a two's-complement Integer is its floor quotient by 256**i, modulo 256, whatever its sign.
 var bitsFloat = Function(bits):
     var sample = hostDump.dumps(0.0)
-    var data = Bytes(List(map(Function(i): return bitand(shr(bits, 8 * i), 255), range(8))))
+    var data = Bytes(List(map(Function(i): return bits // 256 ** i % 256, range(8))))
     return hostDump.loads(sample[:FLOAT_AT] + data + sample[FLOAT_AT + 8:])
 var osModule = Function(St):
     var out = wrapped(St, OS)

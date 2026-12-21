@@ -12,8 +12,8 @@ var _COUNTED = Set(["L", "T", "D", "O", "U", "C"])
 # ---- writing, as hex digits ----
 # Numbers of 4 bytes, one of 8, and a length with its text.
 var _numbers = Function(values): return fromhex("".join(List(map(Function(n): return format(n, "08x"), values[::-1]))))[::-1].hex()
-var _long = Function(n):
-    return fromhex(format(n, "016x") if n >= 0 else format(bitand(shr(n, 32), 0xffffffff), "08x") + format(bitand(n, 0xffffffff), "08x"))[::-1].hex()
+# The 64 bits of an Integer, as its high and low 32: the floor quotient and remainder by 2**32 hold them whatever the sign.
+var _long = Function(n): return _numbers([n % 4294967296, n // 4294967296 % 4294967296])
 var _text = Function(s): return _numbers([len(s.encode())]) + s.encode().hex()
 var _record = Function(node):
     var tag, text, name, number, links = node
@@ -79,7 +79,8 @@ class _Reader:
             if self.pos > size:
                 throw _TRUNCATED
             if length == 8:
-                var number = Integer("0x" + data[at + 1:at + 9][::-1].hex())
+                var low, high = _Reader(data[at + 1:at + 9]).numbers(2)
+                var number = (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low
                 out.append([tag, "", "", number if tag == "I" else _os.bitsfloat(number), []])
             elif length == 1:
                 out.append([tag, "", "", data[at + 1], []])

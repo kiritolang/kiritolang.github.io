@@ -1,13 +1,16 @@
 # The `hash` module, mirroring src/kirito/stdlib_hash.hpp: digests and checksums of the bytes of a String or
 # a Bytes.
 #
-# A compression function takes the state and one block, both as Lists of words, and returns the new state.
-# 32-bit words are held in 64-bit Integers. Additions may carry garbage above bit 31 until the sum is reduced.
-# A word multiplied by 0x100000001 holds itself twice, so a plain right shift of it rotates the low half.
+# A compression function takes the state and one block, both as Lists of 32-bit words, and returns the new state.
+# A 64-bit word is two of them, the high half first. Sums may carry garbage above bit 31 until they are reduced.
+# The 64 bits of a 32-bit word x doubled (x * 2**32 + x) are no Integer, but shifted right by n >= 1 they are,
+# x * 2**(32 - n) + x // 2**n, and their low half is x rotated right by n. Every intermediate stays below 2**63.
 # Constants are written out in the rounds because a literal is cheaper to read than a variable.
 var _args = import("_args")
 var _deflate = import("_deflate")
 var _os = import("_os")
+var _libm = import("_libm")
+var _hashmix = import("_hashmix")
 
 var _bytesOf = Function(data, who):
     if type(data) != "String" and type(data) != "Bytes":
@@ -25,10 +28,11 @@ var _KMD5 = [0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c
     0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391]
 # Per quarter of 16 steps: the index of the first message word, its stride, and the four left rotations.
 var _MD5_ORDER = [[0, 1, [7, 12, 17, 22]], [1, 5, [5, 9, 14, 20]], [5, 3, [4, 11, 16, 23]], [0, 7, [6, 10, 15, 21]]]
-# [word index, constant, right shift of the doubled word that rotates it left] of step i.
+# [word index, constant, 2**r, 2**(32 - r)] of step i, which rotates left by r.
 var _md5Step = Function(i):
     var first, stride, rotations = _MD5_ORDER[i // 16]
-    return [(first + stride * (i % 16)) % 16, _KMD5[i], 32 - rotations[i % 4]]
+    var left = rotations[i % 4]
+    return [(first + stride * (i % 16)) % 16, _KMD5[i], 2 ** left, 2 ** (32 - left)]
 var _MD5_STEPS = List(map(_md5Step, range(64)))
 var _md5Block = Function(state, w):
     var a, b, c, d = state
@@ -44,18 +48,19 @@ var _md5Block = Function(state, w):
             f = bitxor(bitxor(b, c), d)
         else:
             f = bitxor(c, bitor(b, 0xffffffff - d))
-        f = bitand(a + f + step[1] + w[step[0]], 0xffffffff)
+        f = (a + f + step[1] + w[step[0]]) % 4294967296
         a = d
         d = c
         c = b
-        b = bitand(b + shr(f * 0x100000001, step[2]), 0xffffffff)
-    return [bitand(state[0] + a, 0xffffffff), bitand(state[1] + b, 0xffffffff), bitand(state[2] + c, 0xffffffff), bitand(state[3] + d, 0xffffffff)]
+        b = (b + f * step[2] + f // step[3]) % 4294967296
+    return [(state[0] + a) % 4294967296, (state[1] + b) % 4294967296, (state[2] + c) % 4294967296, (state[3] + d) % 4294967296]
 
 # ---- SHA-1 (FIPS 180-4) ----
 var _sha1Block = Function(state, block):
     var w = block[:]
     for i in range(64):
-        w.append(bitand(shr(bitxor(bitxor(w[i + 13], w[i + 8]), bitxor(w[i + 2], w[i])) * 0x100000001, 31), 0xffffffff))
+        var x = bitxor(bitxor(w[i + 13], w[i + 8]), bitxor(w[i + 2], w[i]))
+        w.append(x % 2147483648 * 2 + x // 2147483648)      # rotated left by 1
     var a, b, c, d, e = state
     for i in range(80):
         if i < 20:
@@ -66,13 +71,13 @@ var _sha1Block = Function(state, block):
             e = e + bitor(bitand(b, c), bitand(d, bitor(b, c))) + 0x8f1bbcdc
         else:
             e = e + bitxor(bitxor(b, c), d) + 0xca62c1d6
-        var next = bitand(shr(a * 0x100000001, 27) + e + w[i], 0xffffffff)
+        var next = (a * 32 + a // 134217728 + e + w[i]) % 4294967296           # a rotated left by 5
         e = d
         d = c
-        c = bitand(shr(b * 0x100000001, 2), 0xffffffff)
+        c = b % 4 * 1073741824 + b // 4                                         # b rotated left by 30
         b = a
         a = next
-    return [bitand(state[0] + a, 0xffffffff), bitand(state[1] + b, 0xffffffff), bitand(state[2] + c, 0xffffffff), bitand(state[3] + d, 0xffffffff), bitand(state[4] + e, 0xffffffff)]
+    return [(state[0] + a) % 4294967296, (state[1] + b) % 4294967296, (state[2] + c) % 4294967296, (state[3] + d) % 4294967296, (state[4] + e) % 4294967296]
 
 # ---- SHA-256 (FIPS 180-4) ----
 var _K256 = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -88,17 +93,17 @@ var _sha256Block = Function(state, block):
     var x = 0
     var y = 0
     for i in range(48):
-        x = w[i + 1] * 0x100000001
-        y = w[i + 14] * 0x100000001
-        w.append(bitand(w[i] + bitxor(bitxor(shr(x, 7), shr(x, 18)), shr(w[i + 1], 3)) + w[i + 9] + bitxor(bitxor(shr(y, 17), shr(y, 19)), shr(w[i + 14], 10)), 0xffffffff))
+        x = w[i + 1] * 33554432 + w[i + 1] // 128        # doubled, shifted right by 7
+        y = w[i + 14] * 32768 + w[i + 14] // 131072      # doubled, shifted right by 17
+        w.append((w[i] + bitxor(bitxor(x, x // 2048), w[i + 1] // 8) + w[i + 9] + bitxor(bitxor(y, y // 4), w[i + 14] // 1024)) % 4294967296)
     var a, b, c, d, e, f, g, h = state
     var constants = _K256
     for i in range(64):
-        x = e * 0x100000001
-        h = h + bitxor(bitxor(shr(x, 6), shr(x, 11)), shr(x, 25)) + bitxor(g, bitand(e, bitxor(f, g))) + constants[i] + w[i]
-        y = a * 0x100000001
-        x = bitand(h + bitxor(bitxor(shr(y, 2), shr(y, 13)), shr(y, 22)) + bitor(bitand(a, b), bitand(c, bitor(a, b))), 0xffffffff)
-        y = bitand(d + h, 0xffffffff)
+        x = e * 67108864 + e // 64                      # doubled, shifted right by 6
+        h = h + bitxor(bitxor(x, x // 32), x // 524288) + bitxor(g, bitand(e, bitxor(f, g))) + constants[i] + w[i]
+        y = a * 1073741824 + a // 4                     # doubled, shifted right by 2
+        x = (h + bitxor(bitxor(y, y // 2048), y // 1048576) + bitor(bitand(a, b), bitand(c, bitor(a, b)))) % 4294967296
+        y = (d + h) % 4294967296
         h = g
         g = f
         f = e
@@ -107,102 +112,120 @@ var _sha256Block = Function(state, block):
         c = b
         b = a
         a = x
-    return [bitand(state[0] + a, 0xffffffff), bitand(state[1] + b, 0xffffffff), bitand(state[2] + c, 0xffffffff), bitand(state[3] + d, 0xffffffff),
-            bitand(state[4] + e, 0xffffffff), bitand(state[5] + f, 0xffffffff), bitand(state[6] + g, 0xffffffff), bitand(state[7] + h, 0xffffffff)]
+    return [(state[0] + a) % 4294967296, (state[1] + b) % 4294967296, (state[2] + c) % 4294967296, (state[3] + d) % 4294967296,
+            (state[4] + e) % 4294967296, (state[5] + f) % 4294967296, (state[6] + g) % 4294967296, (state[7] + h) % 4294967296]
 
 # ---- SHA-384 and SHA-512 (FIPS 180-4) ----
-var _K512 = [0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc, 0x3956c25bf348b538,
-    0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118, 0xd807aa98a3030242, 0x12835b0145706fbe,
-    0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2, 0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235,
-    0xc19bf174cf692694, 0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65,
-    0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5, 0x983e5152ee66dfab,
-    0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4, 0xc6e00bf33da88fc2, 0xd5a79147930aa725,
-    0x06ca6351e003826f, 0x142929670a0e6e70, 0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed,
-    0x53380d139d95b3df, 0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b,
-    0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30, 0xd192e819d6ef5218,
-    0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8, 0x19a4c116b8d2d0c8, 0x1e376c085141ab53,
-    0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8, 0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373,
-    0x682e6ff3d6b2b8a3, 0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec,
-    0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b, 0xca273eceea26619c,
-    0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178, 0x06f067aa72176fba, 0x0a637dc5a2c898a6,
-    0x113f9804bef90dae, 0x1b710b35131c471b, 0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc,
-    0x431d67c49c100d4c, 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817]
-# shr() copies the sign, so in a rotation bitxor(shr(x, n), shl(x, 64 - n)) of a negative word the top n bits
-# come out inverted. These constants undo that for an XOR of several such shifts at once.
-var _flip = Function(a, b, c): return bitxor(bitxor(shl(-1, 64 - a), shl(-1, 64 - b)), shl(-1, 64 - c))
-var _FLIP_W1 = _flip(1, 8, 7)
-var _FLIP_W14 = _flip(19, 61, 6)
-var _FLIP_E = _flip(14, 18, 41)
-var _FLIP_A = _flip(28, 34, 39)
+var _K512H = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+    0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+    0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2, 0xca273ece, 0xd186b8c7, 0xeada7dd6, 0xf57d4f7f, 0x06f067aa, 0x0a637dc5,
+    0x113f9804, 0x1b710b35, 0x28db77f5, 0x32caab7b, 0x3c9ebe0a, 0x431d67c4, 0x4cc5d4be, 0x597f299c, 0x5fcb6fab, 0x6c44198c]
+var _K512L = [0xd728ae22, 0x23ef65cd, 0xec4d3b2f, 0x8189dbbc, 0xf348b538, 0xb605d019, 0xaf194f9b, 0xda6d8118, 0xa3030242, 0x45706fbe,
+    0x4ee4b28c, 0xd5ffb4e2, 0xf27b896f, 0x3b1696b1, 0x25c71235, 0xcf692694, 0x9ef14ad2, 0x384f25e3, 0x8b8cd5b5, 0x77ac9c65,
+    0x592b0275, 0x6ea6e483, 0xbd41fbd4, 0x831153b5, 0xee66dfab, 0x2db43210, 0x98fb213f, 0xbeef0ee4, 0x3da88fc2, 0x930aa725,
+    0xe003826f, 0x0a0e6e70, 0x46d22ffc, 0x5c26c926, 0x5ac42aed, 0x9d95b3df, 0x8baf63de, 0x3c77b2a8, 0x47edaee6, 0x1482353b,
+    0x4cf10364, 0xbc423001, 0xd0f89791, 0x0654be30, 0xd6ef5218, 0x5565a910, 0x5771202a, 0x32bbd1b8, 0xb8d2d0c8, 0x5141ab53,
+    0xdf8eeb99, 0xe19b48a8, 0xc5c95a63, 0xe3418acb, 0x7763e373, 0xd6b2b8a3, 0x5defb2fc, 0x43172f60, 0xa1f0ab72, 0x1a6439ec,
+    0x23631e28, 0xde82bde9, 0xb2c67915, 0xe372532b, 0xea26619c, 0x21c0c207, 0xcde0eb1e, 0xee6ed178, 0x72176fba, 0xa2c898a6,
+    0xbef90dae, 0x131c471b, 0x23047d84, 0x40c72493, 0x15c9bebc, 0x9c100d4c, 0xcb3e42b6, 0xfc657e2a, 0x3ad6faec, 0x4a475817]
+# The 64-bit words in halves. Below, x % 2**k * 2**(32 - k) + y // 2**k moves bits between the halves for the
+# shifts and rotations; a rotation by 32 + k swaps the halves and turns by k.
 var _sha512Block = Function(state, block):
-    var w = block[:]
-    var x = 0
-    var y = 0
-    for i in range(64):
-        x = w[i + 1]
-        x = bitxor(bitxor(bitxor(shr(x, 1), shl(x, 63)), bitxor(shr(x, 8), shl(x, 56))), shr(x, 7) if x >= 0 else bitxor(shr(x, 7), _FLIP_W1))
-        y = w[i + 14]
-        y = bitxor(bitxor(bitxor(shr(y, 19), shl(y, 45)), bitxor(shr(y, 61), shl(y, 3))), shr(y, 6) if y >= 0 else bitxor(shr(y, 6), _FLIP_W14))
-        w.append(w[i] + x + w[i + 9] + y)
-    var a, b, c, d, e, f, g, h = state
-    var constants = _K512
+    var wh = block[0::2]
+    var wl = block[1::2]
+    for i in range(16, 80):
+        # w[i - 16] + s0(w[i - 15]) + w[i - 7] + s1(w[i - 2]), s0(x) = rotr(x, 1) ^ rotr(x, 8) ^ (x >> 7),
+        # s1(y) = rotr(y, 19) ^ rotr(y, 61) ^ (y >> 6)
+        var xh = wh[i - 15]
+        var xl = wl[i - 15]
+        var yh = wh[i - 2]
+        var yl = wl[i - 2]
+        var low = wl[i - 16] + bitxor(bitxor(xl // 2 + xh % 2 * 2147483648, xl // 256 + xh % 256 * 16777216), xl // 128 + xh % 128 * 33554432) + wl[i - 7] + bitxor(bitxor(yl // 524288 + yh % 524288 * 8192, yh // 536870912 + yl % 536870912 * 8), yl // 64 + yh % 64 * 67108864)
+        var high = wh[i - 16] + bitxor(bitxor(xh // 2 + xl % 2 * 2147483648, xh // 256 + xl % 256 * 16777216), xh // 128) + wh[i - 7] + bitxor(bitxor(yh // 524288 + yl % 524288 * 8192, yl // 536870912 + yh % 536870912 * 8), yh // 64) + low // 4294967296
+        wh.append(high % 4294967296)
+        wl.append(low % 4294967296)
+    var ah, al, bh, bl, ch, cl, dh, dl, eh, el, fh, fl, gh, gl, hh, hl = state
+    var kh = _K512H
+    var kl = _K512L
     for i in range(80):
-        x = bitxor(bitxor(bitxor(shr(e, 14), shl(e, 50)), bitxor(shr(e, 18), shl(e, 46))), bitxor(shr(e, 41), shl(e, 23)))
-        h = h + (x if e >= 0 else bitxor(x, _FLIP_E)) + bitxor(g, bitand(e, bitxor(f, g))) + constants[i] + w[i]
-        x = bitxor(bitxor(bitxor(shr(a, 28), shl(a, 36)), bitxor(shr(a, 34), shl(a, 30))), bitxor(shr(a, 39), shl(a, 25)))
-        x = h + (x if a >= 0 else bitxor(x, _FLIP_A)) + bitor(bitand(a, b), bitand(c, bitor(a, b)))
-        y = d + h
-        h = g
-        g = f
-        f = e
-        e = y
-        d = c
-        c = b
-        b = a
-        a = x
-    return [state[0] + a, state[1] + b, state[2] + c, state[3] + d, state[4] + e, state[5] + f, state[6] + g, state[7] + h]
+        # t1 = h + S1(e) + ch(e, f, g) + k[i] + w[i], S1(e) = rotr(e, 14) ^ rotr(e, 18) ^ rotr(e, 41)
+        var low = hl + bitxor(bitxor(el // 16384 + eh % 16384 * 262144, el // 262144 + eh % 262144 * 16384), eh // 512 + el % 512 * 8388608) + bitxor(gl, bitand(el, bitxor(fl, gl))) + kl[i] + wl[i]
+        var high = hh + bitxor(bitxor(eh // 16384 + el % 16384 * 262144, eh // 262144 + el % 262144 * 16384), el // 512 + eh % 512 * 8388608) + bitxor(gh, bitand(eh, bitxor(fh, gh))) + kh[i] + wh[i] + low // 4294967296
+        low = low % 4294967296
+        # the new e = d + t1, the new a = t1 + S0(a) + maj(a, b, c), S0(a) = rotr(a, 28) ^ rotr(a, 34) ^ rotr(a, 39)
+        var nextEl = dl + low
+        var nextEh = (dh + high + nextEl // 4294967296) % 4294967296
+        var nextAl = low + bitxor(bitxor(al // 268435456 + ah % 268435456 * 16, ah // 4 + al % 4 * 1073741824), ah // 128 + al % 128 * 33554432) + bitor(bitand(al, bl), bitand(cl, bitor(al, bl)))
+        var nextAh = (high + bitxor(bitxor(ah // 268435456 + al % 268435456 * 16, al // 4 + ah % 4 * 1073741824), al // 128 + ah % 128 * 33554432) + bitor(bitand(ah, bh), bitand(ch, bitor(ah, bh))) + nextAl // 4294967296) % 4294967296
+        hh = gh
+        hl = gl
+        gh = fh
+        gl = fl
+        fh = eh
+        fl = el
+        eh = nextEh
+        el = nextEl % 4294967296
+        dh = ch
+        dl = cl
+        ch = bh
+        cl = bl
+        bh = ah
+        bl = al
+        ah = nextAh
+        al = nextAl % 4294967296
+    var words = [ah, al, bh, bl, ch, cl, dh, dl, eh, el, fh, fl, gh, gl, hh, hl]
+    var out = []
+    for i in range(0, 16, 2):
+        var low = state[i + 1] + words[i + 1]
+        out.append((state[i] + words[i] + low // 4294967296) % 4294967296)
+        out.append(low % 4294967296)
+    return out
 
 # ---- any digest ----
-# A byte string as words of `size` bytes, and words as hex digits.
-var _bigEndian = Function(data, size):
+# A byte string as 32-bit words, and words as hex digits.
+var _bigEndian = Function(data):
     var digits = data.hex()
     var out = []
-    for at in range(0, len(digits), size * 2):
-        out.append(Integer("0x" + digits[at:at + size * 2]))
+    for at in range(0, len(digits), 8):
+        out.append(Integer("0x" + digits[at:at + 8]))
     return out
-var _littleEndian = Function(data, size): return _bigEndian(data[::-1], size)[::-1]
+var _littleEndian = Function(data): return _bigEndian(data[::-1])[::-1]
 var _hex32 = Function(words): return "".join(List(map(Function(word): return format(word, "08x"), words)))
 var _hex32Swapped = Function(words): return fromhex(_hex32(words[::-1]))[::-1].hex()
-var _hex64 = Function(words): return "".join(List(map(Function(word): return format(bitand(shr(word, 32), 0xffffffff), "08x") + format(bitand(word, 0xffffffff), "08x"), words)))
+# The Integer with the 64 bits high * 2**32 + low.
+var _signed = Function(high, low): return (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low
 
 class _Algorithm:
-    var _init_ = Function(self, start, block, wordsize, digestwords, read, write):
+    var _init_ = Function(self, start, block, blocksize, digestwords, read, write):
         self.start = start                # the initial state
         self.block = block                # state, words of a block -> state
-        self.wordsize = wordsize
-        self.blocksize = wordsize * 16
+        self.blocksize = blocksize        # bytes
         self.digestwords = digestwords
-        self.read = read                  # bytes, wordsize -> words
+        self.read = read                  # bytes -> words
         self.write = write                # words -> hex digits
 var _ALGORITHMS = {
-    "md5": _Algorithm([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476], _md5Block, 4, 4, _littleEndian, _hex32Swapped),
-    "sha1": _Algorithm([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0], _sha1Block, 4, 5, _bigEndian, _hex32),
-    "sha256": _Algorithm([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], _sha256Block, 4, 8, _bigEndian, _hex32),
-    "sha384": _Algorithm([0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
-        0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4], _sha512Block, 8, 6, _bigEndian, _hex64),
-    "sha512": _Algorithm([0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
-        0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179], _sha512Block, 8, 8, _bigEndian, _hex64)}
+    "md5": _Algorithm([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476], _md5Block, 64, 4, _littleEndian, _hex32Swapped),
+    "sha1": _Algorithm([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0], _sha1Block, 64, 5, _bigEndian, _hex32),
+    "sha256": _Algorithm([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], _sha256Block, 64, 8, _bigEndian, _hex32),
+    "sha384": _Algorithm([0xcbbb9d5d, 0xc1059ed8, 0x629a292a, 0x367cd507, 0x9159015a, 0x3070dd17, 0x152fecd8, 0xf70e5939,
+        0x67332667, 0xffc00b31, 0x8eb44a87, 0x68581511, 0xdb0c2e0d, 0x64f98fa7, 0x47b5481d, 0xbefa4fa4], _sha512Block, 128, 12, _bigEndian, _hex32),
+    "sha512": _Algorithm([0x6a09e667, 0xf3bcc908, 0xbb67ae85, 0x84caa73b, 0x3c6ef372, 0xfe94f82b, 0xa54ff53a, 0x5f1d36f1,
+        0x510e527f, 0xade682d1, 0x9b05688c, 0x2b3e6c1f, 0x1f83d9ab, 0xfb41bd6b, 0x5be0cd19, 0x137e2179], _sha512Block, 128, 16, _bigEndian, _hex32)}
 
-# What follows a message of `length` bytes: a 1 bit, zeros, and the length in bits over two words.
+# What follows a message of `length` bytes: a 1 bit, zeros, and the length in bits in the last eighth of a block.
 var _padding = Function(algorithm, length):
-    var size = algorithm.wordsize * 2
+    var size = algorithm.blocksize // 8
     var bits = Bytes([0]) * (size - 8) + fromhex(format(length * 8, "016x"))
     return Bytes([128]) + Bytes([0]) * ((-1 - length - size) % algorithm.blocksize) + (bits[::-1] if algorithm.read == _littleEndian else bits)
 # The digest, as words, of `data` after `before` bytes that are already in `state`.
 var _finish = Function(algorithm, state, data, before):
     data = data + _padding(algorithm, before + len(data))
     for at in range(0, len(data), algorithm.blocksize):
-        state = algorithm.block(state, algorithm.read(data[at:at + algorithm.blocksize], algorithm.wordsize))
+        state = algorithm.block(state, algorithm.read(data[at:at + algorithm.blocksize]))
     return state[:algorithm.digestwords]
 var _digest = Function(name, data):
     var algorithm = _ALGORITHMS[name]
@@ -223,7 +246,7 @@ var _keyed = Function(algorithm, key):
     if len(key) > algorithm.blocksize:
         key = fromhex(algorithm.write(_finish(algorithm, algorithm.start, key, 0)))
     key = key + Bytes([0]) * (algorithm.blocksize - len(key))
-    var padded = Function(pad): return algorithm.block(algorithm.start, algorithm.read(Bytes(List(map(Function(byte): return bitxor(byte, pad), key))), algorithm.wordsize))
+    var padded = Function(pad): return algorithm.block(algorithm.start, algorithm.read(Bytes(List(map(Function(byte): return bitxor(byte, pad), key)))))
     return [padded(0x36), padded(0x5c)]
 var hmac = Function(key, msg, algo : String = "sha256") -> String:
     key = _bytesOf(key, "hmac key")
@@ -247,9 +270,9 @@ var pbkdf2 = Function(password, salt, iterations : Integer, dklen : Integer = 32
     var inner, outer = _keyed(algorithm, password)
     var block = algorithm.block
     var digestwords = algorithm.digestwords
-    var digestsize = digestwords * algorithm.wordsize
+    var digestsize = digestwords * 4
     # A digest and its padding fill one block, so all but the first hash of each part stay in words.
-    var tail = algorithm.read(Bytes([0]) * digestsize + _padding(algorithm, algorithm.blocksize + digestsize), algorithm.wordsize)[digestwords:]
+    var tail = algorithm.read(Bytes([0]) * digestsize + _padding(algorithm, algorithm.blocksize + digestsize))[digestwords:]
     var out = []
     for number in range(1, (dklen + digestsize - 1) // digestsize + 1):
         var u = block(outer, _finish(algorithm, inner, salt + fromhex(format(number, "08x")), algorithm.blocksize) + tail)[:digestwords]
@@ -276,30 +299,60 @@ var comparedigest = Function(a, b) -> Bool:
 # ---- checksums ----
 var adler32 = Function(data) -> Integer: return _deflate.adler32(_bytesOf(data, "adler32"))
 var crc32 = Function(data) -> Integer: return _deflate.crc32(_bytesOf(data, "crc32"))
-var _CRC64 = _deflate.crcTable(0xc96c5795d7870f42)
+var _CRC64 = _deflate.crcTable([0xc96c5795, 0xd7870f42])
 var crc64 = Function(data) -> Integer:
-    var table = _CRC64
-    var crc = -1
+    var highs, lows = _CRC64
+    var high = 4294967295
+    var low = 4294967295
     for byte in _bytesOf(data, "crc64"):
-        crc = bitxor(bitand(shr(crc, 8), 0x00ffffffffffffff), table[bitand(bitxor(crc, byte), 255)])
-    return bitnot(crc)
+        var at = bitxor(low % 256, byte)
+        low = bitxor(low // 256 + high % 256 * 16777216, lows[at])
+        high = bitxor(high // 256, highs[at])
+    return _signed(4294967295 - high, 4294967295 - low)
 
 # ---- the portable hash of a value (hashmix.hpp) ----
-# MurmurHash64A
-var _MURMUR = 0xc6a4a7935bd1e995
-var _mix = Function(v): return bitxor(v, bitand(shr(v, 47), 0x1ffff))
+# MurmurHash64A on halves. A product by M = 0xc6a4a7935bd1e995 modulo 2**64 is taken in parts below 2**50: the
+# low halves' product through the 16-bit halves of M's low half, the two cross products modulo 2**32.
+var _timesM = Function(high, low):
+    var t = low * 0xe995
+    var s = t // 65536 + low * 0x5bd1
+    return [(s // 65536 + low * 0xa793 + low * 0xc6a4 % 65536 * 65536 + high * 0xe995 + high * 0x5bd1 % 65536 * 65536) % 4294967296, s % 65536 * 65536 + t % 65536]
 var _hashBytes = Function(data):
-    var h = bitxor(0xc70f6907, len(data) * _MURMUR)
+    var h = _timesM(len(data) // 4294967296, len(data) % 4294967296)
+    h[1] = bitxor(h[1], 0xc70f6907)
     var whole = len(data) // 8 * 8
-    for word in _littleEndian(data[:whole], 8):
-        h = bitxor(h, _mix(word * _MURMUR) * _MURMUR) * _MURMUR
+    var words = _littleEndian(data[:whole])          # the low half of each 64-bit word first
+    for i in range(0, len(words), 2):
+        var k = _timesM(words[i + 1], words[i])
+        k = _timesM(k[0], bitxor(k[1], k[0] // 32768))     # k ^ (k >> 47), times M
+        h = _timesM(bitxor(h[0], k[0]), bitxor(h[1], k[1]))
     if whole < len(data):
-        h = bitxor(h, Integer("0x" + data[whole:][::-1].hex())) * _MURMUR
-    return _mix(_mix(h) * _MURMUR)
+        var tail = Integer("0x" + data[whole:][::-1].hex())     # at most 56 bits
+        h = _timesM(bitxor(h[0], tail // 4294967296), bitxor(h[1], tail % 4294967296))
+    h = _timesM(h[0], bitxor(h[1], h[0] // 32768))
+    return _signed(h[0], bitxor(h[1], h[0] // 32768))
+# A whole Float hashes like the equal Integer or BigInt.
 var _hashFloat = Function(x):
-    if x >= -9223372036854775808.0 and x < 9223372036854775808.0 and x == Float(Integer(x)):
-        return Integer(x)                 # equal to an Integer, so it hashes like one
-    return _hashBytes(fromhex(_hex64([_os.floatbits(x)]))[::-1])
+    var bits = _os.floatbits(x)
+    var high = bits // 4294967296 % 4294967296
+    var low = bits % 4294967296
+    if x - x != 0.0 or x != _libm.floor(x):
+        return _hashBytes(fromhex(_hex32([high, low]))[::-1])
+    if x >= -9223372036854775808.0 and x < 9223372036854775808.0:
+        return Integer(x)
+    return _hashmix.wideInteger(x < 0.0, _wholeWords(high, low))
+# The 32-bit words, lowest first, of the magnitude of a whole Float of 2**63 or more from its bits: the 53-bit
+# significand m shifted left by s = exponent - 1075 >= 11, its two halves shifted apart so that each product fits.
+var _wholeWords = Function(high, low):
+    var shift = high // 1048576 % 2048 - 1075
+    var top = high % 1048576 + 1048576
+    var unit = 2 ** (shift % 32)
+    var lower = low * unit
+    var upper = top * unit + lower // 4294967296
+    var words = [0] * (shift // 32) + [lower % 4294967296, upper % 4294967296, upper // 4294967296]
+    while words[-1] == 0:
+        discard words.pop()
+    return words
 var _UNHASHABLE = Set(["List", "Dict", "Set", "Slice", "range"])
 var hash = Function(value) -> Integer:
     var kind = type(value)
