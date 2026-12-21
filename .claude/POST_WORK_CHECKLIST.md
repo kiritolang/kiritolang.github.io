@@ -118,6 +118,9 @@ failing test; a full run is "done" only when it prints `ALL GREEN`.
 - The self-hosted interpreter and the example programs are not part of it either: run
   `tools/scripts/test_selfhost.sh`, `test_examples.sh` and `test_big_projects.sh` with `--ki PATH` when a change
   touches the language or the standard library, and `test_docs_examples.py` when it touches the docs.
+- Coverage is not part of it: `tools/scripts/coverage.sh` builds an instrumented `ki` (preset `coverage`) alone,
+  runs the golden and error suites through it and lists the interpreter lines no test executes. Run it before a
+  release and give each listed line a test or a recorded reason it cannot be reached.
 - Before building, the script also compares the error messages in `src/` with the exceptions page
   (`tools/scripts/check_exception_docs.py`, needs python3).
 - The codebase is `-Wconversion`-clean; the deliberate native-binding idiom (bound-method lambdas

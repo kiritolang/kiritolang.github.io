@@ -80,6 +80,17 @@
         "KIRITO_ENABLE_TLS": "ON"
       },
       "toolchainFile": "${sourceDir}/tools/cmake/linux-x86.cmake"
+    },
+    {
+      "name": "coverage",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-cov",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "",
+        "CMAKE_CXX_FLAGS": "-O0 -g --coverage -pipe -Wall -Wextra -Werror",
+        "CMAKE_EXE_LINKER_FLAGS": "--coverage",
+        "KIRITO_ENABLE_TLS": "ON"
+      }
     }
   ]
 }
