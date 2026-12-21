@@ -86,6 +86,6 @@ assert dr[1] == [7, 8], "dump preserves shared references"
 var p = path.join(path.gettempdir(), "kirito_spec_serde.dat")
 ser.save({"saved": [1, 2, 3]}, p)
 assert ser.load(p) == {"saved": [1, 2, 3]}, "serialize save/load file"
-discard path.remove(p, missing_ok = True)
+discard path.remove(p, missingok = True)
 
 io.print("OK")

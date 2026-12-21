@@ -50,7 +50,7 @@ f.close()
 var rf = io.open(fp, "r")
 assert rf.read() == "file line\nmore", "stream= to a File round-trips"
 rf.close()
-discard path.remove(fp, missing_ok = True)
+discard path.remove(fp, missingok = True)
 
 # --- composes with Tee: stream= accepts a Tee to fan out ---
 var tee = import("tee")

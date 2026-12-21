@@ -552,7 +552,7 @@ dump.save(Alpha(), p)
 var dump = import("dump")
 var loaded = dump.load(p)
 assert loaded.b.v == 777
-discard import("path").remove(p, missing_ok = True)
+discard import("path").remove(p, missingok = True)
 )"));
         }
     }

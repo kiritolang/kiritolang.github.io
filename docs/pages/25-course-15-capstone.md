@@ -156,7 +156,7 @@ try:
 catch TaskNotFound as e:
     io.print(f"no such task: {e.title}")
 
-discard path.remove(store, missing_ok = True)  # clean up the demo file
+discard path.remove(store, missingok = True)  # clean up the demo file
 ```
 
 Running it prints:

@@ -37,8 +37,8 @@ var drt = Function(v):
 
 # Scratch workspace under the system temp dir (removed at the very end).
 var work = path.join(path.gettempdir(), "r10_datasys_work")
-discard path.rmtree(work, missing_ok = True)
-discard path.mkdir(work, exist_ok = True)
+discard path.rmtree(work, missingok = True)
+discard path.mkdir(work, existok = True)
 var tmp = Function(name):
     return path.join(work, name)
 
@@ -242,7 +242,7 @@ var md = tmp("mkdir_target")
 ok(path.mkdir(md) == True, "mkdir creates -> True")
 ok(path.isdir(md) == True, "mkdir made the dir")
 ok(throws(Function(): return path.mkdir(md)), "mkdir on existing throws")
-ok(path.mkdir(md, exist_ok = True) == False, "mkdir exist_ok -> False")
+ok(path.mkdir(md, existok = True) == False, "mkdir existok -> False")
 var nested = tmp("mkdir_parents/a/b/c")
 ok(path.mkdir(nested) == True, "mkdir creates parents")
 ok(path.isdir(nested) == True, "nested parents made")
@@ -252,7 +252,7 @@ with io.open(rmf, "w") as f:
 ok(path.remove(rmf) == True, "remove file -> True")
 ok(path.exists(rmf) == False, "removed file gone")
 ok(throws(Function(): return path.remove(rmf)), "remove missing throws")
-ok(path.remove(rmf, missing_ok = True) == False, "remove missing_ok -> False")
+ok(path.remove(rmf, missingok = True) == False, "remove missingok -> False")
 # non-empty dir: remove throws, rmtree works
 var full = tmp("nonempty")
 discard path.mkdir(full)
@@ -262,7 +262,7 @@ ok(throws(Function(): return path.remove(full)), "remove non-empty dir throws")
 ok(path.rmtree(full) == True, "rmtree recursive -> True")
 ok(path.exists(full) == False, "rmtree removed the tree")
 ok(throws(Function(): return path.rmtree(full)), "rmtree missing throws")
-ok(path.rmtree(full, missing_ok = True) == False, "rmtree missing_ok -> False")
+ok(path.rmtree(full, missingok = True) == False, "rmtree missingok -> False")
 # rename
 var ra = tmp("rename_a.txt")
 var rb = tmp("rename_b.txt")
@@ -644,7 +644,7 @@ else:
 # a non-fatal cleanup concern since every assertion above already passed. The next run's start-of-run
 # rmtree clears it (the process exit releases the handle).
 try:
-    discard path.rmtree(work, missing_ok = True)
+    discard path.rmtree(work, missingok = True)
 catch:
     pass
 io.print("r10_datasys: " + String(n) + " checks passed")

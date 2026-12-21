@@ -1,0 +1,47 @@
+# Regression: Response.header() cast every key of r.headers to a String, but r.headers is an ordinary Dict the
+# program may change. With a key of another type the cast read unrelated memory (undefined behaviour: in the
+# release build it threw std::bad_alloc). Keys that are not Strings never match.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+var serve = Function(fd):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        var words = request.split("\r\n")[0].split(" ")
+        target = words[1]
+        if target == "/see-other":
+            c.send("HTTP/1.1 303 See Other\r\nLocation: /landed\r\nContent-Length: 0\r\n\r\n")
+        else:
+            c.send("HTTP/1.1 200 OK\r\nX-Method: " + words[0] + "\r\nContent-Length: 6\r\n\r\nlanded")
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach())
+    var r = net.get(base + "/x", {"timeout": 5})
+    r.headers[123456789012] = "an Integer key"
+    r.headers[3.5] = "a Float key"
+    r.headers[None] = "a None key"
+    r.headers["X-Added"] = "a String key"
+    for name in ["missing", "x-added", "content-length", "X-METHOD"]:
+        try:
+            io.print(name, r.header(name))
+        catch as e:
+            io.print(name, "throws", e)
+    discard net.get(base + "/quit")
+    discard server.join()

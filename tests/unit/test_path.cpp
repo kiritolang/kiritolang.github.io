@@ -57,15 +57,15 @@ int main() {
     CHECK(evalStr(vm, fb + "path.mkdir(d)") == "True");               // creates -> True
     CHECK(evalStr(vm, fb + "path.isdir(d)") == "True");
     CHECK_THROWS(evalStr(vm, fb + "path.mkdir(d)"));                  // existing -> throws
-    CHECK(evalStr(vm, fb + "path.mkdir(d, exist_ok = True)") == "False");  // existing + exist_ok -> False
+    CHECK(evalStr(vm, fb + "path.mkdir(d, existok = True)") == "False");  // existing + existok -> False
     CHECK(evalStr(vm, fb + "var f = d + \"/x.txt\"\nio.open(f, \"w\").close()\npath.remove(f)") == "True");
     CHECK_THROWS(evalStr(vm, fb + "path.remove(d + \"/x.txt\")"));    // missing -> throws
-    CHECK(evalStr(vm, fb + "path.remove(d + \"/x.txt\", missing_ok = True)") == "False");
+    CHECK(evalStr(vm, fb + "path.remove(d + \"/x.txt\", missingok = True)") == "False");
     CHECK_THROWS(evalStr(vm, fb + "io.open(d + \"/y.txt\", \"w\").close()\npath.remove(d)"));  // non-empty dir throws
     CHECK(evalStr(vm, fb + "path.rmtree(d)") == "True");           // recursive delete
     CHECK(evalStr(vm, fb + "path.exists(d)") == "False");
     CHECK_THROWS(evalStr(vm, fb + "path.rmtree(d)"));              // missing -> throws
-    CHECK(evalStr(vm, fb + "path.rmtree(d, missing_ok = True)") == "False");
+    CHECK(evalStr(vm, fb + "path.rmtree(d, missingok = True)") == "False");
     std::filesystem::remove_all(dir);
 
     // fasttemp() is a usable scratch location: build a path under it, write, read the size back,
@@ -73,7 +73,7 @@ int main() {
     CHECK(evalStr(vm, "var p = import(\"path\")\nvar io = import(\"io\")\n"
                       "var f = p.join(p.fasttemp(), \"kirito_fasttemp_cpp.txt\")\n"
                       "var h = io.open(f, \"w\")\ndiscard h.write(\"xyz\")\nh.close()\n"
-                      "var okw = p.exists(f) and p.getsize(f) == 3\ndiscard p.remove(f, missing_ok = True)\nokw") == "True");
+                      "var okw = p.exists(f) and p.getsize(f) == 3\ndiscard p.remove(f, missingok = True)\nokw") == "True");
 
     return RUN_TESTS();
 }

@@ -1,5 +1,5 @@
 var path = import("path")
 var sys = import("sys")
 var d = path.join(path.gettempdir(), "ki_mkdir_exists_probe")
-discard path.mkdir(d, exist_ok = True)
+discard path.mkdir(d, existok = True)
 path.mkdir(d)

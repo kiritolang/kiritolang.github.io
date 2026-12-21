@@ -115,8 +115,8 @@ ok(boomApp.handle(parseReq("GET /boom HTTP/1.1\r\n\r\n")).status == 500, "a thro
 # =============================================================================
 var staticDir = path.join(path.gettempdir(), "webserver_selftest_static")
 if path.exists(staticDir):
-    discard path.rmtree(staticDir, missing_ok = True)
-discard path.mkdir(staticDir, exist_ok = True)
+    discard path.rmtree(staticDir, missingok = True)
+discard path.mkdir(staticDir, existok = True)
 with io.open(path.join(staticDir, "page.txt"), "w") as fh:
     fh.write("static-body")
 var stApp = fw.App()
@@ -124,7 +124,7 @@ discard stApp.static("/static", staticDir)
 ok(stApp.handle(parseReq("GET /static/page.txt HTTP/1.1\r\n\r\n")).body == "static-body", "static file is served")
 ok(stApp.handle(parseReq("GET /static/../page.txt HTTP/1.1\r\n\r\n")).status == 403, "`..` traversal is forbidden")
 ok(stApp.handle(parseReq("GET /static/nope.txt HTTP/1.1\r\n\r\n")).status == 404, "missing static file -> 404")
-discard path.rmtree(staticDir, missing_ok = True)
+discard path.rmtree(staticDir, missingok = True)
 
 # =============================================================================
 # http.Response: header-injection (response splitting) is rejected

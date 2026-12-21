@@ -4,7 +4,7 @@ sendto throws a host or service name must not contain a NUL byte
 gethostbyname throws a host or service name must not contain a NUL byte
 getaddrinfo throws a host or service name must not contain a NUL byte
 getaddrinfo port throws a host or service name must not contain a NUL byte
-starttls throws starttls: server_hostname contains a NUL byte
+starttls throws starttls: serverhostname contains a NUL byte
 empty host throws connect: could not resolve host '': the name is empty
 listen throws listen: backlog out of range: 4294967297
 setsockopt throws setsockopt: value out of range: 4294967296

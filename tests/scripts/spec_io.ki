@@ -62,7 +62,7 @@ assert path.exists(fp) and path.isfile(fp) and not path.isdir(fp), "exists/isfil
 assert path.getsize(fp) == 6, "getsize"
 assert path.isdir(tmp), "isdir on a directory"
 var subdir = path.join(tmp, "kirito_spec_dir")
-discard path.rmtree(subdir, missing_ok = True)   # clear any stale scratch from a prior run
+discard path.rmtree(subdir, missingok = True)   # clear any stale scratch from a prior run
 assert path.mkdir(subdir), "mkdir"
 assert path.isdir(subdir), "mkdir created a directory"
 var nested = path.join(subdir, "f.txt")
@@ -93,5 +93,5 @@ io.stdout = io.__stdout__
 assert cap.getvalue() == "captured\n", "redirect stdout to BytesIO"
 
 # --- cleanup ---
-discard path.remove(fp, missing_ok = True)
+discard path.remove(fp, missingok = True)
 io.print("OK")

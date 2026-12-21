@@ -46,7 +46,7 @@ var importErr = Function(src, sub):
         discard import(fp)
     catch as e:
         threw = sub == "" or sub in e
-    path.remove(fp + ".ki", missing_ok = True)
+    path.remove(fp + ".ki", missingok = True)
     return threw
 
 # ============================================================================
@@ -499,7 +499,7 @@ var warnStderr = Function(src):
     fh.write(src)
     fh.close()
     var res = sys.createprocess([path.executable, "/tmp/r7_warn.ki"], "", "", 10.0)
-    path.remove("/tmp/r7_warn.ki", missing_ok = True)
+    path.remove("/tmp/r7_warn.ki", missingok = True)
     return res["stderr"]
 
 # Same, but pass `-w` so the analyzer is silenced.
@@ -508,7 +508,7 @@ var warnStderrNoWarn = Function(src):
     fh.write(src)
     fh.close()
     var res = sys.createprocess([path.executable, "-w", "/tmp/r7_warn.ki"], "", "", 10.0)
-    path.remove("/tmp/r7_warn.ki", missing_ok = True)
+    path.remove("/tmp/r7_warn.ki", missingok = True)
     return res["stderr"]
 
 ok("assigned but never used" in warnStderr("var f = Function():\n    var u = 1\n    return 2\nvar r = f()\n"),

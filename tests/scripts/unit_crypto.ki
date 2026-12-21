@@ -117,7 +117,7 @@ io.print("kirito.test" in info["issuer"])
 io.print(len(info["sans"]))
 io.print("kirito.test" in info["sans"] and "www.kirito.test" in info["sans"])
 io.print(len(info["serial"]) > 0)
-io.print(type(info["not_after"]))
+io.print(type(info["notafter"]))
 
 # ---- adversarial / bad input ----
 try:

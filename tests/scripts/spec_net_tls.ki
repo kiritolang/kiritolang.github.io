@@ -137,7 +137,7 @@ try:
         discard sys.shell("kill " + pid + " 2>/dev/null", None, "", 2)
 catch:
     pass
-discard path.rmtree(certdir, missing_ok = True)
+discard path.rmtree(certdir, missingok = True)
 
 assert up, "the TLS server came up"
 assert ok1, "verify=False round-trips over TLS"

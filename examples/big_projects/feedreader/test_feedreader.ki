@@ -123,12 +123,12 @@ ok(not store.removeFeed(st, "no-such-feed"), "removeFeed returns False on an unk
 # store: JSON round-trip
 # =============================================================================
 var tmpFile = path.gettempdir() + "/feedreader_selftest.json"
-discard path.remove(tmpFile, missing_ok = True)
+discard path.remove(tmpFile, missingok = True)
 store.save(tmpFile, st)
 var loaded = store.load(tmpFile)
 ok(loaded["feeds"] == st["feeds"], "feeds survive save/load")
 ok(len(loaded["read"]) == len(st["read"]), "read markers survive save/load")
-discard path.remove(tmpFile, missing_ok = True)
+discard path.remove(tmpFile, missingok = True)
 
 # item-key stability: same (feed, id) -> same key always
 ok(store.itemKey("u", "i") == store.itemKey("u", "i"), "itemKey is deterministic")

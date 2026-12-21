@@ -122,6 +122,13 @@ inline long long recvFrom(socket_t s, char* buf, std::size_t n, sockaddr* from, 
     return static_cast<long long>(::recvfrom(s, buf, static_cast<int>(n), 0, from, fromlen));
 }
 
+// Whether the socket has a peer: getpeername succeeds only on a connected socket.
+inline bool isConnected(socket_t s) {
+    sockaddr_storage peer{};
+    socklen_t len = static_cast<socklen_t>(sizeof(peer));
+    return ::getpeername(s, reinterpret_cast<sockaddr*>(&peer), &len) == 0;
+}
+
 // --- socket-foundation primitives (UDP/options/half-close/blocking/pairs) -------------------------
 // setsockopt/getsockopt for an int-valued option. POSIX takes `const void*`/`void*`, Winsock `const
 // char*`/`char*`; the char* cast satisfies both. `socklen_t` is `int` on Windows (ws2tcpip.h).

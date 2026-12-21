@@ -69,8 +69,8 @@ data
 var io = import("io")
 var path = import("path")
 var d = path.join(path.gettempdir(), "kdeep_walkdir")
-path.rmtree(d, missing_ok=True)
-path.mkdir(d, exist_ok=True)
+path.rmtree(d, missingok=True)
+path.mkdir(d, existok=True)
 var fp = path.join(d, "a.txt")
 var f = io.open(fp, "w")
 f.write("x")
@@ -165,7 +165,7 @@ path.remove(d)
 [content, path.exists(s)]
 )KI") == "['SRC', False]");
 
-    // --- path.mkdir on an existing FILE throws with either exist_ok ---
+    // --- path.mkdir on an existing FILE throws with either existok ---
     CHECK(run(vm, R"KI(
 var io = import("io")
 var path = import("path")
@@ -175,7 +175,7 @@ f.write("x")
 f.close()
 var caught = False
 try:
-    discard path.mkdir(p, exist_ok=True)
+    discard path.mkdir(p, existok=True)
 catch as e:
     caught = True
 path.remove(p)
@@ -190,7 +190,7 @@ f.write("x")
 f.close()
 var caught = False
 try:
-    discard path.mkdir(p, exist_ok=False)
+    discard path.mkdir(p, existok=False)
 catch as e:
     caught = True
 path.remove(p)

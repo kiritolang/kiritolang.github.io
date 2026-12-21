@@ -45,7 +45,7 @@ var probe = Function(src):
     discard fh.write(src)
     fh.close()
     var r = sys.createprocess([path.executable, ppath])
-    discard path.remove(ppath, missing_ok = True)
+    discard path.remove(ppath, missingok = True)
     return r
 var r1 = probe("var xs = [1, 2, 3]\ndiscard xs[]\n")
 ok(r1["code"] != 0, "empty subscript `xs[]` fails (does not run)")
@@ -108,6 +108,6 @@ ok(throws(Function(): return srf.seek(9223372036854775807, 2)), "File.seek(huge,
 discard srf.seek(1)
 ok(srf.read(2) == "el", "a normal File seek still works")
 srf.close()
-discard path.remove(sp, missing_ok = True)
+discard path.remove(sp, missingok = True)
 
 io.print("r8_regressions: " + String(n) + " checks passed")

@@ -27,7 +27,7 @@ var emsg = Function(f):
 
 # A private scratch directory so parallel runs never collide and cleanup is total.
 var base = path.join(path.gettempdir(), "kirito_cov_system_scratch")
-path.rmtree(base, missing_ok = True)
+path.rmtree(base, missingok = True)
 assert path.mkdir(base)
 
 var tmpfile = Function(name):
@@ -385,21 +385,21 @@ var md = tmpfile("mut_dir")
 assert path.mkdir(md) == True                      # created
 assert path.isdir(md)
 assert "already exists" in emsg(Function(): return path.mkdir(md))    # strict: throws
-assert path.mkdir(md, exist_ok = True) == False    # lenient no-op
+assert path.mkdir(md, existok = True) == False    # lenient no-op
 
 # nested parents are created
 var nested = path.join(md, "x", "y", "z")
 assert path.mkdir(nested)
 assert path.isdir(nested)
 
-# remove a file; a missing target throws unless missing_ok
+# remove a file; a missing target throws unless missingok
 var rmf = path.join(md, "gone.txt")
 with io.open(rmf, "w") as f:
     f.write("bye")
 assert path.remove(rmf) == True
 assert not path.exists(rmf)
 assert "does not exist" in emsg(Function(): return path.remove(rmf))
-assert path.remove(rmf, missing_ok = True) == False
+assert path.remove(rmf, missingok = True) == False
 
 # remove refuses a non-empty directory
 assert threw(Function(): return path.remove(md)), "remove refuses a non-empty directory (OS message varies)"
@@ -418,9 +418,9 @@ assert threw(Function(): return path.rename(path.join(md, "no_src"), dst_f))
 assert path.chmod(dst_f, 0o644) == True
 assert path.chmod(nope, 0o644) == False
 
-# rmtree: strict/missing_ok like remove, but recursive
+# rmtree: strict/missingok like remove, but recursive
 assert "does not exist" in emsg(Function(): return path.rmtree(nope))
-assert path.rmtree(nope, missing_ok = True) == False
+assert path.rmtree(nope, missingok = True) == False
 assert path.rmtree(md) == True                     # recursively removes a populated tree
 assert not path.exists(md)
 
@@ -584,7 +584,7 @@ assert "does not match format" in emsg(Function(): return time.strptime("25:00:0
 # ============================================================================
 # best-effort: a Windows/Wine "sharing violation" on a still-open handle is an OS quirk, not a failure
 try:
-    path.rmtree(base, missing_ok = True)
+    path.rmtree(base, missingok = True)
 catch as e:
     pass
 if sys.platform != "windows":                      # POSIX can unlink an open file; the tree is gone

@@ -1,0 +1,68 @@
+# Redirect targets are resolved as RFC 3986 section 5.4 says. Every expected URL below is the one the RFC
+# itself lists for the base "http://a/b/c/d;p?q" (5.4.1 normal and 5.4.2 abnormal examples), with the host a
+# replaced by the loopback server. Left out: "" (an empty Location is not followed), "//g" and "g:h" (another
+# host or scheme) and "http:g". A loopback server answers the base path with "302 Location: <case>" and
+# anything else with 200; maxredirects 1 makes r.url the resolved target even when it is the base again.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+var serve = Function(fd, locations):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        var lines = request.split("\r\n")
+        target = lines[0].split(" ")[1]
+        var case = -1
+        for l in lines:
+            if l.lower().startswith("x-case:"):
+                case = Integer(l[7:].strip())
+        if target == "/b/c/d;p?q" and case >= 0:
+            c.send("HTTP/1.1 302 Found\r\nLocation: " + locations[case] + "\r\nContent-Length: 0\r\n\r\n")
+        else:
+            c.send("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var a = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var cases = [
+        ["g", "/b/c/g"], ["./g", "/b/c/g"], ["g/", "/b/c/g/"], ["/g", "/g"], ["?y", "/b/c/d;p?y"],
+        ["g?y", "/b/c/g?y"], ["#s", "/b/c/d;p?q#s"], ["g#s", "/b/c/g#s"], ["g?y#s", "/b/c/g?y#s"], [";x", "/b/c/;x"],
+        ["g;x", "/b/c/g;x"], ["g;x?y#s", "/b/c/g;x?y#s"], [".", "/b/c/"], ["./", "/b/c/"], ["..", "/b/"],
+        ["../", "/b/"], ["../g", "/b/g"], ["../..", "/"], ["../../", "/"], ["../../g", "/g"],
+        ["../../../g", "/g"], ["../../../../g", "/g"], ["/./g", "/g"], ["/../g", "/g"], ["g.", "/b/c/g."],
+        [".g", "/b/c/.g"], ["g..", "/b/c/g.."], ["..g", "/b/c/..g"], ["./../g", "/b/g"], ["./g/.", "/b/c/g/"],
+        ["g/./h", "/b/c/g/h"], ["g/../h", "/b/c/h"], ["g;x=1/./y", "/b/c/g;x=1/y"], ["g;x=1/../y", "/b/c/y"],
+        ["g?y/./x", "/b/c/g?y/./x"], ["g?y/../x", "/b/c/g?y/../x"], ["g#s/./x", "/b/c/g#s/./x"],
+        ["g#s/../x", "/b/c/g#s/../x"]]
+    var locations = []
+    for c in cases:
+        locations.append(c[0])
+    var server = parallel.spawn(serve, listener.detach(), locations)
+    var wrong = 0
+    for i in range(len(cases)):
+        var got = ""
+        try:
+            got = net.get(a + "/b/c/d;p?q", {"headers": {"X-Case": String(i)}, "maxredirects": 1, "timeout": 5}).url
+        catch as e:
+            got = "error: " + String(e)
+        var want = a + cases[i][1]
+        if got != want:
+            wrong = wrong + 1
+            io.print("WRONG", cases[i][0], "->", got[len(a):] if got.startswith(a) else got, "expected", cases[i][1])
+    io.print("cases", len(cases), "wrong", wrong)
+    discard net.get(a + "/quit")
+    discard server.join()

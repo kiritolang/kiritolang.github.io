@@ -1,0 +1,41 @@
+# Regression: a HEAD request that got a 303 continued as a GET, so net.head() downloaded and returned the body it was
+# asked not to. RFC 9110 15.4.4 lets the client retrieve with "a GET or HEAD request"; a HEAD stays a HEAD (as in
+# requests), the other methods become GET. A response to HEAD has no body even when the server sends bytes after
+# the headers (RFC 9112 section 6.3), as this server does.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+var serve = Function(fd):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        var words = request.split("\r\n")[0].split(" ")
+        target = words[1]
+        if target == "/see-other":
+            c.send("HTTP/1.1 303 See Other\r\nLocation: /landed\r\nContent-Length: 0\r\n\r\n")
+        else:
+            c.send("HTTP/1.1 200 OK\r\nX-Method: " + words[0] + "\r\nContent-Length: 6\r\n\r\nlanded")
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach())
+    for verb in ["HEAD", "GET", "POST", "DELETE"]:
+        var r = net.request(verb, base + "/see-other", {"timeout": 5})
+        io.print(verb, r.status, r.header("X-Method"), "[" + r.text + "]")
+    discard net.get(base + "/quit")
+    discard server.join()

@@ -314,9 +314,9 @@ var PATH = [["dirname", ["path"], 1, Function(a): return hostPath.dirname(a[0])]
     ["getcwd", [], 0, Function(a): return hostPath.getcwd()],
     ["gettempdir", [], 0, Function(a): return hostPath.gettempdir()],
     ["fasttemp", [], 0, Function(a): return hostPath.fasttemp()],
-    ["mkdir", ["path", "exist_ok"], 1, Function(a): return hostPath.mkdir(a[0], at(a, 1, False))],
-    ["remove", ["path", "missing_ok"], 1, Function(a): return hostPath.remove(a[0], at(a, 1, False))],
-    ["rmtree", ["path", "missing_ok"], 1, Function(a): return hostPath.rmtree(a[0], at(a, 1, False))],
+    ["mkdir", ["path", "existok"], 1, Function(a): return hostPath.mkdir(a[0], at(a, 1, False))],
+    ["remove", ["path", "missingok"], 1, Function(a): return hostPath.remove(a[0], at(a, 1, False))],
+    ["rmtree", ["path", "missingok"], 1, Function(a): return hostPath.rmtree(a[0], at(a, 1, False))],
     ["rename", ["src", "dst"], 2, Function(a): return hostPath.rename(a[0], a[1])],
     ["chmod", ["path", "mode"], 2, Function(a): return hostPath.chmod(a[0], a[1])]]
 var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(a[0], at(a, 1))],

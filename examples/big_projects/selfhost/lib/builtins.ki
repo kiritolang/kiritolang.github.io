@@ -288,9 +288,9 @@ var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Fl
     "isfile": "isfile(path: String) -> Bool", "isdir": "isdir(path: String) -> Bool",
     "getsize": "getsize(path: String) -> Integer", "listdir": "listdir(path: String) -> List",
     "walk": "walk(dir: String) -> List", "getcwd": "getcwd() -> String", "gettempdir": "gettempdir() -> String", "fasttemp": "fasttemp() -> String",
-    "mkdir": "mkdir(path: String, exist_ok: Bool = False) -> Bool",
-    "remove": "remove(path: String, missing_ok: Bool = False) -> Bool",
-    "rmtree": "rmtree(path: String, missing_ok: Bool = False) -> Bool",
+    "mkdir": "mkdir(path: String, existok: Bool = False) -> Bool",
+    "remove": "remove(path: String, missingok: Bool = False) -> Bool",
+    "rmtree": "rmtree(path: String, missingok: Bool = False) -> Bool",
     "rename": "rename(src: String, dst: String)", "chmod": "chmod(path: String, mode: Integer) -> Bool"}
 
 

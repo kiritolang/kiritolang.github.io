@@ -132,7 +132,7 @@ fh.write(demoSrc)
 fh.close()
 var loaded = parse.parseFile(demoFile)
 ok(len(loaded) == 3, "parseFile round-trips through a real file")
-discard path.remove(demoFile, missing_ok = True)
+discard path.remove(demoFile, missingok = True)
 
 # =============================================================================
 # report.top: ranks by ABSOLUTE amount (a large refund ranks by magnitude).

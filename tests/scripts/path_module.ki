@@ -98,8 +98,8 @@ ok(throws(Function(): return path.splitext(["a"])), "splitext: a non-String arg 
 
 # =========================================================== filesystem queries: on a real file
 var DIR = path.join(path.gettempdir(), "kirito_path_module_scratch")
-discard path.remove(DIR, missing_ok = True)
-discard path.mkdir(DIR, exist_ok = True)
+discard path.remove(DIR, missingok = True)
+discard path.mkdir(DIR, existok = True)
 var FILE = path.join(DIR, "probe.txt")
 var wf = io.open(FILE, "w")
 discard wf.write("abcdef")           # 6 bytes
@@ -142,38 +142,38 @@ ok("exists(path: String) -> Bool" in INS, "inspect(path) shows exists's signatur
 ok("isfile(path: String) -> Bool" in INS, "inspect(path) shows isfile's signature")
 ok("isdir(path: String) -> Bool" in INS, "inspect(path) shows isdir's signature")
 ok("getsize(path: String) -> Integer" in INS, "inspect(path) shows getsize's signature")
-ok("mkdir(path: String, exist_ok: Bool = False)" in INS, "inspect(path) shows mkdir's exist_ok kwarg")
-ok("remove(path: String, missing_ok: Bool = False)" in INS, "inspect(path) shows remove's missing_ok kwarg")
-ok("rmtree(path: String, missing_ok: Bool = False)" in INS, "inspect(path) shows rmtree's missing_ok kwarg")
+ok("mkdir(path: String, existok: Bool = False)" in INS, "inspect(path) shows mkdir's existok kwarg")
+ok("remove(path: String, missingok: Bool = False)" in INS, "inspect(path) shows remove's missingok kwarg")
+ok("rmtree(path: String, missingok: Bool = False)" in INS, "inspect(path) shows rmtree's missingok kwarg")
 ok("rename(src: String, dst: String)" in INS, "inspect(path) shows rename")
 ok("chmod(path: String, mode: Integer) -> Bool" in INS, "inspect(path) shows chmod")
 ok("listdir(path: String) -> List" in INS and "walk(dir: String) -> List" in INS, "inspect(path) shows listdir/walk")
 
-# =========================================================== mkdir: strict by default + exist_ok
+# =========================================================== mkdir: strict by default + existok
 var MK = path.join(DIR, "mk")
 ok(path.mkdir(MK) == True, "mkdir creates a directory (returns True)")
 ok(path.isdir(MK), "mkdir: the directory now exists")
 ok(throws(Function(): return path.mkdir(MK)), "mkdir on an EXISTING directory THROWS by default")
-ok(path.mkdir(MK, exist_ok = True) == False, "mkdir(exist_ok=True) on an existing directory is a no-op (False)")
+ok(path.mkdir(MK, existok = True) == False, "mkdir(existok=True) on an existing directory is a no-op (False)")
 ok(path.mkdir(path.join(MK, "a", "b", "c")) == True, "mkdir creates missing parents")
 ok(path.isdir(path.join(MK, "a", "b", "c")), "mkdir: the nested directory exists")
 ok(throws(Function(): return path.mkdir(5)), "mkdir: a non-String path throws")
 
-# =========================================================== remove: strict by default + missing_ok
+# =========================================================== remove: strict by default + missingok
 var RMF = path.join(MK, "file.txt")
 io.open(RMF, "w").close()
 ok(path.remove(RMF) == True, "remove deletes a file (returns True)")
 ok(not path.exists(RMF), "remove: the file is gone")
 ok(throws(Function(): return path.remove(RMF)), "remove of a MISSING path THROWS by default")
-ok(path.remove(RMF, missing_ok = True) == False, "remove(missing_ok=True) of a missing path is a no-op (False)")
+ok(path.remove(RMF, missingok = True) == False, "remove(missingok=True) of a missing path is a no-op (False)")
 # remove on a NON-EMPTY directory throws (that is rmtree's job)
 ok(throws(Function(): return path.remove(MK)), "remove of a NON-EMPTY directory throws (use rmtree)")
 
-# =========================================================== rmtree: recursive delete + missing_ok
+# =========================================================== rmtree: recursive delete + missingok
 ok(path.rmtree(MK) == True, "rmtree recursively deletes a non-empty directory (returns True)")
 ok(not path.exists(MK), "rmtree: the whole tree is gone")
 ok(throws(Function(): return path.rmtree(MK)), "rmtree of a MISSING path THROWS by default")
-ok(path.rmtree(MK, missing_ok = True) == False, "rmtree(missing_ok=True) of a missing path is a no-op (False)")
+ok(path.rmtree(MK, missingok = True) == False, "rmtree(missingok=True) of a missing path is a no-op (False)")
 
 # =========================================================== rename
 var RA = path.join(DIR, "ra.txt")
@@ -182,7 +182,7 @@ io.open(RA, "w").close()
 ok(path.rename(RA, RB) == None, "rename returns None")
 ok(path.exists(RB) and not path.exists(RA), "rename moved the file")
 ok(throws(Function(): return path.rename(path.join(DIR, "no_such_zzz"), RB)), "rename of a missing source throws")
-discard path.remove(RB, missing_ok = True)
+discard path.remove(RB, missingok = True)
 
 # =========================================================== chmod / getcwd / listdir / walk (moved to path)
 ok(type(path.getcwd()) == "String" and len(path.getcwd()) > 0, "path.getcwd returns a non-empty String")
@@ -194,7 +194,7 @@ var CHF = path.join(DIR, "ch.txt")
 io.open(CHF, "w").close()
 ok(path.chmod(CHF, 0o644) == True, "chmod returns True on success")
 ok(path.chmod(path.join(DIR, "no_such_zzz.txt"), 0o644) == False, "chmod is lenient: a missing file returns False")
-discard path.remove(CHF, missing_ok = True)
+discard path.remove(CHF, missingok = True)
 
 # =========================================================== the split is real: io/sys no longer have these
 ok(throws(Function(): return io.dirname("/a/b")), "io.dirname is GONE (moved to path)")
@@ -208,9 +208,9 @@ ok(throws(Function(): return sys.joinpath("a", "b")), "sys.joinpath is GONE (now
 ok(not throws(Function(): return io.BytesIO()), "io still owns BytesIO / streams")
 
 # =========================================================== cleanup
-discard path.remove(FILE, missing_ok = True)
-discard path.remove(EMPTY, missing_ok = True)
-discard path.rmtree(DIR, missing_ok = True)
+discard path.remove(FILE, missingok = True)
+discard path.remove(EMPTY, missingok = True)
+discard path.rmtree(DIR, missingok = True)
 ok(not path.exists(DIR), "cleanup: scratch dir removed (recursively)")
 
 io.print("path_module: " + String(n) + " checks passed")

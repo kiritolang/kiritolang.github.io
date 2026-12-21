@@ -81,7 +81,7 @@ ok(all[0]["modified"] >= all[1]["modified"] and all[1]["modified"] >= all[2]["mo
 # db: dump-backed persistence
 # =============================================================================
 var tmpFile = path.gettempdir() + "/snip_selftest.dump"
-discard path.remove(tmpFile, missing_ok = True)
+discard path.remove(tmpFile, missingok = True)
 db.save(tmpFile, d)
 var reloaded = db.load(tmpFile)
 ok(len(reloaded["snippets"]) == len(d["snippets"]), "dump/load round-trips snippet count")
@@ -89,7 +89,7 @@ for id in d["snippets"]:
     ok(id in reloaded["snippets"], "snippet " + id + " survives dump")
     ok(reloaded["snippets"][id]["body"] == d["snippets"][id]["body"], "body identical after round-trip")
     ok(reloaded["snippets"][id]["tags"] == d["snippets"][id]["tags"], "tags identical after round-trip")
-discard path.remove(tmpFile, missing_ok = True)
+discard path.remove(tmpFile, missingok = True)
 
 # load of a missing file yields an empty db
 var empty = db.load("__no_such_file__.dump")

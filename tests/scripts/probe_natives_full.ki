@@ -14,7 +14,7 @@ f.close()
 var g = io.open(tmp, "r")
 assert g.readline().strip() == "hello", "File.readline after flush"
 g.close()
-path.remove(tmp, missing_ok = True)
+path.remove(tmp, missingok = True)
 
 var b = io.BytesIO("line1\nline2\n")
 assert b.readline() == "line1", "BytesIO.readline"

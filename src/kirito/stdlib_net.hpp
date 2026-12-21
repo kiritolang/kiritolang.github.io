@@ -90,7 +90,7 @@ public:
                 "setsockopt(option, value)", "getsockopt(option) -> Integer",
                 "setreuseaddr(flag)", "setnodelay(flag)", "setbroadcast(flag)", "setkeepalive(flag)",
                 "setblocking(flag)", "settimeout(seconds)", "shutdown(how)",
-                "starttls(server_hostname, verify) -> None", "cipher() -> String", "is_tls: Bool",
+                "starttls(serverhostname, verify) -> None", "cipher() -> String", "istls: Bool",
                 "fileno() -> Integer", "close()", "detach() -> Integer"};
     }
     netcompat::socket_t fd = netcompat::kInvalidSocket;
@@ -247,6 +247,25 @@ inline const char* familyName(int f) {
     return "inet";
 }
 inline const char* typeName(int t) { return t == SOCK_DGRAM ? "dgram" : "stream"; }
+
+// A port number of a socket call or a lookup: 0 (any) to 65535.
+inline void requirePort(int64_t port) {
+    if (port < 0 || port > 65535)
+        throw KiritoError("port out of range: " + std::to_string(port) + " (must be 0-65535)");
+}
+
+// A numeric address of the other family than the socket's would only fail to "resolve"; say why.
+inline void requireAddressFamily(const std::string& host, int family, const char* op) {
+    if (host.find('\0') != std::string::npos) return;   // the lookup refuses it with its own message
+    in6_addr v6{};
+    in_addr v4{};
+    if (family == AF_INET && ::inet_pton(AF_INET6, host.c_str(), &v6) == 1)
+        throw KiritoError(std::string(op) + ": '" + host + "' is an IPv6 address, but the socket is 'inet' "
+                          "(create it with net.socket(\"inet6\"))");
+    if (family == AF_INET6 && ::inet_pton(AF_INET, host.c_str(), &v4) == 1)
+        throw KiritoError(std::string(op) + ": '" + host + "' is an IPv4 address, but the socket is 'inet6' "
+                          "(create it with net.socket(\"inet\"))");
+}
 
 // Socket options addressed by a short lowercase string (so no raw SO_*/IPPROTO_* integers leak into
 // Kirito). settable+gettable int options; a few are getsockopt-only (error/type/acceptconn).
@@ -501,13 +520,32 @@ inline std::string removeDotSegments(const std::string& path) {
     return out;
 }
 
+// An absolute URL split around its path: scheme and authority, the path, then query and fragment.
+struct UrlPath { std::string head, path, tail; };
+inline UrlPath splitAtPath(const std::string& url) {
+    const std::size_t scheme = schemeLength(url);
+    const std::size_t authority = url.compare(scheme + 1, 2, "//") == 0 ? scheme + 3 : scheme + 1;
+    const std::size_t pathAt = std::min(url.find_first_of("/?#", authority), url.size());
+    const std::size_t queryAt = std::min(url.find_first_of("?#", pathAt), url.size());
+    return {url.substr(0, pathAt), url.substr(pathAt, queryAt - pathAt), url.substr(queryAt)};
+}
+
+// An absolute URL without the dot segments of its path (RFC 3986 section 5.2.2 applies
+// remove_dot_segments to an absolute or network-path reference too). A rootless path ("http:g")
+// has no segments to resolve and is kept.
+inline std::string withoutDotSegments(const std::string& url) {
+    const UrlPath parts = splitAtPath(url);
+    if (parts.path.empty() || parts.path[0] != '/') return url;
+    return parts.head + removeDotSegments(parts.path) + parts.tail;
+}
+
 // Resolve a redirect's Location against the absolute request URL (RFC 3986 section 5.2).
 inline std::string resolveUrl(const std::string& base, const std::string& loc) {
     const std::size_t scheme = schemeLength(base);
     const std::size_t pathAt = std::min(base.find_first_of("/?#", scheme + 3), base.size());
     const std::size_t queryAt = std::min(base.find_first_of("?#", pathAt), base.size());
-    if (schemeLength(loc) != 0) return loc;
-    if (loc.compare(0, 2, "//") == 0) return base.substr(0, scheme + 1) + loc;
+    if (schemeLength(loc) != 0) return withoutDotSegments(loc);
+    if (loc.compare(0, 2, "//") == 0) return withoutDotSegments(base.substr(0, scheme + 1) + loc);
     if (loc.empty() || loc[0] == '#') return base.substr(0, base.find('#')) + loc;
     if (loc[0] == '?') return base.substr(0, queryAt) + loc;
     const std::size_t locPathEnd = std::min(loc.find_first_of("?#"), loc.size());
@@ -551,8 +589,10 @@ inline std::size_t chunkSize(std::string line) {
     for (char c : line) {
         const int digit = hexDigitValue(c);
         if (digit < 0) throw KiritoError("HTTP response body: malformed chunk");
-        // beyond the limit for a whole response the exact value no longer matters: the body is cut short
-        size = std::min<uint64_t>(size * 16 + static_cast<uint64_t>(digit), kMaxRecvAll + 1);
+        size = size * 16 + static_cast<uint64_t>(digit);   // cannot wrap: it stops at the limit below
+        // no response may exceed the limit, so a larger chunk can never arrive whole
+        if (size > kMaxRecvAll)
+            throw KiritoError("HTTP response body: chunk size '" + line + "' is beyond the 256 MiB response limit");
     }
     return static_cast<std::size_t>(size);
 }
@@ -688,10 +728,10 @@ inline HttpResult parseRaw(const RawResponse& raw, bool head) {
         r = parseHead(raw.bytes.substr(at, headEnd - at));
         at = headEnd + 4;
     } while (r.status / 100 == 1 && r.status != 101);
+    // These responses end at the blank line after the headers, whatever their headers say about a body
+    // and whatever bytes follow (RFC 9112 section 6.3).
+    if (head || r.status == 101 || r.status == 204 || r.status == 304) return r;
     std::string body = raw.bytes.substr(at);
-    // These responses have no body, whatever their headers say about one.
-    const bool bodiless = head || r.status == 101 || r.status == 204 || r.status == 304;
-    if (body.empty() && bodiless) return r;
     body = frameBody(r, std::move(body), raw.properlyClosed);
     std::string enc = asciiLower(r.header("content-encoding"));
     if (!enc.empty() && !body.empty()) {
@@ -1071,8 +1111,12 @@ inline Multipart encodeMultipart(KiritoVM& vm, Handle files) {
         if (!isContent(content))
             throw KiritoError("net: option 'files' must map '" + field +
                               "' to a String, a Bytes or [filename, content]");
-        parts.push_back("Content-Disposition: form-data; name=\"" + parameter(field, "field name") + "\"; filename=\"" +
-                        parameter(filename, "filename") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n" +
+        // separate statements: the order of evaluation inside one expression is unspecified, and the
+        // field name must be checked (and reported) before the filename that defaults to it
+        const std::string quotedField = parameter(field, "field name");
+        const std::string quotedFilename = parameter(filename, "filename");
+        parts.push_back("Content-Disposition: form-data; name=\"" + quotedField + "\"; filename=\"" + quotedFilename +
+                        "\"\r\nContent-Type: application/octet-stream\r\n\r\n" +
                         argStringOrBytes(vm, content.handle(), "files"));
     }
     // Content that held the boundary would end its part and could add form fields of its own.
@@ -1263,7 +1307,8 @@ inline Handle performRequest(KiritoVM& vm, std::string method, const std::string
         const net::RedirectScope scope = net::redirectScope(u, net::parseUrl(url));
         if (scope.dropAuth) dropHdr("authorization");
         if (scope.dropCookies) dropHdr("cookie");
-        if (r.status == 303 || ((r.status == 301 || r.status == 302) && method == "POST")) {
+        // RFC 9110 15.4.4: a 303 is followed with GET, or with HEAD when the request was one
+        if ((r.status == 303 && method != "HEAD") || ((r.status == 301 || r.status == 302) && method == "POST")) {
             method = "GET";
             body.clear();
             dropHdr("content-type");
@@ -1371,17 +1416,14 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     // Read-only introspection attributes, like Python's socket.family / socket.type.
     if (name == "family") return vm.makeString(net::familyName(sock(vm, self).family));
     if (name == "type")   return vm.makeString(net::typeName(sock(vm, self).socktype));
-    auto checkPort = [](int64_t port) {
-        if (port < 0 || port > 65535)
-            throw KiritoError("port out of range: " + std::to_string(port) + " (must be 0-65535)");
-    };
     if (name == "connect")
-        return bindReq("connect", 2, {"host", "port"}, [self, sock, checkPort](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bindReq("connect", 2, {"host", "port"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
             int64_t port = asInt(vm, a[1]);
-            checkPort(port);
+            net::requirePort(port);
             std::string host = asStr(vm, a[0]);
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
+            net::requireAddressFamily(host, s.family, "connect");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err))
                 throw KiritoError("connect: could not resolve host '" + host + "': " + err);
             if (netcompat::connectWithTimeout(s.fdOrThrow("connect"), reinterpret_cast<sockaddr*>(&ss), sl, s.timeout) != 0)
@@ -1390,16 +1432,17 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             return vm.none();
         });
     if (name == "bind")
-        return bindReq("bind", 2, {"host", "port"}, [self, sock, checkPort](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bindReq("bind", 2, {"host", "port"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
             netcompat::setSockOptInt(s.fdOrThrow("bind"), SOL_SOCKET, SO_REUSEADDR, 1);
             int64_t port = asInt(vm, a[1]);
-            checkPort(port);
+            net::requirePort(port);
             std::string host = asStr(vm, a[0]);
             // Resolve so bind("localhost", ...) binds the loopback, not every interface; an empty host
             // means "all interfaces" (AI_PASSIVE → INADDR_ANY / in6addr_any for the socket's family).
             // Family-aware: an AF_INET6 socket binds an IPv6 address, an AF_INET socket an IPv4 one.
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
+            net::requireAddressFamily(host, s.family, "bind");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err, /*passive=*/true))
                 throw KiritoError("bind: cannot resolve host '" + host + "': " + err);
             if (::bind(s.fd, reinterpret_cast<sockaddr*>(&ss), sl) != 0)
@@ -1473,14 +1516,15 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     // --- datagram (UDP) I/O ---
     if (name == "sendto")
-        return bindReq("sendto", 3, {"data", "host", "port"}, [self, sock, checkPort](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bindReq("sendto", 3, {"data", "host", "port"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
             std::string data = net::payloadBytes(vm, a[0], "sendto");   // String or Bytes
             if (data.size() > netcompat::kIoChunk) throw KiritoError("sendto: datagram too large");
             int64_t port = asInt(vm, a[2]);
-            checkPort(port);
+            net::requirePort(port);
             std::string host = asStr(vm, a[1]);
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
+            net::requireAddressFamily(host, s.family, "sendto");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err))
                 throw KiritoError("sendto: could not resolve host '" + host + "': " + err);
             long long n = netcompat::sendTo(s.fdOrThrow("sendto"), data.data(), data.size(),
@@ -1568,7 +1612,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         // the option strings for the everyday cases.
         auto boolSetter = [&](const char* methodName, int level, int opt) {
             return bindReq(methodName, 1, {"flag"}, [self, sock, level, opt, methodName](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                int on = Value(vm, a[0]).truthy() ? 1 : 0;
+                int on = Value(vm, a[0]).asBool(methodName) ? 1 : 0;
                 if (!netcompat::setSockOptInt(sock(vm, self).fdOrThrow(methodName), level, opt, on))
                     throw KiritoError(std::string(methodName) + " failed: " + netcompat::lastError());
                 return vm.none();
@@ -1581,7 +1625,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     }
     if (name == "setblocking")
         return bindReq("setblocking", 1, {"flag"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            bool blocking = Value(vm, a[0]).truthy();
+            bool blocking = Value(vm, a[0]).asBool("setblocking");
             if (!netcompat::setBlocking(sock(vm, self).fdOrThrow("setblocking"), blocking))
                 throw KiritoError("setblocking failed: " + netcompat::lastError());
             return vm.none();
@@ -1611,23 +1655,25 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             return vm.makeInt(fd);
         });
     // --- TLS: upgrade a connected stream socket to TLS (STARTTLS, or implicit TLS right after connect).
-    if (name == "is_tls") return vm.makeBool(sock(vm, self).isTls());
+    if (name == "istls") return vm.makeBool(sock(vm, self).isTls());
     if (name == "starttls")
-        return bind("starttls", {"server_hostname", "verify"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bind("starttls", {"serverhostname", "verify"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
             (void)s.fdOrThrow("starttls");
             if (s.socktype != SOCK_STREAM) throw KiritoError("starttls: only a stream (TCP) socket can use TLS");
             if (s.isTls()) throw KiritoError("starttls: this socket is already using TLS");
-            // server_hostname (arg 0) drives SNI + certificate verification; defaults to the connect() host.
+            // serverhostname (arg 0) drives SNI + certificate verification; defaults to the connect() host.
             std::string host = s.peerHost;
             if (a.size() > 0 && vm.arena().deref(a[0]).kind() != ValueKind::None)
-                host = Value(vm, a[0]).asStringRef("starttls server_hostname");
+                host = Value(vm, a[0]).asStringRef("starttls serverhostname");
             // OpenSSL would verify only the part before it
-            if (host.find('\0') != std::string::npos) throw KiritoError("starttls: server_hostname contains a NUL byte");
-            bool verify = a.size() > 1 ? vm.arena().deref(a[1]).truthy() : true;
+            if (host.find('\0') != std::string::npos) throw KiritoError("starttls: serverhostname contains a NUL byte");
+            bool verify = a.size() > 1 ? Value(vm, a[1]).asBool("starttls verify") : true;
 #ifdef KIRITO_ENABLE_TLS
+            // checked before the host name, whose absence is only the consequence of never connecting
+            if (!netcompat::isConnected(s.fd)) throw KiritoError("starttls: the socket is not connected");
             if (verify && host.empty())
-                throw KiritoError("starttls: a server_hostname is required for certificate verification (or pass verify=False)");
+                throw KiritoError("starttls: a serverhostname is required for certificate verification (or pass verify=False)");
             SSL* ssl = nullptr; SSL_CTX* ctx = nullptr;
             net::tlsClientHandshake(s.fd, host, verify, ssl, ctx);  // throws (fd left open) on any failure
             s.ssl_ = ssl; s.sslCtx_ = ctx;
@@ -1640,11 +1686,10 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "cipher")
         return bind("cipher", {}, [self, sock](KiritoVM& vm, std::span<const Handle>) -> Handle {
-#ifdef KIRITO_ENABLE_TLS
             auto& s = sock(vm, self);
+            (void)s.fdOrThrow("cipher");   // like every operation on a closed socket
+#ifdef KIRITO_ENABLE_TLS
             if (s.ssl_) { const char* c = SSL_get_cipher(s.ssl_); if (c) return vm.makeString(c); }
-#else
-            (void)sock; (void)self;
 #endif
             return vm.none();   // not a TLS socket (or a non-TLS build) -> None
         });
@@ -1685,9 +1730,12 @@ inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view n
             if (a.empty()) throw KiritoError("header() expected at least 1 argument (the header name)");
             std::string want = net::asciiLower(Value(vm, a[0]).asStringRef("header"));
             const DictVal& hd = static_cast<const DictVal&>(vm.arena().deref(r.headersH));
-            for (Handle k : hd.keys())
-                if (net::asciiLower(static_cast<const StrVal&>(vm.arena().deref(k)).value()) == want)
+            // r.headers is an ordinary Dict the caller may have given keys of any type: those never match
+            for (Handle k : hd.keys()) {
+                const Object& key = vm.arena().deref(k);
+                if (key.kind() == ValueKind::String && net::asciiLower(static_cast<const StrVal&>(key).value()) == want)
                     return *hd.find(vm.arena(), k);
+            }
             return a.size() > 1 ? a[1] : vm.none();
         });
     return Object::getAttr(vm, self, name);
@@ -1783,7 +1831,11 @@ public:
                  Value p(vm, a[1]);
                  if (p.isNone()) portStr = "";
                  else if (p.isString()) portStr = p.asStringRef("port");
-                 else portStr = std::to_string(p.asInt("port"));
+                 else {
+                     const int64_t port = p.asInt("port");
+                     net::requirePort(port);
+                     portStr = std::to_string(port);
+                 }
                  int fam = AF_UNSPEC, typ = 0;
                  std::string fs = args[2].asStringRef("family"); if (!fs.empty()) fam = net::parseFamily(fs);
                  std::string ty = args[3].asStringRef("type");   if (!ty.empty()) typ = net::parseType(ty);
@@ -1794,6 +1846,8 @@ public:
                  RootScope rs(vm);
                  List out(vm);
                  for (const addrinfo* ai = res.get(); ai; ai = ai->ai_next) {
+                     // Without a type filter the system also lists raw sockets, which net cannot create
+                     if (ai->ai_socktype != SOCK_STREAM && ai->ai_socktype != SOCK_DGRAM) continue;
                      std::string ip; int port;
                      net::formatAddr(ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen), ip, port);
                      Dict d(vm, {{"family", net::familyName(ai->ai_family)},

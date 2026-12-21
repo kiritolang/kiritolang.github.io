@@ -76,6 +76,6 @@ ok(sys.shell("exit 7")["code"] == 7, "shell exit code reported")
 var r = sys.shell("echo k")
 ok("code" in r and "stdout" in r and "stderr" in r, "result has code/stdout/stderr")
 
-discard path.remove(helper, missing_ok = True)
+discard path.remove(helper, missingok = True)
 ok(path.exists(helper) == False, "helper cleaned up")
 io.print("sys_proc: " + String(n) + " checks passed")

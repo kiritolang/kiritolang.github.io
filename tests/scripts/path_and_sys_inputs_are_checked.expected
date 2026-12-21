@@ -1,0 +1,34 @@
+chmod -1 => ERR chmod: mode must be between 0 and 0o7777 (4095), got -1
+chmod 0o10600 => ERR chmod: mode must be between 0 and 0o7777 (4095), got 4480
+chmod 0o10000 => ERR chmod: mode must be between 0 and 0o7777 (4095), got 4096
+chmod 0 => True
+chmod 0o7777 => True
+chmod 0o600 => True
+chmod of a missing file => False
+chmod a Float => ERR mode expected Integer, got 'Float'
+join with NUL first => ERR join: embedded NUL byte in path
+join with NUL later => ERR join: embedded NUL byte in path
+join without NUL => a/b
+createprocess binary "no" => ERR binary expected Bool, got 'String'
+shell binary 1 => ERR binary expected Bool, got 'Integer'
+createprocess binary False => String
+createprocess binary True => Bytes
+setblocking 1 => ERR setblocking expected Bool, got 'Integer'
+setblocking None => ERR setblocking expected Bool, got 'None'
+setblocking True => None
+setreuseaddr "yes" => ERR setreuseaddr expected Bool, got 'String'
+setnodelay 0 => ERR setnodelay expected Bool, got 'Integer'
+setkeepalive [] => ERR setkeepalive expected Bool, got 'List'
+setbroadcast 1.0 => ERR setbroadcast expected Bool, got 'Float'
+setreuseaddr True => None
+starttls verify "no" => ERR starttls verify expected Bool, got 'String'
+unsetenv A=B => ERR unsetenv failed for 'A=B'
+unsetenv empty => ERR unsetenv failed for ''
+unsetenv a variable that is not set => None
+unsetenv a set variable => [None, None]
+getaddrinfo port 70000 => ERR port out of range: 70000 (must be 0-65535)
+getaddrinfo port 65536 => ERR port out of range: 65536 (must be 0-65535)
+getaddrinfo port -1 => ERR port out of range: -1 (must be 0-65535)
+getaddrinfo port 65535 => [{'family': 'inet', 'type': 'stream', 'host': '127.0.0.1', 'port': 65535}]
+getaddrinfo port 0 => [{'family': 'inet', 'type': 'dgram', 'host': '127.0.0.1', 'port': 0}]
+['dgram', 'stream']

@@ -5,7 +5,7 @@ var C = import("complex")
 var solver = import("linsolve")
 
 var dir = import("path").gettempdir() + "/kirito_systems_test"
-path.mkdir(dir, exist_ok = True)
+path.mkdir(dir, existok = True)
 
 # --- generator: write a system to a file as "re im" pairs per row ---
 var writeSystem = Function(path, n, matrix):

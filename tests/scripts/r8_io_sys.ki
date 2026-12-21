@@ -38,7 +38,7 @@ var throws = Function(f):
 # A private scratch dir so the suite can't collide with other tests sharing gettempdir().
 var TMP = path.gettempdir()
 var DIR = path.join(TMP, "r8iosys_scratch")
-discard path.rmtree(DIR, missing_ok = True)   # clear any stale scratch (recursively) from a prior run
+discard path.rmtree(DIR, missingok = True)   # clear any stale scratch (recursively) from a prior run
 path.mkdir(DIR)
 
 # ============================================================ joinpath: empty-part + reset semantics
@@ -91,7 +91,7 @@ ok(type(path.getsize(SZP)) == "Integer", "getsize returns an Integer")
 var szf2 = io.open(SZP, "w")          # truncate to 0 and confirm getsize tracks it
 szf2.close()
 ok(path.getsize(SZP) == 0, "getsize of a truncated (empty) file is 0")
-discard path.remove(SZP, missing_ok = True)
+discard path.remove(SZP, missingok = True)
 
 # ============================================================ File vs BytesIO read(None) asymmetry
 var RNP = path.join(DIR, "readnone.txt")
@@ -108,7 +108,7 @@ ok(io.BytesIO("xyz").read(-1) == "xyz", "BytesIO.read(-1): a negative size reads
 var rnf2 = io.open(RNP, "r")
 ok(rnf2.read(-1) == "payload", "File.read(-1): a negative size reads everything")
 rnf2.close()
-discard path.remove(RNP, missing_ok = True)
+discard path.remove(RNP, missingok = True)
 
 # ============================================================ BytesIO: truncate-grow + size guard
 # truncate() resizes the buffer TO the cursor, so a cursor past the end GROWS (zero-fills) the buffer.
@@ -211,7 +211,7 @@ ok("getsize(path: String) -> Integer" in INS_PATH, "inspect(path) shows getsize'
 var fileForInspect = io.open(path.join(DIR, "ins.txt"), "w")
 var INS_FILE = inspect(fileForInspect)
 fileForInspect.close()
-discard path.remove(path.join(DIR, "ins.txt"), missing_ok = True)
+discard path.remove(path.join(DIR, "ins.txt"), missingok = True)
 ok("File object:" in INS_FILE, "inspect(File) labels a File object")
 ok("seek(offset, whence) -> Integer" in INS_FILE and "tell() -> Integer" in INS_FILE, "inspect(File) shows seek/tell")
 ok("readlines() -> List" in INS_FILE and "writelines(lines)" in INS_FILE, "inspect(File) shows readlines/writelines")
@@ -435,7 +435,7 @@ while ff < 18:
     frh.close()
     ok(back.decode("latin-1") == fpayload and path.getsize(fpath) == flen, "fuzz: binary-file byte-exact round-trip #" + String(ff))
     ff = ff + 1
-discard path.remove(path.join(DIR, "fuzz_r8.bin"), missing_ok = True)
+discard path.remove(path.join(DIR, "fuzz_r8.bin"), missingok = True)
 
 # ============================================================ FUZZ: child stdin->stdout (fresh seed)
 var rng2 = random.Random(13579)
@@ -451,7 +451,7 @@ while fc < 10:
     fc = fc + 1
 
 # ============================================================ cleanup
-discard path.remove(HELPER, missing_ok = True)
-discard path.remove(DIR, missing_ok = True)
+discard path.remove(HELPER, missingok = True)
+discard path.remove(DIR, missingok = True)
 
 io.print("r8_io_sys: " + String(n) + " checks passed")

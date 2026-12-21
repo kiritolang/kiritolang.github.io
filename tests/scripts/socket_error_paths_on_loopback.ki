@@ -1,0 +1,95 @@
+# Every failing system call of a Socket throws "<operation> failed: <reason of the OS>"; the reason differs between
+# systems, so it is printed as <reason>. All on 127.0.0.1 or an address that is never routed (192.0.2.1,
+# TEST-NET-1, RFC 5737: binding to it fails locally, nothing is sent). Each socket has a timeout, so nothing waits.
+# Expected from the docs (net, Socket object). Written for POSIX and Windows; checked only on Linux.
+var io = import("io")
+var net = import("net")
+var show = Function(label, f):
+    try:
+        io.print(label, "returned", f())
+    catch as e:
+        var text = String(e)
+        if " failed: " in text:
+            text = text.split(" failed: ")[0] + " failed: <reason>"
+        io.print(label, "->", text)
+# A starttls refusal of a build with OpenSSL; a build without it refuses every starttls with its own message, so
+# the line is the same in both builds (the no-OpenSSL message is checked, then the OpenSSL one printed).
+var notls = "starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL); net.tlsenabled is False in this build"
+var showtls = Function(label, f, withtls):
+    try:
+        io.print(label, "returned", f())
+    catch as e:
+        var want = withtls if net.tlsenabled else notls
+        io.print(label, "->", withtls if String(e) == want else "wrong error: " + String(e))
+var fresh = Function():
+    var s = net.socket()
+    s.settimeout(2)
+    return s
+# a port that nobody listens on: bind to a free one, note it, close
+var probe = fresh()
+probe.bind("127.0.0.1", 0)
+var deadport = probe.getsockname()[1]
+probe.close()
+var listening = fresh()
+listening.bind("127.0.0.1", 0)
+listening.listen()
+var busyport = listening.getsockname()[1]
+
+show("connect to a closed port", Function(): return fresh().connect("127.0.0.1", deadport))
+show("bind to an address of no interface", Function(): return fresh().bind("192.0.2.1", 0))
+show("bind to a port in use", Function(): return fresh().bind("127.0.0.1", busyport))
+show("bind a bound socket again", Function(): return listening.bind("127.0.0.1", 0))
+show("listen on UDP", Function(): return net.udpsocket().listen())
+show("accept without listen", Function(): return fresh().accept())
+show("accept on UDP", Function(): return net.udpsocket().accept())
+show("recv unconnected", Function(): return fresh().recv())
+show("recvall unconnected", Function(): return fresh().recvall())
+show("recvfrom unconnected TCP", Function(): return fresh().recvfrom())
+show("send unconnected", Function(): return fresh().send("x"))
+show("shutdown unconnected", Function(): return fresh().shutdown())
+show("shutdown bad how", Function(): return fresh().shutdown("up"))
+show("sendto port 0", Function(): return net.udpsocket().sendto("x", "127.0.0.1", 0))
+show("sendto over 65507 bytes", Function(): return net.udpsocket().sendto(Bytes(65508), "127.0.0.1", deadport))
+show("nodelay on UDP", Function(): return net.udpsocket().setsockopt("nodelay", 1))
+show("setsockopt value beyond int", Function(): return fresh().setsockopt("rcvbuf", 2**31))
+show("getaddrinfo unknown service", Function(): return net.getaddrinfo("127.0.0.1", "kirito-no-such-service"))
+show("starttls on UDP", Function(): return net.udpsocket().starttls())
+showtls("starttls on an unconnected socket", Function(): return fresh().starttls(), "starttls: the socket is not connected")
+showtls("starttls on an unconnected socket, verify off", Function(): return fresh().starttls("localhost", False),
+        "starttls: the socket is not connected")
+show("starttls verify not a Bool", Function(): return fresh().starttls("localhost", 1))
+show("starttls host name not a String", Function(): return fresh().starttls(5))
+show("connect to an IPv6 literal on an inet socket", Function(): return fresh().connect("::1", deadport))
+show("sendto an IPv6 literal on an inet socket", Function(): return net.udpsocket().sendto("x", "::1", deadport))
+show("bind an IPv6 literal on an inet socket", Function(): return fresh().bind("::", 0))
+show("connect to an IPv4 literal on an inet6 socket", Function(): return net.socket("inet6").connect("127.0.0.1", deadport))
+show("bind an IPv4 literal on an inet6 socket", Function(): return net.socket("inet6").bind("0.0.0.0", 0))
+show("fromfd -1", Function(): return net.fromfd(-1))
+show("fileno with an argument", Function(): return fresh().fileno(1))
+show("settimeout with two arguments", Function(): return fresh().settimeout(1, 2))
+# what still works after an error: the same socket can be used again
+var s = fresh()
+show("first connect", Function(): return s.connect("127.0.0.1", deadport))
+var again = fresh()
+show("connect after a refused one", Function(): return [again.connect("127.0.0.1", busyport), again.getpeername()[1] == busyport])
+var peer = listening.accept()
+peer.settimeout(2)
+show("accepted", Function(): return [peer.getsockname()[1] == busyport, peer.family, peer.type])
+show("send and receive", Function(): return [again.send(Bytes([0, 255])), peer.recv(10)])
+show("shutdown write, peer sees the end", Function(): return [again.shutdown("write"), peer.recv(10)])
+# an accepted socket is connected, but has no host name to verify (it never called connect)
+showtls("starttls on an accepted socket", Function(): return peer.starttls(),
+        "starttls: a serverhostname is required for certificate verification (or pass verify=False)")
+show("cipher on a plain socket", Function(): return peer.cipher())
+var step1 = Function():
+    peer.close()
+    peer.close()
+    return [peer.fileno(), peer.istls, peer.family]
+show("a closed socket", step1)
+show("send on it", Function(): return peer.send("x"))
+show("cipher on it", Function(): return peer.cipher())
+show("starttls on it", Function(): return peer.starttls())
+show("detach it", Function(): return peer.detach())
+again.close()
+listening.close()
+s.close()

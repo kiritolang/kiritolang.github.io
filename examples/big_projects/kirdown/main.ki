@@ -26,7 +26,7 @@ var convertFile = Function(src : String, dst : String, wrapPage : Bool, title : 
             out = kirdown.toBody(text)
         var dir = path.dirname(dst)
         if len(dir) > 0 and not path.isdir(dir):
-            discard path.mkdir(dir, exist_ok = True)
+            discard path.mkdir(dir, existok = True)
         with io.open(dst, "w") as wh:
             wh.write(out)
         return True
@@ -43,7 +43,7 @@ var convertDir = Function(inDir : String, outDir : String, wrapPage : Bool) -> L
         io.eprint("kirdown: input dir does not exist: " + inDir)
         return [0, 1]
     if not path.isdir(outDir):
-        discard path.mkdir(outDir, exist_ok = True)
+        discard path.mkdir(outDir, existok = True)
     for entry in path.walk(inDir):
         if not path.isfile(entry):
             continue

@@ -104,7 +104,7 @@ for chunk in br3:
     biter.append(type(chunk))
 br3.close()
 assert len(biter) >= 1 and biter[0] == "Bytes", "binary iteration yields Bytes"
-discard path.remove(bp, missing_ok = True)
+discard path.remove(bp, missingok = True)
 
 # --- open of a missing file / an unsupported mode throws ---
 assert throws(Function(): return io.open(P("kds_no_such_file.zzz"), "r")), "open missing (r) throws"
@@ -119,7 +119,7 @@ with io.open(fp, "r") as it:
     for ln in it:
         collected.append(ln)
 assert collected == ["a", "b", "c"], "writelines + line iteration (newlines stripped)"
-discard path.remove(fp, missing_ok = True)
+discard path.remove(fp, missingok = True)
 
 # ============================ io — BytesIO cursor semantics ============================
 
@@ -210,7 +210,7 @@ assert io.read(3, stream=feed) == "two", "read(n) from stream="
 var cf = io.open(fp, "w")
 cf.close()
 assert throws(Function(): return io.print("x", stream=cf)), "print to a closed-file stream throws"
-discard path.remove(fp, missing_ok = True)
+discard path.remove(fp, missingok = True)
 
 # an unknown keyword and a non-stream stream= both throw
 assert throws(Function(): return io.print("x", stream=42)), "stream= to a non-stream throws"
@@ -233,12 +233,12 @@ var moved = path.join(ddir, "y.txt")
 path.rename(inside, moved)
 assert path.exists(moved) and not path.exists(inside), "rename moves the file"
 assert path.remove(moved) and not path.exists(moved), "remove deletes the file"
-discard path.remove(ddir, missing_ok = True)
+discard path.remove(ddir, missingok = True)
 
 # missing-path operations: rename/getsize THROW; remove of a missing path does NOT throw
 assert throws(Function(): return path.rename(P("kds_missing_a"), P("kds_missing_b"))), "rename of a missing path throws"
 assert throws(Function(): return path.getsize(P("kds_missing_a"))), "getsize of a missing path throws"
-discard path.remove(P("kds_missing_a"), missing_ok = True)   # tolerant: removing a missing path is a no-op, not an error
+discard path.remove(P("kds_missing_a"), missingok = True)   # tolerant: removing a missing path is a no-op, not an error
 
 # exists/isfile/isdir on a missing path are all False; listdir/walk of a missing dir are empty
 assert not path.exists(P("kds_missing_a")), "exists False for a missing path"

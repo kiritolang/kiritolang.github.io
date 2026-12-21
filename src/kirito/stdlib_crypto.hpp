@@ -487,8 +487,8 @@ public:
             d.set("subject", Value(vm, nameStr(X509_get_subject_name(cert.get()))));
             d.set("issuer", Value(vm, nameStr(X509_get_issuer_name(cert.get()))));
             d.set("serial", Value(vm, serial));
-            d.set("not_before", Value(vm, asn1TimeStr(X509_get0_notBefore(cert.get()))));
-            d.set("not_after", Value(vm, asn1TimeStr(X509_get0_notAfter(cert.get()))));
+            d.set("notbefore", Value(vm, asn1TimeStr(X509_get0_notBefore(cert.get()))));
+            d.set("notafter", Value(vm, asn1TimeStr(X509_get0_notAfter(cert.get()))));
             d.set("sans", sans);
             return d;
 #else

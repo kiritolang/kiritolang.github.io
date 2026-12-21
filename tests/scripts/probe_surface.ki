@@ -74,7 +74,7 @@ var tmp = path.gettempdir() + "/ki_surface_probe.txt"
 var fh = io.open(tmp, "w")
 checkObject("File", fh)
 fh.close()
-path.remove(tmp, missing_ok = True)
+path.remove(tmp, missingok = True)
 
 # --- classes + instances describe correctly ---
 class Widget:

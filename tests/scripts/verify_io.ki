@@ -24,8 +24,8 @@ var raises_msg = Function(fn, needle) -> Bool:
 var tmp = path.gettempdir()
 var tf = path.join(tmp, "kirito_verify_io.txt")
 var tb = path.join(tmp, "kirito_verify_io.bin")
-discard path.remove(tf, missing_ok = True)
-discard path.remove(tb, missing_ok = True)
+discard path.remove(tf, missingok = True)
+discard path.remove(tb, missingok = True)
 
 # ============================================================ console: stream= keyword to BytesIO
 # print: space-separated, newline-terminated.
@@ -132,7 +132,7 @@ assert frw.seek(0, 2) > 0, "seek from end (whence 2)"
 assert frw.seek(-1, 1) == frw.tell(), "seek relative (whence 1)"
 frw.close()
 # writelines writes each String in an iterable (no separators added).
-discard path.remove(tf, missing_ok = True)
+discard path.remove(tf, missingok = True)
 var fw = io.open(tf, "w")
 fw.writelines(["p\n", "q\n", "r"])
 fw.close()
@@ -141,7 +141,7 @@ assert fchk.read() == "p\nq\nr", "writelines concatenates"
 fchk.close()
 
 # ============================================================ empty file edge case
-discard path.remove(tf, missing_ok = True)
+discard path.remove(tf, missingok = True)
 var fe = io.open(tf, "w")
 fe.close()
 assert path.getsize(tf) == 0, "empty file size 0"
@@ -179,7 +179,7 @@ fba.close()
 assert path.getsize(tb) == 5, "binary append grew file"
 
 # ============================================================ with context manager
-discard path.remove(tf, missing_ok = True)
+discard path.remove(tf, missingok = True)
 with io.open(tf, "w") as wf:
     wf.write("ctx")
 var cf = io.open(tf, "r")
@@ -221,7 +221,7 @@ assert b5.getvalue() == "abXYef", "BytesIO overwrite at cursor"
 # ============================================================ HARDENING (bad input -> RIGHT error)
 # open a missing file for reading throws.
 var missing = path.join(tmp, "kirito_verify_io_does_not_exist.txt")
-discard path.remove(missing, missing_ok = True)
+discard path.remove(missing, missingok = True)
 assert raises_msg(Function(): return io.open(missing, "r"), "could not open file"), "open missing for read raises"
 # unsupported mode throws with the mode named.
 assert raises_msg(Function(): return io.open(tf, "q"), "unsupported file mode"), "bad mode raises"
@@ -270,9 +270,9 @@ fn2.close()
 discard io.BytesIO("x").flush()
 
 # ============================================================ CLEAN UP
-discard path.remove(tf, missing_ok = True)
-discard path.remove(tb, missing_ok = True)
-discard path.remove(missing, missing_ok = True)
+discard path.remove(tf, missingok = True)
+discard path.remove(tb, missingok = True)
+discard path.remove(missing, missingok = True)
 assert not path.exists(tf) and not path.exists(tb), "temp files cleaned up"
 
 io.print("OK io")

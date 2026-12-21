@@ -1,0 +1,114 @@
+rl1 ['one', 'two\r', 'three', '', 14]
+read-after-eof ['', '', 14]
+seek-end [12, 'ee', 0, 'one', 4, 'two']
+seek-past-end [100, '', '', 100]
+seek-neg ERR seek: resulting position is negative
+seek-neg-cur ERR seek: resulting position is negative
+tell-after-neg 0
+whence3 ERR seek: whence must be 0 (set), 1 (cur), or 2 (end)
+seek-none ERR seek expects an offset
+seek-float ERR seek expected Integer, got 'Float'
+seek-bool ERR seek expected Integer, got 'Bool'
+read-neg [0, 'one\ntwo\r\nthree']
+read-none ERR read expected Integer, got 'None'
+read-0 [0, '', 0]
+write-on-r ERR file not open for writing: <dir>/a.txt
+writelines-on-r ERR file not open for writing: <dir>/a.txt
+close-twice None
+read-closed ERR I/O operation on closed file: <dir>/a.txt
+readline-closed ERR I/O operation on closed file: <dir>/a.txt
+readlines-closed ERR I/O operation on closed file: <dir>/a.txt
+iter-closed ERR I/O operation on closed file: <dir>/a.txt
+tell-closed ERR I/O operation on closed file: <dir>/a.txt
+seek-closed ERR I/O operation on closed file: <dir>/a.txt
+flush-closed ERR I/O operation on closed file: <dir>/a.txt
+write-closed ERR I/O operation on closed file: <dir>/a.txt
+read-on-w ERR file not open for reading: <dir>/w.txt
+readline-on-w ERR file not open for reading: <dir>/w.txt
+readlines-on-w ERR file not open for reading: <dir>/w.txt
+iter-on-w ERR file not open for reading: <dir>/w.txt
+forloop-on-w ERR file not open for reading: <dir>/w.txt
+write-int ERR write expects a String or Bytes
+write-none ERR write() expected at least 1 argument(s), got 0
+writelines-int ERR type 'Integer' is not iterable
+writelines-mixed ERR writelines expects a String or Bytes
+writelines-gen None
+writelines-stdout ERR writelines: argument must be iterable
+writelines-str None
+writelines-bytes None
+tell-w 13
+content-w 13
+bin-content b'ag1-g2-xyz\x00\xc3\xbf'
+append [13, 0, None]
+after-append b'ag1-g2-xyz\x00\xc3\xbfZ'
+r+ ['one', None, 4, 'two', 0, 'one_two\r\nthree']
+mode  ERR unsupported file mode ''
+mode rb+ ERR unsupported file mode 'rb+'
+mode w+ ERR unsupported file mode 'w+'
+mode x ERR unsupported file mode 'x'
+mode R ERR unsupported file mode 'R'
+mode rw ERR unsupported file mode 'rw'
+mode ab <Fil
+mode a+ ERR unsupported file mode 'a+'
+mode b ERR unsupported file mode 'b'
+mode r+b <Fil
+mode wbb ERR unsupported file mode 'wbb'
+open-missing ERR could not open file '<dir>/nope/x.txt': No such file or directory
+open-missing-r ERR could not open file '<dir>/nope.txt': No such file or directory
+open-dir-w ERR could not open file '<dir>': it is a directory
+open-nul ERR open: embedded NUL byte in path
+open-empty ERR could not open file '': No such file or directory
+open-int ERR open path must be a String
+open-mode-int ERR open mode must be a String
+open-3 ERR open() takes at most 2 positional argument(s) but 3 given
+open-kw b'one'
+init [0, 5, 5, 'hello', 'BytesIO(5 bytes)']
+overwrite [1, 'Jello', 1]
+seek-end [5, 1, 'Jello!']
+gap [10, 1, 11, 'Jello!\x00\x00\x00\x00x']
+seek-neg-clamp [0, 0, 0, 0]
+seek-overflow ERR seek: resulting position is out of range
+seek-big [9223372036854775807, 9223372036854775807, '', '']
+write-after-big ERR BytesIO too large
+truncate-big ERR BytesIO too large
+seek-whence ERR seek: whence must be 0 (set), 1 (cur), or 2 (end)
+seek-none ERR seek expects an offset
+seek-float ERR seek expected Integer, got 'Float'
+truncate-mid [3, 3, 'Jel', 3]
+truncate-extend [6, 6, 'Jel\x00\x00\x00', 6]
+read [0, 'Je', 'l\x00\x00\x00', '', '']
+read-none [0, 'Jel\x00\x00\x00']
+read-float ERR read expected Integer, got 'Float'
+readline ['a', 'b', '', 'c', '', 6]
+bytes-write [0, 3, True, 6]
+writelines [None, '\x00BCxAc']
+writelines-int ERR type 'Integer' is not iterable
+writelines-bad ERR writelines expects a String or Bytes
+write-int ERR BytesIO.write expects a String or Bytes
+init-bytes ERR BytesIO expects a byte String
+init-int ERR BytesIO expects a byte String
+init-none ERR BytesIO expects a byte String
+init-2 ERR BytesIO() takes at most 1 positional argument(s) but 2 given
+init-kw zz
+iter ERR type 'BytesIO' is not iterable
+close [1, 'r']
+with w
+print-to a 1 None
+b2e
+
+input-from ['l1', 'l2', '', '']
+print-badkw ERR print() got an unexpected keyword argument 'file'
+input-badkw ERR input() got an unexpected keyword argument 'src'
+read-badkw ERR read() got an unexpected keyword argument 'n'
+write-badkw ERR write() got an unexpected keyword argument 'sep'
+eprint-badkw ERR eprint() got an unexpected keyword argument 'end'
+print-stream-int ERR type 'Integer' has no attribute 'write'
+stdin-write ERR stdin is not writable
+stdout-read ERR a write stream is not readable
+stderr-readline ERR a write stream is not readable
+stdout-write-bytes ERR write expected String, got 'Bytes'
+stdout-iter ERR List() argument must be iterable
+print-to-stdin ERR stdin is not writable
+input-from-stdout ERR a write stream is not readable
+stdin-flush None
+streams ['<stdout>', '<stderr>', '<stdin>', True]

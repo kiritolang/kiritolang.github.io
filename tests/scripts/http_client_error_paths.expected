@@ -1,0 +1,76 @@
+-- status and Response
+404 raiseforstatus throws: HTTP 404 Not Found for <base>/404
+500 without a reason throws: HTTP 500 for <base>/500
+399 is ok [True, 399, 'Odd']
+404 is not ok [False, 404, 404]
+indexing [200, 200, 'OK', True, 'ok', 'ok', b'ok', True, {'Content-Length': '2'}, {}]
+unknown field throws: Response has no field 'nope'
+Integer index throws: Response index must be a String key
+two indexes throws: Response indexing takes a single string key
+unknown attribute throws: type 'Response' has no attribute 'nope'
+repeated header, line without colon [{'X-A': '1', 'x-a': '2', 'Content-Length': '0'}, '1', '1', None, 7]
+header() without a name throws: header() expected at least 1 argument (the header name)
+json {'a': [1, 2]}
+bad json throws: JSON parse error: expected string key
+-- framing
+two Content-Lengths throws: HTTP response: invalid Content-Length '4'
+the same Content-Length twice abc
+negative Content-Length throws: HTTP response: invalid Content-Length '-1'
+19-digit Content-Length throws: HTTP response: invalid Content-Length '1234567890123456789'
+body shorter than Content-Length throws: HTTP response body: the connection closed after 3 of 10 bytes
+body longer than Content-Length ab
+not HTTP throws: not an HTTP response
+four-digit status throws: not an HTTP response
+cut within the headers throws: HTTP response: the connection closed within the headers
+closed without a response throws: HTTP response: the connection closed without one
+chunk extension and trailer abc
+no last chunk throws: HTTP response body: the connection closed before the last chunk
+chunk size not hex throws: HTTP response body: malformed chunk
+chunk without CRLF throws: HTTP response body: malformed chunk
+CHUNKED in capitals 0123456789
+chunk size beyond 64 bits throws: HTTP response body: chunk size 'ffffffffffffffffffff' is beyond the 256 MiB response limit
+chunk size of 256 MiB, cut short throws: HTTP response body: the connection closed before the last chunk
+chunk size of 256 MiB + 1 throws: HTTP response body: chunk size '10000001' is beyond the 256 MiB response limit
+two interim responses [201, 'done']
+-- content encoding
+gzip zipped body
+gzip in chunks zipped body
+gzip with a corrupt trailer throws: HTTP response body: could not decode Content-Encoding 'gzip' (gzip: ISIZE mismatch (corrupt or truncated stream))
+deflate, zlib-wrapped wrapped
+deflate, raw raw deflate
+deflate that is not throws: HTTP response body: could not decode Content-Encoding 'deflate' (invalid block type)
+unknown encoding kept as sent
+204 with gzip and no body [204, '']
+-- cookies and redirects
+Set-Cookie attributes {'c': '3', 'd': '4', 'e': '6', 'g': '8', 'h': '9'}
+redirect loop, maxredirects 3 [302, True, '/loop']
+maxredirects 0 302
+allowredirects False 302
+empty Location is not followed 302
+-- refused before connecting
+method with a space throws: invalid HTTP method 'GE T'
+empty method throws: invalid HTTP method ''
+lower-case method is sent as given get /echo HTTP/1.1
+files: not content throws: net: option 'files' must map 'a' to a String, a Bytes or [filename, content]
+files: three items throws: net: option 'files' must map 'a' to a String, a Bytes or [filename, content]
+files: filename with LF throws: multipart filename must not contain CR or LF
+port with a letter throws: invalid port in URL 'http://127.0.0.1:8a/': '8a'
+port 0 throws: port out of range in URL 'http://127.0.0.1:0/': 0
+port beyond 64 bits throws: port out of range in URL 'http://127.0.0.1:99999999999999999999/': 99999999999999999999
+IPv6 without ] throws: malformed IPv6 URL (missing ']'): http://[::1/
+IPv6 junk after ] throws: malformed IPv6 URL (junk after ']'): http://[::1]x/
+empty host throws: could not resolve host ''
+ftp throws: URL must start with http:// or https://
+user name throws: URL contains a user name: pass it in the 'auth' option instead
+DEL character throws: URL contains a space or a control character
+timeout -1 throws: net: option 'timeout' must be >= 0
+verify 1 throws: net: option 'verify' must be a Bool, got Integer
+misspelt option throws: net: unknown option 'verfy' (valid: headers, params, data, json, files, auth, cookies, timeout, allowredirects, maxredirects, verify)
+options a List throws: net: options must be a Dict, got List
+None counts as absent True
+maxredirects -1 throws: net: option 'maxredirects' must be >= 0
+auth with one item throws: net: option 'auth' must be [user, password] with two Strings, got List
+cookie name with = throws: invalid cookie 'a=b': a name must not be empty or contain '=' or ';', a value must not contain ';'
+cookie value with ; throws: invalid cookie 'a': a name must not be empty or contain '=' or ';', a value must not contain ';'
+header name with a space throws: invalid header name 'A B'
+header value with CRLF throws: header contains a control character (CR/LF): 'A'

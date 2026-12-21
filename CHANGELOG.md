@@ -81,6 +81,18 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `hash.hash` of a whole Float beyond the Integer range changed, so that it agrees with the equal BigInt.
 - A BigInt never equals a Bool (`int.big(1) == True` is `False`, as `1 == True` is); they are different `Dict`
   keys.
+- Names follow the lowercase rule: `Socket.is_tls` is `istls`, `starttls(server_hostname = …)` is
+  `serverhostname`, `path.mkdir(exist_ok = …)` is `existok`, `path.remove`/`rmtree(missing_ok = …)` are
+  `missingok`, and the `crypto.x509parse` keys `not_before`/`not_after` are `notbefore`/`notafter`. The old
+  names are gone.
+- Bool parameters take only a Bool: `binary` of `sys.createprocess`/`shell`, `Socket.setblocking`, the flag
+  setters (`setreuseaddr`, ...) and `starttls(verify = …)`. `binary = "no"` returned Bytes.
+- `path.chmod` throws on a mode outside 0..0o7777; `-1` set setuid, setgid and sticky.
+- `path.join` throws on a NUL in a component, as the other path functions do.
+- `sys.unsetenv` throws for a name the system refuses (`""`, `"A=B"`), as `setenv` does; it did nothing.
+- `net.getaddrinfo` throws on a port outside 0..65535 (`70000` answered for port 4464) and lists only stream
+  and datagram entries (raw-socket entries were named `"stream"`).
+- `Socket.cipher()` on a closed socket throws, like every other operation on it.
 
 ### Language
 
@@ -171,6 +183,16 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - "does not support this binary operator" names the operator and the right operand's type; "duplicate switch
   case value" names the value; "expected 1 values" reads "expected 1 value". The `_super_()` view is called
   `Super` everywhere (`'Super' object has no attribute`, `<Super object>`).
+- `Response.header()` read a key of `r.headers` that is not a String as a String (undefined behaviour, seen
+  as `std::bad_alloc`); such keys never match now.
+- A `HEAD` request redirected by a `303` continued as a `GET` and returned the body; it stays a `HEAD`. A
+  response to `HEAD`, `204` or `304` no longer takes bytes after its headers as a body.
+- A redirect to an absolute or `//host` `Location` kept its `.` and `..` segments (RFC 3986 5.2.2).
+- A CR or LF in a multipart field name was reported as one in the filename.
+- Clearer errors: path operations name the path (`getsize: 'x': No such file or directory`, `rename: 'a' ->
+  'b': …`); `io.open` gives the system's reason; an IPv6 address on an `"inet"` socket (or IPv4 on
+  `"inet6"`) says so instead of "could not resolve host"; `starttls` on an unconnected socket says it is not
+  connected; a chunk size beyond 256 MiB says so instead of "closed before the last chunk".
 - A class of the main script named like a native type (`BigInt`, `DateTime`, `Matrix`, ...) took over that
   type's values in `serialize.loads` and `dump.loads`. A native value's record now says it is native
   (`serialize` tag `Q`, `dump` tag 13); records written before still load as they did.

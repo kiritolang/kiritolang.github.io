@@ -51,18 +51,18 @@ assert path.splitext(".a.b") == [".a", ".b"], "splitext dotfile with ext"
 
 # ============================================================ scratch dir setup
 var base = path.join(path.gettempdir(), "kirito_verify_path")
-discard path.rmtree(base, missing_ok = True)         # start clean even if a prior run crashed
+discard path.rmtree(base, missingok = True)         # start clean even if a prior run crashed
 assert not path.exists(base), "scratch dir absent before setup"
 
-# ============================================================ mkdir (strict + exist_ok)
+# ============================================================ mkdir (strict + existok)
 assert path.mkdir(base) == True, "mkdir creates -> True"
 assert path.isdir(base) and path.exists(base), "mkdir made a directory"
 # mkdir also creates missing parents.
 var nested = path.join(base, "x", "y", "z")
 assert path.mkdir(nested) == True, "mkdir creates parents"
 assert path.isdir(nested), "nested dir exists"
-# exist_ok = True on an existing dir is a lenient no-op returning False.
-assert path.mkdir(base, exist_ok = True) == False, "mkdir exist_ok existing -> False"
+# existok = True on an existing dir is a lenient no-op returning False.
+assert path.mkdir(base, existok = True) == False, "mkdir existok existing -> False"
 
 # ============================================================ file queries
 var fpath = path.join(base, "note.txt")
@@ -125,12 +125,12 @@ assert path.rename(fpath, renamed) == None, "rename returns None"
 assert not path.exists(fpath) and path.exists(renamed), "rename moved the file"
 assert path.getsize(renamed) == 5, "renamed file kept content"
 
-# ============================================================ remove (strict + missing_ok)
+# ============================================================ remove (strict + missingok)
 assert path.remove(renamed) == True, "remove file -> True"
 assert not path.exists(renamed), "removed file gone"
 # removing an empty dir works; a non-empty dir throws (use rmtree).
 assert path.remove(emptyd) == True, "remove empty dir -> True"
-assert path.remove(fpath, missing_ok = True) == False, "remove missing missing_ok -> False"
+assert path.remove(fpath, missingok = True) == False, "remove missing missingok -> False"
 
 # ============================================================ chmod (lenient)
 var cfile = path.join(base, "perm.txt")
@@ -144,16 +144,16 @@ assert path.chmod(path.join(base, "nope.txt"), 0o644) == False, "chmod missing -
 assert raises_msg(Function(): return path.getsize(path.join(base, "gone.txt")), "getsize"), "getsize missing raises"
 # getsize on a directory (non-regular) throws.
 assert raises(Function(): return path.getsize(base)), "getsize on dir raises"
-# mkdir on an existing path without exist_ok throws.
+# mkdir on an existing path without existok throws.
 assert raises_msg(Function(): return path.mkdir(base), "already exists"), "mkdir existing raises"
-# remove of a missing path without missing_ok throws.
+# remove of a missing path without missingok throws.
 assert raises_msg(Function(): return path.remove(path.join(base, "gone.txt")), "does not exist"), "remove missing raises"
-# rmtree of a missing path without missing_ok throws.
+# rmtree of a missing path without missingok throws.
 assert raises_msg(Function(): return path.rmtree(path.join(base, "gone")), "does not exist"), "rmtree missing raises"
 # remove of a non-empty directory throws (must use rmtree).
 assert raises(Function(): return path.remove(base)), "remove non-empty dir raises"
 # rename of a missing source throws.
-assert raises_msg(Function(): return path.rename(path.join(base, "gone.txt"), path.join(base, "x")), "rename failed"), "rename missing src raises"
+assert raises_msg(Function(): return path.rename(path.join(base, "gone.txt"), path.join(base, "x")), "rename: '"), "rename missing src raises"
 # join with zero args throws.
 assert raises_msg(Function(): return path.join(), "at least one path component"), "join() zero args raises"
 # a non-String argument to the string ops throws.
@@ -173,6 +173,6 @@ assert path.walk(path.join(base, "nope")) == [], "walk missing -> [] (no throw)"
 # base still has nested x/y/z + files; rmtree removes it all recursively.
 assert path.rmtree(base) == True, "rmtree removes the whole tree -> True"
 assert not path.exists(base), "scratch dir removed"
-assert path.rmtree(base, missing_ok = True) == False, "rmtree missing missing_ok -> False"
+assert path.rmtree(base, missingok = True) == False, "rmtree missing missingok -> False"
 
 io.print("OK path")

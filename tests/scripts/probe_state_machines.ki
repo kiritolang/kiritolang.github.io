@@ -88,6 +88,6 @@ b2.seek(0)
 assert b2.read() == "HELLO world", "BytesIO: overwrite in place"
 
 # --- cleanup -----------------------------------------------------------------
-discard path.remove(p, missing_ok = True)
+discard path.remove(p, missingok = True)
 
 io.print("OK state_machines")

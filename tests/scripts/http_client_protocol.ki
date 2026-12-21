@@ -1,4 +1,5 @@
-# The HTTP client against a scripted server on the loopback interface.
+# The HTTP client against a scripted server on the loopback interface. A refusal is printed with its message (up to
+# a quote, which would print the port or the CR/LF of the rejected method), so it shows WHY the request failed.
 var io = import("io")
 var net = import("net")
 var parallel = import("parallel")
@@ -46,7 +47,7 @@ if argmain:
         try:
             return f()
         catch as e:
-            return "throws"
+            return "throws: " + String(e).split("'")[0]
     var line = Function(r): return r.text.split("\r\n")[0]
     var sent = Function(r, name):
         for l in r.text.split("\r\n"):

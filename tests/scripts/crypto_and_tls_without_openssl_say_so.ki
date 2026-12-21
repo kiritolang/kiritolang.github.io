@@ -1,0 +1,47 @@
+# Every crypto function, net's https and Socket.starttls either work (a build with OpenSSL) or throw the documented
+# "... requires building with KIRITO_ENABLE_TLS" (asan-notls). The output is the same in both builds, so the
+# refusal of each function is checked wherever the test suite runs without OpenSSL. Nothing leaves 127.0.0.1:
+# https and starttls go to a port nobody listens on, so with OpenSSL they fail to connect instead.
+var io = import("io")
+var crypto = import("crypto")
+var net = import("net")
+var probe = net.socket()
+probe.bind("127.0.0.1", 0)
+var deadport = probe.getsockname()[1]
+probe.close()
+var key = Bytes(16)
+var iv = Bytes(12)
+var calls = [["aesencrypt", Function(): return crypto.aesencrypt(key, "x", iv)],
+             ["aesdecrypt", Function(): return crypto.aesdecrypt(key, "", iv, Bytes(16))],
+             ["rsagenerate", Function(): return crypto.rsagenerate(512)],
+             ["rsasign", Function(): return crypto.rsasign("", "m")],
+             ["rsaverify", Function(): return crypto.rsaverify("", "m", "s")],
+             ["rsaencrypt", Function(): return crypto.rsaencrypt("", "m")],
+             ["rsadecrypt", Function(): return crypto.rsadecrypt("", "m")],
+             ["ecgenerate", Function(): return crypto.ecgenerate()],
+             ["ecsign", Function(): return crypto.ecsign("", "m")],
+             ["ecverify", Function(): return crypto.ecverify("", "m", "s")],
+             ["x509parse", Function(): return crypto.x509parse("")]]
+io.print("enabled agree", crypto.enabled == net.tlsenabled)
+for c in calls:
+    try:
+        discard c[1]()
+        io.print(c[0], "ok" if crypto.enabled else "ran without OpenSSL")
+    catch as e:
+        var refused = ("crypto." + c[0] + " requires building with KIRITO_ENABLE_TLS (OpenSSL)") == String(e)
+        io.print(c[0], "ok" if refused != crypto.enabled else "wrong error: " + String(e))
+try:
+    discard net.get("https://127.0.0.1:" + String(deadport) + "/", {"timeout": 2})
+    io.print("https connected?")
+catch as e:
+    var refused = String(e).startswith("https requires building with KIRITO_ENABLE_TLS (OpenSSL)")
+    io.print("https", "ok" if refused != net.tlsenabled else "wrong error: " + String(e))
+var s = net.socket()
+s.settimeout(2)
+try:
+    discard s.starttls("localhost")
+    io.print("starttls on an unconnected socket succeeded?")
+catch as e:
+    var refused = String(e).startswith("starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL)")
+    io.print("starttls", "ok" if refused != net.tlsenabled else "wrong error: " + String(e))
+s.close()

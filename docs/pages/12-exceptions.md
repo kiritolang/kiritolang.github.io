@@ -564,7 +564,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `open: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it — a validation bypass) | Remove the NUL byte |
 | `unsupported file mode '<mode>'` | Mode not `r`, `w`, `a` or `r+`, optionally followed by `b` | Use one of those |
 | `could not open file '<path>': it is a directory` | `io.open` on a directory | Open a file in it, or list it with `path.listdir` |
-| `could not open file '<path>'` | OS could not open the path (missing dir, permission) | Check the path exists / is accessible |
+| `could not open file '<path>': <reason>` | The system could not open the path; `<reason>` is its own (`No such file or directory`, `Permission denied`) | Check the path exists / is accessible |
 
 ### io — read / write on streams
 
@@ -593,24 +593,25 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | Message | Cause | Fix |
 |---|---|---|
 | `join expected at least one path component` | `path.join()` with zero args | Pass ≥1 component |
-| `path: embedded NUL byte in path` | A filesystem query/mutation on a String path containing a `\0` (the OS truncates at it) | Remove the NUL byte |
-| `getsize: <reason>` | `getsize` on a missing/non-regular path | Ensure the file exists |
+| `path: embedded NUL byte in path` / `join: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it) | Remove the NUL byte |
+| `getsize: '<p>': <reason>` | `getsize` on a missing/non-regular path | Ensure the file exists |
+| `chmod: mode must be between 0 and 0o7777 (4095), got <n>` | A mode with bits beyond the permission, setuid, setgid and sticky bits, or negative | Pass a mode such as `0o644` |
 
 ### path — mutation (strict by default)
 
 | Message | Cause | Fix |
 |---|---|---|
 | `mkdir: '<p>' exists and is not a directory` | `mkdir` on the path of a file | Remove the file or choose another path |
-| `mkdir: '<p>' already exists (pass exist_ok = True to ignore)` | `mkdir` on an existing dir | Pass `exist_ok = True` |
-| `remove: '<p>' does not exist (pass missing_ok = True to ignore)` | `remove` of an absent target | Pass `missing_ok = True` |
-| `rmtree: '<p>' does not exist (pass missing_ok = True to ignore)` | `rmtree` of an absent target | Pass `missing_ok = True` |
-| `mkdir: <reason>` / `remove: <reason>` / `rmtree: <reason>` / `rename failed: <reason>` | The OS operation failed (permission, parent missing, is-a-dir) | Fix permissions / use the right op |
+| `mkdir: '<p>' already exists (pass existok = True to ignore)` | `mkdir` on an existing dir | Pass `existok = True` |
+| `remove: '<p>' does not exist (pass missingok = True to ignore)` | `remove` of an absent target | Pass `missingok = True` |
+| `rmtree: '<p>' does not exist (pass missingok = True to ignore)` | `rmtree` of an absent target | Pass `missingok = True` |
+| `mkdir: '<p>': <reason>` / `remove: '<p>': <reason>` / `rmtree: '<p>': <reason>` / `rename: '<src>' -> '<dst>': <reason>` | The OS operation failed (permission, parent missing, is-a-dir) | Fix permissions / use the right op |
 
 ### sys — environment & process
 
 | Message | Cause | Fix |
 |---|---|---|
-| `setenv failed for '<name>'` | OS rejected the env-var set | Use a valid name/value |
+| `setenv failed for '<name>'` / `unsetenv failed for '<name>'` | The OS rejected the name (`""`, or one holding `=`) | Use a valid name/value |
 | `createprocess: args must be a List of Strings (the program and its arguments)` / `createprocess: args must be a non-empty List (the program and its arguments)` / `createprocess argument expected String, got '<T>'` | argv not a List / empty List / a non-String element | Pass a non-empty List of Strings |
 | `failed to start '<program>': <reason>` / `failed to change directory to '<cwd>': <reason>` (Windows: `failed to start '<program>' (error <code>)` / `failed to change directory to '<cwd>' (error <code>)`) | The program or the working directory does not exist or is not accessible | Fix the command / `cwd` |
 | `pipe failed: <reason>` / `fork failed: <reason>` / `poll failed: <reason>` (Windows: `CreatePipe failed`) | The OS has no resources for another child process | Run fewer children, or close files |
@@ -641,7 +642,8 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | Message | Cause | Fix |
 |---|---|---|
 | `socket() failed: <err>` | OS socket creation failed | Resource exhaustion — retry |
-| `port out of range: <p> (must be 0-65535)` | Connect/bind port out of range | Use 0–65535 |
+| `port out of range: <p> (must be 0-65535)` | A port of `connect`/`bind`/`sendto`/`getaddrinfo` out of range | Use 0–65535 |
+| `<op>: '<host>' is an IPv6 address, but the socket is 'inet' (create it with net.socket("inet6"))` / `<op>: '<host>' is an IPv4 address, but the socket is 'inet6' (create it with net.socket("inet"))` | `connect`/`bind`/`sendto` with a numeric address of the other family | Create the socket with the address's family |
 | `connect: could not resolve host '<host>': <err>` | DNS resolve failed (connect) | Check the hostname/DNS |
 | `connect failed: <err>` | TCP connect failed | Check host/port/reachability |
 | `bind: cannot resolve host '<host>': <err>` / `bind failed: <err>` | Bind address unresolvable / port in use | Use a valid, free local address |
@@ -692,6 +694,7 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `HTTP response: the connection closed without one` / `HTTP response: the connection closed within the headers` / `not an HTTP response` / `HTTP response: invalid Content-Length '<value>'` | The server closed the connection early, or what answers is not an HTTP server | Check host and port; retry |
 | `HTTP response body: the connection closed after <n> of <m> bytes` / `HTTP response body: the connection closed before the last chunk` / `HTTP response body: the TLS connection was cut, so the body may be incomplete` | The body was cut short on the way; nothing of it is returned | Retry the request |
 | `HTTP response body: malformed chunk` | Chunked encoding that cannot be read | A server defect |
+| `HTTP response body: chunk size '<hex>' is beyond the 256 MiB response limit` | A chunk larger than a whole response may be | A server defect, or a body too large for the client |
 | `HTTP response body: could not decode Content-Encoding '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged; `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
 | `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
 | `Response indexing takes a single string key` / `Response index must be a String key` / `Response has no field '<name>'` | Bad `resp[...]`/attribute access | Use `"status"`/`"body"` or a documented field |
@@ -710,8 +713,9 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `SSL_CTX_new failed` | OpenSSL could not create the TLS context | Environment/OpenSSL problem — retry |
 | `starttls: only a stream (TCP) socket can use TLS` | `socket.starttls` on a UDP/datagram socket | TLS needs a stream socket |
 | `starttls: this socket is already using TLS` | `starttls` called twice on the same socket | Upgrade once |
-| `starttls: server_hostname contains a NUL byte` | A `\0` in the name to verify | Check where the name comes from |
-| `starttls: a server_hostname is required for certificate verification (or pass verify=False)` | `starttls(verify=True)` with no hostname to check (IP-only, never connected) | Pass `server_hostname=` or `verify=False` |
+| `starttls: serverhostname contains a NUL byte` | A `\0` in the name to verify | Check where the name comes from |
+| `starttls: the socket is not connected` | `starttls` before `connect` | Connect first |
+| `starttls: a serverhostname is required for certificate verification (or pass verify=False)` | `starttls(verify=True)` on a connected socket with no name to check (an accepted one, or one from `fromfd`) | Pass `serverhostname=` or `verify=False` |
 | `starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL); net.tlsenabled is False in this build` | `socket.starttls` on a non-TLS build | Rebuild with TLS (never silently plaintext) |
 | `detach: cannot detach a TLS socket (the TLS session owns the fd)` | `detach()` on a TLS-active socket | Close it instead; the fd is owned by the TLS session |
 | `HTTPS response exceeds the size limit` | A TLS response body grew past the cap | Fetch a smaller resource / stream it |
@@ -1156,7 +1160,7 @@ String) unless re-wrapped as a `KiritoError` sooner.
 | **std::length_error** | A container grown past its implementation max | Cap the size before building; use the guarded builders |
 | **std::out_of_range** `stoi` / `basic_string::at` | `stoi`/`stod`/`.at()` overflow inside a native that didn't wrap it. The standard library's own number parsing reports the messages of the tables above instead | Pass in-range input |
 | **std::system_error** | The OS refuses to create a thread/lock (resource limit) in `parallel`/`proc_compat` | Lower the concurrency/worker count; retry under less load |
-| **std::filesystem_error** `filesystem error: <op>: <path>` | A `path`/`io` op fails at the OS layer in a way not pre-checked (permission, race) | Check permissions/existence; use `exist_ok`/`missing_ok` |
+| **std::filesystem_error** `filesystem error: <op>: <path>` | A `path`/`io` op fails at the OS layer in a way not pre-checked (permission, race) | Check permissions/existence; use `existok`/`missingok` |
 | **std::bad_variant_access** | An internal `std::variant` accessed on the wrong alternative | internal invariant — not user-triggerable |
 
 ## Top-level CLI handling & exit codes

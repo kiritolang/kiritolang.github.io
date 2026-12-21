@@ -58,14 +58,22 @@ inline std::string currentExecutablePath() {
 // interprets, queries, or mutates the filesystem by path.
 //
 // The mutating ops are **strict by default** (they throw rather than silently no-op), with opt-in
-// leniency: `mkdir(exist_ok=False)` throws if the directory already exists; `remove`/`rmtree`
-// (missing_ok=False) throw if the target does not exist. `mkdir`/`remove`/`rmtree` return a Bool
+// leniency: `mkdir(existok=False)` throws if the directory already exists; `remove`/`rmtree`
+// (missingok=False) throw if the target does not exist. `mkdir`/`remove`/`rmtree` return a Bool
 // (True = it did the work, False = the opt-in lenient no-op); `rename` returns None and throws on
 // failure. The read-only listing helpers (`listdir`/`walk`) stay tolerant (a missing dir lists as []).
 //
 // Path strings use '/' on EVERY platform (results are identical cross-platform, unlike
 // std::filesystem's '\' on Windows). A '\' in the input is still accepted as a separator by the
 // splitting helpers, so native Windows paths (from path.getcwd/path.listdir) still split correctly.
+
+// The message of an OS failure of `op` on `path`: it names the path, which the OS text alone does not.
+inline std::string pathFailure(const char* op, const std::string& path, const std::error_code& ec) {
+    return std::string(op) + ": '" + path + "': " + ec.message();
+}
+
+// The largest mode chmod takes: the permission bits plus setuid, setgid and sticky.
+inline constexpr int64_t kMaxPathMode = 07777;
 
 // The native-binding idiom below re-uses `vm` as a bound-lambda parameter that intentionally shadows
 // the enclosing setup `vm` (same VM, by design). Silence -Wshadow for these mechanical bindings; it
@@ -81,9 +89,8 @@ public:
 
     void setup(ModuleBuilder& m) override {
         KiritoVM& vm = m.vm();
-        // Funnel for every filesystem-touching entry (exists/isfile/getsize/mkdir/remove/...): a NUL
-        // in the String would truncate the path at the OS boundary, so reject it here. (The pure
-        // string ops join/dirname/basename/splitext don't hit the filesystem and keep asStringRef.)
+        // Funnel for every path argument: a NUL in the String would truncate the path at the OS
+        // boundary, so it is refused here — also by the pure string ops, whose result is a path too.
         auto pathArg = [](KiritoVM& vm, Handle h) -> std::string {
             std::string p = Value(vm, h).asStringRef("path");
             requireNoNulPath(p, "path");
@@ -97,8 +104,10 @@ public:
             Args args(vm, a, "join");
             if (args.empty()) throw KiritoError("join expected at least one path component");
             std::string out = args[0].asStringRef("join");
+            requireNoNulPath(out, "join");
             for (std::size_t i = 1; i < a.size(); ++i) {
                 std::string part = args[i].asStringRef("join");
+                requireNoNulPath(part, "join");
                 if (!part.empty() && part[0] == '/') out = part;            // absolute resets
                 else if (out.empty() || out.back() == '/') out += part;     // no double separator
                 else out += "/" + part;
@@ -156,9 +165,10 @@ public:
             return Value(vm, std::filesystem::is_directory(pathArg(vm, a[0]), ec));
         });
         m.fn("getsize", {{"path", "String"}}, "Integer", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+            const std::string p = pathArg(vm, a[0]);
             std::error_code ec;
-            auto sz = std::filesystem::file_size(pathArg(vm, a[0]), ec);
-            if (ec) throw KiritoError("getsize: " + ec.message());
+            auto sz = std::filesystem::file_size(p, ec);
+            if (ec) throw KiritoError(pathFailure("getsize", p, ec));
             return Value(vm, static_cast<int64_t>(sz));
         });
 
@@ -222,64 +232,70 @@ public:
         m.value("executable", vm.makeString(currentExecutablePath()));
 
         // --- mutation (strict by default: throw rather than silently no-op) ---
-        // mkdir(path, exist_ok=False) -> Bool: create the directory (and any missing parents). By
-        // default THROWS if `path` already exists; exist_ok=True instead returns False for an existing
+        // mkdir(path, existok=False) -> Bool: create the directory (and any missing parents). By
+        // default THROWS if `path` already exists; existok=True instead returns False for an existing
         // directory. Returns True when it actually creates the directory.
-        m.fn("mkdir", {{"path", "String"}, {"exist_ok", "Bool", vm.makeBool(false)}}, "Bool",
+        m.fn("mkdir", {{"path", "String"}, {"existok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string p = pathArg(vm, a[0]);
-            bool exist_ok = Value(vm, a[1]).asBool("exist_ok");
+            bool existok = Value(vm, a[1]).asBool("existok");
             std::error_code ec;
             if (std::filesystem::exists(p, ec)) {
                 if (!std::filesystem::is_directory(p, ec)) throw KiritoError("mkdir: '" + p + "' exists and is not a directory");
-                if (exist_ok) return Value(vm, false);   // already existed — nothing created
-                throw KiritoError("mkdir: '" + p + "' already exists (pass exist_ok = True to ignore)");
+                if (existok) return Value(vm, false);   // already existed — nothing created
+                throw KiritoError("mkdir: '" + p + "' already exists (pass existok = True to ignore)");
             }
             std::filesystem::create_directories(p, ec);
-            if (ec) throw KiritoError("mkdir: " + ec.message());
+            if (ec) throw KiritoError(pathFailure("mkdir", p, ec));
             return Value(vm, true);
         });
-        // remove(path, missing_ok=False) -> Bool: delete a file (or an EMPTY directory). By default
-        // THROWS if the path does not exist; missing_ok=True instead returns False. Returns True when
+        // remove(path, missingok=False) -> Bool: delete a file (or an EMPTY directory). By default
+        // THROWS if the path does not exist; missingok=True instead returns False. Returns True when
         // it removes something. A non-empty directory throws ("directory not empty") — use rmtree.
-        m.fn("remove", {{"path", "String"}, {"missing_ok", "Bool", vm.makeBool(false)}}, "Bool",
+        m.fn("remove", {{"path", "String"}, {"missingok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string p = pathArg(vm, a[0]);
-            bool missing_ok = Value(vm, a[1]).asBool("missing_ok");
+            bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
             bool removed = std::filesystem::remove(p, ec);   // false = nothing was there (no error set)
-            if (ec) throw KiritoError("remove: " + ec.message());
-            if (!removed && !missing_ok)
-                throw KiritoError("remove: '" + p + "' does not exist (pass missing_ok = True to ignore)");
+            if (ec) throw KiritoError(pathFailure("remove", p, ec));
+            if (!removed && !missingok)
+                throw KiritoError("remove: '" + p + "' does not exist (pass missingok = True to ignore)");
             return Value(vm, removed);
         });
-        // rmtree(path, missing_ok=False) -> Bool: recursively delete a directory and everything under
+        // rmtree(path, missingok=False) -> Bool: recursively delete a directory and everything under
         // it (or a single file) — the recursive counterpart to remove (like rm -rf / shutil.rmtree). By
-        // default THROWS if the path does not exist; missing_ok=True instead returns False. Returns True
+        // default THROWS if the path does not exist; missingok=True instead returns False. Returns True
         // when it removes something.
-        m.fn("rmtree", {{"path", "String"}, {"missing_ok", "Bool", vm.makeBool(false)}}, "Bool",
+        m.fn("rmtree", {{"path", "String"}, {"missingok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string p = pathArg(vm, a[0]);
-            bool missing_ok = Value(vm, a[1]).asBool("missing_ok");
+            bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
             auto count = std::filesystem::remove_all(p, ec);   // number of entries deleted (0 = absent)
-            if (ec) throw KiritoError("rmtree: " + ec.message());
-            if (count == 0 && !missing_ok)
-                throw KiritoError("rmtree: '" + p + "' does not exist (pass missing_ok = True to ignore)");
+            if (ec) throw KiritoError(pathFailure("rmtree", p, ec));
+            if (count == 0 && !missingok)
+                throw KiritoError("rmtree: '" + p + "' does not exist (pass missingok = True to ignore)");
             return Value(vm, count > 0);
         });
         m.fn("rename", {{"src", "String"}, {"dst", "String"}}, "", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+            const std::string src = pathArg(vm, a[0]);
+            const std::string dst = pathArg(vm, a[1]);
             std::error_code ec;
-            std::filesystem::rename(pathArg(vm, a[0]), pathArg(vm, a[1]), ec);
-            if (ec) throw KiritoError("rename failed: " + ec.message());
+            std::filesystem::rename(src, dst, ec);
+            if (ec) throw KiritoError("rename: '" + src + "' -> '" + dst + "': " + ec.message());
             return Value::None(vm);
         });
-        // chmod(path, mode): set permission bits from a POSIX-style octal Integer (e.g. 0o755). The low
-        // 12 bits map onto std::filesystem::perms (POSIX on Unix; on Windows only the owner read/write
-        // bits are meaningful). Lenient (returns success as a Bool; a missing file is False, no throw).
+        // chmod(path, mode): set permission bits from a POSIX-style octal Integer (e.g. 0o755), which
+        // maps onto std::filesystem::perms (POSIX on Unix; on Windows only the owner read/write bits
+        // are meaningful). A mode outside 0..0o7777 throws: masking it would turn -1 into setuid +
+        // setgid + sticky. An OS failure stays lenient (returns False; a missing file is False).
         m.fn("chmod", {{"path", "String"}, {"mode", "Integer"}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            auto mode = static_cast<unsigned>(Value(vm, a[1]).asInt("mode")) & 0xFFFu;
+            const int64_t requested = Value(vm, a[1]).asInt("mode");
+            if (requested < 0 || requested > kMaxPathMode)
+                throw KiritoError("chmod: mode must be between 0 and 0o7777 (4095), got " + std::to_string(requested));
+            const auto mode = static_cast<unsigned>(requested);
             std::error_code ec;
             std::filesystem::permissions(pathArg(vm, a[0]), std::filesystem::perms(mode),
                                          std::filesystem::perm_options::replace, ec);

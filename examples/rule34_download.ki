@@ -55,7 +55,7 @@ if len(arglist) >= 2:
     count = Integer(arglist[1])
 
 var outDir = "/tmp/rule34_out"
-discard path.mkdir(outDir, exist_ok = True)
+discard path.mkdir(outDir, existok = True)
 
 try:
     var posts = fetchPosts(tags, count)

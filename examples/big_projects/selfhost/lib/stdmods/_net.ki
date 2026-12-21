@@ -59,13 +59,14 @@ var checkOpen = Function(s, method):
         throw method + ": socket is closed"
 var setFlag = Function(s, method, flag):
     need(method, [flag])
+    discard _args.boolean(flag, method)
     transfer(s, method)
 
 class Socket:
     var _init_ = Function(self, family, type):
         self.family = family
         self.type = type
-        self.is_tls = False
+        self.istls = False
         self._closed = False
     var connect = Function(self, host = MISSING, port = MISSING):
         need("connect", [host, port])
@@ -127,15 +128,18 @@ class Socket:
     var setblocking = Function(self, flag = MISSING): return setFlag(self, "setblocking", flag)
     var fileno = Function(self): return -1 if self._closed else offline("fileno")
     var detach = Function(self): return transfer(self, "detach")
-    var starttls = Function(self, server_hostname = None, verify = True):
+    var starttls = Function(self, serverhostname = None, verify = True):
         checkOpen(self, "starttls")
         if self.type != "stream":
             throw "starttls: only a stream (TCP) socket can use TLS"
-        if type(server_hostname) != "None":
-            if "\0" in _args.string(server_hostname, "starttls server_hostname"):
-                throw "starttls: server_hostname contains a NUL byte"
+        if type(serverhostname) != "None":
+            if "\0" in _args.string(serverhostname, "starttls serverhostname"):
+                throw "starttls: serverhostname contains a NUL byte"
+        discard _args.boolean(verify, "starttls verify")
         throw "starttls: socket TLS requires building with KIRITO_ENABLE_TLS (OpenSSL); net.tlsenabled is False in this build"
-    var cipher = Function(self): return None
+    var cipher = Function(self):
+        checkOpen(self, "cipher")
+        return None
     var close = Function(self): self._closed = True
     var _enter_ = Function(self): return self
     var _exit_ = Function(self): self._closed = True
@@ -145,7 +149,7 @@ class Socket:
                 "recvfrom(n) -> [Bytes, [host, port]]", "getsockname() -> [host, port]", "getpeername() -> [host, port]",
                 "setsockopt(option, value)", "getsockopt(option) -> Integer", "setreuseaddr(flag)", "setnodelay(flag)",
                 "setbroadcast(flag)", "setkeepalive(flag)", "setblocking(flag)", "settimeout(seconds)", "shutdown(how)",
-                "starttls(server_hostname, verify) -> None", "cipher() -> String", "is_tls: Bool", "fileno() -> Integer",
+                "starttls(serverhostname, verify) -> None", "cipher() -> String", "istls: Bool", "fileno() -> Integer",
                 "close()", "detach() -> Integer"]
 
 # ---- URLs ----

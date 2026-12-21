@@ -1,0 +1,33 @@
+# The methods of io's File and BytesIO and time's DateTime reject positional arguments beyond their
+# documented parameters. Before, b.truncate(2) cut the buffer at the cursor (0) and emptied it without an error,
+# and b.readline(5) read a whole line. The buffer must be unchanged after the refused calls.
+var io = import("io")
+var time = import("time")
+var path = import("path")
+var b = io.BytesIO("abc\ndef")
+var t = time.make(2024, 1, 1)
+var p = path.join(path.gettempdir(), "kirito_io_surplus_args_" + String(time.timens()) + ".txt")
+var f = io.open(p, "w")
+var show = Function(label, call):
+    try:
+        io.print(label, "=>", call())
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("BytesIO.truncate(2)", Function(): return b.truncate(2))
+show("BytesIO.readline(5)", Function(): return b.readline(5))
+show("BytesIO.getvalue(1)", Function(): return b.getvalue(1))
+show("BytesIO.read(1, 2)", Function(): return b.read(1, 2))
+show("BytesIO.seek(0, 0, 0)", Function(): return b.seek(0, 0, 0))
+show("BytesIO.tell(0)", Function(): return b.tell(0))
+show("BytesIO.write(\"x\", \"y\")", Function(): return b.write("x", "y"))
+show("File.tell(1)", Function(): return f.tell(1))
+show("File.write(\"a\", \"b\")", Function(): return f.write("a", "b"))
+show("File.seek(0, 0, 0)", Function(): return f.seek(0, 0, 0))
+show("File.flush(1)", Function(): return f.flush(1))
+show("File.close(1)", Function(): return f.close(1))
+show("DateTime.format(\"%Y\", 1)", Function(): return t.format("%Y", 1))
+show("DateTime.iso(1)", Function(): return t.iso(1))
+show("the documented calls work", Function(): return [b.tell(), b.readline(), f.tell(), t.format("%Y"), t.iso()])
+show("buffer unchanged", Function(): return b.getvalue() == "abc\ndef")
+f.close()
+discard path.remove(p)

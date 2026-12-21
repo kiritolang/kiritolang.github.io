@@ -31,7 +31,7 @@ var gethostbyname = Function(host: String) -> String:
 var getaddrinfo = Function(host: String, port = None, family: String = "", type: String = "") -> List:
     discard _args.string(host, "host")
     if not isinstance(port, "None") and not isinstance(port, "String"):
-        discard _args.integer(port, "port")
+        _net.checkPort(_args.integer(port, "port"))
     if _args.string(family, "family") != "":
         discard _net.familyOf(family)
     if _args.string(type, "type") != "":

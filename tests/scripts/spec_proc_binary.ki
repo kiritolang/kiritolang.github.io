@@ -130,9 +130,9 @@ ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = 123
 ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = [1, 2, 3])), "List input rejected")
 ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = {"a": 1})), "Dict input rejected")
 ok(throws(Function(): return sys.createprocess([1, 2], input = Bytes([1]))), "non-String argv element rejected")
-# binary= is truthy-tested (not strictly Bool-typed): 1 acts as True, 0 as False
-ok(type(sys.createprocess([KI, helper, "echo"], input = Bytes([65]), binary = 1)["stdout"]) == "Bytes", "binary=1 (truthy) returns Bytes")
-ok(type(sys.createprocess([KI, helper, "echo"], input = Bytes([65]), binary = 0)["stdout"]) == "String", "binary=0 (falsy) returns a String")
+# binary= is a Bool: 1 and 0 are refused, not taken by truthiness
+ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = Bytes([65]), binary = 1)), "binary=1 rejected (a Bool)")
+ok(throws(Function(): return sys.createprocess([KI, helper, "echo"], input = Bytes([65]), binary = 0)), "binary=0 rejected (a Bool)")
 
 # ============================================================ FUZZ: random Bytes, random length, all values
 var rng = random.Random(20260706)
@@ -167,5 +167,5 @@ else:
     ok(True, "POSIX foreign-tool checks skipped on this platform")
     ok(True, "POSIX foreign-tool checks skipped on this platform")
 
-discard path.remove(helper, missing_ok = True)
+discard path.remove(helper, missingok = True)
 io.print("spec_proc_binary: " + String(n) + " checks passed")

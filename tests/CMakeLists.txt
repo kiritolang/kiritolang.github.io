@@ -176,12 +176,12 @@ kirito_test(bench bench/bench.cpp)
 # CONFIGURE_DEPENDS so a newly-added scripts/*.ki is picked up by a plain `cmake --build` (which
 # re-globs), not only after a manual reconfigure — otherwise a new test silently isn't registered.
 # Goldens that need OpenSSL, so they can only run on a TLS-enabled build: spec_net_tls talks to an HTTPS server,
-# and unit_crypto prints real crypto output (AES/RSA/… ciphertext, not just hashing). With
+# and unit_crypto and crypto_known_answers print real crypto output (AES/RSA/… ciphertext, not just hashing). With
 # -DKIRITO_ENABLE_TLS=OFF (the asan-notls variant) those operations throw a clear "requires
 # KIRITO_ENABLE_TLS" error, so the goldens are not registered there, the same way the C++ deep-TLS TUs
 # compile to an empty main without TLS. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
-set(tls_only_scripts unit_crypto spec_net_tls)
+set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers)
 # Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion uses up every
 # file descriptor, and the sanitizer runtime needs one of its own to inspect memory (it reports a false "invalid vptr");
 # recursion_limit_is_1000 pins the release call limit, which a sanitizer build lowers to 350 for its larger frames.
@@ -311,11 +311,15 @@ endforeach()
 
 # The parallel golden scripts can block on a real bug; cap them so a regression fails rather than
 # stalling CI (the watchdog backstop, mirroring the parallel unit tests' TIMEOUT). spec_net_tls spawns
-# a Python TLS server subprocess, so it gets the same watchdog in case the server ever hangs.
+# a Python TLS server subprocess, and the http_* goldens a loopback server in a worker, so they get the same
+# watchdog in case a server ever hangs.
 foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversarial parallel_forkbomb_guard spec_net_tls probe_http_client_abuse
            gc_worker_result_rooted parallel_barrier_abort parallel_barrier_reset_twice parallel_class_identity
            parallel_lock_owner_is_worker parallel_reference_from_another_run parallel_spawn_edited_file
-           parallel_timeout_huge parallel_unjoined_tasks_release_threads parallel_worker_deep_recursion_stack)
+           parallel_timeout_huge parallel_unjoined_tasks_release_threads parallel_worker_deep_recursion_stack
+           http_client_error_paths http_client_protocol http_head_after_303_stays_head
+           http_redirect_absolute_location_dot_segments http_redirect_rfc3986_examples
+           http_response_header_with_non_string_keys)
     if(TEST script_${nm})
         set_tests_properties(script_${nm} PROPERTIES TIMEOUT 60)
     endif()

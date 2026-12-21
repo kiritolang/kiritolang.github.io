@@ -24,7 +24,7 @@ var raises_msg = Function(fn, needle) -> Bool:
 
 # A unique private scratch dir; start clean even if a prior run crashed.
 var root = path.join(path.gettempdir(), "kirito_labx_io_path")
-discard path.rmtree(root, missing_ok = True)
+discard path.rmtree(root, missingok = True)
 assert path.mkdir(root) == True, "scratch dir created"
 var P = Function(name): return path.join(root, name)
 
@@ -128,7 +128,7 @@ assert raises(Function(): return path.splitext(nul)), "path.splitext rejects a N
 
 # ============================================================ open() of a missing file for read
 var ghost = P("does_not_exist_zzz.txt")
-discard path.remove(ghost, missing_ok = True)
+discard path.remove(ghost, missingok = True)
 assert raises_msg(Function(): return io.open(ghost, "r"), "could not open file"), "open missing (r) raises"
 # r+ does NOT create a missing file (in|out without trunc) and leaves nothing behind.
 assert raises(Function(): return io.open(ghost, "r+")), "open missing (r+) raises"
@@ -270,7 +270,7 @@ var md = P("made")
 assert path.mkdir(md) == True, "mkdir creates -> True"
 assert path.isdir(md), "the directory now exists"
 assert raises_msg(Function(): return path.mkdir(md), "already exists"), "mkdir on an existing dir throws"
-assert path.mkdir(md, exist_ok = True) == False, "mkdir(exist_ok=True) on an existing dir -> False (no-op)"
+assert path.mkdir(md, existok = True) == False, "mkdir(existok=True) on an existing dir -> False (no-op)"
 assert path.mkdir(P("deep/nested/leaf")) == True, "mkdir creates missing parents"
 assert path.isdir(P("deep/nested/leaf")), "the nested tree exists"
 # mkdir under a FILE parent throws (the parent isn't a directory).
@@ -284,7 +284,7 @@ io.open(rmf, "w").close()
 assert path.remove(rmf) == True, "remove a file -> True"
 assert not path.exists(rmf), "the file is gone"
 assert raises_msg(Function(): return path.remove(rmf), "does not exist"), "remove a missing path throws"
-assert path.remove(rmf, missing_ok = True) == False, "remove(missing_ok=True) of a missing path -> False"
+assert path.remove(rmf, missingok = True) == False, "remove(missingok=True) of a missing path -> False"
 var emptyd = P("emptydir")
 discard path.mkdir(emptyd)
 assert path.remove(emptyd) == True, "remove of an EMPTY directory -> True"
@@ -295,7 +295,7 @@ discard path.mkdir(full)
 io.open(path.join(full, "x"), "w").close()
 assert raises(Function(): return path.remove(full)), "remove of a non-empty directory throws"
 
-# rmtree: recursive delete of a tree OR a single file; same strict/missing_ok/Bool contract.
+# rmtree: recursive delete of a tree OR a single file; same strict/missingok/Bool contract.
 assert path.rmtree(full) == True, "rmtree a non-empty tree -> True"
 assert not path.exists(full), "the whole tree is gone"
 var lonefile = P("lone.txt")
@@ -303,7 +303,7 @@ io.open(lonefile, "w").close()
 assert path.rmtree(lonefile) == True, "rmtree a single file -> True"
 assert not path.exists(lonefile), "the lone file is gone"
 assert raises_msg(Function(): return path.rmtree(full), "does not exist"), "rmtree a missing path throws"
-assert path.rmtree(full, missing_ok = True) == False, "rmtree(missing_ok=True) of a missing path -> False"
+assert path.rmtree(full, missingok = True) == False, "rmtree(missingok=True) of a missing path -> False"
 
 # rename returns None and moves (overwriting the destination); a missing source throws.
 var ra = P("ra.txt")
@@ -327,7 +327,7 @@ assert path.isdir(path.fasttemp()), "fasttemp() is an existing directory"
 assert type(path.executable) == "String", "path.executable is a String"
 
 # ============================================================ CLEAN UP
-discard path.rmtree(root, missing_ok = True)
+discard path.rmtree(root, missingok = True)
 assert not path.exists(root), "scratch dir removed recursively"
 
 io.print("OK io_path")

@@ -344,7 +344,7 @@ int main() {
     }
 
     // --- socket-level TLS (STARTTLS / implicit): connect a plain Socket, upgrade with starttls,
-    //     round-trip encrypted bytes, and observe is_tls / cipher. ---
+    //     round-trip encrypted bytes, and observe istls / cipher. ---
     {
         int port = 0, srv = makeListener(port);
         CHECK(srv >= 0);
@@ -357,11 +357,11 @@ int main() {
             "var s = net.Socket()\n"
             "s.settimeout(5)\n"
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
-            "var before = s.is_tls\n"
-            "s.starttls(server_hostname = \"127.0.0.1\", verify = False)\n"
+            "var before = s.istls\n"
+            "s.starttls(serverhostname = \"127.0.0.1\", verify = False)\n"
             "discard s.send(\"PING\\r\\n\\r\\n\")\n"
             "var reply = s.recvall().decode()\n"
-            "var after = s.is_tls\n"
+            "var after = s.istls\n"
             "var hasCipher = len(s.cipher()) > 0\n"
             "s.close()\n"
             "[before, after, reply, hasCipher]\n";
@@ -384,7 +384,7 @@ int main() {
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
             "var threw = False\n"
             "try:\n"
-            "    s.starttls(server_hostname = \"127.0.0.1\", verify = True)\n"
+            "    s.starttls(serverhostname = \"127.0.0.1\", verify = True)\n"
             "catch:\n"
             "    threw = True\n"
             "s.close()\n"
@@ -406,13 +406,13 @@ int main() {
             "var s = net.Socket()\ns.settimeout(5)\n"
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
             "var greet = s.recv(64).decode()\n"          // plaintext, pre-TLS
-            "var wasPlain = s.is_tls\n"
+            "var wasPlain = s.istls\n"
             "discard s.send(\"STARTTLS\\r\\n\")\n"
             "var go = s.recv(64).decode()\n"             // plaintext
             "s.starttls(verify = False)\n"               // upgrade in place (default host = the connect host)
             "discard s.send(\"EHLO\\r\\n\")\n"
             "var reply = s.recvall().decode()\n"         // encrypted
-            "var nowTls = s.is_tls\n"                     // read BEFORE close() (which tears the session down)
+            "var nowTls = s.istls\n"                     // read BEFORE close() (which tears the session down)
             "s.close()\n"
             "[greet.strip(), wasPlain, go.strip(), nowTls, reply.strip()]\n";
         CHECK(evalStr(vm, prog) == "['220 ready', False, '220 go', True, '250 EHLO']");
@@ -420,7 +420,7 @@ int main() {
         SSL_CTX_free(ctx);
     }
 
-    // --- EDGE: default server_hostname (the connect() host) drives SNI/verify; double-starttls throws. ---
+    // --- EDGE: default serverhostname (the connect() host) drives SNI/verify; double-starttls throws. ---
     {
         int port = 0, srv = makeListener(port);
         CHECK(srv >= 0);
@@ -430,7 +430,7 @@ int main() {
             "var net = import(\"net\")\n"
             "var s = net.Socket()\ns.settimeout(5)\n"
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
-            "s.starttls(verify = False)\n"               // no server_hostname arg -> uses peerHost 127.0.0.1
+            "s.starttls(verify = False)\n"               // no serverhostname arg -> uses peerHost 127.0.0.1
             "var reTLS = False\n"
             "try:\n"
             "    s.starttls(verify = False)\n"            // already TLS -> must throw
@@ -539,7 +539,7 @@ int main() {
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
             "var threw = False\n"
             "try:\n"
-            "    s.starttls(server_hostname = \"127.0.0.1\", verify = True)\n"   // cert is for example.com
+            "    s.starttls(serverhostname = \"127.0.0.1\", verify = True)\n"   // cert is for example.com
             "catch:\n"
             "    threw = True\n"
             "s.close()\n"
@@ -613,7 +613,7 @@ int main() {
     }
 
     // --- BAD INPUT (no server needed): a UDP socket can't upgrade; starttls on a closed socket throws;
-    //     is_tls is False and cipher() is None on a plain socket; a non-String hostname is rejected. ---
+    //     istls is False and cipher() is None on a plain socket; a non-String hostname is rejected. ---
     CHECK_THROWS(vm.runSource(
         "var net = import(\"net\")\n"
         "var u = net.udpsocket()\n"
@@ -625,11 +625,11 @@ int main() {
     CHECK_THROWS(vm.runSource(
         "var net = import(\"net\")\n"
         "var s = net.Socket()\n"
-        "s.starttls(server_hostname = 123, verify = False)\n"));   // non-String hostname
+        "s.starttls(serverhostname = 123, verify = False)\n"));   // non-String hostname
     CHECK(evalStr(vm,
         "var net = import(\"net\")\n"
         "var s = net.Socket()\n"
-        "[s.is_tls, s.cipher()]\n") == "[False, None]");
+        "[s.istls, s.cipher()]\n") == "[False, None]");
 
     X509_free(good.cert);
     EVP_PKEY_free(good.key);

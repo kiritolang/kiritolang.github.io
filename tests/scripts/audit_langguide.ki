@@ -38,7 +38,7 @@ try:
 catch as e:
     threw = "indent" in e or "tabs" in e or "spaces" in e
 assert threw, "ambiguous tabs+spaces indentation is rejected"
-path.remove("/tmp/audit_lg_badindent.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_badindent.ki", missingok = True)
 
 # ============================================================================
 # Section: Variables and assignment
@@ -236,7 +236,7 @@ try:
 catch as e:
     threw = "return" in e
 assert threw, "return outside function is a parse-time error"
-path.remove("/tmp/audit_lg_ret.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_ret.ki", missingok = True)
 
 writeFile("/tmp/audit_lg_brk.ki", "break\n")
 threw = False
@@ -245,7 +245,7 @@ try:
 catch as e:
     threw = "break" in e
 assert threw, "break outside loop is a parse-time error"
-path.remove("/tmp/audit_lg_brk.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_brk.ki", missingok = True)
 
 writeFile("/tmp/audit_lg_cont.ki", "continue\n")
 threw = False
@@ -254,7 +254,7 @@ try:
 catch as e:
     threw = "continue" in e
 assert threw, "continue outside loop is a parse-time error"
-path.remove("/tmp/audit_lg_cont.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_cont.ki", missingok = True)
 
 # for iterates a snapshot: appending inside loop doesn't visit new elements.
 var snap = [1, 2, 3]
@@ -728,7 +728,7 @@ fmod.close()
 var modImp = import("/tmp/audit_lg_argmod")
 assert modImp.argmain_seen == False, "imported module: argmain is False"
 assert modImp.arglist_seen == [], "imported module: arglist is []"
-path.remove("/tmp/audit_lg_argmod.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_argmod.ki", missingok = True)
 
 # Circular import detected and reported as 'circular import detected: ...'.
 # The inner import reaches back via the same absolute path so we don't depend on cwd/search-path.
@@ -741,7 +741,7 @@ try:
 catch as e:
     threw = "circular import detected" in e
 assert threw, "circular self-import: clear error"
-path.remove("/tmp/audit_lg_circ.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_circ.ki", missingok = True)
 
 # Diamond (non-cyclic) is fine — `a` -> {`b`, `c`} -> `d` loads `d` once.
 var fd = io.open("/tmp/audit_lg_d.ki", "w")
@@ -758,10 +758,10 @@ fa.write("var b = import(\"/tmp/audit_lg_b\")\nvar c = import(\"/tmp/audit_lg_c\
 fa.close()
 var aMod = import("/tmp/audit_lg_a")
 assert aMod.both == [7, 7], "diamond import resolves cleanly (d loaded once, shared)"
-path.remove("/tmp/audit_lg_a.ki", missing_ok = True)
-path.remove("/tmp/audit_lg_b.ki", missing_ok = True)
-path.remove("/tmp/audit_lg_c.ki", missing_ok = True)
-path.remove("/tmp/audit_lg_d.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_a.ki", missingok = True)
+path.remove("/tmp/audit_lg_b.ki", missingok = True)
+path.remove("/tmp/audit_lg_c.ki", missingok = True)
+path.remove("/tmp/audit_lg_d.ki", missingok = True)
 
 # ============================================================================
 # Section: discard / pass / todo
@@ -806,7 +806,7 @@ try:
 catch as e:
     threw = True
 assert threw, "bad backslash escape rejected"
-path.remove("/tmp/audit_lg_badesc.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_badesc.ki", missingok = True)
 
 var funt = io.open("/tmp/audit_lg_unterm.ki", "w")
 funt.write("var s = \"oops\n")
@@ -817,7 +817,7 @@ try:
 catch as e:
     threw = True
 assert threw, "unterminated string rejected"
-path.remove("/tmp/audit_lg_unterm.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_unterm.ki", missingok = True)
 
 var fraw = io.open("/tmp/audit_lg_rawbs.ki", "w")
 fraw.write("var s = r\"\\\"\n")
@@ -828,7 +828,7 @@ try:
 catch as e:
     threw = True
 assert threw, "raw string ending in lone backslash rejected"
-path.remove("/tmp/audit_lg_rawbs.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_rawbs.ki", missingok = True)
 
 # Negative literal-arity in switch arm — second `default` must be rejected
 var fsw = io.open("/tmp/audit_lg_sw.ki", "w")
@@ -840,6 +840,6 @@ try:
 catch as e:
     threw = "default" in e
 assert threw, "second 'default' rejected"
-path.remove("/tmp/audit_lg_sw.ki", missing_ok = True)
+path.remove("/tmp/audit_lg_sw.ki", missingok = True)
 
 io.print("OK audit-langguide")

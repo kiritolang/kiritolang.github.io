@@ -26,7 +26,7 @@ with io.open(tmppath, "r") as f:
     for line in f:
         lines.append(line.strip())
 assert lines == ["alpha", "beta", "gamma", "", "delta"], "recipe1: file line-by-line"
-path.remove(tmppath, missing_ok = True)
+path.remove(tmppath, missingok = True)
 
 # Adversarial: empty file produces no iterations.
 with io.open(tmppath, "w") as out:
@@ -36,7 +36,7 @@ with io.open(tmppath, "r") as f:
     for line in f:
         emptyLines.append(line.strip())
 assert emptyLines == [], "recipe1 edge: empty file iterates zero lines"
-path.remove(tmppath, missing_ok = True)
+path.remove(tmppath, missingok = True)
 
 # Adversarial: single line, no trailing newline.
 with io.open(tmppath, "w") as out:
@@ -46,7 +46,7 @@ with io.open(tmppath, "r") as f:
     for line in f:
         soloLines.append(line.strip())
 assert soloLines == ["solo"], "recipe1 edge: single line no trailing newline"
-path.remove(tmppath, missing_ok = True)
+path.remove(tmppath, missingok = True)
 
 # Adversarial: trailing newline does NOT add an empty entry after iteration
 # (the doc strips the line so a fully-trimmed entry would also flag a real
@@ -58,7 +58,7 @@ with io.open(tmppath, "r") as f:
     for line in f:
         twoLines.append(line.strip())
 assert twoLines == ["a", "b"], "recipe1 edge: trailing newline iterates 2 lines"
-path.remove(tmppath, missing_ok = True)
+path.remove(tmppath, missingok = True)
 
 # =============================================================================
 # Recipe 2: "Count word frequencies"

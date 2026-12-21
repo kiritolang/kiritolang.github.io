@@ -1,0 +1,11 @@
+# Regression: a CR or LF in a multipart field name was reported as one in the filename. encodeMultipart built the
+# part with "..." + parameter(field, "field name") + "..." + parameter(filename, "filename"); C++ leaves the order
+# of the two calls open, and GCC checked the filename (the field name again, by default) first. The
+# options are checked before connecting, so the address is never used.
+var io = import("io")
+var net = import("net")
+for files in [{"a\r\nb": "x"}, {"a\nb": ["ok.txt", "x"]}, {"a": ["f\r", "x"]}]:
+    try:
+        discard net.post("http://127.0.0.1:9/", {"files": files, "timeout": 1})
+    catch as e:
+        io.print(e)

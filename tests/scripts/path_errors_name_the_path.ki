@@ -1,0 +1,34 @@
+# An error of the system in a path operation names the path (and, for rename, both paths) beside the system's
+# reason; before, getsize/mkdir/remove/rmtree/rename printed only the system's text ("getsize: No such file or
+# directory"). io.open says why it failed. The temporary directory is printed as <dir>. POSIX reasons (glibc).
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var d = path.join(path.gettempdir(), "kirito_path_errors_" + String(time.timens()))
+discard path.mkdir(d)
+var file = path.join(d, "file.txt")
+with io.open(file, "w") as f:
+    f.write("abc")
+var full = path.join(d, "full")
+discard path.mkdir(full)
+with io.open(path.join(full, "inside.txt"), "w") as f:
+    f.write("x")
+var show = Function(label, call):
+    try:
+        io.print(label, "=>", call())
+    catch as e:
+        io.print(label, "=> ERR", String(e).replace(d, "<dir>"))
+show("getsize of a missing file", Function(): return path.getsize(path.join(d, "missing")))
+show("getsize of a directory", Function(): return path.getsize(d))
+show("getsize of a file", Function(): return path.getsize(file))
+show("mkdir below a file", Function(): return path.mkdir(path.join(file, "sub")))
+show("remove a directory that is not empty", Function(): return path.remove(full))
+show("remove below a file", Function(): return path.remove(path.join(file, "x"), missingok = True))
+show("rename a missing file", Function(): return path.rename(path.join(d, "missing"), path.join(d, "new")))
+show("rename a directory onto a file", Function(): return path.rename(full, file))
+show("rename into a missing directory", Function(): return path.rename(file, path.join(d, "no", "where.txt")))
+show("open in a missing directory", Function(): return io.open(path.join(d, "no", "where.txt"), "w"))
+show("open below a file", Function(): return io.open(path.join(file, "x"), "r"))
+show("the file is intact", Function(): return [path.getsize(file), path.isfile(file)])
+discard path.rmtree(d)
+show("rmtree of the removed tree", Function(): return path.rmtree(d))

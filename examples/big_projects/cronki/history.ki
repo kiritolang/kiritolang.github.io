@@ -9,7 +9,7 @@ var path = import("path")
 var append = Function(logfile : String, result : Dict):
     var dir = path.dirname(logfile)
     if len(dir) > 0 and not path.isdir(dir):
-        discard path.mkdir(dir, exist_ok = True)
+        discard path.mkdir(dir, existok = True)
     with io.open(logfile, "a") as fh:       # `with` closes even if dumps/write throws
         fh.write(json.dumps(result) + "\n")
 

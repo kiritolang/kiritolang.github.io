@@ -93,6 +93,6 @@ logf.close()
 var back = io.open(logpath, "r")
 assert "mirrored to log" in back.read(), "tee_stderr mirrors stderr to the extra stream"
 back.close()
-path.remove(logpath, missing_ok = True)
+path.remove(logpath, missingok = True)
 
 io.print("OK stdmods-full")

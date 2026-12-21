@@ -46,7 +46,7 @@ var importErr = Function(src, msgsub):
         discard import(fp)
     catch as e:
         threw = msgsub == "" or msgsub in e
-    path.remove(fp + ".ki", missing_ok = True)
+    path.remove(fp + ".ki", missingok = True)
     return threw
 
 # ============================================================================
@@ -875,6 +875,6 @@ try:
 catch as e:
     circCaught = "circular import detected" in e
 ok(circCaught, "circular self-import throws a clear error")
-path.remove("/tmp/r6_lang_circ.ki", missing_ok = True)
+path.remove("/tmp/r6_lang_circ.ki", missingok = True)
 
 io.print("r6_language: " + String(n) + " checks passed")

@@ -38,7 +38,7 @@ var load = Function(dbFile : String) -> Dict:
 var save = Function(dbFile : String, db : Dict):
     var dir = path.dirname(dbFile)
     if len(dir) > 0 and not path.isdir(dir):
-        discard path.mkdir(dir, exist_ok = True)
+        discard path.mkdir(dir, existok = True)
     var blob = dump.dumps(db)
     with io.open(dbFile, "wb") as fh:       # `with` closes even if write() throws
         fh.write(blob)

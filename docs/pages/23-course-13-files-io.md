@@ -93,7 +93,7 @@ with io.open(notes, "r") as f:
         line_number = line_number + 1
         io.print(f"{line_number}: {line.strip()}")
 # => 1: first / 2: second / 3: third / 4: fourth
-discard path.remove(notes, missing_ok = True)           # clean up
+discard path.remove(notes, missingok = True)           # clean up
 ```
 
 `f.readline()` reads one line, and `f.readlines()` reads them all into a List, if you prefer explicit

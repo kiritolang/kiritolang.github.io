@@ -9,7 +9,7 @@ chunk-no-end throws HTTP response body: the connection closed before the last ch
 chunk-inside throws HTTP response body: the connection closed before the last chunk
 chunk-size-cut throws HTTP response body: the connection closed before the last chunk
 chunk-none throws HTTP response body: the connection closed before the last chunk
-chunk-huge throws HTTP response body: the connection closed before the last chunk
+chunk-huge throws HTTP response body: chunk size 'ffffffffffffffffffff' is beyond the 256 MiB response limit
 chunk-negative throws HTTP response body: malformed chunk
 chunk-no-size throws HTTP response body: malformed chunk
 chunk-too-long throws HTTP response body: malformed chunk

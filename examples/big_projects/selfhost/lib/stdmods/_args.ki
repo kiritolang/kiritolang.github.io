@@ -7,6 +7,10 @@ var integer = Function(v, who):
     if type(v) != "Integer":
         throw who + " expected Integer, got '" + type(v) + "'"
     return v
+var boolean = Function(v, who):
+    if type(v) != "Bool":
+        throw who + " expected Bool, got '" + type(v) + "'"
+    return v
 var string = Function(v, who):
     if type(v) != "String":
         throw who + " expected String, got '" + type(v) + "'"

@@ -22,7 +22,7 @@ var throws = Function(f):
 
 # =========================================================== Temp directory setup
 var tmpdir = "/tmp/r9_io_test"
-discard path.mkdir(tmpdir, exist_ok = True)
+discard path.mkdir(tmpdir, existok = True)
 var tmpfile = tmpdir + "/test.txt"
 var tmpfile2 = tmpdir + "/test2.txt"
 var tmpbin = tmpdir + "/test.bin"
@@ -196,7 +196,7 @@ ok(type(sz) == "Integer", "getsize returns Integer")
 ok(sz > 0, "getsize > 0 for non-empty file")
 
 var subdir = tmpdir + "/subdir"
-discard path.mkdir(subdir, exist_ok = True)
+discard path.mkdir(subdir, existok = True)
 ok(path.isdir(subdir), "mkdir creates directory")
 
 var fl = io.open(subdir + "/f1.txt", "w")
@@ -214,17 +214,17 @@ ok(not path.exists(oldpath), "rename: old path gone")
 ok(path.exists(newpath), "rename: new path exists")
 
 # remove
-path.remove(newpath, missing_ok = True)
+path.remove(newpath, missingok = True)
 ok(not path.exists(newpath), "remove deletes file")
 
 # remove non-existent is a silent no-op (does not throw)
-path.remove("/tmp/r9_io_test/__ghost__.txt", missing_ok = True)
+path.remove("/tmp/r9_io_test/__ghost__.txt", missingok = True)
 ok(True, "remove non-existent file is silent no-op")
 
 # path.walk returns flat list of file paths (not tuples like Python os.walk)
 var walkroot = tmpdir + "/walktree"
-discard path.mkdir(walkroot, exist_ok = True)
-discard path.mkdir(walkroot + "/a", exist_ok = True)
+discard path.mkdir(walkroot, existok = True)
+discard path.mkdir(walkroot + "/a", existok = True)
 var wf1 = io.open(walkroot + "/root.txt", "w")
 wf1.write("r")
 wf1.close()

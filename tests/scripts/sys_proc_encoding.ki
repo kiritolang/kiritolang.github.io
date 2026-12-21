@@ -177,5 +177,5 @@ ok(rawEcho(bigbin) == bigbin, "80k-byte binary payload round-trips exactly")
 # default (no binary=) still returns a String — back-compat
 ok(type(sys.createprocess([KI, helper, "echo"], input = "z")["stdout"]) == "String", "default output stays a String")
 
-discard path.remove(helper, missing_ok = True)
+discard path.remove(helper, missingok = True)
 io.print("sys_proc_encoding: " + String(n) + " checks passed")

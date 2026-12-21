@@ -154,11 +154,14 @@ public:
             rejectNul(name, "unsetenv: the name");
             std::lock_guard<std::mutex> lk(envMutex());
 #if defined(_WIN32)
-            ::SetEnvironmentVariableA(name.c_str(), nullptr);
-            ::_putenv_s(name.c_str(), "");
+            // Removing a variable that is not set is no failure, as with POSIX unsetenv.
+            bool ok = ::SetEnvironmentVariableA(name.c_str(), nullptr) != 0 ||
+                      ::GetLastError() == ERROR_ENVVAR_NOT_FOUND;
+            if (ok) ::_putenv_s(name.c_str(), "");
 #else
-            ::unsetenv(name.c_str());
+            bool ok = ::unsetenv(name.c_str()) == 0;   // EINVAL for "" or a name holding '='
 #endif
+            if (!ok) throw KiritoError("unsetenv failed for '" + name + "'");
             return Value::None(vm);
         });
 
@@ -238,7 +241,7 @@ public:
             for (Value e : args[0].items()) argv.push_back(e.asStringRef("createprocess argument"));
             if (argv.empty()) throw KiritoError("createprocess: args must be a non-empty List (the program and its arguments)");
             return runExternalProcess(vm, argv, args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
-                                      args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).truthy());
+                                      args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).asBool("binary"));
         });
 
         // shell(command, cwd=None, input="", timeout=None) -> {code, stdout, stderr}. Runs `command`
@@ -257,7 +260,7 @@ public:
             argv = {"/bin/sh", "-c", cmd};
 #endif
             return runExternalProcess(vm, argv, args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
-                                      args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).truthy());
+                                      args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).asBool("binary"));
         });
     }
 };

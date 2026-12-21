@@ -1,0 +1,57 @@
+# crypto against independent references, not only against itself (a round trip passes even if both directions
+# agree on a wrong format). AES-GCM: the test cases of the GCM specification (McGrew & Viega), including a
+# 60-byte IV and AES-192/256 with AAD. RSA PKCS#1 v1.5 signatures are deterministic: they must equal the ones
+# made by Python's cryptography package with the same fixed key. ECDSA and RSA-OAEP are randomized, so values made
+# there must verify / decrypt here. x509parse: a certificate made by `openssl req`, fields as `openssl x509` prints
+# them. The keys were generated for this test only (RSA 1024 to keep the file small; never use that size).
+var io = import("io")
+var crypto = import("crypto")
+var RSA = "-----BEGIN PRIVATE KEY-----\nMIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBALje9L9yEyV+meTx\nuHNTIazaBZ1ua26x9uU2sWV1nRdLPdx4n2P2drSIGnGKXBM5dufHchVU4yVzWYDg\nVkQb/W9QUGiBbVCZhu4gGvahaUcVR4TrNAEh4ZZRLqKe5L8TbjcUMOvwY3G8kAaS\nKg/D9e/zrDfjoxQm/0CK4h8BixbtAgMBAAECgYA30QEeSEflmyrFyAGDuEbDlHP7\ni1oeatb7b57x3ifW353G0hh1qvU+HpW1UCvqlgADjOEx9ZY7OW99jL4fBEBo9qxR\n9jPOLVNHYDTwr3YaQG/aWXLdRhtVPYb1WLw23eF9ToCJkaFSWCoL0hXn0Nm3KGb/\nxC0zF8NxXxGPtmOYVQJBAOk+Ir8+nHsQN4Yubhg8cnEIRJRubfx26Qp1m+QVgZlX\nHElExPFNMBn40pTbTs5jwMTvNaNQKVDQohVWSpWnlIcCQQDK6JrHZj2YH/GDf6nL\nL7t/GfEGwwD2ZJdzt8KQgja1j4bz4rGitmng15uKtVAX2WturMG6bmF6BPHS2ror\n2wnrAkEAgRnOe9K5JHjWcuPyNmIG6j+sTghNwqdC2HI+pmGtCWYpFvkElZem30lV\nreUx2pVmVtsc8ldldwD0JiFMSUenswJAV9Lh21iHZGa/FBmXllhsoRDLYA/bRMo5\nO17YGdAieedLlBgUpsapgSYRLrJXnlr+wwKHP3gzPKsTOB5v4jeGTQJBANpLOw+q\nqtZa0ZZzhxdkJ4iz44r6hW1N0UyEMp9PRqxfevHJ3025dFUFdPteikUIrj+cZjKQ\naX+V8Y4wt0KSW78=\n-----END PRIVATE KEY-----\n"
+var RSAPUB = "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC43vS/chMlfpnk8bhzUyGs2gWd\nbmtusfblNrFldZ0XSz3ceJ9j9na0iBpxilwTOXbnx3IVVOMlc1mA4FZEG/1vUFBo\ngW1QmYbuIBr2oWlHFUeE6zQBIeGWUS6inuS/E243FDDr8GNxvJAGkioPw/Xv86w3\n46MUJv9AiuIfAYsW7QIDAQAB\n-----END PUBLIC KEY-----\n"
+var EC = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgJZ/UmyWyQahADHMg\nWPG0PillHySszuMEMIQWtBivuT+hRANCAARIAtEc6MxR4Jc1921Z0FgGOrimCG9r\nbE2cLKw3Z3wSuOF3qhj7CVlZbM46FX9F4F/zdwgId/yD7ZzF1qAIdOjn\n-----END PRIVATE KEY-----\n"
+var ECPUB = "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESALRHOjMUeCXNfdtWdBYBjq4pghv\na2xNnCysN2d8Erjhd6oY+wlZWWzOOhV/ReBf83cICHf8g+2cxdagCHTo5w==\n-----END PUBLIC KEY-----\n"
+var CERT = "-----BEGIN CERTIFICATE-----\nMIIB0TCCAXegAwIBAgIIASNFZ4mrze8wCgYIKoZIzj0EAwIwLTEUMBIGA1UEAwwL\na2lyaXRvLnRlc3QxFTATBgNVBAoMDEtpcml0byBUZXN0czAeFw0yNjEyMjAyMDU4\nNDlaFw0zNjEyMTcyMDU4NDlaMC0xFDASBgNVBAMMC2tpcml0by50ZXN0MRUwEwYD\nVQQKDAxLaXJpdG8gVGVzdHMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARIAtEc\n6MxR4Jc1921Z0FgGOrimCG9rbE2cLKw3Z3wSuOF3qhj7CVlZbM46FX9F4F/zdwgI\nd/yD7ZzF1qAIdOjno4GAMH4wHQYDVR0OBBYEFDlidpAvcvrgOho7u1OrDSumb2Jg\nMB8GA1UdIwQYMBaAFDlidpAvcvrgOho7u1OrDSumb2JgMA8GA1UdEwEB/wQFMAMB\nAf8wKwYDVR0RBCQwIoILa2lyaXRvLnRlc3SCDSoua2lyaXRvLnRlc3SHBH8AAAEw\nCgYIKoZIzj0EAwIDSAAwRQIhAIgySUEjHDlobPVNn4RF/MQPKbOR9q+2iw1mC0mA\nR3waAiB2lEAjjNDj/jLdteVR5SNxGMPvFTlFa67bzvoU86Nrzg==\n-----END CERTIFICATE-----\n"
+var P = fromhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39")
+var AAD = fromhex("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+var K = fromhex("feffe9928665731c6d6a8f9467308308")
+var IV = fromhex("cafebabefacedbaddecaf888")
+var gcm = Function(name, key, pt, iv, aad):
+    var r = crypto.aesencrypt(key, pt, iv, aad)
+    var back = crypto.aesdecrypt(key, r["ciphertext"], iv, r["tag"], aad)
+    io.print(name, r["ciphertext"].hex(), r["tag"].hex(), back == pt)
+gcm("tc1", Bytes(16), Bytes(0), Bytes(12), None)
+gcm("tc2", Bytes(16), Bytes(16), Bytes(12), None)
+gcm("tc4", K, P, IV, AAD)
+gcm("tc6", K, P, fromhex("9313225df88406e555909c5aff5269aa6a7a9538534f7da1e4c303d2a318a728c3c0c95156809539fcf0e2429a6b525416aedbf5a0de6a57a637b39b"), AAD)
+gcm("tc10", fromhex("feffe9928665731c6d6a8f9467308308feffe9928665731c"), P, IV, AAD)
+gcm("tc16", K + K, P, IV, AAD)
+# an empty aad is the same as none, as GCM defines it
+io.print("empty aad", crypto.aesencrypt(K, "x", IV, "")["tag"] == crypto.aesencrypt(K, "x", IV)["tag"])
+var pyrsa = {"sha1": fromhex("1e2b3fc62807abdc2d97c94b815b13d1b2db6dda52a4f01892388095c6c5d48a6419b795b9ec4ab40033239785a123324b2b6de618770788f26ac676b49c64a661b7a493ed012813de41cad08fa86d77a55ea548696f0605fa7bfc118b3f011bc75bd3893405feb06120cd745d39113c19693a3434a2073911bae2c032e9031d"), "sha256": fromhex("5e52454ef37185704f7c4a236c80825c0d21347622670cdbbfebf01c061b8fffc2ed6e5ccfb014ee2d022a401bf4651661edea1453c4d3cb5a7d635afd30bec98c89f8a372f018e8ae8837a91e9404769e08df5598ba3bfae5291899121aeb9661ce320389b5ad90b00c9c5325882371397b7fafae759e320925e2cb467fdd45"), "sha384": fromhex("0962c576fdc5d207cdbf4b3f9fb746aa6cc02e81fda4a0d7ffd705015298cc087aeced44f50dc0c3e01602f5dc891fb4dde3505085781247b0427c7071cbbd5bcb6af26ca35caec9792207e27d9c8d8c78c507315370d96f2a972abd769de1d7ba608ce212dd970123982102230851822c73ac7d9abb8990395fca67ec014738"), "sha512": fromhex("1b911f736bec2eb29fe951ce9db99c3f4bad606d750261731fb7857437c866aa9f844cce1d40ff4dfe82642fa78a8ae68c481e4309594e28fb0e94907c0ab13b0378c62a62a26d7b5c3ce867febc33b74adacbf395f3950c70b5fbce0d76e6eb6a3343f8a238813c8e9b0153e920d1441bb5d8a12dfdbec70194241f3e6a6606")}
+var pyec = {"sha1": fromhex("3046022100e230e287828294d08ced4975c2b30a9a355d88476580b2c385ebffad0bf79f200221008e73d0a0c28376765b86c7122d4dcf77230c26a41a0b582a637ae0ff3470d1b9"), "sha256": fromhex("3045022100e9a2ccfd261bb1023787db911ac3a1be5cc271a6d91cbbf66a4a6d07ce5ead1402201bb331116ef1b323d92092e9c20c5cfecb4974dc9608f0493e6cd966881cfc8a"), "sha384": fromhex("3046022100b7d407279b487eda26782e73a00dc66914685d7b6e3b68707c3db8d9e4496205022100d91e1d72dd6b682b235f14dcee2370d4b0950d1dd25ce48fb634d486cfddc4d4"), "sha512": fromhex("3045022100aa80fd9a0d12c883cefae871c12e3a12ce2e865009b0f46e875b60596d6a73f002201ccce62531c614a2fe9fe448ab6838b0bb218f40b0065441a0da5f23c30fc0b5")}
+for algo in ["sha1", "sha256", "sha384", "sha512"]:
+    var mine = crypto.rsasign(RSA, "kirito", algo)
+    io.print(algo, "rsa equal", mine == pyrsa[algo], "verify", crypto.rsaverify(RSAPUB, "kirito", pyrsa[algo], algo),
+             "other algo", crypto.rsaverify(RSAPUB, "kirito", pyrsa[algo], "sha256" if algo != "sha256" else "sha1"),
+             "other message", crypto.rsaverify(RSAPUB, "kiritO", pyrsa[algo], algo))
+    io.print(algo, "ec verify", crypto.ecverify(ECPUB, "kirito", pyec[algo], algo),
+             "own", crypto.ecverify(ECPUB, Bytes("kirito"), crypto.ecsign(EC, "kirito", algo), algo),
+             "other message", crypto.ecverify(ECPUB, "kiritO", pyec[algo], algo))
+io.print("oaep", crypto.rsadecrypt(RSA, fromhex("1c0854586454c5b5d7e40431a51bd76a83e85b05f068d1782a88e1f9d89d193d41ab93d186976694523ff7a3217e97eeddcd8906972718789c7d37366d6e1e2076d1ae225b18e69b85234219424ef859f4e31677780d8918acb4458077c36dde418d60429f97817810acdca6c25f2fcd7bfef830d6033155c47ef9725a67978f")) == Bytes([115, 101, 99, 114, 101, 116, 32, 0, 255]))
+# OAEP is SHA-256 here: a SHA-1 OAEP ciphertext does not decrypt
+try:
+    discard crypto.rsadecrypt(RSA, fromhex("189e83cb76ce2f3df5b46a910d20c29ecc62985f67ca6a8a618ef0b40279bb909f58497b23cb2d8a28f5cbc847157a6ff7b338e81033a6faf1087ad8d8c3a8930f86e6f1a5bf6e7bc6153a9171625fa161f3fd3c2328e4982dcfe418a14684975125531f500c29be6ea163457b9042d34a45e370515d5057265c518146cc8f2a"))
+    io.print("oaep sha1 decrypted")
+catch as e:
+    io.print("oaep sha1 refused", "rsadecrypt" in String(e))
+# 1024-bit key: at most 128 - 66 = 62 bytes of payload
+io.print(len(crypto.rsadecrypt(RSA, crypto.rsaencrypt(RSAPUB, "a" * 62))))
+try:
+    discard crypto.rsaencrypt(RSAPUB, "a" * 63)
+    io.print("63 bytes encrypted")
+catch as e:
+    io.print("63 bytes refused")
+var c = crypto.x509parse(CERT)
+for k in ["subject", "issuer", "serial", "sans"]:
+    io.print(k, c[k])
+io.print(c["notafter"].endswith(" GMT"), len(c["notbefore"].split(" ")) >= 5)

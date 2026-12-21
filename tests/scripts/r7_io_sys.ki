@@ -21,7 +21,7 @@ var throws = Function(f):
 # A private scratch dir so the suite can't collide with other tests sharing gettempdir().
 var TMP = path.gettempdir()
 var DIR = path.join(TMP, "r7iosys_scratch")
-discard path.rmtree(DIR, missing_ok = True)   # clear any stale scratch (recursively) from a prior run
+discard path.rmtree(DIR, missingok = True)   # clear any stale scratch (recursively) from a prior run
 path.mkdir(DIR)
 
 # path helpers: path.join basics are covered below under "sys: gettempdir / path.join / traceback"
@@ -391,7 +391,7 @@ ok(path.chmod(path.join(DIR, "missing_r7.txt"), 0o644) == False, "chmod on a mis
 ok(throws(Function(): return path.chmod(SRC)), "chmod missing the mode argument throws")
 ok(path.remove(SRC) == True, "remove deletes a file and returns True")
 ok(throws(Function(): return path.remove(path.join(DIR, "never_existed_r7.txt"))), "remove of a missing file THROWS by default")
-ok(path.remove(path.join(DIR, "never_existed_r7.txt"), missing_ok = True) == False, "remove(missing_ok=True) of a missing file is False")
+ok(path.remove(path.join(DIR, "never_existed_r7.txt"), missingok = True) == False, "remove(missingok=True) of a missing file is False")
 ok(path.remove(path = FILE1) == True, "remove(path=) keyword form")
 
 # ============================================================ getcwd
@@ -588,18 +588,18 @@ while fc < 12:
     fc = fc + 1
 
 # ============================================================ cleanup
-discard path.remove(HELPER, missing_ok = True)
-discard path.remove(path.join(DIR, "fuzz_bin.bin"), missing_ok = True)
-discard path.remove(FP, missing_ok = True)
-discard path.remove(BP, missing_ok = True)
-discard path.remove(BLP, missing_ok = True)
-discard path.remove(LOGP, missing_ok = True)
-discard path.remove(FILE2, missing_ok = True)
-discard path.remove(path.join(FSD, "a", "b", "c"), missing_ok = True)
-discard path.remove(path.join(FSD, "a", "b"), missing_ok = True)
-discard path.remove(path.join(FSD, "a"), missing_ok = True)
-discard path.remove(path.join(FSD, "dst.txt"), missing_ok = True)
-discard path.remove(FSD, missing_ok = True)
-discard path.remove(DIR, missing_ok = True)
+discard path.remove(HELPER, missingok = True)
+discard path.remove(path.join(DIR, "fuzz_bin.bin"), missingok = True)
+discard path.remove(FP, missingok = True)
+discard path.remove(BP, missingok = True)
+discard path.remove(BLP, missingok = True)
+discard path.remove(LOGP, missingok = True)
+discard path.remove(FILE2, missingok = True)
+discard path.remove(path.join(FSD, "a", "b", "c"), missingok = True)
+discard path.remove(path.join(FSD, "a", "b"), missingok = True)
+discard path.remove(path.join(FSD, "a"), missingok = True)
+discard path.remove(path.join(FSD, "dst.txt"), missingok = True)
+discard path.remove(FSD, missingok = True)
+discard path.remove(DIR, missingok = True)
 
 io.print("r7_io_sys: " + String(n) + " checks passed")

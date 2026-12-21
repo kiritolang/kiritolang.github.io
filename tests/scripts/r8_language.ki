@@ -68,7 +68,7 @@ var importErr = Function(src, sub):
         discard import(fp)
     catch as e:
         threw = sub == "" or sub in e
-    path.remove(fp + ".ki", missing_ok = True)
+    path.remove(fp + ".ki", missingok = True)
     return threw
 
 # ============================================================================

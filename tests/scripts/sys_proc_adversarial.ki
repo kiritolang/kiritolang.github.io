@@ -181,5 +181,5 @@ while li < 200:
     li = li + 1
 ok(leak == 200, "200 sequential spawns, no fd/zombie exhaustion")
 
-discard path.remove(helper, missing_ok = True)
+discard path.remove(helper, missingok = True)
 io.print("sys_proc_adversarial: " + String(n) + " checks passed")

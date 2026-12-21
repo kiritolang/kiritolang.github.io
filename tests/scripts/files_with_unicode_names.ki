@@ -5,7 +5,7 @@ var sys = import("sys")
 var dump = import("dump")
 var serialize = import("serialize")
 var dir = path.join(path.gettempdir(), "kirito_żółć_漢字")
-path.mkdir(dir, exist_ok = True)
+path.mkdir(dir, existok = True)
 var file = path.join(dir, "é 中.ki")
 with io.open(file, "w") as f:
     f.write("import(\"io\").print(\"script ran\")")

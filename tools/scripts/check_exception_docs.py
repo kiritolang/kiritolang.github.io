@@ -49,6 +49,7 @@ CARRIERS = {
     "invokeOp": (4, "{}"),
     "rootedIterate": (3, "{}"),
     "streamIterate": (2, "{}"),
+    "pathFailure": (0, "{}: '" + WILD + "': " + WILD),
 }
 
 # Throws whose message arrives from elsewhere: (file, expression) -> where it is read instead.

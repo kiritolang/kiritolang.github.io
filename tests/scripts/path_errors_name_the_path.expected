@@ -1,0 +1,13 @@
+getsize of a missing file => ERR getsize: '<dir>/missing': No such file or directory
+getsize of a directory => ERR getsize: '<dir>': Is a directory
+getsize of a file => 3
+mkdir below a file => ERR mkdir: '<dir>/file.txt/sub': Not a directory
+remove a directory that is not empty => ERR remove: '<dir>/full': Directory not empty
+remove below a file => ERR remove: '<dir>/file.txt/x': Not a directory
+rename a missing file => ERR rename: '<dir>/missing' -> '<dir>/new': No such file or directory
+rename a directory onto a file => ERR rename: '<dir>/full' -> '<dir>/file.txt': Not a directory
+rename into a missing directory => ERR rename: '<dir>/file.txt' -> '<dir>/no/where.txt': No such file or directory
+open in a missing directory => ERR could not open file '<dir>/no/where.txt': No such file or directory
+open below a file => ERR could not open file '<dir>/file.txt/x': Not a directory
+the file is intact => [3, True]
+rmtree of the removed tree => ERR rmtree: '<dir>' does not exist (pass missingok = True to ignore)

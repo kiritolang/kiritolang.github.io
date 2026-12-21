@@ -1,0 +1,43 @@
+connect to a closed port -> connect failed: <reason>
+bind to an address of no interface -> bind failed: <reason>
+bind to a port in use -> bind failed: <reason>
+bind a bound socket again -> bind failed: <reason>
+listen on UDP -> listen failed: <reason>
+accept without listen -> accept failed: <reason>
+accept on UDP -> accept failed: <reason>
+recv unconnected -> recv failed: <reason>
+recvall unconnected -> recv failed: <reason>
+recvfrom unconnected TCP -> recvfrom failed: <reason>
+send unconnected -> send failed: <reason>
+shutdown unconnected -> shutdown failed: <reason>
+shutdown bad how -> shutdown: how must be 'read', 'write', or 'both' (got 'up')
+sendto port 0 -> sendto failed: <reason>
+sendto over 65507 bytes -> sendto failed: <reason>
+nodelay on UDP -> setsockopt(nodelay) failed: <reason>
+setsockopt value beyond int -> setsockopt: value out of range: 2147483648
+getaddrinfo unknown service -> getaddrinfo('127.0.0.1') failed: <reason>
+starttls on UDP -> starttls: only a stream (TCP) socket can use TLS
+starttls on an unconnected socket -> starttls: the socket is not connected
+starttls on an unconnected socket, verify off -> starttls: the socket is not connected
+starttls verify not a Bool -> starttls verify expected Bool, got 'Integer'
+starttls host name not a String -> starttls serverhostname expected String, got 'Integer'
+connect to an IPv6 literal on an inet socket -> connect: '::1' is an IPv6 address, but the socket is 'inet' (create it with net.socket("inet6"))
+sendto an IPv6 literal on an inet socket -> sendto: '::1' is an IPv6 address, but the socket is 'inet' (create it with net.socket("inet6"))
+bind an IPv6 literal on an inet socket -> bind: '::' is an IPv6 address, but the socket is 'inet' (create it with net.socket("inet6"))
+connect to an IPv4 literal on an inet6 socket -> connect: '127.0.0.1' is an IPv4 address, but the socket is 'inet6' (create it with net.socket("inet"))
+bind an IPv4 literal on an inet6 socket -> bind: '0.0.0.0' is an IPv4 address, but the socket is 'inet6' (create it with net.socket("inet"))
+fromfd -1 -> fromfd: not a descriptor: -1
+fileno with an argument -> fileno() takes at most 0 positional argument(s) but 1 given
+settimeout with two arguments -> settimeout() takes at most 1 positional argument(s) but 2 given
+first connect -> connect failed: <reason>
+connect after a refused one returned [None, True]
+accepted returned [True, 'inet', 'stream']
+send and receive returned [2, b'\x00\xff']
+shutdown write, peer sees the end returned [None, b'']
+starttls on an accepted socket -> starttls: a serverhostname is required for certificate verification (or pass verify=False)
+cipher on a plain socket returned None
+a closed socket returned [-1, False, 'inet']
+send on it -> send: socket is closed
+cipher on it -> cipher: socket is closed
+starttls on it -> starttls: socket is closed
+detach it -> detach: socket is closed

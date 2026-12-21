@@ -305,7 +305,7 @@ with io.open(fpath, "r") as fr:
     for fl in fr:
         flines.append(fl.strip())
 ok(String(flines) == "['first', 'second', 'third', 'fourth']", "file write/append/iterate round-trip")
-discard path.remove(fpath, missing_ok = True)
+discard path.remove(fpath, missingok = True)
 
 # ---- Lesson 13: stdout redirect is just an assignment ----
 var redir = io.BytesIO()
@@ -403,7 +403,7 @@ try:
 catch TaskNotFound as ce:
     miss = ce.title
 ok(miss == "Take over the world", "capstone TaskNotFound carries title")
-discard path.remove(cappath, missing_ok = True)
+discard path.remove(cappath, missingok = True)
 
 # ---- Bonus 1: regex char classes, anchors, quantifiers (distinct from r7) ----
 var re = import("regex")

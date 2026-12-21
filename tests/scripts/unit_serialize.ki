@@ -54,7 +54,7 @@ var savefile = Function():
     var loaded = s.load(p)
     return String(loaded["name"]) + ":" + String(loaded["scores"][2])
 io.print(savefile())
-discard import("path").remove(import("path").gettempdir() + "/kirito_serialize_test.dat", missing_ok=True)
+discard import("path").remove(import("path").gettempdir() + "/kirito_serialize_test.dat", missingok=True)
 
 # A native/built-in function is not serializable (a Kirito Function now IS — see below).
 var dumpsfnthrows = Function():

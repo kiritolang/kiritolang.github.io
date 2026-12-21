@@ -22,7 +22,7 @@ with io.open(demo, "w") as file:
 with io.open(demo, "r") as file:
     io.print(file.read())
 # => line one / line two
-discard path.remove(demo, missing_ok = True)            # tidy up the demo file
+discard path.remove(demo, missingok = True)            # tidy up the demo file
 ```
 
 No explicit `close()` — leaving the `with` block closes the file for you. That's the whole appeal:

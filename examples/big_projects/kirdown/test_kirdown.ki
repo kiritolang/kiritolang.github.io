@@ -184,8 +184,8 @@ ok(b19[0]["kind"] == "code_fence" and "not " in b19[0]["code"], "a fence body wi
 # =============================================================================
 var dir = path.gettempdir() + "/kirdown_selftest"
 if path.exists(dir):
-    discard path.rmtree(dir, missing_ok = True)
-discard path.mkdir(dir, exist_ok = True)
+    discard path.rmtree(dir, missingok = True)
+discard path.mkdir(dir, existok = True)
 var src = path.join(dir, "sample.md")
 var fh = io.open(src, "w")
 fh.write("# Hello\n\nWorld.\n")
@@ -203,7 +203,7 @@ var check = io.open(dst, "r")
 var got = check.read()
 check.close()
 ok(containsAll(got, ["<title>Hello</title>", "<h1>Hello</h1>"]), "file round-trip: content matches expectations")
-discard path.rmtree(dir, missing_ok = True)
+discard path.rmtree(dir, missingok = True)
 
 # =============================================================================
 # security: dangerous URL schemes in []() links/images are neutralized to "#".
@@ -239,7 +239,7 @@ ok("<title>not the title</title>" not in fencedTitle, "the fenced `#` line is no
 # =============================================================================
 var main = import("main")
 var badDst = path.gettempdir() + "/kirdown_should_not_exist.html"
-discard path.remove(badDst, missing_ok = True)
+discard path.remove(badDst, missingok = True)
 ok(main.convertFile("/no/such/kirdown/input.md", badDst, True, "") == False, "convertFile returns False on a missing input file")
 ok(not path.isfile(badDst), "a failed conversion writes no output file")
 

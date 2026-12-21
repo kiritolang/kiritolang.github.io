@@ -69,9 +69,9 @@ io.print("module path:" in ins)
 io.print("join(...)" in ins)
 io.print("dirname(path: String) -> String" in ins)
 io.print("getsize(path: String) -> Integer" in ins)
-io.print("mkdir(path: String, exist_ok: Bool = False)" in ins)
-io.print("remove(path: String, missing_ok: Bool = False)" in ins)
-io.print("rmtree(path: String, missing_ok: Bool = False)" in ins)
+io.print("mkdir(path: String, existok: Bool = False)" in ins)
+io.print("remove(path: String, missingok: Bool = False)" in ins)
+io.print("rmtree(path: String, missingok: Bool = False)" in ins)
 io.print("listdir(path: String) -> List" in ins)
 
 # ---- the split is real: all path/filesystem ops moved OUT of io / sys ----

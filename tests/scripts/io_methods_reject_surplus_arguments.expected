@@ -1,0 +1,16 @@
+BytesIO.truncate(2) => ERR truncate() takes at most 0 positional argument(s) but 1 given
+BytesIO.readline(5) => ERR readline() takes at most 0 positional argument(s) but 1 given
+BytesIO.getvalue(1) => ERR getvalue() takes at most 0 positional argument(s) but 1 given
+BytesIO.read(1, 2) => ERR read() takes at most 1 positional argument(s) but 2 given
+BytesIO.seek(0, 0, 0) => ERR seek() takes at most 2 positional argument(s) but 3 given
+BytesIO.tell(0) => ERR tell() takes at most 0 positional argument(s) but 1 given
+BytesIO.write("x", "y") => ERR write() takes at most 1 positional argument(s) but 2 given
+File.tell(1) => ERR tell() takes at most 0 positional argument(s) but 1 given
+File.write("a", "b") => ERR write() takes at most 1 positional argument(s) but 2 given
+File.seek(0, 0, 0) => ERR seek() takes at most 2 positional argument(s) but 3 given
+File.flush(1) => ERR flush() takes at most 0 positional argument(s) but 1 given
+File.close(1) => ERR close() takes at most 0 positional argument(s) but 1 given
+DateTime.format("%Y", 1) => ERR format() takes at most 1 positional argument(s) but 2 given
+DateTime.iso(1) => ERR iso() takes at most 0 positional argument(s) but 1 given
+the documented calls work => [0, 'abc', 0, '2024', '2024-01-01T00:00:00']
+buffer unchanged => True

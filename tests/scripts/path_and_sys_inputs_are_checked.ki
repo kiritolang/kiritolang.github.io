@@ -1,0 +1,62 @@
+# Inputs that were silently coerced or ignored are refused, and the boundaries just inside the range still work.
+# - path.chmod kept only the low 12 bits of the mode: -1 set 0o7777 (setuid, setgid, sticky) and 0o10600 set 0o600.
+# - path.join passed a NUL through, though the module says "A path that contains a NUL character throws".
+# - sys.createprocess/shell(binary = "no"), Socket.setblocking(1), the Socket flag setters and starttls(verify = ...)
+#   took any value by truthiness; all are Bool parameters.
+# - sys.unsetenv("A=B") and unsetenv("") did nothing and returned, while setenv refuses the same names.
+# - net.getaddrinfo with port 70000 answered for port 4464 (70000 - 65536), and -1 failed as an unknown service.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var net = import("net")
+var time = import("time")
+var p = path.join(path.gettempdir(), "kirito_inputs_checked_" + String(time.timens()) + ".txt")
+with io.open(p, "w") as f:
+    f.write("x")
+var show = Function(label, call):
+    try:
+        io.print(label, "=>", call())
+    catch as e:
+        io.print(label, "=> ERR", e)
+var s = net.socket()
+show("chmod -1", Function(): return path.chmod(p, -1))
+show("chmod 0o10600", Function(): return path.chmod(p, 0o10600))
+show("chmod 0o10000", Function(): return path.chmod(p, 0o10000))
+show("chmod 0", Function(): return path.chmod(p, 0))
+show("chmod 0o7777", Function(): return path.chmod(p, 0o7777))
+show("chmod 0o600", Function(): return path.chmod(p, 0o600))
+show("chmod of a missing file", Function(): return path.chmod(p + ".missing", 0o600))
+show("chmod a Float", Function(): return path.chmod(p, 384.0))
+show("join with NUL first", Function(): return path.join("a\0b", "c"))
+show("join with NUL later", Function(): return path.join("a", "b\0"))
+show("join without NUL", Function(): return path.join("a", "b"))
+show("createprocess binary \"no\"", Function(): return sys.createprocess([path.executable, "--version"], binary = "no"))
+show("shell binary 1", Function(): return sys.shell("exit 0", binary = 1))
+show("createprocess binary False", Function(): return type(sys.createprocess([path.executable, "--version"], binary = False)["stdout"]))
+show("createprocess binary True", Function(): return type(sys.createprocess([path.executable, "--version"], binary = True)["stdout"]))
+show("setblocking 1", Function(): return s.setblocking(1))
+show("setblocking None", Function(): return s.setblocking(None))
+show("setblocking True", Function(): return s.setblocking(True))
+show("setreuseaddr \"yes\"", Function(): return s.setreuseaddr("yes"))
+show("setnodelay 0", Function(): return s.setnodelay(0))
+show("setkeepalive []", Function(): return s.setkeepalive([]))
+show("setbroadcast 1.0", Function(): return s.setbroadcast(1.0))
+show("setreuseaddr True", Function(): return s.setreuseaddr(True))
+show("starttls verify \"no\"", Function(): return s.starttls("localhost", "no"))
+show("unsetenv A=B", Function(): return sys.unsetenv("A=B"))
+show("unsetenv empty", Function(): return sys.unsetenv(""))
+show("unsetenv a variable that is not set", Function(): return sys.unsetenv("KIRITO_NEVER_SET_" + String(time.timens())))
+sys.setenv("KIRITO_UNSET_ME", "1")
+show("unsetenv a set variable", Function(): return [sys.unsetenv("KIRITO_UNSET_ME"), sys.getenv("KIRITO_UNSET_ME")])
+show("getaddrinfo port 70000", Function(): return net.getaddrinfo("127.0.0.1", 70000))
+show("getaddrinfo port 65536", Function(): return net.getaddrinfo("127.0.0.1", 65536))
+show("getaddrinfo port -1", Function(): return net.getaddrinfo("127.0.0.1", -1))
+show("getaddrinfo port 65535", Function(): return net.getaddrinfo("127.0.0.1", 65535, "inet", "stream"))
+show("getaddrinfo port 0", Function(): return net.getaddrinfo("127.0.0.1", 0, "inet", "dgram"))
+s.close()
+discard path.remove(p)
+# getaddrinfo reports only stream and datagram entries: Linux also returns a raw-socket entry, which was named "stream"
+var types = []
+for a in net.getaddrinfo("127.0.0.1", 80, "inet"):
+    types.append(a["type"])
+io.print(sorted(types))

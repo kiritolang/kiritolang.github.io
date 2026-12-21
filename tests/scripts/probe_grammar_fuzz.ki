@@ -86,5 +86,5 @@ while i < runs:
 
 assert crashes == 0, "no crashes across " + String(runs) + " grammar-fuzz rounds"
 
-discard path.remove(tmpFile, missing_ok = True)
+discard path.remove(tmpFile, missingok = True)
 io.print("OK grammar_fuzz")

@@ -16,14 +16,14 @@ var throws = Function(fn) -> Bool:
 # Build a scratch tree under a fresh temp dir every run so tests are hermetic.
 var root = path.join(path.gettempdir(), "kirito_import_edges")
 if path.exists(root):
-    discard path.rmtree(root, missing_ok = True)
-discard path.mkdir(root, exist_ok = True)
+    discard path.rmtree(root, missingok = True)
+discard path.mkdir(root, existok = True)
 
 var writeMod = Function(rel, contents):
     var full = path.join(root, rel)
     var parent = path.dirname(full)
     if len(parent) > 0:
-        discard path.mkdir(parent, exist_ok = True)
+        discard path.mkdir(parent, existok = True)
     var f = io.open(full, "w")
     discard f.write(contents)
     f.close()
@@ -95,6 +95,6 @@ assert lines[0] == "counter body ran", "body executed exactly once"
 assert lines[1] == "True", "second import returned same module value"
 
 # --- cleanup -----------------------------------------------------------------
-discard path.rmtree(root, missing_ok = True)
+discard path.rmtree(root, missingok = True)
 
 io.print("OK import_edges")

@@ -153,7 +153,7 @@ ok(leap.year == 2104, "Feb 29 is found across a century without a leap year")
 # history: append + read round-trip
 # =============================================================================
 var histFile = path.gettempdir() + "/cronki_selftest.log"
-discard path.remove(histFile, missing_ok = True)
+discard path.remove(histFile, missingok = True)
 var r1 = {"raw": "* * * * * x", "command": "echo one", "start": "2024-01-15T09:00:00", "end": "2024-01-15T09:00:00", "elapsed_ms": 3, "code": 0, "stdout": "one\n", "stderr": "", "digest": "abc123"}
 var r2 = {"raw": "* * * * * y", "command": "echo two", "start": "2024-01-15T09:01:00", "end": "2024-01-15T09:01:00", "elapsed_ms": 5, "code": 0, "stdout": "two\n", "stderr": "", "digest": "def456"}
 history.append(histFile, r1)
@@ -162,7 +162,7 @@ var all = history.readAll(histFile)
 ok(len(all) == 2 and all[0]["command"] == "echo one" and all[1]["command"] == "echo two", "history round-trips 2 entries")
 var last = history.tail(histFile, 1)
 ok(len(last) == 1 and last[0]["command"] == "echo two", "tail(1) returns only the most recent")
-discard path.remove(histFile, missing_ok = True)
+discard path.remove(histFile, missingok = True)
 
 # =============================================================================
 # runner: execute a real trivial command
@@ -221,16 +221,16 @@ ok(len(resT["stderr"]) > 0 and len(resT["digest"]) == 12, "timeout record carrie
 # =============================================================================
 # history: tail(n >= len) returns all; append creates nested directories.
 # =============================================================================
-discard path.remove(histFile, missing_ok = True)   # histFile was removed above; re-populate it
+discard path.remove(histFile, missingok = True)   # histFile was removed above; re-populate it
 history.append(histFile, r1)
 history.append(histFile, r2)
 ok(len(history.tail(histFile, 99)) == 2, "tail(n) with n >= len returns everything")
-discard path.remove(histFile, missing_ok = True)
+discard path.remove(histFile, missingok = True)
 
 var nestedLog = path.gettempdir() + "/cronki_nested_selftest/deep/run.log"
-discard path.remove(nestedLog, missing_ok = True)
+discard path.remove(nestedLog, missingok = True)
 history.append(nestedLog, r1)
 ok(len(history.readAll(nestedLog)) == 1, "append creates missing parent directories")
-discard path.remove(nestedLog, missing_ok = True)
+discard path.remove(nestedLog, missingok = True)
 
 io.print("cronki: " + String(n) + " checks passed")

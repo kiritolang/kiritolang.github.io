@@ -82,7 +82,7 @@ f.close()
 var g = io.open(fp, "rb")
 var readback = g.read()
 g.close()
-discard path.remove(fp, missing_ok = True)
+discard path.remove(fp, missingok = True)
 assert type(readback) == "Bytes", "binary file read -> Bytes"
 assert hash.sha256(readback) == digest, "file round-trip preserves bytes"
 assert dump.loads(gzip.decompress(readback)) == payload, "full pipeline round-trips the object"

@@ -18,7 +18,7 @@ int main() {
 
     // mkdir + writelines + line iteration
     CHECK(evalStr(vm, base + R"(
-path.mkdir(dir, exist_ok = True)
+path.mkdir(dir, existok = True)
 with io.open(dir + "/a.txt", "w") as f:
     f.writelines(["one\n", "two\n", "three\n"])
 var n = 0

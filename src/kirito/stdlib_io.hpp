@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -12,6 +13,7 @@
 #include <span>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "builtins.hpp"
@@ -65,6 +67,11 @@ inline void flushChecked(std::ostream& out, const std::string& target) {
 
 // A file/stream object. Holds an fstream (closed automatically when the value is collected) and
 // exposes read/readline/write/close plus enter/exit so it works as a `with` context manager.
+// Why a file could not be opened, from the errno the C library's open left behind.
+inline std::string openFailureReason(int err) {
+    return err != 0 ? std::generic_category().message(err) : "the system gave no reason";
+}
+
 class FileVal : public NativeClass<FileVal>, public IoStream {
 public:
     static constexpr const char* kTypeName = "File";
@@ -717,8 +724,9 @@ public:
             else throw KiritoError("unsupported file mode '" + mode + (binary ? "b" : "") + "'");
             std::error_code ec;                        // a stream opens a directory and then reads nothing
             if (std::filesystem::is_directory(path, ec)) throw KiritoError("could not open file '" + path + "': it is a directory");
+            errno = 0;                                 // the C library's open sets it on failure
             auto f = std::make_unique<FileVal>(path, flags, binary);
-            if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "'");
+            if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "': " + openFailureReason(errno));
             return vm.alloc(std::move(f));
         });
 

@@ -559,7 +559,9 @@ int main() {
         std::string getSrc = "import(\"net\").get(\"" + url(port) + "\")\n";
         for (int i = 0; i < N; ++i) {
             ResponseVal& r = evalResponse(vm, getSrc);
-            if (r.status == statuses[i] && r.body == bodies[i]) ++ok;
+            // A 204 has no body (RFC 9112 6.3): whatever the server sent after the headers is not one.
+            const std::string expectedBody = statuses[i] == 204 ? std::string() : bodies[i];
+            if (r.status == statuses[i] && r.body == expectedBody) ++ok;
         }
         CHECK(ok == N);
         server.join();

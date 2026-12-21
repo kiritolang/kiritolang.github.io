@@ -5,11 +5,11 @@ var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var root = path.join(path.gettempdir(), "kirito_import_search_order")
-discard path.rmtree(root, missing_ok = True)
+discard path.rmtree(root, missingok = True)
 var dirs = {"script": path.join(root, "script"), "cwd": path.join(root, "cwd"), "lib": path.join(root, "lib"),
             "env": path.join(root, "env")}
 for name, d in dirs.items():
-    discard path.mkdir(d, exist_ok = True)
+    discard path.mkdir(d, existok = True)
     with io.open(path.join(d, "searchorderprobe.ki"), "w") as f:
         discard f.write("var who = \"" + name + "\"\n")
     # A module named like a built-in one is never loaded in its place.

@@ -6,7 +6,7 @@ var r = sys.createprocess([path.executable, path.gettempdir()])
 io.print(r["code"], "cannot" in r["stderr"])
 # Nor is a directory called `NAME.ki` the module NAME.
 var dir = path.join(path.gettempdir(), "ki_directory_is_no_module")
-discard path.mkdir(path.join(dir, "folder.ki"), exist_ok = True)
+discard path.mkdir(path.join(dir, "folder.ki"), existok = True)
 var main = path.join(dir, "main.ki")
 with io.open(main, "w") as f:
     f.write("import(\"folder\")\n")

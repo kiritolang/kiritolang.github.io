@@ -5,7 +5,7 @@
 #   - Exact numeric edge cases (mod-by-zero, negative n, out-of-range)
 #   - Alias equivalence (statuscode == status, gunzip == decompress, ...)
 #   - "returns None when absent" vs "throws when absent"
-#   - Documented parameter defaults (missing_ok, exist_ok, block, timeout)
+#   - Documented parameter defaults (missingok, existok, block, timeout)
 # ============================================================================
 var io = import("io")
 var path = import("path")
@@ -28,13 +28,13 @@ assert path.isdir(tmp), "gettempdir is a dir"
 # Build a unique scratch dir
 var scratch = path.join(tmp, "kirito_r11_" + String(sys.getenv("USER", "u")))
 if path.exists(scratch):
-    path.rmtree(scratch, missing_ok = True)
+    path.rmtree(scratch, missingok = True)
 
 assert path.mkdir(scratch) == True, "mkdir returns True on create"
 # mkdir on existing (default) throws
 assert threw(Function(): return path.mkdir(scratch)), "mkdir strict-by-default throws"
-# mkdir exist_ok = True → returns False
-assert path.mkdir(scratch, exist_ok = True) == False, "mkdir exist_ok returns False when present"
+# mkdir existok = True → returns False
+assert path.mkdir(scratch, existok = True) == False, "mkdir existok returns False when present"
 
 # listdir on missing dir → [] (tolerant)
 var missing = path.join(scratch, "nope")
@@ -48,8 +48,8 @@ assert threw(Function(): return path.getsize(missing)), "getsize on missing thro
 
 # remove strict-by-default: remove missing throws
 assert threw(Function(): return path.remove(missing)), "remove missing (strict) throws"
-# missing_ok = True → False, no throw
-assert path.remove(missing, missing_ok = True) == False, "remove missing_ok returns False"
+# missingok = True → False, no throw
+assert path.remove(missing, missingok = True) == False, "remove missingok returns False"
 
 # Create a file so we can rename/remove
 var f_path = path.join(scratch, "note.txt")
@@ -65,9 +65,9 @@ assert path.exists(path.join(scratch, "moved.txt")) == True, "rename created dst
 assert path.rmtree(scratch) == True, "rmtree returns True"
 assert path.exists(scratch) == False, "rmtree removed"
 
-# rmtree missing strict throws; missing_ok skips
+# rmtree missing strict throws; missingok skips
 assert threw(Function(): return path.rmtree(scratch)), "rmtree missing (strict) throws"
-assert path.rmtree(scratch, missing_ok = True) == False, "rmtree missing_ok False"
+assert path.rmtree(scratch, missingok = True) == False, "rmtree missingok False"
 
 # join with no parts throws
 assert threw(Function(): return path.join()), "path.join() with no parts throws"

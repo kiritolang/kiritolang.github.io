@@ -3,7 +3,7 @@ var io = import("io")
 var path = import("path")
 var sys = import("sys")
 var dir = path.join(path.gettempdir(), "kirito_lost_output")
-path.mkdir(dir, exist_ok = True)
+path.mkdir(dir, existok = True)
 var script = path.join(dir, "child.ki")
 var run = Function(source, redirect):
     with io.open(script, "w") as f:

@@ -397,7 +397,7 @@ OpenSSL: see [`hash`](#hash) and [`random`](#random).
 - `ecverify(public_pem: String, message, signature, algo: String = "sha256") → Bool` — whether the signature
   is valid.
 - `x509parse(pem: String) → Dict` — parse a certificate into `subject`, `issuer` (`"/CN=…/O=…"`), `serial`
-  (hexadecimal), `not_before`, `not_after` (`"Dec 20 16:27:32 2026 GMT"`), all Strings, and `sans`, a List of
+  (hexadecimal), `notbefore`, `notafter` (`"Dec 20 16:27:32 2026 GMT"`), all Strings, and `sans`, a List of
   the DNS names. It does not verify the certificate.
 
 Every argument without a type above is byte data: a **String** (its UTF-8 bytes) or a
@@ -669,7 +669,7 @@ removed.
 
 ### Files and buffers
 
-- `open(path: String, mode: String = "r") → File` — open a file; throws if that fails, also for a directory. Best used as a context
+- `open(path: String, mode: String = "r") → File` — open a file; throws with the system's reason if that fails, also for a directory. Best used as a context
   manager, which closes the file: `with io.open(p) as f:`.
 - `BytesIO(initial: String = "") → BytesIO` — an in-memory buffer, usable wherever a stream is expected.
 
@@ -957,8 +957,9 @@ key or a value of the wrong type throws; a value of `None` counts as absent.
 | `maxredirects` | default `10`; the next redirect response is returned as it is |
 | `verify` | a Bool: whether to verify the TLS certificate, default `True` |
 
-A `303` redirect, and a `301` or `302` after a `POST`, continues as a `GET` without body; other redirects
-repeat the request. The `Authorization` header is dropped when the host, port or scheme changes (an upgrade
+A `303` redirect, and a `301` or `302` after a `POST`, continues as a `GET` without body (a `HEAD` request
+stays a `HEAD`); other redirects repeat the request. A `Location` is resolved against the request's URL as
+RFC 3986 says, and its `.` and `..` segments are removed, also from an absolute one. The `Authorization` header is dropped when the host, port or scheme changes (an upgrade
 from HTTP to HTTPS on the standard ports keeps it). Cookies, also those in a `Cookie` header, go only to the
 host name they were given for or that set them. All other headers are repeated to every host.
 
@@ -967,8 +968,10 @@ variables override it) and, on Windows, also from the system store. A failed ver
 
 A failed connection, a timeout, a TLS failure, a reply that is not HTTP and a body that is malformed, cut short
 or cannot be decompressed throw. An HTTP error status does not: check `ok` or call `raiseforstatus()`. A body
-is cut short if it has fewer bytes than its `Content-Length`, or no last chunk. If it has neither, it ends with
-the connection: over plain HTTP a cut then goes unnoticed, over HTTPS it throws.
+is cut short if it has fewer bytes than its `Content-Length`, or no last chunk; a chunk announced larger than
+256 MiB throws at once. If it has neither, it ends with the connection: over plain HTTP a cut then goes
+unnoticed, over HTTPS it throws. A response to `HEAD`, and a `204` or `304`, has no body, whatever follows its
+headers.
 
 The client opens a new connection for each request and reads until the server closes it, the whole response into
 memory (at most 256 MiB). Interim responses (`100 Continue`) are skipped.
@@ -1039,7 +1042,8 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
 - `s.family → String` — `"inet"`, `"inet6"` or `"unix"`.
 - `s.type → String` — `"stream"` or `"dgram"`.
 - `s.connect(host: String, port: Integer) → None` — connect to a peer. On a UDP socket it sets the default
-  peer, so that `send` and `recv` work.
+  peer, so that `send` and `recv` work. A numeric address of the other family (`"::1"` on an `"inet"` socket)
+  throws; so do `bind` and `sendto`.
 - `s.bind(host: String, port: Integer) → None` — bind to a local address, with `SO_REUSEADDR` set. An empty
   host means all interfaces, port `0` any free port (`getsockname` tells which).
 - `s.listen(backlog: Integer = 16) → None` — start accepting connections.
@@ -1061,18 +1065,19 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
 - `s.setsockopt(option: String, value: Integer) → None` — set `reuseaddr`, `broadcast`, `keepalive`, `rcvbuf`,
   `sndbuf`, `nodelay`, or `reuseport` where the system has it.
 - `s.getsockopt(option: String) → Integer` — read one of these, or `error`, `type` or `acceptconn`.
-- `s.setreuseaddr(flag) → None` — shorthand for the `reuseaddr` option.
-- `s.setnodelay(flag) → None` — shorthand for `nodelay`.
-- `s.setbroadcast(flag) → None` — shorthand for `broadcast`.
-- `s.setkeepalive(flag) → None` — shorthand for `keepalive`.
+- `s.setreuseaddr(flag: Bool) → None` — shorthand for the `reuseaddr` option.
+- `s.setnodelay(flag: Bool) → None` — shorthand for `nodelay`.
+- `s.setbroadcast(flag: Bool) → None` — shorthand for `broadcast`.
+- `s.setkeepalive(flag: Bool) → None` — shorthand for `keepalive`.
 - `s.shutdown(how: String = "both") → None` — close one direction, `"read"` or `"write"`, or both.
-- `s.starttls(server_hostname = None, verify = True) → None` — continue a connected stream socket over
+- `s.starttls(serverhostname = None, verify: Bool = True) → None` — continue a connected stream socket over
   **TLS**, as the client: right after `connect` (HTTPS, SMTPS), or after the plain-text part of a protocol
-  such as SMTP `STARTTLS`. `server_hostname` is the name to verify, by default the host given to `connect`;
+  such as SMTP `STARTTLS`. `serverhostname` is the name to verify, by default the host given to `connect`;
   `verify = False` accepts any certificate. Trust works as in the HTTP client. A failure throws; it never
-  continues in plain text.
-- `s.is_tls → Bool` — whether TLS is active.
-- `s.cipher() → String` — the name of the TLS cipher suite, or `None` without TLS.
+  continues in plain text. An unconnected socket throws, and so does `verify = True` on a socket that has no
+  name to verify (an accepted one) unless `serverhostname` is given.
+- `s.istls → Bool` — whether TLS is active.
+- `s.cipher() → String` — the name of the TLS cipher suite, or `None` without TLS. Throws on a closed socket.
 - `s.fileno() → Integer` — the raw descriptor, which the socket keeps; `-1` if closed.
 - `s.detach() → Integer` — give up the raw descriptor without closing it, for `fromfd`. Throws on a TLS
   socket.
@@ -1083,8 +1088,8 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
 - `gethostname() → String` — the name of this host.
 - `gethostbyname(host: String) → String` — the first IPv4 address of a name.
 - `getaddrinfo(host: String, port = None, family: String = "", type: String = "") → List` — all addresses, as
-  Dicts with `family`, `type`, `host` and `port`. `port` is an Integer or a service name; `family` and `type`
-  filter the result.
+  Dicts with `family`, `type` (`"stream"` or `"dgram"`), `host` and `port`. `port` is an Integer from `0` to
+  `65535` or a service name; `family` and `type` filter the result.
 
 ---
 
@@ -1253,6 +1258,7 @@ if path.isfile(full):
 - `isfile(path: String) → Bool` — whether it is a regular file.
 - `isdir(path: String) → Bool` — whether it is a directory.
 - `getsize(path: String) → Integer` — the size of a file in bytes; throws for a directory or a missing file.
+  Errors of the system name the path and the system's reason: `getsize: 'x.txt': No such file or directory`.
 - `listdir(path: String) → List` — the names in a directory, hidden ones included, in no particular order. A
   missing or unreadable directory gives `[]`.
 - `walk(dir: String) → List` — the paths of all files under `dir`, recursively, each starting with `dir`.
@@ -1267,22 +1273,22 @@ if path.isfile(full):
 
 ### Filesystem changes
 
-- `mkdir(path: String, exist_ok: Bool = False) → Bool` — create a directory and its missing parents, and
-  return `True`. An existing directory throws, or returns `False` with `exist_ok = True`. An existing file throws.
-- `remove(path: String, missing_ok: Bool = False) → Bool` — delete a file or an empty directory, and return
-  `True`. If it does not exist it throws, or returns `False` with `missing_ok = True`.
-- `rmtree(path: String, missing_ok: Bool = False) → Bool` — delete a directory with **everything** in it, or a
+- `mkdir(path: String, existok: Bool = False) → Bool` — create a directory and its missing parents, and
+  return `True`. An existing directory throws, or returns `False` with `existok = True`. An existing file throws.
+- `remove(path: String, missingok: Bool = False) → Bool` — delete a file or an empty directory, and return
+  `True`. If it does not exist it throws, or returns `False` with `missingok = True`.
+- `rmtree(path: String, missingok: Bool = False) → Bool` — delete a directory with **everything** in it, or a
   single file; otherwise like `remove`. Links are removed, not followed.
 - `rename(src: String, dst: String) → None` — rename or move within a filesystem. An existing file `dst` is
   replaced.
-- `chmod(path: String, mode: Integer) → Bool` — set the permission bits, such as `0o755`. Returns `False`
-  instead of throwing if that fails. Windows only has a read-only flag.
+- `chmod(path: String, mode: Integer) → Bool` — set the permission bits, such as `0o755`; a mode outside `0` to
+  `0o7777` throws. Returns `False` instead of throwing if the system refuses. Windows only has a read-only flag.
 
 ```kirito
 var path = import("path")
 var io = import("io")
 var d = path.join(path.gettempdir(), "kirito-scratch")
-discard path.mkdir(d, exist_ok = True)
+discard path.mkdir(d, existok = True)
 with io.open(path.join(d, "note.txt"), "w") as f:
     f.write("hi")
 io.print(path.getsize(path.join(d, "note.txt")))   # => 2
@@ -1673,7 +1679,8 @@ The process, its environment, and other programs.
   [`path.executable`](#path).
 - `getenv(name: String, default = None)` — an environment variable, or `default` if it is not set.
 - `setenv(name: String, value: String) → None` — set a variable, for this process and the programs it starts.
-- `unsetenv(name: String) → None` — remove a variable.
+- `unsetenv(name: String) → None` — remove a variable; one that is not set is no error. A name the system
+  refuses (`""`, or one holding `=`) throws, as for `setenv`.
 - `environ() → Dict` — a copy of all variables.
 - `traceback() → String` — where the last caught error came from, `""` if there was none. Useful in a `catch`.
 - `exit(code: Integer = 0)` — end the process **at once**, also from a worker. Only the low 8 bits of `code`

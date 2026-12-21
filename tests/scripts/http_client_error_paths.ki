@@ -1,0 +1,188 @@
+# The HTTP client's failure paths and edge cases against a scripted server on 127.0.0.1, each printed with the
+# message it threw (the docs: net, HTTP client / Response object). The server ends on /quit or after 10 s without
+# a connection; every socket has a timeout. Malformed URLs and options are refused before any connection.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+var gzip = import("gzip")
+var zlib = import("zlib")
+var bits = import("bits")
+
+# Answers each connection with the scripted reply for its path (a String or a Bytes), else echoes the request.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        target = request.split("\r\n")[0].split(" ")[1]
+        if target in replies:
+            c.send(replies[target])
+        else:
+            c.send("HTTP/1.1 200 OK\r\n\r\n" + request)
+        c.close()
+
+var BASE = [""]      # the server's URL, which has a different port each run, is printed as <base>
+var show = Function(label, f):
+    try:
+        io.print(label, f())
+    catch as e:
+        io.print(label, "throws:", String(e).replace(BASE[0], "<base>"))
+
+var hexdigits = Function(n):
+    var out = ""
+    while n > 0:
+        out = "0123456789abcdef"[n % 16] + out
+        n = n // 16
+    return out if out != "" else "0"
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    BASE[0] = base
+    var gz = gzip.compress(Bytes("zipped body"))
+    var half = len(gz) // 2
+    var replies = {
+        "/404": "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n",
+        "/500": "HTTP/1.1 500\r\nContent-Length: 0\r\n\r\n",
+        "/399": "HTTP/1.1 399 Odd\r\nContent-Length: 0\r\n\r\n",
+        "/ok": "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+        "/twice": "HTTP/1.1 200 OK\r\nX-A: 1\r\nx-a: 2\r\nNoColonLine\r\nContent-Length: 0\r\n\r\n",
+        "/cl-two-values": "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nContent-Length: 4\r\n\r\nabcd",
+        "/cl-same-twice": "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc",
+        "/cl-negative": "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n",
+        "/cl-huge": "HTTP/1.1 200 OK\r\nContent-Length: 1234567890123456789\r\n\r\nx",
+        "/cl-short": "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc",
+        "/cl-long": "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nabcdef",
+        "/not-http": "SSH-2.0-OpenSSH_9.6\r\n\r\n",
+        "/status-4-digits": "HTTP/1.1 2000 OK\r\n\r\n",
+        "/cut-head": "HTTP/1.1 200 OK\r\nContent-Length: 1\r\n",
+        "/nothing": "",
+        "/chunk-ext": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3;name=val\r\nabc\r\n0\r\nTrailer: x\r\n\r\n",
+        "/chunk-cut": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n",
+        "/chunk-bad-size": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nabc\r\n0\r\n\r\n",
+        "/chunk-no-crlf": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcX\r\n0\r\n\r\n",
+        "/chunk-upper": "HTTP/1.1 200 OK\r\nTransfer-Encoding: CHUNKED\r\n\r\nA\r\n0123456789\r\n0\r\n\r\n",
+        "/chunk-huge": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffffffff\r\nabc\r\n",
+        "/chunk-at-limit": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10000000\r\nabc\r\n",
+        "/chunk-over-limit": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10000001\r\nabc\r\n",
+        "/gzip": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + String(len(gz)) + "\r\n\r\n") + gz,
+        "/gzip-chunked": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                               hexdigits(half) + "\r\n") + gz[0:half] + Bytes("\r\n" + hexdigits(len(gz) - half) + "\r\n") +
+                         gz[half:] + Bytes("\r\n0\r\n\r\n"),
+        "/gzip-corrupt": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n") + gz[0:len(gz) - 1] + Bytes([bits.bitxor(gz[len(gz) - 1], 1)]),
+        "/deflate-zlib": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\n\r\n") + zlib.compress(Bytes("wrapped")),
+        "/deflate-raw": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\n\r\n") + zlib.deflate(Bytes("raw deflate")),
+        "/deflate-bad": "HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\n\r\nnot deflate",
+        "/unknown-encoding": "HTTP/1.1 200 OK\r\nContent-Encoding: br\r\n\r\nkept as sent",
+        "/204-with-gzip": "HTTP/1.1 204 No Content\r\nContent-Encoding: gzip\r\n\r\n",
+        "/two-interim": "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 4\r\n\r\ndone",
+        "/cookies": "HTTP/1.1 200 OK\r\nSet-Cookie: a=1; Max-Age=0\r\nSet-Cookie: b=2; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\nSet-Cookie: c=3; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\nSet-Cookie: d=4; Secure\r\nSet-Cookie: =5\r\nSet-Cookie: novalue\r\nSet-Cookie: e = 6 ; Path=/\r\nSet-Cookie: f=7; Max-Age=-1\r\nSet-Cookie: g=8; Max-Age=abc\r\nSet-Cookie: h=9; Expires=Fri, 01-Jan-2100 00:00:00 GMT\r\nContent-Length: 0\r\n\r\n",
+        "/loop": "HTTP/1.1 302 Found\r\nLocation: /loop\r\n\r\n",
+        "/empty-location": "HTTP/1.1 302 Found\r\nLocation:\r\nContent-Length: 0\r\n\r\n",
+        "/json": "HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n{\"a\": [1, 2]}",
+        "/bad-json": "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n{x}"}
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    var get = Function(p): return net.get(base + p, {"timeout": 5})
+
+    io.print("-- status and Response")
+    show("404 raiseforstatus", Function(): return get("/404").raiseforstatus())
+    show("500 without a reason", Function(): return get("/500").raiseforstatus())
+    show("399 is ok", Function(): return [get("/399").ok, get("/399").raiseforstatus().status, get("/399").reason])
+    show("404 is not ok", Function(): return [get("/404").ok, get("/404").status, get("/404").statuscode])
+    var step1 = Function():
+        var r = get("/ok")
+        return [r["status"], r["statuscode"], r["reason"], r["ok"], r["text"], r["body"], r["content"], r["url"] == base + "/ok", r["headers"], r["cookies"]]
+    show("indexing", step1)
+    show("unknown field", Function(): return get("/ok")["nope"])
+    show("Integer index", Function(): return get("/ok")[0])
+    show("two indexes", Function(): return get("/ok")["status", "ok"])
+    show("unknown attribute", Function(): return get("/ok").nope)
+    var step2 = Function():
+        var r = get("/twice")
+        return [r.headers, r.header("X-A"), r.header("x-A"), r.header("missing"), r.header("missing", 7)]
+    show("repeated header, line without colon", step2)
+    show("header() without a name", Function(): return get("/ok").header())
+    show("json", Function(): return get("/json").json())
+    show("bad json", Function(): return get("/bad-json").json())
+
+    io.print("-- framing")
+    show("two Content-Lengths", Function(): return get("/cl-two-values").text)
+    show("the same Content-Length twice", Function(): return get("/cl-same-twice").text)
+    show("negative Content-Length", Function(): return get("/cl-negative").text)
+    show("19-digit Content-Length", Function(): return get("/cl-huge").text)
+    show("body shorter than Content-Length", Function(): return get("/cl-short").text)
+    show("body longer than Content-Length", Function(): return get("/cl-long").text)
+    show("not HTTP", Function(): return get("/not-http").text)
+    show("four-digit status", Function(): return get("/status-4-digits").text)
+    show("cut within the headers", Function(): return get("/cut-head").text)
+    show("closed without a response", Function(): return get("/nothing").text)
+    show("chunk extension and trailer", Function(): return get("/chunk-ext").text)
+    show("no last chunk", Function(): return get("/chunk-cut").text)
+    show("chunk size not hex", Function(): return get("/chunk-bad-size").text)
+    show("chunk without CRLF", Function(): return get("/chunk-no-crlf").text)
+    show("CHUNKED in capitals", Function(): return get("/chunk-upper").text)
+    show("chunk size beyond 64 bits", Function(): return get("/chunk-huge").text)
+    show("chunk size of 256 MiB, cut short", Function(): return get("/chunk-at-limit").text)
+    show("chunk size of 256 MiB + 1", Function(): return get("/chunk-over-limit").text)
+    show("two interim responses", Function(): return [get("/two-interim").status, get("/two-interim").text])
+
+    io.print("-- content encoding")
+    show("gzip", Function(): return get("/gzip").text)
+    show("gzip in chunks", Function(): return get("/gzip-chunked").text)
+    show("gzip with a corrupt trailer", Function(): return get("/gzip-corrupt").text)
+    show("deflate, zlib-wrapped", Function(): return get("/deflate-zlib").text)
+    show("deflate, raw", Function(): return get("/deflate-raw").text)
+    show("deflate that is not", Function(): return get("/deflate-bad").text)
+    show("unknown encoding", Function(): return get("/unknown-encoding").text)
+    show("204 with gzip and no body", Function(): return [get("/204-with-gzip").status, get("/204-with-gzip").text])
+
+    io.print("-- cookies and redirects")
+    show("Set-Cookie attributes", Function(): return get("/cookies").cookies)
+    var step3 = Function():
+        var r = net.get(base + "/loop", {"maxredirects": 3, "timeout": 5})
+        return [r.status, r.url == base + "/loop", r.header("location")]
+    show("redirect loop, maxredirects 3", step3)
+    show("maxredirects 0", Function(): return net.get(base + "/loop", {"maxredirects": 0}).status)
+    show("allowredirects False", Function(): return net.get(base + "/loop", {"allowredirects": False}).status)
+    show("empty Location is not followed", Function(): return get("/empty-location").status)
+
+    io.print("-- refused before connecting")
+    show("method with a space", Function(): return net.request("GE T", base))
+    show("empty method", Function(): return net.request("", base))
+    show("lower-case method is sent as given", Function(): return net.request("get", base + "/echo").text.split("\r\n")[0])
+    show("files: not content", Function(): return net.post(base, {"files": {"a": 5}}))
+    show("files: three items", Function(): return net.post(base, {"files": {"a": ["f", "x", "y"]}}))
+    show("files: filename with LF", Function(): return net.post(base, {"files": {"a": ["f\n", "x"]}}))
+    show("port with a letter", Function(): return net.get("http://127.0.0.1:8a/"))
+    show("port 0", Function(): return net.get("http://127.0.0.1:0/"))
+    show("port beyond 64 bits", Function(): return net.get("http://127.0.0.1:99999999999999999999/"))
+    show("IPv6 without ]", Function(): return net.get("http://[::1/"))
+    show("IPv6 junk after ]", Function(): return net.get("http://[::1]x/"))
+    show("empty host", Function(): return net.get("http:///p"))
+    show("ftp", Function(): return net.get("ftp://127.0.0.1/"))
+    show("user name", Function(): return net.get("http://u@127.0.0.1/"))
+    show("DEL character", Function(): return net.get("http://127.0.0.1/\x7f"))
+    show("timeout -1", Function(): return net.get(base, {"timeout": -1}))
+    show("verify 1", Function(): return net.get(base, {"verify": 1}))
+    show("misspelt option", Function(): return net.get(base, {"verfy": False}))
+    show("options a List", Function(): return net.get(base, [1]))
+    show("None counts as absent", Function(): return get("/ok").status == net.get(base + "/ok", {"timeout": None, "headers": None, "json": None}).status)
+    show("maxredirects -1", Function(): return net.get(base, {"maxredirects": -1}))
+    show("auth with one item", Function(): return net.get(base, {"auth": ["u"]}))
+    show("cookie name with =", Function(): return net.get(base, {"cookies": {"a=b": "1"}}))
+    show("cookie value with ;", Function(): return net.get(base, {"cookies": {"a": "1;2"}}))
+    show("header name with a space", Function(): return net.get(base, {"headers": {"A B": "1"}}))
+    show("header value with CRLF", Function(): return net.get(base, {"headers": {"A": "1\r\nB: 2"}}))
+    discard net.get(base + "/quit")
+    discard server.join()
