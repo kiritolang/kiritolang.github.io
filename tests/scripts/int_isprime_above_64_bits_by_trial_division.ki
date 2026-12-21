@@ -1,0 +1,7 @@
+# isprime of a value beyond 64 bits takes the BigInt trial-division path: an even value, the Fermat number
+# 2**64 + 1 = 274177 * 67280421310721 (found after 137088 odd divisors), and a negative value are not prime.
+var io = import("io")
+var int = import("int")
+var two64 = int.BigInt("18446744073709551616")
+io.print(int.isprime(two64), int.isprime(two64 + 1), (two64 + 1).isprime(), int.isprime(-two64 - 1))
+io.print((two64 + 1) // 274177, (two64 + 1) % 274177)

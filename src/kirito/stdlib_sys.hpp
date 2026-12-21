@@ -29,6 +29,11 @@ extern "C" char** environ;
 extern "C" char** environ;
 #endif
 
+#ifdef KIRITO_GCOV_DUMP
+// libgcov writes its counters from an atexit handler, which std::_Exit skips (CMake preset `coverage` sets this).
+extern "C" void __gcov_dump(void);
+#endif
+
 namespace kirito {
 
 // The process environment is a single global shared by ALL worker VMs (parallel runs one VM per OS
@@ -204,6 +209,9 @@ public:
                 // Nothing is destroyed, so data still buffered in this VM's open files must be written here.
                 const bool written = flushOutput(vm);
                 std::fflush(nullptr);   // flush every open C stdio stream too
+#ifdef KIRITO_GCOV_DUMP
+                __gcov_dump();
+#endif
                 std::_Exit(written ? code : 1);
             };
             if (a.empty()) doExit(0);

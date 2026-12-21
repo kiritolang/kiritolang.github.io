@@ -1,0 +1,8 @@
+# decode("utf-8") accepts a 4-byte sequence and refuses a stray continuation byte, a 0xF8 lead, a truncated
+# sequence, a surrogate and a code point past U+10FFFF, as Python's bytes.decode does (the oracle).
+var io = import("io")
+for raw in [[240, 159, 152, 128], [128], [248, 136, 128, 128, 128], [240, 159, 152], [237, 160, 128], [244, 144, 128, 128]]:
+    try:
+        io.print(raw, len(Bytes(raw).decode("utf-8")))
+    catch as e:
+        io.print(raw, e)

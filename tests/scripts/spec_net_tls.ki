@@ -79,6 +79,8 @@ var ok3 = False
 var ok4 = False
 var ok5 = False
 var ok6 = False
+var ok7 = False
+var ok8 = False
 if up:
     # 1. verify=False accepts the self-signed cert and round-trips the body.
     try:
@@ -126,6 +128,30 @@ if up:
         ok6 = "mismatch" in String(e) and not ("CA" in String(e))
     tls.close()
     sys.unsetenv("SSL_CERT_FILE")
+    # 7. a socket upgraded with starttls sends and receives through TLS: recv() reads a part, recvall() the
+    #    rest up to the close alert
+    var raw = net.socket()
+    try:
+        raw.settimeout(10)
+        raw.connect("127.0.0.1", port)
+        raw.starttls(verify = False)
+        discard raw.send("GET /closed HTTP/1.1\r\n\r\n")
+        var head = raw.recv(4)
+        ok7 = raw.istls and (head + raw.recvall()).decode() == "HTTP/1.1 200 OK\r\n\r\npart"
+    catch:
+        ok7 = False
+    raw.close()
+    # 8. without the close alert the end of a TLS stream may be a cut: recvall() fails instead of returning it
+    var cut = net.socket()
+    try:
+        cut.settimeout(10)
+        cut.connect("127.0.0.1", port)
+        cut.starttls(verify = False)
+        discard cut.send("GET /cut HTTP/1.1\r\n\r\n")
+        discard cut.recvall()
+    catch as e:
+        ok8 = "SSL_read failed" in String(e)
+    cut.close()
 
 # Teardown: kill the server, remove the temp dir. Always runs, before we assert, so a failed check
 # never leaks the child process.
@@ -146,4 +172,6 @@ assert ok3, "verify=True accepts the cert once trusted via SSL_CERT_FILE"
 assert ok4, "a non-responsive TLS peer times out (not a silent status-0 empty Response)"
 assert ok5, "a close-delimited TLS body needs the close alert"
 assert ok6, "a host name mismatch is reported as such"
+assert ok7, "a starttls socket sends and receives through TLS up to the close alert"
+assert ok8, "recvall on a TLS socket cut without the close alert fails"
 finish()

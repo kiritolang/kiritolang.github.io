@@ -1,0 +1,6 @@
+[240, 159, 152, 128] 1
+[128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+[248, 136, 128, 128, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+[240, 159, 152] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+[237, 160, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+[244, 144, 128, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence

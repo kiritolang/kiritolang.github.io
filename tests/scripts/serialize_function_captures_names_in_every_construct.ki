@@ -1,0 +1,34 @@
+# A serialized function carries the variables it uses free; the scan that finds them must look inside a set literal,
+# an f-string, a value list, a starred target, try/catch/finally and switch, or the loaded copy cannot run.
+var io = import("io")
+var serialize = import("serialize")
+var a = 1
+var b = 2
+var xs = [3, 4]
+var Err = "boom"
+var label = "L"
+var choice = 2
+var f = Function():
+    var s = {a, b}
+    var t = f"{label}{a}"
+    var head = 0
+    var parts = []
+    head, *parts = xs
+    var r = None
+    try:
+        throw Err
+    catch String as e:
+        r = e
+    finally:
+        r = r + "!"
+    switch choice:
+        case 1, 2:
+            r = r + "two"
+        default:
+            r = r + "other"
+    return [s, t, head, parts, r]
+io.print(serialize.loads(serialize.dumps(f))())
+var g = Function():
+    var pair = a, b
+    return pair
+io.print(serialize.loads(serialize.dumps(g))())

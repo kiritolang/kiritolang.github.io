@@ -178,6 +178,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 - `gzip.decompress` accepted a header with the reserved flag bits set; RFC 1952 says to reject it, and it now
   throws `gzip: reserved header flag bits are set`.
+- `tools/scripts/coverage.sh` listed the lines that only programs ending in `sys.exit` run as never executed:
+  `sys.exit` ends with `std::_Exit`, which skips gcov's counter dump. A coverage build now writes the counters
+  first.
 - An error inside an inlined call showed only the caller's frame, at the line of the inlined body; it now
   shows the same frames as a real call (as with `--no-inline`). The inlining depth limit is reported at the
   outermost call of the nest.

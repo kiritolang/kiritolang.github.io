@@ -1,0 +1,10 @@
+<Response [200]> 200 ok True True
+<Session> ok
+net: option 'files' must map 'upload' to a String, a Bytes or [filename, content]
+bind: cannot resolve host 'a..b'
+sendto: could not resolve host 'a..b'
+getsockopt(nodelay) failed
+setnodelay failed
+invalid port in URL 'http://[::1]:x/': 'x'
+port out of range in URL 'http://[::1]:99999/': 99999
+settimeout failed

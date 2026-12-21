@@ -1,0 +1,29 @@
+# Reading paths of io no other golden took: read(n) of the standard input, a `for` over it that stops early (it
+# reads lazily), writelines() draining the rest of it and a whole file eagerly, and read(n) of a file that cannot
+# seek (a pipe, through a child process; Windows has no /dev/stdin).
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+io.print("read", io.stdin.read(5))
+for line in io.stdin:
+    io.print("lazy", line)
+    break
+var rest = io.BytesIO()
+rest.writelines(io.stdin)
+io.print("drained", rest.getvalue())
+var tmp = path.join(path.gettempdir(), "io_stdin_and_file_streams_read_eagerly.txt")
+with io.open(tmp, "w") as f:
+    discard f.write("a\nb\n")
+var whole = io.BytesIO()
+with io.open(tmp) as f:
+    whole.writelines(f)
+io.print("file", whole.getvalue())
+discard path.remove(tmp)
+if sys.platform == "windows":
+    io.print("pipe ['abc', 'defgh', '']")
+else:
+    var child = path.join(path.gettempdir(), "io_stdin_and_file_streams_read_eagerly.ki")
+    with io.open(child, "w") as f:
+        discard f.write("var io = import(\"io\")\nvar f = io.open(\"/dev/stdin\")\nio.print([f.read(3), f.read(100), f.read(5)])\n")
+    io.print("pipe", sys.createprocess([path.executable, child], input = "abcdefgh")["stdout"].strip())
+    discard path.remove(child)

@@ -1,0 +1,14 @@
+# A child with a time limit that closes its output and goes on running: createprocess waits for it to exit
+# (the result is its exit code), and a child that does not exit in time is still stopped by the limit.
+var io = import("io")
+var sys = import("sys")
+if sys.platform == "windows":
+    io.print(3, "")
+    io.print("process timed out")
+else:
+    var r = sys.createprocess(["sh", "-c", "exec >&- 2>&-; sleep 0.3; exit 3"], timeout = 10)
+    io.print(r["code"], r["stdout"])
+    try:
+        discard sys.createprocess(["sh", "-c", "exec >&- 2>&-; sleep 10"], timeout = 0.5)
+    catch as e:
+        io.print(e)

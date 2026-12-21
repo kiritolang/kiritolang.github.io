@@ -1,0 +1,5 @@
+same VM True True [1, 2]
+fresh VM 0 b a 7 
+edited True
+cannot deserialize: cyclic class-definition dependency (a base class or class-variable initializer forms a cycle)
+f-string function 2 2

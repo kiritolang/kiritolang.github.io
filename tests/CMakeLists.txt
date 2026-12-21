@@ -165,10 +165,12 @@ kirito_test(bench bench/bench.cpp)
 # itself skipped without TLS. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
 set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers)
-# Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion uses up every
-# file descriptor, and the sanitizer runtime needs one of its own to inspect memory (it reports a false "invalid vptr");
-# recursion_limit_is_1000 pins the release call limit, which a sanitizer build lowers to 350 for its larger frames.
-set(no_sanitizer_scripts sys_createprocess_fd_exhaustion recursion_limit_is_1000)
+# Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion and
+# net_socket_fails_when_descriptors_run_out use up every file descriptor, and the sanitizer runtime needs one of its
+# own to inspect memory (it reports a false "invalid vptr"); recursion_limit_is_1000 pins the release call limit,
+# which a sanitizer build lowers to 350 for its larger frames.
+set(no_sanitizer_scripts sys_createprocess_fd_exhaustion net_socket_fails_when_descriptors_run_out
+    recursion_limit_is_1000)
 string(FIND "${CMAKE_CXX_FLAGS}" "-fsanitize" _kirito_sanitized)
 # The hand-written name lists below must name real goldens: a renamed golden would otherwise silently lose its
 # special handling (its gc1/noinl variant, its timeout, its exclusion).

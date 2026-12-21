@@ -1,0 +1,12 @@
+# The capture-volume budget that stops search() on a pathological pattern ((a?) x 500 then b, over 10000 a's)
+# also stops the scanning functions, findall and sub, with the same catchable error.
+var io = import("io")
+var regex = import("regex")
+var pat = "(a?)" * 500 + "b"
+var text = "a" * 10000
+for scan in [Function(): return regex.findall(pat, text), Function(): return regex.sub(pat, "", text)]:
+    try:
+        discard scan()
+        io.print("no error")
+    catch as e:
+        io.print(e)

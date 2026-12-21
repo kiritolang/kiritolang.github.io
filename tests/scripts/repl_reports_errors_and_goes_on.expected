@@ -1,0 +1,4 @@
+0
+True ['2']
+error: integer division by zero (line 1:11)
+error: expected an expression (line 1:10)

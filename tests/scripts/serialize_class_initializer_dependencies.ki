@@ -1,0 +1,53 @@
+# Loading classes whose class variables hold other values: a List (same VM, so the class is reconnected), and in a
+# fresh VM two classes whose helpers name each other (only a binding, so the loader builds one first and then the
+# other), and a class variable holding an instance of a class that is loaded later. A blob edited so that two
+# classes need each other is refused. A function defined inside an f-string keeps its source and round-trips.
+var io = import("io")
+var path = import("path")
+var serialize = import("serialize")
+var sys = import("sys")
+var helperA = Function(): return B()
+var helperB = Function(): return A()
+class A:
+    var make = [helperA]
+    var tag = "a"
+class B:
+    var make = [helperB]
+    var tag = "b"
+var items = [1, 2]
+class C:
+    var held = items
+class Point:
+    var _init_ = Function(self, x):
+        self.x = x
+var start = Point(7)
+class D:
+    var origin = start
+
+var same = serialize.loads(serialize.dumps([A, B, C]))
+io.print("same VM", same[0] == A, same[2] == C, same[2]().held)
+
+var blob = path.join(path.gettempdir(), "serialize_class_dependencies.blob")
+serialize.save([A, B, D], blob)
+var child = "var io = import(\"io\")\nvar serialize = import(\"serialize\")\nvar cs = serialize.load(\"" + blob.replace("\\", "\\\\") + "\")\nio.print(cs[0]().make[0]().tag, cs[1]().make[0]().tag, cs[2]().origin.x)\n"
+var program = path.join(path.gettempdir(), "serialize_class_dependencies_child.ki")
+with io.open(program, "w") as f:
+    discard f.write(child)
+var r = sys.createprocess([path.executable, program])
+io.print("fresh VM", r["code"], r["stdout"].strip(), r["stderr"].strip())
+discard path.remove(program)
+discard path.remove(blob)
+
+# In the blob of [A, B] the class A binds `make` to node 3 (the helper function) and B to node 7; pointing them at
+# the class nodes 5 and 1 makes each class's own initializer need the other class.
+var text = serialize.dumps([A, B])
+var cyclic = text.replace(" 1 A 1 1 2 3 ", " 1 A 1 1 2 5 ").replace(" 1 B 1 1 6 7 ", " 1 B 1 1 6 1 ")
+io.print("edited", cyclic != text)
+try:
+    discard serialize.loads(cyclic)
+catch as e:
+    io.print(e)
+
+var holder = []
+discard f"{holder.append(Function(x): return x + 1)}"
+io.print("f-string function", holder[0](1), serialize.loads(serialize.dumps(holder[0]))(1))

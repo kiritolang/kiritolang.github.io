@@ -218,7 +218,6 @@ public:
     // below keep Env/Instance/Module/Class on the full rescan (they grow only from source, never a
     // runtime loop, so they can't drive the quadratic). childrenInDirtyCards defaults to children().
     virtual void gcMarkCard(std::size_t /*entryIndex*/) {}
-    virtual void gcMarkAllCards() {}
     virtual void gcClearCards() {}
     virtual void childrenInDirtyCards(std::vector<Handle>& out) const { children(out); }
 

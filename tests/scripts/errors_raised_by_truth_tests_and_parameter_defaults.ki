@@ -1,0 +1,32 @@
+# A _bool_ that throws, met by every jump that tests truth (if, if not, while not, and, or, a conditional
+# expression), and a user throw from a parameter default: each error reaches the caller unchanged.
+var io = import("io")
+class Liar:
+    var _bool_ = Function(self):
+        throw "no truth here"
+var liar = Liar()
+var probes = [Function(): return 1 if not liar else 2, Function(): return liar and 1, Function(): return liar or 1,
+              Function(): return 1 if liar else 2]
+var ifnot = Function():
+    if not liar:
+        return 1
+    return 2
+var whilenot = Function():
+    while not liar:
+        return 1
+    return 2
+probes.append(ifnot)
+probes.append(whilenot)
+for probe in probes:
+    try:
+        discard probe()
+    catch as e:
+        io.print(e)
+var fails = Function(): throw "default failed"
+var f = Function(x = fails()):
+    return x
+try:
+    discard f()
+catch as e:
+    io.print(e)
+io.print(f(3))

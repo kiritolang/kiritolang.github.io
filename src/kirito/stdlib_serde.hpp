@@ -111,7 +111,7 @@ inline void flattenFunction(KiritoVM& vm, KiFunction& fn, Node& n, RootScope& ro
                             const std::function<uint32_t(Handle)>& visit, const char* verb) {
     if (fn.def().source.empty())
         throw KiritoError(std::string("cannot ") + verb + " this function: its source text was not "
-            "captured (functions defined inside an f-string are not serializable)");
+            "captured (a function built through the C++ API without its source)");
     n.tag = Tag::Function;
     n.s = fn.def().source;
     n.i = 0;  // a function has no definition-time (eager) free variables

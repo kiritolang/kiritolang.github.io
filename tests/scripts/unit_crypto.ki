@@ -193,3 +193,19 @@ var fuzzloop = Function():
         t = t + 1
     return "ok"
 io.print(fuzzloop())
+
+# ---- a hash outside the four, and a key of a family neither RSA nor EC (the Ed25519 key of RFC 8410, 10.3),
+# which the RSA and EC functions name by its OpenSSL short name ----
+var rsakey = c.rsagenerate(1024)
+var refused = Function(fn):
+    try:
+        discard fn()
+        return "accepted"
+    catch as e:
+        return String(e)
+io.print(refused(Function(): return c.rsasign(rsakey["private"], "m", "md5")))
+io.print(refused(Function(): return c.rsaverify(rsakey["public"], "m", "sig", "sha3")))
+var edprivate = "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEINTuctv5E1hK1bbY8fdp+K06/nwoy/HU++CXqI9EdVhC\n-----END PRIVATE KEY-----\n"
+var edpublic = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n"
+io.print(refused(Function(): return c.ecsign(edprivate, "m")))
+io.print(refused(Function(): return c.rsaverify(edpublic, "m", "sig")))

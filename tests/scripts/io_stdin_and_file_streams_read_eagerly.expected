@@ -1,0 +1,5 @@
+read hello
+lazy  world
+drained secondthird
+file ab
+pipe ['abc', 'defgh', '']

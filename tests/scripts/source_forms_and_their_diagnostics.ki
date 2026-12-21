@@ -1,0 +1,28 @@
+# Source forms that only a whole program can show, each run as its own file: a UTF-8 byte order mark and CR or
+# CRLF line ends (accepted), a switch on None, and the diagnostics of a stray character (printable or a raw
+# byte), a second comparison through `not in`, a missing expression, an f-string field with two statements and
+# a case label that is not a scalar, a parse error inside an f-string field, and an uncaught value whose _str_
+# fails.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var program = path.join(path.gettempdir(), "kirito_source_forms_and_diagnostics.ki")
+var run = Function(source, prefix = Bytes([])):
+    with io.open(program, "wb") as f:
+        discard f.write(prefix + Bytes(source, "utf-8"))
+    var r = sys.createprocess([path.executable, "-w", program])
+    var err = r["stderr"].replace(program, "<prog>").strip().split("\n")
+    return [r["code"], r["stdout"].strip(), err[-1]]
+
+io.print("bom", run("var io = import(\"io\")\nio.print(\"bom ok\")\n", Bytes([239, 187, 191])))
+io.print("cr", run("var io = import(\"io\")\rio.print(\"cr\")\r\nio.print(\"crlf\")\r\n"))
+io.print("switch none", run("var io = import(\"io\")\nswitch None:\n    case None:\n        io.print(\"none\")\n    default:\n        io.print(\"other\")\n"))
+io.print("stray", run("var x = 1 $ 2\n"))
+io.print("raw byte", run("var x = 1\x01\n"))
+io.print("chained", run("var b = 1 == 1 not in [True]\n"))
+io.print("missing", run("var x = )\n"))
+io.print("f-string", run("var s = f\"\"\"{1\n2}\"\"\"\n"))
+io.print("f-string parse", run("var s = f\"{1 +}\"\n"))
+io.print("failing _str_", run("class Bad:\n    var _str_ = Function(self): return String(1 // 0)\nthrow Bad()\n"))
+io.print("case label", run("switch 1:\n    case ...:\n        pass\n"))
+discard path.remove(program)

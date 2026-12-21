@@ -81,7 +81,6 @@ public:
     void clearElems() { elems.clear(); cards.clear(); }
 
     void gcMarkCard(std::size_t entryIndex) override { cards.mark(entryIndex); }
-    void gcMarkAllCards() override { cards.markAll(); }
     void gcClearCards() override { cards.clear(); }
     void childrenInDirtyCards(std::vector<Handle>& out) const override {
         cards.forEachDirtyRange(elems.size(), [&](std::size_t lo, std::size_t hi) {
@@ -345,7 +344,6 @@ public:
     }
     // Card virtuals — dirty-range rescan over `entries`, sharing children's per-entry emit (key then value).
     void gcMarkCard(std::size_t entryIndex) override { cards.mark(entryIndex); }
-    void gcMarkAllCards() override { cards.markAll(); }
     void gcClearCards() override { cards.clear(); }
     void childrenInDirtyCards(std::vector<Handle>& out) const override {
         cards.forEachDirtyRange(entries.size(), [&](std::size_t lo, std::size_t hi) {
@@ -561,7 +559,6 @@ public:
         for (const Entry& e : entries) if (e.value.generation != 0) out.push_back(e.value);
     }
     void gcMarkCard(std::size_t entryIndex) override { cards.mark(entryIndex); }
-    void gcMarkAllCards() override { cards.markAll(); }
     void gcClearCards() override { cards.clear(); }
     void childrenInDirtyCards(std::vector<Handle>& out) const override {
         cards.forEachDirtyRange(entries.size(), [&](std::size_t lo, std::size_t hi) {

@@ -1,0 +1,28 @@
+bytes setstate -> Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)
+bigint setstate -> BigInt _setstate_: cannot re-initialize an established BigInt (it is immutable once built)
+bigint attr -> type 'BigInt' has no attribute 'nosuch'
+datetime attr -> type 'DateTime' has no attribute 'nosuch'
+complex attr -> type 'Complex' has no attribute 'nosuch'
+complex vs string [False, True]
+tensor attr -> type 'Tensor' has no attribute 'nosuch'
+nograd attr -> type 'NoGradContext' has no attribute 'nosuch'
+slice attr -> type 'Slice' has no attribute 'nosuch'
+comb -> comb/perm result too large for Integer
+perm -> comb/perm result too large for Integer
+ljust -> ljust result too large
+center -> center result too large
+native _init_ Typed
+native _call_ -> 'Counted' has no length
+native _call_ keyword -> 'Counted' _call_ does not accept keyword arguments
+class Child(Base):
+  extra(self)
+  hello(self)
+sum -> sum expects numbers
+regex escape a.-c
+uniform -> expected a number
+bits vs float [True, False, True, True]
+inline assert None
+inline assert fails -> must be positive
+default rebinds [10, 10, 10]
+json number without digits -> JSON parse error: invalid number
+malformed format spec -> invalid format spec 'zz'

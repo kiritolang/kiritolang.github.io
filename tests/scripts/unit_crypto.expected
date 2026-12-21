@@ -33,3 +33,7 @@ True
 True
 True
 ok
+crypto: unknown hash 'md5' (use sha1/sha256/sha384/sha512)
+crypto: unknown hash 'sha3' (use sha1/sha256/sha384/sha512)
+ecsign: expected EC private key, got ED25519
+rsaverify: expected RSA public key, got ED25519

@@ -1,0 +1,14 @@
+ellipsis True True 1 True 1
+slice True True False
+function True True True True <function> [<function len>]
+class True False True
+super Super True <Super object> True False
+eager filter 6
+eager map 6
+eager iter 10
+eager zip ['a', 'b']
+eager enumerate [0, 'a']
+iter <iterator> True True False
+filter <filter object> True True False
+zip <zip object> True True False
+enumerate <enumerate object> True True False

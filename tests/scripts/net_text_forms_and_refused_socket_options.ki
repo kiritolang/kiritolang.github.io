@@ -1,0 +1,84 @@
+# Paths of net that no other golden reached: the text of a Response and a Session (and their references kept
+# through a collection), Session.request, a files entry whose name is not a String, the port of a bracketed IPv6
+# URL, host names that cannot be resolved for bind/sendto ("a..b" fails in the resolver itself, without DNS),
+# and socket options the system refuses (a TCP option on a UDP socket, a timeout on a descriptor that is not a
+# socket). The system's own error text varies by platform, so only the part Kirito writes is printed.
+var io = import("io")
+var net = import("net")
+var sys = import("sys")
+var parallel = import("parallel")
+
+var serve = Function(fd):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        target = request.split("\r\n")[0].split(" ")[1]
+        c.send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        c.close()
+
+var churn = Function():
+    var keep = []
+    for i in range(200000):
+        keep.append([i])
+        if len(keep) > 64:
+            keep.clear()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach())
+    var r = net.get(base + "/one", {"timeout": 5})
+    var s = net.Session()
+    var viaSession = s.request("GET", base + "/two", {"timeout": 5}).text
+    var filesError = ""
+    try:
+        discard net.post(base + "/three", {"files": {"upload": [123, "content"]}, "timeout": 5})
+    catch as e:
+        filesError = String(e)
+    discard net.get(base + "/quit")
+    discard server.join()
+    churn()       # collections while r and s are live trace their references
+    io.print(r, r.status, r.text, Bool(r), r == r)
+    io.print(s, viaSession)
+    io.print(filesError)
+    var u = net.udpsocket()
+    for attempt in [Function(): u.bind("a..b", 0), Function(): u.sendto("x", "a..b", 9)]:
+        try:
+            attempt()
+        catch as e:
+            io.print(String(e).split("': ")[0] + "'")
+    try:
+        discard u.getsockopt("nodelay")
+    catch as e:
+        io.print(String(e).split(": ")[0])
+    try:
+        u.setnodelay(True)
+    catch as e:
+        io.print(String(e).split(": ")[0])
+    u.close()
+    for url in ["http://[::1]:x/", "http://[::1]:99999/"]:
+        try:
+            discard net.get(url)
+        catch as e:
+            io.print(e)
+    if sys.platform != "windows":
+        var notasocket = net.fromfd(2)
+        try:
+            notasocket.settimeout(1)
+        catch as e:
+            io.print(String(e).split(": ")[0])
+        discard notasocket.detach()
+    else:
+        io.print("settimeout failed")

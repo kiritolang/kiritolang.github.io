@@ -1,0 +1,20 @@
+# A Matrix or ComplexMatrix product whose operands are within the 16M-element cap but whose result is not
+# (4097 x 1 times 1 x 4097 = 16785409 elements > 16777216) is refused; past the 64M-element tensor cap (8193 x 8193)
+# the engine refuses it before allocating.
+var io = import("io")
+var matrix = import("matrix")
+var complex = import("complex")
+try:
+    discard matrix.ones(4097, 1) * matrix.ones(1, 4097)
+catch as e:
+    io.print(e)
+try:
+    discard complex.ones(4097, 1) * complex.ones(1, 4097)
+catch as e:
+    io.print(e)
+io.print((matrix.ones(4096, 1) * matrix.ones(1, 4096)).shape(), 4096 * 4096 == 16777216)
+for mod in [matrix, complex]:
+    try:
+        discard mod.ones(8193, 1) * mod.ones(1, 8193)
+    catch as e:
+        io.print(e)

@@ -1,0 +1,49 @@
+# Command-line and environment paths no other golden reached: the import directories from --lib=DIR (the joined
+# form), KIRITO_PATH with empty entries, and a package directory under ~/.kirito/packages; KIRITO_HASH_SEED; and
+# three warnings of the analyzer (a constant key repeated in a dict literal, a variable read in its own
+# initializer, a discarded call of a function that returns a value, but not of one annotated `-> None`).
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var time = import("time")
+var root = path.join(path.gettempdir(), "kirito_cli_paths_" + String(time.timens()))
+var program = path.join(root, "main.ki")
+var lib = path.join(root, "lib")
+var second = path.join(root, "second")
+var home = path.join(root, "home")
+var pkg = path.join(home, ".kirito", "packages", "mypkg")
+for d in [root, lib, second, pkg]:
+    discard path.mkdir(d, existok = True)
+var put = Function(file, text):
+    with io.open(file, "w") as f:
+        discard f.write(text)
+put(path.join(lib, "fromlib.ki"), "var name = \"fromlib\"\n")
+put(path.join(second, "fromenv.ki"), "var name = \"fromenv\"\n")
+put(path.join(pkg, "mypkg.ki"), "var name = \"mypkg\"\n")
+var ki = Function(options, source):
+    put(program, source)
+    var r = sys.createprocess([path.executable] + options + [program])
+    return [r["code"], r["stdout"].strip(), r["stderr"].replace(program, "<prog>").strip()]
+
+var imports = "var io = import(\"io\")\nio.print(import(\"fromlib\").name, import(\"fromenv\").name, import(\"mypkg\").name)\n"
+var sep = ";" if sys.platform == "windows" else ":"
+sys.setenv("KIRITO_PATH", sep + sep + second + sep)
+var homeVar = "USERPROFILE" if sys.platform == "windows" else "HOME"
+var oldHome = sys.getenv(homeVar)
+sys.setenv(homeVar, home)
+io.print("paths", ki(["--lib=" + lib], imports))
+sys.setenv(homeVar, oldHome if oldHome != None else "")
+sys.setenv("KIRITO_PATH", "")
+
+sys.setenv("KIRITO_HASH_SEED", "0x2a")
+var seeded = "var io = import(\"io\")\nio.print(len({\"a\": 1, \"b\": 2, \"c\": 3}), sorted({3, 1, 2}))\n"
+io.print("hash seed", ki([], seeded))
+sys.setenv("KIRITO_HASH_SEED", "")
+
+var warned = "var io = import(\"io\")\nvar d = {\"a\": 1, \"a\": 2}\nio.print(d)\n"
+io.print("duplicate key", ki([], warned))
+var own = ki([], "var zz = zz\n")
+io.print("own initializer", own[0], own[2].split("\n")[0])
+var discarded = "var nothing = Function() -> None:\n    pass\nvar value = Function() -> Integer:\n    return 1\nnothing()\nvalue()\n"
+io.print("discarded", ki([], discarded))
+discard path.rmtree(root)

@@ -87,7 +87,7 @@
       "binaryDir": "${sourceDir}/build-cov",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "",
-        "CMAKE_CXX_FLAGS": "-O0 -g --coverage -pipe -Wall -Wextra -Werror",
+        "CMAKE_CXX_FLAGS": "-O0 -g --coverage -DKIRITO_GCOV_DUMP -pipe -Wall -Wextra -Werror",
         "CMAKE_EXE_LINKER_FLAGS": "--coverage",
         "KIRITO_ENABLE_TLS": "ON"
       }

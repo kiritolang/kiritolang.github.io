@@ -1,0 +1,31 @@
+# Built-in objects through the paths no other golden took: the truth, text and equality of Ellipsis, Slice,
+# functions, modules, classes, the parent view of _super_() and the lazy iterators (filter, zip, enumerate, iter),
+# and the consumers that take any iterable eagerly (math.prod, Random.choice), which drain those iterators.
+var io = import("io")
+var math = import("math")
+var random = import("random")
+var ident = Function(x): return x
+io.print("ellipsis", Bool(...), ... == ..., {...: 1}[...], {...} == {...}, len({..., ...}))
+io.print("slice", Bool(slice(1, 2)), slice(1, 2) == slice(1, 2), slice(1, 2) == slice(1, 3))
+io.print("function", Bool(ident), Bool(Function(): return 1), Bool(len), Bool(io), ident, [len])
+class Base:
+    var tag = "base"
+class Child(Base):
+    var parent = Function(self):
+        return self._super_()
+io.print("class", Base == Base, Base == Child, Base != Child)
+var view = Child().parent()
+io.print("super", type(view), Bool(view), String(view), view == view, view == Child().parent())
+io.print("eager filter", math.prod(filter(Function(x): return x > 1, [1, 2, 3])))
+io.print("eager map", math.prod(map(Function(x): return x + 1, [1, 2])))
+io.print("eager iter", math.prod(iter([2, 5])))
+io.print("eager zip", random.Random(1).choice(zip(["a"], ["b"])))
+io.print("eager enumerate", random.Random(1).choice(enumerate(["a"])))
+var it = iter([1])
+io.print("iter", it, Bool(it), it == it, it == iter([1]))
+var fl = filter(ident, [1])
+io.print("filter", fl, Bool(fl), fl == fl, fl == filter(ident, [1]))
+var z = zip([1], [2])
+io.print("zip", z, Bool(z), z == z, z == zip([1], [2]))
+var en = enumerate([1])
+io.print("enumerate", en, Bool(en), en == en, en == enumerate([1]))

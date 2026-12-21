@@ -1,0 +1,62 @@
+# Small paths of the core and the numeric types that no other golden reached: _setstate_ on an established Bytes
+# or BigInt, the error for an unknown attribute of several native types, Complex against a non-number, comb past
+# the Integer range, padding whose result would pass the size cap, a class whose _init_ or _call_ is a native
+# function, inspect of a class with a base, sum mixing a Complex and a String, a literal escape in a regex
+# replacement, a non-number for Random.uniform, Bits against a fractional Float, an inline assert, and a
+# parameter default whose function rebinds a module variable, a JSON number with no digit, and a malformed
+# constant format spec (a run-time error).
+var io = import("io")
+var int = import("int")
+var time = import("time")
+var complex = import("complex")
+var tensor = import("tensor")
+var math = import("math")
+var regex = import("regex")
+var random = import("random")
+var bits = import("bits")
+var show = Function(label, fn):
+    try:
+        io.print(label, fn())
+    catch as e:
+        io.print(label, "->", e)
+
+show("bytes setstate", Function(): return Bytes([1])._setstate_("x"))
+show("bigint setstate", Function(): return int.BigInt(5)._setstate_("7"))
+show("bigint attr", Function(): return int.BigInt(5).nosuch)
+show("datetime attr", Function(): return time.datetime(0).nosuch)
+show("complex attr", Function(): return complex.Complex(1, 2).nosuch)
+show("complex vs string", Function(): return [complex.Complex(1, 0) == "x", complex.Complex(1, 0) != "x"])
+show("tensor attr", Function(): return tensor.zeros([1]).nosuch)
+show("nograd attr", Function(): return tensor.nograd().nosuch)
+show("slice attr", Function(): return slice(1, 2).nosuch)
+show("comb", Function(): return math.comb(100, 50))
+show("perm", Function(): return math.perm(30, 20))
+show("ljust", Function(): return "a".ljust(268435456, "é"))
+show("center", Function(): return "a".center(268435456, "é"))
+
+class Typed:
+    var _init_ = type
+show("native _init_", Function(): return type(Typed()))
+class Counted:
+    var _call_ = len
+show("native _call_", Function(): return Counted()())
+show("native _call_ keyword", Function(): return Counted()(x = 1))
+class Base:
+    var hello = Function(self): return "hi"
+class Child(Base):
+    var extra = Function(self): return 1
+io.print(inspect(Child))
+show("sum", Function(): return sum([complex.Complex(1, 1), "x"]))
+show("regex escape", Function(): return regex.sub("b", "\\.\\-", "abc"))
+show("uniform", Function(): return random.Random(1).uniform("a", 1))
+show("bits vs float", Function(): return [bits.u8(3) < 3.5, bits.u8(3) > 3.5, bits.u8(3) <= 3.5, bits.u8(4) > 3.5])
+var check = Function(x): assert x > 0, "must be positive"
+show("inline assert", Function(): return check(1))
+show("inline assert fails", Function(): return check(-1))
+var counter = 0
+var bump = Function(n = (Function(): counter = counter + 10)()):
+    return counter
+show("default rebinds", Function(): return [bump(), bump(5), counter])
+var json = import("json")
+show("json number without digits", Function(): return [json.loads("-."), json.loads("-e")])
+show("malformed format spec", Function(): return f"{5:zz}")

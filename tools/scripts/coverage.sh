@@ -5,8 +5,11 @@
 # the error cases through CTest (the same runners, sidecars and TLS lists as the gate), then lists every line of
 # src/kirito/*.hpp and main.cpp that no test reached. Each such line needs a test, or a recorded reason why no
 # program can reach it (the audit record). The C++ unit tests are left out on purpose: the question is what a
-# Kirito program can exercise. Blind spot: an inline function that nothing in `ki` calls is never compiled, so gcov
-# does not see it at all (it is neither counted nor listed).
+# Kirito program can exercise. Blind spots: an inline function that nothing in `ki` calls is never compiled, so gcov
+# does not see it at all (it is neither counted nor listed); and the child side of a fork (before its exec) runs in a
+# process that never writes counters, so it is always listed. sys.exit ends with std::_Exit, which skips gcov's
+# atexit dump; the preset defines KIRITO_GCOV_DUMP so that it writes the counters first. A template is listed once per
+# instantiation, so a line can appear several times.
 #
 # Usage: tools/scripts/coverage.sh [--jobs N] [--list FILE]
 #   --jobs N    tests run in parallel (default: 4; the build itself is one translation unit)

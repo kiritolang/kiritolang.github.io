@@ -1,0 +1,5 @@
+paths [0, 'fromlib fromenv mypkg', '']
+hash seed [0, '3 [1, 2, 3]', '']
+duplicate key [0, "{'a': 2}", '<prog>:2:18: warning: duplicate key in dict literal (an earlier entry is overwritten)']
+own initializer 1 <prog>:1:1: warning: variable 'zz' is used in its own initializer (reads the unassigned new binding)
+discarded [0, '', "<prog>:6:6: warning: result of expression is unused; prefix with 'discard' to ignore it intentionally"]

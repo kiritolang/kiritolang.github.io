@@ -1,0 +1,44 @@
+add b [[1.0+2.0i, 4.0+0.0i], [3.0+1.0i, 2.0-2.0i]]
+sub b [[1.0+0.0i, 0.0+0.0i], [3.0-1.0i, -2.0-2.0i]]
+mul b [[-1.0+1.0i, 4.0+0.0i], [0.0+3.0i, 0.0-4.0i]]
+div b [[1.0-1.0i, 1.0+0.0i], [0.0-3.0i, 0.0-1.0i]]
+div same [[1.0+0.0i, 1.0+0.0i], [1.0+0.0i, 1.0+0.0i]]
+neg [[-1.0-1.0i, -2.0+0.0i], [-3.0+0.0i, -0.0+2.0i]]
+conj [[1.0-1.0i, 2.0+0.0i], [3.0+0.0i, 0.0+2.0i]]
+broadcastto [[0.0+1.0i, 2.0+0.0i], [0.0+1.0i, 2.0+0.0i]]
+batch matmul [[[1.0+1.0i, 2.0+0.0i], [3.0+0.0i, 0.0-2.0i]], [[2.0+2.0i, 4.0+0.0i], [6.0+0.0i, 0.0-4.0i]]]
+index row [1.0+1.0i, 2.0+0.0i]
+index scalar 3.0+0.0i
+mask [1.0+1.0i, 0.0-2.0i]
+take [[3.0+0.0i, 0.0-2.0i], [3.0+0.0i, 0.0-2.0i]]
+take axis1 [[2.0+0.0i], [0.0-2.0i]]
+flip [[3.0+0.0i, 0.0-2.0i], [1.0+1.0i, 2.0+0.0i]]
+repeat [[1.0+1.0i, 2.0+0.0i], [1.0+1.0i, 2.0+0.0i], [3.0+0.0i, 0.0-2.0i], [3.0+0.0i, 0.0-2.0i]]
+tile [[1.0+1.0i, 2.0+0.0i, 1.0+1.0i, 2.0+0.0i], [3.0+0.0i, 0.0-2.0i, 3.0+0.0i, 0.0-2.0i]]
+concat [[1.0+1.0i, 2.0+0.0i], [3.0+0.0i, 0.0-2.0i], [5.0+0.0i, 6.0+0.0i]]
+dot 6.0+2.0i
+dot mixed 6.0+2.0i
+sum0 [4.0+1.0i, 2.0-2.0i]
+mean0 [2.0+0.5i, 1.0-1.0i]
+mean 1.5-0.25i
+mean empty -> mean of an empty tensor
+prod0 [3.0+3.0i, 0.0-4.0i]
+e sum0 [0.0, 0.0]
+ez sum0 [0.0+0.0i, 0.0+0.0i]
+ez mean0 -> zero-size reduction: cannot reduce over an empty axis
+e ptp0 -> zero-size reduction: cannot reduce over an empty axis
+e all0 [1.0, 1.0]
+e any0 [0.0, 0.0]
+e max0 -> zero-size reduction: cannot reduce over an empty axis
+e min0 -> zero-size reduction: cannot reduce over an empty axis
+e prod0 [1.0, 1.0]
+ez prod0 [1.0+0.0i, 1.0+0.0i]
+logicaland [[1.0, 0.0], [1.0, 0.0]]
+sign grad [0.0, 0.0, 0.0]
+<tensor grad-mode> <nograd>
+tensordot axes -> tensordot: axes must be an Integer or a [a-axes, b-axes] pair
+tensordot axis list -> tensordot: axes must be an Integer or a List of Integers
+full complex grad -> gradients are Float-only (a Complex tensor cannot require grad)
+eye complex grad -> gradients are Float-only (a Complex tensor cannot require grad)
+full grad True
+eye grad True
