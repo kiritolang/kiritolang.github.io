@@ -29,24 +29,18 @@ int main() {
         CHECK(hot.gcMajorCount() > 0);     // threshold=1 forces MAJOR collections too (pins both cadences)
     }
 
-    // ---- setInliningEnabled has teeth: with inlining ON an inlined call leaves NO separate traceback
-    //      frame; `--no-inline` (OFF) restores it. So the on==off value differential is NON-vacuous — the
-    //      two modes really do execute differently — while the RESULT (the thrown error) is identical.
-    //      Frame count is observed the only way a program can: via sys.traceback() after a Kirito catch.
-    auto frameCount = [](bool inlining) -> long {
+    // ---- setInliningEnabled has teeth: an InlineFunction that calls itself cannot be inlined, which is a
+    //      compile error with inlining ON; with it OFF every InlineFunction is a Function and the program runs.
+    //      (An error inside an inlined call shows the same traceback frames either way, so frames cannot
+    //      tell the modes apart.)
+    auto recursiveInline = [](bool inlining) -> std::string {
         KiritoVM vm; vm.installStandardLibrary(); vm.setInliningEnabled(inlining);
-        const char* prog =
-            "var sys = import(\"sys\")\n"
-            "var f = Function():\n return (Function(x): return x // 0)(1)\n"   // an inlinable throwing lambda
-            "var n = 0\n"
-            "try:\n discard f()\ncatch as e:\n"
-            " for line in sys.traceback().split(\"\\n\"):\n  if \", in \" in line:\n   n = n + 1\n"
-            "n";
-        return std::stol(vm.stringify(vm.runSource(prog)));
+        try {
+            return vm.stringify(vm.runSource("var f = InlineFunction(x): return 0 if x == 0 else f(x - 1)\nf(3)"));
+        } catch (const KiritoError& e) { return e.what(); }
     };
-    long framesOn = frameCount(true), framesOff = frameCount(false);
-    CHECK(framesOn >= 1);                 // at least the enclosing function's own frame
-    CHECK(framesOff == framesOn + 1);     // --no-inline restores exactly the inlined lambda's frame
+    CHECK(recursiveInline(false) == "0");
+    CHECK(recursiveInline(true).find("it is recursive") != std::string::npos);
     // the error itself is identical regardless of the flag (inlining changes frames/speed, not results)
     auto errText = [](bool inlining) -> std::string {
         KiritoVM vm; vm.installStandardLibrary(); vm.setInliningEnabled(inlining);

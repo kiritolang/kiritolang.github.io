@@ -270,7 +270,7 @@ String(keep[0]) + String(keep[1][1]) + String(keep[2]["k"])
         // A native method's DEFAULTS (compare's rel_tol/abs_tol) — only reachable when a caller
         // omits the argument, so an all-positional call papered over it.
         CHECK(vm.stringify(vm.runSource("(5).compare(5)")) == "True");
-        CHECK(vm.stringify(vm.runSource("(5).compare(5, rel_tol = -1.0)")) == "True");
+        CHECK(vm.stringify(vm.runSource("(5).compare(6, rel_tol = 0.5)")) == "True");   // abs_tol from its default
         CHECK(vm.stringify(vm.runSource("(1.0).compare(1.5, rel_tol = 0.0)")) == "False");
         CHECK(vm.stringify(vm.runSource(
             "var T = import(\"tensor\")\nT.ones([2]).compare(T.ones([2]))")) == "True");
