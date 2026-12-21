@@ -45,7 +45,7 @@
             <Keywords name="Keywords1">and as assert break case catch class continue default discard elif else finally for if in not or pass return switch throw todo try var while with Function InlineFunction</Keywords>
             <Keywords name="Keywords2">True False None self arglist argmain</Keywords>
             <Keywords name="Keywords3">Bool Bytes Dict Float Integer List Set StopIteration String</Keywords>
-            <Keywords name="Keywords4">abs all any bin bitand bitnot bitor bitxor chr divmod enumerate filter format fromhex hasattr hex id import inspect isinstance iter len map max min oct ord pow range reversed round shl shr slice sorted sum type zip</Keywords>
+            <Keywords name="Keywords4">abs all any bin chr divmod enumerate filter format fromhex hasattr hex id import inspect isinstance iter len map max min oct ord pow range reversed round slice sorted sum type zip</Keywords>
             <Keywords name="Keywords5">_init_ _str_ _add_ _sub_ _mul_ _div_ _floordiv_ _mod_ _pow_ _eq_ _ne_ _lt_ _le_ _gt_ _ge_ _neg_ _not_ _bool_ _call_ _getitem_ _setitem_ _len_ _contains_ _iter_ _next_ _enter_ _exit_ _hash_ _super_ _getstate_ _setstate_</Keywords>
             <Keywords name="Keywords6">arg base64 bisect collections complex copy crypto csv dump enum functools gzip hash heapq int io itertools json math matrix net parallel path random regex semver serialize statistics string sys tabular tee tensor textwrap time xml zlib</Keywords>
             <Keywords name="Keywords7"></Keywords>

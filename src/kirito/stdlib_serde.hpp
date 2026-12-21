@@ -218,7 +218,7 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                 if (auto gs = serdeMethod(vm, h, "_getstate_")) {
                     Handle state = roots.add(vm.arena().deref(*gs).call(vm, {}));
                     n.tag = Tag::Stateful;
-                    n.s = o.typeName();
+                    n.s = o.serialTypeName();
                     n.links.push_back(visit(state));
                     break;
                 }

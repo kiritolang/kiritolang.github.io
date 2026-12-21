@@ -3,6 +3,7 @@
 # Covers: normal use, edge/boundary cases, and hardening (bad input MUST raise the correct message).
 
 var io = import("io")
+var bits = import("bits")
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -337,18 +338,19 @@ assert "oct expects an Integer" in emsg(Function(): return oct(1.5)), "oct float
 # ============================================================================
 # bitand / bitor / bitxor / bitnot / shl / shr
 # ============================================================================
-assert bitand(12, 10) == 8, "bitand"
-assert bitor(12, 10) == 14, "bitor"
-assert bitxor(12, 10) == 6, "bitxor"
-assert bitnot(0) == -1 and bitnot(5) == -6, "bitnot (~a == -a-1)"
-assert shl(1, 4) == 16, "shl"
-assert shl(1, 64) == 0, "shl >= 64 clears all bits"
-assert shr(-8, 1) == -4, "shr arithmetic (sign-preserving)"
-assert shr(1, 64) == 0 and shr(-1, 64) == -1, "shr >= 64 fills with sign"
-assert "negative shift count" in emsg(Function(): return shl(1, -1)), "shl negative count throws"
-assert "negative shift count" in emsg(Function(): return shr(1, -1)), "shr negative count throws"
-assert "must be an Integer" in emsg(Function(): return bitand(1.0, 2)), "bitand float throws"
-assert "must be an Integer" in emsg(Function(): return bitor(1, "x")), "bitor non-int throws"
+assert bits.bitand(12, 10) == 8, "bitand"
+assert bits.bitor(12, 10) == 14, "bitor"
+assert bits.bitxor(12, 10) == 6, "bitxor"
+assert bits.bitnot(0) == -1 and bits.bitnot(5) == -6, "bitnot (~a == -a-1)"
+assert bits.shl(1, 4) == 16, "shl"
+assert bits.shl(bits.u64(1), 64) == 0, "shl of a u64 by >= 64 clears all bits"
+assert "integer overflow: shl(1, 64)" in emsg(Function(): return bits.shl(1, 64)), "Integer shl past the range throws"
+assert bits.shr(-8, 1) == -4, "shr arithmetic (sign-preserving)"
+assert bits.shr(1, 64) == 0 and bits.shr(-1, 64) == -1, "shr >= 64 fills with sign"
+assert "negative shift count" in emsg(Function(): return bits.shl(1, -1)), "shl negative count throws"
+assert "negative shift count" in emsg(Function(): return bits.shr(1, -1)), "shr negative count throws"
+assert "must be an Integer" in emsg(Function(): return bits.bitand(1.0, 2)), "bitand float throws"
+assert "must be an Integer" in emsg(Function(): return bits.bitor(1, "x")), "bitor non-int throws"
 
 # ============================================================================
 # ord / chr (round-trip, unicode, boundaries)

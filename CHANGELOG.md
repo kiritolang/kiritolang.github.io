@@ -71,6 +71,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   number); both used to be accepted.
 - An empty Set prints `Set()`, no longer `{}` like an empty Dict.
 - `Float("1e400")` is `inf`, like the literal; `Float("nan(1)")` throws.
+- The bit builtins `bitand`, `bitor`, `bitxor`, `bitnot`, `shl` and `shr` moved to the new `bits` module
+  (`bits.shl(1, 8)`); the global names are gone. On Integers `bits.shl` throws when the result leaves the
+  Integer range (`shl(1, 63)` was `-2**63`, `shl(1, 64)` was `0`); a `bits` type wraps instead.
 
 ### Language
 
@@ -98,6 +101,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `Object::hash()` and `Value::hash()` return `kirito::HashValue`: 64 bits everywhere, and the same type as
   before on 64-bit targets.
 - New: `KiritoVM::setInliningEnabled` / `inliningEnabled`, `KiritoDispatcher::setInliningEnabled`.
+- New module `bits`: fixed-width integers that wrap modulo 2**width. `bits.Bits(width, signed = False)` makes
+  a type of 1 to 65536 bits; `u8` to `u128` and `i8` to `i128` are ready made. Values have the operators,
+  `bitand` and the other bit functions, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `cast`, `field`, bytes in
+  either order and hex, compare and hash by value with Integer, BigInt and Float, and can be serialized.
+- `Object::serialTypeName()`: the name a native type's state is stored under (default: its type name).
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
 
 ### Example programs

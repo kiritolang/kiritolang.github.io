@@ -50,6 +50,7 @@ io.print(type(True))
 
 # expanded math
 var m = import("math")
+var bits = import("bits")
 io.print(m.cbrt(27))
 io.print(import("math").lcm(4, 6))
 io.print(import("math").trunc(3.9))
@@ -57,28 +58,28 @@ io.print(import("math").isnan(0.0))
 io.print(import("math").copysign(3.0, -1.0))
 
 # --- bitwise integer builtins ---
-io.print(bitand(12, 10))
-io.print(bitor(12, 10))
-io.print(bitxor(12, 10))
-io.print(bitnot(0))
-io.print(bitnot(5))
-io.print(shl(1, 8))
-io.print(shr(256, 4))
-io.print(shr(-8, 1))          # arithmetic (sign-preserving) right shift
-io.print(shl(1, 64))          # shifting past the width is well-defined
-io.print(shr(1, 64))
-io.print(shr(-1, 100))        # sign fill
-io.print(hex(bitor(15, 240)))
-io.print(bitand(a=12, b=10))  # signatured -> keyword args
+io.print(bits.bitand(12, 10))
+io.print(bits.bitor(12, 10))
+io.print(bits.bitxor(12, 10))
+io.print(bits.bitnot(0))
+io.print(bits.bitnot(5))
+io.print(bits.shl(1, 8))
+io.print(bits.shr(256, 4))
+io.print(bits.shr(-8, 1))          # arithmetic (sign-preserving) right shift
+io.print(bits.shl(bits.u64(1), 64))   # shifting a u64 past its width is well-defined
+io.print(bits.shr(1, 64))
+io.print(bits.shr(-1, 100))        # sign fill
+io.print(hex(bits.bitor(15, 240)))
+io.print(bits.bitand(a=12, b=10))  # signatured -> keyword args
 try:
-    discard bitand(1.5, 2)    # non-Integer rejected
+    discard bits.bitand(1.5, 2)    # non-Integer rejected
 catch as e:
     io.print(e)
 try:
-    discard bitor("x", 1)
+    discard bits.bitor("x", 1)
 catch as e:
     io.print(e)
 try:
-    discard shl(1, -2)        # negative shift rejected
+    discard bits.shl(1, -2)        # negative shift rejected
 catch as e:
     io.print(e)

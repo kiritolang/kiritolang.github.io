@@ -17,6 +17,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -66,11 +67,12 @@ ok(divmod(-7, 3) == [-3, 2], "divmod(-7, 3) floors toward -inf")
 ok(divmod(7, -3) == [-3, -2], "divmod(7, -3) negative divisor")
 ok(7 % -3 == -2 and -7 % -3 == -1, "% takes sign of a negative divisor")
 # bitwise builtins at the bit boundaries (no operators in the language).
-ok(bitnot(imax) == imin and bitnot(imin) == imax, "bitnot flips the int64 bounds")
-ok(shl(1, 63) == imin, "shl(1, 63) sets the sign bit")
-ok(shl(1, 64) == 0, "shl by the full width clears all bits")
-ok(shr(-8, 100) == -1, "arithmetic shr of a negative saturates to -1")
-ok(bitxor(0xFF, 0xFF) == 0, "bitxor self is 0")
+ok(bits.bitnot(imax) == imin and bits.bitnot(imin) == imax, "bitnot flips the int64 bounds")
+ok(bits.shl(bits.i64(1), 63) == imin, "shl on i64 sets the sign bit")
+ok(bits.shl(bits.u64(1), 64) == 0, "shl of a u64 by the full width clears all bits")
+ok(throws(Function(): return bits.shl(1, 63)), "Integer shl into the sign bit throws")
+ok(bits.shr(-8, 100) == -1, "arithmetic shr of a negative saturates to -1")
+ok(bits.bitxor(0xFF, 0xFF) == 0, "bitxor self is 0")
 # Integer.compare — negative/zero tolerances, 3-arg positional, exact-int vs float.
 ok(throws(Function(): return (5).compare(5, rel_tol = -1.0)), "compare with a negative rel_tol throws")
 ok(throws(Function(): return (5).compare(6, abs_tol = -1.0)), "compare with a negative abs_tol throws")

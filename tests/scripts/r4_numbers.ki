@@ -21,6 +21,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 
 # Returns True iff calling f() throws (any error). Used for every must-throw probe.
 var throws = Function(f) -> Bool:
@@ -306,25 +307,27 @@ assert throws(Function(): return oct(True)), "oct(Bool) throws (Bool not an Inte
 # ============================================================================
 # Bitwise builtins (no &/|/^/~/<</>> operators) — full 64-bit two's complement
 # ============================================================================
-assert bitand(12, 10) == 8 and bitor(12, 10) == 14 and bitxor(12, 10) == 6, "bitand/or/xor"
-assert bitnot(0) == -1 and bitnot(5) == -6 and bitnot(-1) == 0, "bitnot == -a - 1"
-assert bitand(0xFF, 0x0F) == 15 and bitor(0x0F, 0xF0) == 0xFF, "bitand/or on hex masks"
-assert bitxor(0xFF, 0xFF) == 0 and bitxor(5, 0) == 5, "bitxor identities"
-assert bitnot(imin) == imax and bitand(imin, -1) == imin, "bitwise at INT64_MIN"
-assert bitand(a = 12, b = 10) == 8 and bitnot(a = 5) == -6, "bitwise keyword args"
+assert bits.bitand(12, 10) == 8 and bits.bitor(12, 10) == 14 and bits.bitxor(12, 10) == 6, "bitand/or/xor"
+assert bits.bitnot(0) == -1 and bits.bitnot(5) == -6 and bits.bitnot(-1) == 0, "bitnot == -a - 1"
+assert bits.bitand(0xFF, 0x0F) == 15 and bits.bitor(0x0F, 0xF0) == 0xFF, "bitand/or on hex masks"
+assert bits.bitxor(0xFF, 0xFF) == 0 and bits.bitxor(5, 0) == 5, "bitxor identities"
+assert bits.bitnot(imin) == imax and bits.bitand(imin, -1) == imin, "bitwise at INT64_MIN"
+assert bits.bitand(a = 12, b = 10) == 8 and bits.bitnot(a = 5) == -6, "bitwise keyword args"
 # Shifts
-assert shl(1, 8) == 256 and shl(1, 0) == 1 and shl(3, 2) == 12, "shl"
-assert shr(256, 4) == 16 and shr(-8, 1) == -4 and shr(7, 0) == 7, "shr is arithmetic (sign-filling)"
-assert shl(1, 63) == imin, "shl(1, 63) sets the sign bit"
-assert shl(1, 64) == 0 and shr(256, 64) == 0, "shift >= width clears all bits"
-assert shr(-1, 64) == -1 and shr(-1, 100) == -1, "arithmetic shift of -1 stays -1"
-assert shl(1, 1000) == 0 and shl(1, imax) == 0, "huge shl count clears to 0 (no UB)"
-assert shr(-8, 1000) == -1 and shr(-8, imax) == -1, "huge shr of a negative stays -1"
-assert shl(a = 1, n = 8) == 256 and shr(a = 256, n = 4) == 16, "shift keyword args"
-assert throws(Function(): return shl(1, -1)), "shl negative shift count throws"
-assert throws(Function(): return shr(1, -1)), "shr negative shift count throws"
-assert throws(Function(): return bitand(1.0, 2)), "bitand(Float, ...) throws"
-assert throws(Function(): return shl("1", 2)), "shl(String, ...) throws"
+assert bits.shl(1, 8) == 256 and bits.shl(1, 0) == 1 and bits.shl(3, 2) == 12, "shl"
+assert bits.shr(256, 4) == 16 and bits.shr(-8, 1) == -4 and bits.shr(7, 0) == 7, "shr is arithmetic (sign-filling)"
+assert bits.shl(bits.i64(1), 63) == imin, "shl on i64 sets the sign bit"
+assert throws(Function(): return bits.shl(1, 63)), "Integer shl into the sign bit throws"
+assert bits.shl(bits.u64(1), 64) == 0 and bits.shr(256, 64) == 0, "shift >= width clears all bits"
+assert bits.shr(-1, 64) == -1 and bits.shr(-1, 100) == -1, "arithmetic shift of -1 stays -1"
+assert bits.shl(bits.u64(1), 1000) == 0 and bits.shl(bits.u64(1), imax) == 0, "huge shl count clears a u64 to 0 (no UB)"
+assert throws(Function(): return bits.shl(1, imax)), "huge Integer shl count throws (no UB)"
+assert bits.shr(-8, 1000) == -1 and bits.shr(-8, imax) == -1, "huge shr of a negative stays -1"
+assert bits.shl(a = 1, n = 8) == 256 and bits.shr(a = 256, n = 4) == 16, "shift keyword args"
+assert throws(Function(): return bits.shl(1, -1)), "shl negative shift count throws"
+assert throws(Function(): return bits.shr(1, -1)), "shr negative shift count throws"
+assert throws(Function(): return bits.bitand(1.0, 2)), "bits.bitand(Float, ...) throws"
+assert throws(Function(): return bits.shl("1", 2)), "bits.shl(String, ...) throws"
 
 # ============================================================================
 # ord / chr  (Unicode code points)
@@ -454,6 +457,6 @@ assert "ndigits" in inspect(round), "inspect(round) shows ndigits"
 assert "mod" in inspect(pow), "inspect(pow) shows the modulus param"
 assert "spec" in inspect(format), "inspect(format) shows the spec param"
 assert "Integer" in inspect(Integer) and "Float" in inspect(Float), "inspect(Integer/Float ctor)"
-assert "Integer" in inspect(bitand) and "Integer" in inspect(shl), "inspect(bitwise) signatures"
+assert "Integer" in inspect(bits.bitand) and "Integer" in inspect(bits.shl), "inspect(bitwise) signatures"
 
 io.print("OK r4-numbers")

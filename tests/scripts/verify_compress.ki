@@ -6,6 +6,7 @@
 var io = import("io")
 var zlib = import("zlib")
 var gzip = import("gzip")
+var bits = import("bits")
 
 var raises = Function(fn) -> Bool:
     try:
@@ -104,7 +105,7 @@ var full = gzip.compress("hello world this needs to be long enough to have a rea
 assert raises_msg(Function(): return gzip.decompress(full[0 : len(full) - 1]), "truncated"), "gzip truncated throws"
 # corrupt body -> CRC-32 mismatch is detected
 var comp = List(Bytes(gzip.compress("hello world compress me please right now")))
-comp[13] = bitxor(comp[13], 255)
+comp[13] = bits.bitxor(comp[13], 255)
 assert raises_msg(Function(): return gzip.decompress(Bytes(comp)), "CRC-32"), "gzip CRC-32 mismatch detected"
 
 io.print("OK compress")

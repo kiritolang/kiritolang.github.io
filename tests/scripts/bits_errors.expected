@@ -1,0 +1,98 @@
+u8(256) -> bits: 256 is out of the range of u8 (0 to 255); use u8.wrap(256)
+u8(-1) -> bits: -1 is out of the range of u8 (0 to 255); use u8.wrap(-1)
+i8(128) -> bits: 128 is out of the range of i8 (-128 to 127); use i8.wrap(128)
+i8(-129) -> bits: -129 is out of the range of i8 (-128 to 127); use i8.wrap(-129)
+u128(-1) -> bits: -1 is out of the range of u128 (0 to 2**128 - 1); use u128.wrap(-1)
+i128(2**127) -> bits: 170141183460469231731687303715884105728 is out of the range of i128 (-2**127 to 2**127 - 1); use i128.wrap(170141183460469231731687303715884105728)
+u8(True) -> bits: u8 expects an Integer, a BigInt or a u8, got Bool
+u8(1.0) -> bits: u8 expects an Integer, a BigInt or a u8, got Float
+u8('1') -> bits: u8 expects an Integer, a BigInt or a u8, got String
+u8(u16(1)) -> bits: u8 cannot take a u16 directly; use x.cast(u8)
+u8() -> u8() takes exactly 1 argument, got 0
+u8(1, 2) -> u8() takes exactly 1 argument, got 2
+Bits(0) -> Bits: width must be between 1 and 65536, got 0
+Bits(65537) -> Bits: width must be between 1 and 65536, got 65537
+Bits(-5) -> Bits: width must be between 1 and 65536, got -5
+Bits(8.0) -> Bits: width must be an Integer
+Bits(8, 1) -> Bits: signed must be a Bool
+Bits(8, None) -> Bits: signed must be a Bool
+u8.wrap(1.5) -> u8.wrap: expects an Integer or a BigInt, got Float
+u8.wrap(True) -> u8.wrap: expects an Integer or a BigInt, got Bool
+u8 + u16 -> bits: cannot combine u8 and u16; convert one with cast
+u8 + 256 -> bits: 256 is out of the range of u8 (0 to 255); use u8.wrap(256)
+u8 + True -> bits: cannot use Bool as a u8 operand
+u8 + 1.0 -> bits: cannot use Float as a u8 operand
+u8 + 'a' -> bits: cannot use String as a u8 operand
+u8 / 1 -> bits: / is not defined, use //
+u8 // 0 -> bits: division by zero
+u8 % u8(0) -> bits: division by zero
+i128 // 0 -> bits: division by zero
+u8 ** -1 -> bits: the exponent of ** must be a non-negative Integer
+u8 ** 1.0 -> bits: the exponent of ** must be a non-negative Integer
+u8 ** u8(2) -> bits: the exponent of ** must be a non-negative Integer
+u8 < 'a' -> bits: cannot compare u8 with String
+u8 < True -> bits: cannot compare u8 with Bool
+1 + u8 -> unsupported operand type 'Bits' for arithmetic with 'Integer'
+1 < u8 -> unsupported operand type 'Bits' for comparison with 'Integer'
+u8[0] -> type 'Bits' is not indexable
+len(u8) -> type 'Bits' has no length
+bitand(u8, u16) -> bitand: cannot combine u8 and u16; convert one with cast
+bitand(u8, 256) -> bitand: 256 is out of the range of u8 (0 to 255); use u8.wrap(256)
+bitand(1.0, 2) -> bitand: a must be an Integer or Bits
+bitand(1, 2.0) -> bitand: b must be an Integer or Bits
+bitor(big, 1) -> bitor: a must be an Integer or Bits
+bitxor(u8, 1.0) -> bitxor: cannot use Float as a u8 operand
+bitnot(True) -> bitnot: a must be an Integer or Bits
+shl(1, -1) -> shl: negative shift count
+shr(u8, -1) -> shr: negative shift count
+shl(1, 1.0) -> shl: n must be an Integer
+shl(u8, u8(1)) -> shl: n must be an Integer
+shl(1, 63) -> integer overflow: shl(1, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+shl(-2, 63) -> integer overflow: shl(-2, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+shl(3, 62) -> integer overflow: shl(3, 62) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+shl(1, 64) -> integer overflow: shl(1, 64) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+shl('1', 2) -> shl: a must be an Integer or Bits
+rotl(5, 1) -> rotl: x must be a Bits
+rotr(u8, -1) -> rotr: negative shift count
+popcount(5) -> popcount: x must be a Bits
+clz(big) -> clz: x must be a Bits
+ctz(None) -> ctz: x must be a Bits
+toint -> toint: 18446744073709551615 does not fit in an Integer; use tobig()
+toint i128 -> toint: -9223372036854775809 does not fit in an Integer; use tobig()
+cast(8) -> cast: expects a BitsType, got Integer
+cast('u8') -> cast: expects a BitsType, got String
+bit(8) -> bit: index 8 is out of range for u8 (0 to 7)
+bit(-1) -> bit: index -1 is out of range for u8 (0 to 7)
+bit(1.0) -> bit: i must be an Integer
+withbit(0, 1) -> withbit: on must be a Bool
+withbit(9, True) -> withbit: index 9 is out of range for u8 (0 to 7)
+field(4, 5) -> field: lo 4 and width 5 must satisfy lo >= 0, width >= 1, lo + width <= 8
+field(-1, 2) -> field: lo -1 and width 2 must satisfy lo >= 0, width >= 1, lo + width <= 8
+field(0, 0) -> field: lo 0 and width 0 must satisfy lo >= 0, width >= 1, lo + width <= 8
+field(8, 1) -> field: lo 8 and width 1 must satisfy lo >= 0, width >= 1, lo + width <= 8
+tobytes('mid') -> tobytes: order must be "little" or "big"
+tobytes(1) -> tobytes: order must be "little" or "big"
+toint(5) -> toint() takes at most 0 positional argument(s) but 1 given
+x.nosuch -> type 'Bits' has no attribute 'nosuch'
+T.nosuch -> type 'BitsType' has no attribute 'nosuch'
+u32.frombytes 3 -> u32.frombytes: expects 4 byte(s), got 3
+u32.frombytes 5 -> u32.frombytes: expects 4 byte(s), got 5
+u8.frombytes 0 -> u8.frombytes: expects 1 byte(s), got 0
+u12 padding -> u12.frombytes: the padding bits of the top byte must be 0
+u12 padding big -> u12.frombytes: the padding bits of the top byte must be 0
+i12 padding -> i12.frombytes: the padding bits of the top byte must be copies of the sign bit
+i12 padding neg -> i12.frombytes: the padding bits of the top byte must be copies of the sign bit
+frombytes String -> u8.frombytes: b must be Bytes
+frombytes order -> u8.frombytes: order must be "little" or "big"
+fromhex 0x -> u8.fromhex: '0x1' is not a hex number
+fromhex -1 -> u8.fromhex: '-1' is not a hex number
+fromhex space -> u8.fromhex: ' 1' is not a hex number
+fromhex empty -> u8.fromhex: expects 1 to 2 hex digits, got 0
+fromhex long -> u8.fromhex: expects 1 to 2 hex digits, got 3
+fromhex u6 40 -> u6.fromhex: 40 does not fit in 6 bits
+fromhex g -> u8.fromhex: 'g1' is not a hex number
+fromhex 5 -> u8.fromhex: s must be a String
+_setstate_ again -> Bits _setstate_: cannot re-initialize an established Bits
+_setstate_ again type -> BitsType _setstate_: cannot re-initialize an established BitsType
+json -> cannot serialize 'Bits' to JSON
+json type -> cannot serialize 'BitsType' to JSON

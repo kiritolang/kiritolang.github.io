@@ -14,6 +14,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var path = import("path")
+var bits = import("bits")
 var n = 0
 var ok = Function(c, m):
     assert c, m
@@ -50,13 +51,13 @@ ok(round(0.5) == 1, "round half away from zero")
 ok(round(-1.5) == -2, "round negative half away from zero")
 
 # ---- Lesson 2 / guide: bitwise builtins ----
-ok(bitand(0b1100, 0b1010) == 8, "bitand")
-ok(bitor(0b1100, 0b1010) == 14, "bitor")
-ok(bitxor(0b1100, 0b1010) == 6, "bitxor")
-ok(bitnot(0) == -1, "bitnot")
-ok(shl(1, 8) == 256, "shl")
-ok(shr(-8, 1) == -4, "shr arithmetic")
-ok(bitand(0xF0, 0x3C) == 48, "bitand guide example")
+ok(bits.bitand(0b1100, 0b1010) == 8, "bitand")
+ok(bits.bitor(0b1100, 0b1010) == 14, "bitor")
+ok(bits.bitxor(0b1100, 0b1010) == 6, "bitxor")
+ok(bits.bitnot(0) == -1, "bitnot")
+ok(bits.shl(1, 8) == 256, "shl")
+ok(bits.shr(-8, 1) == -4, "shr arithmetic")
+ok(bits.bitand(0xF0, 0x3C) == 48, "bitand guide example")
 ok(hex(255) == "0xff", "hex")
 ok(bin(5) == "0b101", "bin")
 ok(oct(255) == "0o377", "oct")

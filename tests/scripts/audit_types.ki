@@ -12,6 +12,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 
 # ============================================================================
 # None
@@ -157,12 +158,12 @@ assert bin(5) == "0b101", "bin(5) == '0b101'"
 assert oct(8) == "0o10", "oct(8) == '0o10'"
 
 # Bitwise builtins
-assert bitand(0xFF, 0x0F) == 15, "bitand"
-assert bitor(0xF0, 0x0F) == 255, "bitor"
-assert bitxor(0xF0, 0xFF) == 15, "bitxor"
-assert bitnot(0) == -1, "bitnot(0) == -1"
-assert shl(1, 8) == 256, "shl(1, 8) == 256"
-assert shr(256, 2) == 64, "shr(256, 2) == 64"
+assert bits.bitand(0xFF, 0x0F) == 15, "bitand"
+assert bits.bitor(0xF0, 0x0F) == 255, "bitor"
+assert bits.bitxor(0xF0, 0xFF) == 15, "bitxor"
+assert bits.bitnot(0) == -1, "bits.bitnot(0) == -1"
+assert bits.shl(1, 8) == 256, "bits.shl(1, 8) == 256"
+assert bits.shr(256, 2) == 64, "bits.shr(256, 2) == 64"
 
 # pow 2/3-arg
 assert pow(2, 10) == 1024, "pow 2-arg"

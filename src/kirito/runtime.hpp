@@ -14,6 +14,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <typeinfo>
 #include <utility>
 
 #include "ast.hpp"
@@ -42,6 +43,7 @@
 #include "stdlib_hash.hpp"
 #include "stdlib_crypto.hpp"
 #include "stdlib_int.hpp"
+#include "stdlib_bits.hpp"
 #include "stdlib_regex.hpp"
 #include "stdlib_kimodules.hpp"
 #include "vm.hpp"
@@ -1856,9 +1858,11 @@ inline bool kiEquals(KiritoVM& vm, Handle a, Handle b) {
     }
     // Cross-type equality must stay symmetric: if oa.equals(ob) says no but ob would recognize oa
     // (e.g. 2 == Complex(2, 0): the Integer doesn't know about Complex, but the Complex does), give
-    // the other side a chance. Skip when kinds match — same-kind dispatch is already symmetric.
+    // the other side a chance. Skip only when the two are of one C++ type, whose dispatch is already
+    // symmetric — two native types share the kind Instance (BigInt(5) == bits.u8(5): only the Bits
+    // knows the BigInt), so the kind alone does not decide it.
     if (oa.equals(vm.arena(), ob)) return true;
-    if (oa.kind() != ob.kind()) return ob.equals(vm.arena(), oa);
+    if (typeid(oa) != typeid(ob)) return ob.equals(vm.arena(), oa);
     return false;
 }
 
@@ -2383,7 +2387,7 @@ inline bool isBuiltinTypeName(std::string_view name) {
     static constexpr std::string_view kNames[] = {
         "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
         "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
-        "Barrier", "BigInt", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
+        "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
         "Matrix", "NoGradContext", "Queue", "Random", "Regex", "RegexCache", "Response", "Semaphore", "Session",
         "Socket", "StdStream", "Task", "Tensor", "TensorGradFlag"};
     return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
@@ -4423,37 +4427,6 @@ inline void KiritoVM::installBuiltins() {
     defSig("bin", {{"n", "Integer"}}, "String", [radix](KiritoVM& vm, std::span<const Handle> a) { return radix(vm, a, 2, "0b", "bin"); });
     defSig("oct", {{"n", "Integer"}}, "String", [radix](KiritoVM& vm, std::span<const Handle> a) { return radix(vm, a, 8, "0o", "oct"); });
     defSig("hex", {{"n", "Integer"}}, "String", [radix](KiritoVM& vm, std::span<const Handle> a) { return radix(vm, a, 16, "0x", "hex"); });
-    // --- bitwise integer ops (Kirito has no &/|/^/~/<</>> operators; these builtins fill that role
-    //     on Integers, operating on the full 64-bit two's-complement value) ---
-    auto bint = [](KiritoVM& vm, Handle h, const char* fn, const char* who) -> int64_t {
-        const Object& o = vm.arena().deref(h);
-        if (o.kind() != ValueKind::Integer) throw KiritoError(std::string(fn) + ": " + who + " must be an Integer");
-        return static_cast<const IntVal&>(o).value();
-    };
-    defSig("bitand", {{"a", "Integer"}, {"b", "Integer"}}, "Integer", [bint](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        return vm.makeInt(bint(vm, a[0], "bitand", "a") & bint(vm, a[1], "bitand", "b"));
-    });
-    defSig("bitor", {{"a", "Integer"}, {"b", "Integer"}}, "Integer", [bint](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        return vm.makeInt(bint(vm, a[0], "bitor", "a") | bint(vm, a[1], "bitor", "b"));
-    });
-    defSig("bitxor", {{"a", "Integer"}, {"b", "Integer"}}, "Integer", [bint](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        return vm.makeInt(bint(vm, a[0], "bitxor", "a") ^ bint(vm, a[1], "bitxor", "b"));
-    });
-    defSig("bitnot", {{"a", "Integer"}}, "Integer", [bint](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        return vm.makeInt(~bint(vm, a[0], "bitnot", "a"));  // ~a == -(a) - 1
-    });
-    defSig("shl", {{"a", "Integer"}, {"n", "Integer"}}, "Integer", [bint](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        int64_t x = bint(vm, a[0], "shl", "a"), n = bint(vm, a[1], "shl", "n");
-        if (n < 0) throw KiritoError("shl: negative shift count");
-        if (n >= 64) return vm.makeInt(0);  // all bits shifted out
-        return vm.makeInt(static_cast<int64_t>(static_cast<uint64_t>(x) << n));  // wraps, no signed UB
-    });
-    defSig("shr", {{"a", "Integer"}, {"n", "Integer"}}, "Integer", [bint](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        int64_t x = bint(vm, a[0], "shr", "a"), n = bint(vm, a[1], "shr", "n");
-        if (n < 0) throw KiritoError("shr: negative shift count");
-        if (n >= 64) return vm.makeInt(x < 0 ? -1 : 0);  // arithmetic (sign-filling) shift
-        return vm.makeInt(x >> n);  // C++20 guarantees arithmetic right shift for signed types
-    });
     defSig("pow", {{"base"}, {"exp"}, {"mod", "", none()}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         // pow(base, exp) -> base**exp; pow(base, exp, mod) -> modular exponentiation. A None mod
         // (the default) means the plain two-argument form.
@@ -4508,6 +4481,7 @@ inline void KiritoVM::installStandardLibrary() {
     install<HashModule>();
     install<CryptoModule>();
     install<IntModule>();
+    install<BitsModule>();
     install<RegexModule>();
 
     // Modules authored in Kirito and frozen into the binary (see stdlib_kimodules.hpp).

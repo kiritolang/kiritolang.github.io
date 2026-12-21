@@ -16,6 +16,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -313,20 +314,21 @@ ok(throws(Function(): return range()), "range with no stop throws")
 ok(bin(0) == "0b0" and oct(0) == "0o0" and hex(0) == "0x0", "radix of zero")
 ok(bin(0 - 5) == "-0b101", "bin of a negative (sign-aware)")
 ok(hex(0 - 255) == "-0xff", "hex of a negative")
-ok(bitnot(0 - 1) == 0, "bitnot -1 -> 0")
-ok(bitand(0 - 1, 255) == 255, "bitand -1 masks the low byte")
-ok(bitor(0 - 2, 1) == 0 - 1, "bitor -2 | 1 -> -1")
-ok(bitxor(0 - 1, 0 - 1) == 0, "bitxor of equal negatives -> 0")
-ok(shl(1, 63) == 0 - 9223372036854775807 - 1, "shl 1<<63 wraps to INT64_MIN")
-ok(shl(1, 64) == 0, "shl by 64 (>= width) -> 0")
-ok(shl(255, 100) == 0, "shl by 100 -> 0")
-ok(shr(0 - 1, 1) == 0 - 1, "shr -1 is arithmetic (stays -1)")
-ok(shr(0 - 8, 2) == 0 - 2, "shr -8 >> 2 -> -2 (sign-preserving)")
-ok(shr(0 - 1, 64) == 0 - 1, "shr negative by >= width fills the sign")
-ok(shr(255, 100) == 0, "shr positive by >= width -> 0")
-ok(bitand(a = 6, b = 3) == 2 and shl(a = 1, n = 3) == 8, "bit ops keyword args")
-ok(throws(Function(): return shl(1, 0 - 1)), "shl negative count throws")
-ok(throws(Function(): return bitnot(1.0)), "bitnot of a Float throws")
+ok(bits.bitnot(0 - 1) == 0, "bitnot -1 -> 0")
+ok(bits.bitand(0 - 1, 255) == 255, "bitand -1 masks the low byte")
+ok(bits.bitor(0 - 2, 1) == 0 - 1, "bitor -2 | 1 -> -1")
+ok(bits.bitxor(0 - 1, 0 - 1) == 0, "bitxor of equal negatives -> 0")
+ok(bits.shl(bits.i64(1), 63) == 0 - 9223372036854775807 - 1, "shl on i64 1<<63 wraps to INT64_MIN")
+ok(bits.shl(bits.u64(1), 64) == 0, "shl on u64 by 64 (>= width) -> 0")
+ok(bits.shl(bits.u64(255), 100) == 0, "shl on u64 by 100 -> 0")
+ok(throws(Function(): return bits.shl(1, 63)), "Integer shl 1<<63 throws")
+ok(bits.shr(0 - 1, 1) == 0 - 1, "shr -1 is arithmetic (stays -1)")
+ok(bits.shr(0 - 8, 2) == 0 - 2, "shr -8 >> 2 -> -2 (sign-preserving)")
+ok(bits.shr(0 - 1, 64) == 0 - 1, "shr negative by >= width fills the sign")
+ok(bits.shr(255, 100) == 0, "shr positive by >= width -> 0")
+ok(bits.bitand(a = 6, b = 3) == 2 and bits.shl(a = 1, n = 3) == 8, "bit ops keyword args")
+ok(throws(Function(): return bits.shl(1, 0 - 1)), "shl negative count throws")
+ok(throws(Function(): return bits.bitnot(1.0)), "bitnot of a Float throws")
 
 # ====================================================== pow: 2-arg, 3-arg, edges ===
 ok(pow(2, 10) == 1024 and type(pow(2, 10)) == "Integer", "pow 2-arg Integer")

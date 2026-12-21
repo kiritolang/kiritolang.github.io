@@ -151,12 +151,8 @@ These functions take the built-in numbers; `abs`, `round`, `divmod` and `pow` do
 - `bin(n) → String` — the base-2 text of an Integer with a `0b` prefix (sign-aware).
 - `oct(n) → String` — the base-8 text of an Integer with a `0o` prefix (sign-aware).
 - `hex(n) → String` — the base-16 text of an Integer with a `0x` prefix (sign-aware).
-- `bitand(a, b) → Integer` — bitwise AND of two Integers (Kirito has no `&` operator).
-- `bitor(a, b) → Integer` — bitwise OR of two Integers (Kirito has no `|` operator).
-- `bitxor(a, b) → Integer` — bitwise XOR of two Integers (Kirito has no `^` operator).
-- `bitnot(a) → Integer` — bitwise NOT (`~a`, i.e. `-a - 1`).
-- `shl(a, n) → Integer` — shift `a` left by `n ≥ 0` bits; `0` from 64 on.
-- `shr(a, n) → Integer` — shift `a` right by `n ≥ 0` bits (arithmetic, sign-preserving).
+- The bitwise functions `bitand`, `bitor`, `bitxor`, `bitnot`, `shl` and `shr` are not builtins: they live in
+  the [`bits`](stdlib.html#bits) module (`bits.bitand(6, 3) == 2`), beside the fixed-width types that wrap.
 - `ord(char) → Integer` — the Unicode code point of a single-character String.
 - `chr(codepoint) → String` — the single-character String for a code point (0–0x10FFFF, no surrogates).
 - `format(value[, spec]) → String` — format a value with a mini-format-spec (see below).

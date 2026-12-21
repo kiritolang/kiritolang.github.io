@@ -138,16 +138,21 @@ fraction, an exponent, or both: `3.0`, `0.5`, `2e-3`, `1.5E10`. Digits are requi
 (`.5` and `3.` are errors) unless an exponent follows it (`3.e5`), and `_` cannot separate digits. There is no
 unary `+`.
 
-There are no bitwise *operators*; use the builtins `bitand`, `bitor`, `bitxor`, `bitnot` and the
-shifts `shl`, `shr` for bit manipulation on Integers:
+There are no bitwise *operators*; the [`bits`](stdlib.html#bits) module has the functions `bitand`, `bitor`,
+`bitxor`, `bitnot` and the shifts `shl`, `shr`. On Integers they are exact (`shl` throws when the result leaves
+the Integer range); on the module's fixed-width types (`bits.u32`, `bits.Bits(12, signed = True)`, …) all
+arithmetic wraps modulo 2**width:
 
 ```kirito
-bitand(0xF0, 0x3C)   # 48   (0x30)
-bitor(0b1000, 0b0001)  # 9
-bitxor(5, 1)         # 4
-bitnot(0)            # -1
-shl(1, 8)            # 256
-shr(-8, 1)           # -4   (arithmetic, sign-preserving)
+var bits = import("bits")
+bits.bitand(0xF0, 0x3C)    # 48   (0x30)
+bits.bitor(0b1000, 0b0001) # 9
+bits.bitxor(5, 1)          # 4
+bits.bitnot(0)             # -1
+bits.shl(1, 8)             # 256
+bits.shr(-8, 1)            # -4   (arithmetic, sign-preserving)
+bits.u8(250) + 10          # 4    (a u8 wraps modulo 256)
+bits.shl(bits.u64(1), 63)  # 9223372036854775808
 ```
 
 ## Operators

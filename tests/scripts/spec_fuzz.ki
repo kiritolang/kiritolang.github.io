@@ -7,6 +7,7 @@ var rng = import("random").Random(0xC0FFEE)
 var math = import("math")
 var json = import("json")
 var zlib = import("zlib")
+var bits = import("bits")
 
 var pick = Function(xs):
     return xs[rng.randint(0, len(xs) - 1)]
@@ -129,9 +130,9 @@ var apply = Function(op, a, b):
         case 25:
             return pow(a, b)
         case 26:
-            return bitand(a, b)
+            return bits.bitand(a, b)
         case 27:
-            return shl(a, b)
+            return bits.shl(a, b)
         case 28:
             return bin(a)
         case 29:

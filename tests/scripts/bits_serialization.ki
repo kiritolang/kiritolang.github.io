@@ -1,0 +1,44 @@
+# Bits values and BitsTypes travel through serialize, dump and a parallel worker unchanged; they are stored under
+# the names bits.Bits / bits.BitsType, so a user class named Bits (registered bare as "Bits") never captures one.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+var serialize = import("serialize")
+var dump = import("dump")
+var parallel = import("parallel")
+var copy = import("copy")
+
+class Bits:
+    var _init_ = Function(self, v):
+        self.v = v
+
+var u12 = bits.Bits(12)
+var wide = bits.Bits(1000, signed = True)
+var x = bits.u128.wrap(-1)
+var values = [bits.u8(200), bits.i8(-128), x, u12(4095), wide.wrap(-12345), bits.Bits(1)(1), bits.u8, wide,
+              Bits("user"), {bits.u16(7): "seven"}]
+values.append(values[2])   # a shared reference stays shared
+
+var check = Function(name, back):
+    var same = True
+    for k in range(10):
+        if k != 8 and back[k] != values[k]:
+            same = False
+    io.print(name, same, back[8].v, type(back[8]), type(back[0]), type(back[6]), back[5], back[4])
+    io.print(name, "kinds", back[0].type, back[1].type, back[2].type, back[3].type, back[4].type, back[6], back[7])
+    io.print(name, "dict", back[9][7], back[9][bits.u16(7)], "shared", back[10] == back[2])
+
+# A worker re-runs this file's top level to rebuild `work`, so the printing part runs in the main VM only.
+if argmain:
+    check("serialize", serialize.loads(serialize.dumps(values)))
+    check("dump", dump.loads(dump.dumps(values)))
+    # copy and deepcopy give an equal value of the same kind
+    io.print("copy", copy.copy(x) == x, copy.deepcopy(x).type, copy.deepcopy(bits.i16).signed)
+
+# a parallel worker returns a u128 and a BitsType computed in another VM
+var work = Function(n):
+    var b = import("bits")
+    return [b.u128.wrap(-1) - n, b.Bits(77, signed = True)]
+if argmain:
+    var got = parallel.spawn(work, 5).join()
+    io.print("worker", got[0], got[0].type, got[1], got[0] == x - 5)

@@ -1,1 +1,2 @@
-discard shl(1, -2)
+var bits = import("bits")
+discard bits.shl(1, -2)

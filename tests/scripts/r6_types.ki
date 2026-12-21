@@ -12,6 +12,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -84,12 +85,12 @@ ok(hex(255) == "0xff", "hex()")
 ok(bin(5) == "0b101", "bin()")
 ok(oct(8) == "0o10", "oct()")
 # bitwise builtins (no operators).
-ok(bitand(0xFF, 0x0F) == 15, "bitand")
-ok(bitor(0x10, 0x01) == 17, "bitor")
-ok(bitxor(0xFF, 0x0F) == 240, "bitxor")
-ok(shl(1, 8) == 256, "shl")
-ok(shr(256, 4) == 16, "shr")
-ok(bitnot(0) == -1, "bitnot")
+ok(bits.bitand(0xFF, 0x0F) == 15, "bitand")
+ok(bits.bitor(0x10, 0x01) == 17, "bitor")
+ok(bits.bitxor(0xFF, 0x0F) == 240, "bitxor")
+ok(bits.shl(1, 8) == 256, "shl")
+ok(bits.shr(256, 4) == 16, "shr")
+ok(bits.bitnot(0) == -1, "bitnot")
 # Integer.compare(other, rel_tol, abs_tol).
 ok((3).compare(3.0), "Integer.compare equal across Float")
 ok(not (1).compare(2), "Integer.compare far apart")

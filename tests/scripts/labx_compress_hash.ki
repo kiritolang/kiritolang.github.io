@@ -13,6 +13,7 @@ var io = import("io")
 var zlib = import("zlib")
 var gzip = import("gzip")
 var hash = import("hash")
+var bits = import("bits")
 
 var raises = Function(fn) -> Bool:
     try:
@@ -229,7 +230,7 @@ var badmethod = Bytes([31, 139, 9]) + gc[3:gn]
 assert raises_msg(Function(): return gzip.decompress(badmethod), "unsupported compression method"), "gzip rejects CM != deflate"
 # corrupt body -> CRC-32 mismatch
 var flip = List(gc)
-flip[15] = bitxor(flip[15], 255)
+flip[15] = bits.bitxor(flip[15], 255)
 assert raises_msg(Function(): return gzip.decompress(Bytes(flip)), "CRC-32"), "gzip CRC-32 mismatch detected"
 # corrupt ISIZE trailer (last 4 bytes) but leave CRC intact -> ISIZE mismatch
 var badisize = gc[0:gn - 4] + Bytes([255, 255, 255, 255])

@@ -28,6 +28,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
     return False
 var math = import("math")
 var rnd = import("random")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -165,13 +166,14 @@ ok(hex(MIN) == "-0x8000000000000000", "hex INT64_MIN")
 ok(Integer(bin(MIN)) == MIN, "Integer round-trips bin(INT64_MIN)")
 ok(Integer(oct(MIN)) == MIN, "Integer round-trips oct(INT64_MIN)")
 ok(Integer(hex(MIN)) == MIN, "Integer round-trips hex(INT64_MIN)")
-ok(bitnot(MIN) == 9223372036854775807, "bitnot INT64_MIN -> INT64_MAX")
-ok(bitnot(9223372036854775807) == MIN, "bitnot INT64_MAX -> INT64_MIN")
-ok(shr(MIN, 63) == 0 - 1, "shr INT64_MIN by 63 -> -1 (sign fill)")
-ok(shl(MIN, 1) == 0, "shl INT64_MIN by 1 -> 0 (top bit shifted out)")
-ok(bitand(MIN, 9223372036854775807) == 0, "bitand INT64_MIN & INT64_MAX -> 0 (disjoint bits)")
-ok(bitor(MIN, 0) == MIN, "bitor INT64_MIN | 0 -> itself")
-ok(bitxor(MIN, MIN) == 0, "bitxor INT64_MIN with itself -> 0")
+ok(bits.bitnot(MIN) == 9223372036854775807, "bitnot INT64_MIN -> INT64_MAX")
+ok(bits.bitnot(9223372036854775807) == MIN, "bitnot INT64_MAX -> INT64_MIN")
+ok(bits.shr(MIN, 63) == 0 - 1, "shr INT64_MIN by 63 -> -1 (sign fill)")
+ok(bits.shl(bits.i64(MIN), 1) == 0, "shl i64 INT64_MIN by 1 -> 0 (top bit shifted out)")
+ok(throws(Function(): return bits.shl(MIN, 1)), "Integer shl INT64_MIN by 1 throws")
+ok(bits.bitand(MIN, 9223372036854775807) == 0, "bitand INT64_MIN & INT64_MAX -> 0 (disjoint bits)")
+ok(bits.bitor(MIN, 0) == MIN, "bitor INT64_MIN | 0 -> itself")
+ok(bits.bitxor(MIN, MIN) == 0, "bitxor INT64_MIN with itself -> 0")
 ok(Integer("0xABCDEF") == 11259375, "Integer of a long uppercase hex string")
 
 # ===================================================== isinstance: pseudo / native names ===
@@ -249,7 +251,7 @@ ok(throws(Function(): return map(fn = Function(x): return x, iterable = [1])), "
 # ===================================================== keyword binding (reverse order) ===
 ok(round(ndigits = 2, x = 3.14159).compare(3.14), "round binds x/ndigits keywords in any order")
 ok(pow(exp = 10, base = 2, mod = 1000) == 24, "pow binds base/exp/mod keywords in any order")
-ok(bitxor(b = 10, a = 12) == 6, "bitxor binds a/b keywords reversed")
+ok(bits.bitxor(b = 10, a = 12) == 6, "bitxor binds a/b keywords reversed")
 ok(divmod(b = 3, a = 7) == [2, 1], "divmod binds a/b keywords reversed")
 ok(sum(start = 100, iterable = [1, 2, 3]) == 106, "sum binds keywords reversed")
 ok(List(enumerate(start = 1, iterable = ["a", "b"])) == [[1, "a"], [2, "b"]], "enumerate binds keywords reversed")
@@ -284,10 +286,10 @@ ok(inspect(ord) == "ord(char: String) -> Integer", "inspect ord signature")
 ok(inspect(chr) == "chr(codepoint: Integer) -> String", "inspect chr signature")
 ok(inspect(bin) == "bin(n: Integer) -> String", "inspect bin signature")
 ok(inspect(oct) == "oct(n: Integer) -> String" and inspect(hex) == "hex(n: Integer) -> String", "inspect oct/hex signatures")
-ok(inspect(bitand) == "bitand(a: Integer, b: Integer) -> Integer", "inspect bitand signature")
-ok(inspect(bitnot) == "bitnot(a: Integer) -> Integer", "inspect bitnot signature")
-ok(inspect(shl) == "shl(a: Integer, n: Integer) -> Integer", "inspect shl signature")
-ok(inspect(shr) == "shr(a: Integer, n: Integer) -> Integer", "inspect shr signature")
+ok(inspect(bits.bitand) == "bitand(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]", "inspect bitand signature")
+ok(inspect(bits.bitnot) == "bitnot(a: [Integer, Bits]) -> [Integer, Bits]", "inspect bitnot signature")
+ok(inspect(bits.shl) == "shl(a: [Integer, Bits], n: Integer) -> [Integer, Bits]", "inspect shl signature")
+ok(inspect(bits.shr) == "shr(a: [Integer, Bits], n: Integer) -> [Integer, Bits]", "inspect shr signature")
 ok(inspect(max) == "max(...)  [native]", "inspect max is variadic")
 
 # ===================================================== deterministic fuzz: int invariants ===
@@ -306,7 +308,7 @@ while k < 400:
     fails = fails + 1
   if Integer(format(x, "d")) != x:
     fails = fails + 1
-  if bitnot(bitnot(x)) != x:
+  if bits.bitnot(bits.bitnot(x)) != x:
     fails = fails + 1
   if abs(abs(x)) != abs(x):
     fails = fails + 1

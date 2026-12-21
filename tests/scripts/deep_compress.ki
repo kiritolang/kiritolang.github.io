@@ -10,6 +10,7 @@ var gzip = import("gzip")
 var hash = import("hash")
 var b64 = import("base64")
 var random = import("random")
+var bits = import("bits")
 
 var throws = Function(fn) -> Bool:
     try:
@@ -84,10 +85,10 @@ assert throws(Function(): return zlib.compress([1, 2, 3])), "zlib compress rejec
 # flip a byte in a valid zlib body -> detected (bad Huffman / Adler mismatch)
 var zb = zlib.compress(Bytes("important payload to corrupt".encode()))
 var zn = len(zb)
-var zflip = zb[0:5] + Bytes([bitxor(zb[5], 255)]) + zb[6:zn]
+var zflip = zb[0:5] + Bytes([bits.bitxor(zb[5], 255)]) + zb[6:zn]
 assert throws(Function(): return zlib.decompress(zflip)), "zlib body byte-flip detected"
 # tamper the trailing Adler-32 checksum -> detected
-var zadler = zb[0:zn-1] + Bytes([bitxor(zb[zn-1], 255)])
+var zadler = zb[0:zn-1] + Bytes([bits.bitxor(zb[zn-1], 255)])
 assert throws(Function(): return zlib.decompress(zadler)), "zlib Adler-32 tamper detected"
 # truncated stream -> throws
 assert throws(Function(): return zlib.decompress(zb[0:zn//2])), "zlib truncated throws"
@@ -119,10 +120,10 @@ assert throws(Function(): return gzip.compress(3.14)), "gzip rejects Float"
 # byte-flip in the gzip DEFLATE body -> CRC-32 mismatch detected
 var gg = gzip.compress(Bytes("data that will be corrupted in its body".encode()))
 var gn = len(gg)
-var gflip = gg[0:15] + Bytes([bitxor(gg[15], 255)]) + gg[16:gn]
+var gflip = gg[0:15] + Bytes([bits.bitxor(gg[15], 255)]) + gg[16:gn]
 assert throws(Function(): return gzip.decompress(gflip)), "gzip body flip detected (CRC)"
 # tamper the CRC-32 trailer (4 bytes at [gn-8 .. gn-5]) -> detected
-var gcrc = gg[0:gn-8] + Bytes([bitxor(gg[gn-8], 255)]) + gg[gn-7:gn]
+var gcrc = gg[0:gn-8] + Bytes([bits.bitxor(gg[gn-8], 255)]) + gg[gn-7:gn]
 assert throws(Function(): return gzip.decompress(gcrc)), "gzip CRC-32 trailer tamper detected"
 
 # Containers do NOT cross: a gzip stream is not a zlib stream and vice-versa.

@@ -1,0 +1,32 @@
+# Wide patterns keep their complexity: add, shifts, rotations and bitwise operations are linear in the width,
+# multiplication quadratic, ** O(log e) multiplications, // and % and decimal text quadratic. Each block below
+# finishes in well under a second at 65536 bits on a release build; one step worse (quadratic add or shift, cubic
+# multiplication, a linear-in-e power) would take minutes and hit the test timeout.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+
+var T = bits.Bits(65536)
+var x = T.wrap(-1)                                  # all ones
+var y = T.wrap(int.big(3) ** 20000)
+var acc = T(0)
+for i in range(4000):
+    acc = acc + y
+io.print("add", acc == y * 4000, bits.popcount(T(0) - x))
+var s = x
+for i in range(4000):
+    s = bits.rotl(bits.shl(s, 3), 5)
+io.print("shift", bits.popcount(s), bits.clz(s), bits.ctz(s))
+var b = x
+for i in range(4000):
+    b = bits.bitxor(bits.bitand(b, y), bits.bitor(y, T(1)))
+io.print("bitwise", bits.popcount(b), b.hex()[0:16])
+var m = y
+for i in range(12):
+    m = m * y
+io.print("mul", m == y ** 13, m.hex()[16376:16384])
+io.print("pow", (T(3) ** 4611686018427387903).hex()[16368:16384], (x ** 1000001) == x)
+var D = bits.Bits(8192, signed = True)
+var big = D.wrap(int.big(7) ** 2900)
+var q = big // D(-12345)
+io.print("div", q * D(-12345) + big % D(-12345) == big, String(big)[0:20], len(String(T.wrap(-1))))

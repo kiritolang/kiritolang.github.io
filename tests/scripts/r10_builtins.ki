@@ -14,6 +14,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 var NAN = math.nan
 var INF = math.inf
 var n = 0
@@ -426,28 +427,29 @@ ok(throws(Function(): return bin(True)), "bin Bool rejected")
 ok(throws(Function(): return oct("x")), "oct string rejected")
 
 # ===== bitand / bitor / bitxor / bitnot =====
-ok(bitand(12, 10) == 8, "bitand")
-ok(bitor(12, 10) == 14, "bitor")
-ok(bitxor(12, 10) == 6, "bitxor")
-ok(bitnot(0) == -1, "bitnot 0 == -1")
-ok(bitnot(5) == -6, "bitnot 5 == -6")
-ok(bitnot(-1) == 0, "bitnot -1 == 0")
-ok(bitand(a = 6, b = 3) == 2, "bitand keywords")
-ok(throws(Function(): return bitand(1, True)), "bitand Bool rejected")
-ok(throws(Function(): return bitor(1.0, 2)), "bitor float rejected")
+ok(bits.bitand(12, 10) == 8, "bitand")
+ok(bits.bitor(12, 10) == 14, "bitor")
+ok(bits.bitxor(12, 10) == 6, "bitxor")
+ok(bits.bitnot(0) == -1, "bitnot 0 == -1")
+ok(bits.bitnot(5) == -6, "bitnot 5 == -6")
+ok(bits.bitnot(-1) == 0, "bitnot -1 == 0")
+ok(bits.bitand(a = 6, b = 3) == 2, "bitand keywords")
+ok(throws(Function(): return bits.bitand(1, True)), "bitand Bool rejected")
+ok(throws(Function(): return bits.bitor(1.0, 2)), "bitor float rejected")
 
 # ===== shl / shr =====
-ok(shl(1, 4) == 16, "shl")
-ok(shr(256, 4) == 16, "shr")
-ok(shr(-8, 1) == -4, "shr arithmetic sign-preserving")
-ok(shl(1, 63) == -9223372036854775808, "shl into sign bit")
-ok(shl(1, 64) == 0, "shl >= 64 clears")
-ok(shr(-1, 64) == -1, "shr negative >= 64 == -1")
-ok(shr(5, 64) == 0, "shr positive >= 64 == 0")
-ok(shl(a = 1, n = 3) == 8, "shl keywords")
-ok(throws(Function(): return shl(1, -1)), "shl negative count")
-ok(throws(Function(): return shr(1, -1)), "shr negative count")
-ok(throws(Function(): return shl(True, 1)), "shl Bool rejected")
+ok(bits.shl(1, 4) == 16, "shl")
+ok(bits.shr(256, 4) == 16, "shr")
+ok(bits.shr(-8, 1) == -4, "shr arithmetic sign-preserving")
+ok(bits.shl(bits.i64(1), 63) == -9223372036854775808, "shl on i64 into sign bit")
+ok(bits.shl(bits.u64(1), 64) == 0, "shl on u64 >= 64 clears")
+ok(throws(Function(): return bits.shl(1, 63)), "Integer shl into the sign bit throws")
+ok(bits.shr(-1, 64) == -1, "shr negative >= 64 == -1")
+ok(bits.shr(5, 64) == 0, "shr positive >= 64 == 0")
+ok(bits.shl(a = 1, n = 3) == 8, "shl keywords")
+ok(throws(Function(): return bits.shl(1, -1)), "shl negative count")
+ok(throws(Function(): return bits.shr(1, -1)), "shr negative count")
+ok(throws(Function(): return bits.shl(True, 1)), "shl Bool rejected")
 
 # ===== ord / chr =====
 ok(ord("A") == 65, "ord ascii")

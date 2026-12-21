@@ -13,9 +13,9 @@ syn keyword kiritoOperator and or not
 syn keyword kiritoConstant True False None
 syn keyword kiritoSelf self arglist argmain
 syn keyword kiritoType Integer Float String Bytes Bool List Set Dict StopIteration
-syn keyword kiritoBuiltin abs all any bin bitand bitnot bitor bitxor chr divmod enumerate filter
+syn keyword kiritoBuiltin abs all any bin chr divmod enumerate filter
 syn keyword kiritoBuiltin format fromhex hasattr hex id import inspect isinstance iter len map max min oct
-syn keyword kiritoBuiltin ord pow range reversed round shl shr slice sorted sum type zip
+syn keyword kiritoBuiltin ord pow range reversed round slice sorted sum type zip
 
 " A standard-library module used as one (io.print); the same word elsewhere is an ordinary name.
 syn match   kiritoModule "\<\%(arg\|base64\|bisect\|collections\|complex\|copy\|crypto\|csv\|dump\|enum\|functools\|gzip\|hash\|heapq\|int\|io\|itertools\|json\|math\|matrix\|net\|parallel\|path\|random\|regex\|semver\|serialize\|statistics\|string\|sys\|tabular\|tee\|tensor\|textwrap\|time\|xml\|zlib\)\>\ze\."

@@ -1,0 +1,66 @@
+# Algebraic properties of the bits module on seeded random values of many kinds (MINSTD stream, fixed seed):
+# each must hold for every sample; a failure names the property, the kind and the operands.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+
+var state = 777
+var rnd = Function(n):
+    state = state * 48271 % 2147483647
+    return state % n
+var hexdigits = "0123456789abcdef"
+var sample = Function(T):
+    var s = ""
+    for k in range((T.width + 3) // 4):
+        s = s + hexdigits[rnd(16)]
+    return T.wrap(int.fromstring(s, 16))
+
+var kinds = [bits.Bits(1), bits.Bits(5, signed = True), bits.u8, bits.i8, bits.u16, bits.i32, bits.u64, bits.i64,
+             bits.Bits(65), bits.Bits(100, signed = True), bits.u128, bits.i128, bits.Bits(300)]
+var checks = 0
+var hold = Function(c, what, T, a, b):
+    if not c:
+        throw "property failed: " + what + " for " + String(T) + " a=" + a.hex() + " b=" + b.hex()
+    checks = checks + 1
+
+for T in kinds:
+    var wider = bits.Bits(T.width + 37, signed = T.signed)
+    var flipped = bits.Bits(T.width, signed = not T.signed)
+    for round in range(40):
+        var a = sample(T)
+        var b = sample(T)
+        var c = sample(T)
+        var n = rnd(T.width * 2 + 2)
+        hold((a + b) - b == a, "(a + b) - b == a", T, a, b)
+        hold(a + b == b + a and a * b == b * a, "commutativity", T, a, b)
+        hold(a * (b + c) == a * b + a * c, "distributivity", T, a, b)
+        hold(-(-a) == a and a + (-a) == T(0), "negation", T, a, b)
+        hold(bits.bitnot(bits.bitnot(a)) == a, "bitnot(bitnot(a)) == a", T, a, b)
+        hold(bits.bitnot(a) == -a - 1, "bitnot(a) == -a - 1", T, a, b)
+        hold(bits.bitxor(bits.bitxor(a, b), b) == a, "xor is its own inverse", T, a, b)
+        hold(bits.bitand(a, b) + bits.bitor(a, b) == a + b, "and + or == a + b", T, a, b)
+        hold(bits.rotl(bits.rotr(a, n), n) == a and bits.rotr(bits.rotl(a, n), n) == a, "rotations invert", T, a, b)
+        hold(bits.popcount(a) + bits.popcount(bits.bitnot(a)) == T.width, "popcount complement", T, a, b)
+        hold(T.frombytes(a.tobytes()) == a and T.frombytes(a.tobytes("big"), "big") == a, "bytes round trip", T, a, b)
+        hold(T.fromhex(a.hex()) == a, "hex round trip", T, a, b)
+        hold(a.cast(wider).cast(T) == a, "cast to a wider kind and back", T, a, b)
+        hold(a.cast(flipped).cast(T) == a and a.cast(flipped).hex() == a.hex(), "cast keeps the pattern", T, a, b)
+        hold(T.wrap(a.tobig()) == a and T(a.tobig()) == a, "BigInt round trip", T, a, b)
+        var m = n % T.width
+        hold(bits.shl(a, m) == a * T.wrap(int.big(2) ** m), "shl is multiplication by 2**n", T, a, b)
+        if b != 0:
+            hold((a // b) * b + a % b == a, "floor division identity", T, a, b)
+        else:
+            var threw = False
+            try:
+                discard a // b
+            catch String as e:
+                threw = e == "bits: division by zero"
+            hold(threw, "division by zero throws", T, a, b)
+        hold(a.withbit(n % T.width, True).bit(n % T.width) and not a.withbit(n % T.width, False).bit(n % T.width),
+             "withbit sets the bit", T, a, b)
+        hold((a < b) == (a.tobig() < b.tobig()) and (a == b) == (a.tobig() == b.tobig()), "order agrees with BigInt",
+             T, a, b)
+        var keys = Set([a, a.tobig(), T.wrap(a.tobig())])
+        hold(len(keys) == 1, "equal values are one Set key", T, a, b)
+io.print("properties hold:", checks)

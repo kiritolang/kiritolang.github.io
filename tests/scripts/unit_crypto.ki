@@ -28,6 +28,7 @@ io.print(c.aesdecrypt(fromhex(KEY), fromhex(CT), fromhex(IV), fromhex(TAG)).hex(
 
 # ---- round-trip for every key size, with and without AAD ----
 var random = import("random")
+var bits = import("bits")
 var roundtrip = Function(klen):
     var key = random.randombytes(klen)
     var nonce = random.randombytes(12)
@@ -52,9 +53,9 @@ var tamperThrows = Function(mutateKind):
     var tag = e["tag"]
     var aad = "aad0"
     if mutateKind == "ct":
-        ct = ct[0:1] + Bytes([bitxor(ct[1], 1)]) + ct[2:len(ct)]      # flip a ciphertext bit
+        ct = ct[0:1] + Bytes([bits.bitxor(ct[1], 1)]) + ct[2:len(ct)]      # flip a ciphertext bit
     if mutateKind == "tag":
-        tag = tag[0:1] + Bytes([bitxor(tag[1], 1)]) + tag[2:len(tag)] # flip a tag bit
+        tag = tag[0:1] + Bytes([bits.bitxor(tag[1], 1)]) + tag[2:len(tag)] # flip a tag bit
     if mutateKind == "aad":
         aad = "aad1"                                                  # wrong AAD
     try:

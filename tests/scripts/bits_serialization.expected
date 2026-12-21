@@ -1,0 +1,8 @@
+serialize True user Bits Bits BitsType 1 -12345
+serialize kinds u8 i8 u128 u12 i1000 u8 i1000
+serialize dict seven seven shared True
+dump True user Bits Bits BitsType 1 -12345
+dump kinds u8 i8 u128 u12 i1000 u8 i1000
+dump dict seven seven shared True
+copy True u128 True
+worker 340282366920938463463374607431768211450 u128 i77 True

@@ -74,6 +74,118 @@ Run as `ki greet.ki Ada --count 2 --loud` → prints `HELLO, ADA!` twice.
 
 ---
 
+## bits
+
+Fixed-width integers that wrap: the module for machine arithmetic, hashing, checksums and binary formats. An
+Integer throws when a result leaves its 64-bit range; a `Bits` value never does, because all of its arithmetic
+is modulo 2**width.
+
+`Bits(width, signed)` makes a **type**; calling the type makes a **value** of it. The width is any number of bits
+from 1 to 65536. An unsigned type `uN` holds 0 to 2**N − 1; a signed type `iN` holds −2**(N−1) to 2**(N−1) − 1
+in two's complement.
+
+- `Bits(width: Integer, signed: Bool = False) → BitsType` — `bits.Bits(32)` is u32 (unsigned),
+  `bits.Bits(32, signed = True)` is i32. `signed` must be a Bool. Two calls with the same width and signedness
+  give equal types.
+- `u8 u16 u32 u64 u128` and `i8 i16 i32 i64 i128` — the common types, ready made.
+- `bitand(a, b)`, `bitor(a, b)`, `bitxor(a, b)` — bitwise AND, OR and XOR (Kirito has no `& | ^` operators).
+- `bitnot(a)` — bitwise NOT. On an Integer that is `-a - 1`.
+- `shl(a, n)` — shift `a` left by `n` bits.
+- `shr(a, n)` — shift `a` right by `n` bits.
+- `rotl(x, n)`, `rotr(x, n)` — rotate a Bits value left or right; `n` is taken modulo the width.
+- `popcount(x) → Integer` — the number of 1 bits of a Bits value.
+- `clz(x) → Integer`, `ctz(x) → Integer` — the number of leading and of trailing zero bits; both are the width
+  for 0.
+
+The six bit functions take two Integers, or a Bits value together with a Bits value of the same type or an
+Integer or BigInt in that type's range; the result is of that type. A shift count `n` is an Integer ≥ 0.
+
+- **On Integers** they are exact: `shl` throws `integer overflow` when the result leaves the Integer range
+  (`shl(1, 63)`; use `int.BigInt` for a larger exact result, or a Bits type to wrap), and `shr` is arithmetic,
+  giving 0 or −1 from 64 bits on.
+- **On Bits** they follow the type: `shl` drops the bits shifted out, `shr` is logical for an unsigned and
+  arithmetic for a signed type, and a count ≥ the width gives 0 (or −1 for a negative signed `shr`).
+
+### BitsType object
+
+A type `T` is called as `T(value)`. It is immutable and hashable, equal to another type of the same width and
+signedness, and `String(T)` is its name.
+
+- `T(value) → Bits` — from an Integer, a BigInt, or a Bits value of type `T`, which must be in range: `u8(300)`
+  throws `bits: 300 is out of the range of u8 (0 to 255); use u8.wrap(300)`. A Bool, Float, String or a value
+  of another Bits type throws; convert one with `x.cast(T)`.
+- `T.wrap(value) → Bits` — an Integer or BigInt reduced modulo 2**width (`u8.wrap(300)` is 44,
+  `i8.wrap(255)` is −1).
+- `T.frombytes(b: Bytes, order: String = "little") → Bits` — from exactly `T.size` bytes, least significant
+  first for `"little"`, most significant first for `"big"`. The unused high bits of the top byte must be 0 for
+  an unsigned type and copies of the sign bit for a signed one, else it throws.
+- `T.fromhex(s: String) → Bits` — the bit pattern written as 1 to ⌈width/4⌉ hex digits, without a prefix or a
+  sign; it must fit in the width. For a signed type the pattern is taken as two's complement
+  (`i8.fromhex("ff")` is −1).
+- `T.width → Integer`, `T.signed → Bool`, `T.size → Integer` (⌈width/8⌉, the byte count), `T.name → String`
+  (`"u8"`, `"i12"`).
+- `T.min`, `T.max` — the smallest and largest value, an Integer if it fits, else a BigInt.
+
+### Bits object
+
+- `x.type → BitsType` — the value's type. `type(x)` is `"Bits"`.
+- `x.toint() → Integer` — the value; throws if it does not fit in an Integer.
+- `x.tobig() → BigInt` — the value as a BigInt.
+- `x.cast(t: BitsType) → Bits` — the same bits in type `t`: truncated to a narrower width, extended to a wider
+  one with copies of the sign bit if `x` is signed and with zeros if not.
+- `x.bit(i: Integer) → Bool` — bit `i`, counted from 0 at the least significant end.
+- `x.withbit(i: Integer, on: Bool) → Bits` — a copy with bit `i` set or cleared.
+- `x.field(lo: Integer, width: Integer) → Bits` — the `width` bits from bit `lo` upward, as an unsigned value of
+  that width; `lo + width` must not exceed `x.type.width`.
+- `x.tobytes(order: String = "little") → Bytes` — `T.size` bytes; for a signed type the unused high bits of the
+  top byte are copies of the sign bit. `T.frombytes(x.tobytes(o), o) == x`.
+- `x.hex() → String` — exactly ⌈width/4⌉ lowercase hex digits of the pattern.
+- `x.bin() → String` — exactly `width` binary digits.
+
+**Operators.** `+ - * // % **` and unary `-` take a Bits value of the same type or an Integer or BigInt in its
+range on the right, and give a value of the left operand's type, modulo 2**width. Two different Bits types do
+not combine (cast one), and a Bool or Float operand throws. `//` and `%` round toward negative infinity on the
+values, as for Integer; the signed `min // -1` is `min`, and a zero divisor throws `bits: division by zero`. The
+exponent of `**` is an Integer ≥ 0. `/` throws: wrapping arithmetic has no true division.
+
+Ordering `< <= > >=` and `==`, `!=` compare **values** exactly against any Bits type, Integer, BigInt or Float:
+`bits.i8(-1) < bits.u8(3)`, and `bits.i8(-1) != bits.u8(255)`. Equal values are one `Dict` or `Set` key:
+a Bits value hashes like the equal Integer, BigInt or integral Float (a Float beyond the Integer range is never
+equal, as for BigInt). A Bool is not a number here: `bits.u8(1) == True` is `False`. As with BigInt, a Bits value
+must be the **left** operand of arithmetic and ordering (`x + 1`, not `1 + x`); `==` and `!=` work either way.
+
+A Bits value is truthy unless it is 0. It is not an index, has no length and is not iterable; `hex()` and
+`bin()` of the builtins take Integers only (use the methods). `String(x)` gives the decimal value. Values are
+immutable: `copy` and `deepcopy` give an equal value, and `serialize`, `dump` and `parallel` carry values and
+types unchanged (`json.stringify` throws, as for BigInt).
+
+**Complexity.** Up to 64 bits a value is one machine word and every operation is O(1). Wider values take
+⌈width/64⌉ words: addition, subtraction, bitwise operations, shifts and rotations are linear in the width;
+multiplication is quadratic; `**` takes O(log e) multiplications; `//`, `%` and the decimal text are quadratic.
+
+**Byte layout.** The layout of a value is fully described by its width, signedness, `size` and the byte order
+given to `tobytes` and `frombytes`; it never depends on the host machine. These two methods are the single
+boundary to raw data.
+
+```kirito
+var bits = import("bits")
+var u32 = bits.u32
+var h = u32(2166136261)                       # 32-bit FNV-1a over the bytes of "hi"
+for b in Bytes("hi"):
+    h = bits.bitxor(h, b) * 16777619          # wraps modulo 2**32
+assert h == 1748694682
+assert bits.u8(250) + 10 == 4                 # 260 mod 256
+assert bits.i8(127) + 1 == -128
+assert bits.shr(bits.i8(-128), 3) == -16 and bits.shr(bits.u8(128), 3) == 16
+assert bits.rotl(bits.u8(0x81), 1) == 3 and bits.popcount(bits.u64.wrap(-1)) == 64
+assert bits.u8(200).cast(bits.i8) == -56 and bits.i8(-1).cast(bits.u16) == 65535
+assert bits.u32(0x12345678).tobytes("big") == Bytes([0x12, 0x34, 0x56, 0x78])
+assert bits.u128.fromhex("ff" * 16) == bits.u128.max
+assert bits.shl(1, 62) == 4611686018427387904  # Integers stay exact; shl(1, 63) throws
+```
+
+---
+
 ## bisect
 
 Binary search and ordered insertion in a sorted List. The elements are compared with `<` only. A search is

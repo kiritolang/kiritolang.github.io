@@ -712,6 +712,29 @@ inline Big randomPrime(int bits, int64_t rounds) {
 }  // namespace bigint
 
 // ------------------------------------------------------------------- the BigInt value
+namespace bigint {
+
+// The hash of an exact integer value, shared by every exact-integer type (BigInt, bits.Bits) so equal
+// values hash equal across them: a value within int64 hashes as the equal Integer (and integral Float).
+inline HashValue hashValue(const Big& v) {
+    int64_t small;
+    if (toInt64(v, small)) return hashmix::hashInt(small);
+    HashValue h = v.neg ? 1u : 0u;
+    for (uint32_t limb : v.mag) h = h * 1000003u + limb;
+    return h;
+}
+
+// Does the exact integer `v` equal the Float `f`? Only for an integral `f` within int64: beyond it the
+// Float would hash as a double, not as `v` (hashValue), and equal values must hash equal. A genuinely
+// equal huge power-of-two Float is the accepted false negative.
+inline bool equalsFloat(const Big& v, double f) {
+    if (std::isnan(f) || std::isinf(f) || f != std::trunc(f)) return false;
+    if (!doubleFitsInt64(f)) return false;   // shared int64 boundary (builtins.hpp)
+    return cmp(v, fromInt64(static_cast<int64_t>(f))) == 0;
+}
+
+}  // namespace bigint
+
 class BigIntVal : public NativeClass<BigIntVal> {
 public:
     static constexpr const char* kTypeName = "BigInt";
@@ -725,13 +748,7 @@ public:
     std::string str(StringifyCtx&) const override { return bigint::toString(val, 10); }
 
     bool hashable() const override { return true; }
-    HashValue hash() const override {
-        int64_t v;
-        if (bigint::toInt64(val, v)) return hashmix::hashInt(v);   // agree with an equal Integer
-        HashValue h = val.neg ? 1u : 0u;
-        for (uint32_t limb : val.mag) h = h * 1000003u + limb;
-        return h;
-    }
+    HashValue hash() const override { return bigint::hashValue(val); }
     bool equals(const ObjectArena&, const Object& other) const override {
         if (const auto* b = dynamic_cast<const BigIntVal*>(&other)) return bigint::cmp(val, b->val) == 0;
         if (other.kind() == ValueKind::Integer)
@@ -745,12 +762,7 @@ public:
         // Exact within the int64 range (an integral double is exact there); a Float outside int64 range
         // is treated as unequal — a genuinely-equal huge power-of-two float is an accepted rare
         // false-negative, and any non-power-of-two huge float is not exactly an integer anyway.
-        if (other.kind() == ValueKind::Float) {
-            double f = static_cast<const FloatVal&>(other).value();
-            if (std::isnan(f) || std::isinf(f) || f != std::trunc(f)) return false;
-            if (!doubleFitsInt64(f)) return false;   // shared int64 boundary (builtins.hpp)
-            return bigint::cmp(val, bigint::fromInt64(static_cast<int64_t>(f))) == 0;
-        }
+        if (other.kind() == ValueKind::Float) return bigint::equalsFloat(val, static_cast<const FloatVal&>(other).value());
         return false;
     }
 

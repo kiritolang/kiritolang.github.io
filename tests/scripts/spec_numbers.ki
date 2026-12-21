@@ -1,6 +1,7 @@
 # Exhaustive + adversarial checks for Integer / Float / numeric builtins.
 # Prints exactly "OK" iff every assertion holds; any failure throws and aborts before "OK".
 var io = import("io")
+var bits = import("bits")
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -44,14 +45,14 @@ assert hex(255) == "0xff" and oct(8) == "0o10" and bin(5) == "0b101", "bin/oct/h
 assert hex(-255) == "-0xff", "hex negative"
 
 # --- bitwise builtins (Kirito has no &/|/^/~/<</>> operators) ---
-assert bitand(12, 10) == 8, "bitand"
-assert bitor(12, 10) == 14, "bitor"
-assert bitxor(12, 10) == 6, "bitxor"
-assert bitnot(0) == -1 and bitnot(5) == -6, "bitnot == -a-1"
-assert bitand(0xFF, 0x0F) == 15 and bitor(0x0F, 0xF0) == 0xFF, "bitand/or hex"
-assert shl(1, 8) == 256 and shl(1, 0) == 1, "shl"
-assert shr(256, 4) == 16 and shr(-8, 1) == -4, "shr arithmetic"
-assert shl(1, 64) == 0 and shr(1, 64) == 0 and shr(-1, 100) == -1, "shift past width"
+assert bits.bitand(12, 10) == 8, "bitand"
+assert bits.bitor(12, 10) == 14, "bitor"
+assert bits.bitxor(12, 10) == 6, "bitxor"
+assert bits.bitnot(0) == -1 and bits.bitnot(5) == -6, "bitnot == -a-1"
+assert bits.bitand(0xFF, 0x0F) == 15 and bits.bitor(0x0F, 0xF0) == 0xFF, "bitand/or hex"
+assert bits.shl(1, 8) == 256 and bits.shl(1, 0) == 1, "shl"
+assert bits.shr(256, 4) == 16 and bits.shr(-8, 1) == -4, "shr arithmetic"
+assert bits.shl(bits.u64(1), 64) == 0 and bits.shr(1, 64) == 0 and bits.shr(-1, 100) == -1, "shift past width"
 
 # --- floats ---
 assert 1.5e3 == 1500.0 and 2e-3 == 0.002 and 1E2 == 100.0, "scientific notation"

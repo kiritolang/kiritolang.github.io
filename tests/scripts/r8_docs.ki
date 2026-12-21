@@ -8,6 +8,7 @@
 
 var io = import("io")
 var path = import("path")
+var bits = import("bits")
 var n = 0
 var ok = Function(c, m):
     assert c, m
@@ -18,15 +19,15 @@ ok(007 == 7, "leading zero is decimal, not octal")
 ok(6 / 2 == 3.0, "/ yields Float even when even")
 ok((6 / 2 == 3) == True, "3.0 == 3 by value")
 ok(-7 // 2 == -4, "floor division toward negative infinity")
-ok(bitor(0b1000, 0b0001) == 9, "guide bitor example")
-ok(bitxor(5, 1) == 4, "guide bitxor example")
+ok(bits.bitor(0b1000, 0b0001) == 9, "guide bitor example")
+ok(bits.bitxor(5, 1) == 4, "guide bitxor example")
 ok(1e3 == 1000.0 and 1.5e3 == 1500.0, "scientific notation literals")
 ok((2e-3).compare(0.002), "scientific notation small")
 
 # ---- Types: Integer reference block ----
 ok(hex(255) == "0xff" and bin(5) == "0b101", "Integer hex/bin")
 ok(255 // 10 == 25 and 255 % 10 == 5, "Integer floor/mod")
-ok(bitand(0xFF, 0x0F) == 15, "Integer bitand reference")
+ok(bits.bitand(0xFF, 0x0F) == 15, "Integer bitand reference")
 ok(2 ** 3 ** 2 == 512, "exponentiation right-associative reference")
 
 # ---- Types: String reference block ----

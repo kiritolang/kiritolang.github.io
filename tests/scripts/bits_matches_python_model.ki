@@ -1,0 +1,96 @@
+# 20000 seeded random operations of the bits module (random widths, signedness, operands biased to edge values,
+# shift counts past the width) folded into a digest, with a sample every 500 operations. The expected output comes
+# from the Python model in tests/gen/bits_matches_python_model.py, which replays the same MINSTD random stream.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+
+var state = 20261221
+var rnd = Function(n):
+    state = state * 48271 % 2147483647
+    return state % n
+
+var widths = [1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 100, 127, 128, 129, 200, 256, 1000]
+var hexdigits = "0123456789abcdef"
+
+var operand = Function(T):
+    var r = rnd(8)
+    if r == 0:
+        return T.wrap(0)
+    if r == 1:
+        return T.wrap(1)
+    if r == 2:
+        return T.wrap(-1)
+    if r == 3:
+        return T.wrap(T.min)
+    var s = ""
+    for k in range((T.width + 3) // 4):
+        s = s + hexdigits[rnd(16)]
+    return T.wrap(int.fromstring(s, 16))
+
+var apply = Function(op, T, a, b, n):
+    if op == 0:
+        return (a + b).hex()
+    if op == 1:
+        return (a - b).hex()
+    if op == 2:
+        return (a * b).hex()
+    if op == 3:
+        return (a // b).hex()
+    if op == 4:
+        return (a % b).hex()
+    if op == 5:
+        return (-a).hex()
+    if op == 6:
+        return bits.bitand(a, b).hex()
+    if op == 7:
+        return bits.bitor(a, b).hex()
+    if op == 8:
+        return bits.bitxor(a, b).hex()
+    if op == 9:
+        return bits.bitnot(a).hex()
+    if op == 10:
+        return bits.shl(a, n).hex()
+    if op == 11:
+        return bits.shr(a, n).hex()
+    if op == 12:
+        return bits.rotl(a, n).hex()
+    if op == 13:
+        return bits.rotr(a, n).hex()
+    if op == 14:
+        return (a ** n).hex()
+    if op == 15:
+        var U = bits.Bits(widths[rnd(len(widths))], signed = rnd(2) == 1)
+        return a.cast(U).hex()
+    if op == 16:
+        return String(bits.popcount(a)) + " " + String(bits.clz(a)) + " " + String(bits.ctz(a))
+    if op == 17:
+        return String(a < b) + " " + String(a == b) + " " + String(a >= b)
+    if op == 18:
+        var order = "little"
+        if n % 2 == 1:
+            order = "big"
+        var raw = a.tobytes(order)
+        return raw.hex() + " " + String(T.frombytes(raw, order) == a)
+    return String(a) + " " + (a + n).hex()
+
+var digest = 0
+var i = 0
+while i < 20000:
+    var w = widths[rnd(len(widths))]
+    var T = bits.Bits(w, signed = rnd(2) == 1)
+    var a = operand(T)
+    var b = operand(T)
+    var op = rnd(20)
+    var n = rnd(w + 3)
+    var res = ""
+    try:
+        res = apply(op, T, a, b, n)
+    catch String as e:
+        res = "!" + e
+    for ch in res:
+        digest = (digest * 31 + ord(ch)) % 2147483647
+    if i % 500 == 0:
+        io.print(i, T, op, res)
+    i = i + 1
+io.print("digest", digest)

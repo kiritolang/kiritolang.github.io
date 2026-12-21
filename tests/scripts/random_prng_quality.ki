@@ -27,6 +27,7 @@
 var io = import("io")
 var math = import("math")
 var random = import("random")
+var bits = import("bits")
 
 var STATS_N = 100000        # sample count for the scalar-distribution tests
 var BINS_N = 10000          # sample count for chi-square across bins
@@ -139,10 +140,10 @@ var test_bit_balance = Function(gen):
         # Use two 15-bit draws combined so we don't rely on huge randint ranges.
         var lo = rng.randint(0, 65535)
         var hi = rng.randint(0, 65535)
-        var v = bitor(shl(hi, 16), lo)
+        var v = bits.bitor(bits.shl(hi, 16), lo)
         b = 0
         while b < 32:
-            if bitand(shr(v, b), 1) == 1:
+            if bits.bitand(bits.shr(v, b), 1) == 1:
                 counts[b] = counts[b] + 1
             b = b + 1
         i = i + 1

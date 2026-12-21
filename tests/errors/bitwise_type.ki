@@ -1,1 +1,2 @@
-discard bitand(1.5, 2)
+var bits = import("bits")
+discard bits.bitand(1.5, 2)

@@ -2,6 +2,7 @@
 # Functioning cases (exact results), edge cases, and HARDENING (bad input must raise the right error,
 # and anything that SHOULD raise but doesn't is a silent bug). Prints "OK builtins".
 var io = import("io")
+var bits = import("bits")
 
 var raises = Function(fn) -> Bool:
     try:
@@ -142,9 +143,9 @@ assert raises(Function(): return pow(2, 10, 0)), "pow mod<=0 raises"
 assert raises(Function(): return pow(2, -1, 5)), "pow negative exp mod raises"
 assert bin(10) == "0b1010" and oct(8) == "0o10" and hex(255) == "0xff", "bin/oct/hex"
 assert bin(-2) == "-0b10" and hex(-255) == "-0xff", "bin/hex sign-aware"
-assert bitand(12, 10) == 8 and bitor(12, 10) == 14 and bitxor(12, 10) == 6, "bitand/or/xor"
-assert bitnot(5) == -6, "bitnot"
-assert shl(1, 4) == 16 and shr(-16, 2) == -4, "shl/shr arithmetic"
+assert bits.bitand(12, 10) == 8 and bits.bitor(12, 10) == 14 and bits.bitxor(12, 10) == 6, "bitand/or/xor"
+assert bits.bitnot(5) == -6, "bitnot"
+assert bits.shl(1, 4) == 16 and bits.shr(-16, 2) == -4, "shl/shr arithmetic"
 assert ord("A") == 65 and ord("é") == 233 and chr(65) == "A" and chr(233) == "é", "ord/chr"
 assert raises(Function(): return ord("ab")), "ord multi-char raises"
 

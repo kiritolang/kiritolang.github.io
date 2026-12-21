@@ -43,6 +43,6 @@ False
 -1
 0xff
 8
-bitand: a must be an Integer
-bitor: a must be an Integer
+bitand: a must be an Integer or Bits
+bitor: a must be an Integer or Bits
 shl: negative shift count

@@ -1,0 +1,2 @@
+var bits = import("bits")
+discard bits.u8(1) + bits.i8(1)

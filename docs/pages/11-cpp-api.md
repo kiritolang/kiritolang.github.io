@@ -1500,7 +1500,12 @@ vm.registerDeserializer("Tally", [](KiritoVM& vm, Handle) -> Handle {
 `serialize`, `dump` and `copy` then handle the type. The reading VM needs the same registration; without it
 it throws `cannot deserialize 'Tally': no class or registered deserializer in this VM`. A type without
 `_getstate_`, such as one that wraps an open file or socket, is rejected when saved. `Bytes`, `Matrix`, `Complex`,
-`ComplexMatrix`, `DateTime`, `Random`, `BigInt` and gradient-free `Tensor` work this way.
+`ComplexMatrix`, `DateTime`, `Random`, `BigInt`, the `bits` values and types and gradient-free `Tensor` work this way.
+
+The state is stored under `serialTypeName()`, which is also the name the deserializer is registered under; it
+defaults to `typeName()`. A class of the main script is registered under its bare name, so a user class `Tally`
+would be rebuilt in place of your type on load. Override `serialTypeName()` with a dotted name, which no Kirito
+class can have, to rule that out: the `bits` types store `bits.Bits` and `bits.BitsType`.
 
 The [`parallel`](stdlib.html#parallel) primitives use the same protocol to cross between VMs **by identity**: their
 state is only the id of an object owned by the dispatcher, and `_setstate_` finds that object again through
@@ -1544,6 +1549,7 @@ public:
     virtual std::size_t              bucketHash(std::uint64_t seed) const;   // Dict/Set placement
     virtual void                     children(std::vector<Handle>&) const;   // handles held; default none
     virtual std::vector<std::string> inspectMembers() const;                 // one line per member, for `inspect`
+    virtual std::string              serialTypeName() const;                 // serialized name; default typeName()
 
     // operation slots — each defaults to a clear "unsupported" KiritoError
     virtual Handle binary (KiritoVM&, BinOp, Handle self, Handle rhs);

@@ -94,10 +94,15 @@ assert "area(self) -> Integer" in inst, "instance method listed"
 # --- every builtin is introspectable (signature OR variadic ...) ---
 var builtins = [range, sum, min, max, abs, round, sorted, enumerate, zip, map, filter, len, type,
                 inspect, all, any, reversed, divmod, isinstance, ord, chr, bin, oct, hex, pow,
-                bitand, bitor, bitxor, bitnot, shl, shr, format, id,
-                Integer, Float, String, Bool, List, Set, Dict]
+                format, id, Integer, Float, String, Bool, List, Set, Dict]
 for b in builtins:
     var bs = inspect(b)
     assert "(" in bs and ")" in bs, "builtin introspectable: " + bs
+# the bit functions live in the bits module and are introspectable there
+var bitsmod = import("bits")
+for b in [bitsmod.bitand, bitsmod.bitor, bitsmod.bitxor, bitsmod.bitnot, bitsmod.shl, bitsmod.shr, bitsmod.rotl,
+          bitsmod.rotr, bitsmod.popcount, bitsmod.clz, bitsmod.ctz, bitsmod.Bits]:
+    var bs = inspect(b)
+    assert "(" in bs and ")" in bs, "bits function introspectable: " + bs
 
 io.print("OK surface")

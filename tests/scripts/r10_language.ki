@@ -15,6 +15,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
 var path = import("path")
 var sys = import("sys")
 var time = import("time")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -171,12 +172,12 @@ ok(throws(Function(): return 1 / 0), "'/' by zero throws")
 ok(throws(Function(): return 1 // 0), "'//' by zero throws")
 ok(throws(Function(): return 1 % 0), "'%' by zero throws")
 # bitwise builtins (Kirito has no bit operators)
-ok(bitand(0xF0, 0x3C) == 48, "bitand")
-ok(bitor(0b1000, 0b0001) == 9, "bitor")
-ok(bitxor(5, 1) == 4, "bitxor")
-ok(bitnot(0) == -1, "bitnot")
-ok(shl(1, 8) == 256, "shl")
-ok(shr(-8, 1) == -4, "shr is arithmetic (sign-preserving)")
+ok(bits.bitand(0xF0, 0x3C) == 48, "bitand")
+ok(bits.bitor(0b1000, 0b0001) == 9, "bitor")
+ok(bits.bitxor(5, 1) == 4, "bitxor")
+ok(bits.bitnot(0) == -1, "bitnot")
+ok(bits.shl(1, 8) == 256, "shl")
+ok(bits.shr(-8, 1) == -4, "shr is arithmetic (sign-preserving)")
 # a float literal needs digits on BOTH sides of the dot
 ok(childfails(".5\n"), "'.5' does not parse as a number")
 ok(childfails("var io = import(\"io\")\nio.print(3.)\n"), "'3.' does not parse as a number")

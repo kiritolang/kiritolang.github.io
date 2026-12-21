@@ -15,6 +15,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var path = import("path")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -117,8 +118,8 @@ ok(0.0 == -0.0, "exact float ==: 0.0 == -0.0")
 ok(throws(Function(): return 1 / 0), "/ by zero throws")
 ok(throws(Function(): return 1 // 0), "// by zero throws")
 ok(throws(Function(): return 5 % 0), "% by zero throws")
-ok(bitand(0xF0, 0x3C) == 48 and bitor(8, 1) == 9 and bitxor(5, 1) == 4, "bitand/or/xor")
-ok(bitnot(0) == -1 and shl(1, 8) == 256 and shr(-8, 1) == -4, "bitnot/shl/shr (arithmetic)")
+ok(bits.bitand(0xF0, 0x3C) == 48 and bits.bitor(8, 1) == 9 and bits.bitxor(5, 1) == 4, "bitand/or/xor")
+ok(bits.bitnot(0) == -1 and bits.shl(1, 8) == 256 and bits.shr(-8, 1) == -4, "bitnot/shl/shr (arithmetic)")
 # Chained comparison is NOT Python-style; it is left-associative, so `1 < 2 < 3` is `(1<2) < 3`.
 ok((1 < 2) and (2 < 3), "no chained comparison — join with 'and' (a bare 1 < 2 < 3 is a parse error)")
 

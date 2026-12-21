@@ -350,13 +350,11 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `zero cannot be raised to a negative power` | `0 ** -n` | Avoid a negative exponent on zero |
 | `a negative base cannot be raised to a fractional power` | `(-2) ** 0.5` | Use the `complex` module for such powers |
 
-### Bitwise & shift builtins
+### Radix builtins (`bin` / `oct` / `hex`)
 
 | Message | Cause | Fix |
 |---|---|---|
-| `shl: negative shift count` / `shr: negative shift count` | Negative count to `shl`/`shr` | Pass a non-negative count |
-| `<fn>: <parameter> must be an Integer` | Non-Integer arg to a bitwise builtin (`bitand: b must be an Integer`) | Pass Integers |
-| `<name> expects an Integer` | `bin`/`oct`/`hex` given a non-Integer | Pass an Integer |
+| `<name> expects an Integer` | `bin`/`oct`/`hex` given a non-Integer | Pass an Integer; a `bits` value has its own `hex()`/`bin()` methods |
 
 ### Arity — positional / keyword / missing
 
@@ -515,6 +513,47 @@ built-in value that cannot be iterated reports `type '<T>' is not iterable`.
 | `base class must be a class, got <T>` | `class D(x):` where the base `x` is not a class value | Inherit from a class |
 
 ## Standard library
+
+### bits — fixed-width types, values and bit functions
+
+`<who>` is `bits` for a type call `T(value)` and the operators, else the function or method (`bitand`,
+`u8.frombytes`, …). `<T>` and `<K>` are type names such as `u8` or `i12`.
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Bits: width must be between 1 and 65536, got <w>` | `bits.Bits(0)`, `bits.Bits(65537)` (also a corrupt serialized width) | Use a width from 1 to 65536 |
+| `Bits: signed must be a Bool` | `bits.Bits(8, 1)` | Pass `True` or `False` |
+| `<who>: <v> is out of the range of <T> (<min> to <max>); use <T>.wrap(<v>)` | `u8(300)`, `u8(1) + 256`, `bitand(u8(1), 256)`: an Integer/BigInt outside the type's range (`min`/`max` read `-2**127 to 2**127 - 1` beyond 64 bits) | Use `T.wrap(v)` to reduce it modulo 2**width, or a wider type |
+| `bits: <T> expects an Integer, a BigInt or a <T>, got <type>` | `u8(True)`, `u8(1.0)`, `u8("1")` | Convert explicitly first |
+| `bits: <T> cannot take a <K> directly; use x.cast(<T>)` | `u8(bits.u16(1))` | `x.cast(T)` |
+| `<T>() takes exactly 1 argument, got <n>` | `u8()` or `u8(1, 2)` | Pass one value |
+| `<who>: cannot combine <T> and <K>; convert one with cast` | `u8(1) + i8(1)`, `bitand(u8(1), u16(1))` | Cast one operand to the other's type |
+| `<who>: cannot use <type> as a <T> operand` | `u8(1) + 1.0`, `u8(1) + True` | Use an Integer, BigInt or Bits of the same type |
+| `bits: cannot compare <T> with <type>` | `u8(1) < "a"`, `u8(1) < True` | Compare with a number |
+| `bits: / is not defined, use //` | `u8(6) / 2` | Use `//` |
+| `bits: division by zero` | `//` or `%` with a zero divisor | Check the divisor |
+| `bits: the exponent of ** must be a non-negative Integer` | `u8(2) ** -1`, `u8(2) ** 1.0` | Pass an Integer ≥ 0 |
+| `<fn>: a must be an Integer or Bits` / `<fn>: b must be an Integer or Bits` | `bitand(1.0, 2)`, `shl("1", 2)`, two BigInts | Pass Integers, or a Bits value |
+| `<fn>: <parameter> must be an Integer or Bits` | `bitnot(True)`, `shr(None, 1)` | Pass an Integer or a Bits value |
+| `<fn>: <parameter> must be an Integer` | A non-Integer shift count, bit index or field bound (`shl: n must be an Integer`, `bit: i must be an Integer`) | Pass an Integer |
+| `<fn>: <parameter> must be a Bits` | `rotl(5, 1)`, `popcount(5)` | These take Bits values only |
+| `<fn>: negative shift count` | A negative count to `shl`, `shr`, `rotl` or `rotr` (`shl: negative shift count`) | Pass a count ≥ 0 |
+| `cast: expects a BitsType, got <type>` | `x.cast(8)` | Pass a type such as `bits.u8` |
+| `toint: <v> does not fit in an Integer; use tobig()` | `bits.u64.wrap(-1).toint()` | Use `tobig()` |
+| `<fn>: index <i> is out of range for <T> (0 to <w-1>)` | `bit`/`withbit` index outside the width | Index from 0 to width − 1 |
+| `withbit: on must be a Bool` | `x.withbit(0, 1)` | Pass `True` or `False` |
+| `field: lo <lo> and width <w> must satisfy lo >= 0, width >= 1, lo + width <= <width>` | A field outside the value | Choose bits inside the width |
+| `<who>: order must be "little" or "big"` | `tobytes("mid")`, `frombytes(b, "LITTLE")` | Pass `"little"` or `"big"` |
+| `<T>.frombytes: b must be Bytes` | `u8.frombytes("a")` | Pass Bytes |
+| `<T>.frombytes: expects <n> byte(s), got <m>` | Not exactly `T.size` bytes | Pass `T.size` bytes |
+| `<T>.frombytes: the padding bits of the top byte must be 0` / `… must be copies of the sign bit` | Bytes that no value of the type produces | Clear (or sign-fill) the unused high bits |
+| `<T>.fromhex: s must be a String` | `u8.fromhex(5)` | Pass a String |
+| `<T>.fromhex: '<s>' is not a hex number` | A prefix, sign, space or non-hex character (`"0x1"`, `"-1"`) | Pass bare hex digits |
+| `<T>.fromhex: expects 1 to <n> hex digits, got <m>` | Empty, or more digits than ⌈width/4⌉ | Pass 1 to ⌈width/4⌉ digits |
+| `<T>.fromhex: <s> does not fit in <w> bits` | `bits.Bits(6).fromhex("40")` | Keep the pattern below 2**width |
+| `<T>.wrap: expects an Integer or a BigInt, got <type>` | `u8.wrap(1.5)` | Pass an Integer or BigInt |
+| `Bits _setstate_: invalid state` / `BitsType _setstate_: invalid state` | A corrupt serialized Bits value or type | Re-serialize the value |
+| `Bits _setstate_: cannot re-initialize an established Bits` / `BitsType _setstate_: cannot re-initialize an established BitsType` | Calling `_setstate_` on a value or type that exists | Values and types are immutable; make a new one |
 
 ### io — file open & modes
 

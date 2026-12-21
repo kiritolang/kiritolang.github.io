@@ -5,6 +5,7 @@
 var crypto = import("crypto")
 var random = import("random")
 var io = import("io")
+var bits = import("bits")
 
 var raises = Function(fn) -> Bool:
     try:
@@ -47,7 +48,7 @@ else:
         assert crypto.aesdecrypt(k, enc["ciphertext"], n, enc["tag"], "meta").decode() == "hello, kirito", "gcm round-trip"
         # wrong AAD, wrong tag, wrong key all fail authentication
         assert raises_msg(Function(): return crypto.aesdecrypt(k, enc["ciphertext"], n, enc["tag"], "META"), "authentication"), "gcm wrong aad"
-        var badtag = enc["tag"][0:1] + Bytes([bitxor(enc["tag"][1], 255)]) + enc["tag"][2:len(enc["tag"])]
+        var badtag = enc["tag"][0:1] + Bytes([bits.bitxor(enc["tag"][1], 255)]) + enc["tag"][2:len(enc["tag"])]
         assert raises_msg(Function(): return crypto.aesdecrypt(k, enc["ciphertext"], n, badtag, "meta"), "authentication"), "gcm tampered tag"
 
     # --- AES-GCM fuzz: encrypt->decrypt is identity for random key/iv/msg ---

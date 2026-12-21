@@ -6,6 +6,7 @@
 # probe passes. The assert message names the failed claim.
 # ============================================================================
 var io = import("io")
+var bits = import("bits")
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -605,41 +606,48 @@ assert threw, "hex Float throws"
 # ==========================================================================
 # bitand / bitor / bitxor / bitnot / shl / shr
 # ==========================================================================
-assert bitand(0xFF, 0x0F) == 0x0F, "bitand"
-assert bitand(0xFF00, 0x00FF) == 0, "bitand disjoint"
-assert bitor(0xF0, 0x0F) == 0xFF, "bitor"
-assert bitor(0, 0) == 0, "bitor zeros"
-assert bitxor(0xFF, 0x0F) == 0xF0, "bitxor"
-assert bitxor(0xAA, 0xAA) == 0, "bitxor self = 0"
-assert bitnot(0) == -1, "bitnot(0) = -1"
-assert bitnot(-1) == 0, "bitnot(-1) = 0"
-assert bitnot(5) == -6, "bitnot(5) = -6 (-a-1)"
-assert shl(1, 0) == 1, "shl by 0"
-assert shl(1, 4) == 16, "shl by 4"
-assert shl(1, 63) == -9223372036854775808, "shl(1,63) overflow wraps to MIN"
-assert shl(1, 64) == 0, "shl by >=64 all-out"
-assert shr(16, 2) == 4, "shr positive"
-assert shr(-8, 1) == -4, "shr negative arithmetic"
-assert shr(-1, 63) == -1, "shr(-1, 63) stays -1 (sign-fill)"
-assert shr(-1, 100) == -1, "shr(-1, large) sign-fill"
-assert shr(7, 100) == 0, "shr(positive, large) = 0"
-assert bitand(a = 0xFF, b = 0xF0) == 0xF0, "bitand kw"
-assert shl(a = 1, n = 3) == 8, "shl kw"
+assert bits.bitand(0xFF, 0x0F) == 0x0F, "bitand"
+assert bits.bitand(0xFF00, 0x00FF) == 0, "bitand disjoint"
+assert bits.bitor(0xF0, 0x0F) == 0xFF, "bitor"
+assert bits.bitor(0, 0) == 0, "bitor zeros"
+assert bits.bitxor(0xFF, 0x0F) == 0xF0, "bitxor"
+assert bits.bitxor(0xAA, 0xAA) == 0, "bitxor self = 0"
+assert bits.bitnot(0) == -1, "bits.bitnot(0) = -1"
+assert bits.bitnot(-1) == 0, "bits.bitnot(-1) = 0"
+assert bits.bitnot(5) == -6, "bits.bitnot(5) = -6 (-a-1)"
+assert bits.shl(1, 0) == 1, "shl by 0"
+assert bits.shl(1, 4) == 16, "shl by 4"
+assert bits.shl(bits.i64(1), 63) == -9223372036854775808, "shl on i64 wraps into the sign bit"
+assert bits.shl(bits.u64(1), 64) == 0, "shl of a u64 by >= 64 shifts every bit out"
+assert bits.shl(0, 64) == 0, "shl of Integer 0 by any count is 0"
 threw = False
 try:
-    discard shl(1, -1)
+    discard bits.shl(1, 63)
+catch as e:
+    threw = "integer overflow: shl(1, 63)" in e
+assert threw, "shl on an Integer throws when the result leaves the Integer range"
+assert bits.shr(16, 2) == 4, "shr positive"
+assert bits.shr(-8, 1) == -4, "shr negative arithmetic"
+assert bits.shr(-1, 63) == -1, "bits.shr(-1, 63) stays -1 (sign-fill)"
+assert bits.shr(-1, 100) == -1, "bits.shr(-1, large) sign-fill"
+assert bits.shr(7, 100) == 0, "bits.shr(positive, large) = 0"
+assert bits.bitand(a = 0xFF, b = 0xF0) == 0xF0, "bitand kw"
+assert bits.shl(a = 1, n = 3) == 8, "shl kw"
+threw = False
+try:
+    discard bits.shl(1, -1)
 catch as e:
     threw = "negative" in e
 assert threw, "shl negative count throws"
 threw = False
 try:
-    discard shr(1, -1)
+    discard bits.shr(1, -1)
 catch as e:
     threw = "negative" in e
 assert threw, "shr negative count throws"
 threw = False
 try:
-    discard bitand(1, 2.0)
+    discard bits.bitand(1, 2.0)
 catch as e:
     threw = "Integer" in e
 assert threw, "bitand Float throws"
@@ -822,10 +830,10 @@ while i < 100:
     discard bin(n)
     discard oct(n)
     discard hex(n)
-    discard bitnot(n)
+    discard bits.bitnot(n)
     if n >= 0:
-        discard shl(1, n % 64)
-        discard shr(n, n % 64)
+        discard bits.shl(bits.u64(1), n % 64)
+        discard bits.shr(n, n % 64)
     var s = String(n)
     assert Integer(s) == n, "round-trip Integer<->String for n=" + s
     var f = rng.uniform(-100.0, 100.0)

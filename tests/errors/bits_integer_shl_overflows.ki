@@ -1,0 +1,2 @@
+var bits = import("bits")
+discard bits.shl(1, 63)

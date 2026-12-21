@@ -1,0 +1,62 @@
+u8 BitsType True False i8
+3
+8 False 1 0 255 u8 2 8192
+-9223372036854775808 9223372036854775807 Integer BigInt -1 0
+u16 u32 u64 u128 i16 i32 i128
+200 Bits u8 True True 200 -5
+7 9 3 -1 127
+['no', 'yes', 'yes', 'no']
+c8 258 128 127 12 201 -56 2
+False True True True True True True True True False True
+[0, 2, 9, 200] [-128, -3, 5]
+[-300, 5, 9, 340282366920938463463374607431768211455]
+True True True True True True True False False True False False
+False True True True
+five five five five big False True
+2
+2
+module bits:
+  Bits(width: Integer, signed: Bool = False) -> BitsType  [native]
+  bitand(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]  [native]
+  bitnot(a: [Integer, Bits]) -> [Integer, Bits]  [native]
+  bitor(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]  [native]
+  bitxor(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]  [native]
+  clz(x: Bits) -> Integer  [native]
+  ctz(x: Bits) -> Integer  [native]
+  i128: BitsType
+  i16: BitsType
+  i32: BitsType
+  i64: BitsType
+  i8: BitsType
+  popcount(x: Bits) -> Integer  [native]
+  rotl(x: Bits, n: Integer) -> Bits  [native]
+  rotr(x: Bits, n: Integer) -> Bits  [native]
+  shl(a: [Integer, Bits], n: Integer) -> [Integer, Bits]  [native]
+  shr(a: [Integer, Bits], n: Integer) -> [Integer, Bits]  [native]
+  u128: BitsType
+  u16: BitsType
+  u32: BitsType
+  u64: BitsType
+  u8: BitsType
+BitsType object:
+  (value) -> Bits
+  frombytes(b: Bytes, order: String = "little") -> Bits
+  fromhex(s: String) -> Bits
+  max: [Integer, BigInt]
+  min: [Integer, BigInt]
+  name: String
+  signed: Bool
+  size: Integer
+  width: Integer
+  wrap(value) -> Bits
+Bits object:
+  bin() -> String
+  bit(i: Integer) -> Bool
+  cast(t: BitsType) -> Bits
+  field(lo: Integer, width: Integer) -> Bits
+  hex() -> String
+  tobig() -> BigInt
+  tobytes(order: String = "little") -> Bytes
+  toint() -> Integer
+  type: BitsType
+  withbit(i: Integer, on: Bool) -> Bits

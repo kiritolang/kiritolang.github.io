@@ -1,0 +1,2 @@
+var bits = import("bits")
+discard bits.Bits(65537)

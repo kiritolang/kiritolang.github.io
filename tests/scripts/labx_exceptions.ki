@@ -12,6 +12,7 @@
 # Sentinel: "OK exceptions" (== labx_exceptions.expected). All checking via assert.
 var io = import("io")
 var math = import("math")
+var bits = import("bits")
 
 var n = 0
 var ok = Function(c, m):
@@ -330,7 +331,7 @@ ok(raises_msg(Function(): return chr(0x100).encode("ascii"), "codec can't encode
 ok(raises_msg(Function(): return Bytes([255]).decode("utf-8"), "codec can't decode"), "invalid utf-8 decode")
 ok(raises_msg(Function(): return "a".encode("cp1252"), "unknown encoding"), "unknown encoding name")
 ok(raises_msg(Function(): return pow(2, 3, 0 - 5), "pow modulus must be positive"), "negative modular pow")
-ok(raises_msg(Function(): return shl(1, -1), "negative shift count"), "shl negative count")
+ok(raises_msg(Function(): return bits.shl(1, -1), "negative shift count"), "shl negative count")
 ok(raises_msg(Function(): return import("no_such_module_xyz"), "no module named"), "import of a missing module")
 
 # recursion-depth guard and deep-stringify guard (structural, not simple thunks)

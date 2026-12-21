@@ -1,0 +1,54 @@
+# The public surface of the bits module: types and their identity, keyword calls, truthiness, ordering and
+# sorting, equality across numeric types (a Bool is never equal), Dict/Set keys, and what inspect lists.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+
+# types
+var u8 = bits.u8
+io.print(u8, type(u8), u8 == bits.Bits(8), u8 == bits.Bits(8, signed = True), bits.Bits(width = 8, signed = True))
+io.print(len(Set([bits.u8, bits.Bits(8), bits.i8, bits.Bits(8, signed = True), bits.Bits(9)])))
+io.print(u8.width, u8.signed, u8.size, u8.min, u8.max, u8.name, bits.Bits(9).size, bits.Bits(65536).size)
+io.print(bits.i64.min, bits.i64.max, type(bits.i64.max), type(bits.u64.max), bits.Bits(1, signed = True).min,
+         bits.Bits(1, signed = True).max)
+io.print(bits.u16, bits.u32, bits.u64, bits.u128, bits.i16, bits.i32, bits.i128)
+
+# values
+var x = u8(200)
+io.print(x, type(x), x.type, x.type == u8, isinstance(x, "Bits"), String(x), bits.i8(-5))
+io.print(u8(int.big(7)), u8(u8(9)), u8.wrap(int.big(2) ** 70 + 3), bits.i8.wrap(255), bits.i8.wrap(-129))
+var truth = []
+for v in [u8(0), u8(1), bits.i8(-1), bits.Bits(300)(0)]:
+    if v:
+        truth.append("yes")
+    else:
+        truth.append("no")
+io.print(truth)
+
+# keyword calls
+io.print(x.tobytes(order = "big").hex(), bits.u16.frombytes(b = Bytes([1, 2]), order = "big"),
+         bits.shl(a = u8(1), n = 7), bits.u8.fromhex(s = "7f"), x.field(lo = 4, width = 4), x.withbit(i = 0, on = True),
+         x.cast(t = bits.i8), bits.rotl(x = u8(1), n = 9))
+
+# ordering: Bits on the left against Bits of any kind, Integer, BigInt and Float
+io.print(u8(3) < bits.i8(-1), bits.i8(-1) < u8(3), u8(3) < 4, u8(3) <= 3, u8(3) > 2.5, u8(3) >= 3.0,
+         u8(3) < int.big(2) ** 80, bits.u128.wrap(-1) > 2.0 ** 127, bits.u128.wrap(-1) < 2.0 ** 128, u8(3) < Float("nan"),
+         u8(3) > Float("-inf"))
+io.print(sorted([u8(9), u8(2), u8(200), u8(0)]), sorted([bits.i8(5), bits.i8(-3), bits.i8(-128)]))
+io.print(sorted([bits.u8(9), bits.i16(-300), bits.u128.wrap(-1), bits.Bits(3)(5)]))
+
+# equality and hashing agree across Integer, BigInt, integral Float and every kind; a Bool is not a number
+io.print(u8(1) == 1, 1 == u8(1), u8(1) == int.big(1), int.big(1) == u8(1), u8(1) == 1.0, 1.0 == u8(1),
+         u8(1) == bits.i64(1), u8(1) == True, True == u8(1), u8(1) != True, u8(1) == "1", u8(1) == 1.5)
+io.print(bits.i8(-1) == bits.u8(255), bits.i8(-1) == -1, bits.u8(255) == 255, bits.u64.wrap(-1) == int.big(2) ** 64 - 1)
+var d = {}
+d[u8(5)] = "five"
+d[int.big(2) ** 100] = "big"
+io.print(d[5], d[5.0], d[int.big(5)], d[bits.i32(5)], d[bits.u128.wrap(int.big(2) ** 100)], True in d, 1 in Set([u8(1)]))
+io.print(len(Set([u8(1), 1, 1.0, int.big(1), bits.i128(1), bits.Bits(300)(1), True])))
+io.print(len(Set([bits.u8(255), bits.i8(-1)])))
+
+# inspect lists every member
+io.print(inspect(bits))
+io.print(inspect(u8))
+io.print(inspect(x))

@@ -245,6 +245,12 @@ public:
     // show them; default is none (inspect then falls back to "<type> value").
     virtual std::vector<std::string> inspectMembers() const { return {}; }
 
+    // The name a `_getstate_` value is stored under by serialize/dump/parallel, and the key of its
+    // registered deserializer. A native type whose type name a user class may also carry (a class
+    // `Bits` in the main script is registered bare as "Bits") overrides it with a dotted name, which no
+    // user class can have, so the two can never be confused on load.
+    virtual std::string serialTypeName() const { return typeName(); }
+
     virtual Handle binary(KiritoVM&, BinOp, Handle self, Handle rhs);
     virtual Handle unary(KiritoVM&, UnOp, Handle self);
     virtual Handle call(KiritoVM&, std::span<const Handle> args);

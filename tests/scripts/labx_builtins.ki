@@ -19,6 +19,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var math = import("math")
+var bits = import("bits")
 
 var raises = Function(fn) -> Bool:
     try:
@@ -231,32 +232,35 @@ assert raises_msg(Function(): return bin("5"), "Integer"), "bin String throws"
 # ==========================================================================
 # bitand/bitor/bitxor/bitnot/shl/shr — int64 boundaries
 # ==========================================================================
-assert bitand(0xFF, 0x0F) == 0x0F, "bitand"
-assert bitor(0xF0, 0x0F) == 0xFF, "bitor"
-assert bitxor(0xFF, 0x0F) == 0xF0, "bitxor"
-assert bitand(-1, 12345) == 12345, "bitand(-1, x)=x (all ones)"
-assert bitor(-1, 0) == -1, "bitor(-1,0)=-1"
-assert bitxor(-1, 0) == -1, "bitxor(-1,0)=-1"
-assert bitnot(0) == -1, "bitnot(0)=-1"
-assert bitnot(-1) == 0, "bitnot(-1)=0"
-assert bitnot(5) == -6, "bitnot(5)=-6"
+assert bits.bitand(0xFF, 0x0F) == 0x0F, "bitand"
+assert bits.bitor(0xF0, 0x0F) == 0xFF, "bitor"
+assert bits.bitxor(0xFF, 0x0F) == 0xF0, "bitxor"
+assert bits.bitand(-1, 12345) == 12345, "bits.bitand(-1, x)=x (all ones)"
+assert bits.bitor(-1, 0) == -1, "bits.bitor(-1,0)=-1"
+assert bits.bitxor(-1, 0) == -1, "bits.bitxor(-1,0)=-1"
+assert bits.bitnot(0) == -1, "bits.bitnot(0)=-1"
+assert bits.bitnot(-1) == 0, "bits.bitnot(-1)=0"
+assert bits.bitnot(5) == -6, "bits.bitnot(5)=-6"
 # ~INT64_MIN == INT64_MAX, ~INT64_MAX == INT64_MIN
-assert bitnot(-9223372036854775808) == 9223372036854775807, "bitnot(INT64_MIN)=INT64_MAX"
-assert bitnot(9223372036854775807) == -9223372036854775808, "bitnot(INT64_MAX)=INT64_MIN"
-assert shl(1, 0) == 1, "shl by 0"
-assert shl(1, 62) == 4611686018427387904, "shl(1,62)"
-assert shl(1, 63) == -9223372036854775808, "shl(1,63) wraps to INT64_MIN"
-assert shl(1, 64) == 0, "shl >=64 all bits out"
-assert shl(1, 1000) == 0, "shl huge all bits out"
-assert shr(-8, 1) == -4, "shr negative arithmetic"
-assert shr(-1, 63) == -1, "shr(-1,63)=-1 sign fill"
-assert shr(-9223372036854775808, 63) == -1, "shr(INT64_MIN,63)=-1"
-assert shr(-1, 64) == -1, "shr(-1,>=64)=-1 sign fill"
-assert shr(7, 64) == 0, "shr(positive,>=64)=0"
-assert shr(9223372036854775807, 1) == 4611686018427387903, "shr(INT64_MAX,1)"
-assert raises_msg(Function(): return shl(1, -1), "negative"), "shl negative count throws"
-assert raises_msg(Function(): return shr(1, -1), "negative"), "shr negative count throws"
-assert raises_msg(Function(): return bitand(1, 2.0), "Integer"), "bitand Float throws"
+assert bits.bitnot(-9223372036854775808) == 9223372036854775807, "bits.bitnot(INT64_MIN)=INT64_MAX"
+assert bits.bitnot(9223372036854775807) == -9223372036854775808, "bits.bitnot(INT64_MAX)=INT64_MIN"
+assert bits.shl(1, 0) == 1, "shl by 0"
+assert bits.shl(1, 62) == 4611686018427387904, "bits.shl(1,62)"
+assert bits.shl(bits.i64(1), 63) == -9223372036854775808, "shl on i64 wraps to INT64_MIN"
+assert bits.shl(bits.u64(1), 64) == 0, "shl on u64 >=64 all bits out"
+assert bits.shl(bits.u64(1), 1000) == 0, "shl on u64 huge all bits out"
+assert raises_msg(Function(): return bits.shl(1, 63), "integer overflow: shl(1, 63)"), "Integer shl into the sign bit throws"
+assert raises_msg(Function(): return bits.shl(1, 1000), "integer overflow: shl(1, 1000)"), "Integer shl huge throws"
+assert bits.shl(-1, 63) == -9223372036854775808, "bits.shl(-1, 63) is exactly INT64_MIN"
+assert bits.shr(-8, 1) == -4, "shr negative arithmetic"
+assert bits.shr(-1, 63) == -1, "bits.shr(-1,63)=-1 sign fill"
+assert bits.shr(-9223372036854775808, 63) == -1, "bits.shr(INT64_MIN,63)=-1"
+assert bits.shr(-1, 64) == -1, "bits.shr(-1,>=64)=-1 sign fill"
+assert bits.shr(7, 64) == 0, "bits.shr(positive,>=64)=0"
+assert bits.shr(9223372036854775807, 1) == 4611686018427387903, "bits.shr(INT64_MAX,1)"
+assert raises_msg(Function(): return bits.shl(1, -1), "negative"), "shl negative count throws"
+assert raises_msg(Function(): return bits.shr(1, -1), "negative"), "shr negative count throws"
+assert raises_msg(Function(): return bits.bitand(1, 2.0), "Integer"), "bitand Float throws"
 
 # ==========================================================================
 # min / max — key=, default=, positional vs single-iterable, string iterate

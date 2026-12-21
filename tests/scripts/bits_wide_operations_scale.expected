@@ -1,0 +1,6 @@
+add True 1
+shift 53536 0 0
+bitwise 15888 0000000000000000
+mul True 572b2481
+pow aaaaaaaaaaaaaaab True
+div True 60857770953362907268 19729

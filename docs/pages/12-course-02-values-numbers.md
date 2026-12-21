@@ -163,7 +163,8 @@ catch as e:
     io.print(e)                           # => integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
 ```
 
-For numbers of any size use `int.BigInt`.
+For numbers of any size use `int.BigInt`; for arithmetic meant to wrap, the fixed-width types of the `bits`
+module (see "Bitwise work is done by named functions" below).
 
 ## Float equality is exact — use `.compare` for tolerance
 
@@ -216,15 +217,28 @@ io.print(math.factorial(5))                # => 120
 ## Bitwise work is done by named functions
 
 Kirito deliberately has **no** `&`, `|`, `^`, `~`, `<<`, `>>` operators — those symbols are easy to
-misread. Bitwise operations are explicit, named builtins on Integers instead:
+misread. Bitwise operations are explicit, named functions of the `bits` module instead:
 
 ```kirito
 var io = import("io")
-io.print(bitand(0b1100, 0b1010))          # => 8   (0b1000)
-io.print(bitor(0b1100, 0b1010))           # => 14  (0b1110)
-io.print(bitxor(0b1100, 0b1010))          # => 6   (0b0110)
-io.print(shl(1, 4))                        # => 16  (1 shifted left 4 bits)
-io.print(bin(shl(1, 4)))                   # => 0b10000  (bin() shows the binary form)
+var bits = import("bits")
+io.print(bits.bitand(0b1100, 0b1010))     # => 8   (0b1000)
+io.print(bits.bitor(0b1100, 0b1010))      # => 14  (0b1110)
+io.print(bits.bitxor(0b1100, 0b1010))     # => 6   (0b0110)
+io.print(bits.shl(1, 4))                  # => 16  (1 shifted left 4 bits)
+io.print(bin(bits.shl(1, 4)))             # => 0b10000  (bin() shows the binary form)
+```
+
+When you want arithmetic that wraps around like a CPU register — for a hash, a checksum or a binary file
+format — use one of its fixed-width types. A `u8` holds 0 to 255 and every result is taken modulo 256:
+
+```kirito
+var io = import("io")
+var bits = import("bits")
+var x = bits.u8(250)
+io.print(x + 10)                          # => 4    (260 mod 256)
+io.print(bits.i8(127) + 1)                # => -128 (a signed type wraps too)
+io.print(x.hex(), x.bin())                # => fa 11111010
 ```
 
 ## Converting between types

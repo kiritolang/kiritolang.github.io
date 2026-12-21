@@ -57,6 +57,7 @@ var inf = 1e308 * 10           # overflow -> inf
 assert inf > 1e300, "Float overflow -> inf"
 assert -inf < -1e300, "negative Float overflow -> -inf"
 var math = import("math")
+var bits = import("bits")
 assert math.isinf(inf) and math.isnan(inf - inf), "isinf/isnan classify edges"
 assert 0.0 == -0.0, "+0 == -0"
 assert 1.5e3 == 1500.0 and 2e-3 == 0.002, "scientific notation"
@@ -459,12 +460,12 @@ assert divmod(7, 2) == [3, 1] and divmod(-7, 2) == [-4, 1], "divmod with floor s
 # pow with mod
 assert pow(2, 10) == 1024 and pow(2, 10, 100) == 24, "pow 2-arg / 3-arg modular"
 # bitwise + shifts
-assert bitand(0b1100, 0b1010) == 0b1000, "bitand"
-assert bitor(0b1100, 0b1010) == 0b1110, "bitor"
-assert bitxor(0b1100, 0b1010) == 0b0110, "bitxor"
-assert bitnot(0) == -1 and bitnot(-1) == 0, "bitnot two's-complement"
-assert shl(1, 3) == 8 and shr(16, 2) == 4, "shl/shr"
-assert shr(-1, 1) == -1, "shr of -1 stays -1 (arithmetic shift)"
+assert bits.bitand(0b1100, 0b1010) == 0b1000, "bitand"
+assert bits.bitor(0b1100, 0b1010) == 0b1110, "bitor"
+assert bits.bitxor(0b1100, 0b1010) == 0b0110, "bitxor"
+assert bits.bitnot(0) == -1 and bits.bitnot(-1) == 0, "bitnot two's-complement"
+assert bits.shl(1, 3) == 8 and bits.shr(16, 2) == 4, "shl/shr"
+assert bits.shr(-1, 1) == -1, "shr of -1 stays -1 (arithmetic shift)"
 # ord/chr
 assert ord("A") == 65 and chr(65) == "A", "ord/chr ASCII"
 assert ord("€") == 8364 and chr(8364) == "€", "ord/chr non-ASCII"

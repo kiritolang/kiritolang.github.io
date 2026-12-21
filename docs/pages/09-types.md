@@ -73,9 +73,10 @@ The arithmetic operators are `+`, `-`, `*`, the three division forms below, and 
   a silent `NaN`.
 - `bin(n)` / `oct(n)` / `hex(n)` render an Integer in base 2 / 8 / 16 as a `String`
   (`hex(255) == "0xff"`).
-- Kirito has no bitwise *operators*; the builtins `bitand` / `bitor` / `bitxor` / `bitnot` and
-  `shl` / `shr` provide bitwise and/or/xor/not and left/right shifts on Integers
-  (`bitand(0xFF, 0x0F) == 15`, `shl(1, 8) == 256`).
+- Kirito has no bitwise *operators*; the functions `bitand` / `bitor` / `bitxor` / `bitnot` and
+  `shl` / `shr` of the [`bits`](stdlib.html#bits) module provide bitwise and/or/xor/not and left/right
+  shifts on Integers (`bits.bitand(0xFF, 0x0F) == 15`, `bits.shl(1, 8) == 256`) and on its fixed-width
+  types, which wrap.
 - `n.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — an approximate-equality test (the
   same relative/absolute tolerance shared with [Float](#float)); handy when comparing against a Float result.
   A negative (or NaN) tolerance throws.

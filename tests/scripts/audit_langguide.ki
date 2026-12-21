@@ -12,6 +12,7 @@ var overflows = Function(thunk, expression: String) -> Bool:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
 var path = import("path")
+var bits = import("bits")
 
 # ============================================================================
 # Section: Comments and layout
@@ -105,12 +106,12 @@ assert 0o17 == 15, "octal literal"
 assert 0b1010 == 10, "binary literal"
 
 # Bit-builtins (no operators)
-assert bitand(0xF0, 0x3C) == 48, "bitand"
-assert bitor(0b1000, 0b0001) == 9, "bitor"
-assert bitxor(5, 1) == 4, "bitxor"
-assert bitnot(0) == -1, "bitnot"
-assert shl(1, 8) == 256, "shl"
-assert shr(-8, 1) == -4, "shr is arithmetic (sign-preserving)"
+assert bits.bitand(0xF0, 0x3C) == 48, "bitand"
+assert bits.bitor(0b1000, 0b0001) == 9, "bitor"
+assert bits.bitxor(5, 1) == 4, "bitxor"
+assert bits.bitnot(0) == -1, "bitnot"
+assert bits.shl(1, 8) == 256, "shl"
+assert bits.shr(-8, 1) == -4, "shr is arithmetic (sign-preserving)"
 
 # ============================================================================
 # Section: Strings (Unicode, code-point indexed)
