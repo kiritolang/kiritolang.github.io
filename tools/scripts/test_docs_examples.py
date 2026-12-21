@@ -13,16 +13,25 @@ says "this snippet is not runnable on its own":
 Blocks are otherwise concatenated with a small preamble that pre-imports `io` (docs commonly use
 `io.print` without an explicit import for brevity) and executed as one program per block.
 
+Documented output is checked too. A line that is an `io.print(...)` call followed by a `# => VALUE` comment
+must print VALUE: the printed text equals VALUE, or VALUE is the printed text followed by two or more spaces
+and a note (`# => 2  (floor division)`). A line that runs more than once prints its outputs joined by ` / `
+(`# => 0 / 1 / 2`), as does a value that spans lines (its trailing blank lines left out). A commented line
+that never runs fails. Plain comments
+(`# a note`) are prose and are not checked.
+
 Usage:
     tools/scripts/test_docs_examples.py                 # uses `ki` from PATH
     tools/scripts/test_docs_examples.py --ki PATH       # or a specific binary
+    tools/scripts/test_docs_examples.py --timeout 60    # seconds per block (default 30)
 
-Exit status: 0 iff every block passed or was skipped, 1 if any failed, 2 if no pages were found.
+Exit status: 0 iff every block passed or was skipped, 1 if any failed, 2 if no pages or no ki were found.
 """
 import argparse
 import glob
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,19 +85,126 @@ PREAMBLE = "\n".join([
 ])
 
 
-def run_block(ki, body):
-    """Write `body` to a temp file, run it under `ki`, return (rc, combined stdout+stderr)."""
+# A checked print writes through this stream: the text still reaches whatever `io.stdout` is at that moment
+# (an example may capture it), and a copy tagged with the line's id goes to the original stderr, which no
+# example rebinds. \x02 id \x03 text \x04 cannot occur in documented output.
+CHECK_STREAM = "\n".join([
+    "class DocCheckStream:",
+    "    var _init_ = Function(self, id): self.id = id",
+    "    var write = Function(self, text):",
+    "        io.stdout.write(text)",
+    "        io.__stderr__.write(\"\\x02\" + String(self.id) + \"\\x03\" + text + \"\\x04\")",
+    "    var flush = Function(self): io.stdout.flush()",
+    "",
+])
+CHECK_RECORD = re.compile(r"\x02(\d+)\x03(.*?)\x04", re.DOTALL)
+CHECKED_PRINT = re.compile(r"^(?P<indent>[ \t]*)io\.print\(")
+ARROW_COMMENT = re.compile(r"^\s+#\s*=>\s?(?P<value>.*)$")
+
+
+def call_end(line, open_paren):
+    """Index of the `)` that closes the `(` at `open_paren`, skipping string literals; None if unclosed."""
+    depth, i, quote = 0, open_paren, None
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return None
+
+
+def instrument(body):
+    """Route every `io.print(...)  # => VALUE` line through a DocCheckStream.
+
+    Returns (source, checks, problems): checks maps an id to (line number in the block, VALUE); problems lists
+    commented prints that cannot be checked (the call spans lines or already names a stream)."""
+    out, checks, problems = [], {}, []
+    for number, line in enumerate(body.split("\n"), 1):
+        m = CHECKED_PRINT.match(line)
+        end = call_end(line, m.end() - 1) if m else None
+        comment = ARROW_COMMENT.match(line[end + 1:]) if end is not None else None
+        if not comment:
+            if m and end is None and "# =>" in line:
+                problems.append("line %d: a checked io.print must fit on its line" % number)
+            out.append(line)
+            continue
+        args = line[m.end():end]
+        if re.search(r"\bstream\s*=", args):
+            problems.append("line %d: a checked io.print cannot name its own stream" % number)
+            out.append(line)
+            continue
+        check_id = len(checks)
+        checks[check_id] = (number, comment.group("value").rstrip())
+        separator = ", " if args.strip() else ""
+        out.append(line[:end] + separator + "stream = DocCheckStream(%d)" % check_id + line[end:])
+    return "\n".join(out), checks, problems
+
+
+def printed_outputs(stderr):
+    """id -> the texts its line printed, one per run (each without its final newline)."""
+    pending, done = {}, {}
+    for check_id, text in CHECK_RECORD.findall(stderr):
+        buf = pending.get(int(check_id), "") + text
+        *complete, buf = buf.split("\n")
+        pending[int(check_id)] = buf
+        done.setdefault(int(check_id), []).extend(complete)
+    return done
+
+
+def matches(printed, documented):
+    """The documented VALUE is the printed text, optionally followed by two or more spaces and a note."""
+    return documented == printed or (documented.startswith(printed + "  ") and printed.strip() != "")
+
+
+def output_problems(checks, stderr):
+    outputs = printed_outputs(stderr)
+    problems = []
+    for check_id, (number, documented) in sorted(checks.items()):
+        runs = outputs.get(check_id)
+        if not runs:
+            problems.append("line %d: documented `# => %s`, but the line never printed" % (number, documented))
+            continue
+        # A value that ends in a newline (a file's text, say) leaves a blank last line; docs leave it out.
+        while len(runs) > 1 and runs[-1].strip() == "":
+            runs = runs[:-1]
+        printed = " / ".join(r.rstrip() for r in runs)
+        if not matches(printed, documented):
+            problems.append("line %d: documented `# => %s`, printed `%s`" % (number, documented, printed))
+    return problems
+
+
+def run_block(ki, body, timeout):
+    """Run `body` under `ki`; return (rc, combined stdout+stderr without check records, output problems)."""
+    source, checks, problems = instrument(body)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".ki", delete=False, encoding="utf-8") as f:
         f.write(PREAMBLE)
-        f.write(body)
+        f.write(CHECK_STREAM)
+        f.write(source)
         tmp = f.name
     try:
         # -w silences the "re-declared in this block" warning when a snippet re-imports something
         # we've already pre-loaded — those warnings are noise, not failures.
         # An example that calls io.input gets its line from here: inheriting our stdin would make the result
         # depend on how this script was started (an open terminal or pipe blocks it until the timeout).
-        p = subprocess.run([ki, "-w", tmp], capture_output=True, timeout=30, input=b"Ada\n")
-        return p.returncode, (p.stdout + p.stderr).decode(errors="replace")
+        try:
+            p = subprocess.run([ki, "-w", tmp], capture_output=True, timeout=timeout, input=b"Ada\n")
+        except subprocess.TimeoutExpired:
+            return None, "no result within %d s" % timeout, problems
+        stderr = p.stderr.decode(errors="replace")
+        if p.returncode == 0:
+            problems += output_problems(checks, stderr)
+        return p.returncode, (p.stdout.decode(errors="replace") + CHECK_RECORD.sub("", stderr)), problems
     finally:
         os.unlink(tmp)
 
@@ -98,7 +214,13 @@ def main():
     ap.add_argument("--ki", default="ki", help="path to the ki interpreter")
     ap.add_argument("--pages", default=os.path.join(ROOT, "docs", "pages"),
                     help="docs/pages directory to scan")
+    ap.add_argument("--timeout", type=int, default=30, help="seconds per block (default 30)")
     args = ap.parse_args()
+    if args.timeout <= 0:
+        ap.error("--timeout must be a positive number of seconds")
+    if shutil.which(args.ki) is None:
+        print("ki not found: " + args.ki, file=sys.stderr)
+        return 2
 
     pages = sorted(glob.glob(os.path.join(args.pages, "*.md")))
     if not pages:
@@ -108,6 +230,7 @@ def main():
     total = 0
     ran = 0
     skipped = 0
+    checked = 0
     failed = []
     for page in pages:
         rel = os.path.relpath(page, ROOT)
@@ -118,16 +241,22 @@ def main():
             if skip is not None:
                 skipped += 1
                 continue
-            rc, out = run_block(args.ki, body)
+            rc, out, problems = run_block(args.ki, body, args.timeout)
             ran += 1
+            checked += len(instrument(body)[1])
             if rc != 0:
-                failed.append((rel, line, rc, out))
-                print("  FAIL  %s:%d  (exit %d)" % (rel, line, rc))
+                failed.append((rel, line))
+                print("  FAIL  %s:%d  (%s)" % (rel, line, "timed out" if rc is None else "exit %d" % rc))
                 for tail in out.strip().splitlines()[-8:]:
                     print("        " + tail)
+            elif problems:
+                failed.append((rel, line))
+                print("  FAIL  %s:%d  (documented output)" % (rel, line))
+                for problem in problems:
+                    print("        " + problem)
     print()
-    print("%d fenced blocks total (%d ran, %d skipped by <!--norun-->, %d failed)"
-          % (total, ran, skipped, len(failed)))
+    print("%d fenced blocks total (%d ran, %d skipped by <!--norun-->, %d failed); %d documented outputs checked"
+          % (total, ran, skipped, len(failed), checked))
     return 1 if failed else 0
 
 

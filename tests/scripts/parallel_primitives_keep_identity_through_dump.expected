@@ -1,0 +1,13 @@
+queue copy gets: 42
+worker gets through the copy: 43
+lock held, seen through the copy: True
+released through the copy: False
+event set, seen through the copy: True
+two permits shared: True True False
+barrier copy: 1 0
+getnowait on closed empty: parallel.Queue.get: queue is closed
+two parties meet: [0, 1]
+and meet again after reset: [0, 1]
+inside with, no permit left: False
+re-entered after release
+permit back after with: True

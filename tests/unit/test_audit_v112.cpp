@@ -1,6 +1,7 @@
 // Regression tests for the v1.12 hardening pass (.audit/v1.12/FINDINGS.md). Each block pins one
 // confirmed finding so it can never silently return. Run under -fsanitize=address,undefined — several
 // of these were UBSan/ASan-confirmed crashes, so the sanitizer build is the real gate.
+#include <optional>
 #include <string>
 
 #include "../check.hpp"
@@ -23,13 +24,14 @@ static std::string ok(const std::string& src) {
 static bool has(const std::string& hay, const std::string& needle) {
     return hay.find(needle) != std::string::npos;
 }
-// The source line a KiritoError points at (0 if none / no error) — for pinning diagnostic locations.
-static uint32_t errLine(const std::string& src) {
+// The source line a KiritoError points at, for pinning diagnostic locations. No error, or an exception that is
+// not a KiritoError, gives nullopt, so neither can pass as "line 0" or any other line.
+static std::optional<uint32_t> errLine(const std::string& src) {
     KiritoVM vm;
     vm.installStandardLibrary();
-    try { vm.runSource(src); return 0; }
+    try { vm.runSource(src); return std::nullopt; }
     catch (const KiritoError& e) { return e.span.line; }
-    catch (...) { return 0; }
+    catch (const std::exception& e) { std::printf("errLine: not a KiritoError: %s\n", e.what()); return std::nullopt; }
 }
 // Run `src` collecting on EVERY allocation, so an unrooted intermediate is swept immediately
 // (release: throws "dangling handle"; ASan: heap-use-after-free) — the deterministic T-ROOT gate.

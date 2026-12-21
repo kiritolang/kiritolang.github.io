@@ -1,0 +1,77 @@
+put() !! Queue.put: missing item
+putnowait() !! Queue.putnowait: missing item
+Queue(-1) !! parallel.Queue: maxsize must be >= 0
+Queue(1.5) !! Queue maxsize expected Integer, got 'Float'
+Queue(True) !! Queue maxsize expected Integer, got 'Bool'
+Queue(1, 2) !! Queue() takes at most 1 positional argument(s) but 2 given
+getnowait on empty !! parallel.Queue: get from an empty queue
+get timeout 0 !! parallel.Queue: get from an empty queue
+get timeout -0.0 !! parallel.Queue: get from an empty queue
+get timeout 1e-300 !! parallel.Queue: get from an empty queue
+get block False ignores timeout !! parallel.Queue: get from an empty queue
+get timeout NaN !! parallel: timeout must be >= 0 (use None to wait forever)
+get timeout -inf !! parallel: timeout must be >= 0 (use None to wait forever)
+get timeout -1 !! parallel: timeout must be >= 0 (use None to wait forever)
+get timeout True !! parallel: timeout must be a number or None
+get timeout String !! parallel: timeout must be a number or None
+get keyword block !! parallel.Queue: get from an empty queue
+put keyword item -> None
+qsize -> 1
+get returns a copy -> [1, 'a']
+empty -> True
+unbounded is never full -> False
+Queue(2**62).full() -> False
+full -> True
+putnowait on full !! parallel.Queue: put to a full queue
+put on full, timeout !! parallel.Queue: put to a full queue
+put on full, block False !! parallel.Queue: put to a full queue
+put after close !! parallel.Queue.put: queue is closed
+get after close drains -> 1
+get after close, drained !! parallel.Queue.get: queue is closed
+getnowait after close, drained !! parallel.Queue.get: queue is closed
+close twice -> None
+_setstate_ unknown id !! parallel.Queue: cannot rebind (unknown id: not an object of this run)
+queue survives a failed _setstate_ -> 0
+_setstate_ String !! Queue _setstate_ expected Integer, got 'String'
+Lock(1) !! Lock() takes at most 0 positional argument(s) but 1 given
+release unlocked !! parallel.Lock: release of an unlocked lock
+acquire -> True
+acquire again, block False !! parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+acquire again, timeout !! parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+locked -> True
+worker times out on held lock -> False
+worker releases main's lock -> False
+locked after worker release -> False
+locked inside with -> True
+released after with -> False
+Semaphore(-1) !! parallel.Semaphore: value must be >= 0
+acquire 0 permits, block False -> False
+acquire 0 permits, timeout -> False
+over-release raises the count -> [True, True, False]
+release at 2**63-1 !! parallel.Semaphore: too many permits
+wait unset, timeout 0 -> False
+wait set -> True
+isset -> True
+isset after clear -> False
+Barrier(0) !! parallel.Barrier: parties must be >= 1
+Barrier() !! Barrier() missing required argument 'parties'
+Barrier(1) wait -> 0
+Barrier(1) reused -> 0
+parties -> 1
+lone waiter times out !! parallel.Barrier.wait: barrier is broken
+nwaiting after the break -> 0
+both parties meet after a break -> [0, 1]
+wait after abort !! parallel: operation aborted (Barrier.abort() or the end of the program)
+reset does not undo abort !! parallel: operation aborted (Barrier.abort() or the end of the program)
+spawn() !! parallel.spawn: missing function argument
+spawn(5) !! parallel.spawn: first argument must be a Kirito function (defined in a .ki file)
+spawn(builtin) !! parallel.spawn: first argument must be a Kirito function (defined in a .ki file)
+join of a throwing worker !! parallel: worker thrown: boom
+join again gives the same !! parallel: worker thrown: boom
+done after join -> True
+Task is not serializable !! cannot dump type 'Task' (define _getstate_/_setstate_ to make it serializable)
+keyword argument -> [1, 5]
+unknown keyword !! parallel: worker thrown: function got an unexpected keyword argument 'zz'
+missing argument !! parallel: worker thrown: function missing required argument 'a'
+cyclic argument -> 1
+cpucount(1) !! cpucount() takes at most 0 positional argument(s) but 1 given

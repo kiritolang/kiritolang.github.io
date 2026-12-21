@@ -1132,7 +1132,7 @@ if argmain:
     for n in range(4):
         tasks.append(parallel.spawn(square, n))
     for t in tasks:
-        io.print(t.join())      # 0, 1, 4, 9
+        io.print(t.join())      # => 0 / 1 / 4 / 9
 ```
 
 ### Task object
@@ -1140,7 +1140,9 @@ if argmain:
 A Task stays in the VM that created it; it cannot be passed to another one.
 
 - `t.join()` — wait for the worker and return its result. If the worker threw, `join` throws
-  `parallel: worker thrown: …` with the text of the error. Calling it again gives the same outcome.
+  `parallel: worker thrown: …` with the text of the error. Calling it again gives the same outcome. When the
+  function's file no longer loads in the worker (it was edited into a syntax error, say), that text starts with
+  `file:line:col: `, the place the error is in.
 - `t.done() → Bool` — whether the worker has finished, by returning or by throwing.
 
 ### Queue object
@@ -1176,7 +1178,8 @@ while running:
 
 ### Lock object
 
-Use it as a context manager (`with l:`), which releases it on any exit. It is not reentrant: a worker that
+Use it as a context manager (`with l:`), which releases it on any exit; if the lock is no longer held then
+(the body released it), leaving the `with` throws like `release()`. It is not reentrant: a worker that
 acquires a lock it already holds gets an error. Any worker may release it.
 
 - `l.acquire(block = True, timeout = None) → Bool` — whether the lock was acquired; `False` after a timeout or
@@ -1236,10 +1239,9 @@ POSIX, so native Windows paths work; they never rewrite a separator. (`getcwd`, 
 ```kirito
 var path = import("path")
 var io = import("io")
-var full = path.join(path.getcwd(), "data", "report.csv")
-if path.isfile(full):
-    io.print(path.basename(full))                          # => report.csv
-    io.print(path.splitext(full)[1])                       # => .csv
+var full = path.join(path.getcwd(), "data", "report.csv")   # the file need not exist
+io.print(path.basename(full))                          # => report.csv
+io.print(path.splitext(full)[1])                       # => .csv
 ```
 
 ### Path strings
@@ -1898,8 +1900,8 @@ var io = import("io")
 var tb = import("tabular")
 
 var df = tb.readcsv("name,dept,salary\nAda,eng,120\nAlan,eng,110\nGrace,ops,95\nEdsger,ops,130")
-io.print(df[df["salary"] > 100]["name"].tolist())     # ['Ada', 'Alan', 'Edsger']
-io.print(df.groupby("dept").mean()["salary"].tolist()) # [115.0, 112.5]
+io.print(df[df["salary"] > 100]["name"].tolist())     # => ['Ada', 'Alan', 'Edsger']
+io.print(df.groupby("dept").mean()["salary"].tolist()) # => [115.0, 112.5]
 io.print(df.sortvalues("salary", ascending = False)["name"].tolist())
 ```
 
@@ -2354,7 +2356,7 @@ for book in root.findall("book"):
     io.print(book.get("id") + ": " + book.findtext("title"))
 # 1: The Hobbit
 # 2: SICP
-io.print(xml.tostring(root.find("book")))   # <book id="1"><title>The Hobbit</title></book>
+io.print(xml.tostring(root.find("book")))   # => <book id="1"><title>The Hobbit</title></book>
 ```
 
 ---

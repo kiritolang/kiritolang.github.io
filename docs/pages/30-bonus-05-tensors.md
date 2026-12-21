@@ -35,10 +35,10 @@ var io = import("io")
 var T = import("tensor")
 
 var a = T.Tensor([[1, 2, 3], [4, 5, 6]])    # a 2×3 tensor
-io.print(a.shape())            # [2, 3]
-io.print(a.ndim())             # 2
-io.print(a.size())             # 6     — total number of elements
-io.print(a.dtype())            # Float
+io.print(a.shape())            # => [2, 3]
+io.print(a.ndim())             # => 2
+io.print(a.size())             # => 6     — total number of elements
+io.print(a.dtype())            # => Float
 ```
 
 There are factories for common shapes. Each takes the shape as a list (or a count, for `eye`):
@@ -47,12 +47,12 @@ There are factories for common shapes. Each takes the shape as a list (or a coun
 var io = import("io")
 var T = import("tensor")
 
-io.print(T.zeros([2, 2]))            # [[0.0, 0.0], [0.0, 0.0]]
-io.print(T.ones([3]))                # [1.0, 1.0, 1.0]
-io.print(T.full([2, 2], 9))          # [[9.0, 9.0], [9.0, 9.0]]
+io.print(T.zeros([2, 2]))            # => [[0.0, 0.0], [0.0, 0.0]]
+io.print(T.ones([3]))                # => [1.0, 1.0, 1.0]
+io.print(T.full([2, 2], 9))          # => [[9.0, 9.0], [9.0, 9.0]]
 io.print(T.eye(3))                   # the 3×3 identity matrix
-io.print(T.arange(0, 6, 2))          # [0.0, 2.0, 4.0]   — start, stop (exclusive), step
-io.print(T.linspace(0, 1, 5))        # [0.0, 0.25, 0.5, 0.75, 1.0]   — 5 evenly-spaced points
+io.print(T.arange(0, 6, 2))          # => [0.0, 2.0, 4.0]   — start, stop (exclusive), step
+io.print(T.linspace(0, 1, 5))        # => [0.0, 0.25, 0.5, 0.75, 1.0]   — 5 evenly-spaced points
 ```
 
 A few more builders construct from, or relative to, existing tensors:
@@ -78,10 +78,10 @@ var io = import("io")
 var T = import("tensor")
 var cube = T.Tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])    # shape [2, 2, 2]
 
-io.print(cube[1, 0, 1])        # 6.0   — one element
-io.print(cube[0])              # [[1.0, 2.0], [3.0, 4.0]]   — a 2×2 sub-tensor
+io.print(cube[1, 0, 1])        # => 6.0   — one element
+io.print(cube[0])              # => [[1.0, 2.0], [3.0, 4.0]]   — a 2×2 sub-tensor
 cube[0, 0, 0] = 99             # assign into an element (full index)
-io.print(cube[0, 0, 0])        # 99.0
+io.print(cube[0, 0, 0])        # => 99.0
 ```
 
 You can **slice** an axis with `start:stop:step` (the bounds follow the usual rules — `stop` is
@@ -92,9 +92,9 @@ var io = import("io")
 var T = import("tensor")
 var v = T.Tensor([10, 20, 30, 40, 50])
 
-io.print(v[1:4])               # [20.0, 30.0, 40.0]
-io.print(v[:2])                # [10.0, 20.0]
-io.print(v[-2:])               # [40.0, 50.0]
+io.print(v[1:4])               # => [20.0, 30.0, 40.0]
+io.print(v[:2])                # => [10.0, 20.0]
+io.print(v[-2:])               # => [40.0, 50.0]
 ```
 
 **Multi-axis basic indexing** (numpy-style) mixes integers and slices per axis: each comma-separated
@@ -108,11 +108,11 @@ var io = import("io")
 var T = import("tensor")
 var m = T.arange(0, 12).reshape([3, 4])
 
-io.print(m[:, 2:4].tolist())   # [[2.0, 3.0], [6.0, 7.0], [10.0, 11.0]]   — all rows, cols 2..3
-io.print(m[1, :].tolist())     # [4.0, 5.0, 6.0, 7.0]         — row 1 (int reduces the axis)
-io.print(m[:, 1].tolist())     # [1.0, 5.0, 9.0]              — column 1
-io.print(m[..., 0].tolist())   # [0.0, 4.0, 8.0]              — first entry of the last axis
-io.print(m[:, None].shape())   # [3, 1, 4]                    — newaxis inserts a size-1 dim
+io.print(m[:, 2:4].tolist())   # => [[2.0, 3.0], [6.0, 7.0], [10.0, 11.0]]   — all rows, cols 2..3
+io.print(m[1, :].tolist())     # => [4.0, 5.0, 6.0, 7.0]         — row 1 (int reduces the axis)
+io.print(m[:, 1].tolist())     # => [1.0, 5.0, 9.0]              — column 1
+io.print(m[..., 0].tolist())   # => [0.0, 4.0, 8.0]              — first entry of the last axis
+io.print(m[:, None].shape())   # => [3, 1, 4]                    — newaxis inserts a size-1 dim
 io.print(m[:, ::-1].tolist())  # each row reversed
 
 m[:, 1] = 5.0                  # scalar broadcast into a column
@@ -133,8 +133,8 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([[1, 2, 3], [4, 5, 6]])
 
-io.print(a[[1, 0]])            # [[4.0, 5.0, 6.0], [1.0, 2.0, 3.0]]   — rows 1 then 0
-io.print(a[a.gt(3)])           # [4.0, 5.0, 6.0]   — elements greater than 3
+io.print(a[[1, 0]])            # => [[4.0, 5.0, 6.0], [1.0, 2.0, 3.0]]   — rows 1 then 0
+io.print(a[a.gt(3)])           # => [4.0, 5.0, 6.0]   — elements greater than 3
 ```
 
 > Indexing and `start:stop:step` slicing return **detached** copies (they don't carry gradients). For
@@ -151,7 +151,7 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([[1, 2, 3], [4, 5, 6]])
 
-io.print(a + a)                # [[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]]
+io.print(a + a)                # => [[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]]
 io.print(a * a)                # element-wise square
 io.print(a * 2)                # a scalar applies to every element
 io.print(-a)                   # negation
@@ -177,9 +177,9 @@ The other element-wise operators are `**` (power), `%` (remainder), and `//` (fl
 ```kirito
 var io = import("io")
 var T = import("tensor")
-io.print(T.Tensor([2, 3, 4]) ** 2)     # [4.0, 9.0, 16.0]
-io.print(T.Tensor([5, 7, 9]) % 3)      # [2.0, 1.0, 0.0]
-io.print(T.Tensor([5, 7, 9]) // 3)     # [1.0, 2.0, 3.0]
+io.print(T.Tensor([2, 3, 4]) ** 2)     # => [4.0, 9.0, 16.0]
+io.print(T.Tensor([5, 7, 9]) % 3)      # => [2.0, 1.0, 0.0]
+io.print(T.Tensor([5, 7, 9]) // 3)     # => [1.0, 2.0, 3.0]
 ```
 
 ## 4. Comparisons, logic, and selection
@@ -192,9 +192,9 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([1, 2, 3, 4])
 
-io.print(a.gt(2))              # [0.0, 0.0, 1.0, 1.0]
+io.print(a.gt(2))              # => [0.0, 0.0, 1.0, 1.0]
 io.print(a > 2)                # the same
-io.print(a.eq(T.Tensor([1, 9, 3, 9])))   # [1.0, 0.0, 1.0, 0.0]
+io.print(a.eq(T.Tensor([1, 9, 3, 9])))   # => [1.0, 0.0, 1.0, 0.0]
 ```
 
 > `==` and `!=` are reserved for **whole-tensor** equality (they return a single `Bool`, true when
@@ -209,7 +209,7 @@ var T = import("tensor")
 var a = T.Tensor([1, 2, 3, 4, 5])
 
 var mask = a.gt(1).logicaland(a.lt(5))         # 1 < a < 5
-io.print(mask)                                  # [0.0, 1.0, 1.0, 1.0, 0.0]
+io.print(mask)                                  # => [0.0, 1.0, 1.0, 1.0, 0.0]
 io.print(T.where(mask, a, T.zeros([5])))        # keep where mask, else 0
 io.print(a.clip(2, 4))                          # clamp every element into [2, 4]
 io.print(a.maximum(T.full([5], 3)))             # element-wise max against 3
@@ -227,8 +227,8 @@ for tensors of rank ≥ 2 it multiplies the last two dimensions and broadcasts t
 var io = import("io")
 var T = import("tensor")
 
-io.print(T.Tensor([[1, 2], [3, 4]]).matmul(T.Tensor([[5, 6], [7, 8]])))   # [[19.0, 22.0], [43.0, 50.0]]
-io.print(T.Tensor([1, 2, 3]).dot(T.Tensor([4, 5, 6])))                    # 32.0   — 1-D dot product
+io.print(T.Tensor([[1, 2], [3, 4]]).matmul(T.Tensor([[5, 6], [7, 8]])))   # => [[19.0, 22.0], [43.0, 50.0]]
+io.print(T.Tensor([1, 2, 3]).dot(T.Tensor([4, 5, 6])))                    # => 32.0   — 1-D dot product
 ```
 
 `tensordot` generalizes `matmul` to contract over **any** chosen axes. Pass an integer `N` to contract
@@ -241,13 +241,13 @@ var T = import("tensor")
 var a = T.Tensor([[1, 2], [3, 4]])
 var b = T.Tensor([[5, 6], [7, 8]])
 
-io.print(T.tensordot(a, b, 1))     # [[19.0, 22.0], [43.0, 50.0]]   — same as matmul
-io.print(T.tensordot(a, b, 2))     # 70.0   — sum of every a[i,j]*b[i,j]
+io.print(T.tensordot(a, b, 1))     # => [[19.0, 22.0], [43.0, 50.0]]   — same as matmul
+io.print(T.tensordot(a, b, 2))     # => 70.0   — sum of every a[i,j]*b[i,j]
 
 var x = T.full([2, 3, 4], 1)
 var y = T.full([4, 3, 5], 2)
 # contract x's axes 1 and 2 with y's axes 1 and 0:
-io.print(T.contract(x, y, [1, 2], [1, 0]).shape())     # [2, 5]
+io.print(T.contract(x, y, [1, 2], [1, 0]).shape())     # => [2, 5]
 ```
 
 For the fully general case, **`einsum`** takes a subscript string. Repeated letters are summed,
@@ -272,11 +272,11 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([[1, 2, 3], [4, 5, 6]])
 
-io.print(a.sum())              # 21.0           — the whole tensor
-io.print(a.sum(0))             # [5.0, 7.0, 9.0] — collapse dimension 0
-io.print(a.sum(1))             # [6.0, 15.0]     — collapse dimension 1
-io.print(a.mean(), a.min(), a.max())            # 3.5 1.0 6.0
-io.print(a.prod())             # 720.0
+io.print(a.sum())              # => 21.0           — the whole tensor
+io.print(a.sum(0))             # => [5.0, 7.0, 9.0]  — collapse dimension 0
+io.print(a.sum(1))             # => [6.0, 15.0]     — collapse dimension 1
+io.print(a.mean(), a.min(), a.max())            # => 3.5 1.0 6.0
+io.print(a.prod())             # => 720.0
 ```
 
 The full set: `sum`, `mean`, `prod`, `min`, `max`, `argmin`, `argmax`, `std`, `var`, `median`, `ptp`
@@ -289,10 +289,10 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([[1, 5, 2], [4, 0, 6]])
 
-io.print(a.argmax(1))          # [1.0, 2.0]   — index of the max along each row
+io.print(a.argmax(1))          # => [1.0, 2.0]   — index of the max along each row
 io.print(a.std())              # spread of all six values
-io.print(a.all(), a.any())     # False True   — all/any non-zero
-io.print(T.Tensor([1, 2, 3, 4]).cumsum())      # [1.0, 3.0, 6.0, 10.0]
+io.print(a.all(), a.any())     # => False True   — all/any non-zero
+io.print(T.Tensor([1, 2, 3, 4]).cumsum())      # => [1.0, 3.0, 6.0, 10.0]
 ```
 
 ## 7. Reshaping and structural operations
@@ -304,9 +304,9 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([[1, 2, 3], [4, 5, 6]])
 
-io.print(a.transpose())        # [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
+io.print(a.transpose())        # => [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
 io.print(a.reshape([3, 2]))    # same six values, new shape
-io.print(a.flatten())          # [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+io.print(a.flatten())          # => [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
 io.print(a.permute([1, 0]))    # reorder axes (here, == transpose)
 io.print(a.swapaxes(0, 1))     # swap two axes
 io.print(a.flip())             # reverse
@@ -318,11 +318,11 @@ Add or drop size-1 axes, broadcast to a shape, or repeat:
 var io = import("io")
 var T = import("tensor")
 
-io.print(T.zeros([1, 3, 1]).squeeze().shape())     # [3]   — drop size-1 axes
-io.print(T.Tensor([1, 2]).expanddims(0).shape())   # [1, 2] — insert a size-1 axis
+io.print(T.zeros([1, 3, 1]).squeeze().shape())     # => [3]   — drop size-1 axes
+io.print(T.Tensor([1, 2]).expanddims(0).shape())   # => [1, 2]  — insert a size-1 axis
 io.print(T.Tensor([[1], [2]]).broadcastto([2, 3])) # stretch to [2, 3]
-io.print(T.Tensor([1, 2]).repeat(2))               # [1.0, 1.0, 2.0, 2.0]
-io.print(T.Tensor([1, 2]).tile([2]))               # [1.0, 2.0, 1.0, 2.0]
+io.print(T.Tensor([1, 2]).repeat(2))               # => [1.0, 1.0, 2.0, 2.0]
+io.print(T.Tensor([1, 2]).tile([2]))               # => [1.0, 2.0, 1.0, 2.0]
 ```
 
 Join several tensors, or split one apart:
@@ -332,9 +332,9 @@ var io = import("io")
 var T = import("tensor")
 var a = T.Tensor([[1, 2], [3, 4]])
 
-io.print(T.concatenate([a, a], 0).shape())                     # [4, 2]  — stack rows
+io.print(T.concatenate([a, a], 0).shape())                     # => [4, 2]  — stack rows
 io.print(T.stack([T.Tensor([1, 2]), T.Tensor([3, 4])], 0))     # [[1,2],[3,4]] — new axis
-io.print(len(T.split(a, 2, 0)))                                # 2  — split into 2 pieces
+io.print(len(T.split(a, 2, 0)))                                # => 2  — split into 2 pieces
 ```
 
 **`apply`** maps a function over every element (the loop runs in native code):
@@ -342,7 +342,7 @@ io.print(len(T.split(a, 2, 0)))                                # 2  — split in
 ```kirito
 var io = import("io")
 var T = import("tensor")
-io.print(T.Tensor([1, 4, 9]).apply(Function(x): return x ** 0.5))   # [1.0, 2.0, 3.0]
+io.print(T.Tensor([1, 4, 9]).apply(Function(x): return x ** 0.5))   # => [1.0, 2.0, 3.0]
 ```
 
 ## 8. Linear algebra
@@ -354,13 +354,13 @@ var io = import("io")
 var T = import("tensor")
 var M = T.Tensor([[4, 3], [6, 3]])
 
-io.print(T.det(M))                       # -6.0   — determinant
-io.print(T.trace(M))                     # 7.0    — sum of the diagonal
+io.print(T.det(M))                       # => -6.0   — determinant
+io.print(T.trace(M))                     # => 7.0    — sum of the diagonal
 io.print(T.inv(M).matmul(M))             # the identity (M⁻¹ M)
 io.print(T.solve(M, T.Tensor([[1], [1]])))   # solve M x = [1, 1]
-io.print(T.norm(T.Tensor([3, 4])))       # 5.0    — Euclidean length
+io.print(T.norm(T.Tensor([3, 4])))       # => 5.0    — Euclidean length
 io.print(T.outer(T.Tensor([1, 2]), T.Tensor([3, 4])))     # outer product
-io.print(T.cross(T.Tensor([1, 0, 0]), T.Tensor([0, 1, 0])))   # [0.0, 0.0, 1.0]
+io.print(T.cross(T.Tensor([1, 0, 0]), T.Tensor([0, 1, 0])))   # => [0.0, 0.0, 1.0]
 ```
 
 `solve` factorizes `M` instead of inverting it, so prefer `T.solve(M, b)` to `T.inv(M).matmul(b)`: it is faster and more
@@ -374,11 +374,11 @@ Also available: `inner`, `kron` (the Kronecker product), and `einsum` (Section 5
 var io = import("io")
 var T = import("tensor")
 
-io.print(T.Tensor([3, 1, 2]).sort())          # [1.0, 2.0, 3.0]
-io.print(T.Tensor([3, 1, 2]).argsort())       # [1.0, 2.0, 0.0]  — the sorting order
-io.print(T.unique(T.Tensor([3, 1, 3, 2, 1]))) # [1.0, 2.0, 3.0]
-io.print(T.searchsorted(T.Tensor([1, 3, 5]), 4))   # 2  — where 4 would be inserted
-io.print(T.nonzero(T.Tensor([0, 5, 0, 7])))   # [[1.0, 3.0]]  — indices of non-zeros
+io.print(T.Tensor([3, 1, 2]).sort())          # => [1.0, 2.0, 3.0]
+io.print(T.Tensor([3, 1, 2]).argsort())       # => [1.0, 2.0, 0.0]  — the sorting order
+io.print(T.unique(T.Tensor([3, 1, 3, 2, 1]))) # => [1.0, 2.0, 3.0]
+io.print(T.searchsorted(T.Tensor([1, 3, 5]), 4))   # => 2  — where 4 would be inserted
+io.print(T.nonzero(T.Tensor([0, 5, 0, 7])))   # => [[1.0, 3.0]]  — indices of non-zeros
 ```
 
 ## 10. Automatic differentiation
@@ -401,7 +401,7 @@ var T = import("tensor")
 var x = T.Tensor([1, 2, 3], requiresgrad = True)
 var y = x.square().sum()       # y = x0² + x1² + x2²
 y.backward()
-io.print(x.grad)               # [2.0, 4.0, 6.0]   — dy/dx = 2x
+io.print(x.grad)               # => [2.0, 4.0, 6.0]   — dy/dx = 2x
 ```
 
 The gradient is exact: `d(x²)/dx = 2x`, evaluated at `[1, 2, 3]`, is `[2, 4, 6]`.
@@ -417,7 +417,7 @@ var T = import("tensor")
 var x = T.Tensor([2, 3], requiresgrad = True)
 var y = x * x                          # not a scalar
 y.backward(T.ones([2]))                # seed of ones
-io.print(x.grad)                       # [4.0, 6.0]
+io.print(x.grad)                       # => [4.0, 6.0]
 ```
 
 ### Gradients accumulate — clear them
@@ -431,9 +431,9 @@ var T = import("tensor")
 var x = T.Tensor([1, 1], requiresgrad = True)
 x.sum().backward()
 x.sum().backward()             # called twice without clearing
-io.print(x.grad)               # [2.0, 2.0]   — accumulated
+io.print(x.grad)               # => [2.0, 2.0]   — accumulated
 x.zerograd()
-io.print(x.grad)               # None
+io.print(x.grad)               # => None
 ```
 
 ### Turning gradients off
@@ -448,10 +448,10 @@ Two tools stop gradient flow on purpose:
 var io = import("io")
 var T = import("tensor")
 var w = T.Tensor([1.0, 2.0], requiresgrad = True)
-io.print(w.detach().requiresgrad())    # False
+io.print(w.detach().requiresgrad())    # => False
 with T.nograd():
     var probe = w * 2
-    io.print(probe.requiresgrad())     # False — not tracked
+    io.print(probe.requiresgrad())     # => False  — not tracked
 ```
 
 ### What is differentiable, and what detaches
@@ -534,7 +534,7 @@ var ser = import("serialize")
 var w = T.Tensor([[1.5, 2.5], [3.5, 4.5]])
 var saved = ser.dumps(w)               # a portable text snapshot
 var loaded = ser.loads(saved)
-io.print(loaded == w)                  # True
+io.print(loaded == w)                  # => True
 ```
 
 Only **gradient-free** tensors may be saved: trying to serialize a tensor that requires grad throws,
@@ -546,7 +546,7 @@ var T = import("tensor")
 var ser = import("serialize")
 
 var p = T.Tensor([1.0, 2.0], requiresgrad = True)
-io.print(ser.loads(ser.dumps(p.detach())) == T.Tensor([1.0, 2.0]))   # True
+io.print(ser.loads(ser.dumps(p.detach())) == T.Tensor([1.0, 2.0]))   # => True
 ```
 
 ## 12. Complex tensors
@@ -560,11 +560,11 @@ var T = import("tensor")
 var C = import("complex")
 
 var z = T.Tensor([[1, 2], [3, 4]], dtype = "Complex")
-io.print(z.dtype())            # Complex
-io.print(z[0, 0])              # 1.0+0.0i   — elements are Complex values
+io.print(z.dtype())            # => Complex
+io.print(z[0, 0])              # => 1.0+0.0i   — elements are Complex values
 io.print(z.matmul(z))          # complex matrix product
 io.print(z.conj())             # element-wise conjugate
-io.print((T.Tensor([1, 2]) + T.Tensor([1, 1], dtype = "Complex")).dtype())   # Complex (promoted)
+io.print((T.Tensor([1, 2]) + T.Tensor([1, 1], dtype = "Complex")).dtype())   # => Complex  (promoted)
 ```
 
 Complex tensors are a numeric container only. **Autograd is Float-only**: a Complex tensor cannot

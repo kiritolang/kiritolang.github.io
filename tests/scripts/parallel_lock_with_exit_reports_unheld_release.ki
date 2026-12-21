@@ -1,0 +1,14 @@
+# `with lock:` releases on exit. The docs say l.release() throws if the lock is not held; leaving a `with` whose
+# body already released the lock is the same release and must not pass silently (Semaphore._exit_ does report
+# its release failure).
+var io = import("io")
+var parallel = import("parallel")
+if argmain:
+    var l = parallel.Lock()
+    try:
+        with l:
+            l.release()
+        io.print("left the with silently")
+    catch as e:
+        io.print(e)
+    io.print(l.locked())

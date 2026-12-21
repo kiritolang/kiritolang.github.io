@@ -1,0 +1,72 @@
+parseSource(owner/repo).kind -> github
+parseSource(owner/repo).host -> github.com
+parseSource(owner/repo).path -> owner/repo
+parseSource(owner/repo).ref -> None
+parseSource(owner/repo@main).ref -> main
+parseSource(o/r@^1.2.0).ref -> ^1.2.0
+parseSource(o/r@feature/x).ref -> feature/x
+parseSource(github.com/owner/repo).kind -> github
+parseSource(gitlab.com/owner/repo).kind -> gitlab
+parseSource(gitlab.com/owner/repo).host -> gitlab.com
+parseSource(gitlab:owner/repo).kind -> gitlab
+parseSource(https://gitlab.com/owner/repo@v2.0.0).kind -> gitlab
+parseSource(https://gitlab.com/owner/repo@v2.0.0).ref -> v2.0.0
+parseSource(https://github.com/owner/repo.git).path -> owner/repo
+parseSource(gitlab+https://git.acme.com/group/sub/repo@main).kind -> gitlab
+parseSource(gitlab+https://git.acme.com/group/sub/repo@main).host -> git.acme.com
+parseSource(gitlab+https://git.acme.com/group/sub/repo@main).path -> group/sub/repo
+parseSource(gitlab+http://localhost:8080/o/r).apibase -> http://localhost:8080/api/v4
+parseSource(GitHub.com/owner/repo).kind -> github
+parseSource(gitlab.COM/o/r).kind -> gitlab
+parseSource(gitlab.com/group/sub/repo).path -> group/sub/repo
+parseSource(owner/repo/extra).path !! GitHub repositories are <owner>/<repo> (no nested paths); got 'owner/repo/extra' in 'owner/repo/extra'
+parseSource(https://gitlab.com/o/r?ref=x).path -> o/r
+parseSource(https://gitlab.com/o/r#frag).path -> o/r
+tags page, github -> https://api.github.com/repos/owner/repo/tags?per_page=100&page=1
+tags page, gitlab -> https://gitlab.com/api/v4/projects/o%2Fr/repository/tags?per_page=100&page=2
+parseSource(norepo).path !! expected <owner>/<repo>, got 'norepo'
+parseSource(https://x.invalid/o/r).path !! unrecognized git host 'x.invalid' — prefix with 'gitlab+' or 'github+' to pick the host type (e.g. gitlab+https://x.invalid/o/r)
+parseSource().path !! empty package spec
+safeRelPath(a/b.ki) -> True
+safeRelPath(mod.ki) -> True
+safeRelPath(../escape.ki) -> False
+safeRelPath(a/../../x) -> False
+safeRelPath(/etc/passwd) -> False
+safeRelPath(a/./b) -> False
+safeRelPath() -> False
+safeRelPath(a//b) -> False
+safeRelPath(C:\win) -> False
+safeRelPath(..\x) -> False
+validateManifest({'name': 'p', 'version': '1.2.3', 'modules': ['m.ki']}) -> ['p', '1.2.3', ['m.ki'], []]
+validateManifest({'name': 'p', 'modules': ['m.ki']}) -> ['p', '0.0.0', ['m.ki'], []]
+validateManifest({'modules': ['m.ki']}) !! kirito.json in w is missing a non-empty string "name"
+validateManifest({'name': 'p'}) !! kirito.json in w is missing a "modules" list
+validateManifest({'name': 'p', 'modules': []}) !! package 'p' in w lists no modules
+validateManifest({'name': 'p', 'modules': ['../x.ki']}) !! unsafe or invalid module path "../x.ki" in package 'p' (w)
+validateManifest({'name': '../bad', 'modules': ['m.ki']}) !! invalid package name '../bad' in w (no path separators or .. allowed)
+validateManifest({'name': 'p', 'modules': ['m.ki'], 'dependencies': 'x'}) !! "dependencies" must be a list in w
+extractKpmVersion -> 9.9.9
+extractKpmVersion without one -> None
+KPM_VERSION is valid semver -> True
+canonicalSource(owner/repo) -> owner/repo
+canonicalSource(gitlab.com/g/r) -> gitlab.com/g/r
+canonicalSource(gitlab+https://x.io/g/r) -> gitlab+https://x.io/g/r
+two ranges meet at the highest common tag -> 1.8.0
+a literal ref passes through -> main
+non-semver tags are skipped -> 1.5.0
+incompatible ranges !! no version of o/r satisfies all constraints ['^1.0.0', '^2.0.0'] (required by ['a', 'b']); available tags: ['1.0.0', '2.0.0']
+a pin and a range !! cannot combine pinned ref 'main' with version range(s) ['^1.0.0'] for o/r
+two different pins !! conflicting pinned refs for o/r: ['main', 'dev'] cannot be unified
+shaFor -> abc123
+shaFor binary-mode entry -> deadbeef
+shaFor missing -> None
+kiAssetName starts with ki- -> True
+kiAssetName names the architecture -> True
+hasFlag present -> True
+hasFlag other flag -> False
+hasFlag empty -> False
+ghHeaders Accept -> application/vnd.github+json
+no token, no Authorization -> False
+token gives a bearer -> Bearer tok123
+gitlab PRIVATE-TOKEN -> gl9
+github srcHeaders has Accept -> True

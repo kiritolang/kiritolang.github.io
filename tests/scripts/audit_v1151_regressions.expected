@@ -1,0 +1,56 @@
+A08-4 ok
+A08-4 NaN in a Set literal: NaN cannot be used as a Dict or Set key (it is never equal to itself)
+A08-4 NaN as a Dict key: NaN cannot be used as a Dict or Set key (it is never equal to itself)
+A16-1 pbkdf2 2**32+1: pbkdf2: iterations must be in [1, 4294967295]
+A16-1 ok
+A07-1 Bytes._setstate_: Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)
+A07-1 BigInt._setstate_: BigInt _setstate_: cannot re-initialize an established BigInt (it is immutable once built)
+A07-1 ok
+A06-1 ok
+A03-1 ok
+A06-3 sort key clears the List: sort: the List was changed while it was being sorted []
+at --gc-threshold 1:
+A03-1 ok
+A06-3 sort key clears the List: sort: the List was changed while it was being sorted []
+A14-1 take(): take() expected at least 1 argument(s), got 0
+A14-1 ok
+A14-5 assign into a grad tensor: Tensor element assignment is not allowed on a grad-tracking tensor (it would desync the autograd graph); detach() first, or rebind functionally
+A14-5 ok
+A14-6 ok
+A08-2 ok
+A16-2 writelines(io.stdout): writelines: argument must be iterable
+A04-2 unknown keyword: format() got an unexpected keyword argument 'zzz'
+A04-2 known keyword delivered: format type 'f' needs a number, not 'CF'
+A15-2 NUL in argv: createprocess/shell: an argument must not contain a NUL byte
+A15-2 NUL in a shell command: createprocess/shell: an argument must not contain a NUL byte
+A15-2 NUL in cwd: createprocess/shell: cwd must not contain a NUL byte
+A15-1 ok
+A14-4 arange to inf: Tensor too large
+A14-4 ok
+A14-2 ok
+A14-2 determinant with inf: matrix contains a non-finite value (inf or NaN)
+A14-3 ok
+A11-2/A11-1 ok
+A08-1 ok
+A09-4 _setstate_ without _getstate_: cannot serialize 'Half': it defines _setstate_ but no _getstate_
+A09-4 ok
+A05-1 range(40000000): range too large
+A05-1 ok
+A10-3 Matrix.row(9): Matrix row index out of range
+A06-3 ok
+A06-3 sorted cyclic lists ended
+A06-3 mixed sort keys: cannot order 'Integer' and 'String'
+A06-3 huge repeat: repeated List too large
+A09-3 method: 'meth' takes 1 positional argument(s) but 2 were given
+A09-3 constructor: '_init_' takes 1 positional argument(s) but 3 were given
+A09-3 function: 'plain' takes 1 positional argument(s) but 2 were given
+A01-1 ok
+A01-4 ok
+A13-1 load in a fresh VM ok
+A09-1/A09-2 ok
+A09-1 private from outside a method: cannot access private member '_x' of 'Bag3' outside its class
+A02-3 ok
+A18-5 ok
+A17-3 ok
+A18-1 deque().pop(): pop from an empty deque
+A13-3 ok

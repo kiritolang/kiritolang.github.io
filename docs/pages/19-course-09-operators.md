@@ -160,7 +160,7 @@ class Coord:
 
 var seen = {Coord(1, 2), Coord(1, 2), Coord(3, 4)}     # a Set with 2 elements
 var byCoord = {Coord(0, 0): "origin"}
-io.print(byCoord[Coord(0, 0)])                          # "origin" — fresh Coord finds the slot
+io.print(byCoord[Coord(0, 0)])                          # => origin  — fresh Coord finds the slot
 ```
 
 `_hash_` **must return an Integer**, and without `_eq_` collections still key by identity — see
@@ -183,9 +183,9 @@ class Cart:
         return len(self.items) > 0        # an empty cart is falsy, like an empty List
 
 var c = Cart()
-io.print("empty" if not c else "has items")   # "empty"
+io.print("empty" if not c else "has items")   # => empty
 c.add("apple")
-io.print("empty" if not c else "has items")   # "has items"
+io.print("empty" if not c else "has items")   # => has items
 ```
 
 `_bool_` **must return a `Bool`** (returning anything else throws). It's opt-in: leave it out and the

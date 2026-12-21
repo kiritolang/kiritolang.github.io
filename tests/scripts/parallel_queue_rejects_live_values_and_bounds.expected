@@ -1,0 +1,14 @@
+put a Socket: error: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+put a Task: error: cannot dump type 'Task' (define _getstate_/_setstate_ to make it serializable)
+nothing queued: 0
+True
+True 1
+putnowait on full: error: parallel.Queue: put to a full queue
+10 True
+20
+getnowait on empty: error: parallel.Queue: get from an empty queue
+get with timeout 0.05 on empty: error: parallel.Queue: get from an empty queue
+waited at least the timeout: True True
+1
+get on closed, drained: error: parallel.Queue.get: queue is closed
+spawn a builtin: error: parallel.spawn: first argument must be a Kirito function (defined in a .ki file)

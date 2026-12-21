@@ -82,7 +82,7 @@ var name = ""
 if name:
     io.print("got a name")
 else:
-    io.print("name is empty")     # => name is empty (an empty String is falsy)
+    io.print("name is empty")     # => name is empty  (an empty String is falsy)
 ```
 
 `Bool(x)` makes this explicit, returning the truthiness of any value:
@@ -199,7 +199,7 @@ var io = import("io")
 io.print(abs(-5), abs(-2.5))             # => 5 2.5
 io.print(round(3.14159))                  # => 3      (to the nearest Integer)
 io.print(round(3.14159, ndigits=2))       # => 3.14   (to 2 decimal places -> Float)
-io.print(divmod(17, 5))                   # => [3, 2] (quotient and remainder at once)
+io.print(divmod(17, 5))                   # => [3, 2]  (quotient and remainder at once)
 ```
 
 Square roots, logs, trig, and constants live in the `math` module:
@@ -237,7 +237,7 @@ var io = import("io")
 var bits = import("bits")
 var x = bits.u8(250)
 io.print(x + 10)                          # => 4    (260 mod 256)
-io.print(bits.i8(127) + 1)                # => -128 (a signed type wraps too)
+io.print(bits.i8(127) + 1)                # => -128  (a signed type wraps too)
 io.print(x.hex(), x.bin())                # => fa 11111010
 ```
 
@@ -249,7 +249,7 @@ The type names double as converters. Each takes a value and returns the converte
 var io = import("io")
 io.print(Integer("42") + 1)     # => 43   (String -> Integer)
 io.print(Float(7))              # => 7.0  (Integer -> Float)
-io.print(String(3.5) + "!")     # => 3.5! (anything -> String)
+io.print(String(3.5) + "!")     # => 3.5!  (anything -> String)
 io.print(Integer(3.9))          # => 3    (Float -> Integer, truncates toward zero)
 ```
 

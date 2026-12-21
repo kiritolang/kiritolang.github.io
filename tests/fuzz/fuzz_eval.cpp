@@ -37,15 +37,16 @@ static std::string genExpr(int depth) {
     }
 }
 
-// Run source; OK if it succeeds or throws a KiritoError. Anything else is a failure.
+// Run source; OK if it succeeds, reports a KiritoError or ends in an uncaught user `throw` (a KiritoThrow, the
+// base of KiritoError). Anything else is a failure.
 static void runSafely(const std::string& src) {
     KiritoVM vm;
     vm.setGcThreshold(64);    // exercise the collector aggressively
     vm.setMaxCallDepth(200);  // stress the recursion guard cheaply
     try {
         vm.runSource(src);
-    } catch (const KiritoError&) {
-        // expected for invalid programs
+    } catch (const KiritoThrow&) {
+        // expected for invalid or throwing programs
     } catch (const std::exception& e) {
         std::printf("FAIL unexpected std::exception: %s\nsrc:\n%s\n", e.what(), src.c_str());
         ++kitest::failures;

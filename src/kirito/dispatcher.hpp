@@ -727,6 +727,12 @@ private:
         return it != reg.end() ? it->second : nullptr;
     }
 
+    // "file:line:col: message", the CLI's error-line shape; the file the error was tagged with wins.
+    static std::string locatedMessage(const KiritoError& e, const std::string& fallbackFile) {
+        const std::string& where = e.file.empty() ? fallbackFile : e.file;
+        return where + ":" + std::to_string(e.span.line) + ":" + std::to_string(e.span.col) + ": " + e.message();
+    }
+
     std::string readModuleSource(KiritoVM& vm, const std::string& sourceFile) {
         // A path, not a String: on Windows a String is read in the ANSI code page.
         auto tryRead = [](const std::filesystem::path& p, std::string& out) -> bool {
@@ -763,7 +769,13 @@ private:
                 // legitimate nested spawns from inside the spawned function still work (A19-1).
                 worker.setBootstrapping(true);
                 // Populate modScope and index its Program.
-                worker.evalIn(src, modScope, sourceFile, /*indexTopLevel=*/false, moduleName);
+                try {
+                    worker.evalIn(src, modScope, sourceFile, /*indexTopLevel=*/false, moduleName);
+                } catch (const KiritoError& e) {
+                    // The program only sees the joined text, so a file that no longer loads (edited into a
+                    // syntax error, say) must name where, as the CLI does for its own script.
+                    throw KiritoError(locatedMessage(e, sourceFile));
+                }
                 worker.setBootstrapping(false);
                 const ast::Program* prog = worker.programForFile(sourceFile);
                 if (!prog) throw KiritoError("parallel.spawn: could not load '" + sourceFile + "'");

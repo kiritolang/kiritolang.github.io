@@ -77,6 +77,11 @@ std::shared_ptr<T> rebind(KiritoVM& vm, std::span<const Handle> state, const std
     return object;
 }
 
+// The one report of a release nobody held: `l.release()` and leaving `with l:` are the same release.
+inline void releaseHeld(Lock& l) {
+    if (!l.release()) throw KiritoError("parallel.Lock: release of an unlocked lock");
+}
+
 inline void releasePermit(Semaphore& s) {
     if (!s.release()) throw KiritoError("parallel.Semaphore: too many permits");
 }
@@ -274,8 +279,7 @@ public:
                         });
         if (name == "release")
             return bind("release", {}, [self, lk](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                if (!lk(vm, self).release())
-                    throw KiritoError("parallel.Lock: release of an unlocked lock");
+                releaseHeld(lk(vm, self));
                 return vm.none();
             });
         if (name == "locked")
@@ -290,7 +294,7 @@ public:
             });
         if (name == "_exit_")
             return bind("_exit_", {}, [self, lk](KiritoVM& vm, std::span<const Handle>) -> Handle {
-                lk(vm, self).release();
+                releaseHeld(lk(vm, self));
                 return vm.none();
             });
         if (name == "_getstate_")

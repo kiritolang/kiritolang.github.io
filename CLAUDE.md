@@ -100,7 +100,7 @@ release/asan/tsan (TLS-on); only asan-notls builds without it, and the 32-bit va
 > start beside another build); never background a second variant.
 
 Other checks (all take `--ki PATH`): release-binary smoke tests (`test_examples.sh`, `test_big_projects.sh`),
-doc-as-test (`test_docs_examples.py` runs every ```kirito fence in the docs), the golden round-trip
+doc-as-test (`test_docs_examples.py` runs every ```kirito fence in the docs and checks each `# => value` comment against what the line printed), the golden round-trip
 (`bytecode_stability.sh`), error messages against the exceptions page (`check_exception_docs.py`), the golden suite through the self-hosted interpreter (`test_selfhost.sh`), and the lines of the interpreter no test executes (`coverage.sh`, gcov; preset `coverage`).
 Opt-in coverage-guided fuzzer (`-DKIRITO_ENABLE_LIBFUZZER=ON`, needs clang).
 **Before claiming something works, actually build and run it; report real output.**

@@ -1,0 +1,4 @@
+# An error inside a closure made by a module function is reported at that module (the closure's defining chunk),
+# not at the caller: functools.partial's closure fails inside <functools>. (Moved from the C++ test_audit_fixes.)
+var d = import("functools").partial(Function(a): return a, [2])
+d(5)

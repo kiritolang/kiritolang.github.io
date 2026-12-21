@@ -83,7 +83,7 @@ int main() {
         (void)arena.deref(vm.makeInt(7)).hash();   // does not throw
         Handle lst = List(vm, {vm.makeInt(1)}).handle();
         CHECK(arena.deref(lst).hashable() == false);
-        CHECK_THROWS(arena.deref(lst).hash());      // unhashable type
+        CHECK_THROWS_MSG(arena.deref(lst).hash(), "unhashable type");      // unhashable type
     }
 
     // ---- base "unsupported" throws on a scalar ----
@@ -91,13 +91,13 @@ int main() {
         Handle n = vm.makeInt(5);
         Object& o = arena.deref(n);
         std::array<Handle, 1> k{vm.makeInt(0)};
-        CHECK_THROWS(o.call(vm, {}));            // not callable
-        CHECK_THROWS(o.getItem(vm, k));          // not indexable
-        CHECK_THROWS(o.iterate(vm));             // not iterable
-        CHECK_THROWS(o.length(vm));              // no length
-        CHECK_THROWS(o.getAttr(vm, n, "nope"));  // no attribute
+        CHECK_THROWS_MSG(o.call(vm, {}), "is not callable");            // not callable
+        CHECK_THROWS_MSG(o.getItem(vm, k), "is not indexable");          // not indexable
+        CHECK_THROWS_MSG(o.iterate(vm), "is not iterable");             // not iterable
+        CHECK_THROWS_MSG(o.length(vm), "has no length");              // no length
+        CHECK_THROWS_MSG(o.getAttr(vm, n, "nope"), "has no attribute 'nope'");  // no attribute
         Handle noneh = vm.none();
-        CHECK_THROWS(arena.deref(noneh).contains(vm, n));  // `in` unsupported on None
+        CHECK_THROWS_MSG(arena.deref(noneh).contains(vm, n), "does not support 'in'");  // `in` unsupported on None
     }
 
     // ---- equals on built-ins (structural) ----

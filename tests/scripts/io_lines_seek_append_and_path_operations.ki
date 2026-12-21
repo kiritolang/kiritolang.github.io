@@ -1,0 +1,41 @@
+# Files and directories through io and path: mkdir, writelines and line iteration, readlines, seek/tell,
+# append mode, exists/listdir/rename/remove, and chmod's result (True when the bits were set, False for a
+# missing path). The permission bits themselves are checked in C++ (test_io.cpp): no Kirito API reads them.
+# (Converted from the C++ test_io; a fresh directory per run, since a golden runs beside its --no-inline twin.)
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var dir = path.join(path.gettempdir(), "ki_io_lines_" + String(time.timens()))
+io.print(path.mkdir(dir, existok = True))
+var a = path.join(dir, "a.txt")
+with io.open(a, "w") as f:
+    f.writelines(["one\n", "two\n", "three\n"])
+var n = 0
+with io.open(a, "r") as f:
+    for line in f:
+        n = n + 1
+io.print(n)
+with io.open(a, "r") as f:
+    io.print(len(f.readlines()))
+var g = io.open(a, "r")
+var start = g.tell()
+g.seek(4)
+io.print(start, g.tell())
+g.close()
+with io.open(a, "a") as f:
+    f.write("four\n")
+var c = 0
+with io.open(a, "r") as f:
+    for line in f:
+        c = c + 1
+io.print(c)
+io.print(path.exists(a), path.exists(path.join(dir, "missing.txt")), "a.txt" in path.listdir(dir))
+var b = path.join(dir, "b.txt")
+path.rename(a, b)
+io.print(path.exists(b) and not path.exists(a))
+io.print(path.remove(b), path.exists(b))
+var p = path.join(dir, "perm.txt")
+with io.open(p, "w") as fh:
+    fh.write("x")
+io.print(path.chmod(p, 0o600), path.chmod(path = p, mode = 0o755), path.chmod(path.join(dir, "nope.txt"), 0o644))
+io.print(path.rmtree(dir))

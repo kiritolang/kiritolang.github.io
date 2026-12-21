@@ -1,0 +1,11 @@
+34 150 27
+None True
+21 21 True 21
+parallel: worker thrown: boom-once True True
+two 4 True
+10
+91
+True
+parallel: worker thrown: kaboom True
+parallel: worker thrown: maximum recursion depth exceeded
+5050

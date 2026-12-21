@@ -19,11 +19,11 @@ int main() {
     // ---------------------------------------------------------------- adversarial parse errors
     {
         KiritoVM vm;
-        CHECK_THROWS(vm.runSource("1 if True"));          // missing else
-        CHECK_THROWS(vm.runSource("1 if else 2"));        // missing condition
-        CHECK_THROWS(vm.runSource("if True else 2"));     // missing then (parses as an if-statement head)
-        CHECK_THROWS(vm.runSource("1 if True else"));     // missing orelse
-        CHECK_THROWS(vm.runSource("1 else 2"));           // else without if
+        CHECK_THROWS_MSG(vm.runSource("1 if True"), "expected 'else' in a conditional expression");          // missing else
+        CHECK_THROWS_MSG(vm.runSource("1 if else 2"), "expected an expression");        // missing condition
+        CHECK_THROWS_MSG(vm.runSource("if True else 2"), "expected ':'");     // missing then (parses as an if-statement head)
+        CHECK_THROWS_MSG(vm.runSource("1 if True else"), "expected an expression");     // missing orelse
+        CHECK_THROWS_MSG(vm.runSource("1 else 2"), "expected end of statement");           // else without if
         // a pathologically deep else-chain throws a clean parse error, never crashes
         std::string chain = "9";
         for (int i = 0; i < 8000; ++i) chain = "0 if False else " + chain;

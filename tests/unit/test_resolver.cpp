@@ -89,22 +89,16 @@ int main() {
     // === REPL: bindings accumulate across lines; later lines resolve earlier names ===
     {
         KiritoVM vm;
-        bool threw = false;
-        try {
-            vm.runRepl("var counter = 41");
-            vm.runRepl("counter = counter + 1");   // references counter from the prior line
-            vm.runRepl("counter");
-        } catch (...) { threw = true; }
-        CHECK(!threw);
+        vm.runRepl("var counter = 41");
+        vm.runRepl("counter = counter + 1");   // references counter from the prior line
+        CHECK(vm.stringify(vm.runRepl("counter")) == "42");
     }
 
     // === embedder-registered globals resolve ===
     {
         KiritoVM vm;
         vm.registerGlobal("injected", vm.makeInt(42));
-        bool threw = false;
-        try { vm.runSource("injected + 1"); } catch (...) { threw = true; }
-        CHECK(!threw);
+        CHECK(vm.stringify(vm.runSource("injected + 1")) == "43");
     }
 
     // === the error carries a location (line/col) ===

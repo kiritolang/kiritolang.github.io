@@ -180,8 +180,8 @@ int main() {
             })));
         CHECK(ev(vm, "addmul(3, 4)") == "14");
         CHECK(ev(vm, "addmul(3)") == "8");                 // opt() default used
-        CHECK_THROWS(vm.runSource("addmul()"));            // missing required arg -> clear error
-        CHECK_THROWS(vm.runSource("addmul(\"nope\")"));    // bad type propagates as KiritoError
+        CHECK_THROWS_MSG(vm.runSource("addmul()"), "addmul missing argument 1");            // missing required arg -> clear error
+        CHECK_THROWS_MSG(vm.runSource("addmul(\"nope\")"), "x expected Integer, got 'String'");    // bad type propagates as KiritoError
     }
 
     // ============================================================================================
@@ -199,9 +199,9 @@ int main() {
         CHECK(ev(vm, "import(\"mathy\").E3") == "1000");
 
         // bad keyword / duplicate / wrong type all throw.
-        CHECK_THROWS(vm.runSource("import(\"mathy\").power(2, bogus = 1)"));    // unknown keyword
-        CHECK_THROWS(vm.runSource("import(\"mathy\").power(2, base = 3)"));     // duplicate 'base'
-        CHECK_THROWS(vm.runSource("import(\"mathy\").power(\"x\")"));           // wrong type
+        CHECK_THROWS_MSG(vm.runSource("import(\"mathy\").power(2, bogus = 1)"), "unexpected keyword argument 'bogus'");    // unknown keyword
+        CHECK_THROWS_MSG(vm.runSource("import(\"mathy\").power(2, base = 3)"), "multiple values");     // duplicate 'base'
+        CHECK_THROWS_MSG(vm.runSource("import(\"mathy\").power(\"x\")"), "base expected Integer, got 'String'");           // wrong type
 
         // inspect renders the declared signature (name: Type, default, return type).
         std::string desc = ev(vm, "inspect(import(\"mathy\").power)");
@@ -242,10 +242,10 @@ int main() {
         std::array<NamedArg, 1> bad{NamedArg{"zzz", vm.makeInt(0)}};
         CHECK_THROWS(nf.bindArgs(pos, bad));
         std::array<NamedArg, 1> dupA{NamedArg{"a", vm.makeInt(0)}};
-        CHECK_THROWS(nf.bindArgs(pos, dupA));    // 'a' given positionally and by keyword
+        CHECK_THROWS_MSG(nf.bindArgs(pos, dupA), "multiple values");    // 'a' given positionally and by keyword
         std::array<Handle, 3> tooMany{vm.makeInt(1), vm.makeInt(2), vm.makeInt(3)};
         CHECK_THROWS(nf.bindArgs(tooMany, {}));
-        CHECK_THROWS(nf.bindArgs({}, {}));       // missing required 'a' (no default)
+        CHECK_THROWS_MSG(nf.bindArgs({}, {}), "f() missing required argument 'a'");       // missing required 'a' (no default)
     }
 
     // ============================================================================================
@@ -287,8 +287,8 @@ int main() {
         CHECK(ev(vm, "Pair(1, 2) in {Pair(1, 2)}") == "True");
 
         // unsupported slots fall back to the base "unsupported" error.
-        CHECK_THROWS(vm.runSource("Pair(1, 2).nope"));        // no such attribute
-        CHECK_THROWS(vm.runSource("Pair(1, 2) - Pair(3, 4)"));// Sub not overridden
+        CHECK_THROWS_MSG(vm.runSource("Pair(1, 2).nope"), "has no attribute 'nope'");        // no such attribute
+        CHECK_THROWS_MSG(vm.runSource("Pair(1, 2) - Pair(3, 4)"), "binary operator");// Sub not overridden
 
         // ---- exercise the same slots directly from C++ (the embedder contract) ----
         Handle ph = vm.alloc(std::make_unique<Pair>(vm.makeInt(11), vm.makeInt(22)));

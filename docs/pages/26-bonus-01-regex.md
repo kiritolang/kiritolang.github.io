@@ -67,7 +67,7 @@ io.print(re.search("[^0-9]+", "123abc").group())             # => abc      (^ ne
 
 ```kirito
 io.print(re.search(r"\w+", "  hi_there!").group())    # => hi_there
-io.print(re.search(r"\s+", "a   b").group())          # => "   " (three spaces)
+io.print([re.search(r"\s+", "a   b").group()])        # => ['   ']  (three spaces)
 ```
 
 ## Quantifiers: how many
@@ -269,7 +269,7 @@ backtracking. The famous pattern that brings other engines to their knees runs i
 
 ```kirito
 var re = import("regex")
-io.print(re.search("(a+)+b", "a" * 4000 + "c"))   # => None, in milliseconds (never hangs)
+io.print(re.search("(a+)+b", "a" * 4000 + "c"))   # => None  (in milliseconds; it never hangs)
 ```
 
 A *backtracking* regular-expression engine runs `(a+)+b` on a long run of `a`'s in *exponential*
@@ -293,7 +293,7 @@ The price of the guarantee (the same trade-off the RE2 library makes) is that tw
 try:
     discard re.compile(r"(a)\1")
 catch as e:
-    io.print("rejected:", e)     # => rejected: invalid regex: backreferences are not supported ...
+    io.print("rejected:", e)     # => rejected: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
 ```
 
 ## Try it

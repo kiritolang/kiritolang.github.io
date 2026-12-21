@@ -1,0 +1,31 @@
+# sys.platform, and the environment: setenv/getenv/unsetenv round-trips, defaults for unset names, an empty
+# value, overwriting, environ(), wrong argument types, and that a value set here reaches child processes
+# (the C process environment, not a copy). gettempdir and executable live in `path`, not in sys.
+# (Converted from the C++ test_sys.)
+var io = import("io")
+var sys = import("sys")
+io.print(type(sys.platform), len(sys.platform) > 0)
+sys.setenv("KIRITO_UNITTEST_VAR", "value123")
+io.print(sys.getenv("KIRITO_UNITTEST_VAR"))
+io.print(sys.getenv("KIRITO_NEVER_SET_XYZ", "dflt"), sys.getenv("KIRITO_NEVER_SET_XYZ"))
+sys.setenv("KIRITO_TMP_X", "1")
+sys.unsetenv("KIRITO_TMP_X")
+io.print(sys.getenv("KIRITO_TMP_X", "removed"))
+sys.setenv("KIRITO_FROM_KI", "seen")
+var echo = "echo %KIRITO_FROM_KI%" if sys.platform == "windows" else "echo $KIRITO_FROM_KI"
+io.print(sys.shell(echo)["stdout"].strip())
+sys.setenv("KIRITO_ENV_CHECK", "yes")
+var env = sys.environ()
+io.print(env["KIRITO_ENV_CHECK"], type(env))
+for thunk in [Function(): return sys.getenv(42), Function(): return sys.setenv("X", 5),
+              Function(): return sys.setenv(1, 2)]:
+    try:
+        io.print(thunk())
+    catch as e:
+        io.print("error:", e)
+sys.setenv("KIRITO_EMPTY", "")
+io.print([sys.getenv("KIRITO_EMPTY", "x")])
+sys.setenv("KIRITO_OVER", "first")
+sys.setenv("KIRITO_OVER", "second")
+io.print(sys.getenv("KIRITO_OVER"))
+io.print(hasattr(sys, "gettempdir"), hasattr(sys, "executable"))

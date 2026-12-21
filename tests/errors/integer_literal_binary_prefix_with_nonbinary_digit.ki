@@ -1,0 +1,2 @@
+# `0b2` is not the literal 0 followed by a name: 2 is not a binary digit, so the literal is invalid.
+var x = 0b2

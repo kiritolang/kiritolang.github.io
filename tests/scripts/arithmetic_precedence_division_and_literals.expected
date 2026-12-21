@@ -1,0 +1,26 @@
+7 Integer
+9 Integer
+512 Integer
+-4 Integer
+3 Integer
+-4 Integer
+1 Integer
+2 Integer
+2.0 Float
+0.5 Float
+4.0 Float
+3.0 Float
+0.5 Float
+7 Integer
+error: division by zero
+error: integer division by zero
+error: integer modulo by zero
+255 Integer
+255 Integer
+240 Integer
+10 Integer
+12 Integer
+15 Integer
+9223372036854775807 Integer
+17 Integer
+11 Integer

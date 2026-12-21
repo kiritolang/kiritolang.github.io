@@ -1,5 +1,5 @@
-# math module basics + path.gettempdir/join (converted from tests/unit/test_stdlib.cpp — the pure
-# run-a-script-check-a-value cases). File-write/read cases (temp-dir-dependent) stay in C++.
+# math module basics + path.gettempdir/join (from the former C++ test_stdlib; its file write/read cases are
+# file_write_read_with_and_readline.ki).
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 

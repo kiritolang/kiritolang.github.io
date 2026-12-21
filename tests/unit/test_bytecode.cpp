@@ -119,9 +119,9 @@ int main() {
     // --- compile-time diagnostics (the compiler throws these like the parser does) ---
     {
         KiritoVM vm;
-        CHECK_THROWS(vm.runSource("1 + 2 = 3"));        // invalid assignment target
-        CHECK_THROWS(vm.runSource("var f=Function(a,b): return a\nf(a=1, 2)"));  // positional after keyword
-        CHECK_THROWS(vm.runSource("nonexistent_name"));  // undefined name -> compile-time error
+        CHECK_THROWS_MSG(vm.runSource("1 + 2 = 3"), "invalid assignment target");        // invalid assignment target
+        CHECK_THROWS_MSG(vm.runSource("var f=Function(a,b): return a\nf(a=1, 2)"), "positional argument follows keyword argument");  // positional after keyword
+        CHECK_THROWS_MSG(vm.runSource("nonexistent_name"), "name 'nonexistent_name' is not defined");  // undefined name -> compile-time error
     }
 
     // --- uncaught throw/assert surfaces as an error ---

@@ -1,0 +1,2 @@
+# Reading a name that was never declared is a compile-time error.
+discard nope

@@ -44,7 +44,7 @@ int main() {
 
         xs.clear();
         CHECK(xs.empty());
-        CHECK_THROWS(xs.pop());                                       // pop from empty
+        CHECK_THROWS_MSG(xs.pop(), "pop from empty list");                                       // pop from empty
 
         // bulk ctor from a vector of Handles
         std::vector<Handle> hs{vm.makeInt(1), vm.makeInt(2), vm.makeInt(3)};

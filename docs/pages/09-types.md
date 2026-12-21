@@ -84,9 +84,9 @@ The arithmetic operators are `+`, `-`, `*`, the three division forms below, and 
 
 ```kirito
 var n = 255
-io.print(hex(n), bin(5))      # "0xff" "0b101"
-io.print(n // 10, n % 10)     # 25 5
-io.print(2 ** 10, 7 / 2)      # 1024 3.5
+io.print(hex(n), bin(5))      # => 0xff 0b101
+io.print(n // 10, n % 10)     # => 25 5
+io.print(2 ** 10, 7 / 2)      # => 1024 3.5
 ```
 
 ## Float
@@ -103,8 +103,8 @@ equality**, consistent with the ordering operators. Values that merely *round* t
 still differ:
 
 ```kirito
-io.print(0.1 + 0.2 == 0.3)        # False     (the stored doubles differ)
-io.print(0.3 == 0.3)              # True       (the same double)
+io.print(0.1 + 0.2 == 0.3)        # => False     (the stored doubles differ)
+io.print(0.3 == 0.3)              # => True       (the same double)
 ```
 
 `NaN` is never equal to anything, including itself (`nan == nan` is `False`); `inf == inf` and
@@ -118,9 +118,9 @@ number — `True` when `|x - other|` is within the relative tolerance (scaled to
 **or** the absolute one. Defined on both `Integer` and `Float`:
 
 ```kirito
-io.print((0.1 + 0.2).compare(0.3))            # True   (close enough)
-io.print((1.0).compare(1.5))                  # False  (too far apart)
-io.print((1.0).compare(1.5, abs_tol = 1.0))   # True   (widened absolute tolerance)
+io.print((0.1 + 0.2).compare(0.3))            # => True   (close enough)
+io.print((1.0).compare(1.5))                  # => False  (too far apart)
+io.print((1.0).compare(1.5, abs_tol = 1.0))   # => True   (widened absolute tolerance)
 ```
 
 `String(x)` renders a Float for **display** (up to 15 significant digits, so it is not always
@@ -129,9 +129,9 @@ data serialization such as CSV — use `x.repr() → String`, the shortest decim
 (`Float(x.repr()) == x`), the same formatter `json`/`dump`/`serialize` use:
 
 ```kirito
-io.print(String(1.0 / 3.0))                   # 0.333333333333333    (display; lossy)
-io.print((1.0 / 3.0).repr())                  # 0.3333333333333333   (round-trips exactly)
-io.print(Float((1.0 / 3.0).repr()) == 1.0 / 3.0)   # True
+io.print(String(1.0 / 3.0))                   # => 0.333333333333333    (display; lossy)
+io.print((1.0 / 3.0).repr())                  # => 0.3333333333333333   (round-trips exactly)
+io.print(Float((1.0 / 3.0).repr()) == 1.0 / 3.0)   # => True
 ```
 
 ## String
@@ -145,9 +145,9 @@ positional `{}`/`{N}` substitution (no format spec — see its entry below).
 
 ```kirito
 var s = "café"
-io.print(len(s), s[3], s[::-1])     # 4 é éfac
-io.print("ab" * 3)                  # "ababab"
-io.print(", ".join(["a", "b", "c"])) # "a, b, c"
+io.print(len(s), s[3], s[::-1])     # => 4 é éfac
+io.print("ab" * 3)                  # => ababab
+io.print(", ".join(["a", "b", "c"])) # => a, b, c
 ```
 
 ### String methods
@@ -232,7 +232,7 @@ a prefix of the other — which makes multi-key sorts easy via a list-returning 
 var xs = [3, 1, 2]
 xs.append(4)
 xs.sort()                  # [1, 2, 3, 4], in place, stable
-io.print(xs[0], xs[-1], xs[1:3])   # 1 4 [2, 3]
+io.print(xs[0], xs[-1], xs[1:3])   # => 1 4 [2, 3]
 ```
 
 ### List methods
@@ -311,7 +311,7 @@ var d = {"a": 1, "b": 2}
 d["c"] = 3
 for k, v in d.items():
     io.print(k, v)
-io.print(d.get("z", 0))    # 0 (default)
+io.print(d.get("z", 0))    # => 0  (default)
 ```
 
 ### Dict methods
@@ -344,8 +344,8 @@ step])` builtin, so you can store and pass one around:
 
 ```kirito
 var s = slice(1, 8, 2)              # same as the a:b:c that appears in x[1:8:2]
-io.print(s.start, s.stop, s.step)   # 1 8 2
-io.print(slice(None, 5, None).indices(3))   # [0, 3, 1] — clamped to a length
+io.print(s.start, s.stop, s.step)   # => 1 8 2
+io.print(slice(None, 5, None).indices(3))   # => [0, 3, 1]  — clamped to a length
 ```
 
 `s.indices(length)` resolves the (possibly open or negative) bounds against a concrete `length`,
@@ -513,7 +513,7 @@ class Count:
 for x in Count(0):
     if x >= 3:
         break
-    io.print(x)                     # 0, 1, 2
+    io.print(x)                     # => 0 / 1 / 2
 ```
 
 `StopIteration` is a built-in exception class — `throw StopIteration()` inside `_next_` ends the
@@ -672,10 +672,10 @@ class Vec:
 
 var a = Vec(1, 2)
 var b = Vec(3, 4)
-io.print(a + b)                  # Vec(4, 6)   (via _add_ + _str_)
-io.print(a * 3)                  # Vec(3, 6)
-io.print(a == Vec(1, 2))         # True
-io.print(b[0], len(b))           # 3 2
-io.print(sorted([b, a])[0])      # Vec(1, 2)   (smaller magnitude first, via _lt_)
+io.print(a + b)                  # => Vec(4, 6)   (via _add_ + _str_)
+io.print(a * 3)                  # => Vec(3, 6)
+io.print(a == Vec(1, 2))         # => True
+io.print(b[0], len(b))           # => 3 2
+io.print(sorted([b, a])[0])      # => Vec(1, 2)   (smaller magnitude first, via _lt_)
 ```
 

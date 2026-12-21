@@ -147,7 +147,7 @@ added; sort the keys explicitly if you need a different order:
 var io = import("io")
 var inventory = {"apples": 12, "pears": 7}
 for name in sorted(inventory.keys()):
-    io.print(name)                       # apples / pears
+    io.print(name)                       # => apples / pears
 ```
 
 ### A worked example: word frequency

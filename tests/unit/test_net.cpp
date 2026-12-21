@@ -495,19 +495,23 @@ int main() {
     {
         int port = 0, srv = makeListener(port);
         ::close(srv);  // free the port so connect is refused
-        CHECK_THROWS(vm.runSource("import(\"net\").get(\"" + url(port) + "\")\n"));
+        CHECK_THROWS_MSG(vm.runSource("import(\"net\").get(\"" + url(port) + "\")\n"), "could not connect to");
     }
-    // read timeout: server accepts but stalls -> client throws
+    // read timeout: server accepts but stalls -> client throws once the timeout passes. The stall is far longer
+    // than the timeout, so a client that ignored the timeout would fail only when the server closed, too late.
     {
         int port = 0, srv = makeListener(port);
         CHECK(srv >= 0);
         std::thread server([srv] {
             int c = ::accept(srv, nullptr, nullptr);
-            std::this_thread::sleep_for(std::chrono::milliseconds(600));
+            std::this_thread::sleep_for(std::chrono::milliseconds(3000));
             ::close(c);
             ::close(srv);
         });
-        CHECK_THROWS(vm.runSource("import(\"net\").get(\"" + url(port) + "\", {\"timeout\": 0.2})\n"));
+        const auto start = std::chrono::steady_clock::now();
+        CHECK_THROWS_MSG(vm.runSource("import(\"net\").get(\"" + url(port) + "\", {\"timeout\": 0.2})\n"),
+                         "recv failed");
+        CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1500));
         server.join();
     }
 
@@ -573,9 +577,9 @@ int main() {
 #ifndef KIRITO_ENABLE_TLS
     // Without TLS, an https:// request is rejected up front. (With TLS the client actually dials, so
     // the end-to-end HTTPS path is exercised in test_net_tls.cpp against an in-process server instead.)
-    CHECK_THROWS(vm.runSource("import(\"net\").get(\"https://example.com\")\n"));
+    CHECK_THROWS_MSG(vm.runSource("import(\"net\").get(\"https://example.com\")\n"), "https requires building with KIRITO_ENABLE_TLS");
 #endif
-    CHECK_THROWS(vm.runSource("import(\"net\").get(\"ftp://example.com\")\n"));
+    CHECK_THROWS_MSG(vm.runSource("import(\"net\").get(\"ftp://example.com\")\n"), "URL must start with http:// or https://");
     CHECK_THROWS(vm.runSource("import(\"net\").get(\"not a url\")\n"));
 
     return RUN_TESTS();

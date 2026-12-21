@@ -1,0 +1,105 @@
+# io and path on real files in a fresh temporary directory: listing a regular file, binary writelines,
+# walk(dir = ...), chmod with high bits, seek errors and seeking past the end, rename over an existing
+# file, mkdir on a file, and read(n) after the end. (Moved from the C++ test_io_path_deep.)
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var root = path.join(path.gettempdir(), "ki_io_path_edges_" + String(time.timens()))
+path.mkdir(root)
+var at = Function(name): return path.join(root, name)
+var writeText = Function(p, text):
+    with io.open(p, "w") as f:
+        f.write(text)
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", String(e).replace(root, "<root>"))
+
+# listdir / walk on a path that is a regular file give [] (tolerant)
+writeText(at("regfile.txt"), "hi")
+show("listdir of a file", Function(): return path.listdir(at("regfile.txt")))
+show("walk of a file", Function(): return path.walk(at("regfile.txt")))
+
+# writelines in "wb" writes each Bytes item raw, without a separator
+var wb = Function():
+    with io.open(at("wb.bin"), "wb") as f:
+        f.writelines([Bytes([104, 105]), Bytes([10, 65])])
+    with io.open(at("wb.bin"), "rb") as g:
+        return List(g.read())
+show("binary writelines", wb)
+
+# walk takes its directory as the keyword `dir`
+var walkdir = Function():
+    var d = at("walkdir")
+    path.mkdir(d, existok = True)
+    writeText(path.join(d, "a.txt"), "x")
+    return len(path.walk(dir = d))
+show("walk(dir = d) entries", walkdir)
+
+# chmod with the sticky and setuid bits does not throw, and the file stays a file
+var chm = Function():
+    writeText(at("chmod.txt"), "x")
+    discard path.chmod(at("chmod.txt"), 0o1755)
+    discard path.chmod(at("chmod.txt"), 0o4755)
+    return path.isfile(at("chmod.txt"))
+show("chmod high bits, still a file", chm)
+
+# File.seek: a non-Integer offset and a negative absolute target throw
+var seekWith = Function(offset):
+    var f = io.open(at("seek.txt"), "w")
+    try:
+        return f.seek(offset)
+    finally:
+        f.close()
+show("seek('x')", Function(): return seekWith("x"))
+show("seek(-5)", Function(): return seekWith(-5))
+
+# seeking past the end of a "wb" file and writing extends it: [length, byte 5, byte 6]
+var hole = Function():
+    with io.open(at("hole.bin"), "wb") as f:
+        discard f.seek(5)
+        f.write(Bytes([65, 66]))
+    with io.open(at("hole.bin"), "rb") as g:
+        var data = List(g.read())
+        return [len(data), data[5], data[6]]
+show("seek past the end, then write", hole)
+
+# rename onto an existing destination overwrites it
+var ren = Function():
+    writeText(at("src.txt"), "SRC")
+    writeText(at("dst.txt"), "DSTOLD")
+    path.rename(at("src.txt"), at("dst.txt"))
+    with io.open(at("dst.txt"), "r") as h:
+        return [h.read(), path.exists(at("src.txt"))]
+show("rename over an existing file", ren)
+
+# mkdir on an existing file throws with either existok
+writeText(at("mkfile.txt"), "x")
+show("mkdir(file, existok = True)", Function(): return path.mkdir(at("mkfile.txt"), existok = True))
+show("mkdir(file, existok = False)", Function(): return path.mkdir(at("mkfile.txt"), existok = False))
+
+# read(n) at the end of the file: "" in text mode (after readlines or iteration), empty Bytes in binary mode
+writeText(at("eof.txt"), "line1\nline2\n")
+var afterReadlines = Function():
+    with io.open(at("eof.txt"), "r") as g:
+        discard g.readlines()
+        return [g.read(10)]
+show("read(10) after readlines", afterReadlines)
+var afterBinary = Function():
+    with io.open(at("eofb.bin"), "wb") as f:
+        f.write(Bytes([1, 2, 3]))
+    with io.open(at("eofb.bin"), "rb") as g:
+        discard g.read()
+        return len(g.read(5))
+show("binary read(5) at the end, length", afterBinary)
+var afterIteration = Function():
+    writeText(at("eof_iter.txt"), "a\nb\n")
+    with io.open(at("eof_iter.txt"), "r") as g:
+        for line in g:
+            discard line
+        return [g.read(4)]
+show("read(4) after iterating", afterIteration)
+
+path.rmtree(root)
+io.print("cleaned up:", not path.exists(root))

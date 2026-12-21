@@ -18,8 +18,8 @@ static std::vector<std::string> sh(const std::string& c) { return {"/bin/sh", "-
 
 int main() {
     // Spawn failures are catchable ProcErrors on every platform (no crash).
-    CHECK_THROWS(run({}, "", "", 0.0));                              // empty argv
-    CHECK_THROWS(run({"no_such_program_zzz_kirito_xyz"}, "", "", 0.0));  // not found
+    CHECK_THROWS_MSG(run({}, "", "", 0.0), "empty argument list");                              // empty argv
+    CHECK_THROWS_MSG(run({"no_such_program_zzz_kirito_xyz"}, "", "", 0.0), "no_such_program_zzz_kirito_xyz");  // not found
 
 #if !defined(_WIN32)
     // --- exit codes ---
@@ -112,7 +112,7 @@ int main() {
         CHECK(r.code == 0);
         CHECK(r.out.find("hi") != std::string::npos);
     }
-    CHECK_THROWS(run({"cmd.exe", "/c", "ping -n 10 127.0.0.1 >NUL"}, "", "", 0.3));  // timeout
+    CHECK_THROWS_MSG(run({"cmd.exe", "/c", "ping -n 10 127.0.0.1 >NUL"}, "", "", 0.3), "process timed out");  // timeout
 #endif
 
     return RUN_TESTS();

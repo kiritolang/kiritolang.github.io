@@ -1,5 +1,8 @@
 // C++ only: overloads of the Value API, lazy iteration, root scopes, stack limits, task arguments and timeouts of
-// the parallel primitives have no Kirito surface of their own.
+// the parallel primitives have no Kirito surface of their own. Nor do the embedder's duties and contracts below:
+// the write barrier of a native type, AuxRoots, PinnedHandle and VM lifetimes, install<T>() twice, a missing
+// deserializer, KiritoError::traceback, the settings a dispatcher hands its workers, and `parallel` installed in
+// a VM without a dispatcher (`ki` always has one).
 
 #include <atomic>
 #include <cstdint>
@@ -252,6 +255,234 @@ void referencesDoNotCrossDispatchers() {
     CHECK(queue->id() <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max()));
 }
 
+// A native type holding one Handle, written as the C++ API page says: children() reports it, and a store into
+// an object already in the arena goes through gcWriteBarrier. `barriered = false` is the mistake the barrier
+// prevents, kept here to prove that the check below can fail.
+struct Box : NativeClass<Box> {
+    static constexpr const char* kTypeName = "Box";
+    Handle value;
+    void children(std::vector<Handle>& out) const override { out.push_back(value); }
+    void store(KiritoVM& vm, Handle v, bool barriered) {
+        if (barriered) gcWriteBarrier(vm.arena(), this, v);
+        value = v;
+    }
+};
+
+// An OLD native object gains a YOUNG value reachable only through it: a minor collection must keep the value,
+// which only the barrier makes it look for.
+void writeBarrierOfANativeTypeKeepsAYoungValue() {
+    for (const bool barriered : {true, false}) {
+        KiritoVM vm;
+        vm.setGcEnabled(false);
+        PinnedHandle box(vm, vm.alloc(std::make_unique<Box>()));
+        vm.minorCollect();                                     // the box is promoted to the old generation
+        auto& b = static_cast<Box&>(vm.arena().deref(box));
+        b.store(vm, vm.makeString("young value"), barriered);   // its only reference is the box
+        vm.minorCollect();
+        if (barriered) CHECK(vm.stringify(b.value) == "young value");
+        else CHECK_THROWS_MSG(vm.arena().deref(b.value), "dangling handle");
+    }
+}
+
+// AuxRoots slots stay roots while nested RootScopes come and go, and stop being roots when the AuxRoots ends.
+// popAuxRootsTo drops exactly the vectors registered after its mark.
+void auxRootsOutliveNestedScopes() {
+    KiritoVM vm;
+    vm.setGcEnabled(false);
+    Handle kept;
+    {
+        AuxRoots<2> roots(vm);
+        {
+            RootScope rs(vm);
+            roots[0] = vm.makeString("kept by AuxRoots");
+            rs.add(vm.makeString("kept by the RootScope only"));
+        }
+        vm.collectGarbage();
+        CHECK(vm.stringify(roots[0]) == "kept by AuxRoots");
+        kept = roots[0];
+    }
+    vm.collectGarbage();
+    CHECK_THROWS_MSG(vm.arena().deref(kept), "dangling handle");
+
+    std::vector<Handle> early{vm.makeString("early")}, late{vm.makeString("late")};
+    vm.pushAuxRoots(&early);
+    const std::size_t mark = vm.auxRootMark();
+    vm.pushAuxRoots(&late);
+    vm.popAuxRootsTo(mark);
+    vm.collectGarbage();
+    CHECK(vm.stringify(early[0]) == "early");
+    CHECK_THROWS_MSG(vm.arena().deref(late[0]), "dangling handle");
+    vm.popAuxRoots();
+}
+
+// "Destroy every PinnedHandle and every Value before the VM" (the C++ API page): a pinned one would unpin
+// through a dead VM, so that case is a contract violation, not a test. What may outlive the VM is a
+// PinnedHandle that no longer holds a pin: reset, or moved from.
+void anEmptiedPinnedHandleOutlivesItsVM() {
+    PinnedHandle wasReset, movedFrom;
+    {
+        KiritoVM vm;
+        wasReset = PinnedHandle(vm, vm.makeString("a"));
+        movedFrom = PinnedHandle(vm, vm.makeString("b"));
+        PinnedHandle taker(std::move(movedFrom));
+        CHECK(taker.pinned() && taker.value().str() == "b");
+        wasReset.reset();
+    }   // the VM and `taker` are gone; the two empty handles are destroyed later without touching the VM
+    CHECK(!wasReset.pinned());
+    CHECK(!movedFrom.pinned());
+}
+
+// Two module types under one name, for install<T>() twice.
+struct FirstTwin : NativeModule {
+    std::string name() const override { return "twin"; }
+    void setup(ModuleBuilder& m) override { m.value("which", Value(m.vm(), "first")); }
+};
+struct SecondTwin : NativeModule {
+    std::string name() const override { return "twin"; }
+    void setup(ModuleBuilder& m) override { m.value("which", Value(m.vm(), "second")); }
+};
+
+// The same type installed twice works; a later install of the same name replaces the module until its first
+// import, and after that the imported module is kept (modules are per-VM singletons).
+void installTwice() {
+    {
+        KiritoVM vm;
+        vm.install<FirstTwin>();
+        vm.install<FirstTwin>();
+        CHECK(vm.stringify(vm.runSource("import(\"twin\").which")) == "first");
+    }
+    {
+        KiritoVM vm;
+        vm.install<FirstTwin>();
+        vm.install<SecondTwin>();
+        const Handle module = vm.importModule("twin");
+        CHECK(vm.stringify(vm.runSource("import(\"twin\").which")) == "second");
+        vm.install<FirstTwin>();
+        CHECK(vm.importModule("twin") == module);
+        CHECK(vm.stringify(vm.runSource("import(\"twin\").which")) == "second");
+    }
+}
+
+// A native type with _getstate_/_setstate_ that the loading VM never registered.
+struct Tally : NativeClass<Tally> {
+    static constexpr const char* kTypeName = "Tally";
+    int64_t count = 0;
+    Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
+        if (name == "_getstate_")
+            return makeMethod(vm, "_getstate_", {}, [self](KiritoVM& kv, std::span<const Handle>) -> Handle {
+                return kv.makeInt(static_cast<Tally&>(kv.arena().deref(self)).count);
+            }, std::vector<Handle>{self});
+        if (name == "_setstate_")
+            return makeMethod(vm, "_setstate_", {"state"}, [self](KiritoVM& kv, std::span<const Handle> a) -> Handle {
+                static_cast<Tally&>(kv.arena().deref(self)).count = Value(kv, a[0]).asInt("Tally state");
+                return kv.none();
+            }, std::vector<Handle>{self});
+        return Object::getAttr(vm, self, name);
+    }
+};
+
+void aMissingDeserializerIsReported() {
+    KiritoVM writer;
+    auto tally = std::make_unique<Tally>();
+    tally->count = 7;
+    const std::string blob = dumpfmt::write(writer, writer.alloc(std::move(tally)));
+
+    KiritoVM reader;   // registers no deserializer for Tally
+    CHECK_THROWS_MSG(dumpfmt::read(reader, blob), "cannot deserialize 'Tally': no class or registered deserializer");
+    CHECK(reader.stringify(reader.runSource("1 + 1")) == "2");   // the reader is still usable
+
+    reader.registerDeserializer("Tally", [](KiritoVM& vm, Handle) { return vm.alloc(std::make_unique<Tally>()); });
+    PinnedHandle back(reader, dumpfmt::read(reader, blob));
+    CHECK(static_cast<Tally&>(reader.arena().deref(back)).count == 7);
+}
+
+// The frames an embedder gets in KiritoError::traceback, innermost first, and formatTraceback's rendering. The
+// helpers have two statements each so that no call is inlined (an inlined call keeps its frame anyway).
+void tracebackOfAKiritoError() {
+    KiritoVM vm;
+    try {
+        vm.runSource("var inner = Function(x):\n"
+                     "    var y = x\n"
+                     "    return 1 // y\n"
+                     "var outer = Function(x):\n"
+                     "    var z = inner(x)\n"
+                     "    return z\n"
+                     "discard outer(0)\n",
+                     "tb.ki");
+        CHECK(false);
+    } catch (const KiritoError& e) {
+        CHECK(std::string(e.what()) == "integer division by zero");
+        CHECK(e.file == "tb.ki" && e.span.line == 3);
+        CHECK(e.traceback.size() == 3);
+        if (e.traceback.size() == 3) {
+            CHECK(e.traceback[0].function == "inner" && e.traceback[0].line == 3 && e.traceback[0].file == "tb.ki");
+            CHECK(e.traceback[1].function == "outer" && e.traceback[1].line == 5);
+            CHECK(e.traceback[2].function == "<module>" && e.traceback[2].line == 7);
+        }
+        CHECK(formatTraceback(e.traceback) == "Traceback (most recent call last):\n"
+                                              "  File \"tb.ki\", line 7, in <module>\n"
+                                              "  File \"tb.ki\", line 5, in outer\n"
+                                              "  File \"tb.ki\", line 3, in inner\n");
+    }
+}
+
+// configureVM is how every worker VM is set up: it must carry the dispatcher's lib paths, call-depth limit, GC
+// threshold and inlining switch.
+void dispatcherSettingsReachWorkers() {
+    const std::string probe = "var reach = Function(n):\n"
+                              "    try:\n"
+                              "        return reach(n + 1)\n"
+                              "    catch as e:\n"
+                              "        return n\n"
+                              "var churn = Function():\n"
+                              "    var xs = []\n"
+                              "    for i in range(2000):\n"
+                              "        xs.append([i])\n"
+                              "    return len(xs)\n"
+                              "discard churn()\n"
+                              "reach(0)\n";
+    KiritoDispatcher plain;
+    KiritoDispatcher tuned;
+    tuned.addLibPath("/kirito/test/lib");
+    tuned.setMaxCallDepth(40);
+    tuned.setGcThreshold(3);
+    tuned.setInliningEnabled(false);
+    KiritoVM ordinary, worker;
+    plain.configureVM(ordinary);
+    tuned.configureVM(worker);
+    CHECK(worker.libPaths() == std::vector<std::string>{"/kirito/test/lib"});
+    CHECK(!worker.inliningEnabled() && ordinary.inliningEnabled());
+    const int64_t reachedTuned = Value(worker, worker.runSource(probe)).asInt("depth");
+    const int64_t reachedPlain = Value(ordinary, ordinary.runSource(probe)).asInt("depth");
+    CHECK(reachedTuned > 0 && reachedTuned < 40);
+    CHECK(reachedPlain > 100);
+    CHECK(worker.gcMajorCount() > ordinary.gcMajorCount());
+}
+
+// A bare VM has no `parallel` module. Installed by an embedder in a VM without a dispatcher, every constructor and
+// spawn refuses with the documented error naming the call, never touching the missing dispatcher; cpucount needs
+// none.
+void parallelWithoutADispatcherRefuses() {
+    {
+        KiritoVM bare;   // without install<ParallelModule>() the module does not exist
+        CHECK_THROWS_MSG(bare.runSource("import(\"parallel\")"), "no module named 'parallel'");
+    }
+    KiritoVM vm;
+    vm.install<ParallelModule>();
+    const char* calls[][2] = {
+        {"parallel.Queue()", "parallel.Queue: requires running under a KiritoDispatcher"},
+        {"parallel.Lock()", "parallel.Lock: requires running under a KiritoDispatcher"},
+        {"parallel.Event()", "parallel.Event: requires running under a KiritoDispatcher"},
+        {"parallel.Semaphore(2)", "parallel.Semaphore: requires running under a KiritoDispatcher"},
+        {"parallel.Barrier(2)", "parallel.Barrier: requires running under a KiritoDispatcher"},
+        {"parallel.spawn(Function(): return 1)", "parallel.spawn: requires running under a KiritoDispatcher"},
+    };
+    for (const auto& c : calls)
+        CHECK_THROWS_MSG(vm.runSource(std::string("var parallel = import(\"parallel\")\n") + c[0]), c[1]);
+    CHECK(Value(vm, vm.runSource("import(\"parallel\").cpucount()")).asInt("cpucount") >= 1);
+    CHECK(Value(vm, vm.runSource("1 + 1")).asInt("sum") == 2);
+}
+
 }  // namespace
 
 int main() {
@@ -266,5 +497,13 @@ int main() {
     aFreshValueIsRootedWhileItIsWritten();
     kitest::noDeadlock("timeouts beyond the clock", 60.0, timeoutsBeyondTheClockWait);
     referencesDoNotCrossDispatchers();
+    writeBarrierOfANativeTypeKeepsAYoungValue();
+    auxRootsOutliveNestedScopes();
+    anEmptiedPinnedHandleOutlivesItsVM();
+    installTwice();
+    aMissingDeserializerIsReported();
+    tracebackOfAKiritoError();
+    dispatcherSettingsReachWorkers();
+    parallelWithoutADispatcherRefuses();
     return RUN_TESTS();
 }

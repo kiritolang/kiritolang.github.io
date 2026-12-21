@@ -1,0 +1,28 @@
+# Declaration and rebinding, the Bool/None/String literals, String concatenation, comparisons (Integer and
+# Float compare numerically; unrelated types are unequal, not an error), and that `var b = a` binds the same
+# object rather than a copy. (Converted from the C++ test_eval_vars; its expected values are the oracle.
+# Undefined names: tests/errors/undefined_name_read.ki and undefined_name.ki.)
+var io = import("io")
+var a = 10
+io.print(a)
+var r = 1
+r = r + 1
+io.print(r)
+io.print(True)
+io.print(False)
+io.print(None)
+io.print("hi")
+io.print("x" + "y")
+io.print(1 == 1.0)
+io.print(2 < 3)
+io.print(3 <= 2)
+io.print("a" < "b")
+io.print(1 != 2)
+io.print(1 == "x")
+var five = 5
+var alias = five
+io.print(id(alias) == id(five))
+var xs = [1, 2]
+var ys = xs
+ys.append(3)
+io.print(id(ys) == id(xs), xs)

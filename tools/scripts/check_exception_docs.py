@@ -60,6 +60,7 @@ PASSED_ON = {
     ("parser.hpp", "err"): "decodeCookedEscape, see OUT_PARAMETERS",
     ("stdlib_complex.hpp", 'std::string(nm)+": "+msg'): "the domain predicates, see PREDICATES",
     ("stdlib_gzip.hpp", 'msg.rfind("gzip:",0)==0?msg:"gzip: "+msg'): "a DeflateError",
+    ("dispatcher.hpp", "locatedMessage(e,sourceFile)"): "an error the worker's evalIn threw, with its file:line:col",
 }
 
 # Variables that carry a message out of a function to a throw in another file.
@@ -71,6 +72,8 @@ PREDICATES = {"stdlib_complex.hpp": WILD + ": {}"}
 # Messages no Kirito program can cause, each with the reason. The text uses the page's notation.
 _CORRUPT_VM = "a broken VM invariant, not reachable by a program"
 _CHECKED_FIRST = "every path that reaches this rejects the argument earlier with a documented message"
+_UNSET_PRIMITIVE = ("a primitive is only made by its constructor or by the deserializer, which always runs "
+                    "_setstate_ and drops the object when that fails")
 _OPENSSL = "OpenSSL failing on arguments that were already validated, e.g. out of memory"
 ALLOWED = {
     "internal error: unknown bytecode opcode": _CORRUPT_VM,
@@ -84,6 +87,16 @@ ALLOWED = {
     "complex.pow expects 2 arguments": "the declared signature reports a wrong argument count first",
     "int: base must be between 2 and 36": "fromstring checks the base first",
     "<op>: unexpected wait result": "the switch above it handles every result",
+    "<op>: timed out": "no caller passes TimedOut on: Queue maps it to full/empty, Lock, Semaphore and Event "
+                       "return False, Barrier reports it as broken",
+    "parallel.Queue: uninitialized queue": _UNSET_PRIMITIVE,
+    "parallel.Lock: uninitialized lock": _UNSET_PRIMITIVE,
+    "parallel.Event: uninitialized event": _UNSET_PRIMITIVE,
+    "parallel.Semaphore: uninitialized semaphore": _UNSET_PRIMITIVE,
+    "parallel.Barrier: uninitialized barrier": _UNSET_PRIMITIVE,
+    "parallel.spawn: could not load '<f>'": "the worker's evalIn throws first for a file that does not load",
+    "parallel: invalid task handle": "a Task cannot be forged, serialized or passed to another VM, so its id is "
+                                     "always one the dispatcher made",
     "regex: pattern cache missing": "the module defines the cache when it is imported",
     "tensor: grad-mode flag missing": "the module defines the flag when it is imported",
     "pbkdf2: iterations must be >= 1": _CHECKED_FIRST,

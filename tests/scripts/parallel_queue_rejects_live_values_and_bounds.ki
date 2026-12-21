@@ -1,0 +1,42 @@
+# The Queue boundary: a live resource (Socket) and a Task cannot be put (serialization throws, nothing is
+# queued); a bounded queue's full/empty/qsize, putnowait on full, capacity freed by a get; getnowait and a
+# timed get on an empty queue throw "empty", the timed one only after waiting at least its timeout; a closed
+# queue drains, then throws "closed"; spawn rejects a builtin. (Converted from the C++ test_parallel_edge.)
+var io = import("io")
+var parallel = import("parallel")
+var net = import("net")
+var time = import("time")
+var noop = Function(): return 1
+var show = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        io.print(label, "error:", e)
+if argmain:
+    var q = parallel.Queue()
+    var s = net.Socket()
+    show("put a Socket:", Function(): return q.put(s))
+    s.close()
+    var t = parallel.spawn(noop)
+    show("put a Task:", Function(): return q.put(t))
+    discard t.join()
+    io.print("nothing queued:", q.qsize())
+    var b = parallel.Queue(1)
+    io.print(b.empty())
+    b.put(10)
+    io.print(b.full(), b.qsize())
+    show("putnowait on full:", Function(): return b.putnowait(20))
+    io.print(b.get(), b.empty())
+    b.put(20)
+    io.print(b.get())
+    show("getnowait on empty:", Function(): return q.getnowait())
+    var start = time.perfcounterns()
+    show("get with timeout 0.05 on empty:", Function(): return q.get(True, 0.05))
+    var waited = time.perfcounterns() - start
+    io.print("waited at least the timeout:", waited >= 50000000, waited < 10000000000)
+    var c = parallel.Queue()
+    c.put(1)
+    c.close()
+    io.print(c.get())
+    show("get on closed, drained:", Function(): return c.get())
+    show("spawn a builtin:", Function(): return parallel.spawn(len, [1, 2, 3]))

@@ -1,0 +1,48 @@
+# path's filesystem queries on a real file and directory (exists/isfile/isdir/getsize, False for a missing
+# path, getsize throwing for a missing path or a directory) and its mutations, strict by default with opt-in
+# leniency (mkdir existok, remove/rmtree missingok, remove of a non-empty directory throws), and fasttemp() as
+# a usable scratch location. (Converted from the C++ test_path; a fresh directory per run.)
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var show = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        # The system's reason ("No such file or directory", ...) is worded differently on each platform.
+        var text = String(e).replace(d, "<d>")
+        var cut = text.find("': ")
+        io.print(label, "error:", text if cut < 0 else text[:cut + 3] + "<system reason>")
+var d = path.join(path.gettempdir(), "ki_path_fs_" + String(time.timens()))
+discard path.mkdir(d)
+var f = path.join(d, "probe.txt")
+with io.open(f, "w") as h:
+    h.write("abcdef")
+io.print(path.exists(f), path.exists(d), path.isfile(f), path.isfile(d), path.isdir(d), path.isdir(f))
+io.print(path.getsize(f), type(path.getsize(f)))
+var nope = path.join(d, "nope_zzz")
+io.print(path.exists(nope), path.isfile(nope), path.isdir(nope))
+show("getsize missing:", Function(): return path.getsize(nope))
+show("getsize dir:", Function(): return path.getsize(d))
+discard path.rmtree(d)
+show("mkdir:", Function(): return path.mkdir(d))
+io.print(path.isdir(d))
+show("mkdir again:", Function(): return path.mkdir(d))
+show("mkdir existok:", Function(): return path.mkdir(d, existok = True))
+var x = path.join(d, "x.txt")
+io.open(x, "w").close()
+show("remove:", Function(): return path.remove(x))
+show("remove missing:", Function(): return path.remove(x))
+show("remove missingok:", Function(): return path.remove(x, missingok = True))
+io.open(path.join(d, "y.txt"), "w").close()
+show("remove non-empty dir:", Function(): return path.remove(d))
+show("rmtree:", Function(): return path.rmtree(d))
+io.print(path.exists(d))
+show("rmtree missing:", Function(): return path.rmtree(d))
+show("rmtree missingok:", Function(): return path.rmtree(d, missingok = True))
+var scratch = path.join(path.fasttemp(), "ki_fasttemp_" + String(time.timens()) + ".txt")
+var w = io.open(scratch, "w")
+discard w.write("xyz")
+w.close()
+io.print(path.exists(scratch) and path.getsize(scratch) == 3)
+discard path.remove(scratch, missingok = True)

@@ -45,7 +45,7 @@ var json = import("json")
 
 var profile = {"name": "Ada", "langs": ["Kirito", "C++"], "active": True}
 var text = json.dumps(profile)                 # Dict -> JSON String
-io.print(text)                                  # => {"name": "Ada", ...}
+io.print(text)                                  # => {"name": "Ada", "langs": ["Kirito", "C++"], "active": true}
 
 var parsed = json.loads(text)                   # JSON String -> Dict
 io.print(parsed["langs"][0])                    # => Kirito

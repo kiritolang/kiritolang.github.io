@@ -1,11 +1,8 @@
-# Adversarial/edge coverage for the io + path modules (converted from
-# tests/unit/test_io_path_deep.cpp — the cases that don't touch a real temp-dir file): path.listdir/
+# Adversarial/edge coverage for the io + path modules, the cases that don't touch a real temp-dir file (those are
+# in io_path_real_file_edges.ki; both came from the former C++ test_io_path_deep): path.listdir/
 # walk tolerance on a missing path, std streams as context managers, BytesIO-backed stdin rebinding,
 # BytesIO seek edges, and open()'s argument/mode validation (which throws before ever touching the
-# filesystem, so a nonexistent relative path is enough — no gettempdir() needed). The cases that
-# create/rename/chmod real files under the OS temp directory (listdir/walk-on-a-FILE, binary
-# writelines, path.walk(dir=...), chmod high bits, EOF reads, rename-onto-existing, mkdir-on-a-file)
-# stay in C++.
+# filesystem, so a nonexistent relative path is enough — no gettempdir() needed).
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 var path = import("path")

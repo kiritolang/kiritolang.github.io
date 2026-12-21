@@ -1,0 +1,12 @@
+String True
+value123
+dflt None
+removed
+seen
+yes Dict
+error: getenv expected String, got 'Integer'
+error: setenv expected String, got 'Integer'
+error: setenv expected String, got 'Integer'
+['']
+second
+False False

@@ -35,6 +35,11 @@ Every ` ```kirito ` block is a test: it must run without an error.
 `tools/scripts/test_docs_examples.py --ki PATH` runs them all. Put `<!--norun (reason)-->` on the line before a
 block that cannot run on its own.
 
+Write the output of a line as `io.print(x)  # => VALUE`: the runner checks that the line prints exactly VALUE.
+A note may follow after two or more spaces (`# => 2  (floor division)`); a line that runs several times, or a
+value that spans lines, is written with ` / ` between the outputs (`# => 0 / 1 / 2`). A plain `# comment` is
+prose and is not checked, so use it for anything that is not the exact output (random values, rounded floats).
+
 ## Pages
 
 - **Introduction / Getting Started** — overview, install, command line, build.

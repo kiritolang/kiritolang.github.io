@@ -1,0 +1,144 @@
+# The socket primitives over live loopback connections: UDP sendto/recvfrom (text and binary), connected UDP,
+# socketpair, TCP getsockname/getpeername, half-close, non-blocking recv, name resolution of literals, IPv6
+# loopback, a seeded datagram fuzz and socket churn. (Moved from the C++ test_net_primitives; the cases without
+# a live connection are in unit_net_primitives.)
+var net = import("net")
+var io = import("io")
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", e)
+var receiver = Function(family = "inet", host = "127.0.0.1"):
+    var rx = net.udpsocket(family)
+    rx.bind(host, 0)
+    rx.settimeout(5)
+    return rx
+
+var udpText = Function():
+    var rx = receiver()
+    var port = rx.getsockname()[1]
+    var tx = net.udpsocket()
+    var n = tx.sendto("hello udp", "127.0.0.1", port)
+    var got = rx.recvfrom(1024)
+    rx.close()
+    tx.close()
+    return [n, got[0].decode(), got[1][0]]
+show("udp sendto/recvfrom [sent, text, from host]", udpText)
+
+var udpBinary = Function():
+    var rx = receiver()
+    var tx = net.udpsocket()
+    discard tx.sendto(Bytes([0, 255, 128, 10]), "127.0.0.1", rx.getsockname()[1])
+    var g = rx.recvfrom(64)
+    rx.close()
+    tx.close()
+    return [type(g[0]), g[0] == Bytes([0, 255, 128, 10]), len(g[1])]
+show("udp binary [type, equal, address length]", udpBinary)
+
+var udpConnected = Function():
+    var rx = receiver()
+    var tx = net.udpsocket()
+    tx.connect("127.0.0.1", rx.getsockname()[1])
+    discard tx.send("connected")
+    var r = rx.recvfrom(64)
+    rx.close()
+    tx.close()
+    return r[0].decode()
+show("connected udp send", udpConnected)
+
+var pair = Function():
+    var pr = net.socketpair()
+    discard pr[0].send("ab")
+    var x = pr[1].recv(2).decode()
+    discard pr[1].send("ba")
+    var y = pr[0].recv(2).decode()
+    pr[0].close()
+    pr[1].close()
+    return [x, y]
+show("socketpair both ways", pair)
+
+var tcpPair = Function(work):
+    var srv = net.tcpsocket()
+    srv.bind("127.0.0.1", 0)
+    srv.listen(1)
+    var cli = net.tcpsocket()
+    cli.connect("127.0.0.1", srv.getsockname()[1])
+    var conn = srv.accept()
+    try:
+        return work(cli, conn)
+    finally:
+        srv.close()
+        cli.close()
+        conn.close()
+var peerIsClient = Function(cli, conn):
+    var peer = conn.getpeername()
+    return [peer[0], peer[1] == cli.getsockname()[1]]
+show("tcp peer is the client [host, same port]", Function(): return tcpPair(peerIsClient))
+var halfClose = Function(cli, conn):
+    discard cli.send("bye")
+    cli.shutdown("write")
+    var first = conn.recv(16).decode()
+    return [first, len(conn.recv(16))]
+show("shutdown write: [data, length at EOF]", Function(): return tcpPair(halfClose))
+
+var nonBlocking = Function():
+    var s = net.udpsocket()
+    s.bind("127.0.0.1", 0)
+    s.setblocking(False)
+    try:
+        return s.recv(16)
+    catch as e:
+        return "throws " + String(e).split(":")[0]    # the reason after it is the system's own text
+    finally:
+        s.close()
+show("non-blocking recv with nothing pending", nonBlocking)
+
+show("gethostname is not empty", Function(): return len(net.gethostname()) > 0)
+var literalInfo = Function():
+    var ai = net.getaddrinfo("127.0.0.1", 80)
+    return [len(ai) >= 1, ai[0]["host"], ai[0]["port"]]
+show("getaddrinfo of a literal [count >= 1, host, port]", literalInfo)
+show("gethostbyname of a literal", Function(): return net.gethostbyname("127.0.0.1"))
+
+# Some containers have no IPv6. Only a failing bind counts as that; once ::1 is bound, the round trip must work.
+var ipv6 = Function():
+    var rx = None
+    try:
+        rx = receiver("inet6", "::1")
+    catch:
+        return "v6/inet6"
+    var tx = net.udpsocket("inet6")
+    discard tx.sendto("v6", "::1", rx.getsockname()[1])
+    var g = rx.recvfrom(16)
+    var family = rx.family
+    rx.close()
+    tx.close()
+    return g[0].decode() + "/" + family
+show("ipv6 loopback (or no IPv6 stack)", ipv6)
+
+var fuzz = Function():
+    var rng = import("random").Random(1234)
+    var rx = receiver()
+    var p = rx.getsockname()[1]
+    var tx = net.udpsocket()
+    var ok = 0
+    for i in range(400):
+        var bs = []
+        for j in range(rng.randint(0, 300)):
+            bs.append(rng.randint(0, 255))
+        var payload = Bytes(bs)
+        discard tx.sendto(payload, "127.0.0.1", p)
+        if rx.recvfrom(1024)[0] == payload:
+            ok = ok + 1
+    rx.close()
+    tx.close()
+    return ok
+show("random datagrams round-tripped of 400", fuzz)
+
+var churn = Function():
+    for i in range(200):
+        var s = net.udpsocket()
+        s.bind("127.0.0.1", 0)
+    return "ok"
+show("200 unclosed sockets", churn)

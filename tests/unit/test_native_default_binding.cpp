@@ -75,8 +75,8 @@ int main() {
         CHECK(fn.call({1}).asInt("r") == 111);        // a=1, b=10, c=100 (both defaults filled)
         CHECK(fn.call({1, 2}).asInt("r") == 103);     // a=1, b=2, c=100 (one default filled)
         CHECK(fn.call({1, 2, 3}).asInt("r") == 6);    // all explicit
-        CHECK_THROWS(fn.call({}));                    // missing required 'a' -> clean throw, not OOB
-        CHECK_THROWS(fn.call({1, 2, 3, 4}));          // too many positionals -> clean throw
+        CHECK_THROWS_MSG(fn.call({}), "abc() missing required argument 'a'");                    // missing required 'a' -> clean throw, not OOB
+        CHECK_THROWS_MSG(fn.call({1, 2, 3, 4}), "abc() takes at most 3 positional argument(s) but 4 given");          // too many positionals -> clean throw
     }
     return RUN_TESTS();
 }

@@ -79,7 +79,7 @@ int main() {
         CHECK(vm.liveCount() <= before);                       // something reclaimed (or unchanged)
         CHECK(vm.arena().deref(kept).kind() == ValueKind::List);  // survivor still valid
         CHECK(static_cast<ListVal&>(vm.arena().deref(kept)).elems.size() == 3);
-        CHECK_THROWS(vm.arena().deref(dropped));               // its slot was swept (now dangles)
+        CHECK_THROWS_MSG(vm.arena().deref(dropped), "dangling handle");               // its slot was swept (now dangles)
 
         // A RootScope keeps an intermediate alive across a collection, then releases it.
         std::size_t mark;

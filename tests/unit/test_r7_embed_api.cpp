@@ -111,7 +111,7 @@ int main() {
         Handle old = vm.alloc(std::make_unique<ListVal>());
         uint32_t oldSlot = old.slot, oldGen = old.generation;
         vm.collectGarbage();                       // nothing roots `old` -> swept, generation bumped
-        CHECK_THROWS(vm.arena().deref(old));       // the captured handle now dangles
+        CHECK_THROWS_MSG(vm.arena().deref(old), "dangling handle");       // the captured handle now dangles
 
         // Force the SAME slot to be recycled for a brand-new object: the arena pushes freed slots to a
         // free-list and pops the most-recent first, so the next alloc reuses oldSlot at a higher gen.
@@ -182,8 +182,8 @@ int main() {
         CHECK(ev(vm, "Grid(1, 2, 3, 4)[1, 1]") == "4");
         CHECK(ev(vm, "var g = Grid(1, 2, 3, 4)\ng[1, 0] = 99\ng[1, 0]") == "99");
         // wrong arity / out of range throw (and are catchable).
-        CHECK_THROWS(vm.runSource("Grid(1, 2, 3, 4)[0]"));        // one index -> "needs two indices"
-        CHECK_THROWS(vm.runSource("Grid(1, 2, 3, 4)[2, 0]"));     // out of range
+        CHECK_THROWS_MSG(vm.runSource("Grid(1, 2, 3, 4)[0]"), "Grid needs two indices");
+        CHECK_THROWS_MSG(vm.runSource("Grid(1, 2, 3, 4)[2, 0]"), "Grid index out of range");
         CHECK(ev(vm, "var ok = \"no\"\ntry:\n Grid(1,2,3,4)[5,5]\ncatch as e:\n ok = \"c\"\nok") == "c");
 
         // From C++: setItem then getItem with a 2-key span.
@@ -217,11 +217,11 @@ int main() {
         vm.registerGlobal("Grid", makeGridCtor(vm));
 
         // iterate() throws in C++ -> a `for` over a Grid throws, catchable from Kirito.
-        CHECK_THROWS(vm.runSource("for x in Grid(1, 2, 3, 4):\n pass\n"));
+        CHECK_THROWS_MSG(vm.runSource("for x in Grid(1, 2, 3, 4):\n pass\n"), "Grid is not iterable (by design)");
         CHECK(ev(vm, "var ok = \"no\"\ntry:\n for x in Grid(1,2,3,4):\n  pass\ncatch as e:\n ok = \"caught\"\nok")
               == "caught");
         // binary(+) is not overridden -> the base "unsupported binary operator" error path, catchable.
-        CHECK_THROWS(vm.runSource("Grid(1, 2, 3, 4) + Grid(1, 2, 3, 4)"));
+        CHECK_THROWS_MSG(vm.runSource("Grid(1, 2, 3, 4) + Grid(1, 2, 3, 4)"), "binary operator");
         {
             KiritoVM v2;
             v2.registerGlobal("Grid", makeGridCtor(v2));
@@ -268,7 +268,7 @@ int main() {
         Handle wasAux1 = operands[1];
         operands.clear();                                      // drop the only references
         vm.collectGarbage();                                   // now reclaimable
-        CHECK_THROWS(vm.arena().deref(wasAux1));               // the de-registered handle dangles
+        CHECK_THROWS_MSG(vm.arena().deref(wasAux1), "dangling handle");               // the de-registered handle dangles
     }
     {
         // tempMark / pushTemp / popTempTo compose with nested RootScopes: a handle rooted at an OUTER
@@ -357,7 +357,7 @@ int main() {
             CHECK(d1.mainVM().stringify(d1.mainVM().runSource("only_d1")) == "7");
         }  // ~d1
         KiritoDispatcher d2;
-        CHECK_THROWS(d2.mainVM().runSource("only_d1"));        // no leak across dispatchers
+        CHECK_THROWS_MSG(d2.mainVM().runSource("only_d1"), "name 'only_d1' is not defined");        // no leak across dispatchers
     }
     {
         // Two coexisting dispatchers are isolated (no shared values/globals).

@@ -1,5 +1,5 @@
 // Deep TLS tests for the net HTTP client. Compiled only when KIRITO_ENABLE_TLS is defined (the debug
-// and release presets turn it on); otherwise this is an empty program. A real in-process OpenSSL
+// and release presets turn it on); otherwise it exits 77, which CTest reports as skipped. A real in-process OpenSSL
 // server with an ephemeral, self-signed certificate stands up on 127.0.0.1 and the Kirito client
 // (net.get) drives an end-to-end HTTPS handshake against it — no external network. Covers:
 //   * verify=False accepts a self-signed cert and round-trips the body,
@@ -12,7 +12,8 @@
 #include "kirito.hpp"
 
 #ifndef KIRITO_ENABLE_TLS
-int main() { return 0; }   // TLS not compiled in — nothing to exercise here.
+// TLS not compiled in: report SKIPPED (CTest's SKIP_RETURN_CODE), never a pass that tested nothing.
+int main() { return 77; }
 #else
 
 #include <arpa/inet.h>
@@ -163,7 +164,7 @@ static void serveHostile(int srv, int mode) {
     int c = ::accept(srv, nullptr, nullptr);
     if (c >= 0) {
         if (mode == 1) plainSend(c, "NOT-A-TLS-HELLO AT ALL\r\n\r\n");
-        else if (mode == 2) std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+        else if (mode == 2) std::this_thread::sleep_for(std::chrono::milliseconds(3000));
         ::close(c);
     }
     ::close(srv);
@@ -596,7 +597,8 @@ int main() {
     {
         int port = 0, srv = makeListener(port);
         CHECK(srv >= 0);
-        std::thread server(serveHostile, srv, 2);   // stalls ~1.2s then closes
+        std::thread server(serveHostile, srv, 2);   // stalls ~3 s then closes
+        const auto start = std::chrono::steady_clock::now();
         std::string prog =
             "var net = import(\"net\")\n"
             "var s = net.Socket()\ns.settimeout(0.3)\n"   // handshake must give up well under the stall
@@ -609,6 +611,8 @@ int main() {
             "s.close()\n"
             "threw\n";
         CHECK(evalStr(vm, prog) == "True");
+        // The peer closes after its stall anyway, so only the time shows that the timeout ended the handshake.
+        CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1500));
         server.join();
     }
 

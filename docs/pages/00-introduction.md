@@ -31,17 +31,17 @@ class Greeter:
         return f"Hello, {self.name}!"
 
 var g = Greeter("world")
-io.print(g.hello())                 # Hello, world!
+io.print(g.hello())                 # => Hello, world!
 
 # multiple return values + unpacking
 var divmod = Function(a, b):
     return a // b, a % b
 var q, r = divmod(17, 5)
-io.print(f"{q} remainder {r}")      # 3 remainder 2
+io.print(f"{q} remainder {r}")      # => 3 remainder 2
 
 # no comprehensions: map and filter are lazy, and List(...) collects them
 var squares = map(Function(x): return x * x, range(5))
-io.print(List(squares))             # [0, 1, 4, 9, 16]
+io.print(List(squares))             # => [0, 1, 4, 9, 16]
 ```
 
 ## How to read these docs

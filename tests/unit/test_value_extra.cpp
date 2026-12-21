@@ -34,7 +34,7 @@ int main() {
         std::vector<Value> keys = Dict(vm, {{"a", 1}, {"b", 2}}).items();
         CHECK(keys.size() == 2);                                          // Dict -> keys
     }
-    CHECK_THROWS(Value(vm, 5).items());                                     // Integer is not iterable
+    CHECK_THROWS_MSG(Value(vm, 5).items(), "is not iterable");                                     // Integer is not iterable
 
     // ---- A07-4: items() results survive a forced GC. String/Bytes iterate yields FRESH per-element
     // boxes; items() must pin them, else a collection between items() and use leaves dangling views. ----
@@ -63,13 +63,13 @@ int main() {
         Value xs = List(vm, {10, 20, 30});
         CHECK(xs.at(0).asInt() == 10);
         CHECK(xs.at(-1).asInt() == 30);          // negatives count from the end
-        CHECK_THROWS(xs.at(99));                  // out of range throws
+        CHECK_THROWS_MSG(xs.at(99), "index out of range");                  // out of range throws
     }
 
     // ---- len() success + error path ----
     CHECK(List(vm, {1, 2}).len() == 2);
     CHECK(Value(vm, std::string("héllo")).len() == 5);
-    CHECK_THROWS(Value(vm, 5).len());               // Integer has no length
+    CHECK_THROWS_MSG(Value(vm, 5).len(), "has no length");               // Integer has no length
 
     // ---- typed-read mismatches all throw ----
     CHECK_THROWS(Value(vm, std::string("x")).asInt());
@@ -84,8 +84,8 @@ int main() {
         CHECK(d.has("name") == true && d.has("missing") == false);
         CHECK(d.get("name").asStringRef() == "Ada");
         CHECK(d.get("missing", Value(vm, 0)).asInt() == 0);   // default for an absent key
-        CHECK_THROWS(d.get("missing"));                      // no default -> throws
-        CHECK_THROWS(Value(vm, 1).has("k"));                   // not a Dict
+        CHECK_THROWS_MSG(d.get("missing"), "Dict has no key 'missing'");                      // no default -> throws
+        CHECK_THROWS_MSG(Value(vm, 1).has("k"), "expected Dict");                   // not a Dict
     }
 
     // ---- makeList from a std::vector<Handle> ----

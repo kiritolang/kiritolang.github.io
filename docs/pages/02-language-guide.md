@@ -400,9 +400,9 @@ silent fallback to a normal call. Use it to assert a hot helper really is being 
 
 ```kirito
 var sq = InlineFunction(x): return x * x     # a guaranteed-inline helper
-io.print(sq(9))                              # 81 — compiled straight in, no call frame
+io.print(sq(9))                              # => 81  — compiled straight in, no call frame
 
-io.print((InlineFunction(a, b): return a + b)(2, 3))   # 5 — immediately-applied literal
+io.print((InlineFunction(a, b): return a + b)(2, 3))   # => 5  — immediately-applied literal
 for v in map(InlineFunction(x): return x + 1, [10, 20]):   # a map/filter callback in a for-loop
     io.print(v)
 ```
@@ -414,7 +414,7 @@ var classify = InlineFunction(x):        # a multi-statement body inlines too
     if x > 0:
         label = "pos"
     return label
-io.print(classify(7))                    # pos
+io.print(classify(7))                    # => pos
 ```
 
 Parameters work as usual — **defaults, keyword arguments, and enforced type annotations** all apply,
@@ -425,8 +425,8 @@ loud "use `Function`" error):
 ```kirito
 var io = import("io")
 var power = InlineFunction(base, exp = 2) -> Integer: return base ** exp
-io.print(power(5))                       # 25 (default), inlined
-io.print(power(exp = 3, base = 2))       # 8 (keyword args, any order)
+io.print(power(5))                       # => 25  (default), inlined
+io.print(power(exp = 3, base = 2))       # => 8  (keyword args, any order)
 # power("x") -> error: argument 'base' must be Integer, got String   (same message as Function)
 ```
 
@@ -441,7 +441,7 @@ var find = InlineFunction(rows, wanted):
         if wanted in row:
             return i                     # leaves the loop and the body, not the caller
     return None
-io.print(find([[1, 2], [3, 4]], 3))      # 1
+io.print(find([[1, 2], [3, 4]], 3))      # => 1
 ```
 
 The call must be **direct and non-recursive**. Recursion, a class or a nested function in the body, nesting

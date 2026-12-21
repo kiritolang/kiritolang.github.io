@@ -179,9 +179,9 @@ int main() {
         CHECK_THROWS(Value(vm, std::string("x")).asFloat("f"));
         CHECK_THROWS(Value::None(vm).asInt("n"));
         // collection accessors on a non-collection
-        CHECK_THROWS(Value(vm, 5).len());                 // Integer has no length
-        CHECK_THROWS(Value(vm, 5).items());               // Integer not iterable
-        CHECK_THROWS(Value(vm, 5).at(0));                 // Integer not indexable
+        CHECK_THROWS_MSG(Value(vm, 5).len(), "has no length");                 // Integer has no length
+        CHECK_THROWS_MSG(Value(vm, 5).items(), "is not iterable");               // Integer not iterable
+        CHECK_THROWS_MSG(Value(vm, 5).at(0), "type 'Integer' is not indexable");                 // Integer not indexable
         // Dict accessors on a non-Dict
         CHECK_THROWS(Value(vm, 5).has("k"));
         CHECK_THROWS(Value(vm, 5).get("k"));
@@ -220,7 +220,7 @@ int main() {
         CHECK(ev(vm, "2 in Vec3(1, 2, 3)") == "True");
         CHECK(ev(vm, "9 in Vec3(1, 2, 3)") == "False");
         CHECK(ev(vm, "String(Vec3(4, 5, 6))") == "Vec3(4, 5, 6)");
-        CHECK_THROWS(vm.runSource("Vec3(1, 2, 3)[7]"));   // out-of-range index throws (catchable)
+        CHECK_THROWS_MSG(vm.runSource("Vec3(1, 2, 3)[7]"), "Vec3 index out of range");   // out-of-range index throws (catchable)
 
         // Round-trip a single Vec3 through the TEXT codec, multi-field state preserved.
         Handle a = makeVec3(vm, 10, 20, 30);

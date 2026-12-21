@@ -17,8 +17,6 @@ endfunction()
 kirito_test(test_arena unit/test_arena.cpp)
 kirito_test(test_lexer unit/test_lexer.cpp)
 kirito_test(test_cli_paths unit/test_cli_paths.cpp)
-kirito_test(test_eval_arith unit/test_eval_arith.cpp)
-kirito_test(test_eval_vars unit/test_eval_vars.cpp)
 kirito_test(test_indent unit/test_indent.cpp)
 kirito_test(test_conditional unit/test_conditional.cpp)
 kirito_test(test_bytecode unit/test_bytecode.cpp)
@@ -31,7 +29,6 @@ kirito_test(test_gc unit/test_gc.cpp)
 kirito_test(test_gc_generational unit/test_gc_generational.cpp)
 kirito_test(test_exceptions_cpp unit/test_exceptions_cpp.cpp)
 kirito_test(test_exceptions_deep unit/test_exceptions_deep.cpp)
-kirito_test(test_audit_fixes unit/test_audit_fixes.cpp)
 kirito_test(test_audit_regressions unit/test_audit_regressions.cpp)
 kirito_test(test_audit_v112 unit/test_audit_v112.cpp)
 kirito_test(test_audit_v114 unit/test_audit_v114.cpp)
@@ -60,30 +57,22 @@ kirito_test(test_r8_embed_api unit/test_r8_embed_api.cpp)
 kirito_test(test_proc unit/test_proc.cpp)
 kirito_test(test_serde unit/test_serde.cpp)
 kirito_test(test_serialize_native unit/test_serialize_native.cpp)
-kirito_test(test_stdlib unit/test_stdlib.cpp)
 kirito_test(test_fstring unit/test_fstring.cpp)
 kirito_test(test_imports unit/test_imports.cpp)
 kirito_test(test_secure_random unit/test_secure_random.cpp)
 kirito_test(test_tensor unit/test_tensor.cpp)
 kirito_test(test_net unit/test_net.cpp)
-kirito_test(test_net_primitives unit/test_net_primitives.cpp)
 # Deep TLS tests: an in-process OpenSSL server. The body only runs when KIRITO_ENABLE_TLS is defined
-# (the debug/release presets turn it on); otherwise the TU compiles to an empty main.
+# (the debug/release presets turn it on); otherwise the TU compiles to a main that returns 77, reported as skipped.
 kirito_test(test_net_tls unit/test_net_tls.cpp)
-kirito_test(test_sys unit/test_sys.cpp)
-kirito_test(test_time unit/test_time.cpp)
+set_tests_properties(test_net_tls PROPERTIES SKIP_RETURN_CODE 77)
 kirito_test(test_zlib unit/test_zlib.cpp)
 kirito_test(test_bytes unit/test_bytes.cpp)
 kirito_test(test_hash_crypto unit/test_hash_crypto.cpp)
 kirito_test(test_regex unit/test_regex.cpp)
 kirito_test(test_regex_corpus unit/test_regex_corpus.cpp)
 kirito_test(test_io unit/test_io.cpp)
-kirito_test(test_path unit/test_path.cpp)
 kirito_test(test_adversarial unit/test_adversarial.cpp)
-kirito_test(test_kpm unit/test_kpm.cpp)
-# kpm.ki lives at the repo root, not under tests/; hand its directory to the test via the environment
-# so `import("kpm")` resolves it (passed by env, not a -D, to keep the shared PCH reusable).
-set_tests_properties(test_kpm PROPERTIES ENVIRONMENT "KPM_DIR=${CMAKE_SOURCE_DIR}/kpm")
 # kpm end-to-end integration: drives the REAL kpm under `ki` against a localhost mock git host
 # (GitHub- and GitLab-shaped), exercising install/deps/semver/update/remove/version-conflict and every
 # misconfiguration failure mode. Needs python3 + the built `ki`; skipped if python3 is absent.
@@ -111,7 +100,6 @@ kirito_test(test_cpp_surface unit/test_cpp_surface.cpp)
 kirito_test(test_gc_stress unit/test_gc_stress.cpp)
 # --- _deep suites: adversarial/edge/error-path coverage filling audited gaps per area ---
 kirito_test(test_compress_hash_deep unit/test_compress_hash_deep.cpp)
-kirito_test(test_io_path_deep unit/test_io_path_deep.cpp)
 kirito_test(test_fum_transparent unit/test_fum_transparent.cpp)
 kirito_test(test_cppref_deep unit/test_cppref_deep.cpp)
 kirito_test(test_pinned_handle unit/test_pinned_handle.cpp)
@@ -124,15 +112,10 @@ kirito_test(test_modules_fuzz unit/test_modules_fuzz.cpp)
 # of worker threads, so `ctest -j` must NOT run them alongside other tests — core oversubscription on a
 # few-core box (e.g. WSL) starves the workers and trips the watchdog/timeout. Running them alone (full
 # cores each) keeps them fast and reliable everywhere.
-kirito_test(test_parallel unit/test_parallel.cpp)
 kirito_test(test_parallel_sync unit/test_parallel_sync.cpp)
 kirito_test(test_parallel_deadlock unit/test_parallel_deadlock.cpp)
-kirito_test(test_parallel_random unit/test_parallel_random.cpp)
-kirito_test(test_parallel_edge unit/test_parallel_edge.cpp)
 kirito_test(test_parallel_fuzz unit/test_parallel_fuzz.cpp)
-kirito_test(test_parallel_deep unit/test_parallel_deep.cpp)
-set_tests_properties(test_parallel test_parallel_sync test_parallel_deadlock test_parallel_random
-                     test_parallel_edge test_parallel_fuzz test_parallel_deep PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+set_tests_properties(test_parallel_sync test_parallel_deadlock test_parallel_fuzz PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
 
 kirito_test(embed_demo integration/embed_demo.cpp)
 # --- embed_* integration projects: real C++ programs that embed KiritoVM ---
@@ -178,8 +161,8 @@ kirito_test(bench bench/bench.cpp)
 # Goldens that need OpenSSL, so they can only run on a TLS-enabled build: spec_net_tls talks to an HTTPS server,
 # and unit_crypto and crypto_known_answers print real crypto output (AES/RSA/… ciphertext, not just hashing). With
 # -DKIRITO_ENABLE_TLS=OFF (the asan-notls variant) those operations throw a clear "requires
-# KIRITO_ENABLE_TLS" error, so the goldens are not registered there, the same way the C++ deep-TLS TUs
-# compile to an empty main without TLS. (The disabled-build error path is variant-specific, so it can't be a
+# KIRITO_ENABLE_TLS" error, so the goldens are not registered there, the same way test_net_tls reports
+# itself skipped without TLS. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
 set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers)
 # Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion uses up every
@@ -187,6 +170,18 @@ set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers)
 # recursion_limit_is_1000 pins the release call limit, which a sanitizer build lowers to 350 for its larger frames.
 set(no_sanitizer_scripts sys_createprocess_fd_exhaustion recursion_limit_is_1000)
 string(FIND "${CMAKE_CXX_FLAGS}" "-fsanitize" _kirito_sanitized)
+# The hand-written name lists below must name real goldens: a renamed golden would otherwise silently lose its
+# special handling (its gc1/noinl variant, its timeout, its exclusion).
+function(kirito_require_goldens listname)
+    foreach(nm ${ARGN})
+        if(NOT (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki
+                AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected))
+            message(FATAL_ERROR "${listname} names '${nm}', but scripts/${nm}.ki or its .expected is missing")
+        endif()
+    endforeach()
+endfunction()
+kirito_require_goldens(tls_only_scripts ${tls_only_scripts})
+kirito_require_goldens(no_sanitizer_scripts ${no_sanitizer_scripts})
 # Goldens that PRINT a traceback / sys.traceback() frame list. An inlined call is not its own stack
 # frame, so these legitimately differ between inlining-on and --no-inline (one fewer frame per inlined
 # call) — they are the one documented exception to the "identical output both ways" invariant and so are
@@ -195,6 +190,7 @@ set(traceback_scripts
     cov_containers_dunders cov_system exceptions_deep labx_sys_time parallel_worker_inline_flag
     r10_datasys r4_math_sys r7_io_sys r9_stdlib_c spec_cov_core spec_traceback verify_sys
     spec_inline_return_annot_span)
+kirito_require_goldens(traceback_scripts ${traceback_scripts})
 file(GLOB ki_scripts CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/scripts/*.ki)
 foreach(script ${ki_scripts})
     get_filename_component(nm ${script} NAME_WE)
@@ -259,16 +255,16 @@ endforeach()
 # are DELIBERATELY inlining-agnostic — their traced helpers are multi-statement `Function`s that are not
 # inline candidates, or (parallel_worker_inline_flag) the golden asserts a config-invariant — so they DO
 # run both ways here to keep the InlineFunction / worker-propagation coverage.
-foreach(nm spec_traceback parallel_worker_inline_flag spec_inline_return_annot_span)
+set(traceback_noinl_scripts spec_traceback parallel_worker_inline_flag spec_inline_return_annot_span)
+kirito_require_goldens(traceback_noinl_scripts ${traceback_noinl_scripts})
+foreach(nm ${traceback_noinl_scripts})
     set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
     set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)
-    if(EXISTS ${_scr} AND EXISTS ${_exp})
-        add_test(NAME script_${nm}_noinl
-                 COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
-                         -DEXPECTED=${_exp} -DKIFLAGS=--no-inline
-                         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-        set_tests_properties(script_${nm}_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    endif()
+    add_test(NAME script_${nm}_noinl
+             COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
+                     -DEXPECTED=${_exp} -DKIFLAGS=--no-inline
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
+    set_tests_properties(script_${nm}_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endforeach()
 
 # --- GC soak (collect on EVERY allocation, `--gc-threshold 1`) for the cheap-call / inlining goldens:
@@ -283,8 +279,22 @@ set(parallel_soak_scripts
     audit_parallel labx_parallel parallel_basic parallel_class_identity
     parallel_reference_from_another_run parallel_sync probe_parallel probe_parallel_adversarial
     probe_parallel_fuzz r5_parallel r6_parallel r7_parallel r8_parallel r10_parallel
-    spec_cov_parallel spec_parallel_copy_isolation verify_parallel bits_serialization)
-foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
+    spec_cov_parallel spec_parallel_copy_isolation verify_parallel bits_serialization
+    parallel_primitives_edge_cases parallel_spawn_source_changed_or_gone parallel_spawn_join_queues_and_worker_errors
+    parallel_primitives_keep_identity_through_dump parallel_queue_rejects_live_values_and_bounds
+    parallel_mapreduce_partial_sums_match_serial)
+# Lazy iterators, generators, sorting with callbacks, dunder protocols and serializer goldens: a collection in
+# the middle of any of them must not sweep a live intermediate. Each runs in well under 25 s at threshold 1
+# (spec_gc_adversarial, spec_gc_generational and spec_lazy_iter_returns_nested_combinator take 16 s to over a
+# minute there and stay out).
+set(gc_soak_extra_scripts
+    probe_gc_stress spec_lazy spec_generators spec_iter_mutation spec_v1161_iter verify_itertools
+    spec_tensor_stack_lazy_source spec_sort_changes_own_list spec_sort_inconsistent_comparison
+    spec_sort_matches_insertion_sort setstate_members_in_cycles serialize_getstate_mutates_container
+    spec_serialization unit_dump spec_iter_returns_native_object spec_dict_set_match_a_model cov_containers_dunders
+    spec_unpack_infinite_iterator itertools_islice_eats_one_element spec_finally_control spec_copy_unserializable
+    unit_with labx_dunders probe_dunders spec_bool_dunder gc_worker_thrown_value_rooted gc_worker_result_rooted)
+set(gc_soak_scripts spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
            integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
            integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors bits_matches_python_model
            control_flow_matches_python_model control_flow_inlined_matches_python_model
@@ -292,20 +302,24 @@ foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inli
            with_statement_exit_ordering unpacking_switch_assert_edge_cases special_methods_contracts_and_errors
            dict_of_a_dict_does_not_split_its_keys collections_reference hash_eq_user_class_keys
            serialize_native_type_beside_same_named_class empty_set_prints_set
-           ${parallel_soak_scripts})
+           ${parallel_soak_scripts} ${gc_soak_extra_scripts})
+kirito_require_goldens(gc_soak_scripts ${gc_soak_scripts})
+foreach(nm ${gc_soak_scripts})
     set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
     set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)
-    if(EXISTS ${_scr} AND EXISTS ${_exp})
-        add_test(NAME script_${nm}_gc1
-                 COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
-                         -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1"
-                         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
+    add_test(NAME script_${nm}_gc1
+             COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
+                     -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1"
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
+    set_tests_properties(script_${nm}_gc1 PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    # A traceback-printing golden has one frame fewer per inlined call, so its --no-inline twin cannot match the
+    # same .expected (the reason it is in traceback_scripts).
+    if(NOT (nm IN_LIST traceback_scripts))
         add_test(NAME script_${nm}_gc1_noinl
                  COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${_scr}
                          -DEXPECTED=${_exp} "-DKIFLAGS=--gc-threshold 1 --no-inline"
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_script.cmake)
-        set_tests_properties(script_${nm}_gc1 script_${nm}_gc1_noinl
-                             PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        set_tests_properties(script_${nm}_gc1_noinl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     endif()
 endforeach()
 
@@ -317,11 +331,17 @@ foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversaria
            gc_worker_result_rooted parallel_barrier_abort parallel_barrier_reset_twice parallel_class_identity
            parallel_lock_owner_is_worker parallel_reference_from_another_run parallel_spawn_edited_file
            parallel_timeout_huge parallel_unjoined_tasks_release_threads parallel_worker_deep_recursion_stack
+           parallel_primitives_edge_cases parallel_spawn_source_changed_or_gone
+           parallel_lock_with_exit_reports_unheld_release parallel_spawn_join_queues_and_worker_errors
+           parallel_primitives_keep_identity_through_dump parallel_queue_rejects_live_values_and_bounds
+           parallel_mapreduce_partial_sums_match_serial
            http_client_error_paths http_client_protocol http_head_after_303_stays_head
            http_redirect_absolute_location_dot_segments http_redirect_rfc3986_examples
            http_response_header_with_non_string_keys)
     if(TEST script_${nm})
         set_tests_properties(script_${nm} PROPERTIES TIMEOUT 60)
+    elseif(NOT (nm IN_LIST tls_only_scripts))
+        message(FATAL_ERROR "the timeout list names '${nm}', which is not a registered golden")
     endif()
 endforeach()
 foreach(nm ${parallel_soak_scripts})
@@ -342,6 +362,8 @@ foreach(script ${ki_error_scripts})
              COMMAND ${CMAKE_COMMAND} -DKI=$<TARGET_FILE:ki> -DSCRIPT=${script}
                      -DEXPECTED=${expected}
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/run_ki_error.cmake)
+    # A hang must fail in a minute, not after CTest's 1500 s default.
+    set_tests_properties(error_${nm} PROPERTIES TIMEOUT 60)
 endforeach()
 
 # --- the `kirdown` example package: a Markdown -> HTML converter in pure Kirito ---

@@ -1,0 +1,34 @@
+# Operator precedence and associativity, floor division and modulo (the sign follows the divisor), true
+# division (always a Float), Integer/Float promotion, and base-prefixed Integer literals. Each line prints the
+# value and its type. (Converted from the C++ test_eval_arith; its expected values are the oracle.)
+var io = import("io")
+var show = Function(v): io.print(v, type(v))
+show(1 + 2 * 3)
+show((1 + 2) * 3)
+show(2 ** 3 ** 2)
+show(-2 ** 2)
+show(7 // 2)
+show(-7 // 2)
+show(7 % 3)
+show(-7 % 3)
+show(4 / 2)
+show(1 / 2)
+show(1.5 + 2.5)
+show(2 * 1.5)
+show(2 ** -1)
+show(3 + 4)
+var zero = 0     # a variable: a literal 0 divisor is also warned about at compile time
+for thunk in [Function(): return 1 / zero, Function(): return 5 // zero, Function(): return 5 % zero]:
+    try:
+        io.print(thunk())
+    catch as e:
+        io.print("error:", e)
+show(0xFF)
+show(0xff)
+show(0Xf0)
+show(0b1010)
+show(0B1100)
+show(0o17)
+show(0x7FFFFFFFFFFFFFFF)
+show(0x10 + 0b1)
+show([0xA, 0xB][1])

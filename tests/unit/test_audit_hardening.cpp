@@ -201,7 +201,7 @@ var r = a == b
         CHECK(run(R"KI(import("math").comb(64, 32))KI") == "1832624140942590534");
         CHECK(run(R"KI(import("math").comb(52, 5))KI") == "2598960");
         CHECK(run(R"KI(import("math").comb(0, 0))KI") == "1");
-        CHECK_THROWS(run(R"KI(import("math").comb(100000, 50000))KI"));  // genuinely too large: still throws
+        CHECK_THROWS_MSG(run(R"KI(import("math").comb(100000, 50000))KI"), "comb/perm result too large for Integer");  // genuinely too large: still throws
 
         // Integer(): a doubled base prefix is rejected; single prefixes still parse.
         CHECK(run(R"KI(Integer("0x1F"))KI") == "31");
@@ -257,7 +257,7 @@ f"{d['}']}")KI") == "9");                                 // brace inside a stri
 
         // dump/serialize: a hostile object-count is rejected (no OOM / crash).
         CHECK_THROWS(run(R"KI(import("dump").loads(Bytes([75, 68, 77, 80, 1, 255, 255, 255, 255])))KI"));
-        CHECK_THROWS(run(R"KI(import("dump").loads(Bytes([75, 68, 77, 80, 1, 4, 0, 0, 0])))KI"));  // truncated body
+        CHECK_THROWS_MSG(run(R"KI(import("dump").loads(Bytes([75, 68, 77, 80, 1, 4, 0, 0, 0])))KI"), "truncated dump data");  // truncated body
 
         // tensor: norm(ord=-inf) is min|x| (was wrongly max); a 0-axis shape is allowed (0 elements).
         CHECK(run(R"KI(import("tensor").norm(import("tensor").Tensor([3.0, -1.0, 4.0]), ord = Float("-inf")))KI")

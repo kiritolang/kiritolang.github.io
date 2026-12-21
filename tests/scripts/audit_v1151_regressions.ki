@@ -1,0 +1,317 @@
+# Regressions of the v1.15.1 audit round, one block per finding (the finding's id names it). Each block keeps
+# its asserts and prints "ok"; where a block only checked that something threw, it prints the message, so a
+# different error cannot pass. The garbage-collection blocks also run in a child at --gc-threshold 1, and the
+# fresh-VM load runs in a child process. (Moved from the C++ test_audit_v1151.)
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var dump = import("dump")
+var me = "tests/scripts/audit_v1151_regressions.ki"
+var blob = arglist[1] if len(arglist) == 2 else path.join(path.gettempdir(), "ki_a13_factory_" + String(import("time").timens()) + ".kdmp")
+var block = Function(name, body):
+    try:
+        discard body()
+        io.print(name, "ok")
+    catch as e:
+        io.print(name, "!!", e)
+var message = Function(thunk):
+    try:
+        discard thunk()
+        return "no error"
+    catch as e:
+        return String(e)
+
+# A03-1 (a Dict.update from a user _iter_ roots every level) and A06-3 (a sort key that clears the List),
+# which only a collection at the right moment shows.
+var gcBlocks = Function():
+    class Item:
+        var _init_ = Function(self, v):
+            self.v = v
+        var _hash_ = Function(self):
+            discard "allocate-" + String(self.v)
+            return self.v
+        var _eq_ = Function(self, o):
+            return self.v == o.v
+    class Bag:
+        var _iter_ = Function(self):
+            return iter([[Item(1000), "v1000"], [Item(2000), "v2000"], [Item(3000), "v3000"]])
+    var check1 = Function():
+        var d = {}
+        d.update(Bag())
+        assert len(d) == 3
+        assert d[Item(2000)] == "v2000"
+    block("A03-1", check1)
+    var xs = ["aa", "bb", "cc", "dd"]
+    var clearing = Function(x):
+        xs.clear()
+        return x
+    io.print("A06-3 sort key clears the List:", message(Function(): return xs.sort(key = clearing)), xs)
+
+if arglist == ["gc"]:
+    gcBlocks()
+elif len(arglist) == 2 and arglist[0] == "load":
+    var check2 = Function():
+        assert dump.load(blob).b.v == 777
+    block("A13-1 load in a fresh VM", check2)
+elif argmain:
+    var i = import("int")
+    var check3 = Function():
+        assert len({5000, i.BigInt(5000)}) == 1
+        assert len({i.BigInt(5000), 5000}) == 1
+        assert (i.BigInt(1000) in {1000})
+        assert (1000 in {i.BigInt(1000)})
+        var d = {}
+        d[1000] = "native-first"
+        d[i.BigInt(1000)] = "bigint-second"
+        assert len(d) == 1
+        assert d[1000] == "bigint-second"
+        var d2 = {}
+        d2[i.BigInt(2000)] = "bigint-first"
+        d2[2000] = "native-second"
+        assert len(d2) == 1
+    block("A08-4", check3)
+    var math = import("math")
+    io.print("A08-4 NaN in a Set literal:", message(Function(): return {math.nan, math.nan}))
+    var nanKey = Function():
+        var d = {}
+        d[math.nan] = 1
+    io.print("A08-4 NaN as a Dict key:", message(nanKey))
+
+    var h = import("hash")
+    io.print("A16-1 pbkdf2 2**32+1:", message(Function(): return h.pbkdf2("password", "salt", 4294967297)))
+    block("A16-1", Function(): assert h.pbkdf2("password", "salt", 1) != h.pbkdf2("password", "salt", 2))
+
+    io.print("A07-1 Bytes._setstate_:", message(Function(): return Bytes([1, 2])._setstate_("ZZZ")))
+    io.print("A07-1 BigInt._setstate_:", message(Function(): return i.BigInt(42)._setstate_("99")))
+    var check4 = Function():
+        assert len({Bytes()}) == 1
+        assert dump.loads(dump.dumps(Bytes([1, 2, 3]))) == Bytes([1, 2, 3])
+        assert dump.loads(dump.dumps(i.BigInt(123456789))) == i.BigInt(123456789)
+    block("A07-1", check4)
+    var check5 = Function():
+        var d = {}
+        d["a"] = "n"
+        d[1] = "one"
+        d[2] = "two"
+        var cnt = 0
+        while len(d) > 0:
+            discard d.popitem()
+            cnt = cnt + 1
+        assert cnt == 3
+    block("A06-1", check5)
+    gcBlocks()
+    io.print("at --gc-threshold 1:")
+    io.print(sys.createprocess([path.executable, "--gc-threshold", "1", me, "gc"])["stdout"].strip())
+
+    var tensor = import("tensor")
+    var t = tensor.Tensor([[1.0, 2.0], [3.0, 4.0]])
+    io.print("A14-1 take():", message(Function(): return t.take()))
+    block("A14-1", Function(): assert t.take([0]).tolist() == [[1.0, 2.0]])
+
+    var w = tensor.Tensor([1.0, 2.0, 3.0], requiresgrad = True)
+    var assignTracked = Function():
+        w[0] = 100.0
+    io.print("A14-5 assign into a grad tensor:", message(assignTracked))
+    var check6 = Function():
+        var m = tensor.Tensor([1.0, 2.0, 3.0])
+        m[0] = 100.0
+        assert m.tolist() == [100.0, 2.0, 3.0]
+    block("A14-5", check6)
+    var check7 = Function():
+        var y = tensor.Tensor([1000.0]).softplus().item()
+        assert not math.isinf(y)
+        assert y.compare(1000.0, 0.0, 1e-6)
+    block("A14-6", check7)
+    var check8 = Function():
+        assert math.prod([4611686018427387904, 4, 0]) == 0
+        assert math.prod([2, 3, 4]) == 24
+    block("A08-2", check8)
+    var writelinesStdout = Function():
+        var p = path.join(path.gettempdir(), "ki_a16_writelines_" + String(import("time").timens()) + ".txt")
+        var f = io.open(p, "w")
+        try:
+            f.writelines(io.stdout)
+        finally:
+            discard f.close()
+            discard path.remove(p)
+    io.print("A16-2 writelines(io.stdout):", message(writelinesStdout))
+
+    class CF:
+        var f = format
+    io.print("A04-2 unknown keyword:", message(Function(): return CF().f(zzz = "nonsense")))
+    io.print("A04-2 known keyword delivered:", message(Function(): return CF().f(spec = ".2f")))
+
+    io.print("A15-2 NUL in argv:", message(Function(): return sys.createprocess([path.executable, "a\0b"])))
+    io.print("A15-2 NUL in a shell command:", message(Function(): return sys.shell("echo a\0b")))
+    io.print("A15-2 NUL in cwd:", message(Function(): return sys.createprocess([path.executable, "--version"], "/tmp\0evil")))
+
+    var cwdErr = message(Function(): return sys.createprocess([path.executable, "--version"], "/no/such/dir/zzz_kirito_a15"))
+    var missErr = message(Function(): return sys.createprocess(["no_such_prog_xyz_9z1q_a15"]))
+    var check9 = Function():
+        assert "directory" in cwdErr
+        assert not ("failed to start" in cwdErr)
+        assert "failed to start" in missErr
+    block("A15-1", check9)
+    io.print("A14-4 arange to inf:", message(Function(): return tensor.arange(0.0, 1.0e308 * 10.0, 1.0)))
+    block("A14-4", Function(): assert tensor.arange(5.0).tolist() == [0.0, 1.0, 2.0, 3.0, 4.0])
+
+    var matrix = import("matrix")
+    block("A14-2", Function(): assert matrix.Matrix([[1.0, 2.0], [3.0, 4.0]]).determinant().compare(-2.0, 0.0, 1e-9))
+    var inf = 1.0e308 * 10.0
+    io.print("A14-2 determinant with inf:", message(Function(): return matrix.Matrix([[inf, 0.0], [0.0, 1.0]]).determinant()))
+
+    var check10 = Function():
+        var z = tensor.zeros([3, 0])
+        assert z.all() == True and z.any() == False
+        assert z.all(1).tolist() == [1.0, 1.0, 1.0]
+        assert z.any(1).tolist() == [0.0, 0.0, 0.0]
+        assert tensor.Tensor([[1.0, 0.0], [1.0, 1.0]]).all(1).tolist() == [0.0, 1.0]
+    block("A14-3", check10)
+    var check11 = Function():
+        var b64 = import("base64")
+        assert b64.encode("Man") == "TWFu"
+        assert b64.encode("M") == "TQ==" and b64.encode("Ma") == "TWE="
+        var payload = "The quick brown fox" * 200
+        assert b64.decode(b64.encode(payload)) == List(payload.encode())
+        var e = import("xml").fromstring("<r>a &lt; b &amp; c &gt; d &#65; &#x42;</r>")
+        assert e.text == "a < b & c > d A B"
+    block("A11-2/A11-1", check11)
+    var check12 = Function():
+        assert (2**62 + 1).compare(2**62, 0.0, 0.0) == False
+        assert (2**62).compare(2**62, 0.0, 0.0) == True
+        assert (2**62 + 1).compare(2**62, 0.0, 2.0) == True
+        assert (2**62 + 1) != (2**62) and (2**62) < (2**62 + 1)
+    block("A08-1", check12)
+    class Half:
+        var _init_ = Function(self):
+            self.x = 1
+        var _setstate_ = Function(self, s):
+            self.x = s
+    io.print("A09-4 _setstate_ without _getstate_:", message(Function(): return dump.dumps(Half())))
+    class Whole:
+        var _init_ = Function(self):
+            self.x = 7
+        var _getstate_ = Function(self):
+            return self.x
+        var _setstate_ = Function(self, s):
+            self.x = s
+    block("A09-4", Function(): assert dump.loads(dump.dumps(Whole())).x == 7)
+
+    io.print("A05-1 range(40000000):", message(Function(): return range(40000000)))
+    block("A05-1", Function(): assert len(range(1000)) == 1000)
+
+    io.print("A10-3 Matrix.row(9):", message(Function(): return matrix.Matrix([[1.0, 2.0], [3.0, 4.0]]).row(9)))
+
+    var check13 = Function():
+        var s = {1000, 2000}
+        assert len(s.union(s)) == 2 and len(s - s) == 0
+        assert len(s.difference(s)) == 0 and len(s.symmetricdifference(s)) == 0
+        assert (s <= s) and not (s < s)
+        var d = {"a": 1000, "b": 2000}
+        d.update(d)
+        assert len(d) == 2 and d["a"] == 1000
+    block("A06-3", check13)
+    var a = [1000]
+    var b = [2000]
+    a.append(b)
+    b.append(a)
+    discard message(Function(): return sorted([a, b]))    # returning or throwing are both fine; it must end
+    io.print("A06-3 sorted cyclic lists ended")
+    io.print("A06-3 mixed sort keys:", message(Function(): return [1000, 2000].sort(key = Function(x): return x if x > 1500 else String(x))))
+    io.print("A06-3 huge repeat:", message(Function(): return [1] * 100000000000))
+
+    class Pt:
+        var meth = Function(self, a): return a
+    io.print("A09-3 method:", message(Function(): return Pt().meth(1, 2)))
+    class Box:
+        var _init_ = Function(self, w): self.w = w
+    io.print("A09-3 constructor:", message(Function(): return Box(1, 2, 3)))
+    var plain = Function(a): return a
+    io.print("A09-3 function:", message(Function(): return plain(1, 2)))
+
+    var check14 = Function():
+        var ser = import("serialize")
+        var mk = Function(f): return f
+        var k = mk(Function(p): return p[0] * 1000 +
+            p[1])
+        assert k([2, 5]) == 2005
+        assert ser.loads(ser.dumps(k))([2, 5]) == 2005
+    block("A01-1", check14)
+    var check15 = Function():
+        var g = Function(): return 41
+        var f = Function(): discard g()
+        discard f()
+        var hh = Function(): assert 1 == 1
+        discard hh()
+    block("A01-4", check15)
+    class Beta:
+        var _init_ = Function(self):
+            self.v = 777
+    var factory = Function(): return Beta()
+    class Alpha:
+        var b = factory()
+    dump.save(Alpha(), blob)
+    io.print(sys.createprocess([path.executable, me, "load", blob])["stdout"].strip())
+    discard path.remove(blob, missingok = True)
+
+    class Bag2:
+        var _init_ = Function(self):
+            self._items = [500, 300, 900]
+        var total = Function(self):
+            var acc = [0]
+            var add = Function(v):
+                acc[0] = acc[0] + v
+            for v in self._items:
+                add(v)
+            return acc[0]
+        var first_private = Function(self):
+            var f = Function(): return self._items[0]
+            return f()
+    class Base:
+        var greet = Function(self): return "base"
+    class Sub(Base):
+        var greet = Function(self): return "sub"
+        var via_closure = Function(self):
+            var f = Function(): return self._super_().greet()
+            return f()
+    var check16 = Function():
+        assert Bag2().total() == 1700
+        assert Bag2().first_private() == 500
+        assert Sub().via_closure() == "base"
+    block("A09-1/A09-2", check16)
+    class Bag3:
+        var _init_ = Function(self):
+            self._x = 5
+    var b3 = Bag3()
+    io.print("A09-1 private from outside a method:", message(Function(): return b3._x))
+
+    var check17 = Function():
+        var f = Function(a, b):
+            var x = 100
+            var g = Function():
+                return [x, a, b]
+            return g()
+        assert f(1, 2) == [100, 1, 2]
+    block("A02-3", check17)
+    var tab = import("tabular")
+    var check18 = Function():
+        assert (tab.Series([1, None, 3]) + 1).tolist() == [2, None, 4]
+        assert (tab.Series([1, None, 3]) > 0).tolist() == [True, None, True]
+        var df = tab.DataFrame({"a": [1, None, 3], "b": [10, 20, 30]})
+        assert len(df[df["a"] > 1]) == 1
+    block("A18-5", check18)
+    var re = import("regex")
+    var check19 = Function():
+        assert re.findall("|\\w", "ab") == ["", "a", "", "b", ""]
+        assert re.findall("a||b", "ab") == ["a", "", "b", ""]
+        assert re.sub("|\\w", "X", "ab") == "XXXXX"
+        assert re.findall("a", "aaa") == ["a", "a", "a"]
+        assert re.findall("a*", "aa") == ["aa", ""]
+    block("A17-3", check19)
+    io.print("A18-1 deque().pop():", message(Function(): return import("collections").deque().pop()))
+
+    var json = import("json")
+    var check20 = Function():
+        assert json.loads("\"\\uD800\\u0041\"") == chr(65533) + "A"
+        assert json.loads("\"\\uD83D\\uDE00\"") == chr(128512)
+    block("A13-3", check20)

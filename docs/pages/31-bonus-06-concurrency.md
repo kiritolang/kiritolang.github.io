@@ -26,7 +26,7 @@ var slow_square = Function(x):
 
 if argmain:
     var t = parallel.spawn(slow_square, 9)
-    io.print(t.join())          # 81
+    io.print(t.join())          # => 81
 ```
 
 Spawn many at once for a parallel map-reduce — start every task, then join them all:
@@ -52,7 +52,7 @@ if argmain:
     var total = 0
     for t in tasks:
         total = total + t.join()
-    io.print(total)             # 499500
+    io.print(total)             # => 499500
 ```
 
 > **The share-nothing rule.** A worker sees its parameters, the defining file's module-level names, and
@@ -89,7 +89,7 @@ if argmain:
         catch as e:                 # thrown once the queue is closed and drained
             running = False
     got.sort()
-    io.print(got)               # [0, 1, 4, 9, 16]
+    io.print(got)               # => [0, 1, 4, 9, 16]
 ```
 
 A bounded `Queue(maxsize)` gives back-pressure: a full `put` blocks until a consumer makes room.
@@ -123,9 +123,9 @@ if argmain:
     discard parallel.spawn(counter_owner, reqq)
     var reply = parallel.Queue()
     reqq.put([10, reply])
-    io.print(reply.get())               # 10
+    io.print(reply.get())               # => 10
     reqq.put([5, reply])
-    io.print(reply.get())               # 15
+    io.print(reply.get())               # => 15
     reqq.close()
 ```
 
@@ -191,7 +191,7 @@ if argmain:
     while len(got) < n:
         got.append(q.get())
     got.sort()
-    io.print(got)               # [0, 1, 2]
+    io.print(got)               # => [0, 1, 2]
 ```
 
 ## Avoiding deadlock

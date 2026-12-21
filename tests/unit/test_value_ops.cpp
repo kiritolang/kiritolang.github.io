@@ -90,7 +90,7 @@ int main() {
     CHECK(List(vm, {1, 2}).equals(List(vm, {1, 2})));
     CHECK(Value(vm, 7).hash() == Value(vm, 7).hash());                 // stable
     CHECK(Value(vm, "k").hash() == Value(vm, "k").hash());
-    CHECK_THROWS(List(vm, {1, 2}).hash());                            // list is unhashable
+    CHECK_THROWS_MSG(List(vm, {1, 2}).hash(), "unhashable type 'List'");                            // list is unhashable
     CHECK_THROWS(Set(vm, {1, 2}).hash());
     CHECK_THROWS(Dict(vm, {{"a", 1}}).hash());
 
@@ -100,7 +100,7 @@ int main() {
         CHECK(bt.value() == true && bf.value() == false);
         CHECK(static_cast<bool>(bt) && !static_cast<bool>(bf));
         CHECK(Value(vm, true).asBoolV().value());
-        CHECK_THROWS(Value(vm, 1).asBoolV());                         // Integer is not a Bool
+        CHECK_THROWS_MSG(Value(vm, 1).asBoolV(), "expected Bool");                         // Integer is not a Bool
         CHECK(Value(vm, true).tryBoolV().has_value());
         CHECK(!Value(vm, 1).tryBoolV().has_value());
     }
@@ -118,7 +118,7 @@ int main() {
         CHECK(i5.compare(6.0, 1.0, 2.0));                            // abs_tol swallows the gap
         CHECK(Value(vm, 5).asInteger().value() == 5);
         CHECK_THROWS(Value(vm, "x").asInteger());
-        CHECK_THROWS(Value(vm, 1.0).asInteger());                    // Float is not Integer
+        CHECK_THROWS_MSG(Value(vm, 1.0).asInteger(), "expected Integer");                    // Float is not Integer
         CHECK(Value(vm, 5).tryInteger().has_value());
         CHECK(!Value(vm, 5.0).tryInteger().has_value());
     }
@@ -133,7 +133,7 @@ int main() {
         CHECK(!f.compare(4.0));
         CHECK(f.compare(3.6, 0.0, 0.2));                             // abs_tol
         CHECK(Value(vm, 2.0).asFloatV().value() == 2.0);
-        CHECK_THROWS(Value(vm, 1).asFloatV());                       // Integer is not a Float here
+        CHECK_THROWS_MSG(Value(vm, 1).asFloatV(), "expected Float");                       // Integer is not a Float here
         // asFloat() (the double reader) DOES accept an Integer — distinct from asFloatV()
         CHECK(Value(vm, 7).asFloat() == 7.0);
     }

@@ -167,10 +167,13 @@ z.decompress(z.compress(s)) == s
     // --- hostile / corrupt inputs throw cleanly, never crash ----------------------------------
     CHECK_THROWS(vm.runSource("import(\"zlib\").decompress(\"not zlib data\")"));
     CHECK_THROWS(vm.runSource("import(\"zlib\").decompress(\"\")"));
-    CHECK_THROWS(vm.runSource("import(\"zlib\").decompress(\"\\x78\\x9c\\xff\\xff\\xff\\xff\")"));  // bad body
-    CHECK_THROWS(vm.runSource("import(\"zlib\").inflate(\"\\xff\\xff\\xff\")"));  // bad block type / truncated
-    CHECK_THROWS(vm.runSource("import(\"zlib\").compress(42)"));  // wrong type
-    CHECK_THROWS(vm.runSource("import(\"hash\").adler32([1, 2])"));  // wrong type
+    // Bytes, not a String with \x escapes: a String is encoded as UTF-8, so "\x9c" is two bytes and the header,
+    // not the body, would be what is rejected.
+    CHECK_THROWS_MSG(vm.runSource("import(\"zlib\").decompress(Bytes([120, 156, 255, 255, 255, 255, 255, 255, 255, 255]))"),
+                     "zlib: invalid block type");   // a valid header, then a reserved block type
+    CHECK_THROWS_MSG(vm.runSource("import(\"zlib\").inflate(Bytes([255, 255, 255]))"), "zlib: invalid block type");
+    CHECK_THROWS_MSG(vm.runSource("import(\"zlib\").compress(42)"), "compress expects a String or Bytes");  // wrong type
+    CHECK_THROWS_MSG(vm.runSource("import(\"hash\").adler32([1, 2])"), "adler32 expects a String or Bytes");  // wrong type
 
     // corrupting a valid stream's checksum is detected
     CHECK(evalStr(vm, R"(

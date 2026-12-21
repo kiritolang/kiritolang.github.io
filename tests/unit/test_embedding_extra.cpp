@@ -92,8 +92,8 @@ int main() {
     CHECK(ev(vm, "Widget(10).scale(factor = 3, bias = 1)") == "31");
     CHECK(ev(vm, "Widget(10).scale(2)") == "20");                 // positional factor, bias defaults
     CHECK(ev(vm, "Widget(10).scale(bias = 5, factor = 2)") == "25");
-    CHECK_THROWS(vm.runSource("Widget(10).scale(nope = 1)"));      // unexpected keyword
-    CHECK_THROWS(vm.runSource("Widget(10).scale(2, factor = 3)")); // multiple values for 'factor'
+    CHECK_THROWS_MSG(vm.runSource("Widget(10).scale(nope = 1)"), "unexpected keyword argument 'nope'");      // unexpected keyword
+    CHECK_THROWS_MSG(vm.runSource("Widget(10).scale(2, factor = 3)"), "multiple values"); // multiple values for 'factor'
 
     // ---- bare NativeClass CRTP defaults ----
     vm.registerGlobal("Blank", vm.arena().alloc(std::make_unique<NativeFunction>(

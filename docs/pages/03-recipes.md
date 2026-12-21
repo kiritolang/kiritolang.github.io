@@ -9,7 +9,7 @@ Short, task-shaped snippets that pull **several modules together** — the kind 
 ```kirito
 var json = import("json")
 var data = json.loads("{\"name\": \"Kirito\", \"version\": 1}")
-io.print(data["name"])                       # Kirito
+io.print(data["name"])                       # => Kirito
 io.print(json.dumps(data, indent = 2))       # pretty-print back out
 ```
 
@@ -61,7 +61,7 @@ for r in rows[1:]:
     for i, col in enumerate(header):
         obj[col] = r[i]
     out.append(obj)
-io.print(json.dumps(out))                              # [{"name": "Ada", "age": "36"}, ...]
+io.print(json.dumps(out))                              # => [{"name": "Ada", "age": "36"}, {"name": "Bo", "age": "25"}]
 ```
 
 ## Serialize an object graph (shared references + cycles)
@@ -118,7 +118,7 @@ if argmain:                                             # workers run this file 
     var results = []
     for t in tasks:
         results.append(t.join())                        # each worker's result
-    io.print(results)                                   # [0, 1, 4, 9, 16, 25, 36, 49]
+    io.print(results)                                   # => [0, 1, 4, 9, 16, 25, 36, 49]
 ```
 
 ## Inspect anything at runtime

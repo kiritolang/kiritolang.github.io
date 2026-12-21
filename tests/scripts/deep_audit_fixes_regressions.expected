@@ -1,0 +1,65 @@
+[P(1)] == [P(1)] -> True
+[P(1)] == [P(2)] -> False
+{k: P(3)} == {k: P(3)} -> True
+nested lists of P equal -> True
+[P(1)] != [P(2)] -> True
+nan == nan (same object) -> False
+x == x -> True
+a(5) -> 15
+a(x = 7) -> 17
+not Sw(False) -> True
+not Sw(True) -> False
+not (not Sw(True)) -> True
+inspect(Regex) has pattern -> True
+inspect(Regex) has groups -> True
+inspect(Regex) has groupindex -> True
+inspect(Match) has string -> True
+inspect(DateTime) has isoformat() -> True
+inspect(DateTime) has timestamp -> True
+search from pos 1 -> aaa
+search up to endpos 2 -> aa
+$ at endpos -> a
+findall between 1 and 3 -> ['b', 'c']
+groupindex -> {'n': 1}
+Match.string -> ab
+read(2) after seek(5) -> 56
+seek returns the position -> 3
+len(BytesIO) -> 5
+BytesIO readline -> l1
+datetime(0).add(86400).day -> 2
+datetime(86400).sub(86400).day -> 1
+add Float seconds -> 1
+diff -> 60
+isoformat == iso -> True
+yearday -> 1
+update with pairs -> 5
+update with a Dict -> 9
+range(start, stop, step keywords) -> [2, 4, 6]
+range(stop = 3) -> [0, 1, 2]
+range(5, step = 2) -> [0, 2, 4]
+randrange keywords -> 4
+deepcopy keeps a cycle -> True
+deepcopy keeps sharing -> True
+0 ** -1 !! zero cannot be raised to a negative power
+0.0 ** -2.5 !! zero cannot be raised to a negative power
+2 ** -1 -> 0.5
+0 ** 0 -> 1
+class attribute -> 5
+type of a class String attribute -> String
+instance assignment shadows the class attribute -> [7, 5]
+'abc'.count('') -> 4
+''.count('') -> 1
+'hé'.count('') counts code points -> 3
+replace('', '-') -> -a-a-a-
+replace('', '-', 2) -> -a-aa
+replace('b', 'X', 1) -> aXcabc
+write closed, write read-only, read write-only, read closed, contents -> ['I/O operation on closed file: <p>', 'file not open for writing: <p>', 'file not open for reading: <p2>', 'I/O operation on closed file: <p>', 'keep']
+base64 of a String -> aGVsbG8=
+base64 of Bytes == of the String -> True
+base64 of a List -> aGVsbG8=
+urlsafeencode -> Pz8-Pn5-
+mostcommon(1) -> [['a', 3]]
+mostcommon(2) -> [['a', 3], ['b', 2]]
+len(mostcommon()) -> 3
+bisect -> 2
+insort -> [1, 3, 4, 5]

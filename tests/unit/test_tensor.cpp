@@ -28,8 +28,8 @@ int main() {
     Tensor<double> a({2, 3}, {1, 2, 3, 4, 5, 6});
     CHECK(a.ndim() == 2 && a.size() == 6);
     CHECK(a.at({1, 2}) == 6.0);
-    CHECK_THROWS(a.at({2, 0}));            // out of range
-    CHECK_THROWS((Tensor<double>({2, 2}, {1, 2, 3})));  // data/shape mismatch
+    CHECK_THROWS_MSG(a.at({2, 0}), "tensor index out of range");            // out of range
+    CHECK_THROWS_MSG((Tensor<double>({2, 2}, {1, 2, 3})), "tensor data size does not match its shape");
 
     // reshape / flatten / transpose / permute
     CHECK(tensor::reshape(a, {3, 2}).shape == Shape({3, 2}));
@@ -39,20 +39,20 @@ int main() {
     CHECK(at.shape == Shape({3, 2}));
     CHECK(at.at({0, 1}) == 4.0 && at.at({2, 0}) == 3.0);
     CHECK(tensor::permute(a, {1, 0}).at({2, 0}) == 3.0);
-    CHECK_THROWS(tensor::permute(a, {0, 0}));  // not a permutation
+    CHECK_THROWS_MSG(tensor::permute(a, {0, 0}), "permute: axes must be a permutation");  // not a permutation
 
     // elementwise (with broadcasting) + scalar
     CHECK(tensor::add(a, a).at({1, 2}) == 12.0);
     Tensor<double> row({1, 3}, {10, 20, 30});
     CHECK(tensor::add(a, row).at({1, 0}) == 14.0);   // broadcast the row
     CHECK(tensor::scalarOp(a, 2.0, '*').at({0, 1}) == 4.0);
-    CHECK_THROWS(tensor::div(a, Tensor<double>({2, 3}, {0, 1, 1, 1, 1, 1})));  // divide by zero
+    CHECK_THROWS_MSG(tensor::div(a, Tensor<double>({2, 3}, {0, 1, 1, 1, 1, 1})), "tensor division by zero");
 
     // matmul (2-D) and batched
     Tensor<double> p({2, 2}, {1, 2, 3, 4}), q({2, 2}, {5, 6, 7, 8});
     auto pq = tensor::matmul(p, q);
     CHECK(pq.at({0, 0}) == 19.0 && pq.at({1, 1}) == 50.0);
-    CHECK_THROWS(tensor::matmul(p, Tensor<double>({3, 2})));   // inner dims differ
+    CHECK_THROWS_MSG(tensor::matmul(p, Tensor<double>({3, 2})), "matmul: inner dimensions differ");
     Tensor<double> batch({2, 2, 2}, {1, 0, 0, 1, 2, 0, 0, 2});  // two diagonal matrices
     CHECK(tensor::matmul(batch, batch).shape == Shape({2, 2, 2}));
 
@@ -70,8 +70,8 @@ int main() {
     auto inv = tensor::inverse(A);
     auto I = tensor::matmul(A, inv);                // ~ identity
     CHECK(std::fabs(I.at({0, 0}) - 1.0) < 1e-9 && std::fabs(I.at({0, 1})) < 1e-9);
-    CHECK_THROWS(tensor::inverse(Tensor<double>({2, 2}, {1, 2, 2, 4})));  // singular
-    CHECK_THROWS(tensor::determinant(Tensor<double>({2, 3})));            // non-square
+    CHECK_THROWS_MSG(tensor::inverse(Tensor<double>({2, 2}, {1, 2, 2, 4})), "matrix is singular (no inverse)");
+    CHECK_THROWS_MSG(tensor::determinant(Tensor<double>({2, 3})), "determinant requires a square 2-D tensor");
 
     // new engine ops: slice / flip / concatenate / take / cumulative / solve / outer / kron
     CHECK(tensor::sliceAxis(A, 0, 0, 1, 1).shape == Shape({1, 2}));
@@ -94,7 +94,7 @@ int main() {
     using cd = std::complex<double>;
     Tensor<cd> z({2, 2}, {cd(1, 1), cd(2, 0), cd(0, 1), cd(1, -1)});
     CHECK(tensor::determinant(z) == cd(2, -2));     // (1+i)(1-i) - 2i = 2 - 2i
-    CHECK_THROWS(tensor::minAll(z));                // complex is unordered
+    CHECK_THROWS_MSG(tensor::minAll(z), "min is not defined");                // complex is unordered
 
     // ===== the Kirito `tensor` module: KiritoVM/runSource-driven value/error checks live in
     // tests/scripts/unit_tensor.ki now. What stays here needs a C++-only capability the .ki golden

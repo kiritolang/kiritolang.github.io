@@ -104,7 +104,7 @@ int main() {
     CHECK_THROWS(evalStr(vm, "import(\"random\").randombytes(-1)"));
     CHECK_THROWS(evalStr(vm, "import(\"random\").randomhex(-5)"));
     CHECK_THROWS(evalStr(vm, "import(\"random\").randomurlsafe(-1)"));
-    CHECK_THROWS(evalStr(vm, "import(\"random\").randombytes(999999999999)"));  // over the size cap
+    CHECK_THROWS_MSG(evalStr(vm, "import(\"random\").randombytes(999999999999)"), "randombytes: count too large");  // over the size cap
     CHECK_THROWS(evalStr(vm, "import(\"random\").randombelow(0)"));
     CHECK_THROWS(evalStr(vm, "import(\"random\").randombelow(-10)"));
 

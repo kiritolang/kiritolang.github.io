@@ -1,0 +1,21 @@
+# The live clocks give plausible values and do not run backwards, datetime()/now() give a DateTime, and
+# sleep(seconds) returns None after at least that long (the upper bound is generous, only to catch a hang
+# turned into a busy loop). Prints only Booleans and type names, so the output is fixed. (Converted from the
+# C++ test_time; the fixed-epoch checks are in unit_time.ki.)
+var io = import("io")
+var time = import("time")
+io.print(time.time() > 1000000000.0)
+io.print(time.timens() > 1000000000000000000)
+var m1 = time.monotonic()
+var m2 = time.monotonic()
+io.print(m2 >= m1)
+var p1 = time.perfcounterns()
+var p2 = time.perfcounterns()
+io.print(p2 >= p1)
+io.print(type(time.datetime()), type(time.now()))
+io.print(time.now().year >= 2024)
+io.print(time.sleep(0.001), time.sleep(0))
+var start = time.perfcounterns()
+time.sleep(0.05)
+var elapsed = time.perfcounterns() - start
+io.print(elapsed >= 50000000, elapsed < 10000000000)

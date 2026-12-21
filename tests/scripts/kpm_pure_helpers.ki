@@ -1,0 +1,106 @@
+# kpm's pure (network-free) helpers, imported from kpm/kpm.ki. Its commands run only under `if argmain:`, so the
+# import only defines them. The runners start goldens in the repository root, where `import("kpm/kpm")` finds
+# the file through the current directory. (Moved from the C++ test_kpm.)
+var io = import("io")
+var sys = import("sys")
+var semver = import("semver")
+var kpm = import("kpm/kpm")
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", e)
+var field = Function(spec, name): return kpm.parseSource(spec)[name]
+var ps = Function(spec, name): show("parseSource(" + spec + ")." + name, Function(): return field(spec, name))
+
+# parseSource: host detection (GitHub by default) and the owner/repo/ref split
+ps("owner/repo", "kind")
+ps("owner/repo", "host")
+ps("owner/repo", "path")
+ps("owner/repo", "ref")
+ps("owner/repo@main", "ref")
+ps("o/r@^1.2.0", "ref")
+ps("o/r@feature/x", "ref")
+ps("github.com/owner/repo", "kind")
+ps("gitlab.com/owner/repo", "kind")
+ps("gitlab.com/owner/repo", "host")
+ps("gitlab:owner/repo", "kind")
+ps("https://gitlab.com/owner/repo@v2.0.0", "kind")
+ps("https://gitlab.com/owner/repo@v2.0.0", "ref")
+ps("https://github.com/owner/repo.git", "path")
+ps("gitlab+https://git.acme.com/group/sub/repo@main", "kind")
+ps("gitlab+https://git.acme.com/group/sub/repo@main", "host")
+ps("gitlab+https://git.acme.com/group/sub/repo@main", "path")
+ps("gitlab+http://localhost:8080/o/r", "apibase")
+ps("GitHub.com/owner/repo", "kind")
+ps("gitlab.COM/o/r", "kind")
+ps("gitlab.com/group/sub/repo", "path")
+ps("owner/repo/extra", "path")
+ps("https://gitlab.com/o/r?ref=x", "path")
+ps("https://gitlab.com/o/r#frag", "path")
+
+# srcTagsPageUrl: the per-host tags endpoint, 100 per page
+show("tags page, github", Function(): return kpm.srcTagsPageUrl(kpm.parseSource("owner/repo"), 1))
+show("tags page, gitlab", Function(): return kpm.srcTagsPageUrl(kpm.parseSource("gitlab.com/o/r"), 2))
+ps("norepo", "path")
+ps("https://x.invalid/o/r", "path")
+ps("", "path")
+
+# safeRelPath: no absolute paths, drive letters, empty components or . / .. traversal
+for p in ["a/b.ki", "mod.ki", "../escape.ki", "a/../../x", "/etc/passwd", "a/./b", "", "a//b", "C:\\win", "..\\x"]:
+    show("safeRelPath(" + p + ")", Function(): return kpm.safeRelPath(p))
+
+# validateManifest returns [name, version, modules, deps] and throws on a bad or unsafe manifest
+var manifest = Function(m): show("validateManifest(" + String(m) + ")", Function(): return kpm.validateManifest(m, "w"))
+manifest({"name": "p", "version": "1.2.3", "modules": ["m.ki"]})
+manifest({"name": "p", "modules": ["m.ki"]})
+manifest({"modules": ["m.ki"]})
+manifest({"name": "p"})
+manifest({"name": "p", "modules": []})
+manifest({"name": "p", "modules": ["../x.ki"]})
+manifest({"name": "../bad", "modules": ["m.ki"]})
+manifest({"name": "p", "modules": ["m.ki"], "dependencies": "x"})
+
+# extractKpmVersion; KPM_VERSION itself is valid semver (self-update compares against it)
+show("extractKpmVersion", Function(): return kpm.extractKpmVersion("var KPM_VERSION = \"9.9.9\"\n"))
+show("extractKpmVersion without one", Function(): return kpm.extractKpmVersion("no version here"))
+show("KPM_VERSION is valid semver", Function(): return semver.valid(kpm.KPM_VERSION) != None)
+
+# canonicalSource / pickRef: the resolver's pure core (tag cache pre-seeded, so no network)
+for spec in ["owner/repo", "gitlab.com/g/r", "gitlab+https://x.io/g/r"]:
+    show("canonicalSource(" + spec + ")", Function(): return kpm.canonicalSource(kpm.parseSource(spec)))
+var pick = Function(label, wants, tags):
+    show(label, Function(): return kpm.pickRef(kpm.parseSource("o/r"), wants, tags, {})["ref"])
+pick("two ranges meet at the highest common tag", [{"c": "^1.0.0", "by": "a"}, {"c": "^1.5.0", "by": "b"}],
+     {"o/r": ["1.0.0", "1.5.0", "1.8.0", "2.0.0"]})
+pick("a literal ref passes through", [{"c": "main", "by": "a"}], {})
+pick("non-semver tags are skipped", [{"c": "^1.0.0", "by": "a"}], {"o/r": ["latest", "1.2.0", "garbage", "1.5.0"]})
+pick("incompatible ranges", [{"c": "^1.0.0", "by": "a"}, {"c": "^2.0.0", "by": "b"}], {"o/r": ["1.0.0", "2.0.0"]})
+pick("a pin and a range", [{"c": "main", "by": "a"}, {"c": "^1.0.0", "by": "b"}], {"o/r": ["1.0.0"]})
+pick("two different pins", [{"c": "main", "by": "a"}, {"c": "dev", "by": "b"}], {})
+
+# shaFor: one file's digest from a SHA256SUMS text, lowercased; None if absent
+show("shaFor", Function(): return kpm.shaFor("abc123  ki-linux-x64\ndef456  other\n", "ki-linux-x64"))
+show("shaFor binary-mode entry", Function(): return kpm.shaFor("DEADBEEF *ki-windows-x64.exe\n", "ki-windows-x64.exe"))
+show("shaFor missing", Function(): return kpm.shaFor("abc  x\n", "missing"))
+
+# kiAssetName: the release asset of this platform
+show("kiAssetName starts with ki-", Function(): return kpm.kiAssetName().startswith("ki-"))
+show("kiAssetName names the architecture", Function(): return sys.arch in kpm.kiAssetName())
+
+show("hasFlag present", Function(): return kpm.hasFlag(["a", "--force"], "--force"))
+show("hasFlag other flag", Function(): return kpm.hasFlag(["a", "-f"], "--force"))
+show("hasFlag empty", Function(): return kpm.hasFlag([], "--force"))
+
+# ghHeaders: Accept always; Authorization only with a token. srcHeaders: GitLab's PRIVATE-TOKEN.
+show("ghHeaders Accept", Function(): return kpm.ghHeaders()["Accept"])
+sys.unsetenv("GITHUB_TOKEN")
+sys.unsetenv("KPM_GITHUB_TOKEN")
+show("no token, no Authorization", Function(): return "Authorization" in kpm.ghHeaders())
+sys.setenv("KPM_GITHUB_TOKEN", "tok123")
+show("token gives a bearer", Function(): return kpm.ghHeaders()["Authorization"])
+sys.setenv("KPM_GITLAB_TOKEN", "gl9")
+show("gitlab PRIVATE-TOKEN", Function(): return kpm.srcHeaders(kpm.parseSource("gitlab.com/o/r"))["PRIVATE-TOKEN"])
+sys.unsetenv("GITHUB_TOKEN")
+sys.unsetenv("KPM_GITHUB_TOKEN")
+show("github srcHeaders has Accept", Function(): return "Accept" in kpm.srcHeaders(kpm.parseSource("o/r")))

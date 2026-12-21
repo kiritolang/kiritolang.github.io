@@ -1,0 +1,26 @@
+# A file written with write() reads back whole; a file opened by `with` is closed at the end of the block and
+# can be read again; readline() returns the first line without its newline. Each run uses its own file names
+# (a golden also runs beside its --no-inline twin). (Converted from the C++ test_stdlib.)
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var base = path.join(path.gettempdir(), "ki_file_roundtrip_" + String(time.timens()))
+var f = io.open(base + "_1.txt", "w")
+f.write("hello\n")
+f.write("world\n")
+f.close()
+var g = io.open(base + "_1.txt", "r")
+io.print([g.read()])
+g.close()
+with io.open(base + "_2.txt", "w") as h:
+    h.write("data 123")
+with io.open(base + "_2.txt", "r") as h:
+    io.print([h.read()])
+var w = io.open(base + "_3.txt", "w")
+w.write("line1\nline2\n")
+w.close()
+var rd = io.open(base + "_3.txt", "r")
+io.print([rd.readline()])
+rd.close()
+for n in ["_1.txt", "_2.txt", "_3.txt"]:
+    discard path.remove(base + n)

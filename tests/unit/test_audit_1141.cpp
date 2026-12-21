@@ -52,7 +52,7 @@ int main() {
                                    "        self.x = 1\n"
                                    "Bytes()");
         CHECK(!Value(vm, fake).isBytes());                // a user class named Bytes is not native Bytes
-        CHECK_THROWS(Value(vm, fake).asBytes("t"));       // asBytes rejects it instead of crashing
+        CHECK_THROWS_MSG(Value(vm, fake).asBytes("t"), "expected Bytes");       // asBytes rejects it instead of crashing
     }
 
     // ---- A09-3: Value::call(initializer_list) roots its arg handles across the call (non-interned

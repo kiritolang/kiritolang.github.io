@@ -30,7 +30,7 @@ int main() {
         vm.setGcEnabled(false);
         Handle tmp = vm.makeString("garbage");  // a bare Handle is NOT a GC root
         vm.minorCollect();
-        CHECK_THROWS(vm.arena().deref(tmp));    // reclaimed -> stale generation
+        CHECK_THROWS_MSG(vm.arena().deref(tmp), "dangling handle");    // reclaimed -> stale generation
     }
 
     // ===== minor isolation: an old object is neither marked-dead nor swept by a minor =====

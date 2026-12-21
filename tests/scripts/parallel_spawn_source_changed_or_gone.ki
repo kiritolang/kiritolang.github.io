@@ -1,0 +1,27 @@
+# A worker re-reads the spawned function's file. Each way that file can stop matching gives its own error:
+# the function's position no longer holds a function, the file no longer parses (the error names file:line:col,
+# where the CLI would report it), the file is gone.
+# (parallel_spawn_edited_file covers "another function moved into the position".)
+var io = import("io")
+var parallel = import("parallel")
+var path = import("path")
+var time = import("time")
+if argmain:
+    var module = path.join(path.gettempdir(), "ki_spawn_gone_" + String(time.timens()))
+    var write = Function(text):
+        with io.open(module + ".ki", "w") as f:
+            f.write(text)
+    var attempt = Function(label, fn):
+        try:
+            io.print(label, "->", parallel.spawn(fn, 21).join())
+        catch as e:
+            io.print(label, "!!", String(e).replace(module, "<module>"))
+    write("var work = Function(x): return x * 2\n")
+    var job = import(module)
+    attempt("unchanged", job.work)
+    write("var other = 1\n")
+    attempt("no function there", job.work)
+    write("var work = Function(x:\n")
+    attempt("does not parse", job.work)
+    path.remove(module + ".ki")
+    attempt("file removed", job.work)

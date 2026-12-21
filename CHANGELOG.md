@@ -259,6 +259,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `parallel.spawn` throws if the file was edited and another function is now at the place of the spawned one. It
   ran the other function.
 - `parallel`: finished tasks that were never joined kept their threads.
+- `parallel`: leaving `with l:` after the body released the Lock passed silently; it throws `release of an
+  unlocked lock`, as `l.release()` does.
+- `parallel`: when the spawned function's file no longer parses in the worker, the error names `file:line:col`.
 - `parallel`: a `Queue` or another primitive loaded from the dump of another run is refused. It could refer to an
   unrelated object.
 - C++ API: `Integer`, `Float` and `String` wrappers can be passed to `List::push`, `Set::add`, `Set::contains` and
@@ -385,3 +388,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   Huffman codes, as zlib does.
 - C++: using an empty `Value` throws instead of crashing.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.
+- Test runners: an error case passes only with exit status 1 (a crash after the right message failed to fail),
+  golden outputs are compared byte for byte including the last newline, every program has a time limit
+  (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake list
+  stops the configure instead of losing its soak or timeout run.

@@ -80,14 +80,12 @@ int main() {
         CHECK(b[0] == 'x' && b[2] == 'z');
     }
 
-    // ---- Value::equals on a cyclic structure must TERMINATE (return or throw the depth guard) ----
+    // ---- Value::equals on a cyclic structure TERMINATES: itself by identity, another cycle by the depth guard ----
     {
-        Handle h = vm.runSource("var a = []\na.append(a)\na");
-        Value av(vm, h);
-        bool terminated = false;
-        try { (void)av.equals(av); terminated = true; }
-        catch (...) { terminated = true; }                 // depth-cap throw is fine; a hang is not
-        CHECK(terminated);
+        Value av(vm, vm.runSource("var a = []\na.append(a)\na"));
+        Value bv(vm, vm.runSource("var b = []\nb.append(b)\nb"));
+        CHECK(av.equals(av));
+        CHECK_THROWS_MSG(av.equals(bv), "maximum comparison recursion depth exceeded");
     }
 
     // NOTE: PinnedHandle has its own exhaustive suite (test_pinned_handle.cpp).

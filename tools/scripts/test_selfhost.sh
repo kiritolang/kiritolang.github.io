@@ -50,7 +50,9 @@ run_one() {
     # shellcheck disable=SC2086  # flags are single words by construction
     out="$(TMPDIR="$scratch" timeout "$LIMIT" "$KI" $FLAGS_LINE --lib "$HERE/lib" "$HERE/run_one.ki" "$1" 2>&1)" || rc=$?
     case "$rc" in
-        0)   echo "$((SECONDS - start)) $1" > "$result.pass" ;;
+        # run_one.ki ends with "PASS NAME": exit 0 alone is also what a host that ran nothing would give.
+        0)   if [ "$(tail -n 1 <<< "$out")" = "PASS $1" ]; then echo "$((SECONDS - start)) $1" > "$result.pass"
+             else echo "FAIL $1  (exit 0 without a PASS line)" > "$result.fail"; fi ;;
         124) echo "FAIL $1  (no result within ${LIMIT}s)" > "$result.fail" ;;
         *)   out="$(tail -n 1 <<< "$out")"; [[ "$out" == "FAIL $1"* ]] || out="FAIL $1  (exit $rc: $out)"
              echo "$out" > "$result.fail" ;;

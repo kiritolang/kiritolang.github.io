@@ -21,6 +21,9 @@
 # The self-host suite is skipped by default only because it takes minutes: it interprets Kirito in Kirito over
 # a thousand programs. Pass --selfhost to include it; it must pass.
 #
+# KI_TIMEOUT=SECONDS caps each Kirito test program (default 300); one that exceeds it fails (exit 124). The
+# self-host pass has its own per-program limit, and the Python harnesses bound their own server calls.
+#
 # Exit status: 0 iff every suite passed, 1 if any failed, 2 on bad usage.
 
 set -u
@@ -30,9 +33,9 @@ KI="ki"
 SELFHOST=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --ki)       KI="$2"; shift 2 ;;
+        --ki)       [ $# -ge 2 ] || { echo "--ki needs a path" >&2; exit 2; }; KI="$2"; shift 2 ;;
         --selfhost) SELFHOST=1; shift ;;
-        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -40,6 +43,9 @@ command -v "$KI" >/dev/null 2>&1 || { echo "ki not found: $KI" >&2; exit 2; }
 # absolute path so the python harnesses (which cd into their own dir) find it.
 KI="$(command -v "$KI")"
 command -v python3 >/dev/null 2>&1 || { echo "python3 required for sqldb / webserver harnesses" >&2; exit 2; }
+KI_TIMEOUT="${KI_TIMEOUT:-300}"
+[[ "$KI_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { echo "KI_TIMEOUT must be a positive integer, got '$KI_TIMEOUT'" >&2; exit 2; }
+command -v timeout >/dev/null 2>&1 || { echo "'timeout' (coreutils) is required" >&2; exit 2; }
 
 pass=0; fail=0; skip=0
 tmp="$(mktemp -d)"
@@ -68,7 +74,7 @@ run_golden() {
         printf "  FAIL  %s (no .expected)\n" "$name"; fail=$((fail + 1)); return
     fi
     local rc=0
-    "$KI" "$@" "$ki_file" >"$tmp/out" 2>"$tmp/err" || rc=$?
+    timeout "$KI_TIMEOUT" "$KI" "$@" "$ki_file" >"$tmp/out" 2>"$tmp/err" || rc=$?
     if [ "$rc" -ne 0 ]; then
         printf "  FAIL  %s (exit %d)\n" "$name" "$rc"
         tail -8 "$tmp/err" 2>/dev/null | sed 's/^/          /'
@@ -99,10 +105,10 @@ done
 
 # --- self-asserting Kirito tests ------------------------------------------------------------
 run examples/big_projects/kgrad/test_kgrad.ki \
-    "$KI" --lib examples/big_projects/kgrad/lib \
+    timeout "$KI_TIMEOUT" "$KI" --lib examples/big_projects/kgrad/lib \
     examples/big_projects/kgrad/test_kgrad.ki
 run examples/big_projects/kgrad/test_extra.ki \
-    "$KI" --lib examples/big_projects/kgrad/lib \
+    timeout "$KI_TIMEOUT" "$KI" --lib examples/big_projects/kgrad/lib \
     examples/big_projects/kgrad/test_extra.ki
 
 if [ "$SELFHOST" -eq 1 ]; then

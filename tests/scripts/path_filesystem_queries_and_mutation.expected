@@ -1,0 +1,18 @@
+True True True False True False
+6 Integer
+False False False
+getsize missing: error: getsize: '<d>/nope_zzz': <system reason>
+getsize dir: error: getsize: '<d>': <system reason>
+mkdir: True
+True
+mkdir again: error: mkdir: '<d>' already exists (pass existok = True to ignore)
+mkdir existok: False
+remove: True
+remove missing: error: remove: '<d>/x.txt' does not exist (pass missingok = True to ignore)
+remove missingok: False
+remove non-empty dir: error: remove: '<d>': <system reason>
+rmtree: True
+False
+rmtree missing: error: rmtree: '<d>' does not exist (pass missingok = True to ignore)
+rmtree missingok: False
+True

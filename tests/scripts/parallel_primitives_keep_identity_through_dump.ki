@@ -1,0 +1,52 @@
+# A parallel primitive refers to one shared object: a dump.dumps/loads round-trip in the same program gives
+# another reference to the SAME object (seen through the copy, and from a worker), for Queue, Lock, Event,
+# Semaphore and Barrier. Also: getnowait on a closed empty queue reports "closed" (not "empty"), a 2-party
+# Barrier is reusable after reset(), and a Semaphore works as a context manager. (Converted from the C++
+# test_parallel_deep; its round-trip checks only asserted that loading did not throw.)
+var io = import("io")
+var parallel = import("parallel")
+var dump = import("dump")
+var roundtrip = Function(v): return dump.loads(dump.dumps(v))
+var takeone = Function(q): return q.get(True, 5)
+var meet = Function(b): return b.wait(5)
+var bothmeet = Function(b):
+    var other = parallel.spawn(meet, b)
+    return sorted([b.wait(5), other.join()])
+if argmain:
+    var q = parallel.Queue()
+    var q2 = roundtrip(q)
+    q.put(42)
+    io.print("queue copy gets:", q2.get())
+    q.put(43)
+    io.print("worker gets through the copy:", parallel.spawn(takeone, roundtrip(q)).join())
+    var l = parallel.Lock()
+    var l2 = roundtrip(l)
+    discard l.acquire()
+    io.print("lock held, seen through the copy:", l2.locked())
+    l2.release()
+    io.print("released through the copy:", l.locked())
+    var e = parallel.Event()
+    var e2 = roundtrip(e)
+    e.set()
+    io.print("event set, seen through the copy:", e2.isset())
+    var s = parallel.Semaphore(2)
+    var s2 = roundtrip(s)
+    io.print("two permits shared:", s.acquire(False), s2.acquire(False), s.acquire(False))
+    var b = roundtrip(parallel.Barrier(1))
+    io.print("barrier copy:", b.parties(), b.wait())
+    var closed = parallel.Queue()
+    closed.close()
+    try:
+        discard closed.getnowait()
+    catch as err:
+        io.print("getnowait on closed empty:", err)
+    var b2 = parallel.Barrier(2)
+    io.print("two parties meet:", bothmeet(b2))
+    b2.reset()
+    io.print("and meet again after reset:", bothmeet(b2))
+    var sem = parallel.Semaphore(1)
+    with sem:
+        io.print("inside with, no permit left:", sem.acquire(False))
+    with sem:
+        io.print("re-entered after release")
+    io.print("permit back after with:", sem.acquire(False))

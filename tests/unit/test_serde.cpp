@@ -82,7 +82,7 @@ int main() {
         KiritoVM bare;
         Handle x = bare.alloc(std::make_unique<Counter>(1));
         std::string text = serial::dumps(bare, x);                 // serializing is fine (uses _getstate_)
-        CHECK_THROWS(serial::loads(bare, text));                   // but rebuild needs a factory/class
+        CHECK_THROWS_MSG(serial::loads(bare, text), "cannot deserialize 'Counter': no class or registered deserializer in this VM");                   // but rebuild needs a factory/class
     }
 
     // --- crafted-KSER1-blob guards: a name slot that resolves to a non-String must throw a clear,

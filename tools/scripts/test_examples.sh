@@ -7,6 +7,8 @@
 #   tools/scripts/test_examples.sh                 # uses `ki` from PATH
 #   tools/scripts/test_examples.sh --ki PATH       # or a specific binary (e.g. dist/ki-linux-x64)
 #
+# KI_TIMEOUT=SECONDS caps each example (default 300); one that exceeds it fails (exit 124).
+#
 # Exit status: 0 iff every example passed, 1 if any failed, 2 on bad usage.
 
 set -u
@@ -15,13 +17,16 @@ cd "$(dirname "$0")/../.."
 KI="ki"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --ki) KI="$2"; shift 2 ;;
-        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+        --ki) [ $# -ge 2 ] || { echo "--ki needs a path" >&2; exit 2; }; KI="$2"; shift 2 ;;
+        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
 
 command -v "$KI" >/dev/null 2>&1 || { echo "ki not found: $KI" >&2; exit 2; }
+KI_TIMEOUT="${KI_TIMEOUT:-300}"
+[[ "$KI_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { echo "KI_TIMEOUT must be a positive integer, got '$KI_TIMEOUT'" >&2; exit 2; }
+command -v timeout >/dev/null 2>&1 || { echo "'timeout' (coreutils) is required" >&2; exit 2; }
 
 pass=0; fail=0; skip=0
 tmp="$(mktemp -d)"
@@ -29,7 +34,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 run() {
     local name="$1"; shift
-    if "$@" >"$tmp/out" 2>"$tmp/err"; then
+    if timeout "$KI_TIMEOUT" "$@" >"$tmp/out" 2>"$tmp/err"; then
         printf "  PASS  %s\n" "$name"
         pass=$((pass + 1))
     else

@@ -154,7 +154,7 @@ for n in range(1, 11):         # 1 through 10
 io.print(total)                # => 55
 
 for even in range(0, 10, 2):   # start, stop, step
-    io.print(even)             # => 0 2 4 6 8
+    io.print(even)             # => 0 / 2 / 4 / 6 / 8
 ```
 
 ## `break` and `continue`
@@ -175,7 +175,7 @@ io.print(found)                # => 21
 for n in range(10):
     if n % 2 == 0:
         continue               # skip the evens
-    io.print(n)                # => 1 3 5 7 9
+    io.print(n)                # => 1 / 3 / 5 / 7 / 9
 ```
 
 ## `enumerate` and `zip`

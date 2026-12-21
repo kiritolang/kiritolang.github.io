@@ -4,7 +4,7 @@
 #
 #   tests/scripts/*.ki  -> stdout must exactly match the matching .expected (a .in file, if present,
 #                          is fed on stdin).
-#   tests/errors/*.ki   -> the program must exit non-zero and its stderr must contain every line of
+#   tests/errors/*.ki   -> the program must exit 1 (a reported error, not a crash) and its stderr must contain every line of
 #                          the matching .experr (each line is a required substring).
 #
 # Linux binaries run natively; Windows .exe binaries run under Wine (sudo apt-get install -y wine64), the
@@ -14,7 +14,8 @@
 #   scripts/test_release.sh                 # test every binary found in dist/
 #   scripts/test_release.sh ./build/ki      # test one specific interpreter
 #   scripts/test_release.sh path/ki.exe wine64   # test one binary through a runner (e.g. wine)
-# JOBS=N sets how many programs run at a time (default: a third of the cores).
+# JOBS=N sets how many programs run at a time (default: a third of the cores); KI_TIMEOUT=SECONDS caps each
+# program (default 300).
 
 set -u
 cd "$(dirname "$0")/../.."
@@ -23,27 +24,36 @@ cd "$(dirname "$0")/../.."
 # failure. Carriage returns are stripped from both sides before comparing: a Windows binary's stdout/stderr is
 # CRLF (the CRT translates \n), while the golden fixtures are LF, so the comparison is of logical output.
 check_golden() {
-    local s="$1" in args=() argf tok actual rc; shift
+    local s="$1" in args=() argf tok out rc; shift
     in="${s%.ki}.in"; [ -f "$in" ] || in=/dev/null
     # Optional `<name>.args` sidecar (one argv token per line) supplies the script's command-line
     # arguments, so an arglist/argmain test runs with identical argv in every runner.
     argf="${s%.ki}.args"
     if [ -f "$argf" ]; then while IFS= read -r tok || [ -n "$tok" ]; do args+=("$tok"); done < "$argf"; fi
     # The exit code counts too: a sanitizer that aborts at shutdown has already printed the right output.
-    actual="$("$@" "$s" "${args[@]}" < "$in" 2>/dev/null)"; rc=$?
-    [ "$rc" -eq 0 ] && [ "${actual//$'\r'/}" = "$(tr -d '\r' < "${s%.ki}.expected")" ] || echo "  FAIL       $s (exit $rc)"
+    # Compared as bytes through cmp: $(...) would drop trailing newlines from both sides.
+    out="$(mktemp)"
+    timeout "$KI_TIMEOUT" "$@" "$s" "${args[@]}" < "$in" 2>/dev/null | tr -d '\r' > "$out"; rc=${PIPESTATUS[0]}
+    { [ "$rc" -eq 0 ] && tr -d '\r' < "${s%.ki}.expected" | cmp -s - "$out"; } || echo "  FAIL       $s (exit $rc)"
+    rm -f "$out"
 }
 check_error() {
     local s="$1" err rc n; shift
-    err="$("$@" "$s" < /dev/null 2>&1 >/dev/null)"; rc=$?
+    err="$(timeout "$KI_TIMEOUT" "$@" "$s" < /dev/null 2>&1 >/dev/null)"; rc=$?
     err="${err//$'\r'/}"
-    [ "$rc" -ne 0 ] || { echo "  FAIL(err)  $s (exit 0)"; return; }
+    # A reported error exits 1; a crash or sanitizer abort after the right text is not a pass.
+    [ "$rc" -eq 1 ] || { echo "  FAIL(err)  $s (exit $rc, expected 1)"; return; }
     while IFS= read -r n || [ -n "$n" ]; do
         n="${n%$'\r'}"
         case "$err" in *"$n"*) ;; *) echo "  FAIL(err)  $s (no '$n')"; return ;; esac
     done < "${s%.ki}.experr"
 }
 export -f check_golden check_error
+
+# KI_TIMEOUT=SECONDS bounds each program (default 300), so a hang fails instead of blocking the run.
+export KI_TIMEOUT="${KI_TIMEOUT:-300}"
+[[ "$KI_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { echo "test_release.sh: KI_TIMEOUT must be a positive integer, got '$KI_TIMEOUT'" >&2; exit 2; }
+command -v timeout >/dev/null 2>&1 || { echo "test_release.sh: 'timeout' (coreutils) is required" >&2; exit 2; }
 
 # run_suite <label> <runner argv...>   (the .ki path is appended to the runner); JOBS programs at a time
 JOBS="${JOBS:-$(( ($(nproc) + 2) / 3 ))}"
@@ -53,7 +63,12 @@ run_suite() {
         case "$label:$s" in *.exe:*/unit_sys_binary.ki) continue ;; esac   # drives cat, wc and od
         [ ! -f "${s%.ki}.expected" ] || goldens+=("$s")
     done
-    for s in tests/errors/*.ki; do [ ! -f "${s%.ki}.experr" ] || errors+=("$s"); done
+    for s in tests/errors/*.ki; do
+        # errors/inlinefn_* test the inlining of InlineFunction itself (its limits are compile errors only while
+        # inlining is on), so they cannot pass in a KIRITO_NO_INLINE run; every other case must.
+        case "${KIRITO_NO_INLINE:-}:$s" in ?*:tests/errors/inlinefn_*) continue ;; esac
+        [ ! -f "${s%.ki}.experr" ] || errors+=("$s")
+    done
     [ "${#goldens[@]}" -gt 0 ] && [ "${#errors[@]}" -gt 0 ] || { echo "test_release.sh: no test programs found" >&2; return 1; }
     failures="$(printf '%s\0' "${goldens[@]}" | xargs -0 -P "$JOBS" -I{} bash -c 'check_golden "$@"' _ {} "$@"
                 printf '%s\0' "${errors[@]}" | xargs -0 -P "$JOBS" -I{} bash -c 'check_error "$@"' _ {} "$@")"

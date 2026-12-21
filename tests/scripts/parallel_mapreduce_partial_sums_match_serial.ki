@@ -1,0 +1,27 @@
+# Map-reduce over workers: range(n) is split into k chunks, each worker returns its partial sum, and the joined
+# total must equal n * (n - 1) // 2. The eight (n, k) shapes are the ones the C++ test_parallel_random drew
+# from std::mt19937(0xC0FFEE) (n = 40 + r % 260, k = 1 + r % 6); the expected totals come from that formula,
+# computed independently.
+var io = import("io")
+var parallel = import("parallel")
+var partial = Function(lo, hi):
+    var s = 0
+    var i = lo
+    while i < hi:
+        s = s + i
+        i = i + 1
+    return s
+if argmain:
+    for shape in [[204, 2], [191, 6], [260, 4], [108, 3], [166, 4], [247, 4], [46, 2], [189, 4]]:
+        var n = shape[0]
+        var k = shape[1]
+        var chunk = (n + k - 1) // k
+        var tasks = []
+        var lo = 0
+        while lo < n:
+            tasks.append(parallel.spawn(partial, lo, min(lo + chunk, n)))
+            lo = lo + chunk
+        var total = 0
+        for t in tasks:
+            total = total + t.join()
+        io.print(n, k, total)

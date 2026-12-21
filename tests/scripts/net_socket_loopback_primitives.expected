@@ -1,0 +1,13 @@
+udp sendto/recvfrom [sent, text, from host] -> [9, 'hello udp', '127.0.0.1']
+udp binary [type, equal, address length] -> ['Bytes', True, 2]
+connected udp send -> connected
+socketpair both ways -> ['ab', 'ba']
+tcp peer is the client [host, same port] -> ['127.0.0.1', True]
+shutdown write: [data, length at EOF] -> ['bye', 0]
+non-blocking recv with nothing pending -> throws recv failed
+gethostname is not empty -> True
+getaddrinfo of a literal [count >= 1, host, port] -> [True, '127.0.0.1', 80]
+gethostbyname of a literal -> 127.0.0.1
+ipv6 loopback (or no IPv6 stack) -> v6/inet6
+random datagrams round-tripped of 400 -> 400
+200 unclosed sockets -> ok

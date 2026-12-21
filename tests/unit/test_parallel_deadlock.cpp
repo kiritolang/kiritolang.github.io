@@ -4,6 +4,7 @@
 // close/drain semantics, that timeouts never block unboundedly, and a producer/consumer stress run.
 
 #include <atomic>
+#include <chrono>
 #include <string>
 #include <thread>
 #include <vector>
@@ -13,6 +14,15 @@
 using namespace kitest;
 using namespace kirito;
 
+// Returns once the thread that set `started` just before its blocking call has had time to block in it, and
+// checks that it has not returned (`result` still -1). Without this, shutdown() could run before the thread
+// reached the primitive, which tests the "already aborted" entry check instead of waking a blocked waiter.
+static void awaitBlocked(const std::atomic<bool>& started, const std::atomic<int>& result) {
+    while (!started.load()) std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(result.load() == -1);
+}
+
 int main() {
     // shutdown() wakes a worker blocked in ANY primitive (the abort-on-shutdown contract). A raw
     // thread blocks; shutdown() aborts; the op returns Aborted and the thread exits within budget.
@@ -20,7 +30,13 @@ int main() {
         KiritoDispatcher disp;
         auto q = disp.createQueue(0);
         std::atomic<int> r{-1};
-        std::thread t([&] { std::string out; r = static_cast<int>(q->get(true, std::nullopt, out)); });
+        std::atomic<bool> started{false};
+        std::thread t([&] {
+            std::string out;
+            started = true;
+            r = static_cast<int>(q->get(true, std::nullopt, out));
+        });
+        awaitBlocked(started, r);
         disp.shutdown();
         t.join();
         CHECK(r.load() == static_cast<int>(WaitResult::Aborted));
@@ -30,7 +46,9 @@ int main() {
         auto lock = disp.createLock();
         lock->acquire(true, std::nullopt);  // main holds it; the thread will block
         std::atomic<int> r{-1};
-        std::thread t([&] { r = static_cast<int>(lock->acquire(true, std::nullopt)); });
+        std::atomic<bool> started{false};
+        std::thread t([&] { started = true; r = static_cast<int>(lock->acquire(true, std::nullopt)); });
+        awaitBlocked(started, r);
         disp.shutdown();
         t.join();
         CHECK(r.load() == static_cast<int>(WaitResult::Aborted));
@@ -39,7 +57,9 @@ int main() {
         KiritoDispatcher disp;
         auto ev = disp.createEvent();
         std::atomic<int> r{-1};
-        std::thread t([&] { r = static_cast<int>(ev->wait(std::nullopt)); });
+        std::atomic<bool> started{false};
+        std::thread t([&] { started = true; r = static_cast<int>(ev->wait(std::nullopt)); });
+        awaitBlocked(started, r);
         disp.shutdown();
         t.join();
         CHECK(r.load() == static_cast<int>(WaitResult::Aborted));
@@ -48,7 +68,9 @@ int main() {
         KiritoDispatcher disp;
         auto sem = disp.createSemaphore(0);  // no permits => acquire blocks
         std::atomic<int> r{-1};
-        std::thread t([&] { r = static_cast<int>(sem->acquire(true, std::nullopt)); });
+        std::atomic<bool> started{false};
+        std::thread t([&] { started = true; r = static_cast<int>(sem->acquire(true, std::nullopt)); });
+        awaitBlocked(started, r);
         disp.shutdown();
         t.join();
         CHECK(r.load() == static_cast<int>(WaitResult::Aborted));
@@ -58,6 +80,8 @@ int main() {
         auto bar = disp.createBarrier(2);  // only one party arrives => blocks
         std::atomic<int> r{-1};
         std::thread t([&] { int64_t idx = -1; r = static_cast<int>(bar->wait(std::nullopt, idx)); });
+        while (bar->nwaiting() != 1) std::this_thread::yield();   // the barrier itself says it is waiting
+        CHECK(r.load() == -1);
         disp.shutdown();
         t.join();
         CHECK(r.load() == static_cast<int>(WaitResult::Aborted));
