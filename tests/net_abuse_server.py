@@ -9,7 +9,9 @@ endpoints so the Kirito `net` client can be tested against them:
     /loop           — 302 Location: <self>, forever (redirect loop)
     /garbage        — non-HTTP bytes on the wire
 
-Bound to 127.0.0.1 only. Usage:  python3 net_abuse_server.py <port>
+Bound to 127.0.0.1 only. Usage:  python3 net_abuse_server.py <port> [--portfile <path>]
+With --portfile and port 0 the system chooses the port, which is written to <path> once the server listens
+(a guessed port can be in use, and a fixed wait for the server can be too short on a loaded machine).
 """
 import os
 import socket
@@ -92,11 +94,24 @@ def handle(conn, addr):
 
 
 def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 20080
+    args = sys.argv[1:]
+    portfile = None
+    if len(args) == 3 and args[1] == "--portfile":
+        portfile = args[2]
+        args = args[:1]
+    if len(args) != 1:
+        sys.exit("usage: net_abuse_server.py <port> [--portfile <path>]")
+    port = int(args[0])
+    if portfile is not None and port != 0:
+        sys.exit("net_abuse_server.py: --portfile needs port 0 (the system chooses the port)")
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", port))
     srv.listen(16)
+    if portfile is not None:
+        with open(portfile + ".tmp", "w") as f:
+            f.write(str(srv.getsockname()[1]))
+        os.replace(portfile + ".tmp", portfile)
     srv.settimeout(30.0)     # exit after 30s idle so a leaked instance dies eventually
     while True:
         try:

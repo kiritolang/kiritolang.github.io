@@ -44,36 +44,24 @@ if pyProbe["code"] != 0:
     io.print("OK http_client_abuse")
     sys.exit(0)
 
-# Pick a port derived from the process time — cheap uniqueness without needing a rand fresh seed.
+# The server takes a port the system chooses and writes it to `portfile` once it listens (a port guessed from the
+# clock can be in use, and under a loaded parallel test run python3 can take several seconds to start).
 var time = import("time")
-var port = 30000 + (time.timens() % 20000)
-
-# `sys.shell` here — we could use createprocess but shell lets us background trivially. However we
-# need the server to keep running across our calls; use createprocess with a background wrapper.
-# Simplest: use sys.shell to spawn `python3 net_abuse_server.py <port>` in the background, then
-# poll a TCP connect until it accepts.
-var pidHolder = path.join(path.gettempdir(), "kirito_httpc_abuse_" + String(port) + ".pid")
-var startCmd = "python3 '" + server + "' " + String(port) + " > /dev/null 2>&1 & echo $! > '" + pidHolder + "'"
+var tag = String(time.timens())
+var portfile = path.join(path.gettempdir(), "kirito_httpc_abuse_" + tag + ".port")
+var pidHolder = path.join(path.gettempdir(), "kirito_httpc_abuse_" + tag + ".pid")
+var startCmd = "python3 '" + server + "' 0 --portfile '" + portfile + "' > /dev/null 2>&1 & echo $! > '" + pidHolder + "'"
 discard sys.shell(startCmd, None, "", 5)
 
-# Poll: keep trying to open a TCP connection until the server is up (or 5 sec elapses).
-var up = False
-var attempt = 0
-while attempt < 50 and not up:
-    var s = net.Socket()
-    try:
-        s.settimeout(0.1)
-        s.connect("127.0.0.1", port)
-        s.close()
-        up = True
-    catch:
-        try:
-            s.close()
-        catch:
-            pass
-        time.sleep(0.1)
-    attempt = attempt + 1
-assert up, "abuse server started on port " + String(port)
+var waited = 0
+while not path.exists(portfile) and waited < 600:
+    time.sleep(0.1)
+    waited = waited + 1
+assert path.exists(portfile), "abuse server wrote its port within 60 s"
+var pf = io.open(portfile, "r")
+var port = Integer(pf.read().strip())
+pf.close()
+discard path.remove(portfile)
 
 var base = "http://127.0.0.1:" + String(port)
 
