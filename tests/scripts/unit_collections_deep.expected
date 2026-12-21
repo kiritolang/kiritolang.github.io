@@ -4,13 +4,13 @@ boom
 3
 1
 index: value not in List
-union expects an iterable
-intersection expects an iterable
-difference expects an iterable
-symmetricdifference expects an iterable
-issubset expects an iterable
-issuperset expects an iterable
-isdisjoint expects an iterable
+union() missing required argument 'other'
+intersection() missing required argument 'other'
+difference() missing required argument 'other'
+symmetricdifference() missing required argument 'other'
+issubset() missing required argument 'other'
+issuperset() missing required argument 'other'
+isdisjoint() missing required argument 'other'
 0
 index: value not in List
 remove: value not in List

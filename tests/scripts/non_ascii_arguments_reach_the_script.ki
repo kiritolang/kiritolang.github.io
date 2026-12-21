@@ -1,0 +1,6 @@
+# Command-line arguments that are not ASCII reach `arglist` as the same text, character for character (on Windows
+# from the UTF-16 command line, whatever the code page).
+var io = import("io")
+io.print(len(arglist))
+for a in arglist:
+    io.print(len(a), a, a.encode().hex())

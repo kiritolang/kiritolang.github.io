@@ -62,6 +62,6 @@ assert h.md5("") == "d41d8cd98f00b204e9800998ecf8427e", "md5 empty"
 # --- zlib round-trip ---
 var z = import("zlib")
 var payload = "the quick brown fox " * 20
-assert z.decompress(z.compress(payload)) == payload, "zlib round-trip"
+assert z.decompress(z.compress(payload)).decode() == payload, "zlib round-trip"
 
 io.print("OK")

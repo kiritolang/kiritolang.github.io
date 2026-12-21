@@ -138,8 +138,8 @@ ok(throws(Function(): return mg.group(5)), "group(OOB) throws")
 # String round-trip
 var s = "hello hello hello hello world!"
 var cz = zlib.compress(s)
-ok(type(cz) == "String", "zlib.compress(String) returns String")
-ok(zlib.decompress(cz) == s, "zlib String round-trip")
+ok(type(cz) == "Bytes", "zlib.compress(String) returns Bytes")
+ok(zlib.decompress(cz).decode() == s, "zlib String round-trip")
 ok(len(cz) < len(s), "zlib compresses repetitive data")
 
 # Bytes round-trip
@@ -150,8 +150,8 @@ ok(zlib.decompress(cb) == b, "zlib Bytes round-trip")
 
 # raw deflate/inflate
 var rd = zlib.deflate(s)
-ok(type(rd) == "String", "zlib.deflate(String) returns String")
-ok(zlib.inflate(rd) == s, "zlib deflate/inflate round-trip")
+ok(type(rd) == "Bytes", "zlib.deflate(String) returns Bytes")
+ok(zlib.inflate(rd).decode() == s, "zlib deflate/inflate round-trip")
 
 # Error on corrupt input
 ok(throws(Function(): return zlib.decompress(Bytes([0xFF, 0xFE, 0xFD]))),
@@ -163,8 +163,8 @@ ok(throws(Function(): return zlib.inflate(Bytes([0xFF, 0xFE, 0xFD]))),
 
 # String round-trip
 var gc = gzip.compress(s)
-ok(type(gc) == "String", "gzip.compress(String) returns String")
-ok(gzip.decompress(gc) == s, "gzip String round-trip")
+ok(type(gc) == "Bytes", "gzip.compress(String) returns Bytes")
+ok(gzip.decompress(gc).decode() == s, "gzip String round-trip")
 
 # Bytes round-trip
 var gbc = gzip.compress(b)
@@ -172,7 +172,7 @@ ok(type(gbc) == "Bytes", "gzip.compress(Bytes) returns Bytes")
 ok(gzip.decompress(gbc) == b, "gzip Bytes round-trip")
 
 # Aliases: gzip() / gunzip()
-ok(gzip.gunzip(gzip.gzip(s)) == s, "gzip()/gunzip() alias round-trip")
+ok(gzip.gunzip(gzip.gzip(s)).decode() == s, "gzip()/gunzip() alias round-trip")
 
 # Error on corrupt input
 ok(throws(Function(): return gzip.decompress(Bytes([0xFF, 0xFE, 0xFD]))),

@@ -259,7 +259,6 @@ inline Handle BytesVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
     // apply(fn) — a new Bytes with `fn` applied to each byte (fn takes/returns an Integer 0..255).
     if (name == "apply")
         return makeMethod(vm, "apply", {"fn"}, [self, self_b](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("apply expects a function");
             Handle fn = a[0];
             std::string src = self_b(vm, self).data;
             std::string out;
@@ -274,7 +273,7 @@ inline Handle BytesVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
                 out += static_cast<char>(static_cast<unsigned char>(r));
             }
             return vm.alloc(std::make_unique<BytesVal>(std::move(out)));
-        }, std::vector<Handle>{self});
+        }, std::vector<Handle>{self}, 1);
     // serialization: round-trip the raw bytes as a latin-1 String (lossless byte<->code-point).
     if (name == "_getstate_")
         return makeMethod(vm, "_getstate_", {}, [self, self_b](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -328,22 +327,14 @@ inline Handle makeBytes(KiritoVM& vm, Handle x, const std::string& enc = "utf-8"
     return vm.alloc(std::make_unique<BytesVal>(std::move(out)));
 }
 
-// The String-or-Bytes "byte-transparent" duality, shared by the hash/zlib/gzip modules so each
-// needn't re-roll it: a raw byte view of an argument, and a result wrapped to match the input type.
-// argStringOrBytes returns a reference valid while the argument object lives (the caller keeps it
-// rooted). makeStringOrBytes maps Bytes->Bytes / String->String so codecs stay byte-exact on binary.
+// The raw bytes of a String-or-Bytes argument (a String gives its UTF-8 bytes), shared by the modules that
+// take either (hash, zlib, gzip, crypto). The reference is valid while the argument object lives (the caller
+// keeps it rooted).
 inline const std::string& argStringOrBytes(KiritoVM& vm, Handle h, const char* who) {
     Object& o = vm.arena().deref(h);
     if (o.kind() == ValueKind::String) return static_cast<StrVal&>(o).value();
     if (auto* b = dynamic_cast<BytesVal*>(&o)) return b->data;
     throw KiritoError(std::string(who) + " expects a String or Bytes");
-}
-// The String form holds the codec's output as it is, which for compressed data is not UTF-8: the one place a
-// String may hold other bytes, which the documented String-in/String-out contract of zlib and gzip requires.
-inline Handle makeStringOrBytes(KiritoVM& vm, Handle templateInput, std::string out) {
-    if (dynamic_cast<BytesVal*>(&vm.arena().deref(templateInput)))
-        return vm.alloc(std::make_unique<BytesVal>(std::move(out)));
-    return detail::makeKnownString(vm, std::move(out));
 }
 
 // Base64 (RFC 4648). urlSafe swaps the `+/` alphabet for `-_` (§5); pad toggles the trailing `=`.

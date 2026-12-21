@@ -372,14 +372,14 @@ ok(dump.loads(data = dump.dumps(value = [6, 7]))[0] == 6, "dump kwargs value/dat
 # =====================================================================================  zlib
 # Round-trip String AND Bytes (fresh payloads), same TYPE out.
 var zmsg = "kirito-rocks-" * 500
-ok(zlib.decompress(zlib.compress(zmsg)) == zmsg, "zlib String round-trip")
-ok(type(zlib.compress(zmsg)) == "String", "zlib String -> String")
+ok(zlib.decompress(zlib.compress(zmsg)).decode() == zmsg, "zlib String round-trip")
+ok(type(zlib.compress(zmsg)) == "Bytes", "zlib String -> Bytes")
 var zby = zmsg.encode()
 ok(zlib.decompress(zlib.compress(zby)) == zby, "zlib Bytes round-trip")
 ok(type(zlib.compress(zby)) == "Bytes", "zlib Bytes -> Bytes")
 ok(type(zlib.decompress(zlib.compress(zby))) == "Bytes", "zlib Bytes decompress -> Bytes")
 # Empty.
-ok(zlib.decompress(zlib.compress("")) == "", "zlib empty String round-trip")
+ok(zlib.decompress(zlib.compress("")).decode() == "", "zlib empty String round-trip")
 ok(zlib.decompress(zlib.compress(Bytes([]))) == Bytes([]), "zlib empty Bytes round-trip")
 # Raw deflate/inflate round-trip + type.
 ok(zlib.inflate(zlib.deflate(zby)) == zby, "zlib raw deflate/inflate round-trip")
@@ -399,19 +399,19 @@ ok(throws(Function(): return zlib.decompress(zct)), "zlib corrupted trailer thro
 # Non-bytes argument throws.
 ok(throws(Function(): return zlib.compress({})), "zlib rejects a Dict")
 # kwargs.
-ok(zlib.decompress(data = zlib.compress(data = "kw")) == "kw", "zlib kwargs data")
+ok(zlib.decompress(data = zlib.compress(data = "kw")).decode() == "kw", "zlib kwargs data")
 
 # =====================================================================================  gzip
 # Round-trip String AND Bytes, same TYPE out (fresh payload).
-ok(gzip.decompress(gzip.compress(zmsg)) == zmsg, "gzip String round-trip")
-ok(type(gzip.compress(zmsg)) == "String", "gzip String -> String")
+ok(gzip.decompress(gzip.compress(zmsg)).decode() == zmsg, "gzip String round-trip")
+ok(type(gzip.compress(zmsg)) == "Bytes", "gzip String -> Bytes")
 ok(gzip.decompress(gzip.compress(zby)) == zby, "gzip Bytes round-trip")
 ok(type(gzip.compress(zby)) == "Bytes", "gzip Bytes -> Bytes")
 # Aliases.
 ok(gzip.gunzip(gzip.gzip(zby)) == zby, "gzip/gunzip aliases round-trip")
 ok(gzip.gzip(zby) == gzip.compress(zby), "gzip alias == compress")
 # Empty.
-ok(gzip.decompress(gzip.compress("")) == "", "gzip empty round-trip")
+ok(gzip.decompress(gzip.compress("")).decode() == "", "gzip empty round-trip")
 # Header magic + CM.
 var gz = gzip.compress(zby)
 ok(gz[0] == 31 and gz[1] == 139 and gz[2] == 8, "gzip header magic + CM")
@@ -453,7 +453,7 @@ ok(throws(Function(): return gzip.decompress(gzt)), "gzip corrupted trailer thro
 ok(throws(Function(): return gzip.decompress(zlib.compress(zby))), "gzip on zlib stream throws")
 ok(throws(Function(): return zlib.decompress(gzip.compress(zby))), "zlib on gzip stream throws")
 # kwargs.
-ok(gzip.decompress(data = gzip.compress(data = "kw")) == "kw", "gzip kwargs data")
+ok(gzip.decompress(data = gzip.compress(data = "kw")).decode() == "kw", "gzip kwargs data")
 
 # =====================================================================================  time (determinism-safe)
 # A FRESH fixed instant: 2030-12-31 23:59:58 UTC.

@@ -179,20 +179,20 @@ assert hash.hash(None) == hash.hash(None)
 assert "unhashable type 'List'" in emsg(Function(): hash.hash([1, 2]))
 
 # ---------------------------------------------------------------------------
-# gzip: round-trip + type preservation
+# gzip: round-trip + Bytes results
 # ---------------------------------------------------------------------------
 
-# A String input yields a String; a Bytes input yields Bytes (same type as input).
-assert type(gzip.compress("hello")) == "String"
+# A String (its UTF-8 bytes) or Bytes input yields Bytes.
+assert type(gzip.compress("hello")) == "Bytes"
 assert type(gzip.compress(Bytes([1, 2, 3]))) == "Bytes"
 
 # Round-trip: empty, text, binary 0..255, large.
-assert gzip.decompress(gzip.compress("")) == ""
-assert gzip.decompress(gzip.compress("hello world")) == "hello world"
+assert gzip.decompress(gzip.compress("")).decode() == ""
+assert gzip.decompress(gzip.compress("hello world")).decode() == "hello world"
 assert gzip.decompress(gzip.compress(allbytes())) == allbytes()
-assert gzip.decompress(gzip.compress("x" * 100000)) == "x" * 100000
+assert gzip.decompress(gzip.compress("x" * 100000)).decode() == "x" * 100000
 # The gzip/gunzip verb aliases behave identically.
-assert gzip.gunzip(gzip.gzip("payload")) == "payload"
+assert gzip.gunzip(gzip.gzip("payload")).decode() == "payload"
 
 # Produces the RFC-1952 magic (0x1f 0x8b) and CM=deflate.
 var gz = gzip.compress(Bytes([65, 66, 67]))
@@ -237,18 +237,18 @@ assert threw(Function(): gzip.decompress(Bytes(gjunk)))
 # zlib: round-trip + raw deflate/inflate
 # ---------------------------------------------------------------------------
 
-assert type(zlib.compress("hi")) == "String"
+assert type(zlib.compress("hi")) == "Bytes"
 assert type(zlib.compress(Bytes([1, 2, 3]))) == "Bytes"
 
-assert zlib.decompress(zlib.compress("")) == ""
-assert zlib.decompress(zlib.compress("hello world")) == "hello world"
+assert zlib.decompress(zlib.compress("")).decode() == ""
+assert zlib.decompress(zlib.compress("hello world")).decode() == "hello world"
 assert zlib.decompress(zlib.compress(allbytes())) == allbytes()
-assert zlib.decompress(zlib.compress("y" * 100000)) == "y" * 100000
+assert zlib.decompress(zlib.compress("y" * 100000)).decode() == "y" * 100000
 
 # Raw DEFLATE (no zlib header) round-trips via inflate.
-assert zlib.inflate(zlib.deflate("hello world")) == "hello world"
+assert zlib.inflate(zlib.deflate("hello world")).decode() == "hello world"
 assert zlib.inflate(zlib.deflate(allbytes())) == allbytes()
-assert zlib.inflate(zlib.deflate("")) == ""
+assert zlib.inflate(zlib.deflate("")).decode() == ""
 
 # The zlib stream carries the RFC-1950 header; a raw deflate does not, so they differ.
 assert zlib.compress("payload data here") != zlib.deflate("payload data here")

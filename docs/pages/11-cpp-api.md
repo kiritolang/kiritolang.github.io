@@ -950,7 +950,7 @@ public:
     Value operator[](std::size_t i) const;       // same as at(i)
     Value at(std::size_t i) const;               // throws "fn missing argument N"
     Value opt(std::size_t i, Value dflt) const;  // substitutes a default
-    void  require(std::size_t n) const;          // throws "fn() expected at least N argument(s), got M"
+    void  require(std::size_t n) const;          // throws "fn() takes at least N positional argument(s) but M given"
     std::span<const Handle> raw() const;         // pass-through to the low-layer protocol
 };
 ```
@@ -1310,13 +1310,16 @@ inline Handle makeMethod(KiritoVM& vm,
                          std::vector<std::string> params,
                          NativeFn impl,
                          std::vector<Handle> captures = {},
-                         std::size_t minArgs = 0);
+                         std::size_t minArgs = 0,
+                         Arity arity = Arity::Fixed);
 ```
 
 Wraps a positional impl so it also accepts keyword arguments. `params` names the positional slots. A keyword
 call binds by name, fills skipped slots with `None` and drops unset trailing ones, so the impl receives a flat
-positional span **of varying length**: check it with `Args` or `requireArgs` before you index it. `minArgs` is the
-number of leading parameters that must not be skipped; a keyword call that omits one of them throws.
+positional span **of varying length**. `minArgs` is the number of leading parameters every call must supply:
+a call with fewer, positional or by keyword, throws `<name>() missing required argument '<param>'`, so the impl
+may index `a[0]` … `a[minArgs - 1]` without a check; check any later slot with `Args` before you index it. More
+positional arguments than `params` throw, unless `arity` is `Arity::Variadic`.
 `captures` keeps `self` (and other handles the closure uses) alive as long as the method object.
 
 Use it for anything reachable as `obj.method`. To give a method real defaults, build a signatured
@@ -1475,12 +1478,12 @@ inline std::vector<int64_t> sliceIndices(KiritoVM& vm, int64_t len,
 - **`argString` / `argInt`** — throw `"<who> expects a String"` / `"<who> expects an Integer"` on
   a type mismatch.
 - **`requireArgs`** — for methods whose fast path indexes a fixed `a[i]`, guard first with a clean
-  "expected at least N argument(s)" message rather than reading past the span.
+  "takes at least N positional argument(s) but M given" message rather than reading past the span.
 - **`sliceIndices`** — resolve `[start:stop:step]` to a concrete index list. Handles `None` bounds,
   negative indices, out-of-range clamping, and a negative step. Throws on a zero step. String, Bytes and List
   slicing use it.
-- **`argStringOrBytes`** / **`makeStringOrBytes`** (`bytes.hpp`) — read the raw bytes of either type, and wrap a
-  result in the type of the input. **`requireNoNulPath`** rejects a path with an embedded NUL byte.
+- **`argStringOrBytes`** (`bytes.hpp`) — read the raw bytes of a String (its UTF-8) or a Bytes.
+  **`requireNoNulPath`** rejects a path with an embedded NUL byte.
 - **`toleranceSig(vm, rs)`** — the `(other, rel_tol = 1e-9, abs_tol = 0.0)` signature shared by every `compare`
   method; pair it with `floatClose`.
 
@@ -2432,7 +2435,7 @@ Keep the order in the order-sensitive kernels: the tests compare results bit for
 | `arena.hpp`, `pool.hpp` | `ObjectArena`; the small-object pool |
 | `builtins.hpp` | scalar values, `StrVal`, `SliceVal`, UTF-8 and stringify helpers |
 | `collections.hpp` | `ListVal`, `DictVal`, `SetVal`, `requireHashable`, `requireUsableKey`, `stringifyGuarded` |
-| `bytes.hpp` | `BytesVal`, `argStringOrBytes`, `makeStringOrBytes`, `base64Encode` |
+| `bytes.hpp` | `BytesVal`, `argStringOrBytes`, `base64Encode` |
 | `class_value.hpp` | `ClassValue`, `InstanceValue`, `SuperValue`, `binOpMethod`, `unOpMethod`, `isPrivateName` |
 | `environment.hpp`, `module.hpp` | `EnvValue`, `envLookup`; `ModuleValue` |
 | `function.hpp` | `NativeFn`, `NativeFnKw`, `NativeParam`, `NativeFunction`, `KiFunction` |

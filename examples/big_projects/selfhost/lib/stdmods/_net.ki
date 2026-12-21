@@ -9,9 +9,11 @@ var offline = Function(operation): throw operation + ": this build has no socket
 class Missing:                            # the default of a parameter the native type insists on
     pass
 var MISSING = Missing()
-var need = Function(method, values):
-    if any(map(Function(v): return type(v) == "Missing", values)):
-        throw method + "() expected at least " + String(len(values)) + " argument(s)"
+# The first of the required parameters `names` a call left out, by the wording of a native method.
+var need = Function(method, names, values):
+    for i in range(len(values)):
+        if type(values[i]) == "Missing":
+            throw method + "() missing required argument '" + names[i] + "'"
 
 # ---- sockets ----
 var FAMILIES = {"inet": "inet", "inet4": "inet", "ipv4": "inet", "inet6": "inet6", "ipv6": "inet6"}
@@ -58,7 +60,7 @@ var checkOpen = Function(s, method):
     if s._closed:
         throw method + ": socket is closed"
 var setFlag = Function(s, method, flag):
-    need(method, [flag])
+    need(method, ["flag"], [flag])
     discard _args.boolean(flag, method)
     transfer(s, method)
 
@@ -69,12 +71,12 @@ class Socket:
         self.istls = False
         self._closed = False
     var connect = Function(self, host = MISSING, port = MISSING):
-        need("connect", [host, port])
+        need("connect", ["host", "port"], [host, port])
         checkPort(port)
         checkHost(host, "connect: could not resolve host")
         transfer(self, "connect")
     var bind = Function(self, host = MISSING, port = MISSING):
-        need("bind", [host, port])
+        need("bind", ["host", "port"], [host, port])
         checkOpen(self, "bind")
         checkPort(port)
         checkName(_args.string(host, "argument"))
@@ -84,11 +86,11 @@ class Socket:
         transfer(self, "listen")
     var accept = Function(self): return transfer(self, "accept")
     var send = Function(self, data = MISSING):
-        need("send", [data])
+        need("send", ["data"], [data])
         checkPayload(data, "send")
         transfer(self, "send")
     var sendto = Function(self, data = MISSING, host = MISSING, port = MISSING):
-        need("sendto", [data, host, port])
+        need("sendto", ["data", "host", "port"], [data, host, port])
         checkPayload(data, "sendto")
         checkPort(port)
         checkHost(host, "sendto: could not resolve host")
@@ -101,7 +103,7 @@ class Socket:
         transfer(self, "recvfrom")
     var recvall = Function(self): return transfer(self, "recvall")
     var settimeout = Function(self, seconds = MISSING):
-        need("settimeout", [seconds])
+        need("settimeout", ["seconds"], [seconds])
         if not (_args.number(seconds, "settimeout") >= 0):
             throw "settimeout: seconds must be >= 0"
         checkOpen(self, "settimeout")
@@ -112,13 +114,13 @@ class Socket:
     var getsockname = Function(self): return transfer(self, "getsockname")
     var getpeername = Function(self): return transfer(self, "getpeername")
     var setsockopt = Function(self, option = MISSING, value = MISSING):
-        need("setsockopt", [option, value])
+        need("setsockopt", ["option", "value"], [option, value])
         discard _args.string(option, "argument")
         checkInt(value, "setsockopt: value")
         checkOption("setsockopt", option, OPTIONS)
         transfer(self, "setsockopt")
     var getsockopt = Function(self, option = MISSING):
-        need("getsockopt", [option])
+        need("getsockopt", ["option"], [option])
         checkOption("getsockopt", option, READABLE_OPTIONS)
         transfer(self, "getsockopt")
     var setreuseaddr = Function(self, flag = MISSING): return setFlag(self, "setreuseaddr", flag)
@@ -296,18 +298,23 @@ var sessionRequest = Function(session, method, url, options):
     checked["headers"] = textPairs(session.headers) + checked["headers"]
     discard checkUrl(url)
     perform(method, url, checked, Dict(textPairs(session.cookies) + checked["cookies"]))
+# A Session's verb method: the native requires the URL, so a call without one is refused before it is checked.
+var verb = Function(session, name, method, url, opts):
+    need(name, ["url"], [url])
+    return sessionRequest(session, method, _args.string(url, "url"), opts)
 class Session:
     var _init_ = Function(self):
         self.headers = {}
         self.cookies = {}
-    var get = Function(self, url, opts = None): return sessionRequest(self, "GET", _args.string(url, "url"), opts)
-    var post = Function(self, url, opts = None): return sessionRequest(self, "POST", _args.string(url, "url"), opts)
-    var put = Function(self, url, opts = None): return sessionRequest(self, "PUT", _args.string(url, "url"), opts)
-    var delete = Function(self, url, opts = None): return sessionRequest(self, "DELETE", _args.string(url, "url"), opts)
-    var patch = Function(self, url, opts = None): return sessionRequest(self, "PATCH", _args.string(url, "url"), opts)
-    var head = Function(self, url, opts = None): return sessionRequest(self, "HEAD", _args.string(url, "url"), opts)
-    var options = Function(self, url, opts = None): return sessionRequest(self, "OPTIONS", _args.string(url, "url"), opts)
-    var request = Function(self, method, url, opts = None):
+    var get = Function(self, url = MISSING, opts = None): return verb(self, "get", "GET", url, opts)
+    var post = Function(self, url = MISSING, opts = None): return verb(self, "post", "POST", url, opts)
+    var put = Function(self, url = MISSING, opts = None): return verb(self, "put", "PUT", url, opts)
+    var delete = Function(self, url = MISSING, opts = None): return verb(self, "delete", "DELETE", url, opts)
+    var patch = Function(self, url = MISSING, opts = None): return verb(self, "patch", "PATCH", url, opts)
+    var head = Function(self, url = MISSING, opts = None): return verb(self, "head", "HEAD", url, opts)
+    var options = Function(self, url = MISSING, opts = None): return verb(self, "options", "OPTIONS", url, opts)
+    var request = Function(self, method = MISSING, url = MISSING, opts = None):
+        need("request", ["method", "url"], [method, url])
         discard _args.string(url, "url")
         return sessionRequest(self, _args.string(method, "method"), url, opts)
     var _str_ = Function(self): return "<Session>"

@@ -4,9 +4,10 @@
 # PATH and read here with file(STRINGS) so the token list never touches this invocation's own
 # command line — each line becomes exactly one element of _script_args, so a token may contain
 # spaces or be option-shaped (e.g. `--`) and still reach the script intact. (file(STRINGS) skips
-# blank lines, so an empty-string argv token cannot be expressed via the sidecar.)
+# blank lines, so an empty-string argv token cannot be expressed via the sidecar; without ENCODING it
+# drops every byte that is not ASCII.)
 if(DEFINED ARGSFILE AND NOT ARGSFILE STREQUAL "")
-    file(STRINGS ${ARGSFILE} _script_args)
+    file(STRINGS ${ARGSFILE} _script_args ENCODING UTF-8)
 else()
     set(_script_args)
 endif()

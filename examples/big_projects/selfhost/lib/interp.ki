@@ -444,7 +444,6 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["hasentropy", [], 0, Function(a): return hostRandom.hasentropy()],
     ["text", ["data", "source", "start"], 3, Function(a): return outsideText(a[0], a[1], a[2])],
     ["escapedtext", ["data"], 1, Function(a): return escapedText(a[0])],
-    ["stringcodec", ["module", "name", "data"], 3, Function(a): return stringCodec(a[0], a[1], a[2])],
     ["floatbits", ["x"], 1, Function(a): return floats.floatBits(a[0])],
     ["bitsfloat", ["bits"], 1, Function(a): return floats.bitsFloat(a[0])],
     ["instancehash", ["v"], 1, Function(a): return a[0]._hash_()]]      # with the host's rules and errors
@@ -473,14 +472,6 @@ var pathModule = Function(St):
     out["join"] = Native(St, "join", pathJoin)
     out["executable"] = hostPath.executable
     return out
-# zlib's and gzip's String form: a String holding the codec's output as it is, which a guest cannot make (a guest's
-# String is UTF-8, and compressed data is not), so the host's codec gives it (bytes.hpp makeStringOrBytes).
-var hostZlib = import("zlib")
-var hostGzip = import("gzip")
-var STRING_CODECS = {"zlib": {"compress": hostZlib.compress, "decompress": hostZlib.decompress, "deflate": hostZlib.deflate,
-                              "inflate": hostZlib.inflate},
-                     "gzip": {"compress": hostGzip.compress, "decompress": hostGzip.decompress}}
-var stringCodec = Function(module, name, data): return STRING_CODECS[module][name](data)
 var osModule = Function(St):
     var out = wrapped(St, OS)
     out["flatten"] = Native(St, "flatten", Function(St2, a, k): return graph.flatten(a[0], a[1]))

@@ -55,7 +55,7 @@ must_throw("gzip wrong arg type", Function(): return gzip.compress([1, 2, 3]))
 must_throw("crc32 wrong type", Function(): return hash.crc32(None))
 # a corrupted-mid-stream gzip (flip a byte) must be caught, not crash
 var good = gzip.compress("the quick brown fox " * 50)
-var corrupt = good[0:100] + Bytes("ZZZZZ", "ascii").decode("ascii") + good[105:]
+var corrupt = good[0:100] + Bytes("ZZZZZ", "ascii") + good[105:]
 must_throw("gunzip CRC/data corruption", Function(): return gzip.decompress(corrupt))
 
 # --- dump: corrupt / truncated blobs ---------------------------------------------------------

@@ -485,16 +485,18 @@ var applied = Function(xs, f):
     for x in xs:
         out.append(callValue(f, [x], NO_KEYWORDS))
     return out
-var LIST = {"append": [["item"], 1, "append expected 1 argument", Function(xs, a): return xs.append(a[0])],
+# Each method is [its parameters, how many of them are required, the message for a call with fewer or None for the
+# native's `<name>() missing required argument '<parameter>'`, its implementation].
+var LIST = {"append": [["item"], 1, None, Function(xs, a): return xs.append(a[0])],
     "pop": [["index"], 0, "", Function(xs, a): return xs.pop() if len(a) == 0 else xs.pop(a[0])],
-    "insert": [["index", "item"], 2, "insert expects (index, item)", listInsert],
-    "remove": [["value"], 1, "remove expects a value", listRemove],
-    "index": [["value", "start", "end"], 1, "index expects a value", listIndex],
-    "count": [["value"], 1, "count expected 1 argument", Function(xs, a): return count(xs, a[0])],
-    "extend": [["iterable"], 1, "extend expects an iterable", extend],
+    "insert": [["index", "item"], 2, None, listInsert],
+    "remove": [["value"], 1, None, listRemove],
+    "index": [["value", "start", "end"], 1, None, listIndex],
+    "count": [["value"], 1, None, Function(xs, a): return count(xs, a[0])],
+    "extend": [["iterable"], 1, None, extend],
     "reverse": [[], 0, "", listReverse],
     "sort": [["key", "reverse"], 0, "", listSort],
-    "apply": [["fn"], 1, "apply expects a function", Function(xs, a): return applied(xs, a[0])],
+    "apply": [["fn"], 1, None, Function(xs, a): return applied(xs, a[0])],
     "copy": [[], 0, "", Function(xs, a): return xs[:]],
     "clear": [[], 0, "", Function(xs, a): return emptied(xs)]}
 
@@ -534,16 +536,16 @@ var dictItems = Function(d, a): return d.items()
 var dictCopy = Function(d, a): return Dict(dictItems(d, a))
 var dictApply = Function(d, a):
     return Dict(List(map(Function(pair): return [pair[0], callValue(a[0], [pair[1]], NO_KEYWORDS)], dictItems(d, a))))
-var DICT = {"get": [["key", "default"], 1, "get expects a key", Function(d, a): return d[a[0]] if a[0] in d else at(a, 1)],
+var DICT = {"get": [["key", "default"], 1, None, Function(d, a): return d[a[0]] if a[0] in d else at(a, 1)],
     "keys": [[], 0, "", Function(d, a): return List(d)],
     "values": [[], 0, "", Function(d, a): return d.values()],
     "items": [[], 0, "", dictItems],
-    "pop": [["key", "default"], 1, "pop expects a key", dictPop],
+    "pop": [["key", "default"], 1, None, dictPop],
     "popitem": [[], 0, "", Function(d, a): return d.popitem()],
-    "setdefault": [["key", "default"], 1, "setdefault expected at least 1 argument", dictSetDefault],
-    "update": [["other"], 1, "update expected 1 argument", dictUpdate],
-    "remove": [["key"], 1, "remove expects a key", dictRemove],
-    "apply": [["fn"], 1, "apply expects a function", dictApply],
+    "setdefault": [["key", "default"], 1, None, dictSetDefault],
+    "update": [["other"], 1, None, dictUpdate],
+    "remove": [["key"], 1, None, dictRemove],
+    "apply": [["fn"], 1, None, dictApply],
     "copy": [[], 0, "", dictCopy],
     "clear": [[], 0, "", dictClear]}
 
@@ -569,16 +571,16 @@ var setClear = Function(s, a):
         discard s.pop()
 # An operation with another iterable.
 var withOther = Function(name, f):
-    return [["other"], 1, name + " expects an iterable", Function(s, a): return f(s, Set(values.elements(values.iterable(a[0], name + " expects an iterable"))))]
-var SET = {"add": [["value"], 1, "add expected 1 argument", Function(s, a): return s.add(a[0])],
-    "discard": [["value"], 1, "discard expects a value", Function(s, a): return s.discard(a[0])],
-    "remove": [["value"], 1, "remove expects a value", setRemove],
-    "contains": [["value"], 1, "contains expected 1 argument", Function(s, a): return a[0] in s],
+    return [["other"], 1, None, Function(s, a): return f(s, Set(values.elements(values.iterable(a[0], name + " expects an iterable"))))]
+var SET = {"add": [["value"], 1, None, Function(s, a): return s.add(a[0])],
+    "discard": [["value"], 1, None, Function(s, a): return s.discard(a[0])],
+    "remove": [["value"], 1, None, setRemove],
+    "contains": [["value"], 1, None, Function(s, a): return a[0] in s],
     "pop": [[], 0, "", Function(s, a): return s.pop()],
     "clear": [[], 0, "", setClear],
     "copy": [[], 0, "", Function(s, a): return selected(s, Function(x): return True)],
-    "apply": [["fn"], 1, "apply expects a function", Function(s, a): return Set(applied(s, a[0]))],
-    "union": [["other"], 1, "union expects an iterable", union],
+    "apply": [["fn"], 1, None, Function(s, a): return Set(applied(s, a[0]))],
+    "union": [["other"], 1, None, union],
     "intersection": withOther("intersection", Function(s, o): return selected(s, Function(x): return x in o)),
     "difference": withOther("difference", difference),
     "symmetricdifference": withOther("symmetricdifference", Function(s, o): return union(difference(s, o), [difference(o, s)])),
@@ -596,8 +598,7 @@ var searched = Function(name, find, missing):
         if i < 0 and missing:
             throw "substring not found"
         return i
-    return [["sub", "start", "end"], 1, atLeast(name, 1), run]
-var atLeast = Function(name, n): return name + "() expected at least " + String(n) + " argument(s)"
+    return [["sub", "start", "end"], 1, None, run]
 var split = Function(s, a):
     var limit = at(a, 1)
     limit = -1 if limit == None else need(limit, "Integer", "split expects an Integer")
@@ -681,28 +682,28 @@ var STRING = {"upper": [[], 0, "", Function(s, a): return _strUpper(s)],
     "lower": [[], 0, "", Function(s, a): return _strLower(s)],
     "strip": stripped("strip", True, True), "lstrip": stripped("lstrip", True, False), "rstrip": stripped("rstrip", False, True),
     "split": [["sep", "maxsplit"], 0, "", split],
-    "join": [["iterable"], 1, atLeast("join", 1), join],
-    "replace": [["old", "new", "count"], 2, atLeast("replace", 2),
+    "join": [["iterable"], 1, None, join],
+    "replace": [["old", "new", "count"], 2, None,
         Function(s, a): return _replace(s, text(a[0], "replace"), text(a[1], "replace"), need(at(a, 2, -1), "Integer", "replace expects an Integer"))],
-    "startswith": [["prefix", "start", "end"], 1, atLeast("startswith", 1), startsWith],
-    "endswith": [["suffix", "start", "end"], 1, atLeast("endswith", 1), endsWith],
+    "startswith": [["prefix", "start", "end"], 1, None, startsWith],
+    "endswith": [["suffix", "start", "end"], 1, None, endsWith],
     "find": searched("find", _find, False), "rfind": searched("rfind", _rfind, False),
     "index": searched("index", _find, True), "rindex": searched("rindex", _rfind, True),
-    "count": [["sub", "start", "end"], 1, atLeast("count", 1), Function(s, a): return _count(s, text(a[0], "count"), at(a, 1), at(a, 2))],
+    "count": [["sub", "start", "end"], 1, None, Function(s, a): return _count(s, text(a[0], "count"), at(a, 1), at(a, 2))],
     "isdigit": all_(_isDigitCh), "isalpha": all_(_isAlphaCh), "isalnum": all_(_isAlnumCh), "isspace": all_(_isSpaceCh),
     "islower": [[], 0, "", Function(s, a): return _hasCasedAllLower(s)],
     "isupper": [[], 0, "", Function(s, a): return _hasCasedAllUpper(s)],
     "ljust": padded("ljust", Function(n): return 0), "rjust": padded("rjust", Function(n): return n),
     "center": padded("center", Function(n): return n // 2),
     "zfill": [["width"], 0, "", zfill],
-    "removeprefix": [["prefix"], 1, atLeast("removeprefix", 1), Function(s, a): return s[len(a[0]):] if startsWith(s, [text(a[0], "removeprefix")]) else s],
-    "removesuffix": [["suffix"], 1, atLeast("removesuffix", 1), Function(s, a): return s[:len(s) - len(a[0])] if endsWith(s, [text(a[0], "removesuffix")]) else s],
-    "partition": [["sep"], 1, atLeast("partition", 1), Function(s, a): return partition(s, _find(s, separator(a, "partition"), 0), a[0], [s, "", ""])],
-    "rpartition": [["sep"], 1, atLeast("rpartition", 1), Function(s, a): return partition(s, _rfind(s, separator(a, "rpartition")), a[0], ["", "", s])],
-    "levenshtein": [["other"], 1, atLeast("levenshtein", 1), levenshtein],
+    "removeprefix": [["prefix"], 1, None, Function(s, a): return s[len(a[0]):] if startsWith(s, [text(a[0], "removeprefix")]) else s],
+    "removesuffix": [["suffix"], 1, None, Function(s, a): return s[:len(s) - len(a[0])] if endsWith(s, [text(a[0], "removesuffix")]) else s],
+    "partition": [["sep"], 1, None, Function(s, a): return partition(s, _find(s, separator(a, "partition"), 0), a[0], [s, "", ""])],
+    "rpartition": [["sep"], 1, None, Function(s, a): return partition(s, _rfind(s, separator(a, "rpartition")), a[0], ["", "", s])],
+    "levenshtein": [["other"], 1, None, levenshtein],
     "format": [[], 0, "", strFormat],
     "encode": [["encoding"], 0, "", Function(s, a): return s.encode() if at(a, 0) == None else s.encode(a[0])],
-    "apply": [["fn"], 1, atLeast("apply", 1), stringApply]}
+    "apply": [["fn"], 1, None, stringApply]}
 
 # ---- Bytes, numbers, Slice ----
 var bytesApply = Function(b, a):
@@ -715,7 +716,7 @@ var bytesApply = Function(b, a):
     return Bytes(out)
 var BYTES = {"hex": [[], 0, "", Function(b, a): return b.hex()],
     "decode": [["encoding"], 0, "", Function(b, a): return b.decode() if at(a, 0) == None else b.decode(need(a[0], "String", "decode encoding expected String, got '" + typeName(a[0]) + "'"))],
-    "apply": [["fn"], 1, "apply expects a function", bytesApply],
+    "apply": [["fn"], 1, None, bytesApply],
     # The serialization pair, as native: the state is the bytes as latin-1 text, and a Bytes value is immutable once
     # built, so restoring state into an existing one is refused.
     "_getstate_": [[], 0, "", Function(b, a): return b.decode("latin-1")],
@@ -760,7 +761,7 @@ var sliceIndices = Function(s, a):
         return max(low, min(high, v + n if v < 0 else v))
     return [bound(s.start, high if step < 0 else low), bound(s.stop, low if step < 0 else high), step]
 var SLICE_FIELDS = ["start", "stop", "step"]
-var METHODS = {"Slice": {"indices": [["length"], 1, "indices() expected at least 1 argument(s), got 0", sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
+var METHODS = {"Slice": {"indices": [["length"], 1, None, sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
     "Float": {"compare": COMPARE, "repr": [[], 0, "", Function(x, a): return x.repr()]}}
 # Every method rejects surplus positional arguments but String.format, which takes any number.
 
@@ -772,13 +773,11 @@ var findMethod = Function(obj, name):
 var callHost = Function(obj, name, args, kwargs):
     var method = findMethod(obj, name)
     if len(kwargs) > 0:
-        args = values.withoutGaps(values.bindNative(args, kwargs, method[0], name, method[1], name not in values.SIGNATURED))
+        args = values.withoutGaps(values.bindNative(args, kwargs, method[0], name, method[1], False))
     if len(args) > len(method[0]) and method[3] != strFormat:
         throw name + "() takes at most " + String(len(method[0])) + " positional argument(s) but " + String(len(args)) + " given"
     if len(args) < method[1]:
-        throw method[2]
-    if len(args) > 1 and method[2] == name + " expected 1 argument":
-        throw method[2]
+        throw method[2] if method[2] != None else values.missingArgument(name, method[0], len(args), method[1])
     return method[3](obj, args)
 
 # The methods called `name` that take `count` positional arguments without further checks: type -> Function(object, args).

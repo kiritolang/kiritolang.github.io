@@ -195,7 +195,7 @@ int main() {
     {
         bool w = false;
         try { vm.runSource("needtwo(1)"); } catch (const KiritoError& e) {
-            w = std::string(e.what()).find("expected at least 2") != std::string::npos;
+            w = std::string(e.what()).find("takes at least 2 positional argument(s) but 1 given") != std::string::npos;
         }
         CHECK(w);
     }

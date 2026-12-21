@@ -4,8 +4,8 @@ format: auto then manual (allowed by design) ACCEPTED 11
 format: manual then auto (allowed by design) ACCEPTED 11
 min: default with values rejected: min() default applies only to a single iterable, not to 2 arguments
 max: default with values rejected: max() default applies only to a single iterable, not to 2 arguments
-min: default only rejected: min() expected at least 1 argument, got 0
-max: key only rejected: max() expected at least 1 argument, got 0
+min: default only rejected: min() takes at least 1 positional argument(s) but 0 given
+max: key only rejected: max() takes at least 1 positional argument(s) but 0 given
 Bytes: List with encoding rejected: Bytes(): an encoding applies only to a String, got List
 Bytes: Integer with encoding rejected: Bytes(): an encoding applies only to a String, got Integer
 Bytes: Bytes with encoding rejected: Bytes(): an encoding applies only to a String, got Bytes

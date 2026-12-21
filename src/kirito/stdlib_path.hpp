@@ -12,7 +12,7 @@
 #include "collections.hpp"
 #include "env_compat.hpp"   // the temp-directory variables, read under envMutex
 #include "native.hpp"
-#include "proc_compat.hpp"  // wideToUtf8 (Windows)
+#include "wide_compat.hpp"  // paths as UTF-8 text on every platform
 
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -33,10 +33,7 @@ inline std::string currentExecutablePath() {
     wchar_t buf[32768];
     DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
     if (n == 0 || n >= std::size(buf)) return "";
-    int need = WideCharToMultiByte(CP_UTF8, 0, buf, static_cast<int>(n), nullptr, 0, nullptr, nullptr);
-    std::string out(static_cast<std::size_t>(need), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, buf, static_cast<int>(n), out.data(), need, nullptr, nullptr);
-    return out;
+    return widecompat::toUtf8(std::wstring_view(buf, n), "the path of the interpreter");
 #elif defined(__APPLE__)
     uint32_t size = 0;
     _NSGetExecutablePath(nullptr, &size);
@@ -90,7 +87,7 @@ inline std::string firstTempDirectory(const char* op, const std::vector<TempDire
     std::string tried;
     for (const auto& c : candidates) {
         std::error_code ec;
-        if (c.value && std::filesystem::is_directory(*c.value, ec)) return *c.value;
+        if (c.value && std::filesystem::is_directory(widecompat::pathOf(*c.value), ec)) return *c.value;
         tried += (tried.empty() ? "" : ", ") + c.source + (c.value ? " ('" + *c.value + "')" : " (not set)");
     }
     throw KiritoError(std::string(op) + ": none of these is an existing directory: " + tried);
@@ -102,7 +99,7 @@ inline std::optional<std::string> platformTempDirectory() {
     wchar_t buf[MAX_PATH + 1];
     const DWORD n = ::GetTempPathW(static_cast<DWORD>(std::size(buf)), buf);
     if (n == 0 || n >= std::size(buf)) return std::nullopt;
-    std::string dir = proccompat::wideToUtf8(buf, static_cast<int>(n));
+    std::string dir = widecompat::toUtf8(std::wstring_view(buf, n), "the system's temporary directory");
     if (dir.size() > 3 && (dir.back() == '\\' || dir.back() == '/')) dir.pop_back();   // a drive root keeps its separator
     return dir;
 #else
@@ -129,7 +126,7 @@ inline std::vector<TempDirectoryCandidate> tempDirectoryCandidates() {
 // A name the file system gave as a String: it must be UTF-8 like any other outside bytes (Linux allows any bytes
 // but '/' and NUL in a name). `source` says where it was found.
 inline std::string fileSystemText(const std::filesystem::path& p, const std::string& source) {
-    return outsideText(p.string(), source, 0);
+    return outsideText(widecompat::pathText(p, source), source, 0);
 }
 
 // The largest mode chmod takes: the permission bits plus setuid, setgid and sticky.
@@ -214,20 +211,20 @@ public:
         // size to return).
         m.fn("exists", {{"path", "String"}}, "Bool", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::exists(pathArg(vm, a[0]), ec));
+            return Value(vm, std::filesystem::exists(widecompat::pathOf(pathArg(vm, a[0])), ec));
         });
         m.fn("isfile", {{"path", "String"}}, "Bool", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::is_regular_file(pathArg(vm, a[0]), ec));
+            return Value(vm, std::filesystem::is_regular_file(widecompat::pathOf(pathArg(vm, a[0])), ec));
         });
         m.fn("isdir", {{"path", "String"}}, "Bool", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::is_directory(pathArg(vm, a[0]), ec));
+            return Value(vm, std::filesystem::is_directory(widecompat::pathOf(pathArg(vm, a[0])), ec));
         });
         m.fn("getsize", {{"path", "String"}}, "Integer", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string p = pathArg(vm, a[0]);
             std::error_code ec;
-            auto sz = std::filesystem::file_size(p, ec);
+            auto sz = std::filesystem::file_size(widecompat::pathOf(p), ec);
             if (ec) throw KiritoError(pathFailure("getsize", p, ec));
             return Value(vm, static_cast<int64_t>(sz));
         });
@@ -239,7 +236,7 @@ public:
             // Manual increment(ec): the range-for's operator++ THROWS on a mid-iteration error, which
             // would break the "tolerant: missing/inaccessible -> []" contract.
             const std::string dir = pathArg(vm, a[0]);
-            std::filesystem::directory_iterator it(dir, ec), end;
+            std::filesystem::directory_iterator it(widecompat::pathOf(dir), ec), end;
             for (; !ec && it != end; it.increment(ec))
                 out.push(String(vm, fileSystemText(it->path().filename(), "a name in directory '" + dir + "'")));
             return out;
@@ -253,7 +250,7 @@ public:
             // keeps the walk going past an unreadable subtree rather than aborting the whole walk.
             auto opts = std::filesystem::directory_options::skip_permission_denied;
             const std::string dir = pathArg(vm, a[0]);
-            std::filesystem::recursive_directory_iterator it(dir, opts, ec), end;
+            std::filesystem::recursive_directory_iterator it(widecompat::pathOf(dir), opts, ec), end;
             for (; !ec && it != end; it.increment(ec)) {
                 std::error_code sec;
                 if (it->is_regular_file(sec) && !sec)
@@ -300,14 +297,15 @@ public:
         m.fn("mkdir", {{"path", "String"}, {"existok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string p = pathArg(vm, a[0]);
+            const std::filesystem::path fp = widecompat::pathOf(p);
             bool existok = Value(vm, a[1]).asBool("existok");
             std::error_code ec;
-            if (std::filesystem::exists(p, ec)) {
-                if (!std::filesystem::is_directory(p, ec)) throw KiritoError("mkdir: '" + p + "' exists and is not a directory");
+            if (std::filesystem::exists(fp, ec)) {
+                if (!std::filesystem::is_directory(fp, ec)) throw KiritoError("mkdir: '" + p + "' exists and is not a directory");
                 if (existok) return Value(vm, false);   // already existed — nothing created
                 throw KiritoError("mkdir: '" + p + "' already exists (pass existok = True to ignore)");
             }
-            std::filesystem::create_directories(p, ec);
+            std::filesystem::create_directories(fp, ec);
             if (ec) throw KiritoError(pathFailure("mkdir", p, ec));
             return Value(vm, true);
         });
@@ -319,7 +317,7 @@ public:
             std::string p = pathArg(vm, a[0]);
             bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
-            bool removed = std::filesystem::remove(p, ec);   // false = nothing was there (no error set)
+            bool removed = std::filesystem::remove(widecompat::pathOf(p), ec);   // false = nothing was there (no error set)
             // A path below a file does not exist: Windows says so, POSIX remove() says ENOTDIR.
             if (ec == std::errc::not_a_directory) ec.clear();
             if (ec) throw KiritoError(pathFailure("remove", p, ec));
@@ -336,7 +334,7 @@ public:
             std::string p = pathArg(vm, a[0]);
             bool missingok = Value(vm, a[1]).asBool("missingok");
             std::error_code ec;
-            auto count = std::filesystem::remove_all(p, ec);   // number of entries deleted (0 = absent)
+            auto count = std::filesystem::remove_all(widecompat::pathOf(p), ec);   // number of entries deleted (0 = absent)
             // As in remove: a path below a file does not exist, though POSIX remove_all says ENOTDIR.
             if (ec == std::errc::not_a_directory) { ec.clear(); count = 0; }
             if (ec) throw KiritoError(pathFailure("rmtree", p, ec));
@@ -348,7 +346,7 @@ public:
             const std::string src = pathArg(vm, a[0]);
             const std::string dst = pathArg(vm, a[1]);
             std::error_code ec;
-            std::filesystem::rename(src, dst, ec);
+            std::filesystem::rename(widecompat::pathOf(src), widecompat::pathOf(dst), ec);
             if (ec) throw KiritoError("rename: '" + src + "' -> '" + dst + "': " + ec.message());
             return Value::None(vm);
         });
@@ -363,7 +361,7 @@ public:
                 throw KiritoError("chmod: mode must be between 0 and 0o7777 (4095), got " + std::to_string(requested));
             const auto mode = static_cast<unsigned>(requested);
             std::error_code ec;
-            std::filesystem::permissions(pathArg(vm, a[0]), std::filesystem::perms(mode),
+            std::filesystem::permissions(widecompat::pathOf(pathArg(vm, a[0])), std::filesystem::perms(mode),
                                          std::filesystem::perm_options::replace, ec);
             return Value(vm, !ec);
         });

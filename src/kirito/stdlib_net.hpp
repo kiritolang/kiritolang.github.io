@@ -1424,7 +1424,6 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     auto verb = [&](const char* nm, const char* method) {
         return makeMethod(vm, nm, {"url", "opts"},
             [self, nm, method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                requireArgs(a, 1, nm);
                 return sessionDo(vm, self, method, Value(vm, a[0]).asStringRef("url"), a.size() > 1 ? a[1] : vm.none());
             }, std::vector<Handle>{self}, 1);
     };
@@ -1438,7 +1437,6 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "request")
         return makeMethod(vm, "request", {"method", "url", "opts"},
             [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                requireArgs(a, 2, "request");
                 return sessionDo(vm, self, Value(vm, a[0]).asStringRef("method"), Value(vm, a[1]).asStringRef("url"),
                                  a.size() > 2 ? a[2] : vm.none());
             }, std::vector<Handle>{self}, 2);
@@ -1449,17 +1447,10 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
         return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
     };
-    // bind + a minimum-arity guard: makeMethod's positional path forwards the call args verbatim, so a
-    // method that dereferences a[0]/a[1] would read past an empty span on an under-arity call (UB — and
-    // socket.send() would transmit whatever that stale slot pointed at). Methods with required leading
-    // args use this so a missing arg is a clean error before any deref.
+    // bind with `minArgs` leading required parameters: makeMethod refuses a call that leaves one out before the
+    // impl dereferences a[0]/a[1] (socket.send() would otherwise transmit whatever a stale slot pointed at).
     auto bindReq = [&](std::string nm, std::size_t minArgs, std::vector<std::string> params, NativeFn fn) {
-        NativeFn guarded = [nm, minArgs, fn](KiritoVM& v, std::span<const Handle> a) -> Handle {
-            if (a.size() < minArgs)
-                throw KiritoError(nm + "() expected at least " + std::to_string(minArgs) + " argument(s)");
-            return fn(v, a);
-        };
-        return makeMethod(vm, nm, std::move(params), std::move(guarded), std::vector<Handle>{self});
+        return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self}, minArgs);
     };
     auto sock = [](KiritoVM& vm, Handle self) -> SocketVal& {
         return static_cast<SocketVal&>(vm.arena().deref(self));
@@ -1781,9 +1772,8 @@ inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view n
             return self;
         });
     if (name == "header")
-        return bind("header", {"name", "default"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return makeMethod(vm, "header", {"name", "default"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& r = static_cast<ResponseVal&>(vm.arena().deref(self));
-            if (a.empty()) throw KiritoError("header() expected at least 1 argument (the header name)");
             std::string want = net::asciiLower(Value(vm, a[0]).asStringRef("header"));
             const DictVal& hd = static_cast<const DictVal&>(vm.arena().deref(r.headersH));
             // r.headers is an ordinary Dict the caller may have given keys of any type: those never match
@@ -1793,7 +1783,7 @@ inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view n
                     return *hd.find(vm.arena(), k);
             }
             return a.size() > 1 ? a[1] : vm.none();
-        });
+        }, std::vector<Handle>{self}, 1);
     return Object::getAttr(vm, self, name);
 }
 

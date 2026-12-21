@@ -93,19 +93,17 @@ inline std::string decompress(const std::string& data) {
 
 }  // namespace gzipfmt
 
-// The `gzip` module: gzip-container compress/decompress. Each function accepts a String OR a Bytes
-// and returns the same type as its input, so binary data (downloads, `.gz` files) stays byte-correct
-// via Bytes while text round-trips as a String.
+// The `gzip` module: gzip-container compress/decompress. Each function takes a String (its UTF-8 bytes)
+// or a Bytes and returns Bytes: compressed data is not text, and a String holds only UTF-8.
 class GzipModule : public NativeModule {
 public:
     std::string name() const override { return "gzip"; }
     void setup(ModuleBuilder& m) override {
-        // String-or-Bytes raw view + matching-type result via the shared bytes.hpp helpers.
         auto codec = [&](const char* nm, std::string (*fn)(const std::string&)) {
-            m.fn(nm, {{"data"}}, "", [fn, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+            m.fn(nm, {{"data"}}, "Bytes", [fn, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 Args args(vm, a, nm);
                 try {
-                    return makeStringOrBytes(vm, args[0].handle(), fn(argStringOrBytes(vm, args[0].handle(), nm)));
+                    return Bytes(vm, fn(argStringOrBytes(vm, args[0].handle(), nm)));
                 } catch (const deflate::DeflateError& e) {
                     std::string msg = e.what();  // the gzip decode messages already carry the prefix
                     throw KiritoError(msg.rfind("gzip:", 0) == 0 ? msg : "gzip: " + msg);

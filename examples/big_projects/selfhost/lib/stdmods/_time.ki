@@ -173,7 +173,7 @@ var fieldsIn = Function(text, template):
 # ---- the type ----
 var MOST = 9223372036854775807
 # The one argument of a method, whose native version counts its arguments itself.
-var soleArgument = Function(method, param, given, named, expected):
+var soleArgument = Function(method, param, given, named):
     if len(given) > 1:
         throw method + "() takes at most 1 positional argument(s) but " + String(len(given)) + " given"
     for name in named:
@@ -183,7 +183,7 @@ var soleArgument = Function(method, param, given, named, expected):
             throw method + "() got multiple values for argument '" + name + "'"
         given = [named[name]]
     if len(given) != 1:
-        throw expected
+        throw method + "() missing required argument '" + param + "'"
     return given[0]
 var wholeSeconds = Function(v, who, unfit):
     if v != v:
@@ -195,7 +195,7 @@ var wholeSeconds = Function(v, who, unfit):
     return Integer(v)
 # `dt` moved by the seconds given to add (direction 1) or sub (-1).
 var moved = Function(dt, method, direction, given, named):
-    var seconds = soleArgument(method, "seconds", given, named, "add/sub expects 1 argument (seconds)")
+    var seconds = soleArgument(method, "seconds", given, named)
     if type(seconds) == "Float":
         seconds = wholeSeconds(seconds, "add/sub", ["Integer", "result out of Integer range"])
     if type(seconds) != "Integer":
@@ -213,7 +213,7 @@ class DateTime:
     var add = Function(self, _rest, _named): return moved(self, "add", 1, _rest, _named)
     var sub = Function(self, _rest, _named): return moved(self, "sub", -1, _rest, _named)
     var diff = Function(self, _rest, _named):
-        var other = soleArgument("diff", "other", _rest, _named, "diff expects 1 argument (a DateTime)")
+        var other = soleArgument("diff", "other", _rest, _named)
         if type(other) != "DateTime":
             throw "diff expects a DateTime"
         return self.timestamp - other.timestamp

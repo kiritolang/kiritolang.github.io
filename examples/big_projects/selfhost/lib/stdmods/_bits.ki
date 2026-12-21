@@ -490,8 +490,10 @@ class BitsType:
     var _call_ = Function(self, _rest, _named):
         for name in _named:
             throw self._name + "() got an unexpected keyword argument '" + name + "'"
-        if len(_rest) != 1:
-            throw self._name + "() takes exactly 1 argument, got " + String(len(_rest))
+        if len(_rest) == 0:
+            throw self._name + "() takes at least 1 positional argument(s) but 0 given"
+        if len(_rest) > 1:
+            throw self._name + "() takes at most 1 positional argument(s) but " + String(len(_rest)) + " given"
         var value = _rest[0]
         if _isBits(value):
             if value._kind == self:

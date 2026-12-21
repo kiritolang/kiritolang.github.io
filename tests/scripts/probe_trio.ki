@@ -34,9 +34,9 @@ assert {"a": 1}.apply(fn = Function(v): return v * 10)["a"] == 10, "Dict.apply(f
 assert {5}.apply(fn = Function(x): return x) == {5}, "Set.apply(fn=)"
 assert "ab".apply(fn = Function(c): return c.upper()) == "AB", "String.apply(fn=)"
 var gzip = import("gzip")
-assert gzip.decompress(data = gzip.compress(data = "hello world")) == "hello world", "gzip(data=)"
+assert gzip.decompress(data = gzip.compress(data = "hello world")).decode() == "hello world", "gzip(data=)"
 var zlib = import("zlib")
-assert zlib.inflate(data = zlib.deflate(data = "x")) == "x", "zlib(data=)"
+assert zlib.inflate(data = zlib.deflate(data = "x")).decode() == "x", "zlib(data=)"
 var hash = import("hash")
 assert hash.crc32(data = "hello") == 907060870, "crc32(data=)"
 assert hash.crc64(data = "123456789") == -7395533204333446662, "crc64(data=)"

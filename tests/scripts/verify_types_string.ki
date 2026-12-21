@@ -131,7 +131,7 @@ assert "hello".endswith("lo") and not "hello".endswith("he"), "endswith"
 assert "hello".startswith("") and "hello".endswith(""), "starts/ends empty -> True"
 assert "hello".startswith("ell", 1) and "hello".endswith("ell", 0, 4), "starts/ends window"
 assert not "hello".startswith("he", 1), "startswith window shifts start"
-assert raises_msg(Function(): return "a".startswith(), "at least 1 argument"), "startswith no-arg raises"
+assert raises_msg(Function(): return "a".startswith(), "missing required argument 'prefix'"), "startswith no-arg raises"
 
 # ============================================================ find / rfind / index / rindex / count
 assert "hello".find("l") == 2 and "hello".rfind("l") == 3, "find/rfind"
@@ -144,7 +144,7 @@ assert "aaa".count("aa") == 1, "count non-overlapping"
 assert "hello".index("l") == 2 and "hello".rindex("l") == 3, "index/rindex"
 assert raises_msg(Function(): return "abc".index("z"), "substring not found"), "index absent raises"
 assert raises_msg(Function(): return "abc".rindex("z"), "substring not found"), "rindex absent raises"
-assert raises_msg(Function(): return "a".find(), "at least 1 argument"), "find no-arg raises"
+assert raises_msg(Function(): return "a".find(), "missing required argument 'sub'"), "find no-arg raises"
 
 # ============================================================ is* predicates
 assert "123".isdigit() and not "12a".isdigit() and not "".isdigit(), "isdigit (empty False)"
@@ -204,7 +204,7 @@ assert "abc".apply(Function(c): return c if c != "b" else "") == "ac", "apply ca
 assert "".apply(Function(c): return c) == "", "apply empty"
 assert "aBc".apply(Function(c): return c.upper()) == "ABC", "apply transforms"
 assert raises_msg(Function(): return "a".apply(Function(c): return 5), "result must be a String"), "apply non-String result raises"
-assert raises_msg(Function(): return "a".apply(), "at least 1 argument"), "apply no-arg raises"
+assert raises_msg(Function(): return "a".apply(), "missing required argument 'fn'"), "apply no-arg raises"
 
 # ============================================================ .format() (positional {} / {N} only)
 assert "{} {}".format("a", "b") == "a b", "format sequential"

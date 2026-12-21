@@ -364,10 +364,8 @@ instance by the class, `Point()`), an anonymous function as `function`.
 | `<fn>() takes at most <N> positional argument(s) but <M> given` / `function takes at most <N> positional argument(s) but <M> given` / `<fn>() takes at most <N> positional argument(s) but <M> given (counting the bound receiver)` | Too many positional args. A method's `self` is not counted, unless the function has no parameter to receive it (a plain `Function` stored as a class variable and called through an instance): then both counts include the instance | Pass at most N; give a function called through an instance a first parameter for it |
 | `<fn>() got an unexpected keyword argument '<name>'` / `function got an unexpected keyword argument '<name>'` | Keyword not matching any parameter, also any keyword to a callable that takes none (`zip(a, b, x = 1)`, a Bits type `bits.u8(value = 1)`) | Use a declared parameter name, or call positionally |
 | `<fn>() got multiple values for argument '<name>'` / `function got multiple values for argument '<name>'` | Same parameter given twice | Pass it once |
-| `<fn>() missing required argument '<name>'` / `function missing required argument '<name>'` | Required parameter unbound | Provide the argument |
-| `<method>() expected at least <N> argument(s)` | Too few arguments to a String, socket or other built-in method (`"a".find()`) | Provide the arguments |
-| `<method> expected 1 argument` / `setdefault expected at least 1 argument` | Missing argument to `append`/`count` of a List, `add`/`contains` of a Set, `update`/`setdefault` of a Dict | Provide the argument |
-| `insert expects (index, item)` / `<method> expects a value` / `<method> expects a key` | Missing argument to the other List/Set/Dict methods: `insert`; `remove`, `index`, `discard`; `get`, `pop`, `remove` of a Dict | Provide the argument |
+| `<fn>() missing required argument '<name>'` / `function missing required argument '<name>'` | Required parameter unbound, also a built-in method called without one it needs (`"a".find()`, `[].append()`, `d.get()`, `xs.apply()`, `s.union()`) | Provide the argument |
+| `<fn>() takes at least <N> positional argument(s) but <M> given` | Too few positional arguments to a built-in that reads its arguments by position and does not name the missing one (`min()`, `bits.u8()`, `matrix.get()`, a native method using `requireArgs`) | Provide the arguments |
 | `argument '<name>' must be <Type>, got <T>` / `argument '<name>' must be one of [<T1>, <T2>], got <T>` | Parameter annotation violated (the second form for a union) | Pass a value of an annotated type |
 | `function must return <Type>, got <T>` / `function must return one of [<T1>, <T2>], got <T>` | Return annotation violated, also by running off the end (`got None`) | Return an annotated type |
 | `type '<T>' is not callable with keyword arguments` | Keyword arguments to a value that is not callable (`5(x = 1)`), or to a C++ object that defines a call without keywords | Call a callable, positionally where it takes no keywords |
@@ -390,11 +388,10 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 
 | Message | Cause | Fix |
 |---|---|---|
-| `<fn>() argument is not iterable, got '<T>'` / `<who> expects an iterable, got '<T>'` / `<who> expects an iterable` | `sum`, `min`, `max`, `sorted` / `reversed`, `all`, `any`, `join`, `extend`, `math.prod` and the Set-algebra methods; the last form is a call without the argument (`[].extend()`) | Pass an iterable |
+| `<fn>() argument is not iterable, got '<T>'` / `<who> expects an iterable, got '<T>'` | `sum`, `min`, `max`, `sorted` / `reversed`, `all`, `any`, `join`, `extend`, `math.prod` and the Set-algebra methods | Pass an iterable |
 | `List() argument must be iterable, got '<T>'` / `Set() argument must be iterable, got '<T>'` / `Dict() argument must be iterable of pairs, got '<T>'` / `Dict() items must be [key, value] pairs, got '<T>'` | The collection constructors (the last: an element of `Dict(xs)` that is not a pair) | Pass an iterable (of pairs for Dict) |
 | `update expects a Dict or an iterable of [key, value] pairs, got '<T>'` / `update: each pair must have exactly 2 elements (key, value), got '<T>'` | `d.update(5)` / `d.update([5])` | Pass a Dict or an iterable of pairs |
 | `'<Class>' iterator has no _next_ method` | The iterator's class lost `_next_` while it was being iterated | Keep the method |
-| `apply expects a function` | `.apply()` (List/Dict/Set/Bytes) without a function | Pass a callable |
 | `String apply: result must be a String` / `Bytes apply: result must be a byte (0..255)` | The function given to `.apply` returns the wrong element type | Return a String / a 0–255 Integer |
 | `update: each pair must have exactly 2 elements (key, value)` / `Dict() items must be [key, value] pairs` | Malformed pair in Dict update/construction | Provide 2-element pairs |
 
@@ -472,7 +469,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `chr expects an Integer` / `chr argument out of Unicode range` / `chr argument is a UTF-16 surrogate (not a valid scalar code point)` | Bad `chr()` code point | Pass a valid scalar code point |
 | `enumerate() start must be an Integer, got <T>` / `sum start must be a number` / `sum expects numbers` | Bad builtin start/element types | Pass the expected types |
 | `<who>() arg is an empty sequence` (min/max) | Empty `min`/`max` with no `default=` | Provide `default=` or non-empty input |
-| `<who>() expected at least 1 argument, got 0` / `<who>() default applies only to a single iterable, not to <n> arguments` (min/max) | `min()` with no values, or `default=` beside several positional values | Pass one iterable with `default=`, or the values without it |
+| `<who>() takes at least 1 positional argument(s) but 0 given` / `<who>() default applies only to a single iterable, not to <n> arguments` (min/max) | `min()` with no values, or `default=` beside several positional values | Pass one iterable with `default=`, or the values without it |
 | `isinstance second argument must be a class, a built-in type, or a type-name String` | Bad 2nd arg to `isinstance` (a value, or `None` — write `"None"`) | Pass a type/class/type-name |
 | `catch type must be a class, a built-in type, or a type-name String` | A typed `catch` whose type expression is not a type (the `None` literal, an Integer, an instance) — it would silently never match | Use a class, a built-in type, or a type-name String (or a bare `catch`) |
 | `unknown type '<name>' in catch (name a built-in type or a class that exists)` / `unknown type '<name>' in isinstance (name a built-in type or a class that exists)` | A type-name String that names no built-in or native type and no class defined so far (a typo would never match) | Fix the name, or pass the class itself |
@@ -527,7 +524,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `<who>: <v> is out of the range of <T> (<min> to <max>); use <T>.wrap(<v>)` | `u8(300)`, `u8(1) + 256`, `bitand(u8(1), 256)`: an Integer/BigInt outside the type's range (`min`/`max` read `-2**127 to 2**127 - 1` beyond 64 bits) | Use `T.wrap(v)` to reduce it modulo 2**width, or a wider type |
 | `bits: <T> expects an Integer, a BigInt or a <T>, got <type>` | `u8(True)`, `u8(1.0)`, `u8("1")` | Convert explicitly first |
 | `bits: <T> cannot take a <K> directly; use x.cast(<T>)` | `u8(bits.u16(1))` | `x.cast(T)` |
-| `<T>() takes exactly 1 argument, got <n>` | `u8()` or `u8(1, 2)` | Pass one value |
+| `<T>() takes at least 1 positional argument(s) but 0 given` / `<T>() takes at most 1 positional argument(s) but <n> given` | `u8()` or `u8(1, 2)` | Pass one value |
 | `<who>: cannot combine <T> and <K>; convert one with cast` | `u8(1) + i8(1)`, `bitand(u8(1), u16(1))` | Cast one operand to the other's type |
 | `<who>: cannot use <type> as a <T> operand` | `u8(1) + 1.0`, `u8(1) + True` | Use an Integer, BigInt or Bits of the same type |
 | `bits: cannot compare <T> with <type>` | `u8(1) < "a"`, `u8(1) < True` | Compare with a number |
@@ -598,6 +595,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `getsize: '<p>': <reason>` | `getsize` on a missing/non-regular path | Ensure the file exists |
 | `getcwd: <reason>` | The current directory has been removed (POSIX), so it has no path | Change to an existing directory |
 | `'utf-8' codec can't decode a name in directory '<path>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode a path under directory '<dir>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the current directory at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the path of the interpreter at byte <n>: invalid UTF-8 byte sequence` | `listdir`, `walk`, `getcwd` or `path.executable` met a name that is not UTF-8 (Linux allows any bytes but `/` and NUL in one); `<n>` counts from the start of that name or path | Rename the file, or list the directory with a tool that reads bytes |
+| `'utf-16' codec can't decode <source> at unit <n>: unpaired surrogate` | Windows only: a name or path from the file system (`<source>` as in the row above), an environment variable or name (as in the `sys` rows below; `the environment` for `environ`), the system's temporary directory, or a word of the command line (`command line word <n>`, 0 being `ki` itself: `ki` prints it after `ki: ` and exits with code 2) holds a UTF-16 unit that is half of no surrogate pair, which has no UTF-8 form; `<n>` counts UTF-16 units from its start | Rename the file, or set the variable to text |
+| `<source> is too long for the system (<n> units)` / `<source>: the system could not convert it to UTF-16` / `<source>: the system could not convert it to UTF-8` | Windows only: a path, variable or argument of more than 2147483647 bytes or units; the system's conversion failing on text already checked | Use shorter text |
 | `gettempdir: none of these is an existing directory: <candidates>` / `fasttemp: none of these is an existing directory: <candidates>` | None of `TMPDIR`, `TMP`, `TEMP` and the platform default names an existing directory; each is listed with its value or `(not set)` | Point `TMPDIR` at an existing directory |
 | `chmod: mode must be between 0 and 0o7777 (4095), got <n>` | A mode with bits beyond the permission, setuid, setgid and sticky bits, or negative | Pass a mode such as `0o644` |
 
@@ -636,9 +635,9 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `datetime: cannot convert NaN to a timestamp` / `datetime: cannot convert infinity to a timestamp` | `datetime(nan)` / `datetime(inf)` | Pass a finite number |
 | `make: date component out of range` | A `make(...)` field beyond ±2e9 | Use realistic calendar fields |
 | `strptime: text does not match format` | Parse text/format mismatch | Fix the format string or the input |
-| `add/sub expects 1 argument (seconds)` / `add/sub expects a number of seconds` | Bad arg to `add`/`sub` | Pass exactly one number |
+| `add() missing required argument 'seconds'` / `sub() missing required argument 'seconds'` / `add/sub expects a number of seconds` | Bad arg to `add`/`sub` | Pass exactly one number |
 | `DateTime arithmetic overflow` | `add`/`sub` moves the epoch past the 64-bit range (a non-finite delta reports `add/sub: cannot convert NaN to Integer`) | Pass a finite, in-range delta |
-| `diff expects 1 argument (a DateTime)` / `diff expects a DateTime` | Bad arg to `diff` | Pass a DateTime |
+| `diff() missing required argument 'other'` / `diff expects a DateTime` | Bad arg to `diff` | Pass a DateTime |
 | `format expects a String` | Non-String format to `format` | Pass a format String |
 | `format width too large` / `format result too large` | A directive's width, or the whole result of `format`, exceeds 256 MiB | Use a smaller width |
 | `sleep: seconds must be a finite number` / `sleep: seconds too large (maximum 1e9)` | `time.sleep(inf/nan)` or an absurdly large duration | Pass a finite, in-range number of seconds |
@@ -708,7 +707,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `HTTP response body: could not decode Content-Encoding '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged; `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
 | `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
 | `Response indexing takes a single string key` / `Response index must be a String key` / `Response has no field '<name>'` | Bad `resp[...]`/attribute access | Use `"status"`/`"body"` or a documented field |
-| `header() expected at least 1 argument (the header name)` | `header()` with no name | Pass the header name |
+| `header() missing required argument 'name'` | `header()` with no name | Pass the header name |
 | `'utf-8' codec can't decode the HTTP response from <url> at byte <n>: invalid UTF-8 byte sequence` | `text`, `body` or `json()` of a response whose body (after chunked and gzip decoding) is not UTF-8 | Read `content` (Bytes) and `decode` it with the right encoding |
 
 ### net — TLS (`KIRITO_ENABLE_TLS`)
@@ -735,7 +734,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | Message | Cause | Fix |
 |---|---|---|
 | `Random: unknown generator '<name>' (expected 'xoshiro' or 'mersenne_twister')` | Bad `generator=` kwarg | Use one of the two |
-| `uniform expects (a, b)` / `randint expects (a, b)` / `randrange expects 1 to 3 arguments` / `expected a number` | Wrong number of arguments, or a non-number, to a distribution | Pass the expected numeric args |
+| `uniform expects (a, b)` / `randint expects (a, b)` / `randrange() missing required argument 'stop'` / `expected a number` | Wrong number of arguments, or a non-number, to a distribution | Pass the expected numeric args |
 | `expovariate: lambda must be positive and finite` | λ ≤ 0 or a non-finite λ (a NaN slips past `≤`) | Pass a finite λ > 0 |
 | `gauss: sigma must be non-negative` / `gauss: mu and sigma must be finite numbers` | A negative or non-finite param to `gauss`/`normalvariate` | Pass a finite `sigma ≥ 0` |
 | `uniform: a and b must be finite numbers` | A NaN/inf bound to `uniform` | Pass finite bounds |
@@ -1111,8 +1110,7 @@ misuse — these become ordinary catchable Kirito errors at the call site.
 
 | Message | Cause |
 |---|---|
-| `<who>() expected at least <N> argument(s), got <M>` | `requireArgs(args, N, "who")` / `Args::require(N)` — too few positionals |
-| `<name> expected <N> argument(s)` / `<name> expected <N> arguments` / `<name> expected 1 argument` / `<name> expected 1 or 2 arguments` / `round expected at least 1 argument` | Calling a built-in's implementation directly from C++ with the wrong number of handles; from Kirito its signature reports the mistake first |
+| `<who>() takes at least <N> positional argument(s) but <M> given` | `requireArgs(args, N, "who")` / `Args::require(N)` — too few positionals |
 | `<who> expects a String` / `<who> expects an Integer` | an `argString`/`argInt` accessor got the wrong kind |
 | `<name>() got an unexpected keyword argument '<k>'` | a signatured native/`makeMethod` received a keyword it doesn't declare |
 | `<name>() got multiple values for argument '<k>'` | the same parameter was passed positionally **and** by keyword |

@@ -737,8 +737,8 @@ inline Handle BitsVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
 }
 
 inline Handle BitsTypeVal::call(KiritoVM& vm, std::span<const Handle> args) {
-    if (args.size() != 1)
-        throw KiritoError(kind.name() + "() takes exactly 1 argument, got " + std::to_string(args.size()));
+    if (args.empty()) throw tooFewPositionalError(kind.name(), 1, 0);
+    if (args.size() > 1) throwTooManyPositional(kind.name(), 1, args.size());
     return bits::construct(vm, kind, args[0]);
 }
 

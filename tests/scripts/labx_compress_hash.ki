@@ -129,17 +129,17 @@ var dfl = Bytes(zlib.deflate(payload))
 assert not (dfl[0] == 120 and dfl[1] == 156), "raw deflate has no zlib header"
 
 # ============================================================ zlib: RETURN-TYPE contract
-assert type(zlib.compress("x")) == "String" and type(zlib.compress(Bytes([1]))) == "Bytes", "zlib.compress keeps type"
-assert type(zlib.decompress(zlib.compress("x"))) == "String", "zlib.decompress(String) -> String"
+assert type(zlib.compress("x")) == "Bytes" and type(zlib.compress(Bytes([1]))) == "Bytes", "zlib.compress returns Bytes"
+assert type(zlib.decompress(zlib.compress("x"))) == "Bytes", "zlib.decompress(String) -> Bytes"
 assert type(zlib.decompress(zlib.compress(Bytes([1])))) == "Bytes", "zlib.decompress(Bytes) -> Bytes"
-assert type(zlib.deflate("x")) == "String" and type(zlib.inflate(zlib.deflate(Bytes([1])))) == "Bytes", "deflate/inflate keep type"
+assert type(zlib.deflate("x")) == "Bytes" and type(zlib.inflate(zlib.deflate(Bytes([1])))) == "Bytes", "deflate/inflate return Bytes"
 
 # ============================================================ zlib: round-trips (empty / repetitive / binary)
-assert zlib.decompress(zlib.compress("")) == "", "zlib empty String round-trip"
+assert zlib.decompress(zlib.compress("")).decode() == "", "zlib empty String round-trip"
 assert zlib.decompress(zlib.compress(Bytes())) == Bytes(), "zlib empty Bytes round-trip"
-assert zlib.inflate(zlib.deflate("")) == "", "raw deflate empty round-trip"
+assert zlib.inflate(zlib.deflate("")).decode() == "", "raw deflate empty round-trip"
 var rep = "abc123" * 500
-assert zlib.decompress(zlib.compress(rep)) == rep and len(zlib.compress(rep)) < len(rep), "zlib repetitive shrinks + round-trips"
+assert zlib.decompress(zlib.compress(rep)).decode() == rep and len(zlib.compress(rep)) < len(rep), "zlib repetitive shrinks + round-trips"
 var allb = []
 var bi = 0
 while bi < 256:
@@ -184,13 +184,13 @@ assert u32le(gc, gn - 4) == len(gdata), "gzip ISIZE trailer (LE) == uncompressed
 var us = "café ☃ 日本"
 var guc = Bytes(gzip.compress(us))
 assert u32le(guc, len(guc) - 4) == len(us.encode()), "gzip ISIZE of a String == its UTF-8 byte length"
-assert gzip.decompress(gzip.compress(us)) == us, "gzip unicode String round-trip"
+assert gzip.decompress(gzip.compress(us)).decode() == us, "gzip unicode String round-trip"
 
 # ============================================================ gzip: RETURN-TYPE contract + aliases
-assert type(gzip.compress("x")) == "String" and type(gzip.compress(Bytes([1]))) == "Bytes", "gzip.compress keeps type"
+assert type(gzip.compress("x")) == "Bytes" and type(gzip.compress(Bytes([1]))) == "Bytes", "gzip.compress returns Bytes"
 assert type(gzip.decompress(gzip.compress(Bytes([1])))) == "Bytes", "gzip.decompress(Bytes) -> Bytes"
-assert type(gzip.gzip("x")) == "String" and type(gzip.gunzip(gzip.gzip(Bytes([1])))) == "Bytes", "gzip/gunzip aliases keep type"
-assert gzip.gzip("hi") == gzip.compress("hi") and gzip.gunzip(gzip.gzip("hi")) == "hi", "aliases == compress/decompress"
+assert type(gzip.gzip("x")) == "Bytes" and type(gzip.gunzip(gzip.gzip(Bytes([1])))) == "Bytes", "gzip/gunzip aliases return Bytes"
+assert gzip.gzip("hi") == gzip.compress("hi") and gzip.gunzip(gzip.gzip("hi")).decode() == "hi", "aliases == compress/decompress"
 
 # ============================================================ gzip: FLG optional-field skipping
 # Hand-build a gzip member that carries FEXTRA + FNAME + FCOMMENT + FHCRC (FLG bits 0x04|0x08|0x10|0x02
@@ -213,11 +213,11 @@ assert type(gzip.decompress(flagged)) == "Bytes", "gzip flagged Bytes-in -> Byte
 # concatenated members (cat a.gz b.gz) all decode + join, including a flagged member in the mix.
 var a = gzip.compress("AAA")
 var b = gzip.compress("BBB")
-assert gzip.decompress(a + b) == "AAABBB", "gzip two concatenated members join"
+assert gzip.decompress(a + b).decode() == "AAABBB", "gzip two concatenated members join"
 assert gzip.decompress(mkgz_with_flags("XX") + Bytes(gzip.compress("YY"))).decode() == "XXYY", "flagged member + plain member join"
 
 # ============================================================ gzip: round-trips (empty / binary)
-assert gzip.decompress(gzip.compress("")) == "", "gzip empty String round-trip"
+assert gzip.decompress(gzip.compress("")).decode() == "", "gzip empty String round-trip"
 assert gzip.decompress(gzip.compress(Bytes())) == Bytes(), "gzip empty Bytes round-trip"
 assert len(gzip.compress(Bytes())) == 20, "gzip of empty is 20 bytes (10 header + 2 body + 8 trailer)"
 assert gzip.decompress(gzip.compress(full)) == full, "gzip all-256-byte-values round-trip"
@@ -250,6 +250,6 @@ assert raises(Function(): return gzip.decompress(zlib.compress("payload"))), "gz
 var text = "the pipeline payload " * 50
 var packed = gzip.compress(text)
 assert type(hash.sha256(packed)) == "String" and len(hash.sha256(packed)) == 64, "sha256 over gzip output"
-assert gzip.decompress(packed) == text, "gzip pipeline round-trips"
+assert gzip.decompress(packed).decode() == text, "gzip pipeline round-trips"
 
 io.print("OK compress_hash")

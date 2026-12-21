@@ -1,7 +1,7 @@
 # Adversarial/edge coverage for zlib/gzip/hash (converted from tests/unit/test_compress_hash_deep.cpp
 # — the pure run-a-script-check-a-value / throw checks). Malformed gzip headers & members, hash()
 # dispatch (incl. `_hash_`), checksum sign-safety, SHA-1 padding boundaries, large round-trips, and
-# String-vs-Bytes type preservation. All inputs/expected values are fixed, so this is fully
+# String-or-Bytes in, Bytes out. All inputs/expected values are fixed, so this is fully
 # deterministic. The four raw-DEFLATE inflate() failure-message checks test kirito::deflate::inflate
 # directly (no Kirito-script path to that internal C++ API) and stay in the C++ TU.
 # Runs identically with `ki` and `ki --no-inline`.
@@ -227,17 +227,17 @@ io.print(h.sha256(""))
 # Large round-trips (~1.5 MB) recover the original exactly — zlib, raw deflate, gzip.
 # -------------------------------------------------------------------------------------------------
 var zlib = import("zlib")
-io.print(zlib.decompress(zlib.compress("abc123" * 260000)) == "abc123" * 260000)
+io.print(zlib.decompress(zlib.compress("abc123" * 260000)).decode() == "abc123" * 260000)
 var foxtext = "The quick brown fox jumps over the lazy dog. " * 40000
-io.print(zlib.inflate(zlib.deflate(foxtext)) == foxtext)
+io.print(zlib.inflate(zlib.deflate(foxtext)).decode() == foxtext)
 var bigstr = "xyzXYZ0123456789" * 100000
-io.print(g.decompress(g.compress(bigstr)) == bigstr)
+io.print(g.decompress(g.compress(bigstr)).decode() == bigstr)
 # Large Bytes round-trip through gzip stays byte-exact.
 var bigbytes = Bytes("payload-block-") * 90000
 io.print(g.decompress(g.compress(bigbytes)) == bigbytes)
 
 # -------------------------------------------------------------------------------------------------
-# Type preservation: digests/checksums return String/Integer; codecs return the input's type.
+# Result types: digests/checksums return String/Integer; codecs return Bytes.
 # -------------------------------------------------------------------------------------------------
 # digests -> String for both String and Bytes input.
 var digesttypes = Function():
@@ -264,24 +264,24 @@ var checksumtypes = Function():
     return "ok"
 io.print(checksumtypes())
 
-# zlib/gzip codecs: String in -> String out; Bytes in -> Bytes out; round-trip preserves type.
+# zlib/gzip codecs: a String (its UTF-8 bytes) or Bytes in, Bytes out.
 var codectypes = Function(m):
-    assert type(m.compress("hi")) == "String"
+    assert type(m.compress("hi")) == "Bytes"
     assert type(m.compress(Bytes([1, 2, 3]))) == "Bytes"
-    assert type(m.decompress(m.compress("hi"))) == "String"
+    assert type(m.decompress(m.compress("hi"))) == "Bytes"
     assert type(m.decompress(m.compress(Bytes([1, 2, 3])))) == "Bytes"
     # round-trip value preservation for both kinds.
-    assert m.decompress(m.compress("round trip text")) == "round trip text"
+    assert m.decompress(m.compress("round trip text")).decode() == "round trip text"
     assert m.decompress(m.compress(Bytes([0, 255, 127, 1, 254]))) == Bytes([0, 255, 127, 1, 254])
     return "ok"
 io.print(codectypes(zlib))
 io.print(codectypes(g))
 
-# raw deflate/inflate type preservation.
+# raw deflate/inflate return Bytes.
 io.print(type(zlib.deflate("x")))
 io.print(type(zlib.deflate(Bytes([1, 2]))))
 io.print(type(zlib.inflate(zlib.deflate(Bytes([1, 2])))))
 
 # empty-input codec round-trips.
-io.print(zlib.decompress(zlib.compress("")) == "")
+io.print(zlib.decompress(zlib.compress("")).decode() == "")
 io.print(g.decompress(g.compress(Bytes())) == Bytes())

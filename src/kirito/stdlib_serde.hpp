@@ -25,6 +25,7 @@
 #include "module.hpp"
 #include "native.hpp"
 #include "stdlib_io.hpp"   // FileVal, for saveBlob
+#include "wide_compat.hpp"
 
 namespace kirito {
 
@@ -797,9 +798,10 @@ inline void saveBlob(const std::string& path, const std::string& blob) {
 }
 inline std::string loadBlob(const std::string& path) {
     requireNoNulPath(path, "load");
-    std::ifstream file(std::filesystem::path(path), std::ios::binary);
+    const std::filesystem::path fp = widecompat::pathOf(path);
+    std::ifstream file(fp, std::ios::binary);
     std::error_code ec;   // a stream opens a directory and then reads nothing
-    if (!file || std::filesystem::is_directory(std::filesystem::path(path), ec)) throw KiritoError("could not open file for loading");
+    if (!file || std::filesystem::is_directory(fp, ec)) throw KiritoError("could not open file for loading");
     std::stringstream content;
     content << file.rdbuf();
     return content.str();

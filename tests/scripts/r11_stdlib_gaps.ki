@@ -387,8 +387,8 @@ var zlib = import("zlib")
 var gzip = import("gzip")
 var payload = "Hello, zlib!" * 20
 var z_c = zlib.compress(payload)
-assert type(z_c) == "String", "zlib.compress(String) -> String"
-assert zlib.decompress(z_c) == payload, "zlib round-trip"
+assert type(z_c) == "Bytes", "zlib.compress(String) -> Bytes"
+assert zlib.decompress(z_c).decode() == payload, "zlib round-trip"
 var b_payload = Bytes(payload)
 var z_b = zlib.compress(b_payload)
 assert type(z_b) == "Bytes", "zlib.compress(Bytes) -> Bytes"
@@ -396,8 +396,8 @@ assert zlib.decompress(z_b) == b_payload, "zlib Bytes round-trip"
 # gzip alias check: gzip == compress, gunzip == decompress
 var g_c = gzip.compress(payload)
 var g_c2 = gzip.gzip(payload)
-assert gzip.decompress(g_c) == payload, "gzip round-trip"
-assert gzip.gunzip(g_c2) == payload, "gunzip alias"
+assert gzip.decompress(g_c).decode() == payload, "gzip round-trip"
+assert gzip.gunzip(g_c2).decode() == payload, "gunzip alias"
 # corrupted throws
 assert threw(Function(): return zlib.decompress("garbage")), "zlib.decompress bad throws"
 assert threw(Function(): return gzip.decompress("garbage")), "gzip.decompress bad throws"

@@ -16,10 +16,10 @@ var throws = Function(fn) -> Bool:
 
 # --- gzip round-trips ------------------------------------------------------------------------
 var text = "The quick brown fox jumps over the lazy dog. " * 30
-assert gzip.decompress(gzip.compress(text)) == text, "gzip String round-trip"
-assert type(gzip.compress(text)) == "String", "String in -> String out"
+assert gzip.decompress(gzip.compress(text)).decode() == text, "gzip String round-trip"
+assert type(gzip.compress(text)) == "Bytes", "String in -> Bytes out"
 assert type(gzip.compress(Bytes([1, 2, 3]))) == "Bytes", "Bytes in -> Bytes out"
-assert gzip.gunzip(gzip.gzip(text)) == text, "gzip/gunzip aliases"
+assert gzip.gunzip(gzip.gzip(text)).decode() == text, "gzip/gunzip aliases"
 # binary payload with every byte value round-trips byte-exactly
 var allbytes = []
 var i = 0
@@ -38,10 +38,10 @@ assert throws(Function(): return gzip.decompress(Bytes([31, 139, 8, 0, 0]))), "t
 assert throws(Function(): return gzip.compress(42)), "gzip rejects non-String/Bytes"
 
 # --- zlib + raw deflate ----------------------------------------------------------------------
-assert zlib.decompress(zlib.compress(text)) == text, "zlib round-trip"
-assert zlib.inflate(zlib.deflate(text)) == text, "raw deflate round-trip"
+assert zlib.decompress(zlib.compress(text)).decode() == text, "zlib round-trip"
+assert zlib.inflate(zlib.deflate(text)).decode() == text, "raw deflate round-trip"
 assert zlib.inflate(zlib.deflate(bin)) == bin, "raw deflate binary round-trip"
-assert type(zlib.compress(Bytes([1]))) == "Bytes" and type(zlib.compress("x")) == "String", "zlib same-type"
+assert type(zlib.compress(Bytes([1]))) == "Bytes" and type(zlib.compress("x")) == "Bytes", "zlib returns Bytes"
 assert throws(Function(): return zlib.decompress("garbage zlib data here")), "corrupt zlib rejected"
 assert throws(Function(): return zlib.inflate(Bytes([255, 255, 255]))), "corrupt inflate rejected"
 # gzip and zlib are DIFFERENT containers (a gzip stream is not a valid zlib stream)
@@ -106,8 +106,8 @@ while trial < 40:
 
 # ---- multi-member streams (RFC 1952 §2.2: `cat a.gz b.gz`) inflate at an offset without copying the
 # ---- rest of the buffer each member, so N concatenated members are O(total), not O(N*total). ----
-assert gzip.decompress(gzip.compress("AAA") + gzip.compress("BBB") + gzip.compress("CCC")) == "AAABBBCCC", "3-member concat"
-var many = ""
+assert gzip.decompress(gzip.compress("AAA") + gzip.compress("BBB") + gzip.compress("CCC")).decode() == "AAABBBCCC", "3-member concat"
+var many = Bytes()
 var want = ""
 var mi = 0
 while mi < 400:
@@ -115,6 +115,6 @@ while mi < 400:
     many = many + gzip.compress(piece)
     want = want + piece
     mi = mi + 1
-assert gzip.decompress(many) == want, "400 concatenated members (no O(n^2) blowup)"
+assert gzip.decompress(many).decode() == want, "400 concatenated members (no O(n^2) blowup)"
 
 io.print("OK gzip")

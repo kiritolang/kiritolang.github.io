@@ -15,12 +15,12 @@ var attempt = Function(f):
     catch as e:
         return "error: " + String(e)
 
-io.print(z.decompress(z.compress("hello world")) == "hello world", z.decompress(z.compress("")) == "", z.decompress(z.compress("a")) == "a")
+io.print(z.decompress(z.compress("hello world")).decode() == "hello world", z.decompress(z.compress("")).decode() == "", z.decompress(z.compress("a")).decode() == "a")
 var xs = "x" * 10000
 var cx = z.compress(xs)
-io.print("10000 x's", len(cx) < 100, z.decompress(cx) == xs)
+io.print("10000 x's", len(cx) < 100, z.decompress(cx).decode() == xs)
 var fox = "The quick brown fox " * 20
-io.print("raw deflate", z.inflate(z.deflate(fox)) == fox, z.inflate(z.deflate("")) == "")
+io.print("raw deflate", z.inflate(z.deflate(fox)).decode() == fox, z.inflate(z.deflate("")).decode() == "")
 io.print("stored block", z.inflate(Bytes([1, 5, 0, 250, 255, 65, 66, 67, 68, 69])).decode())
 io.print(attempt(Function(): return z.inflate(Bytes([1, 5, 0, 0, 0, 65, 66, 67, 68, 69]))))
 io.print("adler32", hash.adler32(""), hash.adler32("hello"), hash.adler32("Wikipedia"), hash.adler32(Bytes([])))
@@ -88,6 +88,6 @@ io.print(attempt(Function(): return z.inflate(Bytes([255, 255, 255]))))
 io.print(attempt(Function(): return z.compress(42)))
 io.print(attempt(Function(): return hash.adler32([1, 2])))
 var c = z.compress("important data")
-io.print(attempt(Function(): return z.decompress(c[0:len(c) - 1] + "\x00")))
+io.print(attempt(Function(): return z.decompress(c[0:len(c) - 1] + Bytes([0]))))
 io.print(attempt(Function(): return z.decompress(c[0:len(c) - 1])))
-io.print(gzip.decompress(gzip.compress("AAA") + gzip.compress("BBB") + gzip.compress("CCC")), gzip.decompress(gzip.compress("")) == "")
+io.print(gzip.decompress(gzip.compress("AAA") + gzip.compress("BBB") + gzip.compress("CCC")).decode(), gzip.decompress(gzip.compress("")).decode() == "")

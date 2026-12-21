@@ -6,10 +6,13 @@
 #include <string>
 #include <vector>
 
+#include "wide_compat.hpp"
+
 // Import-path discovery for the `ki` CLI: the directories contributed by the environment, on top of
 // the current directory, any --lib flags, and the running script's directory. Kept header-only and
-// dependency-free (it touches only the filesystem) so it is unit-testable in isolation, and so the
-// embeddable VM core stays free of any opinion about where a user keeps installed packages.
+// free of the VM (it touches only the filesystem) so it is unit-testable in isolation, and so the
+// embeddable VM core stays free of any opinion about where a user keeps installed packages. Paths are
+// UTF-8 text (wide_compat.hpp).
 
 namespace kirito {
 
@@ -32,7 +35,7 @@ inline std::vector<std::string> splitPathList(const std::string& value, char sep
 // The per-user package directory where `kpm` installs packages: <home>/.kirito/packages.
 inline std::string userPackagesDir(const std::string& home) {
     if (home.empty()) return {};
-    return (std::filesystem::path(home) / ".kirito" / "packages").string();
+    return widecompat::pathText(widecompat::pathOf(home) / ".kirito" / "packages", "the packages directory");
 }
 
 // Directories the CLI adds to the module import path from the environment, in search order:
@@ -49,10 +52,10 @@ inline std::vector<std::string> environmentLibPaths(const std::string& kiritoPat
     if (pkgs.empty()) return out;
     out.push_back(pkgs);
     std::error_code ec;
-    if (std::filesystem::is_directory(pkgs, ec)) {
+    if (std::filesystem::is_directory(widecompat::pathOf(pkgs), ec)) {
         std::vector<std::string> subs;
-        for (const auto& e : std::filesystem::directory_iterator(pkgs, ec))
-            if (e.is_directory(ec)) subs.push_back(e.path().string());
+        for (const auto& e : std::filesystem::directory_iterator(widecompat::pathOf(pkgs), ec))
+            if (e.is_directory(ec)) subs.push_back(widecompat::pathText(e.path(), "a package directory"));
         std::sort(subs.begin(), subs.end());  // stable, deterministic order
         for (auto& s : subs) out.push_back(std::move(s));
     }

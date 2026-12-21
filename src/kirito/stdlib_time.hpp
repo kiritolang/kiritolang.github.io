@@ -379,7 +379,6 @@ public:
             return makeMethod(vm,
                 std::string(name), {"seconds"},
                 [self, sub = (name == "sub")](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                    if (a.size() != 1) throw KiritoError("add/sub expects 1 argument (seconds)");
                     const Object& o = vm.arena().deref(a[0]);
                     int64_t delta;
                     if (o.kind() == ValueKind::Integer) delta = static_cast<const IntVal&>(o).value();
@@ -392,16 +391,15 @@ public:
                                         : __builtin_add_overflow(base, delta, &result);
                     if (overflow) throw KiritoError("DateTime arithmetic overflow");
                     return vm.alloc(std::make_unique<DateTime>(result));
-                }, std::vector<Handle>{self});
+                }, std::vector<Handle>{self}, 1);
         if (name == "diff")
             return makeMethod(vm,
                 "diff", {"other"},
                 [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                    if (a.size() != 1) throw KiritoError("diff expects 1 argument (a DateTime)");
                     const auto* other = dynamic_cast<const DateTime*>(&vm.arena().deref(a[0]));
                     if (!other) throw KiritoError("diff expects a DateTime");
                     return vm.makeInt(static_cast<DateTime&>(vm.arena().deref(self)).epoch - other->epoch);
-                }, std::vector<Handle>{self});
+                }, std::vector<Handle>{self}, 1);
         if (name == "iso" || name == "isoformat")
             return makeMethod(vm,
                 "iso", {},

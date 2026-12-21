@@ -7,6 +7,7 @@
 var io = import("io")
 var dump = import("dump")
 var serialize = import("serialize")
+var path = import("path")
 var kc = import("kichild")
 var attempt = Function(f):
     try:
@@ -53,6 +54,6 @@ io.print(attempt(Function(): return serialize.loads(oldtext)(1, 2)), serialize.l
 io.print(attempt(Function(): return serialize.loads("KSER2 1 U " + String(len(source)) + " " + source + " 0 0")))
 
 var dir = kc.scratch("loaded_function_keeps_its_name")
-var blob = dir + "/f.dump"
+var blob = path.join(dir, "f.dump")
 dump.save(divide, blob)
-io.print(kc.run(dir, "var f = import(\"dump\").load(\"" + blob + "\")\nf(1, 0)\n"))
+io.print(kc.run(dir, "var f = import(\"dump\").load(arglist[0])\nf(1, 0)\n", args = [blob]))

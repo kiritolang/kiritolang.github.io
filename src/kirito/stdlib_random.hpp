@@ -221,11 +221,12 @@ public:
                 auto optInt = [&](Handle h, int64_t dflt) -> int64_t {
                     return vm.arena().deref(h).kind() == ValueKind::None ? dflt : asInt(vm, h);
                 };
+                // makeMethod refuses a fourth argument. Not minArgs = 1: `randrange(stop = 5)` leaves `start` out.
+                if (a.empty()) throw missingArgumentError("randrange", "stop");   // the wording of range()
                 int64_t start = 0, stop = 0, step = 1;
                 if (a.size() == 1) stop = asInt(vm, a[0]);                       // randrange(stop)
-                else if (a.size() == 2) { start = optInt(a[0], 0); stop = asInt(vm, a[1]); }
-                else if (a.size() == 3) { start = optInt(a[0], 0); stop = asInt(vm, a[1]); step = optInt(a[2], 1); }
-                else throw KiritoError("randrange expects 1 to 3 arguments");
+                else { start = optInt(a[0], 0); stop = asInt(vm, a[1]); }
+                if (a.size() == 3) step = optInt(a[2], 1);
                 if (step == 0) throw KiritoError("randrange: step must not be zero");
                 // Count the members of range(start, stop, step), overflow-safe: stop-start can exceed
                 // int64 for a wide span (signed subtraction would be UB), so work in unsigned wraparound.

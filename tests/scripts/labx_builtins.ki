@@ -284,10 +284,10 @@ assert min([], default = 99) == 99, "min empty + default"
 assert max([], default = -1) == -1, "max empty + default"
 assert min([], key = len, default = "z") == "z", "min empty key+default"
 # zero-arg forms: empty sequence -> throw, or default
-assert raises_msg(Function(): return min(default = 5), "expected at least 1 argument"), "min() with only default throws"
+assert raises_msg(Function(): return min(default = 5), "takes at least 1 positional argument"), "min() with only default throws"
 assert raises_msg(Function(): return min([]), "empty"), "min([]) throws empty"
 assert raises_msg(Function(): return max([]), "empty"), "max([]) throws empty"
-assert raises_msg(Function(): return min(), "expected at least 1 argument"), "min() with no args throws"
+assert raises_msg(Function(): return min(), "takes at least 1 positional argument"), "min() with no args throws"
 assert raises_msg(Function(): return min([1], bad = 2), "unexpected"), "min unknown kw throws"
 
 # ==========================================================================

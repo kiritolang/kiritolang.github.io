@@ -40,11 +40,9 @@ inline void requireNoNulPath(const std::string& p, const char* who) {
 // Reject an under-arity positional call before the impl dereferences a[0]/a[1]/... `makeMethod`'s
 // positional fast path forwards the call's args verbatim (no padding), so a method whose body
 // indexes a fixed `a[i]` must guard first — else it reads past the span (UB). One place to do it so
-// every native method gives the same clean "expected at least N argument(s)" error.
+// every native method gives the shared too-few message (function.hpp).
 inline void requireArgs(std::span<const Handle> a, std::size_t n, const char* who) {
-    if (a.size() < n)
-        throw KiritoError(std::string(who) + "() expected at least " + std::to_string(n) +
-                          " argument(s), got " + std::to_string(a.size()));
+    if (a.size() < n) throw tooFewPositionalError(who, n, a.size());
 }
 
 // `x[s]` where s is a Slice value is the slice `x[a:b:c]`; nullopt if `key` is not a Slice.
@@ -206,6 +204,12 @@ inline std::vector<NativeParam> toleranceSig(KiritoVM& vm, RootScope& rs) {
 // method is declared Arity::Variadic (its impl then checks the count itself, e.g. String.format).
 // Used to give every built-in type method and native-class method keyword support.
 enum class Arity { Fixed, Variadic };
+// A call that left out the required parameter in `slot`. A variadic method may require more arguments than it
+// names; past its names the count is all there is to report.
+inline KiritoError missingArgument(const std::string& method, const std::vector<std::string>& params, std::size_t slot,
+                                   std::size_t required) {
+    return slot < params.size() ? missingArgumentError(method, params[slot]) : tooFewPositionalError(method, required, slot);
+}
 inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string> params,
                          NativeFn impl, std::vector<Handle> captures = {}, std::size_t minArgs = 0,
                          Arity arity = Arity::Fixed) {
@@ -213,7 +217,10 @@ inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string
                                                          std::span<const NamedArg> named) -> Handle {
         if (arity == Arity::Fixed && pos.size() > params.size())
             throwTooManyPositional(name, params.size(), pos.size());
-        if (named.empty()) return impl(v, pos);
+        if (named.empty()) {
+            if (pos.size() < minArgs) throw missingArgument(name, params, pos.size(), minArgs);
+            return impl(v, pos);
+        }
         std::size_t nparams = params.size();
         std::size_t total = std::max(nparams, pos.size());
         std::vector<Handle> slots(total);
@@ -236,10 +243,10 @@ inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string
         // it silently passed None as that argument (inserting {None: 7}); instead this is a clear error.
         for (std::size_t i = 0; i < outlen; ++i) {
             if (set[i]) continue;
-            if (i < minArgs)
-                throw missingArgumentError(name, i < params.size() ? params[i] : std::to_string(i));
+            if (i < minArgs) throw missingArgument(name, params, i, minArgs);
             slots[i] = v.none();
         }
+        if (outlen < minArgs) throw missingArgument(name, params, outlen, minArgs);   // keywords named only optional slots
         slots.resize(outlen);
         return impl(v, slots);
     };

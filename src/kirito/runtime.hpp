@@ -26,6 +26,7 @@
 #include "lexer.hpp"
 #include "module.hpp"
 #include "native.hpp"
+#include "wide_compat.hpp"
 #include "wide_int.hpp"
 #include "object.hpp"
 #include "parser.hpp"
@@ -440,7 +441,6 @@ inline Handle SliceVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
     // Tensor slicers apply.
     if (name == "indices")
         return makeMethod(vm, "indices", {"length"}, [self](KiritoVM& v, std::span<const Handle> a) -> Handle {
-            requireArgs(a, 1, "indices");
             const auto& sl = static_cast<const SliceVal&>(v.arena().deref(self));
             int64_t n = Args(v, a, "slice.indices")[0].asInt("slice.indices length");
             if (n < 0) throw KiritoError("slice.indices: length must be non-negative");
@@ -463,7 +463,7 @@ inline Handle SliceVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
             out->elems.push_back(he);
             out->elems.push_back(hp);
             return v.alloc(std::move(out));
-        }, std::vector<Handle>{self});
+        }, std::vector<Handle>{self}, 1);
     return Object::getAttr(vm, self, name);
 }
 
@@ -722,12 +722,11 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     if (name == "append")
         return makeMethod(vm, "append", {"item"},
             [self](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-                if (args.size() != 1) throw KiritoError("append expected 1 argument");
                 static_cast<ListVal&>(vm.arena().deref(self)).append(vm.arena(), args[0]);
                 vm.collectIfDue();
                 return vm.none();
             },
-            std::vector<Handle>{self});
+            std::vector<Handle>{self}, 1);
     if (name == "pop")
         return makeMethod(vm, "pop", {"index"},
             [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -757,7 +756,6 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     // apply(fn) — a new List with `fn` applied to each element (like tensor.apply: same type out).
     if (name == "apply")
         return makeMethod(vm, "apply", {"fn"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("apply expects a function");
             Handle fn = a[0];
             std::vector<Handle> src = self_list(vm, self).elems;   // snapshot: fn must not see the result
             RootScope rs(vm);
@@ -769,7 +767,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 out->elems.push_back(rs.add(vm.arena().deref(fn).call(vm, args)));
             }
             return vm.alloc(std::move(out));
-        }, std::vector<Handle>{self});
+        }, std::vector<Handle>{self}, 1);
     if (name == "reverse")
         return makeMethod(vm,
             "reverse", {}, [self, self_list](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -817,7 +815,6 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
         // "insert expects an Integer" downstream (A05-2).
         return makeMethod(vm,
             "insert", {"index", "item"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                if (a.size() < 2) throw KiritoError("insert expects (index, item)");
                 auto& list = self_list(vm, self);
                 int64_t i = argInt(vm, a[0], "insert");  // checked: a non-Integer index is a clean error, not a bad downcast
                 if (i < 0) i += static_cast<int64_t>(list.elems.size());
@@ -830,7 +827,6 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     if (name == "remove")
         return makeMethod(vm,
             "remove", {"value"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                if (a.empty()) throw KiritoError("remove expects a value");
                 // Find in a GC-rooted snapshot: kiEquals may run a user _eq_ that reallocs/mutates this
                 // List, dangling a live `elems` reference (A09-1). Then erase that element, wherever it is
                 // in the LIVE list by now.
@@ -847,11 +843,10 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                         return vm.none();
                     }
                 throw KiritoError("remove: value not in List");
-            }, std::vector<Handle>{self});
+            }, std::vector<Handle>{self}, 1);
     if (name == "index")
         return makeMethod(vm,
             "index", {"value", "start", "end"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                if (a.empty()) throw KiritoError("index expects a value");
                 RootScope rs(vm);                                    // search a rooted snapshot (A09-1)
                 std::vector<Handle> snap = self_list(vm, self).elems;
                 for (Handle h : snap) rs.add(h);
@@ -869,18 +864,17 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                     if (kiEquals(vm, snap[static_cast<std::size_t>(i)], a[0]))
                         return vm.makeInt(i);
                 throw KiritoError("index: value not in List");
-            }, std::vector<Handle>{self});
+            }, std::vector<Handle>{self}, 1);
     if (name == "extend")
         return makeMethod(vm,
             "extend", {"iterable"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                if (a.empty()) throw KiritoError("extend expects an iterable");
                 streamIterate(vm, a[0], "extend expects an iterable", [&](Handle h) {  // streams a lazy source
                     self_list(vm, self).append(vm.arena(), h);   // re-deref each step: append can't move it (non-moving arena)
                     return true;
                 });
                 vm.collectIfDue();
                 return vm.none();
-            }, std::vector<Handle>{self});
+            }, std::vector<Handle>{self}, 1);
     if (name == "copy")
         return makeMethod(vm,
             "copy", {}, [self, self_list](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -898,7 +892,6 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     if (name == "count")
         return makeMethod(vm,
             "count", {"value"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                if (a.size() != 1) throw KiritoError("count expected 1 argument");
                 RootScope rs(vm);                                    // count over a rooted snapshot (A09-1)
                 std::vector<Handle> snap = self_list(vm, self).elems;
                 for (Handle h : snap) rs.add(h);
@@ -906,7 +899,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 for (Handle h : snap)
                     if (kiEquals(vm, h, a[0])) ++n;
                 return vm.makeInt(n);
-            }, std::vector<Handle>{self});
+            }, std::vector<Handle>{self}, 1);
     return Object::getAttr(vm, self, name);
 }
 
@@ -941,8 +934,7 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     };
     // apply(fn) — a new Dict with the same keys and `fn` applied to each value (like tensor.apply).
     if (name == "apply")
-        return bind("apply", {"fn"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("apply expects a function");
+        return bindReq("apply", 1, {"fn"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Handle fn = a[0];
             auto pairs = dict(vm, self).pairs();                  // snapshot
             RootScope rs(vm);
@@ -983,21 +975,18 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
         });
     if (name == "get")
         return bindReq("get", 1, {"key", "default"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("get expects a key");
             const Handle* v = dict(vm, self).find(vm.arena(), a[0]);
             if (v) return *v;
             return a.size() > 1 ? a[1] : vm.none();
         });
     if (name == "pop")
         return bindReq("pop", 1, {"key", "default"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("pop expects a key");
             if (const auto value = dict(vm, self).take(vm.arena(), a[0])) return *value;
             if (a.size() > 1) return a[1];
             throw KiritoError("pop: key not found");
         });
     if (name == "remove")
-        return bind("remove", {"key"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("remove expects a key");
+        return bindReq("remove", 1, {"key"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // Like pop, throw on a missing key (the doc says "throws if absent; like pop but
             // returns nothing"). DictVal::remove returns a bool telling whether anything was deleted.
             if (!dict(vm, self).remove(vm.arena(), a[0]))
@@ -1014,9 +1003,8 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
             return vm.none();
         });
     if (name == "update")
-        return bind("update", {"other"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bindReq("update", 1, {"other"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // update(other): merge another Dict, or an iterable of [key, value] pairs (entries override).
-            if (a.size() != 1) throw KiritoError("update expected 1 argument");
             Object& o = vm.arena().deref(a[0]);
             // Root every level: DictVal::set runs a user _hash_/_eq_, which may allocate and empty `other`,
             // and a user _iter_ may hand back a freshly built container that nothing else roots.
@@ -1039,7 +1027,6 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
     if (name == "setdefault")
         return bindReq("setdefault", 1, {"key", "default"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // setdefault(key[, default]): return existing value, else insert default (or None).
-            if (a.empty()) throw KiritoError("setdefault expected at least 1 argument");
             auto& d = dict(vm, self);
             const Handle* v = d.find(vm.arena(), a[0]);
             if (v) return *v;
@@ -1067,7 +1054,6 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     // transformed elements that collide collapse, as in any Set).
     if (name == "apply")
         return makeMethod(vm, "apply", {"fn"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("apply expects a function");
             Handle fn = a[0];
             std::vector<Handle> src = static_cast<SetVal&>(vm.arena().deref(self)).items();  // snapshot
             RootScope rs(vm);
@@ -1078,29 +1064,29 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 out->add(vm.arena(), rs.add(vm.arena().deref(fn).call(vm, args)));
             }
             return vm.alloc(std::move(out));
-        }, std::vector<Handle>{self});
+        }, std::vector<Handle>{self}, 1);
     if (name == "add")
         return makeMethod(vm, "add", {"value"},
             [self](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-                if (args.size() != 1) throw KiritoError("add expected 1 argument");
                 static_cast<SetVal&>(vm.arena().deref(self)).add(vm.arena(), args[0]);
                 return vm.none();
             },
-            std::vector<Handle>{self});
+            std::vector<Handle>{self}, 1);
     if (name == "contains")
         return makeMethod(vm, "contains", {"value"},
             [self](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-                if (args.size() != 1) throw KiritoError("contains expected 1 argument");
                 return vm.makeBool(static_cast<SetVal&>(vm.arena().deref(self)).contains(vm.arena(), args[0]));
             },
-            std::vector<Handle>{self});
+            std::vector<Handle>{self}, 1);
     auto set_of = [](KiritoVM& vm, Handle h) -> SetVal& { return static_cast<SetVal&>(vm.arena().deref(h)); };
     auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
         return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
     };
+    auto bindReq = [&](const char* nm, std::size_t req, std::vector<std::string> params, NativeFn fn) {
+        return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self}, req);
+    };
     if (name == "remove")
-        return bind("remove", {"value"}, [self, set_of](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("remove expects a value");
+        return bindReq("remove", 1, {"value"}, [self, set_of](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = set_of(vm, self);
             const Object& v = vm.arena().deref(a[0]);
             if (!v.hashable()) throw unhashableError(v.typeName());  // canonical
@@ -1116,8 +1102,7 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             return vm.alloc(std::move(c));   // fresh (young) copy -> no cards to carry
         });
     if (name == "discard")  // remove if present, no error if absent (cf. remove); an unhashable value
-        return bind("discard", {"value"}, [self, set_of](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("discard expects a value");
+        return bindReq("discard", 1, {"value"}, [self, set_of](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = set_of(vm, self);
             s.remove(vm.arena(), a[0]);   // still throws on an unhashable value (as Dict/Set do); the
             return vm.none();             // return value (present-or-not) is ignored — silent only on absence
@@ -1134,8 +1119,7 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "union" || name == "intersection" || name == "difference" ||
         name == "symmetricdifference") {
         std::string op(name);
-        return bind(op.c_str(), {"other"}, [self, set_of, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError(op + " expects an iterable");
+        return bindReq(op.c_str(), 1, {"other"}, [self, set_of, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             RootScope rs(vm);
             auto result = std::make_unique<SetVal>();
             auto& s = set_of(vm, self);
@@ -1169,8 +1153,7 @@ inline Handle SetVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     }
     if (name == "issubset" || name == "issuperset" || name == "isdisjoint") {
         std::string op(name);
-        return bind(op.c_str(), {"other"}, [self, set_of, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError(op + " expects an iterable");
+        return bindReq(op.c_str(), 1, {"other"}, [self, set_of, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = set_of(vm, self);
             auto other = vm.arena().deref(a[0]).iterate(vm);
             if (!other) throw notIterableError(op + " expects an iterable", vm.arena().deref(a[0]).typeName());
@@ -1348,20 +1331,10 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
         return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
     };
-    // Like `bind`, but enforces a minimum positional arity before the impl runs. makeMethod's
-    // positional fast path forwards the call args verbatim, so a method that dereferences a[0]/a[1]
-    // would read past an empty span on an under-arity call (UB / nondeterministic). Methods with a
-    // required leading argument use this so a missing arg is a clean, deterministic error.
+    // Like `bind`, with `minArgs` leading required parameters: makeMethod refuses a call that leaves one out
+    // before the impl dereferences a[0]/a[1].
     auto bindReq = [&](std::string nm, std::size_t minArgs, std::vector<std::string> params, NativeFn fn) {
-        NativeFn guarded = [nm, minArgs, fn](KiritoVM& v, std::span<const Handle> a) -> Handle {
-            if (a.size() < minArgs)
-                throw KiritoError(nm + "() expected at least " + std::to_string(minArgs) + " argument(s)");
-            return fn(v, a);
-        };
-        // Pass minArgs to makeMethod too: the positional guard above catches an under-arity POSITIONAL
-        // call, but a keyword call that skips a required leading arg (e.g. `m.replace(new="x")`) is
-        // caught inside makeMethod before it None-fills the hole. (A05-2.)
-        return makeMethod(vm, nm, std::move(params), std::move(guarded), std::vector<Handle>{self}, minArgs);
+        return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self}, minArgs);
     };
     auto recvStr = [](KiritoVM& vm, Handle self) -> const StrVal& {
         return static_cast<StrVal&>(vm.arena().deref(self));
@@ -2918,11 +2891,12 @@ inline Handle KiritoVM::importModule(const std::string& name) {
     if (fileBase.size() >= 3 && fileBase.compare(fileBase.size() - 3, 3, ".ki") == 0)
         fileBase = fileBase.substr(0, fileBase.size() - 3);
     for (const auto& dir : libPaths_) {
-        std::filesystem::path path = std::filesystem::path(dir) / (fileBase + ".ki");
+        const std::filesystem::path path = widecompat::pathOf(dir) / widecompat::pathOf(fileBase + ".ki");
         std::error_code ec;
         if (!std::filesystem::exists(path, ec) || std::filesystem::is_directory(path, ec)) continue;
+        const std::string file = widecompat::pathText(path, "the path of module '" + name + "'");
         std::filesystem::path canon = std::filesystem::weakly_canonical(path, ec);
-        std::string key = ec ? path.string() : canon.string();
+        std::string key = ec ? file : widecompat::pathText(canon, "the path of module '" + name + "'");
         if (auto it = pathCache_.find(key); it != pathCache_.end()) {
             moduleCache_[name] = it->second;  // same file already loaded under another name
             return it->second;
@@ -2940,14 +2914,14 @@ inline Handle KiritoVM::importModule(const std::string& name) {
             guard.add(scope);
             // functions/classes defined here carry this file (attribution) and this module name
             // (`fileBase` — the clean import name, extension-stripped), so a class becomes `mod:Class`.
-            ChunkFileScope chunkScope(*this, internChunkName(path.string()), internChunkName(fileBase));
+            ChunkFileScope chunkScope(*this, internChunkName(file), internChunkName(fileBase));
             Lexer lex(buf.str());
             auto toks = lex.tokenize();
             auto prog = std::make_unique<ast::Program>(
                 Parser(std::move(toks), lex.source()).parseProgram());
             const ast::Program& program = *prog;
             retainChunk(std::move(prog));
-            programByFile_[path.string()] = &program;  // for parallel.spawn span lookup in workers
+            programByFile_[file] = &program;  // for parallel.spawn span lookup in workers
             Resolver(*this).resolve(program, scope, /*indexTopLevel=*/true);  // compile-time name resolution
             runBytecodeBody(*this, scope, program.stmts, Handle{}, /*hasOwner=*/false, /*isFunction=*/false);
             auto mod = std::make_unique<ModuleValue>(name);
@@ -2959,10 +2933,10 @@ inline Handle KiritoVM::importModule(const std::string& name) {
             pathCache_[key] = h;
             return h;
         } catch (KiritoError& e) {
-            if (e.file.empty()) e.file = path.string();  // attribute the diagnostic to this module
+            if (e.file.empty()) e.file = file;  // attribute the diagnostic to this module
             throw;
         } catch (KiritoThrow& t) {
-            if (t.file.empty()) t.file = path.string();  // ditto for an uncaught `throw` at import
+            if (t.file.empty()) t.file = file;  // ditto for an uncaught `throw` at import
             throw;
         }
     }
@@ -3813,6 +3787,7 @@ inline void KiritoVM::installBuiltins() {
     };
     // Like def, but with a declared signature so the builtin accepts keyword arguments and defaults
     // and describes itself under `inspect`.
+    // NativeFunction binds every call to the signature, so an impl indexes a[0 .. sig.size()) without a count check.
     auto defSig = [&](const char* name, std::vector<NativeParam> sig, std::string ret, NativeFn fn) {
         g.define(arena(), name, alloc(std::make_unique<NativeFunction>(name, std::move(sig), std::move(ret), std::move(fn))));
     };
@@ -3830,7 +3805,6 @@ inline void KiritoVM::installBuiltins() {
     }
 
     defSig("len", {{"x"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        if (args.size() != 1) throw KiritoError("len expected 1 argument");
         return vm.makeInt(vm.arena().deref(args[0]).length(vm).value());
     });
 
@@ -3843,7 +3817,6 @@ inline void KiritoVM::installBuiltins() {
     });
 
     defSig("import", {{"name", "String"}}, "Module", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        if (args.size() != 1) throw KiritoError("import expected 1 argument");
         const Object& a = vm.arena().deref(args[0]);
         if (a.kind() != ValueKind::String) throw KiritoError("import expects a String module name");
         return vm.importModule(static_cast<const StrVal&>(a).value());
@@ -3852,7 +3825,6 @@ inline void KiritoVM::installBuiltins() {
     // Type constructors double as converters: Integer("42"), String(n), ...
     // Signatured so they accept a keyword arg (Integer(x = "42")) and describe themselves to inspect.
     defSig("Integer", {{"x"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        if (args.size() != 1) throw KiritoError("Integer expected 1 argument");
         const Object& o = vm.arena().deref(args[0]);
         switch (o.kind()) {
             case ValueKind::Integer: { return args[0]; } break;
@@ -3918,7 +3890,6 @@ inline void KiritoVM::installBuiltins() {
     });
 
     defSig("Float", {{"x"}}, "Float", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        if (args.size() != 1) throw KiritoError("Float expected 1 argument");
         const Object& o = vm.arena().deref(args[0]);
         switch (o.kind()) {
             case ValueKind::Float: { return args[0]; } break;
@@ -3950,12 +3921,10 @@ inline void KiritoVM::installBuiltins() {
     });
 
     defSig("String", {{"x"}}, "String", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        if (args.size() != 1) throw KiritoError("String expected 1 argument");
         return detail::makeKnownString(vm, vm.stringify(args[0]));
     });
 
     defSig("Bool", {{"x"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        if (args.size() != 1) throw KiritoError("Bool expected 1 argument");
         return vm.makeBool(vm.arena().deref(args[0]).truthy());
     });
 
@@ -4028,7 +3997,6 @@ inline void KiritoVM::installBuiltins() {
         throw KiritoError("abs expects a number");
     });
     defSig("round", {{"x", "Number"}, {"ndigits", "", none()}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.empty()) throw KiritoError("round expected at least 1 argument");
         const Object& xo = vm.arena().deref(a[0]);
         if (!isNumeric(xo)) throw KiritoError("round expects a number");
         double x = asDouble(xo);
@@ -4206,7 +4174,7 @@ inline void KiritoVM::installBuiltins() {
             bestKey = key;
             has = true;
         };
-        if (a.empty()) throw KiritoError(std::string(who) + "() expected at least 1 argument, got 0");
+        if (a.empty()) throw tooFewPositionalError(who, 1, 0);
         if (hasDefault && a.size() > 1)
             throw KiritoError(std::string(who) + "() default applies only to a single iterable, not to " +
                               std::to_string(a.size()) + " arguments");
@@ -4287,13 +4255,11 @@ inline void KiritoVM::installBuiltins() {
         return vm.makeInt(static_cast<int64_t>(a[0].slot));
     });
     defSig("inspect", {{"x"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 1) throw KiritoError("inspect expected 1 argument");
         return detail::makeKnownString(vm, inspectValue(vm, a[0]));
     });
     defSig("format", {{"value"}, {"spec", "String", makeString("")}}, "String",
            [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         // format(value[, spec]) -> String, applying a mini-format-spec. No spec == String().
-        if (a.size() < 1 || a.size() > 2) throw KiritoError("format expected 1 or 2 arguments");
         std::string spec;
         if (a.size() == 2) {
             const Object& s = vm.arena().deref(a[1]);
@@ -4308,21 +4274,18 @@ inline void KiritoVM::installBuiltins() {
     });
 
     defSig("all", {{"iterable"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 1) throw KiritoError("all expected 1 argument");
         bool result = true;   // streams: short-circuits on the first falsy element (a user _bool_ may allocate)
         streamIterate(vm, a[0], "all expects an iterable",
                       [&](Handle h) { if (!vm.arena().deref(h).truthy()) { result = false; return false; } return true; });
         return vm.makeBool(result);
     });
     defSig("any", {{"iterable"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 1) throw KiritoError("any expected 1 argument");
         bool result = false;  // streams: short-circuits on the first truthy element
         streamIterate(vm, a[0], "any expects an iterable",
                       [&](Handle h) { if (vm.arena().deref(h).truthy()) { result = true; return false; } return true; });
         return vm.makeBool(result);
     });
     defSig("reversed", {{"iterable"}}, "List", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 1) throw KiritoError("reversed expected 1 argument");
         RootScope rs(vm);
         auto items = rootedIterate(vm, a[0], rs, "reversed expects an iterable");
         auto out = std::make_unique<ListVal>();
@@ -4330,7 +4293,6 @@ inline void KiritoVM::installBuiltins() {
         return vm.alloc(std::move(out));
     });
     defSig("divmod", {{"a"}, {"b"}}, "List", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 2) throw KiritoError("divmod expected 2 arguments");
         RootScope rs(vm);
         Handle q = rs.add(numericBinary(vm, BinOp::FloorDiv, a[0], a[1]));
         Handle r = rs.add(numericBinary(vm, BinOp::Mod, a[0], a[1]));
@@ -4340,7 +4302,6 @@ inline void KiritoVM::installBuiltins() {
         return vm.alloc(std::move(pair));
     });
     defSig("isinstance", {{"value"}, {"type"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 2) throw KiritoError("isinstance expected 2 arguments");
         // Second arg is a type: a class value, a built-in type constructor (Integer/Float/String/Bool/
         // Bytes/List/Set/Dict), or a String type-name. A class VALUE is matched by IDENTITY up the
         // class chain (so two same-named classes in different modules are distinct); a constructor or a
@@ -4356,7 +4317,6 @@ inline void KiritoVM::installBuiltins() {
         // value is None (an attribute set to None still exists); False when the name is absent. Works
         // uniformly across every value: instances, classes, native/`.ki` modules, the built-in types
         // (Integer/String/List/... and their methods), and native objects.
-        if (a.size() != 2) throw KiritoError("hasattr expected 2 arguments");
         const Object& n = vm.arena().deref(a[1]);
         if (n.kind() != ValueKind::String) throw KiritoError("hasattr: name (2nd argument) must be a String");
         std::string name = static_cast<const StrVal&>(n).value();   // copy: getAttr may allocate
@@ -4375,7 +4335,6 @@ inline void KiritoVM::installBuiltins() {
         }
     });
     defSig("ord", {{"char", "String"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 1) throw KiritoError("ord expected 1 argument");
         const Object& o = vm.arena().deref(a[0]);
         if (o.kind() != ValueKind::String) throw KiritoError("ord expects a String");
         const std::string& s = static_cast<const StrVal&>(o).value();
@@ -4383,7 +4342,6 @@ inline void KiritoVM::installBuiltins() {
         return vm.makeInt(static_cast<int64_t>(utf8DecodeAt(s, 0)));
     });
     defSig("chr", {{"codepoint", "Integer"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-        if (a.size() != 1) throw KiritoError("chr expected 1 argument");
         const Object& o = vm.arena().deref(a[0]);
         if (o.kind() != ValueKind::Integer) throw KiritoError("chr expects an Integer");
         int64_t cp = static_cast<const IntVal&>(o).value();
@@ -4396,7 +4354,6 @@ inline void KiritoVM::installBuiltins() {
     });
     auto radix = [](KiritoVM& vm, std::span<const Handle> a, int base, const char* prefix,
                     const char* name) -> Handle {
-        if (a.size() != 1) throw KiritoError(std::string(name) + " expected 1 argument");
         const Object& o = vm.arena().deref(a[0]);
         if (o.kind() != ValueKind::Integer) throw KiritoError(std::string(name) + " expects an Integer");
         int64_t v = static_cast<const IntVal&>(o).value();

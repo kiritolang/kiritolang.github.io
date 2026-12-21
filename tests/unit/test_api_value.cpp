@@ -593,12 +593,12 @@ void argsView() {
     CHECK(a.opt(1, Value(vm, 0)).asStringRef() == "two" && a.opt(5, Value(vm, 7)).asInt() == 7);
     a.require(2);
     a.require(0);
-    CHECK_THROWS_MSG(a.require(3), "demo() expected at least 3 argument(s), got 2");
+    CHECK_THROWS_MSG(a.require(3), "demo() takes at least 3 positional argument(s) but 2 given");
     CHECK(a.raw().size() == 2 && a.raw()[0] == raw[0]);
     Args none(vm, {});
     CHECK(none.empty() && none.size() == 0);
     CHECK_THROWS_MSG(none.at(0), "function missing argument 1");     // the default label
-    CHECK_THROWS_MSG(none.require(1), "function() expected at least 1 argument(s), got 0");
+    CHECK_THROWS_MSG(none.require(1), "function() takes at least 1 positional argument(s) but 0 given");
     CHECK_THROWS_MSG(a.at(1).asInt("count"), "count expected Integer, got 'String'");
 }
 

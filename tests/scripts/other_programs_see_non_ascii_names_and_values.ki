@@ -1,0 +1,58 @@
+# What a program writes to the system as text that is not ASCII, another program reads as that same text, and the
+# other way round: an environment variable's value, a file's name, and a file another program creates. A program that
+# went through the Windows ANSI code page would agree with itself while every other program saw different characters.
+# The other program is the system's shell: on Windows `cmd /u`, which writes UTF-16LE, elsewhere sh, which writes the
+# bytes as they are (UTF-8).
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var bits = import("bits")
+
+var WINDOWS = sys.platform == "windows"
+var utf16le = Function(text):
+    var out = []
+    for ch in text:
+        var cp = ord(ch)
+        if cp >= 65536:
+            cp = cp - 65536
+            var high = 55296 + bits.shr(cp, 10)
+            var low = 56320 + bits.bitand(cp, 1023)
+            for unit in [high, low]:
+                out.append(unit % 256)
+                out.append(unit // 256)
+        else:
+            out.append(cp % 256)
+            out.append(cp // 256)
+    return Bytes(out)
+# The bytes the other program writes for `text`.
+var seen = Function(text): return utf16le(text) if WINDOWS else text.encode()
+var output = Function(args, cwd = None): return sys.createprocess(args, cwd = cwd, binary = True)["stdout"]
+
+var value = "日本語 ☃ café Ω 🎉"
+sys.setenv("KIRITO_OTHER_PROGRAM", value)
+if WINDOWS:
+    var shown = output(["cmd", "/u", "/d", "/c", "set", "KIRITO_OTHER_PROGRAM"])
+    io.print("value", seen("KIRITO_OTHER_PROGRAM=" + value) in shown)
+else:
+    io.print("value", output(["sh", "-c", "printf %s \"$KIRITO_OTHER_PROGRAM\""]) == seen(value))
+sys.unsetenv("KIRITO_OTHER_PROGRAM")
+
+# The shell runs in the directory and names files without spaces, so no path needs its own quotes.
+var root = path.join(path.gettempdir(), "kirito_other_program_names")
+discard path.rmtree(root, missingok = True)
+discard path.mkdir(root)
+with io.open(path.join(root, "見える_☃_🎉.txt"), "w") as f:
+    f.write("from Kirito")
+var listing = output(["cmd", "/u", "/d", "/c", "dir", "/b"] if WINDOWS else ["ls"], root)
+io.print("name", seen("見える_☃_🎉.txt") in listing)
+
+# The other direction: the shell creates a file, Kirito lists and reads it.
+var created = "größe_Ω_日本.txt"
+if WINDOWS:
+    discard output(["cmd", "/d", "/c", "echo", "hello>" + created], root)
+else:
+    discard output(["sh", "-c", "echo hello > \"$1\"", "sh", created], root)
+io.print("listed", created in path.listdir(root))
+with io.open(path.join(root, created)) as f:
+    io.print("read", f.read().strip())
+discard path.rmtree(root)

@@ -1,13 +1,13 @@
-[1].count() => ERR count expected 1 argument
-[1].append() => ERR append expected 1 argument
-[1].index() => ERR index expects a value
-{}.get() => ERR get expects a key
-{}.remove() => ERR remove expects a key
-{}.update() => ERR update expected 1 argument
-{1}.add() => ERR add expected 1 argument
-{1}.contains() => ERR contains expected 1 argument
-Bytes([1]).apply() => ERR apply expects a function
-"a".replace("a") => ERR replace() expected at least 2 argument(s)
+[1].count() => ERR count() missing required argument 'value'
+[1].append() => ERR append() missing required argument 'item'
+[1].index() => ERR index() missing required argument 'value'
+{}.get() => ERR get() missing required argument 'key'
+{}.remove() => ERR remove() missing required argument 'key'
+{}.update() => ERR update() missing required argument 'other'
+{1}.add() => ERR add() missing required argument 'value'
+{1}.contains() => ERR contains() missing required argument 'value'
+Bytes([1]).apply() => ERR apply() missing required argument 'fn'
+"a".replace("a") => ERR replace() missing required argument 'new'
 chr(0xD800) => ERR chr argument is a UTF-16 surrogate (not a valid scalar code point)
 chr(0xDFFF) => ERR chr argument is a UTF-16 surrogate (not a valid scalar code point)
 chr(0xE000) == chr(57344) => True

@@ -460,18 +460,18 @@ ok(throws(Function(): return dump.loads(42)), "dump.loads rejects non-Bytes/Stri
 
 # ============================== zlib / gzip ============================================
 var payload = "The quick brown fox jumps over the lazy dog. " * 8
-ok(type(zlib.compress(payload)) == "String", "zlib.compress String -> String")
-ok(zlib.decompress(zlib.compress(payload)) == payload, "zlib round-trip String")
+ok(type(zlib.compress(payload)) == "Bytes", "zlib.compress String -> Bytes")
+ok(zlib.decompress(zlib.compress(payload)).decode() == payload, "zlib round-trip String")
 ok(type(zlib.compress(Bytes(payload))) == "Bytes", "zlib.compress Bytes -> Bytes")
 ok(zlib.decompress(zlib.compress(Bytes(payload))) == Bytes(payload), "zlib round-trip Bytes")
-ok(zlib.inflate(zlib.deflate(payload)) == payload, "zlib deflate/inflate round-trip")
+ok(zlib.inflate(zlib.deflate(payload)).decode() == payload, "zlib deflate/inflate round-trip")
 ok(type(zlib.deflate(Bytes(payload))) == "Bytes", "zlib.deflate Bytes -> Bytes")
-ok(zlib.decompress(zlib.compress("")) == "", "zlib empty round-trip")
+ok(zlib.decompress(zlib.compress("")).decode() == "", "zlib empty round-trip")
 ok(len(zlib.compress(payload)) < len(payload), "zlib actually compresses")
-ok(gzip.decompress(gzip.compress(payload)) == payload, "gzip round-trip String")
+ok(gzip.decompress(gzip.compress(payload)).decode() == payload, "gzip round-trip String")
 ok(gzip.decompress(gzip.compress(Bytes(payload))) == Bytes(payload), "gzip round-trip Bytes")
-ok(gzip.gunzip(gzip.gzip(payload)) == payload, "gzip gzip/gunzip aliases")
-ok(type(gzip.compress(payload)) == "String", "gzip type preservation")
+ok(gzip.gunzip(gzip.gzip(payload)).decode() == payload, "gzip gzip/gunzip aliases")
+ok(type(gzip.compress(payload)) == "Bytes", "gzip returns Bytes")
 # corrupt / truncated / cross-container
 ok(throws(Function(): return zlib.decompress("not a zlib stream!!")), "zlib corrupt throws")
 ok(throws(Function(): return gzip.decompress("not a gzip stream")), "gzip corrupt throws")

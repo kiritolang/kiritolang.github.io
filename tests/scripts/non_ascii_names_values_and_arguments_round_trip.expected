@@ -1,0 +1,16 @@
+unset None
+getenv True 日本語 ☃ café 🎉 Ω
+environ True
+empty True True
+exists True True True
+size 11 11
+read héllo 🎉
+listdir ['dïr 日本'] ['fïlé ☃.txt']
+renamed ['dïr 日本', 'ñame 🎉.txt']
+walk ['ñame 🎉.txt']
+child 0
+['ärg ☃', '日本 語', '🎉']
+日本語 ☃ café 🎉 Ω
+hej ☃
+
+removed True False

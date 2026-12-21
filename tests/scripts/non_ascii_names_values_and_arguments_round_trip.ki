@@ -1,0 +1,51 @@
+# Text that is not ASCII crosses into the operating system and back unchanged: an environment variable's name and
+# value (getenv, environ, and the copy a child process inherits), file and directory names (open, exists, getsize,
+# listdir, walk, rename, rmtree), a module imported from such a file, and a script path and arguments on a child's
+# command line. On Windows all of it goes through the UTF-16 ("W") functions, so it works whatever the code page; the
+# expected output is the same on every platform.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+
+var name = "KIRITO_ÄÖÜ_ÉTÉ_Ω"
+var value = "日本語 ☃ café 🎉 Ω"
+sys.unsetenv(name)
+io.print("unset", sys.getenv(name))
+sys.setenv(name, value)
+io.print("getenv", sys.getenv(name) == value, sys.getenv(name))
+io.print("environ", sys.environ()[name] == value)
+sys.setenv(name, "")
+io.print("empty", sys.getenv(name) == "", name in sys.environ())
+sys.setenv(name, value)
+
+var root = path.join(path.gettempdir(), "kirito_ünïcödé_☃")
+discard path.rmtree(root, missingok = True)
+discard path.mkdir(path.join(root, "dïr 日本"))
+var file = path.join(root, "dïr 日本", "fïlé ☃.txt")
+with io.open(file, "w") as f:
+    f.write("héllo 🎉")
+io.print("exists", path.exists(file), path.isfile(file), path.isdir(path.join(root, "dïr 日本")))
+io.print("size", path.getsize(file), len("héllo 🎉".encode()))
+with io.open(file) as f:
+    io.print("read", f.read())
+io.print("listdir", sorted(path.listdir(root)), path.listdir(path.join(root, "dïr 日本")))
+path.rename(file, path.join(root, "ñame 🎉.txt"))
+io.print("renamed", sorted(path.listdir(root)))
+var walked = []
+for p in path.walk(root):
+    walked.append(path.basename(p))
+io.print("walk", sorted(walked))
+
+with io.open(path.join(root, "mödülé_ü.ki"), "w") as f:
+    f.write("var greeting = \"hej ☃\"\n")
+var script = path.join(root, "skrýpt ż.ki")
+with io.open(script, "w") as f:
+    f.write("var io = import(\"io\")\nvar sys = import(\"sys\")\nvar m = import(\"mödülé_ü\")\n")
+    f.write("io.print(arglist)\nio.print(sys.getenv(\"" + name + "\"))\nio.print(m.greeting)\n")
+var child = sys.createprocess([path.executable, script, "ärg ☃", "日本 語", "🎉"])
+io.print("child", child["code"])
+io.print(child["stdout"].strip())
+io.print(child["stderr"])
+
+sys.unsetenv(name)
+io.print("removed", path.rmtree(root), path.exists(root))

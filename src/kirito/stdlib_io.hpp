@@ -20,6 +20,7 @@
 #include "bytes.hpp"
 #include "collections.hpp"
 #include "native.hpp"
+#include "wide_compat.hpp"   // file names as UTF-8 text
 
 namespace kirito {
 
@@ -95,7 +96,7 @@ public:
     FileVal(const std::string& p, std::ios::openmode mode, bool bin = false)
         : path(p), binary(bin), writable((mode & std::ios::out) != 0), readable((mode & std::ios::in) != 0),
           appending((mode & std::ios::app) != 0) {
-        stream.open(std::filesystem::path(p), mode);   // on Windows a String is read in the ANSI code page
+        stream.open(widecompat::pathOf(p), mode);
         // Where an append-mode file starts is up to the C library (glibc: the end; the Windows runtime: 0 until
         // the first write), so tell() would differ by platform. Every write goes to the end anyway.
         if (stream.is_open() && appending) stream.seekp(0, std::ios::end);
@@ -785,7 +786,6 @@ public:
         });
         m.fn("open", {{"path", "String"}, {"mode", "String", vm.makeString("r")}}, "File",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty() || a.size() > 2) throw KiritoError("open expected 1 or 2 arguments");
             const Object& po = vm.arena().deref(a[0]);
             if (po.kind() != ValueKind::String) throw KiritoError("open path must be a String");
             std::string path = static_cast<const StrVal&>(po).value();
@@ -809,7 +809,7 @@ public:
             else if (mode == "r+") flags |= std::ios::in | std::ios::out;
             else throw KiritoError("unsupported file mode '" + mode + (binary ? "b" : "") + "'");
             std::error_code ec;                        // a stream opens a directory and then reads nothing
-            if (std::filesystem::is_directory(path, ec)) throw KiritoError("could not open file '" + path + "': it is a directory");
+            if (std::filesystem::is_directory(widecompat::pathOf(path), ec)) throw KiritoError("could not open file '" + path + "': it is a directory");
             errno = 0;                                 // the C library's open sets it on failure
             auto f = std::make_unique<FileVal>(path, flags, binary);
             if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "': " + openFailureReason(errno));

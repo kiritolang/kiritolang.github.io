@@ -1,6 +1,6 @@
 # Exhaustive probe of the compression + regex stdlib region: `zlib`, `gzip`, `hash`, `regex`.
 # Every public function/method/flag is exercised from typical, edge, and malformed angles:
-#   - zlib/gzip: String|Bytes round-trips, type preservation, interop with real zlib/gzip/raw-deflate
+#   - zlib/gzip: String|Bytes round-trips, Bytes results, interop with real zlib/gzip/raw-deflate
 #     streams produced by a reference implementation, CRC/checksum verification, corrupt-input THROW.
 #   - hash: md5/sha1/sha256 known-answer vectors, adler32/crc32/crc64 constants, Bytes byte-identity.
 #   - regex: compile/match/search/fullmatch/findall/finditer/sub(str|callable)/split/escape, all flags,
@@ -40,19 +40,19 @@ var raisesWith = Function(fn, needle, msg):
 
 # ============================================================================ zlib
 # --- round-trips (String) ---
-assertEq(z.decompress(z.compress("hello world")), "hello world", "zlib string round-trip")
-assertEq(z.decompress(z.compress("")), "", "zlib empty round-trip")
-assertEq(z.decompress(z.compress("a")), "a", "zlib single-char round-trip")
-assertEq(z.inflate(z.deflate("The quick brown fox " * 20)), "The quick brown fox " * 20, "raw deflate/inflate round-trip")
+assertEq(z.decompress(z.compress("hello world")).decode(), "hello world", "zlib string round-trip")
+assertEq(z.decompress(z.compress("")).decode(), "", "zlib empty round-trip")
+assertEq(z.decompress(z.compress("a")).decode(), "a", "zlib single-char round-trip")
+assertEq(z.inflate(z.deflate("The quick brown fox " * 20)).decode(), "The quick brown fox " * 20, "raw deflate/inflate round-trip")
 
 # --- highly compressible data shrinks; incompressible-ish stays small overhead ---
 var blob = "x" * 10000
 assertTrue(len(z.compress(blob)) < 200, "zlib compresses a repetitive blob a lot")
-assertEq(z.decompress(z.compress(blob)), blob, "zlib big-blob round-trip")
+assertEq(z.decompress(z.compress(blob)).decode(), blob, "zlib big-blob round-trip")
 
-# --- type preservation: Bytes in -> Bytes out, String in -> String out ---
+# --- result types: Bytes in -> Bytes out, String in -> Bytes out ---
 assertEq(type(z.compress(Bytes([1, 2, 3]))), "Bytes", "zlib compress preserves Bytes type")
-assertEq(type(z.compress("s")), "String", "zlib compress preserves String type")
+assertEq(type(z.compress("s")), "Bytes", "zlib compress returns Bytes for a String")
 assertEq(type(z.decompress(z.compress(Bytes([4, 5])))), "Bytes", "zlib decompress preserves Bytes type")
 var allbytes = Bytes([0, 1, 127, 128, 200, 255, 0, 42])
 assertEq(z.decompress(z.compress(allbytes)), allbytes, "zlib binary-safe round-trip (all byte values)")
@@ -60,7 +60,7 @@ assertEq(z.inflate(z.deflate(allbytes)), allbytes, "raw inflate preserves Bytes"
 
 # --- unicode String round-trips through the UTF-8 byte view ---
 var uni = "héllo 世界 café ☃ ünïcödé" * 4
-assertEq(z.decompress(z.compress(uni)), uni, "zlib unicode String round-trip")
+assertEq(z.decompress(z.compress(uni)).decode(), uni, "zlib unicode String round-trip")
 
 # --- interop: a zlib stream produced by a reference zlib decompresses to the original ---
 var refMsg = "Kirito linear-time regex and DEFLATE. " * 4
@@ -77,38 +77,38 @@ raisesWith(Function(): return z.compress(42), "String or Bytes", "zlib compress 
 raisesWith(Function(): return z.decompress([1, 2, 3]), "String or Bytes", "zlib decompress rejects a List")
 # corrupting a valid stream's Adler-32 trailer is detected
 var good = z.compress("important data")
-var corrupt = good[0:len(good) - 1] + "\x00"
+var corrupt = good[0:len(good) - 1] + Bytes([0])
 raisesWith(Function(): return z.decompress(corrupt), "checksum", "zlib detects a corrupted Adler-32 trailer")
 
 # ============================================================================ gzip
 # --- round-trips + verb aliases ---
-assertEq(g.decompress(g.compress("hello gzip")), "hello gzip", "gzip round-trip")
-assertEq(g.decompress(g.compress("")), "", "gzip empty round-trip")
-assertEq(g.gunzip(g.gzip("alias check")), "alias check", "gzip/gunzip verb aliases round-trip")
+assertEq(g.decompress(g.compress("hello gzip")).decode(), "hello gzip", "gzip round-trip")
+assertEq(g.decompress(g.compress("")).decode(), "", "gzip empty round-trip")
+assertEq(g.gunzip(g.gzip("alias check")).decode(), "alias check", "gzip/gunzip verb aliases round-trip")
 
-# --- type preservation ---
+# --- result types ---
 assertEq(type(g.compress(Bytes([9, 8, 7]))), "Bytes", "gzip compress preserves Bytes type")
-assertEq(type(g.compress("t")), "String", "gzip compress preserves String type")
+assertEq(type(g.compress("t")), "Bytes", "gzip compress returns Bytes for a String")
 var gbin = Bytes([0, 255, 1, 254, 128, 127])
 assertEq(g.decompress(g.compress(gbin)), gbin, "gzip binary-safe round-trip")
-assertEq(g.decompress(g.compress(uni)), uni, "gzip unicode String round-trip")
+assertEq(g.decompress(g.compress(uni)).decode(), uni, "gzip unicode String round-trip")
 
 # --- interop: decompress a real reference gzip stream; produce a gzip a reference reads (hash check) ---
 var refGzip = Bytes([31,139,8,0,0,0,0,0,2,3,243,206,44,202,44,201,87,200,201,204,75,77,44,210,45,201,204,77,85,40,74,77,79,173,80,72,204,75,81,112,113,117,243,113,12,113,213,83,240,166,187,42,0,160,163,211,250,152,0,0,0])
 assertEq(g.decompress(refGzip).decode(), refMsg, "gzip decompresses a real reference .gz stream (interop)")
 
 # --- multi-member concatenation (gunzip accepts `cat a.gz b.gz`) ---
-assertEq(g.decompress(g.compress("AAA") + g.compress("BBB")), "AAABBB", "gzip decodes concatenated members")
+assertEq(g.decompress(g.compress("AAA") + g.compress("BBB")).decode(), "AAABBB", "gzip decodes concatenated members")
 
 # --- corrupt / truncated input THROWS (CRC + header + trailing-junk) ---
 raisesWith(Function(): return g.decompress("not a gzip stream here"), "gzip", "gzip rejects bad magic")
 raisesWith(Function(): return g.decompress(g.compress("data")[0:5]), "gzip", "gzip rejects a truncated stream")
-raisesWith(Function(): return g.decompress(g.compress("ok") + "JUNK!!!!"), "gzip", "gzip rejects trailing junk after a member")
+raisesWith(Function(): return g.decompress(g.compress("ok") + Bytes("JUNK!!!!")), "gzip", "gzip rejects trailing junk after a member")
 raisesWith(Function(): return g.compress(42), "String or Bytes", "gzip compress rejects a non-String/Bytes")
 # tamper a CRC byte (trailer is the last 8 bytes; CRC occupies bytes [len-8 .. len-5])
 var gv = g.compress("verify me please")
 var ngv = len(gv)
-var gtamper = gv[0:ngv - 5] + chr((ord(gv[ngv - 5]) + 1) % 256) + gv[ngv - 4:ngv]
+var gtamper = gv[0:ngv - 5] + Bytes([(gv[ngv - 5] + 1) % 256]) + gv[ngv - 4:ngv]
 raisesWith(Function(): return g.decompress(gtamper), "CRC", "gzip detects a corrupted CRC-32 trailer")
 
 # ============================================================================ hash
@@ -168,7 +168,7 @@ raisesWith(Function(): return h.crc32(None), "String or Bytes", "crc32 rejects N
 
 # --- keyword-argument support (every fixed-arity native declares a signature) ---
 assertEq(h.md5(data = "abc"), h.md5("abc"), "md5 accepts the data= keyword")
-assertEq(z.decompress(z.compress(data = "kw")), "kw", "zlib compress accepts the data= keyword")
+assertEq(z.decompress(z.compress(data = "kw")).decode(), "kw", "zlib compress accepts the data= keyword")
 
 # ============================================================================ regex: search / match / fullmatch
 assertEq(re.search("\\d+", "abc123def").group(), "123", "search finds the first run")

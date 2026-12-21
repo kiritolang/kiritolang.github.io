@@ -362,7 +362,7 @@ var packed = z.compress(blob)
 assert len(blob) == 10000, "recipe10: blob is 10000 bytes"
 assert len(packed) < 100, "recipe10: 10000 x's compresses to under 100 bytes"
 # Round-trip via decompress.
-assert z.decompress(packed) == blob, "recipe10: zlib decompress restores blob"
+assert z.decompress(packed).decode() == blob, "recipe10: zlib decompress restores blob"
 # sha256 is a hex string of length 64.
 var digest = h.sha256(blob)
 assert type(digest) == "String", "recipe10: sha256 returns String"
@@ -378,7 +378,7 @@ assert h.sha1("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d", "recipe10 ed
 
 # Adversarial: empty input compresses to a valid (short) blob that round-trips.
 var emptyPacked = z.compress("")
-assert z.decompress(emptyPacked) == "", "recipe10 edge: zlib roundtrips empty input"
+assert z.decompress(emptyPacked).decode() == "", "recipe10 edge: zlib roundtrips empty input"
 
 # =============================================================================
 # Recipe 11: "Inspect an object at runtime"

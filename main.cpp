@@ -51,6 +51,24 @@ struct ConsoleUtf8 {
 };
 #endif
 
+#ifdef _WIN32
+// The command line as UTF-8 arguments; an argument with no UTF-8 form (an unpaired surrogate) throws.
+std::vector<std::string> utf8CommandLine() {
+    int n = 0;
+    const std::unique_ptr<LPWSTR, decltype(&::LocalFree)> wide(::CommandLineToArgvW(::GetCommandLineW(), &n), &::LocalFree);
+    if (!wide) throw kirito::KiritoError("the command line could not be read (CommandLineToArgvW failed)");
+    std::vector<std::string> out;
+    for (int i = 0; i < n; ++i)
+        out.push_back(kirito::widecompat::toUtf8(wide.get()[i], "command line word " + std::to_string(i)));
+    return out;
+}
+#endif
+
+// A variable of the environment as text, empty when it is not set (an empty value counts as unset).
+std::string environmentValue(const std::string& name) {
+    return kirito::readEnvironmentVariableLocked(name).value_or(std::string());
+}
+
 void usage() {
     std::cout << "kirito (ki) - a high-level scripting language\n"
                  "usage: ki [options] [file.ki [args...]]\n"
@@ -194,18 +212,15 @@ int main(int argc, char** argv) {
     // sys.createprocess, or a Unicode script path). Everything below treats argv as UTF-8.
     std::vector<std::string> wideArgs;
     std::vector<char*> wideArgv;
-    if (int wn = 0; LPWSTR* wv = ::CommandLineToArgvW(::GetCommandLineW(), &wn)) {
-        for (int i = 0; i < wn; ++i) {
-            int blen = ::WideCharToMultiByte(CP_UTF8, 0, wv[i], -1, nullptr, 0, nullptr, nullptr);
-            std::string s(blen > 0 ? static_cast<std::size_t>(blen - 1) : 0, '\0');
-            if (blen > 1) ::WideCharToMultiByte(CP_UTF8, 0, wv[i], -1, s.data(), blen, nullptr, nullptr);
-            wideArgs.push_back(std::move(s));
-        }
-        ::LocalFree(wv);
-        for (auto& s : wideArgs) wideArgv.push_back(s.data());
-        argc = static_cast<int>(wideArgv.size());
-        argv = wideArgv.data();
+    try {
+        wideArgs = utf8CommandLine();
+    } catch (const kirito::KiritoError& e) {
+        std::cerr << "ki: " << e.message() << "\n";
+        return 2;
     }
+    for (auto& s : wideArgs) wideArgv.push_back(s.data());
+    argc = static_cast<int>(wideArgv.size());
+    argv = wideArgv.data();
 #endif
     std::vector<std::string> libs;
     std::string file;
@@ -257,7 +272,22 @@ int main(int argc, char** argv) {
     // KIRITO_HASH_SEED fixes the Dict/Set bucket seed of every VM, read here once, before any worker can run
     // sys.setenv. Like KIRITO_GC_THRESHOLD, an empty value counts as unset and an invalid one is a usage error.
     std::optional<std::uint64_t> hashSeed;
-    if (const char* env = std::getenv("KIRITO_HASH_SEED"); env && *env) {
+    std::string hashSeedEnv, noInlineEnv, homeEnv, kiritoPathEnv, gcThresholdEnv;
+    try {
+        hashSeedEnv = environmentValue("KIRITO_HASH_SEED");
+        noInlineEnv = environmentValue("KIRITO_NO_INLINE");
+#ifdef _WIN32
+        homeEnv = environmentValue("USERPROFILE");
+#else
+        homeEnv = environmentValue("HOME");
+#endif
+        kiritoPathEnv = environmentValue("KIRITO_PATH");
+        gcThresholdEnv = environmentValue("KIRITO_GC_THRESHOLD");
+    } catch (const kirito::KiritoError& e) {
+        std::cerr << "ki: " << e.message() << "\n";
+        return 2;
+    }
+    if (const std::string& env = hashSeedEnv; !env.empty()) {
         hashSeed = parseHashSeed(env);
         if (!hashSeed) {
             std::cerr << "ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '"
@@ -272,12 +302,11 @@ int main(int argc, char** argv) {
     // whether calls are inlined; the language rules that make inlining sound are always enforced.
     // Route through the dispatcher so the flag reaches worker VMs too (configureVM), not just the main
     // VM — otherwise a `parallel` task would silently recompile with inlining left on.
-    const char* noInlineEnv = std::getenv("KIRITO_NO_INLINE");
-    if (!inlining || (noInlineEnv && *noInlineEnv)) dispatcher.setInliningEnabled(false);
+    if (!inlining || !noInlineEnv.empty()) dispatcher.setInliningEnabled(false);
     // Import search order (after the built-in modules, which always come first): the script's own directory, so a
     // program finds its sibling modules wherever it is run from; the current directory; --lib; KIRITO_PATH; kpm packages.
-    if (const std::filesystem::path script(file); !file.empty() && script.has_parent_path())
-        dispatcher.addLibPath(script.parent_path().string());
+    if (const std::filesystem::path script = kirito::widecompat::pathOf(file); !file.empty() && script.has_parent_path())
+        dispatcher.addLibPath(kirito::widecompat::pathText(script.parent_path(), "the script's directory"));
     dispatcher.addLibPath(".");
     for (const auto& l : libs) dispatcher.addLibPath(l);
 
@@ -286,22 +315,17 @@ int main(int argc, char** argv) {
     // without an explicit --lib. See src/kirito/cli_paths.hpp.
 #ifdef _WIN32
     const char pathSep = ';';
-    const char* homeEnv = std::getenv("USERPROFILE");
 #else
     const char pathSep = ':';
-    const char* homeEnv = std::getenv("HOME");
 #endif
-    const char* kiritoPathEnv = std::getenv("KIRITO_PATH");
-    for (const auto& d : kirito::environmentLibPaths(kiritoPathEnv ? kiritoPathEnv : "",
-                                                     homeEnv ? homeEnv : "", pathSep))
+    for (const auto& d : kirito::environmentLibPaths(kiritoPathEnv, homeEnv, pathSep))
         dispatcher.addLibPath(d);
 
     // GC threshold: an explicit --gc-threshold wins; otherwise KIRITO_GC_THRESHOLD lets a whole test
     // run (examples, big projects, the suite) execute under an aggressive fixed threshold — the
     // write-barrier soak, since a missed barrier surfaces as a wrong result or an ASan use-after-free.
     if (!gcThreshold) {
-        if (const char* env = std::getenv("KIRITO_GC_THRESHOLD");
-            env && *env && !parseGcThreshold(env, "KIRITO_GC_THRESHOLD", gcThreshold))
+        if (!gcThresholdEnv.empty() && !parseGcThreshold(gcThresholdEnv, "KIRITO_GC_THRESHOLD", gcThreshold))
             return 2;
     }
     if (gcThreshold) dispatcher.setGcThreshold(*gcThreshold);
@@ -324,9 +348,9 @@ int main(int argc, char** argv) {
     if (file.empty()) return finish(repl(vm));
 
     std::error_code ec;
-    std::filesystem::path scriptPath(file);
+    const std::filesystem::path scriptPath = kirito::widecompat::pathOf(file);
 
-    std::ifstream in(scriptPath);   // a path, not a String: on Windows that is read in the ANSI code page
+    std::ifstream in(scriptPath);
     if (!in || std::filesystem::is_directory(scriptPath, ec)) {   // a directory opens, but reads as empty
         std::cerr << "ki: cannot open '" << file << "'\n";
         return 1;

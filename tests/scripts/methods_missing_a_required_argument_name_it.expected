@@ -1,0 +1,44 @@
+[].insert(0) => ERR insert() missing required argument 'item'
+[].remove() => ERR remove() missing required argument 'value'
+[].extend() => ERR extend() missing required argument 'iterable'
+[].apply() => ERR apply() missing required argument 'fn'
+{}.pop() => ERR pop() missing required argument 'key'
+{}.apply() => ERR apply() missing required argument 'fn'
+{1}.discard() => ERR discard() missing required argument 'value'
+{1}.remove() => ERR remove() missing required argument 'value'
+{1}.union() => ERR union() missing required argument 'other'
+{1}.isdisjoint() => ERR isdisjoint() missing required argument 'other'
+{1}.apply() => ERR apply() missing required argument 'fn'
+"ab".partition() => ERR partition() missing required argument 'sep'
+"ab".apply() => ERR apply() missing required argument 'fn'
+slice(1, 2).indices() => ERR indices() missing required argument 'length'
+{}.setdefault(default = 7) => ERR setdefault() missing required argument 'key'
+{}.get(default = 7) => ERR get() missing required argument 'key'
+"aa".replace(count = 1) => ERR replace() missing required argument 'old'
+"aa".replace(old = "a") => ERR replace() missing required argument 'new'
+"ab".find(start = 1) => ERR find() missing required argument 'sub'
+[1].index(start = 0) => ERR index() missing required argument 'value'
+[].insert(item = 9) => ERR insert() missing required argument 'index'
+{}.setdefault(key = "k") => None
+"aa".replace(old = "a", new = "b") => bb
+connect() => ERR connect() missing required argument 'host'
+connect("localhost") => ERR connect() missing required argument 'port'
+connect(port = 80) => ERR connect() missing required argument 'host'
+sendto(Bytes("x"), port = 9) => ERR sendto() missing required argument 'host'
+setblocking() => ERR setblocking() missing required argument 'flag'
+Session().get() => ERR get() missing required argument 'url'
+Session().request("GET") => ERR request() missing required argument 'url'
+t.add() => ERR add() missing required argument 'seconds'
+t.sub() => ERR sub() missing required argument 'seconds'
+t.diff() => ERR diff() missing required argument 'other'
+t.add(seconds = 60).timestamp => 60
+r.randrange() => ERR randrange() missing required argument 'stop'
+r.randrange(1, 2, 3, 4) => ERR randrange() takes at most 3 positional argument(s) but 4 given
+r.randrange(stop = 1) => 0
+r.randrange(5, 6) => 5
+r.randrange(3, 4, 1) => 3
+min() => ERR min() takes at least 1 positional argument(s) but 0 given
+max(key = len) => ERR max() takes at least 1 positional argument(s) but 0 given
+bits.u8() => ERR u8() takes at least 1 positional argument(s) but 0 given
+bits.u8(1, 2) => ERR u8() takes at most 1 positional argument(s) but 2 given
+matrix.identity(2).get(0) => ERR get() takes at least 2 positional argument(s) but 1 given

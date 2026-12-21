@@ -351,19 +351,19 @@ ok(sA["list"] == dA["list"] and sA["inst"].x == dA["inst"].x and sA["by"] == dA[
 # =====================================================================================  zlib
 # Round-trip: String and Bytes, same TYPE out.
 var zmsg = "The quick brown fox jumps over the lazy dog. " * 40
-ok(zlib.decompress(zlib.compress(zmsg)) == zmsg, "zlib String rt")
-ok(type(zlib.compress(zmsg)) == "String", "zlib String -> String")
+ok(zlib.decompress(zlib.compress(zmsg)).decode() == zmsg, "zlib String rt")
+ok(type(zlib.compress(zmsg)) == "Bytes", "zlib String -> Bytes")
 var zb = zmsg.encode()
 ok(zlib.decompress(zlib.compress(zb)) == zb, "zlib Bytes rt")
 ok(type(zlib.compress(zb)) == "Bytes", "zlib Bytes -> Bytes")
 ok(type(zlib.decompress(zlib.compress(zb))) == "Bytes", "zlib Bytes decompress -> Bytes")
 # Empty input.
-ok(zlib.decompress(zlib.compress("")) == "", "zlib empty String rt")
+ok(zlib.decompress(zlib.compress("")).decode() == "", "zlib empty String rt")
 ok(zlib.decompress(zlib.compress(Bytes([]))) == Bytes([]), "zlib empty Bytes rt")
 # High compression ratio on repetitive input.
 ok(len(zlib.compress("x" * 100000)) < 1000, "zlib high ratio on repetitive")
 # Raw DEFLATE round-trip (no zlib header).
-ok(zlib.inflate(zlib.deflate(zmsg)) == zmsg, "zlib raw deflate/inflate rt")
+ok(zlib.inflate(zlib.deflate(zmsg)).decode() == zmsg, "zlib raw deflate/inflate rt")
 ok(zlib.inflate(zlib.deflate(zb)) == zb, "zlib raw deflate Bytes rt")
 ok(type(zlib.deflate(zb)) == "Bytes", "zlib deflate Bytes -> Bytes")
 # A zlib stream has a header that raw deflate does not, so they are distinct formats.
@@ -381,19 +381,19 @@ ok(throws(Function(): return zlib.decompress(zcorrupt)), "zlib corrupted tail th
 # Non-bytes argument throws.
 ok(throws(Function(): return zlib.compress(123)), "zlib rejects non-bytes")
 # kwargs.
-ok(zlib.decompress(data = zlib.compress(data = "hi")) == "hi", "zlib kwargs data")
+ok(zlib.decompress(data = zlib.compress(data = "hi")).decode() == "hi", "zlib kwargs data")
 
 # =====================================================================================  gzip
 # Round-trip: String and Bytes, same TYPE out.
-ok(gzip.decompress(gzip.compress(zmsg)) == zmsg, "gzip String rt")
-ok(type(gzip.compress(zmsg)) == "String", "gzip String -> String")
+ok(gzip.decompress(gzip.compress(zmsg)).decode() == zmsg, "gzip String rt")
+ok(type(gzip.compress(zmsg)) == "Bytes", "gzip String -> Bytes")
 ok(gzip.decompress(gzip.compress(zb)) == zb, "gzip Bytes rt")
 ok(type(gzip.compress(zb)) == "Bytes", "gzip Bytes -> Bytes")
 # Aliases gzip/gunzip.
 ok(gzip.gunzip(gzip.gzip(zb)) == zb, "gzip/gunzip aliases rt")
 ok(gzip.gzip(zb) == gzip.compress(zb), "gzip alias == compress")
 # Empty input.
-ok(gzip.decompress(gzip.compress("")) == "", "gzip empty rt")
+ok(gzip.decompress(gzip.compress("")).decode() == "", "gzip empty rt")
 ok(gzip.decompress(gzip.compress(Bytes([]))) == Bytes([]), "gzip empty Bytes rt")
 # Valid gzip magic header (0x1f 0x8b 0x08).
 var gz = gzip.compress(zb)
@@ -411,7 +411,7 @@ ok(throws(Function(): return gzip.decompress(gzc)), "gzip corrupted trailer thro
 ok(throws(Function(): return gzip.decompress(zlib.compress(zb))), "gzip on zlib stream throws")
 ok(throws(Function(): return zlib.decompress(gzip.compress(zb))), "zlib on gzip stream throws")
 # kwargs.
-ok(gzip.decompress(data = gzip.compress(data = "hi")) == "hi", "gzip kwargs data")
+ok(gzip.decompress(data = gzip.compress(data = "hi")).decode() == "hi", "gzip kwargs data")
 
 # =====================================================================================  time (determinism-safe)
 # Fixed instant 2024-01-15 12:30:45 UTC.

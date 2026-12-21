@@ -84,7 +84,6 @@ ALLOWED = {
     "dangling backslash in string": "the lexer reports an unterminated string first",
     "_bool_ requires an active interpreter context": "an instance always knows the VM that owns it",
     "_hash_ requires an active interpreter context": "an instance always knows the VM that owns it",
-    "complex.pow expects 2 arguments": "the declared signature reports a wrong argument count first",
     "int: base must be between 2 and 36": "fromstring checks the base first",
     "<op>: unexpected wait result": "the switch above it handles every result",
     "<op>: timed out": "no caller passes TimedOut on: Queue maps it to full/empty, Lock, Semaphore and Event "

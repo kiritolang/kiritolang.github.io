@@ -35,12 +35,24 @@ var write = Function(file: String, text: String) -> None:
     with io.open(file, "w") as f:
         discard f.write(text)
 
+# `text` stripped, with `dir` shown as <dir> and the rest of each such path with `/`: a Windows path has `\`, doubled
+# where the path was printed inside a List.
+var pathchars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-\\/"
+var portable = Function(text: String, dir: String) -> String:
+    var parts = text.replace(dir.replace("\\", "\\\\"), "<dir>").replace(dir, "<dir>").split("<dir>")
+    var out = [parts[0]]
+    for part in parts[1:]:
+        var end = 0
+        while end < len(part) and part[end] in pathchars:
+            end = end + 1
+        out.append(part[:end].replace("\\\\", "/").replace("\\", "/") + part[end:])
+    return "<dir>".join(out).strip()
+
 # Run the program `file` (already written) with `options` before it and `args` after it; `options` follow the
-# inherited --no-inline, if any.
-# Returns [exit code, stdout, stderr], each stream stripped and with `dir` shown as <dir>.
+# inherited --no-inline, if any. Returns [exit code, stdout, stderr], each stream as `portable` shows it.
 var runfile = Function(dir: String, file: String, options: List = [], args: List = []) -> List:
     var r = sys.createprocess(command + options + [file] + args)
-    return [r["code"], r["stdout"].replace(dir, "<dir>").strip(), r["stderr"].replace(dir, "<dir>").strip()]
+    return [r["code"], portable(r["stdout"], dir), portable(r["stderr"], dir)]
 
 # Write `source` to `name` in `dir` and run it. Warnings are off unless `options` asks otherwise.
 var run = Function(dir: String, source: String, options: List = ["-w"], args: List = [], name: String = "main.ki") -> List:

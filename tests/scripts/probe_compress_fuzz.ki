@@ -1,6 +1,6 @@
 # Fuzz + adversarial sweep of the compression/hash stack (all changes around binary I/O since regex):
 # zlib (compress/deflate), gzip, and hash digests over seeded-random String and Bytes data, asserting
-# round-trip fidelity + type preservation, cross-codec interop, hash determinism, and clean rejection
+# round-trip fidelity + Bytes results, cross-codec interop, hash determinism, and clean rejection
 # of garbage. Seeded -> deterministic.
 var io = import("io")
 var zlib = import("zlib")
@@ -26,20 +26,20 @@ var randbytes = Function(rng, n):
 if argmain:
     var rng = random.Random(31337)
 
-    # --- zlib + gzip round-trips on random data, both String and Bytes, type preserved ---
+    # --- zlib + gzip round-trips on random data, both String and Bytes in, Bytes out ---
     var t = 0
     while t < 150:
         var n = rng.randint(0, 400)
         var s = randstr(rng, n)
-        # zlib compress/decompress (String in -> String out)
+        # zlib compress/decompress (String in -> Bytes out)
         var zc = zlib.compress(s)
-        assert zlib.decompress(zc) == s, "zlib string round-trip"
+        assert zlib.decompress(zc).decode() == s, "zlib string round-trip"
         # raw deflate/inflate
-        assert zlib.inflate(zlib.deflate(s)) == s, "deflate/inflate string round-trip"
+        assert zlib.inflate(zlib.deflate(s)).decode() == s, "deflate/inflate string round-trip"
         # gzip + alias
-        assert gzip.decompress(gzip.compress(s)) == s, "gzip string round-trip"
-        assert gzip.gunzip(gzip.gzip(s)) == s, "gzip alias round-trip"
-        # Bytes path: type preserved
+        assert gzip.decompress(gzip.compress(s)).decode() == s, "gzip string round-trip"
+        assert gzip.gunzip(gzip.gzip(s)).decode() == s, "gzip alias round-trip"
+        # Bytes path
         var b = randbytes(rng, n)
         var bc = zlib.compress(b)
         assert isinstance(bc, "Bytes"), "zlib(Bytes) returns Bytes"
@@ -48,10 +48,10 @@ if argmain:
         t = t + 1
 
     # --- empty + highly-repetitive (best-case) + incompressible (random) edge inputs ---
-    assert zlib.decompress(zlib.compress("")) == "", "zlib empty"
-    assert gzip.decompress(gzip.compress("")) == "", "gzip empty"
+    assert zlib.decompress(zlib.compress("")).decode() == "", "zlib empty"
+    assert gzip.decompress(gzip.compress("")).decode() == "", "gzip empty"
     var rep = "ab" * 5000
-    assert zlib.decompress(zlib.compress(rep)) == rep, "zlib repetitive"
+    assert zlib.decompress(zlib.compress(rep)).decode() == rep, "zlib repetitive"
     assert len(zlib.compress(rep)) < len(rep), "repetitive data should shrink"
 
     # --- gzip output is interoperable / has the gzip magic header (0x1f 0x8b) ---

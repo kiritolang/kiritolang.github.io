@@ -188,7 +188,7 @@ var j = 0
 while j < 500:
     var v = randVal(3)
     var s = randStr()
-    assert zlib.decompress(zlib.compress(s)) == s, "zlib round-trip"
+    assert zlib.decompress(zlib.compress(s)).decode() == s, "zlib round-trip"
     try:
         discard json.loads(json.dumps(v))
         discard ser.loads(ser.dumps(v))

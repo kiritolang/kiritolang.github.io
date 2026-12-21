@@ -1,0 +1,76 @@
+# A built-in method called without an argument it needs names that argument, positionally or by keyword, with the
+# wording a Kirito function uses (`f() missing required argument 'x'`); a keyword that fills only an optional slot
+# does not stand in for the required one before it. Where no parameter has a name to report, the count is given:
+# `f() takes at least N positional argument(s) but M given`. randrange(stop = n) still works without `start`.
+var io = import("io")
+var net = import("net")
+var random = import("random")
+var time = import("time")
+var bits = import("bits")
+var matrix = import("matrix")
+var attempt = Function(label, f):
+    try:
+        io.print(label, "=>", f())
+    catch as e:
+        io.print(label, "=> ERR", e)
+
+# Every method of the built-in collections, with no argument.
+attempt("[].insert(0)", Function(): return [].insert(0))
+attempt("[].remove()", Function(): return [].remove())
+attempt("[].extend()", Function(): return [].extend())
+attempt("[].apply()", Function(): return [].apply())
+attempt("{}.pop()", Function(): return {}.pop())
+attempt("{}.apply()", Function(): return {}.apply())
+attempt("{1}.discard()", Function(): return {1}.discard())
+attempt("{1}.remove()", Function(): return {1}.remove())
+attempt("{1}.union()", Function(): return {1}.union())
+attempt("{1}.isdisjoint()", Function(): return {1}.isdisjoint())
+attempt("{1}.apply()", Function(): return {1}.apply())
+attempt("\"ab\".partition()", Function(): return "ab".partition())
+attempt("\"ab\".apply()", Function(): return "ab".apply())
+attempt("slice(1, 2).indices()", Function(): return slice(1, 2).indices())
+
+# A keyword that fills only a later, optional slot leaves the required one missing.
+attempt("{}.setdefault(default = 7)", Function(): return {}.setdefault(default = 7))
+attempt("{}.get(default = 7)", Function(): return {}.get(default = 7))
+attempt("\"aa\".replace(count = 1)", Function(): return "aa".replace(count = 1))
+attempt("\"aa\".replace(old = \"a\")", Function(): return "aa".replace(old = "a"))
+attempt("\"ab\".find(start = 1)", Function(): return "ab".find(start = 1))
+attempt("[1].index(start = 0)", Function(): return [1].index(start = 0))
+attempt("[].insert(item = 9)", Function(): return [].insert(item = 9))
+# ... and the keyword for the required slot is enough.
+attempt("{}.setdefault(key = \"k\")", Function(): return {}.setdefault(key = "k"))
+attempt("\"aa\".replace(old = \"a\", new = \"b\")", Function(): return "aa".replace(old = "a", new = "b"))
+
+# Socket methods (no connection is made: the arguments are checked first).
+var s = net.Socket()
+attempt("connect()", Function(): return s.connect())
+attempt("connect(\"localhost\")", Function(): return s.connect("localhost"))
+attempt("connect(port = 80)", Function(): return s.connect(port = 80))
+attempt("sendto(Bytes(\"x\"), port = 9)", Function(): return s.sendto(Bytes("x"), port = 9))
+attempt("setblocking()", Function(): return s.setblocking())
+s.close()
+attempt("Session().get()", Function(): return net.Session().get())
+attempt("Session().request(\"GET\")", Function(): return net.Session().request("GET"))
+
+# DateTime arithmetic.
+var t = time.datetime(0)
+attempt("t.add()", Function(): return t.add())
+attempt("t.sub()", Function(): return t.sub())
+attempt("t.diff()", Function(): return t.diff())
+attempt("t.add(seconds = 60).timestamp", Function(): return t.add(seconds = 60).timestamp)
+
+# randrange: `stop` alone works positionally or by keyword; nothing at all, or four values, do not.
+var r = random.Random(7)
+attempt("r.randrange()", Function(): return r.randrange())
+attempt("r.randrange(1, 2, 3, 4)", Function(): return r.randrange(1, 2, 3, 4))
+attempt("r.randrange(stop = 1)", Function(): return r.randrange(stop = 1))
+attempt("r.randrange(5, 6)", Function(): return r.randrange(5, 6))
+attempt("r.randrange(3, 4, 1)", Function(): return r.randrange(3, 4, 1))
+
+# No parameter name to report: the count.
+attempt("min()", Function(): return min())
+attempt("max(key = len)", Function(): return max(key = len))
+attempt("bits.u8()", Function(): return bits.u8())
+attempt("bits.u8(1, 2)", Function(): return bits.u8(1, 2))
+attempt("matrix.identity(2).get(0)", Function(): return matrix.identity(2).get(0))

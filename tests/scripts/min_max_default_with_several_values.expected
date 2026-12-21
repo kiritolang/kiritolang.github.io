@@ -1,7 +1,7 @@
 min(2, 3, 1, default = 0) => ERR min() default applies only to a single iterable, not to 3 arguments
 max(5, 3, default = 99) => ERR max() default applies only to a single iterable, not to 2 arguments
-min(default = 5) => ERR min() expected at least 1 argument, got 0
-max() => ERR max() expected at least 1 argument, got 0
+min(default = 5) => ERR min() takes at least 1 positional argument(s) but 0 given
+max() => ERR max() takes at least 1 positional argument(s) but 0 given
 min(5, default = 1) => ERR min() argument is not iterable, got 'Integer'
 min([], default = 7) => 7
 min([4, 2], default = 7) => 2

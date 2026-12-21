@@ -108,6 +108,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   <source> at byte <n>: invalid UTF-8 byte sequence`, naming where the bytes came from. They returned a String
   holding the bytes, which later operations corrupted (`upper()` made the byte FF into U+0178). Binary reads,
   Bytes and `content` are unchanged; the new `readbytes` reads any bytes (below).
+- `zlib` and `gzip` always return Bytes: `compress`, `decompress`, `deflate`, `inflate` and the aliases `gzip`
+  and `gunzip` take a String (its UTF-8 bytes) or a Bytes. A String argument used to give a String holding the
+  compressed bytes, which is not UTF-8; decode decompressed text with `.decode()`. C++ API: `makeStringOrBytes`,
+  which made that String, is gone.
 - Text-mode `read(size)` of a File, standard input, a BytesIO and `io.read(n)` count characters, not bytes; a
   read never ends inside a character. Positions (`seek`, `tell`) still count bytes.
 - A BytesIO that holds bytes that are not UTF-8 (compressed data, say) is read back with `readbytes`: `read`
@@ -122,9 +126,19 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   not accept keyword arguments`). A class's constructor is named by the class, `Point() missing required
   argument 'y'` (it said `_init_()`). An `InlineFunction` call says the same at compile time (it said
   `InlineFunction 'f' ...`), and so do `range`, `arange` and `Matrix` (`range expects 1 to 3 positional
-  arguments`, `got multiple values for 'stop'`). Keywords to a native `_call_` reach the native, which
-  reports them as for a direct call (it said `'<class>' _call_ does not accept keyword arguments`). A value
-  that is not callable at all says `type '<T>' is not callable with keyword arguments`.
+  arguments`, `got multiple values for 'stop'`). Keywords to a native `_call_` reach the native, which reports
+  them as for a direct call (it said `'<class>' _call_ does not accept keyword arguments`). A value that is
+  not callable at all says `type '<T>' is not callable with keyword arguments`. A built-in method called
+  without an argument it needs says `missing required argument` too: `append()`, `count()`, `index()`,
+  `remove()`, `insert()`, `extend()`, `apply()`, `get()`, `pop()`, `update()`, `setdefault()`, `add()`,
+  `discard()`, `contains()`, the Set algebra, the String methods (`find() missing required argument 'sub'`),
+  `Slice.indices`, `Response.header`, `Session.get`/`request`, the socket methods and
+  `DateTime.add`/`sub`/`diff` (they said `append expected 1 argument`, `remove expects a value`, `find()
+  expected at least 1 argument(s)`, ...), and so does `randrange()` (`randrange() missing required argument
+  'stop'`). Where no parameter is named, too few arguments say `<f>() takes at least <n> positional
+  argument(s) but <m> given`: `min()`, `max()`, `bits.u8()` (it said `takes exactly 1 argument, got 0`) and
+  the native methods and C++ `requireArgs`/`Args::require` (they said `expected at least <n> argument(s), got
+  <m>`).
 
 ### Language
 
@@ -432,6 +446,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Two `parallel` workers that called `sys.createprocess` at the same time could deadlock: each child kept the
   other's pipes open.
 - Windows: scripts and files with non-ASCII names can be opened.
+- Windows: environment variables are read and written as Unicode: by `getenv`, `setenv`, `unsetenv`, `environ`
+  and `gettempdir`, for the `KIRITO_*` variables and `USERPROFILE`, and in what a child process inherits. They
+  went through the ANSI code page: another program saw other characters than `setenv` was given, and a value
+  it had set lost the characters outside that page. A file name, variable or argument with an unpaired
+  surrogate, which has no UTF-8 form, throws `'utf-16' codec can't decode <source> at unit <n>: unpaired
+  surrogate`.
 - `sys.createprocess` leaked file descriptors when there were too few to start the program.
 - `sys.getenv`, `setenv` and `unsetenv`, and the paths of `save` and `load`, reject a NUL character.
 - `time.make` gave a wrong date for a month above 14 or below -9, and `DateTime.format("%Z")` named the local

@@ -497,12 +497,12 @@ them, in another format. The two formats are not interchangeable.
 ## gzip
 
 The gzip container (RFC 1952): `.gz` files and HTTP `Content-Encoding: gzip`. For bare zlib and DEFLATE
-streams see [`zlib`](#zlib). Each function takes a **String or a [`Bytes`](types.html#bytes)** and returns the
-type it was given; use `Bytes` for data that is not text.
+streams see [`zlib`](#zlib). Each function takes a **String (its UTF-8 bytes) or a [`Bytes`](types.html#bytes)**
+and returns **Bytes**; `.decode()` turns decompressed text back into a String.
 
-- `compress(data) → String | Bytes` — compress to a `.gz` stream (alias `gzip`). No file name or time is
+- `compress(data) → Bytes` — compress to a `.gz` stream (alias `gzip`). No file name or time is
   stored, so the output depends only on the data.
-- `decompress(data) → String | Bytes` — decompress and verify the CRC-32 and the length (alias `gunzip`).
+- `decompress(data) → Bytes` — decompress and verify the CRC-32 and the length (alias `gunzip`).
   Concatenated members (`cat a.gz b.gz`) are joined. Throws on a corrupt stream, on trailing data, and if a
   member decompresses to more than 256 MiB.
 
@@ -1278,6 +1278,9 @@ Path strings and the filesystem. [`io`](#io) reads and writes the files themselv
 `join` uses `/` on every platform. `dirname`, `basename` and `splitext` split at `/` and at `\`, also on
 POSIX, so native Windows paths work; they never rewrite a separator. (`getcwd`, `gettempdir`, `walk` and
 `executable` return native paths, which contain `\` on Windows.) A path that contains a NUL character throws.
+On Windows every path, here and in [`io.open`](#io), `import` and the command line, is exchanged with the system
+as Unicode (UTF-16), so a file name in any script works, whatever the code page; a name holding an unpaired
+surrogate, which no String can hold, throws `'utf-16' codec can't decode … at unit <n>: unpaired surrogate`.
 
 ```kirito
 var path = import("path")
@@ -1749,9 +1752,10 @@ such variable it meets; for a name that is not UTF-8 it says `an environment var
 standard streams is kept; files that other `parallel` workers have open are not flushed.
 
 A name or value that contains a NUL character throws. The environment is shared by all `parallel` workers, and
-these functions may be called from any of them. On Windows, variables go through the ANSI code page, so
-characters outside it may be lost, and non-ASCII text is UTF-8 (and readable) only when that code page is
-UTF-8.
+these functions may be called from any of them. On Windows the names and values are exchanged with the system
+as Unicode (UTF-16), so every character round-trips, whatever the code page; a value holding an unpaired
+surrogate, which no String can hold, throws `'utf-16' codec can't decode the environment variable '<name>' at
+unit <n>: unpaired surrogate`.
 
 ### Running external programs
 
@@ -2426,13 +2430,20 @@ io.print(xml.tostring(root.find("book")))   # => <book id="1"><title>The Hobbit<
 
 ## zlib
 
-DEFLATE compression. Each function takes a **String or a [`Bytes`](types.html#bytes)** and returns the type it
-was given; use `Bytes` for data that is not text. For the gzip format see [`gzip`](#gzip).
+DEFLATE compression. Each function takes a **String (its UTF-8 bytes) or a [`Bytes`](types.html#bytes)** and
+returns **Bytes**; `.decode()` turns decompressed text back into a String. For the gzip format see
+[`gzip`](#gzip).
 
-- `compress(data) → String | Bytes` — compress in the zlib format (RFC 1950).
-- `decompress(data) → String | Bytes` — decompress it and verify the checksum.
-- `deflate(data) → String | Bytes` — compress to a bare DEFLATE stream (RFC 1951), without header and
+- `compress(data) → Bytes` — compress in the zlib format (RFC 1950).
+- `decompress(data) → Bytes` — decompress it and verify the checksum.
+- `deflate(data) → Bytes` — compress to a bare DEFLATE stream (RFC 1951), without header and
   checksum.
-- `inflate(data) → String | Bytes` — decompress one.
+- `inflate(data) → Bytes` — decompress one.
 
 Corrupt data throws, and so do surplus bytes after the stream and a result of more than 256 MiB.
+
+```kirito
+var zlib = import("zlib")
+var packed = zlib.compress("héllo")
+io.print(type(packed), zlib.decompress(packed).decode())   # => Bytes héllo
+```

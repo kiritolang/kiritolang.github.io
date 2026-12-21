@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "wide_compat.hpp"   // the program, its arguments and directory as UTF-16 (Windows)
+
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
@@ -108,20 +110,6 @@ private:
 
 #if defined(_WIN32)
 
-inline std::wstring utf8ToWide(const std::string& s) {
-    if (s.empty()) return std::wstring();
-    int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    std::wstring w(static_cast<std::size_t>(n), L'\0');
-    ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-    return w;
-}
-inline std::string wideToUtf8(const wchar_t* w, int len) {
-    if (len <= 0) return std::string();
-    int n = ::WideCharToMultiByte(CP_UTF8, 0, w, len, nullptr, 0, nullptr, nullptr);
-    std::string s(static_cast<std::size_t>(n), '\0');
-    ::WideCharToMultiByte(CP_UTF8, 0, w, len, s.data(), n, nullptr, nullptr);
-    return s;
-}
 // Quote one argument per the rules CommandLineToArgvW uses, so a round-trip recovers the exact argv
 // (the standard "everyone quotes the wrong way" algorithm: double the run of backslashes that
 // precedes an embedded quote, and the trailing run before the closing quote).
@@ -143,7 +131,7 @@ inline Invocation programInvocation(const std::vector<std::string>& argv) {
     std::wstring commandLine;
     for (std::size_t i = 0; i < argv.size(); ++i) {
         if (i) commandLine.push_back(L' ');
-        commandLine += quoteArgW(utf8ToWide(argv[i]));
+        commandLine += quoteArgW(widecompat::toWide(argv[i], "a program argument"));
     }
     return Invocation{argv[0], std::move(commandLine)};
 }
@@ -151,7 +139,7 @@ inline Invocation programInvocation(const std::vector<std::string>& argv) {
 // (without it, a command with more than two quotes loses its first and last one). /d: no AutoRun commands
 // from the registry, so the command runs the same on every machine.
 inline Invocation shellInvocation(const std::string& command) {
-    return Invocation{"cmd.exe", L"cmd.exe /d /s /c \"" + utf8ToWide(command) + L"\""};
+    return Invocation{"cmd.exe", L"cmd.exe /d /s /c \"" + widecompat::toWide(command, "the shell command") + L"\""};
 }
 
 // The system's text for a Win32 error code, like strerror's: no trailing period or line break.
@@ -160,7 +148,7 @@ inline std::string systemErrorText(DWORD code) {
     const DWORD n = ::FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
                                          FORMAT_MESSAGE_IGNORE_INSERTS,
                                      nullptr, code, 0, reinterpret_cast<wchar_t*>(&text), 0, nullptr);
-    std::string out = n > 0 ? wideToUtf8(text, static_cast<int>(n)) : std::string();
+    std::string out = n > 0 ? widecompat::toUtf8(std::wstring_view(text, n), "a system error message") : std::string();
     if (text) ::LocalFree(text);
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ' || out.back() == '.'))
         out.pop_back();
@@ -222,7 +210,7 @@ inline ProcResult run(const Invocation& invocation, const std::string& cwd,
 
     std::vector<wchar_t> cmdbuf(invocation.commandLine.begin(), invocation.commandLine.end());
     cmdbuf.push_back(L'\0');  // CreateProcessW requires a mutable buffer
-    std::wstring cwdW = utf8ToWide(cwd);
+    std::wstring cwdW = widecompat::toWide(cwd, "the working directory");
 
     // A Job Object with KILL_ON_JOB_CLOSE is the Windows analogue of a POSIX process group: assigning
     // the child to it makes a timeout's TerminateJobObject kill the ENTIRE process tree (grandchildren

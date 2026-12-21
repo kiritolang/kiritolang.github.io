@@ -9,16 +9,16 @@ var io = import("io")
 var zlibrt1 = Function():
     var z = import("zlib")
     var s = "the quick brown fox jumps over 123!"
-    return z.decompress(z.compress(s)) == s
+    return z.decompress(z.compress(s)).decode() == s
 io.print(zlibrt1())
 var zlibrt2 = Function():
     var z = import("zlib")
-    return z.inflate(z.deflate("")) == ""
+    return z.inflate(z.deflate("")).decode() == ""
 io.print(zlibrt2())
 var zlibrt3 = Function():
     var z = import("zlib")
     var s = "a" * 1000
-    return z.decompress(z.compress(s)) == s
+    return z.decompress(z.compress(s)).decode() == s
 io.print(zlibrt3())
 # serialize / json / dump round-trips
 var serrt = Function():

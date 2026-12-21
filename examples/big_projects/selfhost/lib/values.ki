@@ -495,6 +495,14 @@ var calleeLabel = Function(name): return "function" if name == "" else name + "(
 # The one message for too many positional arguments (function.hpp tooManyPositionalError).
 var tooManyPositional = Function(name, declared, given):
     return calleeLabel(name) + " takes at most " + String(declared) + " positional argument(s) but " + String(given) + " given"
+# Too few, where no parameter name says which one is missing (tooFewPositionalError).
+var tooFewPositional = Function(name, required, given):
+    return calleeLabel(name) + " takes at least " + String(required) + " positional argument(s) but " + String(given) + " given"
+# A method call that left out the required parameter in `slot` (native.hpp missingArgument).
+var missingArgument = Function(name, params, slot, required):
+    if slot < len(params):
+        return calleeLabel(name) + " missing required argument '" + params[slot] + "'"
+    return tooFewPositional(name, required, slot)
 var callValue = Function(f, args, kwargs):
     if type(f) in PLAIN:
         throw "type '" + type(f) + "' is not callable" + (" with keyword arguments" if len(kwargs) > 0 else "")
@@ -589,7 +597,7 @@ var bindNative = Function(args, kwargs, params, name, required, counted):
     for i in range(required):
         if i not in given:
             if counted and i >= len(out):
-                throw name + "() expected at least " + String(required) + " argument(s), got " + String(len(out))
+                throw tooFewPositional(name, required, len(out))
             throw name + "() missing required argument '" + params[i] + "'"
     return out
 # The native methods declared with a full signature; the others only count their arguments.

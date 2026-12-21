@@ -8,8 +8,8 @@ u8(True) -> bits: u8 expects an Integer, a BigInt or a u8, got Bool
 u8(1.0) -> bits: u8 expects an Integer, a BigInt or a u8, got Float
 u8('1') -> bits: u8 expects an Integer, a BigInt or a u8, got String
 u8(u16(1)) -> bits: u8 cannot take a u16 directly; use x.cast(u8)
-u8() -> u8() takes exactly 1 argument, got 0
-u8(1, 2) -> u8() takes exactly 1 argument, got 2
+u8() -> u8() takes at least 1 positional argument(s) but 0 given
+u8(1, 2) -> u8() takes at most 1 positional argument(s) but 2 given
 Bits(0) -> Bits: width must be between 1 and 65536, got 0
 Bits(65537) -> Bits: width must be between 1 and 65536, got 65537
 Bits(-5) -> Bits: width must be between 1 and 65536, got -5

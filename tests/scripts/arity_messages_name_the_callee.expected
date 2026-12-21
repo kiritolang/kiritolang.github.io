@@ -14,7 +14,7 @@ zip keyword !! zip() got an unexpected keyword argument 'strict'
 Bits type keyword !! u8() got an unexpected keyword argument 'value'
 range keyword !! range() got an unexpected keyword argument 'by'
 range missing !! range() missing required argument 'stop'
-builtin missing !! replace() expected at least 2 argument(s)
+builtin missing !! replace() missing required argument 'new'
 builtin keyword !! split() got an unexpected keyword argument 'limit'
 builtin repeated !! split() got multiple values for argument 'sep'
 Integer keyword !! type 'Integer' is not callable with keyword arguments

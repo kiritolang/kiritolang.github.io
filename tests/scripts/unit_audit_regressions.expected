@@ -11,11 +11,11 @@ zero-size reduction: cannot reduce over an empty axis
 triu expects a Tensor
 tril expects a Tensor
 diag expects a Tensor
-insert expects (index, item)
+insert() missing required argument 'index'
 insert expects an Integer
-remove expects a value
-pop expects a key
-discard expects a value
+remove() missing required argument 'value'
+pop() missing required argument 'key'
+discard() missing required argument 'value'
 sample expects (population, k)
 uniform expects (a, b)
 randint expects (a, b)

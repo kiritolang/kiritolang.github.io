@@ -8,7 +8,7 @@ DateTime: epoch -377736739200 is out of representable range (year -10000)
 9999
 
 format expects a String
-format() expected at least 1 argument(s), got 0
+format() takes at least 1 positional argument(s) but 0 given
 DateTime(1970-01-01T00:00:00)
 [DateTime(1970-01-01T00:00:00)]
 add/sub: cannot convert infinity to Integer
@@ -17,9 +17,9 @@ add/sub: cannot convert NaN to Integer
 add/sub: cannot convert NaN to Integer
 90
 add/sub expects a number of seconds
-add/sub expects 1 argument (seconds)
+add() missing required argument 'seconds'
 add() takes at most 1 positional argument(s) but 2 given
-add/sub expects 1 argument (seconds)
+sub() missing required argument 'seconds'
 sub() takes at most 1 positional argument(s) but 2 given
 15
 5

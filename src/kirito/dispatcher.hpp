@@ -39,6 +39,7 @@
 #include "builtins.hpp"
 #include "collections.hpp"
 #include "exceptions.hpp"
+#include "wide_compat.hpp"   // source file names as UTF-8 text
 #include "function.hpp"
 #include "rand_compat.hpp"
 #include "stdlib_dump.hpp"  // dumpfmt::write / read
@@ -743,7 +744,6 @@ private:
     }
 
     std::string readModuleSource(KiritoVM& vm, const std::string& sourceFile) {
-        // A path, not a String: on Windows a String is read in the ANSI code page.
         auto tryRead = [](const std::filesystem::path& p, std::string& out) -> bool {
             std::ifstream in(p, std::ios::binary);
             if (!in) return false;
@@ -753,11 +753,11 @@ private:
             return true;
         };
         std::string src;
-        if (tryRead(sourceFile, src)) return src;
+        if (tryRead(widecompat::pathOf(sourceFile), src)) return src;
         std::error_code ec;
-        const std::filesystem::path base = std::filesystem::path(sourceFile).filename();
+        const std::filesystem::path base = widecompat::pathOf(sourceFile).filename();
         for (const auto& dir : vm.libPaths())
-            if (tryRead(std::filesystem::path(dir) / base, src)) return src;
+            if (tryRead(widecompat::pathOf(dir) / base, src)) return src;
         throw KiritoError("parallel.spawn: cannot read source file '" + sourceFile +
                           "' (the spawned function must be defined in a loadable .ki file)");
     }

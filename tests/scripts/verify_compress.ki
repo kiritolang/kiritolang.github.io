@@ -1,6 +1,6 @@
 # Doc-vs-impl verification for the `zlib` and `gzip` stdlib modules (docs/pages/10-stdlib.md).
 # zlib.compress/decompress (RFC 1950) + raw deflate/inflate (RFC 1951); gzip.compress/decompress
-# (RFC 1952) with the gzip/gunzip aliases. Round-trips (String in -> String out, Bytes in -> Bytes
+# (RFC 1952) with the gzip/gunzip aliases. Round-trips (String in -> Bytes out, Bytes in -> Bytes
 # out), edge cases (empty/repetitive/binary), and HARDENING (garbage/truncated/corrupt must throw the
 # right message; anything that should raise but doesn't is a silent bug). Prints "OK compress".
 var io = import("io")
@@ -24,61 +24,61 @@ var raises_msg = Function(fn, needle) -> Bool:
 var s = "hello world hello world hello world the quick brown fox"
 
 # ============================================================ zlib round-trip + result TYPE
-# String in -> String out; Bytes in -> Bytes out (same type as input).
-assert type(zlib.compress(s)) == "String", "zlib.compress(String) -> String"
-assert zlib.decompress(zlib.compress(s)) == s, "zlib String round-trip"
-assert type(zlib.decompress(zlib.compress(s))) == "String", "zlib.decompress(String) -> String"
+# String in -> Bytes out; Bytes in -> Bytes out.
+assert type(zlib.compress(s)) == "Bytes", "zlib.compress(String) -> Bytes"
+assert zlib.decompress(zlib.compress(s)).decode() == s, "zlib String round-trip"
+assert type(zlib.decompress(zlib.compress(s))) == "Bytes", "zlib.decompress(String) -> Bytes"
 var sb = Bytes(s)
 assert type(zlib.compress(sb)) == "Bytes", "zlib.compress(Bytes) -> Bytes"
 assert zlib.decompress(zlib.compress(sb)) == sb, "zlib Bytes round-trip"
 assert type(zlib.decompress(zlib.compress(sb))) == "Bytes", "zlib.decompress(Bytes) -> Bytes"
 
 # ============================================================ raw deflate/inflate round-trip
-assert zlib.inflate(zlib.deflate(s)) == s, "raw deflate/inflate String round-trip"
+assert zlib.inflate(zlib.deflate(s)).decode() == s, "raw deflate/inflate String round-trip"
 assert zlib.inflate(zlib.deflate(sb)) == sb, "raw deflate/inflate Bytes round-trip"
-assert type(zlib.deflate(s)) == "String" and type(zlib.deflate(sb)) == "Bytes", "deflate keeps type"
+assert type(zlib.deflate(s)) == "Bytes" and type(zlib.deflate(sb)) == "Bytes", "deflate returns Bytes"
 # raw deflate has NO zlib header -> its bytes differ from a zlib-wrapped stream
 assert zlib.deflate(s) != zlib.compress(s), "raw deflate != zlib stream (no header/trailer)"
 
 # ============================================================ zlib edge cases
-assert zlib.decompress(zlib.compress("")) == "", "zlib empty String round-trip"
-assert zlib.inflate(zlib.deflate("")) == "", "raw empty round-trip"
+assert zlib.decompress(zlib.compress("")).decode() == "", "zlib empty String round-trip"
+assert zlib.inflate(zlib.deflate("")).decode() == "", "raw empty round-trip"
 assert zlib.decompress(zlib.compress(Bytes([]))) == Bytes([]), "zlib empty Bytes round-trip"
 # repetitive/large input compresses strictly smaller
 var big = s * 40
 assert len(zlib.compress(big)) < len(big), "zlib shrinks repetitive input"
 assert len(zlib.deflate(big)) < len(big), "deflate shrinks repetitive input"
-assert zlib.decompress(zlib.compress(big)) == big, "zlib large round-trip"
+assert zlib.decompress(zlib.compress(big)).decode() == big, "zlib large round-trip"
 # binary bytes stay byte-exact (the whole point of Bytes)
 var bin = Bytes([0, 1, 2, 255, 254, 0, 128, 0, 0, 77, 13, 10])
 assert zlib.decompress(zlib.compress(bin)) == bin, "zlib binary Bytes byte-exact"
 assert zlib.inflate(zlib.deflate(bin)) == bin, "deflate binary Bytes byte-exact"
 # unicode text round-trips (compressed on the UTF-8 bytes)
 var u = "héllo wörld — ☃ ☕ 日本語"
-assert zlib.decompress(zlib.compress(u)) == u, "zlib unicode String round-trip"
+assert zlib.decompress(zlib.compress(u)).decode() == u, "zlib unicode String round-trip"
 
 # ============================================================ gzip round-trip + aliases + TYPE
-assert type(gzip.compress(s)) == "String", "gzip.compress(String) -> String"
-assert gzip.decompress(gzip.compress(s)) == s, "gzip String round-trip"
+assert type(gzip.compress(s)) == "Bytes", "gzip.compress(String) -> Bytes"
+assert gzip.decompress(gzip.compress(s)).decode() == s, "gzip String round-trip"
 assert type(gzip.compress(sb)) == "Bytes" and type(gzip.decompress(gzip.compress(sb))) == "Bytes", "gzip Bytes keeps type"
 assert gzip.decompress(gzip.compress(sb)) == sb, "gzip Bytes round-trip"
 # gzip/gunzip aliases behave identically to compress/decompress
-assert gzip.gunzip(gzip.gzip(s)) == s, "gzip/gunzip aliases round-trip"
+assert gzip.gunzip(gzip.gzip(s)).decode() == s, "gzip/gunzip aliases round-trip"
 assert gzip.gzip(s) == gzip.compress(s), "gzip alias == compress"
-assert gzip.gunzip(gzip.compress(s)) == s, "gunzip alias == decompress"
+assert gzip.gunzip(gzip.compress(s)).decode() == s, "gunzip alias == decompress"
 
 # ============================================================ gzip edge cases
-assert gzip.decompress(gzip.compress("")) == "", "gzip empty String round-trip"
+assert gzip.decompress(gzip.compress("")).decode() == "", "gzip empty String round-trip"
 assert gzip.decompress(gzip.compress(bin)) == bin, "gzip binary Bytes byte-exact"
 assert len(gzip.compress(big)) < len(big), "gzip shrinks repetitive input"
-assert gzip.decompress(gzip.compress(big)) == big, "gzip large round-trip"
+assert gzip.decompress(gzip.compress(big)).decode() == big, "gzip large round-trip"
 # a gzip stream begins with the RFC 1952 magic (0x1f 0x8b) + CM=deflate (0x08)
 var gz = Bytes(gzip.compress("hi"))
 assert gz[0] == 31 and gz[1] == 139 and gz[2] == 8, "gzip magic + deflate method"
 # concatenated gzip members (cat a.gz b.gz) all decode and join
 var member = gzip.compress("aaa")
-assert gzip.decompress(member + member) == "aaaaaa", "gzip concatenated members joined"
-assert gzip.decompress(member + gzip.compress("bbb")) == "aaabbb", "gzip mixed members joined"
+assert gzip.decompress(member + member).decode() == "aaaaaa", "gzip concatenated members joined"
+assert gzip.decompress(member + gzip.compress("bbb")).decode() == "aaabbb", "gzip mixed members joined"
 
 # ============================================================ cross-format: zlib and gzip differ
 assert zlib.compress(s) != gzip.compress(s), "zlib stream != gzip container"

@@ -43,8 +43,8 @@ assert h.sha256("kirito") == h.sha256("kirito"), "hash deterministic"
 var z = import("zlib")
 var payloads = ["", "a", "the quick brown fox " * 50, "binary-ish: " + String(range(200))]
 for p in payloads:
-    assert z.decompress(z.compress(p)) == p, "zlib compress/decompress round-trip"
-    assert z.inflate(z.deflate(p)) == p, "zlib deflate/inflate round-trip"
+    assert z.decompress(z.compress(p)).decode() == p, "zlib compress/decompress round-trip"
+    assert z.inflate(z.deflate(p)).decode() == p, "zlib deflate/inflate round-trip"
 assert h.adler32("") == 1, "adler32 empty == 1"
 assert h.adler32("abc") == h.adler32("abc"), "adler32 deterministic"
 # compression actually shrinks a repetitive payload

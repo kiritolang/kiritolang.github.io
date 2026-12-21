@@ -627,7 +627,6 @@ public:
         // pow(z, w) and a cube root (no std::cbrt for complex; use the principal value). Zero thrown
         // to a negative or non-real power is a singularity (a domain error there).
         m.fn("pow", {{"z"}, {"w"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.size() != 2) throw KiritoError("complex.pow expects 2 arguments");
             return cpx::make(vm, cpx::cpow(cpx::asComplex(vm, a[0]), cpx::asComplex(vm, a[1])));
         });
         m.fn("cbrt", {{"z"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {

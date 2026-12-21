@@ -1,7 +1,7 @@
 # r6_compress.ki — audit of the `zlib` and `gzip` stdlib modules against docs/pages/10-stdlib.md.
 # Round-trips String AND Bytes through zlib compress/decompress, raw deflate/inflate, and gzip
-# compress/decompress at sizes 0/1/small/large; asserts type-preservation (Bytes in -> Bytes out,
-# String in -> String out), that decompressing garbage throws, and interoperability with real
+# compress/decompress at sizes 0/1/small/large; asserts the result types (Bytes in -> Bytes out,
+# String in -> Bytes out), that decompressing garbage throws, and interoperability with real
 # gzip(1) / zlib via hardcoded known-good blobs. Deterministic, no network.
 var io = import("io")
 var zlib = import("zlib")
@@ -23,9 +23,9 @@ var throws = Function(fn):
 # A round-trips-and-preserves-type check for a codec pair.
 var roundtripStr = Function(comp, decomp, s, label):
     var c = comp(s)
-    ok(type(c) == "String", label + ": String in -> String out")
-    ok(decomp(c) == s, label + ": String round-trips")
-    ok(type(decomp(c)) == "String", label + ": decompress(String) -> String")
+    ok(type(c) == "Bytes", label + ": String in -> Bytes out")
+    ok(decomp(c).decode() == s, label + ": String round-trips")
+    ok(type(decomp(c)) == "Bytes", label + ": decompress -> Bytes")
 
 var roundtripBytes = Function(comp, decomp, b, label):
     var c = comp(b)
@@ -60,9 +60,9 @@ roundtripStr(gzip.compress, gzip.decompress, large, "gzip large")
 ok(len(gzip.compress(large)) < len(large), "gzip actually compresses large input")
 
 # gzip aliases gzip/gunzip == compress/decompress
-ok(gzip.gunzip(gzip.gzip(small)) == small, "gzip/gunzip aliases round-trip")
+ok(gzip.gunzip(gzip.gzip(small)).decode() == small, "gzip/gunzip aliases round-trip")
 ok(gzip.gzip(small) == gzip.compress(small), "gzip alias == compress")
-ok(gzip.gunzip(gzip.compress(small)) == small, "gunzip alias == decompress")
+ok(gzip.gunzip(gzip.compress(small)).decode() == small, "gunzip alias == decompress")
 
 # ---- Bytes type preservation (binary, full 0..255 range) ----
 var rawBytes = Bytes([0, 1, 2, 3, 127, 128, 200, 254, 255, 0, 10, 13, 9])
@@ -76,9 +76,9 @@ ok(gzip.decompress(gzip.compress(allvals)) == allvals, "gzip round-trips all byt
 
 # ---- gzip container structure (interoperable) ----
 var g = gzip.compress("interop")
-ok(ord(g[0]) == 31, "gzip magic byte 0 = 0x1f")
-ok(ord(g[1]) == 139, "gzip magic byte 1 = 0x8b")
-ok(ord(g[2]) == 8, "gzip CM = 8 (deflate)")
+ok(g[0] == 31, "gzip magic byte 0 = 0x1f")
+ok(g[1] == 139, "gzip magic byte 1 = 0x8b")
+ok(g[2] == 8, "gzip CM = 8 (deflate)")
 
 # ---- cross-tool interoperability via hardcoded known-good blobs ----
 # Produced by `printf 'hello gzip interop' | gzip -c -n` (real gzip(1), OS=Unix, MTIME=0).
@@ -103,7 +103,7 @@ ok(throws(Function(): return gzip.decompress(corruptZ)), "zlib stream is not a v
 ok(throws(Function(): return zlib.decompress(zlib.deflate("abc"))), "raw deflate is not a zlib stream")
 
 # ---- keyword argument support (every fixed-arity native declares a signature) ----
-ok(zlib.decompress(data = zlib.compress(data = "kw")) == "kw", "zlib kwargs (data=)")
-ok(gzip.decompress(data = gzip.compress(data = "kw")) == "kw", "gzip kwargs (data=)")
+ok(zlib.decompress(data = zlib.compress(data = "kw")).decode() == "kw", "zlib kwargs (data=)")
+ok(gzip.decompress(data = gzip.compress(data = "kw")).decode() == "kw", "gzip kwargs (data=)")
 
 io.print("r6_compress: " + String(n) + " checks passed")

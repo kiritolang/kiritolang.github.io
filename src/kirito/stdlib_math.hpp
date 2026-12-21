@@ -49,7 +49,6 @@ public:
         // inf (e.g. exp(1000)) is a range, not a domain, condition and is left as-is.
         auto unary = [&](const char* nm, double (*f)(double), bool (*ok)(double) = nullptr) {
             m.fn(nm, {{"x", "Number"}}, "Float", [f, ok, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                if (a.size() != 1) throw KiritoError("math function expected 1 argument");
                 double x = mathNum(vm, a[0]);
                 if (ok && !std::isnan(x) && !ok(x))
                     throw KiritoError(std::string(nm) + ": math domain error (got " + floatToString(x) + ")");
@@ -138,7 +137,6 @@ public:
             return Value(vm, std::log(x) / std::log(b));
         });
         m.fn("pow", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.size() != 2) throw KiritoError("pow expected 2 arguments");
             double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
             if (!std::isnan(x) && !std::isnan(y)) {
                 if (x < 0.0 && y != std::floor(y))
@@ -149,12 +147,10 @@ public:
             return Value(vm, std::pow(x, y));
         });
         m.fn("atan2", {{"y", "Number"}, {"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.size() != 2) throw KiritoError("atan2 expected 2 arguments");
             const double y = mathNum(vm, a[0]), x = mathNum(vm, a[1]);
             return Value(vm, std::atan2(y, x));
         });
         m.fn("hypot", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.size() != 2) throw KiritoError("hypot expected 2 arguments");
             const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
             return Value(vm, std::hypot(x, y));
         });
@@ -203,7 +199,6 @@ public:
         });
         // prod(iterable[, start]): product of the elements (Integer if all Integer, else Float).
         m.fn("prod", {{"iterable"}, {"start", "", vm.makeInt(1)}}, "Number", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("prod expects an iterable");
             // NB: prod materializes a lazy source (it lives in stdlib_math.hpp, included before runtime.hpp
             // where streamIterate is defined). A lazy source is bounded (the range cap) so this is fine.
             auto items = vm.arena().deref(a[0]).iterate(vm);

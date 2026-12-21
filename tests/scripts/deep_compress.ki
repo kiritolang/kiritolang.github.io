@@ -1,7 +1,7 @@
 # Adversarial audit of Kirito's compression + checksum + encoding stack: zlib (compress/decompress/
 # deflate/inflate), gzip (compress/decompress + gunzip), hash (md5/sha1/sha256/adler32/crc32/crc64),
 # and base64 (encode/decode + urlsafe). Goes deeper than spec_zlib/spec_gzip/spec_hash/probe_compress_
-# fuzz: known vectors, String/Bytes type preservation (incl. empty), all 256 byte values, byte-flip /
+# fuzz: known vectors, String/Bytes in and Bytes out (incl. empty), all 256 byte values, byte-flip /
 # CRC / Adler tampering, container mixing, truncation/garbage fuzzing (must THROW not hang/crash), and
 # the actual (vs documented) behavior of base64 decode on invalid/trailing input. Deterministic.
 var io = import("io")
@@ -37,11 +37,11 @@ var randBytes = Function(rng, n) -> Bytes:
     return Bytes(xs)
 
 # =============================================================================================
-# 1. zlib — round-trips, type preservation (String->String, Bytes->Bytes), raw deflate
+# 1. zlib — round-trips, String or Bytes in and Bytes out, raw deflate
 # =============================================================================================
-assert zlib.decompress(zlib.compress("hello")) == "hello", "zlib String round-trip"
-assert zlib.decompress(zlib.compress("")) == "", "zlib empty String"
-assert type(zlib.compress("x")) == "String", "zlib String in -> String out"
+assert zlib.decompress(zlib.compress("hello")).decode() == "hello", "zlib String round-trip"
+assert zlib.decompress(zlib.compress("")).decode() == "", "zlib empty String"
+assert type(zlib.compress("x")) == "Bytes", "zlib String in -> Bytes out"
 assert type(zlib.compress(Bytes([1, 2, 3]))) == "Bytes", "zlib Bytes in -> Bytes out"
 # empty Bytes: type preserved through compress + decompress
 assert type(zlib.compress(Bytes())) == "Bytes", "zlib empty Bytes -> Bytes"
@@ -63,8 +63,8 @@ var rng = random.Random(424242)
 var noise = randBytes(rng, 4000)
 assert zlib.decompress(zlib.compress(noise)) == noise, "zlib incompressible round-trip"
 
-# raw deflate / inflate (no zlib header) round-trips for String and Bytes, type preserved
-assert zlib.inflate(zlib.deflate("raw deflate body")) == "raw deflate body", "deflate String round-trip"
+# raw deflate / inflate (no zlib header) round-trips for String and Bytes
+assert zlib.inflate(zlib.deflate("raw deflate body")).decode() == "raw deflate body", "deflate String round-trip"
 assert zlib.inflate(zlib.deflate(full)) == full, "deflate Bytes round-trip"
 assert type(zlib.deflate(Bytes([9, 9]))) == "Bytes", "deflate Bytes in -> Bytes out"
 
@@ -94,12 +94,12 @@ assert throws(Function(): return zlib.decompress(zadler)), "zlib Adler-32 tamper
 assert throws(Function(): return zlib.decompress(zb[0:zn//2])), "zlib truncated throws"
 
 # =============================================================================================
-# 3. gzip — round-trips, gunzip alias, type preservation, magic header
+# 3. gzip — round-trips, gunzip alias, Bytes out, magic header
 # =============================================================================================
 var gtext = "The quick brown fox jumps over the lazy dog. " * 20
-assert gzip.decompress(gzip.compress(gtext)) == gtext, "gzip String round-trip"
-assert gzip.gunzip(gzip.gzip(gtext)) == gtext, "gzip/gunzip alias round-trip"
-assert type(gzip.compress("x")) == "String", "gzip String in -> String out"
+assert gzip.decompress(gzip.compress(gtext)).decode() == gtext, "gzip String round-trip"
+assert gzip.gunzip(gzip.gzip(gtext)).decode() == gtext, "gzip/gunzip alias round-trip"
+assert type(gzip.compress("x")) == "Bytes", "gzip String in -> Bytes out"
 assert type(gzip.compress(Bytes([1, 2]))) == "Bytes", "gzip Bytes in -> Bytes out"
 assert gzip.decompress(gzip.compress(full)) == full, "gzip all-256 byte values round-trip"
 assert gzip.decompress(gzip.compress(Bytes())) == Bytes(), "gzip empty Bytes round-trip"

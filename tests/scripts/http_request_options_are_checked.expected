@@ -34,7 +34,7 @@ accepted
 accepted
 accepted
 accepted
-get() expected at least 1 argument(s), got 0
-request() expected at least 2 argument(s), got 1
+get() missing required argument 'url'
+request() missing required argument 'url'
 post() missing required argument 'url'
 net: unknown option 'verifiy'

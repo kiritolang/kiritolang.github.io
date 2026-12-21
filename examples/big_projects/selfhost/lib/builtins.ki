@@ -55,7 +55,7 @@ var extremum = Function(name, better):
             else:
                 throw name + "() got an unexpected keyword argument '" + pair[0] + "'"
         if len(args) == 0:
-            throw name + "() expected at least 1 argument, got 0"
+            throw values.tooFewPositional(name, 1, 0)
         if len(fallback) > 0 and len(args) > 1:
             throw name + "() default applies only to a single iterable, not to " + String(len(args)) + " arguments"
         var best = []                     # [item, its key]; the first of equals wins

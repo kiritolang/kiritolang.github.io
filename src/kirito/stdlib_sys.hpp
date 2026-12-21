@@ -12,23 +12,11 @@
 #include "builtins.hpp"
 #include "bytes.hpp"      // argStringOrBytes / Bytes — binary stdin/stdout for createprocess/shell
 #include "collections.hpp"
-#include "env_compat.hpp"  // envMutex, readEnvironmentVariable
+#include "env_compat.hpp"  // envMutex and the environment's reads and writes
 #include "native.hpp"
 #include "proc_compat.hpp"
 #include "stdlib_io.hpp"    // FileVal, flushed by exit()
 #include "version.hpp"
-
-#if defined(_WIN32)
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <windows.h>
-#elif defined(__APPLE__)
-extern "C" char** environ;
-#else
-#  include <unistd.h>
-extern "C" char** environ;
-#endif
 
 #ifdef KIRITO_GCOV_DUMP
 // libgcov writes its counters from an atexit handler, which std::_Exit skips (CMake preset `coverage` sets this).
@@ -145,16 +133,7 @@ public:
             rejectNul(name, "setenv: the name");
             rejectNul(value, "setenv: the value");
             std::lock_guard<std::mutex> lk(envMutex());
-#if defined(_WIN32)
-            // The C runtime's copy first, for C code that reads it; then the Win32 environment, which getenv,
-            // environ() and child processes read. In this order: _putenv_s also writes the Win32 environment,
-            // and with an empty value it removes the name there.
-            ::_putenv_s(name.c_str(), value.c_str());
-            bool ok = ::SetEnvironmentVariableA(name.c_str(), value.c_str()) != 0;
-#else
-            bool ok = ::setenv(name.c_str(), value.c_str(), 1) == 0;
-#endif
-            if (!ok) throw KiritoError("setenv failed for '" + name + "'");
+            if (!writeEnvironmentVariable(name, value)) throw KiritoError("setenv failed for '" + name + "'");
             return Value::None(vm);
         });
 
@@ -162,15 +141,7 @@ public:
             std::string name = Args(vm, a, "unsetenv")[0].asStringRef("unsetenv");
             rejectNul(name, "unsetenv: the name");
             std::lock_guard<std::mutex> lk(envMutex());
-#if defined(_WIN32)
-            // Removing a variable that is not set is no failure, as with POSIX unsetenv.
-            bool ok = ::SetEnvironmentVariableA(name.c_str(), nullptr) != 0 ||
-                      ::GetLastError() == ERROR_ENVVAR_NOT_FOUND;
-            if (ok) ::_putenv_s(name.c_str(), "");
-#else
-            bool ok = ::unsetenv(name.c_str()) == 0;   // EINVAL for "" or a name holding '='
-#endif
-            if (!ok) throw KiritoError("unsetenv failed for '" + name + "'");
+            if (!removeEnvironmentVariable(name)) throw KiritoError("unsetenv failed for '" + name + "'");
             return Value::None(vm);
         });
 
@@ -178,25 +149,11 @@ public:
         m.fn("environ", {}, "Dict", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
             Dict d(vm);
             std::lock_guard<std::mutex> lk(envMutex());  // a concurrent setenv must not rewrite mid-walk
-#if defined(_WIN32)
-            LPCH block = ::GetEnvironmentStringsA();
-            if (block) {
-                for (LPCH p = block; *p; p += std::strlen(p) + 1) {
-                    std::string entry(p);
-                    std::size_t eq = entry.find('=');
-                    if (eq != std::string::npos && eq > 0) setEnvironmentEntry(vm, d, entry, eq);
-                }
-                ::FreeEnvironmentStringsA(block);
+            for (const std::string& entry : environmentEntries()) {
+                const std::size_t eq = entry.find('=');
+                // A name is never empty: Windows lists its per-drive directories as `=C:=C:\dir`.
+                if (eq != std::string::npos && eq > 0) setEnvironmentEntry(vm, d, entry, eq);
             }
-#else
-            if (environ) {
-                for (char** e = environ; *e; ++e) {
-                    std::string entry(*e);
-                    std::size_t eq = entry.find('=');
-                    if (eq != std::string::npos) setEnvironmentEntry(vm, d, entry, eq);
-                }
-            }
-#endif
             return d;
         });
 

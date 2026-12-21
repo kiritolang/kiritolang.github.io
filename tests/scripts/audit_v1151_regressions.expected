@@ -13,7 +13,7 @@ at --gc-threshold 1:
 A03-1 ok
 A06-3 sort key clears the List: sort: the List was changed while it was being sorted []
 gc child exit code: 0
-A14-1 take(): take() expected at least 1 argument(s), got 0
+A14-1 take(): take() takes at least 1 positional argument(s) but 0 given
 A14-1 ok
 A14-5 assign into a grad tensor: Tensor element assignment is not allowed on a grad-tracking tensor (it would desync the autograd graph); detach() first, or rebind functionally
 A14-5 ok

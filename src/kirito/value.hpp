@@ -18,6 +18,7 @@
 #include "builtins.hpp"
 #include "collections.hpp"
 #include "common.hpp"                                          // floatClose (numeric .compare)
+#include "function.hpp"                                        // tooFewPositionalError
 #include "object.hpp"
 #include "vm.hpp"
 
@@ -920,14 +921,9 @@ public:
     // Raw underlying span, for delegating to the low-layer protocol.
     std::span<const Handle> raw() const { return a_; }
 
-    // Enforce a minimum arity. Wording matches the low-layer `requireArgs` (native.hpp) exactly, so
-    // arity diagnostics are uniform interpreter-wide, and follows the existing house style for a
-    // "not enough" error ("expected at least N values to unpack, got M") — informative about both
-    // the requirement and what was actually passed.
+    // Enforce a minimum arity, with the shared too-few message (function.hpp), as `requireArgs` does.
     void require(std::size_t n) const {
-        if (a_.size() < n)
-            throw KiritoError(std::string(fn_) + "() expected at least " + std::to_string(n) +
-                              " argument(s), got " + std::to_string(a_.size()));
+        if (a_.size() < n) throw tooFewPositionalError(fn_, n, a_.size());
     }
 private:
     KiritoVM* vm_;

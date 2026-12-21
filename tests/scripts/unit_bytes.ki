@@ -107,11 +107,11 @@ var latin1roundtrip = Function():
     return ok
 io.print(latin1roundtrip())
 
-# --- gzip module: round-trip (String and Bytes), same-type preservation, verb aliases -------
+# --- gzip module: round-trip (String and Bytes in, Bytes out), verb aliases ---------------
 var gziproundtrip = Function():
     var g = import("gzip")
     var msg = "the quick brown fox " * 20
-    return g.decompress(g.compress(msg)) == msg
+    return g.decompress(g.compress(msg)).decode() == msg
 io.print(gziproundtrip())
 io.print(type(import("gzip").compress(Bytes([1, 2, 3]))))
 io.print(type(import("gzip").compress("text")))
@@ -120,8 +120,8 @@ var gunziptest = Function():
     var b = Bytes([0, 1, 127, 128, 255, 254, 0, 10])
     return g.gunzip(g.gzip(b)) == b         # gzip/gunzip verb aliases
 io.print(gunziptest())
-# zlib / deflate also preserve the input type and round-trip
-io.print(import("zlib").decompress(import("zlib").compress("hi there")) == "hi there")
+# zlib / deflate return Bytes and round-trip
+io.print(import("zlib").decompress(import("zlib").compress("hi there")).decode() == "hi there")
 io.print(import("zlib").inflate(import("zlib").deflate(Bytes([9, 8, 7]))) == Bytes([9, 8, 7]))
 # crc32 of "hello" is a known constant (the checksums live in the hash module)
 io.print(import("hash").crc32("hello"))

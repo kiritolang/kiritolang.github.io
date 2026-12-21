@@ -61,6 +61,12 @@ inline KiritoError tooManyPositionalError(const std::string& callee, std::size_t
     return KiritoError(calleeLabel(callee) + " takes at most " + std::to_string(declared) + " positional argument(s) but " +
                        std::to_string(given) + " given" + note);
 }
+// The message for fewer positional arguments than a callable needs, where no parameter name is at hand to say
+// which one is missing (a native that reads its arguments by position, `requireArgs`).
+inline KiritoError tooFewPositionalError(const std::string& callee, std::size_t required, std::size_t given) {
+    return KiritoError(calleeLabel(callee) + " takes at least " + std::to_string(required) + " positional argument(s) but " +
+                       std::to_string(given) + " given");
+}
 [[noreturn]] inline void throwTooManyPositional(const std::string& name, std::size_t declared, std::size_t given) {
     throw tooManyPositionalError(name, declared, given);
 }

@@ -375,7 +375,7 @@ var gzip = import("gzip")
 var bin = Bytes([0, 1, 2, 254, 255]) * 10
 assert zlib.decompress(zlib.compress(bin)) == bin, "zlib bytes round-trip"
 assert gzip.decompress(gzip.compress(bin)) == bin, "gzip bytes round-trip"
-assert type(gzip.compress("x")) == "String", "gzip String -> String"
+assert type(gzip.compress("x")) == "Bytes", "gzip String -> Bytes"
 assert type(gzip.compress(Bytes([1]))) == "Bytes", "gzip Bytes -> Bytes"
 threw = False
 try:

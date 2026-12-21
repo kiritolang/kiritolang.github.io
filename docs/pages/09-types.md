@@ -149,8 +149,8 @@ response's `text`, status line and headers, environment variables, the names `pa
 return, the command-line arguments, `net.unquote` and `net.parseqs`, and Strings loaded by `dump` or `serialize`
 throw `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence` on bytes that are not
 UTF-8, as `Bytes.decode()` does; `<source>` says where they came from. Read such data as [`Bytes`](#bytes) and
-decode it with the encoding it is in. The one exception is the String form of [`zlib`](stdlib.html#zlib) and
-[`gzip`](stdlib.html#gzip), whose String results hold the compressed bytes as they are.
+decode it with the encoding it is in. Nothing makes a String of other bytes: binary results, such as those of
+[`zlib`](stdlib.html#zlib) and [`gzip`](stdlib.html#gzip), are Bytes.
 
 ```kirito
 var s = "café"

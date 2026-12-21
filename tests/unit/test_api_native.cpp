@@ -165,7 +165,7 @@ void makeMethodBinding() {
     };
     Handle one = vm.makeInt(1), two = vm.makeInt(2), three = vm.makeInt(3);
     CHECK(call({one}, {}) == "[1]");                                  // the positional fast path: no padding
-    CHECK(call({}, {}) == "[]");
+    CHECK_THROWS_MSG(call({}, {}), "setdefault() missing required argument 'key'");   // positional calls are counted too
     CHECK(call({one}, {{"extra", three}}) == "[1,None,3]");           // a skipped middle slot is None
     CHECK(call({}, {{"key", one}, {"default", two}}) == "[1,2]");      // trailing unset slots are dropped
     CHECK(call({one, two}, {{"extra", three}}) == "[1,2,3]");
@@ -177,6 +177,17 @@ void makeMethodBinding() {
     Handle v = rs.add(makeMethod(vm, "fmt", {"spec"}, echo, {}, 0, Arity::Variadic));
     CHECK(show(vm, Value(vm, v).call({1, 2, 3})) == "[1,2,3]");
     CHECK(show(vm, applyCall(vm, v, {}, std::vector<NamedArg>{{"spec", one}})) == "[1]");
+    // Two required: a call names the first one it lacks, also when its keywords fill only an optional slot.
+    Handle two_req = rs.add(makeMethod(vm, "replace", {"old", "new", "count"}, echo, {}, 2));
+    CHECK_THROWS_MSG(Value(vm, two_req).call({1}), "replace() missing required argument 'new'");
+    CHECK_THROWS_MSG(applyCall(vm, two_req, {}, std::vector<NamedArg>{{"old", one}}), "replace() missing required argument 'new'");
+    CHECK_THROWS_MSG(applyCall(vm, two_req, {}, std::vector<NamedArg>{{"count", one}}), "replace() missing required argument 'old'");
+    CHECK(show(vm, applyCall(vm, two_req, {}, std::vector<NamedArg>{{"new", two}, {"old", one}})) == "[1,2]");
+    // A variadic method may require more arguments than it names: past its names only the count is reported.
+    Handle counted = rs.add(makeMethod(vm, "pair", {"first"}, echo, {}, 2, Arity::Variadic));
+    CHECK_THROWS_MSG(Value(vm, counted).call({1}), "pair() takes at least 2 positional argument(s) but 1 given");
+    CHECK_THROWS_MSG(Value(vm, counted).call({}), "pair() missing required argument 'first'");
+    CHECK(show(vm, Value(vm, counted).call({1, 2})) == "[1,2]");
     // A method is a shape-3 NativeFunction named after the method.
     const auto& nf = static_cast<const NativeFunction&>(vm.arena().deref(m));
     CHECK(nf.acceptsKwargs() && nf.name() == "setdefault");
@@ -552,12 +563,9 @@ void argumentHelpers() {
     CHECK_THROWS_MSG(argInt(vm, vm.makeBool(true), "range"), "range expects an Integer");
     std::vector<Handle> two{i, i};
     requireArgs(two, 2, "pair");
-    CHECK_THROWS_MSG(requireArgs(two, 3, "triple"), "triple() expected at least 3 argument(s), got 2");
+    CHECK_THROWS_MSG(requireArgs(two, 3, "triple"), "triple() takes at least 3 positional argument(s) but 2 given");
     CHECK(argStringOrBytes(vm, s, "hash") == "text" && argStringOrBytes(vm, b, "hash") == std::string("\x01\x02", 2));
     CHECK_THROWS_MSG(argStringOrBytes(vm, i, "hash"), "hash expects a String or Bytes");
-    Handle outB = rs.add(makeStringOrBytes(vm, b, "out"));
-    Handle outS = rs.add(makeStringOrBytes(vm, s, "out"));
-    CHECK(Value(vm, outB).isBytes() && Value(vm, outS).isString() && Value(vm, outS).asStringRef() == "out");
     requireNoNulPath("plain/path.txt", "open");
     requireNoNulPath("", "open");
     CHECK_THROWS_MSG(requireNoNulPath(std::string("safe.txt\0.sh", 12), "open"), "open: embedded NUL byte in path");

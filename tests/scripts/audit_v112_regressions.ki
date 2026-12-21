@@ -72,7 +72,7 @@ for pair in [["1.5.0", ">= 1.2.0"], ["1.0.0", ">= 1.2.0"], ["1.5.0", "> 1.2.0"],
 
 # A16-1: a stream of several gzip members decompresses to their concatenation
 var gzip = import("gzip")
-io.print(gzip.decompress(gzip.compress("hello ") + gzip.compress("world!")), gzip.decompress(gzip.compress("") + gzip.compress("x")))
+io.print(gzip.decompress(gzip.compress("hello ") + gzip.compress("world!")).decode(), gzip.decompress(gzip.compress("") + gzip.compress("x")).decode())
 
 # A10-4: a child's output is captured whole
 io.print(import("sys").shell("echo hello-kirito")["stdout"].strip())

@@ -331,7 +331,7 @@ class Random:
         return _offsetFrom(a, _halves(self._next()) if size == [0, 0] else self._belowWide(self._next(), size))
     var randrange = Function(self, start = ..., stop = ..., step = ...):
         if start == ... and stop == ... and step == ...:
-            throw "randrange expects 1 to 3 arguments"
+            throw "randrange() missing required argument 'stop'"
         var first = 0
         var last = start
         if stop != ... or step != ...:

@@ -43,4 +43,4 @@ for d in [Bytes(0), gen(1, 256), gen(258, 1), gen(259, 1), gen(5000, 3), gen(200
              gc[0], gc[1], gc[2], le32(gc, len(gc) - 8) == hash.crc32(d), le32(gc, len(gc) - 4) == len(d),
              gzip.decompress(gc) == d, zlib.inflate(zlib.deflate(d)) == d)
 # The type of the result follows the type of the argument.
-io.print(zlib.decompress(zlib.compress("héllo")), zlib.inflate(zlib.deflate(Bytes("x"))), gzip.decompress(gzip.compress("")) == "")
+io.print(zlib.decompress(zlib.compress("héllo")).decode(), zlib.inflate(zlib.deflate(Bytes("x"))), gzip.decompress(gzip.compress("")) == Bytes())
