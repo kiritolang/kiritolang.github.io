@@ -630,6 +630,9 @@ var padded = Function(name, leftShare):
         if len(text(fill, name)) != 1:
             throw name + " fill must be a single character"
         var total = checkedWidth(width, name) - len(s) if width > len(s) else 0
+        # The width counts characters, but a fill character may take up to 4 bytes: bound the bytes too, as native.
+        if total > MAX_WIDTH // len(fill.encode()):
+            throw name + " result too large"
         var left = leftShare(total)
         return fill * left + s + fill * (total - left)
     return [["width", "fillchar"], 0, "", run]
@@ -698,7 +701,12 @@ var bytesApply = Function(b, a):
     return Bytes(out)
 var BYTES = {"hex": [[], 0, "", Function(b, a): return b.hex()],
     "decode": [["encoding"], 0, "", Function(b, a): return b.decode() if at(a, 0) == None else b.decode(need(a[0], "String", "decode encoding expected String, got '" + typeName(a[0]) + "'"))],
-    "apply": [["fn"], 1, "apply expects a function", bytesApply]}
+    "apply": [["fn"], 1, "apply expects a function", bytesApply],
+    # The serialization pair, as native: the state is the bytes as latin-1 text, and a Bytes value is immutable once
+    # built, so restoring state into an existing one is refused.
+    "_getstate_": [[], 0, "", Function(b, a): return b.decode("latin-1")],
+    "_setstate_": [["state"], 1, "_setstate_() missing required argument 'state'",
+                   Function(b, a): throw "Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)"]}
 var isNumber = Function(v): return type(v) == "Integer" or type(v) == "Float"
 # Close when |x - y| <= max(rel_tol * max(|x|, |y|), abs_tol).
 var compare = Function(x, a):

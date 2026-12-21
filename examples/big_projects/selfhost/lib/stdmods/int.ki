@@ -500,7 +500,13 @@ class BigInt:
         return _integer(self._digits)
     var _getstate_ = Function(self): return _text(self._digits)
     var _setstate_ = Function(self, state):
-        if hasattr(self, "_digits"):
+        # A deserializer's empty shell has no digits yet; any other BigInt is immutable once built.
+        var established = True
+        try:
+            discard self._digits
+        catch:
+            established = False
+        if established:
             throw "BigInt _setstate_: cannot re-initialize an established BigInt (it is immutable once built)"
         self._digits = _parse(_args.string(state, "BigInt state"), 10)
     var _inspectmembers_ = Function(self):

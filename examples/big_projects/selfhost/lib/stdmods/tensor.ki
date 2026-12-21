@@ -372,6 +372,11 @@ var _Tensor = Tensor              # the class; the module's `Tensor` is a functi
 
 # Whether gradients are recorded, and the operations that have warned about breaking the graph.
 var _mode = {"tracking": True, "warned": Set()}
+# The module's grad-mode object, `tensor._grad`, as the native module shows it; the state itself is `_mode`.
+class TensorGradFlag:
+    var _str_ = Function(self): return "<tensor grad-mode>"
+var _grad = TensorGradFlag()
+var _nativemembers_ = ["_grad"]
 # The tensor of a result computed from `inputs`, [tensor, gradient rule] each; a rule runs only if it is needed.
 var _recorded = Function(array, inputs):
     var out = _Tensor(array)

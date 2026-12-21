@@ -18,7 +18,8 @@ var source = ""
 with io.open(program, "r") as file:
     source = file.read()
 try:
-    var dirs = [kirito.STDMODS, path.dirname(program) if "/" in program else "."]
+    # The native search order: the standard library, the program's own directory, then the current directory.
+    var dirs = [kirito.STDMODS, path.dirname(program) if "/" in program else ".", "."]
     io.write(kirito.runProgram(source, Function(): return io.read(), dirs, arglist[1:], program))
 catch Dict as failure:
     io.write(failure["out"])

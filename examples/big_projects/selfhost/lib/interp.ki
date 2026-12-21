@@ -100,8 +100,15 @@ var importModule = Function(St, a, k):
             finally:
                 discard St["importing"].pop()
             var members = {}
+            # A stand-in for a native module also exports the private-looking names the native module has, listed
+            # in its `_nativemembers_` (tensor's `_grad`); a Kirito module exports only its public names.
+            var nativeMembers = []
             for i, variable in enumerate(scope[0][2:]):
-                if type(scope[1][i + 4]) != values.UNSET_TYPE and not values.isPrivate(variable):
+                if standIn and variable == "_nativemembers_" and type(scope[1][i + 4]) != values.UNSET_TYPE:
+                    nativeMembers = scope[1][i + 4]
+            for i, variable in enumerate(scope[0][2:]):
+                var exported = not values.isPrivate(variable) or variable in nativeMembers
+                if type(scope[1][i + 4]) != values.UNSET_TYPE and exported and variable != "_nativemembers_":
                     members[variable] = scope[1][i + 4]
             St["modules"][name] = Module(name, members)
             St["files"][file] = St["modules"][name]
