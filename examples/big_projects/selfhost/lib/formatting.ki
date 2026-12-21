@@ -1,0 +1,418 @@
+# The format-spec mini-language of `format` and f-strings, and `round`, mirroring parseFormatSpec, formatWithSpec
+# and the `round` builtin of src/kirito/runtime.hpp.
+#
+# A Float is printed from its exact value: a mantissa times a power of two is a decimal integer over a power of
+# ten, whose digits are rounded half to even, as the C library's printf rounds them.
+var values = import("values")
+var natural = import("natural")
+var floats = import("floats")
+
+var MAX_REPEAT = 268435456                # kMaxRepeat: the largest width or precision
+var ALIGNS = "<>^="
+var DIGITS = "0123456789"
+var isDigit = Function(c): return c >= "0" and c <= "9"
+
+# ---- the spec: [[fill]align][sign][#][0][width][,][.precision][type] ----
+# The native parser reads bytes, so a fill or a type is one ASCII character: a longer one leaves bytes unread.
+var invalid = Function(spec): return "invalid format spec '" + spec + "'"
+var parse = Function(spec):
+    var fs = {"fill": " ", "align": "", "sign": "-", "hassign": False, "alt": False, "zero": False, "width": 0,
+        "comma": False, "precision": -1, "type": ""}
+    var n = len(spec)
+    var i = 0
+    if i + 1 < n and spec[i + 1] in ALIGNS and ord(spec[i]) < 128:
+        fs["fill"] = spec[i]
+        fs["align"] = spec[i + 1]
+        i = i + 2
+    elif i < n and spec[i] in ALIGNS:
+        fs["align"] = spec[i]
+        i = i + 1
+    if i < n and spec[i] in "+- ":
+        fs["sign"] = spec[i]
+        fs["hassign"] = True
+        i = i + 1
+    if i < n and spec[i] == "#":
+        fs["alt"] = True
+        i = i + 1
+    # The '0' flag pads with zeros even after an explicit align; only an explicit fill overrides it. Its own
+    # default align is the sign-aware '='.
+    if i < n and spec[i] == "0":
+        fs["zero"] = True
+        if fs["fill"] == " ":
+            fs["fill"] = "0"
+        if fs["align"] == "":
+            fs["align"] = "="
+        i = i + 1
+    while i < n and isDigit(spec[i]):
+        fs["width"] = fs["width"] * 10 + ord(spec[i]) - 48
+        if fs["width"] > MAX_REPEAT:
+            throw "format width too large"
+        i = i + 1
+    if i < n and spec[i] == ",":
+        fs["comma"] = True
+        i = i + 1
+    if i < n and spec[i] == ".":
+        i = i + 1
+        if i == n or not isDigit(spec[i]):
+            throw invalid(spec)
+        var precision = 0
+        while i < n and isDigit(spec[i]):
+            precision = precision * 10 + ord(spec[i]) - 48
+            if precision > MAX_REPEAT:
+                throw "format precision too large"
+            i = i + 1
+        fs["precision"] = precision
+    if i < n:
+        if ord(spec[i]) >= 128:
+            throw invalid(spec)
+        if ord(spec[i]) != 0:                       # a NUL byte is the native parser's "no type"
+            fs["type"] = spec[i]
+        i = i + 1
+    if i != n:
+        throw invalid(spec)
+    return fs
+
+# ---- exact decimal digits of a Float ----
+# [digits, scale] of a finite x: |x| == Integer(digits) / 10**scale, the digits without leading zeros ("0" for
+# zero). A mantissa m times 2**-k is m * 5**k / 10**k.
+var exactDecimal = Function(x):
+    var p = floats.parts(x)
+    var m = p[1]
+    var e = p[2]
+    while m > 0 and m % 2 == 0 and e < 0:
+        m = m // 2
+        e = e + 1
+    if e >= 0:
+        return [natural.decimal(natural.shiftLeft(natural.of(m), e)), 0]
+    return [natural.decimal(natural.times(natural.power(5, -e), natural.of(m))), -e]
+
+# The decimal String one more than `digits` (a String of decimal digits, maybe empty).
+var incremented = Function(digits):
+    var i = len(digits) - 1
+    while i >= 0 and digits[i] == "9":
+        i = i - 1
+    if i < 0:
+        return "1" + "0" * len(digits)
+    return digits[:i] + DIGITS[ord(digits[i]) - 47] + "0" * (len(digits) - i - 1)
+# The first `keep` digits of `digits`, rounded half to even on everything after them; keep may exceed the
+# length (zeros follow) or be at most 0 (nothing is kept: the result is "" or, rounded up, "1").
+var roundedDigits = Function(digits, keep):
+    if keep >= len(digits):
+        return digits + "0" * (keep - len(digits))
+    if keep < 0:
+        return ""
+    var kept = digits[:keep]
+    var next = digits[keep]
+    var tail = digits[keep + 1:]
+    var lastOdd = keep > 0 and (ord(kept[-1]) - 48) % 2 == 1
+    var up = next > "5" or next == "5" and (tail.strip("0") != "" or lastOdd)
+    return incremented(kept) if up else kept
+
+# |x| (finite) with `precision` digits after the point.
+var fixed = Function(x, precision):
+    var exact = exactDecimal(x)
+    var whole = len(exact[0]) - exact[1]
+    var digits = roundedDigits(exact[0], whole + precision).lstrip("0")
+    if len(digits) <= precision:
+        digits = "0" * (precision + 1 - len(digits)) + digits
+    if precision == 0:
+        return digits
+    return digits[:len(digits) - precision] + "." + digits[len(digits) - precision:]
+# [significant digits, decimal exponent] of |x| (finite) rounded to `count` significant digits.
+var significant = Function(x, count):
+    var exact = exactDecimal(x)
+    if exact[0] == "0":
+        return ["0" * count, 0]
+    var exponent = len(exact[0]) - 1 - exact[1]
+    var digits = roundedDigits(exact[0], count)
+    if len(digits) > count:
+        return [digits[:count], exponent + 1]
+    return [digits, exponent]
+var exponentText = Function(exponent):
+    var text = String(abs(exponent))
+    return ("e-" if exponent < 0 else "e+") + ("0" + text if len(text) < 2 else text)
+var scientific = Function(x, precision):
+    var s = significant(x, precision + 1)
+    var mantissa = s[0][0] + ("." + s[0][1:] if precision > 0 else "")
+    return mantissa + exponentText(s[1])
+# C's %g: fixed when the exponent is in [-4, precision), else scientific; then no trailing zeros after a point.
+var withoutTrailingZeros = Function(text):
+    if "." not in text:
+        return text
+    return text.rstrip("0").rstrip(".")
+var general = Function(x, precision):
+    var p = 6 if precision < 0 else max(precision, 1)
+    var exponent = significant(x, p)[1]
+    if exponent >= -4 and exponent < p:
+        return withoutTrailingZeros(fixed(x, p - 1 - exponent))
+    var text = scientific(x, p - 1)
+    var at = text.find("e")
+    return withoutTrailingZeros(text[:at]) + text[at:]
+# The text of |d| for a Float type f, e, g or % (printf's %f, %e, %g; % is %f of d * 100 and a percent sign).
+var floatText = Function(d, type, precision):
+    var percent = "%" if type == "%" else ""
+    if d != d:
+        return "nan" + percent
+    if not floats.isFinite(d):
+        return "inf" + percent
+    var p = 6 if precision < 0 else precision
+    if type == "e":
+        return scientific(d, p)
+    if type == "g":
+        return general(d, precision)
+    return fixed(d, p) + percent
+
+# ---- an Integer in a base ----
+var ALPHABET = "0123456789abcdef"
+# The digits of |v| in base `base`: a negative v is reduced toward zero once first, as -v may not be an Integer.
+var magnitudeDigits = Function(v, base, upper):
+    var out = []
+    var rest = v
+    if rest < 0:
+        var low = -(rest % -base)
+        out.append(ALPHABET[low])
+        rest = -((rest + low) // base)
+    while rest > 0 or not out:
+        out.append(ALPHABET[rest % base])
+        rest = rest // base
+    var text = "".join(out)[::-1]
+    return text.upper() if upper else text
+
+# ---- formatting ----
+var groupThousands = Function(digits):
+    var out = []
+    var n = len(digits)
+    for i in range(n):
+        if i > 0 and (n - i) % 3 == 0:
+            out.append(",")
+        out.append(digits[i])
+    return "".join(out)
+var isNumber = Function(v): return type(v) == "Integer" or type(v) == "Float"
+var typeOrD = Function(t): return t if t != "" else "d"
+var signText = Function(negative, sign):
+    if negative:
+        return "-"
+    return "+" if sign == "+" else (" " if sign == " " else "")
+
+# The whole digits `whole` with zeros before them, as few as make their grouping, after `before` characters and
+# before `after` ones, reach `width`.
+var groupedLength = Function(n): return n + (n - 1) // 3
+var zerosToWidth = Function(whole, before, after, width):
+    var target = width - before - after
+    var n = max(len(whole), target * 3 // 4 - 1)
+    while groupedLength(n) < target:
+        n = n + 1
+    return "0" * (n - len(whole)) + whole
+
+# [sign and prefix, body] of v under fs and the resolved type `kind`.
+var textBody = Function(v, fs):
+    if fs["hassign"]:
+        throw "format: sign not allowed in string format specifier"
+    if fs["alt"]:
+        throw "format: alternate form '#' not allowed in string format specifier"
+    if fs["align"] == "=":
+        throw "format: '=' alignment not allowed in string format specifier"
+    if fs["comma"]:
+        throw "format: ',' not allowed in string format specifier"
+    var body = String(v)
+    if fs["precision"] >= 0 and fs["precision"] < len(body):
+        body = body[:fs["precision"]]
+    return ["", body]
+var integerBody = Function(v, fs, kind):
+    if type(v) != "Integer":
+        throw "format type '" + typeOrD(kind) + "' needs an Integer"
+    if fs["precision"] >= 0:
+        throw "format: precision not allowed for integer type '" + typeOrD(kind) + "'"
+    var base = 2 if kind == "b" else (8 if kind == "o" else (16 if kind == "x" or kind == "X" else 10))
+    if fs["comma"] and base != 10:
+        throw "format: ',' not allowed with format type '" + kind + "'"
+    var digits = magnitudeDigits(v, base, kind == "X")
+    if fs["comma"]:
+        digits = groupThousands(digits)
+    var prefix = ""
+    if fs["alt"] and base != 10:
+        prefix = "0b" if base == 2 else ("0o" if base == 8 else ("0X" if kind == "X" else "0x"))
+    return [signText(v < 0, fs["sign"]) + prefix, digits]
+var floatBody = Function(v, fs, kind):
+    if not isNumber(v):
+        throw "format type '" + kind + "' needs a number, not '" + values.typeName(v) + "'"
+    var d = Float(v) * 100.0 if kind == "%" else Float(v)
+    var body = floatText(d, kind, fs["precision"])
+    if fs["comma"]:                         # the whole part only: inf and nan have none
+        var end = 0
+        while end < len(body) and isDigit(body[end]):
+            end = end + 1
+        body = groupThousands(body[:end]) + body[end:]
+    return [signText(d == d and floats.isNegative(d), fs["sign"]), body]
+
+var padded = Function(sign, body, fs, align):
+    var s = sign + body
+    var width = fs["width"]
+    if len(s) >= width:
+        return s
+    var pad = width - len(s)
+    var fill = fs["fill"]
+    if align == "<":
+        return s + fill * pad
+    if align == "^":
+        return fill * (pad // 2) + s + fill * (pad - pad // 2)
+    if align == "=":
+        return sign + fill * pad + body
+    return fill * pad + s
+
+# v formatted with a parsed spec.
+var formatParsed = Function(v, fs):
+    var kind = fs["type"]
+    if kind == "" and type(v) == "Float":
+        kind = "g"
+    elif kind == "" and type(v) == "Bool":
+        kind = "s"
+    if type(v) == "Bool" and kind != "s":
+        throw "format type '" + kind + "' needs a number, not 'Bool'"
+    if fs["alt"] and isNumber(v) and kind not in ["b", "o", "x", "X", "s"]:
+        throw "format: alternate form '#' needs type b, o, x or X, not '" + typeOrD(kind) + "'"
+    var align = fs["align"]
+    var parts = None
+    if kind == "s" or kind == "" and not isNumber(v):
+        parts = textBody(v, fs)
+        if not fs["zero"] and align == "":
+            align = "<"
+    elif kind in ["b", "o", "x", "X", "d", ""]:
+        parts = integerBody(v, fs, kind)
+    elif kind in ["f", "e", "g", "%"]:
+        parts = floatBody(v, fs, kind)
+    else:
+        throw "unknown format type '" + kind + "'"
+    var body = parts[1]
+    # Zero padding with ',' grouping pads the whole part with grouped zeros (format(1234, "08,d") is
+    # "0,001,234"); only the '0' flag's own sign-aware padding does, not an explicit fill or align.
+    if fs["zero"] and fs["comma"] and align == "=" and fs["fill"] == "0":
+        var end = 0
+        while end < len(body) and (isDigit(body[end]) or body[end] == ","):
+            end = end + 1
+        var whole = body[:end].replace(",", "")
+        if whole != "":
+            body = groupThousands(zerosToWidth(whole, len(parts[0]), len(body) - end, fs["width"])) + body[end:]
+    return padded(parts[0], body, fs, align)
+
+# The `format` builtin and an f-string hole: no spec is String(v).
+var format = Function(v, spec):
+    if type(spec) != "String":
+        throw "format spec must be a String"
+    if spec == "":
+        return String(v)
+    return formatParsed(v, parse(spec))
+
+# ---- round ----
+var TWO63 = 9223372036854775807.0
+# round(x): half away from zero, to an Integer.
+var roundToInteger = Function(x):
+    if type(x) == "Integer":
+        return x                                # a Float could not hold every Integer
+    if x != x:
+        throw "cannot round NaN to Integer"
+    if not floats.isFinite(x):
+        throw "cannot round infinity to Integer"
+    if x < -TWO63 or x >= TWO63:
+        throw "rounded value out of Integer range"
+    var whole = Integer(x)
+    var rest = x - Float(whole)                 # exact: x and its whole part share their high bits
+    if rest >= 0.5:
+        return whole + 1
+    if rest <= -0.5:
+        return whole - 1
+    return whole
+
+# round(x, ndigits) computes, natively, roundl(x * 10**ndigits) / 10**ndigits in the x87's 64-bit-mantissa long
+# double (so that 2.675 * 100 stays below 267.5), then converts to a Float. An exact value here is
+# [mantissa natural, exponent] for mantissa * 2**exponent; each step rounds as the x87 does, half to even.
+var EXTENDED = 64
+var DOUBLE = 53
+var GUARD = 2                                    # quotient bits beyond the kept ones: a remainder covers the rest
+var ONE = natural.of(1)
+# [natural, exponent] of n * 2**e (plus a positive amount below one unit of n when `inexact`) rounded half to
+# even to a multiple of 2**lowest.
+var roundedAt = Function(n, e, lowest, inexact):
+    if lowest <= e:
+        if inexact:
+            throw "formatting.roundedAt: an inexact value needs bits below the rounding point"
+        return [n, e]
+    var shift = lowest - e
+    var q = natural.shiftRight(n, shift)
+    var rest = natural.subtract(n, natural.shiftLeft(q, shift))
+    var order = natural.compare(rest, natural.shiftLeft(ONE, shift - 1))
+    if order > 0 or order == 0 and (inexact or natural.isOdd(q)):
+        q = natural.add(q, ONE)
+    return [q, lowest]
+var topBit = Function(n, e): return natural.bitLength(n) - 1 + e
+var toExtended = Function(n, e, inexact):
+    if natural.isZero(n):
+        return [n, e]
+    return roundedAt(n, e, topBit(n, e) - EXTENDED + 1, inexact)
+# a / b of exact values, rounded to the long double: the quotient keeps GUARD bits more, the remainder the rest.
+var quotient = Function(a, b):
+    var shift = max(0, natural.bitLength(b[0]) + EXTENDED + GUARD - natural.bitLength(a[0]))
+    var division = natural.divide(natural.shiftLeft(a[0], shift), b[0])
+    return toExtended(division[0], a[1] - shift - b[1], not natural.isZero(division[1]))
+# 10**k as the long double the native powl(10.0L, k) returns. glibc's x87 powl takes an integer power of at most 3
+# by squaring (1/x first when k is negative), each product rounded; any other power is close to the nearest long
+# double, which is what this gives. (10**k for 0 <= k <= 27 is exact either way.)
+var SQUARED_POWERS = 3
+var product = Function(a, b): return toExtended(natural.times(a[0], b[0]), a[1] + b[1], False)
+var squared = Function(x, k):
+    var result = [ONE, 0]
+    var base = x
+    var left = k
+    while left > 0:
+        if left % 2 == 1:
+            result = product(result, base)
+        base = product(base, base)
+        left = left // 2
+    return result
+var tenTo = Function(k):
+    if k >= 0:
+        return toExtended(natural.power(5, k), k, False)
+    if -k <= SQUARED_POWERS:
+        return squared(quotient([ONE, 0], [natural.of(10), 0]), -k)
+    var unit = quotient([ONE, 0], [natural.power(5, -k), 0])
+    return [unit[0], unit[1] + k]
+# roundl: half away from zero, to an integer.
+var wholeOf = Function(v):
+    if v[1] >= 0:
+        return v
+    var shift = -v[1]
+    var q = natural.shiftRight(v[0], shift)
+    var rest = natural.subtract(v[0], natural.shiftLeft(q, shift))
+    if natural.compare(rest, natural.shiftLeft(ONE, shift - 1)) >= 0:
+        q = natural.add(q, ONE)
+    return [q, 0]
+var toFloat = Function(negative, v):
+    var lowest = max(topBit(v[0], v[1]) - DOUBLE + 1, floats.LOWEST)
+    var r = roundedAt(v[0], v[1], lowest, False)
+    return floats.fromParts(negative, natural.toInteger(r[0]), r[1])
+var LIMIT = 323                                  # beyond it 10**ndigits leaves the long double's range of use
+var signedZero = Function(negative): return -0.0 if negative else 0.0
+var roundToDigits = Function(x, ndigits):
+    var d = Float(x)
+    if ndigits > LIMIT:
+        return d
+    if ndigits < -LIMIT:
+        return signedZero(floats.isNegative(d))
+    if not floats.isFinite(d) or d == 0.0:
+        return d                                 # roundl and the scaling keep them
+    var p = floats.parts(d)
+    var scale = tenTo(ndigits)
+    var scaled = toExtended(natural.times(scale[0], natural.of(p[1])), scale[1] + p[2], False)
+    var whole = wholeOf(scaled)
+    if natural.isZero(whole[0]):
+        return signedZero(p[0])
+    return toFloat(p[0], quotient(whole, scale))
+
+var round = Function(x, ndigits):
+    if not isNumber(x):
+        throw "round expects a number"
+    if type(ndigits) == "None":
+        return roundToInteger(x)
+    if type(ndigits) != "Integer":
+        throw "round ndigits must be an Integer"
+    return roundToDigits(x, ndigits)

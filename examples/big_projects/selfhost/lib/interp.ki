@@ -6,7 +6,6 @@ var hostPath = import("path")
 var hostSys = import("sys")
 var hostTime = import("time")
 var hostRandom = import("random")
-var hostDump = import("dump")
 var hostBits = import("bits")
 var lexer = import("lexer")
 var parser = import("parser")
@@ -15,6 +14,7 @@ var compiler = import("compiler")
 var builtins = import("builtins")
 var graph = import("graph")
 var values = import("values")
+var floats = import("floats")
 var Native = values.Native
 var Module = values.Module
 var typeName = values.typeName
@@ -90,12 +90,14 @@ var importModule = Function(St, a, k):
             var standIn = file.startswith(STDMODS)
             var source = St["frozen"][name] if frozen else readSource(file)
             var definedIn = "" if standIn or frozen else name.removesuffix(".ki")
+            # A frozen module's code is attributed to "<name>", as the native interpreter names its chunk.
+            var label = "<" + name + ">" if frozen else name.removesuffix(".ki") + ".ki"
             var scope = []
             St["importing"].append(name)
             try:
-                scope = evaluate(St, source, {"arglist": [], "argmain": False}, values.TRUSTED if standIn else None, definedIn, name.removesuffix(".ki") + ".ki")
+                scope = evaluate(St, source, {"arglist": [], "argmain": False}, values.TRUSTED if standIn else None, definedIn, label)
             catch as e:
-                values.traced(St, "<module>", 0, file)
+                values.traced(St, "<module>", 0, label if frozen else file)
                 throw e
             finally:
                 discard St["importing"].pop()
@@ -317,10 +319,46 @@ var ioModule = Function(St):
     return out
 
 # ---- path and _os: thin wrappers over the host's system calls ----
+# The text functions of `path` are Kirito, as stdlib_path.hpp computes them: a separator is '/' or '\', and
+# join puts '/' between parts.
+var SEPARATORS = "/\\"
+var pathText = Function(p, who):
+    discard need(p, "String", who + " expected String, got '" + typeName(p) + "'")
+    if "\0" in p:
+        throw who + ": embedded NUL byte in path"
+    return p
+# The index of the last occurrence in p of any character of `chars`, or -1.
+var lastOf = Function(p, chars):
+    var i = len(p) - 1
+    while i >= 0 and p[i] not in chars:
+        i = i - 1
+    return i
+var pathDirname = Function(a):
+    var p = pathText(a[0], "path")
+    var s = lastOf(p, SEPARATORS)
+    if s < 0:
+        return ""
+    var end = s                     # the separator run back to the parent goes too, but not a root's
+    while end > 0 and p[end - 1] in SEPARATORS:
+        end = end - 1
+    return p[:s + 1] if end == 0 else p[:end]
+var pathBasename = Function(a):
+    var p = pathText(a[0], "path")
+    return p[lastOf(p, SEPARATORS) + 1:]
+# [root, extension]: the extension starts at the last '.', unless that is among the leading dots of the base name.
+var pathSplitext = Function(a):
+    var p = pathText(a[0], "path")
+    var scan = lastOf(p, SEPARATORS) + 1
+    while scan < len(p) and p[scan] == ".":
+        scan = scan + 1
+    var dot = lastOf(p, ".")
+    if dot < scan:
+        return [p, ""]
+    return [p[:dot], p[dot:]]
 # [name, parameters, required, Function(args)]
-var PATH = [["dirname", ["path"], 1, Function(a): return hostPath.dirname(a[0])],
-    ["basename", ["path"], 1, Function(a): return hostPath.basename(a[0])],
-    ["splitext", ["path"], 1, Function(a): return hostPath.splitext(a[0])],
+var PATH = [["dirname", ["path"], 1, pathDirname],
+    ["basename", ["path"], 1, pathBasename],
+    ["splitext", ["path"], 1, pathSplitext],
     ["exists", ["path"], 1, Function(a): return hostPath.exists(a[0])],
     ["isfile", ["path"], 1, Function(a): return hostPath.isfile(a[0])],
     ["isdir", ["path"], 1, Function(a): return hostPath.isdir(a[0])],
@@ -350,8 +388,8 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["entropy", ["n"], 1, Function(a): return hostRandom.randombytes(a[0])],
     ["hasentropy", [], 0, Function(a): return hostRandom.hasentropy()],
     ["rawtext", ["data"], 1, Function(a): return rawText(a[0])],
-    ["floatbits", ["x"], 1, Function(a): return floatBits(a[0])],
-    ["bitsfloat", ["bits"], 1, Function(a): return bitsFloat(a[0])],
+    ["floatbits", ["x"], 1, Function(a): return floats.floatBits(a[0])],
+    ["bitsfloat", ["bits"], 1, Function(a): return floats.bitsFloat(a[0])],
     ["instancehash", ["v"], 1, Function(a): return a[0]._hash_()]]      # with the host's rules and errors
 var wrapped = Function(St, table):
     var out = {}
@@ -363,11 +401,15 @@ var systemCall = Function(St, name, params, required, run):
 var pathJoin = Function(St, args, kwargs):
     if len(args) == 0:
         throw "join expected at least one path component"
-    for part in args:
-        discard need(part, "String", "join expected String, got '" + typeName(part) + "'")
-    var out = args[0]
+    var out = pathText(args[0], "join")
     for part in args[1:]:
-        out = hostPath.join(out, part)
+        var text = pathText(part, "join")
+        if text != "" and text[0] == "/":            # an absolute part starts over
+            out = text
+        elif out == "" or out[-1] == "/":
+            out = out + text
+        else:
+            out = out + "/" + text
     return out
 var pathModule = Function(St):
     var out = wrapped(St, PATH)
@@ -379,19 +421,6 @@ var rawText = Function(data):
     var buffer = hostIo.BytesIO()
     discard buffer.write(data)
     return buffer.getvalue()
-# The bits of a Float as an Integer, and back: the host's binary format of a Float holds them.
-var FLOAT_AT = 10
-# The eight bytes are little-endian; the top four, read as a signed 32-bit number, carry the sign of the result.
-var floatBits = Function(x):
-    var data = hostDump.dumps(x)[FLOAT_AT:FLOAT_AT + 8]
-    var high = ((data[7] * 256 + data[6]) * 256 + data[5]) * 256 + data[4]
-    var low = ((data[3] * 256 + data[2]) * 256 + data[1]) * 256 + data[0]
-    return (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low
-# Byte i of a two's-complement Integer is its floor quotient by 256**i, modulo 256, whatever its sign.
-var bitsFloat = Function(bits):
-    var sample = hostDump.dumps(0.0)
-    var data = Bytes(List(map(Function(i): return bits // 256 ** i % 256, range(8))))
-    return hostDump.loads(sample[:FLOAT_AT] + data + sample[FLOAT_AT + 8:])
 var osModule = Function(St):
     var out = wrapped(St, OS)
     out["flatten"] = Native(St, "flatten", Function(St2, a, k): return graph.flatten(a[0], a[1]))

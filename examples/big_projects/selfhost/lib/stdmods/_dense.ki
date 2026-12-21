@@ -5,6 +5,8 @@ var _args = import("_args")
 var _libm = import("_libm")
 
 var _MAX_ELEMENTS = 16 * 1024 * 1024
+# The cap of the tensor engine, which computes a product before the 16M cap of a Matrix applies to it.
+var TENSOR_ELEMENTS = 64 * 1024 * 1024
 var _NON_FINITE = "matrix contains a non-finite value (inf or NaN)"
 var _SINGULAR = "matrix is singular (no inverse)"
 
@@ -111,8 +113,8 @@ var trace = Function(a, n, zero): return sum(a[::n + 1], zero)
 # Inside Dense these names mean its methods.
 var _linear = {"determinant": determinant, "inverse": inverse, "trace": trace, "dot": dot, "cross": cross}
 
-var _checkSize = Function(name, rows, cols):
-    if cols != 0 and rows > _MAX_ELEMENTS // cols:
+var _checkSize = Function(name, rows, cols, limit = _MAX_ELEMENTS):
+    if cols != 0 and rows > limit // cols:
         throw name + " too large"
 
 # The base of Matrix and ComplexMatrix, whose names appear in the messages. They provide _new(rows, cols, data),
@@ -175,6 +177,7 @@ class Dense:
             return self._mapped(Function(x): return x * factor)
         if self._width != o._height:
             self._fail("multiply: inner dimensions differ")
+        _checkSize("Tensor", self._height, o._width, TENSOR_ELEMENTS)
         _checkSize(type(self), self._height, o._width)
         return self._new(self._height, o._width, multiply(self._data, o._data, self._height, self._width, o._width, self._ZERO))
     var _div_ = Function(self, o): return self._fail("does not support this operator")

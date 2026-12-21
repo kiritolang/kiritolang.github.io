@@ -2,6 +2,7 @@
 var values = import("values")
 var methods = import("methods")
 var math = import("math")
+var formatting = import("formatting")
 var callValue = values.callValue
 var typeName = values.typeName
 var INSTANCE = values.INSTANCE
@@ -96,9 +97,7 @@ var builtinFilter = Function(St, a, k):
     return Lazy("filter", filter(Function(x): return callValue(f, [x], NO_KEYWORDS), a[1]))
 var builtinIter = Function(St, a, k): return Lazy("iterator", a[0])
 var builtinReversed = Function(St, a, k):
-    var items = values.elements(iterable(a[0], "reversed expects an iterable"))
-    items.reverse()
-    return items
+    return values.elements(iterable(a[0], "reversed expects an iterable"))[::-1]
 var builtinAll = Function(St, a, k):
     for x in iterable(a[0], "all expects an iterable"):
         if not x:
@@ -433,7 +432,7 @@ var globals = Function(St, importer):
     define("inspect", ["x"], 1, builtinInspect)
     define("import", ["name"], 1, importer)
     define("abs", ["x"], 1, builtinAbs)
-    define("round", ["x", "ndigits"], 1, Function(St2, a, k): return round(a[0]) if at(a, 1) == None else round(a[0], a[1]))
+    define("round", ["x", "ndigits"], 1, Function(St2, a, k): return formatting.round(a[0], at(a, 1)))
     define("divmod", ["a", "b"], 2, Function(St2, a, k): return [a[0] // a[1], a[0] % a[1]])
     define("pow", ["base", "exp", "mod"], 2, builtinPow)
     define("bin", ["n"], 1, inBase("bin", 2, "0b"))
@@ -441,7 +440,7 @@ var globals = Function(St, importer):
     define("hex", ["n"], 1, inBase("hex", 16, "0x"))
     define("ord", ["char"], 1, Function(St2, a, k): return ord(a[0]))
     define("chr", ["codepoint"], 1, Function(St2, a, k): return chr(a[0]))
-    define("format", ["value", "spec"], 1, Function(St2, a, k): return format(a[0], at(a, 1, "")))
+    define("format", ["value", "spec"], 1, Function(St2, a, k): return formatting.format(a[0], a[1] if len(a) > 1 else ""))
     define("Bytes", ["x", "encoding"], 0, builtinBytes)
     define("fromhex", ["s"], 1, Function(St2, a, k): return fromhex(a[0]))
     define("slice", ["start", "stop", "step"], 2, Function(St2, a, k): return slice(a[0], at(a, 1), at(a, 2)))

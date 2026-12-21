@@ -1,0 +1,53 @@
+# The binary representation of a Float: its 64 bits, and its exact value as a sign, an Integer mantissa and a
+# power of two. Float formatting and rounding compute on these exact values.
+var hostDump = import("dump")
+
+# The bits of a Float as an Integer, and back: the host's binary format of a Float holds them.
+var FLOAT_AT = 10
+# The eight bytes are little-endian; the top four, read as a signed 32-bit number, carry the sign of the result.
+var floatBits = Function(x):
+    var data = hostDump.dumps(x)[FLOAT_AT:FLOAT_AT + 8]
+    var high = ((data[7] * 256 + data[6]) * 256 + data[5]) * 256 + data[4]
+    var low = ((data[3] * 256 + data[2]) * 256 + data[1]) * 256 + data[0]
+    return (high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low
+# Byte i of a two's-complement Integer is its floor quotient by 256**i, modulo 256, whatever its sign.
+var bitsFloat = Function(bits):
+    var sample = hostDump.dumps(0.0)
+    var data = Bytes(List(map(Function(i): return bits // 256 ** i % 256, range(8))))
+    return hostDump.loads(sample[:FLOAT_AT] + data + sample[FLOAT_AT + 8:])
+
+var FRACTION = 4503599627370496           # 2**52
+var LARGEST = 9223372036854775807         # 2**63 - 1: a pattern and its magnitude differ by 2**63 when negative
+var LOWEST = -1074                         # the exponent of the least significant bit of a subnormal
+var INFINITE = 2047                        # the biased exponent of an infinity and a NaN
+var isNegative = Function(x): return floatBits(x) < 0   # the sign bit: also of -0.0 and a negative NaN
+var isFinite = Function(x): return x == x and x - x == 0.0
+# [negative, mantissa, exponent] of a finite x: |x| == mantissa * 2**exponent, mantissa below 2**53.
+var parts = Function(x):
+    if not isFinite(x):
+        throw "floats.parts: not a finite Float: " + String(x)
+    var bits = floatBits(x)
+    var magnitude = bits + LARGEST + 1 if bits < 0 else bits
+    var biased = magnitude // FRACTION
+    var fraction = magnitude % FRACTION
+    if biased == 0:
+        return [bits < 0, fraction, LOWEST]
+    return [bits < 0, fraction + FRACTION, biased + LOWEST - 1]
+# The Float of the sign and an exact value mantissa * 2**exponent (mantissa a non-negative Integer) that a Float
+# holds without rounding, or that is beyond the largest Float: then an infinity.
+var fromParts = Function(negative, mantissa, exponent):
+    var m = mantissa
+    var e = exponent
+    while m >= 2 * FRACTION:
+        if m % 2 == 1:
+            throw "floats.fromParts: " + String(mantissa) + " * 2**" + String(exponent) + " needs rounding"
+        m = m // 2
+        e = e + 1
+    while m > 0 and m < FRACTION and e > LOWEST:
+        m = m * 2
+        e = e - 1
+    if m > 0 and e < LOWEST:
+        throw "floats.fromParts: " + String(mantissa) + " * 2**" + String(exponent) + " is below the smallest Float"
+    var biased = 0 if m < FRACTION else e - LOWEST + 1
+    var magnitude = INFINITE * FRACTION if biased >= INFINITE else biased * FRACTION + m % FRACTION
+    return bitsFloat(magnitude - LARGEST - 1 if negative else magnitude)

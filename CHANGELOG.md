@@ -135,6 +135,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   nothing, PCA finds every principal axis, and loading weights of another shape throws.
 - `linsolve` recognizes a system that is singular up to rounding. `kirdown` keeps `my_var_name`, `2 * 3 * 4`,
   `C:\temp` and the last `#` of `# Learning C#`.
+- The self-hosted interpreter computes `format`, f-string specs and `round` in Kirito, not by calling the
+  host: Float digits come from the exact binary value, `round` follows the x87 long double steps. `reversed`
+  and the `path` text functions are Kirito too. An error in a frozen module names it as natively
+  (`<functools>`), and keywords to a native `_call_` throw as they do natively.
 
 ### kpm 1.6.0 and the installers
 

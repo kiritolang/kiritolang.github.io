@@ -15,6 +15,7 @@ var boxedBinary = values.boxedBinary
 var callValue = values.callValue
 var typeName = values.typeName
 var methods = import("methods")
+var formatting = import("formatting")
 
 var BREAK = "break"
 var CONTINUE = "continue"
@@ -717,8 +718,14 @@ var formatted = Function(part, e):
         return Function(f): return text
     if part["spec"] == "":
         return Function(f): return String(e(f))
+    # Parsed once, as the native compiler does; a malformed spec throws when the hole is formatted.
     var spec = part["spec"]
-    return Function(f): return format(e(f), spec)
+    var parsed = None
+    try:
+        parsed = formatting.parse(spec)
+    catch:
+        return Function(f): return formatting.format(e(f), spec)
+    return Function(f): return formatting.formatParsed(e(f), parsed)
 
 var isConstant = Function(node):
     var k = node["k"]

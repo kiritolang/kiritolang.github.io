@@ -1,0 +1,164 @@
+# Natural numbers of any size, for the exact arithmetic behind Float formatting and rounding.
+#
+# A natural is a List of 24-bit limbs, least significant first, without high zero limbs; zero is []. A product
+# of two limbs is below 2**48, so a column of the products of two naturals of up to 2**15 limbs stays an Integer.
+# The functions never change their arguments.
+var BASE = 16777216
+var LIMB = 24
+
+var trimmed = Function(limbs):
+    var out = limbs.copy()
+    while out and out[-1] == 0:
+        discard out.pop()
+    return out
+# The natural of carried columns: each column any non-negative Integer below 2**62.
+var carried = Function(columns):
+    var out = []
+    var carry = 0
+    for column in columns:
+        carry = carry + column
+        out.append(carry % BASE)
+        carry = carry // BASE
+    while carry > 0:
+        out.append(carry % BASE)
+        carry = carry // BASE
+    return trimmed(out)
+
+var of = Function(n):
+    if n < 0:
+        throw "natural.of: negative Integer " + String(n)
+    return carried([n])
+# The Integer of a natural known to be below 2**63.
+var toInteger = Function(a):
+    var out = 0
+    for i in range(len(a) - 1, -1, -1):
+        out = out * BASE + a[i]
+    return out
+var isZero = Function(a): return len(a) == 0
+var isOdd = Function(a): return len(a) > 0 and a[0] % 2 == 1
+
+var bitLength = Function(a):
+    if not a:
+        return 0
+    var top = a[-1]
+    var bits = 0
+    while top > 0:
+        top = top // 2
+        bits = bits + 1
+    return (len(a) - 1) * LIMB + bits
+
+var compare = Function(a, b):
+    if len(a) != len(b):
+        return -1 if len(a) < len(b) else 1
+    for i in range(len(a) - 1, -1, -1):
+        if a[i] != b[i]:
+            return -1 if a[i] < b[i] else 1
+    return 0
+
+var add = Function(a, b):
+    var columns = []
+    for i in range(max(len(a), len(b))):
+        columns.append((a[i] if i < len(a) else 0) + (b[i] if i < len(b) else 0))
+    return carried(columns)
+# a - b, for a >= b.
+var subtract = Function(a, b):
+    if compare(a, b) < 0:
+        throw "natural.subtract: the result would be negative"
+    var out = []
+    var borrow = 0
+    for i in range(len(a)):
+        var d = a[i] - (b[i] if i < len(b) else 0) - borrow
+        borrow = 1 if d < 0 else 0
+        out.append(d + BASE * borrow)
+    return trimmed(out)
+
+# a times a non-negative Integer below 2**38, so that every column stays below 2**62.
+var timesSmall = Function(a, s):
+    return carried(List(map(Function(limb): return limb * s, a)))
+var times = Function(a, b):
+    if not a or not b:
+        return []
+    var columns = [0] * (len(a) + len(b))
+    for i in range(len(a)):
+        for j in range(len(b)):
+            columns[i + j] = columns[i + j] + a[i] * b[j]
+    return carried(columns)
+# The natural `base` (an Integer below 2**24) to the power k, by repeated multiplication by the largest power of
+# it below 2**24: linear in the length of the result.
+var power = Function(base, k):
+    var step = 1
+    var stepExponent = 0
+    while step * base < BASE:
+        step = step * base
+        stepExponent = stepExponent + 1
+    var out = of(1)
+    var left = k
+    while left >= stepExponent:
+        out = timesSmall(out, step)
+        left = left - stepExponent
+    return timesSmall(out, base ** left)
+
+var shiftLeft = Function(a, k):
+    if not a:
+        return []
+    return timesSmall([0] * (k // LIMB) + a, 2 ** (k % LIMB))
+# floor(a / 2**k)
+var shiftRight = Function(a, k):
+    var limbs = a[k // LIMB:]
+    var bits = k % LIMB
+    if bits == 0:
+        return limbs
+    var unit = 2 ** bits
+    var out = []
+    for i in range(len(limbs)):
+        var high = limbs[i + 1] if i + 1 < len(limbs) else 0
+        out.append(limbs[i] // unit + high % unit * (BASE // unit))
+    return trimmed(out)
+
+# [quotient, remainder] of a by a non-negative Integer d, 0 < d < 2**24.
+var divideSmall = Function(a, d):
+    var quotient = [0] * len(a)
+    var rest = 0
+    for i in range(len(a) - 1, -1, -1):
+        var current = rest * BASE + a[i]
+        quotient[i] = current // d
+        rest = current % d
+    return [trimmed(quotient), rest]
+# [quotient, remainder] of a by b > 0: long division by limbs, each quotient limb found by bisection. Cheap where
+# it is used, on quotients of a few limbs: a remainder below b gives the limb 0 without a search.
+var divide = Function(a, b):
+    if not b:
+        throw "natural.divide: division by zero"
+    var quotient = [0] * len(a)
+    var rest = []
+    for i in range(len(a) - 1, -1, -1):
+        rest = trimmed([a[i]] + rest)
+        if compare(rest, b) >= 0:
+            var low = 1
+            var high = BASE - 1
+            while low < high:
+                var middle = (low + high + 1) // 2
+                if compare(timesSmall(b, middle), rest) <= 0:
+                    low = middle
+                else:
+                    high = middle - 1
+            quotient[i] = low
+            rest = subtract(rest, timesSmall(b, low))
+    return [trimmed(quotient), rest]
+
+var CHUNK = 10000000                      # 7 decimals at a time: a remainder times BASE stays an Integer
+# The decimal digits of a, without leading zeros ("0" for zero).
+var decimal = Function(a):
+    if not a:
+        return "0"
+    var chunks = []
+    var rest = a
+    while rest:
+        var step = divideSmall(rest, CHUNK)
+        chunks.append(step[1])
+        rest = step[0]
+    var out = String(chunks[-1])
+    for i in range(len(chunks) - 2, -1, -1):
+        var text = String(chunks[i])
+        out = out + "0" * (7 - len(text)) + text
+    return out

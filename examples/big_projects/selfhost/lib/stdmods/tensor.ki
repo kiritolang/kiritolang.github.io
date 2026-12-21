@@ -9,7 +9,7 @@ var _dense = import("_dense")
 var _libm = import("_libm")
 var _eprint = import("io").eprint
 
-var _MAX_ELEMENTS = 64 * 1024 * 1024
+var _MAX_ELEMENTS = _dense.TENSOR_ELEMENTS
 var _MAX_RANK = 64
 var _FLOAT_ONLY = "gradients are Float-only (a Complex tensor cannot require grad)"
 

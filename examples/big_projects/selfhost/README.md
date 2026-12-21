@@ -36,6 +36,9 @@ run` — with each stage in its own module under `lib/`:
 | `values.ki`   | The run-time values the host has no equivalent for, and the protocols on them: calls, members, operators, iteration. |
 | `methods.ki`  | The methods of String, List, Dict, Set, Bytes and the numbers. |
 | `builtins.ki` | The builtin functions and `inspect`. |
+| `formatting.ki` | The format-spec mini-language of `format` and f-strings, Float digits, and `round`. |
+| `natural.ki`  | Natural numbers of any size, for the exact arithmetic of `formatting.ki`. |
+| `floats.ki`   | The bits of a Float, and its exact value as a mantissa and a power of two. |
 | `graph.ki`    | The object graph behind `serialize` and `dump`, with functions and classes as source. |
 | `interp.ki`   | Modules, streams, the `io`, `path`, `_os` and `_word` modules, and the entry points. |
 
@@ -74,7 +77,10 @@ An interpreter must bottom out somewhere. The self-host leans on the host for ex
 - container storage: creation, `append`/`pop`/`add`/`discard`/`popitem`, indexing, slicing, membership,
   `len`, iteration, and stable references to objects (`id`);
 - String indexing, slicing and concatenation, `ord`/`chr`, and encoding to and from Bytes;
-- conversion between numbers and text, and `String()` of a value;
+- conversion of text to a number, `String()` of a value (for a Float, its shortest round-trip text) and the
+  64 bits of a Float (read from the host's `dump` encoding of it);
+- laziness: the host's lazy `map`, `filter`, `enumerate` and `zip` carry the guest's, because Kirito has no
+  way to take one element from an iterator outside a `for` loop;
 - system calls: files, clocks, environment, processes.
 
 Everything else is Kirito: every builtin, every type method, and every algorithm in the standard modules.

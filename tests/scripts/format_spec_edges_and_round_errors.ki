@@ -1,0 +1,40 @@
+# The edges of the format-spec parser, which reads bytes: a fill or a type is one ASCII character, so a non-ASCII
+# one leaves bytes unread and the spec is invalid; a NUL type byte means no type. Then the width and precision
+# bounds (256 MiB), a non-String spec, a malformed f-string spec (an error only when the hole is formatted), the
+# minimum Integer in every base, and the errors of round.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "-> error:", e)
+show("non-ASCII fill", Function(): return format(5, "é<5"))
+show("non-ASCII type", Function(): return format("ab", "é"))
+show("ASCII fill", Function(): return format(5, "x<5"))
+show("NUL type", Function(): return format(5, "4\0"))
+show("width at the bound", Function(): return len(format(1, "268435456")))
+show("width past the bound", Function(): return format(1, "268435457"))
+show("precision past the bound", Function(): return format(1.0, ".268435457f"))
+show("point without precision", Function(): return format(1.0, ".f"))
+show("None spec", Function(): return format(1, None))
+show("Integer spec", Function(): return format(1, 5))
+show("empty spec of a Float", Function(): return format(2.0, ""))
+show("Bool as d", Function(): return format(True, "d"))
+show("Bool padded", Function(): return format(False, "^9"))
+show("explicit space fill with 0", Function(): return format(7, " <05"))
+show("f-string bad type", Function(): return f"{1:q}")
+show("f-string unevaluated bad spec", Function(): return "skipped" if True else f"{1:.}")
+var smallest = -9223372036854775807 - 1
+for spec in ["d", ",d", "#b", "#o", "#x", "#X", "+025d"]:
+    show("smallest " + spec, Function(): return format(smallest, spec))
+show("round of a String", Function(): return round("a"))
+show("round of a Bool", Function(): return round(True))
+show("round with Float ndigits", Function(): return round(1.5, 1.0))
+show("round of NaN", Function(): return round(Float("nan")))
+show("round of infinity", Function(): return round(-Float("inf")))
+show("round past the Integer range", Function(): return round(9223372036854775808.0))
+show("round just inside the range", Function(): return round(-9223372036854775808.0))
+show("round half away", Function(): return [round(0.5), round(-0.5), round(1.5), round(2.5), round(-2.5)])
+show("round negative to zero digits", Function(): return round(-0.3, 0))
+show("round of an Integer, digits", Function(): return round(5, 2))
+show("round of NaN, digits", Function(): return [round(Float("nan"), 2), round(Float("nan"), -400), round(-Float("nan"), -400)])

@@ -273,6 +273,9 @@ class Instance(Box):
         var method = self.cls.find("_call_")
         if method == None:
             throw self.lacks("_call_")
+        # Keywords reach only a Kirito function: a native one, a class or a bound method takes positionals.
+        if kwargs and type(method) != FUNCTION:
+            throw "'" + self.cls.name + "' _call_ does not accept keyword arguments"
         return method.call([self] + args, kwargs, 1)
 
     # A native type has no private members to speak of, and its operators are not methods.

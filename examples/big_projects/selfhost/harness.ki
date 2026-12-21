@@ -44,7 +44,8 @@ var missing = Function(name) -> String:
     return THREADS if "import(\"parallel\")" in readFile(TESTS + "/" + name + ".ki") else ""
 # Programs taking more than about a minute: only run in full.
 var SLOW = Set(["scripts/cov_hash_compress", "scripts/r4_compress_regex", "scripts/r5_serde", "scripts/r8_serde_data",
-    "scripts/random_prng_quality", "scripts/spec_audit_v114", "scripts/unit_compress_hash_deep", "scripts/unit_hash"])
+    "scripts/random_prng_quality", "scripts/spec_audit_v114", "scripts/unit_compress_hash_deep", "scripts/unit_hash",
+    "scripts/matrix_product_past_the_element_cap", "scripts/bits_matches_python_model"])
 
 # The programs in scope, sorted. `full` adds the SLOW ones. Finding none means a wrong working directory,
 # which must not look like a pass.

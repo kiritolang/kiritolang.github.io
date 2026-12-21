@@ -1,0 +1,34 @@
+non-ASCII fill -> error: invalid format spec 'é<5'
+non-ASCII type -> error: invalid format spec 'é'
+ASCII fill -> 5xxxx
+NUL type ->    5
+width at the bound -> 268435456
+width past the bound -> error: format width too large
+precision past the bound -> error: format precision too large
+point without precision -> error: invalid format spec '.f'
+None spec -> error: format spec must be a String
+Integer spec -> error: format spec must be a String
+empty spec of a Float -> 2.0
+Bool as d -> error: format type 'd' needs a number, not 'Bool'
+Bool padded ->   False  
+explicit space fill with 0 -> 70000
+f-string bad type -> error: unknown format type 'q'
+f-string unevaluated bad spec -> skipped
+smallest d -> -9223372036854775808
+smallest ,d -> -9,223,372,036,854,775,808
+smallest #b -> -0b1000000000000000000000000000000000000000000000000000000000000000
+smallest #o -> -0o1000000000000000000000
+smallest #x -> -0x8000000000000000
+smallest #X -> -0X8000000000000000
+smallest +025d -> -000009223372036854775808
+round of a String -> error: round expects a number
+round of a Bool -> error: round expects a number
+round with Float ndigits -> error: round ndigits must be an Integer
+round of NaN -> error: cannot round NaN to Integer
+round of infinity -> error: cannot round infinity to Integer
+round past the Integer range -> error: rounded value out of Integer range
+round just inside the range -> -9223372036854775808
+round half away -> [1, -1, 2, 3, -3]
+round negative to zero digits -> -0.0
+round of an Integer, digits -> 5.0
+round of NaN, digits -> [nan, 0.0, -0.0]
