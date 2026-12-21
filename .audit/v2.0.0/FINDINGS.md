@@ -245,3 +245,81 @@ otherwise. A test is a program in `tests/scripts` or `tests/errors`, or a C++ te
 | I-4 | MED | a relative or special `--bin-dir` breaks the launcher | fixed (test install_integration.py) |
 | I-5 | LOW | an option without a value gives an obscure error | fixed (test install_integration.py) |
 | I-6 | LOW | the launcher comment names a wrong attribute | fixed (no test: text only) |
+
+## A8 — test review: do the tests exercise every path and check the result?
+
+Six reviewers read the tests of one area each, against the docs and an independent oracle (CPython, glibc, RFC
+vectors, Python models), and wrote the missing tests; the reports are in `scan/A8_*.md`. Where a finding needed a
+behaviour decision, the maintainer took it (2026-12-20/21); "by decision" names it.
+
+| Id | Sev | Finding | Status |
+|---|---|---|---|
+| C1 | MED | a String literal may hold bytes that are not UTF-8 | fixed: source must be UTF-8 (tests string_literal_invalid_utf8_byte, string_literal_overlong_and_surrogate_bytes) |
+| C2 | MED | an uncaught value whose `_str_` fails loses the whole report | fixed (test uncaught_value_whose_str_throws_keeps_location) |
+| C3 | LOW | too many arguments to a special method count `self` | fixed (test special_method_arity_errors_do_not_count_self) |
+| C4 | MED | the recursion limit in practice was about 1,830, not the documented 3,000 | fixed by decision: 1000 calls, 350 under a sanitizer (test recursion_limit_is_1000) |
+| C5 | MED | `catch "X"` / `isinstance(x, "X")` with an unknown type name never matches, silently | fixed by decision: it throws (tests isinstance_unknown_type_name, r9_builtins_err) |
+| C6 | LOW | positional-after-keyword at run time is reported as a thrown value | fixed by decision: a compile error for every call (test positional_after_keyword_call) |
+| C7 | LOW | diagnostics: inlined-call traceback, inline depth-limit site, `Super` naming, `None < 1`, glued number literals, "1 values", duplicate switch value, exit-code table | fixed (tests cli_options_and_exit_codes, inlined_call_traceback_lists_each_call, inlinefn_depth_limit_nine_levels, number_literal_*, switch_duplicate_case_names_value, unit_super) |
+| C8 | MED | the current directory was searched before the script's own directory | fixed by decision: standard library, script directory, current directory, `--lib`, `KIRITO_PATH`, kpm (test import_search_order) |
+| T1 | MED | built-in methods drop extra positional arguments | fixed (tests builtin_methods_reject_extra_positional_arguments, native_methods_reject_surplus_arguments, io_methods_reject_surplus_arguments) |
+| T2 | MED | `Dict(d)` of a Dict splits its keys | fixed by decision: it copies (test dict_of_a_dict_does_not_split_its_keys) |
+| T3 | LOW | `String.format` accepts a lone `}` | fixed by decision; mixing `{}` and `{N}` stays allowed (test silently_ignored_arguments_are_rejected) |
+| T4 | LOW | `min`/`max` ignore `default` when it cannot apply | fixed by decision (test silently_ignored_arguments_are_rejected) |
+| T5 | LOW | `Bytes(x, encoding)` ignores the encoding unless x is a String | fixed by decision (test silently_ignored_arguments_are_rejected) |
+| T6 | LOW | `.compare` accepts negative tolerances | fixed by decision (test silently_ignored_arguments_are_rejected) |
+| T7 | LOW | `format()` drops `#` for f/e/g/% | fixed by decision: it throws (tests format_spec_reference, silently_ignored_arguments_are_rejected) |
+| T8 | LOW | zero padding with `,` leaves the zeros ungrouped | fixed (test format_zero_padding_groups_the_zeros) |
+| T9 | LOW | `range(...)[slice(...)]` throws | fixed (test range_subscript_accepts_a_slice_value) |
+| T10 | LOW | a zero Float remainder keeps the dividend's sign | fixed (test float_modulo_zero_result_has_divisor_sign) |
+| T11 | LOW | `Float.repr()` is not the shortest for subnormals | fixed (test float_repr_is_the_shortest_round_trip) |
+| T12 | — | decisions: `Float("1e400")`, `Float("nan(…)")`, `format` of a Bool, empty Set text, dead diagnostics | by decision: inf; rejected; throws; `Set()` (tests float_from_string_limits, format_bool_rejected, empty_set_prints_set) |
+| N1 | MED | BigInt == Float is wrong for every Float of magnitude 2**63 or more | fixed: exact, with equal hashes (tests bigint_equals_integral_float_beyond_int64, bigint_equals_integral_float_seeded) |
+| N2 | LOW | BigInt ** negative exponent is not correctly rounded | fixed (tests bigint_negative_power_is_correctly_rounded, bigint_reciprocal_and_ratio_match_fraction) |
+| N3 | LOW | variance family gives NaN or inf where the result is finite | fixed (tests statistics_variance_beyond_largest_float_is_inf, statistics_variance_scales_huge_values) |
+| N4 | LOW | `tensor.einsum` takes any character as a label | fixed (tests tensor_einsum_rejects_non_letter_labels, tensor_einsum_subscript_messages) |
+| N5 | LOW | `tensor.searchsorted` does not check that its input is sorted | by decision: documented requirement, no check |
+| N6 | LOW | Float `%` zero remainder sign | fixed (see T10) |
+| N7 | LOW | BigInt(0) / negative gives 0.0 | fixed (test bigint_zero_divided_by_negative_is_negative_zero) |
+| N8 | LOW | Complex whole-number powers are inexact | fixed (test complex_whole_power_up_to_100_multiplies) |
+| N9 | LOW | size-1 tensor as a region scalar, `lgamma(-inf)`, Matrix messages, `linspace(0, nan)`, read-only attribute message | fixed by decision / fixed (tests tensor_region_assignment_needs_exact_shape, math_lgamma_of_minus_infinity_is_inf, matrix_constructor_rejects_non_nested_list, tensor_linspace_keeps_start_with_nan_stop, read_only_attribute_messages); `norm()` overflow noted, as NumPy |
+| N10 | LOW | BigInt equals a Bool | fixed (test bigint_never_equals_a_bool) |
+| D1 | MED | `itertools.combinations` with a non-Integer `r` grows memory without limit | fixed (tests itertools_count_cycle_repeat_are_bounded, verify_itertools) |
+| D2 | MED | `itertools.count`/`cycle`/`repeat` run forever or build any size | fixed: bounded at 10,000,000 (test itertools_count_cycle_repeat_are_bounded) |
+| D3 | MED | `tabular` one-column CSV loses rows | fixed (test tabular_tocsv_one_column_keeps_empty_rows) |
+| D4 | MED | `serialize`/`dump.loads` replace a value thrown by `_setstate_` | fixed (test serialize_setstate_error_reaches_caller) |
+| D5 | LOW | `xml.tostring` output is read differently by other parsers | fixed (test xml_tostring_keeps_whitespace_for_other_parsers) |
+| D6 | LOW | `textwrap.dedent` takes CR and form feed for margin | fixed (test verify_textwrap) |
+| D7 | LOW | wrong-type arguments to Kirito-written modules fail with internal messages | fixed by decision: runtime annotations on the public functions (tests textwrap_random_texts_match_python, csv_random_rows_match_python) |
+| D8 | LOW | `arg` accepts duplicate names | fixed by decision (test arg_duplicate_names_throw) |
+| D9 | LOW | gzip accepts reserved FLG bits | fixed by decision (test gzip_rejects_reserved_header_flags) |
+| S1 | HIGH | `Response.header()` reads a non-String key as a String (undefined behaviour) | fixed (test http_response_header_with_non_string_keys) |
+| S2 | MED | methods ignore surplus positional arguments (`BytesIO.truncate(2)` emptied the buffer) | fixed (see T1) |
+| S3 | LOW | `getaddrinfo` does not check the port and labels raw sockets "stream" | fixed (test path_and_sys_inputs_are_checked) |
+| S4 | LOW | `path.chmod` masks the mode | fixed (test path_and_sys_inputs_are_checked) |
+| S5 | LOW | HEAD after a 303 continues as GET | fixed (test http_head_after_303_stays_head) |
+| S6 | LOW | some Bool parameters accept any value | fixed (tests spec_proc_binary, socket_error_paths_on_loopback) |
+| S7 | LOW | `sys.unsetenv` ignores failure | fixed (test path_and_sys_inputs_are_checked) |
+| S8 | LOW | a CR/LF in a multipart field name is reported as in the filename | fixed (test multipart_field_name_crlf_error_names_field) |
+| S9 | LOW | `path.join` lets a NUL through | fixed (test path_and_sys_inputs_are_checked) |
+| S10 | LOW | an absolute redirect keeps its dot segments | fixed (tests http_redirect_absolute_location_dot_segments, http_redirect_rfc3986_examples) |
+| S11 | LOW | diagnostics without the path or the reason, misleading socket messages, names with underscores | fixed; renames by decision (`istls`, `notbefore`, `notafter`, `existok`, `missingok`, `serverhostname`) (test path_errors_name_the_path) |
+| S12 | LOW | `BytesIO.read(None)` vs `File.read(None)`, `BytesIO(Bytes)` refused | open: behaviour choice, not taken in this round |
+| I1 | MED | the error suite passes when the interpreter crashes after the right message | fixed: exit code must be 1 (run_ki_error.cmake, test_release.sh) |
+| I2 | LOW | two runners do not see a lost or extra final newline | fixed (bytecode_stability.sh, test_release.sh) |
+| I3 | MED | `test_selfhost.sh` counts any exit 0 as a pass | fixed: requires the `PASS NAME` line |
+| I4 | LOW | runners without a per-program timeout | fixed (`KI_TIMEOUT`; CTest TIMEOUT 60 for error cases) |
+| I5 | LOW | `bytecode_stability.sh` passes with no fixtures | fixed |
+| I6 | MED | exit status is the only check of the docs runner | fixed: 445 documented `# =>` outputs are compared |
+| I7 | MED | `with lock:` ignores a failed release | fixed (test parallel_lock_with_exit_reports_unheld_release) |
+| I8 | MED | native bound methods ignore extra positional arguments | fixed (see T1) |
+| I9 | LOW | a worker's parse error has no file and line | fixed (test parallel_spawn_source_changed_or_gone) |
+| I10 | LOW | hand-written CMake name lists skip silently | fixed: `kirito_require_goldens` fails the configure |
+| I11 | LOW | `test_net_tls` passes as an empty program without TLS | fixed: skip code 77 |
+| I12 | LOW | fuzzers: return 1, `KiritoThrow` taken for a bug, wrong path comment | fixed |
+| I13 | LOW | vacuous C++ assertions (`CHECK_THROWS` on anything, timeouts that pass when ignored, …) | fixed with `CHECK_THROWS_MSG` and the listed corrections; the local `throws()` helpers of four older unit tests and the negative checks of kpm_integration.py are unchanged |
+| I14 | LOW | C++ unit tests that only run Kirito code | fixed: 14 converted to goldens, every assertion kept |
+
+A coverage cross-check (`tools/scripts/coverage.sh`, new in this round) then listed the interpreter lines no golden or
+error case executed. Each has a test or a recorded reason in [`scan/A8_coverage_record.md`](scan/A8_coverage_record.md);
+it also found that `sys.exit` lost the gcov counters (fixed).

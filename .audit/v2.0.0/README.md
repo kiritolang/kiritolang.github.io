@@ -20,6 +20,12 @@ Three comparisons found what the test suite had missed:
 Documentation was checked in both directions by separate agents: every statement against the implementation, and
 every public name, message and C++ API member against the documentation.
 
+A second pass (A8) reviewed the tests themselves: six reviewers, one per area, asked of every public function
+whether its success, failure and edge paths are run and whether the result is compared with the docs or an
+independent oracle (CPython, glibc, RFC vectors, Python models), and wrote the missing tests. A gcov run of the whole
+golden and error suite (`tools/scripts/coverage.sh`) then listed the interpreter lines no test executes; each got a
+test or a recorded reason.
+
 ## Reports
 
 | Report | Area |
@@ -31,6 +37,7 @@ every public name, message and C++ API member against the documentation.
 | [`A5`](scan/A5_ki_stdlib_examples.md) | standard library written in Kirito, example programs |
 | [`A6`](scan/A6_numerics.md) | numbers, BigInt, random, matrix, tensor |
 | [`A7`](scan/A7_kpm_installers.md) | kpm and the installers |
+| [`A8`](scan/A8_core_language.md) | test review: core language ([types](scan/A8_builtin_types.md), [numerics](scan/A8_numerics.md), [data formats](scan/A8_data_formats_ki_modules.md), [system and network](scan/A8_system_network.md), [test infrastructure](scan/A8_test_infrastructure.md), [coverage record](scan/A8_coverage_record.md)) |
 
 [`FINDINGS.md`](FINDINGS.md) says what became of each finding. File and line numbers in the reports refer to the
 source at the time of the audit.
