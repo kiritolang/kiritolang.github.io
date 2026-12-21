@@ -195,6 +195,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - The self-hosted interpreter reports like `ki`: an error in a function compiled at its first call ends its
   traceback at that call, a builtin call or a unary `-` is located at its own column, an `_eq_` arity error
   does not count the receiver, and a value that cannot be iterated is reported by the call that asked for it.
+- The self-hosted `tensor.einsum` keeps one sum per output cell instead of one product per point of the whole
+  iteration, so its memory is linear in the output and the contraction (a `100×7000 · 7000×100` product needed
+  several GB; it needs about 60 MB). Results are identical, summed in the same order as natively.
 
 ### kpm 1.6.0 and the installers
 

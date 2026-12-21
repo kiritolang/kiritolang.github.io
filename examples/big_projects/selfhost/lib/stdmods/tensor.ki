@@ -1367,15 +1367,29 @@ var einsum = Function(_rest):
         total = total * d
         if total >= 18446744073709551616.0:
             throw "einsum: contraction size overflows"
-    # The factors at every point of the iteration, one operand after another.
-    var products = [1.0] * Integer(total)
+    # Each output cell sums, over the contracted labels in row-major order, the product of the operands' factors
+    # taken one operand after another (the order the native kernel uses). An operand's offset is its offset for
+    # the output labels plus its offset for the contracted ones, so memory stays linear in the output and in the
+    # contraction, never in their product.
+    var contracted = dims[len(out):]
+    var outerOffsets = []
+    var innerOffsets = []
     for names, a in zip(inputs, arrays):
         var strides = _strides(a.shape)
         var step = Function(label): return sum(map(Function(i): return strides[i] if names[i] == label else 0, range(len(names))))
-        var where = _offsets(dims, List(map(step, labels)), 0)
-        products = List(map(Function(pair): return pair[0] * a.data[pair[1]], zip(products, where)))
-    var run = len(products) // max(cells, 1)
-    return _Tensor(_Array(shape, List(map(Function(i): return sum(products[i * run:(i + 1) * run], 0.0), range(cells)))))
+        var steps = List(map(step, labels))
+        outerOffsets.append(_offsets(shape, steps[:len(out)], 0))
+        innerOffsets.append(_offsets(contracted, steps[len(out):], 0))
+    var operands = range(len(arrays))
+    var cell = Function(c):
+        var acc = 0.0
+        for k in range(len(innerOffsets[0])):
+            var product = 1.0
+            for j in operands:
+                product = product * arrays[j].data[outerOffsets[j][c] + innerOffsets[j][k]]
+            acc = acc + product
+        return acc
+    return _Tensor(_Array(shape, List(map(cell, range(cells)))))
 
 # ---- linear algebra ----
 var _single = Function(t, who, warned):
