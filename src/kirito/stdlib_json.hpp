@@ -55,7 +55,7 @@ private:
     struct DepthGuard {
         int& d;
         explicit DepthGuard(int& depth) : d(depth) {
-            if (++d > 1000) throw KiritoError("JSON parse error: nesting too deep");
+            if (++d > kMaxValueNesting) throw KiritoError("JSON parse error: nesting too deep");
         }
         ~DepthGuard() { --d; }
     };
@@ -284,7 +284,8 @@ inline void write(KiritoVM& vm, Handle h, std::string& out, fum::unordered_set<c
         default: throw KiritoError("cannot serialize '" + o.typeName() + "' to JSON");
     }
     if (active.count(&o)) throw KiritoError("cannot serialize a cyclic structure to JSON");
-    if (active.size() > 1000) throw KiritoError("structure too deeply nested to serialize to JSON");
+    // `active` holds the ancestors only, so `o` is at depth active.size() + 1.
+    if (active.size() >= static_cast<std::size_t>(kMaxValueNesting)) throw KiritoError("structure too deeply nested to serialize to JSON");
     const bool dict = o.kind() == ValueKind::Dict;
     // The text of a key is Kirito code (_str_) that may change any container of the graph, so write a
     // rooted snapshot of this one (a Dict gives key0, val0, key1, ...).

@@ -350,6 +350,10 @@ public:
                 "min: [Integer, BigInt]", "max: [Integer, BigInt]", "name: String"};
     }
     Handle call(KiritoVM& vm, std::span<const Handle> args) override;
+    Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) override {
+        if (!named.empty()) throw unexpectedKeywordError(kind.name(), named.front().name);
+        return call(vm, args);
+    }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;
 };
 

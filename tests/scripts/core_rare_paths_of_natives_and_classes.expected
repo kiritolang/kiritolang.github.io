@@ -13,7 +13,7 @@ ljust -> ljust result too large
 center -> center result too large
 native _init_ Typed
 native _call_ -> 'Counted' has no length
-native _call_ keyword -> 'Counted' _call_ does not accept keyword arguments
+native _call_ keyword -> len() got multiple values for argument 'x'
 class Child(Base):
   extra(self)
   hello(self)

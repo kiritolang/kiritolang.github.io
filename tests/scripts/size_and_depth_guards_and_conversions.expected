@@ -15,8 +15,8 @@ ljust(5) -> x    |
 ab * 0 -> |
 ab * -5 -> |
 ljust(0) -> xyz
-ljust(-3) -> xyz
-zfill(-1) -> -5
+ljust(-3) !! ljust: width must be non-negative, got -3
+zfill(-1) !! zfill: width must be non-negative, got -1
 zfill(4) -> -005
 String(deep) !! structure too deeply nested to stringify
 json.dumps(deep) !! structure too deeply nested to serialize to JSON

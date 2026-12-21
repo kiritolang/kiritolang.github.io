@@ -42,7 +42,7 @@ template <typename F>
 inline std::string stringifyGuarded(const Object* self, StringifyCtx& ctx,
                                     const char* open, const char* close, F emit) {
     if (ctx.active.count(self)) return std::string(open) + "..." + close;
-    if (++ctx.depth > 1000) { --ctx.depth; throw KiritoError("structure too deeply nested to stringify"); }
+    if (++ctx.depth > kMaxValueNesting) { --ctx.depth; throw KiritoError("structure too deeply nested to stringify"); }
     ctx.active.insert(self);
     std::string out = open;
     out += emit();

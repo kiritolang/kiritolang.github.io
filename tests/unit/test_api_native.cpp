@@ -44,7 +44,7 @@ void nativeFunctionShapes() {
     CHECK(show(vm, Value(vm, p).call({1, 2, 3})) == "[1,2,3]");
     CHECK(show(vm, Value(vm, p).call({})) == "[]");
     CHECK_THROWS_MSG(applyCall(vm, p, {}, std::vector<NamedArg>{{"x", vm.makeInt(1)}}),
-                     "this callable does not accept keyword arguments");
+                     "pos() got an unexpected keyword argument 'x'");
     CHECK(inspectValue(vm, p) == "pos(...)  [native]");
     // Shape 2: signatured; defaults fill in, keywords bind, the impl always gets one slot per parameter.
     Handle sep = rs.add(vm.makeString(", "));
@@ -497,7 +497,7 @@ void runtimeHelpers() {
     CHECK_THROWS_MSG(applyCall(vm, f, {}, std::vector<NamedArg>{{"c", vm.makeInt(3)}}), "unexpected keyword argument 'c'");
     CHECK_THROWS_MSG(applyCall(vm, vm.makeInt(1), {}, {}), "type 'Integer' is not callable");
     CHECK_THROWS_MSG(applyCall(vm, vm.makeInt(1), {}, std::vector<NamedArg>{{"a", vm.none()}}),
-                     "this callable does not accept keyword arguments");
+                     "type 'Integer' is not callable with keyword arguments");
     // applyBinaryOp / applyUnaryOp: user overloads, and the built-in semantics.
     CHECK(Value(vm, applyBinaryOp(vm, BinOp::Add, inst, vm.makeInt(1))).asInt() == 6);
     CHECK(Value(vm, applyUnaryOp(vm, UnOp::Neg, inst)).asInt() == -5);

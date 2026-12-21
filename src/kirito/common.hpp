@@ -247,6 +247,11 @@ inline constexpr uint64_t kMaxRepeat = 256ull * 1024 * 1024;
 // documented "range is bounded (throw instead of OOMing)" guarantee. ~32M elements ≈ 2.5 GB.
 inline constexpr uint64_t kMaxRangeCount = 32ull * 1024 * 1024;
 
+// The deepest nesting of containers that comparison, stringification and json (parse and dumps) accept:
+// one limit, so that a value one of them accepts is never refused by another (json.parse(json.dumps(x))).
+// Each of them recurses on the native stack, which the limit keeps far from overflowing.
+inline constexpr int kMaxValueNesting = 1000;
+
 }  // namespace kirito
 
 // KiritoError and KiritoThrow — see the note above their placeholder-comment. Included at the

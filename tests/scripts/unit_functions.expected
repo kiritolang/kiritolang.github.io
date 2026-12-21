@@ -4,5 +4,5 @@
 42
 None
 'f' takes 1 positional argument(s) but 2 were given
-function missing required argument 'x'
+f() missing required argument 'x'
 type 'Integer' is not callable

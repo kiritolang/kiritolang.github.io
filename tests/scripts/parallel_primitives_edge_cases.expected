@@ -71,7 +71,7 @@ join again gives the same !! parallel: worker thrown: boom
 done after join -> True
 Task is not serializable !! cannot dump type 'Task' (define _getstate_/_setstate_ to make it serializable)
 keyword argument -> [1, 5]
-unknown keyword !! parallel: worker thrown: function got an unexpected keyword argument 'zz'
-missing argument !! parallel: worker thrown: function missing required argument 'a'
+unknown keyword !! parallel: worker thrown: one() got an unexpected keyword argument 'zz'
+missing argument !! parallel: worker thrown: one() missing required argument 'a'
 cyclic argument -> 1
 cpucount(1) !! cpucount() takes at most 0 positional argument(s) but 1 given

@@ -1,0 +1,34 @@
+# int.fromstring parsed one digit per pass over the whole magnitude (quadratic): 4 million hex digits took over two
+# minutes, and int.big(2) ** n squared its way up. Text in a base that is a power of two is now read as groups of
+# bits (linear), other bases nine or so digits per pass, and a power of two is a shift. The large cases below take
+# milliseconds; quadratic code would take minutes. Expected values: Python's int(text, base) and ** (the small
+# cases), and identities between independent operations (the large ones).
+var io = import("io")
+var int = import("int")
+for p in [["123456789abcdef0fedcba9876543210ffff", 16], ["7654321076543210765432107654321", 8],
+          ["vutsrqponmlkjihgfedcba9876543210", 32], ["1" * 67, 2], ["-zyx0", 36], ["3" * 41, 4], ["9" * 30, 10],
+          ["ZZ", 36], ["  -0  ", 7], ["000000000000000000000000000000000000001", 16], ["-80000000", 16]]:
+    io.print(p[0], p[1], int.fromstring(p[0], p[1]))
+io.print(int.big(-2) ** 3, int.big(-2) ** 4, int.big(12) ** 20, int.big(-6) ** 21, int.big(0) ** 0, int.big(0) ** 5)
+io.print(int.big(2) ** 0, int.big(-8) ** 1, int.big(2) ** 64, int.big(-4) ** 33, int.big(96) ** 7)
+# 4 million hex digits: 2**16000000 - 1, a 16-million-bit number
+var ones = int.fromstring("f" * 4000000, 16)
+var power = int.big(2) ** 16000000
+io.print(ones + 1 == power, ones.bitlength(), power.bitlength())
+# digits that straddle 32-bit limbs (3 and 5 bits each) and a 1 followed by many zeros, in every power-of-two base
+io.print(int.fromstring("7" * 300000, 8) + 1 == int.big(2) ** 900000, int.fromstring("v" * 200000, 32) + 1 == int.big(2) ** 1000000)
+var bases = [[2, 1], [4, 2], [8, 3], [16, 4], [32, 5]]
+var agree = True
+for b in bases:
+    agree = agree and int.fromstring("1" + "0" * 99999, b[0]) == int.big(2) ** (b[1] * 99999)
+io.print("powers of two in every base agree:", agree)
+# decimal text survives the round trip through String at a size where per-digit passes were slow
+var text = "1234567890" * 10000
+io.print(String(int.fromstring(text, 10)) == text, String(int.fromstring("-" + text, 10)) == "-" + text)
+io.print(String(int.big(10) ** 99999 - 1) == "9" * 99999, String(int.big(10) ** 18), String(int.big(10) ** 9))
+# the size limit (2**20 limbs of 32 bits) holds exactly, and leading zeros do not count toward it
+io.print(int.fromstring("f" * 8388608, 16).bitlength(), int.fromstring("0" * 9000000 + "ff", 16), int.fromstring("0" * 9000000, 2))
+try:
+    discard int.fromstring("1" + "0" * 8388608, 16)
+catch as e:
+    io.print(e)

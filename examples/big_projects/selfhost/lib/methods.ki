@@ -245,7 +245,13 @@ var _splitWsN = Function(s, maxsplit):
         out.append(s[i:])
     return out
 
+# The native cap on a String's size in bytes: replace and join check it before they build their result.
+var MAX_TEXT = 256 * 1024 * 1024
 var _replace = Function(s, old, new, count):
+    var matches = len(s) + 1 if len(old) == 0 else s.count(old)
+    matches = min(matches, count) if count >= 0 else matches
+    if len(s.encode()) + matches * (len(new.encode()) - len(old.encode())) > MAX_TEXT:
+        throw "replace result too large"
     if len(old) == 0:
         # An empty pattern matches at every code-point boundary, so `new` is interleaved between
         # characters (and at both ends) rather than being a no-op.
@@ -598,10 +604,16 @@ var split = Function(s, a):
     return _splitWsN(s, limit) if at(a, 0) == None else _split(s, text(a[0], "split"), limit)
 var join = Function(s, a):
     var parts = []
+    var size = 0
+    var gap = len(s.encode())
     for part in values.iterable(a[0], "join expects an iterable"):
+        var piece = text(part, "join")
+        size = size + (gap if len(parts) > 0 else 0) + len(piece.encode())
+        if size > MAX_TEXT:
+            throw "join result too large"
         if len(parts) > 0 and s != "":
             parts.append(s)
-        parts.append(text(part, "join"))
+        parts.append(piece)
     # By halves: a running total would copy a long text once per part.
     while len(parts) > 1:
         var pairs = []
@@ -618,18 +630,20 @@ var endsWith = Function(s, a):
     var window = _textWindow(len(s), at(a, 1), at(a, 2))
     return window != None and window[1] - len(suffix) >= window[0] and s[window[1] - len(suffix):window[1]] == suffix
 # A justified String: how much of the padding goes to the left.
-var MAX_WIDTH = 256 * 1024 * 1024
+var MAX_WIDTH = MAX_TEXT
 var checkedWidth = Function(width, name):
+    if width < 0:
+        throw name + ": width must be non-negative, got " + String(width)
     if width > MAX_WIDTH:
         throw name + " width too large"
     return width
 var padded = Function(name, leftShare):
     var run = Function(s, a):
-        var width = need(at(a, 0), "Integer", name + " expects an Integer width")
+        var width = checkedWidth(need(at(a, 0), "Integer", name + " expects an Integer width"), name)
         var fill = at(a, 1, " ")
         if len(text(fill, name)) != 1:
             throw name + " fill must be a single character"
-        var total = checkedWidth(width, name) - len(s) if width > len(s) else 0
+        var total = width - len(s) if width > len(s) else 0
         # The width counts characters, but a fill character may take up to 4 bytes: bound the bytes too, as native.
         if total > MAX_WIDTH // len(fill.encode()):
             throw name + " result too large"

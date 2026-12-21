@@ -687,8 +687,7 @@ public:
             bool have = false;
             for (const auto& na : named) {
                 if (na.name == "stream") { chosen = na.value; have = true; }
-                else throw KiritoError(std::string(who) + "() got an unexpected keyword argument '" +
-                                       na.name + "'");
+                else throw unexpectedKeywordError(who, na.name);
             }
             return have ? chosen : slot(vm, dflt);
         };

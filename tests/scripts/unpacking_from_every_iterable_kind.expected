@@ -1,0 +1,22 @@
+String -> ['a', '😀']
+Dict -> ['k', 'j']
+Set -> [1, 2]
+Bytes -> [7, 255]
+range -> [5, 6]
+map -> [2, 4]
+enumerate -> [[0, 'x'], [1, 'y']]
+zip -> [[1, 'a'], [2, 'b']]
+Integer !! cannot unpack non-iterable 'Integer'
+None !! cannot unpack non-iterable 'None'
+String of 3 !! expected 2 values to unpack, got 3
+Set of 1 !! expected 2 values to unpack, got 1
+empty Dict !! expected 2 values to unpack, got 0
+lazy map of 3 !! expected 2 values to unpack, got at least 3
+a, *b, c of 2 -> [1, [], 2]
+a, *b, c of 5 -> [0, [1, 2, 3], 4]
+a, *b, c of 1 !! expected at least 2 values to unpack, got 1
+a, *b, c of String -> ['h', ['e', 'l', 'l'], 'o']
+*a, b of 1 -> [[], 9]
+*a, b of 0 !! expected at least 1 value to unpack, got 0
+swap -> ['q2', 'p1']
+values are taken, not linked -> [1, 2, [100, 2]]

@@ -101,6 +101,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence`. They returned a String
   holding the bytes, which later operations corrupted (`upper()` made the byte FF into U+0178). A text-mode
   `read(size)` that would end inside a character throws too. Binary reads, Bytes and `content` are unchanged.
+- `ljust`, `rjust`, `center` and `zfill` throw `<name>: width must be non-negative, got <w>` for a negative
+  width (it returned the String unchanged; the most negative widths overflowed). A width from 0 to the length
+  still returns the String unchanged.
+- One wording for a keyword, repeated or missing argument of every callable, naming it: `f() missing required
+  argument 'b'` (a Kirito function said `function missing ...`), `zip() got an unexpected keyword argument
+  'x'` and `u8() got an unexpected keyword argument 'value'` (both said `this callable does not accept keyword
+  arguments`). Keywords to a native `_call_` reach the native, which reports them as for a direct call (it
+  said `'<class>' _call_ does not accept keyword arguments`). A value that is not callable at all says
+  `type '<T>' is not callable with keyword arguments`.
 
 ### Language
 
@@ -135,6 +144,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `Object::nativeBytes()`: the bytes a value owns outside itself, which the collector weighs;
   `ObjectArena::notePayloadGrowth` and `KiritoVM::collectIfDue` for a value that grows in place.
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
+- `Object::callKw(vm, args, named)` is virtual: a call with keyword arguments reaches every callable type
+  through it. The default calls without keywords and refuses any.
 
 ### Example programs
 
@@ -174,6 +185,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Performance
 
+- BigInt: `int.fromstring` in base 2, 4, 8, 16 or 32 is linear (4 million hex digits took over two minutes,
+  now 0.02 s); other bases and `String(n)` convert nine or so digits per pass (decimal parsing about 20 times
+  faster, `String` 10 times; both stay quadratic). A power of two (`int.big(2) ** n`) is a shift: 2 ** 16000000
+  took tens of seconds, now milliseconds. The docs state the cost of each operation.
 - Integer `//`, `%`, `==` and `!=` run in the VM's fast path: loops built on them, such as a Collatz count or Euclid's
   algorithm, are about 2 times faster.
 - Building a large `List`, `Set` or `Dict` from a lazy source, `apply` and `sorted` take time proportional to the
@@ -559,3 +574,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   and invalid UTF-8 from a file, standard input, a process and an HTTP response. The random-arguments fuzz
   checks the values of `math.sqrt`, `log` and `factorial` (which never succeeded in it before), and the
   inflate size cap is tested at exactly the cap and one past it.
+- `json.dumps` accepted a structure nested 1001 deep, which `json.parse`, `==`, `<` and `String` refuse; it
+  refuses it too. The 1000 of those five is one constant.
+- `String.replace` and `join` checked the 256 MiB cap only after appending, so the buffer grew several times
+  past the cap before the error (or `std::bad_alloc` under a memory limit). `replace` counts the matches and
+  checks the size first, then allocates once; `join` checks each piece before appending it.
+- `dump` wrote lengths and counts as 32 bits without a check: a String or Bytes of 4 GiB or more, or a
+  container of 2³² or more elements, was silently truncated. It throws `cannot dump: ... is too large for the
+  format`; `serialize` and `dump` refuse a graph of more than 2³² − 2 values.

@@ -648,6 +648,8 @@ A module's members only become visible once its body has finished running, so a 
 be satisfied. Kirito detects the loop and throws a clear `circular import detected: a -> b -> a`
 error naming the chain, instead of looping until the stack is exhausted. Re-importing a module that
 has already finished loading is fine (a diamond `a` → {`b`, `c`} → `d` loads `d` once and shares it).
+A module whose body throws is not kept: the error reaches the importer, and the next `import` of that name
+runs the body again.
 
 ### `arglist` and `argmain`
 

@@ -223,9 +223,9 @@ inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string
             std::size_t idx = nparams;
             for (std::size_t i = 0; i < nparams; ++i) if (params[i] == na.name) { idx = i; break; }
             if (idx == nparams)
-                throw KiritoError(name + "() got an unexpected keyword argument '" + na.name + "'");
+                throw unexpectedKeywordError(name, na.name);
             if (set[idx])
-                throw KiritoError(name + "() got multiple values for argument '" + na.name + "'");
+                throw repeatedArgumentError(name, na.name);
             slots[idx] = na.value; set[idx] = true;
         }
         std::size_t outlen = 0;
@@ -237,8 +237,7 @@ inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string
         for (std::size_t i = 0; i < outlen; ++i) {
             if (set[i]) continue;
             if (i < minArgs)
-                throw KiritoError(name + "() missing required argument '" +
-                                  (i < params.size() ? params[i] : std::to_string(i)) + "'");
+                throw missingArgumentError(name, i < params.size() ? params[i] : std::to_string(i));
             slots[i] = v.none();
         }
         slots.resize(outlen);

@@ -74,7 +74,7 @@ var builtinEnumerate = Function(St, a, k):
     return Lazy("enumerate", enumerate(a[0], start))
 var builtinZip = Function(St, args, kwargs):
     if len(kwargs) > 0:
-        throw "this callable does not accept keyword arguments"
+        throw "zip() got an unexpected keyword argument '" + kwargs[0][0] + "'"
     if len(args) == 0:
         return Lazy("zip", [])
     # Pull the sources in order, stopping at the first that runs out.

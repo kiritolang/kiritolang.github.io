@@ -49,6 +49,14 @@ inline void putU8(std::string& b, uint8_t v) { b.push_back(static_cast<char>(v))
 inline void putU32(std::string& b, uint32_t v) {
     for (int i = 0; i < 4; ++i) b.push_back(static_cast<char>((v >> (8 * i)) & 0xFF));
 }
+// A length or count field: the format stores 32 bits, so a larger value is refused rather than written
+// truncated (which would silently corrupt the dump).
+inline void putLen(std::string& b, uint64_t n, const char* what) {
+    if (n > UINT32_MAX)
+        throw KiritoError(std::string("cannot dump: ") + what + " is too large for the format (" +
+                          std::to_string(n) + ", at most " + std::to_string(UINT32_MAX) + ")");
+    putU32(b, static_cast<uint32_t>(n));
+}
 inline void putI64(std::string& b, int64_t v) {
     uint64_t u = static_cast<uint64_t>(v);
     for (int i = 0; i < 8; ++i) b.push_back(static_cast<char>((u >> (8 * i)) & 0xFF));
@@ -104,7 +112,7 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
     std::string b;
     b.append("KDMP");
     putU8(b, kVersion);
-    putU32(b, static_cast<uint32_t>(nodes.size()));
+    putLen(b, nodes.size(), "the number of values");
     for (const serde::Node& n : nodes) {
         putU8(b, n.native ? kNativeStatefulTag : static_cast<uint8_t>(n.tag));
         switch (n.tag) {
@@ -113,40 +121,40 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
             case serde::Tag::Integer: { putI64(b, n.i); } break;
             case serde::Tag::Float: { putF64(b, n.f); } break;
             case serde::Tag::String:
-            case serde::Tag::Bytes: { putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s); } break;
+            case serde::Tag::Bytes: { putLen(b, n.s.size(), "a String or Bytes length"); b.append(n.s); } break;
             case serde::Tag::List:
             case serde::Tag::Set: {
-                putU32(b, static_cast<uint32_t>(n.links.size()));
+                putLen(b, n.links.size(), "a List or Set size");
                 for (uint32_t id : n.links) putU32(b, id);
             } break;
             case serde::Tag::Dict: {
-                putU32(b, static_cast<uint32_t>(n.links.size() / 2));
+                putLen(b, n.links.size() / 2, "a Dict or attribute count");
                 for (uint32_t id : n.links) putU32(b, id);
             } break;
             case serde::Tag::Object: {  // class name + key/val id pairs
-                putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
-                putU32(b, static_cast<uint32_t>(n.links.size() / 2));
+                putLen(b, n.s.size(), "a name or source length"); b.append(n.s);
+                putLen(b, n.links.size() / 2, "a Dict or attribute count");
                 for (uint32_t id : n.links) putU32(b, id);
             } break;
             case serde::Tag::Stateful: {  // class name + single state id
-                putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
+                putLen(b, n.s.size(), "a name or source length"); b.append(n.s);
                 putU32(b, n.links.empty() ? 0u : n.links[0]);
             } break;
             case serde::Tag::Function: {  // source text + name + free-variable (name,value) id pairs
-                putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
-                putU32(b, static_cast<uint32_t>(n.s2.size())); b.append(n.s2);
-                putU32(b, static_cast<uint32_t>(n.links.size() / 2));
+                putLen(b, n.s.size(), "a name or source length"); b.append(n.s);
+                putLen(b, n.s2.size(), "a name length"); b.append(n.s2);
+                putLen(b, n.links.size() / 2, "a variable count");
                 for (uint32_t id : n.links) putU32(b, id);
             } break;
             case serde::Tag::Class: {  // source + class name + eager count + free-variable id pairs
-                putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
-                putU32(b, static_cast<uint32_t>(n.s2.size())); b.append(n.s2);
-                putU32(b, static_cast<uint32_t>(n.i));
-                putU32(b, static_cast<uint32_t>(n.links.size() / 2));
+                putLen(b, n.s.size(), "a name or source length"); b.append(n.s);
+                putLen(b, n.s2.size(), "a name length"); b.append(n.s2);
+                putLen(b, static_cast<uint64_t>(n.i), "a class's variable count");
+                putLen(b, n.links.size() / 2, "a variable count");
                 for (uint32_t id : n.links) putU32(b, id);
             } break;
             case serde::Tag::Module: {  // module import name
-                putU32(b, static_cast<uint32_t>(n.s.size())); b.append(n.s);
+                putLen(b, n.s.size(), "a name or source length"); b.append(n.s);
             } break;
         }
     }

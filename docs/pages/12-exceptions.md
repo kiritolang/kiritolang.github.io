@@ -354,20 +354,22 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 ### Arity — positional / keyword / missing
 
-A Kirito function, a built-in and a built-in method each word these slightly differently.
+A keyword, a repeated or a missing argument is reported in one wording for every callable: a Kirito function,
+a built-in and a built-in method are named as `<fn>()` (a method by its own name, so `_init_()` for a
+constructor), an anonymous function as `function`. Too many positional arguments are worded per kind.
 
 | Message | Cause | Fix |
 |---|---|---|
 | `'<name>' takes <N> positional argument(s) but <M> were given` / `function takes <N> positional argument(s) but <M> were given` / `'<name>' takes <N> positional argument(s) but <M> were given (counting the bound receiver)` / `<name>() takes at most <N> positional argument(s) but <M> given` | Too many positional args to a named Kirito function, an anonymous one, a built-in. A method's `self` is not counted, unless the function has no parameter to receive it (a plain `Function` stored as a class variable and called through an instance): then both counts include the instance | Pass at most N; give a function called through an instance a first parameter for it |
-| `function got an unexpected keyword argument '<name>'` / `<fn>() got an unexpected keyword argument '<name>'` | Keyword not matching any parameter | Use a declared parameter name |
-| `function got multiple values for argument '<name>'` / `<fn>() got multiple values for argument '<name>'` | Same parameter given twice | Pass it once |
-| `function missing required argument '<name>'` / `<fn>() missing required argument '<name>'` | Required parameter unbound | Provide the argument |
+| `<fn>() got an unexpected keyword argument '<name>'` / `function got an unexpected keyword argument '<name>'` | Keyword not matching any parameter, also any keyword to a callable that takes none (`zip(a, b, x = 1)`, a Bits type `bits.u8(value = 1)`) | Use a declared parameter name, or call positionally |
+| `<fn>() got multiple values for argument '<name>'` / `function got multiple values for argument '<name>'` | Same parameter given twice | Pass it once |
+| `<fn>() missing required argument '<name>'` / `function missing required argument '<name>'` | Required parameter unbound | Provide the argument |
 | `<method>() expected at least <N> argument(s)` | Too few arguments to a String, socket or other built-in method (`"a".find()`) | Provide the arguments |
 | `<method> expected 1 argument` / `setdefault expected at least 1 argument` | Missing argument to `append`/`count` of a List, `add`/`contains` of a Set, `update`/`setdefault` of a Dict | Provide the argument |
 | `insert expects (index, item)` / `<method> expects a value` / `<method> expects a key` | Missing argument to the other List/Set/Dict methods: `insert`; `remove`, `index`, `discard`; `get`, `pop`, `remove` of a Dict | Provide the argument |
 | `argument '<name>' must be <Type>, got <T>` / `argument '<name>' must be one of [<T1>, <T2>], got <T>` | Parameter annotation violated (the second form for a union) | Pass a value of an annotated type |
 | `function must return <Type>, got <T>` / `function must return one of [<T1>, <T2>], got <T>` | Return annotation violated, also by running off the end (`got None`) | Return an annotated type |
-| `this callable does not accept keyword arguments` | Keyword args to a callable that can't take them (`zip`, a native callable without a signature) | Call positionally |
+| `type '<T>' is not callable with keyword arguments` | Keyword arguments to a value that is not callable (`5(x = 1)`), or to a C++ object that defines a call without keywords | Call a callable, positionally where it takes no keywords |
 | `<Class>() takes no arguments (no _init_ defined)` | Instantiating a class (with args) that has no `_init_` | Define `_init_` or drop the args |
 
 ### Unpacking
@@ -417,7 +419,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | Message | Cause | Fix |
 |---|---|---|
 | `repeated String too large` / `repeated List too large` / `repeated Bytes too large` | `*` repetition past 256 Mi elements (or bytes) | Use a smaller count |
-| `replace result too large` / `join result too large` | `String.replace`/`String.join` output exceeding the 256 MiB cap (memory-amplification guard) | Reduce the input/replacement size |
+| `replace result too large` / `join result too large` | `String.replace`/`String.join` output exceeding the 256 MiB cap (memory-amplification guard; checked before the result is built, so nothing near the cap is allocated) | Reduce the input/replacement size |
 | `range too large` | A `range` of more than 33554432 (2²⁵) elements | Use a smaller range |
 | `product: result too large (> <N> combinations)` / `permutations: result too large (> <N> permutations)` / `combinations: result too large (> <N> combinations)` | An `itertools` combinator whose eager result would exceed 10 million elements (e.g. `permutations(range(13))`) | Reduce the input size / narrow `r` |
 | `count: result too large (> <N> elements)` / `repeat: result too large (> <N> elements)` / `cycle: result too large (> <N> elements)` | `itertools.count`, `repeat` or `cycle` would build more than 10 million elements | Ask for fewer elements |
@@ -426,6 +428,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `range() got multiple values for '<start/stop/step>'` / `range() got an unexpected keyword argument '<name>'` / `range() missing required argument 'stop'` / `range expects 1 to 3 positional arguments` / `range expects Integers` | A malformed `range()` call | Fix the `range` args |
 | `<op> width too large` / `zfill width too large` / `format width too large` / `format precision too large` | Padding/format width or precision exceeds the cap | Use a smaller width/precision |
 | `<op> expects an Integer width` / `zfill expects an Integer width` | Non-Integer width to `ljust`/`rjust`/`center`/`zfill` | Pass an Integer width |
+| `<op>: width must be non-negative, got <w>` | A negative width to `ljust`/`rjust`/`center`/`zfill` (`<op>` is the method) | Pass a width ≥ 0 (a width up to the length returns the String unchanged) |
 | `<op> fill must be a single character` | Multi-char fill to a padding method | Pass one character |
 | `<op> result too large` | `ljust`/`rjust`/`center` whose multi-byte fill makes the padded result exceed the cap | Use a smaller width / a single-byte fill |
 
@@ -504,7 +507,6 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 
 | Message | Cause | Fix |
 |---|---|---|
-| `'<class>' _call_ does not accept keyword arguments` | Keyword args to a `_call_` that can't take them | Call positionally |
 | `'<class>'._bool_ must return a Bool, got '<T>'` / `'<class>'._hash_ must return an Integer, got '<T>'` / `_len_ must return an Integer` / `_len_ must return a non-negative Integer` | A special method returns the wrong type | Return the required type |
 | `unhashable type '<class>'` | Hashing an instance whose class has no `_hash_` | Define `_hash_` |
 | `_super_() called in '<class>', which does not inherit from any class` | `self._super_()` where the class has no base | Only call `_super_` from a subclass |
@@ -859,6 +861,8 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | Message | Cause | Fix |
 |---|---|---|
 | `structure too deeply nested to <verb>` | Graph deeper than 8000 levels | Flatten the structure |
+| `cannot <verb>: more than <N> values` | A graph of more than 4294967294 values (ids are 32-bit) | Split the data |
+| `cannot dump: <what> is too large for the format (<n>, at most 4294967295)` | `dump` of a String or Bytes of 4 GiB or more, or a container of 2³² or more elements (the binary format stores 32-bit lengths) | Split the value, or use `serialize` |
 | `cannot <verb> type '<T>' (define _getstate_/_setstate_ to make it serializable)` | A live-resource / no-`_getstate_` native — Socket, open File, Regex | Exclude it, or store what you need to rebuild it |
 | `cannot <verb> type '<T>'` | A non-serializable transient kind — an Iterator (`range`/`map`/…), a Slice, or Ellipsis | Exclude it from the graph (materialize an iterator to a List first) |
 | `cannot <verb> a native/built-in function '<name>' (only Kirito-defined functions are serializable; a module reconnects by import)` | A bound reference to a builtin/native function (e.g. `var f = math.sqrt`) in the graph | Serialize a Kirito `Function` wrapper, or re-`import` the module on load |

@@ -1,0 +1,27 @@
+insert !! Dict changed size during a key comparison
+then insert -> [2, 'v2000', 'anchor', False]
+get !! Dict changed size during a key comparison
+pop !! Dict changed size during a key comparison
+update !! Dict changed size during a key comparison
+lookup !! Dict changed size during a key comparison
+then everything -> [2, 'v2000', 'anchor', False]
+Set add !! Set changed size during a value comparison
+Set remove !! Set changed size during a value comparison
+Set in !! Set changed size during a value comparison
+then Set -> [2, True, False]
+throwing _eq_ !! eq failed
+then -> [2, 'v700']
+throwing _eq_ in Set !! eq failed
+then Set -> 1
+_hash_ changes the Dict first -> ['absent', {'a': 1, 'from hash': 2}]
+sort with a throwing key !! integer division by zero
+unchanged: [3, 1, 2]
+sort with a throwing _lt_ !! lt failed
+unchanged: [3, 1, 2, 0]
+sorted of mixed types !! type 'String' does not support the binary operator '<' with 'Integer'
+reverse sort with a throwing key !! integer division by zero
+unchanged: [5, 1, 4] [1, 4, 5]
+captured out: to out 1001
+x
+captured err: to err 2002
+

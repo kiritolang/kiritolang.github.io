@@ -18,10 +18,10 @@ var show = Function(label, f):
     catch as e:
         io.print(label, "!!", e)
 
-# comb: representable results are exact, larger ones throw
+# comb: representable results are exact, larger ones throw; comb(66, 33) is the largest central one, comb(67, 33) the first too large
 io.print(math.comb(64, 32), math.comb(52, 5), math.comb(0, 0), math.comb(66, 33), math.comb(1000, 1), math.comb(1000, 999))
 show("comb(100000, 50000)", Function(): return math.comb(100000, 50000))
-show("comb(68, 34)", Function(): return math.comb(68, 34))
+show("comb(67, 33)", Function(): return math.comb(67, 33))
 
 # Integer(): one base prefix, never two
 io.print(Integer("0x1F"), Integer("0o17"), Integer("0b1010"), Integer("0x0"), Integer("-0b1"))

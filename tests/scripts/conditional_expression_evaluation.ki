@@ -1,0 +1,48 @@
+# The conditional expression `then if cond else orelse` evaluates its condition exactly once and before either
+# branch, and exactly one branch; an exception in the condition propagates and no branch runs; the condition uses
+# the same truthiness as `if` (NaN and inf are truthy, -0.0 is falsy, an instance asks its _bool_, a _bool_ that
+# returns no Bool is an error); and a conditional may itself be the condition. (Adds to unit_conditional.ki, which
+# checks values and precedence, and conditional_expression_parse_errors_and_fuzz.ki.)
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+var log = []
+var note = Function(tag, value):
+    log.append(tag)
+    return value
+var once = Function(flag):
+    log.clear()
+    var r = note("then", "T") if note("cond", flag) else note("else", "F")
+    return [r, String(log)]
+io.print(once(True), once(False), once(0), once([0]))
+var nested = Function():
+    log.clear()
+    var r = note("a", 1) if (note("c1", False) if note("c0", True) else note("c2", True)) else note("b", 2)
+    return [r, String(log)]
+io.print(nested())
+var failing = Function():
+    log.clear()
+    var boom = Function(): throw "condition failed"
+    try:
+        discard note("then", 1) if boom() else note("else", 2)
+    catch as e:
+        return [e, String(log)]
+io.print(failing())
+
+class Falsy:
+    var _bool_ = Function(self): return False
+class Truthy:
+    var _bool_ = Function(self): return True
+class NotABool:
+    var _bool_ = Function(self): return 1
+var nan = Float("nan")
+var truth = []
+for value in [nan, Float("inf"), -0.0, 0.0, 1e-320, Falsy(), Truthy(), "\x00", " ", Bytes([]), Bytes([0]), range(0), range(1)]:
+    truth.append("T" if value else "F")
+io.print(truth)
+show("_bool_ returns 1", Function(): return "T" if NotABool() else "F")
+show("same in an if", Function(): return 1 if (True if NotABool() else False) else 2)

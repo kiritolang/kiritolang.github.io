@@ -18,19 +18,22 @@
 
 namespace kirito {
 
+// Bytes of the UTF-8 code point whose lead byte is `lead` (1 for a byte that cannot lead one, so a
+// malformed string still advances).
+inline std::size_t utf8Width(unsigned char lead) {
+    return lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 1;
+}
 // Byte offset of each UTF-8 code point in s (so strings index/slice by character, not byte).
 inline std::vector<std::size_t> utf8Starts(const std::string& s) {
     std::vector<std::size_t> starts;
-    for (std::size_t i = 0; i < s.size();) {
-        starts.push_back(i);
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        std::size_t n = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3
-                      : (c >> 3) == 0x1E ? 4 : 1;
-        i += n;
-    }
+    for (std::size_t i = 0; i < s.size(); i += utf8Width(static_cast<unsigned char>(s[i]))) starts.push_back(i);
     return starts;
 }
-inline std::size_t utf8Length(const std::string& s) { return utf8Starts(s).size(); }
+inline std::size_t utf8Length(const std::string& s) {
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < s.size(); i += utf8Width(static_cast<unsigned char>(s[i]))) ++n;
+    return n;
+}
 
 // Decode the single code point starting at byte `i` (caller guarantees a valid start). Returns the
 // code point; advances nothing (the byte width is recoverable from the lead byte).

@@ -1,0 +1,22 @@
+x.ljust(MIN) !! ljust: width must be non-negative, got -9223372036854775808
+x.rjust(MIN) !! rjust: width must be non-negative, got -9223372036854775808
+x.center(MIN) !! center: width must be non-negative, got -9223372036854775808
+5.zfill(MIN) !! zfill: width must be non-negative, got -9223372036854775808
+-5.zfill(MIN) !! zfill: width must be non-negative, got -9223372036854775808
+xy.ljust(MIN + 1) !! ljust: width must be non-negative, got -9223372036854775807
+xyz.center(MIN + 2, *) !! center: width must be non-negative, got -9223372036854775806
+é.rjust(MIN, é) !! rjust: width must be non-negative, got -9223372036854775808
+''.ljust(MIN) !! ljust: width must be non-negative, got -9223372036854775808
+x.ljust(-1) !! ljust: width must be non-negative, got -1
+''.zfill(-1) !! zfill: width must be non-negative, got -1
+x.ljust(-1, ab) !! ljust: width must be non-negative, got -1
+x.ljust(0, ab) !! ljust fill must be a single character
+x.ljust(0) -> [x]
+x.ljust(1) -> [x]
+x.ljust(2) -> [x ]
+''.center(0) -> []
+ab.center(5) -> [ ab  ]
+-5.zfill(2) -> [-5]
+-5.zfill(3) -> [-05]
+x.ljust(MAX) !! ljust width too large
+random cases: 600 mismatches: 0

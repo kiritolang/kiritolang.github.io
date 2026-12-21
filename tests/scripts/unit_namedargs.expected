@@ -15,9 +15,9 @@ open() missing required argument 'path'
 16
 8
 'bindf' takes 2 positional argument(s) but 3 were given
-function got multiple values for argument 'a'
-function got an unexpected keyword argument 'c'
-function missing required argument 'b'
+bindf() got multiple values for argument 'a'
+bindf() got an unexpected keyword argument 'c'
+bindf() missing required argument 'b'
 2
 argument 'd' must be Dict, got List
 argument 'd' must be Dict, got Integer

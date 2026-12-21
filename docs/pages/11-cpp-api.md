@@ -1572,6 +1572,8 @@ public:
     virtual Handle binary (KiritoVM&, BinOp, Handle self, Handle rhs);
     virtual Handle unary  (KiritoVM&, UnOp, Handle self);
     virtual Handle call   (KiritoVM&, std::span<const Handle> args);
+    virtual Handle callKw (KiritoVM&, std::span<const Handle> args,   // a call with keywords; default:
+                           std::span<const NamedArg> named);           // call() if none, else refuses them
     virtual Handle getAttr(KiritoVM&, Handle self, std::string_view name);
     virtual void   setAttr(KiritoVM&, std::string_view name, Handle value);
     virtual Handle getItem(KiritoVM&, std::span<const Handle> keys);
@@ -1583,6 +1585,10 @@ public:
     virtual bool                               contains(KiritoVM&, Handle value);     // the `in` operator
 };
 ```
+
+A type that overrides `call` and takes keyword arguments overrides `callKw` too; every call with keywords
+(`applyCall`, a Kirito call) reaches it. The default refuses them with `type '<T>' is not callable with keyword
+arguments`.
 
 `inspectMembers()` describes the members as one-line strings such as `"randint(a, b) -> Integer"` or
 `"year: Integer"`.
@@ -1842,7 +1848,7 @@ public:
     Handle cls{};
     std::string className;
     AttrMap attrs;                               // name -> Handle
-    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg> named);
+    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg> named) override;
     const Handle* findMethod(const ObjectArena&, const std::string& n) const;
 };
 ```
@@ -1956,7 +1962,7 @@ public:
     const std::string&              returnType() const;
 
     Handle call  (KiritoVM&, std::span<const Handle> args) override;                     // binds defaults
-    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg>);   // as a Kirito call
+    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg>) override;  // as Kirito
 
     // Bind positional + named against the declared signature into a flat positional vector
     // (fills defaults, throws on unknown / duplicate / missing arguments). Shape 2 only.

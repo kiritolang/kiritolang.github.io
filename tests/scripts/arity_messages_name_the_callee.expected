@@ -1,0 +1,22 @@
+missing !! divide() missing required argument 'b'
+unexpected keyword !! divide() got an unexpected keyword argument 'c'
+repeated !! divide() got multiple values for argument 'a'
+anonymous missing !! function missing required argument 'b'
+anonymous keyword !! function got an unexpected keyword argument 'z'
+constructor missing !! _init_() missing required argument 'width'
+constructor keyword !! _init_() got an unexpected keyword argument 'depth'
+method missing !! scale() missing required argument 'by'
+method keyword !! scale() got an unexpected keyword argument 'times'
+Kirito _call_ keyword !! _call_() got an unexpected keyword argument 'c'
+Kirito _call_ by keyword -> 3
+native _call_ keyword !! len() got an unexpected keyword argument 'y'
+zip keyword !! zip() got an unexpected keyword argument 'strict'
+Bits type keyword !! u8() got an unexpected keyword argument 'value'
+range keyword !! range() got an unexpected keyword argument 'by'
+range missing !! range() missing required argument 'stop'
+builtin missing !! replace() expected at least 2 argument(s)
+builtin keyword !! split() got an unexpected keyword argument 'limit'
+builtin repeated !! split() got multiple values for argument 'sep'
+Integer keyword !! type 'Integer' is not callable with keyword arguments
+Integer no keyword !! type 'Integer' is not callable
+Bits type positional -> 7

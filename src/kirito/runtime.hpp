@@ -94,6 +94,21 @@ inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value, 
 
 // kMaxRepeat (the ~256 MB repetition/padding cap) is defined in common.hpp so bytes.hpp shares it.
 
+// The code points ljust/rjust/center/zfill add to `s` for the width argument a[0]: zero when the
+// width does not exceed the length. A negative width is refused rather than read as "no padding", and
+// the width is range-checked before any arithmetic, so no width can overflow the subtraction.
+inline std::size_t paddingNeeded(KiritoVM& vm, std::span<const Handle> a, const std::string& op,
+                                 const std::string& s) {
+    if (a.empty() || vm.arena().deref(a[0]).kind() != ValueKind::Integer)
+        throw KiritoError(op + " expects an Integer width");
+    const int64_t width = static_cast<const IntVal&>(vm.arena().deref(a[0])).value();
+    if (width < 0) throw KiritoError(op + ": width must be non-negative, got " + std::to_string(width));
+    if (static_cast<uint64_t>(width) > kMaxRepeat) throw KiritoError(op + " width too large");
+    const std::size_t length = utf8Length(s);
+    const auto wanted = static_cast<std::size_t>(width);
+    return wanted > length ? wanted - length : 0;
+}
+
 // Forward decl (defined near installBuiltins): fully iterate `src`, rooting every element in `rs` so
 // an allocating callback/rehash mid-loop can't sweep an unconsumed element. Used by both the built-in
 // type methods (below) and the free builtins, so the rooting is single-sourced.
@@ -1454,39 +1469,40 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             int64_t count = -1;
             if (a.size() > 2 && vm.arena().deref(a[2]).kind() != ValueKind::None)
                 count = argInt(vm, a[2], "replace");
-            if (from.empty() && count != 0) {
-                // An empty pattern matches at every code-point boundary, so the
-                // replacement is interleaved between characters (and at both ends).
-                std::string out;
-                int64_t done = 0;
-                auto starts = utf8Starts(s);
-                starts.push_back(s.size());  // boundary after the last character
-                std::size_t prev = 0;
-                for (std::size_t b : starts) {
-                    out.append(s, prev, b - prev);
-                    prev = b;
-                    if (count >= 0 && done >= count) { break; }
-                    out += to;
-                    ++done;
-                    if (out.size() > kMaxRepeat) throw KiritoError("replace result too large");
+            // An empty pattern matches at every code-point boundary (so the replacement is interleaved
+            // between characters and at both ends); any other matches left to right without overlap.
+            // Visits the byte offsets of the first `count` matches (all for a negative count).
+            auto forEachMatch = [&](auto&& visit) {
+                std::size_t done = 0;
+                auto more = [&] { return count < 0 || done < static_cast<uint64_t>(count); };
+                if (from.empty()) {
+                    for (std::size_t i = 0; i < s.size() && more(); i += utf8Width(static_cast<unsigned char>(s[i])), ++done)
+                        visit(i);
+                    if (more()) visit(s.size());  // the boundary after the last character
+                    return;
                 }
-                out.append(s, prev, std::string::npos);
-                s = std::move(out);
-            } else if (!from.empty() && count != 0) {
-                std::string out;
-                std::size_t pos = 0, prev = 0;
-                int64_t done = 0;
-                while ((pos = s.find(from, prev)) != std::string::npos) {
-                    out.append(s, prev, pos - prev);
-                    out += to;
-                    if (out.size() > kMaxRepeat) throw KiritoError("replace result too large");
-                    prev = pos + from.size();
-                    if (count >= 0 && ++done >= count) break;
-                }
-                out.append(s, prev, std::string::npos);
-                s = std::move(out);
-            }
-            return vm.makeString(std::move(s));
+                for (std::size_t pos = s.find(from); pos != std::string::npos && more();
+                     pos = s.find(from, pos + from.size()), ++done)
+                    visit(pos);
+            };
+            uint64_t matches = 0;
+            forEachMatch([&](std::size_t) { ++matches; });
+            if (matches == 0) return vm.makeString(std::move(s));
+            // The size of the result is known before it is built, so the cap is checked before any
+            // allocation and the buffer is allocated once, exactly.
+            const uint64_t kept = s.size() - matches * from.size();
+            if (kept > kMaxRepeat || (!to.empty() && matches > (kMaxRepeat - kept) / to.size()))
+                throw KiritoError("replace result too large");
+            std::string out;
+            out.reserve(static_cast<std::size_t>(kept + matches * to.size()));
+            std::size_t prev = 0;
+            forEachMatch([&](std::size_t pos) {
+                out.append(s, prev, pos - prev);
+                out += to;
+                prev = pos + from.size();
+            });
+            out.append(s, prev, std::string::npos);
+            return vm.makeString(std::move(out));
         });
     if (name == "count")
         return bindReq("count", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
@@ -1564,11 +1580,15 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             std::string sep = recv(vm, self);   // copy: the stream below allocates (a user _str_)
             std::string out;
             bool first = true;
+            // The source may be lazy, so the final size is unknown up front: each piece is checked
+            // against the cap before it is appended, so the text never grows past the cap.
             streamIterate(vm, a[0], "join expects an iterable", [&](Handle h) {  // streams a lazy source
+                const std::string& item = asStr(vm, h, "join");
+                const uint64_t grown = static_cast<uint64_t>(out.size()) + (first ? 0 : sep.size()) + item.size();
+                if (grown > kMaxRepeat) throw KiritoError("join result too large");
                 if (!first) out += sep;
                 first = false;
-                out += asStr(vm, h, "join");
-                if (out.size() > kMaxRepeat) throw KiritoError("join result too large");
+                out += item;
                 return true;
             });
             return vm.makeString(std::move(out));
@@ -1687,20 +1707,20 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         std::string op(name);
         return bind(op.c_str(), {"width", "fillchar"}, [self, recv, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
-            if (a.empty() || vm.arena().deref(a[0]).kind() != ValueKind::Integer)
-                throw KiritoError(op + " expects an Integer width");
-            int64_t width = static_cast<const IntVal&>(vm.arena().deref(a[0])).value();
-            if (static_cast<uint64_t>(width < 0 ? 0 : width) > kMaxRepeat)
-                throw KiritoError(op + " width too large");
+            const std::size_t pad = paddingNeeded(vm, a, op, s);
             std::string fill = a.size() > 1 ? asStr(vm, a[1], op.c_str()) : " ";
             if (utf8Length(fill) != 1) throw KiritoError(op + " fill must be a single character");
-            int64_t pad = width - static_cast<int64_t>(utf8Length(s));
-            if (pad <= 0) return vm.makeString(s);
-            // The width bound above is a CODE-POINT count, but a fill char is up to 4 UTF-8 bytes, so
+            if (pad == 0) return vm.makeString(s);
+            // The width bound is a CODE-POINT count, but a fill char is up to 4 UTF-8 bytes, so
             // bound the produced byte length too (else the buffer can reach ~4x the intended cap).
-            if (static_cast<uint64_t>(pad) > kMaxRepeat / fill.size())
+            if (pad > kMaxRepeat / fill.size())
                 throw KiritoError(op + " result too large");
-            auto rep = [&](int64_t n) { std::string r; for (int64_t i = 0; i < n; ++i) r += fill; return r; };
+            auto rep = [&](std::size_t n) {
+                std::string r;
+                r.reserve(n * fill.size());
+                for (std::size_t i = 0; i < n; ++i) r += fill;
+                return r;
+            };
             if (op == "ljust") return vm.makeString(s + rep(pad));
             if (op == "rjust") return vm.makeString(rep(pad) + s);
             return vm.makeString(rep(pad / 2) + s + rep(pad - pad / 2));  // center
@@ -1709,17 +1729,12 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "zfill")
         return bind("zfill", {"width"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
-            if (a.empty() || vm.arena().deref(a[0]).kind() != ValueKind::Integer)
-                throw KiritoError("zfill expects an Integer width");
-            int64_t width = static_cast<const IntVal&>(vm.arena().deref(a[0])).value();
-            if (static_cast<uint64_t>(width < 0 ? 0 : width) > kMaxRepeat)
-                throw KiritoError("zfill width too large");
-            int64_t pad = width - static_cast<int64_t>(utf8Length(s));
-            if (pad <= 0) return vm.makeString(s);
+            const std::size_t pad = paddingNeeded(vm, a, "zfill", s);
+            if (pad == 0) return vm.makeString(s);
             // Keep a leading sign in front of the zero padding.
             std::string sign, body = s;
             if (!s.empty() && (s[0] == '+' || s[0] == '-')) { sign = s.substr(0, 1); body = s.substr(1); }
-            return vm.makeString(sign + std::string(static_cast<std::size_t>(pad), '0') + body);
+            return vm.makeString(sign + std::string(pad, '0') + body);
         });
     if (name == "partition" || name == "rpartition") {
         bool right = name == "rpartition";
@@ -2121,7 +2136,7 @@ inline Handle InstanceValue::callKw(KiritoVM& vm, std::span<const Handle> args,
     Object& mo = vm.arena().deref(mh);
     if (mo.kind() == ValueKind::Function)
         return static_cast<KiFunction&>(mo).callFull(vm, full, named, /*hiddenLeading=*/1);
-    throw KiritoError("'" + className + "' _call_ does not accept keyword arguments");
+    return mo.callKw(vm, full, named);
 }
 inline Handle InstanceValue::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     return invokeOp(vm, *this, "_getitem_", keys, "'" + className + "' object is not indexable");
@@ -2229,7 +2244,7 @@ inline std::string InstanceValue::str(StringifyCtx& ctx) const {
             // catches a _str_ that returns SELF (or a back-reference); a chain of DISTINCT instances
             // (a._str_ -> b, b._str_ -> c, ...) never repeats, so bound ctx.depth like the container
             // stringifier does, else deep native recursion overflows the C++ stack (a hard crash).
-            if (++ctx.depth > 1000) {
+            if (++ctx.depth > kMaxValueNesting) {
                 --ctx.depth;
                 throw KiritoError("'" + className + "' _str_ recurses too deeply (does _str_ return "
                                   "self or a cycle of objects?)");
@@ -2495,9 +2510,9 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
         for (std::size_t i = 0; i < params.size(); ++i)
             if (params[i].name == na.name) { idx = i; break; }
         if (idx == params.size())
-            throw KiritoError("function got an unexpected keyword argument '" + na.name + "'");
+            throw unexpectedKeywordError(name(), na.name);
         if (bound[idx])
-            throw KiritoError("function got multiple values for argument '" + na.name + "'");
+            throw repeatedArgumentError(name(), na.name);
         values[idx] = na.value;
         bound[idx] = true;
     }
@@ -2509,7 +2524,7 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
                 // defaults evaluate in the call scope (closure-visible), once per call
                 values[i] = rs.add(attributed([&] { return runBytecodeExpr(vm, scope, *params[i].defaultValue); }));
             } else {
-                throw KiritoError("function missing required argument '" + params[i].name + "'");
+                throw missingArgumentError(name(), params[i].name);
             }
         }
         if (!annotationSatisfied(vm, values[i], params[i].annotation)) {
@@ -2667,36 +2682,12 @@ inline Handle applyBinaryOp(KiritoVM& vm, BinOp op, Handle lhs, Handle rhs) {
 inline Handle applyCall(KiritoVM& vm, Handle callee, std::span<const Handle> positional,
                         std::span<const NamedArg> named, std::size_t hiddenLeading) {
     Object& c = vm.arena().deref(callee);
-    const ValueKind k = c.kind();   // hoisted: this is the hot call path, kind() is virtual
-    if (named.empty()) {
-        if (k == ValueKind::Function)
-            return static_cast<KiFunction&>(c).callFull(vm, positional, {}, hiddenLeading);
-        if (k == ValueKind::NativeFunction && static_cast<NativeFunction&>(c).hasSignature() &&
-            positional.size() != static_cast<NativeFunction&>(c).params().size()) {
-            auto& nf = static_cast<NativeFunction&>(c);
-            RootScope rs(vm);
-            std::vector<Handle> bound = nf.bindArgs(positional, {});
-            for (Handle h : bound) rs.add(h);
-            return nf.call(vm, bound);
-        }
-        return c.call(vm, positional);
-    }
-    if (k == ValueKind::Function)
+    // Only a Kirito function hides leading arguments from its arity messages; every other callee binds
+    // its arguments itself (a signatured native binds even a positional-only call, see NativeFunction::call).
+    if (c.kind() == ValueKind::Function)
         return static_cast<KiFunction&>(c).callFull(vm, positional, named, hiddenLeading);
-    if (k == ValueKind::Class)
-        return static_cast<ClassValue&>(c).callFull(vm, positional, named);
-    if (k == ValueKind::NativeFunction && static_cast<NativeFunction&>(c).acceptsKwargs())
-        return static_cast<NativeFunction&>(c).callKw(vm, positional, named);
-    if (k == ValueKind::NativeFunction && static_cast<NativeFunction&>(c).hasSignature()) {
-        auto& nf = static_cast<NativeFunction&>(c);
-        RootScope rs(vm);
-        std::vector<Handle> bound = nf.bindArgs(positional, named);
-        for (Handle h : bound) rs.add(h);
-        return nf.call(vm, bound);
-    }
-    if (k == ValueKind::Instance && dynamic_cast<InstanceValue*>(&c))
-        return static_cast<InstanceValue&>(c).callKw(vm, positional, named);
-    throw KiritoError("this callable does not accept keyword arguments");
+    if (named.empty()) return c.call(vm, positional);
+    return c.callKw(vm, positional, named);
 }
 
 // Read obj.name with full member semantics: the self._super_() builder (inside a method of an
@@ -4079,7 +4070,7 @@ inline void KiritoVM::installBuiltins() {
             } else if (na.name == "step") {
                 if (hasStep) throw KiritoError("range() got multiple values for 'step'");
                 step = iv(na.value); hasStep = true;
-            } else throw KiritoError("range() got an unexpected keyword argument '" + na.name + "'");
+            } else throw unexpectedKeywordError("range", na.name);
         }
         if (a.size() > 3) throw KiritoError("range expects 1 to 3 positional arguments");
         if (a.size() == 1 && !hasStop) {
@@ -4092,7 +4083,7 @@ inline void KiritoVM::installBuiltins() {
             if (a.size() >= 3) { if (hasStep) throw KiritoError("range() got multiple values for 'step'");
                                  step = iv(a[2]); hasStep = true; }
         }
-        if (!hasStop) throw KiritoError("range() missing required argument 'stop'");
+        if (!hasStop) throw missingArgumentError("range", "stop");
         if (step == 0) throw KiritoError("range step cannot be zero");
         // range materializes a List (no lazy generators yet), so reject a count that would exhaust
         // memory up front rather than OOM mid-build.
@@ -4196,7 +4187,7 @@ inline void KiritoVM::installBuiltins() {
         for (const auto& na : named) {
             if (na.name == "key") { keyFn = na.value; hasKey = vm.arena().deref(keyFn).kind() != ValueKind::None; }
             else if (na.name == "default") { defaultVal = na.value; hasDefault = true; }
-            else throw KiritoError(std::string(who) + "() got an unexpected keyword argument '" + na.name + "'");
+            else throw unexpectedKeywordError(who, na.name);
         }
         auto keyOf = [&](Handle h) -> Handle {
             if (!hasKey) return h;

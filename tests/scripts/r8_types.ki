@@ -178,9 +178,9 @@ ok(throws(Function(): return format(5, "Q")), "an unknown presentation type thro
 ok("ab".center(5) == " ab  ", "center puts the extra pad on the right for an odd gap")
 ok("ab".center(5, "-") == "-ab--", "center with a fill keeps the smaller half left")
 ok("x".center(4) == " x  ", "center single char, odd gap")
-# width <= len is the identity (including negative width).
+# 0 <= width <= len is the identity; a negative width throws.
 ok("hello".center(3) == "hello" and "hello".ljust(0) == "hello", "width <= len is identity")
-ok("hi".rjust(-5) == "hi", "a negative width is identity (no crash)")
+ok(throws(Function(): return "hi".rjust(-5)), "a negative width throws (no crash)")
 # zfill left-zero-pads non-numeric text and keeps a leading sign.
 ok("abc".zfill(5) == "00abc", "zfill pads non-numeric text with zeros")
 ok("+7".zfill(5) == "+0007" and "-7".zfill(5) == "-0007", "zfill keeps a leading sign ahead of the zeros")

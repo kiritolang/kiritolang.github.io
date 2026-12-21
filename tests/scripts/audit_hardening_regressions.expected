@@ -1,6 +1,6 @@
 1832624140942590534 2598960 1 7219428434016265740 1000 1000
 comb(100000, 50000) !! comb/perm result too large for Integer
-comb(68, 34) !! comb/perm result too large for Integer
+comb(67, 33) !! comb/perm result too large for Integer
 31 15 10 0 -1
 0x0x5 !! cannot convert String to Integer: '0x0x5'
 0xZ !! cannot convert String to Integer: '0xZ'

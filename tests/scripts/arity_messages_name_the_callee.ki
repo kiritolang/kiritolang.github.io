@@ -1,0 +1,44 @@
+# A keyword, repeated or missing argument is reported in one wording for every callable, naming it as `name()`:
+# a Kirito function said "function missing required argument 'b'" without its name, and a keyword to a native
+# that takes none (zip, a Bits type) said "this callable does not accept keyword arguments" while the same
+# keyword through another path said "zip() got an unexpected keyword argument". Only an anonymous function is
+# named `function`. A value that is not callable says so. Expected: docs/pages/12-exceptions.md (Arity).
+var io = import("io")
+var bits = import("bits")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+var divide = Function(a, b): return a // b
+class Box:
+    var _init_ = Function(self, width, height = 1):
+        self.area = width * height
+    var scale = Function(self, by):
+        return self.area * by
+class Counted:
+    var _call_ = len
+class Adder:
+    var _call_ = Function(self, a, b = 0): return a + b
+show("missing", Function(): return divide(1))
+show("unexpected keyword", Function(): return divide(1, c = 2))
+show("repeated", Function(): return divide(1, a = 2))
+show("anonymous missing", Function(): return (Function(a, b): return a)(1))
+show("anonymous keyword", Function(): return (Function(a): return a)(1, z = 2))
+show("constructor missing", Function(): return Box().area)
+show("constructor keyword", Function(): return Box(1, depth = 2).area)
+show("method missing", Function(): return Box(2).scale())
+show("method keyword", Function(): return Box(2).scale(times = 3))
+show("Kirito _call_ keyword", Function(): return Adder()(1, c = 2))
+show("Kirito _call_ by keyword", Function(): return Adder()(1, b = 2))
+show("native _call_ keyword", Function(): return Counted()(y = 1))
+show("zip keyword", Function(): return List(zip([1], [2], strict = True)))
+show("Bits type keyword", Function(): return bits.u8(value = 1))
+show("range keyword", Function(): return range(1, end = 3, by = 2))
+show("range missing", Function(): return range(start = 1))
+show("builtin missing", Function(): return "abc".replace("a"))
+show("builtin keyword", Function(): return "abc".split(sep = "b", limit = 1))
+show("builtin repeated", Function(): return "abc".split("b", sep = "b"))
+show("Integer keyword", Function(): return 5(x = 1))
+show("Integer no keyword", Function(): return 5())
+show("Bits type positional", Function(): return bits.u8(7))

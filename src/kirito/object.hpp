@@ -53,9 +53,9 @@ namespace detail {
 inline thread_local int g_equalsDepth = 0;
 }
 struct EqualsGuard {
-    static constexpr int kMaxDepth = 1000;   // bounds comparison recursion (equality AND ordering:
-                                             // kiEquals and compareLists both use it, so the message
-                                             // says "comparison", not "equality" — see A04-2)
+    // Bounds comparison recursion (equality AND ordering: kiEquals and compareLists both use it, so the
+    // message says "comparison", not "equality" — see A04-2).
+    static constexpr int kMaxDepth = kMaxValueNesting;
     EqualsGuard() {
         if (++detail::g_equalsDepth > kMaxDepth) {
             --detail::g_equalsDepth;
@@ -259,6 +259,9 @@ public:
     virtual Handle binary(KiritoVM&, BinOp, Handle self, Handle rhs);
     virtual Handle unary(KiritoVM&, UnOp, Handle self);
     virtual Handle call(KiritoVM&, std::span<const Handle> args);
+    // A call with keyword arguments. The default, for a type that takes none, is a plain call when there
+    // are none and refuses them otherwise; every type whose calls take keywords overrides it.
+    virtual Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg> named);
     // getAttr receives the receiver's own handle so bound methods can capture (and GC-root) it.
     virtual Handle getAttr(KiritoVM&, Handle self, std::string_view name);
     virtual void setAttr(KiritoVM&, std::string_view name, Handle value);
@@ -319,6 +322,10 @@ inline Handle Object::unary(KiritoVM&, UnOp op, Handle) {
 }
 inline Handle Object::call(KiritoVM&, std::span<const Handle>) {
     throw KiritoError("type '" + typeName() + "' is not callable");
+}
+inline Handle Object::callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) {
+    if (named.empty()) return call(vm, args);
+    throw KiritoError("type '" + typeName() + "' is not callable with keyword arguments");
 }
 inline Handle Object::getAttr(KiritoVM&, Handle, std::string_view name) {
     throw KiritoError("type '" + typeName() + "' has no attribute '" + std::string(name) + "'");

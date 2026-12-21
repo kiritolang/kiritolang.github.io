@@ -56,9 +56,9 @@ other
 [2, 2, 2]
 [10, 20]
 7
-function got multiple values for argument 'a'
+g() got multiple values for argument 'a'
 'g' takes 2 positional argument(s) but 3 were given
-function missing required argument 'b'
+g() missing required argument 'b'
 round() got an unexpected keyword argument 'bogus'
 2
 3

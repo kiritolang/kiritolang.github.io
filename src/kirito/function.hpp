@@ -40,6 +40,20 @@ struct NativeParam {
         : name(std::move(n)), annotation(std::move(ann)), hasDefault(true), defaultValue(def) {}
 };
 
+// The messages of a call whose keyword or missing arguments do not fit the callee's parameters, one wording
+// for every callable (native functions, built-in methods and Kirito functions): the callee is named as
+// `name()`, an anonymous Kirito function as `function`.
+inline std::string calleeLabel(const std::string& name) { return name.empty() ? "function" : name + "()"; }
+inline KiritoError unexpectedKeywordError(const std::string& callee, const std::string& keyword) {
+    return KiritoError(calleeLabel(callee) + " got an unexpected keyword argument '" + keyword + "'");
+}
+inline KiritoError repeatedArgumentError(const std::string& callee, const std::string& param) {
+    return KiritoError(calleeLabel(callee) + " got multiple values for argument '" + param + "'");
+}
+inline KiritoError missingArgumentError(const std::string& callee, const std::string& param) {
+    return KiritoError(calleeLabel(callee) + " missing required argument '" + param + "'");
+}
+
 // The one message for a native function or built-in method given more positional arguments than it takes.
 [[noreturn]] inline void throwTooManyPositional(const std::string& name, std::size_t declared, std::size_t given) {
     throw KiritoError(name + "() takes at most " + std::to_string(declared) + " positional argument(s) but " +
@@ -91,10 +105,10 @@ public:
     }
     // Call with named arguments, by the rule a Kirito call uses: a keyword-aware native receives them, a
     // signatured one binds them to its parameters, and any other native accepts none.
-    Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) {
+    Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) override {
         if (acceptsKwargs_) return kwFn_(vm, args, named);
         if (named.empty()) return call(vm, args);
-        if (!hasSig_) throw KiritoError(name_ + "() got an unexpected keyword argument '" + named.front().name + "'");
+        if (!hasSig_) throw unexpectedKeywordError(name_, named.front().name);
         return fn_(vm, bindArgs(args, named));   // bindArgs allocates nothing: see call()
     }
 
@@ -118,15 +132,15 @@ public:
             std::size_t idx = sig_.size();
             for (std::size_t i = 0; i < sig_.size(); ++i) if (sig_[i].name == na.name) { idx = i; break; }
             if (idx == sig_.size())
-                throw KiritoError(name_ + "() got an unexpected keyword argument '" + na.name + "'");
+                throw unexpectedKeywordError(name_, na.name);
             if (set[idx])
-                throw KiritoError(name_ + "() got multiple values for argument '" + na.name + "'");
+                throw repeatedArgumentError(name_, na.name);
             out[idx] = na.value; set[idx] = true;
         }
         for (std::size_t i = 0; i < sig_.size(); ++i)
             if (!set[i]) {
                 if (!sig_[i].hasDefault)
-                    throw KiritoError(name_ + "() missing required argument '" + sig_[i].name + "'");
+                    throw missingArgumentError(name_, sig_[i].name);
                 out[i] = sig_[i].defaultValue;
             }
         return out;
@@ -212,6 +226,9 @@ public:
     // the user actually typed (A09-3).
     Handle callFull(KiritoVM&, std::span<const Handle> positional, std::span<const NamedArg> named,
                     std::size_t hiddenLeading = 0);
+    Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) override {
+        return callFull(vm, args, named);
+    }
 
 private:
     const ast::FunctionExpr* def_;

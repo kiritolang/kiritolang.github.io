@@ -341,7 +341,7 @@ public:
                 for (const auto& na : named) {
                     if (na.name == "rows") { r = Value(vm, na.value).asInt("Matrix rows"); hasR = true; }
                     else if (na.name == "cols") { c = Value(vm, na.value).asInt("Matrix cols"); hasC = true; }
-                    else throw KiritoError("Matrix() got an unexpected keyword argument '" + na.name + "'");
+                    else throw unexpectedKeywordError("Matrix", na.name);
                 }
                 if (a.size() > 2) throw KiritoError("Matrix expects a nested list or (rows, cols)");
                 if (a.size() >= 1) { if (hasR) throw KiritoError("Matrix() got multiple values for 'rows'"); r = Value(vm, a[0]).asInt("Matrix rows"); hasR = true; }

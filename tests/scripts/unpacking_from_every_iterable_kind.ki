@@ -1,0 +1,51 @@
+# `var a, b = x` and starred targets unpack any iterable: a String (code points), a Dict (its keys, in order), a Set,
+# Bytes, a range, a lazy map/zip/enumerate; a non-iterable fails with its own message; a
+# star takes the rest, possibly nothing, in any position, and the count rules say "at least" when a star is present.
+# (builtins_and_unpacking_under_random_input.ki sweeps Lists of random lengths.)
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+var two = Function(source):
+    var x, y = source
+    return [x, y]
+show("String", Function(): return two("a" + chr(128512)))
+show("Dict", Function(): return two({"k": 1, "j": 2}))
+show("Set", Function(): return sorted(two(Set([1, 2]))))
+show("Bytes", Function(): return two(Bytes([7, 255])))
+show("range", Function(): return two(range(5, 7)))
+show("map", Function(): return two(map(Function(v): return v * 2, [1, 2])))
+show("enumerate", Function(): return two(enumerate("xy")))
+show("zip", Function(): return two(zip([1, 2], "ab")))
+show("Integer", Function(): return two(5))
+show("None", Function(): return two(None))
+show("String of 3", Function(): return two("abc"))
+show("Set of 1", Function(): return two(Set([1])))
+show("empty Dict", Function(): return two({}))
+show("lazy map of 3", Function(): return two(map(Function(v): return v, [1, 2, 3])))
+var starMid = Function(source):
+    var a, *b, c = source
+    return [a, b, c]
+var starFirst = Function(source):
+    var *a, b = source
+    return [a, b]
+show("a, *b, c of 2", Function(): return starMid([1, 2]))
+show("a, *b, c of 5", Function(): return starMid(range(5)))
+show("a, *b, c of 1", Function(): return starMid([1]))
+show("a, *b, c of String", Function(): return starMid("hello"))
+show("*a, b of 1", Function(): return starFirst([9]))
+show("*a, b of 0", Function(): return starFirst([]))
+var swap = Function():
+    var p = "p" + String(1)
+    var q = "q" + String(2)
+    p, q = q, p
+    return [p, q]
+show("swap", swap)
+var aliased = Function():
+    var xs = [1, 2]
+    var a, b = xs
+    xs[0] = 100
+    return [a, b, xs]
+show("values are taken, not linked", aliased)

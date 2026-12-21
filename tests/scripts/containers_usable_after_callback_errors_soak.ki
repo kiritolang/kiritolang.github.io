@@ -1,0 +1,118 @@
+# After a key's _eq_ or _hash_ fails a Dict or Set operation (by changing that container while it is probed, or by
+# throwing), the container keeps its contents and works for the next operation: insert, lookup, get, pop, update,
+# add, remove, `in`; a _hash_ that changes the container before the probe keeps its change. A sort whose key or _lt_
+# throws leaves the List as it was. Ends with output redirected to BytesIO buffers (io.print, io.write, io.eprint) and
+# restored. For gc_soak_scripts: under --gc-threshold 1 a guard left set, or a bucket freed by the failed operation,
+# shows at once. (Adds what containers_changed_by_their_own_keys_soak.ki and gc_fresh_elements_survive_callbacks_soak.ki
+# do not check: the state after the error, and io.eprint, which test_audit_1141.cpp ran under GC.)
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+
+var d = {}
+class InsertsIntoD:
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        d["injected"] = 1
+        return False
+var anchor = InsertsIntoD()
+d[anchor] = "anchor"
+var put = Function():
+    d[InsertsIntoD()] = 2
+var putOk = Function():
+    d["k" + String(1000)] = "v" + String(2000)
+    return [len(d), d["k1000"], d[anchor], "injected" in d]
+show("insert", put)
+show("then insert", putOk)
+show("get", Function(): return d.get(InsertsIntoD(), "default"))
+show("pop", Function(): return d.pop(InsertsIntoD(), "default"))
+var update = Function():
+    d.update({InsertsIntoD(): 3})
+show("update", update)
+show("lookup", Function(): return InsertsIntoD() in d)
+show("then everything", Function(): return [len(d), d["k1000"], d[anchor], "injected" in d])
+
+var s = Set()
+class AddsToS:
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other):
+        s.add("injected")
+        return False
+s.add(AddsToS())
+var sadd = Function():
+    s.add(AddsToS())
+var sremove = Function():
+    s.remove(AddsToS())
+var sthen = Function():
+    s.add("m" + String(500))
+    s.discard("m" + String(500))
+    s.add("n" + String(600))
+    return [len(s), "n600" in s, "injected" in s]
+show("Set add", sadd)
+show("Set remove", sremove)
+show("Set in", Function(): return AddsToS() in s)
+show("then Set", sthen)
+
+class EqThrows:
+    var _hash_ = Function(self): return 0
+    var _eq_ = Function(self, other): throw "eq failed"
+var dt = {}
+dt[EqThrows()] = 1
+var tput = Function():
+    dt[EqThrows()] = 2
+var tthen = Function():
+    dt["k"] = "v" + String(700)
+    return [len(dt), dt["k"]]
+show("throwing _eq_", tput)
+show("then", tthen)
+var st = Set([EqThrows()])
+show("throwing _eq_ in Set", Function(): return EqThrows() in st)
+show("then Set", Function(): return len(st))
+
+var dh = {"a": 1}
+class HashInserts:
+    var _hash_ = Function(self):
+        dh["from hash"] = 2
+        return 0
+show("_hash_ changes the Dict first", Function(): return [dh.get(HashInserts(), "absent"), dh])
+
+var xs = [3, 1, 2]
+var badKey = Function(v): return 1 // (v - 1)
+var sortBadKey = Function():
+    xs.sort(key = badKey)
+show("sort with a throwing key", sortBadKey)
+io.print("unchanged:", xs)
+class LtThrows:
+    var _init_ = Function(self, v): self.v = v
+    var _lt_ = Function(self, other):
+        if self.v == 2 or other.v == 2:
+            throw "lt failed"
+        return self.v < other.v
+var ys = [LtThrows(3), LtThrows(1), LtThrows(2), LtThrows(0)]
+var sortBadLt = Function():
+    ys.sort()
+show("sort with a throwing _lt_", sortBadLt)
+io.print("unchanged:", ys.apply(Function(y): return y.v))
+show("sorted of mixed types", Function(): return sorted([1, "a"]))
+var zs = [5, 1, 4]
+var reverseBad = Function():
+    zs.sort(key = badKey, reverse = True)
+show("reverse sort with a throwing key", reverseBad)
+io.print("unchanged:", zs, sorted(zs))
+
+var screen = io.stdout
+var screenErr = io.stderr
+var outBuffer = io.BytesIO()
+var errBuffer = io.BytesIO()
+io.stdout = outBuffer
+io.stderr = errBuffer
+io.print("to out", 1000 + 1)
+io.write("x")
+io.eprint("to err", 2000 + 2)
+io.stdout = screen
+io.stderr = screenErr
+io.print("captured out:", outBuffer.getvalue())
+io.print("captured err:", errBuffer.getvalue())

@@ -165,8 +165,8 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.lstrip([chars])` | Trim whitespace (or any of `chars`) from the left. |
 | `s.rstrip([chars])` | Trim whitespace (or any of `chars`) from the right. |
 | `s.split([sep][, maxsplit])` | Split into a List at each `sep`, at most `maxsplit` times (the rest stays whole); without `sep` (or `None`) split at whitespace runs, dropping empty parts. |
-| `s.join(iterable)` | Join an iterable of Strings with `s` as the separator. A non-String element throws. |
-| `s.replace(old, new[, count])` | Replace occurrences of `old` with `new`, the first `count` only if given. An empty `old` matches between all characters. |
+| `s.join(iterable)` | Join an iterable of Strings with `s` as the separator. A non-String element throws, and so does a result above 256 MiB (before the piece that would pass it is added). |
+| `s.replace(old, new[, count])` | Replace occurrences of `old` with `new`, the first `count` only if given. An empty `old` matches between all characters. A result above 256 MiB throws before it is built. |
 | `s.startswith(prefix[, start[, end]])` | Whether `s` begins with `prefix` (within an optional code-point window). |
 | `s.endswith(suffix[, start[, end]])` | Whether `s` ends with `suffix` (within an optional code-point window). |
 | `s.find(sub[, start[, end]])` | First index of `sub`, or `-1` if absent. Nothing, not even `""`, is found if `start` lies past the end. |
@@ -183,7 +183,7 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.isupper()` | Whether there are cased characters and all are upper-case. |
 | `s.removeprefix(prefix)` | Drop `prefix` if present. |
 | `s.removesuffix(suffix)` | Drop `suffix` if present. |
-| `s.ljust(width[, fillchar])` | Left-justify to `width` characters, padding with `fillchar` (a space by default). |
+| `s.ljust(width[, fillchar])` | Left-justify to `width` characters, padding with `fillchar` (a space by default). For this and the next three, a `width` up to the length returns `s` unchanged, a negative `width` throws, and so does one above 256 MiB. |
 | `s.rjust(width[, fillchar])` | Right-justify to `width`, padding with `fillchar`. |
 | `s.center(width[, fillchar])` | Center within `width`, padding with `fillchar`. When the padding is uneven, the extra unit goes on the **right** (`"ab".center(5)` → `" ab  "`). |
 | `s.zfill(width)` | Left-pad with zeros to `width` (after a leading sign). |
@@ -251,7 +251,7 @@ io.print(xs[0], xs[-1], xs[1:3])   # => 1 4 [2, 3]
 | `xs.index(x[, start[, end]])` | Index of the first element equal to `x` (throws if absent), within an optional window. |
 | `xs.count(x)` | Number of elements equal to `x`. |
 | `xs.reverse()` | Reverse in place. |
-| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`. If `key` or an element's `_lt_` changes `xs` meanwhile, `sort` throws and `xs` keeps the change. |
+| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`. If `key` or an element's `_lt_` changes `xs` meanwhile, `sort` throws and `xs` keeps the change. If `key` or `_lt_` throws (or two elements cannot be ordered), the error propagates and `xs` is left unchanged. |
 | `xs.extend(iterable)` | Append all elements of an iterable. |
 | `xs.apply(fn)` | A new List with `fn` applied to each element (like `tensor.apply`). |
 | `xs.copy()` | A shallow copy. |

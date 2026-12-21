@@ -29,12 +29,14 @@ for i in range(200):
         message = e
 io.print("Dict insert:", caught, message, len(d))
 var hits = 0
+var lookupMessage = None
 for i in range(50):
     try:
         discard Reentrant() in d
     catch as e:
         hits = hits + 1
-io.print("Dict lookup:", hits)
+        lookupMessage = e
+io.print("Dict lookup:", hits, lookupMessage, len(d))
 
 # the same through a Set: add, clear and pop inside _eq_
 var st = Set()
@@ -110,7 +112,7 @@ class HashInserts:
     var _hash_ = Function(self):
         dh["x"] = 1
         return 0
-show("Dict _hash_ inserts", Function(): return dh.get(HashInserts()))
+show("Dict _hash_ inserts", Function(): return [dh.get(HashInserts()), dh])
 
 # the program keeps working: a mixed batch, 50 times
 var total = 0

@@ -1,10 +1,10 @@
 Dict insert: 200 Dict changed size during a key comparison 1
-Dict lookup: 50
+Dict lookup: 50 Dict changed size during a key comparison 1
 Set add in _eq_ !! Set changed size during a value comparison
 Set clear in _eq_ !! Set changed size during a value comparison
 Set pop in _eq_ !! Set changed size during a value comparison
 Dict clear in _eq_ !! Dict changed size during a key comparison
 Dict popitem in _eq_ !! Dict changed size during a key comparison
 Set == Set !! Set changed size during a value comparison
-Dict _hash_ inserts -> None
+Dict _hash_ inserts -> [None, {'x': 1}]
 batch: 50 2

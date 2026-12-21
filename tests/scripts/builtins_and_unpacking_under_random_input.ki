@@ -77,7 +77,7 @@ for k in range(200):
         failures = failures + 1
     if got == want:
         agreed = agreed + 1
-io.print("unpacking agreed:", agreed, "of 200; failures among them:", failures > 0)
+io.print("unpacking agreed:", agreed, "of 200; failures among them:", failures)
 
 # a starred target takes the rest, however long
 rng = random.Random(11)

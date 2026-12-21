@@ -1,0 +1,46 @@
+# What import() promises in docs/pages/02-language-guide.md#modules beyond the cache and cycles: a private top-level
+# name (_name) is not a member; the bundled stdlib wins over a .ki file of the same name on the import path; a
+# module whose body throws is not cached, so importing it again runs the body again and throws again; a file
+# reached through a path with .. is the module of its plain name; a sub-directory module has the sub-path as
+# its name and class prefix; and a name that is not a String or names nothing throws. Child ki processes run it,
+# with the generated modules on --lib. (imports_cache_modules_and_refuse_cycles.ki covers the cache and cycles.)
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var dir = kc.scratch("imports_private_names_precedence_and_failed_bodies")
+var lib = path.join(dir, "lib")
+discard path.mkdir(path.join(lib, "sub"), existok = True)
+kc.write(path.join(lib, "privmod.ki"), "var _secret = 1\nvar shown = 2\nvar reveal = Function(): return _secret\n")
+kc.write(path.join(lib, "json.ki"), "var dumps = Function(x): return \"the local json.ki\"\n")
+kc.write(path.join(lib, "failing.ki"), "var io = import(\"io\")\nio.print(\"failing body runs\")\nthrow \"body failed\"\n")
+kc.write(path.join(lib, "twice.ki"), "class K:\n    var v = 1\n")
+kc.write(path.join(lib, "sub", "twice.ki"), "class K:\n    var v = 2\n")
+var main = '''var io = import("io")
+var attempt = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+var priv = import("privmod")
+attempt("private member", Function(): return priv._secret)
+io.print("public member and a function reading the private one:", priv.shown, priv.reveal())
+io.print("stdlib first:", import("json").dumps([1]))
+attempt("failing, first", Function(): return import("failing"))
+attempt("failing, again", Function(): return import("failing"))
+var a = import("twice")
+var c = import("../lib/twice")
+var s = import("sub/twice")
+io.print("one module:", id(a) == id(c), String(a), String(c), String(s), type(a.K()), type(c.K()), type(s.K()), id(a) == id(s))
+io.print("by keyword:", import(name = "math").sqrt(4))
+attempt("Integer name", Function(): return import(5))
+attempt("None name", Function(): return import(None))
+attempt("empty name", Function(): return import(""))
+attempt("unknown", Function(): return import("no_such_module_here"))
+'''
+var mainDir = path.join(dir, "main")
+discard path.mkdir(mainDir, existok = True)
+var r = kc.run(mainDir, main, options = ["-w", "--lib", lib])
+io.print("exit", r[0])
+io.print(r[1])
+io.print("stderr:", r[2])
+discard path.rmtree(dir)

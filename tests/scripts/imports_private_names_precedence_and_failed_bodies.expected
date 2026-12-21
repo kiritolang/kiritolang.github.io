@@ -1,0 +1,15 @@
+exit 0
+private member !! module 'privmod' has no member '_secret'
+public member and a function reading the private one: 2 1
+stdlib first: [1]
+failing body runs
+failing, first !! body failed
+failing body runs
+failing, again !! body failed
+one module: True <module twice> <module twice> <module sub/twice> twice:K twice:K sub/twice:K False
+by keyword: 2.0
+Integer name !! import expects a String module name
+None name !! import expects a String module name
+empty name !! no module named ''
+unknown !! no module named 'no_such_module_here'
+stderr: 

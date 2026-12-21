@@ -1,0 +1,29 @@
+# The documented 1000-level limits (docs/pages/12-exceptions.md: comparison, stringify, json.stringify/dumps, and
+# json.parse's nesting) at the boundary: 1000 nested Lists work for every operation, 1001 are refused by every
+# one, so whatever json.dumps writes json.parse reads back. These limits are the same in sanitizer builds (only the
+# parser, call depth and serde limits shrink). json.dumps used to accept 1001 levels (its check ran before the
+# current container joined the active set), writing text json.parse then refused. The values are distinct objects,
+# so no identity shortcut answers ==. (size_and_depth_guards_and_conversions.ki checks 50000 levels.)
+var io = import("io")
+var json = import("json")
+var nest = Function(levels):
+    var x = 0
+    for k in range(levels):
+        x = [x]
+    return x
+var outcome = Function(f):
+    try:
+        discard f()
+        return "ok"
+    catch as e:
+        return String(e)
+for levels in [999, 1000, 1001]:
+    var a = nest(levels)
+    var b = nest(levels)
+    var text = "[" * levels + "0" + "]" * levels
+    io.print(levels, "levels")
+    io.print("  ==", outcome(Function(): return a == b), "/ <", outcome(Function(): return a < b), "/ in", outcome(Function(): return a in [b]))
+    io.print("  String", outcome(Function(): return String(a)))
+    io.print("  json.dumps", outcome(Function(): return json.dumps(a)), "/ json.parse", outcome(Function(): return json.parse(text)))
+var top = nest(1000)
+io.print("round trip at 1000:", json.parse(json.dumps(top)) == top, len(json.dumps(top)))

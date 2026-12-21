@@ -208,7 +208,7 @@ var stringify = Function(value, indent : Integer = 0) -> String:
                 throw "cannot serialize '" + kind + "' to JSON"
             if id(value) in ids:
                 throw "cannot serialize a cyclic structure to JSON"
-            if len(open) > _MAX_DEPTH:
+            if len(open) >= _MAX_DEPTH:
                 throw "structure too deeply nested to serialize to JSON"
             if len(value) == 0:
                 out.append("[]" if kind == "List" else "{}")

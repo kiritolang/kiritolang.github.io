@@ -14,7 +14,10 @@
 // `/` yields a Float (the language-wide "/ is true division" rule), lossy beyond double range exactly
 // as Integer/Integer already is.
 
+#include <algorithm>
+#include <bit>
 #include <climits>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -107,28 +110,6 @@ inline std::vector<uint32_t> mulMag(const std::vector<uint32_t>& a, const std::v
     while (!r.empty() && r.back() == 0) r.pop_back();
     return r;
 }
-inline std::vector<uint32_t> mulSmall(const std::vector<uint32_t>& a, uint32_t m) {
-    if (a.empty() || m == 0) return {};
-    std::vector<uint32_t> r(a.size(), 0);
-    uint64_t carry = 0;
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        uint64_t cur = static_cast<uint64_t>(a[i]) * m + carry;
-        r[i] = static_cast<uint32_t>(cur);
-        carry = cur >> 32;
-    }
-    if (carry) r.push_back(static_cast<uint32_t>(carry));
-    return r;
-}
-inline std::vector<uint32_t> addSmall(std::vector<uint32_t> a, uint32_t v) {
-    uint64_t carry = v;
-    for (std::size_t i = 0; i < a.size() && carry; ++i) {
-        uint64_t cur = static_cast<uint64_t>(a[i]) + carry;
-        a[i] = static_cast<uint32_t>(cur);
-        carry = cur >> 32;
-    }
-    if (carry) a.push_back(static_cast<uint32_t>(carry));
-    return a;
-}
 inline void shiftLeft1(std::vector<uint32_t>& v) {
     uint32_t carry = 0;
     for (std::size_t i = 0; i < v.size(); ++i) {
@@ -147,18 +128,6 @@ inline std::vector<uint32_t> shiftRight1(std::vector<uint32_t> v) {
     }
     while (!v.empty() && v.back() == 0) v.pop_back();
     return v;
-}
-// magnitude divmod by a single 32-bit limb (fast path for base conversion). Returns {quotient, rem}.
-inline std::pair<std::vector<uint32_t>, uint32_t> divmodSmall(const std::vector<uint32_t>& a, uint32_t d) {
-    std::vector<uint32_t> q(a.size(), 0);
-    uint64_t rem = 0;
-    for (std::size_t i = a.size(); i-- > 0;) {
-        uint64_t cur = (rem << 32) | a[i];
-        q[i] = static_cast<uint32_t>(cur / d);
-        rem = cur % d;
-    }
-    while (!q.empty() && q.back() == 0) q.pop_back();
-    return {q, static_cast<uint32_t>(rem)};
 }
 // general magnitude divmod (bit-by-bit long division). b != 0. Returns {quotient, remainder}.
 inline std::pair<std::vector<uint32_t>, std::vector<uint32_t>>
@@ -272,6 +241,18 @@ inline std::vector<uint32_t> shiftedLeft(const std::vector<uint32_t>& mag, std::
             out[i] = (out[i] << shift) | (i > bits / 32 ? out[i - 1] >> (32 - shift) : 0);
     return out;
 }
+// |n| / 2^bits, rounded down (trimmed).
+inline std::vector<uint32_t> shiftedRight(const std::vector<uint32_t>& mag, std::size_t bits) {
+    const std::size_t limbs = bits / 32;
+    const unsigned shift = static_cast<unsigned>(bits % 32);
+    if (limbs >= mag.size()) return {};
+    std::vector<uint32_t> out(mag.begin() + static_cast<std::ptrdiff_t>(limbs), mag.end());
+    if (shift != 0)
+        for (std::size_t i = 0; i < out.size(); ++i)
+            out[i] = (out[i] >> shift) | (i + 1 < out.size() ? out[i + 1] << (32 - shift) : 0);
+    while (!out.empty() && out.back() == 0) out.pop_back();
+    return out;
+}
 // The Float nearest to x / y, whatever the size of the operands. y must not be 0.
 inline double ratio(const Big& x, const Big& y) {
     if (x.isZero()) return y.neg ? -0.0 : 0.0;   // IEEE, like Integer 0 / -1
@@ -296,18 +277,58 @@ inline double ratio(const Big& x, const Big& y) {
 }
 inline double toDouble(const Big& n) { return ratio(n, fromU64(1)); }
 
+// log2(base) when base is a power of two, else 0.
+inline unsigned bitsPerDigit(int base) {
+    return std::has_single_bit(static_cast<unsigned>(base)) ? static_cast<unsigned>(std::countr_zero(static_cast<unsigned>(base))) : 0;
+}
+// The largest power of `base` that fits in a limb, and how many digits it holds: text in any other base is
+// converted a limb-sized chunk of digits at a time, so a conversion makes one pass over the magnitude per chunk
+// instead of per digit (still quadratic in the length, about 9 times fewer passes for decimal).
+inline std::pair<uint32_t, std::size_t> digitChunk(int base) {
+    uint64_t power = static_cast<uint64_t>(base);
+    std::size_t digits = 1;
+    while (power * static_cast<uint64_t>(base) <= UINT32_MAX) { power *= static_cast<uint64_t>(base); ++digits; }
+    return {static_cast<uint32_t>(power), digits};
+}
+// a = a * m + add, in place.
+inline void mulAddSmall(std::vector<uint32_t>& a, uint32_t m, uint32_t add) {
+    uint64_t carry = add;
+    for (uint32_t& limb : a) {
+        const uint64_t cur = static_cast<uint64_t>(limb) * m + carry;
+        limb = static_cast<uint32_t>(cur);
+        carry = cur >> 32;
+    }
+    if (carry) a.push_back(static_cast<uint32_t>(carry));
+}
+// a = a / d in place (trimmed); returns the remainder.
+inline uint32_t divSmallInPlace(std::vector<uint32_t>& a, uint32_t d) {
+    uint64_t rem = 0;
+    for (std::size_t i = a.size(); i-- > 0;) {
+        const uint64_t cur = (rem << 32) | a[i];
+        a[i] = static_cast<uint32_t>(cur / d);
+        rem = cur % d;
+    }
+    while (!a.empty() && a.back() == 0) a.pop_back();
+    return static_cast<uint32_t>(rem);
+}
+
+// The digits of n in `base` (2 to 36), quadratic in the length.
 inline std::string toString(const Big& n, int base = 10) {
     if (n.isZero()) return "0";
     static const char* digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+    std::string s;   // least significant digit first
+    const auto [chunk, perChunk] = digitChunk(base);
     std::vector<uint32_t> m = n.mag;
-    std::string s;
     while (!m.empty()) {
-        auto qr = divmodSmall(m, static_cast<uint32_t>(base));
-        s.push_back(digits[qr.second]);
-        m = qr.first;
+        uint32_t r = divSmallInPlace(m, chunk);
+        // Every chunk but the most significant one is written with its leading zeros.
+        for (std::size_t j = 0; j < perChunk && (r != 0 || !m.empty()); ++j) {
+            s.push_back(digits[r % static_cast<uint32_t>(base)]);
+            r /= static_cast<uint32_t>(base);
+        }
     }
     if (n.neg) s.push_back('-');
-    for (std::size_t i = 0, j = s.size() - 1; i < j; ++i, --j) std::swap(s[i], s[j]);
+    std::reverse(s.begin(), s.end());
     return s;
 }
 inline int digitVal(char c) {
@@ -315,6 +336,38 @@ inline int digitVal(char c) {
     if (c >= 'a' && c <= 'z') return c - 'a' + 10;
     if (c >= 'A' && c <= 'Z') return c - 'A' + 10;
     return -1;
+}
+// The magnitude written by the digits s[from, to) in `base`, all valid. Linear in the length for a base that
+// is a power of two, quadratic for any other; throws once the magnitude passes the size limit.
+inline std::vector<uint32_t> magnitudeOfDigits(const std::string& s, std::size_t from, std::size_t to, int base) {
+    while (from < to && s[from] == '0') ++from;   // leading zeros add nothing, and must not count toward the limit
+    std::vector<uint32_t> mag;
+    if (const unsigned k = bitsPerDigit(base)) {
+        std::size_t bit = 0;
+        for (std::size_t i = to; i-- > from; bit += k) {
+            if (bit / 32 >= mag.size()) {
+                mag.push_back(0);
+                checkSize(mag.size());
+            }
+            const auto d = static_cast<uint32_t>(digitVal(s[i]));
+            mag[bit / 32] |= d << (bit % 32);
+            if (bit % 32 + k > 32) mag.push_back(d >> (32 - bit % 32));   // a digit across two limbs
+        }
+    } else {
+        const auto [chunk, perChunk] = digitChunk(base);
+        for (std::size_t i = from; i < to;) {
+            uint32_t value = 0, scale = 1;
+            for (std::size_t j = 0; j < perChunk && i < to; ++j, ++i) {
+                value = value * static_cast<uint32_t>(base) + static_cast<uint32_t>(digitVal(s[i]));
+                scale *= static_cast<uint32_t>(base);
+            }
+            mulAddSmall(mag, scale, value);
+            checkSize(mag.size());
+        }
+    }
+    while (!mag.empty() && mag.back() == 0) mag.pop_back();
+    checkSize(mag.size());
+    return mag;
 }
 // Parse a signed integer literal. base == 0 auto-detects a 0x/0o/0b prefix (default 10); base 2..36
 // parses in that base with no prefix. Surrounding whitespace is allowed; any other trailing text throws.
@@ -334,18 +387,11 @@ inline Big parseBig(const std::string& s, int base) {
         }
     }
     if (b < 2 || b > 36) throw KiritoError("int: base must be between 2 and 36");
+    const std::size_t first = i;
+    while (i < s.size() && digitVal(s[i]) >= 0 && digitVal(s[i]) < b) ++i;
     Big r;
-    bool any = false;
-    while (i < s.size()) {
-        int d = digitVal(s[i]);
-        if (d < 0 || d >= b) break;
-        r.mag = mulSmall(r.mag, static_cast<uint32_t>(b));
-        r.mag = addSmall(r.mag, static_cast<uint32_t>(d));
-        r.trim();
-        checkSize(r.mag.size());
-        any = true;
-        ++i;
-    }
+    r.mag = magnitudeOfDigits(s, first, i, b);
+    const bool any = i > first;
     while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
     if (!any || i != s.size()) throw KiritoError("int: invalid integer literal '" + s + "'");
     r.neg = neg && !r.isZero();
@@ -360,12 +406,25 @@ inline Big powU64(Big base, uint64_t e) {
     if (bb >= 1 && !(base.mag.size() == 1 && base.mag[0] == 1) &&
         e > (static_cast<uint64_t>(kMaxLimbs) * 32) / bb + 1)
         throw KiritoError("int: pow result too large (exceeds size limit)");
+    // base = odd * 2^twos, so base**e = odd**e * 2^(twos*e): the power of two is a shift, so a power of two
+    // costs time linear in its size (2**n) and any other base multiplies only its odd part.
+    std::size_t twos = 0;
+    while (twos < bb && !((base.mag[twos / 32] >> (twos % 32)) & 1u)) ++twos;
+    const bool negative = base.neg && (e & 1);
+    const uint64_t e0 = e;
+    Big odd{false, twos > 0 ? shiftedRight(base.mag, twos) : base.mag};
     Big result = fromInt64(1);
     while (e) {
-        if (e & 1) result = mul(result, base);
+        if (e & 1) result = mul(result, odd);
         e >>= 1;
-        if (e) base = mul(base, base);
+        if (e) odd = mul(odd, odd);
     }
+    if (twos > 0 && e0 > 0) {
+        result.mag = shiftedLeft(result.mag, twos * static_cast<std::size_t>(e0));
+        result.trim();
+        checkSize(result.mag.size());
+    }
+    result.neg = negative && !result.isZero();
     return result;
 }
 inline Big modpow(const Big& base, const Big& exp, const Big& mod) {

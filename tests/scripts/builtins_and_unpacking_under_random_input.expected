@@ -21,7 +21,7 @@ divmod(-7, 2) -> [-4, 1]
 all([]) -> True
 Dict([]) -> {}
 chr/ord round trips: True wrong: 0
-unpacking agreed: 200 of 200; failures among them: True
+unpacking agreed: 200 of 200; failures among them: 169
 starred right: 100 of 100
 module recursion !! maximum recursion depth exceeded
 after -> 2

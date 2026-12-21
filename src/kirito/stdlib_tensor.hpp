@@ -2501,7 +2501,7 @@ public:
                 if (na.name == "start") { if (hasStart) throw KiritoError("arange() got multiple values for 'start'"); start = fv(na.value, "start"); hasStart = true; }
                 else if (na.name == "stop") { if (hasStop) throw KiritoError("arange() got multiple values for 'stop'"); stop = fv(na.value, "stop"); hasStop = true; }
                 else if (na.name == "step") { if (hasStep) throw KiritoError("arange() got multiple values for 'step'"); step = fv(na.value, "step"); hasStep = true; }
-                else throw KiritoError("arange() got an unexpected keyword argument '" + na.name + "'");
+                else throw unexpectedKeywordError("arange", na.name);
             }
             if (a.size() > 3) throw KiritoError("arange expects 1 to 3 positional arguments");
             if (a.size() == 1 && !hasStop) { stop = fv(a[0], "stop"); hasStop = true; }  // arange(stop) overload

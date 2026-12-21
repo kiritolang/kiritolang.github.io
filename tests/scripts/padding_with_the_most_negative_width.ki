@@ -1,0 +1,73 @@
+# ljust, rjust, center and zfill throw "<name>: width must be non-negative, got <w>" for any negative width, also
+# the most negative Integer (maintainer decision). The pad used to be computed as width - length in int64, which
+# overflows for these widths (undefined behaviour in C++: it wrapped to a huge pad and threw "result too large",
+# or std::bad_alloc for zfill). A width from 0 to the length returns the String unchanged; a larger one pads.
+# Regression test for that overflow; must also hold under UBSan. The seeded random part checks every method
+# against the rule above, written out independently of the implementation.
+var io = import("io")
+var random = import("random")
+var MIN = -9223372036854775807 - 1
+var show = Function(label, f):
+    try:
+        io.print(label, "->", "[" + f() + "]")
+    catch as e:
+        io.print(label, "!!", e)
+show("x.ljust(MIN)", Function(): return "x".ljust(MIN))
+show("x.rjust(MIN)", Function(): return "x".rjust(MIN))
+show("x.center(MIN)", Function(): return "x".center(MIN))
+show("5.zfill(MIN)", Function(): return "5".zfill(MIN))
+show("-5.zfill(MIN)", Function(): return "-5".zfill(MIN))
+show("xy.ljust(MIN + 1)", Function(): return "xy".ljust(MIN + 1))
+show("xyz.center(MIN + 2, *)", Function(): return "xyz".center(MIN + 2, "*"))
+show("é.rjust(MIN, é)", Function(): return "\xe9".rjust(MIN, "\xe9"))
+show("''.ljust(MIN)", Function(): return "".ljust(MIN))
+show("x.ljust(-1)", Function(): return "x".ljust(-1))
+show("''.zfill(-1)", Function(): return "".zfill(-1))
+# The width is checked before the fill character.
+show("x.ljust(-1, ab)", Function(): return "x".ljust(-1, "ab"))
+show("x.ljust(0, ab)", Function(): return "x".ljust(0, "ab"))
+show("x.ljust(0)", Function(): return "x".ljust(0))
+show("x.ljust(1)", Function(): return "x".ljust(1))
+show("x.ljust(2)", Function(): return "x".ljust(2))
+show("''.center(0)", Function(): return "".center(0))
+show("ab.center(5)", Function(): return "ab".center(5))
+show("-5.zfill(2)", Function(): return "-5".zfill(2))
+show("-5.zfill(3)", Function(): return "-5".zfill(3))
+# The most positive width is refused by the size cap, not by the sign check.
+show("x.ljust(MAX)", Function(): return "x".ljust(9223372036854775807))
+
+var expected = Function(method, s, w, fill):
+    if w < 0:
+        return method + ": width must be non-negative, got " + String(w)
+    var pad = w - len(s)
+    if pad <= 0:
+        return s
+    if method == "ljust":
+        return s + fill * pad
+    if method == "rjust":
+        return fill * pad + s
+    if method == "center":
+        return fill * (pad // 2) + s + fill * (pad - pad // 2)
+    if len(s) > 0 and (s[0] == "-" or s[0] == "+"):
+        return s[0] + "0" * pad + s[1:]
+    return "0" * pad + s
+var actual = Function(method, s, w, fill):
+    try:
+        if method == "zfill":
+            return s.zfill(w)
+        return {"ljust": s.ljust, "rjust": s.rjust, "center": s.center}[method](w, fill)
+    catch as e:
+        return String(e)
+var rng = random.Random(20261221)
+var alphabet = ["a", "-", "+", "é", "0", " "]
+var widths = [MIN, MIN + 1, -9223372036854775807, -1000000, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+var mismatches = 0
+for k in range(600):
+    var s = "".join(List(map(Function(i): return rng.choice(alphabet), range(rng.randint(0, 5)))))
+    var w = rng.choice(widths)
+    var method = rng.choice(["ljust", "rjust", "center", "zfill"])
+    var fill = rng.choice(["*", "é", " "])
+    if actual(method, s, w, fill) != expected(method, s, w, fill):
+        mismatches = mismatches + 1
+        io.print("mismatch", method, "[" + s + "]", w, "[" + fill + "]")
+io.print("random cases:", 600, "mismatches:", mismatches)

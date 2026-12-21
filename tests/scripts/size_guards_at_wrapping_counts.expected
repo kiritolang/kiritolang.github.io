@@ -1,0 +1,31 @@
+x * (2**32 + 1) !! repeated String too large
+[0] * (2**32 + 1) !! repeated List too large
+Bytes * (2**32 + 1) !! repeated Bytes too large
+ljust(2**32 + 1) !! ljust width too large
+rjust(2**32 + 2) !! rjust width too large
+center(2**32 + 2) !! center width too large
+zfill(2**32 + 3) !! zfill width too large
+format width 2**32 + 1 !! format width too large
+format precision 2**32 + 1 !! format precision too large
+range(2**32 + 1) !! range too large
+range(2**31) !! range too large
+abcd * 2**62 !! repeated String too large
+2**62 * abcd !! repeated String too large
+abcd * 2**30 !! repeated String too large
+4 bytes * 2**62 !! repeated String too large
+astral * 2**62 !! repeated String too large
+[1, 2, 3, 4] * 2**62 !! repeated List too large
+[1, 2, 3, 4] * 2**30 !! repeated List too large
+Bytes(4) * 2**62 !! repeated Bytes too large
+Bytes(4) * 2**30 !! repeated Bytes too large
+ab * (2**63 - 1) !! repeated String too large
+x * (2**28 + 1) !! repeated String too large
+ab * (2**27 + 1) !! repeated String too large
+[0] * (2**28 + 1) !! repeated List too large
+ljust(2**28 + 1) !! ljust width too large
+ljust(2**27 + 2, 2-byte fill) !! ljust result too large
+center(2**26 + 2, 4-byte fill) !! center result too large
+zfill(2**28 + 1) !! zfill width too large
+format width 2**28 + 1 !! format width too large
+List(range(2**28 + 1)) !! range too large
+[] [] 0 [] []

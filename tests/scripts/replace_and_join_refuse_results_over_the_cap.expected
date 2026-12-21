@@ -1,0 +1,18 @@
+4 matches to the cap -> True
+4 matches one past the cap !! replace result too large
+count keeps it at the cap -> True
+all 8 are past the cap !! replace result too large
+count 3 of 5 -> 201326597
+empty pattern below the cap -> True
+empty pattern past the cap !! replace result too large
+shrinking is never refused -> y
+join to the cap -> True
+join one past !! join result too large
+join separator past !! join result too large
+join lazy source past !! join result too large
+join non-String at the cap !! join requires a String
+-a-b-c- -a-b-c- -a-bc x
+[] .h.é.llo bbbba
+xx xa bbb aaa
+abababab x ee a, b
+[] [] a-b-c ac

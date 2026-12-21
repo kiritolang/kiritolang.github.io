@@ -1,12 +1,12 @@
-method m2() => function missing required argument 'a'
-call M()() => function missing required argument 'a'
-index M()[1] => function missing required argument 'j'
+method m2() => m2() missing required argument 'a'
+call M()() => _call_() missing required argument 'a'
+index M()[1] => _getitem_() missing required argument 'j'
 store x[1] = 3 => '_setitem_' takes 1 positional argument(s) but 2 were given
-M() + 1 => function missing required argument 'p'
--M() => function missing required argument 'extra'
+M() + 1 => _add_() missing required argument 'p'
+-M() => _neg_() missing required argument 'extra'
 M() == 1 => '_eq_' takes 0 positional argument(s) but 1 were given
-len(M()) => function missing required argument 'x'
-String(M()) => function missing required argument 'x'
+len(M()) => _len_() missing required argument 'x'
+String(M()) => _str_() missing required argument 'x'
 1 in M() => '_contains_' takes 0 positional argument(s) but 1 were given
-Bool(M()) => function missing required argument 'x'
-{M(): 1} => function missing required argument 'x'
+Bool(M()) => _bool_() missing required argument 'x'
+{M(): 1} => _hash_() missing required argument 'x'

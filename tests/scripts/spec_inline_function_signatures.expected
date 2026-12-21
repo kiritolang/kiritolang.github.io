@@ -5,16 +5,16 @@
 error: argument 'w' must be Integer, got String
 error: argument 'h' must be one of [Integer, Float], got String
 error: function must return Integer, got Float
-error: function missing required argument 'w'
+error: area() missing required argument 'w'
   eval 1
   eval 2
   eval 3
 error: 'area' takes 2 positional argument(s) but 3 were given
   eval 1
   eval 2
-error: function got multiple values for argument 'w'
+error: area() got multiple values for argument 'w'
   eval 2
-error: function got an unexpected keyword argument 'nosuch'
+error: area() got an unexpected keyword argument 'nosuch'
 error: argument 'a' must be String, got Integer
 error: division by zero
 error: argument 'a' must be String, got Integer

@@ -1,7 +1,8 @@
 # Where an uncaught error points (FILE:LINE:COL as a child ki reports it): an error inside an f-string placeholder
 # names the placeholder itself, on its own physical line, at any offset within the literal and in a triple-quoted
-# f-string, for a runtime error and an undefined name alike; a _bool_ that returns no Bool points at the if or
-# while condition. (Moved from tests/unit/test_fstring.cpp and the errLine cases of test_audit_v112.cpp.)
+# f-string, for a runtime error and an undefined name alike; a _bool_ that returns no Bool is reported on the line of the
+# if or while, at its keyword (and at the `if` or `not` of an expression), not at 0:0. (Moved from
+# tests/unit/test_fstring.cpp and the errLine cases of test_audit_v112.cpp.)
 var io = import("io")
 var path = import("path")
 var kc = import("kichild")

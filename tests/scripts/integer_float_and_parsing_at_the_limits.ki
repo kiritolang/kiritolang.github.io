@@ -1,0 +1,85 @@
+# Integer and Float arithmetic, modular pow, comb/perm, round and Integer()/Float() text at the edges of their ranges:
+# floor division and modulo with both ends of the Integer range (the quotient rounds toward negative infinity, the
+# remainder takes the divisor's sign), the largest powers that fit and the first that does not, a modulus near
+# 2**63, the largest comb/perm results and the first too large, round's documented ties (away from zero) and its
+# Integer range, Float to Integer at exactly -2**63 and just below 2**63, and the text forms Integer() and Float()
+# accept and refuse at the range limits. Expected values come from Python where Kirito follows it, and from
+# docs/pages/08-builtins.md where it does not (Bool is no number, round's ties, no '_' in numeric text).
+# Complements adversarial_operations_fail_cleanly.ki and size_and_depth_guards_and_conversions.ki.
+var io = import("io")
+var math = import("math")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", String(e).replace("\x00", "<NUL>"))
+# the text of a String with a NUL shown as <NUL>, so no raw NUL reaches the expected output
+var visible = Function(text): return "'" + text.replace("\x00", "<NUL>") + "'"
+var MAX = 9223372036854775807
+var MIN = -MAX - 1
+
+# floor division and modulo with the ends of the range
+io.print(MIN // 1, MIN % 1, MIN // MAX, MIN % MAX, MAX // MIN, MAX % MIN, MIN // MIN, MIN % MIN, MAX // -1)
+io.print(divmod(7, -2), divmod(-7, 2), divmod(MAX, 2), divmod(MIN, 2), divmod(7.5, 2), divmod(-7.5, 2))
+show("divmod(MIN, -1)", Function(): return divmod(MIN, -1))
+show("divmod(1.0, 0.0)", Function(): return divmod(1.0, 0.0))
+show("1 // 0.0", Function(): return 1 // 0.0)
+show("1 % 0.0", Function(): return 1 % 0.0)
+
+# powers: the largest that fit, and the first that does not
+io.print((-2) ** 63 == MIN, (-1) ** MAX, 0 ** 0, MIN ** 1, 2 ** -1, 3 ** 39, (-3) ** 39)
+show("3 ** 40", Function(): return 3 ** 40)
+
+# Float floor division and modulo keep the sign rules; inf - inf is nan; a Float result too large is inf
+io.print(-0.0 // 1.0, 5.0 % -3.0, -7.5 // 2, -0.0 % 1.0, 7.0 % 2.5, -1.0 % 3.0, Float("inf") - Float("inf"), 1e308 * 10.0)
+
+# modular pow with a modulus near 2**63; a modulus must be a positive Integer
+io.print(pow(MIN, 2, MAX), pow(MAX, MAX, MAX - 1), pow(5, 3, 1), pow(MAX - 1, MAX, MAX), pow(2, 64, MAX), pow(-1, MAX, MAX))
+show("pow(3, 2, -5)", Function(): return pow(3, 2, -5))
+show("pow(2, 10, MIN)", Function(): return pow(2, 10, MIN))
+show("pow(2.0, 2, 5)", Function(): return pow(2.0, 2, 5))
+show("pow(2, 2.0, 5)", Function(): return pow(2, 2.0, 5))
+show("pow(2, 2, 5.0)", Function(): return pow(2, 2, 5.0))
+
+# comb and perm: the largest results, the first too large, empty selections, and non-Integers (a Bool is no number)
+io.print(math.comb(66, 33), math.comb(MAX, 1), math.comb(MAX, MAX - 1), math.perm(20, 20), math.perm(MAX, 1))
+io.print(math.perm(5, 6), math.perm(5), math.comb(5, 6), math.comb(0, 1), math.comb(0, 0))
+show("comb(67, 33)", Function(): return math.comb(67, 33))
+show("comb(MAX, 2)", Function(): return math.comb(MAX, 2))
+show("perm(21, 21)", Function(): return math.perm(21, 21))
+show("comb(5, -1)", Function(): return math.comb(5, -1))
+show("comb(1.0, 1)", Function(): return math.comb(1.0, 1))
+show("comb(True, 1)", Function(): return math.comb(True, 1))
+
+# round: ties go away from zero; with ndigits the result is a Float; the Integer form has the Integer range
+io.print(round(0.5), round(-0.5), round(1.5), round(-1.5), round(2.5), round(-2.5), round(2.675, 2))
+io.print(round(15, -1), round(25, -1), round(-25, -1), round(1.5, -1), round(9.2e18))
+show("round(9.3e18)", Function(): return round(9.3e18))
+show("round(-9.3e18)", Function(): return round(-9.3e18))
+
+# Float to Integer at the ends of the range: -2**63 is exact, 2**63 is one past the end
+io.print(Integer(9223372036854774784.0), Integer(-9223372036854775808.0), math.floor(-9223372036854775808.0), math.ceil(-9223372036854775808.0))
+show("Integer(2.0 ** 63)", Function(): return Integer(2.0 ** 63))
+show("floor(-9.3e18)", Function(): return math.floor(-9.3e18))
+
+# Integer() text: case-insensitive prefixes, a sign, surrounding whitespace, the exact range in every base
+var integers = ["0X1f", "0B1", "0O7", "+0x10", "\t12\n", "00", "007", "-0", "9223372036854775807", "-9223372036854775808",
+                "0x7fffffffffffffff", "-0x8000000000000000", "-0b1" + "0" * 63]
+var accepted = []
+for text in integers:
+    accepted.append(Integer(text))
+io.print(accepted)
+for text in ["9223372036854775808", "-9223372036854775809", "0x8000000000000000", "0b1" + "0" * 63, "1_000", "0x_1",
+             "0b", "0o8", "--5", "+ 5", "0x-5", "1\x00", chr(1635)]:
+    show("Integer " + visible(text), Function(): return Integer(text))
+
+# Float() text: special values in any case, overflow to inf, underflow to 0, the smallest denormal, -0.0
+var floats = []
+for text in ["nan", "NaN", "inf", "-inf", "Infinity", "-INFINITY", "1e400", "-1e400", "1e-400", "+.5", " 1.5 ", "-0.0"]:
+    floats.append(Float(text))
+io.print(floats, Float("5e-324").repr(), Float("2.2250738585072014e-308").repr(), Float("5e-324") > 0.0)
+for text in ["1_0", "0x10", "0x1p4", ".", "e5", "1.5\x00", "nan(1)", "", "--1"]:
+    show("Float " + visible(text), Function(): return Float(text))
+
+# a Bool converts explicitly
+io.print(Integer(True), Integer(False), Float(True), Float(False))

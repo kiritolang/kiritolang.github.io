@@ -182,6 +182,10 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
         const Object* op = &vm.arena().deref(h);
         auto found = ids.find(op);
         if (found != ids.end()) return found->second;
+        // Ids are 32-bit in both formats (and UINT32_MAX marks a bad id on load), so a graph that would
+        // need more is refused rather than given ids that wrap onto other values.
+        if (nodes.size() >= UINT32_MAX)
+            throw KiritoError(std::string("cannot ") + verb + ": more than " + std::to_string(UINT32_MAX - 1) + " values");
         uint32_t id = static_cast<uint32_t>(nodes.size());
         ids[op] = id;
         nodes.emplace_back();   // reserve the slot first, so a reference back here (a cycle) resolves

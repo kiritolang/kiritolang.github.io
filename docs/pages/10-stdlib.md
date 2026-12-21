@@ -578,6 +578,11 @@ Arbitrary-precision integers: the `BigInt` type, exact integer functions, and pr
 Every argument of these functions, except `fromstring`, `bits`, `rounds` and `maxdegree`, is a `BigInt`, an
 Integer or a Bool; a Float throws. A result that would need more than about 10 million decimal digits throws.
 
+Cost, for numbers of n digits: addition, subtraction and comparison are linear; multiplication, division,
+`String(n)` and parsing text in a base that is not a power of two are quadratic (a million decimal digits take
+about two seconds to parse); text in base 2, 4, 8, 16 or 32 parses in linear time; `**` takes O(log e)
+multiplications of the odd part of the base, and a power of two (`int.big(2) ** n`) is linear.
+
 - `BigInt(value) → BigInt` — from an Integer, another BigInt, or a String: decimal, or with a `0x`/`0o`/`0b`
   prefix, with an optional sign and surrounding spaces (alias `big`).
 - `fromstring(s: String, base: Integer = 10) → BigInt` — parse in base 2 to 36, without a prefix.
@@ -2206,7 +2211,10 @@ overflow gives `inf`.
 - `det(t: Tensor)` — the determinant, as a number; `0.0` for a singular matrix.
 - `trace(t: Tensor)` — the sum of the diagonal, as a number.
 - `norm(t: Tensor, ord: Number = 2) → Float` — the vector norm of **all elements**; for a matrix and `ord = 2`
-  the Frobenius norm. `0` counts the non-zero elements, and `math.inf` gives the largest magnitude.
+  the Frobenius norm. `0` counts the non-zero elements, `math.inf` gives the largest magnitude and
+  `-math.inf` the smallest; any other `ord` gives `(Σ |xᵢ|^ord)^(1/ord)`. The norm of an empty Tensor is `0.0`
+  for an `ord` ≥ 0 and for `-math.inf` (where the smallest of no magnitudes is taken as `0.0`), and `inf` for a
+  negative finite `ord`.
 - `outer(a: Tensor, b: Tensor) → Tensor` — all products of an element of `a` and one of `b`, as a matrix.
 - `inner(a: Tensor, b: Tensor) → Tensor` — the sum of products over the last dimension of both.
 - `kron(a: Tensor, b: Tensor) → Tensor` — the Kronecker product of two matrices.

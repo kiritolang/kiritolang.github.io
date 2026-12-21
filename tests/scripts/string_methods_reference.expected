@@ -89,7 +89,7 @@
 "abc".center(4) => abc 
 "a".center(4, "-") => -a--
 "ab".center(1) => ab
-"ab".ljust(-3) => ab
+"ab".ljust(-3) => ERR ljust: width must be non-negative, got -3
 "42".zfill(5) => 00042
 "-42".zfill(5) => -0042
 "+42".zfill(5) => +0042

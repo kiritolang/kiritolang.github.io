@@ -282,9 +282,6 @@ class Instance(Box):
         var method = self.cls.find("_call_")
         if method == None:
             throw self.lacks("_call_")
-        # Keywords reach only a Kirito function: a native one, a class or a bound method takes positionals.
-        if kwargs and type(method) != FUNCTION:
-            throw "'" + self.cls.name + "' _call_ does not accept keyword arguments"
         return method.call([self] + args, kwargs, 1)
 
     # A native type has no private members to speak of, and its operators are not methods.
@@ -490,9 +487,11 @@ var requireKnownTypeName = Function(St, name, where):
     throw "unknown type '" + name + "' in " + where + " (name a built-in type or a class that exists)"
 
 # ---- calls ----
+# How an arity message names its callee: `name()`, or `function` for an anonymous one.
+var calleeLabel = Function(name): return "function" if name == "" else name + "()"
 var callValue = Function(f, args, kwargs):
     if type(f) in PLAIN:
-        throw "type '" + type(f) + "' is not callable"
+        throw "type '" + type(f) + "' is not callable" + (" with keyword arguments" if len(kwargs) > 0 else "")
     return f.call(args, kwargs, 0)
 
 # Bind the arguments of a guest function into its new frame, in parameter order.
@@ -526,9 +525,9 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
             if param["name"] == pair[0]:
                 at = i
         if at < 0:
-            throw "function got an unexpected keyword argument '" + pair[0] + "'"
+            throw calleeLabel(code.name) + " got an unexpected keyword argument '" + pair[0] + "'"
         if at < len(args) or at in named:
-            throw "function got multiple values for argument '" + pair[0] + "'"
+            throw calleeLabel(code.name) + " got multiple values for argument '" + pair[0] + "'"
         named[at] = pair[1]
     for i, param in enumerate(params):
         var value = None
@@ -541,7 +540,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
                 param["compiled"] = code.St["compileexpression"](param["default"], code.node["file"])
             value = param["compiled"](frame)        # sees the parameters already bound
         else:
-            throw "function missing required argument '" + param["name"] + "'"
+            throw calleeLabel(code.name) + " missing required argument '" + param["name"] + "'"
         if len(param["ann"]) > 0 and not code.native and not satisfies(value, param["ann"]):
             throw "argument '" + param["name"] + "' must be " + describeAnnotation(param["ann"]) + ", got " + typeName(value)
         frame.append(value)
@@ -549,7 +548,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame):
 # The frame values of a variadic stand-in, or the arguments unchanged if too few were given.
 var collectArguments = Function(code, args, kwargs):
     if len(kwargs) > 0 and not code.named:
-        throw "this callable does not accept keyword arguments"
+        throw calleeLabel(code.name) + " got an unexpected keyword argument '" + kwargs[0][0] + "'"
     var fixed = code.arity - (2 if code.named else 1)
     if len(args) < fixed:
         return args

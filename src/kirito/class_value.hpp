@@ -105,6 +105,9 @@ public:
     // Instantiate, forwarding keyword arguments to `_init_` (so `C(x, y = 1)` works). `call` above
     // delegates here with no named args. Defined in runtime.hpp.
     Handle callFull(KiritoVM&, std::span<const Handle> positional, std::span<const NamedArg> named);
+    Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) override {
+        return callFull(vm, args, named);
+    }
 };
 
 // An instance of a user class: its own attribute table plus a handle to its class for method
@@ -158,7 +161,7 @@ public:
     Handle binary(KiritoVM&, BinOp, Handle self, Handle rhs) override;
     Handle unary(KiritoVM&, UnOp, Handle self) override;
     Handle call(KiritoVM&, std::span<const Handle> args) override;
-    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg> named);  // _call_ + kwargs
+    Handle callKw(KiritoVM&, std::span<const Handle> args, std::span<const NamedArg> named) override;  // _call_
     Handle getItem(KiritoVM&, std::span<const Handle> keys) override;
     void setItem(KiritoVM&, std::span<const Handle> keys, Handle value) override;
     Handle slice(KiritoVM&, Handle start, Handle stop, Handle step) override;  // -> _getitem_(Slice)

@@ -22,7 +22,7 @@
 set 1 2
 set slice(1, 3, None) [9]
 26 [1, 5]
-27 ERR function missing required argument 'a'
+27 ERR _call_() missing required argument 'a'
 29 ERR 'BadIter' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
 30 ERR <StopIteration object>
 in 1

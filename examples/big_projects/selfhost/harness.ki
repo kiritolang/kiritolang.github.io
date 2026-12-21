@@ -34,6 +34,7 @@ var TLS = "OpenSSL"
 # A guest call nests several host calls, so a guest program reaches only a fraction of the host's 1000 nested calls.
 var DEPTH = "recursion deeper than the host's call limit allows a guest"
 var SCALE = "a native complexity check: its 65536-bit loops through an interpreted interpreter take far over the time budget"
+var DIGITS = "a native complexity check: millions of digits through the interpreted int module take far over the time budget"
 var NATIVEMEMORY = "the native collector's handling of native buffers, measured as the process's peak memory: a guest's values are guest Lists"
 var RAWSTDIN = "standard input that is not UTF-8: a guest's standard input is a String, which cannot hold it"
 var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS, "scripts/probe_http_client_abuse": SOCKETS,
@@ -43,7 +44,8 @@ var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS,
     "scripts/socket_error_paths_on_loopback": SOCKETS, "scripts/path_and_sys_inputs_are_checked": SOCKETS,
     "scripts/crypto_and_tls_without_openssl_say_so": SOCKETS, "scripts/net_socket_loopback_primitives": SOCKETS,
     "scripts/net_socket_fails_when_descriptors_run_out": SOCKETS, "scripts/getaddrinfo_without_a_type_lists_stream_and_dgram": SOCKETS,
-    "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH, "scripts/bits_wide_operations_scale": SCALE, "scripts/gc_discarded_large_values_are_reclaimed": NATIVEMEMORY,
+    "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH, "scripts/bits_wide_operations_scale": SCALE,
+    "scripts/bigint_text_in_power_of_two_bases_is_linear": DIGITS, "scripts/gc_discarded_large_values_are_reclaimed": NATIVEMEMORY,
     "scripts/exceptions_deep": DEPTH, "scripts/recursion_limit_recovery_and_closures": DEPTH,
     "scripts/import_nesting_depth_and_paths": DEPTH, "scripts/stdin_text_refuses_invalid_utf8": RAWSTDIN,
     "scripts/socket_timeouts_say_timed_out_after_the_limit": SOCKETS, "scripts/tls_handshake_with_a_silent_peer_times_out": TLS,

@@ -487,7 +487,9 @@ class BitsType:
         # The Integer range of the kind, clipped to the Integer range: a quick test before the exact one.
         self._lowest = max(_SMALLEST, -(2 ** (width - 1))) if signed and width <= 63 else (_SMALLEST if signed else 0)
         self._highest = (2 ** (width - 1) - 1 if signed else (2 ** (width - 1) - 1) * 2 + 1) if width <= 63 else _LARGEST
-    var _call_ = Function(self, _rest):
+    var _call_ = Function(self, _rest, _named):
+        for name in _named:
+            throw self._name + "() got an unexpected keyword argument '" + name + "'"
         if len(_rest) != 1:
             throw self._name + "() takes exactly 1 argument, got " + String(len(_rest))
         var value = _rest[0]
