@@ -1,0 +1,39 @@
+# A worker finds the spawned function by its position in the source, so the search must descend into every construct
+# that can hold a function literal: a switch case and its default, a conditional expression, a slice, a List literal.
+# Also: waits without a timeout block until a worker answers, and a missing member of each primitive is reported.
+var parallel = import("parallel")
+var io = import("io")
+var time = import("time")
+
+var pick = Function(k):
+    switch k:
+        case 1:
+            return Function(x): return x + 1
+        default:
+            return Function(x): return x + 2
+var cond = Function(flag): return (Function(x): return x * 10) if flag else (Function(x): return x * 20)
+var inslice = Function(xs): return xs[(Function(): return 1)():]
+var inlist = [Function(x): return x - 1, Function(x): return x - 2]
+var sliced = [10, 20, 30][(Function(): return 0)():(Function(x): return x)(2)]
+var pairfirst, pairsecond = (Function(): return 1)(), 2
+var late = Function(q, e, s):
+    time.sleep(0.2)
+    q.put("queued")
+    e.set()
+    s.release()
+
+if argmain:
+    io.print(parallel.spawn(pick(1), 5).join(), parallel.spawn(pick(9), 5).join())
+    io.print(parallel.spawn(cond(True), 2).join(), parallel.spawn(cond(False), 2).join())
+    io.print(parallel.spawn(inlist[0], 7).join(), parallel.spawn(inlist[1], 7).join(), inslice([1, 2, 3]), sliced)
+    var q = parallel.Queue()
+    var e = parallel.Event()
+    var s = parallel.Semaphore(0)
+    var t = parallel.spawn(late, q, e, s)
+    io.print(q.get(), e.wait(), s.acquire())
+    discard t.join()
+    for obj in [q, parallel.Lock(), e, s, parallel.Barrier(1)]:
+        try:
+            discard obj.nosuch
+        catch as err:
+            io.print(err)

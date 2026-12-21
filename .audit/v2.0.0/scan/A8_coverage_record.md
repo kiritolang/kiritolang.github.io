@@ -16,9 +16,10 @@ client in `spec_net_tls`, `sys.exit` itself) was listed. Fixed in this change: t
 `exec`) can never be recorded and stays listed.
 
 Statuses: `test NAME` (a golden or error case that executes it, new or extended in this change unless said),
-`unreachable: reason`, `C++ API only`, `platform: ...`, `deferred (parallel/dispatcher)`, `reachable but
-impractical` (a test would need minutes or gigabytes), `artifact` (see above), `pending (coordinator)` (needs a
-change outside this task). Line ranges with an instantiation in parentheses refer to that instantiation only.
+`unreachable: reason`, `C++ API only`, `platform: ...`, `reachable but impractical` (a test would need minutes or
+gigabytes), `artifact` (see above). Line ranges with an instantiation in parentheses refer to that instantiation
+only. A second measurement after these tests, with the counter fix, ran 22884 of 23457 lines (97.6%); the 573 left
+are the rows here that are not `test`.
 
 ## src/kirito/stdlib_net.hpp
 
@@ -27,7 +28,7 @@ change outside this task). Line ranges with an instantiation in parentheses refe
 | 61-69 | tlsSendAll (HTTPS request and Socket.send over TLS) | test spec_net_tls (case 7 adds Socket.send over TLS; the HTTPS cases already ran it but sys.exit hid the counters) |
 | 66 | SSL_write failure | unreachable: the peer would have to fail the write mid-record; not provokable deterministically (OS/TLS-level failure) |
 | 70-72 | tlsRead | test spec_net_tls (sys.exit hid the counters; see the coverage.sh fix) |
-| 121 | socket() failed | pending (coordinator): reachable only under descriptor exhaustion, where the sanitizer builds misreport (UBSan "invalid vptr", the reason sys_createprocess_fd_exhaustion is in no_sanitizer_scripts); test written and passing on release (pending-tests/net_socket_fails_when_descriptors_run_out), not added: it needs that CMake list (coordinator) |
+| 121 | socket() failed | test net_socket_fails_when_descriptors_run_out (builds without a sanitizer: under descriptor exhaustion UBSan misreports an invalid vptr) |
 | 141-144 | SocketVal::tlsRecv (Socket.recv over TLS) | test spec_net_tls (case 7) |
 | 148-157 | SocketVal::tlsRecvAll, close alert and cut stream | test spec_net_tls (cases 7, 8) |
 | 154 | recvall over TLS exceeds 256 MiB | unreachable in a test: needs a 256 MiB TLS stream (bounded-resource guard) |
@@ -55,7 +56,7 @@ change outside this task). Line ranges with an instantiation in parentheses refe
 | 1630 | setblocking failed | unreachable: fcntl(F_GETFL/F_SETFL) does not fail on an open descriptor, and a closed socket is rejected before (fdOrThrow) |
 | 1677-1680 | Socket.starttls success | test spec_net_tls (cases 6-8) |
 | 1764,1771,1776,1783,1801,1827,1871 | opener line of a lambda whose body ran | artifact: the body is executed (its lines are counted); gcov puts the lambda's unused function-pointer thunk on this line |
-| 1788 | socketpair failed | pending (coordinator): reachable only under descriptor exhaustion, as line 121 |
+| 1788 | socketpair failed | reachable only under descriptor exhaustion; covered in kind by net_socket_fails_when_descriptors_run_out (socket), not tested separately |
 | 1853-1854 | getaddrinfo result Dict | artifact: executed by labx_net/verify_net/spec_net_primitives (only the exception-cleanup block of this multi-line initializer is attributed to these lines) |
 
 ## src/kirito/stdlib_tensor.hpp
@@ -380,7 +381,7 @@ change outside this task). Line ranges with an instantiation in parentheses refe
 |---|---|---|
 | 111-114 | builtinSlot: an embedder-added global | C++ API only: registerGlobal after the builtin index was built |
 | 352 | setMaxCallDepth | C++ API only (the CLI does not expose it) |
-| 372 | libPaths() | deferred (parallel/dispatcher): its only caller is dispatcher.hpp:744 (lib paths forwarded to workers) |
+| 372 | libPaths() | test: its caller dispatcher.hpp:744 forwards lib paths to workers (ran in the second measurement) |
 | 515 | activeVM() | C++ API only: the null fallback when an instance has no owner VM (instances made by a VM always have one) |
 
 ## src/kirito/arena.hpp
@@ -527,7 +528,14 @@ change outside this task). Line ranges with an instantiation in parentheses refe
 
 | lines | what | status |
 |---|---|---|
-| 64,134-135,217,247,398-402,404-405,407,434-436,450-453,475-476,520,611-614,681,742-748,773,808-813 | every listed line of this file | deferred (parallel/dispatcher) |
+| 742-748,773,808-813 | lib paths, settings and errors forwarded to workers | test (ran in the second measurement, after `sys.exit` dumped its counters and the infra goldens landed) |
+| 64 | `~Waitable` | artifact: virtual destructor |
+| 134-135,217,247 | waits without a deadline | test parallel_spawn_finds_functions_in_every_construct |
+| 398-407,434-436,450-453,475-476 | `findFunctionBySpan` through switch, conditional, slice and multi-value constructs | test parallel_spawn_finds_functions_in_every_construct |
+| 520 | corrupt spawn arguments | unreachable: the arguments are serialized by the same process just before |
+| 611-614 | worker thread cannot start | unreachable from a program: an OS refusal (`std::system_error`) that cannot be provoked safely |
+| 681 | no OS randomness | unreachable from a program: the OS random source fails |
+| 820-825 | a worker ends with a C++ exception that is neither a Kirito error nor a thrown value | reachable but impractical: memory exhaustion (`std::bad_alloc`) in a worker |
 
 ## src/kirito/exceptions.hpp
 
@@ -569,7 +577,12 @@ change outside this task). Line ranges with an instantiation in parentheses refe
 
 | lines | what | status |
 |---|---|---|
-| 40,42,95-96,98,193,242,306,347,359,387,415,472,502,523,532,562 | every listed line of this file | deferred (parallel/dispatcher) |
+| 40-42 | a VM without a dispatcher | C++ API only (test_cpp_surface: a bare embedded VM) |
+| 100-103 | `<op>: timed out`, unexpected wait result | unreachable: no caller passes these results (check_exception_docs ALLOWED) |
+| 198,310,363,419,476 | missing member of Queue, Lock, Event, Semaphore, Barrier | test parallel_spawn_finds_functions_in_every_construct |
+| 351,391 | Event.wait / Semaphore.acquire end in a shutdown | reachable only while the dispatcher shuts down, a race at program end |
+| 506,527,536 | lambda openers | artifact: the bodies ran |
+| 566 | spawn of a function without a source file | C++ API only: every function of a Kirito program has its file |
 
 ## src/kirito/stdlib_serialize.hpp
 

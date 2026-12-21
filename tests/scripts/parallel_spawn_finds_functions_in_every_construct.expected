@@ -1,0 +1,9 @@
+6 7
+20 40
+6 5 [2, 3] [10, 20]
+queued True True
+type 'Queue' has no attribute 'nosuch'
+type 'Lock' has no attribute 'nosuch'
+type 'Event' has no attribute 'nosuch'
+type 'Semaphore' has no attribute 'nosuch'
+type 'Barrier' has no attribute 'nosuch'
