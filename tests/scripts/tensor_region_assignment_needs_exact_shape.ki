@@ -1,0 +1,31 @@
+# A region (an index with a slice, "..." or None) takes a number for every element, or a tensor of exactly the
+# region's shape: a one-element tensor is not broadcast either (docs/tensor, "there is no broadcasting").
+var io = import("io")
+var T = import("tensor")
+var c = import("complex")
+var a = T.zeros([2, 3])
+var assign = Function(label, f):
+    try:
+        f()
+        io.print(label, "->", a)
+    catch as e:
+        io.print(label, "!!", e)
+var put = Function(value):
+    a[:, 0] = value
+assign("size-1 tensor into a column", Function(): put(T.Tensor([8.0])))
+assign("0-d tensor into a column", Function(): put(T.Tensor(8.0)))
+assign("1x1x1 tensor into everything", Function():
+    a[:, :] = T.Tensor([[[5.0]]]))
+assign("number into a column", Function(): put(7))
+assign("column of its shape", Function(): put(T.Tensor([1.0, 2.0])))
+assign("size-1 tensor into a size-1 region", Function():
+    a[0:1, 2] = T.Tensor([9.0]))
+assign("row with ellipsis", Function():
+    a[1, ...] = T.Tensor([3.0, 4.0, 5.0]))
+var z = T.Tensor([1.0, 2.0], dtype = "Complex")
+try:
+    z[0:2] = T.Tensor([5.0], dtype = "Complex")
+catch as e:
+    io.print("complex size-1 !!", e)
+z[0:2] = c.of(0, 1)
+io.print(z)

@@ -1449,7 +1449,7 @@ inline Handle nonzeroT(KiritoVM& vm, Handle ah) {
 inline Handle searchsortedT(KiritoVM& vm, Handle aH, Handle vH) {
     warnDetach(vm, "searchsorted()", asT(vm, aH));
     const FT& a = reqFloat(asT(vm, aH), "searchsorted");
-    if (a.ndim() != 1) throw KiritoError("searchsorted: the first tensor must be 1-D and sorted");
+    if (a.ndim() != 1) throw KiritoError("searchsorted: the first tensor must be 1-D");
     const Object& vo = vm.arena().deref(vH);
     if (const auto* tv = dynamic_cast<const TensorVal*>(&vo)) {
         const FT& v = reqFloat(*tv, "searchsorted");
@@ -1526,6 +1526,19 @@ inline Handle crossT(KiritoVM& vm, Handle aH, Handle bH) {
     out.data[2] = af.data[0] * bf.data[1] - af.data[1] * bf.data[0];
     return make(vm, std::move(out));
 }
+// Labels are ASCII letters. Anything else is rejected rather than read as a label: "..." would silently be a
+// diagonal, and a typo such as "i-j" three labels.
+inline void checkEinsumLabels(std::string_view labels) {
+    if (labels.find('.') != std::string_view::npos) throw KiritoError("einsum: '...' is not supported");
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        const char ch = labels[i];
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) continue;
+        std::size_t end = i + 1;   // quote a non-ASCII character whole, not its first UTF-8 byte
+        while (end < labels.size() && (static_cast<unsigned char>(labels[end]) & 0xC0u) == 0x80u) ++end;
+        const std::string character(labels.substr(i, end - i));
+        throw KiritoError("einsum: invalid subscript character '" + character + "'");
+    }
+}
 // A naive but general two/one-operand einsum (forward only). Handles transpose, diagonal, trace,
 // sum, matmul, outer, batched contraction — any subscript string over the provided Float operands.
 inline Handle einsumT(KiritoVM& vm, const std::string& spec, const std::vector<Handle>& ops) {
@@ -1533,6 +1546,8 @@ inline Handle einsumT(KiritoVM& vm, const std::string& spec, const std::vector<H
     std::string lhs = s, rhs; bool explicitOut = false;
     if (auto arrow = s.find("->"); arrow != std::string::npos) { explicitOut = true; lhs = s.substr(0, arrow); rhs = s.substr(arrow + 2); }
     std::vector<std::string> insub; { std::string cur; for (char ch : lhs) { if (ch == ',') { insub.push_back(cur); cur.clear(); } else cur += ch; } insub.push_back(cur); }
+    for (const std::string& subscript : insub) checkEinsumLabels(subscript);
+    checkEinsumLabels(rhs);
     if (insub.size() != ops.size()) throw KiritoError("einsum: the number of operands does not match the subscripts");
     std::vector<const FT*> arrs; std::vector<tensor::Shape> shps;
     fum::unordered_map<char, std::size_t> sz;
@@ -1802,8 +1817,9 @@ inline void TensorVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handl
     if (requiresGrad || node)
         throw KiritoError("Tensor element assignment is not allowed on a grad-tracking tensor "
                           "(it would desync the autograd graph); detach() first, or rebind functionally");
-    // Basic-index assignment `t[:, 2] = v` / `t[0:2, 1:3] = m`: scatter a scalar (broadcast) or a
-    // shape-matching tensor into the selected strided region, single-pass. (A slice/ellipsis/newaxis
+    // Basic-index assignment `t[:, 2] = v` / `t[0:2, 1:3] = m`: scatter a number (broadcast) or a tensor of
+    // exactly the region's shape (no broadcasting, not even of a size-1 tensor) into the selected strided
+    // region, single-pass. (A slice/ellipsis/newaxis
     // key routes here; a full integer index keeps the fast element-write path below.)
     bool basicIdx = false;
     for (Handle k : keys) {
@@ -1816,23 +1832,22 @@ inline void TensorVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handl
         std::size_t n = tensor::numel(g.outShape), rank = g.outShape.size();
         const Object& vo = vm.arena().deref(value);
         const auto* vt = dynamic_cast<const TensorVal*>(&vo);
-        bool rhsScalarTensor = vt && vt->size() == 1;
         std::optional<TensorVal> snapshot;   // `t[::-1] = t` reads what it is overwriting
         if (vt == this) vt = isComplex() ? &snapshot.emplace(std::get<CT>(store)) : &snapshot.emplace(std::get<FT>(store));
-        if (vt && !rhsScalarTensor && vt->shape() != g.outShape)
+        if (vt && vt->shape() != g.outShape)
             throw KiritoError("Tensor assignment: value shape does not match the selected region");
         tensor::Shape coord(rank, 0);
         auto advance = [&]() { for (std::size_t d = rank; d-- > 0;) { if (++coord[d] < g.outShape[d]) break; coord[d] = 0; } };
         auto offOf = [&]() { std::ptrdiff_t o = g.constOff; for (std::size_t d = 0; d < rank; ++d) o += static_cast<std::ptrdiff_t>(coord[d]) * g.outStride[d]; return static_cast<std::size_t>(o); };
         if (isComplex()) {
             auto& data = std::get<CT>(store).data;
-            if (vt && !rhsScalarTensor) { for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = vt->elemAsComplex(lin); }
-            else { cdouble sv = rhsScalarTensor ? vt->elemAsComplex(0) : cpx::asComplex(vm, value, "Tensor assignment"); for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = sv; }
+            if (vt) { for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = vt->elemAsComplex(lin); }
+            else { cdouble sv = cpx::asComplex(vm, value, "Tensor assignment"); for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = sv; }
         } else {
             if (vt && vt->isComplex()) throw KiritoError("cannot assign a Complex tensor into a Float tensor");
             auto& data = std::get<FT>(store).data;
-            if (vt && !rhsScalarTensor) { const auto& rd = std::get<FT>(vt->store).data; for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = rd[lin]; }
-            else { double sv = rhsScalarTensor ? std::get<FT>(vt->store).data[0] : Value(vm, value).asFloat("Tensor assignment"); for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = sv; }
+            if (vt) { const auto& rd = std::get<FT>(vt->store).data; for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = rd[lin]; }
+            else { double sv = Value(vm, value).asFloat("Tensor assignment"); for (std::size_t lin = 0; lin < n; ++lin, advance()) data[offOf()] = sv; }
         }
         return;
     }
@@ -2562,7 +2577,7 @@ public:
             std::size_t n = toSize(num);
             tns::checkSize({n});
             std::vector<double> data(n);
-            for (std::size_t i = 0; i < n; ++i) data[i] = n == 1 ? start : start + (stop - start) * static_cast<double>(i) / static_cast<double>(n - 1);
+            for (std::size_t i = 0; i < n; ++i) data[i] = i == 0 ? start : start + (stop - start) * static_cast<double>(i) / static_cast<double>(n - 1);
             if (n > 1) data[n - 1] = stop;   // the rounded formula may miss it, or step beyond it
             return tns::make(vm, TensorVal::FT(tensor::Shape{n}, std::move(data)));
         });
@@ -2752,7 +2767,7 @@ public:
         m.fn("unique", {{"t", "Tensor"}}, "Tensor", la1("unique", tns::uniqueT));
         m.fn("nonzero", {{"t", "Tensor"}}, "List", la1("nonzero", tns::nonzeroT));
         m.fn("searchsorted", {{"a", "Tensor"}, {"v"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {  // Integer for a scalar v, Tensor for a tensor v
-            if (!dynamic_cast<const TensorVal*>(&vm.arena().deref(a[0]))) throw KiritoError("searchsorted expects a sorted 1-D Tensor");
+            if (!dynamic_cast<const TensorVal*>(&vm.arena().deref(a[0]))) throw KiritoError("searchsorted expects a Tensor");
             return tns::wrap([&]() { return tns::searchsortedT(vm, a[0], a[1]); });
         });
     }

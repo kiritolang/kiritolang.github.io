@@ -1,0 +1,256 @@
+--- int ---
+isqrt 10**60 - 1 -> 999999999999999999999999999999
+isqrt 2**128 -> 18446744073709551616
+isqrt 3 -> 1
+isqrt -1 !! isqrt: negative operand
+modpow negative mod -> -5
+modpow negative base -> 1
+modpow mod 1 -> 0
+modpow mod -1 -> 0
+modpow 0**0 -> 1
+modpow exp < 0 !! modpow: negative exponent
+modpow mod 0 !! modpow: modulus is zero
+modinv -3 mod 7 -> 2
+modinv not coprime !! modinv: arguments are not coprime (no inverse exists)
+modinv 0 !! modinv: arguments are not coprime (no inverse exists)
+modinv mod 2 -> 1
+modinv mod 1 !! modinv: modulus must be >= 2
+modinv mod -7 !! modinv: modulus must be >= 2
+comb 100 50 -> 100891344545564193334812497256
+comb k > n -> 0
+comb 0 0 -> 1
+comb negative !! comb: requires non-negative integers
+perm 5 0 -> 1
+perm k > n -> 0
+perm negative !! perm: requires non-negative integers
+factorial 25 -> 15511210043330985984000000
+factorial Bool -> 1
+factorial Float !! factorial n expects a BigInt or Integer
+factorial 2**70 !! factorial n is too large to use here
+gcd 0 0 -> 0
+gcd negatives -> 6
+lcm negative -> 12
+lcm with 0 -> 0
+fromstring zz base 36 -> 1295
+fromstring -ff base 16 -> -255
+fromstring prefix !! int: invalid integer literal '0x10'
+fromstring digit >= base !! int: invalid integer literal '12'
+fromstring empty !! int: invalid integer literal ''
+fromstring spaces -> 42
+fromstring base 1 !! fromstring: base must be between 2 and 36
+fromstring base 37 !! fromstring: base must be between 2 and 36
+fromstring -0 -> 0
+fromstring sign only !! int: invalid integer literal '+'
+fromstring underscore !! int: invalid integer literal '1_000'
+big 0x1F -> 31
+big -0b101 -> -5
+big spaced -0o17 -> -15
+big 0X !! int: invalid integer literal '0X'
+big 1e5 !! int: invalid integer literal '1e5'
+big --5 !! int: invalid integer literal '--5'
+big + 5 !! int: invalid integer literal '+ 5'
+big Arabic-Indic digit !! int: invalid integer literal '٣'
+big Float !! BigInt expects an Integer, a String, or a BigInt
+big None !! BigInt expects an Integer, a String, or a BigInt
+big Bool -> 1
+toint 2**63 !! toint: value does not fit in a native Integer
+toint MIN -> -9223372036854775808
+toint below MIN !! toint: value does not fit in a native Integer
+big + Float !! BigInt arithmetic expects a BigInt or Integer
+big < Float !! BigInt arithmetic expects a BigInt or Integer
+Integer < big !! unsupported operand type 'BigInt' for comparison with 'Integer'
+big == 5.0 -> True
+5 == big -> True
+dict key big finds Integer -> x
+dict key Integer finds big -> x
+big ** -1 -> 0.5
+0 ** -1 !! zero cannot be raised to a negative power
+0 ** 0 -> 1
+(-1) ** even huge -> 1
+(-1) ** odd huge -> -1
+0 ** huge -> 0
+2 ** huge !! pow: exponent too large
+int.pow negative !! int.pow: negative exponent (use ** for a Float, or modpow for modular)
+int.pow over the size limit !! int: pow result too large (exceeds size limit)
+// 0 !! integer division by zero
+% 0 !! integer modulo by zero
+/ 0 !! division by zero
+-7 // 2 -> -4
+-7 % 2 -> 1
+7 % -2 -> -1
+big as index !! index must be Integer, not 'BigInt'
+Bool(big 0) -> False
+isprime 1, 2, -7, 0 -> [False, True, False, False]
+isprime 2**32 - 5 -> True
+isprime 2**32 + 1 (641 * 6700417) -> False
+isprime 2**50 - 27 and 2**50 - 25 -> [True, False]
+isprobableprime M127 -> True
+isprobableprime 2**128 + 1 -> False
+isprobableprime strong pseudoprime 2,3,5,7 -> False
+isprobableprime rounds 0 !! isprobableprime: rounds must be >= 1
+isprobableprime 1 and -3 -> [False, False]
+isprimeaks 561, 97, 2, 1 -> [False, True, True, False]
+isprimeaks maxdegree 1 !! isprimeaks: maxdegree must be >= 2
+randomprime 2 bits -> 2
+randomprime 40 bits -> [40, True]
+randomprime 1 bit !! randomprime: bits must be >= 2
+randomprime too many bits !! randomprime: bits too large
+randomprime rounds 0 !! randomprime: rounds must be >= 1
+abs MIN -> 9223372036854775808
+--- random ---
+choice no argument !! choice expects a sequence
+choices no argument !! choices expects a population
+choice empty !! choice from empty sequence
+choice empty String !! choice from empty sequence
+choice one -> a
+choice Dict key -> k
+choice Integer !! type 'Integer' is not iterable
+choices k 3 of one -> [1, 1, 1]
+choices k 0 -> []
+choices k -1 !! choices: k must be non-negative
+choices empty !! choices from empty population
+choices k None -> 1
+sample k 0 -> []
+sample k > n !! sample: k out of range
+sample k < 0 !! sample: k out of range
+sample all of a Set -> [1, 2, 3]
+shuffle empty -> None
+shuffle String !! shuffle requires a List
+randrange empty !! randrange: empty range
+randrange step 0 !! randrange: step must not be zero
+randrange single -> 5
+randrange 2**63 members !! randrange: range too large to sample
+randrange 2**63 - 1 members -> True
+randint full range is an Integer -> Integer
+randint a == b -> 5
+randint a > b !! randint: empty range
+randint Float !! argument expected Integer, got 'Float'
+randint Bool !! argument expected Integer, got 'Bool'
+uniform a == b -> 3.0
+uniform inf !! uniform: a and b must be finite numbers
+uniform nan !! uniform: a and b must be finite numbers
+uniform whole Float range is finite -> True
+gauss sigma 0 -> 7.0
+gauss sigma < 0 !! gauss: sigma must be non-negative
+gauss keyword sigma 0 -> 0.0
+gauss inf mu !! gauss: mu and sigma must be finite numbers
+expovariate 0 !! expovariate: lambda must be positive and finite
+expovariate inf !! expovariate: lambda must be positive and finite
+seed Float !! argument expected Integer, got 'Float'
+unknown generator !! Random: unknown generator 'pcg' (expected 'xoshiro' or 'mersenne_twister')
+Float seed !! Random seed expected Integer, got 'Float'
+generator aliases -> ['mersenne_twister', 'xoshiro']
+negative seed is accepted and reproducible -> True
+randombelow 0 !! randombelow: n must be positive
+randombelow 1 -> 0
+randombytes -1 !! randombytes: count must be non-negative
+randombytes 0 -> 0
+randomhex 3 -> 6
+randomurlsafe 4 (6 chars, no padding) -> 6
+--- statistics ---
+mean overflowing sum -> 1.7976931348623157e+308
+median overflowing pair -> 1.7976931348623157e+308
+mean Bool !! statistics: the data must be numbers, got a Bool
+median String !! statistics: the data must be numbers, got a String
+mode counts 1 and 1.0 together -> [1, 2]
+mode unhashable !! unhashable type 'List'
+mode empty !! no mode for empty data
+multimode empty -> []
+quantiles [1,2] n 4 (docs) -> [0.75, 1.5, 2.25]
+quantiles 1..10 n 4 (Python) -> [2.75, 5.5, 8.25]
+quantiles n 1 -> []
+quantiles n 0 !! quantiles: n must be at least 1
+quantiles one value !! quantiles requires at least two data points
+variance int64 extremes (Python 1.7014118346046923e+38) -> True
+variance adjacent large Integers -> 0.5
+variance one value !! variance requires at least two data points
+pvariance one value -> 0.0
+median of a Set -> 2.0
+median of a range -> 1.5
+mean empty range !! mean requires at least one data point
+mean of a map !! type 'map' has no length
+mean BigInt !! cannot convert 'BigInt' to Float
+--- complex ---
+pow 0 ** 0 -> 1.0+0.0i
+pow 0 ** i !! complex pow: zero to a negative or complex power
+pow 0 ** -1 !! complex pow: zero to a negative or complex power
+pow 0 ** 2 -> 0.0+0.0i
+module pow 0 0 -> 1.0+0.0i
+cbrt -8 principal -> True
+cbrt 0 -> 0.0+0.0i
+division by zero !! complex division by zero
+division by -0 !! complex division by zero
+ordering !! complex numbers are not ordered (no <, <=, >, >=)
+== Integer both ways -> [True, True, True]
+2**53 + 1 rounds on construction -> False
++ String !! Complex arithmetic expects a Complex or a number
+number on the left !! unsupported operand type 'Complex' for arithmetic with 'Integer'
+Complex(Bool) !! Complex re expected a number, got 'Bool'
+Complex(String) !! Complex re expected a number, got 'String'
+polar negative r -> -1.0+0.0i
+polar infinite angle !! math domain error (polar requires finite modulus and angle)
+unhashable !! unhashable type 'Complex'
+truthiness of zeros -> [False, False, True]
+modulus without overflow -> True
+iszero tolerance -> [False, True]
+compare abs_tol for zero -> [False, True]
+compare with a number -> False
+atan(i) !! atan: math domain error (atan of ±i)
+atanh(-1) !! atanh: math domain error (atanh of ±1)
+log10(0) !! log10: math domain error (logarithm of zero)
+Complex _setstate_ !! Complex _setstate_: malformed state
+ComplexMatrix _setstate_ !! ComplexMatrix _setstate_: malformed state
+ComplexMatrix inverse non-square !! inverse requires a square ComplexMatrix
+ComplexMatrix trace non-square !! trace requires a square ComplexMatrix
+ComplexMatrix compare non-matrix !! compare expects a ComplexMatrix
+ComplexMatrix dot is Hermitian -> 2.0+0.0i
+--- matrix ---
+Matrix([]) shape -> [0, 0]
+Matrix([[]]) shape -> [1, 0]
+0x0 determinant -> 1.0
+0x0 inverse -> [0, 0]
+tiny but regular -> [[1e+20, 0.0], [0.0, 1e+20]]
+singular !! matrix is singular (no inverse)
+singular determinant -> 0.0
+NaN determinant !! matrix contains a non-finite value (inf or NaN)
+inf inverse !! matrix contains a non-finite value (inf or NaN)
+permutation determinant -> -1.0
+4 7 2 6 inverse (= [[0.6,-0.7],[-0.2,0.4]]) -> True
+row times column -> [[11.0]]
+inner dimensions !! Matrix multiply: inner dimensions differ
+number on the left !! unsupported operand type 'Matrix' for arithmetic with 'Integer'
++ shapes !! Matrix +/- requires Matrices of equal shape
+division !! Matrix does not support this operator
+unary minus !! type 'Matrix' does not support this unary operator
+== shapes -> False
+== NaN -> False
+ragged !! Matrix rows must have equal length
+Bool element !! Matrix element expected a number, got 'Bool'
+flat list !! Matrix expects a nested list of rows
+rows keyword -> [2, 3]
+rows twice !! Matrix() got multiple values for 'rows'
+cols twice !! Matrix() got multiple values for 'cols'
+rows only !! Matrix expects a nested list or (rows, cols)
+negative !! Matrix dimensions must be non-negative
+three positional !! Matrix expects a nested list or (rows, cols)
+unknown keyword !! Matrix() got an unexpected keyword argument 'foo'
+2**24 + 1 elements !! Matrix too large
+overflowing dimensions !! Matrix too large
+dot row with column -> 5.0
+dot lengths !! dot requires vectors of equal length
+dot non-vector !! dot requires vectors (a 1×n or n×1 Matrix)
+cross keeps u orientation -> [[[0.0, 0.0, 1.0]], [[0.0], [0.0], [1.0]]]
+cross 2-D !! cross is only defined for two 3-element vectors
+norm 3 4 -> 5.0
+index -1 !! Matrix index out of range
+index column out of range !! Matrix index out of range
+Float index !! Matrix index must be Integer
+three indices !! Matrix index needs 1 (row) or 2 (element) indices
+set out of range !! Matrix index out of range
+row out of range !! Matrix row index out of range
+apply to String !! Matrix expected a number, got 'String'
+compare abs_tol -> [False, True]
+compare shapes -> False
+compare non-matrix !! compare expects a Matrix
+trace non-square !! trace requires a square Matrix
+Matrix _setstate_ !! Matrix _setstate_: malformed state

@@ -1,0 +1,6 @@
+# A BigInt equals and behaves like the same Integer; Integer 0 / -1 is -0.0 (IEEE), and so must
+# BigInt 0 / -1 be. It gave 0.0.
+var io = import("io")
+var int = import("int")
+io.print(0 / -1, int.big(0) / -1, int.big(0) / int.big(-5), int.big(0) / int.pow(-2, 101))
+io.print(int.big(0) / 7)

@@ -1,0 +1,18 @@
+# Matrix(x) with x not a nested List names the expected argument, instead of "type 'Integer' is not iterable".
+var io = import("io")
+var matrix = import("matrix")
+var complex = import("complex")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+show("Matrix(2)", Function(): return matrix.Matrix(2))
+show("Matrix(\"ab\")", Function(): return matrix.Matrix("ab"))
+show("Matrix([1, 2])", Function(): return matrix.Matrix([1, 2]))
+show("Matrix([[1, 2], 3])", Function(): return matrix.Matrix([[1, 2], 3]))
+show("Matrix([[1, 2], [3]])", Function(): return matrix.Matrix([[1, 2], [3]]))
+show("Matrix([])", Function(): return matrix.Matrix([]).rows())
+show("Matrix([[1, 2]])", Function(): return matrix.Matrix([[1, 2]]).cols())
+show("complex.Matrix([1, 2])", Function(): return complex.Matrix([1, 2]))
+show("complex.Matrix([[1], \"x\"])", Function(): return complex.Matrix([[1], "x"]))

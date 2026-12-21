@@ -1,0 +1,377 @@
+ok A + B
+ok A + R34
+ok A + C31
+ok A + V4
+ok B214 + R34
+ok R34 + B214
+ok V4 + C31
+ok C31 + V4
+ok A + 1.75
+ok A + -3
+ok A - B
+ok A - R34
+ok A - C31
+ok A - V4
+ok B214 - R34
+ok R34 - B214
+ok V4 - C31
+ok C31 - V4
+ok A - 1.75
+ok A - -3
+ok A * B
+ok A * R34
+ok A * C31
+ok A * V4
+ok B214 * R34
+ok R34 * B214
+ok V4 * C31
+ok C31 * V4
+ok A * 1.75
+ok A * -3
+ok A / B
+ok A / R34
+ok A / C31
+ok A / V4
+ok B214 / R34
+ok R34 / B214
+ok V4 / C31
+ok C31 / V4
+ok A / 1.75
+ok A / -3
+ok A % B
+ok A % R34
+ok A % C31
+ok A % V4
+ok B214 % R34
+ok R34 % B214
+ok V4 % C31
+ok C31 % V4
+ok A % 1.75
+ok A % -3
+ok A // B
+ok A // R34
+ok A // C31
+ok A // V4
+ok B214 // R34
+ok R34 // B214
+ok V4 // C31
+ok C31 // V4
+ok A // 1.75
+ok A // -3
+ok P ** B
+ok P ** V4
+ok A ** 3
+ok A ** 2.0
+ok P ** -0.5
+ok -A
+ok TIE.lt(V4)
+ok TIE.lt(2)
+ok TIE.le(V4)
+ok TIE.le(2)
+ok TIE.gt(V4)
+ok TIE.gt(2)
+ok TIE.ge(V4)
+ok TIE.ge(2)
+ok TIE.eq(V4)
+ok TIE.eq(2)
+ok TIE.ne(V4)
+ok TIE.ne(2)
+ok TIE < 1
+ok TIE >= C31
+ok TIE.logicaland(L2)
+ok TIE.logicalor(L2)
+ok TIE.logicalxor(L2)
+ok TIE.logicalnot()
+ok A.maximum(B)
+ok A.minimum(B)
+ok A.clip(-1, 1.5)
+ok A.sum()
+ok A.sum(axis=0)
+ok A.sum(axis=1)
+ok A.sum(axis=2)
+ok A.sum(axis=-1)
+ok TIE.sum()
+ok TIE.sum(axis=0)
+ok TIE.sum(axis=1)
+ok TIE.sum(axis=-1)
+ok A.mean()
+ok A.mean(axis=0)
+ok A.mean(axis=1)
+ok A.mean(axis=2)
+ok A.mean(axis=-1)
+ok TIE.mean()
+ok TIE.mean(axis=0)
+ok TIE.mean(axis=1)
+ok TIE.mean(axis=-1)
+ok A.prod()
+ok A.prod(axis=0)
+ok A.prod(axis=1)
+ok A.prod(axis=2)
+ok A.prod(axis=-1)
+ok TIE.prod()
+ok TIE.prod(axis=0)
+ok TIE.prod(axis=1)
+ok TIE.prod(axis=-1)
+ok A.min()
+ok A.min(axis=0)
+ok A.min(axis=1)
+ok A.min(axis=2)
+ok A.min(axis=-1)
+ok TIE.min()
+ok TIE.min(axis=0)
+ok TIE.min(axis=1)
+ok TIE.min(axis=-1)
+ok A.max()
+ok A.max(axis=0)
+ok A.max(axis=1)
+ok A.max(axis=2)
+ok A.max(axis=-1)
+ok TIE.max()
+ok TIE.max(axis=0)
+ok TIE.max(axis=1)
+ok TIE.max(axis=-1)
+ok A.ptp()
+ok A.ptp(axis=0)
+ok A.ptp(axis=1)
+ok A.ptp(axis=2)
+ok A.ptp(axis=-1)
+ok TIE.ptp()
+ok TIE.ptp(axis=0)
+ok TIE.ptp(axis=1)
+ok TIE.ptp(axis=-1)
+ok A.argmin()
+ok A.argmin(axis=0)
+ok A.argmin(axis=1)
+ok A.argmin(axis=2)
+ok A.argmin(axis=-1)
+ok TIE.argmin()
+ok TIE.argmin(axis=0)
+ok TIE.argmin(axis=1)
+ok TIE.argmin(axis=-1)
+ok A.argmax()
+ok A.argmax(axis=0)
+ok A.argmax(axis=1)
+ok A.argmax(axis=2)
+ok A.argmax(axis=-1)
+ok TIE.argmax()
+ok TIE.argmax(axis=0)
+ok TIE.argmax(axis=1)
+ok TIE.argmax(axis=-1)
+ok A.median()
+ok A.median(axis=0)
+ok A.median(axis=1)
+ok A.median(axis=2)
+ok A.median(axis=-1)
+ok TIE.median()
+ok TIE.median(axis=0)
+ok TIE.median(axis=1)
+ok TIE.median(axis=-1)
+ok A.var()
+ok A.var(axis=0)
+ok A.var(axis=1)
+ok A.var(axis=2)
+ok A.var(axis=-1)
+ok TIE.var()
+ok TIE.var(axis=0)
+ok TIE.var(axis=1)
+ok TIE.var(axis=-1)
+ok A.std()
+ok A.std(axis=0)
+ok A.std(axis=1)
+ok A.std(axis=2)
+ok A.std(axis=-1)
+ok TIE.std()
+ok TIE.std(axis=0)
+ok TIE.std(axis=1)
+ok TIE.std(axis=-1)
+ok A.var(ddof=1)
+ok A.std(axis=1, ddof=1)
+ok A.var(axis=0, ddof=1)
+ok ZM.all()
+ok ZM.all(axis=0)
+ok ZM.all(axis=1)
+ok ZM.all(axis=-1)
+ok ZM.any()
+ok ZM.any(axis=0)
+ok ZM.any(axis=1)
+ok ZM.any(axis=-1)
+ok A.cumsum()
+ok A.cumsum(axis=0)
+ok A.cumsum(axis=1)
+ok A.cumsum(axis=2)
+ok A.cumsum(axis=-1)
+ok A.cumprod()
+ok A.cumprod(axis=0)
+ok A.cumprod(axis=1)
+ok A.cumprod(axis=2)
+ok A.cumprod(axis=-1)
+ok TIE.sort()
+ok TIE.argsort()
+ok TIE.sort(axis = 0)
+ok TIE.argsort(axis = 0)
+ok TIE.sort(axis = 1)
+ok TIE.argsort(axis = 1)
+ok TIE.sort(axis = -1)
+ok TIE.argsort(axis = -1)
+ok A.exp()
+ok P.log()
+ok P.log2()
+ok P.log10()
+ok P.sqrt()
+ok A.cbrt()
+ok A.square()
+ok A.reciprocal()
+ok A.abs()
+ok A.sign()
+ok A.floor()
+ok A.ceil()
+ok A.trunc()
+ok A.sin()
+ok A.cos()
+ok A.tan()
+ok A.atan()
+ok A.sinh()
+ok A.cosh()
+ok A.tanh()
+ok A.asinh()
+ok A.erf()
+ok A.relu()
+ok A.sigmoid()
+ok A.softplus()
+ok HALF.round()
+ok UN.asin()
+ok UN.acos()
+ok UN.atanh()
+ok (P+1).acosh()
+ok A.transpose()
+ok A.permute([1,2,0])
+ok A.swapaxes(0, 2)
+ok A.swapaxes(-1, 1)
+ok A.flip(1)
+ok A.flip()
+ok R34.repeat(2)
+ok R34.repeat(3, axis=1)
+ok R34.repeat(2, axis=0)
+ok R34.tile([2,3])
+ok C31.broadcastto([2,3,4])
+ok B214.squeeze()
+ok B214.squeeze(1)
+ok V4.expanddims(1)
+ok V4.expanddims(-1)
+ok V4.expanddims(0)
+ok A.reshape([4,6])
+ok A.slice(1, None, axis=2)
+ok A.take([2, 0, 2], axis=1)
+ok A.take([-1], axis=-1)
+ok A[1]
+ok A[-1, 2]
+ok A[1, -1, -4]
+ok A[:, 1:3]
+ok A[..., ::2]
+ok A[:, ::-1, 3]
+ok A[0, 5:]
+ok A[None, 1].shape
+ok A[A > 1]
+ok R34[[2, 0, 0]]
+ok R34[-3:-1, 1:-1]
+ok M23.matmul(M34)
+ok BT.matmul(BT2)
+ok U.dot(W)
+ok tensordot(M23, M34, 1)
+ok tensordot(U, W, 0)
+ok tensordot(A, B, 3)
+ok tensordot(A, R34, 2)
+ok tensordot(A, B, [[0,2],[0,2]])
+ok contract(A, B, [1], [1])
+ok inner(R34, R34)
+ok outer(U, V4)
+ok outer(M23, U)
+ok kron(M23, C31)
+ok cross(U, W)
+ok einsum ij,jk->ik
+ok einsum implicit ij,jk
+ok einsum ij->ji
+ok einsum implicit ba
+ok einsum ii->i
+ok einsum ii
+ok einsum ij->
+ok einsum ij->j
+ok einsum i,j->ij
+ok einsum bij,jk->bik
+ok einsum ijk,ijk->
+ok einsum ijk->kji
+ok einsum i,i,i->
+ok einsum spaces
+ok diag(U)
+ok diag(U, 1)
+ok diag(U, -2)
+ok diag(R34)
+ok diag(R34, 2)
+ok diag(R34, -1)
+ok diag(R34, 9)
+ok tril(R34, 0)
+ok triu(R34, 0)
+ok tril(R34, 1)
+ok triu(R34, 1)
+ok tril(R34, -1)
+ok triu(R34, -1)
+ok tril(R34, 5)
+ok triu(R34, 5)
+ok tril(R34, -5)
+ok triu(R34, -5)
+ok unique(TIE)
+ok nonzero(ZM)[0]
+ok nonzero(ZM)[1]
+ok searchsorted(SRT, -2)
+ok searchsorted(SRT, -1)
+ok searchsorted(SRT, 0)
+ok searchsorted(SRT, 1)
+ok searchsorted(SRT, 2.5)
+ok searchsorted(SRT, 8)
+ok searchsorted(SRT, tensor)
+ok concatenate axis 0
+ok concatenate axis -1
+ok stack axis 0
+ok stack axis 1
+ok stack axis -1
+ok split 2 [1]
+ok split [1,0,2] [2]
+ok split [1,0,2] [1]
+ok where broadcast
+ok det(M33)
+ok inv(M33)
+ok trace(M33)
+ok det(M44)
+ok inv(M44)
+ok trace(M44)
+ok solve(M44, RHS)
+ok solve(M44, vector)
+ok det(singular)
+ok det 1x1
+ok det 0x0
+ok norm(ZM, 2)
+ok norm(A, 2)
+ok norm(ZM, 1)
+ok norm(A, 1)
+ok norm(ZM, math.inf)
+ok norm(A, math.inf)
+ok norm(ZM, -math.inf)
+ok norm(A, -math.inf)
+ok norm(ZM, 0)
+ok norm(A, 0)
+ok norm(ZM, 3)
+ok norm(A, 3)
+ok norm(ZM, 0.5)
+ok norm(A, 0.5)
+ok arange(5)
+ok arange(1, 2, 0.25)
+ok arange(5, 0, -2)
+ok arange(0, 1, 0.1)
+ok arange(3, 3)
+ok linspace(0, 1, 5)
+ok linspace(2, -1, 4)
+ok linspace(3, 7, 1)
+ok eye(3)
+ok full([2,2], -1.5)
+ok fulllike(R34, 7)
+failures: 0

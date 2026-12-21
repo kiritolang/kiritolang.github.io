@@ -1,0 +1,12 @@
+... !! einsum: '...' is not supported
+...-> !! einsum: '...' is not supported
+i...->i !! einsum: '...' is not supported
+i-j !! einsum: invalid subscript character '-'
+1,1-> !! einsum: invalid subscript character '1'
+ij->j,i !! einsum: invalid subscript character ','
+i->j->k !! einsum: invalid subscript character '-'
+iż !! einsum: invalid subscript character 'ż'
+ij->ji -> [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
+ i j -> j i  -> [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
+Ab,bC->AC -> [[2.0]]
+i,i -> 5.0

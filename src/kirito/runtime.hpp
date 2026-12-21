@@ -316,12 +316,11 @@ inline bool FloatVal::equals(const ObjectArena&, const Object& other) const {
     return false;
 }
 inline HashValue FloatVal::hash() const {
-    // An integral Float that denotes an exact int64 must hash identically to that Integer, so `==`
-    // agrees with hashing (Set/Dict membership). The range must match intFloatEqual EXACTLY: [-2^63, 2^63)
-    // (NaN/±inf fall through to the double hash — inf == floor(inf) but is out of range).
-    if (value_ == std::floor(value_) && doubleFitsInt64(value_))
-        return hashmix::hashInt(static_cast<int64_t>(value_));
-    return hashmix::hashDouble(value_);
+    // An integral Float must hash like the equal Integer or BigInt, so `==` agrees with hashing (Set/Dict
+    // membership). The int64 range must match intFloatEqual EXACTLY: [-2^63, 2^63).
+    if (!std::isfinite(value_) || value_ != std::floor(value_)) return hashmix::hashDouble(value_);
+    if (doubleFitsInt64(value_)) return hashmix::hashInt(static_cast<int64_t>(value_));
+    return hashmix::hashWideInteger(value_ < 0.0, integralDoubleMagnitude(value_));
 }
 inline Handle FloatVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
     return numericBinary(vm, op, self, rhs);

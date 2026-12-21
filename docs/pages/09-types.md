@@ -66,7 +66,8 @@ The arithmetic operators are `+`, `-`, `*`, the three division forms below, and 
 - `/` always produces a `Float` — even when the operands divide evenly (`7 / 2 == 3.5`,
   `4 / 2 == 2.0`); use `//` when you want an Integer result.
 - `//` (floor division), `%` (modulo), and `divmod(a, b)` floor toward negative infinity, so the
-  remainder takes the sign of the divisor: `divmod(-7, 3) == [-3, 2]`.
+  remainder takes the sign of the divisor: `divmod(-7, 3) == [-3, 2]`. A zero Float remainder does too:
+  `6.0 % -3` is `-0.0`.
 - `**` raises to a power (`2 ** 10 == 1024`), right-associative. A negative base with a *fractional*
   exponent (`(-2) ** 0.5`) has no real result and **throws** a domain error — as does zero to a
   negative power — mirroring the `math` module's `pow`/`sqrt` policy of throwing rather than returning

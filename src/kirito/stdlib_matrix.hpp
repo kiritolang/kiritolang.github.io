@@ -347,9 +347,11 @@ public:
                 return vm.alloc(mat::make(toSize(r), toSize(c)));
             }
             Args args(vm, a, "Matrix");
-            if (args.size() != 1) throw KiritoError("Matrix expects a nested list or (rows, cols)");
+            if (args.size() != 1 || !args[0].isList())
+                throw KiritoError("Matrix expects a nested list or (rows, cols)");
             std::vector<std::vector<double>> grid;
             for (Value row : args[0].items()) {
+                if (!row.isList()) throw KiritoError("Matrix expects a nested list of rows");
                 std::vector<double> r;
                 for (Value cell : row.items()) r.push_back(cell.asFloat("Matrix element"));
                 grid.push_back(std::move(r));

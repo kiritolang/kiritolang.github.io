@@ -1,0 +1,9 @@
+Matrix(2) !! Matrix expects a nested list or (rows, cols)
+Matrix("ab") !! Matrix expects a nested list or (rows, cols)
+Matrix([1, 2]) !! Matrix expects a nested list of rows
+Matrix([[1, 2], 3]) !! Matrix expects a nested list of rows
+Matrix([[1, 2], [3]]) !! Matrix rows must have equal length
+Matrix([]) -> 0
+Matrix([[1, 2]]) -> 2
+complex.Matrix([1, 2]) !! Matrix expects a nested list of rows
+complex.Matrix([[1], "x"]) !! Matrix expects a nested list of rows

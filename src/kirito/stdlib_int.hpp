@@ -274,10 +274,14 @@ inline std::vector<uint32_t> shiftedLeft(const std::vector<uint32_t>& mag, std::
 }
 // The Float nearest to x / y, whatever the size of the operands. y must not be 0.
 inline double ratio(const Big& x, const Big& y) {
-    if (x.isZero()) return 0.0;
+    if (x.isZero()) return y.neg ? -0.0 : 0.0;   // IEEE, like Integer 0 / -1
     // Scale so that the whole quotient has 55 or 56 bits, more than a double holds, and let an inexact one
-    // end in a 1: then the conversion rounds once, and correctly.
-    const std::int64_t scale = 55 - (static_cast<std::int64_t>(bitLength(x)) - static_cast<std::int64_t>(bitLength(y)));
+    // end in a 1: then the conversion rounds once, and correctly. A subnormal result holds fewer bits, so
+    // keep only two below its last one (2^-1074); otherwise the conversion and ldexp would round twice.
+    constexpr std::int64_t kSubnormalScale = 1076;
+    const std::int64_t bitsOfQuotient =
+        static_cast<std::int64_t>(bitLength(x)) - static_cast<std::int64_t>(bitLength(y));
+    const std::int64_t scale = std::min(kSubnormalScale, 55 - bitsOfQuotient);
     Big dividend{false, scale > 0 ? shiftedLeft(x.mag, static_cast<std::size_t>(scale)) : x.mag};
     Big divisor{false, scale < 0 ? shiftedLeft(y.mag, static_cast<std::size_t>(-scale)) : y.mag};
     dividend.trim();
@@ -709,31 +713,24 @@ inline Big randomPrime(int bits, int64_t rounds) {
     }
 }
 
-}  // namespace bigint
-
-// ------------------------------------------------------------------- the BigInt value
-namespace bigint {
-
-// The hash of an exact integer value, shared by every exact-integer type (BigInt, bits.Bits) so equal
-// values hash equal across them: a value within int64 hashes as the equal Integer (and integral Float).
+// The hash of an integer: an Integer's within the int64 range, else the one an equal whole Float also has.
 inline HashValue hashValue(const Big& v) {
     int64_t small;
     if (toInt64(v, small)) return hashmix::hashInt(small);
-    HashValue h = v.neg ? 1u : 0u;
-    for (uint32_t limb : v.mag) h = h * 1000003u + limb;
-    return h;
+    return hashmix::hashWideInteger(v.neg, v.mag);
 }
-
-// Does the exact integer `v` equal the Float `f`? Only for an integral `f` within int64: beyond it the
-// Float would hash as a double, not as `v` (hashValue), and equal values must hash equal. A genuinely
-// equal huge power-of-two Float is the accepted false negative.
+// Whether `f` is a finite whole Float of exactly the value `v`, compared exactly: every Float of magnitude
+// 2^53 or more is whole, so 1e20 equals 10**20 (F07-2).
 inline bool equalsFloat(const Big& v, double f) {
-    if (std::isnan(f) || std::isinf(f) || f != std::trunc(f)) return false;
-    if (!doubleFitsInt64(f)) return false;   // shared int64 boundary (builtins.hpp)
-    return cmp(v, fromInt64(static_cast<int64_t>(f))) == 0;
+    if (!std::isfinite(f) || f != std::trunc(f)) return false;
+    Big exact{f < 0.0, integralDoubleMagnitude(f)};
+    exact.trim();
+    return cmp(v, exact) == 0;
 }
 
 }  // namespace bigint
+
+// ------------------------------------------------------------------- the BigInt value
 
 class BigIntVal : public NativeClass<BigIntVal> {
 public:
@@ -749,19 +746,11 @@ public:
 
     bool hashable() const override { return true; }
     HashValue hash() const override { return bigint::hashValue(val); }
+    // A Bool is not a number: like `1 == True`, `int.big(1) == True` is False.
     bool equals(const ObjectArena&, const Object& other) const override {
         if (const auto* b = dynamic_cast<const BigIntVal*>(&other)) return bigint::cmp(val, b->val) == 0;
         if (other.kind() == ValueKind::Integer)
             return bigint::cmp(val, bigint::fromInt64(static_cast<const IntVal&>(other).value())) == 0;
-        if (other.kind() == ValueKind::Bool)
-            return bigint::cmp(val, bigint::fromInt64(static_cast<const BoolVal&>(other).value() ? 1 : 0)) == 0;
-        // A BigInt equals a Float iff the Float is a finite integer of the same value (F07-2) — without
-        // this, `BigInt(3) == 3.0` was False though `3 == 3.0` and `3 == BigInt(3)` are True (equality
-        // non-transitive), and since BigInt hashes equal to the integral Float they shared a Set/Dict
-        // bucket yet compared unequal (a BigInt key was reachable by Integer but not the equal Float).
-        // Exact within the int64 range (an integral double is exact there); a Float outside int64 range
-        // is treated as unequal — a genuinely-equal huge power-of-two float is an accepted rare
-        // false-negative, and any non-power-of-two huge float is not exactly an integer anyway.
         if (other.kind() == ValueKind::Float) return bigint::equalsFloat(val, static_cast<const FloatVal&>(other).value());
         return false;
     }
@@ -809,12 +798,24 @@ inline Handle powNonNeg(KiritoVM& vm, const Big& base, const Big& exp) {
     }
     return make(vm, powU64(base, e));
 }
+// 1 / base**e, correctly rounded, for a nonzero base and e > 0. A result below half the smallest subnormal
+// is ±0.0 without computing base**e: |base| >= 2^(bitLength - 1), so (bitLength - 1) * e >= 1075 means
+// 1 / |base|**e <= 2^-1075, which rounds to zero (a tie goes to the even 0).
+inline double reciprocalPower(const Big& base, const Big& e) {
+    const bool oddExponent = !e.mag.empty() && (e.mag[0] & 1u);
+    const bool negativeResult = base.neg && oddExponent;
+    if (base.mag.size() == 1 && base.mag[0] == 1) return negativeResult ? -1.0 : 1.0;
+    const uint64_t halvings = bitLength(base) - 1;   // >= 1 here
+    uint64_t count = 0;
+    if (!toUint64(e, count) || count > 1074 / halvings) return negativeResult ? -0.0 : 0.0;
+    return ratio(fromU64(1), powU64(base, count));
+}
 inline Handle powOp(KiritoVM& vm, const Big& base, const Big& exp) {
     if (exp.neg) {
         // Mirror native Integer**negInt / Float**neg exactly (runtime.hpp): 0**-n is undefined, throw
         // the same message rather than letting std::pow return a silent inf (A08-1).
         if (base.isZero()) throw KiritoError("zero cannot be raised to a negative power");
-        return vm.makeFloat(std::pow(toDouble(base), toDouble(exp)));   // Float, like Integer**negInt
+        return vm.makeFloat(reciprocalPower(base, negate(exp)));   // Float, like Integer**negInt
     }
     return powNonNeg(vm, base, exp);
 }

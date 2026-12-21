@@ -1,0 +1,24 @@
+# einsum labels are ASCII letters: "..." is not supported, and any other character (a typo such as "i-j", a digit,
+# a comma after "->", a non-ASCII letter) is named in the error instead of being read as a label.
+var io = import("io")
+var T = import("tensor")
+var show = Function(spec, operands):
+    try:
+        var result = T.einsum(spec, operands[0]) if len(operands) == 1 else T.einsum(spec, operands[0], operands[1])
+        io.print(spec, "->", result)
+    catch as e:
+        io.print(spec, "!!", e)
+var v = T.Tensor([1.0, 2.0])
+var m = T.Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+show("...", [T.ones([2, 2, 2])])
+show("...->", [T.ones([2, 2, 2])])
+show("i...->i", [m])
+show("i-j", [T.ones([2, 2, 2])])
+show("1,1->", [v, v])
+show("ij->j,i", [m])
+show("i->j->k", [v])
+show("iż", [m])
+show("ij->ji", [m])
+show(" i j -> j i ", [m])
+show("Ab,bC->AC", [T.ones([1, 2]), T.ones([2, 1])])
+show("i,i", [v, v])

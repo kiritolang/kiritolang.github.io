@@ -1,0 +1,6 @@
+lgamma(-inf) -> inf
+lgamma(inf) -> inf
+lgamma(nan) -> nan
+lgamma(-1) !! lgamma: math domain error (got -1.0)
+lgamma(-1e300) !! lgamma: math domain error (got -1e+300)
+gamma(-inf) !! gamma: math domain error (got -inf)

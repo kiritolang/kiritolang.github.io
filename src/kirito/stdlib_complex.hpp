@@ -102,15 +102,30 @@ inline Handle make(KiritoVM& vm, cdouble z) { return vm.alloc(std::make_unique<C
 // Complex exponentiation with the singularities handled explicitly: zero to a negative or
 // non-real power throws (`0j ** -1` / `0j ** 1j` is a domain error; std::pow would emit inf/nan),
 // while `0 ** 0 == 1` (matching Kirito's scalar `0 ** 0`; std::pow gives nan).
-// Other bases/powers are well-defined and go straight through std::pow.
+// A whole real exponent of at most kMaxSquaringExponent multiplies by repeated squaring, as CPython does:
+// exact for small Gaussian integers (i ** 2 == -1), where std::pow's exp(w * log z) is not. Other powers go
+// through std::pow.
 inline void checkPow(cdouble base, cdouble exp) {
     if (base == cdouble(0.0, 0.0) && (exp.real() < 0.0 || exp.imag() != 0.0))
         throw KiritoError("complex pow: zero to a negative or complex power");
 }
+constexpr double kMaxSquaringExponent = 100.0;
+inline cdouble powBySquaring(cdouble base, unsigned exponent) {
+    cdouble result(1.0, 0.0);
+    for (; exponent != 0; exponent >>= 1) {
+        if (exponent & 1u) result *= base;
+        if (exponent > 1u) base *= base;
+    }
+    return result;
+}
 inline cdouble cpow(cdouble base, cdouble exp) {
     checkPow(base, exp);
-    if (base == cdouble(0.0, 0.0) && exp == cdouble(0.0, 0.0)) return cdouble(1.0, 0.0);  // 0 ** 0 == 1
-    return std::pow(base, exp);
+    const double w = exp.real();
+    const bool wholeAndSmall =
+        exp.imag() == 0.0 && w == std::trunc(w) && std::fabs(w) <= kMaxSquaringExponent;
+    if (!wholeAndSmall) return std::pow(base, exp);
+    const cdouble power = powBySquaring(base, static_cast<unsigned>(std::fabs(w)));   // 0 ** 0 == 1
+    return w < 0.0 ? cdouble(1.0, 0.0) / power : power;
 }
 
 }  // namespace cpx
@@ -624,6 +639,7 @@ public:
             if (args.size() != 1) throw KiritoError("Matrix expects a nested list of rows");
             std::vector<std::vector<cdouble>> grid;
             for (Value row : args[0].items()) {
+                if (!row.isList()) throw KiritoError("Matrix expects a nested list of rows");
                 std::vector<cdouble> r;
                 for (Value cell : row.items()) r.push_back(cpx::asComplex(vm, cell.handle(), "Matrix element"));
                 grid.push_back(std::move(r));

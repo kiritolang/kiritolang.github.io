@@ -77,7 +77,8 @@ public:
         unary("log10", std::log10, [](double x) { return x > 0.0; });
         unary("trunc", std::trunc);
         unary("gamma", std::tgamma, [](double x) { return !(x <= 0.0 && x == std::floor(x)); });   // poles at 0, -1, -2, ...
-        unary("lgamma", std::lgamma, [](double x) { return !(x <= 0.0 && x == std::floor(x)); });
+        unary("lgamma", std::lgamma,   // the same poles; lgamma(-inf) is inf
+              [](double x) { return std::isinf(x) || !(x <= 0.0 && x == std::floor(x)); });
         unary("erf", std::erf);
         unary("erfc", std::erfc);
 

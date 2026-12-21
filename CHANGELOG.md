@@ -74,6 +74,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - The bit builtins `bitand`, `bitor`, `bitxor`, `bitnot`, `shl` and `shr` moved to the new `bits` module
   (`bits.shl(1, 8)`); the global names are gone. On Integers `bits.shl` throws when the result leaves the
   Integer range (`shl(1, 63)` was `-2**63`, `shl(1, 64)` was `0`); a `bits` type wraps instead.
+- Tensor region assignment does not broadcast a one-element tensor: `a[:, 0] = T.Tensor([8.0])` throws, as the
+  docs said. A number still fills the region.
+- `tensor.einsum` takes only ASCII letters as labels; `...` and any other character throw. `"..."` was read as
+  a diagonal and a typo such as `"i-j"` as three labels.
+- `hash.hash` of a whole Float beyond the Integer range changed, so that it agrees with the equal BigInt.
+- A BigInt never equals a Bool (`int.big(1) == True` is `False`, as `1 == True` is); they are different `Dict`
+  keys.
 
 ### Language
 
@@ -173,6 +180,18 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `4.94065645841247e-324`); they now write the shortest text that reads back as the same value.
 - Assigning a member that a native value has but does not let you set said `has no attribute`; it now says
   the member is read-only.
+- A BigInt and a Float of the same value beyond 2⁶³ compared unequal (`int.pow(2, 64) == 2.0 ** 64` was
+  `False`) and were different `Dict` keys.
+- BigInt `**` with a negative exponent was not correctly rounded and gave `0` below 2⁻¹⁰²⁴; a BigInt quotient
+  in the subnormal range could be rounded twice; `int.big(0) / -1` was `0.0`, not `-0.0`.
+- A zero Float remainder took the sign of the dividend: `6.0 % -3` is `-0.0`, also in `divmod` and tensor `%`.
+- Complex powers with a small whole exponent were inexact: `complex.i ** 2` was `-1+1.2e-16i`.
+- `statistics` variances gave NaN or `inf` for huge values whose variance fits a Float, and NaN beyond it.
+- `math.lgamma(-inf)` threw; it is `inf`. `tensor.linspace(0, nan, 3)` started with NaN, not `0.0`.
+- `matrix.Matrix(2)` and `Matrix([1, 2])` said "type 'Integer' is not iterable", and so did `complex.Matrix`
+  for a row that is not a List.
+- `tensor.searchsorted` messages claimed to check that the input is sorted; they no longer do. An unsorted
+  input is not checked.
 - `tabular`: `tocsv` wrote a missing value of a one-column table as an empty line, which `readcsv` skipped,
   so rows were lost.
 - `serialize.loads` and `dump.loads` reported a value thrown by `_setstate_` as corrupt data and lost it.

@@ -15,3 +15,7 @@ for n in range(18):
 io.print(hash.hash("żółć→🙂"), hash.hash(Bytes([0, 255, 128, 0])))
 io.print(hash.hash(big.big(2) ** 100), hash.hash(big.big(0) - big.big(2) ** 100), hash.hash(big.big(2 ** 40)) == hash.hash(2 ** 40))
 io.print(hash.hash(0.0) == hash.hash(0 - 0.0), hash.hash(3) == hash.hash(3.0))
+# 1e300 is an integer: it equals, and so hashes like, the BigInt of its digits.
+var digits = "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"
+io.print(hash.hash(1.0e300) == hash.hash(big.fromstring(digits)),
+    hash.hash(0 - 2.0 ** 70) == hash.hash(-big.pow(2, 70)))

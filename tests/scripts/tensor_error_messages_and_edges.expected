@@ -1,0 +1,147 @@
+--- a non-tensor where a tensor is required ---
+compare !! compare expects a Tensor
+matmul !! matmul expects a Tensor
+dot !! dot expects a Tensor
+logicaland !! logical op expects a Tensor
+maximum !! maximum/minimum expects a Tensor
+tensordot !! tensordot expects two Tensors
+contract !! contract expects two Tensors
+concatenate !! expected a List of Tensors
+concatenate [] !! expected at least one Tensor
+split !! split expects a Tensor
+where !! where expects three Tensors
+solve !! solve expects two Tensors
+norm !! norm expects a Tensor
+outer !! outer expects two Tensors
+inner !! inner expects two Tensors
+searchsorted !! searchsorted expects a Tensor
+einsum operand !! einsum expects a Tensor
+--- rank and shape preconditions ---
+take on 0-d !! take: tensor has no axes
+diag 3-D !! diag expects a 1-D or 2-D tensor
+tril 1-D !! tril expects a 2-D tensor
+triu 3-D !! triu expects a 2-D tensor
+searchsorted 2-D !! searchsorted: the first tensor must be 1-D
+dot 2-D !! dot requires two 1-D tensors
+trace non-square !! trace requires a square 2-D tensor
+inv non-square !! inverse requires a square 2-D tensor
+concatenate ranks !! concatenate: tensors must have the same rank
+broadcast !! tensors are not broadcastable to a common shape
+two ellipses !! an index can have at most one ellipsis (...)
+permute count !! permute: axes count must equal the tensor rank
+permute repeat !! permute: axes must be a permutation
+65 dimensions !! Tensor has too many dimensions (max 64)
+64 dimensions -> 64
+var ddof = n !! std/var: not enough elements for the given ddof
+std axis ddof = n !! std/var: not enough elements for the given ddof
+var negative ddof -> 1.0
+--- arange arguments ---
+arange stop twice !! arange() got multiple values for 'stop'
+arange no stop !! arange: missing stop
+arange stop only -> [0.0, 1.0, 2.0]
+arange keyword stop -> [1.0]
+arange step 0 !! arange step must be non-zero
+arange to inf !! Tensor too large
+--- dtype rules ---
+complex ** !! ** is Float-only on tensors (use the complex module for complex powers)
+complex pow !! pow is Float-only on tensors
+complex exp !! this math op is Float-only on tensors (use the complex module for complex math)
+complex % !! % and // are Float-only on tensors
+complex // !! % and // are Float-only on tensors
+complex max !! min/max: Float tensors only (this op is not defined for Complex)
+complex < !! ordering comparisons are not defined for Complex tensors (complex is unordered)
+complex einsum !! einsum: Float tensors only (this op is not defined for Complex)
+complex sum -> 10.0+0.0i
+complex prod -> 24.0+0.0i
+float * complex -> Complex
+float + i -> [[1.0+1.0i, 2.0+1.0i], [3.0+1.0i, 4.0+1.0i]]
+complex into float !! Tensor element expected a number, got 'Complex'
+complex grad !! gradients are Float-only (a Complex tensor cannot require grad)
+bad dtype !! Tensor dtype must be "Float" or "Complex"
+astype Int !! Tensor dtype must be "Float" or "Complex"
+complex det -> -2.0+0.0i
+complex inv -> [[-2.0+0.0i, 1.0+0.0i], [1.5+0.0i, -0.5+0.0i]]
+complex trace -> 5.0+0.0i
+complex angle -> [3.14159265358979, 0.0, 0.0]
+complex to float -> [[1.0, 2.0], [3.0, 4.0]]
+assign complex tensor into float !! cannot assign a Complex tensor into a Float tensor
+assign complex number into float !! Tensor element expected a number, got 'Complex'
+--- autograd misuse ---
+backward seed complex !! backward: the seed must be a Float Tensor
+backward non-scalar !! backward: a seed gradient is required for a non-scalar tensor
+backward seed shape !! backward: the seed gradient shape must match the tensor
+backward no grad !! backward: this tensor does not require grad
+nograd exit first !! nograd: _exit_ without _enter_
+assign into grad tensor !! Tensor element assignment is not allowed on a grad-tracking tensor (it would desync the autograd graph); detach() first, or rebind functionally
+--- division by zero ---
+tensor / 0 !! tensor division by zero
+tensor / zero element !! tensor division by zero
+tensor / -0.0 !! tensor division by zero
+tensor % 0 !! tensor modulo by zero
+tensor // 0.0 !! tensor floor-division by zero
+complex / 0 !! tensor division by zero
+reciprocal 0 !! tensor division by zero (reciprocal of 0)
+0 ** -1 !! tensor pow: math domain error (zero to a negative power)
+-8 ** 0.5 !! tensor pow: math domain error (negative base -8.0 with a non-integer exponent 0.5)
+--- empty and 0-d ---
+sum -> 0.0
+prod -> 1.0
+all -> True
+any -> False
+max !! max of an empty tensor
+mean !! mean of an empty tensor
+median !! median of an empty tensor
+argmin !! argmin/argmax of an empty tensor
+var !! std/var: not enough elements for the given ddof
+sum axis 0 -> [0.0, 0.0, 0.0]
+sum axis 1 -> [0]
+max axis 0 !! zero-size reduction: cannot reduce over an empty axis
+max axis 1 -> [0]
+all axis 0 -> [1.0, 1.0, 1.0]
+any axis 0 -> [0.0, 0.0, 0.0]
+matmul to empty -> [0, 2]
+matmul over empty -> [[0.0, 0.0], [0.0, 0.0]]
+tolist [2,0] -> [[], []]
+tolist [0,2] -> []
+Tensor([]) shape -> [0]
+Tensor([[], []]) shape -> [2, 0]
+empty limit holds for non-zero dims -> [1, 0, 67108864]
+empty over the limit !! Tensor too large
+one over the limit !! Tensor too large
+0-d item -> 5.0
+0-d shape -> []
+0-d sum -> 5.0
+0-d sum axis !! axis out of range
+0-d index !! too many indices for tensor
+0-d ellipsis -> 5.0
+Integer item is Float -> Float
+--- NaN ---
+max -> nan
+argmax -> 1
+argmin -> 1
+sort -> [0.0, 1.0, nan]
+argsort -> [2.0, 0.0, 1.0]
+median -> 1.0
+unique -> [0.0, 1.0, nan]
+maximum -> [nan, nan]
+clip nan bound !! tensor clip: a bound is NaN
+clip lo > hi !! tensor clip: lower bound 2.0 is greater than upper bound 1.0
+sqrt nan -> [nan]
+log nan and -1 !! tensor log: math domain error (got -1.0)
+== nan -> False
+compare nan -> False
+compare inf -> True
+searchsorted nan -> 2
+--- einsum ---
+repeated output !! einsum: output label 'i' appears more than once
+unknown output !! einsum: output label 'k' does not appear in any input
+operand count !! einsum: the number of operands does not match the subscripts
+rank !! einsum: a subscript length does not match its operand rank
+inconsistent !! einsum: inconsistent dimension for an index
+ellipsis unsupported !! einsum: '...' is not supported
+no arguments !! einsum needs a subscripts string and at least one tensor
+contraction overflow !! einsum: contraction size overflows
+zero-size contraction -> [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+--- serialization state ---
+Tensor _setstate_ string !! Tensor _setstate_: malformed state
+Tensor _setstate_ empty !! Tensor _setstate_: malformed state

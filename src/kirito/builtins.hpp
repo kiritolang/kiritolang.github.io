@@ -145,6 +145,28 @@ inline std::string floatToRoundtrip(double d) {
 inline constexpr double kTwo63 = 9223372036854775808.0;
 inline bool doubleFitsInt64(double d) { return d >= -kTwo63 && d < kTwo63; }
 
+// The magnitude of a finite, integral double as little-endian base-2^32 limbs without a trailing zero limb.
+// Exact: such a double is a 53-bit mantissa times a power of two.
+inline std::vector<uint32_t> integralDoubleMagnitude(double d) {
+    int exponent = 0;
+    const double fraction = std::frexp(std::fabs(d), &exponent);   // |d| = fraction * 2^exponent
+    uint64_t mantissa = static_cast<uint64_t>(std::ldexp(fraction, 53));
+    int shift = exponent - 53;
+    if (shift < 0) {   // the bits shifted out are zero, because d is integral
+        mantissa >>= -shift;
+        shift = 0;
+    }
+    std::vector<uint32_t> limbs(static_cast<std::size_t>(shift / 32), 0);
+    const int bitShift = shift % 32;
+    const uint64_t low = mantissa << bitShift;
+    const uint64_t high = bitShift == 0 ? 0 : mantissa >> (64 - bitShift);
+    limbs.push_back(static_cast<uint32_t>(low));
+    limbs.push_back(static_cast<uint32_t>(low >> 32));
+    limbs.push_back(static_cast<uint32_t>(high));
+    while (!limbs.empty() && limbs.back() == 0) limbs.pop_back();
+    return limbs;
+}
+
 // Exact three-way comparison of an int64 and a double, WITHOUT the lossy (double)int round-trip that
 // collapses |int| > 2^53 (e.g. 2^53+1 and the float 2^53 are distinct, and INT64_MAX != 2.0^63).
 // Returns -1 (i < f), 0 (i == f), +1 (i > f), or 2 (UNORDERED — f is NaN). This is what keeps
@@ -162,10 +184,11 @@ inline int compareIntFloat(int64_t i, double f) {
 inline bool intFloatEqual(int64_t i, double f) { return compareIntFloat(i, f) == 0; }
 
 // Floor-modulo of doubles: fmod is exact but truncates toward zero, so correct it to take the divisor's
-// sign. Forming it as x - floor(x/y)*y would lose the remainder for a large |x/y|.
+// sign, also for a zero remainder. Forming it as x - floor(x/y)*y would lose the remainder for a large |x/y|.
 inline double floorModD(double x, double y) {
     const double r = std::fmod(x, y);
-    return r != 0.0 && (r < 0.0) != (y < 0.0) ? r + y : r;
+    if (r == 0.0) return std::copysign(0.0, y);
+    return (r < 0.0) != (y < 0.0) ? r + y : r;
 }
 // Floor-division that agrees with floorModD: floorDivD(x, y) * y + floorModD(x, y) is x. floor(x / y) does
 // not, because x / y may already have been rounded up to a whole number (1.0 / 0.1 is 10.0, the floor is 9).

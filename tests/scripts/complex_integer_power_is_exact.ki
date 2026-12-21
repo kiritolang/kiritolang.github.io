@@ -1,0 +1,8 @@
+# z ** n for a small whole n went through exp(n * log(z)), so i ** 2 was -1+1.2e-16i and
+# (1+1i) ** 2 == 2i was False. CPython multiplies for whole exponents up to 100 and gets the exact
+# results below (each line checked with Python's complex); the proposed fix does the same.
+var io = import("io")
+var c = import("complex")
+io.print(c.i ** 2 == -1, c.i ** 4 == 1, c.i ** 3 == c.of(0, -1), c.i ** -1 == c.of(0, -1))
+io.print(c.of(1, 1) ** 2 == c.of(0, 2), c.of(-2, 0) ** 2 == 4, c.of(-2, 0) ** 3 == -8, c.of(1, 2) ** 3 == c.of(-11, -2))
+io.print(c.pow(c.of(3, 4), 2) == c.of(-7, 24), c.of(3, 4) ** 2.0 == c.of(-7, 24))

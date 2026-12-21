@@ -1,0 +1,9 @@
+# A Bool is not a number: 1 == True and 1.0 == True are False, and so is a BigInt compared with a Bool, from either
+# side. A BigInt key and a Bool key are therefore different Dict keys and Set members.
+var io = import("io")
+var int = import("int")
+io.print(1 == True, 1.0 == True, 0 == False)
+io.print(int.big(1) == True, True == int.big(1), int.big(0) == False, False == int.big(0))
+io.print(int.big(1) != True, True != int.big(1), int.big(1) == 1, int.big(1) == 1.0)
+io.print({True: "bool"}.get(int.big(1), "missing"), {int.big(1): "big"}.get(True, "missing"))
+io.print(len(Set([True, int.big(1)])), len(Set([False, int.big(0), 0])), int.big(1) in [True], True in [int.big(1)])

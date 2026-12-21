@@ -1,0 +1,21 @@
+# z ** w for a whole real w with |w| <= 100 multiplies by repeated squaring (the reciprocal for a negative w), as
+# CPython does, so powers of small Gaussian integers are exact. Expected values: Python's complex.
+var io = import("io")
+var c = import("complex")
+io.print(c.of(1, 1) ** 100 == -1125899906842624, c.of(2, -3) ** 7 == c.of(6554, -4449), c.of(-1, 0) ** 99 == -1)
+io.print(c.i ** -3 == c.i, c.of(1, 1) ** -2 == c.of(0, -0.5), c.of(1, 1) ** -100 == -8.881784197001252e-16)
+io.print(c.of(1, 1) ** 100.0 == -1125899906842624, c.of(1, 1) ** c.of(100, 0) == -1125899906842624, c.pow(c.of(2, -3), 7) == c.of(6554, -4449))
+# Inexact operands: the same products as CPython, to rounding.
+io.print((c.of(3, 4) ** -1).compare(c.of(0.12, -0.16), rel_tol = 1e-15), (c.of(0.5, 0.25) ** -3).compare(c.of(1.024, -5.632000000000001), rel_tol = 1e-15))
+io.print((c.of(1.1, 0.2) ** 50).compare(c.of(-240.3686468431911, 110.85051570026559), rel_tol = 1e-13))
+# Beyond 100, or not whole, or not real: exp(w * log z), close but not exact.
+var big = c.of(1, 1) ** 101
+io.print(big == c.of(-1125899906842624, -1125899906842624), big.compare(c.of(-1125899906842624, -1125899906842624), rel_tol = 1e-13))
+io.print((c.of(4, 0) ** 0.5).compare(2, rel_tol = 1e-15), (c.of(-1, 0) ** c.of(0.5, 0)).compare(c.i, abs_tol = 1e-15))
+io.print((c.i ** c.i).compare(0.20787957635076193, rel_tol = 1e-15))
+# Zero: 0 ** 0 is 1, a positive whole power is 0, and a negative power throws.
+io.print(c.of(0, 0) ** 0 == 1, c.of(0, 0) ** 3 == 0, c.of(0, 0) ** 0.0 == 1)
+try:
+    io.print(c.of(0, 0) ** -1)
+catch as e:
+    io.print(e)

@@ -1,0 +1,33 @@
+# The variance family scales data beyond 2**400 by a power of two, so a finite variance of huge values stays
+# finite and a variance beyond the largest Float is inf; ordinary data gives the same results as before.
+# Expected: Python's statistics module (exact), with inf where its exact result does not fit a Float. The
+# square roots follow the docs: the root of an inf variance is inf, so stdev([-1e154, 1e154]) is inf.
+var io = import("io")
+var math = import("math")
+var st = import("statistics")
+var data = [
+    [1e+150, 3e+150],
+    [5, 7, 1e+130],
+    [-1e+200, 1e+200, 3e+199],
+    [1e+121, 1e+121, 2e+121],
+    [4611686018427387904, 4611686018427387906],
+    [1.0, 2.0, 3.0, 4.0],
+    [1e+300, 1e+300],
+    [-1e+154, 1e+154]]
+var want = [
+    [2.0000000000000004e+300, 1.0000000000000002e+300, 1.4142135623730951e+150, 1.0000000000000002e+150],
+    [3.333333333333334e+259, 2.2222222222222223e+259, 5.773502691896257e+129, 4.714045207910317e+129],
+    [math.inf, math.inf, math.inf, math.inf],
+    [3.3333333333333335e+241, 2.2222222222222225e+241, 5.773502691896258e+120, 4.714045207910317e+120],
+    [2.0, 1.0, 1.4142135623730951, 1.0],
+    [1.6666666666666667, 1.25, 1.2909944487358056, 1.118033988749895],
+    [0.0, 0.0, 0.0, 0.0],
+    [math.inf, 1e+308, math.inf, 1e+154]]
+var close = Function(got, expected) -> Bool:
+    if math.isinf(expected):
+        return got == expected
+    return got.compare(expected, rel_tol = 4e-16)
+for i in range(len(data)):
+    var d = data[i]
+    var w = want[i]
+    io.print(close(st.variance(d), w[0]), close(st.pvariance(d), w[1]), close(st.stdev(d), w[2]), close(st.pstdev(d), w[3]))

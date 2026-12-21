@@ -1,0 +1,84 @@
+ok add
+ok sub
+ok mul
+ok div
+ok pow tensor**tensor
+ok add broadcast row
+ok mul broadcast row
+ok sub broadcast col
+ok div broadcast col
+ok div by broadcast row
+ok pow broadcast exponent
+ok mul row by col (both broadcast)
+ok scalar ops
+ok pow by number
+ok negate
+ok x * x aliasing
+ok x / x aliasing
+ok exp
+ok log
+ok log2
+ok log10
+ok sqrt
+ok cbrt
+ok square
+ok reciprocal
+ok pow method
+ok abs
+ok sin
+ok cos
+ok tan
+ok asin
+ok acos
+ok atan
+ok sinh
+ok cosh
+ok tanh
+ok asinh
+ok acosh
+ok atanh
+ok erf
+ok relu
+ok sigmoid
+ok softplus
+ok sum
+ok mean
+ok sum axis 0
+ok sum axis 1
+ok sum axis -1
+ok mean axis 0
+ok mean axis 1
+ok cumsum
+ok cumsum axis 0
+ok cumsum axis 1
+ok matmul
+ok matmul square
+ok matmul batch broadcast
+ok tensordot axes 1
+ok tensordot axes 0
+ok tensordot axis pair
+ok contract
+ok inner
+ok reshape
+ok flatten
+ok transpose
+ok permute 3d
+ok swapaxes
+ok squeeze
+ok expanddims
+ok broadcastto
+ok flip axis 1
+ok flip all
+ok slice
+ok slice step
+ok take
+ok concatenate axis 1
+ok stack axis 1
+ok split pieces
+ok where
+ok clip
+ok maximum
+ok minimum
+ok mlp
+control detects a wrong gradient: True
+cases: 82

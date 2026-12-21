@@ -1,0 +1,175 @@
+# Every differentiable tensor operation, checked against a central finite difference. Each case
+# differentiates with respect to EVERY operand, including the broadcast one (whose gradient must be
+# summed over the broadcast dimensions) and the exponent of `**`. The finite difference is an
+# independent oracle: it only evaluates the forward pass. Inputs are fixed, chosen away from kinks
+# (abs/relu/clip/maximum at 0 or at ties) where the derivative is not defined.
+var io = import("io")
+var T = import("tensor")
+
+var H = 0.000001
+
+# The value of a forward pass as a Float, whether it returned a number or a 0-d tensor.
+var scalar = Function(v) -> Float:
+    return v.item() if type(v) == "Tensor" else Float(v)
+
+var flatvalues = Function(t):
+    return t.flatten().tolist()
+
+# Rebuild the k-th operand with flat element i moved by delta (no gradient tracking).
+var perturbed = Function(base, i, delta):
+    var vals = flatvalues(base)
+    vals[i] = vals[i] + delta
+    return T.Tensor(vals).reshape(base.shape())
+
+# Largest |analytic - numeric| over all elements of all operands, relative to max(1, |numeric|).
+var worst = Function(f, operands) -> Float:
+    var vars = []
+    for x in operands:
+        vars.append(T.Tensor(x.tolist(), requiresgrad = True))
+    var out = f(vars)
+    out.backward()
+    var biggest = 0.0
+    for k in range(len(operands)):
+        assert vars[k].grad != None, "operand " + String(k) + " got no gradient"
+        assert vars[k].grad.shape() == operands[k].shape(), "gradient shape of operand " + String(k)
+        var ana = flatvalues(vars[k].grad)
+        for i in range(operands[k].size()):
+            var plus = []
+            var minus = []
+            for j in range(len(operands)):
+                plus.append(perturbed(operands[j], i, H) if j == k else operands[j])
+                minus.append(perturbed(operands[j], i, -H) if j == k else operands[j])
+            var num = (scalar(f(plus)) - scalar(f(minus))) / (2.0 * H)
+            var scale = abs(num) if abs(num) > 1.0 else 1.0
+            var err = abs(ana[i] - num) / scale
+            if err > biggest:
+                biggest = err
+    return biggest
+
+var cases = 0
+var check = Function(name, f, operands):
+    var e = worst(f, operands)
+    cases = cases + 1
+    if e > 0.00001:
+        io.print("FAIL", name, e)
+    else:
+        io.print("ok", name)
+
+# A weight per output element makes every output element matter differently, so a gradient that is
+# permuted, transposed or summed over the wrong axis is caught (a plain sum would hide it).
+var weigh = Function(t):
+    var w = T.arange(1, t.size() + 1).reshape(t.shape()) * 0.37
+    return (t * w).sum()
+
+var A = T.Tensor([[0.3, -1.2, 0.8], [1.5, 0.4, -0.7]])           # 2x3
+var B = T.Tensor([[0.9, 0.2, -0.4], [-1.1, 0.6, 1.3]])           # 2x3
+var ROW = T.Tensor([0.5, -0.25, 2.0])                             # 3, broadcast over rows
+var COL = T.Tensor([[1.25], [-0.75]])                             # 2x1, broadcast over columns
+var POS = T.Tensor([[0.3, 1.2, 0.8], [1.5, 0.4, 2.7]])            # positive, for log/sqrt/**
+var UNIT = T.Tensor([[0.3, -0.6, 0.1], [0.45, -0.2, 0.7]])        # inside (-1, 1)
+var BIG = T.Tensor([[1.3, 2.6, 1.1], [3.5, 1.4, 2.7]])            # > 1, for acosh
+var SQ = T.Tensor([[2.0, 0.5, -1.0], [0.3, 1.5, 0.2], [-0.4, 0.1, 1.8]])   # 3x3
+var K = T.Tensor([[0.7, -0.3], [0.2, 1.1], [-0.9, 0.4]])         # 3x2
+
+# --- binary arithmetic, both operands, same shape and broadcast ---
+check("add", Function(v): return weigh(v[0] + v[1]), [A, B])
+check("sub", Function(v): return weigh(v[0] - v[1]), [A, B])
+check("mul", Function(v): return weigh(v[0] * v[1]), [A, B])
+check("div", Function(v): return weigh(v[0] / v[1]), [A, POS])
+check("pow tensor**tensor", Function(v): return weigh(v[0] ** v[1]), [POS, B])
+check("add broadcast row", Function(v): return weigh(v[0] + v[1]), [A, ROW])
+check("mul broadcast row", Function(v): return weigh(v[0] * v[1]), [A, ROW])
+check("sub broadcast col", Function(v): return weigh(v[0] - v[1]), [A, COL])
+check("div broadcast col", Function(v): return weigh(v[0] / v[1]), [A, COL])
+check("div by broadcast row", Function(v): return weigh(v[1] / v[0]), [T.Tensor([[1.5], [2.5]]), ROW])
+check("pow broadcast exponent", Function(v): return weigh(v[0] ** v[1]), [POS, ROW])
+check("mul row by col (both broadcast)", Function(v): return weigh(v[0] * v[1]), [ROW, COL])
+check("scalar ops", Function(v): return weigh(((v[0] + 2) * 3 - 1) / 4), [A])
+check("pow by number", Function(v): return weigh(v[0] ** 3), [A])
+check("negate", Function(v): return weigh(-v[0]), [A])
+check("x * x aliasing", Function(v): return weigh(v[0] * v[0]), [A])
+check("x / x aliasing", Function(v): return weigh(v[0] / v[0] + v[0]), [POS])
+
+# --- element-wise mathematics ---
+check("exp", Function(v): return weigh(v[0].exp()), [A])
+check("log", Function(v): return weigh(v[0].log()), [POS])
+check("log2", Function(v): return weigh(v[0].log2()), [POS])
+check("log10", Function(v): return weigh(v[0].log10()), [POS])
+check("sqrt", Function(v): return weigh(v[0].sqrt()), [POS])
+check("cbrt", Function(v): return weigh(v[0].cbrt()), [A])
+check("square", Function(v): return weigh(v[0].square()), [A])
+check("reciprocal", Function(v): return weigh(v[0].reciprocal()), [A])
+check("pow method", Function(v): return weigh(v[0].pow(2.5)), [POS])
+check("abs", Function(v): return weigh(v[0].abs()), [A])
+check("sin", Function(v): return weigh(v[0].sin()), [A])
+check("cos", Function(v): return weigh(v[0].cos()), [A])
+check("tan", Function(v): return weigh(v[0].tan()), [A])
+check("asin", Function(v): return weigh(v[0].asin()), [UNIT])
+check("acos", Function(v): return weigh(v[0].acos()), [UNIT])
+check("atan", Function(v): return weigh(v[0].atan()), [A])
+check("sinh", Function(v): return weigh(v[0].sinh()), [A])
+check("cosh", Function(v): return weigh(v[0].cosh()), [A])
+check("tanh", Function(v): return weigh(v[0].tanh()), [A])
+check("asinh", Function(v): return weigh(v[0].asinh()), [A])
+check("acosh", Function(v): return weigh(v[0].acosh()), [BIG])
+check("atanh", Function(v): return weigh(v[0].atanh()), [UNIT])
+check("erf", Function(v): return weigh(v[0].erf()), [A])
+check("relu", Function(v): return weigh(v[0].relu()), [A])
+check("sigmoid", Function(v): return weigh(v[0].sigmoid()), [A])
+check("softplus", Function(v): return weigh(v[0].softplus()), [A])
+
+# --- reductions ---
+check("sum", Function(v): return v[0].sum() * 1.5, [A])
+check("mean", Function(v): return v[0].mean() * 1.5, [A])
+check("sum axis 0", Function(v): return weigh(v[0].sum(axis = 0)), [A])
+check("sum axis 1", Function(v): return weigh(v[0].sum(axis = 1)), [A])
+check("sum axis -1", Function(v): return weigh(v[0].sum(axis = -1)), [A])
+check("mean axis 0", Function(v): return weigh(v[0].mean(axis = 0)), [A])
+check("mean axis 1", Function(v): return weigh(v[0].mean(axis = 1)), [A])
+check("cumsum", Function(v): return weigh(v[0].cumsum()), [A])
+check("cumsum axis 0", Function(v): return weigh(v[0].cumsum(axis = 0)), [A])
+check("cumsum axis 1", Function(v): return weigh(v[0].cumsum(axis = 1)), [A])
+
+# --- products ---
+check("matmul", Function(v): return weigh(v[0].matmul(v[1])), [A, K])
+check("matmul square", Function(v): return weigh(v[0].matmul(v[1])), [SQ, SQ * 0.5 + 0.1])
+check("matmul batch broadcast", Function(v): return weigh(v[0].matmul(v[1])), [T.Tensor([[[0.5, 1.0], [2.0, -1.0]], [[0.1, 0.3], [-0.2, 0.4]]]), T.Tensor([[0.7, -0.3], [0.2, 1.1]])])
+check("tensordot axes 1", Function(v): return weigh(T.tensordot(v[0], v[1], 1)), [A, K])
+check("tensordot axes 0", Function(v): return weigh(T.tensordot(v[0], v[1], 0)), [ROW, T.Tensor([1.5, -0.5])])
+check("tensordot axis pair", Function(v): return weigh(T.tensordot(v[0], v[1], [[0], [0]])), [A, B])
+check("contract", Function(v): return weigh(T.contract(v[0], v[1], [1], [0])), [A, K])
+check("inner", Function(v): return weigh(T.inner(v[0], v[1])), [A, B])
+
+# --- shape methods ---
+check("reshape", Function(v): return weigh(v[0].reshape([3, 2])), [A])
+check("flatten", Function(v): return weigh(v[0].flatten()), [A])
+check("transpose", Function(v): return weigh(v[0].transpose()), [A])
+check("permute 3d", Function(v): return weigh(v[0].permute([2, 0, 1])), [A.reshape([1, 2, 3])])
+check("swapaxes", Function(v): return weigh(v[0].swapaxes(0, 1)), [A])
+check("squeeze", Function(v): return weigh(v[0].squeeze()), [COL])
+check("expanddims", Function(v): return weigh(v[0].expanddims(1)), [ROW])
+check("broadcastto", Function(v): return weigh(v[0].broadcastto([4, 3])), [ROW])
+check("flip axis 1", Function(v): return weigh(v[0].flip(1)), [A])
+check("flip all", Function(v): return weigh(v[0].flip()), [A])
+check("slice", Function(v): return weigh(v[0].slice(1, 3, axis = 1)), [A])
+check("slice step", Function(v): return weigh(v[0].slice(None, None, 2, axis = 1)), [A])
+check("take", Function(v): return weigh(v[0].take([2, 0, 2], axis = 1)), [A])
+
+# --- joining, selection ---
+check("concatenate axis 1", Function(v): return weigh(T.concatenate([v[0], v[1]], 1)), [A, COL])
+check("stack axis 1", Function(v): return weigh(T.stack([v[0], v[1]], 1)), [A, B])
+check("split pieces", Function(v): return weigh(T.split(v[0], [1, 2], 1)[1]) + weigh(T.split(v[0], [1, 2], 1)[0]), [A])
+check("where", Function(v): return weigh(T.where(T.Tensor([[1, 0, 1], [0, 1, 0]]), v[0], v[1])), [A, B])
+check("clip", Function(v): return weigh(v[0].clip(-0.5, 0.9)), [A])
+check("maximum", Function(v): return weigh(v[0].maximum(v[1])), [A, B])
+check("minimum", Function(v): return weigh(v[0].minimum(v[1])), [A, B])
+
+# --- composite: a two-layer network ---
+check("mlp", Function(v): return (v[0].matmul(v[1]).tanh().matmul(v[2]) - 0.5).square().mean(), [A, K, T.Tensor([[0.4], [-0.6]])])
+
+# Negative control: the checker must notice a wrong gradient. detach() hides one factor from autograd,
+# so the analytic gradient of x.detach() * x is x while the true derivative of x * x is 2x.
+var control = worst(Function(v): return weigh(v[0].detach() * v[0]), [A])
+io.print("control detects a wrong gradient:", control > 0.1)
+
+io.print("cases:", cases)

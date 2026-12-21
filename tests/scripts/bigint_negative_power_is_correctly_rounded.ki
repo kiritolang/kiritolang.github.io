@@ -1,0 +1,12 @@
+# BigInt ** negative is documented as a correctly rounded Float. It was computed as
+# pow(double(base), double(exp)), which rounds the base first and overflows it to inf beyond 2**1024.
+# Expected values: Python float(Fraction(1, base ** -exp)).
+var io = import("io")
+var int = import("int")
+io.print(format(int.pow(2, 1030) ** -1, ".17g"))
+io.print(format(int.big(9007199254740993) ** -1, ".17g"))
+io.print(format(int.big(-3) ** -41, ".17g"))
+io.print(format(int.big(2) ** -1074, ".17g"))
+io.print(format(int.big(2) ** -1075, ".17g"))
+io.print(format(int.big(-2) ** -1075, ".17g"))
+io.print(format(int.big(10) ** -400, ".17g"))

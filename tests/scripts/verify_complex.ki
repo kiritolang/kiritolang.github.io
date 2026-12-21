@@ -42,10 +42,12 @@ assert c.of(3, 4) / c.of(3, 4) == c.one, "div self = 1"
 assert -c.of(3, -4) == c.of(-3, 4), "unary negation"
 # i*i = -1
 assert c.i * c.i == -c.one, "i*i == -one (exact)"
-assert c.i ** c.real(2) == -c.one or (c.i ** c.real(2)).compare(-c.one, abs_tol = 1e-12), "i**2 == -1"
-# ** exponentiation (tolerant for the transcendental path)
-assert (c.of(1, 1) ** c.real(2)).compare(c.of(0, 2), abs_tol = 1e-12), "(1+i)**2 ~ 2i"
-assert (c.of(2, 0) ** c.real(10)).compare(c.of(1024, 0), abs_tol = 1e-6), "(2)**10 ~ 1024"
+# ** with a whole real exponent up to 100 multiplies, so small Gaussian integers are exact
+assert c.i ** c.real(2) == -c.one, "i**2 == -1"
+assert c.of(1, 1) ** c.real(2) == c.of(0, 2), "(1+i)**2 == 2i"
+assert c.of(2, 0) ** c.real(10) == c.of(1024, 0), "(2)**10 == 1024"
+# a fractional exponent takes the transcendental path
+assert (c.of(4, 0) ** c.real(0.5)).compare(c.of(2, 0), rel_tol = 1e-14), "4**0.5 ~ 2"
 
 # reals coerce to the real axis (Complex must be the LEFT operand)
 assert c.of(1, 2) + 3 == c.of(4, 2), "Complex + Integer coerces"

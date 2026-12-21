@@ -1,0 +1,15 @@
+# lgamma has poles at 0, -1, -2, ...; -inf is not one of them, and lgamma(-inf) is inf (Python, C99 Annex F).
+# gamma(-inf) stays a domain error (Python likewise).
+var io = import("io")
+var math = import("math")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+show("lgamma(-inf)", Function(): return math.lgamma(0 - math.inf))
+show("lgamma(inf)", Function(): return math.lgamma(math.inf))
+show("lgamma(nan)", Function(): return math.lgamma(math.nan))
+show("lgamma(-1)", Function(): return math.lgamma(-1))
+show("lgamma(-1e300)", Function(): return math.lgamma(-1e300))
+show("gamma(-inf)", Function(): return math.gamma(0 - math.inf))

@@ -83,8 +83,8 @@ def float_of(v):
     return float(str(v))
 
 
-def int_equals_float(v, f):     # Kirito: an integral Float within int64 equals the exact integer
-    return f not in (float("inf"), float("-inf")) and f == int(f) and -2.0**63 <= f < 2.0**63 and int(f) == v
+def int_equals_float(v, f):     # Kirito: a whole finite Float equals the exact integer of the same value, at any size
+    return f not in (float("inf"), float("-inf")) and f == int(f) and int(f) == v
 
 
 def toint(v):

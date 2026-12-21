@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <type_traits>
 
 namespace kirito {
@@ -55,6 +56,14 @@ inline std::size_t seededMix(std::uint64_t seed, HashValue h) {
 // std::hash, whose results differ between standard libraries and between 32- and 64-bit builds.
 
 constexpr HashValue hashInt(std::int64_t v) noexcept { return static_cast<HashValue>(v); }
+
+// An integer beyond the int64 range, as a sign and a little-endian base-2^32 magnitude. A BigInt and an
+// integral Float of the same value are equal, so both hash through this one function.
+inline HashValue hashWideInteger(bool negative, std::span<const std::uint32_t> magnitude) noexcept {
+    HashValue h = negative ? 1u : 0u;
+    for (std::uint32_t limb : magnitude) h = h * 1000003u + limb;
+    return h;
+}
 
 // MurmurHash64A over bytes read as little-endian (what 64-bit libstdc++ uses for std::hash<std::string>).
 inline HashValue hashBytes(const void* p, std::size_t n) noexcept {

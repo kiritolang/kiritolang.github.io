@@ -1,0 +1,9 @@
+size-1 tensor into a column !! Tensor assignment: value shape does not match the selected region
+0-d tensor into a column !! Tensor assignment: value shape does not match the selected region
+1x1x1 tensor into everything !! Tensor assignment: value shape does not match the selected region
+number into a column -> [[7.0, 0.0, 0.0], [7.0, 0.0, 0.0]]
+column of its shape -> [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
+size-1 tensor into a size-1 region -> [[1.0, 0.0, 9.0], [2.0, 0.0, 0.0]]
+row with ellipsis -> [[1.0, 0.0, 9.0], [3.0, 4.0, 5.0]]
+complex size-1 !! Tensor assignment: value shape does not match the selected region
+[0.0+1.0i, 0.0+1.0i]

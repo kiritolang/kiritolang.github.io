@@ -1,0 +1,15 @@
+# docs/tensor: in einsum "`...` is not supported". Any character was taken as a label, so "..." on a
+# 3-D tensor silently summed its diagonal (2.0 for ones([2, 2, 2]); NumPy's "..." gives 8.0), and a
+# typo such as "i-j" (for "i->j") was read as three labels.
+var io = import("io")
+var T = import("tensor")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", String(e).startswith("einsum"))
+show("...", Function(): return T.einsum("...", T.ones([2, 2, 2])))
+show("...->", Function(): return T.einsum("...->", T.ones([2, 2, 2])))
+show("i-j", Function(): return T.einsum("i-j", T.ones([2, 2, 2])))
+show("digits", Function(): return T.einsum("1,1->", T.ones([2]), T.ones([2])))
+show("letters still work", Function(): return T.einsum("Ab,bC->AC", T.ones([1, 2]), T.ones([2, 1])))

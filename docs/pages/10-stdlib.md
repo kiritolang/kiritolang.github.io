@@ -150,8 +150,8 @@ exponent of `**` is an Integer ≥ 0. `/` throws: wrapping arithmetic has no tru
 
 Ordering `< <= > >=` and `==`, `!=` compare **values** exactly against any Bits type, Integer, BigInt or Float:
 `bits.i8(-1) < bits.u8(3)`, and `bits.i8(-1) != bits.u8(255)`. Equal values are one `Dict` or `Set` key:
-a Bits value hashes like the equal Integer, BigInt or integral Float (a Float beyond the Integer range is never
-equal, as for BigInt). A Bool is not a number here: `bits.u8(1) == True` is `False`. As with BigInt, a Bits value
+a Bits value hashes like the equal Integer, BigInt or whole Float, at any size (`bits.u128.max` equals the
+Float `2.0 ** 128` only if that is its exact value, and then they are one key). A Bool is not a number here: `bits.u8(1) == True` is `False`. As with BigInt, a Bits value
 must be the **left** operand of arithmetic and ordering (`x + 1`, not `1 + x`); `==` and `!=` work either way.
 
 A Bits value is truthy unless it is 0. It is not an index, has no length and is not iterable; `hex()` and
@@ -274,7 +274,9 @@ The real constants live in [`math`](#math) only; `real(math.pi)` lifts one to th
 - `z.iszero() → Bool` — whether the magnitude is below `1e-10` (a tolerant check, unlike `==`).
 
 Operators: `z1 + z2`, `z1 - z2`, `z1 * z2`, `z1 / z2`, `z1 ** z2` and `-z`. A `Complex` must be the **left**
-operand when mixed with a number (`z + 2`, not `2 + z`). Division by zero throws. `==` is exact and works in
+operand when mixed with a number (`z + 2`, not `2 + z`). Division by zero throws. A whole real exponent of at
+most 100 in size multiplies by repeated squaring (the reciprocal for a negative one), as Python does, so
+`complex.i ** 2 == -1` exactly; other exponents use `exp(w · log z)`. `==` is exact and works in
 either order, so `Complex(2, 0) == 2`; NaN equals nothing. The ordering operators throw, and a `Complex` is
 unhashable.
 
@@ -616,9 +618,11 @@ not available ([`random.hasentropy`](#random) tells). No number below 2 is prime
 
 Operators: `+ - * // % / **`, `-n`, and comparisons, with a BigInt or an Integer on the right. The BigInt must
 be the **left** operand (`int.big(2) + 3`, not `3 + int.big(2)`), except for `==` and `!=`. `//` and `%` round
-toward negative infinity, as for Integer. `/` and a negative exponent give a Float, correctly
-rounded, which is `inf` if it is too large. A BigInt equals and hashes like the same Integer, so the two are interchangeable as `Dict` and
-`Set` keys. It is not accepted as an index. `String(n)` gives the decimal digits.
+toward negative infinity, as for Integer. `/` and a negative exponent give a Float, correctly rounded, which
+is `inf` if it is too large and `0.0` or `-0.0` if it is too small (`int.big(0) / -1` is `-0.0`, as for
+Integer). A BigInt equals and hashes like the same Integer, and like a Float of exactly the same value, also
+beyond the Integer range (`int.pow(10, 20) == 1e20`), so they are interchangeable as `Dict` and `Set` keys. A
+Bool is not a number: `int.big(1) == True` is `False`, as `1 == True` is. A BigInt is not accepted as an index. `String(n)` gives the decimal digits.
 
 ```kirito
 var int = import("int")
@@ -836,7 +840,8 @@ the last digit between platforms.
 - `pow(x: Number, y: Number) → Float` — `x ** y` as a Float. The builtin `pow` does Integer and modular
   powers.
 - `gamma(x: Number) → Float` — the gamma function; throws at 0 and the negative integers.
-- `lgamma(x: Number) → Float` — the natural logarithm of `|gamma(x)|`; the same poles.
+- `lgamma(x: Number) → Float` — the natural logarithm of `|gamma(x)|`; the same poles. `lgamma(-inf)` is
+  `inf`.
 - `erf(x: Number) → Float` — the error function.
 - `erfc(x: Number) → Float` — `1 - erf(x)`, accurate for large `x`.
 - `floor(x: Number) → Integer` — round down. An Integer is returned unchanged; a Float whose result does not fit
@@ -1621,7 +1626,8 @@ assert id(pair[0]) != id(shared)       # but a new one
 
 Sums are accumulated in Float, in order, so nothing overflows as an Integer would, but values of very
 different size lose their last digits. The mean and the median of finite numbers are always finite; a
-variance beyond the largest Float is `inf`, and so is its square root. The variances are exact to Float
+variance beyond the largest Float is `inf`, and so is its square root; a variance that fits is finite,
+however large the values (they are scaled by a power of two). The variances are exact to Float
 precision for large Integers that lie close together, such as timestamps. A String or a Bool is not a
 number: all functions except `mode` and `multimode` throw on it.
 
@@ -1955,7 +1961,7 @@ variable for [automatic differentiation](#automatic-differentiation), which only
 - `arange([start, ]stop[, step]) → Tensor` — `start`, `start + step`, ... up to but excluding `stop`. Each
   element is computed as `start + i * step`, so rounding does not accumulate.
 - `linspace(start: Number, stop: Number, num: Integer = 50) → Tensor` — `num` evenly spaced values, both ends
-  included.
+  included: the first is `start` and the last `stop`, even when the other is NaN or infinite.
 - `zeroslike(t: Tensor) → Tensor` — zeros with the shape and dtype of `t`.
 - `oneslike(t: Tensor) → Tensor` — ones likewise.
 - `fulllike(t: Tensor, value: Number) → Tensor` — `value` likewise.
@@ -1991,7 +1997,8 @@ Assignment takes these forms:
 
 - `t[i, j] = number` — one element, with one Integer per dimension.
 - `t[i, :] = value` — a region described with at least one slice, `...` or `None`. `value` is a number for the
-  whole region or a tensor of exactly its shape: there is no broadcasting, and a List throws.
+  whole region or a tensor of exactly its shape: there is no broadcasting, not even of a one-element tensor,
+  and a List throws.
 
 `t[i] = …` with fewer Integers than dimensions, and assignment through a mask or a List, throw; write
 `t[i, :]`, or use `where`. A Float tensor does not accept Complex values. A tensor that tracks gradients
@@ -2153,7 +2160,8 @@ overflow gives `inf`.
 - `unique(t: Tensor) → Tensor` — the distinct elements, sorted.
 - `nonzero(t: Tensor) → List` — the positions of the non-zero elements: one tensor of indices per dimension.
 - `searchsorted(a: Tensor, v)` — where to insert `v` into the sorted one-dimensional `a`, at the leftmost
-  position: an Integer for a number, a tensor for a tensor.
+  position: an Integer for a number, a tensor for a tensor. `a` must be in ascending order (NaN last); that is
+  not checked, and for an unsorted `a` the result is meaningless. Each value takes O(log n).
 
 ### Linear algebra
 
@@ -2175,8 +2183,8 @@ overflow gives `inf`.
 - `contract(a: Tensor, b: Tensor, aaxes, baxes) → Tensor` — `tensordot` with the two axis lists as separate
   arguments.
 - `einsum(spec: String, *tensors) → Tensor` — Einstein summation, such as `einsum("ij,jk->ik", a, b)`. Without
-  `->` the result has the labels that occur once, in alphabetical order. A label may not be repeated in the
-  output, and `...` is not supported.
+  `->` the result has the labels that occur once, in alphabetical order. A label is an ASCII letter and may
+  not be repeated in the output; spaces are ignored, `...` is not supported, and any other character throws.
 
 A result without dimensions is a tensor; `item()` gives the number. `solve`, `inv`, `det` and `trace` need a
 square matrix. A matrix counts as singular if a pivot is smaller than 10⁻¹⁵ times its largest element, and one

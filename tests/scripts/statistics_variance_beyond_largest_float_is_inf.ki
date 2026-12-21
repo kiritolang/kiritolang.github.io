@@ -1,0 +1,10 @@
+# docs/statistics: "a variance beyond the largest Float is inf, and so is its square root". For values
+# whose differences overflow (1e308 and -1e308) the offsets became -inf and the result NaN.
+# True values: variance([1e308, -1e308]) = 2e616, pvariance = 1e616, both beyond 1.8e308.
+var io = import("io")
+var st = import("statistics")
+io.print(st.variance([1e308, -1e308]), st.pvariance([1e308, -1e308]), st.stdev([1e308, -1e308]), st.pstdev([1e308, -1e308]))
+io.print(st.variance([-1e308, 1e308, 0]))
+io.print(st.variance([1.7976931348623157e308, -1.7976931348623157e308]))
+# Finite but big: Python statistics.pvariance([1e154, -1e154]) == 1e308.
+io.print(st.pvariance([1e154, -1e154]).compare(1e308))

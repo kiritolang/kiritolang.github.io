@@ -505,39 +505,52 @@ var mode = Function(data):
         throw "no mode for empty data"
     return multimode(data)[0]
 
-# The data relative to its first value, so that the spread of large, close Integers (timestamps) survives:
-# as Floats they are already rounded beyond 2**53. The difference is taken between the Integers unless it
-# could overflow, and is then so large that the rounding does not matter.
-var _offsets = Function(data):
+# Data beyond 2**400 is scaled by 2**-600, exactly, so that neither its offsets nor their squares overflow
+# where the variance itself is finite; below it, n squares overflow only for n beyond 2**200.
+var _scaledabove = 2.0 ** 400
+var _scaledown = 2.0 ** -600
+
+var _scale = Function(data) -> Float:
+    for x in data:
+        if abs(_float(x)) > _scaledabove:
+            return _scaledown
+    return 1.0
+
+# The scaled data relative to its first value, so that the spread of large, close Integers (timestamps)
+# survives: as Floats they are already rounded beyond 2**53. The difference is taken between the Integers
+# unless it could overflow, and is then so large that the rounding does not matter.
+var _offsets = Function(data, scale: Float):
     var out = []
     var base = None
     for x in data:
         if len(out) == 0:
             base = x
-        var offset = _float(x) - _float(base)
-        if isinstance(x, "Integer") and isinstance(base, "Integer") and abs(offset) < 2.0 ** 62:
-            offset = Float(x - base)
+        var offset = _float(x) * scale - _float(base) * scale
+        var integers = isinstance(x, "Integer") and isinstance(base, "Integer")
+        if integers and abs(_float(x) - _float(base)) < 2.0 ** 62:
+            offset = Float(x - base) * scale
         out.append(offset)
     return out
 
-# The sum of the squared deviations from the mean.
-var _squares = Function(data) -> Float:
-    var offsets = _offsets(data)
+# The sum of the squared deviations from the mean, divided by `divisor`.
+var _meansquare = Function(data, divisor: Integer) -> Float:
+    var scale = _scale(data)
+    var offsets = _offsets(data, scale)
     var m = mean(offsets)
     var total = 0.0
     for d in offsets:
         total = total + (d - m) * (d - m)
-    return total
+    return total / Float(divisor) / scale / scale
 
 var variance = Function(data) -> Float:
     if len(data) < 2:
         throw "variance requires at least two data points"
-    return _squares(data) / Float(len(data) - 1)
+    return _meansquare(data, len(data) - 1)
 
 var pvariance = Function(data) -> Float:
     if len(data) < 1:
         throw "pvariance requires at least one data point"
-    return _squares(data) / Float(len(data))
+    return _meansquare(data, len(data))
 
 var stdev = Function(data) -> Float:
     return _math.sqrt(variance(data))

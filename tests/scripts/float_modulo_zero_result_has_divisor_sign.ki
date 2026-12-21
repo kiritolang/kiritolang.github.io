@@ -1,0 +1,8 @@
+# Float % takes the sign of the divisor (a % b == a - (a // b) * b, language guide), also when the
+# remainder is zero: Python gives 6.0 % -3 == -0.0 and -6.0 % 3 == 0.0. floorModD kept fmod's sign of
+# the dividend for a zero remainder. Tensors share the kernel.
+var io = import("io")
+var T = import("tensor")
+io.print(6.0 % -3, -6.0 % 3, -0.0 % 5, 0.0 % -5, 6 % -3.0)
+io.print(divmod(-6.0, 3), divmod(6.0, -3))
+io.print(T.Tensor([6.0, -6.0, -0.0]) % T.Tensor([-3.0, 3.0, 5.0]))
