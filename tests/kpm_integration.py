@@ -818,7 +818,10 @@ try:
     check("a pinned version that the new package accepts stays", rc == 0 and record("lib")["version"] == "1.0.0" and "agreement" not in out, out + err)
     rc, out, err = kpm("install", "o/lib@9.9.9", "o/app"); check("a request nothing satisfies is an error", rc == 1 and "no version of o/lib" in err, err)
     del REGISTRY[("o", "lib")]["tags"][0]; rc, out, err = kpm("update", "lib")
-    check("a pin without a matching tag is an error, not another version", rc == 1 and "nothing was changed" in err and record("lib")["version"] == "1.0.0", out + err)
+    check("a pin whose tag was deleted asks before moving, and without an answer changes nothing",
+          rc == 1 and "this needs your agreement" in out and "nothing was changed" in err and record("lib")["version"] == "1.0.0", out + err)
+    rc, out, err = kpm("update", "lib", "--yes")
+    check("a pin whose tag was deleted moves with --yes", rc == 0 and record("lib")["version"] != "1.0.0", out + err)
     for need, to in (("main", "main"), ("^1.0.0", "v1.5.0")):
         pin = "2.0.0" if need == "main" else "main"
         before = pinned_lib(pin, need); rc, out, err = kpm("install", "o/app")

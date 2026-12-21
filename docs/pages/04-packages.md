@@ -44,7 +44,8 @@ kpm help
 | `--yes` | `-y` |
 
 `install` and `update` ask one question before they [move a package off the version you
-requested](#dependency-resolution-and-version-conflicts) or install [a tag that was moved](#commits-and-hashes). It
+requested](#dependency-resolution-and-version-conflicts) (also when the tag of that version was deleted) or install
+[a tag that was moved](#commits-and-hashes). It
 lists all such changes; only `y` or `yes` agrees. Any other answer, or no answer because the standard input has
 ended, changes nothing, and the command exits with `1`. In a script, pass `--yes`.
 
