@@ -201,8 +201,8 @@ var _reduceLarge = Function(x):
     var point = (24 * (first + 9) - e + shift) // 24
     var digits = []
     var mantissa = Integer(size)
-    var rest = shl(mantissa % 16777216, shift)
-    for high in [shl(mantissa // 16777216, shift), 0, 0, 0]:
+    var rest = mantissa % 16777216 * 2 ** shift
+    for high in [mantissa // 16777216 * 2 ** shift, 0, 0, 0]:
         digits.append(rest % 16777216)
         rest = rest // 16777216 + high
     var product = [0] * 14

@@ -8,6 +8,7 @@
 # character is read once, so matching takes O(text * program) whatever the pattern. Backreferences and
 # lookaround would break that bound; they are rejected.
 var _args = import("_args")
+var _bit = import("bits")
 var string = _args.string
 var integer = _args.integer
 
@@ -169,7 +170,7 @@ class Parser:
             else:
                 var first = self.at
                 while self.peek() in INLINE_FLAG:
-                    self.flags = bitor(self.flags, INLINE_FLAG[self.next()])
+                    self.flags = _bit.bitor(self.flags, INLINE_FLAG[self.next()])
                 if self.at == first or not self.eat(")"):
                     fail("unsupported (?...) group")
                 return None
@@ -333,8 +334,8 @@ var kindOf = Function(c):
     return WORDLIKE if inRanges(WORD, ord(c)) else OTHER
 var accepts = Function(what, c, flags):
     if type(what) == "None":
-        return c != "\n" or bitand(flags, DOTALL) != 0
-    var folded = bitand(flags, IGNORECASE) != 0
+        return c != "\n" or _bit.bitand(flags, DOTALL) != 0
+    var folded = _bit.bitand(flags, IGNORECASE) != 0
     if type(what) == "String":
         return c == what or folded and c.lower() == what.lower()
     var inside = inRanges(what[1], ord(c)) or folded and (inRanges(what[1], ord(c.lower())) or inRanges(what[1], ord(c.upper())))
@@ -380,7 +381,7 @@ class Program:
         self.names = parser.names + [""] * (parser.groups + 1 - len(parser.names))
         self.groupindex = parser.groupindex
         self.tests = List(map(Function(entry): return entry[1], parser.tests.values()))
-        self.multiline = bitand(self.flags, MULTILINE) != 0
+        self.multiline = _bit.bitand(self.flags, MULTILINE) != 0
         var asserted = Set(List(map(Function(inst): return inst[1], filter(Function(inst): return inst[0] == HOLDS, self.code))))
         # How many characters, from the one read, a step can depend on.
         self.window = 1
@@ -389,7 +390,7 @@ class Program:
         # A match can only begin with this character ("": no such character).
         self.first = ""
         var what = self.tests[self.code[1][1]] if self.code[1][0] == TEST else None
-        if type(what) == "String" and bitand(self.flags, IGNORECASE) == 0:
+        if type(what) == "String" and _bit.bitand(self.flags, IGNORECASE) == 0:
             self.first = what
         self.classes = {}                 # character -> [class number, kind, ids of the tests it passes]
         self.numbers = {}                 # a class as text -> its number

@@ -4,7 +4,7 @@ var _args = import("_args")
 var _os = import("_os")
 var _io = import("io")
 
-var _NAMED = Set(["S", "M", "O", "P", "U", "C"])
+var _NAMED = Set(["S", "M", "O", "P", "U", "C", "Q"])
 var _PAIRED = Set(["D", "O", "U", "C"])
 var _COUNTED = Set(["L", "T", "D", "O", "U", "C"])
 
@@ -162,7 +162,7 @@ class _Reader:
         var text = self.text() if tag in _NAMED else ""
         var name = self.text() if tag == "C" else ""
         var eager = self.integer() if tag == "C" else 0
-        var count = 1 if tag == "P" else self.count() * (2 if tag in _PAIRED else 1)
+        var count = 1 if tag == "P" or tag == "Q" else self.count() * (2 if tag in _PAIRED else 1)
         return [tag, text, name, eager, self.integers(count)]
     var all = Function(self, count):
         var parts = self.parts

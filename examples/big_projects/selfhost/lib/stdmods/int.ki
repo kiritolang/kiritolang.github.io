@@ -186,21 +186,22 @@ var _bitLength = Function(a):
     if _libm.fabs(estimate - nearest) > 1e-5:
         return Integer(estimate) + 1
     return nearest + 1 if _compare(_magnitude(a), _power([2], nearest)) >= 0 else nearest
-# The Float nearest to a / b, for b != 0 and operands of any size.
+# The Float nearest to a / b, for b != 0 and operands of any size (native bigint::ratio). Scaled by a power of two,
+# the whole quotient has 55 or 56 bits, more than a Float holds, and an inexact one is made odd: then its conversion
+# rounds once, and correctly. A subnormal result holds fewer bits, so only two below its last one (2**-1074) are kept.
+var _SUBNORMAL_SCALE = 1076
 var _ratio = Function(a, b):
+    if len(a) == 0:
+        return -0.0 if _isNegative(b) else 0.0          # IEEE, like Integer 0 / -1
     if len(a) < 2 and len(b) < 2:
         return _integer(a) / _integer(b)
-    if len(a) == 0:
-        return 0.0
-    # Scaled by a power of two, the whole quotient has 55 or 56 bits, more than a Float holds. An inexact one is
-    # made odd: then its conversion rounds once, and correctly.
-    var exponent = _bitLength(a) - _bitLength(b) - 55
-    var dividend = _times(_magnitude(a), _power([2], max(0, -exponent)))
-    var parts = _divide(dividend, _times(_magnitude(b), _power([2], max(0, exponent))))
+    var scale = min(_SUBNORMAL_SCALE, 55 - (_bitLength(a) - _bitLength(b)))
+    var dividend = _times(_magnitude(a), _power([2], scale)) if scale > 0 else _magnitude(a)
+    var parts = _divide(dividend, _times(_magnitude(b), _power([2], -scale)) if scale < 0 else _magnitude(b))
     var bits = _integer(parts[0])
     if len(parts[1]) > 0 and bits % 2 == 0:
         bits = bits + 1
-    exponent = min(max(exponent, -1200), 1200)
+    var exponent = min(max(-scale, -1200), 1200)
     var half = exponent // 2              # 2.0 ** exponent itself may be no Float
     var out = Float(bits) * 2.0 ** half * 2.0 ** (exponent - half)
     return -out if _isNegative(a) != _isNegative(b) else out
@@ -432,12 +433,23 @@ var _raise = Function(base, exp):
         return _big(_checkedPower(base, exp))
     if len(base) == 0:
         throw "zero cannot be raised to a negative power"
-    return _float(base) ** _float(exp)
+    return _reciprocalPower(base, _negative(exp))
+# 1 / base**e, correctly rounded, for base != 0 and e > 0. A result below half the smallest subnormal is a signed
+# zero without computing base**e: |base| >= 2**(bits - 1), so (bits - 1) * e >= 1075 means 1 / |base|**e <= 2**-1075.
+var _reciprocalPower = Function(base, e):
+    var negativeResult = _isNegative(base) and e[0] % 2 == 1
+    if _magnitude(base) == [1]:
+        return -1.0 if negativeResult else 1.0
+    var halvings = _bitLength(base) - 1
+    if not _fits(e) or _integer(e) > 1074 // halvings:
+        return -0.0 if negativeResult else 0.0
+    return _ratio([1], _power(base, _integer(e)))
+# A whole Float of any size equals the integer of its exact decimal digits; a Bool is not a number.
 var _equal = Function(a, other):
     var kind = type(other)
-    if kind == "Float":                   # a whole Float within the Integer range
-        return other >= -9223372036854775808.0 and other < 9223372036854775808.0 and other == Integer(other) and a == _digits(Integer(other))
-    return (kind == "BigInt" or kind == "Integer" or kind == "Bool") and a == _coerce(other, "")
+    if kind == "Float":
+        return _libm.isfinite(other) and other == _libm.floor(other) and a == _parse(format(other, ".0f"), 10)
+    return (kind == "BigInt" or kind == "Integer") and a == _coerce(other, "")
 var _hash = Function(a):
     if _fits(a):
         return _integer(a)                # as the equal Integer

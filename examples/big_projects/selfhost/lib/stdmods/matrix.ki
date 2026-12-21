@@ -32,7 +32,7 @@ var _Matrix = Matrix              # the class; the module's `Matrix` is a functi
 # Matrix(nested list), or Matrix(rows, cols) filled with zeros.
 var Matrix = Function(_rest, _named):
     if len(_rest) != 2 and len(_named) == 0:
-        if len(_rest) != 1:
+        if len(_rest) != 1 or type(_rest[0]) != "List":
             throw "Matrix expects a nested list or (rows, cols)"
         return _dense.fromRows(_Matrix, _rest[0], Function(v): return _args.number(v, "Matrix element"))
     var given = {}

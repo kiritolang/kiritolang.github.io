@@ -15,117 +15,135 @@ var boxedBinary = values.boxedBinary
 var callValue = values.callValue
 var typeName = values.typeName
 var methods = import("methods")
-var hostBits = import("bits")      # the host's bit operations stand behind the guest's, until the guest has a `bits` of its own
 
 var BREAK = "break"
 var CONTINUE = "continue"
 
 # ---- operators: the host's own when both sides are plain values ----
-var add = Function(a, b):
+# `at(error)` gives an error of the operation itself the operator's position, as natively.
+var add = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l + r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("+", l, r)
-var subtract = Function(a, b):
+        try:
+            return l + r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("+", l, r)
+        catch as error:
+            throw at(error)
+var subtract = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l - r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("-", l, r)
-var multiply = Function(a, b):
+        try:
+            return l - r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("-", l, r)
+        catch as error:
+            throw at(error)
+var multiply = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l * r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("*", l, r)
-var divide = Function(a, b):
+        try:
+            return l * r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("*", l, r)
+        catch as error:
+            throw at(error)
+var divide = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l / r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("/", l, r)
-var floorDivide = Function(a, b):
+        try:
+            return l / r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("/", l, r)
+        catch as error:
+            throw at(error)
+var floorDivide = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l // r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("//", l, r)
-var modulo = Function(a, b):
+        try:
+            return l // r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("//", l, r)
+        catch as error:
+            throw at(error)
+var modulo = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l % r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("%", l, r)
-var power = Function(a, b):
+        try:
+            return l % r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("%", l, r)
+        catch as error:
+            throw at(error)
+var power = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l ** r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("**", l, r)
-var less = Function(a, b):
+        try:
+            return l ** r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("**", l, r)
+        catch as error:
+            throw at(error)
+var less = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l < r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("<", l, r)
-var lessEqual = Function(a, b):
+        try:
+            return l < r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("<", l, r)
+        catch as error:
+            throw at(error)
+var lessEqual = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l <= r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("<=", l, r)
-var greater = Function(a, b):
+        try:
+            return l <= r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("<=", l, r)
+        catch as error:
+            throw at(error)
+var greater = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l > r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary(">", l, r)
-var greaterEqual = Function(a, b):
+        try:
+            return l > r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary(">", l, r)
+        catch as error:
+            throw at(error)
+var greaterEqual = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l >= r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary(">=", l, r)
-var equal = Function(a, b):
+        try:
+            return l >= r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary(">=", l, r)
+        catch as error:
+            throw at(error)
+var equal = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l == r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("==", l, r)
-var notEqual = Function(a, b):
+        try:
+            return l == r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("==", l, r)
+        catch as error:
+            throw at(error)
+var notEqual = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l != r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("!=", l, r)
-var member = Function(a, b):
+        try:
+            return l != r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("!=", l, r)
+        catch as error:
+            throw at(error)
+var member = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l in r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("in", l, r)
-var notMember = Function(a, b):
+        try:
+            return l in r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("in", l, r)
+        catch as error:
+            throw at(error)
+var notMember = Function(a, b, at):
     return Function(f):
         var l = a(f)
         var r = b(f)
-        return l not in r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("notin", l, r)
+        try:
+            return l not in r if type(l) in PLAIN and type(r) in PLAIN else boxedBinary("notin", l, r)
+        catch as error:
+            throw at(error)
 var BINARY = {"+": add, "-": subtract, "*": multiply, "/": divide, "//": floorDivide, "%": modulo, "**": power, "<": less, "<=": lessEqual, ">": greater, ">=": greaterEqual, "==": equal, "!=": notEqual, "in": member, "notin": notMember}
 
 # ---- calls ----
-# The bit operations, as cheap as the operators. `slow` is the builtin itself: it has the error messages.
-var bitandCall = Function(a, b, slow):
-    return Function(f):
-        var l = a(f)
-        var r = b(f)
-        return hostBits.bitand(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
-var bitorCall = Function(a, b, slow):
-    return Function(f):
-        var l = a(f)
-        var r = b(f)
-        return hostBits.bitor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
-var bitxorCall = Function(a, b, slow):
-    return Function(f):
-        var l = a(f)
-        var r = b(f)
-        return hostBits.bitxor(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
-var shlCall = Function(a, b, slow):
-    return Function(f):
-        var l = a(f)
-        var r = b(f)
-        return hostBits.shl(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
-var shrCall = Function(a, b, slow):
-    return Function(f):
-        var l = a(f)
-        var r = b(f)
-        return hostBits.shr(l, r) if type(l) == "Integer" and type(r) == "Integer" else slow([l, r])
-var DIRECT = {"bitand": bitandCall, "bitor": bitorCall, "bitxor": bitxorCall, "shl": shlCall, "shr": shrCall}
 # All argument expressions evaluated, in order, into a List.
 var positional = Function(parts):
     var n = len(parts)
@@ -167,10 +185,11 @@ var callMember = Function(obj, name, args, kwargs, owner):
 
 # ---- unpacking ----
 var COUNTED = Set(["List", "String", "Bytes", "Dict", "Set", "range"])
+var valueCount = Function(count): return String(count) + (" value" if count == 1 else " values")
 var unpackExactly = Function(value, count):
     if type(value) in COUNTED:
         if len(value) != count:
-            throw "expected " + String(count) + " values to unpack, got " + String(len(value))
+            throw "expected " + valueCount(count) + " to unpack, got " + String(len(value))
         return List(value)
     # One element past the targets proves a surplus; pulling the rest might never end.
     if type(value) == "None":
@@ -179,16 +198,16 @@ var unpackExactly = Function(value, count):
     for item in value:
         items.append(item)
         if len(items) > count:
-            throw "expected " + String(count) + " values to unpack, got at least " + String(len(items))
+            throw "expected " + valueCount(count) + " to unpack, got at least " + String(len(items))
     if len(items) != count:
-        throw "expected " + String(count) + " values to unpack, got " + String(len(items))
+        throw "expected " + valueCount(count) + " to unpack, got " + String(len(items))
     return items
 var unpack = Function(value, count, starAt):
     if starAt < 0:
         return unpackExactly(value, count)
     var items = values.elements(value)
     if len(items) < count - 1:
-        throw "expected at least " + String(count - 1) + " values to unpack, got " + String(len(items))
+        throw "expected at least " + valueCount(count - 1) + " to unpack, got " + String(len(items))
     var after = len(items) - (count - 1 - starAt)
     return items[:starAt] + [items[starAt:after]] + items[after:]
 
@@ -202,10 +221,11 @@ var directCall = Function(node, plain, named):
         return None
     var St = native.St
     var run = native.run
-    if native.name in DIRECT:
-        return DIRECT[native.name](plain[0], plain[1], Function(values): return run(St, values, NO_KEYWORDS))
     var args = positional(plain)
     return Function(f): return run(St, args(f), NO_KEYWORDS)
+
+# A case label as the source would write it: a String quoted, other scalars as printed.
+var caseLabelText = Function(label): return String([label])[1:-1] if type(label) == "String" else String(label)
 
 class Compiler:
     var _init_ = Function(self, St, kind, name, file, body, known):
@@ -324,7 +344,7 @@ class Compiler:
         return Function(f):
             var v = operand(f)
             return not v if type(v) != INSTANCE else values.invert(v)
-    var binary = Function(self, node): return BINARY[node["op"]](self.expression(node["l"]), self.expression(node["r"]))
+    var binary = Function(self, node): return BINARY[node["op"]](self.expression(node["l"]), self.expression(node["r"]), self.note(node))
     # The slot of a local variable certain to hold a value, or -1 for any other expression.
     var localSlot = Function(self, node): return node["slot"] if node["k"] == "name" and node["hops"] == 0 and node["slot"] in self.known else -1
     var logical = Function(self, node):
@@ -346,8 +366,6 @@ class Compiler:
         for i, arg in enumerate(node["args"]):
             if arg[0] != None:
                 named.append([arg[0], self.expression(arg[1])])
-            elif len(named) > 0:
-                return self.misplacedArgument(node, i)
             else:
                 plain.append(self.expression(arg[1]))
         var args = positional(plain)
@@ -388,16 +406,6 @@ class Compiler:
                 return callValue(fn, given, pairs)
             catch as error:
                 throw note(error)
-    # A positional argument after a keyword one: everything up to it is evaluated, then the call fails.
-    var misplacedArgument = Function(self, node, at):
-        var parts = [self.expression(node["fn"])]
-        for arg in node["args"][:at + 1]:
-            parts.append(self.expression(arg[1]))
-        var evaluate = positional(parts)
-        return Function(f):
-            discard evaluate(f)
-            throw "positional argument follows keyword argument"
-
     var index = Function(self, node):
         var obj = self.expression(node["obj"])
         var keys = self.expressions(node["keys"])
@@ -518,7 +526,8 @@ class Compiler:
             return Function(f, v):
                 var o = obj(f)
                 if type(o) in PLAIN:
-                    throw "type '" + type(o) + "' has no attribute '" + name + "'"
+                    discard methods.hostMember(o, name)        # throws if there is no such member
+                    throw values.readOnly(name, type(o))
                 o.setMember(name, v, f[OWNER])
         if k == "slice":
             var key = self.expression(target["key"])
@@ -637,14 +646,18 @@ class Compiler:
         var arms = {}
         for case in node["cases"]:
             var keys = []
+            var labels = []
             for label in case["values"]:
-                keys.append(switchKey(self.constant(label)))
+                labels.append(self.constant(label))
+                keys.append(switchKey(labels[-1]))
             var body = self.nested(case["body"])
-            for key in keys:
+            for i, key in enumerate(keys):
                 if key == None:
                     throw "a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)"
                 if key in arms:
-                    throw "duplicate switch case value"
+                    self.St["line"] = case["at"][i]["line"]
+                    self.St["col"] = case["at"][i]["col"]
+                    throw "duplicate switch case value " + caseLabelText(labels[i])
                 arms[key] = body
         var fallback = passes if node["default"] == None else self.nested(node["default"])
         return Function(f): return arms.get(switchKey(subject(f)), fallback)(f)
@@ -741,7 +754,11 @@ var buildClass = Function(St, node, frame, base, body):
     # standing in for native types that have one, spell it `varr`.
     if native and "varr" in cls.methods:
         cls.methods["var"] = cls.methods.pop("varr")
-    St["classes"][node["qualified"]] = cls
+    # A program's own class may share a native type's name: the two are registered apart (see graph.ki).
+    if native:
+        St["natives"][values.serialName(cls)] = cls
+    else:
+        St["classes"][node["qualified"]] = cls
     return cls
 
 # What is known about an exception on its way out, put aside while handlers and `finally` run other code.
@@ -762,7 +779,7 @@ var resumed = Function(St, pending):
 var guarded = Function(St, name, file, body, handlers, cleanup):
     var handle = Function(f, e):
         for handler in handlers:
-            if handler[0] == None or values.isInstanceOf(e, handler[0](f), "catch type must be a class, a built-in type, or a type-name String"):
+            if handler[0] == None or values.isInstanceOf(St, e, handler[0](f), "catch", "catch type must be a class, a built-in type, or a type-name String"):
                 renderTrace(St, name, file)
                 if handler[1] != None:
                     f[handler[1]] = e

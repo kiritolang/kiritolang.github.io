@@ -257,8 +257,13 @@ var _made = Function(make, rows, cols, data):
     var out = make(rows, cols, data)
     _checkSize(type(out), rows, cols)
     return out
+# Each row must be a List, checked before its cells.
 var fromRows = Function(make, rows, element):
-    var grid = List(map(Function(row): return List(map(element, row)), rows))
+    var grid = []
+    for row in rows:
+        if type(row) != "List":
+            throw "Matrix expects a nested list of rows"
+        grid.append(List(map(element, row)))
     var width = len(grid[0]) if len(grid) > 0 else 0
     if any(map(Function(row): return len(row) != width, grid)):
         throw "Matrix rows must have equal length"

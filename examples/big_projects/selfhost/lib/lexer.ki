@@ -70,6 +70,24 @@ class SyntaxFault:
         self.message = message
 var lexError = Function(line, col, msg): throw SyntaxFault(line, col, msg)
 
+# A well-formed exponent at index k: `e`/`E`, an optional sign, then at least one digit. Anything less is not
+# an exponent, so a method call on a literal (`1.compare(x)`) is left alone.
+var _exponentAt = Function(src, n, k):
+    if k >= n or (src[k] != "e" and src[k] != "E"):
+        return False
+    var at = k + 1
+    if at < n and (src[at] == "+" or src[at] == "-"):
+        at = at + 1
+    return at < n and _isDigit(src[at])
+# A letter, digit or '_' straight after a number literal makes it a malformed literal (`1e`, `1_000`, `0x1p3`,
+# `0b102`), not a number followed by a name: the whole run is reported.
+var _rejectGlued = Function(src, n, start, i, line, col):
+    var end = i
+    while end < n and _isAlnum(src[end]):
+        end = end + 1
+    if end > i:
+        lexError(line, col, "invalid numeric literal '" + src[start:end] + "'")
+
 # Read a (possibly prefixed) numeric literal starting at i; returns [token, nextIndex].
 var _readNumber = Function(src, n, i, line, col):
     var start = i
@@ -84,71 +102,63 @@ var _readNumber = Function(src, n, i, line, col):
             i = i + 1
         if len(digits) == 0:
             lexError(line, col, "invalid numeric literal '0" + base + "'")
+        _rejectGlued(src, n, start, i, line, col)
         var radix = 16 if base in "xX" else (8 if base in "oO" else 2)
         return [_intToken(digits, radix, line, col, start, i), i]
     while i < n and _isDigit(src[i]):
         i = i + 1
-    if i < n and src[i] == "." and i + 1 < n and _isDigit(src[i + 1]):
+    # The fraction: a digit after the '.', or an exponent directly after it (1.e5).
+    if i < n and src[i] == "." and (i + 1 < n and _isDigit(src[i + 1]) or _exponentAt(src, n, i + 1)):
         isFloat = True
         i = i + 1
         while i < n and _isDigit(src[i]):
             i = i + 1
-    if i < n and (src[i] == "e" or src[i] == "E"):
+    if _exponentAt(src, n, i):
         isFloat = True
         i = i + 1
-        if i < n and (src[i] == "+" or src[i] == "-"):
+        if src[i] == "+" or src[i] == "-":
             i = i + 1
         while i < n and _isDigit(src[i]):
             i = i + 1
+    _rejectGlued(src, n, start, i, line, col)
     var text = src[start:i]
     if isFloat:
-        # A literal too large for a double overflows to +inf (matching the real lexer and runtime float
-        # overflow) rather than throwing; the token is unsigned, so a leading '-' is a separate unary op.
-        var fv = 0.0
-        try:
-            fv = Float(text)
-        catch:
-            fv = _inf()
-        return [{"t": "float", "v": fv, "line": line, "col": col, "pos": start, "end": i}, i]
+        # A literal too large for a double is +inf, as Float() of its text; the token is unsigned, so a
+        # leading '-' is a separate unary op.
+        return [{"t": "float", "v": Float(text), "line": line, "col": col, "pos": start, "end": i}, i]
     return [_intToken(text, 10, line, col, start, i), i]
 
-# Decode the body of a string literal (no surrounding quotes) honouring escape sequences.
+# One escape of a cooked string, its backslash at text[i]: [decoded text, characters used], or [the error, 0].
+# The one decoder of escapes (src/kirito/common.hpp decodeCookedEscape), for plain strings and f-string parts.
+var _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": chr(0), "\\": "\\", "\"": "\"", "'": "'"}
+var _cookedEscape = Function(text, i):
+    if i + 1 >= len(text):
+        return ["dangling backslash in string", 0]
+    var e = text[i + 1]
+    if e == "x":
+        if i + 3 >= len(text):
+            return ["invalid \\x escape (expected two hex digits)", 0]
+        if not _isHex(text[i + 2]) or not _isHex(text[i + 3]):
+            return ["invalid \\x escape (expected hex digit)", 0]
+        return [chr(_parseRadix(text[i + 2:i + 4], 16)[0]), 4]
+    if e in _ESCAPES:
+        return [_ESCAPES[e], 2]
+    return ["invalid escape '\\" + e + "'", 0]
+
+# Decode the escape sequences of an f-string's literal part.
 var _decodeEscapes = Function(raw, line, col):
     var out = ""
     var i = 0
     var n = len(raw)
     while i < n:
-        var c = raw[i]
-        if c == "\\":
-            i = i + 1
-            if i >= n:
-                lexError(line, col, "dangling escape")
-            var e = raw[i]
-            if e == "n":
-                out = out + "\n"
-            elif e == "t":
-                out = out + "\t"
-            elif e == "r":
-                out = out + "\r"
-            elif e == "0":
-                out = out + chr(0)
-            elif e == "\\":
-                out = out + "\\"
-            elif e == "\"":
-                out = out + "\""
-            elif e == "'":
-                out = out + "'"
-            elif e == "x":
-                if i + 2 >= n or not _isHex(raw[i + 1]) or not _isHex(raw[i + 2]):
-                    lexError(line, col, "invalid \\x escape (expected hex digit)")
-                var hx = raw[i + 1:i + 3]
-                out = out + chr(_parseRadix(hx, 16)[0])
-                i = i + 2
-            else:
-                lexError(line, col, "invalid escape '\\" + e + "'")
-            i = i + 1
+        if raw[i] == "\\":
+            var decoded, used = _cookedEscape(raw, i)
+            if used == 0:
+                lexError(line, col, decoded)
+            out = out + decoded
+            i = i + used
         else:
-            out = out + c
+            out = out + raw[i]
             i = i + 1
     return out
 
@@ -171,32 +181,43 @@ var _stringStart = Function(src, n, i):
         return [raw, f, j]
     return None
 
-# Read a string body starting at the opening quote `qi` (single or triple, ' or "). Keeps backslash
-# escape pairs verbatim so a \" / \' doesn't end the string; the caller decodes (unless raw). A
-# single-line form may not cross a newline; a triple form may. Returns [rawBody, nextIndex].
-var _readStr = Function(src, n, qi, line, col, isFormat):
+# Read a string body starting at the opening quote `qi` (single or triple, ' or "). A cooked string (neither
+# raw nor an f-string) has its escapes decoded here, each where it stands, as natively; the others keep
+# backslash pairs verbatim, so a \" / \' doesn't end the string. A single-line form may not cross a newline;
+# a triple form may. `lineStart` is the index the token's line starts at. Returns [body, nextIndex].
+var _readStr = Function(src, n, qi, line, col, isFormat, cooked, lineStart):
     var q = src[qi]
     var triple = qi + 2 < n and src[qi + 1] == q and src[qi + 2] == q
     var unterminated = Function(): return lexError(line, col, "unterminated " + ("triple-quoted " if triple else "") + ("f-string" if isFormat else "string"))
     var i = (qi + 3) if triple else (qi + 1)
-    var raw = ""
+    var parts = []
+    var here = line
+    var hereStart = lineStart
     while i < n:
         if triple:
             if src[i] == q and i + 2 < n and src[i + 1] == q and src[i + 2] == q:
-                return [raw, i + 3]
+                return ["".join(parts), i + 3]
         else:
             if src[i] == q:
-                return [raw, i + 1]
+                return ["".join(parts), i + 1]
             if src[i] == "\n":
                 unterminated()
-        if src[i] == "\\":
-            raw = raw + src[i]
-            i = i + 1
-            if i < n:
-                raw = raw + src[i]
-                i = i + 1
+        if src[i] == "\\" and cooked:
+            var decoded, used = _cookedEscape(src, i)
+            if used == 0:
+                lexError(here, i - hereStart + 1, decoded)
+            parts.append(decoded)
+            i = i + used
+        elif src[i] == "\\":
+            if i + 1 >= n or src[i + 1] == "\n" and not triple:
+                unterminated()
+            parts.append(src[i:i + 2])
+            i = i + 2
         else:
-            raw = raw + src[i]
+            if src[i] == "\n":
+                here = here + 1
+                hereStart = i + 1
+            parts.append(src[i])
             i = i + 1
     unterminated()
 
@@ -233,7 +254,7 @@ var _topLevelColon = Function(expr):
 
 # Parse an f-string body into parts (literal text vs {hole[:spec]}); braces escape as {{ }}.
 # `isRaw` (rf"..."): literal segments keep backslashes verbatim (no escape decoding).
-var _parseFstring = Function(raw, line, col, isRaw):
+var _parseFstring = Function(raw, line, col, isRaw, bodyCol):
     var parts = []
     var i = 0
     var n = len(raw)
@@ -249,6 +270,7 @@ var _parseFstring = Function(raw, line, col, isRaw):
                     parts.append({"t": "lit", "v": lit})
                     lit = ""
                 i = i + 1
+                var holeAt = i
                 var depth = 1
                 var expr = ""
                 var inStr = ""       # quote char of the string literal currently being scanned, "" if none
@@ -291,7 +313,8 @@ var _parseFstring = Function(raw, line, col, isRaw):
                 var trimmedExpr = expr.strip()
                 if trimmedExpr == "":
                     lexError(line, col, "f-string '{...}' must contain a single expression")
-                parts.append({"t": "hole", "v": trimmedExpr, "spec": spec})
+                var leading = len(expr) - len(expr.lstrip(" \t"))
+                parts.append({"t": "hole", "v": trimmedExpr, "spec": spec, "col": bodyCol + holeAt + leading})
         elif c == "}":
             if i + 1 < n and raw[i + 1] == "}":
                 lit = lit + "}"
@@ -309,8 +332,44 @@ var _parseFstring = Function(raw, line, col, isRaw):
             p["v"] = _decodeEscapes(p["v"], line, col)
     return parts
 
+# The offset of the first byte of `data` that starts no valid UTF-8 sequence (overlong forms and surrogates
+# included), or -1: common.hpp firstInvalidUtf8.
+var _LEAST = [0, 0, 128, 2048, 65536]
+var _firstInvalidUtf8 = Function(data):
+    var i = 0
+    var n = len(data)
+    while i < n:
+        var c = data[i]
+        if c < 128:
+            i = i + 1
+            continue
+        var size = 2 if c // 32 == 6 else (3 if c // 16 == 14 else (4 if c // 8 == 30 else 0))
+        if size == 0 or i + size > n:
+            return i
+        var point = c % 2 ** (7 - size)
+        for k in range(1, size):
+            if data[i + k] // 64 != 2:
+                return i
+            point = point * 64 + data[i + k] % 64
+        if point < _LEAST[size] or point > 1114111 or point >= 55296 and point <= 57343:
+            return i
+        i = i + size
+    return -1
+# Source is UTF-8: a byte that starts no valid sequence would put a String literal out of its invariant.
+var _checkUtf8 = Function(src):
+    var data = src.encode()
+    try:
+        discard data.decode()
+        return None
+    catch String:
+        pass
+    var bad = _firstInvalidUtf8(data)
+    var newlines = List(filter(Function(i): return data[i] == 10, range(bad)))
+    lexError(len(newlines) + 1, bad - (newlines[-1] if len(newlines) > 0 else -1), "invalid UTF-8 in source")
+
 # The main entry point: source -> list of tokens.
 var tokenize = Function(src):
+    _checkUtf8(src)
     var n = len(src)
     var i = 0
     var line = 1
@@ -396,15 +455,16 @@ var tokenize = Function(src):
             var isRaw = ss[0]
             var isF = ss[1]
             var qi = ss[2]
-            var rs = _readStr(src, n, qi, line, colNow, ss[1])
+            var rs = _readStr(src, n, qi, line, colNow, isF, not isRaw and not isF, lineStartIdx)
             var body = rs[0]
             var nextI = rs[1]
             if isF:
-                var parts = _parseFstring(body, line, colNow, isRaw)
+                # The column of the body's first character, where a hole's position is counted from.
+                var bodyCol = colNow + qi - i + (3 if src[qi:qi + 3] == src[qi] * 3 else 1)
+                var parts = _parseFstring(body, line, colNow, isRaw, bodyCol)
                 toks.append({"t": "fstr", "v": parts, "line": line, "col": colNow, "pos": i, "end": nextI})
             else:
-                var text = body if isRaw else _decodeEscapes(body, line, colNow)
-                toks.append({"t": "str", "v": text, "line": line, "col": colNow, "pos": i, "end": nextI})
+                toks.append({"t": "str", "v": body, "line": line, "col": colNow, "pos": i, "end": nextI})
             # account for any newlines a triple-quoted string consumed, so later tokens stay located
             var p = i
             while p < nextI:

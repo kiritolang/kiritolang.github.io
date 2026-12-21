@@ -32,7 +32,9 @@ var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS,
     "scripts/subprocess_timeout_and_environment": SOCKETS, "scripts/unit_audit_v113": SOCKETS, "scripts/unit_net_primitives": SOCKETS, "scripts/verify_net": SOCKETS,
     "scripts/socket_error_paths_on_loopback": SOCKETS, "scripts/path_and_sys_inputs_are_checked": SOCKETS,
     "scripts/crypto_and_tls_without_openssl_say_so": SOCKETS,
-    "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH}
+    "scripts/spec_net_tls": TLS, "scripts/unit_crypto": TLS, "scripts/crypto_known_answers": TLS, "scripts/recursion_limit_is_1000": DEPTH,
+    "scripts/exceptions_deep": DEPTH, "scripts/recursion_limit_recovery_and_closures": DEPTH,
+    "scripts/import_nesting_depth_and_paths": DEPTH}
 # What a program needs that the self-host cannot provide, or "".
 var missing = Function(name) -> String:
     if name in EXCLUDED:

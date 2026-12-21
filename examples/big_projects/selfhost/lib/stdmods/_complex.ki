@@ -134,14 +134,29 @@ var logModulus = Function(c, log, log1p):
         return log(_libm.hypot(x / 2.0, y / 2.0)) + log(2.0)
     return log(modulus(c))
 var log = Function(c): return Complex(logModulus(c, _libm.log, _libm.log1p), argument(c))
-# Zero to a negative or non-real power is an error, and 0 ** 0 is 1.
+# Zero to a negative or non-real power is an error, and 0 ** 0 is 1. A whole real exponent of at most 100
+# multiplies by repeated squaring, as CPython does: exact for small Gaussian integers (i ** 2 == -1).
+var _MAX_SQUARING_EXPONENT = 100.0
 var power = Function(base, w):
-    if isZero(base):
-        if w.re < 0.0 or w.im != 0.0:
-            throw "complex pow: zero to a negative or complex power"
-        if w.re == 0.0:
-            return Complex(1.0, 0.0)
+    if isZero(base) and (w.re < 0.0 or w.im != 0.0):
+        throw "complex pow: zero to a negative or complex power"
+    if w.im == 0.0 and w.re == _libm.trunc(w.re) and _fabs(w.re) <= _MAX_SQUARING_EXPONENT:
+        var squared = bySquaring(base, Integer(_fabs(w.re)))
+        return _divide(1.0, 0.0, squared.re, squared.im) if w.re < 0.0 else squared
+    if isZero(base) and w.re == 0.0:
+        return Complex(1.0, 0.0)
     return exp(w * log(base))
+var bySquaring = Function(base, exponent):
+    var result = Complex(1.0, 0.0)
+    var square = base
+    var rest = exponent
+    while rest != 0:
+        if rest % 2 == 1:
+            result = _multiply(result.re, result.im, square.re, square.im)
+        if rest > 1:
+            square = _multiply(square.re, square.im, square.re, square.im)
+        rest = rest // 2
+    return result
 
 class Complex:
     var _init_ = Function(self, re, im):

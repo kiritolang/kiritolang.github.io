@@ -7,6 +7,7 @@ var hostSys = import("sys")
 var hostTime = import("time")
 var hostRandom = import("random")
 var hostDump = import("dump")
+var hostBits = import("bits")
 var lexer = import("lexer")
 var parser = import("parser")
 var resolver = import("resolver")
@@ -66,6 +67,7 @@ var evaluate = Function(St, source, seeded, owner, name, file):
     discard run(frame)
     return [names, frame]
 var HOST_STACK_FULL = "maximum recursion depth exceeded"
+var MAX_IMPORT_NESTING = 500
 var importModule = Function(St, a, k):
     var name = need(a[0], "String", "import expects a String module name")
     if name not in St["modules"]:
@@ -75,6 +77,9 @@ var importModule = Function(St, a, k):
             # A module becomes importable once its body has run; asking for it before that is a cycle.
             if name in St["importing"]:
                 throw "circular import detected: " + " -> ".join(St["importing"] + [name])
+            # Only an unbounded chain of imports reaches this; 500 is far beyond any real module graph.
+            if len(St["importing"]) >= MAX_IMPORT_NESTING:
+                throw "maximum import nesting depth exceeded (deeply chained imports)"
             var frozen = name in St["frozen"]
             var file = FROZEN if frozen else fileOf(St, name)
             if file == "":
@@ -110,6 +115,7 @@ class Stream(values.Box):
         self.St = St
         self.kind = kind
         self.table = table
+        self.noelements = id(table) == id(OUTPUT)       # stdout and stderr: iterating one is an error of the caller's
     var typename = Function(self): return self.kind
     var _str_ = Function(self):
         if self.kind == "BytesIO":
@@ -122,12 +128,14 @@ class Stream(values.Box):
     var _iter_ = Function(self):
         if self.kind == "File":
             return iter(self.handle)
+        if self.kind == "BytesIO" or self.noelements:
+            throw "type '" + self.kind + "' is not iterable"
         return Lines(self)
     var member = Function(self, name, owner):
         if name not in self.table:
             throw "type '" + self.kind + "' has no attribute '" + name + "'"
         var entry = self.table[name]
-        return Native(self.St, name, Function(St, a, k): return entry[2](self, a), entry[0], entry[1], False)
+        return Native(self.St, name, Function(St, a, k): return entry[2](self, a), entry[0], entry[1], True)
 # The lines of a stream, read as they are asked for.
 class Lines:
     var _init_ = Function(self, stream): self.stream = stream
@@ -142,6 +150,8 @@ class Lines:
 var nothing = Function(s, a): return None
 var itself = Function(s, a): return s
 var writeLines = Function(s, a):
+    if values.givesNoElements(a[0]):
+        throw "writelines: argument must be iterable"
     for line in a[0]:
         if type(line) != "String" and type(line) != "Bytes":
             throw "writelines expects a String or Bytes"
@@ -195,7 +205,7 @@ var bytesReadLine = Function(s, a):
     var end = start
     while end < len(s.data) and s.data[end] != 10:
         end = end + 1
-    s.position = min(end + 1, max(start, len(s.data)))
+    s.position = end + 1 if end < len(s.data) else max(start, len(s.data))     # past the newline, if there is one
     return rawText(s.data[start:end])
 var bytesTruncate = Function(s, a):
     if s.position > MAX_BYTES:
@@ -278,7 +288,7 @@ var ioRead = Function(St, args, kwargs):
     return readFrom(chosenStream(St, kwargs, "stdin", "read"), "read", args)
 var ioBytesIO = Function(St, a, k):
     var s = Stream(St, "BytesIO", BYTESIO)
-    s.data = need(at(a, 0, ""), "String", "BytesIO expects a byte String").encode()
+    s.data = need(a[0] if len(a) > 0 else "", "String", "BytesIO expects a byte String").encode()
     s.position = 0
     return s
 var ioOpen = Function(St, a, k):
@@ -388,7 +398,38 @@ var osModule = Function(St):
 # Run the source of a deserialized function or class with the variables it had captured.
 var evaluateCaptured = Function(St, source, names, captured):
     return evaluate(St, source, Dict(zip(names, captured)), None, "", "<deserialized>")
-var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule}
+# The machine's AND, OR and XOR, on the non-negative Integers only: everything the `bits` module does with
+# them (negative operands, shifts, fixed widths) is Kirito in stdmods/_bits.ki.
+var naturalOperation = Function(name, operate):
+    return Function(a):
+        if type(a[0]) != "Integer" or type(a[1]) != "Integer" or a[0] < 0 or a[1] < 0:
+            throw name + " expects two non-negative Integers"
+        return operate(a[0], a[1])
+var WORD = [["bitand", ["a", "b"], 2, naturalOperation("bitand", hostBits.bitand)],
+    ["bitor", ["a", "b"], 2, naturalOperation("bitor", hostBits.bitor)],
+    ["bitxor", ["a", "b"], 2, naturalOperation("bitxor", hostBits.bitxor)]]
+# The six bit functions of `bits` on Integers alone are a primitive of the value, as guest `+` and `*` are the
+# host's: those run here, with the host's results and errors. Any other operand (a Bits value, a Float, ...)
+# goes to `otherwise`, the Kirito of stdmods/_bits.ki, which owns everything about the Bits types.
+var INTEGER_BITS = {"bitand": hostBits.bitand, "bitor": hostBits.bitor, "bitxor": hostBits.bitxor,
+    "bitnot": hostBits.bitnot, "shl": hostBits.shl, "shr": hostBits.shr}
+var integerFirst = Function(St, a, k):
+    var name = need(a[0], "String", "integers expects a bit function name")
+    var params = a[1]
+    var otherwise = a[2]
+    var onIntegers = INTEGER_BITS[name]
+    var run = Function(St2, args, kwargs):
+        if len(args) == 2 and type(args[0]) == "Integer" and type(args[1]) == "Integer":
+            return onIntegers(args[0], args[1])
+        if len(args) == 1 and type(args[0]) == "Integer":
+            return onIntegers(args[0])
+        return values.callValue(otherwise, args, NO_KEYWORDS)
+    return Native(St, name, run, params, len(params))
+var wordModule = Function(St):
+    var out = wrapped(St, WORD)
+    out["integers"] = Native(St, "integers", integerFirst)
+    return out
+var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule, "_word": wordModule}
 
 # ---- entry points ----
 # Run a program with `inputText` as its standard input, finding modules in `importdirs` (in order), with
@@ -398,7 +439,7 @@ var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule}
 var run5 = Function(source, inputText, importdirs, arglist): return runProgram(source, inputText, importdirs, arglist, "<program>")
 var runProgram = Function(source, inputText, importdirs, arglist, file):
     var St = {"stdout": [], "stderr": [], "input": inputText, "position": 0, "modules": {}, "importdirs": importdirs,
-              "classes": {}, "files": {}, "frozen": frozenModules(), "lasttraceback": "", "depth": 0, "throwdepth": -1,
+              "classes": {}, "natives": {}, "files": {}, "frozen": frozenModules(), "lasttraceback": "", "depth": 0, "throwdepth": -1,
               "trace": [], "line": 0, "col": 0, "thrown": None, "origin": None, "importing": [],
               "stopiteration": values.Cls("StopIteration", None, {}),
               "compile": compiler.compileBody}
@@ -412,10 +453,23 @@ var runProgram = Function(source, inputText, importdirs, arglist, file):
         compiler.renderTrace(St, "<module>", file)
         var origin = St["origin"]
         var where = origin[2] + ":" + String(origin[1]) + ":" + (String(origin[3]) + ":" if origin[3] > 0 else "")
-        var report = St["lasttraceback"] + where + " error: " + ("uncaught exception: " if id(e) == id(St["thrown"]) else "") + String(e)
-        throw {"selfhost_error": ("uncaught exception: " if type(e) != "String" else "") + String(e),
-               "out": "".join(St["stdout"]), "traceback": St["lasttraceback"], "report": report}
+        var thrown = id(e) == id(St["thrown"])
+        var traceback = St["lasttraceback"]
+        var text = describeUncaught(St, e)
+        var report = traceback + where + " error: " + ("uncaught exception: " if thrown else "") + text
+        throw {"selfhost_error": ("uncaught exception: " if type(e) != "String" else "") + text,
+               "out": "".join(St["stdout"]), "traceback": traceback, "report": report}
     return "".join(St["stdout"])
+# The text of an uncaught thrown value for the error report. A _str_ that fails must not take the report with it,
+# so its failure becomes part of the text: a value it throws, or an error of its own (runtime.hpp describeUncaught).
+var describeUncaught = Function(St, e):
+    try:
+        return String(e)
+    catch as failure:
+        var kind = typeName(e)
+        if id(failure) == id(St["thrown"]):
+            return "<" + kind + " object> (its _str_ threw a value)"
+        return "<" + kind + " object> (its _str_ failed: " + String(failure) + ")"
 # The output of a program that called sys.exit, or if that reports a failure, {"out": output, "status": code,
 # "report": message}.
 var ended = Function(St, code):

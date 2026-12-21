@@ -8,6 +8,7 @@
 #   L List   T Set    D Dict: links are the members (a Dict's: key, value, key, value, ...)
 #   O instance: text is its class, links its attributes like a Dict
 #   P instance with _getstate_: text is its class, the one link its state
+#   Q the same for a native type: text is its serial name; only that type rebuilds it, never a same-named class
 #   U function: text is its source, links its captured variables like a Dict
 #   C class: text is its source, then its name; the first `number` pairs of links are needed to run its body
 var values = import("values")
@@ -108,7 +109,7 @@ var describe = Function(v, verb):
         case "Dict":
             return [["D", "", "", 0, []], pairLinks(v)]
         case "Bytes":
-            return [["P", "Bytes", "", 0, []], [[LINK, v.decode("latin-1")]]]
+            return [["Q", "Bytes", "", 0, []], [[LINK, v.decode("latin-1")]]]
     if kind == INSTANCE:
         return describeInstance(v, verb)
     if kind == values.MODULE:
@@ -135,7 +136,8 @@ var describeInstance = Function(v, verb):
     var steps = Function():
         var getState = stateMethod(v, "_getstate_")
         if getState != None:
-            node[0] = "P"
+            node[0] = "Q" if v.cls.native else "P"
+            node[1] = serialName(v.cls)
             return [[LINK, getState.call([], NO_KEYWORDS, 0)]]
         if v.cls.native:
             throw "cannot " + verb + " type '" + name + "' (define _getstate_/_setstate_ to make it serializable)"
@@ -180,7 +182,9 @@ var flatten = Function(value, verb):
 # ---- rebuilding ----
 var LEAVES = Set(["N", "B", "I", "F", "S", "M"])
 var CONTAINERS = Set(["L", "T", "D"])
-var INSTANCES = Set(["O", "P"])
+var INSTANCES = Set(["O", "P", "Q"])
+var STATEFUL = Set(["P", "Q"])
+var serialName = values.serialName
 var bareName = Function(name): return name.split(":")[-1]
 
 # The steps are the passes of the native rebuild: whatever runs code of the program (a class body, _hash_,
@@ -221,13 +225,16 @@ class Rebuilder:
     # A class of the program by its name, or else by its name without the module.
     var findClass = Function(self, name):
         var classes = self.St["classes"]
-        if name in classes and not classes[name].native:
+        if name in classes:
             return classes[name]
         for known in classes:
-            if not classes[known].native and bareName(known) == bareName(name):
+            if bareName(known) == bareName(name):
                 return classes[known]
         return None
 
+    # The native type whose values are stored under `name`, or None.
+    var nativeClass = Function(self, name):
+        return self.St["natives"].get(name)
     var leaf = Function(self, node):
         switch node[0]:
             case "N":
@@ -290,17 +297,17 @@ class Rebuilder:
                 self.put(i, Set())
             case "D":
                 self.put(i, {})
-            case "O", "P":
-                var cls = self.findClass(name)
+            case "O", "P", "Q":
+                var cls = None if tag == "Q" else self.findClass(name)
                 if cls == None and tag == "O":
                     throw "cannot deserialize: class '" + name + "' is not defined in this VM"
-                if cls == None and name == "Bytes":
+                if cls == None and name == "Bytes" and tag != "O":
                     # Bytes cannot be filled in later, but their state is a String, which exists already.
                     var state = self.value(self.nodes[i][4][0])
                     self.put(i, state.encode("latin-1") if type(state) == "String" else Bytes())
                     return None
                 if cls == None:
-                    cls = self.St["classes"].get(name)
+                    cls = self.nativeClass(name)
                     if cls == None or cls.find("_setstate_") == None:
                         throw "cannot deserialize '" + name + "': no class or registered deserializer in this VM"
                 self.put(i, values.Instance(cls))
@@ -393,7 +400,7 @@ class Rebuilder:
     # A key whose state is not restored yet, or None.
     var unrestoredKey = Function(self, i):
         for link in self.keysOf(i):
-            if self.nodes[self.checked(link)][0] == "P" and self.visits[link] != DONE:
+            if self.nodes[self.checked(link)][0] in STATEFUL and self.visits[link] != DONE:
                 return link
         return None
     # Fill a deferred container, or put it off until after its first unrestored key.
@@ -419,7 +426,7 @@ class Rebuilder:
             var i, rest = path[-1]
             if len(rest) == 0:
                 discard path.pop()
-                if self.nodes[i][0] == "P":
+                if self.nodes[i][0] in STATEFUL:
                     self.restore(i)
                 visits[i] = DONE
                 if i in self.deferred:

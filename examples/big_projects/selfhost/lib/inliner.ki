@@ -104,10 +104,45 @@ var checkCall = Function(compiler, node):
             throw "cannot inline InlineFunction '" + callee["v"] + "': it is called before its declaration or after the block that declares it, where it may not be set — declare it in an enclosing block, or use Function"
     if fn == None:
         return None
+    var chain = inlineChain(compiler, fn)
+    if len(chain) > MAX_DEPTH:
+        throw "cannot inline InlineFunction '" + chain[MAX_DEPTH] + "': inlining depth limit reached" + USE_FUNCTION
     checkInlinable(fn)
     checkArguments(fn, node["args"])
     if expandedSize(compiler, fn) > MAX_CODE:
         throw "cannot inline InlineFunction '" + label(fn) + "': the call it is inlined into has grown to more than " + String(MAX_CODE) + " instructions" + USE_FUNCTION
+
+# A call inlines at most this many InlineFunctions inside each other (native kMaxInlineDepth); the limit of the
+# whole nest is reported at its outermost call.
+var MAX_DEPTH = 8
+# The names of the InlineFunctions a call of `fn` inlines inside each other, `fn`'s first, along the deepest nest.
+var inlineChain = Function(compiler, fn):
+    if "chain" not in fn:
+        fn["chain"] = [label(fn)]         # a function that gets back to itself ends here
+        var deepest = []
+        for callee in inlineCallees(compiler, fn["body"]):
+            var inner = inlineChain(compiler, callee)
+            if len(inner) > len(deepest):
+                deepest = inner
+        fn["chain"] = [label(fn)] + deepest
+    return fn["chain"]
+# The InlineFunctions of the enclosing scope that the calls under `tree` name.
+var inlineCallees = Function(compiler, tree):
+    if type(tree) == "List":
+        var out = []
+        for item in tree:
+            out.extend(inlineCallees(compiler, item))
+        return out
+    if type(tree) != "Dict" or "k" not in tree:
+        return []
+    var out = []
+    if tree["k"] == "call" and tree["fn"]["k"] == "name" and tree["fn"]["hops"] == 1:
+        var callee = compiler.inlines.get(tree["fn"]["slot"])
+        if callee != None:
+            out.append(callee)
+    for part in tree.values():
+        out.extend(inlineCallees(compiler, part))
+    return out
 
 # How much code a call of `fn` stands for, with every call in it inlined. The self-host has no instructions to
 # count; a node of the syntax tree is about one.

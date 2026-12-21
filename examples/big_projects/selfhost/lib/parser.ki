@@ -304,10 +304,12 @@ class Parser:
                 discard self.advance()
             elif t["t"] == "name" and t["v"] == "case":
                 discard self.advance()
+                var at = [self.tok]
                 var values = [self.expression()]
                 while self.eatOp(","):
+                    at.append(self.tok)
                     values.append(self.expression())
-                node["cases"].append({"values": values, "body": self.block()})
+                node["cases"].append({"values": values, "at": at, "body": self.block()})
             elif t["t"] == "name" and t["v"] == "default":
                 if node["default"] != None:
                     self.fail("a switch can have only one 'default'")
@@ -415,15 +417,19 @@ class Parser:
             else:
                 break
         return e
-    # Arguments keep their source order: a positional one after a keyword is an error when the call runs.
+    # Arguments keep their source order. Which parameter a positional argument after a keyword binds is
+    # ambiguous: an error before anything runs, for every call.
     var callArguments = Function(self, callee, opening):
         var args = []
         while not self.atOp(")"):
             var name = None
+            var start = self.tok
             if self.tok["t"] == "name" and self.toks[self.i + 1]["t"] == "op" and self.toks[self.i + 1]["v"] == "=":
                 name = self.advance()["v"]
                 discard self.advance()
             args.append([name, self.expression()])
+            if name == None and len(args) > 1 and args[-2][0] != None:
+                self.fail("positional argument follows keyword argument", start)
             if not self.eatOp(","):
                 break
             if self.atOp(")"):
@@ -521,8 +527,11 @@ class Parser:
             else:
                 var inner = Parser(part["v"], lexer.tokenize(part["v"]))
                 var hole = inner.expression()
+                var at = {"line": t["line"], "col": part["col"]}
+                if inner.atOp("="):          # an assignment is a statement
+                    self.fail("f-string '{...}' must contain an expression", at)
                 if inner.tok["t"] != "newline" and inner.tok["t"] != "eof":
-                    self.fail("f-string '{...}' must contain a single expression", t)
+                    self.fail("f-string '{...}' must contain a single expression", at)
                 parts.append({"e": hole, "spec": part["spec"]})
         return {"k": "fstr", "parts": parts}
 

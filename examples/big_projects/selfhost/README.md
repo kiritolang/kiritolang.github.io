@@ -37,7 +37,7 @@ run` — with each stage in its own module under `lib/`:
 | `methods.ki`  | The methods of String, List, Dict, Set, Bytes and the numbers. |
 | `builtins.ki` | The builtin functions and `inspect`. |
 | `graph.ki`    | The object graph behind `serialize` and `dump`, with functions and classes as source. |
-| `interp.ki`   | Modules, streams, the `io`, `path` and `_os` modules, and the entry points. |
+| `interp.ki`   | Modules, streams, the `io`, `path`, `_os` and `_word` modules, and the entry points. |
 
 `kirito.ki` is the umbrella module, `run.ki` the command line, `harness.ki` + `run_tests.ki` the test run.
 
@@ -62,13 +62,15 @@ guest `try` also catches errors the host raises underneath it.
   **the same source**, read out of `src/kirito/stdlib_kimodules.hpp`.
 - Modules that are C++ natively have a Kirito stand-in under `lib/stdmods/`, which the self-host runs through
   itself. `math.ki`, for example, computes its functions from series, and `hash.ki` implements SHA-256.
-- `io`, `path` and `_os` are the boundary to the operating system.
+- `io`, `path` and `_os` are the boundary to the operating system, and `_word` to the machine's bitwise AND, OR
+  and XOR of non-negative Integers. The `bits` module itself (fixed widths, negative operands, shifts) is the
+  stand-in `bits.ki` with `_bits.ki`, its patterns Lists of 24-bit limbs.
 
 ### The irreducible substrate
 
 An interpreter must bottom out somewhere. The self-host leans on the host for exactly:
 
-- arithmetic, comparison and bit operations on Integer and Float;
+- arithmetic and comparison on Integer and Float, and AND, OR and XOR of non-negative Integers;
 - container storage: creation, `append`/`pop`/`add`/`discard`/`popitem`, indexing, slicing, membership,
   `len`, iteration, and stable references to objects (`id`);
 - String indexing, slicing and concatenation, `ord`/`chr`, and encoding to and from Bytes;

@@ -1,0 +1,731 @@
+# The values and types of the `bits` module (bits.ki is the module), mirroring src/kirito/stdlib_bits.hpp.
+#
+# A pattern is a List of 24-bit limbs, least significant first, ceil(width / 24) of them; the bits above the
+# width are always 0. A product of two limbs is below 2**48, so a column of up to 2**15 of them, the most a
+# width of 65536 bits needs, stays an Integer.
+#
+# An exact integer (the value of a Bits, Integer or BigInt) is [negative, magnitude], the magnitude a pattern
+# of any length without high zero limbs. Decimal text is the bridge to BigInt: int parses and prints it in
+# linear time, and the conversion between limbs and decimals is the quadratic radix change the native module
+# leaves to bigint::Big.
+var _word = import("_word")
+# int only for BigInt values, imported on first use: the modules built on bits need no BigInt.
+var _int = Function(): return import("int")
+var _hashmix = import("_hashmix")
+
+var _BASE = 16777216
+var _LIMB = 24
+var _CHUNK = 10000000                     # decimals are converted 7 at a time: a limb times this stays small
+var _MAX_WIDTH = 65536
+var _HEX = "0123456789abcdef"
+var _LARGEST = 9223372036854775807
+var _SMALLEST = -9223372036854775807 - 1
+
+# ---- patterns ----
+var _limbsFor = Function(width): return (width + _LIMB - 1) // _LIMB
+var _zero = Function(k): return [0] * k._n
+var _masked = Function(p, k): return p[:-1] + [p[-1] % k._top]
+var _isZero = Function(p): return not any(p)
+# The pattern of v mod 2**width, for an Integer v: floor division walks a negative v through its two's complement.
+var _fromInt = Function(v, k):
+    var out = []
+    var rest = v
+    for i in range(k._n):
+        out.append(rest % _BASE)
+        rest = rest // _BASE
+    return _masked(out, k)
+# A magnitude truncated, or padded with zeros, to the limbs of k.
+var _fitted = Function(magnitude, k):
+    var out = magnitude[:k._n]
+    return _masked(out + [0] * (k._n - len(out)), k)
+var _add = Function(a, b, k):
+    var out = []
+    var carry = 0
+    for i, x in enumerate(a):
+        var s = x + b[i] + carry
+        out.append(s % _BASE)
+        carry = s // _BASE
+    return _masked(out, k)
+var _sub = Function(a, b, k):
+    var out = []
+    var borrow = 0
+    for i, x in enumerate(a):
+        var d = x - b[i] - borrow
+        out.append(d % _BASE)
+        borrow = 1 if d < 0 else 0
+    return _masked(out, k)
+var _neg = Function(a, k): return _sub(_zero(k), a, k)
+var _not = Function(a, k):
+    var out = List(map(Function(x): return _BASE - 1 - x, a))
+    return _masked(out, k)
+# The used length of a limb List: without its high zero limbs.
+var _used = Function(a):
+    var n = len(a)
+    while n > 0 and a[n - 1] == 0:
+        n = n - 1
+    return n
+# Columns (Integers of either sign, whose total is not negative) carried into exactly `size` limbs; what is
+# beyond them is dropped, which is reduction modulo 2**(24 * size).
+var _carried = Function(columns, size):
+    var out = []
+    var carry = 0
+    for c in columns[:size]:
+        var s = c + carry
+        out.append(s % _BASE)
+        carry = s // _BASE
+    while len(out) < size:
+        out.append(carry % _BASE)
+        carry = carry // _BASE
+    return out
+# The low `size` limbs of a * b, schoolbook into columns of at most 2**15 products each.
+var _schoolbook = Function(a, b, size):
+    var columns = [0] * size
+    for i, x in enumerate(a[:size]):
+        if x != 0:
+            var at = i
+            for y in b[:size - i]:
+                columns[at] = columns[at] + x * y
+                at = at + 1
+    return _carried(columns, size)
+# Below this many limbs schoolbook is the faster of the two.
+var _KARATSUBA = 64
+# x[:h] + x[h:] for a limb List of m limbs, h <= m - h: m - h + 1 limbs.
+var _halvesAdded = Function(x, h):
+    var out = x[h:] + [0]
+    for i, v in enumerate(x[:h]):
+        out[i] = out[i] + v
+    return _carried(out, len(out))
+# The whole product of a and b, each of m limbs: Karatsuba's three half-size products, O(m**1.585).
+var _product = Function(a, b):
+    var m = len(a)
+    if m <= _KARATSUBA:
+        return _schoolbook(a, b, 2 * m)
+    var h = m // 2
+    var low = _product(a[:h], b[:h])
+    var high = _product(a[h:], b[h:])
+    var middle = _product(_halvesAdded(a, h), _halvesAdded(b, h))
+    var columns = [0] * (2 * m + 2)
+    for i, x in enumerate(low):
+        columns[i] = columns[i] + x
+        columns[i + h] = columns[i + h] - x
+    for i, x in enumerate(high):
+        columns[i + 2 * h] = columns[i + 2 * h] + x
+        columns[i + h] = columns[i + h] - x
+    for i, x in enumerate(middle):
+        columns[i + h] = columns[i + h] + x
+    return _carried(columns, 2 * m)
+# The low n limbs of a * b, each of n limbs: the whole product of the low halves, and the two cross products
+# that reach below n, themselves truncated. A product modulo 2**width needs no more.
+var _lowProduct = Function(a, b, n):
+    if n <= _KARATSUBA:
+        return _schoolbook(a, b, n)
+    var h = (n + 1) // 2
+    var r = n - h
+    var columns = _product(a[:h], b[:h])[:n]
+    for i, x in enumerate(_lowProduct(a[:r], b[h:], r)):
+        columns[i + h] = columns[i + h] + x
+    for i, x in enumerate(_lowProduct(a[h:], b[:r], r)):
+        columns[i + h] = columns[i + h] + x
+    return _carried(columns, n)
+# The product modulo 2**width. An operand with few used limbs (a small Integer, a sparse pattern) goes to
+# schoolbook, O(used * n); two long ones to the truncated Karatsuba product.
+var _mul = Function(a, b, k):
+    var n = k._n
+    var la = _used(a)
+    var lb = _used(b)
+    if la > lb:
+        return _mul(b, a, k)
+    if la <= _KARATSUBA:
+        return _masked(_schoolbook(a[:la], b[:lb], n), k)
+    var size = min(n, la + lb)           # the product has no more limbs than both operands together
+    var low = _lowProduct(a[:size] + [0] * (size - min(size, len(a))), b[:size] + [0] * (size - min(size, len(b))), size)
+    return _masked(low + [0] * (n - size), k)
+# Square-and-multiply: O(log e) multiplications.
+var _pow = Function(a, e, k):
+    var out = _fromInt(1, k)
+    var base = a
+    var rest = e
+    while rest > 0:
+        if rest % 2 == 1:
+            out = _mul(out, base, k)
+        rest = rest // 2
+        if rest > 0:
+            base = _mul(base, base, k)
+    return out
+var _combine = Function(a, b, operate):
+    var out = []
+    for i, x in enumerate(a):
+        out.append(operate(x, b[i]))
+    return out
+var _shl = Function(a, s, k):
+    if s >= k._width:
+        return _zero(k)
+    var whole = s // _LIMB
+    var unit = 2 ** (s % _LIMB)
+    var out = [0] * whole
+    var carry = 0
+    for x in a[:k._n - whole]:
+        var moved = x * unit + carry
+        out.append(moved % _BASE)
+        carry = moved // _BASE
+    return _masked(out, k)
+var _lshr = Function(a, s, k):
+    if s >= k._width:
+        return _zero(k)
+    var whole = s // _LIMB
+    var unit = 2 ** (s % _LIMB)
+    var spill = _BASE // unit             # what a limb's low bits are worth in the limb below
+    var out = []
+    var rest = a[whole:]
+    for i, x in enumerate(rest):
+        var high = rest[i + 1] % unit * spill if i + 1 < len(rest) else 0
+        out.append(x // unit + high)
+    return out + [0] * whole
+var _negative = Function(a, k): return k._signed and a[-1] >= k._top // 2
+# A negative value shifted arithmetically is the complement of its complement shifted logically.
+var _ashr = Function(a, s, k): return _not(_lshr(_not(a, k), s, k), k) if _negative(a, k) else _lshr(a, s, k)
+# The two shifted parts of a rotation have no bit in common, so adding them limb by limb is their OR.
+var _rotl = Function(a, s, k):
+    var r = s % k._width
+    if r == 0:
+        return a
+    return _combine(_shl(a, r, k), _lshr(a, k._width - r, k), Function(x, y): return x + y)
+var _rotr = Function(a, s, k): return _rotl(a, k._width - s % k._width, k)
+# Truncate to, or extend to, kind `to`; a negative signed value extends with ones: ~(zero-extended ~a).
+var _resize = Function(a, from, to, signExtend):
+    if signExtend and to._width > from._width and _negative(a, from):
+        return _not(_fitted(_not(a, from), to), to)
+    return _fitted(a, to)
+var _limbBits = Function(x):
+    var n = 0
+    var rest = x
+    while rest > 0:
+        rest = rest // 2
+        n = n + 1
+    return n
+var _bitLength = Function(a):
+    var n = _used(a)
+    return 0 if n == 0 else (n - 1) * _LIMB + _limbBits(a[n - 1])
+var _POPCOUNT = [0]
+for i in range(1, 256):
+    _POPCOUNT.append(_POPCOUNT[i // 2] + i % 2)
+var _popcount = Function(a): return sum(map(Function(x): return _POPCOUNT[x % 256] + _POPCOUNT[x // 256 % 256] + _POPCOUNT[x // 65536], a))
+var _ctz = Function(a, k):
+    for i, x in enumerate(a):
+        if x != 0:
+            var n = i * _LIMB
+            var rest = x
+            while rest % 2 == 0:
+                rest = rest // 2
+                n = n + 1
+            return n
+    return k._width
+var _bit = Function(a, i): return a[i // _LIMB] // 2 ** (i % _LIMB) % 2 == 1
+var _unit = Function(i, k):
+    var out = _zero(k)
+    out[i // _LIMB] = 2 ** (i % _LIMB)
+    return out
+var _compareUnsigned = Function(a, b):
+    if a == b:
+        return 0
+    return -1 if a[::-1] < b[::-1] else 1
+
+# ---- exact integers ----
+var _magnitudeOf = Function(v):
+    var out = []
+    var rest = v
+    while rest > 0:
+        out.append(rest % _BASE)
+        rest = rest // _BASE
+    return out
+# [negative, magnitude] of an Integer; the magnitude of the smallest Integer is one more than the largest.
+var _exactInt = Function(v):
+    if v >= 0:
+        return [False, _magnitudeOf(v)]
+    var magnitude = _magnitudeOf(-(v + 1))
+    for i, x in enumerate(magnitude):
+        if x + 1 < _BASE:
+            magnitude[i] = x + 1
+            return [True, magnitude]
+        magnitude[i] = 0
+    return [True, magnitude + [1]]
+# The limbs of the number that `digits` spells in decimal, all of them, or only the low ones of a kind.
+var _fromDecimal = Function(digits, limit):
+    var out = []
+    var start = len(digits) % 7
+    var chunks = [digits[:start]] if start > 0 else []
+    for at in range(start, len(digits), 7):
+        chunks.append(digits[at:at + 7])
+    for chunk in chunks:
+        var carry = Integer(chunk)
+        for i, x in enumerate(out):
+            var s = x * _CHUNK + carry
+            out[i] = s % _BASE
+            carry = s // _BASE
+        while carry > 0 and len(out) < limit:
+            out.append(carry % _BASE)
+            carry = carry // _BASE
+    return out
+var _decimal = Function(a):
+    var rest = a[:_used(a)]
+    var chunks = []
+    while len(rest) > 0:
+        var left = 0
+        for i in range(len(rest) - 1, -1, -1):
+            var s = left * _BASE + rest[i]
+            rest[i] = s // _CHUNK
+            left = s % _CHUNK
+        chunks.append(left)
+        rest = rest[:_used(rest)]
+    if len(chunks) == 0:
+        return "0"
+    return String(chunks[-1]) + "".join(List(map(Function(c): return String(c).zfill(7), chunks[:-1][::-1])))
+var _UNLIMITED = 1000000000
+var _exactBig = Function(v):
+    var negative = v < 0
+    var digits = String(v).removeprefix("-")
+    return [negative, _fromDecimal(digits, _UNLIMITED)]
+# The exact value of an Integer or BigInt, else None (a Bool and a Float included).
+var _exactOf = Function(v):
+    var kind = type(v)
+    if kind == "Integer":
+        return _exactInt(v)
+    if kind == "BigInt":
+        return _exactBig(v)
+    return None
+var _compareExact = Function(a, b):
+    if a[0] != b[0]:
+        return -1 if a[0] else 1
+    var x = a[1][:_used(a[1])]
+    var y = b[1][:_used(b[1])]
+    var c = (1 if len(x) > len(y) else -1) if len(x) != len(y) else _compareUnsigned(x, y)
+    return -c if a[0] else c
+var _fitsInteger = Function(exact):
+    var bits = _bitLength(exact[1])
+    return bits <= 63 or exact[0] and bits == 64 and _popcount(exact[1]) == 1
+# The Integer or BigInt holding an exact value.
+var _number = Function(exact):
+    var negative, magnitude = exact
+    if not _fitsInteger(exact):
+        return _int().fromstring(("-" if negative else "") + _decimal(magnitude))
+    if _bitLength(magnitude) == 64:
+        return _SMALLEST
+    var out = 0
+    for x in magnitude[:_used(magnitude)][::-1]:
+        out = out * _BASE + x
+    return -out if negative else out
+var _exactFloor = Function(f):
+    if f >= -9223372036854775808.0 and f < 9223372036854775808.0:
+        return _exactInt(Integer(f))
+    return [f < 0.0, _fromDecimal(format(f, ".0f").removeprefix("-"), _UNLIMITED)]
+var _isNan = Function(f): return f != f
+var _isWhole = Function(f): return f - f == 0.0 and f == f // 1.0
+# Exact three-way comparison with a Float; 2 when it is NaN (unordered).
+var _compareFloat = Function(exact, f):
+    if _isNan(f):
+        return 2
+    if f - f != 0.0:
+        return -1 if f > 0.0 else 1
+    var floored = f // 1.0
+    var c = _compareExact(exact, _exactFloor(floored))
+    return c if c != 0 or floored == f else -1
+
+# ---- kinds and values ----
+var _kindName = Function(width, signed): return ("i" if signed else "u") + String(width)
+# The single validator of a requested width (module boundary).
+var _checkedWidth = Function(width, who):
+    if width < 1 or width > _MAX_WIDTH:
+        throw who + ": width must be between 1 and 65536, got " + String(width)
+    return width
+var _rangeText = Function(k):
+    if k._width <= 64:
+        return String(k.min) + " to " + String(k.max)
+    var top = String(k._width - 1 if k._signed else k._width)
+    return ("-2**" + top if k._signed else "0") + " to 2**" + top + " - 1"
+var _inRange = Function(exact, k):
+    var negative, magnitude = exact
+    if not k._signed:
+        return not negative and _bitLength(magnitude) <= k._width
+    var bits = _bitLength(magnitude)
+    return bits <= k._width - 1 or negative and bits == k._width and _popcount(magnitude) == 1
+var _outOfRange = Function(who, v, k):
+    var text = String(v)
+    throw who + ": " + text + " is out of the range of " + k._name + " (" + _rangeText(k) + "); use " + k._name + ".wrap(" + text + ")"
+# The pattern of an Integer or BigInt v of kind k, which must be in range.
+var _checkedPattern = Function(who, v, k):
+    if type(v) == "Integer" and v >= k._lowest and v <= k._highest:
+        return _fromInt(v, k)
+    var exact = _exactOf(v)
+    if not _inRange(exact, k):
+        _outOfRange(who, v, k)
+    return _wrapped(exact, k)
+var _wrapped = Function(exact, k):
+    var p = _fitted(exact[1], k)
+    return _neg(p, k) if exact[0] else p
+var _wrap = Function(v, k):
+    if type(v) == "Integer":
+        return _fromInt(v, k)
+    if type(v) == "BigInt":
+        return _wrapped(_exactBig(v), k)
+    return None
+var _exactOfPattern = Function(p, k):
+    if _negative(p, k):
+        return [True, _neg(p, k)]
+    return [False, p]
+var _isBits = Function(v): return type(v) == "Bits"
+var _cannotCombine = Function(who, k, other): throw who + ": cannot combine " + k._name + " and " + other._name + "; convert one with cast"
+# The pattern of an operand combined with a value of kind k: a Bits of that kind, or an Integer/BigInt in its
+# range. `who` prefixes the message ("bits" for operators, the function name otherwise).
+var _operand = Function(v, k, who):
+    if _isBits(v):
+        if v._kind != k:
+            _cannotCombine(who, k, v._kind)
+        return v._p
+    if type(v) == "Integer" or type(v) == "BigInt":
+        return _checkedPattern(who, v, k)
+    throw who + ": cannot use " + type(v) + " as a " + k._name + " operand"
+# The exact value of anything a Bits orders against; None for a Float (compared separately) or other.
+var _comparable = Function(v):
+    if _isBits(v):
+        return v._exact()
+    return _exactOf(v)
+var make = Function(k, p):
+    var out = Bits()
+    out._kind = k
+    out._p = p
+    return out
+var _BYTE_ORDERS = {"little": False, "big": True}
+var _bigEndian = Function(order, who):
+    if type(order) != "String" or order not in _BYTE_ORDERS:
+        throw who + ": order must be \"little\" or \"big\""
+    return _BYTE_ORDERS[order]
+var _integerArgument = Function(v, who, param):
+    if type(v) != "Integer":
+        throw who + ": " + param + " must be an Integer"
+    return v
+# The 32-bit words of a magnitude, lowest first, without high zero words (the native hash input).
+var _words = Function(magnitude):
+    var out = []
+    var held = 0
+    var count = 0
+    for x in magnitude:
+        held = held + x * 2 ** count
+        count = count + _LIMB
+        while count >= 32:
+            out.append(held % 4294967296)
+            held = held // 4294967296
+            count = count - 32
+    out.append(held)
+    while len(out) > 0 and out[-1] == 0:
+        discard out.pop()
+    return out
+# The T.size bytes of a pattern; for a signed kind the padding bits of the top byte copy the sign bit.
+var _toBytes = Function(p, k, bigEndian):
+    var full = _resize(p, k, kind(k.size * 8, False), k._signed)
+    var out = []
+    for x in full:
+        out.extend([x % 256, x // 256 % 256, x // 65536])
+    out = out[:k.size]
+    return Bytes(out[::-1] if bigEndian else out)
+var _fromBytes = Function(data, k, bigEndian, who):
+    if len(data) != k.size:
+        throw who + ": expects " + String(k.size) + " byte(s), got " + String(len(data))
+    var ordered = List(data)[::-1] if bigEndian else List(data)
+    var whole = kind(k.size * 8, False)
+    var full = []
+    for at in range(0, whole._n * 3, 3):
+        var three = ordered[at:at + 3] + [0, 0, 0]
+        full.append(three[0] + three[1] * 256 + three[2] * 65536)
+    var p = _resize(full, whole, k, False)
+    if _resize(p, k, whole, k._signed) != full:
+        throw who + ": the padding bits of the top byte must be " + ("copies of the sign bit" if k._signed else "0")
+    return p
+var _hexText = Function(p, k):
+    var digits = []
+    for x in p:
+        var rest = x
+        for i in range(6):
+            digits.append(_HEX[rest % 16])
+            rest = rest // 16
+    return "".join(digits[:(k._width + 3) // 4][::-1])
+var _binText = Function(p, k):
+    var digits = []
+    for i in range(k._width):
+        digits.append("1" if _bit(p, i) else "0")
+    return "".join(digits[::-1])
+# 1 to ceil(width/4) hex digits (no prefix, no sign) of a pattern below 2**width.
+var _fromHex = Function(s, k, who):
+    var most = (k._width + 3) // 4
+    var lowered = s.lower()
+    if not all(map(Function(c): return c in _HEX, lowered)):
+        throw who + ": '" + s + "' is not a hex number"
+    if len(s) == 0 or len(s) > most:
+        throw who + ": expects 1 to " + String(most) + " hex digits, got " + String(len(s))
+    var limbs = []
+    for end in range(len(lowered), 0, -6):
+        var limb = 0
+        for c in lowered[max(0, end - 6):end]:
+            limb = limb * 16 + _HEX.find(c)
+        limbs.append(limb)
+    if _bitLength(limbs) > k._width:
+        throw who + ": " + s + " does not fit in " + String(k._width) + " bits"
+    return _fitted(limbs, k)
+var _validatedKind = Function(state, items, who):
+    if type(state) != "List" or len(state) != items or type(state[0]) != "Integer" or type(state[1]) != "Bool":
+        throw who + ": invalid state"
+    return kind(_checkedWidth(state[0], who), state[1])
+
+class BitsType:
+    var _width = None                     # set once, by _set or _setstate_: a type never changes after that
+    var _serialname = "bits.BitsType"
+    var _set = Function(self, width, signed):
+        self._width = width
+        self._signed = signed
+        self._name = _kindName(width, signed)
+        self._n = _limbsFor(width)
+        self._top = 2 ** (width - _LIMB * (self._n - 1))
+        # The Integer range of the kind, clipped to the Integer range: a quick test before the exact one.
+        self._lowest = max(_SMALLEST, -(2 ** (width - 1))) if signed and width <= 63 else (_SMALLEST if signed else 0)
+        self._highest = (2 ** (width - 1) - 1 if signed else (2 ** (width - 1) - 1) * 2 + 1) if width <= 63 else _LARGEST
+    var _call_ = Function(self, _rest):
+        if len(_rest) != 1:
+            throw self._name + "() takes exactly 1 argument, got " + String(len(_rest))
+        var value = _rest[0]
+        if _isBits(value):
+            if value._kind == self:
+                return make(self, value._p)
+            throw "bits: " + self._name + " cannot take a " + value._kind._name + " directly; use x.cast(" + self._name + ")"
+        if type(value) == "Integer" or type(value) == "BigInt":
+            return make(self, _checkedPattern("bits", value, self))
+        throw "bits: " + self._name + " expects an Integer, a BigInt or a " + self._name + ", got " + type(value)
+    var _get_width_ = Function(self): return self._width
+    var _get_signed_ = Function(self): return self._signed
+    var _get_size_ = Function(self): return (self._width + 7) // 8
+    var _get_name_ = Function(self): return self._name
+    var _get_min_ = Function(self): return _number([True, _unit(self._width - 1, kind(self._width + 1, False))]) if self._signed else 0
+    var _get_max_ = Function(self):
+        var all = _not(_zero(self), self)
+        return _number([False, _lshr(all, 1, self) if self._signed else all])
+    var wrap = Function(self, value):
+        var p = _wrap(value, self)
+        if p == None:
+            throw self._name + ".wrap: expects an Integer or a BigInt, got " + type(value)
+        return make(self, p)
+    var frombytes = Function(self, b : Bytes, order : String = "little") -> Bits:
+        var who = self._name + ".frombytes"
+        if type(b) != "Bytes":
+            throw who + ": b must be Bytes"
+        return make(self, _fromBytes(b, self, _bigEndian(order, who), who))
+    var fromhex = Function(self, s : String) -> Bits:
+        var who = self._name + ".fromhex"
+        if type(s) != "String":
+            throw who + ": s must be a String"
+        return make(self, _fromHex(s, self, who))
+    var _eq_ = Function(self, o): return type(o) == "BitsType" and o._width == self._width and o._signed == self._signed
+    var _hash_ = Function(self): return self._width * 2 + (1 if self._signed else 0)
+    var _str_ = Function(self): return self._name
+    var _getstate_ = Function(self): return [self._width, self._signed]
+    var _setstate_ = Function(self, state):
+        if self._width != None:
+            throw "BitsType _setstate_: cannot re-initialize an established BitsType"
+        var k = _validatedKind(state, 2, "BitsType _setstate_")
+        self._set(k._width, k._signed)
+    var _inspectmembers_ = Function(self):
+        return ["(value) -> Bits", "wrap(value) -> Bits", "frombytes(b: Bytes, order: String = \"little\") -> Bits",
+            "fromhex(s: String) -> Bits", "width: Integer", "signed: Bool", "size: Integer",
+            "min: [Integer, BigInt]", "max: [Integer, BigInt]", "name: String"]
+var kind = Function(width, signed):
+    var out = BitsType()
+    out._set(width, signed)
+    return out
+var makeType = Function(width, signed, who):
+    if type(width) != "Integer":
+        throw who + ": width must be an Integer"
+    if type(signed) != "Bool":
+        throw who + ": signed must be a Bool"
+    return kind(_checkedWidth(width, who), signed)
+
+class Bits:
+    var _kind = None                      # set once, by make or _setstate_
+    var _serialname = "bits.Bits"
+    var _exact = Function(self): return _exactOfPattern(self._p, self._kind)
+    var _value = Function(self): return _number(self._exact())
+    var _arithmetic = Function(self, o, operate):
+        return make(self._kind, operate(self._p, _operand(o, self._kind, "bits"), self._kind))
+    var _add_ = Function(self, o): return self._arithmetic(o, _add)
+    var _sub_ = Function(self, o): return self._arithmetic(o, _sub)
+    var _mul_ = Function(self, o): return self._arithmetic(o, _mul)
+    var _div_ = Function(self, o): throw "bits: / is not defined, use //"
+    var _floordiv_ = Function(self, o): return make(self._kind, self._divided(o)[0])
+    var _mod_ = Function(self, o): return make(self._kind, self._divided(o)[1])
+    # [quotient, remainder] patterns of the floor division of the values; x // -1 is -x, which wraps for min.
+    var _divided = Function(self, o):
+        var k = self._kind
+        var d = _operand(o, k, "bits")
+        if _isZero(d):
+            throw "bits: division by zero"
+        var divisor = _number(_exactOfPattern(d, k))
+        if divisor == -1:
+            return [_neg(self._p, k), _zero(k)]
+        var dividend = self._value()
+        if type(dividend) != "Integer" or type(divisor) != "Integer":
+            dividend = _int().big(dividend)
+            divisor = _int().big(divisor)
+        return [_wrap(dividend // divisor, k), _wrap(dividend % divisor, k)]
+    var _pow_ = Function(self, o):
+        if type(o) != "Integer" or o < 0:
+            throw "bits: the exponent of ** must be a non-negative Integer"
+        return make(self._kind, _pow(self._p, o, self._kind))
+    var _neg_ = Function(self): return make(self._kind, _neg(self._p, self._kind))
+    var _ordered = Function(self, o):
+        var other = _comparable(o)
+        if other != None:
+            return _compareExact(self._exact(), other)
+        if type(o) == "Float":
+            return _compareFloat(self._exact(), o)
+        throw "bits: cannot compare " + self._kind._name + " with " + type(o)
+    var _lt_ = Function(self, o):
+        var c = self._ordered(o)
+        return c != 2 and c < 0
+    var _le_ = Function(self, o):
+        var c = self._ordered(o)
+        return c != 2 and c <= 0
+    var _gt_ = Function(self, o):
+        var c = self._ordered(o)
+        return c != 2 and c > 0
+    var _ge_ = Function(self, o):
+        var c = self._ordered(o)
+        return c != 2 and c >= 0
+    # A Bool is not a number.
+    var _eq_ = Function(self, o):
+        var other = _comparable(o)
+        if other != None:
+            return _compareExact(self._exact(), other) == 0
+        return type(o) == "Float" and _isWhole(o) and _compareFloat(self._exact(), o) == 0
+    var _hash_ = Function(self):
+        var exact = self._exact()
+        if _fitsInteger(exact):
+            return _number(exact)         # as the equal Integer
+        return _hashmix.wideInteger(exact[0], _words(exact[1]))
+    var _bool_ = Function(self): return not _isZero(self._p)
+    var _str_ = Function(self):
+        var negative, magnitude = self._exact()
+        return ("-" if negative else "") + _decimal(magnitude)
+    var _get_type_ = Function(self): return self._kind
+    var toint = Function(self) -> Integer:
+        var v = self._value()
+        if type(v) != "Integer":
+            throw "toint: " + String(v) + " does not fit in an Integer; use tobig()"
+        return v
+    var tobig = Function(self) -> BigInt: return _int().big(self._value())
+    var cast = Function(self, t : BitsType) -> Bits:
+        if type(t) != "BitsType":
+            throw "cast: expects a BitsType, got " + type(t)
+        return make(t, _resize(self._p, self._kind, t, self._kind._signed))
+    var _index = Function(self, i, who):
+        var at = _integerArgument(i, who, "i")
+        var width = self._kind._width
+        if at < 0 or at >= width:
+            throw who + ": index " + String(at) + " is out of range for " + self._kind._name + " (0 to " + String(width - 1) + ")"
+        return at
+    var bit = Function(self, i : Integer) -> Bool: return _bit(self._p, self._index(i, "bit"))
+    var withbit = Function(self, i : Integer, on : Bool) -> Bits:
+        var at = self._index(i, "withbit")
+        if type(on) != "Bool":
+            throw "withbit: on must be a Bool"
+        var k = self._kind
+        var unit = _unit(at, k)
+        if on:
+            return make(k, _combine(self._p, unit, _word.bitor))
+        return make(k, _combine(self._p, _not(unit, k), _word.bitand))
+    var field = Function(self, lo : Integer, width : Integer) -> Bits:
+        var low = _integerArgument(lo, "field", "lo")
+        var count = _integerArgument(width, "field", "width")
+        var total = self._kind._width
+        if low < 0 or count < 1 or count > total - low:
+            throw "field: lo " + String(low) + " and width " + String(count) + " must satisfy lo >= 0, width >= 1, lo + width <= " + String(total)
+        var target = kind(count, False)
+        return make(target, _fitted(_lshr(self._p, low, self._kind), target))
+    var tobytes = Function(self, order : String = "little") -> Bytes:
+        return _toBytes(self._p, self._kind, _bigEndian(order, "tobytes"))
+    var hex = Function(self) -> String: return _hexText(self._p, self._kind)
+    var bin = Function(self) -> String: return _binText(self._p, self._kind)
+    var _getstate_ = Function(self): return [self._kind._width, self._kind._signed, _hexText(self._p, self._kind)]
+    var _setstate_ = Function(self, state):
+        if self._kind != None:
+            throw "Bits _setstate_: cannot re-initialize an established Bits"
+        var k = _validatedKind(state, 3, "Bits _setstate_")
+        if type(state[2]) != "String":
+            throw "Bits _setstate_: invalid state"
+        self._p = _fromHex(state[2], k, "Bits _setstate_")
+        self._kind = k
+    var _inspectmembers_ = Function(self):
+        return ["type: BitsType", "toint() -> Integer", "tobig() -> BigInt", "cast(t: BitsType) -> Bits",
+            "bit(i: Integer) -> Bool", "withbit(i: Integer, on: Bool) -> Bits",
+            "field(lo: Integer, width: Integer) -> Bits", "tobytes(order: String = \"little\") -> Bytes",
+            "hex() -> String", "bin() -> String"]
+
+# ---- the bit functions ----
+var _bitsOperand = Function(a, b):
+    if _isBits(a):
+        return a
+    return b if _isBits(b) else None
+var _LIMB_OPS = {"bitand": _word.bitand, "bitor": _word.bitor, "bitxor": _word.bitxor}
+# The six bit functions for every operand but two Integers, which the interpreter computes itself (bits.ki):
+# a Bits with a Bits of its kind or an in-range Integer/BigInt (the result is that kind), else the error.
+var _notBothIntegers = Function(name): throw name + ": both operands are Integers, which the interpreter's own primitive takes"
+var bitwise = Function(name, a, b):
+    var x = _bitsOperand(a, b)
+    if x == None:
+        if type(a) != "Integer":
+            throw name + ": a must be an Integer or Bits"
+        if type(b) != "Integer":
+            throw name + ": b must be an Integer or Bits"
+        _notBothIntegers(name)
+    var k = x._kind
+    return make(k, _combine(_operand(a, k, name), _operand(b, k, name), _LIMB_OPS[name]))
+var _intOrBits = Function(v, who):
+    if type(v) != "Integer":
+        throw who + ": a must be an Integer or Bits"
+    return v
+var _count = Function(n, who):
+    if type(n) != "Integer":
+        throw who + ": n must be an Integer"
+    if n < 0:
+        throw who + ": negative shift count"
+    return n
+var _requireBits = Function(x, who):
+    if not _isBits(x):
+        throw who + ": x must be a Bits"
+    return x
+var bitnot = Function(a):
+    if _isBits(a):
+        return make(a._kind, _not(a._p, a._kind))
+    discard _intOrBits(a, "bitnot")
+    _notBothIntegers("bitnot")
+var shl = Function(a, n):
+    if _isBits(a):
+        return make(a._kind, _shl(a._p, _count(n, "shl"), a._kind))
+    discard _intOrBits(a, "shl")
+    discard _count(n, "shl")
+    _notBothIntegers("shl")
+var shr = Function(a, n):
+    if _isBits(a):
+        var count = _count(n, "shr")
+        return make(a._kind, _ashr(a._p, count, a._kind) if a._kind._signed else _lshr(a._p, count, a._kind))
+    discard _intOrBits(a, "shr")
+    discard _count(n, "shr")
+    _notBothIntegers("shr")
+var rotl = Function(x, n):
+    var v = _requireBits(x, "rotl")
+    return make(v._kind, _rotl(v._p, _count(n, "rotl"), v._kind))
+var rotr = Function(x, n):
+    var v = _requireBits(x, "rotr")
+    return make(v._kind, _rotr(v._p, _count(n, "rotr"), v._kind))
+var popcount = Function(x): return _popcount(_requireBits(x, "popcount")._p)
+var clz = Function(x):
+    var v = _requireBits(x, "clz")
+    return v._kind._width - _bitLength(v._p)
+var ctz = Function(x):
+    var v = _requireBits(x, "ctz")
+    return _ctz(v._p, v._kind)

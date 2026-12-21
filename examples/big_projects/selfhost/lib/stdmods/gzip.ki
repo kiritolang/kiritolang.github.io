@@ -1,6 +1,7 @@
 # The `gzip` module, mirroring src/kirito/stdlib_gzip.hpp (RFC 1952): members of a header, a DEFLATE stream, a CRC-32
 # and the length.
 var _deflate = import("_deflate")
+var _bit = import("bits")
 
 # A 32-bit number from its lowest byte on, and back.
 var _littleEndian = Function(n): return fromhex(format(n, "08x"))[::-1]
@@ -22,16 +23,19 @@ var _bodyStart = Function(data, size, start):
     if data[start + 2] != 8:
         throw "gzip: unsupported compression method"
     var flags = data[start + 3]
+    # RFC 1952 2.3.1: a decoder must reject reserved FLG bits, which may mark fields it cannot skip.
+    if flags >= 32:
+        throw "gzip: reserved header flag bits are set"
     var at = start + 10
-    if bitand(flags, 4) != 0:
+    if _bit.bitand(flags, 4) != 0:
         if at + 2 > size:
             throw "gzip: truncated FEXTRA"
         at = at + 2 + data[at] + data[at + 1] * 256
-    if bitand(flags, 8) != 0:
+    if _bit.bitand(flags, 8) != 0:
         at = _afterText(data, size, at)
-    if bitand(flags, 16) != 0:
+    if _bit.bitand(flags, 16) != 0:
         at = _afterText(data, size, at)
-    if bitand(flags, 2) != 0:
+    if _bit.bitand(flags, 2) != 0:
         at = at + 2
     if at + 8 > size:
         throw "gzip: truncated header/stream"

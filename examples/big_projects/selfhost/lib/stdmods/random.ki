@@ -4,6 +4,7 @@
 var _libm = import("_libm")
 var _os = import("_os")
 var _args = import("_args")
+var _bit = import("bits")
 
 var _MAX_LENGTH = 268435456
 var _SMALLEST = -9223372036854775807 - 1
@@ -18,7 +19,7 @@ var _minus = Function(a, b):
     var low = a[1] - b[1]
     return [(a[0] - b[0] + low // 4294967296) % 4294967296, low % 4294967296]
 var _negated = Function(a): return _minus([0, 0], a)
-var _xor = Function(a, b): return [bitxor(a[0], b[0]), bitxor(a[1], b[1])]
+var _xor = Function(a, b): return [_bit.bitxor(a[0], b[0]), _bit.bitxor(a[1], b[1])]
 # The logical right shift by 0 < n < 32.
 var _shifted = Function(a, n):
     var unit = 2 ** n
@@ -148,16 +149,16 @@ var _xoshiro = Function(state, count):
         out.append((high - 4294967296 if high >= 2147483648 else high) * 4294967296 + low % 4294967296)
         var th = bh % 32768 * 131072 + bl // 32768        # b << 17
         var tl = bl % 32768 * 131072
-        ch = bitxor(ch, ah)
-        cl = bitxor(cl, al)
-        dh = bitxor(dh, bh)
-        dl = bitxor(dl, bl)
-        bh = bitxor(bh, ch)
-        bl = bitxor(bl, cl)
-        ah = bitxor(ah, dh)
-        al = bitxor(al, dl)
-        ch = bitxor(ch, th)
-        cl = bitxor(cl, tl)
+        ch = _bit.bitxor(ch, ah)
+        cl = _bit.bitxor(cl, al)
+        dh = _bit.bitxor(dh, bh)
+        dl = _bit.bitxor(dl, bl)
+        bh = _bit.bitxor(bh, ch)
+        bl = _bit.bitxor(bl, cl)
+        ah = _bit.bitxor(ah, dh)
+        al = _bit.bitxor(al, dl)
+        ch = _bit.bitxor(ch, th)
+        cl = _bit.bitxor(cl, tl)
         var rh = dl % 524288 * 8192 + dh // 524288        # rotl(d, 45): the halves swap, then turn by 13
         dl = dh % 524288 * 8192 + dl // 524288
         dh = rh
@@ -171,7 +172,7 @@ class _Mersenne:
         var x = _halves(value)
         var state = x.copy()
         for i in range(1, 312):
-            x = _plus(_times([0x5851F42D, 0x4C957F2D], [x[0], bitxor(x[1], x[0] // 1073741824)]), [0, i])
+            x = _plus(_times([0x5851F42D, 0x4C957F2D], [x[0], _bit.bitxor(x[1], x[0] // 1073741824)]), [0, i])
             state.extend(x)
         self.state = state
         self.words.clear()
@@ -181,11 +182,11 @@ class _Mersenne:
             # the top bit of word i and the other 63 of word i + 1, shifted right once, into word i + 156
             var high = s[i]
             var low = s[i + 1] - s[i + 1] % 2147483648 + s[i + 3] % 2147483648
-            var mh = bitxor(s[i + 312], high // 2)
-            var ml = bitxor(s[i + 313], low // 2 + high % 2 * 2147483648)
+            var mh = _bit.bitxor(s[i + 312], high // 2)
+            var ml = _bit.bitxor(s[i + 313], low // 2 + high % 2 * 2147483648)
             if low % 2 == 1:
-                mh = bitxor(mh, 0xB5026F5A)
-                ml = bitxor(ml, 0xA96619E9)
+                mh = _bit.bitxor(mh, 0xB5026F5A)
+                ml = _bit.bitxor(ml, 0xA96619E9)
             s.append(mh)
             s.append(ml)
         self.state = s[624:]
@@ -197,13 +198,13 @@ class _Mersenne:
         for i in range(2 * at, 624, 2):
             var zh = s[i]
             var zl = s[i + 1]
-            zl = bitxor(zl, bitand(zl // 536870912 + zh % 536870912 * 8, 0x55555555))     # z ^= (z >> 29) & 0x5555...
-            zh = bitxor(zh, bitand(zh // 536870912, 0x55555555))
-            var shifted = bitand(zh % 32768 * 131072 + zl // 32768, 0x71D67FFF)         # z ^= (z << 17) & 0x71D67FFFEDA60000
-            zl = bitxor(zl, bitand(zl % 32768 * 131072, 0xEDA60000))
-            zh = bitxor(zh, shifted)
-            zh = bitxor(zh, bitand(zl % 134217728 * 32, 0xFFF7EEE0))                    # z ^= (z << 37) & 0xFFF7EEE000000000
-            zl = bitxor(zl, zh // 2048)                                                 # z ^= z >> 43
+            zl = _bit.bitxor(zl, _bit.bitand(zl // 536870912 + zh % 536870912 * 8, 0x55555555))     # z ^= (z >> 29) & 0x5555...
+            zh = _bit.bitxor(zh, _bit.bitand(zh // 536870912, 0x55555555))
+            var shifted = _bit.bitand(zh % 32768 * 131072 + zl // 32768, 0x71D67FFF)         # z ^= (z << 17) & 0x71D67FFFEDA60000
+            zl = _bit.bitxor(zl, _bit.bitand(zl % 32768 * 131072, 0xEDA60000))
+            zh = _bit.bitxor(zh, shifted)
+            zh = _bit.bitxor(zh, _bit.bitand(zl % 134217728 * 32, 0xFFF7EEE0))                    # z ^= (z << 37) & 0xFFF7EEE000000000
+            zl = _bit.bitxor(zl, zh // 2048)                                                 # z ^= z >> 43
             out.append((zh - 4294967296 if zh >= 2147483648 else zh) * 4294967296 + zl)
         self.words.extend(out[::-1])
     var text = Function(self): return _decimalWords(self.state) + " " + String(312 - len(self.words))
@@ -328,8 +329,8 @@ class Random:
             return a + self._below(span[0] * 4294967296 + span[1] + 1)
         var size = _plus(span, [0, 1])          # [0, 0] for all 2**64 Integers: then any word will do
         return _offsetFrom(a, _halves(self._next()) if size == [0, 0] else self._belowWide(self._next(), size))
-    var randrange = Function(self, start = ..., stop = ..., step = ..., _surplus = ...):
-        if start == ... and stop == ... and step == ... or _surplus != ...:
+    var randrange = Function(self, start = ..., stop = ..., step = ...):
+        if start == ... and stop == ... and step == ...:
             throw "randrange expects 1 to 3 arguments"
         var first = 0
         var last = start

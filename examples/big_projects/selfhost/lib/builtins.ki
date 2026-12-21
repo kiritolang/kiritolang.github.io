@@ -2,7 +2,6 @@
 var values = import("values")
 var methods = import("methods")
 var math = import("math")
-var hostBits = import("bits")      # the host's bit operations stand behind the guest's, until the guest has a `bits` of its own
 var callValue = values.callValue
 var typeName = values.typeName
 var INSTANCE = values.INSTANCE
@@ -15,6 +14,8 @@ var need = methods.need
 # ---- iteration ----
 # `v`, checked to be iterable: a guest object without `_iter_` gets the caller's own message.
 var iterable = Function(v, message):
+    if values.givesNoElements(v):
+        throw message
     if type(v) == INSTANCE and v.cls.find("_iter_") == None:
         throw "type '" + v.cls.name + "' is not iterable" if v.cls.native else message
     return v
@@ -59,6 +60,10 @@ var extremum = Function(name, better):
                 fallback = [pair[1]]
             else:
                 throw name + "() got an unexpected keyword argument '" + pair[0] + "'"
+        if len(args) == 0:
+            throw name + "() expected at least 1 argument, got 0"
+        if len(fallback) > 0 and len(args) > 1:
+            throw name + "() default applies only to a single iterable, not to " + String(len(args)) + " arguments"
         var best = []                     # [item, its key]; the first of equals wins
         for item in iterable(args[0], name + "() argument is not iterable") if len(args) == 1 else args:
             var rank = item if key == None else callValue(key, [item], NO_KEYWORDS)
@@ -151,7 +156,7 @@ var overflowMessage = Function(expression):
 
 # ---- types and attributes ----
 var builtinIsinstance = Function(St, a, k):
-    return values.isInstanceOf(a[0], a[1], "isinstance second argument must be a class, a built-in type, or a type-name String")
+    return values.isInstanceOf(St, a[0], a[1], "isinstance", "isinstance second argument must be a class, a built-in type, or a type-name String")
 # Existence, not accessibility: a private member exists even where reading it is an error.
 var builtinHasattr = Function(St, a, k):
     var obj = a[0]
@@ -175,6 +180,10 @@ var collected = Function(name, make):
 var toDict = Function(a):
     var out = {}
     if len(a) == 0 or a[0] == None:
+        return out
+    if type(a[0]) == "Dict":              # a copy, as List(xs) and Set(s) are
+        for key, value in a[0].items():
+            out[key] = value
         return out
     for item in iterable(a[0], "Dict() argument must be iterable of pairs"):
         var pair = List(iterable(item, "Dict() items must be [key, value] pairs"))
@@ -251,13 +260,6 @@ var _intToBase = Function(n, base, prefix):
 var inBase = Function(name, base, prefix):
     return Function(St, a, k): return _intToBase(need(a[0], "Integer", name + " expects an Integer"), base, prefix)
 
-# The bit operations are the machine's, like `+`.
-var bitwise = Function(name, params, operate):
-    return Function(St, a, k):
-        for i, param in enumerate(params):
-            discard need(a[i], "Integer", name + ": " + param + " must be an Integer")
-        return operate(a)
-
 # ---- inspect ----
 # inspect: describe the public surface of a value. Native builtins with a known signature render it
 # exactly (others fall back to the variadic `NAME(...)  [native]` form); functions/modules show
@@ -267,10 +269,12 @@ var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Fl
     "map": "map(function, iterable) -> Iterator", "filter": "filter(function, iterable) -> Iterator",
     "iter": "iter(iterable) -> Iterator", "zip": "zip(...)  [native]",
     "all": "all(iterable) -> Bool", "any": "any(iterable) -> Bool", "reversed": "reversed(iterable) -> List",
-    "divmod": "divmod(a, b) -> List", "bitand": "bitand(a: Integer, b: Integer) -> Integer",
-    "bitor": "bitor(a: Integer, b: Integer) -> Integer", "bitxor": "bitxor(a: Integer, b: Integer) -> Integer",
-    "bitnot": "bitnot(a: Integer) -> Integer", "shl": "shl(a: Integer, n: Integer) -> Integer",
-    "shr": "shr(a: Integer, n: Integer) -> Integer", "format": "format(value, spec: String = \"\") -> String",
+    "divmod": "divmod(a, b) -> List", "bitand": "bitand(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]",
+    "bitor": "bitor(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]",
+    "bitxor": "bitxor(a: [Integer, Bits], b: [Integer, Bits]) -> [Integer, Bits]",
+    "bitnot": "bitnot(a: [Integer, Bits]) -> [Integer, Bits]", "shl": "shl(a: [Integer, Bits], n: Integer) -> [Integer, Bits]",
+    "shr": "shr(a: [Integer, Bits], n: Integer) -> [Integer, Bits]",
+    "format": "format(value, spec: String = \"\") -> String",
     "ord": "ord(char: String) -> Integer", "chr": "chr(codepoint: Integer) -> String",
     "bin": "bin(n: Integer) -> String", "oct": "oct(n: Integer) -> String", "hex": "hex(n: Integer) -> String",
     "id": "id(x) -> Integer", "Bytes": "Bytes(x = None, encoding = None) -> Bytes", "fromhex": "fromhex(s: String) -> Bytes",
@@ -344,7 +348,7 @@ var builtinInspect = Function(St, a, k):
         return memberLine(v.name, v, False)
     if kind == values.FUNCTION:
         return variadicLine(v.code.name) if v.code.variadic else signature(v.code.name if v.code.native else "function", v)
-    if kind == values.BOUND and v.name in values.SIGNATURED and v.receiver.cls.native:
+    if kind == values.BOUND and v.name == "compare" and v.receiver.cls.native:
         return "compare(other, rel_tol: Float = 1e-09, abs_tol: Float = 0.0) -> Bool"
     if kind == values.BOUND or kind == methods.HOST_METHOD:
         return v.name + "(...)  [native]"
@@ -438,12 +442,6 @@ var globals = Function(St, importer):
     define("ord", ["char"], 1, Function(St2, a, k): return ord(a[0]))
     define("chr", ["codepoint"], 1, Function(St2, a, k): return chr(a[0]))
     define("format", ["value", "spec"], 1, Function(St2, a, k): return format(a[0], at(a, 1, "")))
-    define("bitand", ["a", "b"], 2, bitwise("bitand", ["a", "b"], Function(a): return hostBits.bitand(a[0], a[1])))
-    define("bitor", ["a", "b"], 2, bitwise("bitor", ["a", "b"], Function(a): return hostBits.bitor(a[0], a[1])))
-    define("bitxor", ["a", "b"], 2, bitwise("bitxor", ["a", "b"], Function(a): return hostBits.bitxor(a[0], a[1])))
-    define("bitnot", ["a"], 1, bitwise("bitnot", ["a"], Function(a): return hostBits.bitnot(a[0])))
-    define("shl", ["a", "n"], 2, bitwise("shl", ["a", "n"], Function(a): return hostBits.shl(a[0], a[1])))
-    define("shr", ["a", "n"], 2, bitwise("shr", ["a", "n"], Function(a): return hostBits.shr(a[0], a[1])))
     define("Bytes", ["x", "encoding"], 0, builtinBytes)
     define("fromhex", ["s"], 1, Function(St2, a, k): return fromhex(a[0]))
     define("slice", ["start", "stop", "step"], 2, Function(St2, a, k): return slice(a[0], at(a, 1), at(a, 2)))

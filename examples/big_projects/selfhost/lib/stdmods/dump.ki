@@ -4,8 +4,9 @@ var _args = import("_args")
 var _os = import("_os")
 var _io = import("io")
 
-var _TAGS = ["N", "B", "I", "F", "S", "L", "D", "T", "O", "P", "U", "C", "M"]
-var _NAMED = Set(["S", "M", "O", "P", "U", "C"])
+# Q, 13: the state of a native type, rebuilt only by that type (graph.ki).
+var _TAGS = ["N", "B", "I", "F", "S", "L", "D", "T", "O", "P", "U", "C", "M", "Q"]
+var _NAMED = Set(["S", "M", "O", "P", "U", "C", "Q"])
 var _PAIRED = Set(["D", "O", "U", "C"])
 var _COUNTED = Set(["L", "T", "D", "O", "U", "C"])
 
@@ -61,7 +62,7 @@ class _Reader:
         var text = self.text() if tag in _NAMED else ""
         var name = self.text() if tag == "C" else ""
         var eager = self.number() if tag == "C" else 0
-        var links = 1 if tag == "P" else self.number() * (2 if tag in _PAIRED else 1) if tag in _COUNTED else 0
+        var links = 1 if tag == "P" or tag == "Q" else self.number() * (2 if tag in _PAIRED else 1) if tag in _COUNTED else 0
         return [tag, text, name, eager, self.numbers(links)]
     var all = Function(self, count):
         var data = self.data

@@ -657,12 +657,11 @@ var _assign = Function(t, keys, value):
     var values = []
     if basic and type(value) == "Tensor":
         var source = value._array
-        if len(source.data) != 1 and source.shape != region[0]:
+        if source.shape != region[0]:        # no broadcasting, not even of a size-1 tensor
             throw "Tensor assignment: value shape does not match the selected region"
         if source.complex and not a.complex:
             throw "cannot assign a Complex tensor into a Float tensor"
         values = _promoted(source).data if a.complex else source.data
-        values = values * len(where) if len(values) == 1 else values
     else:
         values = [_element(a.complex, "Tensor assignment" if basic else "Tensor element")(value)] * len(where)
     var data = a.data[:]                  # other tensors may share the old one
@@ -1133,7 +1132,7 @@ var linspace = Function(start : Number, stop : Number, num : Integer = 50) -> Te
     if _args.integer(num, "num") < 0:
         throw "linspace: num must be non-negative"
     discard _size([num])
-    var data = List(map(Function(i): return first if num == 1 else first + (last - first) * i / (num - 1), range(num)))
+    var data = List(map(Function(i): return first if i == 0 else first + (last - first) * i / (num - 1), range(num)))
     if num > 1:
         data[-1] = last                   # the rounded formula may miss it, or step beyond it
     return _Tensor(_Array([num], data))
@@ -1316,11 +1315,21 @@ var cross = Function(a : Tensor, b : Tensor) -> Tensor:
         throw "cross requires two 3-element vectors"
     return _Tensor(_Array([3], _dense.cross(pair[0].data, pair[1].data)))
 # einsum(subscripts, operand...): the output labels run outermost, then the contracted ones in order.
+# Labels are ASCII letters. Anything else is rejected rather than read as a label: "..." would silently be a
+# diagonal, and a typo such as "i-j" three labels.
+var _checkLabels = Function(labels):
+    if "." in labels:
+        throw "einsum: '...' is not supported"
+    for c in labels:
+        if not (c >= "a" and c <= "z" or c >= "A" and c <= "Z"):
+            throw "einsum: invalid subscript character '" + c + "'"
 var einsum = Function(_rest):
     if len(_rest) == 0:
         throw "einsum needs a subscripts string and at least one tensor"
     var sides = "".join(_args.string(_rest[0], "einsum subscripts").split()).split("->", 1)
     var inputs = sides[0].split(",")
+    for labels in inputs + sides[1:]:
+        _checkLabels(labels)
     if len(inputs) != len(_rest) - 1:
         throw "einsum: the number of operands does not match the subscripts"
     var arrays = []
@@ -1424,11 +1433,11 @@ var nonzero = Function(t : Tensor) -> List:
     return List(map(Function(pair): return _Tensor(_Array([len(where)], List(map(Function(i): return Float(i // pair[1] % pair[0]), where)))), zip(a.shape, _strides(a.shape))))
 var searchsorted = Function(a : Tensor, v):
     if type(a) != "Tensor":
-        throw "searchsorted expects a sorted 1-D Tensor"
+        throw "searchsorted expects a Tensor"
     _detached(a, "searchsorted()")
     var keys = _real(a._array, "searchsorted")
     if len(keys.shape) != 1:
-        throw "searchsorted: the first tensor must be 1-D and sorted"
+        throw "searchsorted: the first tensor must be 1-D"
     # How many keys are smaller than x.
     var position = Function(x):
         var low = 0

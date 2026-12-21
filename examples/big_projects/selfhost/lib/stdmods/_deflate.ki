@@ -2,6 +2,7 @@
 # the same bytes, one block of fixed Huffman codes over an LZ77 search with bounded hash chains. Everything
 # takes and returns Bytes.
 var _os = import("_os")
+var _bit = import("bits")
 var _LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
 var _LENGTH_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
 var _DISTANCE_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
@@ -64,8 +65,8 @@ var crcTable = Function(polynomial):
             low = low // 2 + high % 2 * 2147483648
             high = high // 2
             if odd:
-                high = bitxor(high, polynomial[0])
-                low = bitxor(low, polynomial[1])
+                high = _bit.bitxor(high, polynomial[0])
+                low = _bit.bitxor(low, polynomial[1])
         highs.append(high)
         lows.append(low)
     return [highs, lows]
@@ -74,8 +75,8 @@ var crc32 = Function(data):
     var table = _CRC32
     var crc = 0xffffffff
     for byte in data:
-        crc = bitxor(shr(crc, 8), table[bitand(bitxor(crc, byte), 255)])
-    return bitxor(crc, 0xffffffff)
+        crc = _bit.bitxor(_bit.shr(crc, 8), table[_bit.bitand(_bit.bitxor(crc, byte), 255)])
+    return _bit.bitxor(crc, 0xffffffff)
 
 # ---- codes ----
 # Huffman codes start at their highest bit, all else at the lowest; reversing the codes makes both the latter.
@@ -103,15 +104,15 @@ var _lengthCodes = Function():
         var code, bits = _fixedCode(257 + symbol)
         var extra = _LENGTH_EXTRA[symbol]
         # The extra bits of the symbol before the last could reach 258, which has a symbol of its own.
-        for rest in range(min(shl(1, extra), max(1, _MAX_MATCH - base))):
-            out.append([code + shl(rest, bits), bits + extra])
+        for rest in range(min(_bit.shl(1, extra), max(1, _MAX_MATCH - base))):
+            out.append([code + _bit.shl(rest, bits), bits + extra])
     return out
 var _LENGTH_CODES = _lengthCodes()
 # The distance symbol for distance - 1, or above 256 for (distance - 1) // 128, which is the same for a whole symbol.
 var _distanceSymbols = Function(first, step):
     var out = []
     for symbol in range(first, 30):
-        out.extend([symbol] * (shl(1, _DISTANCE_EXTRA[symbol]) // step))
+        out.extend([symbol] * (_bit.shl(1, _DISTANCE_EXTRA[symbol]) // step))
     return out
 var _NEAR = _distanceSymbols(0, 1)[:256]
 var _FAR = [0, 0] + _distanceSymbols(16, 128)
@@ -137,7 +138,7 @@ var compress = Function(data):
     var back = []                         # position -> distance to the one before it with this hash, or 0
     var insert = Function(start, stop):
         for p in range(start, stop):
-            var key = bitand(bitxor(bitxor(data[p] * 1024, data[p + 1] * 32), data[p + 2]), 32767)
+            var key = _bit.bitand(_bit.bitxor(_bit.bitxor(data[p] * 1024, data[p + 1] * 32), data[p + 2]), 32767)
             back.append(p - head[key] if head[key] >= 0 else 0)
             head[key] = p
     var words = []
@@ -149,7 +150,7 @@ var compress = Function(data):
         var distance = 0
         if i < last:
             # insert(i, i + 1), written out because most data is literals
-            var key = bitand(bitxor(bitxor(data[i] * 1024, data[i + 1] * 32), data[i + 2]), 32767)
+            var key = _bit.bitand(_bit.bitxor(_bit.bitxor(data[i] * 1024, data[i + 1] * 32), data[i + 2]), 32767)
             var j = head[key]
             head[key] = i
             back.append(i - j if j >= 0 else 0)
@@ -170,13 +171,13 @@ var compress = Function(data):
                     j = j - back[j]
         if distance == 0:
             var literal = _LITERALS[data[i]]
-            held = held + shl(literal[0], count)
+            held = held + _bit.shl(literal[0], count)
             count = count + literal[1]
             i = i + 1
         else:
             var length = _LENGTH_CODES[best]
             var symbol = _NEAR[distance - 1] if distance <= 256 else _FAR[(distance - 1) // 128]
-            held = held + shl(length[0] + shl(_DISTANCE_CODES[symbol] + (distance - _DISTANCE_BASE[symbol]) * 32, length[1]), count)
+            held = held + _bit.shl(length[0] + _bit.shl(_DISTANCE_CODES[symbol] + (distance - _DISTANCE_BASE[symbol]) * 32, length[1]), count)
             count = count + length[1] + 5 + _DISTANCE_EXTRA[symbol]
             # A match longer than its distance repeats itself, and so do its entries in `back`: from the
             # second round on they are copies, and only the last round still shows in `head`.
@@ -187,18 +188,18 @@ var compress = Function(data):
                 var missing = settled - second
                 back.extend((back[i:second] * (missing // distance + 1))[:missing])
                 for p in range(max(second, settled - distance), settled):
-                    head[bitand(bitxor(bitxor(data[p] * 1024, data[p + 1] * 32), data[p + 2]), 32767)] = p
+                    head[_bit.bitand(_bit.bitxor(_bit.bitxor(data[p] * 1024, data[p + 1] * 32), data[p + 2]), 32767)] = p
                 insert(settled, min(i + best, last))
             else:
                 insert(i + 1, min(i + best, last))
             i = i + best
         if count >= 32:
-            words.append(bitand(held, 0xffffffff))
-            held = shr(held, 32)
+            words.append(_bit.bitand(held, 0xffffffff))
+            held = _bit.shr(held, 32)
             count = count - 32
-    held = held + shl(_END[0], count)
+    held = held + _bit.shl(_END[0], count)
     var size = len(words) * 4 + (count + _END[1] + 7) // 8
-    return _fromWords(words + [bitand(held, 0xffffffff), shr(held, 32)])[:size]
+    return _fromWords(words + [_bit.bitand(held, 0xffffffff), _bit.shr(held, 32)])[:size]
 
 # ---- decompression ----
 var _ENDED = "unexpected end of deflate stream"
@@ -218,17 +219,17 @@ class _Bits:
         if self.count < 32:
             if self.pos > self.size + 4:
                 throw _ENDED
-            self.held = self.held + shl(_word(self.data, self.pos), self.count)
+            self.held = self.held + _bit.shl(_word(self.data, self.pos), self.count)
             self.pos = self.pos + 4
             self.count = self.count + 32
     var drop = Function(self, n):
-        self.held = shr(self.held, n)
+        self.held = _bit.shr(self.held, n)
         self.count = self.count - n
         if self.pos * 8 - self.count > self.size * 8:
             throw _ENDED
     var take = Function(self, n):
         self.fill()
-        var out = bitand(self.held, shl(1, n) - 1)
+        var out = _bit.bitand(self.held, _bit.shl(1, n) - 1)
         self.drop(n)
         return out
     # Skip to the next whole byte; returns its position.
@@ -282,43 +283,43 @@ var _codedBlock = Function(reader, literals, distances, out, limit):
         if count < 32:
             if pos > size + 4:
                 throw _ENDED
-            held = held + shl(_word(data, pos), count)
+            held = held + _bit.shl(_word(data, pos), count)
             pos = pos + 4
             count = count + 32
-        var entry = table[bitand(held, mask)]
+        var entry = table[_bit.bitand(held, mask)]
         if entry < 0:
             throw _failure("invalid Huffman code", pos * 8 - count + literals.bits, size)
-        held = shr(held, bitand(entry, 15))
-        count = count - bitand(entry, 15)
+        held = _bit.shr(held, _bit.bitand(entry, 15))
+        count = count - _bit.bitand(entry, 15)
         if entry < 4096:
-            out.append(shr(entry, 4))
+            out.append(_bit.shr(entry, 4))
             continue
-        var symbol = shr(entry, 4) - 257
+        var symbol = _bit.shr(entry, 4) - 257
         if symbol < 0:
             break
         if symbol >= 29:
             throw _failure("invalid length symbol", pos * 8 - count, size)
         var extra = _LENGTH_EXTRA[symbol]
-        var length = _LENGTH_BASE[symbol] + bitand(held, shl(1, extra) - 1)
-        held = shr(held, extra)
+        var length = _LENGTH_BASE[symbol] + _bit.bitand(held, _bit.shl(1, extra) - 1)
+        held = _bit.shr(held, extra)
         count = count - extra
         if count < 32:
             if pos > size + 4:
                 throw _ENDED
-            held = held + shl(_word(data, pos), count)
+            held = held + _bit.shl(_word(data, pos), count)
             pos = pos + 4
             count = count + 32
-        entry = distances.table[bitand(held, distances.mask)]
+        entry = distances.table[_bit.bitand(held, distances.mask)]
         if entry < 0:
             throw _failure("invalid Huffman code", pos * 8 - count + distances.bits, size)
-        held = shr(held, bitand(entry, 15))
-        count = count - bitand(entry, 15)
-        symbol = shr(entry, 4)
+        held = _bit.shr(held, _bit.bitand(entry, 15))
+        count = count - _bit.bitand(entry, 15)
+        symbol = _bit.shr(entry, 4)
         if symbol >= 30:
             throw _failure("invalid distance symbol", pos * 8 - count, size)
         extra = _DISTANCE_EXTRA[symbol]
-        var distance = _DISTANCE_BASE[symbol] + bitand(held, shl(1, extra) - 1)
-        held = shr(held, extra)
+        var distance = _DISTANCE_BASE[symbol] + _bit.bitand(held, _bit.shl(1, extra) - 1)
+        held = _bit.shr(held, extra)
         count = count - extra
         var start = len(out) - distance
         if start < 0 or pos * 8 - count > size * 8:
@@ -360,11 +361,11 @@ var _dynamicBlock = Function(reader, out, limit):
     lengths = []
     while len(lengths) < total:
         reader.fill()
-        var entry = codes.table[bitand(reader.held, codes.mask)]
-        reader.drop(codes.bits if entry < 0 else bitand(entry, 15))
+        var entry = codes.table[_bit.bitand(reader.held, codes.mask)]
+        reader.drop(codes.bits if entry < 0 else _bit.bitand(entry, 15))
         if entry < 0:
             throw "invalid Huffman code"
-        var symbol = shr(entry, 4)
+        var symbol = _bit.shr(entry, 4)
         if symbol < 16:
             lengths.append(symbol)
         elif symbol == 16:

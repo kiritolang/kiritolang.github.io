@@ -234,8 +234,8 @@ var checkFiles = Function(files):
             content = content[1]
         if type(content) != "String" and type(content) != "Bytes":
             throw "net: option 'files' must map '" + field + "' to a String, a Bytes or [filename, content]"
-        checkPart(filename, "filename")
         checkPart(field, "field name")
+        checkPart(filename, "filename")
 # The checked options of a request; those that are None are left out, and the tables are Lists of text pairs.
 var parseOptions = Function(options):
     var out = {"headers": [], "params": [], "cookies": []}

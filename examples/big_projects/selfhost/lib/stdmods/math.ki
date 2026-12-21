@@ -42,7 +42,8 @@ var log1p = Function(x : Number) -> Float: return _libm.log1p(_within(x, "log1p"
 var log2 = Function(x : Number) -> Float: return _libm.log2(_within(x, "log2", _positive))
 var log10 = Function(x : Number) -> Float: return _libm.log10(_within(x, "log10", _positive))
 var gamma = Function(x : Number) -> Float: return _libm.gamma(_within(x, "gamma", _notPole))
-var lgamma = Function(x : Number) -> Float: return _libm.lgamma(_within(x, "lgamma", _notPole))
+# the same poles as gamma, but lgamma(-inf) is inf
+var lgamma = Function(x : Number) -> Float: return _libm.lgamma(_within(x, "lgamma", Function(v): return _libm.isinf(v) or _notPole(v)))
 var erf = Function(x : Number) -> Float: return _libm.erf(_number(x))
 var erfc = Function(x : Number) -> Float: return _libm.erfc(_number(x))
 var log = Function(x : Number, base = None) -> Float:

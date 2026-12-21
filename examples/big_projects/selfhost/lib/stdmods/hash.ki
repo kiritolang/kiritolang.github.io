@@ -11,6 +11,7 @@ var _deflate = import("_deflate")
 var _os = import("_os")
 var _libm = import("_libm")
 var _hashmix = import("_hashmix")
+var _bit = import("bits")
 
 var _bytesOf = Function(data, who):
     if type(data) != "String" and type(data) != "Bytes":
@@ -41,13 +42,13 @@ var _md5Block = Function(state, w):
     for i in range(64):
         var step = steps[i]
         if i < 16:
-            f = bitxor(d, bitand(b, bitxor(c, d)))
+            f = _bit.bitxor(d, _bit.bitand(b, _bit.bitxor(c, d)))
         elif i < 32:
-            f = bitxor(c, bitand(d, bitxor(b, c)))
+            f = _bit.bitxor(c, _bit.bitand(d, _bit.bitxor(b, c)))
         elif i < 48:
-            f = bitxor(bitxor(b, c), d)
+            f = _bit.bitxor(_bit.bitxor(b, c), d)
         else:
-            f = bitxor(c, bitor(b, 0xffffffff - d))
+            f = _bit.bitxor(c, _bit.bitor(b, 0xffffffff - d))
         f = (a + f + step[1] + w[step[0]]) % 4294967296
         a = d
         d = c
@@ -59,18 +60,18 @@ var _md5Block = Function(state, w):
 var _sha1Block = Function(state, block):
     var w = block[:]
     for i in range(64):
-        var x = bitxor(bitxor(w[i + 13], w[i + 8]), bitxor(w[i + 2], w[i]))
+        var x = _bit.bitxor(_bit.bitxor(w[i + 13], w[i + 8]), _bit.bitxor(w[i + 2], w[i]))
         w.append(x % 2147483648 * 2 + x // 2147483648)      # rotated left by 1
     var a, b, c, d, e = state
     for i in range(80):
         if i < 20:
-            e = e + bitxor(d, bitand(b, bitxor(c, d))) + 0x5a827999
+            e = e + _bit.bitxor(d, _bit.bitand(b, _bit.bitxor(c, d))) + 0x5a827999
         elif i < 40:
-            e = e + bitxor(bitxor(b, c), d) + 0x6ed9eba1
+            e = e + _bit.bitxor(_bit.bitxor(b, c), d) + 0x6ed9eba1
         elif i < 60:
-            e = e + bitor(bitand(b, c), bitand(d, bitor(b, c))) + 0x8f1bbcdc
+            e = e + _bit.bitor(_bit.bitand(b, c), _bit.bitand(d, _bit.bitor(b, c))) + 0x8f1bbcdc
         else:
-            e = e + bitxor(bitxor(b, c), d) + 0xca62c1d6
+            e = e + _bit.bitxor(_bit.bitxor(b, c), d) + 0xca62c1d6
         var next = (a * 32 + a // 134217728 + e + w[i]) % 4294967296           # a rotated left by 5
         e = d
         d = c
@@ -95,14 +96,14 @@ var _sha256Block = Function(state, block):
     for i in range(48):
         x = w[i + 1] * 33554432 + w[i + 1] // 128        # doubled, shifted right by 7
         y = w[i + 14] * 32768 + w[i + 14] // 131072      # doubled, shifted right by 17
-        w.append((w[i] + bitxor(bitxor(x, x // 2048), w[i + 1] // 8) + w[i + 9] + bitxor(bitxor(y, y // 4), w[i + 14] // 1024)) % 4294967296)
+        w.append((w[i] + _bit.bitxor(_bit.bitxor(x, x // 2048), w[i + 1] // 8) + w[i + 9] + _bit.bitxor(_bit.bitxor(y, y // 4), w[i + 14] // 1024)) % 4294967296)
     var a, b, c, d, e, f, g, h = state
     var constants = _K256
     for i in range(64):
         x = e * 67108864 + e // 64                      # doubled, shifted right by 6
-        h = h + bitxor(bitxor(x, x // 32), x // 524288) + bitxor(g, bitand(e, bitxor(f, g))) + constants[i] + w[i]
+        h = h + _bit.bitxor(_bit.bitxor(x, x // 32), x // 524288) + _bit.bitxor(g, _bit.bitand(e, _bit.bitxor(f, g))) + constants[i] + w[i]
         y = a * 1073741824 + a // 4                     # doubled, shifted right by 2
-        x = (h + bitxor(bitxor(y, y // 2048), y // 1048576) + bitor(bitand(a, b), bitand(c, bitor(a, b)))) % 4294967296
+        x = (h + _bit.bitxor(_bit.bitxor(y, y // 2048), y // 1048576) + _bit.bitor(_bit.bitand(a, b), _bit.bitand(c, _bit.bitor(a, b)))) % 4294967296
         y = (d + h) % 4294967296
         h = g
         g = f
@@ -144,8 +145,8 @@ var _sha512Block = Function(state, block):
         var xl = wl[i - 15]
         var yh = wh[i - 2]
         var yl = wl[i - 2]
-        var low = wl[i - 16] + bitxor(bitxor(xl // 2 + xh % 2 * 2147483648, xl // 256 + xh % 256 * 16777216), xl // 128 + xh % 128 * 33554432) + wl[i - 7] + bitxor(bitxor(yl // 524288 + yh % 524288 * 8192, yh // 536870912 + yl % 536870912 * 8), yl // 64 + yh % 64 * 67108864)
-        var high = wh[i - 16] + bitxor(bitxor(xh // 2 + xl % 2 * 2147483648, xh // 256 + xl % 256 * 16777216), xh // 128) + wh[i - 7] + bitxor(bitxor(yh // 524288 + yl % 524288 * 8192, yl // 536870912 + yh % 536870912 * 8), yh // 64) + low // 4294967296
+        var low = wl[i - 16] + _bit.bitxor(_bit.bitxor(xl // 2 + xh % 2 * 2147483648, xl // 256 + xh % 256 * 16777216), xl // 128 + xh % 128 * 33554432) + wl[i - 7] + _bit.bitxor(_bit.bitxor(yl // 524288 + yh % 524288 * 8192, yh // 536870912 + yl % 536870912 * 8), yl // 64 + yh % 64 * 67108864)
+        var high = wh[i - 16] + _bit.bitxor(_bit.bitxor(xh // 2 + xl % 2 * 2147483648, xh // 256 + xl % 256 * 16777216), xh // 128) + wh[i - 7] + _bit.bitxor(_bit.bitxor(yh // 524288 + yl % 524288 * 8192, yl // 536870912 + yh % 536870912 * 8), yh // 64) + low // 4294967296
         wh.append(high % 4294967296)
         wl.append(low % 4294967296)
     var ah, al, bh, bl, ch, cl, dh, dl, eh, el, fh, fl, gh, gl, hh, hl = state
@@ -153,14 +154,14 @@ var _sha512Block = Function(state, block):
     var kl = _K512L
     for i in range(80):
         # t1 = h + S1(e) + ch(e, f, g) + k[i] + w[i], S1(e) = rotr(e, 14) ^ rotr(e, 18) ^ rotr(e, 41)
-        var low = hl + bitxor(bitxor(el // 16384 + eh % 16384 * 262144, el // 262144 + eh % 262144 * 16384), eh // 512 + el % 512 * 8388608) + bitxor(gl, bitand(el, bitxor(fl, gl))) + kl[i] + wl[i]
-        var high = hh + bitxor(bitxor(eh // 16384 + el % 16384 * 262144, eh // 262144 + el % 262144 * 16384), el // 512 + eh % 512 * 8388608) + bitxor(gh, bitand(eh, bitxor(fh, gh))) + kh[i] + wh[i] + low // 4294967296
+        var low = hl + _bit.bitxor(_bit.bitxor(el // 16384 + eh % 16384 * 262144, el // 262144 + eh % 262144 * 16384), eh // 512 + el % 512 * 8388608) + _bit.bitxor(gl, _bit.bitand(el, _bit.bitxor(fl, gl))) + kl[i] + wl[i]
+        var high = hh + _bit.bitxor(_bit.bitxor(eh // 16384 + el % 16384 * 262144, eh // 262144 + el % 262144 * 16384), el // 512 + eh % 512 * 8388608) + _bit.bitxor(gh, _bit.bitand(eh, _bit.bitxor(fh, gh))) + kh[i] + wh[i] + low // 4294967296
         low = low % 4294967296
         # the new e = d + t1, the new a = t1 + S0(a) + maj(a, b, c), S0(a) = rotr(a, 28) ^ rotr(a, 34) ^ rotr(a, 39)
         var nextEl = dl + low
         var nextEh = (dh + high + nextEl // 4294967296) % 4294967296
-        var nextAl = low + bitxor(bitxor(al // 268435456 + ah % 268435456 * 16, ah // 4 + al % 4 * 1073741824), ah // 128 + al % 128 * 33554432) + bitor(bitand(al, bl), bitand(cl, bitor(al, bl)))
-        var nextAh = (high + bitxor(bitxor(ah // 268435456 + al % 268435456 * 16, al // 4 + ah % 4 * 1073741824), al // 128 + ah % 128 * 33554432) + bitor(bitand(ah, bh), bitand(ch, bitor(ah, bh))) + nextAl // 4294967296) % 4294967296
+        var nextAl = low + _bit.bitxor(_bit.bitxor(al // 268435456 + ah % 268435456 * 16, ah // 4 + al % 4 * 1073741824), ah // 128 + al % 128 * 33554432) + _bit.bitor(_bit.bitand(al, bl), _bit.bitand(cl, _bit.bitor(al, bl)))
+        var nextAh = (high + _bit.bitxor(_bit.bitxor(ah // 268435456 + al % 268435456 * 16, al // 4 + ah % 4 * 1073741824), al // 128 + ah % 128 * 33554432) + _bit.bitor(_bit.bitand(ah, bh), _bit.bitand(ch, _bit.bitor(ah, bh))) + nextAl // 4294967296) % 4294967296
         hh = gh
         hl = gl
         gh = fh
@@ -246,7 +247,7 @@ var _keyed = Function(algorithm, key):
     if len(key) > algorithm.blocksize:
         key = fromhex(algorithm.write(_finish(algorithm, algorithm.start, key, 0)))
     key = key + Bytes([0]) * (algorithm.blocksize - len(key))
-    var padded = Function(pad): return algorithm.block(algorithm.start, algorithm.read(Bytes(List(map(Function(byte): return bitxor(byte, pad), key)))))
+    var padded = Function(pad): return algorithm.block(algorithm.start, algorithm.read(Bytes(List(map(Function(byte): return _bit.bitxor(byte, pad), key)))))
     return [padded(0x36), padded(0x5c)]
 var hmac = Function(key, msg, algo : String = "sha256") -> String:
     key = _bytesOf(key, "hmac key")
@@ -281,7 +282,7 @@ var pbkdf2 = Function(password, salt, iterations : Integer, dklen : Integer = 32
             u = block(outer, block(inner, u + tail)[:digestwords] + tail)[:digestwords]
             var mixed = []
             for j, word in enumerate(u):
-                mixed.append(bitxor(t[j], word))
+                mixed.append(_bit.bitxor(t[j], word))
             t = mixed
         out.append(algorithm.write(t))
     return fromhex(_deflate.concatenated(out))[:dklen]
@@ -293,7 +294,7 @@ var comparedigest = Function(a, b) -> Bool:
         return False
     var difference = 0
     for i, byte in enumerate(a):
-        difference = bitor(difference, bitxor(byte, b[i]))
+        difference = _bit.bitor(difference, _bit.bitxor(byte, b[i]))
     return difference == 0
 
 # ---- checksums ----
@@ -305,9 +306,9 @@ var crc64 = Function(data) -> Integer:
     var high = 4294967295
     var low = 4294967295
     for byte in _bytesOf(data, "crc64"):
-        var at = bitxor(low % 256, byte)
-        low = bitxor(low // 256 + high % 256 * 16777216, lows[at])
-        high = bitxor(high // 256, highs[at])
+        var at = _bit.bitxor(low % 256, byte)
+        low = _bit.bitxor(low // 256 + high % 256 * 16777216, lows[at])
+        high = _bit.bitxor(high // 256, highs[at])
     return _signed(4294967295 - high, 4294967295 - low)
 
 # ---- the portable hash of a value (hashmix.hpp) ----
@@ -319,18 +320,18 @@ var _timesM = Function(high, low):
     return [(s // 65536 + low * 0xa793 + low * 0xc6a4 % 65536 * 65536 + high * 0xe995 + high * 0x5bd1 % 65536 * 65536) % 4294967296, s % 65536 * 65536 + t % 65536]
 var _hashBytes = Function(data):
     var h = _timesM(len(data) // 4294967296, len(data) % 4294967296)
-    h[1] = bitxor(h[1], 0xc70f6907)
+    h[1] = _bit.bitxor(h[1], 0xc70f6907)
     var whole = len(data) // 8 * 8
     var words = _littleEndian(data[:whole])          # the low half of each 64-bit word first
     for i in range(0, len(words), 2):
         var k = _timesM(words[i + 1], words[i])
-        k = _timesM(k[0], bitxor(k[1], k[0] // 32768))     # k ^ (k >> 47), times M
-        h = _timesM(bitxor(h[0], k[0]), bitxor(h[1], k[1]))
+        k = _timesM(k[0], _bit.bitxor(k[1], k[0] // 32768))     # k ^ (k >> 47), times M
+        h = _timesM(_bit.bitxor(h[0], k[0]), _bit.bitxor(h[1], k[1]))
     if whole < len(data):
         var tail = Integer("0x" + data[whole:][::-1].hex())     # at most 56 bits
-        h = _timesM(bitxor(h[0], tail // 4294967296), bitxor(h[1], tail % 4294967296))
-    h = _timesM(h[0], bitxor(h[1], h[0] // 32768))
-    return _signed(h[0], bitxor(h[1], h[0] // 32768))
+        h = _timesM(_bit.bitxor(h[0], tail // 4294967296), _bit.bitxor(h[1], tail % 4294967296))
+    h = _timesM(h[0], _bit.bitxor(h[1], h[0] // 32768))
+    return _signed(h[0], _bit.bitxor(h[1], h[0] // 32768))
 # A whole Float hashes like the equal Integer or BigInt.
 var _hashFloat = Function(x):
     var bits = _os.floatbits(x)

@@ -1,0 +1,29 @@
+# The `bits` module, mirroring src/kirito/stdlib_bits.hpp: fixed-width integers that wrap. The values, the types
+# and the arithmetic are in _bits.ki.
+var _bits = import("_bits")
+var _word = import("_word")
+
+var Bits = Function(width : Integer, signed : Bool = False) -> BitsType: return _bits.makeType(width, signed, "Bits")
+var u8 = _bits.kind(8, False)
+var u16 = _bits.kind(16, False)
+var u32 = _bits.kind(32, False)
+var u64 = _bits.kind(64, False)
+var u128 = _bits.kind(128, False)
+var i8 = _bits.kind(8, True)
+var i16 = _bits.kind(16, True)
+var i32 = _bits.kind(32, True)
+var i64 = _bits.kind(64, True)
+var i128 = _bits.kind(128, True)
+# On two Integers the bit functions are the interpreter's own primitive (see _word in interp.ki); any other
+# operand is handled by _bits.ki.
+var bitand = _word.integers("bitand", ["a", "b"], Function(a, b): return _bits.bitwise("bitand", a, b))
+var bitor = _word.integers("bitor", ["a", "b"], Function(a, b): return _bits.bitwise("bitor", a, b))
+var bitxor = _word.integers("bitxor", ["a", "b"], Function(a, b): return _bits.bitwise("bitxor", a, b))
+var bitnot = _word.integers("bitnot", ["a"], Function(a): return _bits.bitnot(a))
+var shl = _word.integers("shl", ["a", "n"], Function(a, n): return _bits.shl(a, n))
+var shr = _word.integers("shr", ["a", "n"], Function(a, n): return _bits.shr(a, n))
+var rotl = Function(x : Bits, n : Integer) -> Bits: return _bits.rotl(x, n)
+var rotr = Function(x : Bits, n : Integer) -> Bits: return _bits.rotr(x, n)
+var popcount = Function(x : Bits) -> Integer: return _bits.popcount(x)
+var clz = Function(x : Bits) -> Integer: return _bits.clz(x)
+var ctz = Function(x : Bits) -> Integer: return _bits.ctz(x)

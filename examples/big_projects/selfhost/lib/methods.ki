@@ -350,16 +350,15 @@ var strFormat = Function(fmt, args):
                     for ch in field:
                         if ch < "0" or ch > "9":
                             throw "format field must be an index"
-                    idx = Integer(field)
+                    idx = Integer(field) if len(field) <= 18 else len(args)     # no larger index can be in range
                 if idx >= len(args):
                     throw "format index out of range"
                 out = out + String(args[idx])
         elif c == "}":
-            if i + 1 < n and fmt[i + 1] == "}":
-                out = out + "}"
-                i = i + 2
-            else:
-                i = i + 1
+            if i + 1 >= n or fmt[i + 1] != "}":
+                throw "single '}' in format string"
+            out = out + "}"
+            i = i + 2
         else:
             out = out + c
             i = i + 1
@@ -706,8 +705,12 @@ var compare = Function(x, a):
     var y = a[0]
     if not isNumber(y):
         throw "compare() expects a number, not '" + typeName(y) + "'"
-    if not isNumber(at(a, 1, 1e-9)) or not isNumber(at(a, 2, 0.0)):
+    var relTol = at(a, 1, 1e-9)
+    var absTol = at(a, 2, 0.0)
+    if not isNumber(relTol) or not isNumber(absTol):
         throw "compare() rel_tol and abs_tol must be numbers"
+    if not (relTol >= 0 and absTol >= 0):          # NaN included
+        throw "compare() rel_tol and abs_tol must be non-negative, got " + String(Float(relTol)) + " and " + String(Float(absTol))
     if x == y:
         return True
     if x - x != 0 or y - y != 0:          # NaN or infinite
@@ -723,20 +726,21 @@ var sliceIndices = Function(s, a):
     var n = need(a[0], "Integer", "slice.indices length expected Integer, got '" + typeName(a[0]) + "'")
     if n < 0:
         throw "slice.indices: length must be non-negative"
-    var step = 1 if type(s.step) == "None" else s.step
+    var step = 1 if type(s.step) == "None" else need(s.step, "Integer", "slice step expected Integer, got '" + typeName(s.step) + "'")
     if step == 0:
         throw "slice step cannot be zero"
     var low = -1 if step < 0 else 0
     var high = n - 1 if step < 0 else n
     var bound = Function(v, default):
-        return default if type(v) == "None" else max(low, min(high, v + n if v < 0 else v))
+        if type(v) == "None":
+            return default
+        discard need(v, "Integer", "slice bound expected Integer, got '" + typeName(v) + "'")
+        return max(low, min(high, v + n if v < 0 else v))
     return [bound(s.start, high if step < 0 else low), bound(s.stop, low if step < 0 else high), step]
 var SLICE_FIELDS = ["start", "stop", "step"]
 var METHODS = {"Slice": {"indices": [["length"], 1, "indices() missing required argument 'length'", sliceIndices]}, "List": LIST, "Dict": DICT, "Set": SET, "String": STRING, "Bytes": BYTES, "Integer": {"compare": COMPARE},
     "Float": {"compare": COMPARE, "repr": [[], 0, "", Function(x, a): return x.repr()]}}
-# The methods with a full signature reject surplus positional arguments, and so do those whose message counts
-# their one argument; the others ignore them.
-var SIGNATURED = Set(["compare", "repr"])
+# Every method rejects surplus positional arguments but String.format, which takes any number.
 
 var findMethod = Function(obj, name):
     var kind = type(obj)
@@ -746,13 +750,13 @@ var findMethod = Function(obj, name):
 var callHost = Function(obj, name, args, kwargs):
     var method = findMethod(obj, name)
     if len(kwargs) > 0:
-        args = values.withoutGaps(values.bindNative(args, kwargs, method[0], name, method[1], False))
+        args = values.withoutGaps(values.bindNative(args, kwargs, method[0], name, method[1], name not in values.SIGNATURED))
+    if len(args) > len(method[0]) and method[3] != strFormat:
+        throw name + "() takes at most " + String(len(method[0])) + " positional argument(s) but " + String(len(args)) + " given"
     if len(args) < method[1]:
         throw method[2]
     if len(args) > 1 and method[2] == name + " expected 1 argument":
         throw method[2]
-    if len(args) > len(method[0]) and name in SIGNATURED:
-        throw name + "() takes at most " + String(len(method[0])) + " positional argument(s) but " + String(len(args)) + " given"
     return method[3](obj, args)
 
 # The methods called `name` that take `count` positional arguments without further checks: type -> Function(object, args).
