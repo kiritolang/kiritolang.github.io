@@ -157,6 +157,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- A class of the main script named like a native type (`BigInt`, `DateTime`, `Matrix`, ...) took over that
+  type's values in `serialize.loads` and `dump.loads`. A native value's record now says it is native
+  (`serialize` tag `Q`, `dump` tag 13); records written before still load as they did.
 - `format(1234, "08,d")` gave `0001,234`; zero padding with `,` now groups the zeros (`0,001,234`).
 - `range(5)[slice(1, 3)]` threw; a Slice value now works on a range as on the other sequences.
 - `x.repr()`, `json` and `serialize` wrote subnormal Floats with more digits than needed (`5e-324` as

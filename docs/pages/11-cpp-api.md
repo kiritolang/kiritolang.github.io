@@ -1503,9 +1503,9 @@ it throws `cannot deserialize 'Tally': no class or registered deserializer in th
 `ComplexMatrix`, `DateTime`, `Random`, `BigInt`, the `bits` values and types and gradient-free `Tensor` work this way.
 
 The state is stored under `serialTypeName()`, which is also the name the deserializer is registered under; it
-defaults to `typeName()`. A class of the main script is registered under its bare name, so a user class `Tally`
-would be rebuilt in place of your type on load. Override `serialTypeName()` with a dotted name, which no Kirito
-class can have, to rule that out: the `bits` types store `bits.Bits` and `bits.BitsType`.
+defaults to `typeName()` (the `bits` types store `bits.Bits` and `bits.BitsType`). The saved record marks the
+value as native, so on load only the registered deserializer rebuilds it: a Kirito class that happens to be
+named `Tally` cannot stand in for your type.
 
 The [`parallel`](stdlib.html#parallel) primitives use the same protocol to cross between VMs **by identity**: their
 state is only the id of an object owned by the dispatcher, and `_setstate_` finds that object again through

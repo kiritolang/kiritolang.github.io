@@ -34,8 +34,11 @@ namespace kirito {
 // objectCount records each `u8 tag + payload` (tags match serde::Tag: 0 None, 1 Bool u8, 2 Integer
 // i64, 3 Float f64-bits, 4 String u32 len + bytes, 5 List u32 count + ids, 6 Dict u32 count + (k,v)
 // id pairs, 7 Set u32 count + ids, 8 Object [user class] u32 nameLen + name + u32 count + (k,v) id
-// pairs, 9 Stateful [_getstate_-based] u32 nameLen + name + single state id), then u32 rootId.
+// pairs, 9 Stateful [_getstate_-based user class] u32 nameLen + name + single state id, 13 the same for
+// a native type [serde::Node::native]), then u32 rootId.
 namespace dumpfmt {
+
+inline constexpr uint8_t kNativeStatefulTag = 13;
 
 inline void putU8(std::string& b, uint8_t v) { b.push_back(static_cast<char>(v)); }
 inline void putU32(std::string& b, uint32_t v) {
@@ -98,7 +101,7 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
     putU8(b, 1);
     putU32(b, static_cast<uint32_t>(nodes.size()));
     for (const serde::Node& n : nodes) {
-        putU8(b, static_cast<uint8_t>(n.tag));
+        putU8(b, n.native ? kNativeStatefulTag : static_cast<uint8_t>(n.tag));
         switch (n.tag) {
             case serde::Tag::None: { break; } break;
             case serde::Tag::Bool: { putU8(b, n.b ? 1 : 0); } break;
@@ -173,6 +176,10 @@ inline std::pair<std::vector<serde::Node>, uint32_t> decode(const std::string& d
             case 7: { nd.tag = serde::Tag::Set; uint32_t c = r.u32(); for (uint32_t k = 0; k < c; ++k) nd.links.push_back(r.u32()); } break;
             case 8: { nd.tag = serde::Tag::Object; nd.s = r.bytes(r.u32()); uint32_t c = r.u32(); for (uint64_t k = 0; k < static_cast<uint64_t>(c) * 2; ++k) nd.links.push_back(r.u32()); } break;
             case 9: { nd.tag = serde::Tag::Stateful; nd.s = r.bytes(r.u32()); nd.links.push_back(r.u32()); } break;
+            case kNativeStatefulTag: {
+                nd.tag = serde::Tag::Stateful; nd.native = true;
+                nd.s = r.bytes(r.u32()); nd.links.push_back(r.u32());
+            } break;
             case 10: { nd.tag = serde::Tag::Function; nd.s = r.bytes(r.u32()); uint32_t c = r.u32(); for (uint64_t k = 0; k < static_cast<uint64_t>(c) * 2; ++k) nd.links.push_back(r.u32()); } break;
             case 11: { nd.tag = serde::Tag::Class; nd.s = r.bytes(r.u32()); nd.s2 = r.bytes(r.u32()); nd.i = r.u32(); uint32_t c = r.u32(); for (uint64_t k = 0; k < static_cast<uint64_t>(c) * 2; ++k) nd.links.push_back(r.u32()); } break;
             case 12: { nd.tag = serde::Tag::Module; nd.s = r.bytes(r.u32()); } break;

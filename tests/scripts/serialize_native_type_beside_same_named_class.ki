@@ -1,0 +1,48 @@
+# A user class that shares its name with a native type does not take over that type's values when they are
+# loaded back: serialize and dump record that a value is native, so its own deserializer rebuilds it.
+# Regression: a main-script class BigInt made serialize.loads(serialize.dumps(int.big(5))) throw
+# "cannot deserialize 'BigInt': it defines _getstate_ but no _setstate_".
+var io = import("io")
+var int = import("int")
+var time = import("time")
+var matrix = import("matrix")
+var complex = import("complex")
+var random = import("random")
+var serialize = import("serialize")
+var dump = import("dump")
+class BigInt:
+    var _init_ = Function(self): pass
+class DateTime:
+    var _init_ = Function(self): pass
+class Matrix:
+    var _init_ = Function(self): pass
+class Complex:
+    var _init_ = Function(self): pass
+class Random:
+    var _init_ = Function(self): pass
+# A user class with its own _getstate_/_setstate_ still rebuilds as itself.
+class Point:
+    var _init_ = Function(self, x, y):
+        self.x = x
+        self.y = y
+    var _getstate_ = Function(self): return [self.x, self.y]
+    var _setstate_ = Function(self, s):
+        self.x = s[0]
+        self.y = s[1]
+var values = [int.big(5) * int.big(10) ** 30, time.datetime(86400), matrix.Matrix([[1, 2], [3, 4]]),
+              complex.of(1, -2), Point(3, 4)]
+var gen = random.Random(9)
+discard gen.random()
+values.append(gen)
+for codec in [serialize, dump]:
+    var back = codec.loads(codec.dumps(values))
+    io.print(type(back[0]), back[0] == values[0], type(back[1]), back[1].timestamp, type(back[2]), back[2] == values[2])
+    io.print(type(back[3]), back[3] == values[3], type(back[4]), back[4].x, back[4].y)
+    var reference = random.Random(9)
+    discard reference.random()
+    io.print(type(back[5]), back[5].random() == reference.random(), isinstance(back[0], BigInt))
+# A blob written before native values had their own tag (P, not Q) still loads: a P record resolves a class
+# first, and as no class here is named bits.Bits, the native deserializer rebuilds it.
+var bits = import("bits")
+var text = serialize.dumps(bits.u8(200))
+io.print("Q" in text.split(" "), serialize.loads(text.replace(" Q ", " P ")) == bits.u8(200))

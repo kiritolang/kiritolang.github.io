@@ -48,7 +48,7 @@ inline std::string encode(const std::vector<serde::Node>& nodes, uint32_t rootId
     std::ostringstream out;
     out << "KSER1 " << nodes.size() << " ";
     for (const serde::Node& n : nodes) {
-        out << tagLetter(n.tag) << " ";
+        out << (n.native ? 'Q' : tagLetter(n.tag)) << " ";
         switch (n.tag) {
             case serde::Tag::None: { break; } break;
             case serde::Tag::Bool: { out << (n.b ? 1 : 0) << " "; } break;
@@ -133,8 +133,10 @@ public:
                     int64_t pairs = countToken();
                     for (int64_t k = 0; k < pairs * 2; ++k) nd.links.push_back(toId(token()));
                 } break;
-                case 'P': {
+                case 'P':
+                case 'Q': {
                     nd.tag = serde::Tag::Stateful;
+                    nd.native = t[0] == 'Q';
                     int64_t len = countToken();
                     nd.s = rawBytes(len);
                     nd.links.push_back(toId(token()));

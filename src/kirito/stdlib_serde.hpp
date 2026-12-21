@@ -42,7 +42,10 @@ namespace serde {
 //   restoring the attributes.
 // Stateful: an instance whose class defines `_getstate_`/`_setstate_` — `s` is the class/type name,
 //   `links` is a single id pointing at the value `_getstate_` returned; on load the object is created
-//   and `_setstate_(state)` is called.
+//   and `_setstate_(state)` is called. `native` marks a native type (BigInt, DateTime, ...), rebuilt by
+//   its registered deserializer only, so a user class of the same name cannot stand in for it. It has
+//   its own wire tag (dump 13, serialize 'Q'); a Stateful written without it (blobs from before the
+//   flag) resolves a class first and a deserializer second, as those writers expected.
 // Function: a Kirito function value, self-contained — `s` is its verbatim source text, `links` are
 //   name/value id pairs (like a Dict) for its captured free variables (closure); re-parsed on load. `i`
 //   is 0 (a function has no definition-time free variables — its body runs only when called).
@@ -65,6 +68,7 @@ struct Node {
     std::string s;
     std::string s2;   // Class: the class name (Function/others leave it empty)
     std::vector<uint32_t> links;
+    bool native = false;   // Stateful: a native type, not a user class
 };
 
 // The value of a free variable `name` looked up from `scope`, but ONLY when it is bound in a NON-global
@@ -218,6 +222,7 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                 if (auto gs = serdeMethod(vm, h, "_getstate_")) {
                     Handle state = roots.add(vm.arena().deref(*gs).call(vm, {}));
                     n.tag = Tag::Stateful;
+                    n.native = inst == nullptr;
                     n.s = o.serialTypeName();
                     n.links.push_back(visit(state));
                     break;
@@ -333,7 +338,7 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
             case Tag::Stateful: {
                 // A user instance's class name may be qualified `module:Class`; resolve fuzzily so it
                 // reconstructs to the right module's class (or falls back to a same-named class).
-                const Handle* cls = vm.findClassFuzzy(nd.s);
+                const Handle* cls = nd.native ? nullptr : vm.findClassFuzzy(nd.s);
                 if (cls && vm.arena().deref(*cls).kind() == ValueKind::Class) {
                     // a user class: create a bare instance now; attributes/state are filled below
                     auto inst = std::make_unique<InstanceValue>();
