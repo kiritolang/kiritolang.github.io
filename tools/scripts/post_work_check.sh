@@ -270,6 +270,10 @@ run_variant() {
     if [ "$name" = asan ] || [ "$name" = asan-notls ] || [ "$name" = asan32 ]; then
         stack_kb=262144; [ "$name" = asan32 ] && stack_kb=65536
         pre="ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
+        # A 32-bit process has about 3 GB of address space, and ASan's default 256 MB quarantine of freed blocks
+        # plus its redzones exhausted it on a golden that holds a 20,000-element XML tree (125 MB in a release
+        # build). 64 MB still delays every reuse of freed memory by many allocations.
+        [ "$name" = asan32 ] && pre="ASAN_OPTIONS=detect_leaks=1:quarantine_size_mb=64 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
     elif [ "$name" = tsan ]; then
         # ThreadSanitizer: data races AND lock-order inversions (potential deadlocks) in the dispatcher.
         pre="TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1"

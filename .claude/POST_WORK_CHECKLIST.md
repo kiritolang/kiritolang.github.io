@@ -70,7 +70,8 @@ The routine to run **after every change, before declaring it done**. The mechani
       With a 32-bit `size_t`, a size narrowed before its range check is a wrong result or an overflow that no
       64-bit variant can show. ThreadSanitizer does not exist for 32-bit. The first run provisions the
       toolchain and OpenSSL under `.deps/` (`tools/scripts/setup_x86.sh`, `setup_x86_openssl.sh`).
-      (binaryDirs `build-release32`, `build-asan32`)
+      `asan32` runs with a 64 MB ASan quarantine instead of 256 MB: a 32-bit process has about 3 GB of address
+      space, which the default exhausts on the larger goldens. (binaryDirs `build-release32`, `build-asan32`)
 
    Each variant is a clean reconfigure + build + `ctest`. The suite is **auto-discovered**: unit
    executables register in `tests/CMakeLists.txt`, and the `tests/scripts/` and `tests/errors/` directories are
