@@ -1,0 +1,6 @@
+# An error inside nested inlined calls lists a frame per call, as with --no-inline: each call at its own line.
+var inner = Function(x): return x // 0
+var outer = Function(x):
+    var y = x + 1
+    return inner(y)
+discard outer(4)

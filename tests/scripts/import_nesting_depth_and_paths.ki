@@ -1,0 +1,49 @@
+# Imports: the nesting limit (500 imports in progress at once; a chain of 500 modules loads, 501 is an error that a
+# catch handles and that leaves the VM usable), an import by absolute path, and arguments that name no module.
+var io = import("io")
+var path = import("path")
+var root = path.join(path.gettempdir(), "kirito_import_nesting_depth_and_paths")
+if not path.exists(root):
+    discard path.mkdir(root)
+var modpath = Function(i): return path.join(root, "nest" + String(i)).replace("\\", "/")
+# Each module imports the next by absolute path: the directory of an imported module is not on the import path.
+var build = Function(n):
+    for i in range(n):
+        with io.open(modpath(i) + ".ki", "w") as f:
+            if i + 1 < n:
+                discard f.write("var next = import(\"" + modpath(i + 1) + "\")\nvar depth = next.depth + 1\n")
+            else:
+                discard f.write("var depth = 1\n")
+
+build(500)
+io.print("500 deep:", import(modpath(0)).depth)
+# A second chain, so nothing of the first is in the module cache.
+var root2 = root + "_b"
+if not path.exists(root2):
+    discard path.mkdir(root2)
+modpath = Function(i): return path.join(root2, "nest" + String(i)).replace("\\", "/")
+build(501)
+try:
+    discard import(modpath(0))
+    io.print("501 deep: loaded?!")
+catch as e:
+    io.print("501 deep:", e)
+# the failed chain left nothing in progress: a module of it imports cleanly now (500 below it)
+io.print("after:", import(modpath(1)).depth)
+io.print("same module with .ki:", id(import(modpath(1))) == id(import(modpath(1) + ".ki")))
+# a sibling of an imported module is not found by name
+with io.open(path.join(root2, "sibling.ki"), "w") as f:
+    discard f.write("var s = 1\n")
+with io.open(path.join(root2, "asks.ki"), "w") as f:
+    discard f.write("var m = import(\"sibling\")\n")
+try:
+    discard import(path.join(root2, "asks").replace("\\", "/"))
+catch as e:
+    io.print("sibling:", e)
+for bad in [5, None, "", "kirito_no_such_module_anywhere"]:
+    try:
+        discard import(bad)
+    catch as e:
+        io.print(bad, "->", e)
+for d in [root, root2]:
+    discard path.rmtree(d)

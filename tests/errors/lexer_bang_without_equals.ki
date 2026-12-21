@@ -1,0 +1,2 @@
+# `!` alone is not an operator: the lexer suggests != or not.
+var b = 1 ! 2

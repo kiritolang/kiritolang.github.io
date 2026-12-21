@@ -118,7 +118,7 @@ re-run.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `invalid numeric literal '<text>'` | A base prefix without a digit of that base (`0x`, `0b2`) | Write at least one digit after `0x`/`0o`/`0b` |
+| `invalid numeric literal '<text>'` | A base prefix without a digit of that base (`0x`, `0b2`), or a letter, digit or `_` glued to a number (`1e`, `1_000`, `0x1p3`) | Write at least one digit after `0x`/`0o`/`0b`, give an exponent digits, and leave out separators |
 | `unterminated string` / `unterminated f-string` / `unterminated triple-quoted string` / `unterminated triple-quoted f-string` | A literal reaches the end of the file, a single-line one hits a newline, or a raw string ends on a lone backslash | Close the quote (or use a triple-quoted form to span lines) |
 | `invalid \x escape (expected hex digit)` / `invalid \x escape (expected two hex digits)` | `\x` not followed by two hex digits | Supply two hex digits, e.g. `\x41` |
 | `invalid escape '\<e>'` | An unrecognized backslash escape in a cooked string | Use a valid escape (`\n \t \r \0 \\ \" \'` `\xHH`) or a raw string |
@@ -199,7 +199,7 @@ file.
 | Message | Cause | Fix |
 |---|---|---|
 | `a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)` | A `case` label that reads runtime state (`case some_var`, `case f()`, an index/member) or is not a scalar (`case [1, 2]`) | Use a literal or a constant expression over literals (`case 3 + 4`, `case -1`) |
-| `duplicate switch case value` | Two `case` labels fold to the same constant of the same type | Make each case value distinct |
+| `duplicate switch case value <value>` | Two `case` labels fold to the same constant of the same type | Make each case value distinct |
 
 A label whose constant expression fails (`case 1 / 0`) reports that failure (`division by zero`).
 
@@ -260,7 +260,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `unsupported operand type '<T>' for arithmetic with '<U>'` / `unsupported operand type '<T>' for comparison with '<U>'` | A numeric operator or `<`/`>`/`<=`/`>=` given a non-numeric operand (`1 + "x"`, `1 < "x"`) — `<T>` is the offending operand, `<U>` the other | Convert operands to compatible numeric types |
-| `type '<T>' does not support this binary operator` | A built-in type with no such operator (`True + 1`, `None + 1`, `{1} + {2}`) | Use a supported type/operator |
+| `type '<T>' does not support the binary operator '<op>' with '<U>'` | A built-in type with no such operator (`True + 1`, `None + 1`, `{1} + {2}`) | Use a supported type/operator |
 | `type '<T>' does not support this unary operator` | Unary `-` on a type lacking it | Use a supporting type |
 | `'<Class>' has no operator '<_op_>'` | An operator on an instance whose class does not define its special method (`C() + 1` without `_add_`) | Define the method the message names |
 | `type 'String' does not support this operator` | An operator on a String outside `+`, `*` and comparison with another String | Use a valid String operator |
@@ -302,7 +302,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 |---|---|---|
 | `'<class>' object has no attribute '<name>'` | Missing attribute/method on an instance | Reference an existing member |
 | `module '<name>' has no member '<member>'` | `m.member` for a name the module does not export | Check the spelling with `inspect(m)` |
-| `'super' object has no attribute '<name>'` | `self._super_().<name>` not found on the parent chain | Reference a member the parent defines |
+| `'Super' object has no attribute '<name>'` | `self._super_().<name>` not found on the parent chain | Reference a member the parent defines |
 | `cannot access private member '<_name>' of '<T>' outside its class` | Touching a `_private` member from outside the class chain | Access it only from a method of the class/subclass |
 
 ### Names
@@ -379,8 +379,8 @@ A Kirito function, a built-in and a built-in method each word these slightly dif
 | Message | Cause | Fix |
 |---|---|---|
 | `cannot unpack non-iterable '<T>'` | `a, b = <instance>` whose class has no `_iter_` (a built-in value reports `type '<T>' is not iterable`) | Unpack an iterable |
-| `expected <N> values to unpack, got <M>` / `expected <N> values to unpack, got at least <M>` | Count mismatch, no star target. A lazy iterable (a generator, `map`, …) is pulled only until it yields one value too many, so its full count is unknown | Match the target count |
-| `expected at least <N> values to unpack, got <M>` | Too few values for a starred unpack | Provide enough values |
+| `expected <N> value(s) to unpack, got <M>` / `expected <N> value(s) to unpack, got at least <M>` | Count mismatch, no star target. A lazy iterable (a generator, `map`, …) is pulled only until it yields one value too many, so its full count is unknown | Match the target count |
+| `expected at least <N> value(s) to unpack, got <M>` | Too few values for a starred unpack | Provide enough values |
 
 ### Iteration / join / apply
 
@@ -1168,7 +1168,7 @@ cross-VM errors arrive on the main VM as values, not live throws.
 |---|---|---|
 | Uncaught `KiritoError` escapes | The call-chain traceback, then `<file>:<line>:<col>: error: <what()>` to stderr (`<file>` prefers the imported module) | `1` |
 | Uncaught `std::exception` escapes | `<file>: error: <what()>` to stderr (deliberately avoids `std::terminate`) | `1` |
-| Uncaught Kirito `throw <value>` reaches the top | `<file>:<line>:<col>: error: uncaught exception: <value>` + traceback | `1` |
+| Uncaught Kirito `throw <value>` reaches the top | The call-chain traceback, then `<file>:<line>:<col>: error: uncaught exception: <value>` | `1` |
 | The same errors inside the **REPL** | `error: <what()> (line <L>:<C>)` / `error: <what()>`; the loop continues | REPL always `0` on exit |
 | CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` | `2` |
 | Script file cannot be opened, or is a directory | `ki: cannot open '<file>'` | `1` |

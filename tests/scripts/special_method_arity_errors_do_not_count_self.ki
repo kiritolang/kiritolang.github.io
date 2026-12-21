@@ -1,0 +1,26 @@
+# Too many arguments to a special method reached through an operator, a call or an index: like any method, the count
+# leaves out `self` (docs/pages/12-exceptions.md: "A method's `self` is not counted"). A named method call is the reference.
+var io = import("io")
+var tryit = Function(thunk):
+    try:
+        discard thunk()
+        io.print("no error?!")
+    catch as e:
+        io.print(e)
+class M:
+    var m = Function(self): return 1
+    var _call_ = Function(self, a, b = 2): return [a, b]
+    var _getitem_ = Function(self, k): return k
+    var _setitem_ = Function(self, k, v): pass
+    var _add_ = Function(self): return 1
+    var _neg_ = Function(self, extra): return 2
+tryit(Function(): return M().m(1))
+tryit(Function(): return M()(1, 2, 3))
+tryit(Function(): return M()(1, 2, 3, b = 4))
+tryit(Function(): return M()[1, 2])
+var setter = Function():
+    var x = M()
+    x[1, 2] = 3
+tryit(setter)
+tryit(Function(): return M() + 1)
+tryit(Function(): return -M())

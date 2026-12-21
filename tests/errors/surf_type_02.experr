@@ -1,1 +1,1 @@
-type 'None' does not support this binary operator
+type 'None' does not support the binary operator '<' with 'None'

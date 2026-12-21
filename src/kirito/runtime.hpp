@@ -184,6 +184,11 @@ inline int numericCompare(const Object& a, const Object& b) {
 
 // Shared arithmetic dispatch for Integer/Float. Integer⊕Integer stays Integer (except `/`),
 // any Float promotes to Float, and `/` always yields Float.
+inline Handle Object::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
+    throw KiritoError("type '" + typeName() + "' does not support the binary operator '" + binOpSymbol(op) +
+                      "' with '" + vm.arena().deref(rhs).typeName() + "'");
+}
+
 inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
     const Object& a = vm.arena().deref(aH);
     const Object& b = vm.arena().deref(bH);
@@ -1982,7 +1987,7 @@ inline Handle SuperValue::getAttr(KiritoVM& vm, Handle, std::string_view name) {
     const auto& base = static_cast<const ClassValue&>(vm.arena().deref(startClass));
     const Handle* method = base.findMethod(vm.arena(), std::string(name));
     if (!method)
-        throw KiritoError("'super' object has no attribute '" + std::string(name) + "'");
+        throw KiritoError("'Super' object has no attribute '" + std::string(name) + "'");
     Handle methodH = *method;
     {
         // Same rule as instance lookup: a non-callable member is a plain value, not a method.
@@ -3776,16 +3781,17 @@ inline std::vector<Handle> spreadValues(KiritoVM& vm, Handle value, std::size_t 
         surplus = std::to_string(v.size());
     }
     std::vector<Handle> slots(n);
+    auto values = [](std::size_t count) { return std::to_string(count) + (count == 1 ? " value" : " values"); };
     if (exact) {
         if (v.size() != n)
-            throw KiritoError("expected " + std::to_string(n) + " values to unpack, got " +
+            throw KiritoError("expected " + values(n) + " to unpack, got " +
                               (v.size() > n ? surplus : std::to_string(v.size())), span);
         for (std::size_t i = 0; i < n; ++i) slots[i] = v[i];
     } else {
         std::size_t before = static_cast<std::size_t>(starIndex), after = n - 1 - before;
         if (v.size() < before + after)
-            throw KiritoError("expected at least " + std::to_string(before + after) +
-                              " values to unpack, got " + std::to_string(v.size()), span);
+            throw KiritoError("expected at least " + values(before + after) + " to unpack, got " +
+                              std::to_string(v.size()), span);
         for (std::size_t i = 0; i < before; ++i) slots[i] = v[i];
         auto mid = std::make_unique<ListVal>();
         for (std::size_t i = before; i < v.size() - after; ++i) mid->elems.push_back(v[i]);

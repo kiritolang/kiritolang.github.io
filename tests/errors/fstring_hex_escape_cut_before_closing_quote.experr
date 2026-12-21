@@ -1,0 +1,1 @@
+fstring_hex_escape_cut_before_closing_quote.ki:2:9: error: invalid \x escape (expected two hex digits)

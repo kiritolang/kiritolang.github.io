@@ -1,0 +1,14 @@
+1 1101
+2 801
+3 [[0, 1, 7], [1, 2, 7], [2, 3, 7], [1, 7, 7]]
+4 [0, 1, 2]
+5 [0, 0, 1, 2, 2, 4]
+6 2 2
+7 10 0
+8 ['set', "name 't' is not defined"]
+9 [1] [2]
+10 [1] [2]
+11 [1, 2, 3] [1, 2, 0] [0, 5, 6]
+12 Dog None
+13 argument 'a' must be one of [Animal, None], got Integer
+14 argument 'x' must be Number, got Bool

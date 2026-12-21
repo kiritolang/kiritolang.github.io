@@ -1,0 +1,2 @@
+# A C99 hex float is not a Kirito literal: the whole run is reported.
+var x = 0x1p3

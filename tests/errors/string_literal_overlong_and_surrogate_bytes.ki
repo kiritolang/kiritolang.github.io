@@ -1,0 +1,3 @@
+# An overlong encoding (C0 80 for U+0000) and an encoded UTF-16 surrogate (ED A0 80) are not UTF-8 either.
+var s = "À€"
+var t = "í €"

@@ -1,0 +1,2 @@
+# Kirito has no digit separators: `1_000` is one malformed literal, not 1 and a name.
+var x = 1_000

@@ -1,0 +1,162 @@
+# Fused for-loops over map/filter with an inlinable callback, and keyed sorted/min/max, against the builtins' own behaviour
+# (the --no-inline twin of the suite runs the ordinary calls): the source is a snapshot, errors and their wording, stability
+# with reverse, NaN keys, ties keep the first, break/continue/return inside, nested fused loops.
+var io = import("io")
+var show = Function(tag, thunk):
+    try:
+        io.print(tag, thunk())
+    catch as e:
+        io.print(tag, "ERR", e)
+
+# 1. appending to the source during a fused map loop
+var xs = [1, 2, 3]
+var out = []
+for v in map(Function(x): return x * 10, xs):
+    out.append(v)
+    if len(xs) < 6:
+        xs.append(len(xs) + 1)
+io.print(1, out, xs)
+
+# 1b. same, but the callback is not inlinable (two statements) -> ordinary map
+var ys = [1, 2, 3]
+var out2 = []
+var cb = Function(x):
+    var y = x * 10
+    return y
+for v in map(cb, ys):
+    out2.append(v)
+    if len(ys) < 6:
+        ys.append(len(ys) + 1)
+io.print("1b", out2, ys)
+
+# 2. removing from the source during filter
+var zs = [1, 2, 3, 4, 5, 6]
+var out3 = []
+for v in filter(Function(x): return x % 2 == 0, zs):
+    out3.append(v)
+    if len(zs) > 0:
+        discard zs.pop(0)
+io.print(2, out3, zs)
+
+# 3. non-iterable source
+var _t1 = Function():
+    var r = []
+    for v in map(Function(x): return x, 5):
+        r.append(v)
+    return r
+
+show(3, _t1)
+var _t2 = Function():
+    var r = []
+    for v in filter(Function(x): return x, None):
+        r.append(v)
+    return r
+
+show("3b", _t2)
+
+# 4. sorted with a positional key
+show(4, Function(): return sorted([3, 1, 2], Function(x): return -x))
+show("4b", Function(): return sorted(["bb", "a", "ccc"], key = Function(s): return len(s), reverse = True))
+show("4c", Function(): return sorted([1, 2], key = Function(x): return x, reverse = 1))
+# 5. min/max on empty with key
+show(5, Function(): return min([], key = Function(x): return x))
+show("5b", Function(): return max([], key = Function(x): return x))
+show("5c", Function(): return max(5, key = Function(x): return x))
+show("5d", Function(): return sorted(5, key = Function(x): return x))
+show("5e", Function(): return min(["a", 1], key = Function(x): return x))
+show("5f", Function(): return max([[1, "b"], [1, "a"], [0, "z"]], key = Function(p): return p[0]))
+show("5g", Function(): return min([[1, "b"], [1, "a"], [0, "z"], [0, "y"]], key = Function(p): return p[0]))
+show("5h", Function(): return max([1, 2, 3], key = Function(x): return 0))
+show("5i", Function(): return sorted([[2, "a"], [1, "b"], [2, "c"], [1, "d"]], key = Function(p): return p[0], reverse = True))
+# 6. key with default second param
+show(6, Function(): return sorted([3, 1, 2], key = Function(x, k = 10): return k - x))
+# 7. key throws midway
+show(7, Function(): return sorted([3, 1, 2], key = Function(x): return 1 / (x - 1)))
+# 8. NaN keys
+var nan = Float("nan")
+show(8, Function(): return max([1, 2, 3], key = Function(x): return nan if x == 1 else x))
+show("8b", Function(): return min([1, 2, 3], key = Function(x): return nan if x == 2 else x))
+# 9. key mutating the source list during sorted
+var src = [3, 1, 2]
+show(9, Function(): return sorted(src, key = Function(x): return src.append(0) if len(src) < 5 else x))
+io.print("9src", src)
+# 10. map with a callback whose first parameter is annotated
+var _t3 = Function():
+    var r = []
+    for v in map(Function(x: Integer): return x, [1, "a"]):
+        r.append(v)
+    return r
+
+show(10, _t3)
+# 11. filter with instance truthiness
+class T:
+    var _init_ = Function(self, b):
+        self.b = b
+    var _bool_ = Function(self): return self.b
+var _t4 = Function():
+    var r = []
+    for v in filter(Function(x): return x, [T(True), T(False), 0, 1, "", "s"]):
+        r.append(type(v))
+    return r
+
+show(11, _t4)
+class Bad:
+    var _bool_ = Function(self): return 1
+var _t5 = Function():
+    var r = []
+    for v in filter(Function(x): return x, [Bad()]):
+        r.append(v)
+    return r
+
+show("11b", _t5)
+# 12. break/continue inside a fused loop, nested
+var acc = []
+for a in map(Function(x): return x + 1, [0, 1, 2, 3]):
+    if a == 2:
+        continue
+    for b in filter(Function(y): return y != a, [1, 2, 3, 4]):
+        if b > 3:
+            break
+        acc.append([a, b])
+    if a == 3:
+        break
+io.print(12, acc)
+# 13. return from inside fused loop in a function, repeated (stack balance)
+var firstbig = Function(lst):
+    for v in map(Function(x): return x * x, lst):
+        if v > 10:
+            return v
+    return None
+var tot = 0
+for i in range(200):
+    tot = tot + firstbig([1, 2, 3, 4, 5])
+io.print(13, tot)
+# 14. the loop variable keeps its last value
+for last in map(Function(x): return x, [7, 8, 9]):
+    pass
+io.print(14, last)
+# 15. map over dict and string and range
+var r15 = []
+for c in map(Function(x): return x + "!", "ab"):
+    r15.append(c)
+for c in map(Function(x): return x, {"k": 1, "j": 2}):
+    r15.append(c)
+for c in filter(Function(x): return x > 7, range(10)):
+    r15.append(c)
+io.print(15, r15)
+# 16. throw inside fused loop body caught outside; then the same loop again
+var r16 = []
+for t in [1, 2]:
+    try:
+        for v in map(Function(x): return 10 / x, [1, 0, 2]):
+            r16.append(v)
+    catch as e:
+        r16.append(e)
+io.print(16, r16)
+# 17. key callback raising inside sorted, caught, list unchanged
+var l17 = [3, 1, 2]
+try:
+    discard sorted(l17, key = Function(x): return x.nosuch)
+catch as e:
+    io.print(17, e)
+io.print("17l", l17)

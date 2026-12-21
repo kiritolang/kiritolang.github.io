@@ -1,0 +1,1 @@
+lexer_bang_without_equals.ki:2:11: error: unexpected '!' (did you mean '!=' or 'not'?)

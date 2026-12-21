@@ -1,0 +1,12 @@
+300
+deep: maximum recursion depth exceeded
+300
+inf: maximum recursion depth exceeded
+str: maximum recursion depth exceeded
+eq: maximum recursion depth exceeded
+150
+[2, 2, 2]
+[1, 2]
+[2, 1]
+5
+name 'v' is not defined

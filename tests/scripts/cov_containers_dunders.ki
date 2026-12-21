@@ -257,8 +257,8 @@ assert "remove: value not in Set" in emsg(Function(): return {1}.remove(9)), "se
 assert "pop from an empty Set" in emsg(Function(): return Set().pop()), "set pop empty message"
 assert "unhashable type 'List'" in emsg(Function(): return {[1]}), "unhashable list as set element"
 assert "unhashable type 'Set'" in emsg(Function(): return {Set()}), "unhashable set as set element"
-assert "does not support this binary operator" in emsg(Function(): return {1} - [1]), "difference operator rejects list rhs"
-assert "does not support this binary operator" in emsg(Function(): return {1} < [1]), "subset operator rejects list rhs"
+assert "does not support the binary operator" in emsg(Function(): return {1} - [1]), "difference operator rejects list rhs"
+assert "does not support the binary operator" in emsg(Function(): return {1} < [1]), "subset operator rejects list rhs"
 
 # ============================================================================
 # Dict

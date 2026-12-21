@@ -1,1 +1,1 @@
-type 'Dict' does not support this binary operator
+type 'Dict' does not support the binary operator '<' with 'Dict'

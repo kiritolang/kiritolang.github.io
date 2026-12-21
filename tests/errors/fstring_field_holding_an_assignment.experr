@@ -1,0 +1,1 @@
+fstring_field_holding_an_assignment.ki:3:12: error: f-string '{...}' must contain an expression

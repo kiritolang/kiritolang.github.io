@@ -50,7 +50,7 @@ var dn = {}
 dn[None] = "here"
 assert dn[None] == "here" and len(dn) == 1, "None is a hashable Dict key"
 # None supports no arithmetic
-assert raises_msg(Function(): return None + 1, "type 'None' does not support this binary operator"), "None + 1 raises"
+assert raises_msg(Function(): return None + 1, "type 'None' does not support the binary operator"), "None + 1 raises"
 
 # ============================================================ Bool
 assert True and not False, "True truthy, False falsy"
@@ -66,7 +66,7 @@ assert (True == True) and (False == False) and not (True == False), "Bool equali
 # Bool is a DISTINCT type, not an Integer
 assert True != 1 and False != 0, "Bool != Integer (strong typing)"
 assert not (True == 1) and not (1 == True) and not (1.0 == True), "Bool not equal to numbers"
-assert raises_msg(Function(): return True + 1, "type 'Bool' does not support this binary operator"), "True + 1 is a type error"
+assert raises_msg(Function(): return True + 1, "type 'Bool' does not support the binary operator"), "True + 1 is a type error"
 assert raises_msg(Function(): return 1 + True, "unsupported operand type 'Bool' for arithmetic with 'Integer'"), "1 + True is a type error"
 assert raises(Function(): return True * 2), "True * 2 raises"
 assert raises(Function(): return True < False), "Bool has no ordering"

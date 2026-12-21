@@ -195,7 +195,7 @@ public:
     ValueKind kind() const override { return ValueKind::Instance; }  // behaves like an instance proxy
     std::string typeName() const override { return "Super"; }
     bool truthy() const override { return true; }
-    std::string str(StringifyCtx&) const override { return "<super>"; }
+    std::string str(StringifyCtx&) const override { return "<Super object>"; }
     bool equals(const ObjectArena&, const Object& other) const override { return this == &other; }
     void children(std::vector<Handle>& out) const override { out.push_back(instance); out.push_back(startClass); }
 

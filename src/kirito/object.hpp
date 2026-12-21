@@ -308,9 +308,7 @@ inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value);
 // must dirty 9000's card too. Defined in runtime.hpp after KiritoVM is complete.
 inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value, std::size_t entryIndex);
 
-inline Handle Object::binary(KiritoVM&, BinOp, Handle, Handle) {
-    throw KiritoError("type '" + typeName() + "' does not support this binary operator");
-}
+// Object::binary is defined in runtime.hpp: its message names the right operand, which needs the arena.
 inline Handle Object::unary(KiritoVM&, UnOp, Handle) {
     throw KiritoError("type '" + typeName() + "' does not support this unary operator");
 }

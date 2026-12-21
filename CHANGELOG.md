@@ -157,6 +157,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- An error inside an inlined call showed only the caller's frame, at the line of the inlined body; it now
+  shows the same frames as a real call (as with `--no-inline`). The inlining depth limit is reported at the
+  outermost call of the nest.
+- `1e`, `1_000` and `0x1p3` are reported as an invalid numeric literal; they gave "expected end of statement".
+- "does not support this binary operator" names the operator and the right operand's type; "duplicate switch
+  case value" names the value; "expected 1 values" reads "expected 1 value". The `_super_()` view is called
+  `Super` everywhere (`'Super' object has no attribute`, `<Super object>`).
 - A class of the main script named like a native type (`BigInt`, `DateTime`, `Matrix`, ...) took over that
   type's values in `serialize.loads` and `dump.loads`. A native value's record now says it is native
   (`serialize` tag `Q`, `dump` tag 13); records written before still load as they did.

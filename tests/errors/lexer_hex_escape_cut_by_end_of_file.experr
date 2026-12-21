@@ -1,0 +1,1 @@
+lexer_hex_escape_cut_by_end_of_file.ki:1:10: error: invalid \x escape (expected two hex digits)

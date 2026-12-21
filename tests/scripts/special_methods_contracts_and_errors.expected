@@ -1,0 +1,53 @@
+1 3
+2 ERR _len_ must return a non-negative Integer
+3 ERR _len_ must return an Integer
+4 ERR _len_ must return an Integer
+5 ERR _len_ must return an Integer
+6 5
+7 None
+8 [a, deep]
+10 2
+11 ERR 'H'._hash_ must return an Integer, got 'String'
+12 1
+14 False
+15 True
+16 A+
+17 ERR unsupported operand type 'A' for arithmetic with 'Integer'
+18 ERR 'A' has no operator '_sub_'
+19 ERR 'A' has no operator '_neg_'
+20 ERR 'A' has no operator '_lt_'
+22 slice(1, 2, None)
+23 slice(None, None, -1)
+24 ...
+set 1 2
+set slice(1, 3, None) [9]
+26 [1, 5]
+27 ERR function missing required argument 'a'
+29 ERR 'BadIter' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+30 ERR <StopIteration object>
+in 1
+31 ERR 'NoExit' object has no attribute '_exit_'
+32 ERR enter-fail
+33 ERR exit-fail
+34 ERR exit-fail
+36 ERR NoInit() takes no arguments (no _init_ defined)
+37 1
+38 1
+39 ERR cannot access private member '_secret' of 'P' outside its class
+40 ERR cannot access private member '_secret' of 'P' outside its class
+41 ERR cannot access private member '_secret' of 'P' outside its class
+42 ERR cannot access private member '_missing' of 'P' outside its class
+43 Leaf>Mid>Base
+45 [1]
+46 False
+47 raw
+48 [True, True]
+49 ERR boolfail
+50 ERR boolfail
+51 ERR type 'Base' has no attribute 'who'
+52 True
+53 Leaf
+54 caught as Mid Leaf
+55 <Base object>
+56 1
+58 ERR 'Mx' object has no attribute 'nosuch'

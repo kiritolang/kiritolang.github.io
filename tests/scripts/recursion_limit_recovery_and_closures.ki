@@ -1,0 +1,74 @@
+# Unbounded recursion (direct, through _str_, through _eq_, inside finally) is a catchable error, after which calls work
+# again; closures capture variables, not values (a loop body is not a scope); a closure reading a later var. Depths stay
+# below the sanitizer build's call limit of 350.
+var io = import("io")
+var depth = Function(n): return 0 if n == 0 else 1 + depth(n - 1)
+io.print(depth(300))
+var r = None
+try:
+    discard depth(10**7)
+catch as e:
+    r = e
+io.print("deep:", r)
+# after the error the VM still works and the recursion budget is restored
+io.print(depth(300))
+var inf = Function(): return inf()
+try:
+    discard inf()
+catch as e:
+    io.print("inf:", e)
+# recursion through a method and through _str_
+class Rec:
+    var _str_ = Function(self): return String(self)
+try:
+    discard String(Rec())
+catch as e:
+    io.print("str:", e)
+class RecEq:
+    var _eq_ = Function(self, o): return self == o
+try:
+    discard RecEq() == 1
+catch as e:
+    io.print("eq:", e)
+# recursion in finally
+var fin = Function(n):
+    try:
+        return n
+    finally:
+        if n > 0:
+            discard fin(n - 1)
+io.print(fin(150))
+# closures: each closure captures its own variable by reference
+var makers = []
+for i in range(3):
+    var j = i
+    makers.append(Function(): return j)
+io.print([makers[0](), makers[1](), makers[2]()])
+var mk = Function(k): return Function(): return k
+var cs = [mk(1), mk(2)]
+io.print([cs[0](), cs[1]()])
+var counter = Function():
+    var box = [0]
+    var inc = Function():
+        box[0] = box[0] + 1
+        return box[0]
+    return inc
+var c1 = counter()
+var c2 = counter()
+discard c1()
+io.print([c1(), c2()])
+var late = Function():
+    var f = Function(): return v
+    var v = 5
+    return f()
+io.print(late())
+var early = Function():
+    var f = Function(): return v
+    var res = None
+    try:
+        res = f()
+    catch as e:
+        res = e
+    var v = 5
+    return res
+io.print(early())

@@ -399,7 +399,7 @@ assert (Money(3) + Money(5)).n == 8, "Money + Money works (instance on left)"
 # Strong typing across built-ins: no silent coercion
 assert raises_msg(Function(): return "x" + 5, "can only concatenate String to String"), "String + Integer throws"
 assert raises_msg(Function(): return 5 + "x", "unsupported operand"), "Integer + String throws"
-assert raises_msg(Function(): return True + 1, "does not support this binary operator"), "Bool + Integer throws (Bool is not numeric)"
+assert raises_msg(Function(): return True + 1, "does not support the binary operator"), "Bool + Integer throws (Bool is not numeric)"
 # ==/!= across unrelated types never throw — just False/True
 assert (1 == "x") == False and (1 != "x") == True, "cross-type == is False, not an error"
 assert (Money(1) == 5) == False, "instance == number (no _eq_) is identity-False, not an error"

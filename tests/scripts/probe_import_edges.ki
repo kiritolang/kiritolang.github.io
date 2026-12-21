@@ -1,7 +1,7 @@
 # Import-system edge cases. Uses `path.gettempdir()` to build a scratch import path with a few
-# .ki files, then imports them through Kirito's module resolution. The point is to exercise the
-# corners: same file imported by two paths, sys.exit at module top level, deep chains, module
-# whose top-level throws mid-load.
+# .ki files, then imports them through Kirito's module resolution: a chain of imports, a circular
+# import, a module whose top-level throws mid-load (every time it is imported), and a module that
+# loads once however often it is imported.
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
@@ -14,7 +14,7 @@ var throws = Function(fn) -> Bool:
         return True
 
 # Build a scratch tree under a fresh temp dir every run so tests are hermetic.
-var root = path.join(path.gettempdir(), "kirito_import_edges_" + String(sys.time.timens() if False else 0))
+var root = path.join(path.gettempdir(), "kirito_import_edges")
 if path.exists(root):
     discard path.rmtree(root, missing_ok = True)
 discard path.mkdir(root, exist_ok = True)
@@ -25,7 +25,7 @@ var writeMod = Function(rel, contents):
     if len(parent) > 0:
         discard path.mkdir(parent, exist_ok = True)
     var f = io.open(full, "w")
-    f.write(contents)
+    discard f.write(contents)
     f.close()
 
 # --- 1. Deep chain (5 levels) --------------------------------------------------
@@ -36,12 +36,8 @@ writeMod("chain3.ki", "var m = import(\"chain2\")\nvar v = m.v + 1\n")
 writeMod("chain4.ki", "var m = import(\"chain3\")\nvar v = m.v + 1\n")
 writeMod("chain5.ki", "var m = import(\"chain4\")\nvar v = m.v + 1\n")
 
-# Extend the import path programmatically by re-running under KIRITO_PATH — the way library
-# writers exercise this. We spawn a subprocess so the env var is fresh.
-var runner = sys.executable if False else path.executable
-var proc = sys.shell(runner + " --lib '" + root + "' -e 'var m = import(\"chain5\"); io.print(m.v)'",
-                     None, None, 5000)
-# The `-e` flag doesn't exist yet; fall back to writing a driver file.
+# A child ki with the scratch directory as --lib runs a driver file.
+var runner = path.executable
 var driverPath = path.join(root, "_driver.ki")
 writeMod("_driver.ki", "var io = import(\"io\")\nvar m = import(\"chain5\")\nio.print(m.v)\n")
 var proc2 = sys.createprocess([runner, "--lib", root, driverPath], None, None, 5000)
@@ -88,7 +84,7 @@ writeMod("_counterDriver.ki",
          "var io = import(\"io\")\n" +
          "var a = import(\"counter\")\n" +
          "var b = import(\"counter\")\n" +
-         "io.print(String(a.v == b.v))\n")
+         "io.print(String(id(a) == id(b)))\n")
 var procCnt = sys.createprocess([runner, "--lib", root, path.join(root, "_counterDriver.ki")],
                                 None, None, 5000)
 assert procCnt["code"] == 0, "counter driver runs"

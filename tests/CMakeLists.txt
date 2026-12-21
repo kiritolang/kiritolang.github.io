@@ -287,6 +287,11 @@ set(parallel_soak_scripts
 foreach(nm spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
            integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
            integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors bits_matches_python_model
+           control_flow_matches_python_model control_flow_inlined_matches_python_model
+           try_finally_control_flow_combinations try_finally_control_flow_combinations_inlined
+           with_statement_exit_ordering unpacking_switch_assert_edge_cases special_methods_contracts_and_errors
+           dict_of_a_dict_does_not_split_its_keys collections_reference hash_eq_user_class_keys
+           serialize_native_type_beside_same_named_class empty_set_prints_set
            ${parallel_soak_scripts})
     set(_scr ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.ki)
     set(_exp ${CMAKE_CURRENT_SOURCE_DIR}/scripts/${nm}.expected)

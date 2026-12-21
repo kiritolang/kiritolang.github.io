@@ -1,0 +1,9 @@
+500 deep: 500
+501 deep: maximum import nesting depth exceeded (deeply chained imports)
+after: 500
+same module with .ki: True
+sibling: no module named 'sibling'
+5 -> import expects a String module name
+None -> import expects a String module name
+ -> no module named ''
+kirito_no_such_module_anywhere -> no module named 'kirito_no_such_module_anywhere'

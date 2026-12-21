@@ -1,0 +1,285 @@
+# The cases of try_finally_control_flow_combinations.ki with every fN an InlineFunction, so each body is spliced into the
+# caller and its return leaves only the body. Same expected output.
+var io = import("io")
+var log = []
+
+# 1. value of return is evaluated before finally runs
+var f1 = InlineFunction():
+    var x = 1
+    try:
+        return x
+    finally:
+        x = 2
+        log.append("f1fin")
+io.print(1, f1(), log)
+
+# 2. return in finally overrides return in try
+var f2 = InlineFunction():
+    try:
+        return "try"
+    finally:
+        return "fin"
+io.print(2, f2())
+
+# 3. break in finally overrides return in try
+var f3 = InlineFunction():
+    for i in [1, 2, 3]:
+        try:
+            return i
+        finally:
+            break
+    return "after"
+io.print(3, f3())
+
+# 4. continue in finally overrides return in try
+var f4 = InlineFunction():
+    var seen = []
+    for i in [1, 2, 3]:
+        try:
+            return i
+        finally:
+            seen.append(i)
+            continue
+    return seen
+io.print(4, f4())
+
+# 5. return crossing two finallys runs inner then outer
+var f5 = InlineFunction(out):
+    try:
+        try:
+            return "r"
+        finally:
+            out.append("inner")
+    finally:
+        out.append("outer")
+var o5 = []
+io.print(5, f5(o5), o5)
+
+# 6. break crossing two finallys inside a loop
+var o6 = []
+for i in [1, 2]:
+    try:
+        try:
+            o6.append(i)
+            break
+        finally:
+            o6.append("in")
+    finally:
+        o6.append("out")
+io.print(6, o6)
+
+# 7. break of an inner loop does not run the outer try's finally
+var o7 = []
+for i in [1, 2]:
+    try:
+        for j in [1, 2, 3]:
+            if j == 2:
+                break
+            o7.append([i, j])
+        o7.append("after-inner")
+    finally:
+        o7.append("fin")
+io.print(7, o7)
+
+# 8. throw in finally replaces the in-flight exception
+var r8 = None
+try:
+    try:
+        throw "first"
+    finally:
+        throw "second"
+catch as e:
+    r8 = e
+io.print(8, r8)
+
+# 9. throw in finally replaces a pending return
+var f9 = InlineFunction():
+    try:
+        return 1
+    finally:
+        throw "fin-throw"
+try:
+    io.print(f9())
+catch as e:
+    io.print(9, e)
+
+# 10. return in catch runs finally; finally can't change returned value
+var f10 = InlineFunction(out):
+    var v = "c"
+    try:
+        throw "x"
+    catch:
+        return v
+    finally:
+        v = "changed"
+        out.append("fin")
+var o10 = []
+io.print(10, f10(o10), o10)
+
+# 11. throw in catch runs finally then propagates the new value
+var o11 = []
+try:
+    try:
+        throw "a"
+    catch as e:
+        throw e + "b"
+    finally:
+        o11.append("fin")
+catch as e2:
+    o11.append(e2)
+io.print(11, o11)
+
+# 12. unmatched catch type: finally runs, exception propagates
+class E1:
+    pass
+class E2:
+    pass
+var o12 = []
+try:
+    try:
+        throw E2()
+    catch E1:
+        o12.append("wrong")
+    finally:
+        o12.append("fin")
+catch E2:
+    o12.append("E2")
+io.print(12, o12)
+
+# 13. exception thrown and caught inside finally does not disturb the pending return
+var f13 = InlineFunction():
+    try:
+        return "kept"
+    finally:
+        try:
+            throw "inner"
+        catch:
+            pass
+io.print(13, f13())
+
+# 14. finally inside finally with return
+var f14 = InlineFunction(out):
+    try:
+        return 1
+    finally:
+        try:
+            out.append("a")
+        finally:
+            out.append("b")
+var o14 = []
+io.print(14, f14(o14), o14)
+
+# 15. return from with inside try/finally: _exit_ before finally
+class CM:
+    var _init_ = Function(self, out):
+        self.out = out
+    var _enter_ = Function(self):
+        self.out.append("enter")
+        return self
+    var _exit_ = Function(self):
+        self.out.append("exit")
+var f15 = InlineFunction(out):
+    try:
+        with CM(out) as c:
+            return "w"
+    finally:
+        out.append("fin")
+var o15 = []
+io.print(15, f15(o15), o15)
+
+# 16. exception escaping with: _exit_ runs, exception reaches catch
+var o16 = []
+try:
+    with CM(o16) as c:
+        throw "inwith"
+catch as e:
+    o16.append(e)
+io.print(16, o16)
+
+# 17. continue through finally in while
+var o17 = []
+var k = 0
+while k < 3:
+    k = k + 1
+    try:
+        if k == 2:
+            continue
+        o17.append(k)
+    finally:
+        o17.append("f" + String(k))
+io.print(17, o17)
+
+# 18. return inside for over a lazy iterator inside try/finally, repeated (stack balance)
+var f18 = InlineFunction(n):
+    for i in range(100):
+        try:
+            if i == n:
+                return i
+        finally:
+            pass
+    return -1
+var s18 = 0
+for t in range(50):
+    s18 = s18 + f18(t)
+io.print(18, s18)
+
+# 19. switch inside try with break of enclosing loop
+var o19 = []
+for i in [1, 2, 3]:
+    try:
+        switch i:
+            case 2:
+                break
+            default:
+                o19.append(i)
+    finally:
+        o19.append("f")
+io.print(19, o19)
+
+# 20. return in try, exception in finally caught in same finally, then return in finally
+var f20 = InlineFunction():
+    try:
+        return 1
+    finally:
+        try:
+            throw "x"
+        catch:
+            return 2
+io.print(20, f20())
+
+# 21. catch body completing normally after a break-in-try? break in catch
+var o21 = []
+for i in [1, 2, 3]:
+    try:
+        throw i
+    catch as e:
+        if e == 2:
+            break
+        o21.append(e)
+    finally:
+        o21.append("f")
+io.print(21, o21)
+
+# 22. finally runs once even when the catch throws and outer catch catches
+var cnt22 = [0]
+var f22 = InlineFunction():
+    try:
+        throw "a"
+    catch:
+        throw "b"
+    finally:
+        cnt22[0] = cnt22[0] + 1
+try:
+    f22()
+catch as e:
+    io.print(22, e, cnt22)
+
+# 23. finally after try that returns a value computed with side effect order
+var f23 = InlineFunction(out):
+    try:
+        out.append("try")
+        return out.append("retexpr")
+    finally:
+        out.append("fin")
+var o23 = []
+io.print(23, f23(o23), o23)

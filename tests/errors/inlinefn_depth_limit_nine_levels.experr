@@ -1,0 +1,1 @@
+:12:11: error: cannot inline InlineFunction 'f1': inlining depth limit reached — use Function

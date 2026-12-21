@@ -227,6 +227,7 @@ private:
             if (!any)
                 throw KiritoError("invalid numeric literal '" + text + "'",
                                   SourceSpan{line, col, static_cast<uint32_t>(text.size())});
+            rejectGlued(text, line, col);
             return make(TokenType::Integer, line, col, std::move(text));
         }
         while (std::isdigit(static_cast<unsigned char>(peek()))) { text += peek(); advance(); }
@@ -255,7 +256,19 @@ private:
             if (peek() == '+' || peek() == '-') { text += peek(); advance(); }
             while (std::isdigit(static_cast<unsigned char>(peek()))) { text += peek(); advance(); }
         }
+        rejectGlued(text, line, col);
         return make(isFloat ? TokenType::Float : TokenType::Integer, line, col, std::move(text));
+    }
+
+    // A letter, digit or '_' straight after a number literal is a malformed literal (`1e`, `1_000`,
+    // `0x1p3`, `0b102`), not a number followed by a name: report the whole run as the literal.
+    void rejectGlued(const std::string& literal, uint32_t line, uint32_t col) const {
+        std::string glued = literal;
+        for (std::size_t k = 0; std::isalnum(static_cast<unsigned char>(peek(k))) || peek(k) == '_'; ++k)
+            glued += peek(k);
+        if (glued.size() > literal.size())
+            throw KiritoError("invalid numeric literal '" + glued + "'",
+                              SourceSpan{line, col, static_cast<uint32_t>(glued.size())});
     }
 
     Token identifier() {

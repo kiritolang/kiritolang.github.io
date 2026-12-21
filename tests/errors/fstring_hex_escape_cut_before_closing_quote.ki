@@ -1,0 +1,2 @@
+# An f-string literal part that ends in a cut \x escape.
+var s = f"{1}\x"

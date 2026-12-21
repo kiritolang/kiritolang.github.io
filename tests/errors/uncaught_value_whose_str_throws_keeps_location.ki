@@ -1,0 +1,5 @@
+# The thrown value cannot be turned into text (its _str_ throws): the report must still name the uncaught throw and
+# where it happened, not lose both.
+class Unprintable:
+    var _str_ = Function(self): throw "no text"
+throw Unprintable()

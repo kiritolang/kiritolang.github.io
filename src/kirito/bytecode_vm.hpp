@@ -603,12 +603,12 @@ public:
             // Catch KiritoError BEFORE KiritoThrow — KiritoError derives from KiritoThrow, so
             // swapping the order would send a KiritoError into the throw-handler with
             // .value == Handle{} and mis-unwind.
-            appendFrame(e.traceback, ip, code);
+            appendFrame(e.traceback, ip, proto);
             Handle s = vm_.makeString(e.message());
             if (!unwind(s, e.span, ip)) throw;
             vm_.setLastTraceback(e.traceback);
           } catch (KiritoThrow& t) {  // non-const: append this frame to the traceback before re-throwing
-            appendFrame(t.traceback, ip, code, t.span);   // innermost frame -> the exception's true origin line
+            appendFrame(t.traceback, ip, proto, t.span);   // innermost frame -> the exception's true origin line
             if (!unwind(t.value, t.span, ip)) throw;
             vm_.setLastTraceback(t.traceback);  // handled here -> expose the chain to sys.traceback()
           } catch (const std::exception& e) {
@@ -617,7 +617,7 @@ public:
             // expose it via sys.traceback() — otherwise the handler would see the PREVIOUS error's stale
             // chain and this failing frame would be missing (A04-2).
             std::vector<TraceFrame> tb;
-            appendFrame(tb, ip, code);
+            appendFrame(tb, ip, proto);
             Handle s = vm_.makeString(e.what());
             if (!unwind(s, SourceSpan{}, ip)) throw;
             vm_.setLastTraceback(tb);
@@ -687,8 +687,10 @@ private:
     // Record THIS frame on an unwinding error's traceback: its label + file + the line it was executing
     // (the faulting instruction for the innermost frame, the call site for the outer ones). Called once
     // per frame the exception passes through, building the chain innermost-first.
-    void appendFrame(std::vector<TraceFrame>& tb, std::size_t ip, const std::vector<Instr>& code,
-                     SourceSpan originSpan = {}) {
+    // An instruction inside inlined bodies adds the frames the real calls would have had: the innermost
+    // body's function at the executing line, each enclosing one (and finally this frame) at its call line.
+    void appendFrame(std::vector<TraceFrame>& tb, std::size_t ip, const Proto& proto, SourceSpan originSpan = {}) {
+        const std::vector<Instr>& code = proto.code;
         uint32_t ln = (ip >= 1 && ip <= code.size()) ? code[ip - 1].span.line : 0;
         // For the INNERMOST frame of a thrown value (tb still empty), prefer the exception's own origin
         // line: after a `finally`/`with` reraise, the executing instruction is the `try:`/`with`
@@ -696,6 +698,12 @@ private:
         // disagree with the already-correct `error:` line. Outer frames (tb non-empty) keep the call
         // site. Only the KiritoThrow arm passes an origin (a KiritoError's span may be another chunk).
         if (tb.empty() && originSpan.line != 0) ln = originSpan.line;
+        const std::size_t pc = ip - 1;
+        for (auto site = proto.inlineSites.rbegin(); site != proto.inlineSites.rend() && ip >= 1; ++site) {
+            if (pc < site->begin || pc >= site->end) continue;
+            tb.push_back(TraceFrame{site->function, vm_.currentChunkFile(), ln});
+            ln = site->callLine;
+        }
         tb.push_back(TraceFrame{frameLabel_, vm_.currentChunkFile(), ln});
     }
 

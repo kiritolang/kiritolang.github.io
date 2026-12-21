@@ -135,7 +135,8 @@ generators).
 Integer literals may be written in decimal, hex (`0xFF`), octal (`0o17`), or binary (`0b1010`). A
 leading zero does **not** mean octal — `007 == 7` (octal needs the `0o` prefix). A float literal has a
 fraction, an exponent, or both: `3.0`, `0.5`, `2e-3`, `1.5E10`. Digits are required on both sides of the dot
-(`.5` and `3.` are errors) unless an exponent follows it (`3.e5`), and `_` cannot separate digits. There is no
+(`.5` and `3.` are errors) unless an exponent follows it (`3.e5`), and `_` cannot separate digits: a letter,
+digit or `_` glued to a number (`1e`, `1_000`, `0x1p3`) is an invalid literal. There is no
 unary `+`.
 
 There are no bitwise *operators*; the [`bits`](stdlib.html#bits) module has the functions `bitand`, `bitor`,
@@ -520,9 +521,10 @@ calls, truth tests, `with` and hashing; [Types](types.html#special-methods-opera
 
 ### `_super_()` — the parent view
 
-`self._super_()` returns a **parent view of `self`**: the same instance, but method/attribute lookup
-begins at the *base of the class whose method is currently running*. Use it to extend (rather than
-replace) an inherited method, including the constructor:
+`self._super_()` returns a **parent view of `self`** (its type is `Super`): the same instance, but lookup of
+class members (methods and class variables, not the instance's own attributes) begins at the *base of the class
+whose method is currently running*. Use it to extend (rather than replace) an inherited method, including the
+constructor:
 
 <!--norun (continues the Animal class above)-->
 ```kirito

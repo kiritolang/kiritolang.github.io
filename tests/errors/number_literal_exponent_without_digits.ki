@@ -1,0 +1,2 @@
+# An exponent needs digits: `1e` is a malformed number, not 1 followed by the name e.
+var x = 1e

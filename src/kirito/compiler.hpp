@@ -235,6 +235,8 @@ private:
     fum::unordered_map<std::string, const ast::FunctionExpr*> liveHelpers_;
     std::vector<std::string> helperLog_;
     std::vector<const ast::FunctionExpr*> inlineStack_;   // lambdas currently being inlined (cycle guard)
+    std::vector<std::size_t> openInlineSites_;            // proto_.inlineSites entries still being emitted
+    std::vector<SourceSpan> inlineCallSpans_;             // the call each inlineStack_ entry replaces
     static constexpr std::size_t kMaxInlineDepth = 8;     // backstop vs mutual recursion
     // Instructions one inlined call may grow to, with everything inlined into it: k calls per helper at each
     // of 8 levels are k^8 bodies. A Function stops being inlined well before an InlineFunction becomes an
@@ -272,9 +274,18 @@ private:
     // the operand carries how many real calls they stand for.
     void emitThrow(Op op, SourceSpan span) { emit(op, static_cast<uint32_t>(inlineStack_.size()), span); }
 
-    void enterInlined(const ast::FunctionExpr& fn) {
+    void enterInlined(const ast::FunctionExpr& fn, SourceSpan call) {
         if (inlineStack_.empty()) inlineStart_ = proto_.code.size();
         inlineStack_.push_back(&fn);
+        openInlineSites_.push_back(proto_.inlineSites.size());
+        inlineCallSpans_.push_back(call);
+        proto_.inlineSites.push_back(InlineSite{here(), 0, call.line, fn.name.empty() ? "<function>" : fn.name});
+    }
+    void leaveInlined() {
+        proto_.inlineSites[openInlineSites_.back()].end = here();
+        openInlineSites_.pop_back();
+        inlineCallSpans_.pop_back();
+        inlineStack_.pop_back();
     }
     bool inlinedCodeExceeds(std::size_t limit) const {
         return !inlineStack_.empty() && proto_.code.size() - inlineStart_ > limit;
@@ -404,14 +415,16 @@ private:
         // on inlineStack_ and a const-fn whose body captures its own name).
         const std::string recMsg = "cannot inline InlineFunction '" + nm + "': it is recursive (an "
             "InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)";
+        // A limit of the whole nest is reported at its outermost call, the one in the code being compiled.
+        const SourceSpan nestCall = inlineCallSpans_.empty() ? e.span : inlineCallSpans_.front();
         if (inlineStack_.size() >= kMaxInlineDepth)
             throw KiritoError("cannot inline InlineFunction '" + nm + "': inlining depth limit reached — "
-                              "use Function", e.span);
+                              "use Function", nestCall);
         for (const ast::FunctionExpr* f : inlineStack_)
             if (f == &fn) throw KiritoError(recMsg, e.span);
         if (inlinedCodeExceeds(kMaxInlineCode))
             throw KiritoError("cannot inline InlineFunction '" + nm + "': the call it is inlined into has grown to "
-                              "more than " + std::to_string(kMaxInlineCode) + " instructions — use Function", e.span);
+                              "more than " + std::to_string(kMaxInlineCode) + " instructions — use Function", nestCall);
         std::vector<const ast::NameExpr*> caps;
         const bool inlinable = isInlinable(fn, caps);   // best-effort caps for the recursion message
         if (const auto* nmExpr = dynamic_cast<const ast::NameExpr*>(e.callee.get()))
@@ -596,9 +609,9 @@ private:
             }
         }
         if (const ast::Expr* result = returnedExpr(fn)) {
-            enterInlined(fn);               // cycle guard: a nested inline of the same function is refused
+            enterInlined(fn, span);         // cycle guard: a nested inline of the same function is refused
             compileExpr(*result);
-            inlineStack_.pop_back();
+            leaveInlined();
         } else {
             emitInlinedStatements(fn, n, binds, span);
         }
@@ -620,7 +633,7 @@ private:
             emit(Op::ClearLocal, defineHiddenSlot(hidden, name), span);
             binds.push_back(InlineBind{name, hidden, false, 0, 0});
         }
-        enterInlined(fn);
+        enterInlined(fn, span);
         std::vector<std::size_t> exitJumps;
         inlineReturns_.push_back(InlineReturn{frames_.size(), &exitJumps});
         compileBlock(fn.body);
@@ -628,7 +641,7 @@ private:
         uint32_t exit = here();          // every body `return` jumped here with its value on the stack
         for (std::size_t j : exitJumps) patch(j, exit);
         inlineReturns_.pop_back();
-        inlineStack_.pop_back();
+        leaveInlined();
     }
 
     // Fused `for VAR in map/filter(LAMBDA, SRC): BODY`: iterate SRC directly and inline the callback per
@@ -699,10 +712,11 @@ private:
     }
     // The switch-dispatch key of a constant case label, or nullopt if it is non-constant or the folded
     // value is not a hashable scalar. Uses scalarSwitchKey so the key agrees with the subject's at run time.
-    std::optional<std::string> foldConstKey(const ast::Expr& e) {
-        auto h = foldConstValue(e);
-        if (!h) return std::nullopt;
-        return scalarSwitchKey(vm_, *h);
+    // A folded case label as the source would write it: a String quoted, other scalars as printed.
+    std::string caseLabelText(Handle label) {
+        const Object& o = vm_.arena().deref(label);
+        if (o.kind() == ValueKind::String) return reprString(static_cast<const StrVal&>(o).value());
+        return vm_.stringify(label);
     }
 
     // Constant folding for general expressions: if `e` is a constant scalar expression, emit one
@@ -986,18 +1000,21 @@ private:
         fum::unordered_set<std::string> seen;
         for (std::size_t ci = 0; ci < s.cases.size(); ++ci)
             for (const auto& valExpr : s.cases[ci].values) {
-                std::optional<std::string> key;
+                RootScope rs(vm_);
+                std::optional<Handle> value;
                 try {
-                    key = foldConstKey(*valExpr);
+                    value = foldConstValue(*valExpr);
                 } catch (const KiritoError& e) {   // a constant that errors while folding (`case 1/0`)
                     throw KiritoError(e.message(), valExpr->span);
                 }
+                std::optional<std::string> key;
+                if (value) key = scalarSwitchKey(vm_, rs.add(*value));
                 if (!key)
                     throw KiritoError("a switch case label must be a constant scalar — a literal or an "
                                       "expression over literals (a variable or a call is not allowed)",
                                       valExpr->span);
                 if (!seen.insert(*key).second)
-                    throw KiritoError("duplicate switch case value", valExpr->span);
+                    throw KiritoError("duplicate switch case value " + caseLabelText(*value), valExpr->span);
                 keys[ci].push_back(std::move(*key));
             }
         compileExpr(*s.subject);

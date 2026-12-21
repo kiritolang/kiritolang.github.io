@@ -1,0 +1,25 @@
+1 ERR expected 2 values to unpack, got 1
+2 ERR expected 2 values to unpack, got 3
+3 ERR expected at least 2 values to unpack, got 1
+4 [1, [], 2]
+5 []
+6 ['x', 'y']
+7 ['k', 'j']
+8 ERR type 'Integer' is not iterable
+9 [2, 1]
+10 [1, [0, 9]]
+11 [[1, [2, 3]], [4, []], ['x', ['y']]]
+12 ERR expected 2 values to unpack, got 1
+13 7
+14 ERR expected 1 value to unpack, got 2
+16 ERR name 'b' is not defined
+17 [2, 1]
+18 ['int1', 'float1', 'true', 'str1', 'none', 'negzero', 'negzero', 'default', 'default', 'default', 'default']
+19 ['zero', 'zero', 'none-matched']
+20 ['big', 'big', 'big', '2^53+1', 'no', 'no']
+21 ['e-acute', 'empty', 'nul', 'no']
+22 ERR assertion failed
+23 ok
+24 ERR [1, 2]
+25 ERR None
+26 [0]

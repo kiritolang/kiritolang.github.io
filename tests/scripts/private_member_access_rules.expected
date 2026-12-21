@@ -1,0 +1,15 @@
+1 bx
+2 bx
+3 ERR cannot access private member '_helper' of 'Base' outside its class
+4 helped
+5 ERR cannot access private member '_x' of 'B' outside its class
+6 bx
+7 True
+8 bx
+9 ERR cannot access private member '_x' of 'Base' outside its class
+10 ux
+11 helped
+12 ['bx', 'bx!']
+13 sub-private
+14 dunder is public
+15 [1, 2, 3]

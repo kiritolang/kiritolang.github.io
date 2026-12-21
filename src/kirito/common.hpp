@@ -66,6 +66,27 @@ struct SourceSpan {
 // Shared operator vocabulary used by the AST, the value protocol, and the evaluator alike, so
 // none of them needs to know the others' enums.
 enum class BinOp { Add, Sub, Mul, Div, FloorDiv, Mod, Pow, Eq, Ne, Lt, Le, Gt, Ge, In, NotIn };
+// The operator as it is written in Kirito source, for error messages.
+constexpr const char* binOpSymbol(BinOp op) {
+    switch (op) {
+        case BinOp::Add: return "+";
+        case BinOp::Sub: return "-";
+        case BinOp::Mul: return "*";
+        case BinOp::Div: return "/";
+        case BinOp::FloorDiv: return "//";
+        case BinOp::Mod: return "%";
+        case BinOp::Pow: return "**";
+        case BinOp::Eq: return "==";
+        case BinOp::Ne: return "!=";
+        case BinOp::Lt: return "<";
+        case BinOp::Le: return "<=";
+        case BinOp::Gt: return ">";
+        case BinOp::Ge: return ">=";
+        case BinOp::In: return "in";
+        case BinOp::NotIn: return "not in";
+    }
+    return "?";
+}
 enum class UnOp { Neg, Not };
 
 // One frame of an error's call-stack traceback — the function, source file, and line that were

@@ -170,6 +170,14 @@ struct Instr {
 
 // A compiled body. consts hold materialised literal values (pinned as GC roots by the VM that built
 // the Proto); names/funcs/calls are the operand side tables the instruction stream indexes into.
+// The code range [begin, end) of an inlined function body, the line of the call it replaces and the function's
+// traceback label: an error inside it gets the frames a real call would have produced.
+struct InlineSite {
+    uint32_t begin = 0, end = 0;
+    uint32_t callLine = 0;
+    std::string function;
+};
+
 struct Proto {
     std::vector<Instr> code;
     std::vector<Handle> consts;                       // LoadConst targets (GC-pinned by the VM)
@@ -188,6 +196,7 @@ struct Proto {
     uint32_t localCount = 0;                           // frame slots to reserve for slot-addressed locals
     std::vector<std::string> localNames;              // slot -> name (for "referenced before assignment" errors)
     std::vector<int> paramSlots;                       // param i -> its frame slot, or -1 if captured (name-based)
+    std::vector<InlineSite> inlineSites;               // inlined bodies, outer ones before the ones they contain
 };
 
 class KiritoVM;

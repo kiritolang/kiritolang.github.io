@@ -1,0 +1,7 @@
+# A duplicate case label names the value it repeats.
+var s = "a"
+switch s:
+    case "a", "b":
+        pass
+    case "a":
+        pass

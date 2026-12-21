@@ -1,0 +1,2 @@
+# A digit beyond the base glued to a binary literal is reported with it.
+var x = 0b102

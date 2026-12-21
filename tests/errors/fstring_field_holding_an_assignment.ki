@@ -1,0 +1,3 @@
+# A field of an f-string holds one expression; an assignment is a statement, not an expression.
+var x = 1
+var s = f"{x = 2}"

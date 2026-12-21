@@ -1,0 +1,65 @@
+# The ki command line: each option, its usage errors (exit 2), a file that cannot be opened (1), the report of an
+# uncaught error (traceback, then file:line:col: error:, exit 1), a parse error (no traceback), --gc-stats,
+# --no-inline and KIRITO_NO_INLINE (which lift the InlineFunction guarantee), and which of two settings wins.
+# The program path is printed as <prog> so the output does not depend on the temporary directory.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var program = path.join(path.gettempdir(), "kirito_cli_options_and_exit_codes.ki")
+var ki = Function(options):
+    var r = sys.createprocess([path.executable] + options)
+    return [r["code"], r["stdout"].replace(program, "<prog>").strip(), r["stderr"].replace(program, "<prog>").strip()]
+var runs = Function(source, options = []):
+    with io.open(program, "w") as f:
+        discard f.write(source)
+    return ki(options + [program])
+
+var version = ki(["--version"])
+io.print("--version", version[0], version[1] == "ki (Kirito) " + sys.version, version[2])
+io.print("-v same", ki(["-v"]) == version)
+var help = ki(["--help"])
+io.print("--help", help[0], help[1].startswith("kirito (ki)"), "--no-inline" in help[1], "KIRITO_NO_INLINE" in help[1])
+io.print("-h same", ki(["-h"]) == help)
+# an option is read only before the script: after it, everything belongs to the script
+for bad in [["--bogus"], ["-"], ["--"], ["-x", "file.ki"], ["--lib"], ["--gc-threshold"], ["--gc-threshold", "99999999999999999999"]]:
+    io.print(bad, ki(bad))
+io.print("missing", ki([program + ".missing"]))
+io.print("directory", ki([path.gettempdir()])[0])
+
+# an uncaught throw from inside a function: traceback (innermost last), then the location of the throw
+var thrower = "var g = Function(x):\n    var y = x + 1\n    throw \"boom \" + String(y)\nvar f = Function(x):\n    var r = g(x)\n    return r\ndiscard f(1)\n"
+io.print("throw", runs(thrower, ["-w"]))
+# an interpreter error: the same report, without the 'uncaught exception:' prefix
+io.print("error", runs("var f = Function(xs):\n    var i = 5\n    return xs[i]\ndiscard f([1])\n", ["-w"]))
+# a top-level error has only the <module> frame
+io.print("top", runs("var x = 1\nvar y = x // 0\n", ["-w"]))
+# a parse error stops before anything runs: no output, no traceback
+io.print("parse", runs("var io = import(\"io\")\nio.print(\"ran\")\nvar x = (\n", ["-w"]))
+# a compile error of a top-level InlineFunction call also stops before anything runs
+var recursive = "var io = import(\"io\")\nio.print(\"ran\")\nvar fac = InlineFunction(n): return 1 if n < 2 else n * fac(n - 1)\nio.print(fac(5))\n"
+io.print("inline", runs(recursive, ["-w"]))
+# --no-inline demotes every InlineFunction to a Function, so the same program runs
+io.print("--no-inline", runs(recursive, ["-w", "--no-inline"]))
+sys.setenv("KIRITO_NO_INLINE", "1")
+io.print("KIRITO_NO_INLINE=1", runs(recursive, ["-w"]))
+sys.setenv("KIRITO_NO_INLINE", "")
+io.print("KIRITO_NO_INLINE empty", runs(recursive, ["-w"])[0])
+# an error in an inlined helper shows the same frames as with --no-inline (a frame per inlined call)
+var helper = "var half = Function(x): return x // 0\ndiscard half(4)\n"
+io.print("inlined frames", runs(helper, ["-w"])[2].split("\n"))
+io.print("no-inline frames", runs(helper, ["-w", "--no-inline"])[2].split("\n"))
+# warnings go to stderr with file:line:col, before the program runs; -w and --no-warn silence them
+var warned = "var io = import(\"io\")\nvar f = Function():\n    var unused = 1\n    return 2\nio.print(f())\n"
+io.print("warning", runs(warned))
+io.print("-w", runs(warned, ["-w"]), runs(warned, ["--no-warn"]) == runs(warned, ["-w"]))
+# --gc-stats reports on stderr after a successful run and after a failed one
+var stats = runs("var io = import(\"io\")\nio.print(len([1, 2]))\n", ["--gc-stats"])
+io.print("--gc-stats", stats[0], stats[1], stats[2].startswith("gc-stats: minor="), " major=" in stats[2], " live=" in stats[2])
+var failed = runs("throw 1\n", ["--gc-stats"])
+io.print("--gc-stats on error", failed[0], failed[2].split("\n")[-1].startswith("gc-stats: minor="))
+# an explicit --gc-threshold wins over an invalid KIRITO_GC_THRESHOLD, which is not even read
+sys.setenv("KIRITO_GC_THRESHOLD", "bad")
+io.print("flag wins", runs("var io = import(\"io\")\nio.print(1)\n", ["--gc-threshold", "5"]))
+io.print("env read", runs("var io = import(\"io\")\nio.print(1)\n"))
+sys.setenv("KIRITO_GC_THRESHOLD", "")
+discard path.remove(program)

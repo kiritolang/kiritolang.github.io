@@ -601,7 +601,7 @@ var prose_err = Function(thunk):
     catch as pe2:
         msg = pe2
     return msg
-ok("does not support this binary operator" in prose_err(Function(): return True + 1), "True + 1 is a type error (Bool is not numeric)")
+ok("does not support the binary operator" in prose_err(Function(): return True + 1), "True + 1 is a type error (Bool is not numeric)")
 ok("sum expects numbers" in prose_err(Function(): return sum([True, False])), "sum([True, False]) throws")
 var ann_repeat = Function(text : String, times : Integer) -> String:
     return text * times

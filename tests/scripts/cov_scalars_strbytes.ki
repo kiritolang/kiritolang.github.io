@@ -72,7 +72,7 @@ assert not (True == 1), "True != 1 (strong typing)"
 assert not (False == 0), "False != 0"
 assert not (True == 1.0), "True != 1.0"
 assert threw(Function(): return True + 1), "True + 1 is a type error"
-assert "does not support this binary operator" in emsg(Function(): return True + 1), "Bool arithmetic message"
+assert "does not support the binary operator" in emsg(Function(): return True + 1), "Bool arithmetic message"
 assert Integer(True) == 1 and Integer(False) == 0, "explicit Integer(flag) counts truth"
 assert Float(True) == 1.0, "Float of Bool"
 # Bool and Integer are separate Dict keys (unlike 1.0 vs 1 which collide):

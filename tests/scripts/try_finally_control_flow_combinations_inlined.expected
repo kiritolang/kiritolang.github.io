@@ -1,0 +1,23 @@
+1 1 ['f1fin']
+2 fin
+3 after
+4 [1, 2, 3]
+5 r ['inner', 'outer']
+6 [1, 'in', 'out']
+7 [[1, 1], 'after-inner', 'fin', [2, 1], 'after-inner', 'fin']
+8 second
+9 fin-throw
+10 c ['fin']
+11 ['fin', 'ab']
+12 ['fin', 'E2']
+13 kept
+14 1 ['a', 'b']
+15 w ['enter', 'exit', 'fin']
+16 ['enter', 'exit', 'inwith']
+17 [1, 'f1', 'f2', 3, 'f3']
+18 1225
+19 [1, 'f', 'f']
+20 2
+21 [1, 'f', 'f']
+22 b [1]
+23 None ['try', 'retexpr', 'fin']

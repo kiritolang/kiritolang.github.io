@@ -1,0 +1,8 @@
+1 ['enter a1', 'exit a1', 'enter a2', 'exit a2']
+2 xy ['enter x', 'enter y', 'fin', 'exit y', 'exit x']
+3 ['enter p', 'fin', 'exit p', 'caught e']
+4 q ['enter q', 'exit q']
+5 [1, 'exit-err']
+6 [1, 2]
+7 type 'Integer' has no attribute '_enter_'
+8 ['enter z', 'exit z', 'inl']

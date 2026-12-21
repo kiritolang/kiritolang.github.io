@@ -1,0 +1,90 @@
+# Inlining hygiene: an inlined body sees its parameters, captures (read at each call) and globals, never the caller's
+# locals; nested inlines; defaults evaluated per call and reading earlier parameters; union and class annotations;
+# a conditionally assigned body local is unset again at the next entry.
+var io = import("io")
+var g = 10
+var f = Function(x): return x + g
+var h = Function(g): return f(g) * 100 + g
+io.print(1, h(1))
+var outer = Function():
+    var c = 7
+    var f2 = Function(x): return x + c
+    var h2 = Function(c): return f2(c) * 100 + c
+    return h2(1)
+io.print(2, outer())
+var outer3 = Function():
+    var c = 7
+    var f3 = Function(x, y = x + 1): return [x, y, c]
+    var r = []
+    for c2 in range(3):
+        r.append(f3(c2))
+    r.append(f3(1, y = c))
+    return r
+io.print(3, outer3())
+# capture changes between calls: read at the call
+var outer4 = Function():
+    var box = [0]
+    var rd = Function(): return box[0]
+    var r = []
+    for i in range(3):
+        box[0] = i
+        r.append(rd())
+    return r
+io.print(4, outer4())
+# loop variable captured by an inlined callback
+var outer5 = Function():
+    var r = []
+    for k in range(3):
+        for v in map(Function(x): return x * k, [1, 2]):
+            r.append(v)
+    return r
+io.print(5, outer5())
+# parameter named like a builtin
+var lenny = Function(len): return len + 1
+io.print(6, lenny(1), len([1, 2]))
+# body local named like a caller variable in InlineFunction with loop
+var acc = 0
+var sumto = InlineFunction(n):
+    var acc = 0
+    for i in range(n):
+        acc = acc + i
+    return acc
+io.print(7, sumto(5), acc)
+# InlineFunction body local that is conditionally assigned: reset each entry
+var cond = InlineFunction(b):
+    if b:
+        var t = "set"
+    return t
+var r8 = []
+for b in [True, False]:
+    try:
+        r8.append(cond(b))
+    catch as e:
+        r8.append(e)
+io.print(8, r8)
+# default evaluated per call (fresh list)
+var app = Function(x, acc = []): return acc + [x]
+io.print(9, app(1), app(2))
+var app2 = InlineFunction(x, acc = []):
+    acc.append(x)
+    return acc
+io.print(10, app2(1), app2(2))
+# default reading an earlier parameter, keyword-only call
+var dflt = Function(a, b = a * 2, c = b + 1): return [a, b, c]
+io.print(11, dflt(1), dflt(1, c = 0), dflt(b = 5, a = 0))
+# annotation union with None, and class annotation, inlined
+class Animal:
+    pass
+class Dog(Animal):
+    pass
+var takes = Function(a: [Animal, None]) -> String: return type(a)
+io.print(12, takes(Dog()), takes(None))
+try:
+    discard takes(1)
+catch as e:
+    io.print(13, e)
+var num = Function(x: Number): return x
+try:
+    io.print(14, num(1), num(1.5), num(True))
+catch as e:
+    io.print(14, e)

@@ -1,0 +1,80 @@
+# with: _exit_ runs on continue/break/return/throw, inner before outer, before an enclosing finally, also inside an
+# InlineFunction; a throwing _exit_ replaces a pending break; a value without _enter_ is an error.
+var io = import("io")
+var log = []
+class CM:
+    var _init_ = Function(self, name):
+        self.name = name
+    var _enter_ = Function(self):
+        log.append("enter " + self.name)
+        return self.name
+    var _exit_ = Function(self):
+        log.append("exit " + self.name)
+for i in [1, 2, 3]:
+    with CM("a" + String(i)) as n:
+        if i == 1:
+            continue
+        if i == 2:
+            break
+io.print(1, log)
+log.clear()
+var f = InlineFunction():
+    with CM("x") as a:
+        with CM("y") as b:
+            try:
+                return a + b
+            finally:
+                log.append("fin")
+io.print(2, f(), log)
+log.clear()
+var g = Function():
+    with CM("p"):
+        try:
+            throw "e"
+        finally:
+            log.append("fin")
+try:
+    g()
+catch as e:
+    log.append("caught " + e)
+io.print(3, log)
+log.clear()
+# with as target is a declaration in the enclosing scope and keeps its value
+with CM("q") as kept:
+    pass
+io.print(4, kept, log)
+log.clear()
+# _exit_ that throws during break
+class BadExit:
+    var _enter_ = Function(self): return 1
+    var _exit_ = Function(self): throw "exit-err"
+var r5 = []
+try:
+    for i in [1, 2]:
+        with BadExit():
+            r5.append(i)
+            break
+catch as e:
+    r5.append(e)
+io.print(5, r5)
+# with-target unpacking
+class Pair:
+    var _enter_ = Function(self): return [1, 2]
+    var _exit_ = Function(self): pass
+with Pair() as p:
+    io.print(6, p)
+# with on a non-context value
+try:
+    with 5 as x:
+        pass
+catch as e:
+    io.print(7, e)
+# _enter_ and _exit_ called exactly once when the body throws and the catch is outside an InlineFunction
+var h = InlineFunction():
+    with CM("z"):
+        throw "inl"
+try:
+    h()
+catch as e:
+    log.append(e)
+io.print(8, log)

@@ -1,0 +1,12 @@
+# Nine nested InlineFunction calls: one more than the inlining depth limit of 8.
+var f1 = InlineFunction(x): return x + 1
+var f2 = InlineFunction(x): return f1(x)
+var f3 = InlineFunction(x): return f2(x)
+var f4 = InlineFunction(x): return f3(x)
+var f5 = InlineFunction(x): return f4(x)
+var f6 = InlineFunction(x): return f5(x)
+var f7 = InlineFunction(x): return f6(x)
+var f8 = InlineFunction(x): return f7(x)
+var f9 = InlineFunction(x): return f8(x)
+var ok = f8(0)
+var r = f9(0)

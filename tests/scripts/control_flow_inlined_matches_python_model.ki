@@ -1,0 +1,940 @@
+# The programs of control_flow_matches_python_model.ki as InlineFunction bodies spliced into the caller (seed 107);
+# .expected produced by the Python model of the same programs. --no-inline turns them into ordinary functions.
+var io = import("io")
+var p0 = InlineFunction(log):
+    var w0 = -1
+    while w0 < 2:
+        w0 = w0 + 1
+        for i1 in range(3):
+            log.append(32)
+            try:
+                log.append(90)
+                if i1 == 1:
+                    throw 224
+                for i3 in range(1):
+                    if i3 == 0:
+                        throw 231
+            catch as e:
+                log.append(["c", e])
+                log.append(8)
+            finally:
+                log.append(19)
+                if i1 == 0:
+                    continue
+            log.append(34)
+        if w0 == 0:
+            continue
+    log.append(78)
+    if False:
+        return 137
+    log.append(999)
+var log0 = []
+var r0 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r0 == 999:
+            continue
+        r0 = p0(log0)
+        log0.append(["r", r0])
+    catch as e:
+        r0 = "uncaught " + String(e)
+    finally:
+        log0.append(-1)
+io.print(0, r0, log0)
+var p1 = InlineFunction(log):
+    log.append(50)
+    try:
+        try:
+            log.append(77)
+        catch as e:
+            log.append(["c", e])
+            try:
+                try:
+                    if False:
+                        return 163
+                    if False:
+                        throw 200
+                    if False:
+                        throw 272
+                catch as e:
+                    log.append(["c", e])
+                    if False:
+                        throw 294
+                log.append(87)
+                if False:
+                    throw 232
+            catch as e:
+                log.append(["c", e])
+                try:
+                    if False:
+                        return 148
+                    if False:
+                        throw 285
+                catch as e:
+                    log.append(["c", e])
+                    log.append(51)
+                    if False:
+                        throw 217
+            if False:
+                throw 257
+    finally:
+        if False:
+            throw 210
+        if True:
+            return 119
+    log.append(999)
+var log1 = []
+var r1 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r1 == 999:
+            continue
+        r1 = p1(log1)
+        log1.append(["r", r1])
+    catch as e:
+        r1 = "uncaught " + String(e)
+    finally:
+        log1.append(-1)
+io.print(1, r1, log1)
+var p2 = InlineFunction(log):
+    for i0 in range(0):
+        try:
+            if i0 == 1:
+                log.append(88)
+            else:
+                if i0 == 0:
+                    return 150
+                try:
+                    log.append(17)
+                    log.append(56)
+                finally:
+                    if i0 == 0:
+                        continue
+                if i0 == 0:
+                    throw 238
+            if i0 == 2:
+                return 158
+        catch as e:
+            log.append(["c", e])
+            if i0 == 2:
+                continue
+            log.append(24)
+            if i0 == 1:
+                break
+        if i0 == 0:
+            throw 203
+    if True:
+        throw 221
+    log.append(89)
+    log.append(999)
+var log2 = []
+var r2 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r2 == 999:
+            continue
+        r2 = p2(log2)
+        log2.append(["r", r2])
+    catch as e:
+        r2 = "uncaught " + String(e)
+    finally:
+        log2.append(-1)
+io.print(2, r2, log2)
+var p3 = InlineFunction(log):
+    if False:
+        throw 281
+    log.append(999)
+var log3 = []
+var r3 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r3 == 999:
+            continue
+        r3 = p3(log3)
+        log3.append(["r", r3])
+    catch as e:
+        r3 = "uncaught " + String(e)
+    finally:
+        log3.append(-1)
+io.print(3, r3, log3)
+var p4 = InlineFunction(log):
+    if True:
+        log.append(65)
+        if False:
+            return 157
+        if False:
+            for i2 in range(1):
+                try:
+                    if i2 == 0:
+                        continue
+                    if i2 == 2:
+                        continue
+                catch as e:
+                    log.append(["c", e])
+                    log.append(5)
+            log.append(74)
+        else:
+            log.append(82)
+            if True:
+                return 182
+    else:
+        if True:
+            return 191
+    if False:
+        throw 234
+    log.append(93)
+    log.append(999)
+var log4 = []
+var r4 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r4 == 999:
+            continue
+        r4 = p4(log4)
+        log4.append(["r", r4])
+    catch as e:
+        r4 = "uncaught " + String(e)
+    finally:
+        log4.append(-1)
+io.print(4, r4, log4)
+var p5 = InlineFunction(log):
+    var w0 = -1
+    while w0 < 0:
+        w0 = w0 + 1
+        try:
+            for i2 in range(2):
+                log.append(95)
+            if w0 == 0:
+                if w0 == 1:
+                    if w0 == 2:
+                        return 155
+                    log.append(25)
+                else:
+                    if w0 == 2:
+                        continue
+                    if w0 == 2:
+                        continue
+                if w0 == 0:
+                    if w0 == 0:
+                        break
+                    log.append(15)
+                else:
+                    log.append(5)
+                    if w0 == 1:
+                        break
+                    if w0 == 0:
+                        break
+            else:
+                if w0 == 0:
+                    break
+                var w3 = -1
+                while w3 < -1:
+                    w3 = w3 + 1
+                    if w3 == 1:
+                        continue
+        catch as e:
+            log.append(["c", e])
+            if w0 == 1:
+                break
+            if w0 == 1:
+                return 155
+    log.append(26)
+    log.append(999)
+var log5 = []
+var r5 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r5 == 999:
+            continue
+        r5 = p5(log5)
+        log5.append(["r", r5])
+    catch as e:
+        r5 = "uncaught " + String(e)
+    finally:
+        log5.append(-1)
+io.print(5, r5, log5)
+var p6 = InlineFunction(log):
+    for i0 in range(2):
+        if i0 == 1:
+            break
+        if i0 == 0:
+            return 111
+        log.append(23)
+    for i0 in range(0):
+        try:
+            if i0 == 2:
+                if i0 == 1:
+                    continue
+                log.append(98)
+                try:
+                    if i0 == 1:
+                        throw 245
+                    if i0 == 0:
+                        return 158
+                    if i0 == 1:
+                        throw 219
+                finally:
+                    log.append(42)
+                    if i0 == 0:
+                        continue
+            else:
+                if i0 == 2:
+                    log.append(6)
+                    if i0 == 2:
+                        break
+                    log.append(36)
+                else:
+                    log.append(82)
+                    log.append(44)
+            if i0 == 1:
+                throw 243
+        catch as e:
+            log.append(["c", e])
+            log.append(78)
+            if i0 == 0:
+                break
+            if i0 == 1:
+                return 173
+        finally:
+            log.append(20)
+    log.append(999)
+var log6 = []
+var r6 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r6 == 999:
+            continue
+        r6 = p6(log6)
+        log6.append(["r", r6])
+    catch as e:
+        r6 = "uncaught " + String(e)
+    finally:
+        log6.append(-1)
+io.print(6, r6, log6)
+var p7 = InlineFunction(log):
+    if True:
+        return 178
+    try:
+        var w1 = -1
+        while w1 < 1:
+            w1 = w1 + 1
+            log.append(18)
+    catch as e:
+        log.append(["c", e])
+        if False:
+            throw 234
+        var w1 = -1
+        while w1 < 1:
+            w1 = w1 + 1
+            var w2 = -1
+            while w2 < 0:
+                w2 = w2 + 1
+                if w2 == 1:
+                    return 150
+                if w2 == 0:
+                    if w2 == 2:
+                        break
+                    log.append(93)
+                else:
+                    if w2 == 0:
+                        break
+                try:
+                    if w2 == 2:
+                        return 134
+                catch as e:
+                    log.append(["c", e])
+                    if w1 == 2:
+                        throw 206
+                    log.append(23)
+    log.append(99)
+    log.append(999)
+var log7 = []
+var r7 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r7 == 999:
+            continue
+        r7 = p7(log7)
+        log7.append(["r", r7])
+    catch as e:
+        r7 = "uncaught " + String(e)
+    finally:
+        log7.append(-1)
+io.print(7, r7, log7)
+var p8 = InlineFunction(log):
+    try:
+        try:
+            if False:
+                return 125
+            log.append(58)
+        finally:
+            if False:
+                return 174
+            log.append(34)
+            if True:
+                throw 249
+        if False:
+            log.append(55)
+            if False:
+                return 101
+            for i2 in range(1):
+                if i2 == 0:
+                    if i2 == 0:
+                        continue
+                else:
+                    if i2 == 2:
+                        continue
+                    log.append(62)
+        else:
+            log.append(19)
+            if False:
+                throw 264
+            log.append(61)
+        log.append(40)
+    catch as e:
+        log.append(["c", e])
+        if False:
+            throw 280
+        log.append(77)
+        log.append(54)
+    finally:
+        log.append(18)
+    log.append(999)
+var log8 = []
+var r8 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r8 == 999:
+            continue
+        r8 = p8(log8)
+        log8.append(["r", r8])
+    catch as e:
+        r8 = "uncaught " + String(e)
+    finally:
+        log8.append(-1)
+io.print(8, r8, log8)
+var p9 = InlineFunction(log):
+    for i0 in range(0):
+        for i1 in range(3):
+            if i1 == 0:
+                throw 238
+        try:
+            if i0 == 1:
+                throw 230
+        catch as e:
+            log.append(["c", e])
+            for i2 in range(0):
+                if i0 == 2:
+                    throw 256
+            try:
+                if i0 == 0:
+                    continue
+            catch as e:
+                log.append(["c", e])
+                var w3 = -1
+                while w3 < 2:
+                    w3 = w3 + 1
+                    log.append(74)
+                for i3 in range(3):
+                    if i3 == 1:
+                        return 111
+                    log.append(16)
+                log.append(83)
+        finally:
+            log.append(79)
+            if i0 == 1:
+                throw 246
+            if i0 == 1:
+                return 101
+    if False:
+        return 187
+    log.append(999)
+var log9 = []
+var r9 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r9 == 999:
+            continue
+        r9 = p9(log9)
+        log9.append(["r", r9])
+    catch as e:
+        r9 = "uncaught " + String(e)
+    finally:
+        log9.append(-1)
+io.print(9, r9, log9)
+var p10 = InlineFunction(log):
+    log.append(57)
+    log.append(999)
+var log10 = []
+var r10 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r10 == 999:
+            continue
+        r10 = p10(log10)
+        log10.append(["r", r10])
+    catch as e:
+        r10 = "uncaught " + String(e)
+    finally:
+        log10.append(-1)
+io.print(10, r10, log10)
+var p11 = InlineFunction(log):
+    log.append(37)
+    try:
+        for i1 in range(3):
+            if i1 == 0:
+                throw 257
+            log.append(96)
+        if True:
+            throw 211
+    catch as e:
+        log.append(["c", e])
+        log.append(51)
+        if True:
+            throw 217
+    log.append(90)
+    log.append(999)
+var log11 = []
+var r11 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r11 == 999:
+            continue
+        r11 = p11(log11)
+        log11.append(["r", r11])
+    catch as e:
+        r11 = "uncaught " + String(e)
+    finally:
+        log11.append(-1)
+io.print(11, r11, log11)
+var p12 = InlineFunction(log):
+    if True:
+        throw 201
+    log.append(12)
+    log.append(999)
+var log12 = []
+var r12 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r12 == 999:
+            continue
+        r12 = p12(log12)
+        log12.append(["r", r12])
+    catch as e:
+        r12 = "uncaught " + String(e)
+    finally:
+        log12.append(-1)
+io.print(12, r12, log12)
+var p13 = InlineFunction(log):
+    if False:
+        if False:
+            throw 206
+        try:
+            try:
+                log.append(23)
+            catch as e:
+                log.append(["c", e])
+                try:
+                    if False:
+                        return 112
+                    if True:
+                        throw 214
+                catch as e:
+                    log.append(["c", e])
+                    log.append(69)
+                    if True:
+                        return 172
+                    if False:
+                        return 123
+        catch as e:
+            log.append(["c", e])
+            if False:
+                try:
+                    log.append(64)
+                catch as e:
+                    log.append(["c", e])
+                    log.append(54)
+                    log.append(0)
+                    if False:
+                        throw 277
+                finally:
+                    if False:
+                        throw 294
+                if True:
+                    return 114
+                if False:
+                    throw 285
+            else:
+                log.append(46)
+                log.append(42)
+                log.append(45)
+    else:
+        if True:
+            throw 201
+        if False:
+            throw 261
+    if False:
+        throw 217
+    log.append(999)
+var log13 = []
+var r13 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r13 == 999:
+            continue
+        r13 = p13(log13)
+        log13.append(["r", r13])
+    catch as e:
+        r13 = "uncaught " + String(e)
+    finally:
+        log13.append(-1)
+io.print(13, r13, log13)
+var p14 = InlineFunction(log):
+    var w0 = -1
+    while w0 < -1:
+        w0 = w0 + 1
+        try:
+            if w0 == 1:
+                throw 281
+            if w0 == 2:
+                return 192
+        finally:
+            if w0 == 0:
+                continue
+            if w0 == 0:
+                throw 281
+            if w0 == 0:
+                for i3 in range(0):
+                    if i3 == 2:
+                        continue
+                    if i3 == 1:
+                        break
+                    if w0 == 0:
+                        continue
+                if w0 == 0:
+                    continue
+                if w0 == 1:
+                    return 100
+            else:
+                if w0 == 0:
+                    continue
+                log.append(55)
+                if w0 == 0:
+                    return 154
+        log.append(51)
+    if False:
+        return 115
+    log.append(999)
+var log14 = []
+var r14 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r14 == 999:
+            continue
+        r14 = p14(log14)
+        log14.append(["r", r14])
+    catch as e:
+        r14 = "uncaught " + String(e)
+    finally:
+        log14.append(-1)
+io.print(14, r14, log14)
+var p15 = InlineFunction(log):
+    var w0 = -1
+    while w0 < 0:
+        w0 = w0 + 1
+        if w0 == 1:
+            break
+    log.append(14)
+    log.append(999)
+var log15 = []
+var r15 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r15 == 999:
+            continue
+        r15 = p15(log15)
+        log15.append(["r", r15])
+    catch as e:
+        r15 = "uncaught " + String(e)
+    finally:
+        log15.append(-1)
+io.print(15, r15, log15)
+var p16 = InlineFunction(log):
+    if False:
+        return 110
+    try:
+        var w1 = -1
+        while w1 < 2:
+            w1 = w1 + 1
+            if w1 == 1:
+                continue
+        log.append(8)
+        for i1 in range(0):
+            log.append(59)
+            log.append(39)
+            var w2 = -1
+            while w2 < 2:
+                w2 = w2 + 1
+                if w2 == 2:
+                    log.append(29)
+                    log.append(52)
+                    if i1 == 0:
+                        break
+                else:
+                    if w2 == 1:
+                        break
+                    if w2 == 0:
+                        throw 293
+                if i1 == 2:
+                    continue
+                if w2 == 1:
+                    throw 253
+    finally:
+        if False:
+            return 173
+        log.append(89)
+        if False:
+            throw 283
+    log.append(999)
+var log16 = []
+var r16 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r16 == 999:
+            continue
+        r16 = p16(log16)
+        log16.append(["r", r16])
+    catch as e:
+        r16 = "uncaught " + String(e)
+    finally:
+        log16.append(-1)
+io.print(16, r16, log16)
+var p17 = InlineFunction(log):
+    try:
+        try:
+            for i2 in range(2):
+                if i2 == 1:
+                    break
+                try:
+                    log.append(23)
+                    log.append(81)
+                    log.append(91)
+                catch as e:
+                    log.append(["c", e])
+                    log.append(6)
+            try:
+                try:
+                    log.append(99)
+                    log.append(36)
+                finally:
+                    if False:
+                        return 174
+                    log.append(40)
+                if True:
+                    return 192
+                if False:
+                    return 117
+            catch as e:
+                log.append(["c", e])
+                log.append(46)
+                log.append(49)
+        finally:
+            log.append(92)
+            log.append(55)
+    catch as e:
+        log.append(["c", e])
+        if False:
+            throw 244
+    log.append(4)
+    log.append(81)
+    log.append(999)
+var log17 = []
+var r17 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r17 == 999:
+            continue
+        r17 = p17(log17)
+        log17.append(["r", r17])
+    catch as e:
+        r17 = "uncaught " + String(e)
+    finally:
+        log17.append(-1)
+io.print(17, r17, log17)
+var p18 = InlineFunction(log):
+    if True:
+        throw 233
+    log.append(999)
+var log18 = []
+var r18 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r18 == 999:
+            continue
+        r18 = p18(log18)
+        log18.append(["r", r18])
+    catch as e:
+        r18 = "uncaught " + String(e)
+    finally:
+        log18.append(-1)
+io.print(18, r18, log18)
+var p19 = InlineFunction(log):
+    try:
+        if False:
+            if False:
+                try:
+                    log.append(90)
+                catch as e:
+                    log.append(["c", e])
+                    if False:
+                        throw 241
+                    if True:
+                        throw 258
+                    log.append(92)
+                if False:
+                    return 154
+                for i3 in range(0):
+                    if i3 == 2:
+                        throw 260
+            else:
+                log.append(82)
+                if False:
+                    throw 246
+                if False:
+                    log.append(15)
+                    log.append(57)
+                else:
+                    if False:
+                        throw 237
+                    log.append(58)
+                    if False:
+                        throw 238
+            if True:
+                return 121
+            if False:
+                return 127
+        else:
+            log.append(64)
+    finally:
+        if False:
+            throw 283
+    if False:
+        throw 283
+    if True:
+        return 195
+    log.append(999)
+var log19 = []
+var r19 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r19 == 999:
+            continue
+        r19 = p19(log19)
+        log19.append(["r", r19])
+    catch as e:
+        r19 = "uncaught " + String(e)
+    finally:
+        log19.append(-1)
+io.print(19, r19, log19)
+var p20 = InlineFunction(log):
+    if False:
+        return 186
+    log.append(999)
+var log20 = []
+var r20 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r20 == 999:
+            continue
+        r20 = p20(log20)
+        log20.append(["r", r20])
+    catch as e:
+        r20 = "uncaught " + String(e)
+    finally:
+        log20.append(-1)
+io.print(20, r20, log20)
+var p21 = InlineFunction(log):
+    try:
+        if True:
+            return 193
+        log.append(96)
+        log.append(38)
+    finally:
+        try:
+            log.append(97)
+            var w2 = -1
+            while w2 < 0:
+                w2 = w2 + 1
+                try:
+                    if w2 == 2:
+                        continue
+                    if w2 == 1:
+                        return 126
+                    if w2 == 1:
+                        throw 245
+                finally:
+                    if w2 == 0:
+                        throw 225
+            for i2 in range(0):
+                var w3 = -1
+                while w3 < -1:
+                    w3 = w3 + 1
+                    log.append(61)
+                    log.append(24)
+        finally:
+            if False:
+                return 133
+    log.append(54)
+    log.append(70)
+    log.append(999)
+var log21 = []
+var r21 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r21 == 999:
+            continue
+        r21 = p21(log21)
+        log21.append(["r", r21])
+    catch as e:
+        r21 = "uncaught " + String(e)
+    finally:
+        log21.append(-1)
+io.print(21, r21, log21)
+var p22 = InlineFunction(log):
+    if True:
+        return 171
+    log.append(999)
+var log22 = []
+var r22 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r22 == 999:
+            continue
+        r22 = p22(log22)
+        log22.append(["r", r22])
+    catch as e:
+        r22 = "uncaught " + String(e)
+    finally:
+        log22.append(-1)
+io.print(22, r22, log22)
+var p23 = InlineFunction(log):
+    for i0 in range(2):
+        if i0 == 2:
+            throw 232
+    if False:
+        throw 297
+    log.append(6)
+    log.append(999)
+var log23 = []
+var r23 = None
+for outer in range(2):
+    try:
+        if outer == 1 and r23 == 999:
+            continue
+        r23 = p23(log23)
+        log23.append(["r", r23])
+    catch as e:
+        r23 = "uncaught " + String(e)
+    finally:
+        log23.append(-1)
+io.print(23, r23, log23)

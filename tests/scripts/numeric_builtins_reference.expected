@@ -147,9 +147,9 @@ None == 0 => False
 None == None => True
 "1" == 1 => False
 1 < "a" => ERR unsupported operand type 'String' for comparison with 'Integer'
-None < 1 => ERR type 'None' does not support this binary operator
-True < 2 => ERR type 'Bool' does not support this binary operator
-False < True => ERR type 'Bool' does not support this binary operator
+None < 1 => ERR type 'None' does not support the binary operator '<' with 'Integer'
+True < 2 => ERR type 'Bool' does not support the binary operator '<' with 'Integer'
+False < True => ERR type 'Bool' does not support the binary operator '<' with 'Bool'
 (1.0).compare(1.0 + 1e-10) => True
 (1.0).compare(1.1) => False
 (1.0).compare(1.5, abs_tol = 1.0) => True

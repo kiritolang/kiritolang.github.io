@@ -1,0 +1,141 @@
+# Unpacking (too few/many values, a star anywhere, strings and dicts, left-to-right assignment of targets), switch
+# (matching by type and value: 1, 1.0, True and "1" are distinct; -0.0 equals 0.0; a non-scalar subject or NaN goes
+# to default; limits of Integer labels; non-ASCII and NUL labels) and assert (the value thrown; not evaluated when true).
+var io = import("io")
+var show = Function(tag, thunk):
+    try:
+        io.print(tag, thunk())
+    catch as e:
+        io.print(tag, "ERR", e)
+var u1 = Function():
+    var a, b = [1]
+    return [a, b]
+show(1, u1)
+var u2 = Function():
+    var a, b = [1, 2, 3]
+    return [a, b]
+show(2, u2)
+var u3 = Function():
+    var a, *b, c = [1]
+    return [a, b, c]
+show(3, u3)
+var u4 = Function():
+    var a, *b, c = [1, 2]
+    return [a, b, c]
+show(4, u4)
+var u5 = Function():
+    var *a, = []
+    return a
+show(5, u5)
+var u6 = Function():
+    var a, b = "xy"
+    return [a, b]
+show(6, u6)
+var u7 = Function():
+    var a, b = {"k": 1, "j": 2}
+    return [a, b]
+show(7, u7)
+var u8 = Function():
+    var a, b = 5
+    return [a, b]
+show(8, u8)
+var u9 = Function():
+    var xs = [1, 2]
+    xs[0], xs[1] = xs[1], xs[0]
+    return xs
+show(9, u9)
+var u10 = Function():
+    var xs = [0, 0]
+    var i = 0
+    i, xs[i] = 1, 9
+    return [i, xs]
+show(10, u10)
+var u11 = Function():
+    var r = []
+    for a, *b in [[1, 2, 3], [4], "xy"]:
+        r.append([a, b])
+    return r
+show(11, u11)
+var u12 = Function():
+    var r = []
+    for a, b in [[1, 2], [3]]:
+        r.append([a, b])
+    return r
+show(12, u12)
+var u13 = Function():
+    var only, = [7]
+    return only
+show(13, u13)
+var u14 = Function():
+    var only, = [7, 8]
+    return only
+show(14, u14)
+var u16 = Function():
+    var a, b = b, 1
+    return a
+show(16, u16)
+var u17 = Function():
+    var a = 1
+    var b = 2
+    a, b = b, a
+    return [a, b]
+show(17, u17)
+# switch
+var sw = Function(v):
+    switch v:
+        case 1:
+            return "int1"
+        case 1.0:
+            return "float1"
+        case True:
+            return "true"
+        case "1":
+            return "str1"
+        case None:
+            return "none"
+        case -0.0:
+            return "negzero"
+        default:
+            return "default"
+show(18, Function(): return [sw(1), sw(1.0), sw(True), sw("1"), sw(None), sw(0.0), sw(-0.0), sw(0), sw(False), sw([1]), sw(Float("nan"))])
+var sw2 = Function(v):
+    switch v:
+        case 0.0:
+            return "zero"
+    return "none-matched"
+show(19, Function(): return [sw2(0.0), sw2(-0.0), sw2(0)])
+var sw3 = Function(v):
+    switch v:
+        case 2**62, 9223372036854775807, -9223372036854775808:
+            return "big"
+        case 9007199254740993:
+            return "2^53+1"
+    return "no"
+show(20, Function(): return [sw3(2**62), sw3(9223372036854775807), sw3(-9223372036854775808), sw3(9007199254740993), sw3(9007199254740992), sw3(9007199254740993.0)])
+var sw4 = Function(v):
+    switch v:
+        case "é":
+            return "e-acute"
+        case "":
+            return "empty"
+        case "a\x00b":
+            return "nul"
+    return "no"
+show(21, Function(): return [sw4("é"), sw4(""), sw4("a\x00b"), sw4("a")])
+# assert
+var as1 = Function(x):
+    assert x
+    return "ok"
+show(22, Function(): return as1(0))
+show(23, Function(): return as1([1]))
+var as2 = Function():
+    assert False, [1, 2]
+show(24, as2)
+var as3 = Function():
+    assert False, None
+show(25, as3)
+var cnt = [0]
+var as4 = Function():
+    assert True, cnt.append(1)
+    return cnt
+show(26, as4)

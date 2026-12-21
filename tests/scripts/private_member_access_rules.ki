@@ -1,0 +1,59 @@
+# Private members: a closure or a lambda made inside a method keeps the method's access; a sibling or an unrelated
+# class has none; a base reads what a subclass set; _str_-style and trailing-underscore names are public.
+var io = import("io")
+var show = Function(tag, thunk):
+    try:
+        io.print(tag, thunk())
+    catch as e:
+        io.print(tag, "ERR", e)
+class Base:
+    var _init_ = Function(self):
+        self._x = "bx"
+    var _helper = Function(self): return "helped"
+    var viaClosure = Function(self):
+        var g = Function(): return self._x
+        return g()
+    var viaLambdaLater = Function(self):
+        return Function(o): return o._x
+    var callHelper = Function(self): return self._helper()
+class A(Base):
+    var peek = Function(self, other): return other._x
+class B(Base):
+    pass
+show(1, Function(): return Base().viaClosure())
+show(2, Function(): return Base().viaLambdaLater()(Base()))
+show(3, Function(): return Base()._helper())
+show(4, Function(): return Base().callHelper())
+show(5, Function(): return A().peek(B()))
+show(6, Function(): return A().peek(A()))
+show(7, Function(): return hasattr(Base(), "_x"))
+var leaked = Base().viaLambdaLater()
+show(8, Function(): return leaked(Base()))
+class Unrelated:
+    var _x = "ux"
+    var peek = Function(self, other): return other._x
+show(9, Function(): return Unrelated().peek(Base()))
+show(10, Function(): return Unrelated().peek(Unrelated()))
+var m = Base().callHelper
+show(11, Function(): return m())
+class C(Base):
+    var _init_ = Function(self):
+        self._super_()._init_()
+        self._y = self._x + "!"
+    var both = Function(self): return [self._x, self._y]
+show(12, Function(): return C().both())
+class Up:
+    var readsSub = Function(self): return self._sub
+class Down(Up):
+    var _init_ = Function(self):
+        self._sub = "sub-private"
+show(13, Function(): return Down().readsSub())
+class Dunder:
+    var _str_ = Function(self): return "dunder is public"
+show(14, Function(): return Dunder()._str_())
+class Trailing:
+    var _init_ = Function(self):
+        self.x_ = 1
+        self.__ = 2
+        self._ = 3
+show(15, Function(): return [Trailing().x_, Trailing().__, Trailing()._])

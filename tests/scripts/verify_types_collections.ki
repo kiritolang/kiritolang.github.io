@@ -189,8 +189,8 @@ assert {1, 2, 3} > {1, 2} and not ({1, 2} > {1, 2}), "set > proper superset"
 assert {1, 2} >= {1, 2} and {1, 2, 3} >= {1}, "set >= superset"
 assert not ({1, 2} < {2, 3}) and not ({1, 2} > {2, 3}), "incomparable sets: neither < nor >"
 # operator forms require a Set on the RHS (unlike the iterable-accepting methods)
-assert raises_msg(Function(): return {1, 2} - [1], "does not support this binary operator"), "set - non-Set raises"
-assert raises_msg(Function(): return {1, 2} < [1, 2, 3], "does not support this binary operator"), "set < non-Set raises"
+assert raises_msg(Function(): return {1, 2} - [1], "does not support the binary operator"), "set - non-Set raises"
+assert raises_msg(Function(): return {1, 2} < [1, 2, 3], "does not support the binary operator"), "set < non-Set raises"
 
 # ============================================================ SET — apply
 assert sorted(List({1, 2, 3}.apply(Function(x): return x * 10))) == [10, 20, 30], "set apply"

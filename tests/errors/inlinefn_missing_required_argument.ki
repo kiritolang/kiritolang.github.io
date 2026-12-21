@@ -1,0 +1,3 @@
+# A call of a guaranteed inline that cannot bind is a compile error naming the InlineFunction.
+var f = InlineFunction(a, b): return a - b
+var r = f(1)
