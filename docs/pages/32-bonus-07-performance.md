@@ -20,34 +20,34 @@ All times in milliseconds (mean ± stddev, 10 runs).
 
 | category | workload | Kirito 2.0.0 | Kirito 1.17.1 | Lua 5.1 | Python 3 |
 |---|---|---|---|---|---|
-| recursion | `fib(30)` | 321.7 ± 6.89 | 416.9 ± 7.17 | 45.56 ± 0.46 | 63.29 ± 0.46 |
-| recursion | `ackermann(3,6)` | 40.50 ± 0.46 | 46.94 ± 0.52 | 3.31 ± 0.12 | 19.34 ± 0.76 |
-| loops | `sum_loop` | 140.3 ± 3.45 | 193.2 ± 1.84 | 13.08 ± 0.03 | 46.06 ± 0.24 |
-| loops | `float_loop` | 255.4 ± 0.58 | 341.0 ± 5.85 | 16.67 ± 0.26 | 60.08 ± 0.95 |
-| loops | `nested_loop` | 48.73 ± 1.15 | 66.51 ± 0.54 | 4.24 ± 0.08 | 16.59 ± 0.26 |
-| loops | `collatz` | 455.8 ± 14.49 | 478.7 ± 12.78 | 77.50 ± 0.19 | 105.6 ± 1.65 |
-| loops | `gcd_loop` | 184.5 ± 2.21 | 196.2 ± 1.28 | 22.73 ± 0.41 | 39.65 ± 0.54 |
-| algorithms | `sieve` | 643.7 ± 7.42 | 724.3 ± 2.55 | 58.68 ± 1.83 | 112.1 ± 6.83 |
-| algorithms | `quicksort` | 1295 ± 21.58 | 1298 ± 8.75 | 419.0 ± 2.32 | 194.3 ± 2.08 |
-| algorithms | `matmul_manual` | 333.4 ± 9.74 | 384.4 ± 2.25 | 43.17 ± 0.23 | 83.05 ± 1.11 |
-| lists | `list_build` | 462.9 ± 4.21 | 462.9 ± 1.22 | 54.33 ± 2.89 | 40.43 ± 0.14 |
-| lists | `list_sum` | 728.8 ± 7.25 | 923.4 ± 6.25 | 139.0 ± 0.47 | 312.1 ± 57.83 |
-| lists | `list_sort` | 915.9 ± 12.71 | 935.5 ± 8.41 | 216.3 ± 1.74 | 253.2 ± 8.24 |
-| dicts/sets | `dict_build` | 207.3 ± 4.07 | 259.5 ± 0.67 | 57.87 ± 0.12 | 74.08 ± 0.72 |
-| dicts/sets | `dict_lookup_int` | 150.4 ± 0.62 | 189.8 ± 1.64 | 15.81 ± 0.03 | 59.03 ± 0.82 |
-| dicts/sets | `dict_lookup_str` | 348.8 ± 2.06 | 385.2 ± 9.04 | 212.8 ± 18.05 | 146.1 ± 0.91 |
-| dicts/sets | `set_ops` | 391.0 ± 3.97 | 440.2 ± 5.05 | 34.23 ± 0.11 | 77.75 ± 0.60 |
-| strings | `str_concat` | 141.2 ± 2.74 | 153.0 ± 1.14 | 33.88 ± 0.23 | 21.84 ± 0.24 |
-| strings | `str_split_join` | 93.66 ± 0.65 | 94.57 ± 0.98 | 99.65 ± 0.63 | 17.89 ± 0.10 |
-| strings | `str_search` | 62.04 ± 0.50 | 61.60 ± 0.49 | 83.63 ± 0.21 | 6.34 ± 0.10 |
-| OO | `method_call` | 142.6 ± 10.26 | 204.8 ± 2.18 | 20.91 ± 0.18 | 29.79 ± 0.57 |
-| OO | `attr_rw` | 92.62 ± 1.52 | 102.3 ± 0.61 | 13.59 ± 0.18 | 23.60 ± 0.42 |
-| OO | `object_create` | 169.8 ± 1.70 | 185.9 ± 0.88 | 31.45 ± 0.18 | 34.66 ± 0.46 |
-| OO | `poly_dispatch` | 73.58 ± 1.01 | 112.5 ± 1.44 | 10.92 ± 0.16 | 16.12 ± 0.17 |
-| functional | `map_filter` | 54.41 ± 0.58 | 734.6 ± 2.08 | 5.95 ± 0.21 | 12.88 ± 0.57 |
-| functional | `zip_loop` | 22.26 ± 0.36 | 969.4 ± 13.28 | 4.12 ± 0.11 | 9.74 ± 0.37 |
-| functional | `enumerate_loop` | 23.56 ± 0.17 | 295.1 ± 3.67 | 5.13 ± 0.15 | 10.80 ± 0.23 |
-| functional | `min_key` | 15.48 ± 0.23 | 42.72 ± 1.29 | 6.50 ± 0.05 | 8.57 ± 0.14 |
+| recursion | `fib(30)` | 331.5 ± 11.72 | 421.0 ± 6.73 | 45.53 ± 0.60 | 62.74 ± 0.60 |
+| recursion | `ackermann(3,6)` | 37.17 ± 1.65 | 47.17 ± 1.33 | 3.37 ± 0.10 | 18.97 ± 0.60 |
+| loops | `sum_loop` | 180.6 ± 84.37 | 193.8 ± 1.70 | 13.33 ± 0.26 | 46.34 ± 0.66 |
+| loops | `float_loop` | 266.7 ± 10.31 | 342.3 ± 4.43 | 16.48 ± 0.13 | 61.73 ± 0.39 |
+| loops | `nested_loop` | 51.69 ± 1.13 | 70.03 ± 1.88 | 4.40 ± 0.28 | 17.16 ± 1.19 |
+| loops | `collatz` | 310.5 ± 2.61 | 479.8 ± 3.69 | 78.34 ± 0.67 | 105.2 ± 0.77 |
+| loops | `gcd_loop` | 137.5 ± 0.72 | 194.5 ± 3.42 | 22.52 ± 0.07 | 39.55 ± 0.40 |
+| algorithms | `sieve` | 659.2 ± 6.29 | 710.3 ± 9.04 | 58.57 ± 1.12 | 114.1 ± 6.38 |
+| algorithms | `quicksort` | 1329 ± 15.78 | 1353 ± 21.01 | 418.9 ± 2.85 | 193.6 ± 2.98 |
+| algorithms | `matmul_manual` | 337.5 ± 4.55 | 386.0 ± 1.38 | 42.98 ± 0.29 | 84.15 ± 1.52 |
+| lists | `list_build` | 473.1 ± 6.78 | 475.2 ± 1.82 | 52.14 ± 1.21 | 40.20 ± 0.29 |
+| lists | `list_sum` | 803.4 ± 28.30 | 962.1 ± 38.02 | 139.0 ± 0.60 | 290.9 ± 9.91 |
+| lists | `list_sort` | 888.6 ± 29.73 | 945.8 ± 21.57 | 219.4 ± 1.90 | 263.8 ± 3.93 |
+| dicts/sets | `dict_build` | 208.6 ± 3.43 | 241.2 ± 9.20 | 54.84 ± 0.15 | 73.86 ± 0.81 |
+| dicts/sets | `dict_lookup_int` | 155.4 ± 1.14 | 188.0 ± 1.46 | 15.86 ± 0.02 | 57.90 ± 0.62 |
+| dicts/sets | `dict_lookup_str` | 364.3 ± 6.54 | 375.3 ± 3.54 | 212.5 ± 1.49 | 148.1 ± 6.36 |
+| dicts/sets | `set_ops` | 413.6 ± 11.45 | 440.5 ± 4.73 | 34.29 ± 0.23 | 76.07 ± 0.35 |
+| strings | `str_concat` | 146.4 ± 2.07 | 154.2 ± 3.94 | 34.15 ± 0.43 | 21.79 ± 0.11 |
+| strings | `str_split_join` | 100.1 ± 3.49 | 97.11 ± 1.01 | 100.1 ± 0.38 | 18.19 ± 0.15 |
+| strings | `str_search` | 62.97 ± 0.50 | 62.81 ± 0.80 | 84.73 ± 1.00 | 6.29 ± 0.10 |
+| OO | `method_call` | 139.1 ± 2.03 | 206.0 ± 4.66 | 21.21 ± 0.52 | 29.20 ± 0.50 |
+| OO | `attr_rw` | 96.77 ± 1.74 | 102.6 ± 2.07 | 13.61 ± 0.11 | 23.96 ± 0.79 |
+| OO | `object_create` | 177.3 ± 2.40 | 190.8 ± 1.31 | 32.17 ± 1.06 | 34.74 ± 1.00 |
+| OO | `poly_dispatch` | 76.21 ± 0.73 | 117.3 ± 2.52 | 11.03 ± 0.16 | 15.97 ± 0.16 |
+| functional | `map_filter` | 49.11 ± 1.11 | 743.8 ± 9.71 | 5.94 ± 0.18 | 13.10 ± 1.64 |
+| functional | `zip_loop` | 23.55 ± 0.15 | 995.5 ± 14.97 | 4.07 ± 0.05 | 9.99 ± 0.52 |
+| functional | `enumerate_loop` | 24.75 ± 0.39 | 299.2 ± 1.16 | 5.06 ± 0.09 | 11.10 ± 0.92 |
+| functional | `min_key` | 16.65 ± 1.49 | 44.15 ± 1.55 | 6.57 ± 0.30 | 9.20 ± 1.59 |
 
 `map_filter`, `zip_loop` and `enumerate_loop` improved most because iterating lazily over a container took
 time quadratic in its length in 1.17.1; it is linear now. Their ratio therefore grows with the size of the
@@ -60,10 +60,10 @@ Access cost is O(1) in every runtime — flat from 1000 to 10000 members.
 
 | workload | N | Kirito 2.0.0 | Kirito 1.17.1 | Lua 5.1 | Python 3 |
 |---|---|---|---|---|---|
-| `class_attr` (400k reads) | 1000 | 53.93 ± 0.46 | 68.22 ± 0.86 | 8.70 ± 0.61 | 30.66 ± 1.35 |
-| `class_attr` (400k reads) | 10000 | 56.35 ± 0.29 | 70.82 ± 0.36 | 12.17 ± 0.48 | 33.64 ± 1.71 |
-| `class_method` (400k calls) | 1000 | 130.2 ± 0.87 | 203.7 ± 1.23 | 21.60 ± 10.08 | 45.66 ± 1.17 |
-| `class_method` (400k calls) | 10000 | 135.3 ± 0.37 | 212.3 ± 5.17 | 19.65 ± 0.17 | 49.43 ± 2.32 |
+| `class_attr` (400k reads) | 1000 | 57.75 ± 8.88 | 69.46 ± 0.14 | 8.53 ± 0.07 | 31.38 ± 1.82 |
+| `class_attr` (400k reads) | 10000 | 57.13 ± 1.24 | 73.16 ± 2.27 | 12.14 ± 0.68 | 33.10 ± 1.26 |
+| `class_method` (400k calls) | 1000 | 137.3 ± 8.30 | 208.1 ± 1.18 | 18.25 ± 0.19 | 47.37 ± 2.22 |
+| `class_method` (400k calls) | 10000 | 137.9 ± 2.55 | 219.8 ± 7.58 | 19.66 ± 0.16 | 48.52 ± 1.16 |
 
 ## Numeric / stdlib workloads (Kirito only)
 
@@ -72,13 +72,13 @@ equivalent, so only the two Kirito versions are shown (default GC cadence).
 
 | workload | Kirito 2.0.0 | Kirito 1.17.1 |
 |---|---|---|
-| `tensor_add` (20k elems, ×800) | 65.48 ± 0.89 | 92.36 ± 2.74 |
-| `tensor_sum` (20k elems, ×2000) | 23.98 ± 0.32 | 24.53 ± 0.33 |
-| `tensor_slice` (100×100, ×1500) | 46.49 ± 3.78 | 181.1 ± 4.84 |
-| `tensor_matmul` (64×64, ×150) | 6.77 ± 1.00 | 8.31 ± 0.95 |
-| `tensor_solve` (64×64, one right-hand side, ×300) | 8.88 ± 0.24 | 22.80 ± 0.27 |
-| `regex_match` (one-shot, ×30000) | 75.62 ± 2.86 | 81.84 ± 1.86 |
-| `isprime` (2‥199, ×20) | 0.47 ± 0.02 | 0.52 ± 0.01 |
+| `tensor_add` (20k elems, ×800) | 67.47 ± 0.44 | 93.14 ± 0.65 |
+| `tensor_sum` (20k elems, ×2000) | 24.18 ± 0.20 | 24.63 ± 0.20 |
+| `tensor_slice` (100×100, ×1500) | 44.66 ± 0.44 | 176.7 ± 1.37 |
+| `tensor_matmul` (64×64, ×150) | 5.88 ± 0.11 | 7.42 ± 0.06 |
+| `tensor_solve` (64×64, one right-hand side, ×300) | 7.20 ± 0.20 | 22.95 ± 0.27 |
+| `regex_match` (one-shot, ×30000) | 77.81 ± 3.51 | 89.75 ± 19.49 |
+| `isprime` (2‥199, ×20) | 0.48 ± 0.01 | 0.51 ± 0.02 |
 
 ## What is optimized
 
@@ -141,7 +141,9 @@ passed or stored. Called from another function or passed on as a value, a named 
 - **`for a, b in zip(xs, ys):` and `for i, x in enumerate(xs):`** fill the loop variables without building a List for each
   pair. A starred target needs the List.
 - **Integer and Float arithmetic and comparisons**, when both operands have the same type, take a short path through the
-  interpreter. Integers from -256 to 256 exist once and are never allocated.
+  interpreter: `+ - *` and `< <= > >=` for both, and `== != // %` for Integers. It is the same computation as the
+  general one, which still reports every error (an overflow, a division by zero) with its place. Integers from -256 to
+  256 exist once and are never allocated.
 - **String keys** remember their hash, so looking up the same String object again does not read the text again.
 - **Tensors** run their inner loops over plain contiguous memory. Operands of the same shape are fastest; broadcasting
   costs extra work for each element. `matmul` takes four rows at a time, and `tensor.solve` factorizes the matrix
@@ -152,7 +154,7 @@ Before it starts a script, `ki` also reads it once for warnings; `-w` skips that
 ### Turning inlining off
 
 `ki --no-inline`, or the environment variable `KIRITO_NO_INLINE` (set to any non-empty value), disables inlining in the main program
-and in `parallel` workers. Use it for debugging: an inlined call has no frame in a traceback or in `sys.traceback()`, and
-the switch brings the frames back. It also turns every `InlineFunction` into a plain `Function`, without its restrictions.
+and in `parallel` workers. An inlined call shows the same frames in a traceback and in `sys.traceback()` as a real call,
+so the switch is rarely needed for debugging; it makes a step-by-step comparison possible. It also turns every `InlineFunction` into a plain `Function`, without its restrictions.
 The language rules that make inlining possible hold either way, above all that a nested function cannot
 [rebind a captured variable](language-guide.html#functions).

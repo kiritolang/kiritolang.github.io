@@ -465,8 +465,8 @@ helper, the name may not be set.
 `--no-inline` (or `KIRITO_NO_INLINE`) **demotes** every `InlineFunction` to a plain `Function` for the
 whole run — the guarantee and all the above restrictions lift, so a program may compile under
 `--no-inline` and fail by default (or vice-versa). This is the one intentional asymmetry, provided as a
-debugging escape hatch. An inlined call is not its own stack frame, so it does not appear in a
-`sys.traceback()` — by design; `--no-inline` restores the frames.
+debugging escape hatch. An inlined call has no stack frame at run time, but an error inside it still shows
+the frames a real call would have, in the traceback and in `sys.traceback()`.
 
 ## Packing and unpacking
 

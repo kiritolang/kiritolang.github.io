@@ -2051,8 +2051,8 @@ off.
 ### The inlining switch
 
 Kirito inlines certain calls at compile time (see the [performance reference](bonus-07-performance.html)).
-Inlining never changes results, so the switch exists only for debugging: with it off, every call has its own frame in
-a traceback, as with `ki --no-inline`.
+Inlining never changes results, and an error inside an inlined call shows the same traceback frames either way, so the
+switch exists only for debugging, as `ki --no-inline` does.
 
 ```cpp
 vm.setInliningEnabled(false);   // before running any code
@@ -2241,8 +2241,8 @@ struct TraceFrame {
 std::string formatTraceback(const std::vector<TraceFrame>&);   // "Traceback (most recent call last): ..."
 ```
 
-The frames of an error are innermost first; `formatTraceback` prints the outermost first. An inlined call has no
-frame of its own.
+The frames of an error are innermost first; `formatTraceback` prints the outermost first. An inlined call contributes the
+frame a real call would have.
 
 ### Numeric helpers (in `common.hpp`)
 
