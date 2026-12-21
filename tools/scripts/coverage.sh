@@ -15,7 +15,7 @@
 # usage or a misconfigured environment.
 set -euo pipefail
 
-usage() { sed -n '2,15p' "$0"; }
+usage() { sed -n '2,/^set -euo/p' "$0" | grep '^#' | cut -c3-; }
 die() { echo "coverage.sh: $1" >&2; exit "${2:-1}"; }
 
 JOBS=4
