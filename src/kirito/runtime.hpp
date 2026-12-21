@@ -629,7 +629,7 @@ inline bool extremumReplaces(KiritoVM& vm, Handle bestKey, Handle key, bool want
     return wantMax ? kiLessThan(vm, bestKey, key) : kiLessThan(vm, key, bestKey);
 }
 inline std::string emptyExtremumError(bool wantMax) {
-    return std::string(wantMax ? "max" : "min") + "() arg is an empty sequence";
+    return wantMax ? "max() arg is an empty sequence" : "min() arg is an empty sequence";
 }
 
 inline Handle ListVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
