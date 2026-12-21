@@ -279,13 +279,15 @@ public:
 namespace cpx {
 
 inline constexpr std::size_t kMaxElems = 16ull * 1024 * 1024;
-inline std::unique_ptr<ComplexMatrixVal> makeMatrix(std::size_t r, std::size_t c, cdouble fill = cdouble(0.0, 0.0)) {
+inline void requireMatrixSize(std::size_t r, std::size_t c) {
     if (c != 0 && r > kMaxElems / c) throw KiritoError("ComplexMatrix too large");
+}
+inline std::unique_ptr<ComplexMatrixVal> makeMatrix(std::size_t r, std::size_t c, cdouble fill = cdouble(0.0, 0.0)) {
+    requireMatrixSize(r, c);
     return std::make_unique<ComplexMatrixVal>(r, c, fill);
 }
 inline std::unique_ptr<ComplexMatrixVal> fromTensor(tensor::Tensor<cdouble> tt) {
-    if (tt.ndim() == 2 && tt.shape[1] != 0 && tt.shape[0] > kMaxElems / tt.shape[1])
-        throw KiritoError("ComplexMatrix too large");
+    if (tt.ndim() == 2) requireMatrixSize(tt.shape[0], tt.shape[1]);
     return std::make_unique<ComplexMatrixVal>(std::move(tt));
 }
 
@@ -317,6 +319,7 @@ inline Handle ComplexMatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rh
         if (op == BinOp::Mul) {
             if (other) {  // matrix product (the inner product of two vectors is `u.dot(v)`, not `u * v`)
                 if (cols() != other->rows()) throw KiritoError("ComplexMatrix multiply: inner dimensions differ");
+                cpx::requireMatrixSize(rows(), other->cols());   // before the product is computed
                 return vm.alloc(cpx::fromTensor(tensor::matmul(t, other->t)));
             }
             cdouble s = cpx::asComplex(vm, rhs, "ComplexMatrix scalar");  // scalar (Complex/number)
@@ -509,7 +512,7 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
         if (r64 < 0 || c64 < 0) throw KiritoError("ComplexMatrix _setstate_: dimensions must be non-negative");
         std::size_t r = toSize(r64);
         std::size_t c = toSize(c64);
-        if (c != 0 && r > cpx::kMaxElems / c) throw KiritoError("ComplexMatrix too large");
+        cpx::requireMatrixSize(r, c);
         std::vector<cdouble> data;
         for (Value e : items[2].items()) {
             auto p = e.items();   // guard: a corrupt/hand-crafted state could give a short pair

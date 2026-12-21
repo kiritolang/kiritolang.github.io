@@ -102,13 +102,15 @@ inline double numOf(KiritoVM& vm, Handle h) {
 // Cap total element count so a hostile/absurd dimension throws a catchable error instead of an
 // uncaught std::bad_alloc (which would terminate the VM). ~16M doubles = 128 MB is plenty for CPU.
 inline constexpr std::size_t kMaxMatrixElems = 16ull * 1024 * 1024;
-inline std::unique_ptr<MatrixVal> make(std::size_t r, std::size_t c, double fill = 0.0) {
+inline void requireSize(std::size_t r, std::size_t c) {
     if (c != 0 && r > kMaxMatrixElems / c) throw KiritoError("Matrix too large");
+}
+inline std::unique_ptr<MatrixVal> make(std::size_t r, std::size_t c, double fill = 0.0) {
+    requireSize(r, c);
     return std::make_unique<MatrixVal>(r, c, fill);
 }
 inline std::unique_ptr<MatrixVal> fromTensor(tensor::Tensor<double> tt) {
-    if (tt.ndim() == 2 && tt.shape[1] != 0 && tt.shape[0] > kMaxMatrixElems / tt.shape[1])
-        throw KiritoError("Matrix too large");
+    if (tt.ndim() == 2) requireSize(tt.shape[0], tt.shape[1]);
     return std::make_unique<MatrixVal>(std::move(tt));
 }
 
@@ -127,6 +129,7 @@ inline Handle MatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
         if (op == BinOp::Mul) {
             if (other) {  // matrix multiply (the dot product of two vectors is `u.dot(v)`, not `u * v`)
                 if (cols() != other->rows()) throw KiritoError("Matrix multiply: inner dimensions differ");
+                mat::requireSize(rows(), other->cols());   // before the product is computed
                 return vm.alloc(mat::fromTensor(tensor::matmul(t, other->t)));
             }
             return vm.alloc(mat::fromTensor(tensor::scalarOp(t, mat::numOf(vm, rhs), '*')));  // scalar
@@ -312,7 +315,7 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         if (r64 < 0 || c64 < 0) throw KiritoError("Matrix _setstate_: negative dimension");
         std::size_t r = toSize(r64);
         std::size_t c = toSize(c64);
-        if (c != 0 && r > mat::kMaxMatrixElems / c) throw KiritoError("Matrix too large");
+        mat::requireSize(r, c);
         std::vector<double> data;
         for (Value e : items[2].items()) data.push_back(e.asFloat("element"));
         if (data.size() != r * c) throw KiritoError("Matrix _setstate_: data size does not match shape");
