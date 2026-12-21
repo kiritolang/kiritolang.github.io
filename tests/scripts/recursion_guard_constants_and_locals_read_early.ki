@@ -1,0 +1,70 @@
+# The call-depth guard ends runaway recursion (direct and mutual) with a catchable error, after which the
+# program keeps working; deep but valid expressions evaluate; repeated constants stay distinct values (an
+# Integer 1 and a Float 1.0 are never merged); and a function-local name read or rebound before its own `var`
+# runs is "not defined", never a silent read of an enclosing binding of the same name.
+var io = import("io")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+
+# 100 nested parentheses: under the parser's nesting bound in every build (250 under the sanitizers)
+io.print(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((0 + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1))
+io.print(((((1 + 2)) * ((3 + 4)))))
+
+var r = Function(n): return r(n + 1)
+io.print(attempt(Function(): return r(0)))
+var a = Function(n): return b(n)
+var b = Function(n): return a(n)
+io.print(attempt(Function(): return a(0)))
+# the guard leaves nothing behind: ordinary and moderately deep calls still work, and it trips again
+var count = Function(n): return 0 if n == 0 else 1 + count(n - 1)
+io.print("after the error", count(200), attempt(Function(): return r(0)))
+var inside = Function():
+    try:
+        return r(0)
+    catch as e:
+        return "caught inside a function: " + String(e)
+io.print(inside())
+
+var sum3 = Function():
+    var x = 7
+    var y = 7
+    var z = 7
+    return x + y + z
+io.print(sum3(), [1, 1, 1.0, 1.0], [type(1), type(1.0)], 1 == 1.0)
+var strs = Function():
+    var x = "x"
+    var y = "x"
+    return [x, y, x + y]
+io.print(strs(), 0.1 + 0.2 == 0.3, 0.1 + 0.2, -0.0, 0.0, [-0.0, 0.0])
+
+var x = 100
+var rebind = Function():
+    x = 5
+    var x = 7
+    return x
+io.print(attempt(rebind), "outer x unchanged:", x)
+var readlater = Function():
+    var y = z
+    var z = 1
+    return y
+io.print(attempt(readlater))
+var afterreturn = Function():
+    return q
+    var q = 1
+io.print(attempt(afterreturn))
+var loop = Function(n):
+    var s = 0
+    var i = 0
+    while i < n:
+        s = s + i
+        i = i + 1
+    return s
+io.print(loop(100), loop(0), loop(-5))
+var fac = Function(n):
+    if n <= 1:
+        return 1
+    return n * fac(n - 1)
+io.print(fac(5), fac(20), len([1, 2, 3]))

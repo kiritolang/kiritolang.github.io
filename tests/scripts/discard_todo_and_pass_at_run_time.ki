@@ -1,0 +1,25 @@
+# At run time `discard` still evaluates its expression (side effects happen; only the result is dropped, and an
+# error is not), while `todo` and `pass` do nothing: a function full of them returns normally. (Their
+# compile-time warnings are tested on the analyzer in C++, tests/unit/test_warnings.cpp.)
+var io = import("io")
+var log = []
+var f = Function():
+    log.append(1)
+    return 9
+discard f()
+discard f() + f()
+io.print(len(log))
+var g = Function():
+    pass
+    todo "later"
+    todo
+    return 7
+    pass
+io.print(g())
+var h = Function():
+    pass
+io.print(h())
+try:
+    discard [1][5]
+catch as e:
+    io.print("discard does not swallow errors:", e)

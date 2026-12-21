@@ -1,0 +1,25 @@
+# regex: the engine runs in linear time, so (a+)+b against 6000 a's (exponential for a backtracking engine)
+# answers at once, with the bound printed as a Bool so the golden does not depend on the machine; \x, \u and \U
+# escapes take code points up to U+10FFFF and reject one past it and anything larger, and an escape with too
+# few hex digits is an error.
+var io = import("io")
+var re = import("regex")
+var time = import("time")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var start = time.monotonic()
+var none = re.search("(a+)+b", "a" * 6000 + "c")
+var nested = re.search("(a*)*b", "a" * 6000)
+var hit = re.search("(a+)+b", "a" * 6000 + "b")
+io.print(none, nested, len(hit.group(0)), "under 5 seconds:", time.monotonic() - start < 5.0)
+
+io.print(attempt(Function(): return re.compile("\\UFFFFFFFF")))
+io.print(attempt(Function(): return re.compile("\\U00110000")))
+io.print(attempt(Function(): return re.compile("\\x4")))
+io.print(attempt(Function(): return re.compile("\\u004")))
+io.print(attempt(Function(): return re.compile("\\U0010FFF")))
+io.print(re.match("\\U0010FFFF", chr(1114111)).group(0) == chr(1114111), re.match("\\x41", "A").group(0), re.match("\\u0041", "A").group(0), re.match("\\U00000041", "A").group(0))
+io.print(re.match("\\x00", "\x00") != None, re.match("\\u00e9", "é").group(0), re.match("\\x41", "a"), re.match("\\x41", "a", re.IGNORECASE).group(0))

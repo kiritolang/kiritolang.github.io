@@ -1,7 +1,11 @@
+// The tensor engine (tensor.hpp) called directly: shapes, strides, broadcasting, the operations and their
+// errors, for Float and std::complex elements. C++ because the engine is internal; the Kirito tensor module is
+// tests/scripts/unit_tensor.ki, tensor_einsum_labels_backward_depth_and_gradient_warnings.ki and
+// tensor_tolist_keeps_its_leaves_through_collections.ki.
+#include <cmath>
 #include <complex>
-#include <iostream>
-#include <sstream>
 #include <string>
+#include <vector>
 
 #include "../check.hpp"
 #include "kirito.hpp"
@@ -10,8 +14,6 @@
 using namespace kirito;
 using tensor::Shape;
 using tensor::Tensor;
-
-static std::string evalStr(KiritoVM& vm, const std::string& src) { return vm.stringify(vm.runSource(src)); }
 
 int main() {
     // ===== the engine (tensor.hpp), tested directly =====================================
@@ -95,52 +97,6 @@ int main() {
     Tensor<cd> z({2, 2}, {cd(1, 1), cd(2, 0), cd(0, 1), cd(1, -1)});
     CHECK(tensor::determinant(z) == cd(2, -2));     // (1+i)(1-i) - 2i = 2 - 2i
     CHECK_THROWS_MSG(tensor::minAll(z), "min is not defined");                // complex is unordered
-
-    // ===== the Kirito `tensor` module: KiritoVM/runSource-driven value/error checks live in
-    // tests/scripts/unit_tensor.ki now. What stays here needs a C++-only capability the .ki golden
-    // runner can't express: capturing stderr (the warn-once checks below) or a per-VM
-    // setGcThreshold() (the GC regression further down). ==================================
-
-    // a non-differentiable op on a grad tensor warns once (to stderr)
-    {
-        std::ostringstream cap;
-        std::streambuf* old = std::cerr.rdbuf(cap.rdbuf());
-        KiritoVM wvm;
-        wvm.runSource("var T = import(\"tensor\")\nvar a = T.Tensor([1.0,2.0], requiresgrad=True)\ndiscard a.min()\ndiscard a.min()\n");
-        std::cerr.rdbuf(old);
-        std::string w = cap.str();
-        CHECK(w.find("not differentiable") != std::string::npos);             // warned
-        CHECK(w.find("min") != std::string::npos);
-        std::size_t first = w.find("min"), second = w.find("min", first + 1);
-        CHECK(second == std::string::npos);                                    // warned exactly once
-    }
-
-    // REGRESSION: a grad-tracking Float tensor combined with a Complex tensor/scalar yields a non-grad
-    // Complex result — the gradient breaks, so it must WARN (never silently detach), per the autograd
-    // contract "a gradient break is never silent".
-    {
-        std::ostringstream cap;
-        std::streambuf* old = std::cerr.rdbuf(cap.rdbuf());
-        KiritoVM wvm;
-        wvm.runSource("var T = import(\"tensor\")\nvar C = import(\"complex\")\n"
-                      "var a = T.Tensor([1.0,2.0], requiresgrad=True)\n"
-                      "var b = T.Tensor([C.of(1,1), C.of(2,2)], dtype=\"Complex\")\n"
-                      "discard a + b\n");
-        std::cerr.rdbuf(old);
-        CHECK(cap.str().find("not differentiable") != std::string::npos);      // did not silently detach
-    }
-
-    // GC regression: tolist() builds a nested List whose float leaves sit in a parent ListVal that
-    // is not yet in the arena. If those leaves aren't GC-rooted, a collection triggered mid-build by
-    // a sibling allocation reclaims them, yielding a stale handle (hit by Float-tensor image I/O).
-    // Force a collection before every allocation so the partial structure is maximally exposed.
-    {
-        KiritoVM gcvm;
-        gcvm.setGcThreshold(1);
-        CHECK(evalStr(gcvm, "var T = import(\"tensor\")\nvar t = T.arange(60.0).reshape([4,5,3])\nT.Tensor(t.tolist()) == t") == "True");
-        // and the leaf values survive intact (sum 0..59)
-        CHECK(evalStr(gcvm, "var T = import(\"tensor\")\nvar s = 0.0\nfor row in T.arange(60.0).reshape([4,5,3]).tolist():\n  for px in row:\n    for v in px:\n      s = s + v\ns") == "1770.0");
-    }
 
     return RUN_TESTS();
 }

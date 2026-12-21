@@ -1,0 +1,26 @@
+# The collection threshold has teeth, which the --gc-threshold 1 soak runs of other goldens rely on: the same
+# allocating program (3000 fresh nested Lists and Strings, none interned) collects thousands of times, major
+# collections included, at threshold 1 and at least ten times less at 100000000; KIRITO_GC_THRESHOLD does the
+# same as the option. The counts come from --gc-stats of a child `ki`.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var program = path.join(path.gettempdir(), "kirito_gc_threshold_changes_how_often_it_collects.ki")
+with io.open(program, "w") as f:
+    discard f.write("var xs = []\nvar i = 0\nwhile i < 3000:\n    xs.append([i, i + 1, \"s\" + String(i)])\n    i = i + 1\n")
+var counts = Function(options):
+    var r = sys.createprocess([path.executable, "--gc-stats"] + options + [program])
+    var stats = r["stderr"].strip()
+    var minor = Integer(stats.split("minor=")[1].split(" ")[0])
+    var major = Integer(stats.split("major=")[1].split(" ")[0])
+    return [r["code"], minor, major]
+var hot = counts(["--gc-threshold", "1"])
+var cold = counts(["--gc-threshold", "100000000"])
+io.print("exit codes", hot[0], cold[0])
+io.print("threshold 1 collects over 1000 times", hot[1] + hot[2] > 1000, "with major collections", hot[2] > 0)
+io.print("threshold 100000000 collects under a tenth as often", (cold[1] + cold[2]) * 10 < hot[1] + hot[2])
+sys.setenv("KIRITO_GC_THRESHOLD", "1")
+var env = counts([])
+sys.setenv("KIRITO_GC_THRESHOLD", "")
+io.print("KIRITO_GC_THRESHOLD=1 the same", env == hot)
+path.remove(program)

@@ -1,0 +1,13 @@
+False True True
+True True True
+False True
+True True True
+True True True True True True True
+True True True True False
+False False False False False True False True False False
+1 1 2 1
+1 b {1: 'b'}
+int True False
+False
+[9.00719925474099e+15, 9007199254740993] 9007199254740993 9.00719925474099e+15
+[-inf, -1, -0.5, 2, 2.5, 3, inf]

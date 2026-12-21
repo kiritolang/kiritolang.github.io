@@ -1,5 +1,10 @@
-#include <iostream>
-#include <sstream>
+// C++ because what is tested is the embedding API: a NativeModule installed with install<T>() and a
+// NativeClass constructor registered with registerGlobal, each then driven from Kirito. The language side
+// of modules (import caching, unknown modules, the type conversions, reading stdin) is the golden
+// tests/scripts/import_is_cached_and_conversions_read_input.ki.
+#include <cstdint>
+#include <memory>
+#include <span>
 #include <string>
 
 #include "../check.hpp"
@@ -10,19 +15,6 @@ using namespace kirito;
 static std::string evalStr(KiritoVM& vm, const std::string& src) {
     return vm.stringify(vm.runSource(src));
 }
-
-// Temporarily redirect std::cout / std::cin for the io tests.
-struct CoutCapture {
-    std::ostringstream oss;
-    std::streambuf* old = std::cout.rdbuf(oss.rdbuf());
-    ~CoutCapture() { std::cout.rdbuf(old); }
-};
-struct CinFeed {
-    std::istringstream iss;
-    std::streambuf* old;
-    explicit CinFeed(std::string s) : iss(std::move(s)), old(std::cin.rdbuf(iss.rdbuf())) {}
-    ~CinFeed() { std::cin.rdbuf(old); }
-};
 
 // A C++-authored module, registered exactly as a third party would.
 struct MathMod : NativeModule {
@@ -48,50 +40,6 @@ struct Point : NativeClass<Point> {
 };
 
 int main() {
-    // import returns a module; modules are per-VM singletons (same handle each time)
-    {
-        KiritoVM vm;
-        Handle m1 = vm.runSource("import(\"io\")");
-        Handle m2 = vm.runSource("import(\"io\")");
-        CHECK(m1 == m2);
-        CHECK(vm.arena().deref(m1).kind() == ValueKind::Module);
-        CHECK_THROWS(vm.runSource("import(\"nope\")"));
-    }
-
-    // io.print writes to stdout
-    {
-        KiritoVM vm;
-        CoutCapture cap;
-        vm.runSource("var io = import(\"io\")\nio.print(\"hi\")\n");
-        CHECK(cap.oss.str() == "hi\n");
-    }
-
-    // type conversions
-    {
-        KiritoVM vm;
-        CHECK(evalStr(vm, "Integer(\"42\")") == "42");
-        CHECK(evalStr(vm, "Integer(3.9)") == "3");
-        CHECK(evalStr(vm, "Float(\"1.5\")") == "1.5");
-        CHECK(evalStr(vm, "String(42)") == "42");
-        CHECK(evalStr(vm, "String(1 == 1)") == "True");
-        CHECK(evalStr(vm, "Bool(0)") == "False");
-        CHECK_THROWS(vm.runSource("Integer(\"abc\")"));
-    }
-
-    // the north-star program: input 5 -> "525"
-    {
-        CinFeed in("5\n");
-        KiritoVM vm;
-        CoutCapture cap;
-        vm.runSource(
-            "var io = import(\"io\")\n"
-            "var main = Function():\n"
-            "    var n = Integer(io.input())\n"
-            "    io.print(String(n) + String(n * n))\n"
-            "main()\n");
-        CHECK(cap.oss.str() == "525\n");
-    }
-
     // extension: a C++ NativeModule, driven from Kirito
     {
         KiritoVM vm;

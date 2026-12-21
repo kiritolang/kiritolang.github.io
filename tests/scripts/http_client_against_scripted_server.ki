@@ -1,0 +1,322 @@
+# The HTTP client and raw TCP sockets against a scripted server on 127.0.0.1 (moved from the C++ test_net): the
+# Response object, redirects, every verb, params/auth/headers, json/data/files bodies, cookies and Session,
+# chunked and gzip/deflate bodies, edge-case bodies, malformed responses, connection refused, a read timeout,
+# and a seeded 2000-sample round-trip fuzz. The server runs in a worker; requests the test inspects are put on
+# a Queue exactly as received. Each failure is printed with its message (the port printed as <port>).
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+var gzip = import("gzip")
+var zlib = import("zlib")
+var time = import("time")
+var random = import("random")
+
+# Serves one HTTP exchange per connection until /quit: reads the head and a Content-Length body, records the
+# request on `seen` if its path starts with /rec, then sends the scripted reply for the path (None: wait 3 s
+# without answering), else echoes the request as the body. Bytes are carried as latin-1 text.
+var serve = Function(fd, replies, seen):
+    var net = import("net")
+    var time = import("time")
+    var listener = net.fromfd(fd)
+    listener.settimeout(30)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(5)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode("latin-1")
+            if part == "":
+                break
+            request = request + part
+        var head = request.split("\r\n\r\n")[0]
+        var length = 0
+        for line in head.split("\r\n"):
+            if line.lower().startswith("content-length:"):
+                length = Integer(line.split(":")[1].strip())
+        while len(request) - len(head) - 4 < length:
+            request = request + c.recv().decode("latin-1")
+        target = head.split("\r\n")[0].split(" ")[1]
+        if target.startswith("/rec"):
+            seen.put(request)
+        if target in replies:
+            var reply = replies[target]
+            if reply == None:
+                time.sleep(3)
+            else:
+                discard c.send(reply)
+        else:
+            discard c.send(("HTTP/1.1 200 OK\r\nContent-Length: " + String(len(request)) + "\r\n\r\n" + request).encode("latin-1"))
+        c.close()
+
+# Accepts one connection, reads once, and sends back `prefix` followed by what it read.
+var echoonce = Function(fd, prefix):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    listener.settimeout(10)
+    var c = listener.accept()
+    c.settimeout(5)
+    var data = c.recv()
+    discard c.send(Bytes(prefix) + data)
+    c.close()
+    listener.close()
+
+# A String in its quoted form, as io.print shows it inside a List (escapes visible).
+var quoted = Function(x): return String([x])[1:-1]
+
+var PORT = [""]
+# With oswords, the operating system's wording at the end of the message (which differs between systems) is cut.
+var show = Function(label, f, oswords = False):
+    try:
+        io.print(label, f())
+    catch as e:
+        var message = String(e).replace(PORT[0], "<port>")
+        if oswords:
+            message = ":".join(message.split(":")[0:-1])
+        io.print(label, "throws:", message)
+
+var hexdigits = Function(n):
+    var out = ""
+    while n > 0:
+        out = "0123456789abcdef"[n % 16] + out
+        n = n // 16
+    return out if out != "" else "0"
+
+var chunked = Function(body, size):
+    var out = ""
+    var i = 0
+    while i < len(body):
+        var piece = body[i:i + size]
+        out = out + hexdigits(len(piece)) + "\r\n" + piece + "\r\n"
+        i = i + size
+    return out + "0\r\n\r\n"
+
+var ok = Function(body, extra = ""):
+    return "HTTP/1.1 200 OK\r\n" + extra + "Content-Length: " + String(len(body)) + "\r\n\r\n" + body
+
+# The header line `name` of a recorded request, as sent.
+var sentheader = Function(request, name):
+    for line in request.split("\r\n\r\n")[0].split("\r\n"):
+        if line.lower().startswith(name.lower() + ":"):
+            return line
+    return None
+var sentbody = Function(request): return request[len(request.split("\r\n\r\n")[0]) + 4:]
+var requestline = Function(request): return request.split("\r\n")[0]
+
+var listen = Function():
+    var s = net.socket()
+    s.bind("127.0.0.1", 0)
+    s.listen(64)
+    return s
+
+if argmain:
+    # --- raw TCP: the client sends, the server echoes with a prefix; recv gives Bytes, decode gives text ---
+    var el = listen()
+    var eport = el.getsockname()[1]
+    var echo = parallel.spawn(echoonce, el.detach(), "echo:")
+    var s = net.Socket()
+    s.settimeout(5)
+    s.connect("127.0.0.1", eport)
+    discard s.send("ping")
+    io.print("tcp echo", quoted(s.recvall().decode()))
+    s.close()
+    echo.join()
+    # --- raw TCP is binary-safe: NUL/0xFF/0x80/CR/LF bytes come back byte-exactly ---
+    el = listen()
+    eport = el.getsockname()[1]
+    echo = parallel.spawn(echoonce, el.detach(), "")
+    s = net.Socket()
+    s.settimeout(5)
+    s.connect("127.0.0.1", eport)
+    var sent = Bytes([0, 1, 255, 128, 10, 13, 0, 65])
+    io.print("tcp send count", s.send(sent))
+    var back = s.recvall()
+    io.print("tcp binary", type(back), back == sent, len(back))
+    s.close()
+    echo.join()
+
+    var listener = listen()
+    var port = String(listener.getsockname()[1])
+    PORT[0] = port
+    var base = "http://127.0.0.1:" + port
+    var payload = "the quick brown fox jumps over the lazy dog, repeatedly. "
+    var k = 0
+    while k < 4:
+        payload = payload + payload
+        k = k + 1
+    var manyheaders = "HTTP/1.1 200 OK\r\n"
+    for i in range(1000):
+        manyheaders = manyheaders + "X-H" + String(i) + ": v" + String(i) + "\r\n"
+    manyheaders = manyheaders + "Content-Length: 2\r\n\r\nok"
+    var big = "Z" * (256 * 1024)
+    var terminator = "line1\r\n\r\nline2\r\n\r\nend"
+    var replies = {
+        "/basic": "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Test: yes\r\nContent-Length: 10\r\n\r\nHello HTTP",
+        "/created": "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 21\r\n\r\n{\"ok\": true, \"n\": 42}",
+        "/abc": "HTTP/1.1 200 OK\r\nX-K: v\r\nContent-Length: 3\r\n\r\nabc",
+        "/start": "HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\n\r\n",
+        "/final": ok("arrived"),
+        "/loop": "HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n",
+        "/cookie": "HTTP/1.1 200 OK\r\nSet-Cookie: sid=abc123; Path=/\r\nContent-Length: 0\r\n\r\n",
+        "/login": "HTTP/1.1 200 OK\r\nSet-Cookie: sid=xyz; Path=/\r\nContent-Length: 2\r\n\r\n#1",
+        "/rec/home": ok("#2"),
+        "/rec/x": ok("ok"),
+        "/rec/v": "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+        "/chunked": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=1\r\nHello\r\n6\r\n World\r\n0\r\n\r\n",
+        "/chunked-empty": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+        "/gzip": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + String(len(gzip.compress(Bytes(payload)))) + "\r\n\r\n") + gzip.compress(Bytes(payload)),
+        "/deflate": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\nContent-Length: " + String(len(zlib.deflate(Bytes(payload)))) + "\r\n\r\n") + zlib.deflate(Bytes(payload)),
+        "/deflate-zlib": Bytes("HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\nContent-Length: " + String(len(zlib.compress(Bytes(payload)))) + "\r\n\r\n") + zlib.compress(Bytes(payload)),
+        "/404": "HTTP/1.1 404 Not Found\r\nContent-Length: 3\r\n\r\nno!",
+        "/204": "HTTP/1.1 204 No Content\r\nX-Empty:    spaced   \r\nContent-Length: 0\r\n\r\n",
+        "/close-delimited": "HTTP/1.1 200 OK\r\n\r\nbody-without-length",
+        "/big": ok(big),
+        "/terminator": ok(terminator),
+        "/many": manyheaders,
+        "/g/no-status-line": "not an http response at all",
+        "/g/no-code": "HTTP/1.1\r\n\r\n",
+        "/g/no-colon": "HTTP/1.1 200\r\nbroken-header-no-colon\r\n\r\nx",
+        "/g/bad-chunk-size": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nZZZ\r\nnot-hex",
+        "/g/bad-gzip": "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\nnot-gzip-data",
+        "/g/empty": "",
+        "/stall": None}
+
+    # --- the seeded fuzz: status, body (printable ASCII, 0..1499 bytes) and framing (plain, chunked, gzip) ---
+    var rng = random.Random(20261221)
+    var codes = [200, 201, 202, 204, 400, 403, 404, 418, 451, 500, 503]
+    var printable = ""
+    for i in range(4000):
+        printable = printable + chr(32 + rng.randint(0, 94))
+    var fuzz = []
+    var framings = [0, 0, 0]
+    for i in range(2000):
+        var status = codes[rng.randint(0, len(codes) - 1)]
+        var start = rng.randint(0, 2500)
+        var body = printable[start:start + rng.randint(0, 1499)]
+        var mode = rng.randint(0, 2)
+        framings[mode] = framings[mode] + 1
+        var head = "HTTP/1.1 " + String(status) + " S\r\n"
+        var reply = None
+        if mode == 1:
+            reply = head + "Transfer-Encoding: chunked\r\n\r\n" + chunked(body, 1 + rng.randint(0, 63))
+        elif mode == 2:
+            var gz = gzip.compress(Bytes(body))
+            reply = Bytes(head + "Content-Encoding: gzip\r\nContent-Length: " + String(len(gz)) + "\r\n\r\n") + gz
+        else:
+            reply = head + "Content-Length: " + String(len(body)) + "\r\n\r\n" + body
+        replies["/f/" + String(i)] = reply
+        fuzz.append([status, body])
+    io.print("fuzz framings plain/chunked/gzip", framings)
+
+    var seen = parallel.Queue()
+    var server = parallel.spawn(serve, listener.detach(), replies, seen)
+
+    # --- Response fields, case-insensitive header(), json() ---
+    var r = net.get(base + "/basic")
+    io.print("basic", r.status, quoted(r.text), r.header("x-test"), r.header("content-type"), r.headers["X-Test"])
+    r = net.get(base + "/created")
+    var j = r.json()
+    io.print("created", r.status, r.ok, r.reason, r.header("CONTENT-TYPE"), j["n"], j["ok"])
+    # --- Dict-style indexing, and an unknown key ---
+    r = net.get(base + "/abc")
+    io.print("indexing", r["status"], r["body"], r["reason"], r["ok"], r["headers"]["X-K"])
+    show("unknown key", Function(): return r["nope"])
+    # --- redirects: a relative Location is followed; a loop stops after maxredirects with the last 302 ---
+    r = net.get(base + "/start")
+    io.print("redirect", r.status, r.text, r.url.endswith("/final"))
+    io.print("redirect loop", net.get(base + "/loop", {"maxredirects": 3}).status)
+
+    # --- params, basic auth and a custom header reach the wire ---
+    r = net.put(base + "/rec/x", {"params": {"a": "1"}, "auth": ["user", "pass"], "headers": {"X-Foo": "bar"}})
+    var req = seen.get(timeout = 5)
+    io.print("put", r.status, requestline(req))
+    io.print("put", sentheader(req, "Authorization"), sentheader(req, "X-Foo"))
+    # --- every verb hits the wire under its own name ---
+    for verb in ["post", "delete", "patch", "head", "options"]:
+        r = net.request(verb.upper(), base + "/rec/v")
+        io.print(verb, r.status, requestline(seen.get(timeout = 5)))
+    # --- json= sets the body and its Content-Type; data= form-encodes a Dict ---
+    discard net.post(base + "/rec/v", {"json": {"name": "ada"}})
+    req = seen.get(timeout = 5)
+    io.print("json", sentheader(req, "Content-Type"), sentbody(req))
+    discard net.post(base + "/rec/v", {"data": {"a": "1", "b": "x y"}})
+    req = seen.get(timeout = 5)
+    io.print("data", sentheader(req, "Content-Type"), sentbody(req))
+    # --- multipart upload of a text file and of raw Bytes (the bytes themselves, never the b'...' repr) ---
+    discard net.post(base + "/rec/v", {"files": {"f": ["data.txt", "file-content-here"]}})
+    req = seen.get(timeout = 5)
+    io.print("multipart", sentheader(req, "Content-Type").startswith("Content-Type: multipart/form-data; boundary="),
+             "filename=\"data.txt\"" in req, "file-content-here" in req)
+    discard net.post(base + "/rec/v", {"files": {"f": ["b.bin", Bytes([0, 1, 255, 254, 66])]}})
+    req = seen.get(timeout = 5)
+    io.print("multipart bytes", "filename=\"b.bin\"" in req, Bytes([0, 1, 255, 254, 66]).decode("latin-1") in req,
+             "b'\\x00" in req)
+
+    # --- cookies: Set-Cookie lands in response.cookies; a Session keeps cookies and default headers ---
+    io.print("cookie", net.get(base + "/cookie").cookies["sid"])
+    var session = net.Session()
+    session.headers["X-App"] = "kirito"
+    io.print("login", session.get(base + "/login").text)
+    r = session.get(base + "/rec/home")
+    req = seen.get(timeout = 5)
+    io.print("session", r.text, r.cookies["sid"], sentheader(req, "Cookie"), sentheader(req, "X-App"))
+
+    # --- transfer and content encodings are decoded ---
+    io.print("chunked", quoted(net.get(base + "/chunked").text))
+    io.print("chunked empty", quoted(net.get(base + "/chunked-empty").text))
+    for enc in ["/gzip", "/deflate", "/deflate-zlib"]:
+        r = net.get(base + enc)
+        io.print(enc, r.text == payload, len(r.text))
+
+    # --- raiseforstatus throws on a 4xx; ok is False ---
+    r = net.get(base + "/404")
+    io.print("404", r.ok, r.status, r.text)
+    show("raiseforstatus", Function(): return r.raiseforstatus())
+
+    # --- edge-case bodies ---
+    r = net.get(base + "/204")
+    io.print("204", r.status, quoted(r.text), quoted(r.header("X-Empty")))
+    io.print("close-delimited", quoted(net.get(base + "/close-delimited").text))
+    r = net.get(base + "/big")
+    io.print("256 KiB", len(r.text), r.text == big)
+    io.print("terminator in body", net.get(base + "/terminator").text == terminator)
+    r = net.get(base + "/many")
+    io.print("1000 headers", len(r.headers), r.header("x-h500"), r.header("X-H999"), r.header("x-h0"))
+
+    # --- malformed responses: a Response or a clean error, never a crash ---
+    for g in ["no-status-line", "no-code", "no-colon", "bad-chunk-size", "bad-gzip", "empty"]:
+        var fetch = Function():
+            var resp = net.get(base + "/g/" + g)
+            return [resp.status, resp.text]
+        show(g, fetch)
+
+    # --- the fuzz: every sample comes back with its status and body (a 204 has no body, RFC 9112 6.3) ---
+    var good = 0
+    var bad = []
+    for i in range(2000):
+        r = net.get(base + "/f/" + String(i))
+        var want = "" if fuzz[i][0] == 204 else fuzz[i][1]
+        if r.status == fuzz[i][0] and r.text == want:
+            good = good + 1
+        elif len(bad) < 5:
+            bad.append([i, r.status, fuzz[i][0], len(r.text), len(want)])
+    io.print("fuzz round trips", good, bad)
+
+    # --- a read timeout ends a stalled request well before the server gives up ---
+    var t0 = time.monotonic()
+    show("read timeout", Function(): return net.get(base + "/stall", {"timeout": 0.2}).status, oswords = True)
+    io.print("timeout under 1.5 s", time.monotonic() - t0 < 1.5)
+    discard net.get(base + "/quit")
+    server.join()
+
+    # --- nothing listening: connection refused ---
+    var dead = listen()
+    var deadport = String(dead.getsockname()[1])
+    dead.close()
+    PORT[0] = deadport
+    show("refused", Function(): return net.get("http://127.0.0.1:" + deadport + "/").status, oswords = True)
+
+    # --- URL helpers and validation, before any connection ---
+    io.print("quote", net.quote("a b/c"), net.unquote("a%20b%2Fc"))
+    show("ftp", Function(): return net.get("ftp://example.com"))
+    show("not a url", Function(): return net.get("not a url"))

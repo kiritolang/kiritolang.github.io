@@ -1,7 +1,7 @@
 # Serialization round-trip + USE: dump a value graph, load it back, and keep computing with the
 # result — proving the reconstructed state is fully functional, not just present. Runs every shape
-# through BOTH codecs (dump = binary, serialize = text). The cross-VM "fresh VM" variant lives in the
-# C++ test_vm_serialization (two KiritoVMs); this golden pins the in-VM round-trip + behaviour.
+# through BOTH codecs (dump = binary, serialize = text). The fresh-process variant is
+# serialized_graphs_load_in_a_fresh_process.ki; this golden pins the in-VM round-trip + behaviour.
 var io = import("io")
 var dump = import("dump")
 var serialize = import("serialize")

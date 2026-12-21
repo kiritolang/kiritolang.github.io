@@ -1,0 +1,14 @@
+# tensor.tolist builds a nested List whose Float leaves sit in a parent List the collector cannot see yet; a
+# collection triggered by a sibling allocation once reclaimed them (a stale handle, hit by Float-tensor image
+# I/O). The suite also runs this golden with --gc-threshold 1, a collection before every allocation.
+var io = import("io")
+var T = import("tensor")
+var t = T.arange(60.0).reshape([4, 5, 3])
+var nested = t.tolist()
+io.print(T.Tensor(nested) == t, len(nested), len(nested[0]), len(nested[0][0]), nested[3][4][2])
+var s = 0.0
+for row in T.arange(60.0).reshape([4, 5, 3]).tolist():
+    for px in row:
+        for v in px:
+            s = s + v
+io.print(s, T.zeros([0]).tolist(), T.zeros([2, 0]).tolist(), T.full([1, 1, 1], -0.0).tolist())

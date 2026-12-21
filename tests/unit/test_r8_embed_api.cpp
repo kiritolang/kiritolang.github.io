@@ -24,8 +24,7 @@
 //      contrast (see the FINDING note in that block).
 //   7. runRepl persistent scope vs runSource fresh scope: a binding from one runRepl line is visible on
 //      the next, and is isolated from a fresh runSource module scope. Plus setArgs -> arglist/argmain.
-//   8. Parse/nesting depth guard throws a catchable KiritoError (never crashes the host) for pathological
-//      bracket- and paren-nesting; and the call-depth guard (setMaxCallDepth) throws on deep recursion.
+//   8. The call-depth guard set with setMaxCallDepth throws a catchable error on deep recursion.
 //   9. Registry isolation across VMs: classRegistry (registerClass/findClass), the deserializer registry,
 //      registerSourceModule, and the import module cache are all per-VM — nothing leaks between two VMs.
 #include <array>
@@ -370,23 +369,10 @@ int main() {
     }
 
     // ============================================================================================
-    // 8) Parse/nesting + call-depth guards throw a catchable KiritoError (never crash the host).
+    // 8) The setMaxCallDepth knob: the call-depth guard throws a catchable KiritoError at the configured depth.
+    //    (Pathological parse nesting is in names_are_resolved_before_the_program_runs.ki.)
     // ============================================================================================
     {
-        KiritoVM vm;
-        // Pathological nesting is rejected with a KiritoError, not a stack overflow.
-        bool bracketErr = false;
-        try { vm.runSource(std::string(6000, '[')); }
-        catch (const KiritoError&) { bracketErr = true; }
-        CHECK(bracketErr);
-
-        std::string parens = "1";
-        for (int i = 0; i < 6000; ++i) parens = "(" + parens + ")";
-        bool parenErr = false;
-        try { vm.runSource(parens); }
-        catch (const KiritoError&) { parenErr = true; }
-        CHECK(parenErr);
-
         // The call-depth guard throws a catchable "maximum recursion depth exceeded" (no native overflow).
         KiritoVM rvm;
         rvm.setMaxCallDepth(64);   // small cap so the test is fast

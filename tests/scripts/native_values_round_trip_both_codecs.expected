@@ -1,0 +1,23 @@
+Matrix True True Matrix Matrix
+Matrix True True Matrix Matrix
+Matrix True True Matrix Matrix
+Matrix True True Matrix Matrix
+Complex True True Complex Complex
+Complex True True Complex Complex
+ComplexMatrix True True ComplexMatrix ComplexMatrix
+DateTime True True DateTime DateTime
+DateTime True True DateTime DateTime
+Tensor True True Tensor Tensor
+Tensor True True Tensor Tensor
+-0.0 -0.0 -0.0 -0.0
+True False
+7 False
+True True
+error: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+error: cannot serialize type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+error: cannot serialize type 'File' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+error: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'Regex' (define _getstate_/_setstate_ to make it serializable)

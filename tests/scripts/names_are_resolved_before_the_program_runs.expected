@@ -1,0 +1,23 @@
+[1, '', "<prog>:3:1: error: name 'undefined_xyz' is not defined"]
+[1, '', "<prog>:3:9: error: name 'undefined_xyz' is not defined"]
+[1, '', "<prog>:3:1: error: name 'x' is not defined"]
+[1, '', "<prog>:3:10: error: name 'missing_arg' is not defined"]
+[1, '', "<prog>:3:28: error: name 'never_defined' is not defined"]
+[1, '', "<prog>:4:5: error: name 'dead_ref' is not defined"]
+[1, '', "<prog>:3:24: error: name 'never2' is not defined"]
+[1, '', "<prog>:3:11: error: name 'never3' is not defined"]
+[1, '', "<prog>:4:32: error: name 'deeply_missing' is not defined"]
+[1, '', "<prog>:4:36: error: name 'undefined_in_method' is not defined"]
+[1, '', "<prog>:3:22: error: name 'missing_default' is not defined"]
+[1, '', "<prog>:4:9: error: name 'bad_name' is not defined"]
+[1, '', "<prog>:3:24: error: duplicate parameter name 'a'"]
+1  expression nested too deeply
+1  expression nested too deeply
+120 True False 1 7 15 3 [0, 1, 2] True
+6 [['a', 1]] early read of a later local: compiles
+3 B<A> 7
+catch binds x
+with binds 1
+0 True
+10 HI []
+caught: name 'maybe' is not defined

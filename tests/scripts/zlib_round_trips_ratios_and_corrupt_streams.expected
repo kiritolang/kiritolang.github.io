@@ -1,0 +1,33 @@
+True True True
+10000 x's True True
+raw deflate True True
+stored block ABCDE
+error: zlib: invalid stored block lengths
+adler32 1 103547413 300286872 1
+bools round-trips True big True non-empty True
+dict round-trips True big True non-empty True
+floats round-trips True big True non-empty True
+huge round-trips True big True non-empty True
+large round-trips True big True non-empty True
+medium round-trips True big True non-empty True
+nested round-trips True big True non-empty True
+records round-trips True big True non-empty True
+small round-trips True big True non-empty True
+strings round-trips True big True non-empty True
+tiny round-trips True big True non-empty True
+zeros round-trips True big True non-empty True
+zeros under 5% True
+entropy order True True True True
+strings beat large ints True small at most 0.85 of large True
+random bytes True True no shrink True bounded growth True
+all byte values True True
+random sizes round-trip 40 of 40
+error: zlib: unsupported zlib compression method
+error: zlib: zlib data too short
+error: zlib: invalid block type
+error: zlib: invalid block type
+error: compress expects a String or Bytes
+error: adler32 expects a String or Bytes
+error: zlib: zlib checksum mismatch (corrupt data)
+error: zlib: unexpected end of deflate stream
+AAABBBCCC True

@@ -1,0 +1,4 @@
+exit codes 0 0
+threshold 1 collects over 1000 times True with major collections True
+threshold 100000000 collects under a tenth as often True
+KIRITO_GC_THRESHOLD=1 the same True

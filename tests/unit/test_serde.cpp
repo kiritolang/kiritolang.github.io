@@ -2,6 +2,7 @@
 // factory: a tiny mutable native type round-trips through both the text (`serialize`) and binary
 // (`dump`) codecs, including when shared/aliased inside a container. This validates the "native side"
 // of object serialization; user-class instance coverage lives in tests/scripts/spec_serialization.ki.
+// C++ because the native type and its registerDeserializer factory are embedding API.
 #include <memory>
 #include <span>
 #include <string>

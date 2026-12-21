@@ -1,0 +1,17 @@
+# complex.zeros / ones / identity reject a negative dimension (never a huge or garbage allocation); zero is a
+# legal, empty matrix and a non-square shape is legal.
+var io = import("io")
+var c = import("complex")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+io.print(attempt(Function(): return c.zeros(-1, 3)))
+io.print(attempt(Function(): return c.zeros(2, -3)))
+io.print(attempt(Function(): return c.ones(-2, 2)))
+io.print(attempt(Function(): return c.ones(2, -1)))
+io.print(attempt(Function(): return c.identity(-4)))
+io.print(attempt(Function(): return c.identity(-9223372036854775808)))
+io.print(c.zeros(2, 2).trace() == 0, c.identity(3).trace() == 3, c.ones(2, 2).trace() == 2, c.ones(2, 3).shape())
+io.print(c.zeros(0, 0).shape(), c.identity(0).shape(), c.zeros(0, 3).shape(), c.ones(3, 0).shape())

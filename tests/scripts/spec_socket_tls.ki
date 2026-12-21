@@ -1,6 +1,6 @@
 # Socket-level TLS (starttls / istls / cipher) — the BUILD-INDEPENDENT surface: input validation and
-# the non-TLS-build behavior. A real TLS handshake needs an in-process OpenSSL server and lives in the
-# C++ test (tools/tests/unit/test_net_tls.cpp, TLS builds only); this file runs under EVERY preset
+# the non-TLS-build behavior. A real TLS handshake needs a TLS server and lives in
+# tls_client_against_python_server.ki and spec_net_tls.ki (TLS builds only); this file runs under EVERY preset
 # (incl. the TLS-off asan/tsan builds), so it must not require a server or a TLS build.
 var net = import("net")
 var io = import("io")
@@ -39,7 +39,7 @@ if net.tlsenabled:
 
 # --- TLS availability branch ---
 if net.tlsenabled:
-    # A real upgrade needs a server (see test_net_tls.cpp). Here: the surface exists and istls stays
+    # A real upgrade needs a server (see tls_client_against_python_server.ki). Here: the surface exists and istls stays
     # False until a successful handshake; starttls on an UNCONNECTED socket fails cleanly (no crash).
     assert raises(Function(): return net.Socket().starttls(serverhostname = "example.com", verify = False)), "starttls on an unconnected socket throws"
     assert net.Socket().istls == False, "istls is False before any handshake"

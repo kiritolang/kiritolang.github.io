@@ -454,6 +454,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   depth limit (a placeholder cannot reuse an enclosing quote, so the third level is already an error), and a
   fused `filter` with a side-effecting predicate was a parse error in both inlining modes; the goldens check
   what they meant to.
+- The same move for 33 more C++ test files: 20 new goldens, and 6 C++ files are gone (the network client, TLS
+  client, module fuzz, native-value serialization, string-literal fuzz and cross-VM serialization tests).
+  Loading a dump or serialize blob in a fresh VM is now checked in a child `ki`; `tests/net_tls_server.py`
+  serves the TLS client cases (chunked, gzip, large bodies, a byte echo, a STARTTLS greeting, hostile peers) on
+  ports it chooses itself and names in a file (`--portfile`), since a guessed port can be taken.
 - Test runners: a golden's temporary directory is also its `TMP` and `TEMP`, not only `TMPDIR`. The
   `--no-inline` runs of the goldens limited to 60 s are limited too, and every other golden and error case
   stops after 600 s instead of CTest's 1500 s.

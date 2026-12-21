@@ -1,0 +1,49 @@
+# Native stdlib values (Matrix, vector, Complex, complex Matrix, DateTime, Tensor, Random) round-trip unchanged
+# through both graph codecs, serialize (text) and dump (binary). DateTime is equal by instant and hashable;
+# Random continues its exact stream after a checkpoint; resource-like natives (Socket, BytesIO, file, Regex)
+# are refused with an error naming the type, by both codecs, never a crash.
+var io = import("io")
+var ser = import("serialize")
+var dmp = import("dump")
+var matrix = import("matrix")
+var complex = import("complex")
+var time = import("time")
+var tensor = import("tensor")
+var random = import("random")
+var net = import("net")
+var regex = import("regex")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+for v in [matrix.Matrix([[1.0, 2.0], [3.0, 4.0]]), matrix.vector([1.0, 2.0, 3.0]), matrix.identity(5),
+          matrix.Matrix([[-0.0, 1e300], [-1e-300, 0.5]]), complex.of(1.5, -2.5), complex.of(0.0, -0.0),
+          complex.Matrix([[complex.of(1.0, 2.0)]]), time.make(2021, 6, 15, 8, 30, 0), time.make(1970, 1, 1),
+          tensor.Tensor([[1.0, 2.0], [3.0, 4.0]]), tensor.zeros([0])]:
+    var t = ser.loads(ser.dumps(v))
+    var d = dmp.loads(dmp.dumps(v))
+    io.print(type(v), t == v, d == v, type(t), type(d))
+
+# == cannot see the sign of zero, so print the restored elements
+var signed = matrix.Matrix([[-0.0, 1.0]])
+io.print(ser.loads(ser.dumps(signed)).get(0, 0), dmp.loads(dmp.dumps(signed)).get(0, 0), dmp.loads(dmp.dumps(complex.of(0.0, -0.0))).im, ser.loads(ser.dumps(complex.of(0.0, -0.0))).im)
+io.print(time.make(2000, 1, 1) == time.make(2000, 1, 1), time.make(2000, 1, 1) == time.make(2000, 1, 2))
+var byday = {time.make(2000, 1, 1): 7}
+io.print(byday[time.make(2000, 1, 1)], time.make(2000, 1, 2) in byday)
+
+var r = random.Random(5)
+discard r.random()
+var blob = dmp.dumps(r)
+var text = ser.dumps(r)
+var a = r.randint(0, 1000000)
+io.print(a == dmp.loads(blob).randint(0, 1000000), a == ser.loads(text).randint(0, 1000000))
+
+var path = import("path")
+var scratch = path.join(path.gettempdir(), "kirito_native_values_round_trip_both_codecs.txt")
+var file = io.open(scratch, "w")
+for v in [net.Socket(), io.BytesIO(), file, regex.compile("a")]:
+    io.print(attempt(Function(): return ser.dumps(v)))
+    io.print(attempt(Function(): return dmp.dumps(v)))
+file.close()
+path.remove(scratch)

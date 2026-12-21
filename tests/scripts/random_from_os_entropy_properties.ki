@@ -1,0 +1,55 @@
+# random's OS-entropy functions (randombytes, randomhex, randomurlsafe, randombelow): the output is
+# unpredictable, so only properties are printed: lengths and defaults, alphabets (lower-case hex; URL-safe base64
+# without padding), 5000 128-bit tokens without a collision, randombelow within range over a large modulus, every
+# value of randombelow(16) seen in 32000 draws with a chi-square well under the 99.9% bound for 15 degrees of
+# freedom (37.7; 50 is the loose bound used), and each bad count rejected with its message.
+var io = import("io")
+var random = import("random")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var only = Function(text, alphabet):
+    for ch in text:
+        if not (ch in alphabet):
+            return False
+    return True
+
+io.print("hasentropy", random.hasentropy())
+io.print("randombytes", type(random.randombytes()), len(random.randombytes()), len(random.randombytes(16)), len(random.randombytes(0)), len(random.randombytes(1000)))
+var hex = random.randomhex(64)
+io.print("randomhex", len(random.randomhex()), len(random.randomhex(20)), len(random.randomhex(0)), len(hex), only(hex, "0123456789abcdef"))
+var safe = random.randomurlsafe(48)
+io.print("randomurlsafe", len(safe), only(safe, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), len(random.randomurlsafe(0)))
+io.print("two 32-byte draws differ", random.randombytes(32) != random.randombytes(32))
+var seen = Set()
+for i in range(5000):
+    seen.add(random.randomhex(16))
+io.print("distinct tokens", len(seen))
+
+io.print("randombelow(1)", random.randombelow(1))
+var counts = [0] * 16
+var outside = 0
+for i in range(32000):
+    var v = random.randombelow(16)
+    if v < 0 or v >= 16:
+        outside = outside + 1
+    else:
+        counts[v] = counts[v] + 1
+var chi2 = 0.0
+for c in counts:
+    chi2 = chi2 + (c - 2000) * (c - 2000) / 2000
+io.print("randombelow(16): outside", outside, "every value seen", min(counts) > 0, "chi-square under 50", chi2 < 50.0)
+var big = 0
+for i in range(1000):
+    var v = random.randombelow(1000000007)
+    if v >= 0 and v < 1000000007:
+        big = big + 1
+io.print("randombelow(1000000007) in range", big, type(random.randombelow(9223372036854775807)))
+
+for f in [Function(): return random.randombytes(-1), Function(): return random.randomhex(-5),
+          Function(): return random.randomurlsafe(-1), Function(): return random.randombytes(999999999999),
+          Function(): return random.randombelow(0), Function(): return random.randombelow(-10),
+          Function(): return random.randombytes("4"), Function(): return random.randombelow(1.5)]:
+    io.print(attempt(f))

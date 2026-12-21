@@ -1,8 +1,7 @@
 # Native stdlib modules after the Value-API rewrite: round-trip invariants, wrong-type/wrong-arity
 # error behavior (converted from tests/unit/test_modules_fuzz.cpp — the pure run-a-script-check-a-
-# value cases). The randomized fuzz loop (4000 iterations over an mt19937_64-driven RNG with an
-# in-C++ crash-count oracle) has no static golden and stays in the C++ suite (see TRIMMED note
-# there). Runs identically with `ki` and `ki --no-inline`.
+# value cases). The randomized fuzz loop is stdlib_functions_survive_random_arguments.ki.
+# Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 
 # ===== round-trip invariants =====

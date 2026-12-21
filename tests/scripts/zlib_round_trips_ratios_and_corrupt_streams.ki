@@ -1,0 +1,93 @@
+# zlib: compress/decompress and raw deflate/inflate round-trip (empty, one byte, all 256 byte values, seeded random
+# Bytes); a stored block whose NLEN is not ~LEN is rejected; adler32 matches known values. Twelve dump-serialized
+# payloads round-trip and their compression ratios follow their entropy (the relations are printed, not sizes).
+# Random bytes do not shrink and grow by at most 10% + 64 bytes. Corrupt streams, a reserved block type, a bad
+# checksum and wrong argument types throw with their message; concatenated gzip members decompress in order.
+var io = import("io")
+var z = import("zlib")
+var gzip = import("gzip")
+var hash = import("hash")
+var dump = import("dump")
+var random = import("random")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+
+io.print(z.decompress(z.compress("hello world")) == "hello world", z.decompress(z.compress("")) == "", z.decompress(z.compress("a")) == "a")
+var xs = "x" * 10000
+var cx = z.compress(xs)
+io.print("10000 x's", len(cx) < 100, z.decompress(cx) == xs)
+var fox = "The quick brown fox " * 20
+io.print("raw deflate", z.inflate(z.deflate(fox)) == fox, z.inflate(z.deflate("")) == "")
+io.print("stored block", z.inflate(Bytes([1, 5, 0, 250, 255, 65, 66, 67, 68, 69])).decode())
+io.print(attempt(Function(): return z.inflate(Bytes([1, 5, 0, 0, 0, 65, 66, 67, 68, 69]))))
+io.print("adler32", hash.adler32(""), hash.adler32("hello"), hash.adler32("Wikipedia"), hash.adler32(Bytes([])))
+
+var measure = Function(v):
+    var b = dump.dumps(v)
+    var c = z.compress(b)
+    return [len(b), len(c), dump.loads(z.decompress(c)) == v]
+var ints = Function(hi):
+    var rng = random.Random(20250530)
+    var v = []
+    for i in range(20000):
+        v.append(rng.randint(0, hi))
+    return v
+var fill = Function(n, f):
+    var out = []
+    for i in range(n):
+        out.append(f(i))
+    return out
+var built = Function(make):
+    var rng = random.Random(20250530)
+    return make(rng)
+var samples = {
+    "zeros": [0] * 20000, "tiny": ints(15), "small": ints(100), "medium": ints(10000), "large": ints(1000000000),
+    "huge": ints(9000000000000000000),
+    "bools": built(Function(rng): return fill(20000, Function(i): return rng.randint(0, 1) == 1)),
+    "floats": built(Function(rng): return fill(20000, Function(i): return rng.random())),
+    "strings": built(Function(rng): return fill(20000, Function(i): return ["alpha", "beta", "gamma", "delta"][rng.randint(0, 3)])),
+    "records": built(Function(rng): return fill(8000, Function(i): return {"id": i, "score": rng.randint(0, 100), "ok": rng.randint(0, 1) == 1})),
+    "nested": built(Function(rng): return fill(4000, Function(i): return [rng.randint(0, 50), [rng.randint(0, 50), rng.randint(0, 50)]]))}
+var dict = {}
+var drng = random.Random(20250530)
+for i in range(10000):
+    dict["k" + String(i)] = drng.randint(0, 100)
+samples["dict"] = dict
+var pct = {}
+for name in sorted(samples.keys()):
+    var m = measure(samples[name])
+    pct[name] = 100.0 * m[1] / m[0]
+    io.print(name, "round-trips", m[2], "big", m[0] > 1000, "non-empty", m[1] > 0)
+io.print("zeros under 5%", pct["zeros"] < 5.0)
+io.print("entropy order", pct["zeros"] < pct["tiny"], pct["tiny"] < pct["small"], pct["small"] < pct["large"], pct["large"] < pct["huge"])
+io.print("strings beat large ints", pct["strings"] < pct["large"], "small at most 0.85 of large", pct["small"] <= pct["large"] * 0.85)
+
+var rng = random.Random(99)
+var noise = Bytes(fill(50000, Function(i): return rng.randint(0, 255)))
+# measured on the Bytes themselves: dump writes Bytes in a larger form that is itself compressible
+var cn = z.compress(noise)
+io.print("random bytes", z.decompress(cn) == noise, measure(noise)[2], "no shrink", 100.0 * len(cn) / len(noise) > 99.0, "bounded growth", len(cn) <= len(noise) * 1.10 + 64)
+
+var every = Bytes(range(256))
+io.print("all byte values", z.decompress(z.compress(every)) == every, z.inflate(z.deflate(every * 3)) == every * 3)
+var trials = random.Random(7)
+var good = 0
+for trial in range(40):
+    var data = Bytes(fill(trials.randint(0, 2000), Function(i): return trials.randint(0, 255)))
+    if z.decompress(z.compress(data)) == data:
+        good = good + 1
+io.print("random sizes round-trip", good, "of 40")
+
+io.print(attempt(Function(): return z.decompress("not zlib data")))
+io.print(attempt(Function(): return z.decompress("")))
+io.print(attempt(Function(): return z.decompress(Bytes([120, 156, 255, 255, 255, 255, 255, 255, 255, 255]))))
+io.print(attempt(Function(): return z.inflate(Bytes([255, 255, 255]))))
+io.print(attempt(Function(): return z.compress(42)))
+io.print(attempt(Function(): return hash.adler32([1, 2])))
+var c = z.compress("important data")
+io.print(attempt(Function(): return z.decompress(c[0:len(c) - 1] + "\x00")))
+io.print(attempt(Function(): return z.decompress(c[0:len(c) - 1])))
+io.print(gzip.decompress(gzip.compress("AAA") + gzip.compress("BBB") + gzip.compress("CCC")), gzip.decompress(gzip.compress("")) == "")

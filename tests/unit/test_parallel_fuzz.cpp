@@ -2,6 +2,8 @@
 // transfer path that spawn/Queue rely on). Structural fidelity is checked by comparing the two VMs'
 // stringifications. Graphs use only order-deterministic kinds (scalars / List / Dict) so the
 // comparison is exact across arenas.
+// C++ because it builds the graphs with makeInt/makeString/... and moves them with dispatcher Queues between
+// two KiritoVMs in one process; Kirito-level transfer through workers is in the parallel goldens.
 
 #include <cstddef>
 #include <random>

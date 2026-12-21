@@ -1,0 +1,17 @@
+hasentropy True
+randombytes Bytes 32 16 0 1000
+randomhex 64 40 0 128 True
+randomurlsafe 64 True 0
+two 32-byte draws differ True
+distinct tokens 5000
+randombelow(1) 0
+randombelow(16): outside 0 every value seen True chi-square under 50 True
+randombelow(1000000007) in range 1000 Integer
+error: randombytes: count must be non-negative
+error: randomhex: count must be non-negative
+error: randomurlsafe: count must be non-negative
+error: randombytes: count too large
+error: randombelow: n must be positive
+error: randombelow: n must be positive
+error: randombytes n expected Integer, got 'String'
+error: randombelow n expected Integer, got 'Float'

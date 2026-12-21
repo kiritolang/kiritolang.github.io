@@ -1,0 +1,88 @@
+# Seeded fuzz over stdlib functions: random short strings (printable ASCII, quotes and backslashes included)
+# and random Integers (small, negative, and anywhere in the 64-bit range) go to functions that parse,
+# decompress, hash or allocate. Every call must return a value or throw a catchable error; a crash ends the
+# program and fails the golden. The tally per function is deterministic for the seed.
+# Each batch of 100 calls runs in a fresh `ki`: the collector counts allocations, not the bytes a native value
+# holds, so a run of discarded large matrices with nothing else allocated would otherwise pile up past the
+# memory limit (and an exhausted allocation is not a catchable error).
+var io = import("io")
+var random = import("random")
+var hash = import("hash")
+var zlib = import("zlib")
+var json = import("json")
+var math = import("math")
+var matrix = import("matrix")
+var net = import("net")
+var serialize = import("serialize")
+var time = import("time")
+var sys = import("sys")
+var path = import("path")
+var me = "tests/scripts/stdlib_functions_survive_random_arguments.ki"
+
+var batches = 40
+var perbatch = 100
+var seed = 20240601 if len(arglist) == 0 else 20240601 + Integer(arglist[0])
+
+var r = random.Random(seed)
+var text = Function():
+    var s = ""
+    for k in range(r.randint(0, 11)):
+        s = s + chr(r.randint(33, 122))
+    return s
+var number = Function():
+    var v = r.randint(0, 4999)
+    if r.randint(0, 3) == 0:
+        v = -v
+    if r.randint(0, 7) == 0:
+        v = r.randint(-9223372036854775808, 9223372036854775807)
+    return v
+var ops = [
+    ["hash.sha256", Function(): return hash.sha256(text())],
+    ["zlib.decompress", Function(): return zlib.decompress(text())],
+    ["zlib.compress", Function(): return zlib.compress(text())],
+    ["json.parse", Function(): return json.parse(text())],
+    ["math.sqrt", Function(): return math.sqrt(number())],
+    ["math.log", Function(): return math.log(number())],
+    ["math.factorial", Function(): return math.factorial(number())],
+    ["matrix.identity", Function(): return matrix.identity(number())],
+    ["matrix.zeros", Function(): return matrix.zeros(number(), number())],
+    ["net.parseqs", Function(): return net.parseqs(text())],
+    ["net.unquote", Function(): return net.unquote(text())],
+    ["serialize.loads", Function(): return serialize.loads(text())],
+    ["time.make", Function(): return time.make(number(), number(), number())]]
+var runbatch = Function():
+    var tally = {}
+    for op in ops:
+        tally[op[0]] = [0, 0]
+    for i in range(perbatch):
+        var op = ops[r.randint(0, len(ops) - 1)]
+        try:
+            discard op[1]()
+            tally[op[0]][0] = tally[op[0]][0] + 1
+        catch:
+            tally[op[0]][1] = tally[op[0]][1] + 1
+    for op in ops:
+        io.print(op[0], tally[op[0]][0], tally[op[0]][1])
+
+if len(arglist) == 1:
+    runbatch()
+elif argmain:
+    var total = {}
+    for op in ops:
+        total[op[0]] = [0, 0]
+    var failed = []
+    for b in range(batches):
+        var child = sys.createprocess([path.executable, "-w", me, String(b)])
+        if child["code"] != 0:
+            failed.append([b, child["code"], child["stderr"].strip()])
+            continue
+        for line in child["stdout"].strip().split("\n"):
+            var f = line.split(" ")
+            total[f[0]][0] = total[f[0]][0] + Integer(f[1])
+            total[f[0]][1] = total[f[0]][1] + Integer(f[2])
+    io.print("batches that did not exit 0", failed)
+    var calls = 0
+    for op in ops:
+        io.print(op[0], "returned", total[op[0]][0], "threw", total[op[0]][1])
+        calls = calls + total[op[0]][0] + total[op[0]][1]
+    io.print("calls", calls)

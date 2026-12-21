@@ -1,0 +1,49 @@
+tcp echo 'echo:ping'
+tcp send count 8
+tcp binary Bytes True 8
+fuzz framings plain/chunked/gzip [670, 661, 669]
+basic 200 'Hello HTTP' yes text/plain yes
+created 201 True Created application/json 42 True
+indexing 200 abc OK True v
+unknown key throws: Response has no field 'nope'
+redirect 200 arrived True
+redirect loop 302
+put 200 PUT /rec/x?a=1 HTTP/1.1
+put Authorization: Basic dXNlcjpwYXNz X-Foo: bar
+post 200 POST /rec/v HTTP/1.1
+delete 200 DELETE /rec/v HTTP/1.1
+patch 200 PATCH /rec/v HTTP/1.1
+head 200 HEAD /rec/v HTTP/1.1
+options 200 OPTIONS /rec/v HTTP/1.1
+json Content-Type: application/json {"name": "ada"}
+data Content-Type: application/x-www-form-urlencoded a=1&b=x%20y
+multipart True True True
+multipart bytes True True False
+cookie abc123
+login #1
+session #2 xyz Cookie: sid=xyz X-App: kirito
+chunked 'Hello World'
+chunked empty ''
+/gzip True 912
+/deflate True 912
+/deflate-zlib True 912
+404 False 404 no!
+raiseforstatus throws: HTTP 404 Not Found for http://127.0.0.1:<port>/404
+204 204 '' 'spaced'
+close-delimited 'body-without-length'
+256 KiB 262144 True
+terminator in body True
+1000 headers 1001 v500 v999 v0
+no-status-line throws: HTTP response: the connection closed within the headers
+no-code throws: not an HTTP response
+no-colon [200, 'x']
+bad-chunk-size throws: HTTP response body: malformed chunk
+bad-gzip throws: HTTP response body: could not decode Content-Encoding 'gzip' (gzip: stream too short)
+empty throws: HTTP response: the connection closed without one
+fuzz round trips 2000 []
+read timeout throws: recv failed
+timeout under 1.5 s True
+refused throws: could not connect to 127.0.0.1
+quote a%20b%2Fc a b/c
+ftp throws: URL must start with http:// or https://
+not a url throws: URL contains a space or a control character

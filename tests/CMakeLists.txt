@@ -22,7 +22,6 @@ kirito_test(test_resolver unit/test_resolver.cpp)
 kirito_test(test_hashmix unit/test_hashmix.cpp)
 kirito_test(test_wide_int unit/test_wide_int.cpp)
 kirito_test(test_modules unit/test_modules.cpp)
-kirito_test(test_string_literals unit/test_string_literals.cpp)
 kirito_test(test_gc unit/test_gc.cpp)
 kirito_test(test_gc_generational unit/test_gc_generational.cpp)
 kirito_test(test_exceptions_cpp unit/test_exceptions_cpp.cpp)
@@ -32,7 +31,6 @@ kirito_test(test_audit_v112 unit/test_audit_v112.cpp)
 kirito_test(test_audit_v114 unit/test_audit_v114.cpp)
 kirito_test(test_audit_v1151 unit/test_audit_v1151.cpp)
 kirito_test(test_native_default_binding unit/test_native_default_binding.cpp)
-kirito_test(test_vm_serialization unit/test_vm_serialization.cpp)
 kirito_test(test_audit_hardening unit/test_audit_hardening.cpp)
 kirito_test(test_protocol unit/test_protocol.cpp)
 kirito_test(test_value_extra unit/test_value_extra.cpp)
@@ -44,15 +42,9 @@ kirito_test(test_r7_embed_api unit/test_r7_embed_api.cpp)
 kirito_test(test_r8_embed_api unit/test_r8_embed_api.cpp)
 kirito_test(test_proc unit/test_proc.cpp)
 kirito_test(test_serde unit/test_serde.cpp)
-kirito_test(test_serialize_native unit/test_serialize_native.cpp)
 kirito_test(test_imports unit/test_imports.cpp)
 kirito_test(test_secure_random unit/test_secure_random.cpp)
 kirito_test(test_tensor unit/test_tensor.cpp)
-kirito_test(test_net unit/test_net.cpp)
-# Deep TLS tests: an in-process OpenSSL server. The body only runs when KIRITO_ENABLE_TLS is defined
-# (the debug/release presets turn it on); otherwise the TU compiles to a main that returns 77, reported as skipped.
-kirito_test(test_net_tls unit/test_net_tls.cpp)
-set_tests_properties(test_net_tls PROPERTIES SKIP_RETURN_CODE 77)
 kirito_test(test_zlib unit/test_zlib.cpp)
 kirito_test(test_bytes unit/test_bytes.cpp)
 kirito_test(test_hash_crypto unit/test_hash_crypto.cpp)
@@ -88,7 +80,6 @@ kirito_test(test_fum_transparent unit/test_fum_transparent.cpp)
 kirito_test(test_cppref_deep unit/test_cppref_deep.cpp)
 kirito_test(test_pinned_handle unit/test_pinned_handle.cpp)
 kirito_test(test_audit_1141 unit/test_audit_1141.cpp)
-kirito_test(test_modules_fuzz unit/test_modules_fuzz.cpp)
 
 # Multiprocessing (KiritoDispatcher + the `parallel` module). Every blocking scenario runs under an
 # in-test deadlock watchdog; the CTest TIMEOUT is a coarse backstop so a regression that slips past
@@ -142,13 +133,13 @@ kirito_test(bench bench/bench.cpp)
 # files (imported by other scripts, e.g. complex.ki) live alongside without being run directly.
 # CONFIGURE_DEPENDS so a newly-added scripts/*.ki is picked up by a plain `cmake --build` (which
 # re-globs), not only after a manual reconfigure — otherwise a new test silently isn't registered.
-# Goldens that need OpenSSL, so they can only run on a TLS-enabled build: spec_net_tls talks to an HTTPS server,
+# Goldens that need OpenSSL, so they can only run on a TLS-enabled build: spec_net_tls and
+# tls_client_against_python_server talk to an HTTPS server,
 # and unit_crypto and crypto_known_answers print real crypto output (AES/RSA/… ciphertext, not just hashing). With
 # -DKIRITO_ENABLE_TLS=OFF (the asan-notls variant) those operations throw a clear "requires
-# KIRITO_ENABLE_TLS" error, so the goldens are not registered there, the same way test_net_tls reports
-# itself skipped without TLS. (The disabled-build error path is variant-specific, so it can't be a
+# KIRITO_ENABLE_TLS" error, so the goldens are not registered there. (The disabled-build error path is variant-specific, so it can't be a
 # golden that also passes under TLS-on; it is exercised by the no-TLS build itself.)
-set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers)
+set(tls_only_scripts unit_crypto spec_net_tls crypto_known_answers tls_client_against_python_server)
 # Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion and
 # net_socket_fails_when_descriptors_run_out use up every file descriptor, and the sanitizer runtime needs one of its
 # own to inspect memory (it reports a false "invalid vptr"); recursion_limit_is_1000 pins the release call limit,
@@ -252,7 +243,8 @@ set(gc_soak_extra_scripts
     spec_serialization unit_dump spec_iter_returns_native_object spec_dict_set_match_a_model cov_containers_dunders
     spec_unpack_infinite_iterator itertools_islice_eats_one_element spec_finally_control spec_copy_unserializable
     unit_with labx_dunders probe_dunders spec_bool_dunder gc_worker_thrown_value_rooted
-    gc_fresh_elements_survive_callbacks_soak gc_old_containers_keep_young_values_soak containers_changed_by_their_own_keys_soak)
+    gc_fresh_elements_survive_callbacks_soak gc_old_containers_keep_young_values_soak containers_changed_by_their_own_keys_soak
+    tensor_tolist_keeps_its_leaves_through_collections)
 set(gc_soak_scripts spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
            integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
            integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors
@@ -292,7 +284,8 @@ foreach(nm parallel_basic parallel_sync probe_parallel probe_parallel_adversaria
            parallel_mapreduce_partial_sums_match_serial
            http_client_error_paths http_client_protocol http_head_after_303_stays_head
            http_redirect_absolute_location_dot_segments http_redirect_rfc3986_examples
-           http_response_header_with_non_string_keys)
+           http_response_header_with_non_string_keys http_client_against_scripted_server
+           tls_client_against_python_server)
     if(TEST script_${nm})
         set_tests_properties(script_${nm} script_${nm}_noinl PROPERTIES TIMEOUT 60)
     elseif(NOT (nm IN_LIST tls_only_scripts))

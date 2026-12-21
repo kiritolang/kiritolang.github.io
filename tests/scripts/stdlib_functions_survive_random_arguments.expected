@@ -1,0 +1,15 @@
+batches that did not exit 0 []
+hash.sha256 returned 292 threw 0
+zlib.decompress returned 0 threw 280
+zlib.compress returned 303 threw 0
+json.parse returned 3 threw 300
+math.sqrt returned 244 threw 67
+math.log returned 244 threw 102
+math.factorial returned 0 threw 302
+matrix.identity returned 180 threw 169
+matrix.zeros returned 128 threw 174
+net.parseqs returned 264 threw 0
+net.unquote returned 336 threw 0
+serialize.loads returned 0 threw 307
+time.make returned 210 threw 95
+calls 4000

@@ -1,0 +1,8 @@
+None None 6001 under 5 seconds: True
+error: invalid regex: escape value out of range (above U+10FFFF)
+error: invalid regex: escape value out of range (above U+10FFFF)
+error: invalid regex: incomplete \x/\u escape
+error: invalid regex: incomplete \x/\u escape
+error: invalid regex: incomplete \x/\u escape
+True A A A
+True é None a

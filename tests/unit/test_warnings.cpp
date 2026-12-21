@@ -1,5 +1,6 @@
 // Static-analysis warnings: unused variables, ignored non-None results, and the `discard` keyword.
-// C++ because it inspects Warning objects; a .ki program cannot see the analyzer's output.
+// C++ because it inspects the Analyzer's Warning objects (an internal class). What discard, todo and pass do at
+// run time is the golden discard_todo_and_pass_at_run_time.ki.
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -221,14 +222,6 @@ int main() {
         CHECK(!has(w, "duplicate parameter"));   // distinct params: parses fine, no warning
     }
 
-    // --- discard still runs the expression (side effects preserved) ---
-    {
-        KiritoVM vm;
-        CHECK(vm.stringify(vm.runSource(
-            "var io = import(\"io\")\nvar log = []\nvar f = Function():\n    log.append(1)\n    return 9\n"
-            "discard f()\nlen(log)")) == "1");
-    }
-
     // --- todo: warns with an optional reminder message ---
     {
         auto w = warn("todo \"wire up the cache\"\n");
@@ -261,13 +254,6 @@ int main() {
             if (s == "f.ki:3:5: warning: todo: here") found = true;
         CHECK(found);
     }
-    // todo / pass are runtime no-ops (the program runs and produces a value)
-    {
-        KiritoVM vm;
-        Handle r = vm.runSource("var f = Function():\n    pass\n    todo \"later\"\n    return 7\n    pass\nf()\n");
-        CHECK(vm.stringify(r) == "7");
-    }
-
     // v1.16.1 F02-1: a local READ before its declaration in source order — captured by an EARLIER-defined
     // nested function — must NOT be spuriously flagged "assigned but never used" (the analyzer once
     // dropped the markUsed because the local wasn't declared yet). The resolver resolves it fine.

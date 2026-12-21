@@ -1,6 +1,7 @@
 // Synchronization primitives: Lock / Event / Semaphore / Barrier. Mostly exercised at the C++ level
 // with std::threads for deterministic, race-meaningful assertions (genuine mutual exclusion, a peak
-// concurrency bound, a rendezvous), plus one end-to-end Kirito scenario for the module wiring.
+// concurrency bound, a rendezvous). C++ because it drives the dispatcher's primitives from std::threads; the
+// Kirito module wiring is audit_parallel.ki, r5_parallel.ki and the other parallel goldens.
 // All assertions happen on the main thread; spawned threads only touch atomics / lock-protected state.
 
 #include <atomic>
@@ -163,27 +164,6 @@ int main() {
         CHECK(lock->release() == true);   // a DIFFERENT thread (main) releases it
         CHECK(lock->locked() == false);
     });
-
-    // End-to-end through Kirito: workers wait on a shared Event, then report via a shared Queue.
-    expectOk("event + queue (kirito)", R"KI(
-var parallel = import("parallel")
-var worker = Function(ev, out):
-    ev.wait()
-    out.put(1)
-if argmain:
-    var ev = parallel.Event()
-    var q = parallel.Queue()
-    var i = 0
-    while i < 4:
-        discard parallel.spawn(worker, ev, q)
-        i = i + 1
-    ev.set()
-    var got = 0
-    while got < 4:
-        discard q.get()
-        got = got + 1
-    assert got == 4
-)KI");
 
     return RUN_TESTS();
 }

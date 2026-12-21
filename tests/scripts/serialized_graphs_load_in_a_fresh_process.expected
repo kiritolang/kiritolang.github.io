@@ -1,0 +1,80 @@
+Integer dump True 42
+Integer serialize True 42
+Int64 minimum dump True -9223372036854775808
+Int64 minimum serialize True -9223372036854775808
+exact Float dump True True
+exact Float serialize True True
+0.1 + 0.2 dump True True
+0.1 + 0.2 serialize True True
+negative zero dump True -0.0
+negative zero serialize True -0.0
+Bool dump True True
+Bool serialize True True
+None dump True None
+None serialize True None
+NUL and non-ASCII dump True [11, True]
+NUL and non-ASCII serialize True [11, True]
+empty String dump True 0
+empty String serialize True 0
+nested list dump True 5
+nested list serialize True 5
+list in a Dict dump True 6
+list in a Dict serialize True 6
+Set and Dict dump True True4
+Set and Dict serialize True True4
+empty containers dump True [[], {}, Set()]
+empty containers serialize True [[], {}, Set()]
+shared reference dump True True 99
+shared reference serialize True True 99
+List cycle dump True True 1
+List cycle serialize True True 1
+Dict cycle dump True True 7
+Dict cycle serialize True True 7
+instance with a method dump True 3,4=25
+instance with a method serialize True 3,4=25
+shared instance dump True True 8
+shared instance serialize True True 8
+initializer calls a captured helper dump True 30
+initializer calls a captured helper serialize True 30
+initializer reads a captured List dump True 15
+initializer reads a captured List serialize True 15
+initializer through a helper chain dump True 10
+initializer through a helper chain serialize True 10
+initializer captures an instance dump True 99
+initializer captures an instance serialize True 99
+initializer captures a List of instances dump True 33
+initializer captures a List of instances serialize True 33
+one instance captured twice dump True True 42
+one instance captured twice serialize True True 42
+classes whose initializers bind helpers naming each other dump True alpha,beta
+classes whose initializers bind helpers naming each other serialize True alpha,beta
+_getstate_ and _setstate_ dump True 123
+_getstate_ and _setstate_ serialize True 123
+Matrix dump True 4.0 -2.0
+Matrix serialize True 4.0 -2.0
+Complex dump True 2.0,-3.0
+Complex serialize True 2.0,-3.0
+complex Matrix dump True 1.0
+complex Matrix serialize True 1.0
+Tensor dump True 2.0,4.0 [2, 2]
+Tensor serialize True 2.0,4.0 [2, 2]
+DateTime dump True 2024-6-24
+DateTime serialize True 2024-6-24
+Random checkpoint dump True True
+Random checkpoint serialize True True
+Bytes dump True 255,5,True
+Bytes serialize True 255,5,True
+500 mixed records dump True 500 249001 252 {6}
+500 mixed records serialize True 500 249001 252 {6}
+eager class built 0
+loading the class runs its body [0, 'absent\nhi\nran', '']
+error: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+error: cannot serialize type 'File' (define _getstate_/_setstate_ to make it serializable)
+error: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+error: bad dump header
+error: bad serialization header
+error: truncated dump data
+error: unexpected end of serialized data
+error: truncated dump data

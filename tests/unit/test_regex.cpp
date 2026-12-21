@@ -1,14 +1,10 @@
-// C++-only remnant of the `regex` module test (see tests/scripts/unit_regex.ki for the public-API
-// coverage; this file keeps only what genuinely can't run as a Kirito script):
-//   - a linear-time timing stress: asserts wall-clock milliseconds, which is inherently
-//     nondeterministic / machine-speed-dependent and not something a golden .ki/.expected diff can
-//     pin.
-//   - a property-based fuzz that drives the internal reng:: engine API directly (raw
-//     Program/MatchResult/compile/run/toCodepoints) -- not reachable from Kirito script, which only
-//     sees the module's compile/search/match/... surface, not the engine's internal slot array.
-#include <chrono>
+// A property-based fuzz on the internal regex engine (reng:: compile/run/toCodepoints, the raw slot array of
+// a MatchResult), which Kirito cannot reach: the regex module shows only compile/search/match/... results. The
+// module's behaviour is tests/scripts/unit_regex.ki, and its linear-time stress is
+// regex_linear_time_and_escape_range.ki.
 #include <random>
 #include <string>
+#include <vector>
 
 #include "../check.hpp"
 #include "kirito.hpp"
@@ -16,26 +12,7 @@
 
 using namespace kirito;
 
-static std::string evalStr(KiritoVM& vm, const std::string& src) {
-    return vm.stringify(vm.runSource(src));
-}
-// run a snippet with the regex module already imported as `re` and `io`
-static std::string re(KiritoVM& vm, const std::string& expr) {
-    return evalStr(vm, "var io = import(\"io\")\nvar re = import(\"regex\")\n" + expr);
-}
-
 int main() {
-    // -------------------------------------------------- linear time: no catastrophic backtracking
-    {
-        KiritoVM vm;
-        // (a+)+b on a long run of 'a' with no trailing b: exponential for a backtracker, instant here.
-        auto start = std::chrono::steady_clock::now();
-        CHECK(re(vm, "re.search(\"(a+)+b\", \"a\" * 6000 + \"c\")") == "None");
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - start).count();
-        CHECK(ms < 5000);   // generously bounded; a backtracking engine never finishes
-    }
-
     // -------------------------------------------------- property-based fuzz on the engine
     {
         using namespace reng;

@@ -1,0 +1,12 @@
+error: einsum: output label 'i' appears more than once
+error: einsum: output label 'i' appears more than once
+error: einsum: output label 'j' appears more than once
+[[1.0, 0.0], [0.0, 1.0]] [[1.0, 3.0], [2.0, 4.0]]
+3.0 5.0 [1.0, 1.0]
+[3000.0]
+[2001.0, 2001.0]
+[4000.0]
+[1.0]
+0 1 True True
+[0, ['']]
+0 1 True

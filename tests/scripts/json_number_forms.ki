@@ -1,0 +1,13 @@
+# json.loads is deliberately lenient about number spellings (see deep_serialization.ki): a leading zero, a
+# trailing dot and an empty exponent parse. Valid numbers parse to Integer or Float as written.
+var io = import("io")
+var json = import("json")
+for text in ["01", "5.", "1e", "1.5e10", "0", "-0", "1.5", "-0.0", "1E2", "1e-2", "9223372036854775807", "[1, 2.5, -3]"]:
+    var v = json.loads(text)
+    io.print(text, "->", v, type(v))
+for text in ["9223372036854775808", "+1", "-", "1.2.3", ".5", "1e999", "--1"]:
+    try:
+        var v = json.loads(text)
+        io.print(text, "->", v, type(v))
+    catch as e:
+        io.print(text, "-> error:", e)

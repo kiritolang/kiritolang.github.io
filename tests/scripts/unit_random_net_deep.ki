@@ -2,7 +2,7 @@
 # serialize/dump round-tripping an RNG's state (its stream reproduces after (de)serialization). net:
 # pure URL helpers (quote/unquote, urlencode/parseqs) — no live server needed. Converted from
 # tests/unit/test_random_net_deep.cpp; server-dependent net paths (redirects, resolveUrl, Socket host
-# resolution) stay in the net loopback harness (tools/tests/unit/test_net.cpp), out of scope here.
+# resolution) stay in the loopback goldens (http_client_against_scripted_server.ki and the http_* goldens), out of scope here.
 # All cases seed explicitly (random.Random(N)); assertions check type/inequality/determinism/
 # round-trip invariants, never a specific drawn value, so results are stable across runs. Runs
 # identically with `ki` and `ki --no-inline`.
@@ -90,4 +90,5 @@ io.print("a" in net.parseqs("a=1&b=2"))
 
 # NOTE: HTTP redirect method-downgrade (301/302/303/307/308), resolveUrl absolute/bare-relative,
 # Socket.bind/connect host-resolution, and the TLS handshake path all require a live server and
-# belong in the net loopback/HTTPS harness (tools/tests/unit/test_net.cpp), not this pure suite.
+# belong in the loopback/HTTPS goldens (http_client_against_scripted_server.ki,
+# tls_client_against_python_server.ki), not this pure suite.

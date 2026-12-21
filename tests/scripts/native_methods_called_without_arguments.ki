@@ -1,0 +1,16 @@
+# A native method that needs an argument, called with none, throws a catchable error naming the method and the
+# count; it never reads a missing argument (that was out-of-bounds memory). The same objects still work after.
+var io = import("io")
+var tm = import("time")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var b = io.BytesIO()
+var d = tm.make(2020, 1, 2, 3, 4, 5)
+io.print(attempt(Function(): return b.write()))
+io.print(attempt(Function(): return d.format()))
+io.print(attempt(Function(): return d._setstate_()))
+io.print(b.write("abc"), b.write(""), b.getvalue(), d.format("%Y"), d.format(""), d.format("%Y-%m-%d %H:%M:%S"))
+io.print(attempt(Function(): return b.write(1)))

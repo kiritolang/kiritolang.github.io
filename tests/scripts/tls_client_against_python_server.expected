@@ -1,0 +1,6 @@
+starttls: only a stream (TCP) socket can use TLS
+starttls: socket is closed
+starttls serverhostname expected String, got 'Integer'
+starttls: the socket is not connected
+[False, None]
+tls client checks: all hold

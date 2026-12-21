@@ -1,0 +1,104 @@
+# Name resolution happens before anything runs. An undefined name is a compile error (exit 1, nothing printed by
+# the program, the error at its line:column) even where the reference would never execute: an uncalled function,
+# an untaken branch or conditional arm, a short-circuited operand, a nested function, a method, a parameter
+# default. A duplicate parameter and pathologically deep nesting are compile errors too. Names that must resolve
+# do: recursion, mutual recursion, forward references, builtins, closures, loop and catch/with names, class
+# bodies, _super_, arglist/argmain, members (which are not scope names). Each error case runs in a child `ki`.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+
+var program = path.join(path.gettempdir(), "kirito_names_are_resolved_before_the_program_runs.ki")
+var compile = Function(source):
+    with io.open(program, "w") as f:
+        discard f.write("var io = import(\"io\")\nio.print(\"ran\")\n" + source + "\n")
+    var r = sys.createprocess([path.executable, "-w", program])
+    return [r["code"], r["stdout"], r["stderr"].replace(program, "<prog>").strip()]
+
+for source in [
+        "undefined_xyz",
+        "var y = undefined_xyz",
+        "x = 5",
+        "io.print(missing_arg)",
+        "var f = Function(): return never_defined\n5",
+        "if False:\n    dead_ref\n1",
+        "var r = 1 if True else never2",
+        "False and never3",
+        "var g = Function():\n    var h = Function(): return deeply_missing\n    return h\n0",
+        "class Q:\n    var m = Function(self): return undefined_in_method\nQ",
+        "var f = Function(x = missing_default): return x\n0",
+        "var a = 1\nvar b = bad_name\n",
+        "var f = Function(a, b, a):\n    return a\n"]:
+    io.print(compile(source))
+
+# the nesting bound differs between builds (lower under the sanitizers), so only the message is printed
+var deepbrackets = "[" * 6000
+var deepparens = "(" * 6000 + "1" + ")" * 6000
+for source in [deepbrackets, deepparens]:
+    var r = compile(source)
+    io.print(r[0], r[1], r[2].split(": error: ")[1])
+path.remove(program)
+
+# no false positives
+var fac = Function(n):
+    if n <= 1:
+        return 1
+    return n * fac(n - 1)
+var isev = Function(n):
+    return True if n == 0 else isod(n - 1)
+var isod = Function(n):
+    return False if n == 0 else isev(n - 1)
+var main = Function():
+    return helper()
+var helper = Function(): return 1
+var use = Function(): return later
+var later = 7
+var make = Function(b):
+    return Function(x): return x + b
+var early = Function():
+    var a = bb
+    var bb = 5
+    return a
+io.print(fac(5), isev(4), isod(4), main(), use(), make(10)(5), len([1, 2, 3]), List(range(3)), import("math").pi > 3)
+var x = 5
+x = 6
+var keys = []
+for k, v in {"a": 1}.items():
+    keys.append([k, v])
+for i in range(3):
+    discard i
+io.print(x, keys, "early read of a later local:", early() if False else "compiles")
+class P:
+    var _init_ = Function(self, x):
+        self.x = x
+    var get = Function(self): return self.x
+class A:
+    var who = Function(self): return "A"
+class B(A):
+    var who = Function(self): return "B<" + self._super_().who() + ">"
+class K:
+    var n = 7
+    var get = Function(self): return n
+io.print(P(3).get(), B().who(), K().get())
+try:
+    throw "x"
+catch as e:
+    io.print("catch binds", e)
+class CM:
+    var _enter_ = Function(self): return 1
+    var _exit_ = Function(self): return None
+with CM() as c:
+    io.print("with binds", c)
+io.print(len(arglist), argmain)
+var base = 10
+var dflt = Function(y = base): return y
+io.print(dflt(), "hi".upper(), {}.keys())
+# a name declared only in an untaken branch is in scope, so this compiles; reading it is a run-time error
+var got = "none"
+if False:
+    var maybe = 1
+try:
+    got = maybe
+catch as e:
+    got = "caught: " + String(e)
+io.print(got)

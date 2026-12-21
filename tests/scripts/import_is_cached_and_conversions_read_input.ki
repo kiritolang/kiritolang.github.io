@@ -1,0 +1,28 @@
+# import returns one Module per name and run (the same object each time), an unknown module is an error naming
+# it, the type constructors convert (and reject what is not a number with the offending text), and the
+# "north-star" program reads a number from stdin (this golden's .in) and prints n then n squared.
+var io = import("io")
+
+io.print("same module", id(import("io")) == id(import("io")), id(import("io")) == id(io), type(import("io")))
+io.print("different modules", id(import("io")) == id(import("math")))
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+io.print(attempt(Function(): return import("nope")))
+io.print(attempt(Function(): return import("")))
+
+io.print(Integer("42"), Integer(" 7 "), Integer("-0"), Integer(3.9), Integer(-3.9), Integer(True))
+io.print(Float("1.5"), Float("-0.0"), Float("inf"), Float("nan"), Float(2))
+io.print(String(42), String(1 == 1), String(None), String(-0.0))
+io.print(Bool(0), Bool(1), Bool(""), Bool("0"), Bool([]), Bool([0]), Bool(0.0), Bool(None))
+for bad in ["abc", "", "4 2", "1.5", "0x10"]:
+    io.print([bad], attempt(Function(): return Integer(bad)))
+io.print(attempt(Function(): return Float("x")))
+
+var main = Function():
+    var n = Integer(io.input())
+    io.print(String(n) + String(n * n))
+main()
+io.print("at end of input", [io.input()])

@@ -1,7 +1,6 @@
 # Every way of writing a string literal: plain / raw (r) / f / raw-f (rf), across single, double,
-# triple-single, and triple-double quotes (converted from tests/unit/test_string_literals.cpp — the
-# deterministic, hand-written-expected cases; the two seeded-fuzz sections stay in
-# tests/unit/test_string_literals.cpp since their oracle is computed at runtime, not hand-written).
+# triple-single, and triple-double quotes: the deterministic, hand-written-expected cases. The two
+# seeded fuzz sections are string_literal_forms_agree_on_random_bodies.ki.
 # The 14 adversarial parse-error cases are compile-time and live in
 # tests/errors/unit_string_literals_*.ki. Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")

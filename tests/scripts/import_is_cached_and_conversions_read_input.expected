@@ -1,0 +1,16 @@
+same module True True Module
+different modules False
+error: no module named 'nope'
+error: no module named ''
+42 7 0 3 -3 1
+1.5 -0.0 inf nan 2.0
+42 True None -0.0
+False True False True False True False False
+['abc'] error: cannot convert String to Integer: 'abc'
+[''] error: cannot convert String to Integer: ''
+['4 2'] error: cannot convert String to Integer: '4 2'
+['1.5'] error: cannot convert String to Integer: '1.5'
+['0x10'] 16
+error: cannot convert String to Float: 'x'
+525
+at end of input ['']

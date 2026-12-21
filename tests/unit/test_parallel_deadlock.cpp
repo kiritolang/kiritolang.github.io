@@ -2,6 +2,8 @@
 // watchdog hard-exits with a clear FAIL instead of stalling CI forever. These verify the core
 // invariant (shutdown aborts EVERY blocked primitive before joining), bounded back-pressure,
 // close/drain semantics, that timeouts never block unboundedly, and a producer/consumer stress run.
+// C++ because it blocks raw std::threads in the dispatcher's Queue/Lock/Event/Semaphore/Barrier and calls
+// shutdown() under them, which Kirito code cannot do. Nested spawn+join from Kirito is r5_parallel.ki/r8_parallel.ki.
 
 #include <atomic>
 #include <chrono>
@@ -106,18 +108,6 @@ int main() {
         for (auto& t : ts) t.join();
         CHECK(completed.load() == 4);
     });
-
-    // Nested spawn+join: a worker spawns and joins a sub-task while the parent joins it. Proves the
-    // registry mutex is never held across a join.
-    expectOk("nested spawn+join", R"KI(
-var parallel = import("parallel")
-var leaf = Function(x):
-    return x + 1
-var middle = Function(x):
-    return parallel.spawn(leaf, x).join() * 2
-if argmain:
-    assert parallel.spawn(middle, 10).join() == 22
-)KI");
 
     // Bounded back-pressure: a fast producer + slow-started consumer over a capacity-1 queue still
     // delivers every item in order (the producer blocks on full; nothing is lost; no hang).

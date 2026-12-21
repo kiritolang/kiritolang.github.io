@@ -1,0 +1,26 @@
+# Integer and Float compare exactly, never through a lossy conversion of the Integer to a Float: 2**53 + 1 is not
+# the Float 2**53, the largest Integer is below 2.0**63, the smallest equals -2.0**63, infinities are beyond
+# every Integer, NaN is unordered (every comparison False, != True). Equality agrees with hashing (1 and 1.0
+# are one Set element and one Dict key; 2**53 and 2**53 + 1 are two), and sorted/min/max use the same order.
+var io = import("io")
+var math = import("math")
+var nan = math.nan
+var inf = math.inf
+io.print(9007199254740993 == 9007199254740992.0, 9007199254740993 != 9007199254740992.0, 9007199254740993 > 9007199254740992.0)
+io.print(9007199254740992 == 9007199254740992.0, 9007199254740991 < 9007199254740992.0, 9007199254740992.0 < 9007199254740993)
+io.print(9223372036854775807 == 9.223372036854776e18, 9223372036854775807 < 9.223372036854776e18)
+io.print(-9223372036854775808 == -9.223372036854776e18, -9223372036854775808 <= -9.223372036854776e18, -9223372036854775808 > -9.223372036854778e18)
+io.print(1 == 1.0, 1.0 == 1, 2 < 2.5 and 3 > 2.5, 0 == -0.0, -0.0 == 0, 0 < 0.5, -1 < -0.5)
+io.print(9223372036854775807 < inf, -9223372036854775808 > -inf, 0 < inf, 0 > -inf, 0 == inf)
+io.print(nan == 1, nan < 1, nan > 1, nan <= 1, nan >= 1, nan != 1, nan == nan, nan != nan, 1 == nan, 1 < nan)
+io.print(len({1, 1.0, 1}), len({0, 0.0, -0.0}), len({9007199254740992.0, 9007199254740993}), len({9007199254740992.0, 9007199254740992}))
+var d = {}
+d[1] = "a"
+d[1.0] = "b"
+io.print(len(d), d[1], d)
+d = {}
+d[-12345678] = "int"
+io.print(d[-12345678.0], 2.5 in {2.5}, 9.223372036854776e18 in {9223372036854775807})
+io.print(0.1 + 0.2 == 0.3)
+io.print(sorted([9007199254740993, 9007199254740992.0]), max([9007199254740993, 9007199254740992.0]), min([9007199254740993, 9007199254740992.0]))
+io.print(sorted([3, 2.5, -inf, 2, inf, -1, -0.5]))

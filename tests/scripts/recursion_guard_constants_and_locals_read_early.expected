@@ -1,0 +1,13 @@
+100
+21
+error: maximum recursion depth exceeded
+error: maximum recursion depth exceeded
+after the error 200 error: maximum recursion depth exceeded
+caught inside a function: maximum recursion depth exceeded
+21 [1, 1, 1.0, 1.0] ['Integer', 'Float'] True
+['x', 'x', 'xx'] False 0.3 -0.0 0.0 [-0.0, 0.0]
+error: name 'x' is not defined outer x unchanged: 100
+error: name 'z' is not defined
+error: name 'q' is not defined
+4950 0 0
+120 2432902008176640000 3
