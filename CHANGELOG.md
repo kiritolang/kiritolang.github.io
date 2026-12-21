@@ -14,8 +14,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   pattern.
 - C++ API: an unsigned value above 2⁶³ − 1 passed to `Value`, `Integer` or a container throws instead of
   becoming a negative Integer.
-- Modules are searched in the script's own directory first, then in the current directory, `--lib`,
-  `KIRITO_PATH` and the installed packages; the current directory came first and the script's directory last.
+- Import order: the standard library first (a local `json.ki` never replaces `json`), then the script's own
+  directory, the current directory, `--lib`, `KIRITO_PATH` and the installed packages. The current directory
+  came before the script's directory, which came last.
 - A positional argument after a keyword argument is a compile error for every call (it was a run-time error).
 - `isinstance(x, "name")` and `catch "name"` throw for a type name that names no type or class; a typo was
   silently never matched.
@@ -103,7 +104,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - New warnings: a repeated keyword argument, `var x = x`, a repeated constant key in a `Dict` literal, a
   variable read before its declaration, a builtin call whose arguments cannot bind, a function annotated to
   return a value that can end without one, and a number literal divided by a literal zero.
-
 - `Function`, `Slice`, `Ellipsis` and `range` work as annotations.
 
 ### Platforms
@@ -178,9 +178,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 - `gzip.decompress` accepted a header with the reserved flag bits set; RFC 1952 says to reject it, and it now
   throws `gzip: reserved header flag bits are set`.
-- `tools/scripts/coverage.sh` listed the lines that only programs ending in `sys.exit` run as never executed:
-  `sys.exit` ends with `std::_Exit`, which skips gcov's counter dump. A coverage build now writes the counters
-  first.
 - An error inside an inlined call showed only the caller's frame, at the line of the inlined body; it now
   shows the same frames as a real call (as with `--no-inline`). The inlining depth limit is reported at the
   outermost call of the nest.
@@ -394,4 +391,5 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Test runners: an error case passes only with exit status 1 (a crash after the right message failed to fail),
   golden outputs are compared byte for byte including the last newline, every program has a time limit
   (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake list
-  stops the configure instead of losing its soak or timeout run.
+  stops the configure instead of losing its soak or timeout run. New: `tools/scripts/coverage.sh` (CMake preset
+  `coverage`) lists the interpreter lines that no golden or error case executes.
