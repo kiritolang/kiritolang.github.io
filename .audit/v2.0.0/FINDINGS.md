@@ -317,7 +317,7 @@ behaviour decision, the maintainer took it (2026-12-20/21); "by decision" names 
 | I10 | LOW | hand-written CMake name lists skip silently | fixed: `kirito_require_goldens` fails the configure |
 | I11 | LOW | `test_net_tls` passes as an empty program without TLS | fixed: skip code 77 |
 | I12 | LOW | fuzzers: return 1, `KiritoThrow` taken for a bug, wrong path comment | fixed |
-| I13 | LOW | vacuous C++ assertions (`CHECK_THROWS` on anything, timeouts that pass when ignored, …) | fixed with `CHECK_THROWS_MSG` and the listed corrections; the local `throws()` helpers of four older unit tests and the negative checks of kpm_integration.py are unchanged |
+| I13 | LOW | vacuous C++ assertions (`CHECK_THROWS` on anything, timeouts that pass when ignored, …) and kpm integration checks that a kpm doing nothing passes | fixed with `CHECK_THROWS_MSG`, the listed corrections, and evidence before every negative kpm check |
 | I14 | LOW | C++ unit tests that only run Kirito code | fixed: 14 converted to goldens, every assertion kept |
 | I15 | MED | golden variants that run at the same time shared fixed temporary file names (`unit_dump` failed a release gate) | fixed: each CTest run has its own `TMPDIR`; ten goldens that hard-coded `/tmp` use `path.gettempdir()` |
 | I16 | LOW | the CMake runner cannot compare an output that holds a NUL byte (two reference goldens) | fixed: those values are printed inside a List |
