@@ -1,0 +1,12 @@
+# An unknown type name in a typed catch is reported at that catch clause (line 10). Inside a function it said the line
+# of the call; the try is on line 8, the throw on line 9.
+var f = Function():
+    var n = 1
+    try:
+        throw n
+    catch Integer as e:
+        try:
+            throw e
+        catch "Nope":
+            pass
+f()

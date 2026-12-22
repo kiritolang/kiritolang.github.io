@@ -1,0 +1,64 @@
+# String.format throws when a positional argument is never used by a field: `"{}".format(1, 2)` returned "1" and
+# dropped the 2 silently. The fields may still mix {} and {N}, and an argument may be used more than once.
+# Seeded random templates: each one is built from known fields, so the expected text and the first unused index come
+# from the construction, not from format itself.
+var io = import("io")
+var random = import("random")
+# There is no argument spreading, so a call per count.
+var formatted = Function(template, args):
+    var n = len(args)
+    if n == 0:
+        return template.format()
+    if n == 1:
+        return template.format(args[0])
+    if n == 2:
+        return template.format(args[0], args[1])
+    if n == 3:
+        return template.format(args[0], args[1], args[2])
+    return template.format(args[0], args[1], args[2], args[3])
+var outcome = Function(template, args):
+    try:
+        return "ok " + formatted(template, args)
+    catch as e:
+        return "error " + e
+# A template of `fields` fields over `count` arguments: [template, expected outcome].
+var build = Function(r, count, fields):
+    var template = "<"
+    var text = "<"
+    var used = Set()
+    var auto = 0
+    for i in range(fields):
+        if count == 0 or r.randint(0, 2) == 0:
+            template = template + "{{" + String(i) + "}}"
+            text = text + "{" + String(i) + "}"
+            continue
+        var index = r.randint(0, count - 1)
+        if r.randint(0, 1) == 0 and auto < count:
+            index = auto
+            auto = auto + 1
+            template = template + "{}"
+        else:
+            template = template + "{" + String(index) + "}"
+        used.add(index)
+        text = text + "a" + String(index)
+    template = template + ">"
+    text = text + ">"
+    for k in range(count):
+        if not used.contains(k):
+            return [template, "error format: argument " + String(k) + " is not used"]
+    return [template, "ok " + text]
+var r = random.Random(20261222)
+var agree = 0
+var errors = 0
+for trial in range(400):
+    var count = r.randint(0, 4)
+    var args = List(map(Function(k): return "a" + String(k), range(count)))
+    var case = build(r, count, r.randint(0, 6))
+    var got = outcome(case[0], args)
+    if got != case[1]:
+        io.print("MISMATCH", case[0], args, got, case[1])
+    else:
+        agree = agree + 1
+    if got.startswith("error"):
+        errors = errors + 1
+io.print("agree", agree, "of 400; refused", errors > 50, "accepted", 400 - errors > 50)

@@ -3,5 +3,5 @@
 var io = import("io")
 assert "{}{}".format("a", "b") == "ab", "automatic numbering"
 assert "{1}{0}".format("a", "b") == "ba", "manual numbering"
-assert "{}{0}".format("a", "b") == "aa", "mixed auto+manual is lenient (both resolve)"
+assert "{}{0}".format("a") == "aa", "mixed auto+manual is lenient (both resolve)"
 io.print("spec_format_numbering: ok")

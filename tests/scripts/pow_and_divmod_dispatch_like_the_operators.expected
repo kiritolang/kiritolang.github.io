@@ -1,0 +1,21 @@
+pow BigInt: 1267650600228229401496703205376
+pow BigInt equals **: True
+pow BigInt 2**64 type: BigInt
+divmod BigInt by Integer: [3, 1]
+divmod negative BigInt: [-4, 1]
+divmod BigInt by BigInt: [14285714285714285714, 2]
+divmod equals // and %: True
+pow Complex: -1.0+0.0i
+pow class: Money(9)
+divmod class: [Money(3), Money(1)]
+pow Integer: 1024
+pow Float: 0.5
+divmod Integer: [-3, 2]
+divmod Float: [3.0, 1.5]
+pow with mod, BigInt: -> pow base must be Integer with 3 args
+pow String: -> type 'String' does not support the binary operator '**' with 'Integer'
+pow Bool: -> type 'Bool' does not support the binary operator '**' with 'Integer'
+divmod Integer by BigInt: -> type 'Integer' does not support the binary operator '//' with 'BigInt'
+divmod by zero: -> integer division by zero
+divmod BigInt by zero: -> integer division by zero
+pow overflow: -> integer overflow: 2 ** 63 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)

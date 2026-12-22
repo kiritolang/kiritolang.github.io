@@ -1,0 +1,7 @@
+# At module level the unknown catch type had no position at all (`:0:0`); it is the catch clause's line, 6 (the try is
+# on line 4).
+var io = import("io")
+try:
+    throw 1
+catch "Nope" as e:
+    io.print(e)

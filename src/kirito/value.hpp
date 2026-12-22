@@ -508,6 +508,7 @@ public:
 
     // Substring by byte-safe code-point search (Kirito's `s.contains(sub)`).
     bool contains(std::string_view sub) const { return utf8().find(sub) != std::string::npos; }
+    using Value::contains;                               // a wrapper keeps the whole Value surface (`in` with a Value)
     bool startsWith(std::string_view p) const {
         const auto& s = utf8();
         return s.size() >= p.size() && std::string_view(s).substr(0, p.size()) == p;
@@ -700,6 +701,10 @@ public:
     // Read by key. Throws if the key is absent.
     Value operator[](const Value& k) const { return at(k); }
     Value operator[](std::string_view sk) const { return at(Value(*vm_, sk)); }
+    // A declaration here hides every base overload of the name, so the Value forms are brought back: d.at(i) indexes
+    // by an Integer key and d.get(key) reads by a String key, as on any Value.
+    using Value::at;
+    using Value::get;
     Value at(const Value& k) const {
         const Handle* v = raw().find(vm_->arena(), handleIn(k, "Dict::at"));
         if (!v) throw KiritoError("Dict has no key '" + k.str() + "'");
@@ -779,23 +784,24 @@ public:
 
     void clear() { mut().clear(); }
 
-    // Key list (insertion order — same order as Kirito's iteration).
+    // Key list (insertion order — same order as Kirito's iteration). Like Value::items, every element is pinned for
+    // the vector's lifetime: a snapshot must stay valid after the Dict is changed or cleared and a GC runs.
     std::vector<Value> keys() const {
         std::vector<Value> out;
         out.reserve(size());
-        for (Handle k : raw().keys()) out.emplace_back(*vm_, k);
+        for (Handle k : raw().keys()) out.push_back(Value::adopting(*vm_, k));
         return out;
     }
     std::vector<Value> values() const {
         std::vector<Value> out;
         out.reserve(size());
-        for (const auto& [k, v] : raw().pairs()) { (void)k; out.emplace_back(*vm_, v); }
+        for (const auto& [k, v] : raw().pairs()) { (void)k; out.push_back(Value::adopting(*vm_, v)); }
         return out;
     }
     std::vector<std::pair<Value, Value>> pairs() const {
         std::vector<std::pair<Value, Value>> out;
         out.reserve(size());
-        for (const auto& [k, v] : raw().pairs()) out.emplace_back(Value(*vm_, k), Value(*vm_, v));
+        for (const auto& [k, v] : raw().pairs()) out.emplace_back(Value::adopting(*vm_, k), Value::adopting(*vm_, v));
         return out;
     }
 
@@ -868,10 +874,11 @@ public:
 
     void clear() { mut().clear(); }
 
+    // Pinned like Value::items, which this hides: the snapshot outlives a clear() and a GC.
     std::vector<Value> items() const {
         std::vector<Value> out;
         out.reserve(size());
-        for (Handle h : raw().items()) out.emplace_back(*vm_, h);
+        for (Handle h : raw().items()) out.push_back(Value::adopting(*vm_, h));
         return out;
     }
 

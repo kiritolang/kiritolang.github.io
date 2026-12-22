@@ -708,7 +708,7 @@ class Compiler:
             var known = self.known.copy()
             if handler["slot"] != None:
                 self.known.add(handler["slot"])
-            handlers.append([type, handler["slot"], self.sequence(handler["body"])])
+            handlers.append([type, handler["slot"], self.sequence(handler["body"]), handler["line"], handler["col"]])
             self.known = known
         var cleanup = None if node["finally"] == None else self.nested(node["finally"])
         return guarded(self.St, self.within, self.file, body, handlers, cleanup)
@@ -805,12 +805,23 @@ var resumed = Function(St, pending):
     St["col"] = pending[4]
     St["trace"] = pending[5]
     return pending[0]
-# try/catch/finally. `handlers` are [type or None, slot or None, body].
+# Does the exception `e` match the evaluated catch type `spec`? A type that is none, or a name of no type, is
+# reported at its own catch clause, not where `e` was thrown (bytecode_vm.hpp ExcMatch).
+var matchesHandler = Function(St, e, handler, spec):
+    try:
+        return values.isInstanceOf(St, e, spec, "catch", "catch type must be a class, a built-in type, or a type-name String")
+    catch as error:
+        St["thrown"] = None
+        St["line"] = handler[3]
+        St["col"] = handler[4]
+        St["trace"].clear()
+        throw error
+# try/catch/finally. `handlers` are [type or None, slot or None, body, line, col].
 # `name` is the function the statement is in.
 var guarded = Function(St, name, file, body, handlers, cleanup):
     var handle = Function(f, e):
         for handler in handlers:
-            if handler[0] == None or values.isInstanceOf(St, e, handler[0](f), "catch", "catch type must be a class, a built-in type, or a type-name String"):
+            if handler[0] == None or matchesHandler(St, e, handler, handler[0](f)):
                 renderTrace(St, name, file)
                 if handler[1] != None:
                     f[handler[1]] = e

@@ -76,4 +76,4 @@ float.repr rejected: repr() takes at most 0 positional argument(s) but 1 given
 list.append rejected: append() takes at most 1 positional argument(s) but 2 given
 set.add rejected: add() takes at most 1 positional argument(s) but 2 given
 float.compare rejected: compare() takes at most 3 positional argument(s) but 4 given
-str.format (variadic) ACCEPTED 1
+str.format (variadic) ACCEPTED 123

@@ -6,8 +6,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Breaking
 
-- C++ API: `installStandardLibrary()` is private; the constructor installs the standard library. A second call
-  replaced every module an embedder had registered under a standard name, such as a disabled `sys`.
+- C++ API: `installStandardLibrary()` and `installBuiltins()` are private; the constructor installs both. A
+  second call replaced every module an embedder had registered under a standard name, such as a disabled
+  `sys`, or every builtin replaced with `registerGlobal`.
+- C++ API: `setMaxCallDepth(0)` and `setMaxStackBytes(0)` throw `<setter>: the limit must be at least 1, got
+  0`; 0 made every call fail. The dispatcher's `setMaxCallDepth(0)` means the default for the main VM too (it
+  was 0 there and the default in workers).
 - **Integer overflow throws.** `+ - * // **`, unary `-`, `abs`, `sum`, `divmod` and the index of `enumerate`
   throw `integer overflow: … is out of the Integer range` instead of wrapping at 64 bits. Use `int.BigInt` for
   exact results of any size and the new `bits` module for arithmetic that wraps on purpose.
@@ -31,7 +35,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - A nested function can no longer rebind a variable captured from an enclosing function; it is a compile
   error. Mutate a captured container, or return the value.
 - The `Any` annotation is gone: omit the annotation to accept any value.
-- Every annotation must name a real type or class; an unknown name is a compile error.
+- Every annotation must name a real type or class: the names `isinstance` accepts, now with `iterator` and
+  `Super`. An unknown name, or a global that is no type (`x: len`), is a compile error; a `var` that holds no
+  type (`var n = 5` then `x: n`) throws `unknown type 'n' in annotation` at the first value it refuses.
 - `Complex.is_zero()` is now `iszero()`.
 - NaN is rejected as a `Dict` or `Set` key, and `Set` reads (`in`, `contains`, `discard`) throw on an
   unhashable value.
@@ -73,7 +79,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   function does: `"a b".split(" ", 1, 2)` and `d.get(k, 1, 2)` used to drop the extra ones. `String.format`
   and a regex match's `group(i, j, ...)` still take any number.
 - `Dict(d)` of a Dict copies it; it used to split each key into a pair.
-- `"}".format()` throws `single '}' in format string`.
+- `"}".format()` throws `single '}' in format string`, and `"{}".format(1, 2)` throws `format: argument 1 is
+  not used`: an argument no field names was dropped silently.
 - `min`/`max`: `default` beside several positional values throws, and so does a call with no values.
 - `Bytes(x, encoding)` throws unless `x` is a String; the encoding used to be ignored.
 - `.compare` throws on a negative or NaN tolerance.
@@ -96,7 +103,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `missingok`, and the `crypto.x509parse` keys `not_before`/`not_after` are `notbefore`/`notafter`. The old
   names are gone.
 - Bool parameters take only a Bool: `binary` of `sys.createprocess`/`shell`, `Socket.setblocking`, the flag
-  setters (`setreuseaddr`, ...) and `starttls(verify = …)`. `binary = "no"` returned Bytes.
+  setters (`setreuseaddr`, ...), `starttls(verify = …)` and `reverse` of `sorted` and `List.sort`
+  (`sorted reverse expected Bool, got 'String'`). `binary = "no"` returned Bytes; `reverse = "yes"` sorted
+  descending.
 - `path.chmod` throws on a mode outside 0..0o7777; `-1` set setuid, setgid and sticky.
 - `path.join` throws on a NUL in a component, as the other path functions do.
 - `sys.unsetenv` throws for a name the system refuses (`""`, `"A=B"`), as `setenv` does; it did nothing.
@@ -386,6 +395,17 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - C++ API: a `registerModule` factory that returns something other than a module is reported at the import,
   naming the module, and is not cached.
 - C++ API: `utf8Encode` of a code point above U+10FFFF or of a surrogate wrote invalid UTF-8; it throws.
+- C++ API: the wrappers keep the whole `Value` surface: `Dict::at`/`get` hid `Value::at(i)` and the
+  one-argument `get(key)`, and `String::contains(text)` hid `contains(const Value&)`, so these calls did not
+  compile.
+- C++ API: the elements of `Set::items()` and of a Dict's `keys()`, `values()` and `pairs()` are rooted, as
+  those of `Value::items()` are; after a `clear()` and a collection they were dangling handles.
+- An unknown type name in a `catch` is reported at the `catch` line; it had no position at module level and
+  the line of the call inside a function.
+- `pow(base, exp)` and `divmod(a, b)` work as the operators `**`, `//` and `%` do, also for a BigInt, a
+  Complex and a class with `_pow_`; `pow(int.BigInt(2), 100)` said `type 'BigInt' does not support the binary
+  operator '**' with 'Integer'`.
+- `inspect(Bytes())` lists `_getstate_` and `_setstate_`, the serialization methods every Bytes has.
 - `min` and `max` over a lazy source (`range`, `map`, a generator, ...) failed with "dangling handle" once a
   garbage collection ran, for example `max(range(100000, 900000, 7))`.
 - Comparing or ordering `List`s and `Dict`s whose elements' `_eq_` or `_lt_` changes those same containers

@@ -41,7 +41,8 @@ parameter name.
   pairs.
 - `Bytes([x][, encoding]) → Bytes` — build a [`Bytes`](types.html#bytes) from an iterable of Integers
   (0–255), an Integer `n` (`n` zero bytes), a `String` (encoded; default `utf-8`, also `latin-1`/`ascii`),
-  or another `Bytes`. No argument (or `None`) gives empty `Bytes`. An `encoding` with anything but a String
+  or another `Bytes`. An encoding name ignores case, `-` and `_` (`"UTF8"`, `"latin_1"`), and `iso-8859-1` is
+  `latin-1`. No argument (or `None`) gives empty `Bytes`. An `encoding` with anything but a String
   throws.
 - `fromhex(s) → Bytes` — parse a hex `String` (spaces allowed) into `Bytes` (the inverse of the
   `b.hex()` method). E.g. `fromhex("48 69").decode() == "Hi"`.
@@ -53,8 +54,10 @@ parameter name.
   of `Integer`: `isinstance(True, Integer)` is `False` (and `isinstance(1, Bool)` is `False`).
   The type-name `String` form also accepts the **pseudo-types** `"Number"` (Integer or Float),
   `"Function"`, `"Module"`, `"Class"` (a class value), `"None"`, and the type name of a native object
-  (e.g. `isinstance(m, "Matrix")`). An unknown type name matches nothing. For a `range`, a `map` and the
-  other iterators, a `Slice` and `...`, compare `type(x)` instead.
+  (e.g. `isinstance(m, "Matrix")`), and the names `type(x)` gives the other built-in values: `"range"`, `"map"`,
+  `"filter"`, `"zip"`, `"enumerate"`, `"iterator"` (what `iter` returns), `"Slice"`, `"Ellipsis"` and `"Super"`.
+  A type name that names no built-in or native type and no class defined so far throws `unknown type '<name>' in
+  isinstance`, as a typo would otherwise never match.
 
   > **A class value matches by identity, a String by name.** `isinstance(x, Foo)` walks the class chain of
   > `x` and looks for that very class: a same-named class of another module does not match, and neither does
@@ -67,9 +70,10 @@ parameter name.
   uniformly on every value: instances (own + inherited attributes and methods, including private
   `_members` and shared class attributes), the built-in types and their methods (`hasattr("x", "upper")`,
   `hasattr([1], "append")`, `hasattr(5, "compare")`), native and `.ki` **modules** (`hasattr(math,
-  "sqrt")`), and native objects. `hasattr(obj, name)` is exactly `True` iff `obj.name` would evaluate
-  without throwing — so on a **class value** (which exposes no member access) it is always `False`, and
-  on a plain function it is `False`. A non-String `name` throws.
+  "sqrt")`), and native objects. Apart from privacy, `hasattr(obj, name)` is exactly `True` iff `obj.name`
+  would evaluate without throwing — so on a **class value** (which exposes no member access) it is always
+  `False`, and on a plain function it is `False`. Privacy is not checked: outside its class, `hasattr(p, "_x")`
+  is `True` for a private member `_x` that `p._x` refuses to read. A non-String `name` throws.
 - `id(x) → Integer` — a stable identity number for `x`, unique among live objects and equal for two
   references to the same object (`id(a) == id(b)` iff `a` and `b` are the same object). Used to tell
   shared references apart from equal-but-distinct values.
@@ -82,8 +86,8 @@ parameter name.
   iterating it is O(1) memory (it never builds the list), yet it stays backward-compatible — it prints
   list-style (`range(3)` → `[0, 1, 2]`), equals a List of equal numbers (`range(3) == [0, 1, 2]`), and supports O(1) `len(r)`, `r[i]`, and
   `x in r` (for a number `x`). A step of `0` throws, and a length past the 32M-element cap (2^25) throws `range too large`
-  **at construction** — so both materializing uses and plain iteration are bounded by the cap. (`stop`
-  may also be given by the keyword `end`.)
+  **at construction** — so both materializing uses and plain iteration are bounded by the cap. (The
+  arguments may also be given by the keywords `start`, `stop` (or `end`) and `step`: `range(start = 2, end = 4)`.)
 - `slice(start, stop[, step]) → Slice` — build a first-class **`Slice`** value, the same object the
   `a:b:c` subscript syntax produces. Has `.start`/`.stop`/`.step` (any may be `None`) and
   `.indices(length) → [start, stop, step]`, which resolves the bounds against a concrete length
@@ -116,7 +120,7 @@ parameter name.
 - `reversed(iterable) → List` — the elements in reverse order.
 - `sorted(iterable[, key][, reverse]) → List` — a new **stable**-sorted list. `key` is an optional
   function mapping each element to its comparison key (computed once per element; `None` for no key); `reverse = True`
-  sorts descending. `sorted(xs, key = len, reverse = True)`.
+  sorts descending; `reverse` must be a Bool. `sorted(xs, key = len, reverse = True)`.
 - `sum(iterable[, start]) → Number` — the sum of a sequence of numbers, added onto `start` (default `0`). Pure
   `Integer`/`Float` scalars use a fast accumulator (an `Integer` if every element and `start` are
   Integers, else a `Float`); instances (`BigInt`, `Complex`, a class with `_add_`) fold via their own `+`, giving a
@@ -134,8 +138,10 @@ parameter name.
 
 ## Numbers
 
-These functions take the built-in numbers; `abs`, `round`, `divmod` and `pow` do not accept a `BigInt`, a
-`Complex` or a user class — use the operators (`//`, `%`, `**`) or the module's own functions for those.
+These functions take the built-in numbers; `abs` and `round` do not accept a `BigInt`, a `Complex` or a user
+class — use the module's own functions for those. `divmod(a, b)` and the two-argument `pow(base, exp)` are the
+operators `//`, `%` and `**`, so they take whatever those take: `pow(int.BigInt(2), 100)`, `divmod(int.BigInt(7),
+2)` and a class with `_pow_` work. The three-argument `pow` takes Integers only.
 
 - `abs(x) → Number` — absolute value of an Integer or Float; `abs(-9223372036854775808)` throws, its result
   does not fit an Integer.

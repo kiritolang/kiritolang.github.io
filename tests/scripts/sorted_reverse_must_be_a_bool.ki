@@ -1,0 +1,32 @@
+# `reverse` of sorted() and List.sort() is a Bool parameter (inspect says `reverse: Bool`), so only True or False is
+# accepted. Any other value used to be read by its truth: `reverse = "yes"` sorted descending, `reverse = None` ascending.
+# A refused sort leaves the List as it was.
+var io = import("io")
+var attempt = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        io.print(label, "->", e)
+attempt("sorted True:", Function(): return sorted([2, 3, 1], reverse = True))
+attempt("sorted False:", Function(): return sorted([2, 3, 1], reverse = False))
+attempt("sorted positional True:", Function(): return sorted([2, 3, 1], None, True))
+attempt("sorted with key:", Function(): return sorted(["bb", "a", "ccc"], key = len, reverse = True))
+attempt("sorted default:", Function(): return sorted([2, 3, 1]))
+attempt("sorted String:", Function(): return sorted([2, 1], reverse = "yes"))
+attempt("sorted None:", Function(): return sorted([2, 1], reverse = None))
+attempt("sorted Integer 1:", Function(): return sorted([2, 1], reverse = 1))
+attempt("sorted Integer 0:", Function(): return sorted([2, 1], reverse = 0))
+attempt("sorted List:", Function(): return sorted([2, 1], reverse = [0]))
+attempt("sorted empty input, bad reverse:", Function(): return sorted([], reverse = "no"))
+var xs = [2, 3, 1]
+var sortedBy = Function(reverse):
+    xs.sort(reverse = reverse)
+    return xs
+var sortedPositionally = Function(reverse):
+    xs.sort(None, reverse)
+    return xs
+attempt("sort True:", Function(): return sortedBy(True))
+attempt("sort positional False:", Function(): return sortedPositionally(False))
+attempt("sort Float:", Function(): return sortedBy(1.0))
+attempt("sort empty String:", Function(): return sortedBy(""))
+io.print("unchanged after refusals:", xs)

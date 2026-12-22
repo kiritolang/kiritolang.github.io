@@ -80,6 +80,10 @@ private:
     bool isGlobal(const std::string& name) const {
         return envLookup(vm_.arena(), vm_.global(), name).has_value();  // builtins + registered globals
     }
+    bool isGlobalClass(const std::string& name) const {
+        const auto h = envLookup(vm_.arena(), vm_.global(), name);
+        return h && vm_.arena().deref(*h).kind() == ValueKind::Class;
+    }
 
     // Give every top-level binding a fixed slot in the live module EnvValue before the body runs.
     // Seeded names (arglist/argmain, plus anything the embedder/REPL carried in) keep their existing
@@ -237,18 +241,15 @@ private:
         n.builtinSlot = vm_.builtinSlot(n.name);
     }
 
-    // Validate a type annotation's names against the CURRENT (definition-site) scope: each must be a
-    // built-in type name, a name bound somewhere reachable (a class/var/param in scope), or a
-    // global/builtin. An unbound name — a typo, or the removed `Any` — is a loud compile error, so a
-    // bogus annotation fails here instead of silently never-matching at every call. (A name that
-    // resolves to a non-type value is accepted and left to the runtime check; the win is catching
-    // unbound names. There is no `Any`: to accept any value, omit the annotation.)
+    // Validate a type annotation's names against the CURRENT (definition-site) scope, with the type names isinstance
+    // accepts (isBuiltinTypeName): each must be one of them, a name bound in scope (a class, or a var/param whose
+    // value only the run time knows: annotationSatisfied checks that one), or a global that holds a class. An unbound
+    // name — a typo, or the removed `Any` — and a global that is not a type (`len`) are compile errors, so a bogus
+    // annotation fails here instead of refusing every value at every call. There is no `Any`: to accept any value,
+    // omit the annotation.
     void checkAnnotation(const ast::AnnList& ann, const SourceSpan& span) {
-        static const fum::unordered_set<std::string> kBuiltinTypes = {
-            "None", "Bool", "Integer", "Float", "Number", "String", "Bytes",
-            "List", "Set", "Dict", "Slice", "Ellipsis", "Function", "Module", "Class"};
         for (const auto& t : ann) {
-            if (kBuiltinTypes.count(t) || lexicalScopeIndexOf(t) >= 0 || isGlobal(t)) continue;
+            if (isBuiltinTypeName(t) || lexicalScopeIndexOf(t) >= 0 || isGlobalClass(t)) continue;
             throw KiritoError("unknown type '" + t + "' in annotation (name a real type or class, or "
                               "omit the annotation to accept any value — there is no 'Any')", span);
         }

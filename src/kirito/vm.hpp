@@ -371,8 +371,20 @@ public:
         if (callDepth_ > 0) requireStack(maxStackBytes_ / 2);
     }
     std::size_t callDepth() const { return callDepth_; }  // for strict StopIteration attribution
-    void setMaxCallDepth(std::size_t n) { maxCallDepth_ = n; }
-    void setMaxStackBytes(std::size_t n) { maxStackBytes_ = n; }
+    // 0 would refuse every call (each one is "past" the limit): a caller mistake, rejected like setGcThreshold(0).
+    void setMaxCallDepth(std::size_t n) {
+        requirePositiveLimit("setMaxCallDepth", n);
+        maxCallDepth_ = n;
+    }
+    void setMaxStackBytes(std::size_t n) {
+        requirePositiveLimit("setMaxStackBytes", n);
+        maxStackBytes_ = n;
+    }
+#if defined(KIRITO_SANITIZER_BUILD)
+    static constexpr std::size_t kDefaultMaxCallDepth = 350;   // see maxCallDepth_ for why a sanitizer build is lower
+#else
+    static constexpr std::size_t kDefaultMaxCallDepth = 1000;
+#endif
 
     // Expose a C++ callable (or any value) as a Kirito global — the simplest extension point.
     void registerGlobal(const std::string& name, Handle value) {
@@ -509,9 +521,6 @@ public:
     // that may outlive the call) never dangle. Defined in runtime.hpp (needs a complete Program).
     void retainChunk(std::unique_ptr<ast::Program> chunk);
 
-    // Register built-in globals (len, ...). Defined in runtime.hpp; called from the constructor.
-    void installBuiltins();
-
     // Snapshot the global scope's bindings into a name->index table, once, after all builtins are
     // installed. Every builtin keeps its position (the global scope only ever grows by append), so a
     // compile-time LoadGlobal(index) reads it in O(1) with no name walk.
@@ -536,6 +545,13 @@ public:
     static KiritoVM* activeVM() { return activeHead_; }
 
 private:
+    // Registers the built-in globals (len, ...): the constructor's job alone. While it was public, a second call
+    // re-defined every builtin over an embedder's registerGlobal replacement and swapped the StopIteration class.
+    // Defined in runtime.hpp.
+    void installBuiltins();
+    static void requirePositiveLimit(const char* who, std::size_t n) {
+        if (n == 0) throw KiritoError(std::string(who) + ": the limit must be at least 1, got 0");
+    }
     // Registers the bundled stdlib modules: the constructor's job alone. While it was public, a second call
     // re-registered every standard module and so silently replaced an embedder's registerModule override of one
     // (a disabled `sys` came back).
@@ -718,19 +734,16 @@ private:
     // a smaller stack can lower it via setMaxCallDepth(). Sanitizer builds use far larger native
     // frames (redzones + shadow), so the same Kirito depth overflows the stack long before this
     // guard would fire — drop the default under ASan so the guard still throws cleanly.
-#if defined(KIRITO_SANITIZER_BUILD)
-    // Measured: a bare recursion physically overflows a DEFAULT 8 MB stack at ~490 ASan frames, so the
-    // old count of 500 sat right on the cliff — it raced the overflow and lost (a hard stack-overflow
-    // abort) unless the harness first raised the stack (the post-work gate does `ulimit -s 262144`).
+    // Sanitizer value of kDefaultMaxCallDepth, measured: a bare recursion physically overflows a DEFAULT 8 MB
+    // stack at ~490 ASan frames, so the old count of 500 sat right on the cliff — it raced the overflow and lost
+    // (a hard stack-overflow abort) unless the harness first raised the stack (the post-work gate does
+    // `ulimit -s 262144`).
     // 350 trips well below ~490 so the COUNT guard wins even at the default stack (a plain `ki-asan`
     // run, or a third-party tester's, gets a clean "maximum recursion depth exceeded" instead of a
     // SIGSEGV), while staying above the deepest LEGITIMATE recursion in the suite — the GC-unwind test
     // in test_exceptions_cpp descends 301 frames before the user throws, and must reach its own throw,
     // not this guard. The unbounded-recursion tests only assert that the guard fires at all.
-    std::size_t maxCallDepth_ = 350;
-#else
-    std::size_t maxCallDepth_ = 1000;
-#endif
+    std::size_t maxCallDepth_ = kDefaultMaxCallDepth;
     // ~6 MB of an 8 MB stack: leaves headroom for the frames below the captured base + the throw path,
     // and trips a deep-native-frame recursion (A04-1) before it can overflow. The same under a sanitizer:
     // stackPosition() measures the real stack there too, and its larger frames hit maxCallDepth_ first.

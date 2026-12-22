@@ -557,9 +557,10 @@ public:
         { std::lock_guard<std::mutex> lk(registryMutex_); libPaths_.push_back(d); }
         first.addLibPath(d);
     }
+    // 0 means "the VM default", for the main VM and every worker alike; a VM itself rejects 0, so 0 never reaches one.
     void setMaxCallDepth(std::size_t n) {
         { std::lock_guard<std::mutex> lk(registryMutex_); maxCallDepth_ = n; }
-        if (main_) main_->setMaxCallDepth(n);
+        if (main_) main_->setMaxCallDepth(n ? n : KiritoVM::kDefaultMaxCallDepth);
     }
     // Pin an explicit GC threshold on the main VM and every worker VM (via configureVM) — used by the
     // CLI's --gc-threshold / KIRITO_GC_THRESHOLD to run a whole program under an aggressive collector

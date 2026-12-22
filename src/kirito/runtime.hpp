@@ -780,14 +780,14 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
         return makeMethod(vm,
             "sort", {"key", "reverse"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 // sort([key][, reverse]) — STABLE in-place sort. `key` is an optional callable
-                // mapping each element to a sort key; `reverse` (a truthy 2nd arg) descends.
+                // mapping each element to a sort key; `reverse` (a Bool 2nd arg) descends.
                 Handle keyFn{};
-                bool hasKey = false, reverse = false;
+                bool hasKey = false;
                 if (!a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None) {
                     keyFn = a[0];
                     hasKey = true;
                 }
-                if (a.size() > 1) reverse = vm.arena().deref(a[1]).truthy();
+                const bool reverse = a.size() > 1 && Value(vm, a[1]).asBool("sort reverse");
                 // Snapshot the elements first: the `key` fn and the `_lt_` comparator run arbitrary
                 // Kirito code that may mutate THIS list (append/clear), which would realloc `elems`
                 // and dangle a cached reference/iterator (a UAF). We sort the snapshot and write the
@@ -1571,6 +1571,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             const std::string& tmpl = recv(vm, self);
             std::string out;
             std::size_t auto_i = 0;
+            std::vector<bool> used(a.size(), false);   // an argument no field names is a caller mistake
             for (std::size_t i = 0; i < tmpl.size(); ++i) {
                 if (tmpl[i] == '{') {
                     if (i + 1 < tmpl.size() && tmpl[i + 1] == '{') { out += '{'; ++i; continue; }
@@ -1587,6 +1588,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                         catch (const std::out_of_range&) { throw KiritoError("format index out of range"); }
                     }
                     if (idx >= a.size()) throw KiritoError("format index out of range");
+                    used[idx] = true;
                     out += vm.stringify(a[idx]);
                     i = close;
                 } else if (tmpl[i] == '}') {
@@ -1598,6 +1600,9 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                     out += tmpl[i];
                 }
             }
+            const auto unused = std::find(used.begin(), used.end(), false);
+            if (unused != used.end())
+                throw KiritoError("format: argument " + std::to_string(unused - used.begin()) + " is not used");
             return detail::makeKnownString(vm, std::move(out));
         }, std::vector<Handle>{self}, 0, Arity::Variadic);
     // index(sub[, start[, end]]): like find but throws if not found.
@@ -2313,10 +2318,21 @@ inline std::string renderAnnotation(const ast::AnnList& ann) {
 // checking, used by both the runtime arg-binder and (later) the inliner's emitted check. Empty = accepts
 // anything; a union is satisfied if the value matches ANY member (each via the inheritance-aware
 // typeMatches).
+// A type name (of isinstance, a typed catch or an annotation) must name something that can exist: a built-in or
+// native type, or a class defined so far (bare or `module:Class`). A typo would otherwise never match, silently: a
+// dead handler, or an annotation that refuses every value. The one check of all three.
+inline void requireKnownTypeName(KiritoVM& vm, const std::string& name, const char* where) {
+    if (isBuiltinTypeName(name) || vm.findClassFuzzy(name)) return;
+    throw KiritoError("unknown type '" + name + "' in " + where + " (name a built-in type or a class that exists)");
+}
+
+// A refused value first proves each name of the annotation real: the resolver cannot tell at compile time what a
+// `var` or parameter holds, so `var n = 5` then `x: n` is reported as the unknown type it is, not as "must be n".
 inline bool annotationSatisfied(KiritoVM& vm, Handle value, const ast::AnnList& ann) {
     if (ann.empty()) return true;
     for (const auto& t : ann)
         if (typeMatches(vm, value, t)) return true;
+    for (const auto& t : ann) requireKnownTypeName(vm, t, "annotation");
     return false;
 }
 
@@ -2371,26 +2387,10 @@ inline std::string resolveTypeName(KiritoVM& vm, Handle typeH) {
     return "";
 }
 
-// The type names a value of the core or the native modules can have, plus "Number" (Integer or Float). A NativeClass
-// added later must add its kTypeName here, or a String type query naming it would be refused as unknown.
-inline bool isBuiltinTypeName(std::string_view name) {
-    static constexpr std::string_view kNames[] = {
-        "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
-        "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
-        "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
-        "Matrix", "NoGradContext", "Queue", "Random", "Regex", "RegexCache", "Response", "Semaphore", "Session",
-        "Socket", "StdStream", "Task", "Tensor", "TensorGradFlag"};
-    return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
-}
-
-// A String type query (isinstance, typed catch) must name something that can exist: a built-in or native type, or a
-// class defined so far (bare or `module:Class`). A typo would otherwise never match, silently: a dead handler.
+// A String type query (isinstance, typed catch) must name something that can exist (requireKnownTypeName).
 inline void requireKnownTypeName(KiritoVM& vm, Handle typeH, const char* where) {
     const Object& t = vm.arena().deref(typeH);
-    if (t.kind() != ValueKind::String) return;
-    const std::string& name = static_cast<const StrVal&>(t).value();
-    if (isBuiltinTypeName(name) || vm.findClassFuzzy(name)) return;
-    throw KiritoError("unknown type '" + name + "' in " + where + " (name a built-in type or a class that exists)");
+    if (t.kind() == ValueKind::String) requireKnownTypeName(vm, static_cast<const StrVal&>(t).value(), where);
 }
 
 // Is `typeH` a usable type spec — a class value, a built-in type constructor, or a type-name String?
@@ -4201,9 +4201,9 @@ inline void KiritoVM::installBuiltins() {
         // sorted(iterable[, key][, reverse]) -> a new STABLE-sorted List.
         RootScope rs(vm);
         Handle keyFn{};
-        bool hasKey = false, reverse = false;
+        bool hasKey = false;
         if (a.size() > 1 && vm.arena().deref(a[1]).kind() != ValueKind::None) { keyFn = a[1]; hasKey = true; }
-        if (a.size() > 2) reverse = vm.arena().deref(a[2]).truthy();
+        const bool reverse = a.size() > 2 && Value(vm, a[2]).asBool("sorted reverse");
         auto items = rootedIterate(vm, a[0], rs, "sorted() argument is not iterable");
         std::vector<Handle> keys;
         if (hasKey)
@@ -4293,9 +4293,10 @@ inline void KiritoVM::installBuiltins() {
         return vm.alloc(std::move(out));
     });
     defSig("divmod", {{"a"}, {"b"}}, "List", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        // The operators' dispatch, so a BigInt, a Complex or a class with _floordiv_/_mod_ works as `a // b` does.
         RootScope rs(vm);
-        Handle q = rs.add(numericBinary(vm, BinOp::FloorDiv, a[0], a[1]));
-        Handle r = rs.add(numericBinary(vm, BinOp::Mod, a[0], a[1]));
+        Handle q = rs.add(applyBinaryOp(vm, BinOp::FloorDiv, a[0], a[1]));
+        Handle r = rs.add(applyBinaryOp(vm, BinOp::Mod, a[0], a[1]));
         auto pair = std::make_unique<ListVal>();
         pair->elems.push_back(q);
         pair->elems.push_back(r);
@@ -4371,9 +4372,9 @@ inline void KiritoVM::installBuiltins() {
     defSig("hex", {{"n", "Integer"}}, "String", [radix](KiritoVM& vm, std::span<const Handle> a) { return radix(vm, a, 16, "0x", "hex"); });
     defSig("pow", {{"base"}, {"exp"}, {"mod", "", none()}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         // pow(base, exp) -> base**exp; pow(base, exp, mod) -> modular exponentiation. A None mod
-        // (the default) means the plain two-argument form.
+        // (the default) means the plain two-argument form, dispatched as `base ** exp` is (BigInt, _pow_, ...).
         if (a.size() < 3 || vm.arena().deref(a[2]).kind() == ValueKind::None)
-            return numericBinary(vm, BinOp::Pow, a[0], a[1]);
+            return applyBinaryOp(vm, BinOp::Pow, a[0], a[1]);
         {
             // pow(base, exp, mod): modular exponentiation over non-negative Integers.
             auto geti = [&](Handle h, const char* w) {

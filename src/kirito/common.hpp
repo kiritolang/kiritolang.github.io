@@ -252,6 +252,19 @@ inline constexpr uint64_t kMaxRangeCount = 32ull * 1024 * 1024;
 // Each of them recurses on the native stack, which the limit keeps far from overflowing.
 inline constexpr int kMaxValueNesting = 1000;
 
+// The type names a value of the core or the native modules can have, plus "Number" (Integer or Float): what
+// isinstance, a typed catch and an annotation accept besides a class. A NativeClass added later must add its kTypeName
+// here, or a type query naming it would be refused as unknown.
+inline bool isBuiltinTypeName(std::string_view name) {
+    static constexpr std::string_view kNames[] = {
+        "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
+        "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
+        "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
+        "Matrix", "NoGradContext", "Queue", "Random", "Regex", "RegexCache", "Response", "Semaphore", "Session",
+        "Socket", "StdStream", "Task", "Tensor", "TensorGradFlag"};
+    return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
+}
+
 }  // namespace kirito
 
 // KiritoError and KiritoThrow — see the note above their placeholder-comment. Included at the

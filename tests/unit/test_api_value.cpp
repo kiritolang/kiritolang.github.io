@@ -672,6 +672,51 @@ void wrappersUnderGcPressure() {
     CHECK(nested["list"].asList().size() == 300);
 }
 
+// A typed wrapper carries the whole Value surface: a member it declares used to hide the Value overloads of the same
+// name, so d.get("k") and d.at(0) on a Dict, and s.contains(Value) on a String, did not compile.
+template <class W> concept HasOneArgumentGet = requires(const W& w) { w.get("k"); };
+template <class W> concept HasIndexAt = requires(const W& w) { w.at(0); };
+template <class W> concept HasValueContains = requires(const W& w, const Value& v) { w.contains(v); };
+static_assert(HasOneArgumentGet<Dict> && HasIndexAt<Dict> && HasValueContains<String>);
+
+void wrappersKeepTheValueSurface() {
+    KiritoVM vm;
+    Dict d(vm, {{"k", 1}, {0, "zero"}});
+    CHECK(d.get("k").asInt() == 1);
+    CHECK_THROWS_MSG(d.get("z"), "Dict has no key 'z'");
+    CHECK(d.at(0).asStringRef() == "zero");                          // the Integer key 0
+    CHECK(d.at(Value(vm, "k")).asInt() == 1);                         // Dict's own at(key)
+    CHECK_THROWS(d.at(1));
+    String s(vm, "kirito");
+    CHECK(s.contains(Value(vm, "rit")) && !s.contains(Value(vm, "x")) && s.contains("ito"));
+    CHECK(s.contains(String(vm, "kir")));
+    CHECK_THROWS_MSG(s.contains(Value(vm, 1)), "requires a String, not 'Integer'");   // as `1 in "kirito"`
+}
+
+// The snapshots Set::items and Dict::keys/values/pairs hand out are rooted, as Value::items' are: they stay valid
+// after the container is cleared and a collection reuses the slots (each used to be a view that then dangled).
+void containerSnapshotsOutliveAClear() {
+    KiritoVM vm;
+    Set s(vm);
+    Dict d(vm);
+    for (int i = 0; i < 64; ++i) {
+        s.add(Value(vm, "s" + std::to_string(i)));
+        d.set("k" + std::to_string(i), Value(vm, "v" + std::to_string(i)));
+    }
+    const auto items = s.items();
+    const auto keys = d.keys();
+    const auto values = d.values();
+    const auto pairs = d.pairs();
+    s.clear();
+    d.clear();
+    vm.collectGarbage();
+    vm.runSource("var churn = List(range(100000))\nchurn = None\n");
+    vm.collectGarbage();
+    CHECK(items.size() == 64 && items[0].asStringRef() == "s0" && items[63].asStringRef() == "s63");
+    CHECK(keys[5].asStringRef() == "k5" && values[5].asStringRef() == "v5");
+    CHECK(pairs[63].first.asStringRef() == "k63" && pairs[63].second.asStringRef() == "v63");
+}
+
 }  // namespace
 
 int main() {
@@ -690,5 +735,7 @@ int main() {
     argsView();
     stringsMustBeUtf8();
     wrappersUnderGcPressure();
+    wrappersKeepTheValueSurface();
+    containerSnapshotsOutliveAClear();
     return RUN_TESTS();
 }

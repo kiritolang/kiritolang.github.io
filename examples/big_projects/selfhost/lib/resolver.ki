@@ -5,10 +5,8 @@
 # At run time a scope is a List ("frame"): [parent frame, owner, slot, slot, ...]. Each name node gets
 #   "hops"  how many parent frames up its scope is, and "slot", its index there; or
 #   "value" the builtin it refers to.
+var values = import("values")
 var FIRST_SLOT = 2
-
-var BUILTIN_TYPES = Set(["None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Slice", "Ellipsis",
-                         "Dict", "Function", "Module", "Class"])
 
 class Scope:
     var _init_ = Function(self, kind, parent):
@@ -119,9 +117,12 @@ class Resolver:
                 throw "cannot assign to '" + target["v"] + "': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)"
 
     # A stand-in's annotations only document the native signature, which may name a type the module does not export.
+    # The type names isinstance accepts, a name in scope (its value is checked when a call is refused), or a global
+    # class; `len` is no type.
     var annotation = Function(self, scope, names):
         for name in names:
-            if not self.native and name not in BUILTIN_TYPES and self.find(scope, name) == None and name not in self.builtins:
+            var globalClass = name in self.builtins and type(self.builtins[name]) == values.CLASS
+            if not self.native and name not in values.BUILTIN_TYPE_NAMES and self.find(scope, name) == None and not globalClass:
                 throw "unknown type '" + name + "' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')"
 
     var function = Function(self, scope, node):

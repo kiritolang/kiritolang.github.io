@@ -645,6 +645,9 @@ void gcControlAndStatistics() {
 // an embedder's registerModule override (a disabled `sys` came back), so it is private, and the override holds.
 template <class V> concept CanReinstallStandardLibrary = requires(V& v) { v.installStandardLibrary(); };
 static_assert(!CanReinstallStandardLibrary<KiritoVM>);
+// installBuiltins likewise: a second call re-defined every builtin over an embedder's registerGlobal replacement.
+template <class V> concept CanReinstallBuiltins = requires(V& v) { v.installBuiltins(); };
+static_assert(!CanReinstallBuiltins<KiritoVM>);
 
 // ---- call limits ----------------------------------------------------------------------------------------
 void callLimits() {
@@ -707,6 +710,16 @@ void callLimits() {
     vm.setMaxStackBytes(6u * 1024 * 1024);
     vm.setMaxCallDepth(1000);
     CHECK(intOf(vm, vm.runSource("1\n")) == 1);
+    // A limit of 0 would refuse every call: rejected, and the limit in force stays.
+    CHECK_THROWS_MSG(vm.setMaxCallDepth(0), "setMaxCallDepth: the limit must be at least 1, got 0");
+    CHECK_THROWS_MSG(vm.setMaxStackBytes(0), "setMaxStackBytes: the limit must be at least 1, got 0");
+    CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(200)\n")) == 200);
+    // The boundary: a limit of 1 allows exactly one call.
+    vm.setMaxCallDepth(1);
+    CHECK(intOf(vm, vm.runSource("var f = Function(): return 7\nf()\n")) == 7);
+    CHECK_THROWS_MSG(vm.runSource("var r = Function(n): return n if n > 0 else r(n + 1)\nr(0)\n"),
+                     "maximum recursion depth exceeded");   // recursive, so never inlined: two nested calls
+    vm.setMaxCallDepth(1000);
 }
 
 // ---- diagnostics ----------------------------------------------------------------------------------------
@@ -805,6 +818,11 @@ void dispatcherSettings() {
         d.setMaxCallDepth(1000);
         d.setInliningEnabled(true);
         CHECK(vm.inliningEnabled());
+        CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(200)\n")) == 200);
+        // setMaxCallDepth(0) is the dispatcher's "VM default": the existing main VM gets the default, not 0.
+        d.setMaxCallDepth(30);
+        CHECK_THROWS_MSG(vm.runSource("var r = Function(n): return r(n + 1)\nr(0)\n"), "maximum recursion depth exceeded");
+        d.setMaxCallDepth(0);
         CHECK(intOf(vm, vm.runSource("var r = Function(n):\n    if n == 0:\n        return 0\n    return 1 + r(n - 1)\nr(200)\n")) == 200);
         // setGcThreshold(0) keeps the current cadence (it does not turn collection into every-allocation).
         d.setGcThreshold(0);

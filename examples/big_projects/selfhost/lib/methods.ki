@@ -331,6 +331,7 @@ var strFormat = Function(fmt, args):
     var i = 0
     var n = len(fmt)
     var auto = 0
+    var used = Set()
     while i < n:
         var c = fmt[i]
         if c == "{":
@@ -359,6 +360,7 @@ var strFormat = Function(fmt, args):
                     idx = Integer(field) if len(field) <= 18 else len(args)     # no larger index can be in range
                 if idx >= len(args):
                     throw "format index out of range"
+                used.add(idx)
                 out = out + String(args[idx])
         elif c == "}":
             if i + 1 >= n or fmt[i + 1] != "}":
@@ -368,6 +370,9 @@ var strFormat = Function(fmt, args):
         else:
             out = out + c
             i = i + 1
+    for k in range(len(args)):
+        if not used.contains(k):
+            throw "format: argument " + String(k) + " is not used"
     return out
 
 
@@ -393,6 +398,11 @@ var lessThan = Function(a, b):
 
 # The items of a List in stable order of `key(item)`, called once per item. A merge sort that compares in the
 # same order as the native one, so that even an inconsistent `_lt_` gives the same result.
+# A Bool parameter takes only a Bool, as the native `<who> expected Bool, got '<T>'`.
+var boolArgument = Function(value, who):
+    if type(value) != "Bool":
+        throw who + " expected Bool, got '" + typeName(value) + "'"
+    return value
 var ordered = Function(items, key, reverse):
     var keyed = []
     for item in items:
@@ -466,7 +476,7 @@ var extend = Function(xs, a):
 var listSort = Function(xs, a):
     # A key or comparison may change the List; the result would undo that change.
     var before = xs.copy()
-    var result = ordered(before, at(a, 0), Bool(at(a, 1, False)))
+    var result = ordered(before, at(a, 0), boolArgument(a[1] if len(a) > 1 else False, "sort reverse"))
     if len(xs) != len(before) or any(map(Function(pair): return id(pair[0]) != id(pair[1]), zip(xs, before))):
         throw "sort: the List was changed while it was being sorted"
     discard emptied(xs)

@@ -1,0 +1,44 @@
+iterator: isinstance True
+iterator: annotation True
+iterator: annotation refuses a String -> argument 'x' must be iterator, got String
+map: isinstance True
+map: annotation True
+map: annotation refuses a String -> argument 'x' must be map, got String
+filter: isinstance True
+filter: annotation True
+filter: annotation refuses a String -> argument 'x' must be filter, got String
+zip: isinstance True
+zip: annotation True
+zip: annotation refuses a String -> argument 'x' must be zip, got String
+enumerate: isinstance True
+enumerate: annotation True
+enumerate: annotation refuses a String -> argument 'x' must be enumerate, got String
+range: isinstance True
+range: annotation True
+range: annotation refuses a String -> argument 'x' must be range, got String
+Slice: isinstance True
+Slice: annotation True
+Slice: annotation refuses a String -> argument 'x' must be Slice, got String
+Ellipsis: isinstance True
+Ellipsis: annotation True
+Ellipsis: annotation refuses a String -> argument 'x' must be Ellipsis, got String
+Matrix: isinstance True
+Matrix: annotation True
+Matrix: annotation refuses a String -> argument 'x' must be Matrix, got String
+Number: isinstance True
+Number: annotation True
+Number: annotation refuses a String -> argument 'x' must be Number, got String
+Class: isinstance True
+Class: annotation True
+Class: annotation refuses a String -> argument 'x' must be Class, got String
+Super: Super
+Super refuses an instance: -> argument 's' must be Super, got Child
+deque: 2
+deque refuses a List: -> argument 'd' must be deque, got List
+later class: 9
+subclass passes the base: base
+var holding 5: -> unknown type 'n' in annotation (name a built-in type or a class that exists)
+var holding 5, as isinstance says: -> unknown type 'n' in isinstance (name a built-in type or a class that exists)
+return annotation: -> unknown type 'n' in annotation (name a built-in type or a class that exists)
+union member, matched: ok
+union member, refused: -> unknown type 'n' in annotation (name a built-in type or a class that exists)

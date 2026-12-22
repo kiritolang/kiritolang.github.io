@@ -1,0 +1,42 @@
+# divmod(a, b) is [a // b, a % b] and the two-argument pow(a, b) is a ** b, so both take whatever the operators take:
+# a BigInt, a Complex, a class with _floordiv_/_mod_/_pow_. They used to accept only Integer and Float and refused a
+# BigInt with `type 'BigInt' does not support the binary operator '**' with 'Integer'`, while `int.BigInt(2) ** 100`
+# worked. What the operators refuse, they refuse with the operator's own message.
+var io = import("io")
+var int = import("int")
+var complex = import("complex")
+var attempt = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        io.print(label, "->", e)
+class Money:
+    var _init_ = Function(self, cents): self.cents = cents
+    var _floordiv_ = Function(self, n): return Money(self.cents // n)
+    var _mod_ = Function(self, n): return Money(self.cents % n)
+    var _pow_ = Function(self, n): return Money(self.cents ** n)
+    var _str_ = Function(self): return "Money(" + String(self.cents) + ")"
+var big = int.BigInt(2)
+attempt("pow BigInt:", Function(): return pow(big, 100))
+attempt("pow BigInt equals **:", Function(): return pow(big, 100) == big ** 100)
+attempt("pow BigInt 2**64 type:", Function(): return type(pow(big, 64)))
+attempt("divmod BigInt by Integer:", Function(): return divmod(int.BigInt(10), 3))
+attempt("divmod negative BigInt:", Function(): return divmod(int.BigInt(-7), 2))
+attempt("divmod BigInt by BigInt:", Function(): return divmod(int.BigInt("100000000000000000000"), int.BigInt(7)))
+var a = int.BigInt("-123456789012345678901")
+var b = int.BigInt(97)
+attempt("divmod equals // and %:", Function(): return divmod(a, b) == [a // b, a % b])
+attempt("pow Complex:", Function(): return pow(complex.Complex(0, 1), 2))
+attempt("pow class:", Function(): return pow(Money(3), 2))
+attempt("divmod class:", Function(): return divmod(Money(7), 2))
+attempt("pow Integer:", Function(): return pow(2, 10))
+attempt("pow Float:", Function(): return pow(2.0, -1))
+attempt("divmod Integer:", Function(): return divmod(-7, 3))
+attempt("divmod Float:", Function(): return divmod(7.5, 2))
+attempt("pow with mod, BigInt:", Function(): return pow(big, 10, 7))
+attempt("pow String:", Function(): return pow("a", 2))
+attempt("pow Bool:", Function(): return pow(True, 2))
+attempt("divmod Integer by BigInt:", Function(): return divmod(7, int.BigInt(2)))
+attempt("divmod by zero:", Function(): return divmod(7, 0))
+attempt("divmod BigInt by zero:", Function(): return divmod(int.BigInt(7), 0))
+attempt("pow overflow:", Function(): return pow(2, 63))

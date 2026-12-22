@@ -139,11 +139,11 @@ ok(type("a" < "b") == "Bool", "String comparison yields a Bool")
 ok("ab".zfill(5) == "000ab", "zfill left-pads non-numeric text")
 ok("+".zfill(5) == "+0000" and "-".zfill(5) == "-0000", "zfill keeps a leading sign in front")
 # str.format(): the {} auto-counter is INDEPENDENT of explicit {N} (Python forbids the mix).
-ok("{} {0}".format("x", "y") == "x x", "auto {} and explicit {0} both read index 0")
-ok("{0} {}".format("x", "y") == "x x", "explicit {0} then auto {} (counter still starts at 0)")
-ok("{} {} {0}".format("p", "q", "r") == "p q p", "auto counter advances independently of {0}")
+ok("{} {0}".format("x") == "x x", "auto {} and explicit {0} both read index 0")
+ok("{0} {}".format("x") == "x x", "explicit {0} then auto {} (counter still starts at 0)")
+ok("{} {} {0}".format("p", "q") == "p q p", "auto counter advances independently of {0}")
 ok("{1} {}".format("p", "q") == "q p", "{1} then auto {} reads index 0")
-ok("{}".format("a", "b", "c") == "a", "extra positional arguments are ignored")
+ok(throws(Function(): return "{}".format("a", "b", "c")), "an argument no field uses throws")
 ok("{{}} {}".format("v") == "{} v", "escaped braces alongside a real field")
 
 # =============================================================================

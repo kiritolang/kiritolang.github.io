@@ -269,10 +269,11 @@ class Parser:
         var start = self.advance()
         var body = self.block()
         var handlers = []
-        while self.eatKw("catch"):
+        while self.atKw("catch"):
+            var at = self.advance()
             var type = None if self.atOp(":") or self.atKw("as") else self.expression()
             var name = self.expectName("a name after 'as'") if self.eatKw("as") else None
-            handlers.append({"type": type, "name": name, "body": self.block()})
+            handlers.append({"type": type, "name": name, "body": self.block(), "line": at["line"], "col": at["col"]})
         var cleanup = self.block() if self.eatKw("finally") else None
         if len(handlers) == 0 and cleanup == None:
             self.fail("'try' needs at least one 'catch' or a 'finally'", start)

@@ -156,5 +156,7 @@ Before it starts a script, `ki` also reads it once for warnings; `-w` skips that
 `ki --no-inline`, or the environment variable `KIRITO_NO_INLINE` (set to any non-empty value), disables inlining in the main program
 and in `parallel` workers. An inlined call shows the same frames in a traceback and in `sys.traceback()` as a real call,
 so the switch is rarely needed for debugging; it makes a step-by-step comparison possible. It also turns every `InlineFunction` into a plain `Function`, without its restrictions.
+An embedding program turns it off with [`setInliningEnabled(false)`](cpp-api.html#the-inlining-switch) on the VM, or on
+the `KiritoDispatcher`, which passes it to its workers.
 The language rules that make inlining possible hold either way, above all that a nested function cannot
 [rebind a captured variable](language-guide.html#functions).

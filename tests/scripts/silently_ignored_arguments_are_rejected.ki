@@ -1,6 +1,7 @@
 # Arguments a built-in accepts but then ignores must throw instead (CLAUDE.md: no silent failures). Each line prints
 # "rejected:" and the message when the call throws (so a refusal for another reason shows) and "ACCEPTED <result>" when it does not.
-#  - String.format: a lone '}' (an f-string rejects it: "single '}' in f-string") and mixing {} with {N} (CPython rejects both).
+#  - String.format: a lone '}' (an f-string rejects it: "single '}' in f-string"), and an argument no field uses
+#    (mixing {} with {N} stays allowed, CPython rejects it).
 #  - min/max: `default` with several positional values, or with none at all (CPython: "Cannot specify a default ..." /
 #    "expected at least 1 argument").
 #  - Bytes(x, encoding) where x is not a String: the encoding is never used (CPython: "encoding without a string argument").
@@ -14,8 +15,13 @@ var check = Function(label, f):
         io.print(label, "rejected:", e)
 check("format: lone }", Function(): return "}".format())
 check("format: {} then lone }", Function(): return "{}}".format(1))
-check("format: auto then manual (allowed by design)", Function(): return "{}{0}".format(1, 2))
-check("format: manual then auto (allowed by design)", Function(): return "{0}{}".format(1, 2))
+check("format: auto then manual (allowed by design)", Function(): return "{}{0}".format(1))
+check("format: manual then auto (allowed by design)", Function(): return "{0}{}".format(1))
+check("format: an extra argument", Function(): return "{}".format(1, 2))
+check("format: auto then manual, second argument unused", Function(): return "{}{0}".format(1, 2))
+check("format: a repeated index, second argument unused", Function(): return "{0}{0}".format(1, 2))
+check("format: no field, one argument", Function(): return "text".format(1))
+check("format: only the middle argument unused", Function(): return "{0}{2}".format(1, 2, 3))
 check("min: default with values", Function(): return min(1, 2, default = 0))
 check("max: default with values", Function(): return max(1, 2, default = 0))
 check("min: default only", Function(): return min(default = 5))
@@ -32,6 +38,8 @@ check("format: # with e", Function(): return format(12.5, "#e"))
 check("format: # with %", Function(): return format(0.5, "#%"))
 # Reference: the same calls without the ignored part work.
 check("format: {{ and }} escapes", Function(): return "{{}}{}".format(1))
+check("format: every argument used, out of order", Function(): return "{2}{0}{1}".format("a", "b", "c"))
+check("format: no field, no argument", Function(): return "text".format())
 check("min: default on an empty iterable", Function(): return min([], default = 0))
 check("Bytes: String with encoding", Function(): return Bytes("a", "latin-1"))
 check("compare: zero tolerances", Function(): return (1.0).compare(1.0, rel_tol = 0.0, abs_tol = 0.0))

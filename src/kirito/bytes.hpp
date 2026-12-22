@@ -151,7 +151,8 @@ public:
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"decode(encoding) -> String", "hex() -> String", "apply(fn) -> Bytes"};
+        return {"decode(encoding) -> String", "hex() -> String", "apply(fn) -> Bytes", "_getstate_() -> String",
+                "_setstate_(state)"};
     }
 
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;

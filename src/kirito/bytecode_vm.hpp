@@ -616,7 +616,7 @@ public:
                     // rather than silently never matching and hiding a dead handler.
                     if (!isValidTypeSpec(vm_, type))
                         throw KiritoError("catch type must be a class, a built-in type, or a type-name String", in.span);
-                    requireKnownTypeName(vm_, type, "catch");
+                    located(in.span, [&] { requireKnownTypeName(vm_, type, "catch"); });   // at the catch clause
                     push(vm_.makeBool(isInstanceOf(vm_, exc, type)));
                 } break;
                 case Op::Throw: { Handle v = pop(); KiritoThrow t{v, in.span}; t.depth = static_cast<int>(vm_.callDepth() + in.a); throw t; } break;

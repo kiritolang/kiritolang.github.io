@@ -22,7 +22,8 @@ names can share one collection and see each other's mutations.
 | `Dict` | `{"a": 1}` | yes | no | insertion-ordered key→value map (hashable keys) |
 
 The other values have a `type()` too: `Function` (a `Function(...)` literal, a built-in or a bound method),
-`Module`, a class and its instances (the class name), `Slice` and `Ellipsis` (see
+`Module`, a class and its instances (the class name), `Super` (what `self._super_()` returns), `Slice` and
+`Ellipsis` (see
 [indexing](#basic-indexing-and-slicing)), and the iterators `range`, `map`, `filter`, `zip`, `enumerate` and
 `iterator` (from [`iter`](builtins.html#sym-iter)). A function, module or class is equal only to itself, and
 of all these only Ellipsis (and an [instance that opts in](#hashability-set-dict-keys)) is hashable.
@@ -148,7 +149,8 @@ text-mode file read, standard input, a BytesIO's text, a process's output withou
 response's `text`, status line and headers, environment variables, the names `path.listdir` and `path.walk`
 return, the command-line arguments, `net.unquote` and `net.parseqs`, and Strings loaded by `dump` or `serialize`
 throw `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence` on bytes that are not
-UTF-8, as `Bytes.decode()` does; `<source>` says where they came from. Read such data as [`Bytes`](#bytes) and
+UTF-8, as `Bytes.decode()` does (its message names no source: `'utf-8' codec can't decode: invalid UTF-8 byte
+sequence`); `<source>` says where they came from. Read such data as [`Bytes`](#bytes) and
 decode it with the encoding it is in. Nothing makes a String of other bytes: binary results, such as those of
 [`zlib`](stdlib.html#zlib) and [`gzip`](stdlib.html#gzip), are Bytes.
 
@@ -168,7 +170,7 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.strip([chars])` | Trim whitespace (or any of `chars`) from both ends. |
 | `s.lstrip([chars])` | Trim whitespace (or any of `chars`) from the left. |
 | `s.rstrip([chars])` | Trim whitespace (or any of `chars`) from the right. |
-| `s.split([sep][, maxsplit])` | Split into a List at each `sep`, at most `maxsplit` times (the rest stays whole); without `sep` (or `None`) split at whitespace runs, dropping empty parts. |
+| `s.split([sep][, maxsplit])` | Split into a List at each `sep`, at most `maxsplit` times (the rest stays whole; a negative or `None` `maxsplit` is no limit); without `sep` (or `None`) split at whitespace runs, dropping empty parts. |
 | `s.join(iterable)` | Join an iterable of Strings with `s` as the separator. A non-String element throws, and so does a result above 256 MiB (before the piece that would pass it is added). |
 | `s.replace(old, new[, count])` | Replace occurrences of `old` with `new`, the first `count` only if given. An empty `old` matches between all characters. A result above 256 MiB throws before it is built. |
 | `s.startswith(prefix[, start[, end]])` | Whether `s` begins with `prefix` (within an optional code-point window). |
@@ -178,7 +180,7 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.index(sub[, start[, end]])` | First index of `sub`; throws if absent. |
 | `s.rindex(sub[, start[, end]])` | Last index of `sub`; throws if absent. |
 | `s.count(sub[, start[, end]])` | Number of non-overlapping occurrences. |
-| `s.format(...)` | Substitute `{}` (sequential) and `{0}`/`{1}` (indexed) fields with the positional arguments. (Named `{x}` fields and `:format-spec` like `{:05d}` are **not** supported here — use an f-string or the `format()` builtin for those.) |
+| `s.format(...)` | Substitute `{}` (sequential) and `{0}`/`{1}` (indexed) fields with the positional arguments. Every argument must be used by some field (`"{}".format(1, 2)` throws). (Named `{x}` fields and `:format-spec` like `{:05d}` are **not** supported here — use an f-string or the `format()` builtin for those.) |
 | `s.isdigit()` | Whether every character is a digit. Like the other `is…` methods it is `False` for `""`. **ASCII `0`–`9` only** (`²`, `½`, fullwidth/Arabic-Indic digits are not digits here). |
 | `s.isalpha()` | Whether every character is a letter. ASCII letters, plus **any code point ≥ U+0080** counts as a letter. |
 | `s.isalnum()` | Whether every character is a letter or digit (same ASCII-digit / ≥U+0080-letter rules as above). |
@@ -194,7 +196,7 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.partition(sep)` | Split once at the first `sep` into `[head, sep, tail]`; `[s, "", ""]` if absent. |
 | `s.rpartition(sep)` | Split once at the last `sep` into `[head, sep, tail]`; `["", "", s]` if absent. |
 | `s.levenshtein(other)` | Unicode (code-point) edit distance. `other` is a String (→ `Integer`) or a List of Strings (→ a List of distances, computed in one native call). Insert/delete/substitute each cost 1. The `string` module's `similarity`/`closest`/`fuzzymatch` build on this. |
-| `s.encode([encoding])` | Encode to a [`Bytes`](#bytes). `encoding` is `utf-8` (default), `latin-1`, or `ascii`. |
+| `s.encode([encoding])` | Encode to a [`Bytes`](#bytes). `encoding` is `utf-8` (default), `latin-1`, or `ascii`; a name ignores case, `-` and `_` (`"UTF8"`), and `iso-8859-1` is `latin-1`. |
 | `s.apply(fn)` | A new String built by concatenating `fn(ch)` over each character. `fn` takes a String and returns a String of **any** length, so this is a flat-map: a 1-char return transforms, a longer return expands (`"ab".apply(Function(c): return c + c) == "aabb"`), and `""` drops the character. |
 
 ## Bytes
@@ -220,9 +222,10 @@ Integer `n` (`n` zero bytes), a String (encoded) or another Bytes — or with `f
 
 | Method / function | Meaning |
 | --- | --- |
-| `b.decode([encoding])` | Decode to a `String` (`utf-8` default, or `latin-1`/`ascii`). Throws on bytes that aren't valid for the encoding (malformed/overlong/surrogate UTF-8; a byte ≥ 0x80 for `ascii`). |
+| `b.decode([encoding])` | Decode to a `String` (`utf-8` default, or `latin-1`/`ascii`; a name ignores case, `-` and `_`, and `iso-8859-1` is `latin-1`). Throws on bytes that aren't valid for the encoding (malformed/overlong/surrogate UTF-8; a byte ≥ 0x80 for `ascii`). |
 | `b.hex()` | Lowercase hex String (`b'Hi' → "4869"`). |
 | `b.apply(fn)` | A new Bytes with `fn` applied to each byte (`fn` takes/returns an Integer 0–255). |
+| `b._getstate_()`, `b._setstate_(state)` | The [serialization protocol](stdlib.html#serialize) that `serialize`, `dump` and `copy` use: `_getstate_` returns the bytes as a latin-1 String (one code point per byte). `_setstate_` fills only the empty Bytes a loader makes; on any other Bytes it throws, as a Bytes never changes. |
 | `fromhex(s)` | Build a Bytes from a hex String. Whitespace is allowed *between* byte pairs (`fromhex("48 69")`), but not between the two nibbles of a single byte (`fromhex("4 8")` throws); an odd number of hex digits or a non-hex character throws. |
 | `len(b)`, `b[i]`, `b[a:b:c]`, `x in b` | Byte length, byte at `i`, a Bytes slice, membership (Integer byte or Bytes subsequence). |
 
@@ -251,11 +254,11 @@ io.print(xs[0], xs[-1], xs[1:3])   # => 1 4 [2, 3]
 | `xs.append(item)` | Add `item` to the end. |
 | `xs.pop([index])` | Remove and return the last element (or the one at `index`). |
 | `xs.insert(index, item)` | Insert `item` before `index` (clamped to the ends). |
-| `xs.remove(x)` | Remove the first element equal to `x`; throws if absent. |
-| `xs.index(x[, start[, end]])` | Index of the first element equal to `x` (throws if absent), within an optional window. |
-| `xs.count(x)` | Number of elements equal to `x`. |
+| `xs.remove(value)` | Remove the first element equal to `value`; throws if absent. |
+| `xs.index(value[, start[, end]])` | Index of the first element equal to `value` (throws if absent), within an optional window. |
+| `xs.count(value)` | Number of elements equal to `value`. |
 | `xs.reverse()` | Reverse in place. |
-| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`. If `key` or an element's `_lt_` changes `xs` meanwhile, `sort` throws and `xs` keeps the change. If `key` or `_lt_` throws (or two elements cannot be ordered), the error propagates and `xs` is left unchanged. |
+| `xs.sort([key][, reverse])` | Sort in place, **stable**; `key` is called once per element. Pass `reverse = True` by name when there is no `key`; `reverse` must be a Bool. If `key` or an element's `_lt_` changes `xs` meanwhile, `sort` throws and `xs` keeps the change. If `key` or `_lt_` throws (or two elements cannot be ordered), the error propagates and `xs` is left unchanged. |
 | `xs.extend(iterable)` | Append all elements of an iterable. |
 | `xs.apply(fn)` | A new List with `fn` applied to each element (like `tensor.apply`). |
 | `xs.copy()` | A shallow copy. |
@@ -281,11 +284,11 @@ io.print(a.union(b), a.intersection(b))   # a 4-element set and {3} (a Set is in
 
 | Method | Description |
 |--------|-------------|
-| `s.add(x)` | Insert `x`. |
-| `s.discard(x)` | Remove `x` if present (no error if absent). |
-| `s.remove(x)` | Remove `x` (throws if `x` is absent — unlike `discard`). |
+| `s.add(value)` | Insert `value`. |
+| `s.discard(value)` | Remove `value` if present (no error if absent). |
+| `s.remove(value)` | Remove `value` (throws if `value` is absent — unlike `discard`). |
 | `s.pop()` | Remove and return the element added last. Throws on an empty Set. |
-| `s.contains(x)` | Membership test (also `x in s`). Like every Set method, it throws on an unhashable `x`. |
+| `s.contains(value)` | Membership test (also `value in s`). Like every Set method, it throws on an unhashable `value`. |
 | `s.union(other)` | Elements in either set. |
 | `s.intersection(other)` | Elements in both. |
 | `s.difference(other)` | Elements in `s` but not `other`. |
@@ -379,7 +382,8 @@ Two special subscript elements support multi-dimensional containers such as [ten
 
 - **`...` (ellipsis)** is a literal standing for "as many full slices `:` as needed to consume the
   remaining axes". `t[..., 0]` selects index `0` on the last axis of any-rank `t`. `String(...)` is
-  `"..."` and `type(...)` is `"Ellipsis"`. At most one ellipsis may appear per subscript.
+  `"..."` and `type(...)` is `"Ellipsis"`. A tensor accepts at most one ellipsis per subscript; a class's
+  `_getitem_` receives whatever it is given (`e[..., ...]` passes two).
 - **`None` (newaxis)** inserts a new length-1 axis at that position (`t[:, None]` turns a shape
   `[3, 4]` tensor into `[3, 1, 4]`).
 

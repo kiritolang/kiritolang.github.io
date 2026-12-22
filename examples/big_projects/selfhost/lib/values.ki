@@ -119,6 +119,7 @@ class Func(Box):
         if not code.yieldsvalue and result != None:
             result = result[0]
         if code.checked and not satisfies(result, code.ret):
+            refusedAnnotation(St, code.ret)
             throw "function must return " + describeAnnotation(code.ret) + ", got " + typeName(result)
         return result
 
@@ -456,6 +457,10 @@ var matchesType = Function(v, name):
         return name == "Class"
     return typeName(v) == name
 var satisfies = Function(v, names): return any(map(Function(name): return matchesType(v, name), names))
+# A refused value first proves each name of the annotation real (runtime.hpp annotationSatisfied).
+var refusedAnnotation = Function(St, names):
+    for name in names:
+        requireKnownTypeName(St, name, "annotation")
 var renderAnnotation = Function(names): return names[0] if len(names) == 1 else "[" + ", ".join(names) + "]"
 var describeAnnotation = Function(names): return names[0] if len(names) == 1 else "one of " + renderAnnotation(names)
 
@@ -555,6 +560,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame, callee):
         else:
             throw calleeLabel(callee) + " missing required argument '" + param["name"] + "'"
         if len(param["ann"]) > 0 and not code.native and not satisfies(value, param["ann"]):
+            refusedAnnotation(code.St, param["ann"])
             throw "argument '" + param["name"] + "' must be " + describeAnnotation(param["ann"]) + ", got " + typeName(value)
         frame.append(value)
 

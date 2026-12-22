@@ -1,0 +1,59 @@
+# An annotation accepts exactly the type names isinstance accepts: the built-in and native types, including the ones
+# `type(x)` gives the iterators (`iterator` was refused at compile time though it is the type of iter(...)), `Super`,
+# and classes, which match by name. A name bound to something that is not a type cannot be judged before the program
+# runs; the first value it refuses reports it as an unknown type (it said `argument 'x' must be n, got Integer`).
+var io = import("io")
+var matrix = import("matrix")
+var collections = import("collections")
+var attempt = Function(label, thunk):
+    try:
+        io.print(label, thunk())
+    catch as e:
+        io.print(label, "->", e)
+
+class Base:
+    var who = Function(self): return "base"
+class Child(Base):
+    var viaSuper = Function(self): return takesSuper(self._super_())
+var takesSuper = Function(s: Super): return type(s)
+
+# Each value against its own type name: the annotation and isinstance agree.
+var cases = [["iterator", iter([1])], ["map", map(Function(v): return v, [1])],
+    ["filter", filter(Function(v): return True, [1])], ["zip", zip([1], [2])], ["enumerate", enumerate([1])],
+    ["range", range(3)], ["Slice", slice(1, 2)], ["Ellipsis", ...], ["Matrix", matrix.Matrix([[1]])],
+    ["Number", 2.5], ["Class", Base]]
+var checks = {"iterator": Function(x: iterator): return True, "map": Function(x: map): return True,
+    "filter": Function(x: filter): return True, "zip": Function(x: zip): return True,
+    "enumerate": Function(x: enumerate): return True, "range": Function(x: range): return True,
+    "Slice": Function(x: Slice): return True, "Ellipsis": Function(x: Ellipsis): return True,
+    "Matrix": Function(x: Matrix): return True, "Number": Function(x: Number): return True,
+    "Class": Function(x: Class): return True}
+for pair in cases:
+    var name = pair[0]
+    attempt(name + ": isinstance", Function(): return isinstance(pair[1], name))
+    attempt(name + ": annotation", Function(): return checks[name](pair[1]))
+    attempt(name + ": annotation refuses a String", Function(): return checks[name]("s"))
+attempt("Super:", Function(): return Child().viaSuper())
+attempt("Super refuses an instance:", Function(): return takesSuper(Child()))
+
+# A class bound under its own name in another module, and a class declared after the function.
+var deque = collections.deque
+var size = Function(d: deque) -> Integer: return len(d)
+attempt("deque:", Function(): return size(collections.deque([1, 2])))
+attempt("deque refuses a List:", Function(): return size([1, 2]))
+var area = Function(s: Square): return s.side ** 2
+class Square:
+    var _init_ = Function(self, side): self.side = side
+attempt("later class:", Function(): return area(Square(3)))
+attempt("subclass passes the base:", Function(): return (Function(b: Base): return b.who())(Child()))
+
+# Bound, but not a type: known only at run time, reported as unknown at the first refused value.
+var n = 5
+var badVar = Function(x: n): return x
+attempt("var holding 5:", Function(): return badVar(1))
+attempt("var holding 5, as isinstance says:", Function(): return isinstance(1, "n"))
+var badReturn = Function() -> n: return 1
+attempt("return annotation:", Function(): return badReturn())
+var badUnion = Function(x: [String, n]): return x
+attempt("union member, matched:", Function(): return badUnion("ok"))
+attempt("union member, refused:", Function(): return badUnion(1))

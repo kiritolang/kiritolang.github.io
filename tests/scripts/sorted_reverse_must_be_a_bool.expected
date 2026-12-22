@@ -1,0 +1,16 @@
+sorted True: [3, 2, 1]
+sorted False: [1, 2, 3]
+sorted positional True: [3, 2, 1]
+sorted with key: ['ccc', 'bb', 'a']
+sorted default: [1, 2, 3]
+sorted String: -> sorted reverse expected Bool, got 'String'
+sorted None: -> sorted reverse expected Bool, got 'None'
+sorted Integer 1: -> sorted reverse expected Bool, got 'Integer'
+sorted Integer 0: -> sorted reverse expected Bool, got 'Integer'
+sorted List: -> sorted reverse expected Bool, got 'List'
+sorted empty input, bad reverse: -> sorted reverse expected Bool, got 'String'
+sort True: [3, 2, 1]
+sort positional False: [1, 2, 3]
+sort Float: -> sort reverse expected Bool, got 'Float'
+sort empty String: -> sort reverse expected Bool, got 'String'
+unchanged after refusals: [1, 2, 3]

@@ -1,0 +1,1 @@
+unknown_catch_type_reported_at_the_catch_line.ki:10:9: error: unknown type 'Nope' in catch (name a built-in type or a class that exists)

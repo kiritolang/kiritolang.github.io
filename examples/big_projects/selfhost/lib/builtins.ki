@@ -42,7 +42,7 @@ var builtinRange = Function(St, args, kwargs):
     return range(given.get("start", 0), given["stop"], given.get("step", 1))
 
 var builtinSorted = Function(St, a, k):
-    return methods.ordered(values.elements(iterable(a[0], "sorted() argument is not iterable")), at(a, 1), Bool(at(a, 2, False)))
+    return methods.ordered(values.elements(iterable(a[0], "sorted() argument is not iterable")), at(a, 1), methods.boolArgument(a[2] if len(a) > 2 else False, "sorted reverse"))
 var extremum = Function(name, better):
     return Function(St, args, kwargs):
         var key = None
@@ -200,6 +200,14 @@ var builtinAbs = Function(St, a, k):
     if x == SMALLEST and type(x) == "Integer":
         throw overflowMessage("abs(" + String(x) + ")")
     return x if x > 0 or x != x else -x
+# divmod and the two-argument pow are the operators, so a guest instance (a BigInt, a class with _floordiv_) is
+# dispatched as `a // b` is.
+var operated = Function(op, x, y): return values.boxedBinary(op, x, y) if type(x) == INSTANCE or type(y) == INSTANCE else hostOperator(op, x, y)
+var hostOperator = Function(op, x, y):
+    if op == "//":
+        return x // y
+    return x % y
+var builtinDivmod = Function(St, a, k): return [operated("//", a[0], a[1]), operated("%", a[0], a[1])]
 var builtinPow = Function(St, a, k):
     if at(a, 2) == None:
         return values.boxedBinary("**", a[0], a[1]) if type(a[0]) == INSTANCE or type(a[1]) == INSTANCE else a[0] ** a[1]
@@ -426,7 +434,7 @@ var globals = Function(St, importer):
     define("import", ["name"], 1, importer)
     define("abs", ["x"], 1, builtinAbs)
     define("round", ["x", "ndigits"], 1, Function(St2, a, k): return formatting.round(a[0], at(a, 1)))
-    define("divmod", ["a", "b"], 2, Function(St2, a, k): return [a[0] // a[1], a[0] % a[1]])
+    define("divmod", ["a", "b"], 2, builtinDivmod)
     define("pow", ["base", "exp", "mod"], 2, builtinPow)
     define("bin", ["n"], 1, inBase("bin", 2, "0b"))
     define("oct", ["n"], 1, inBase("oct", 8, "0o"))

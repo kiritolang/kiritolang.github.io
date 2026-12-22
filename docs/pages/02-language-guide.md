@@ -355,7 +355,8 @@ First-class values created with `Function`. Parameters take **keyword arguments*
 values**, and **enforced type annotations**; the return type can be annotated too. A parameter with a default
 cannot precede one without. A default is evaluated at each call that needs it, so `xs = []` is a new List every
 time, and it may use the parameters before it (`Function(xs, n = len(xs))`). In a call, keyword arguments
-follow the positional ones. There are no variadic parameters (`*args`): take a List.
+follow the positional ones. There are no variadic parameters (`*args`): take a List. At most 1000 calls may be
+nested (350 in a sanitizer build); one more throws `maximum recursion depth exceeded`, which a `catch` can handle.
 
 ```kirito
 var power = Function(base, exp = 2) -> Integer:
@@ -377,8 +378,13 @@ Annotations are checked at run time, on every call, without converting anything 
 An annotation is one name, or a **union** `[T1, T2]` that accepts any of several (`Function(x: [Integer,
 Float]) -> [String, None]`); no annotation accepts anything (there is no `Any` type). The name is a built-in
 type — `None`, `Bool`, `Integer`, `Float`, `Number` (Integer or Float), `String`, `Bytes`, `List`, `Set`, `Dict`,
-`Slice`, `Ellipsis`, `Function`, `Module`, `Class` — `range`, or a class in scope, which its subclasses satisfy too. To annotate with a class of another
-module, bind it to a name of its own first (`var Matrix = matrix.Matrix`). An unknown name is a compile error.
+`Slice`, `Ellipsis`, `Function`, `Module`, `Class`, `Super`, the iterators `range`, `map`, `filter`, `zip`,
+`enumerate` and `iterator`, or a native type (`Matrix`) — or a class, which its subclasses satisfy too: exactly
+the type names [`isinstance`](builtins.html#sym-isinstance) accepts. A class annotation matches **by name**, so to
+annotate with a class of another module, bind it to a name of its own first (`var deque = collections.deque`). A
+name bound nowhere, or a global that is not a class (`x: len`), is a compile error. The value of a `var` or a
+parameter is known only when the program runs, so `var n = 5` then `x: n` throws `unknown type 'n' in
+annotation` at the first call it refuses.
 
 A body on the same line as the `:` is a single statement: `return`, `pass`, `todo`, `throw`, `discard`, `assert`,
 an expression, or an assignment — `Function(x): return x * x`. Anything else needs an indented block.

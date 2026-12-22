@@ -35,7 +35,7 @@ Options come before the script name; everything after it belongs to the script.
 |---|---|
 | `--lib DIR`, `--lib=DIR` | add a directory to the module import path (repeatable) |
 | `-w`, `--no-warn` | do not print static-analysis warnings |
-| `--no-inline` | do not inline function calls, so that every call shows in a traceback; results are the same |
+| `--no-inline` | do not inline function calls, to compare step by step; results and tracebacks are the same (an inlined call shows its frame too) |
 | `--gc-stats` | print garbage-collection statistics to stderr at exit |
 | `--gc-threshold N`, `--gc-threshold=N` | collect garbage every `N` allocations instead of adaptively; `1` is a stress test of native code |
 | `-v`, `--version` | print the version and exit |
@@ -48,8 +48,8 @@ Options come before the script name; everything after it belongs to the script.
 | `KIRITO_GC_THRESHOLD` | the same as `--gc-threshold`, which takes precedence |
 | `KIRITO_HASH_SEED` | fixes the internal hash seed, to reproduce a memory layout when debugging: a decimal or `0x` hex number from 0 to 2⁶⁴ − 1 (a leading `0` is still decimal); if empty, the same as unset |
 
-An empty `--lib` directory, or a `KIRITO_GC_THRESHOLD` or `KIRITO_HASH_SEED` that is not a valid number, is a
-bad option (exit code `2`), and so is an argument for the script that is not UTF-8 (it would become a String in
+An empty `--lib` directory, or a `KIRITO_GC_THRESHOLD` (unless `--gc-threshold` is given, which replaces it) or
+`KIRITO_HASH_SEED` that is not a valid number, is a bad option (exit code `2`), and so is an argument for the script that is not UTF-8 (it would become a String in
 `arglist`).
 
 `import("name")` looks for a [standard-library module](stdlib.html) first, then for `name.ki` in: the directory

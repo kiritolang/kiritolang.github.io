@@ -2,6 +2,11 @@ format: lone } rejected: single '}' in format string
 format: {} then lone } rejected: single '}' in format string
 format: auto then manual (allowed by design) ACCEPTED 11
 format: manual then auto (allowed by design) ACCEPTED 11
+format: an extra argument rejected: format: argument 1 is not used
+format: auto then manual, second argument unused rejected: format: argument 1 is not used
+format: a repeated index, second argument unused rejected: format: argument 1 is not used
+format: no field, one argument rejected: format: argument 0 is not used
+format: only the middle argument unused rejected: format: argument 1 is not used
 min: default with values rejected: min() default applies only to a single iterable, not to 2 arguments
 max: default with values rejected: max() default applies only to a single iterable, not to 2 arguments
 min: default only rejected: min() takes at least 1 positional argument(s) but 0 given
@@ -17,6 +22,8 @@ format: # with g rejected: format: alternate form '#' needs type b, o, x or X, n
 format: # with e rejected: format: alternate form '#' needs type b, o, x or X, not 'e'
 format: # with % rejected: format: alternate form '#' needs type b, o, x or X, not '%'
 format: {{ and }} escapes ACCEPTED {}1
+format: every argument used, out of order ACCEPTED cab
+format: no field, no argument ACCEPTED text
 min: default on an empty iterable ACCEPTED 0
 Bytes: String with encoding ACCEPTED b'a'
 compare: zero tolerances ACCEPTED True

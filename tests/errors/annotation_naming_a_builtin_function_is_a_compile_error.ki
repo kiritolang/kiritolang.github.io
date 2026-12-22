@@ -1,0 +1,5 @@
+# `len` is bound, but it is a function, not a type: no value could ever satisfy `x: len`, so the annotation is
+# refused before anything runs, like a name bound nowhere.
+var io = import("io")
+io.print("this line never runs")
+var f = Function(x: len): return x

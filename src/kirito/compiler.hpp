@@ -1107,7 +1107,7 @@ private:
                 if (h.type) {  // typed: match the exception against the class
                     emit(Op::Dup);
                     compileExpr(*h.type);
-                    emit(Op::ExcMatch, 0, s.span);
+                    emit(Op::ExcMatch, 0, h.span);   // a bad type is reported at its own catch clause
                     pendingNext = emit(Op::PopJumpIfFalse, 0, s.span);
                 }
                 if (!h.name.empty()) emitStoreRebound(h.name, s.span);  // bind the exception

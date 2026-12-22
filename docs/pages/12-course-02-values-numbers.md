@@ -274,4 +274,4 @@ Integer("not a number")         # error: cannot convert String to Integer: 'not 
   right-associative `**`; hex/octal/binary/scientific literals; integer overflow throws (`bits` wraps).
 - Float `==` is **exact** (so `0.1 + 0.2 == 0.3` is `False`); use `x.compare(other, rel_tol, abs_tol)`
   for tolerant comparison.
-- `abs`/`round`/`divmod`, the `math` module, named bitwise builtins, and the type-name converters.
+- `abs`/`round`/`divmod`, the `math` module, the `bits` module's bitwise functions, and the type-name converters.

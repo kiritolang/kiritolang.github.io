@@ -14,7 +14,7 @@
 "{}".format(1.5) => 1.5
 "{00}".format(7) => 7
 "{99999999999999999999}".format(1) => ERR format index out of range
-"{0}".format(1, 2, 3) => 1
+"{0}".format(1, 2, 3) => ERR format: argument 1 is not used
 "}}{{".format() => }{
 "{{{}}}".format(1) => {1}
 "{0!r}".format(1) => ERR format field must be an index
