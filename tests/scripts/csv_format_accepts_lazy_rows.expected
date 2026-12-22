@@ -1,0 +1,11 @@
+['""']
+['a,"b,c"\nd']
+['\n""\n']
+['"[\'x\', \'y\']"']
+['0,1,2\nk']
+['""\np,q']
+[[''], [''], ['a']]
+[['']]
+error: csv: a row must be a List of fields, got String
+error: csv: a row must be a List of fields, got Bytes
+error: List() argument must be iterable, got 'Integer'

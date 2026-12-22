@@ -36,7 +36,8 @@ the first letter of a name (flags are matched before options, each in declaratio
 every token is positional. A token such as `-5` is a positional too, so negative numbers need no `--`. Surplus
 positionals are collected under the `"rest"` key, which is always present, so no argument may have that name
 (declaring one throws, as does an empty name or a name declared twice). `-h` and `--help` always ask for help,
-so a flag or option named `help` throws when declared (a positional may have that name), and a flag or option
+so a flag or option named `help` throws when declared (a positional may have that name), and so does one
+whose name contains `=`, which separates `--name=value`, and a flag or option
 whose name starts with `h`, such as `--host`, has no short form. Short forms do not combine (`-n5` and `-xy` are positionals),
 and a value attached to a flag is ignored with a warning on standard error (`--loud=0` still sets it).
 
@@ -442,7 +443,8 @@ this.
 - `parse(text: String, skipblank: Bool = False) → List` — the rows, each a List of String fields. With
   `skipblank` a line with nothing on it gives no row; a line holding `""` is still the row `[""]`.
 - `parserow(line: String) → List` — the fields of one row; a newline outside quotes is ordinary data here.
-- `format(rows) → String` — rows joined with `\n`, without a trailing newline. A row of one empty field is
+- `format(rows) → String` — rows joined with `\n`, without a trailing newline. A row is any iterable of
+  fields, as for `formatrow`. A row of one empty field is
   written as `""`, so `parse` returns the same rows, also with `skipblank`. CSV has no spelling for a row
   without fields: `[]` is written as an empty line, which `parse` reads as `[""]` (and skips with
   `skipblank`).
@@ -795,7 +797,8 @@ argument is a single List, because Kirito has no argument spreading: `chain([[1,
   before `stop`. Nothing after position `stop - 1` is drawn from the iterable, so a one-shot iterator can be
   read piece by piece. A negative `start` or `stop` and a `step` below 1 throw.
 - `accumulate(iterable, func = None) → List` — running sums, or running results of the two-argument `func`.
-- `product(lists) → List` — the Cartesian product of a list-of-iterables; `product([])` is `[[]]`.
+- `product(lists) → List` — the Cartesian product of a list-of-iterables; `product([])` is `[[]]`. Each
+  iterable is read once, so a lazy or one-shot one works too.
 - `permutations(items, r = None) → List` — the orderings of `r` elements (all by default).
 - `combinations(items, r) → List` — the selections of `r` elements.
 - `takewhile(pred, iterable) → List` — the leading elements for which `pred` holds.
@@ -1902,8 +1905,8 @@ iteration work on the values.
   `"String"`; any other name throws.
 - `s.fillna(value) → Series` — replace missing values.
 - `s.dropna() → Series` — remove them.
-- `s.head(n: Integer = 5) → Series` — the first `n` values.
-- `s.tail(n: Integer = 5) → Series` — the last `n` values.
+- `s.head(n: Integer = 5) → Series` — the first `n` values; for a negative `n`, all but the last `-n`.
+- `s.tail(n: Integer = 5) → Series` — the last `n` values; for a negative `n`, all but the first `-n`.
 - `s.sortvalues(ascending: Bool = True) → Series` — sort by value; missing values come last in either
   direction.
 - `s.resetindex() → Series` — replace the labels by 0, 1, 2, ....
@@ -1939,8 +1942,8 @@ columns. `len(df)` is the number of rows.
 - `df.iat(pos, col)` — one cell, by the positions of the row and the column.
 - `df.shape() → List` — `[rows, columns]`.
 - `df.nrows() → Integer` — the number of rows.
-- `df.head(n: Integer = 5) → DataFrame` — the first `n` rows.
-- `df.tail(n: Integer = 5) → DataFrame` — the last `n` rows.
+- `df.head(n: Integer = 5) → DataFrame` — the first `n` rows; for a negative `n`, all but the last `-n`.
+- `df.tail(n: Integer = 5) → DataFrame` — the last `n` rows; for a negative `n`, all but the first `-n`.
 - `df.slice(start: Integer, stop: Integer) → DataFrame` — the rows from `start` up to `stop`; throws if one
   does not exist (`df[start:stop]` does not).
 - `df.assign(name, value) → DataFrame` — a copy with the column added.
@@ -2010,8 +2013,8 @@ Copy output to several streams, for example everything printed into a log file a
 
 - `Tee(primary, copies = None) → Tee` — a stream that writes to each copy first, then to `primary`. `copies`
   is a stream or a List of streams; `primary` may be `None`.
-- `tee.stdout(copies)` — a context manager: inside the block `io.stdout` also writes to `copies`. The original
-  is restored on exit, and the copies are flushed but not closed. An error while flushing reaches the caller.
+- `tee.stdout(copies)` — a context manager: inside the block `io.stdout` also writes to `copies`. The stream
+  in place on entry is restored on exit (also when the same object is entered again inside its block), and the copies are flushed but not closed. An error while flushing reaches the caller.
 - `tee.stderr(copies)` — the same for `io.stderr`.
 
 ### Tee object

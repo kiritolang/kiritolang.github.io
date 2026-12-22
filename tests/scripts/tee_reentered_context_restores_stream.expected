@@ -1,0 +1,17 @@
+one
+two
+three
+outside
+['one\n', 'two\n', 'two\n', 'three\n']
+True
+deep
+again
+outside
+['deep\n', 'deep\n', 'deep\n', 'again\n']
+True
+caught inner
+outside
+[]
+True
+['err\n', 'err\n']
+True

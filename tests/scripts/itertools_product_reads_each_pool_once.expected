@@ -1,0 +1,13 @@
+[[1, 3], [1, 4], [2, 3], [2, 4]]
+[[2, 'a'], [2, 'b'], [3, 'a'], [3, 'b']]
+[[[1, 3], 0], [[1, 3], 1], [[2, 4], 0], [[2, 4], 1]]
+[[[0, 'x']], [[1, 'y']]]
+[['k', 7], ['j', 7]]
+[[0, 'a'], [0, 'b'], [1, 'a'], [1, 'b']]
+[]
+[]
+[[]]
+error: List() argument must be iterable, got 'Integer'
+error: product: result too large (> 10000000 combinations)
+[]
+error: product: result too large (> 10000000 combinations)

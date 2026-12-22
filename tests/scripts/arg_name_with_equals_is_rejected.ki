@@ -1,0 +1,23 @@
+# parse() splits --a=b into the name a and the value b, so a flag or option whose name contains '=' could never
+# be set: declaring one throws at once. A positional is never written as --name and may contain '='.
+var io = import("io")
+var arg = import("arg")
+var attempt = Function(label, f):
+    try:
+        discard f()
+        io.print(label + ": ok")
+    catch as e:
+        io.print(label + ": " + String(e))
+attempt("option a=b", Function(): return arg.Parser().option("a=b", 1))
+attempt("flag a=b", Function(): return arg.Parser().flag("a=b"))
+attempt("flag =", Function(): return arg.Parser().flag("="))
+attempt("option =x", Function(): return arg.Parser().option("=x"))
+attempt("flag x=", Function(): return arg.Parser().flag("x="))
+attempt("positional k=v", Function(): return arg.Parser().positional("k=v"))
+# The parser is unchanged by a refused declaration.
+var p = arg.Parser().option("level", 1).positional("k=v")
+attempt("option a=b after level", Function(): return p.option("a=b"))
+io.print(p.parse(["--level=3", "x=y"]))
+io.print(p.parse(["--level", "4", "--", "--a=b"]))
+# Other unusual names still work by their long form.
+io.print(arg.Parser().flag("dry-run").flag("x y").option("-z").parse(["--dry-run", "--x y", "---z", "q"]))

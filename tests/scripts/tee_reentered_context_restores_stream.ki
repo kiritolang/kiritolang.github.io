@@ -1,0 +1,54 @@
+# One tee.stdout / tee.stderr object entered again inside its own block restores, on each exit, the stream
+# that was in place at the matching entry, so the original stream is back after the outer block.
+var io = import("io")
+var tee = import("tee")
+class Sink:
+    var _init_ = Function(self):
+        self.parts = []
+    var write = Function(self, s):
+        self.parts.append(s)
+var original = io.stdout
+var s = Sink()
+var cm = tee.stdout(s)
+with cm:
+    io.print("one")
+    with cm:
+        io.print("two")
+    io.print("three")
+io.print("outside")
+io.print(s.parts)
+io.print(id(io.stdout) == id(original))
+# entered three times, then once more after leaving
+var s2 = Sink()
+var cm2 = tee.stdout(s2)
+with cm2:
+    with cm2:
+        with cm2:
+            io.print("deep")
+with cm2:
+    io.print("again")
+io.print("outside")
+io.print(s2.parts)
+io.print(id(io.stdout) == id(original))
+# an error in the inner block unwinds both levels
+var s3 = Sink()
+var cm3 = tee.stdout(s3)
+try:
+    with cm3:
+        with cm3:
+            throw "inner"
+catch as e:
+    io.print("caught", e)
+io.print("outside")
+io.print(s3.parts)
+io.print(id(io.stdout) == id(original))
+# the same for stderr
+var origerr = io.stderr
+var e1 = Sink()
+var ce = tee.stderr(e1)
+with ce:
+    with ce:
+        io.eprint("err")
+io.eprint("outside")
+io.print(e1.parts)
+io.print(id(io.stderr) == id(origerr))

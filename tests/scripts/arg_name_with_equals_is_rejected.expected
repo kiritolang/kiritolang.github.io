@@ -1,0 +1,10 @@
+option a=b: arg: the name 'a=b' cannot contain '=', which separates --name=value
+flag a=b: arg: the name 'a=b' cannot contain '=', which separates --name=value
+flag =: arg: the name '=' cannot contain '=', which separates --name=value
+option =x: arg: the name '=x' cannot contain '=', which separates --name=value
+flag x=: arg: the name 'x=' cannot contain '=', which separates --name=value
+positional k=v: ok
+option a=b after level: arg: the name 'a=b' cannot contain '=', which separates --name=value
+{'level': 3, 'k=v': 'x=y', 'rest': []}
+{'level': 4, 'k=v': '--a=b', 'rest': []}
+{'-z': 'q', 'dry-run': True, 'x y': True, 'rest': []}

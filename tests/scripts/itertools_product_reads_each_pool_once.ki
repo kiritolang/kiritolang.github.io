@@ -1,0 +1,36 @@
+# itertools.product takes a List of any iterables, lazy or one-shot ones too: each pool is read once.
+var io = import("io")
+var it = import("itertools")
+var show = Function(f):
+    try:
+        io.print(f())
+    catch as e:
+        io.print("error:", e)
+var ident = Function(x): return x
+show(Function(): return it.product([[1, 2], map(ident, [3, 4])]))
+show(Function(): return it.product([filter(Function(x): return x > 1, [1, 2, 3]), "ab"]))
+show(Function(): return it.product([zip([1, 2], [3, 4]), range(2)]))
+show(Function(): return it.product([enumerate("xy")]))
+show(Function(): return it.product([{"k": 1, "j": 2}, {7}]))
+
+# A one-shot source (its _iter_ returns itself) yields its elements once; the product still pairs each of
+# them with every element of the other pools.
+class Once:
+    var _init_ = Function(self, items):
+        self.items = items
+        self.pos = 0
+    var _iter_ = Function(self):
+        return self
+    var _next_ = Function(self):
+        if self.pos >= len(self.items):
+            throw StopIteration()
+        self.pos = self.pos + 1
+        return self.items[self.pos - 1]
+show(Function(): return it.product([[0, 1], Once(["a", "b"])]))
+show(Function(): return it.product([Once([]), [1, 2]]))
+show(Function(): return it.product([map(ident, []), range(10000000)]))
+show(Function(): return it.product([]))
+show(Function(): return it.product([[1, 2], 5]))
+show(Function(): return it.product([[1, 2], range(10000000)]))
+show(Function(): return it.product([[], range(10000000)]))
+show(Function(): return it.product([range(10000), map(ident, range(1001))]))

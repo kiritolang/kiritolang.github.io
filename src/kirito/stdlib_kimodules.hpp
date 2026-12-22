@@ -18,12 +18,17 @@ var count = Function(start: [Integer, Float] = 0, step: [Integer, Float] = 1, st
         throw "itertools.count needs a stop bound (no lazy generators)"
     if step == 0:
         throw "itertools.count step must not be zero"
-    if (stop - start) / step > _MAXCOMBINATIONS:
+    # In Floats: `stop - start` of two Integers may itself leave the Integer range.
+    if (Float(stop) - Float(start)) / step > _MAXCOMBINATIONS:
         throw "count: result too large (> " + String(_MAXCOMBINATIONS) + " elements)"
+    var integers = isinstance(start, "Integer") and isinstance(step, "Integer")
     var out = []
     var x = start
     while x < stop if step > 0 else x > stop:
         out.append(x)
+        # An Integer step that would leave the Integer range would also pass stop, which lies inside it.
+        if integers and (x > _INTMAX - step if step > 0 else x < _INTMIN - step):
+            break
         var nx = x + step
         if nx == x:                  # a Float step below the spacing of the Floats would never reach stop
             throw "itertools.count step " + String(step) + " is too small to advance from " + String(x)
@@ -40,7 +45,8 @@ var repeat = Function(value, times: Integer):
 
 # Sources whose every pass yields the same elements (the built-in lazy views restart), so one pass tells the
 # size of the result; a user _iter_ class may be one-shot and is counted element by element.
-var _REITERABLE = ["List", "String", "Bytes", "range", "Set", "Dict", "iterator", "map", "filter", "zip", "enumerate"]
+var _SIZED = ["List", "String", "Bytes", "range", "Set", "Dict"]
+var _REITERABLE = _SIZED + ["iterator", "map", "filter", "zip", "enumerate"]
 var cycle = Function(iterable, times: Integer):
     var out = []
     var i = 0
@@ -102,14 +108,21 @@ var accumulate = Function(iterable, func = None):
 # catchable error instead of OOMing/hanging the VM — matching the native range/repetition resource
 # policy. ~10M rows is far past any realistic materialised result.
 var _MAXCOMBINATIONS = 10000000
+var _INTMAX = 9223372036854775807
+var _INTMIN = -9223372036854775808
 
 var product = Function(lists):
-    # Cartesian product of a list of lists -> list of lists.
+    # Cartesian product of a list of iterables -> list of lists. A pool is walked once per row built so far,
+    # which a lazy or one-shot source cannot repeat, so such a pool is read once into a List. A sized one is
+    # kept as it is: a huge range must reach the size check below, not be materialised first.
+    var pools = []
     for pool in lists:
+        pools.append(pool if type(pool) in _SIZED else List(pool))
+    for pool in pools:
         if len(pool) == 0:           # before the size check: the product is empty however large the others are
             return []
     var out = [[]]
-    for pool in lists:
+    for pool in pools:
         # Check the PROJECTED size before building this pool's multiply, so an oversized product throws
         # up front instead of first materialising 10^8 rows.
         if len(out) * len(pool) > _MAXCOMBINATIONS:
@@ -920,9 +933,11 @@ var format = Function(rows) -> String:
         throw "csv: rows must be a List of rows, got " + type(rows)
     var lines = []
     for row in rows:
-        var line = formatrow(row)
+        # Read a lazy row (a map, a zip) once, so that its fields can be counted after formatting.
+        var fields = row if type(row) == "String" or type(row) == "Bytes" else List(row)
+        var line = formatrow(fields)
         # A lone empty field must be quoted: as a blank line it is no row at the end of the text.
-        lines.append("\"\"" if line == "" and len(row) == 1 else line)
+        lines.append("\"\"" if line == "" and len(fields) == 1 else line)
     return "\n".join(lines)
 
 var parse = Function(text: String, skipblank: Bool = False):
@@ -1277,16 +1292,16 @@ class Tee:
 class stdout:
     var _init_ = Function(self, copies):
         self._copies = copies
-        self._saved = None
+        self._saved = []                 # a stack: the same object may be entered again inside its own block
 
     var _enter_ = Function(self):
-        self._saved = _io.stdout
-        _io.stdout = Tee(self._saved, self._copies)
+        self._saved.append(_io.stdout)
+        _io.stdout = Tee(_io.stdout, self._copies)
         return _io.stdout
 
     var _exit_ = Function(self):
         var hooked = _io.stdout
-        _io.stdout = self._saved         # first, so that a failing flush cannot leave the hook in place
+        _io.stdout = self._saved.pop()         # first, so that a failing flush cannot leave the hook in place
         hooked.flush()
         return None
 
@@ -1294,16 +1309,16 @@ class stdout:
 class stderr:
     var _init_ = Function(self, copies):
         self._copies = copies
-        self._saved = None
+        self._saved = []                 # a stack: the same object may be entered again inside its own block
 
     var _enter_ = Function(self):
-        self._saved = _io.stderr
-        _io.stderr = Tee(self._saved, self._copies)
+        self._saved.append(_io.stderr)
+        _io.stderr = Tee(_io.stderr, self._copies)
         return _io.stderr
 
     var _exit_ = Function(self):
         var hooked = _io.stderr
-        _io.stderr = self._saved
+        _io.stderr = self._saved.pop()
         hooked.flush()
         return None
 )KI";
@@ -1330,6 +1345,8 @@ var _checkswitchname = Function(name):
     _checkname(name)
     if name == "help":
         throw "arg: the name 'help' is reserved for -h and --help"
+    if "=" in name:                     # parse() reads --a=b as the name a with the value b
+        throw "arg: the name '" + name + "' cannot contain '=', which separates --name=value"
 
 class Parser:
     var _init_ = Function(self, description: String = ""):
@@ -1566,6 +1583,18 @@ var _isnumericcol = Function(values) -> Bool:
             else:
                 return False
     return seen
+
+# The positions [start, stop) that head(n) / tail(n) select from `total` rows, by the pandas rule: head(-k) is all
+# but the last k, tail(-k) all but the first k. One rule for Series and DataFrame.
+var _headtail = Function(total, n, head):
+    var cut = n if n >= 0 else total + n             # head: rows kept; tail: rows dropped from the front
+    if not head:
+        cut = total - n if n >= 0 else -n
+    if cut < 0:
+        cut = 0
+    if cut > total:
+        cut = total
+    return [0, cut] if head else [cut, total]
 
 var _range = Function(n):
     var out = []
@@ -1877,12 +1906,11 @@ class Series:
         return Series(out, idx, self.name)
 
     var head = Function(self, n: Integer = 5):
-        return Series(self.values[0:n], self.index[0:n], self.name)
+        var span = _headtail(len(self.values), n, True)
+        return Series(self.values[span[0]:span[1]], self.index[span[0]:span[1]], self.name)
     var tail = Function(self, n: Integer = 5):
-        var start = len(self.values) - n
-        if start < 0:
-            start = 0
-        return Series(self.values[start:], self.index[start:], self.name)
+        var span = _headtail(len(self.values), n, False)
+        return Series(self.values[span[0]:span[1]], self.index[span[0]:span[1]], self.name)
 
     var sortvalues = Function(self, ascending: Bool = True):
         # Missing values (None or Float NaN, via _isnan) can't be ordered, so partition them out, sort
@@ -2147,18 +2175,11 @@ class DataFrame:
         return self.data[self.columns[col]][pos]
 
     var head = Function(self, n: Integer = 5):
-        return self.rowsat(_range(n if n < self.nrows() else self.nrows()))
+        var span = _headtail(self.nrows(), n, True)
+        return self.slice(span[0], span[1])
     var tail = Function(self, n: Integer = 5):
-        var total = self.nrows()
-        var start = total - n
-        if start < 0:
-            start = 0
-        var positions = []
-        var i = start
-        while i < total:
-            positions.append(i)
-            i = i + 1
-        return self.rowsat(positions)
+        var span = _headtail(self.nrows(), n, False)
+        return self.slice(span[0], span[1])
     var slice = Function(self, start: Integer, stop: Integer):
         var positions = []
         var i = start

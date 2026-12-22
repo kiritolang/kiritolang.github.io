@@ -1005,6 +1005,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `unknown option: --<name>` / `unknown option: -<c>` | `arg.Parser.parse` given a flag/option the parser doesn't declare | Declare the option, or drop it |
 | `arg: the name 'rest' is reserved for surplus positionals` / `arg: an argument needs a name` | Declaring an argument named `"rest"` or `""` | Choose another name |
 | `arg: the name 'help' is reserved for -h and --help` | A `flag` or `option` named `help` (`parse` reads `-h`/`--help` first, so it could never be set) | Choose another name |
+| `arg: the name '<name>' cannot contain '=', which separates --name=value` | A `flag` or `option` whose name contains `=` (`parse` reads `--a=b` as the name `a` with the value `b`, so it could never be set) | Choose a name without `=` |
 | `arg: the name '<name>' is declared twice` | Two `positional`/`option`/`flag` declarations with one name (one would shadow the other) | Give each argument its own name |
 | `arg: an argument name must be a String, got <T>` / `arg: every argument must be a String, got <T>` | A declaration whose name, or a `parse` argument, is not a String | Pass Strings (`arglist` already is) |
 | `csv: a row must be a List of fields, got <T>` / `csv: rows must be a List of rows, got <T>` | A String or Bytes passed to `formatrow` or `format`, whose characters would become fields | Pass a List of fields / of rows |

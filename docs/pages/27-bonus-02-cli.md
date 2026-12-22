@@ -190,6 +190,7 @@ arguments:
 
 Because `-h` and `--help` are taken, declaring a flag or option named `help` throws at once. A flag or option
 whose name starts with `h`, such as `--host`, works by its long name but has no short form: `-h` shows the help.
+A flag or option whose name contains `=` throws too, since `--a=b` means the name `a` with the value `b`.
 
 ## Handling bad input
 

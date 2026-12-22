@@ -68,7 +68,16 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   declared twice, and names or arguments that are not Strings. A flag or option named `help` throws when
   declared: `-h` and `--help` always showed the help, so it could never be set. Any other name starting with
   `h` is allowed and has no short form. A value given to a flag (`--loud=0`) is ignored with a warning; it was
-  ignored silently.
+  ignored silently. A flag or option whose name contains `=` throws when declared: `--a=b` is the name `a`
+  with the value `b`, so it could never be set.
+- `itertools.count` near the Integer range returns its elements: the step past the last one threw `integer
+  overflow`, and a span wider than the range said `integer overflow` instead of `result too large`.
+- `itertools.product` and `csv.format` take lazy and one-shot iterables, as documented: a `map` threw
+  `has no length`, and `product` read a one-shot pool once per row.
+- `tabular` `head` and `tail` with a negative `n` follow pandas for Series and DataFrame alike: `head(-k)` is all
+  but the last `k` rows, `tail(-k)` all but the first `k`. `DataFrame.head(-k)` and both `tail(-k)` gave no rows.
+- `tee.stdout` and `tee.stderr` entered again inside their own block left the stream hooked after the outer
+  block; each exit now restores the stream in place at its entry.
 - The public functions of the modules written in Kirito check the types of their arguments:
   `textwrap.wrap(5)` says `argument 'text' must be String, got Integer`, `csv.formatrow("abc")` throws
   instead of writing `a,b,c`, and `semver.valid(5)` and `semver.satisfies("1.0.0", 5)` throw instead of

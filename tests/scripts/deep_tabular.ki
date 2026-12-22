@@ -74,12 +74,12 @@ assert pd.Series([1.7, 2.9, -1.7]).astype("Integer").tolist() == [1, 2, -1], "as
 assert pd.Series([0, 1, 0]).astype("Bool").tolist() == [False, True, False], "astype Bool from Integer"
 
 # =================================================================== head/tail with negative / zero n
-# n is fed straight into a slice, so a NEGATIVE n is a from-the-end slice, not clamped.
+# The pandas rule: head(-k) is all but the last k, tail(-k) all but the first k.
 var hs = pd.Series([1, 2, 3, 4, 5])
-assert hs.head(-1).tolist() == [1, 2, 3, 4], "Series.head(-1) drops the LAST element (slice semantics, not clamp)"
+assert hs.head(-1).tolist() == [1, 2, 3, 4], "Series.head(-1) drops the last element"
 assert hs.head(0).tolist() == [], "Series.head(0) is empty"
 assert hs.tail(0).tolist() == [], "Series.tail(0) is empty"
-assert hs.tail(-1).tolist() == [], "Series.tail(-1): start=len-(-1)=6, slice [6:] is empty (NOT clamped)"
+assert hs.tail(-1).tolist() == [2, 3, 4, 5], "Series.tail(-1) drops the first element"
 
 # =================================================================== DUPLICATE COLUMNS: corruption + 2 crash paths
 # (1) Direct construction with a duplicate column name is REJECTED (was silent corruption: the backing

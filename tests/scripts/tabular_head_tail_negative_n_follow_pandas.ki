@@ -1,0 +1,12 @@
+# head(n) / tail(n) of a Series and a DataFrame follow the pandas rule, the same for both: head(-k) is all but the
+# last k, tail(-k) all but the first k; 0 and k beyond the length give nothing, n beyond the length everything.
+var io = import("io")
+var tb = import("tabular")
+var s = tb.Series([10, 20, 30, 40], ["a", "b", "c", "d"])
+var df = tb.DataFrame({"x": [10, 20, 30, 40], "y": ["p", "q", "r", "s"]}, None, ["a", "b", "c", "d"])
+for n in [5, 4, 2, 1, 0, -1, -3, -4, -5, -100]:
+    io.print(n, "head", s.head(n).index, df.head(n).index, df.head(n)["y"].tolist())
+    io.print(n, "tail", s.tail(n).index, df.tail(n).index, df.tail(n)["y"].tolist())
+io.print(s.head().tolist(), df.tail().shape())
+var empty = tb.Series([])
+io.print(empty.head(-1).tolist(), empty.tail(-1).tolist(), tb.DataFrame().head(-2).shape())
