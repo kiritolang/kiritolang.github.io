@@ -33,12 +33,12 @@ int main() {
     Tensor<double> a({2, 3}, {1, 2, 3, 4, 5, 6});
     CHECK(a.ndim() == 2 && a.size() == 6);
     CHECK(a.at({1, 2}) == 6.0);
-    CHECK_THROWS_MSG(a.at({2, 0}), "tensor index out of range");            // out of range
+    CHECK_THROWS_MSG(a.at({2, 0}), "Tensor index 2 is out of range for axis 0 of shape [2, 3]");            // out of range
     CHECK_THROWS_MSG((Tensor<double>({2, 2}, {1, 2, 3})), "tensor data size does not match its shape");
 
     // reshape / flatten / transpose / permute
     CHECK(tensor::reshape(a, {3, 2}).shape == Shape({3, 2}));
-    CHECK_THROWS_MSG(tensor::reshape(a, {4, 2}), "reshape: total number of elements must be unchanged");
+    CHECK_THROWS_MSG(tensor::reshape(a, {4, 2}), "reshape: cannot reshape a tensor of shape [2, 3] (6 elements) to [4, 2]");
     CHECK(tensor::flatten(a).shape == Shape({6}));
     auto at = tensor::transpose(a);       // 3x2
     CHECK(at.shape == Shape({3, 2}));
@@ -168,7 +168,7 @@ int main() {
         CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, 2, -2, -1), "slice bounds out of range");
         CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, INT64_MIN, INT64_MAX, 1), "slice bounds out of range");
         CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, 0, 3, 0), "slice step cannot be zero");
-        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 1, 0, 1, 1), "slice axis out of range");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 1, 0, 1, 1), "sliceAxis: axis 1 is out of range for a tensor of rank 1");
         CHECK(tensor::sliceAxis(t3, 0, 0, 3, 1).data == std::vector<double>({1, 2, 3}));
         CHECK(tensor::sliceAxis(t3, 0, 3, 0, 1).size() == 0);                        // stop behind start: empty
         CHECK(tensor::sliceAxis(t3, 0, 2, -1, -1).data == std::vector<double>({3, 2, 1}));   // -1: before index 0
