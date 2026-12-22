@@ -243,11 +243,11 @@ Function(cfg : Dict) -> List:
     // ---- edge: no layers at all resolves to the empty Dict (the fold's seed), which the validator
     //      then reports as missing both required sections ----
     {
-        ConfigResolver none(vm, merge, validate);
-        Value empty = none.resolve();
+        ConfigResolver noLayers(vm, merge, validate);
+        Value empty = noLayers.resolve();
         CHECK(empty.isDict());
         CHECK(empty.len() == 0);
-        std::vector<std::string> errs = none.validate(empty);
+        std::vector<std::string> errs = noLayers.validate(empty);
         CHECK(errs.size() == 2);
         CHECK(errs.size() == 2 && errs[0] == "missing required section: server");
         CHECK(errs.size() == 2 && errs[1] == "missing required section: log");

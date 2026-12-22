@@ -231,8 +231,8 @@ Function(b : Bytes) -> Integer:
     {
         Bytes stub(vm, std::string("\x05", 1));
         CHECK(thrownPayload(vm, [&] { codec.decode(stub); }) == "frame too short");
-        Bytes none(vm, std::string());
-        CHECK(thrownPayload(vm, [&] { codec.decode(none); }) == "frame too short");
+        Bytes emptyFrame(vm, std::string());
+        CHECK(thrownPayload(vm, [&] { codec.decode(emptyFrame); }) == "frame too short");
     }
 
     // ---- adversarial: the C++ wire framer rejects a truncated header on the raw buffer ----

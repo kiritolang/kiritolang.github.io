@@ -156,9 +156,9 @@ Function(job) -> Float:
 
     // ---- empty scheduler: nothing to score, an empty run order (the policy is never called) ----
     {
-        Scheduler none(vm);
+        Scheduler noJobs(vm);
         Value raising = compile("Function(job): throw \"must not be called\"\n");
-        CHECK(none.run(raising).empty());
+        CHECK(noJobs.run(raising).empty());
     }
 
     // ---- adversarial: a policy returning None must throw (isNumber rejects it) ----
