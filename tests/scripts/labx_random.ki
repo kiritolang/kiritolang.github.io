@@ -184,9 +184,9 @@ assert len(Set(r.sample(range(100), 20))) == 20, "sample from a large iterable i
 assert r.sample(cpop, 0) == [], "sample k=0 -> []"
 assert r.sample([], 0) == [], "sample from empty with k=0 -> []"
 assert r.sample([42], 1) == [42], "sample singleton"
-assert raises_msg(Function(): return r.sample(cpop, 6), "k out of range"), "sample k>len raises"
-assert raises_msg(Function(): return r.sample(cpop, -1), "k out of range"), "sample k<0 raises"
-assert raises_msg(Function(): return r.sample([], 1), "k out of range"), "sample empty with k>0 raises"
+assert raises_msg(Function(): return r.sample(cpop, 6), "sample: k 6 is out of range for a population of 5"), "sample k>len raises"
+assert raises_msg(Function(): return r.sample(cpop, -1), "sample: k -1 is out of range for a population of 5"), "sample k<0 raises"
+assert raises_msg(Function(): return r.sample([], 1), "sample: k 1 is out of range for a population of 0"), "sample empty with k>0 raises"
 
 # ============================================================ shuffle (in place, multiset-preserving)
 var deck = []

@@ -84,10 +84,10 @@ public:
         const Object& k = vm.arena().deref(key);
         if (k.kind() != ValueKind::Integer)
             throw KiritoError("Bytes index must be Integer, not '" + k.typeName() + "'");
-        int64_t i = static_cast<const IntVal&>(k).value();
-        int64_t n = static_cast<int64_t>(data.size());
-        if (i < 0) i += n;
-        if (i < 0 || i >= n) throw KiritoError("Bytes index out of range");
+        const int64_t given = static_cast<const IntVal&>(k).value();
+        const int64_t n = static_cast<int64_t>(data.size());
+        const int64_t i = given < 0 ? given + n : given;
+        if (i < 0 || i >= n) throw indexOutOfRange("Bytes", given, data.size());
         return vm.makeInt(static_cast<unsigned char>(data[static_cast<std::size_t>(i)]));
     }
 
@@ -204,14 +204,17 @@ inline std::string hexByte(unsigned char c) {
 inline std::string decode(const std::string& data, const std::string& enc) {
     std::string e = normEnc(enc);
     if (e == "utf8") {
-        if (firstInvalidUtf8(data)) throw KiritoError("'utf-8' codec can't decode: invalid UTF-8 byte sequence");
+        requireUtf8(data, "Bytes", 0);
         return data;
     }
     if (e == "latin1" || e == "iso88591" || e == "ascii") {
         unsigned cap = (e == "ascii") ? 0x80u : 0x100u;
         std::string out;
-        for (unsigned char c : data) {
-            if (c >= cap) throw KiritoError("'" + enc + "' codec can't decode byte " + hexByte(c));
+        for (std::size_t i = 0; i < data.size(); ++i) {
+            const auto c = static_cast<unsigned char>(data[i]);
+            if (c >= cap)
+                throw KiritoError(decodeFailure(enc, "Bytes", " at byte " + std::to_string(i),
+                                                "byte " + hexByte(c) + " is above " + hexByte(static_cast<unsigned char>(cap - 1))));
             utf8Encode(c, out);
         }
         return out;
@@ -330,11 +333,11 @@ inline Handle makeBytes(KiritoVM& vm, Handle x, const std::string& enc = "utf-8"
 // The raw bytes of a String-or-Bytes argument (a String gives its UTF-8 bytes), shared by the modules that
 // take either (hash, zlib, gzip, crypto). The reference is valid while the argument object lives (the caller
 // keeps it rooted).
-inline const std::string& argStringOrBytes(KiritoVM& vm, Handle h, const char* who) {
+inline const std::string& argStringOrBytes(KiritoVM& vm, Handle h, std::string_view who) {
     Object& o = vm.arena().deref(h);
     if (o.kind() == ValueKind::String) return static_cast<StrVal&>(o).value();
     if (auto* b = dynamic_cast<BytesVal*>(&o)) return b->data;
-    throw KiritoError(std::string(who) + " expects a String or Bytes");
+    throwArgExpects(who, "a String or Bytes", o);
 }
 
 // Base64 (RFC 4648). urlSafe swaps the `+/` alphabet for `-_` (§5); pad toggles the trailing `=`.

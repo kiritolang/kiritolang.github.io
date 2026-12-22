@@ -1,0 +1,45 @@
+# d.pop(k) without a default and d.remove(k) on a key the Dict lacks say which key, in the words of d[k] with the
+# operation in front: `pop: Dict has no key 'k'`. The key is shown as String(key) for every key type, and a failed
+# pop or remove leaves the Dict as it was. A key that is there, or a default, succeeds.
+var io = import("io")
+
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", e)
+
+class Point:
+    var _init_ = Function(self, x):
+        self.x = x
+    var _str_ = Function(self) -> String:
+        return "Point(" + String(self.x) + ")"
+    var _hash_ = Function(self) -> Integer:
+        return self.x
+    var _eq_ = Function(self, other) -> Bool:
+        return isinstance(other, "Point") and other.x == self.x
+
+var d = {"a": 1, 2: "two", None: 0, Point(1): "p"}
+show("pop 'a'", Function(): return d.pop("a"))
+show("pop 'a' again", Function(): return d.pop("a"))
+show("pop 'a', default", Function(): return d.pop("a", "dflt"))
+show("pop 'a', None default", Function(): return d.pop("a", None))
+show("pop 3", Function(): return d.pop(3))
+show("pop 2.5", Function(): return d.pop(2.5))
+show("pop True", Function(): return d.pop(True))
+show("pop ''", Function(): return d.pop(""))
+show("pop it's", Function(): return d.pop("it's"))
+show("pop Point(2)", Function(): return d.pop(Point(2)))
+show("pop Point(1)", Function(): return d.pop(Point(1)))
+show("pop None", Function(): return d.pop(None))
+show("pop [1]", Function(): return d.pop([1]))
+show("after pops", Function(): return d)
+show("remove 'zz'", Function(): return d.remove("zz"))
+show("remove 7", Function(): return d.remove(7))
+show("remove None", Function(): return d.remove(None))
+show("remove 2", Function(): return d.remove(2))
+show("remove 2 again", Function(): return d.remove(2))
+show("after removes", Function(): return d)
+show("{}.pop('k')", Function(): return {}.pop("k"))
+show("{}.remove('k')", Function(): return {}.remove("k"))
+show("d['zz']", Function(): return d["zz"])

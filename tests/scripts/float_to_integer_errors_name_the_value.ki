@@ -1,0 +1,33 @@
+# A Float made an Integer (math.floor, math.ceil, round, Integer(), a DateTime offset) that is beyond the Integer range
+# names the value, as Kirito prints it; NaN and infinities are named by every one of them in one wording.
+var io = import("io")
+var math = import("math")
+var time = import("time")
+
+var show = Function(label, f):
+    try:
+        io.print(label + " -> " + String(f()))
+    catch as e:
+        io.print(label + " !! " + String(e))
+
+var nan = Float("nan")
+var inf = Float("inf")
+var converters = {"floor": math.floor, "ceil": math.ceil, "round": round, "Integer": Integer}
+for name, f in converters.items():
+    for x in [1e20, -1e20, 9.3e18, -9.3e18, 1e300, 9223372036854775808.0, nan, inf, -inf]:
+        show(name + "(" + String(x) + ")", Function(): return f(x))
+    # Just inside the range, and an ordinary value.
+    show(name + "(-9223372036854775808.0)", Function(): return f(-9223372036854775808.0))
+    show(name + "(9223372036854774784.0)", Function(): return f(9223372036854774784.0))
+    show(name + "(2.5)", Function(): return f(2.5))
+    show(name + "(-2.5)", Function(): return f(-2.5))
+# The edges where rounding pushes a value out: floor and ceil move away from zero by one at most.
+show("floor(-9223372036854775808.5)", Function(): return math.floor(-9223372036854775808.5))
+show("round(9223372036854775807)", Function(): return round(9223372036854775807))
+show("round(1e20, 2)", Function(): return round(1e20, 2))
+# A DateTime moved by a Float number of seconds.
+var t = time.datetime(0)
+show("add(1e30)", Function(): return t.add(1e30))
+show("sub(-1e30)", Function(): return t.sub(-1e30))
+show("add(nan)", Function(): return t.add(nan))
+show("add(1.5)", Function(): return t.add(1.5).timestamp)

@@ -59,13 +59,13 @@ x+
 café
 é
 [0, 3]
-invalid regex: backreferences are not supported (they would break the linear-time guarantee)
-invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
-invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
-invalid regex: missing ) in pattern
-invalid regex: unbalanced ')' in pattern
-invalid regex: bad character range in class
-invalid regex: nothing to repeat
-invalid regex: bad repetition bounds {2,1}
-invalid regex: repetition count too large (max 1000)
-invalid regex: unterminated character class
+invalid regex: backreferences are not supported (they would break the linear-time guarantee) at position 3
+invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee) at position 0
+invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee) at position 0
+invalid regex: missing ) in pattern at position 0
+invalid regex: unbalanced ')' in pattern at position 3
+invalid regex: bad character range in class at position 1
+invalid regex: nothing to repeat at position 0
+invalid regex: bad repetition bounds {2,1} at position 1
+invalid regex: repetition count too large (max 1000) at position 1
+invalid regex: unterminated character class at position 0

@@ -244,9 +244,9 @@ class Money:
     var _init_ = Function(self, a): self.amt = a
     var _add_ = Function(self, o): return Money(self.amt + o.amt)
 assert sum([Money(1), Money(2)], Money(100)).amt == 103, "sum folds a value type via its own +"
-assert "sum expects numbers" in emsg(Function(): return sum(["a", "b"])), "sum of strings throws (no concat)"
-assert "sum start must be a number" in emsg(Function(): return sum([1], "x")), "sum non-number start throws"
-assert "sum start must be a number" in emsg(Function(): return sum([[1]], [])), "sum List start throws (no concat)"
+assert "sum expects numbers, got 'String'" == emsg(Function(): return sum(["a", "b"])), "sum of strings throws (no concat)"
+assert "sum start must be a number, got 'String'" == emsg(Function(): return sum([1], "x")), "sum non-number start throws"
+assert "sum start must be a number, got 'List'" == emsg(Function(): return sum([[1]], [])), "sum List start throws (no concat)"
 assert "sum() argument is not iterable, got 'Integer'" in emsg(Function(): return sum(5)), "sum non-iterable throws"
 
 # ============================================================================
@@ -301,9 +301,9 @@ assert round(5) == 5, "round Integer passthrough"
 # NaN/inf: throw in ->Integer form, pass through with ndigits.
 assert round(nan, 2) != round(nan, 2), "round(nan, 2) is nan"
 assert round(inf, 2) == inf, "round(inf, 2) is inf"
-assert "cannot round NaN" in emsg(Function(): return round(nan)), "round(nan) throws"
-assert "cannot round infinity" in emsg(Function(): return round(inf)), "round(inf) throws"
-assert "out of Integer range" in emsg(Function(): return round(1e300)), "round huge -> out of range"
+assert "round: cannot convert NaN to Integer" == emsg(Function(): return round(nan)), "round(nan) throws"
+assert "round: cannot convert infinity to Integer" == emsg(Function(): return round(inf)), "round(inf) throws"
+assert "round: result 1e+300 is out of Integer range" == emsg(Function(): return round(1e300)), "round huge -> out of range"
 assert "ndigits must be an Integer" in emsg(Function(): return round(1.5, 1.5)), "round float ndigits throws"
 assert "round expects a number" in emsg(Function(): return round("x")), "round non-number throws"
 

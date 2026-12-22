@@ -74,6 +74,10 @@ inline bool capture(std::string& out, const char* data, std::size_t n) {
 struct ProcError : std::runtime_error {
     explicit ProcError(const std::string& m) : std::runtime_error(m) {}
 };
+// The time limit passed and the process was killed; the caller, which knows the limit and what it ran, words it.
+struct ProcTimeout : ProcError {
+    ProcTimeout() : ProcError("process timed out") {}
+};
 
 // What run() starts, in the form the system takes it. POSIX passes an argument vector. On Windows every program
 // splits one command line itself, and cmd.exe does not follow the quoting rules the other programs share, so a
@@ -280,7 +284,7 @@ inline ProcResult run(const Invocation& invocation, const std::string& cwd,
     ::CloseHandle(outR); ::CloseHandle(errR);
     if (job) ::CloseHandle(job);
     ::CloseHandle(pi.hProcess); ::CloseHandle(pi.hThread);
-    if (timedOut) throw ProcError("process timed out");
+    if (timedOut) throw ProcTimeout();
     res.code = static_cast<int>(code);
     return res;
 }
@@ -442,7 +446,7 @@ inline ProcResult run(const Invocation& invocation, const std::string& cwd,
     }
 
     const Deadline deadline(timeoutSecs);
-    auto requireTime = [&] { if (deadline.passed()) throw ProcError("process timed out"); };
+    auto requireTime = [&] { if (deadline.passed()) throw ProcTimeout(); };
     ProcResult res;
     std::size_t fed = 0;
     if (input.empty()) in.write.reset();

@@ -191,15 +191,15 @@ var wholeSeconds = Function(v, who, unfit):
     if v - v != 0:
         throw who + ": cannot convert infinity to " + unfit[0]
     if v < -9223372036854775808.0 or v >= 9223372036854775808.0:
-        throw who + ": " + unfit[1]
+        throw who + ": " + unfit[1](v)
     return Integer(v)
 # `dt` moved by the seconds given to add (direction 1) or sub (-1).
 var moved = Function(dt, method, direction, given, named):
     var seconds = soleArgument(method, "seconds", given, named)
     if type(seconds) == "Float":
-        seconds = wholeSeconds(seconds, "add/sub", ["Integer", "result out of Integer range"])
+        seconds = wholeSeconds(seconds, "add/sub", ["Integer", Function(v): return "result " + String(v) + " is out of Integer range"])
     if type(seconds) != "Integer":
-        throw "add/sub expects a number of seconds"
+        throw method + " expects a number of seconds, got '" + type(seconds) + "'"
     var epoch = dt.timestamp
     if (seconds > 0) == (direction > 0):
         if epoch >= 0 and (seconds > MOST - epoch if direction > 0 else seconds < epoch - MOST):
@@ -215,11 +215,11 @@ class DateTime:
     var diff = Function(self, _rest, _named):
         var other = soleArgument("diff", "other", _rest, _named)
         if type(other) != "DateTime":
-            throw "diff expects a DateTime"
+            throw "diff expects a DateTime, got '" + type(other) + "'"
         return self.timestamp - other.timestamp
     var format = Function(self, fmt):
         if type(fmt) != "String":
-            throw "format expects a String"
+            throw "format expects a String, got '" + type(fmt) + "'"
         return formatted(self, fmt)
     var iso = Function(self): return isoText(self)
     var isoformat = iso

@@ -104,9 +104,8 @@ public:
         try {
             tokens = lexer.tokenize();
         } catch (const KiritoError&) {
-            return lexer.tripleStringOpen_ ? InputEnd::Open : InputEnd::Complete;
+            return lexer.tripleStringOpen_ || lexer.bracketOpenAtEnd_ ? InputEnd::Open : InputEnd::Complete;
         }
-        if (lexer.parenDepth_ > 0) return InputEnd::Open;
         // tokenize() closes the input with a Newline, the Dedents of the open blocks and EndOfFile: skip them.
         for (auto t = tokens.rbegin(); t != tokens.rend(); ++t) {
             if (t->type == TokenType::Newline || t->type == TokenType::Dedent || t->type == TokenType::EndOfFile)
@@ -123,7 +122,7 @@ public:
         indent_ = {{0, 0}};
         bool lineStart = true;
         while (pos_ < src_.size()) {
-            if (lineStart && parenDepth_ == 0) {
+            if (lineStart && openBrackets_.empty()) {
                 if (!handleIndentation(out)) continue;  // blank/comment line: nothing emitted
                 lineStart = false;
                 continue;
@@ -136,7 +135,7 @@ public:
             } else if (c == '#') {
                 while (pos_ < src_.size() && src_[pos_] != '\n') advance();
             } else if (c == '\n') {
-                if (parenDepth_ == 0) {
+                if (openBrackets_.empty()) {
                     out.push_back(make(TokenType::Newline, line_, col_));
                     advance();
                     lineStart = true;
@@ -160,6 +159,13 @@ public:
             // handleIndentation emits above keep length 0.
             if (out.size() > emitted)
                 out.back().span.length = static_cast<uint32_t>(pos_ - tokStart);
+        }
+        // A bracket still open at the end is reported where it was opened: the end of the input says nothing about
+        // which bracket lacks its partner.
+        if (!openBrackets_.empty()) {
+            bracketOpenAtEnd_ = true;
+            const OpenBracket& open = openBrackets_.back();
+            throw KiritoError(std::string("'") + open.bracket + "' was never closed", open.span);
         }
         // Close the final logical line, then unwind any open indentation, then EOF.
         if (!out.empty() && out.back().type != TokenType::Newline)
@@ -461,22 +467,22 @@ private:
                 advance();
                 return make(TokenType::Dot, line, col);
             } break;
-            case '(': { advance(); ++parenDepth_; return make(TokenType::LParen, line, col); } break;
+            case '(': { advance(); openBrackets_.push_back({'(', SourceSpan{line, col, 1}}); return make(TokenType::LParen, line, col); } break;
             case ')': {
                 advance();
-                if (parenDepth_ > 0) --parenDepth_;
+                if (!openBrackets_.empty()) openBrackets_.pop_back();  // a mismatched closer is the parser's to report
                 return make(TokenType::RParen, line, col);
             } break;
-            case '[': { advance(); ++parenDepth_; return make(TokenType::LBracket, line, col); } break;
+            case '[': { advance(); openBrackets_.push_back({'[', SourceSpan{line, col, 1}}); return make(TokenType::LBracket, line, col); } break;
             case ']': {
                 advance();
-                if (parenDepth_ > 0) --parenDepth_;
+                if (!openBrackets_.empty()) openBrackets_.pop_back();  // a mismatched closer is the parser's to report
                 return make(TokenType::RBracket, line, col);
             } break;
-            case '{': { advance(); ++parenDepth_; return make(TokenType::LBrace, line, col); } break;
+            case '{': { advance(); openBrackets_.push_back({'{', SourceSpan{line, col, 1}}); return make(TokenType::LBrace, line, col); } break;
             case '}': {
                 advance();
-                if (parenDepth_ > 0) --parenDepth_;
+                if (!openBrackets_.empty()) openBrackets_.pop_back();  // a mismatched closer is the parser's to report
                 return make(TokenType::RBrace, line, col);
             } break;
             case '=': {
@@ -531,8 +537,11 @@ private:
     struct Indent { int64_t wide; int64_t narrow; };  // tab-as-8 and tab-as-1 column measures (int64: a
                                                        // huge leading-whitespace run must not overflow)
     std::vector<Indent> indent_{{0, 0}};
-    int parenDepth_ = 0;
+    // The brackets open at this point, innermost last: inside one a line break continues the line.
+    struct OpenBracket { char bracket; SourceSpan span; };
+    std::vector<OpenBracket> openBrackets_;
     bool tripleStringOpen_ = false;   // the source ended inside a triple-quoted string (see inputEnd)
+    bool bracketOpenAtEnd_ = false;   // the source ended inside a bracket (see inputEnd)
 };
 
 }  // namespace kirito

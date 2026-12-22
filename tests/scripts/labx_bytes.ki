@@ -87,7 +87,7 @@ assert Bytes([233]).decode("ISO-8859-1") == chr(233), "ISO-8859-1 is latin-1"
 assert "é".encode("Latin_1") == Bytes([233]), "underscore/case-insensitive encoding name"
 assert Bytes([72]).decode("UTF-8") == "H" and "H".encode("utf8") == Bytes([72]), "utf8 name variants"
 assert Bytes([127]).decode("ascii") == chr(127), "ascii accepts exactly 0x7f"
-assert raises_msg(Function(): return Bytes([128]).decode("ascii"), "codec can't decode byte 0x80"), "0x80 is the first ascii-illegal byte"
+assert raises_msg(Function(): return Bytes([128]).decode("ascii"), "'ascii' codec can't decode Bytes at byte 0: byte 0x80 is above 0x7f"), "0x80 is the first ascii-illegal byte"
 assert raises(Function(): return Bytes([65]).decode(5), "decode encoding expected String, got 'Integer'"), "non-String encoding argument raises"
 # exact codec error text (the U+ label is 4-digit uppercase hex)
 assert raises_msg(Function(): return chr(8364).encode("latin-1"), "codec can't encode code point U+20AC"), "latin-1 >255 exact msg"

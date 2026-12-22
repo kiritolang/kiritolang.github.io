@@ -6,8 +6,8 @@ logicaland !! logical op expects a Tensor
 maximum !! maximum/minimum expects a Tensor
 tensordot !! tensordot expects two Tensors
 contract !! contract expects two Tensors
-concatenate !! expected a List of Tensors
-concatenate [] !! expected at least one Tensor
+concatenate !! concatenate expects a List of Tensors, got an element of type 'Integer'
+concatenate [] !! concatenate needs at least one tensor
 split !! split expects a Tensor
 where !! where expects three Tensors
 solve !! solve expects two Tensors
@@ -111,7 +111,7 @@ one over the limit !! Tensor too large
 0-d item -> 5.0
 0-d shape -> []
 0-d sum -> 5.0
-0-d sum axis !! axis out of range
+0-d sum axis !! sum: axis 0 is out of range for a tensor of rank 0
 0-d index !! too many indices for tensor
 0-d ellipsis -> 5.0
 Integer item is Float -> Float

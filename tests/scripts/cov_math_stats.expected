@@ -4,24 +4,24 @@ math.acos(-1.5) -> acos: math domain error (got -1.5)
 math.acosh(0.5) -> acosh: math domain error (got 0.5)
 math.atanh(-1) -> atanh: math domain error (got -1.0)
 math.atanh(2) -> atanh: math domain error (got 2.0)
-math.log(-1) -> log: math domain error (argument must be > 0)
-math.log(8, 0) -> log: math domain error (base must be > 0 and != 1)
-math.log(8, -2) -> log: math domain error (base must be > 0 and != 1)
+math.log(-1) -> log: math domain error (got -1.0)
+math.log(8, 0) -> log: math domain error (base must be > 0 and != 1, got 0.0)
+math.log(8, -2) -> log: math domain error (base must be > 0 and != 1, got -2.0)
 math.log2(-1) -> log2: math domain error (got -1.0)
 math.log10(-1) -> log10: math domain error (got -1.0)
 math.log1p(-2) -> log1p: math domain error (got -2.0)
 math.gamma(-1) -> gamma: math domain error (got -1.0)
 math.gamma(-2) -> gamma: math domain error (got -2.0)
 math.lgamma(-1) -> lgamma: math domain error (got -1.0)
-math.comb(5, -1) -> comb/perm require non-negative Integers
-stats.stdev([1]) -> variance requires at least two data points
+math.comb(5, -1) -> comb: k must be non-negative, got -1
+stats.stdev([1]) -> stdev requires at least two data points
 stats.variance([]) -> variance requires at least two data points
-stats.pstdev([]) -> pvariance requires at least one data point
+stats.pstdev([]) -> pstdev requires at least one data point
 stats.quantiles([]) -> quantiles requires at least two data points
 stats.quantiles([1, 2, 3], -1) -> quantiles: n must be at least 1
 random.Random(1).uniform(math.nan, 1) -> uniform: a and b must be finite numbers
-random.Random(1).randrange(10, 0) -> randrange: empty range
-random.Random(1).sample(pop, -1) -> sample: k out of range
+random.Random(1).randrange(10, 0) -> randrange: empty range, start 10, stop 0, step 1
+random.Random(1).sample(pop, -1) -> sample: k -1 is out of range for a population of 5
 random.Random(1).gauss(math.inf, 1) -> gauss: mu and sigma must be finite numbers
 random.Random(1).expovariate(-1) -> expovariate: lambda must be positive and finite
 random.Random(1).expovariate(math.inf) -> expovariate: lambda must be positive and finite

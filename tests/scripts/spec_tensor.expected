@@ -1,7 +1,7 @@
 Tensor: nested list is ragged (rows differ in length)
 matmul requires tensors of rank >= 2
 min/max: Float tensors only (this op is not defined for Complex)
-reshape: total number of elements must be unchanged
+reshape: cannot reshape a tensor of shape [1] (1 elements) to [2, 2]
 backward: this tensor does not require grad
 gradients are Float-only (a Complex tensor cannot require grad)
 cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)

@@ -215,7 +215,7 @@ Function(rec) -> List:
     return []
 )KI"));
         Value rec = bad.parse(R"({"name": "ok", "age": 10})");
-        CHECK_THROWS_MSG(bad.validate(rec), "key not found: missing");
+        CHECK_THROWS_MSG(bad.validate(rec), "Dict has no key 'missing'");
     }
 
     // ---- adversarial: feeding json.loads a malformed document throws at parse time ----

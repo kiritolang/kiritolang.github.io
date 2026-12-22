@@ -1,5 +1,5 @@
-read: index must be Integer, not 'B'
-assign: index must be Integer, not 'B'
+read: List index must be Integer, not 'B'
+assign: List index must be Integer, not 'B'
 slice stop: slice bound expected Integer, got 'B'
 slice start: slice bound expected Integer, got 'C'
 slice step: slice bound expected Integer, got 'B'

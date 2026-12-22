@@ -3,7 +3,7 @@ Integer('12.5') rejects trailing decimal -> cannot convert String to Integer: '1
 Integer('42abc') rejects trailing garbage -> cannot convert String to Integer: '42abc'
 Integer('') throws -> cannot convert String to Integer: ''
 Integer(List) throws -> cannot convert 'List' to Integer
-Integer(huge Float) throws -> Integer: result out of Integer range
+Integer(huge Float) throws -> Integer: result 1e+100 is out of Integer range
 Integer(NaN) throws -> Integer: cannot convert NaN to Integer
 Integer(inf) throws -> Integer: cannot convert infinity to Integer
 Float('abc') throws -> cannot convert String to Float: 'abc'
@@ -20,16 +20,16 @@ range() no args throws (missing stop) -> range() missing required argument 'stop
 range non-Integer throws -> range expects Integers
 range positional+keyword clash throws -> range() got multiple values for argument 'start'
 reversed non-iter throws -> reversed expects an iterable, got 'Integer'
-sum non-number throws -> sum expects numbers
-sum bad start throws -> sum start must be a number
+sum non-number throws -> sum expects numbers, got 'String'
+sum bad start throws -> sum start must be a number, got 'String'
 min(single Integer) treats it as iterable -> throws -> min() argument is not iterable, got 'Integer'
 min([]) without default throws -> min() arg is an empty sequence
 max([]) without default throws -> max() arg is an empty sequence
 min unknown kw throws -> min() got an unexpected keyword argument 'badkw'
 all non-iter throws -> all expects an iterable, got 'Integer'
 abs(String) throws -> abs expects a number
-round(NaN) throws -> cannot round NaN to Integer
-round(inf) throws -> cannot round infinity to Integer
+round(NaN) throws -> round: cannot convert NaN to Integer
+round(inf) throws -> round: cannot convert infinity to Integer
 round bad ndigits throws -> round ndigits must be an Integer
 divmod by 0 throws -> integer division by zero
 pow 3-arg with Float base throws -> pow base must be Integer with 3 args

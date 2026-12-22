@@ -1,5 +1,5 @@
 integer division by zero -- line 17, in <module> | line 12, in make | line 14, in Inner
-index out of range -- line 26, in <module> | line 22, in nested | line 23, in Outer | line 24, in Nested
+List index 0 out of range for length 0 -- line 26, in <module> | line 22, in nested | line 23, in Outer | line 24, in Nested
 line 34, in Recorder
 1
 Traceback (most recent call last):

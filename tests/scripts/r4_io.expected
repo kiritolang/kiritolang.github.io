@@ -7,16 +7,16 @@ threw: unsupported file mode 'x'
 threw: unsupported file mode ''
 threw: unsupported file mode 'b'
 threw: could not open file '<root>/rplus_missing.txt': No such file or directory
-threw: open path must be a String
-threw: open mode must be a String
-threw: write expects a String or Bytes
+threw: open path expected String, got 'Integer'
+threw: open mode expected String, got 'Integer'
+threw: write expects a String or Bytes, got 'Integer'
 threw: writelines: argument must be iterable, got 'Integer'
-threw: writelines expects a String or Bytes
+threw: writelines expects a String or Bytes, got 'Integer'
 threw 2 times: seek: whence must be 0 (set), 1 (cur), or 2 (end)
 threw: seek: resulting position is negative
 threw: seek: whence must be 0 (set), 1 (cur), or 2 (end)
 threw: BytesIO initial must be a String or Bytes, got 'Integer'
-threw: BytesIO.write expects a String or Bytes
+threw: BytesIO.write expects a String or Bytes, got 'Integer'
 threw: I/O operation on closed file: <root>/text.txt
 threw 3 times: type 'Integer' has no attribute 'write'
 threw: type 'Integer' has no attribute 'readline'
@@ -32,6 +32,9 @@ threw: getsize: '<root>/missing_path': No such file or directory
 threw: rename: '<root>/missing_path' -> '<root>/missing_dst': <os error>
 threw: remove: '<root>/missing_path' does not exist (pass missingok = True to ignore)
 threw: getsize: '<root>/fs': Is a directory
-threw 4 times: path expected String, got 'Integer'
-threw: mode expected Integer, got 'String'
-threw: path expected String, got 'Integer'
+threw: exists path expected String, got 'Integer'
+threw: getsize path expected String, got 'Integer'
+threw: rename src expected String, got 'Integer'
+threw: mkdir path expected String, got 'Integer'
+threw: chmod mode expected Integer, got 'String'
+threw: basename path expected String, got 'Integer'

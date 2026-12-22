@@ -7,17 +7,17 @@ class Matrix(_dense.Dense):
     var _ZERO = 0.0
     var _ONE = 1.0
     var _PLURAL = "Matrices"
-    var _SCALAR = "Matrix"
     var _ELEMENT = "Matrix"
     var _APPLIED = "Matrix"
     var _NEGATIVE = "negative dimension"
     var _new = Function(self, rows, cols, data): return _Matrix(rows, cols, data)
+    var _isScalar = Function(self, v): return type(v) == "Integer" or type(v) == "Float"
     var _element = Function(self, v, who): return _args.number(v, who)
     var _size = Function(self, x): return abs(x)
     var _conjugated = Function(self, x): return x
     var _close = Function(self, x, y, relative, absolute): return _args.close(x, y, relative, absolute)
     var _packed = Function(self, x): return x
-    var _unpacked = Function(self, x): return _args.number(x, "element")
+    var _unpacked = Function(self, x): return _args.number(x, "Matrix _setstate_ element")
     var sum = Function(self): return _total(self._data)
     var norm = Function(self): return _dense.euclideannorm(self._data, Function(x): return x * x, _libm.fabs, Function(x, f): return x / f)
     var _inspectmembers_ = Function(self):

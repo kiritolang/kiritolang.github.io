@@ -64,7 +64,11 @@ var NAME_CHARACTERS = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_
 var MAX_NESTING = 1000
 var MAX_GROUPS = 1000
 
-var fail = Function(message): throw "invalid regex: " + message
+# A syntax error names where it is, as natively: the code-point index of the construct at fault (the bracket, the
+# quantifier, the escape's backslash, the group's "(", the class's "[" or a bad range's first end).
+var fail = Function(message, at): throw "invalid regex: " + message + " at position " + String(at)
+# A limit on the whole pattern, which has no one place.
+var failWhole = Function(message): throw "invalid regex: " + message
 
 class Parser:
     var _init_ = Function(self, pattern, flags):
@@ -105,11 +109,12 @@ class Parser:
                 parts = []
                 continue
             if c == "(":
+                var bracket = self.at - 1
                 var group = self.openGroup()
                 if group != None:
-                    open.append([branches, parts] + group)
+                    open.append([branches, parts] + group + [bracket])
                     if len(open) >= MAX_NESTING:
-                        fail("pattern nested too deeply")
+                        fail("pattern nested too deeply", self.at)
                     branches = []
                     parts = []
                     continue
@@ -117,32 +122,32 @@ class Parser:
                 self.repeatable = False
             elif c == ")":
                 if len(open) == 0:
-                    fail("unbalanced ')' in pattern")
+                    fail("unbalanced ')' in pattern", self.at - 1)
                 atom = alternation(branches + [parts])
                 var group = open.pop()
                 branches = group[0]
                 parts = group[1]
                 if group[2] > 0:
                     atom = [[SAVE, 2 * group[2]]] + atom + [[SAVE, 2 * group[2] + 1]]
-                    self.nameGroup(group[2], group[3])
+                    self.nameGroup(group[2], group[3], group[4])
             else:
                 atom = self.atom(c)
             parts.extend(self.quantified(atom))
             if len(parts) > MAX_CODE:
                 parts = OVERSIZED.copy()
         if len(open) > 0:
-            fail("missing ) in pattern")
+            fail("missing ) in pattern", open[-1][4])
         var code = [[SAVE, 0]] + alternation(branches + [parts]) + [[SAVE, 1], [MATCH]]
         if self.groups > MAX_GROUPS:
-            fail("too many capture groups (max " + String(MAX_GROUPS) + ")")
+            failWhole("too many capture groups (max " + String(MAX_GROUPS) + ")")
         if len(code) > MAX_CODE or OVERSIZED[0] in code:
-            fail("compiled pattern too large")
+            failWhole("compiled pattern too large")
         return code
     var atom = Function(self, c):
         if c == "[":
             return self.bracket()
         if c == "*" or c == "+" or c == "?":
-            fail("nothing to repeat")
+            fail("nothing to repeat", self.at - 1)
         if c == ".":
             return self.test(None)
         if c == "^" or c == "$":
@@ -151,59 +156,62 @@ class Parser:
 
     # After "(": [number (0: not capturing), name] of the group opened, or None for a group of inline flags.
     var openGroup = Function(self):
+        var bracket = self.at - 1
         var name = ""
         if self.eat("?"):
             if self.eat(":"):
                 return [0, ""]
             if self.peek() == "=" or self.peek() == "!":
-                fail("lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)")
+                fail("lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)", bracket)
             if self.eat("P"):
                 if self.eat("="):
-                    fail("named backreferences are not supported")
+                    fail("named backreferences are not supported", bracket)
                 if not self.eat("<"):
-                    fail("malformed named group (expected '<')")
+                    fail("malformed named group (expected '<')", bracket)
                 name = self.groupName()
             elif self.eat("<"):
                 if self.peek() == "=" or self.peek() == "!":
-                    fail("lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)")
+                    fail("lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)", bracket)
                 name = self.groupName()
             else:
                 var first = self.at
                 while self.peek() in INLINE_FLAG:
                     self.flags = _bit.bitor(self.flags, INLINE_FLAG[self.next()])
                 if self.at == first or not self.eat(")"):
-                    fail("unsupported (?...) group")
+                    fail("unsupported (?...) group", bracket)
                 return None
         self.groups = self.groups + 1
         return [self.groups, name]
     var groupName = Function(self):
+        var start = self.at
         var end = self.pattern.find(">", self.at)
         if end < 0:
-            fail("malformed group name")
+            fail("malformed group name", start)
         var name = self.pattern[self.at:end]
         self.at = end + 1
         if name == "":
-            fail("empty group name")
+            fail("empty group name", start)
         if name[0] in DIGITS or not NAME_CHARACTERS.issuperset(Set(name)):
-            fail("bad group name '" + name + "'")
+            fail("bad group name '" + name + "'", start)
         return name
-    var nameGroup = Function(self, group, name):
+    # `bracket` is where the group opens, the place a duplicate name is reported at.
+    var nameGroup = Function(self, group, name, bracket):
         self.names.extend([""] * (group + 1 - len(self.names)))
         self.names[group] = name
         if name != "":
             if name in self.groupindex:
-                fail("duplicate group name '" + name + "'")
+                fail("duplicate group name '" + name + "'", bracket)
             self.groupindex[name] = group
 
     # `code` with the quantifier that follows it, if any.
     var quantified = Function(self, code):
         var c = self.peek()
         if c == "*":
-            return starred(code, self.greedy())
+            return starred(code, self.greedy(self.at))
         if c == "+":
-            return code + ([[SPLIT, -len(code), 1]] if self.greedy() else [[SPLIT, 1, -len(code)]])
+            return code + ([[SPLIT, -len(code), 1]] if self.greedy(self.at) else [[SPLIT, 1, -len(code)]])
         if c == "?":
-            return optional(code, self.greedy())
+            return optional(code, self.greedy(self.at))
         if c != "{":
             return code
         var start = self.at
@@ -218,10 +226,10 @@ class Parser:
             self.at = start               # not a repetition: the brace is an ordinary character
             return code
         if high >= 0 and high < low and self.repeatable:
-            fail("bad repetition bounds {" + String(low) + "," + String(high) + "}")
+            fail("bad repetition bounds {" + String(low) + "," + String(high) + "}", start)
         if max(low, high) > 1000 and self.repeatable:
-            fail("repetition count too large (max 1000)")
-        var greedy = self.greedy()
+            fail("repetition count too large (max 1000)", start)
+        var greedy = self.greedy(start)
         if len(code) == 0 and low > 0:
             return code
         return capped(code, low) + (starred(code, greedy) if high < 0 else capped(optional(code, greedy), high - low))
@@ -231,17 +239,18 @@ class Parser:
         while self.peek() in DIGITS:
             self.at = self.at + 1
         return min(Integer(self.pattern[start:self.at][:18]), 100000) if self.at > start else -1
-    # Is the quantifier whose last character is next greedy?
-    var greedy = Function(self):
+    # Is the quantifier whose last character is next greedy? `start` is where the quantifier begins.
+    var greedy = Function(self, start):
         if not self.repeatable:
-            fail("nothing to repeat")
+            fail("nothing to repeat", start)
         self.at = self.at + 1
         return not self.eat("?")
 
     # After a backslash outside a class.
     var escape = Function(self):
+        var backslash = self.at - 1
         if self.at == len(self.pattern):
-            fail("trailing backslash in pattern")
+            fail("trailing backslash in pattern", backslash)
         var c = self.next()
         if c in SHORTHAND:
             return self.test([False, SHORTHAND[c]])
@@ -250,51 +259,53 @@ class Parser:
         if c in ASSERTION:
             return self.assertion(ASSERTION[c])
         if c in DIGITS and c != "0":
-            fail("backreferences are not supported (they would break the linear-time guarantee)")
-        return self.test(chr(self.escaped(c)))
-    # The code point of the escape that starts with `c`.
-    var escaped = Function(self, c):
+            fail("backreferences are not supported (they would break the linear-time guarantee)", backslash)
+        return self.test(chr(self.escaped(c, backslash)))
+    # The code point of the escape that starts with `c`, its backslash at `backslash`.
+    var escaped = Function(self, c, backslash):
         if c in CONTROL:
             return CONTROL[c]
         if c == "0":
             return self.octal(0)
-        return self.hexadecimal(c, HEX_ESCAPE[c]) if c in HEX_ESCAPE else ord(c)
+        return self.hexadecimal(c, HEX_ESCAPE[c], backslash) if c in HEX_ESCAPE else ord(c)
     var octal = Function(self, value):
         for i in range(2):
             if self.peek() not in DIGITS or self.peek() > "7":
                 break
             value = value * 8 + Integer(self.next())
         return value
-    var hexadecimal = Function(self, letter, digits):
+    var hexadecimal = Function(self, letter, digits, backslash):
         var value = 0
         for i in range(digits):
             var digit = HEX.find(self.peek().lower()) if self.peek() != "" else -1
             if digit < 0:
-                fail("incomplete \\" + letter + " escape (" + String(digits) + " hex digits expected)")
+                fail("incomplete \\" + letter + " escape (" + String(digits) + " hex digits expected)", backslash)
             value = value * 16 + digit
             self.at = self.at + 1
         if value > 1114111:
-            fail("escape value out of range (above U+10FFFF)")
+            fail("escape value out of range (above U+10FFFF)", backslash)
         if value >= 55296 and value <= 57343:
-            fail("escape is a UTF-16 surrogate (not a scalar code point)")
+            fail("escape is a UTF-16 surrogate (not a scalar code point)", backslash)
         return value
 
     # After "[".
     var bracket = Function(self):
+        var open = self.at - 1
         var negated = self.eat("^")
         var ranges = []
         var first = True
         while True:
             if self.at == len(self.pattern):
-                fail("unterminated character class")
+                fail("unterminated character class", open)
             if self.peek() == "]" and not first:
                 break
             first = False
+            var item = self.at
             var low = self.member(ranges)
             var isRange = self.peek() == "-" and self.pattern[self.at + 1:self.at + 2] not in ["", "]"]
             if low < 0:
                 if isRange:   # a shorthand is a set: it is neither end of a range, as natively (and in Python)
-                    fail("bad character range in class (a shorthand class cannot be a range endpoint)")
+                    fail("bad character range in class (a shorthand class cannot be a range endpoint)", item)
                 continue
             var high = low
             if isRange:
@@ -302,9 +313,9 @@ class Parser:
                 var sets = []
                 high = self.member(sets)
                 if len(sets) > 0:
-                    fail("bad character range in class (a shorthand class cannot be a range endpoint)")
+                    fail("bad character range in class (a shorthand class cannot be a range endpoint)", item)
                 if high < low:
-                    fail("bad character range in class")
+                    fail("bad character range in class", item)
             ranges.append([low, high])
         self.at = self.at + 1
         return self.test([negated, ranges])
@@ -313,15 +324,16 @@ class Parser:
         var c = self.next()
         if c != "\\":
             return ord(c)
+        var backslash = self.at - 1
         if self.at == len(self.pattern):
-            fail("trailing backslash in character class")
+            fail("trailing backslash in character class", backslash)
         c = self.next()
         if c in SHORTHAND or c in COMPLEMENT:
             ranges.extend(SHORTHAND[c] if c in SHORTHAND else COMPLEMENT[c])
             return -1
         if c == "b":
             return 8
-        return self.octal(Integer(c)) if c in DIGITS and c <= "7" else self.escaped(c)
+        return self.octal(Integer(c)) if c in DIGITS and c <= "7" else self.escaped(c, backslash)
 
 # ---- what a character is ----
 # What surrounds a position, as far as assertions can tell.
@@ -570,7 +582,7 @@ var groupNumber = Function(program, key):
             throw "no such group: " + String(key)
         return key
     if type(key) != "String":
-        throw "group key must be an Integer index or a String name"
+        throw "group key must be an Integer index or a String name, got '" + type(key) + "'"
     if key not in program.groupindex:
         throw "no such group: '" + key + "'"
     return program.groupindex[key]
@@ -659,20 +671,20 @@ var replacer = Function(program, replacement, text):
         return Function(slots):
             return "".join(map(Function(part): return part if type(part) == "String" else textOf(text, slots, part, ""), parts))
     if type(replacement) in NOT_CALLABLE or isinstance(replacement, "Class"):
-        throw "sub replacement must be a String or a function"
+        throw "sub replacement must be a String or a function, got '" + type(replacement) + "'"
     return Function(slots):
         var result = replacement(Match(program, text, slots))
         if type(result) != "String":
-            throw "sub replacement function must return a String"
+            throw "sub replacement function must return a String, got '" + type(result) + "'"
         return result
 var NOT_CALLABLE = Set(["None", "Integer", "Float", "Bool", "List", "Dict", "Set", "Module", "range", "Slice", "iterator", type(...)])
 
 # The text to search, cut at `endpos`, and the position to start from. Either bound may be None. None when
 # `pos` is past `endpos`: there is nothing to search.
 var searched = Function(method, text, pos, endpos):
-    discard string(given(text, method, 1), method)
-    var end = len(text) if type(endpos) == "None" else max(0, min(integer(endpos, "endpos"), len(text)))
-    var start = 0 if type(pos) == "None" else max(0, min(integer(pos, "pos"), len(text)))
+    discard string(given(text, method, 1), method + " string")
+    var end = len(text) if type(endpos) == "None" else max(0, min(integer(endpos, method + " endpos"), len(text)))
+    var start = 0 if type(pos) == "None" else max(0, min(integer(pos, method + " pos"), len(text)))
     if start > end:
         return None
     return [text if end == len(text) else text[:end], start]
@@ -686,7 +698,7 @@ var matchOnce = Function(program, method, mode, text, pos, endpos):
 var substitute = Function(program, replacement, text, count):
     discard given(replacement, "sub", 1)
     discard string(given(text, "sub", 2), "sub string")
-    if integer(count, "count") < 0:
+    if integer(count, "sub count") < 0:
         throw "sub: count must be >= 0 (0 replaces every match), got " + String(count)
     var replace = replacer(program, replacement, text)
     var out = []
@@ -698,8 +710,8 @@ var substitute = Function(program, replacement, text, count):
     return "".join(out) + text[last:]
 # The text between the matches, and what the groups of each match captured.
 var pieces = Function(program, text, maxsplit):
-    discard string(given(text, "split", 1), "split")
-    if integer(maxsplit, "maxsplit") < 0:
+    discard string(given(text, "split", 1), "split string")
+    if integer(maxsplit, "split maxsplit") < 0:
         throw "split: maxsplit must be >= 0 (0 splits at every match), got " + String(maxsplit)
     var out = []
     var last = 0

@@ -19,13 +19,13 @@ True in range(3) => False
 -2 in range(0, -10, -2) => True
 range(5)[-1] => 4
 range(5)[-5] => 0
-range(5)[-6] => ERR range index out of range
-range(5)[5] => ERR range index out of range
-range(5)[9223372036854775807] => ERR range index out of range
-range(5)[-9223372036854775807 - 1] => ERR range index out of range
+range(5)[-6] => ERR range index -6 out of range for length 5
+range(5)[5] => ERR range index 5 out of range for length 5
+range(5)[9223372036854775807] => ERR range index 9223372036854775807 out of range for length 5
+range(5)[-9223372036854775807 - 1] => ERR range index -9223372036854775808 out of range for length 5
 len(range(33554432)) => 33554432
 len(range(33554433)) => ERR range too large
-range(0)[0] => ERR range index out of range
+range(0)[0] => ERR range index 0 out of range for length 0
 range(3) == [0, 1, 2.0] => True
 [0, 1, 2] == range(3) => True
 range(3) != [0, 1] => True

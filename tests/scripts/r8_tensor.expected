@@ -7,14 +7,14 @@ threw: cross requires two 3-element vectors
 threw: tensordot: the two axis lists must have equal length
 threw: tensordot: contracted dimensions do not match
 threw: tensordot: the axis count must be non-negative
-threw: tensordot: axis out of range
+threw: tensordot: axis 9 is out of range for a tensor of rank 2
 threw: einsum: output label 'i' appears more than once
 threw: einsum: output label 'k' does not appear in any input
 threw: einsum: inconsistent dimension for an index
 threw 2 times: einsum: the number of operands does not match the subscripts
 threw: einsum: a subscript length does not match its operand rank
 threw: too many indices for tensor
-threw: axis out of range
+threw: sum: axis 0 is out of range for a tensor of rank 0
 threw: slice step cannot be zero
 threw: tensor log: math domain error (got -1.0)
 threw: item() requires a tensor with exactly one element, got 2
@@ -29,7 +29,7 @@ threw: matmul requires tensors of rank >= 2
 threw: tensors are not broadcastable to a common shape
 threw: boolean mask must match the tensor shape
 threw: too many indices for tensor
-threw: Tensor index out of range
+threw: Tensor index 9 is out of range for axis 0 of shape [2, 2]
 threw: split: axis length is not divisible into that many sections
 threw: split: section sizes must sum to the axis length
 threw 2 times: gradients are Float-only (a Complex tensor cannot require grad)

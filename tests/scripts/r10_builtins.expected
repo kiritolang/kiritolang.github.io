@@ -9,7 +9,7 @@ threw: cannot convert String to Integer: '0x'
 threw: cannot convert String to Integer: '12.5'
 threw: Integer: cannot convert NaN to Integer
 threw: Integer: cannot convert infinity to Integer
-threw: Integer: result out of Integer range
+threw: Integer: result 1e+19 is out of Integer range
 threw: cannot convert 'None' to Integer
 threw: cannot convert 'List' to Integer
 threw: Integer() missing required argument 'x'
@@ -45,9 +45,10 @@ threw 2 times: type 'Integer' is not iterable
 threw: reversed expects an iterable, got 'Integer'
 threw: sorted() argument is not iterable, got 'Integer'
 threw: type 'String' does not support the binary operator '<' with 'Integer'
-threw 2 times: sum expects numbers
+threw: sum expects numbers, got 'String'
+threw: sum expects numbers, got 'Bool'
 threw: sum() argument is not iterable, got 'Integer'
-threw: sum start must be a number
+threw: sum start must be a number, got 'String'
 threw: min() default applies only to a single iterable, not to 3 arguments
 threw: min() arg is an empty sequence
 threw: max() arg is an empty sequence
@@ -57,8 +58,8 @@ threw: all expects an iterable, got 'Integer'
 threw: any expects an iterable, got 'Integer'
 threw 2 times: abs expects a number
 threw: abs() missing required argument 'x'
-threw: cannot round NaN to Integer
-threw: cannot round infinity to Integer
+threw: round: cannot convert NaN to Integer
+threw: round: cannot convert infinity to Integer
 threw 2 times: round expects a number
 threw: round ndigits must be an Integer
 threw: integer division by zero

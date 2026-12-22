@@ -189,7 +189,7 @@ Function(cells):
 Function(cells):
     return cells["A"] + cells["NOPE"]
 )KI"));
-        CHECK_THROWS_MSG(bad.recalc({"Z"}), "key not found: NOPE");
+        CHECK_THROWS_MSG(bad.recalc({"Z"}), "Dict has no key 'NOPE'");
         CHECK(bad.get("Z").asInt("Z") == 0);   // the failed formula left its placeholder in place
     }
 

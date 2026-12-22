@@ -1,11 +1,14 @@
 r10_numeric: 459 checks passed
 threw: sqrt: math domain error (got -1.0)
-threw 2 times: log: math domain error (argument must be > 0)
+threw: log: math domain error (got 0.0)
+threw: log: math domain error (got -1.0)
 threw: log2: math domain error (got 0.0)
 threw: log10: math domain error (got 0.0)
 threw: log1p: math domain error (got -1.0)
 threw: log1p: math domain error (got -2.0)
-threw 3 times: log: math domain error (base must be > 0 and != 1)
+threw: log: math domain error (base must be > 0 and != 1, got 1.0)
+threw: log: math domain error (base must be > 0 and != 1, got 0.0)
+threw: log: math domain error (base must be > 0 and != 1, got -2.0)
 threw: asin: math domain error (got 2.0)
 threw: asin: math domain error (got -2.0)
 threw: acos: math domain error (got 2.0)
@@ -26,14 +29,16 @@ threw: choice from empty sequence
 threw: choices from empty population
 threw: choices: k must be non-negative
 threw: choices: k too large
-threw 2 times: sample: k out of range
+threw: sample: k 5 is out of range for a population of 2
+threw: sample: k -1 is out of range for a population of 2
 threw 2 times: expovariate: lambda must be positive and finite
-threw: randint: empty range
-threw: randrange: empty range
+threw: randint: empty range, a 5 is greater than b 1
+threw: randrange: empty range, start 0, stop 0, step 1
 threw: randrange: step must not be zero
 threw: shuffle requires a List
 threw: Matrix rows must have equal length
-threw 2 times: Matrix index out of range
+threw: Matrix index 5 is out of range for axis 0 of shape [2, 2]
+threw: Matrix index -1 is out of range for axis 0 of shape [2, 2]
 threw: type 'Integer' does not support the binary operator '*' with 'Matrix'
 threw: Matrix +/- requires Matrices of equal shape
 threw: Matrix multiply: inner dimensions differ
@@ -51,7 +56,7 @@ threw 2 times: atanh: math domain error (atanh of ±1)
 threw: complex pow: zero to a negative or complex power
 threw: determinant requires a square ComplexMatrix
 threw: trace requires a square ComplexMatrix
-threw: Tensor index out of range
+threw: Tensor index 9 is out of range for axis 0 of shape [2, 3]
 threw: too many indices for tensor
 threw: tensor division by zero
 threw: tensor modulo by zero
@@ -74,8 +79,8 @@ threw: this math op is Float-only on tensors (use the complex module for complex
 threw: ** is Float-only on tensors (use the complex module for complex powers)
 threw: % and // are Float-only on tensors
 threw: ordering comparisons are not defined for Complex tensors (complex is unordered)
-threw: axis out of range
-threw: reshape: total number of elements must be unchanged
+threw: sum: axis 5 is out of range for a tensor of rank 2
+threw: reshape: cannot reshape a tensor of shape [6] (6 elements) to [4, 4]
 threw: matmul: inner dimensions differ
 threw: determinant requires a square 2-D tensor
 threw: solve requires a square 2-D A

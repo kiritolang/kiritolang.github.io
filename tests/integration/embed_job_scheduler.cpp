@@ -176,7 +176,7 @@ Function(job) -> Float:
     // ---- adversarial: a policy indexing a missing key throws out of Kirito ----
     {
         Value bad = compile("Function(job): return job[\"missing\"]\n");
-        CHECK_THROWS_MSG(sched.run(bad), "key not found: missing");
+        CHECK_THROWS_MSG(sched.run(bad), "Dict has no key 'missing'");
     }
 
     return RUN_TESTS();

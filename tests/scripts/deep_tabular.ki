@@ -176,7 +176,7 @@ assert pd.DataFrame().shape() == [0, 0], "bare DataFrame() is [0,0]"
 assert pd.DataFrame().describe().shape() == [0, 0], "describe of an empty frame is [0,0]"
 assert pd.DataFrame().tocsv() == "", "tocsv of an empty frame is empty"
 assert pd.DataFrame([], columns=["a", "b"]).tocsv() == "a,b", "header-only frame tocsv is just the header"
-assert throws(Function(): return pd.DataFrame().rowat(0), "index out of range"), "rowat on an empty frame throws"
+assert throws(Function(): return pd.DataFrame().rowat(0), "DataFrame row index 0 out of range for length 0"), "rowat on an empty frame throws"
 # single-cell frame describe: std None, the rest equal to the value
 var one = pd.DataFrame({"v": [5]}, columns=["v"]).describe()
 assert one["v"].tolist()[2] == None, "describe std is None for a single-row frame"

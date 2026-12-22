@@ -1,2 +1,2 @@
-swapaxes axis out of range
-cov_tensor_swapaxes_oor.ki:1:47: error: swapaxes axis out of range
+swapaxes: axis 5 is out of range for a tensor of rank 2
+cov_tensor_swapaxes_oor.ki:1:47: error: swapaxes: axis 5 is out of range for a tensor of rank 2

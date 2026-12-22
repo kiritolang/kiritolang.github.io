@@ -1,0 +1,63 @@
+# Every statistics function that computes with its data checks it first: one message, naming the function and the type
+# of the first element that is no number (median and quantiles used to sort first and fail with a '<' message, the
+# others with "cannot convert 'None' to Float"). stdev and pstdev name themselves when there is too little data.
+var io = import("io")
+var statistics = import("statistics")
+var int = import("int")
+var complex = import("complex")
+
+var show = Function(label, f):
+    try:
+        io.print(label + " -> " + String(f()))
+    catch as e:
+        io.print(label + " !! " + String(e))
+
+var functions = {"mean": statistics.mean, "median": statistics.median, "variance": statistics.variance,
+    "pvariance": statistics.pvariance, "stdev": statistics.stdev, "pstdev": statistics.pstdev,
+    "quantiles": statistics.quantiles}
+var bad = [None, True, "7", [1], int.BigInt(5), complex.of(1, 0), range(3)]
+for name, f in functions.items():
+    for b in bad:
+        show(name + " with " + type(b), Function(): return f([1, 2, b, 4]))
+    # First, last, and the first of two bad elements.
+    show(name + " bad first", Function(): return f([None, 1, 2]))
+    show(name + " bad last", Function(): return f([1, 2, False]))
+    show(name + " two bad", Function(): return f([1, "a", None, 2]))
+    # A single bad element: refused as data, before the count is checked for median and quantiles.
+    show(name + " [None]", Function(): return f([None]))
+
+# Too little data, each function naming itself.
+show("variance([1])", Function(): return statistics.variance([1]))
+show("stdev([1])", Function(): return statistics.stdev([1]))
+show("stdev([])", Function(): return statistics.stdev([]))
+show("pvariance([])", Function(): return statistics.pvariance([]))
+show("pstdev([])", Function(): return statistics.pstdev([]))
+show("mean([])", Function(): return statistics.mean([]))
+show("median([])", Function(): return statistics.median([]))
+show("quantiles([1])", Function(): return statistics.quantiles([1]))
+
+# Good data, Integers and Floats mixed: the results are unchanged.
+var data = [2, 4, 4, 4, 5, 5, 7, 9]
+show("mean", Function(): return statistics.mean(data))
+show("median", Function(): return statistics.median(data))
+show("median odd", Function(): return statistics.median([3, 1.5, 2]))
+show("variance", Function(): return statistics.variance(data))
+show("pvariance", Function(): return statistics.pvariance(data))
+show("stdev", Function(): return statistics.stdev(data))
+show("pstdev", Function(): return statistics.pstdev(data))
+show("quantiles", Function(): return statistics.quantiles([1, 2, 3, 4, 5]))
+show("pvariance([3])", Function(): return statistics.pvariance([3]))
+show("stdev([1, 3])", Function(): return statistics.stdev([1, 3]))
+show("mean of a Range", Function(): return statistics.mean(range(1, 5)))
+show("median of an iterator", Function(): return statistics.median(iter([3, 1, 2])))
+show("mean of a String", Function(): return statistics.mean("ab"))
+show("median of an Integer", Function(): return statistics.median(5))
+# The data is not changed by the check, and NaN and infinities are numbers.
+var kept = [3, 1, 2]
+discard statistics.median(kept)
+io.print(kept)
+show("mean with inf", Function(): return statistics.mean([1, Float("inf")]))
+show("median with nan", Function(): return String(statistics.median([Float("nan")])))
+# mode and multimode take any hashable data.
+show("mode", Function(): return statistics.mode(["a", "b", "a"]))
+show("multimode", Function(): return statistics.multimode([None, True, None, True]))

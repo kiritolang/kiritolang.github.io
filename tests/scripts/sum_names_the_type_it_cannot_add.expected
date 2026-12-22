@@ -1,0 +1,18 @@
+sum([1, 2.5]) -> 3.5
+sum([], 5) -> 5
+sum([1], 0.5) -> 1.5
+sum([1, BigInt]) -> 3
+sum(['a', 'b']) !! sum expects numbers, got 'String'
+sum([1, 'x']) !! sum expects numbers, got 'String'
+sum([True]) !! sum expects numbers, got 'Bool'
+sum([None]) !! sum expects numbers, got 'None'
+sum([1.5, []]) !! sum expects numbers, got 'List'
+sum([BigInt, {}]) !! sum expects numbers, got 'Dict'
+sum(map) !! sum expects numbers, got 'Bytes'
+sum([Bytes]) !! sum expects numbers, got 'Bytes'
+sum([], Bytes) !! sum start must be a number, got 'Bytes'
+sum([1], 'x') !! sum start must be a number, got 'String'
+sum([[1]], []) !! sum start must be a number, got 'List'
+sum([1], None) !! sum start must be a number, got 'None'
+sum([], True) !! sum start must be a number, got 'Bool'
+sum(5) !! sum() argument is not iterable, got 'Integer'

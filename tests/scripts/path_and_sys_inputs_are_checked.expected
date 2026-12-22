@@ -5,25 +5,25 @@ chmod 0 => True
 chmod 0o7777 => True
 chmod 0o600 => True
 chmod of a missing file => False
-chmod a Float => ERR mode expected Integer, got 'Float'
+chmod a Float => ERR chmod mode expected Integer, got 'Float'
 join with NUL first => ERR join: embedded NUL byte in path
 join with NUL later => ERR join: embedded NUL byte in path
 join without NUL => a/b
-createprocess binary "no" => ERR binary expected Bool, got 'String'
-shell binary 1 => ERR binary expected Bool, got 'Integer'
+createprocess binary "no" => ERR createprocess binary expected Bool, got 'String'
+shell binary 1 => ERR shell binary expected Bool, got 'Integer'
 createprocess binary False => String
 createprocess binary True => Bytes
-setblocking 1 => ERR setblocking expected Bool, got 'Integer'
-setblocking None => ERR setblocking expected Bool, got 'None'
+setblocking 1 => ERR setblocking flag expected Bool, got 'Integer'
+setblocking None => ERR setblocking flag expected Bool, got 'None'
 setblocking True => None
-setreuseaddr "yes" => ERR setreuseaddr expected Bool, got 'String'
-setnodelay 0 => ERR setnodelay expected Bool, got 'Integer'
-setkeepalive [] => ERR setkeepalive expected Bool, got 'List'
-setbroadcast 1.0 => ERR setbroadcast expected Bool, got 'Float'
+setreuseaddr "yes" => ERR setreuseaddr flag expected Bool, got 'String'
+setnodelay 0 => ERR setnodelay flag expected Bool, got 'Integer'
+setkeepalive [] => ERR setkeepalive flag expected Bool, got 'List'
+setbroadcast 1.0 => ERR setbroadcast flag expected Bool, got 'Float'
 setreuseaddr True => None
 starttls verify "no" => ERR starttls verify expected Bool, got 'String'
-unsetenv A=B => ERR unsetenv failed for 'A=B'
-unsetenv empty => ERR unsetenv failed for ''
+unsetenv A=B => ERR unsetenv failed for 'A=B': invalid name (a name must be non-empty and hold no '=')
+unsetenv empty => ERR unsetenv failed for '': invalid name (a name must be non-empty and hold no '=')
 unsetenv a variable that is not set => None
 unsetenv a set variable => [None, None]
 getaddrinfo port 70000 => ERR port out of range: 70000 (must be 0-65535)

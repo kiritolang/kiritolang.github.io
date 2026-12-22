@@ -419,7 +419,7 @@ class deque:
         if k < 0:
             k = k + n
         if k < 0 or k >= n:
-            throw "deque index out of range"
+            throw "deque index " + String(i) + " out of range for length " + String(n)
         if k < f:
             return self._front[f - 1 - k]
         return self._back[k - f]
@@ -485,36 +485,41 @@ class defaultdict:
 inline constexpr std::string_view statistics = R"KI(
 var _math = import("math")
 
-# Float() would also parse a String and take a Bool for 0 or 1.
-var _float = Function(x) -> Float:
-    if isinstance(x, "String") or isinstance(x, "Bool"):
-        throw "statistics: the data must be numbers, got a " + type(x)
-    return Float(x)
+# The data as a new List, every element checked before anything is computed: Float() would parse a String and take
+# a Bool for 0 or 1, and sorting would fail on a None with a '<' message that names no statistics function.
+var _numbers = Function(data, who: String) -> List:
+    var out = []
+    for x in data:
+        if not isinstance(x, "Integer") and not isinstance(x, "Float"):
+            throw "statistics." + who + ": the data must be numbers, got '" + type(x) + "'"
+        out.append(x)
+    return out
 
 var mean = Function(data) -> Float:
     if len(data) == 0:
         throw "mean requires at least one data point"
+    data = _numbers(data, "mean")
     # Accumulate in Float space: Float(sum(data)) would sum all-Integer data in int64 FIRST, so a
     # large-integer dataset overflows (and throws) before the conversion.
     var total = 0.0
     for v in data:
-        total = total + _float(v)
+        total = total + Float(v)
     var n = Float(len(data))
     if total - total == 0.0:
         return total / n
     # The sum left the range of Float, though the mean of finite numbers never does.
     total = 0.0
     for v in data:
-        total = total + _float(v) / n
+        total = total + Float(v) / n
     return total
 
 var median = Function(data) -> Float:
-    var s = sorted(data)
+    var s = sorted(_numbers(data, "median"))
     var n = len(s)
     if n == 0:
         throw "median requires at least one data point"
     if n % 2 == 1:
-        return _float(s[n // 2])
+        return Float(s[n // 2])
     return mean([s[n // 2 - 1], s[n // 2]])
 
 var mode = Function(data):
@@ -532,7 +537,7 @@ var _scaledown = 2.0 ** -600
 
 var _scale = Function(data) -> Float:
     for x in data:
-        if abs(_float(x)) > _scaledabove:
+        if abs(Float(x)) > _scaledabove:
             return _scaledown
     return 1.0
 
@@ -545,9 +550,9 @@ var _offsets = Function(data, scale: Float):
     for x in data:
         if len(out) == 0:
             base = x
-        var offset = _float(x) * scale - _float(base) * scale
+        var offset = Float(x) * scale - Float(base) * scale
         var integers = isinstance(x, "Integer") and isinstance(base, "Integer")
-        if integers and abs(_float(x) - _float(base)) < 2.0 ** 62:
+        if integers and abs(Float(x) - Float(base)) < 2.0 ** 62:
             offset = Float(x - base) * scale
         out.append(offset)
     return out
@@ -562,21 +567,19 @@ var _meansquare = Function(data, divisor: Integer) -> Float:
         total = total + (d - m) * (d - m)
     return total / Float(divisor) / scale / scale
 
-var variance = Function(data) -> Float:
-    if len(data) < 2:
-        throw "variance requires at least two data points"
-    return _meansquare(data, len(data) - 1)
+# The sample variance, or the population one (`population`), for the function `who`, which the messages name.
+var _variance = Function(data, population: Bool, who: String) -> Float:
+    if population and len(data) < 1:
+        throw (who + " requires at least one data point")
+    if not population and len(data) < 2:
+        throw (who + " requires at least two data points")
+    var numbers = _numbers(data, who)
+    return _meansquare(numbers, len(numbers) - (0 if population else 1))
 
-var pvariance = Function(data) -> Float:
-    if len(data) < 1:
-        throw "pvariance requires at least one data point"
-    return _meansquare(data, len(data))
-
-var stdev = Function(data) -> Float:
-    return _math.sqrt(variance(data))
-
-var pstdev = Function(data) -> Float:
-    return _math.sqrt(pvariance(data))
+var variance = Function(data) -> Float: return _variance(data, False, "variance")
+var pvariance = Function(data) -> Float: return _variance(data, True, "pvariance")
+var stdev = Function(data) -> Float: return _math.sqrt(_variance(data, False, "stdev"))
+var pstdev = Function(data) -> Float: return _math.sqrt(_variance(data, True, "pstdev"))
 
 var multimode = Function(data):
     # All values tied for the highest count, in first-seen order.
@@ -601,7 +604,7 @@ var quantiles = Function(data, n: Integer = 4) -> List:
     # CPython statistics.quantiles). `delta` is computed AFTER clamping the index, so a tail cut
     # (n larger than the sample) EXTRAPOLATES past the data range on the edge slope rather than
     # pinning to the min/max -- e.g. quantiles([1, 2], n=4) == [0.75, 1.5, 2.25].
-    var s = sorted(data)
+    var s = sorted(_numbers(data, "quantiles"))
     var ld = len(s)
     if ld < 2:
         throw "quantiles requires at least two data points"
@@ -618,7 +621,7 @@ var quantiles = Function(data, n: Integer = 4) -> List:
         elif j > ld - 1:
             j = ld - 1
         var delta = im - j * n
-        out.append((_float(s[j - 1]) * Float(n - delta) + _float(s[j]) * Float(delta)) / Float(n))
+        out.append((Float(s[j - 1]) * Float(n - delta) + Float(s[j]) * Float(delta)) / Float(n))
         i = i + 1
     return out
 )KI";
@@ -1605,6 +1608,22 @@ var _headtail = Function(total, n, head):
 var _shown = Function(label) -> String:
     return String([label])[1:-1]
 
+# The cells of the column `name` of `frame`; one the table lacks is named with the operation (`op`) that wanted it,
+# shown as in a List's display, as the Series' missing labels are.
+var _column = Function(frame, name, op):
+    if name not in frame.data:
+        throw (op + ": no column " + _shown(name))
+    return frame.data[name]
+
+# A row or column position as a List takes one (a negative one counts from the end), checked against the count `n`.
+# The errors name the operation, the position and the count, in the words of the interpreter's own index errors.
+var _checkedposition = Function(what, pos, n):
+    if type(pos) != "Integer":
+        throw (what + " index must be Integer, not '" + type(pos) + "'")
+    if pos < -n or pos >= n:
+        throw (what + " index " + String(pos) + " out of range for length " + String(n))
+    return pos
+
 var _range = Function(n):
     var out = []
     var i = 0
@@ -1703,10 +1722,10 @@ class Series:
             return self.index.index(key)
         if not isinstance(key, "Integer"):
             throw "Series: no label " + _shown(key)
-        return key
+        return _checkedposition("Series", key, len(self.values))
 
     var iat = Function(self, pos):
-        return self.values[pos]
+        return self.values[_checkedposition("Series.iat", pos, len(self.values))]
 
     var tolist = Function(self):
         return List(self.values)
@@ -2115,12 +2134,15 @@ class DataFrame:
         return [self.nrows(), len(self.columns)]
 
     var rowat = Function(self, pos):
+        discard _checkedposition("DataFrame row", pos, self.nrows())
         var vals = []
         for c in self.columns:
             vals.append(self.data[c][pos])
         return Series(vals, List(self.columns), self.index[pos])
 
     var rowsat = Function(self, positions):
+        for p in positions:
+            discard _checkedposition("DataFrame row", p, self.nrows())
         var newdata = {}
         for c in self.columns:
             var col = []
@@ -2145,7 +2167,7 @@ class DataFrame:
             if _ismask(key):
                 return self._mask(key)
             return self._subset(key)
-        return Series(List(self.data[key]), List(self.index), key)
+        return Series(List(_column(self, key, "DataFrame")), List(self.index), key)
 
     var _setitem_ = Function(self, key, value):
         if type(key) == "Slice":
@@ -2182,18 +2204,19 @@ class DataFrame:
     var _subset = Function(self, cols):
         var newdata = {}
         for c in cols:
-            newdata[c] = List(self.data[c])
+            newdata[c] = List(_column(self, c, "DataFrame"))
         return DataFrame(newdata, List(cols), List(self.index))
 
     var column = Function(self, name):
-        return Series(List(self.data[name]), List(self.index), name)
+        return Series(List(_column(self, name, "DataFrame.column")), List(self.index), name)
 
     var at = Function(self, label, col):
         if label not in self.index:
             throw "DataFrame.at: no label " + _shown(label)
-        return self.data[col][self.index.index(label)]
+        return _column(self, col, "DataFrame.at")[self.index.index(label)]
     var iat = Function(self, pos, col):
-        return self.data[self.columns[col]][pos]
+        var column = self.columns[_checkedposition("DataFrame.iat column", col, len(self.columns))]
+        return self.data[column][_checkedposition("DataFrame.iat row", pos, self.nrows())]
 
     var head = Function(self, n: Integer = 5):
         var span = _headtail(self.nrows(), n, True)
@@ -2245,7 +2268,7 @@ class DataFrame:
         return DataFrame(self._datacopy(), List(self.columns), _range(self.nrows()))
 
     var setindex = Function(self, col):
-        var newindex = List(self.data[col])
+        var newindex = List(_column(self, col, "DataFrame.setindex"))
         var out = self.drop([col])
         return DataFrame(out._datacopy(), List(out.columns), newindex)
 
@@ -2299,7 +2322,7 @@ class DataFrame:
         return DataFrame(newdata, numcols, stats)
 
     var sortvalues = Function(self, by, ascending: Bool = True):
-        var col = self.data[by]
+        var col = _column(self, by, "DataFrame.sortvalues")
         # Missing rows (None or Float NaN, via _isnan) sort to the END regardless of direction (pandas
         # na_position='last'; A20-5): partition them out, sort the present rows, append the missing.
         var present = []
@@ -2420,7 +2443,7 @@ class GroupBy:
         # ordered group keys + the row positions in each group
         self.keys = []
         self.groups = {}
-        var col = frame.data[by]
+        var col = _column(frame, by, "DataFrame.groupby")
         var i = 0
         while i < frame.nrows():
             var k = col[i]
@@ -2490,12 +2513,11 @@ class GroupBy:
         var cols = []
         var newdata = {}
         # Validate the spec up front with diagnostics that name the operation and the valid set, rather
-        # than surfacing a bare Dict "key not found" from the reducer/column lookup deep in the loop.
+        # than surfacing a bare Dict "Dict has no key" from the reducer/column lookup deep in the loop.
         for c in spec.keys():
-            if not (c in self.frame.data):
-                throw "agg: unknown column '" + String(c) + "'"
+            discard _column(self.frame, c, "GroupBy.agg")
             if not (spec[c] in reducers):
-                throw "agg: unknown reduction '" + String(spec[c]) + "' for column '" + String(c) + "' (expected sum/mean/min/max/std/count/median)"
+                throw "GroupBy.agg: unknown reduction '" + String(spec[c]) + "' for column '" + String(c) + "' (expected sum/mean/min/max/std/count/median)"
             cols.append(c)
             newdata[c] = []
         for k in self.keys:
@@ -2528,7 +2550,7 @@ var _merge = Function(left, right, on, how):
     if how != "inner" and how != "left" and how != "right" and how != "outer":
         throw "merge: how must be one of inner/left/right/outer, got '" + how + "'"
     # Validate the join column exists in BOTH frames, with a diagnostic that names merge, the side, and
-    # the column — instead of the bare "key not found: <on>" a raw Dict access would raise from inside.
+    # the column — instead of the bare "Dict has no key '<on>'" a raw Dict access would raise from inside.
     if not (on in left.columns):
         throw "merge: left frame has no join column '" + String(on) + "'"
     if not (on in right.columns):

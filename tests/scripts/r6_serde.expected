@@ -10,7 +10,7 @@ threw: corrupt serialized data: malformed number
 threw: bad dump header
 threw: truncated dump data
 threw: unsupported dump version 99
-threw: loads expects a Bytes (or String) of dump data
+threw: loads expects a Bytes (or String) of dump data, got 'Integer'
 threw: truncated dump data
 threw: could not open file '/nonexistent_dir_r6/x.bin': No such file or directory
 threw: could not open file '<tmp>/r6_does_not_exist.kser': No such file or directory

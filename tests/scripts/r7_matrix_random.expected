@@ -4,15 +4,17 @@ threw 3 times: matrix contains a non-finite value (inf or NaN)
 threw: matrix is singular (no inverse)
 threw: type 'Integer' does not support the binary operator '*' with 'Matrix'
 threw: type 'Float' does not support the binary operator '*' with 'Matrix'
-threw 2 times: Matrix too large
+threw: Matrix too large: 100000 x 100000 is more than 16777216 elements
+threw: Matrix too large: 50000 x 50000 is more than 16777216 elements
 threw: randrange: range too large to sample
 threw 2 times: shuffle requires a List
-threw: randint: empty range
+threw: randint: empty range, a 5 is greater than b 1
 threw: randint a expected Integer, got 'Float'
-threw: randrange: empty range
+threw: randrange: empty range, start 5, stop 5, step 1
 threw: randrange: step must not be zero
 threw: randrange step expected Integer, got 'Float'
 threw: choice from empty sequence
-threw 2 times: sample: k out of range
+threw: sample: k 4 is out of range for a population of 3
+threw: sample: k -1 is out of range for a population of 3
 threw 2 times: expovariate: lambda must be positive and finite
 threw: uniform expects (a, b)

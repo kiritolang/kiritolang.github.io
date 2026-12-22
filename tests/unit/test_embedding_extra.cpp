@@ -72,9 +72,9 @@ int main() {
     CHECK(ev(vm, "import(\"demo\").twice(5)") == "10");
     CHECK(ev(vm, "import(\"demo\").twice(x = 6)") == "12");
     // ---- argInt / argString throws ----
-    CHECK_THROWS_MSG(vm.runSource("import(\"demo\").twice(\"nope\")"), "x expects an Integer");
+    CHECK_THROWS_MSG(vm.runSource("import(\"demo\").twice(\"nope\")"), "x expects an Integer, got 'String'");
     CHECK(ev(vm, "import(\"demo\").shout(\"hi\")") == "hi!");
-    CHECK_THROWS_MSG(vm.runSource("import(\"demo\").shout(5)"), "s expects a String");
+    CHECK_THROWS_MSG(vm.runSource("import(\"demo\").shout(5)"), "s expects a String, got 'Integer'");
 
     // ---- kwfn: keyword-aware variadic native (positionals + a named option) ----
     CHECK(ev(vm, "import(\"demo\").collect(1, 2, 3)") == "6");

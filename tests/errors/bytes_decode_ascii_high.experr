@@ -1,1 +1,1 @@
-bytes_decode_ascii_high.ki:2:29: error: 'ascii' codec can't decode byte 0xff
+bytes_decode_ascii_high.ki:2:29: error: 'ascii' codec can't decode Bytes at byte 0: byte 0xff is above 0x7f

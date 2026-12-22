@@ -27,7 +27,7 @@ True
 True
 True
 64
-md5 expects a String or Bytes
-sha256 expects a String or Bytes
-sha1 expects a String or Bytes
-crc32 expects a String or Bytes
+md5 expects a String or Bytes, got 'Integer'
+sha256 expects a String or Bytes, got 'List'
+sha1 expects a String or Bytes, got 'None'
+crc32 expects a String or Bytes, got 'None'

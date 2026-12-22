@@ -16,8 +16,8 @@ threw: gzip: stream too short
 threw: gzip: invalid block type
 threw: zlib: truncated stored block header
 threw: zlib: unsupported zlib compression method
-threw: compress expects a String or Bytes
-threw: crc32 expects a String or Bytes
+threw: compress expects a String or Bytes, got 'List'
+threw: crc32 expects a String or Bytes, got 'None'
 threw: gzip: trailing data after the last member
 threw: bad dump header
 threw: truncated dump data
@@ -28,7 +28,7 @@ threw: x
 threw: type 'Integer' is not callable
 threw: unhashable type 'List'
 threw: y
-threw: String apply: result must be a String
+threw: String apply result expected String, got 'Integer'
 threw: item() requires a tensor with exactly one element, got 3
 threw: item() requires a tensor with exactly one element, got 0
 threw: gzip: stream too short

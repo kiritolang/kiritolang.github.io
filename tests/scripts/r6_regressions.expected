@@ -6,4 +6,4 @@ threw 2 times: Tensor too large
 threw: write() takes at least 1 positional argument(s) but 0 given
 threw: format() takes at least 1 positional argument(s) but 0 given
 threw: _setstate_() takes at least 1 positional argument(s) but 0 given
-threw 2 times: invalid regex: escape value out of range (above U+10FFFF)
+threw 2 times: invalid regex: escape value out of range (above U+10FFFF) at position 0

@@ -1,0 +1,12 @@
+setenv [] -> setenv failed for '': invalid name (a name must be non-empty and hold no '=')
+unsetenv [] -> unsetenv failed for '': invalid name (a name must be non-empty and hold no '=')
+setenv [a=b] -> setenv failed for 'a=b': invalid name (a name must be non-empty and hold no '=')
+unsetenv [a=b] -> unsetenv failed for 'a=b': invalid name (a name must be non-empty and hold no '=')
+setenv [path=x=y] -> setenv failed for 'path=x=y': invalid name (a name must be non-empty and hold no '=')
+unsetenv [path=x=y] -> unsetenv failed for 'path=x=y': invalid name (a name must be non-empty and hold no '=')
+set value=with=equals
+unset None
+directory [1, '', "ki: cannot open '<dir>': it is a directory"]
+missing [1, '', "ki: cannot open '<dir>/missing.ki': No such file or directory"]
+readable [0, 'ran\n', '']
+unreadable 1 True True True True

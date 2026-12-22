@@ -1,0 +1,144 @@
+# Every axis that is out of range names the operation, the axis as given and the tensor's rank; every index out of
+# range names the index as given, its axis and the shape; a reshape that changes the element count names both shapes.
+# Matrix and ComplexMatrix indexes and sizes are named the same way. The valid calls next to them still work.
+var io = import("io")
+var tensor = import("tensor")
+var matrix = import("matrix")
+var complex = import("complex")
+
+var show = Function(label, f):
+    try:
+        io.print(label + " -> " + String(f()))
+    catch as e:
+        io.print(label + " !! " + String(e))
+
+var t = tensor.Tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+var methods = {"sum": t.sum, "mean": t.mean, "prod": t.prod, "min": t.min, "max": t.max, "argmin": t.argmin,
+    "argmax": t.argmax, "std": t.std, "var": t.var, "all": t.all, "any": t.any, "ptp": t.ptp, "median": t.median,
+    "cumsum": t.cumsum, "cumprod": t.cumprod, "squeeze": t.squeeze, "flip": t.flip, "sort": t.sort,
+    "argsort": t.argsort}
+for name, f in methods.items():
+    show(name + "(2)", Function(): return f(2))
+    show(name + "(-3)", Function(): return f(-3))
+    show(name + "(9223372036854775807)", Function(): return f(9223372036854775807))
+# The last valid axes, from either end.
+show("sum(1)", Function(): return t.sum(1))
+show("sum(-1)", Function(): return t.sum(-1))
+show("sum(-2)", Function(): return t.sum(-2))
+show("argmax(-1)", Function(): return t.argmax(-1))
+show("flip(-2)", Function(): return t.flip(-2))
+show("squeeze(0) of a [1, 3]", Function(): return tensor.Tensor([[1.0, 2.0, 3.0]]).squeeze(0))
+show("squeeze(1)", Function(): return t.squeeze(1))
+show("repeat(2, 2)", Function(): return t.repeat(2, 2))
+show("repeat(2, -3)", Function(): return t.repeat(2, -3))
+show("repeat(2, -1)", Function(): return t.repeat(2, -1))
+# A scalar has rank 0: no axis at all.
+var s = tensor.Tensor(7.0)
+show("scalar sum(0)", Function(): return s.sum(0))
+show("scalar sum()", Function(): return s.sum())
+show("scalar expanddims(0)", Function(): return s.expanddims(0))
+show("scalar expanddims(1)", Function(): return s.expanddims(1))
+# expanddims and stack may put the new axis after the last one.
+show("expanddims(2)", Function(): return t.expanddims(2).shape())
+show("expanddims(-3)", Function(): return t.expanddims(-3).shape())
+show("expanddims(3)", Function(): return t.expanddims(3))
+show("expanddims(-4)", Function(): return t.expanddims(-4))
+show("swapaxes(0, 2)", Function(): return t.swapaxes(0, 2))
+show("swapaxes(-3, 0)", Function(): return t.swapaxes(-3, 0))
+show("swapaxes(-1, 0)", Function(): return t.swapaxes(-1, 0).shape())
+show("slice axis 2", Function(): return t.slice(0, 1, 1, 2))
+show("slice axis -3", Function(): return t.slice(0, 1, 1, -3))
+show("slice axis -1", Function(): return t.slice(0, 1, 1, -1))
+show("take axis 2", Function(): return t.take([0], 2))
+show("take axis -3", Function(): return t.take([0], -3))
+show("tensordot axis 2", Function(): return tensor.tensordot(t, t, [[2], [0]]))
+show("tensordot axis -3", Function(): return tensor.tensordot(t, t, [[0], [-3]]))
+show("concatenate axis 2", Function(): return tensor.concatenate([t, t], 2))
+show("concatenate axis -3", Function(): return tensor.concatenate([t, t], -3))
+show("concatenate axis -1", Function(): return tensor.concatenate([t, t], -1).shape())
+show("stack axis 3", Function(): return tensor.stack([t, t], 3))
+show("stack axis -4", Function(): return tensor.stack([t, t], -4))
+show("stack axis 2", Function(): return tensor.stack([t, t], 2).shape())
+show("split axis 2", Function(): return tensor.split(t, 1, 2))
+show("split axis -3", Function(): return tensor.split(t, 1, -3))
+# The tensors to join: at least one, and only Tensors.
+show("concatenate([])", Function(): return tensor.concatenate([]))
+show("stack([])", Function(): return tensor.stack([]))
+show("concatenate([t, 1])", Function(): return tensor.concatenate([t, 1]))
+show("stack([\"x\"])", Function(): return tensor.stack(["x"]))
+show("concatenate([t])", Function(): return tensor.concatenate([t]).shape())
+
+# Indexes, as given (a negative one too), against their axis and the shape.
+show("t[2, 0]", Function(): return t[2, 0])
+show("t[0, -4]", Function(): return t[0, -4])
+show("t[0, 3]", Function(): return t[0, 3])
+show("t[-3]", Function(): return t[-3])
+show("t[1, -1]", Function(): return t[1, -1])
+show("t[-2, 0]", Function(): return t[-2, 0])
+show("t[1:2, 5]", Function(): return t[1:2, 5])
+show("t[..., -4]", Function(): return t[..., -4])
+var setRow2 = Function():
+    t[2, 0] = 1.0
+    return t
+var setColMinus4 = Function():
+    t[0, -4] = 1.0
+    return t
+show("t[2, 0] = 1", setRow2)
+show("t[0, -4] = 1", setColMinus4)
+show("t[[0, 5]]", Function(): return t[[0, 5]])
+show("t[[-3]]", Function(): return t[[-3]])
+show("t[[1, -2]]", Function(): return t[[1, -2]])
+show("take([7])", Function(): return t.take([7]))
+show("take([0, 3], 1)", Function(): return t.take([0, 3], 1))
+show("take([-4], 1)", Function(): return t.take([-4], 1))
+show("take([-3, 2], 1)", Function(): return t.take([-3, 2], 1))
+show("empty[0]", Function(): return tensor.zeros([0, 2])[0])
+
+# reshape names both shapes and the element count of the tensor.
+show("reshape([4])", Function(): return t.reshape([4]))
+show("reshape([])", Function(): return t.reshape([]))
+show("reshape([3, 3])", Function(): return t.reshape([3, 3]))
+show("reshape([0])", Function(): return t.reshape([0]))
+show("reshape([3, 2])", Function(): return t.reshape([3, 2]).shape())
+show("scalar reshape([1, 1])", Function(): return s.reshape([1, 1]).shape())
+show("empty reshape([0, 5])", Function(): return tensor.zeros([0, 2]).reshape([0, 5]).shape())
+show("empty reshape([1])", Function(): return tensor.zeros([0, 2]).reshape([1]))
+
+# Matrix and ComplexMatrix.
+var m = matrix.Matrix([[1, 2, 3], [4, 5, 6]])
+var c = complex.zeros(2, 2)
+show("m[2]", Function(): return m[2])
+show("m[-1]", Function(): return m[-1])
+show("m[1]", Function(): return m[1])
+show("m[2, 0]", Function(): return m[2, 0])
+show("m[0, 3]", Function(): return m[0, 3])
+show("m[-1, 0]", Function(): return m[-1, 0])
+show("m[0, -1]", Function(): return m[0, -1])
+show("m[1, 2]", Function(): return m[1, 2])
+show("m[5, \"x\"]", Function(): return m[5, "x"])
+var setMatrixRow2 = Function():
+    m[2, 0] = 1
+    return m
+show("m[2, 0] = 1", setMatrixRow2)
+show("m.get(0, 9)", Function(): return m.get(0, 9))
+show("m.set(9, 0, 1)", Function(): return m.set(9, 0, 1))
+show("m.row(-1)", Function(): return m.row(-1))
+show("m.row(2)", Function(): return m.row(2))
+show("c[2]", Function(): return c[2])
+show("c[0, 2]", Function(): return c[0, 2])
+show("c[-1, -1]", Function(): return c[-1, -1])
+show("c.get(2, 0)", Function(): return c.get(2, 0))
+show("c.set(0, 2, 1)", Function(): return c.set(0, 2, 1))
+show("c.row(5)", Function(): return c.row(5))
+show("c[1, 1]", Function(): return c[1, 1])
+# Too large: the dimensions as given, against the limit; an empty matrix of any length is no element at all.
+show("matrix.zeros(5000, 5000)", Function(): return matrix.zeros(5000, 5000))
+show("matrix.ones(1, 16777217)", Function(): return matrix.ones(1, 16777217))
+show("matrix.identity(4097)", Function(): return matrix.identity(4097))
+show("matrix.Matrix(4097, 4097)", Function(): return matrix.Matrix(4097, 4097))
+show("matrix.zeros(4294967297, 2)", Function(): return matrix.zeros(4294967297, 2))
+show("matrix.zeros(16777217, 0)", Function(): return matrix.zeros(16777217, 0).shape())
+show("complex.zeros(5000, 5000)", Function(): return complex.zeros(5000, 5000))
+show("complex.identity(9223372036854775807)", Function(): return complex.identity(9223372036854775807))
+show("matrix product", Function(): return matrix.zeros(4097, 1) * matrix.zeros(1, 4097))
+show("ComplexMatrix _setstate_", Function(): return complex.zeros(1, 1)._setstate_([5000, 5000, []]))

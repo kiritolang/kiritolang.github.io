@@ -12,7 +12,7 @@ Bytes() list elements must be Integers
 20
 30
 Integer
-Bytes index out of range
+Bytes index 5 out of range for length 2
 b'\x02\x03\x04'
 Bytes
 b'\x01\x03\x05'

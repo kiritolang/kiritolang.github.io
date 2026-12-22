@@ -134,8 +134,8 @@ ok(refusal(Function(): return sys.createprocess(P(["cwd"]), cwd = "/no/such/dir/
 
 # ============================================================ timeout
 ok(sys.createprocess(P(["sleep", "0.05"]), timeout = 5)["code"] == 0, "fast child under a generous timeout completes")
-ok(refusal(Function(): return sys.createprocess(P(["sleep", "5"]), timeout = 0.3)) == "process timed out", "slow child past timeout throws")
-ok(refusal(Function(): return sys.createprocess(P(["sleep", "5"]), timeout = 1)) == "process timed out", "Integer timeout works")
+ok(refusal(Function(): return sys.createprocess(P(["sleep", "5"]), timeout = 0.3)) == "createprocess: '" + kc.command[0] + "' timed out after 0.3 seconds", "slow child past timeout throws")
+ok(refusal(Function(): return sys.createprocess(P(["sleep", "5"]), timeout = 1)) == "createprocess: '" + kc.command[0] + "' timed out after 1 seconds", "Integer timeout works")
 ok(sys.createprocess(P(["sleep", "0.05"]))["code"] == 0, "no timeout (None) waits to completion")
 
 # ============================================================ stdin not consumed by child (EPIPE path)

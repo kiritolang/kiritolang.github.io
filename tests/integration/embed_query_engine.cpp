@@ -200,7 +200,7 @@ Function(row):
 Function(row) -> Bool:
     return row["salary"] > 0
 )KI");
-        CHECK_THROWS_MSG(eng.filter(missing), "key not found: salary");
+        CHECK_THROWS_MSG(eng.filter(missing), "Dict has no key 'salary'");
     }
 
     return RUN_TESTS();

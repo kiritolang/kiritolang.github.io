@@ -75,7 +75,7 @@ fromstring: base must be between 2 and 36
 int: invalid integer literal 'not a number'
 factorial: not defined for negatives
 int: pow result too large (exceeds size limit)
-BigInt expects an Integer, a String, or a BigInt
+BigInt expects an Integer, a String, or a BigInt, got 'Float'
 False
 False
 False

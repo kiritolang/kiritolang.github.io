@@ -6,9 +6,9 @@ threw: type 'Integer' has no length
 threw: abs expects a number
 threw: ord expects a single character
 threw: chr argument out of Unicode range
-threw: index out of range
+threw: List index 5 out of range for length 2
 threw: Dict has no key 'z'
-threw: index out of range
+threw: String index 99 out of range for length 3
 threw: cannot convert String to Integer: 'notnum'
 threw: cannot convert String to Float: 'xyz'
 threw: division by zero
@@ -23,164 +23,327 @@ threw: range too large
 threw: repeated String too large
 threw: repeated List too large
 threw 2 times: maximum recursion depth exceeded
-threw: index out of range
+threw: String index 100 out of range for length 5
 threw: JSON parse error: expected string key at byte 1
 threw: in-body
-threw 3 times: index out of range
+threw 2 times: String index 10 out of range for length 6
+threw: String index 8 out of range for length 6
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -6 out of range for length 3
+threw: String index 10 out of range for length 6
+threw: List index -4 out of range for length 3
+threw: List index -9 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: String index 9 out of range for length 6
+threw: List index 7 out of range for length 3
+threw: List index 8 out of range for length 3
+threw: String index 6 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index 3 out of range for length 3
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -5 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw: index out of range
+threw: String index -7 out of range for length 6
 threw 3 times: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -5 out of range for length 3
+threw: List index 8 out of range for length 3
+threw: List index 10 out of range for length 3
+threw: String index -9 out of range for length 6
 threw 2 times: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: List index -6 out of range for length 3
+threw 2 times: String index 9 out of range for length 6
 threw 2 times: Dict has no key 'missing'
-threw: index out of range
+threw: List index -7 out of range for length 3
 threw: Dict has no key 'missing'
-threw 6 times: index out of range
+threw: List index 4 out of range for length 3
+threw: List index 10 out of range for length 3
+threw: List index -7 out of range for length 3
+threw: List index 5 out of range for length 3
+threw: String index 9 out of range for length 6
+threw: List index 8 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw: index out of range
+threw: List index 8 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index 9 out of range for length 3
+threw: List index -7 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index 10 out of range for length 3
+threw: String index -7 out of range for length 6
 threw: Dict has no key 'missing'
-threw 5 times: index out of range
+threw: List index 4 out of range for length 3
+threw: List index -9 out of range for length 3
+threw: List index -6 out of range for length 3
+threw: List index -8 out of range for length 3
+threw: List index 3 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index 7 out of range for length 6
+threw: String index 6 out of range for length 6
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: List index 9 out of range for length 3
+threw: String index -9 out of range for length 6
+threw: List index -8 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index 5 out of range for length 3
+threw: List index 4 out of range for length 3
 threw: Dict has no key 'missing'
-threw 5 times: index out of range
+threw 2 times: List index 5 out of range for length 3
+threw 2 times: List index 7 out of range for length 3
+threw: String index -7 out of range for length 6
 threw 2 times: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: List index 3 out of range for length 3
+threw: List index -7 out of range for length 3
+threw: List index -5 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index 8 out of range for length 6
+threw: List index 6 out of range for length 3
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: List index 7 out of range for length 3
+threw: List index -7 out of range for length 3
+threw: String index 6 out of range for length 6
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: String index 8 out of range for length 6
+threw: String index -7 out of range for length 6
+threw: String index 6 out of range for length 6
+threw: List index 5 out of range for length 3
 threw 4 times: Dict has no key 'missing'
-threw 5 times: index out of range
+threw: List index 7 out of range for length 3
+threw: List index 10 out of range for length 3
+threw: List index -9 out of range for length 3
+threw: List index 9 out of range for length 3
+threw: String index -9 out of range for length 6
 threw 2 times: Dict has no key 'missing'
-threw 5 times: index out of range
+threw: String index 9 out of range for length 6
+threw: String index 8 out of range for length 6
+threw: List index 9 out of range for length 3
+threw 2 times: String index -10 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index 10 out of range for length 3
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index 9 out of range for length 3
+threw: String index 7 out of range for length 6
+threw: List index -10 out of range for length 3
+threw: String index 9 out of range for length 6
 threw 4 times: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index -9 out of range for length 3
+threw: String index -10 out of range for length 6
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index 5 out of range for length 3
+threw: String index 10 out of range for length 6
 threw: Dict has no key 'missing'
-threw 5 times: index out of range
+threw 2 times: List index 3 out of range for length 3
+threw: List index 10 out of range for length 3
+threw: String index 10 out of range for length 6
+threw: List index -6 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index 6 out of range for length 6
+threw: List index -5 out of range for length 3
 threw: Dict has no key 'missing'
-threw 12 times: index out of range
+threw: List index -9 out of range for length 3
+threw: List index -5 out of range for length 3
+threw: List index -8 out of range for length 3
+threw: List index -7 out of range for length 3
+threw: String index 7 out of range for length 6
+threw: String index 10 out of range for length 6
+threw: List index -6 out of range for length 3
+threw: String index 6 out of range for length 6
+threw: List index 7 out of range for length 3
+threw: List index -4 out of range for length 3
+threw: String index -10 out of range for length 6
+threw: String index -7 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: String index -10 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: String index -10 out of range for length 6
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: List index -5 out of range for length 3
+threw: List index 7 out of range for length 3
+threw: List index 8 out of range for length 3
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -8 out of range for length 3
+threw: String index -9 out of range for length 6
+threw: List index 7 out of range for length 3
+threw: String index 7 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index 6 out of range for length 3
 threw: Dict has no key 'missing'
-threw 8 times: index out of range
+threw: List index 7 out of range for length 3
+threw: String index -9 out of range for length 6
+threw: String index -7 out of range for length 6
+threw: String index 10 out of range for length 6
+threw: List index -8 out of range for length 3
+threw: String index -8 out of range for length 6
+threw: String index 10 out of range for length 6
+threw: List index 10 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index -6 out of range for length 3
+threw: List index -10 out of range for length 3
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index 8 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index 6 out of range for length 6
+threw: List index -5 out of range for length 3
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: String index -9 out of range for length 6
+threw: List index -8 out of range for length 3
+threw: List index -7 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw 3 times: index out of range
+threw 2 times: List index 8 out of range for length 3
+threw: String index 9 out of range for length 6
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: String index -8 out of range for length 6
+threw: List index -8 out of range for length 3
+threw: List index -10 out of range for length 3
 threw: Dict has no key 'missing'
-threw 5 times: index out of range
+threw: List index 6 out of range for length 3
+threw: List index -8 out of range for length 3
+threw: String index 8 out of range for length 6
+threw: List index 9 out of range for length 3
+threw: String index -10 out of range for length 6
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index 8 out of range for length 3
+threw: List index 7 out of range for length 3
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -8 out of range for length 3
+threw: List index 5 out of range for length 3
+threw: String index 9 out of range for length 6
+threw: List index -9 out of range for length 3
 threw: Dict has no key 'missing'
-threw 7 times: index out of range
+threw: String index 6 out of range for length 6
+threw: List index -4 out of range for length 3
+threw: List index 9 out of range for length 3
+threw: List index -4 out of range for length 3
+threw: List index -5 out of range for length 3
+threw: List index 9 out of range for length 3
+threw: List index -9 out of range for length 3
 threw 3 times: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: String index 10 out of range for length 6
+threw: String index -8 out of range for length 6
+threw: String index 9 out of range for length 6
+threw: String index 6 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -5 out of range for length 3
 threw: Dict has no key 'missing'
-threw 6 times: index out of range
+threw: String index -8 out of range for length 6
+threw: String index 7 out of range for length 6
+threw: List index -4 out of range for length 3
+threw: List index 5 out of range for length 3
+threw: String index -7 out of range for length 6
+threw: List index -7 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index -5 out of range for length 3
+threw: String index -9 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -8 out of range for length 3
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -4 out of range for length 3
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index 9 out of range for length 3
 threw 3 times: Dict has no key 'missing'
-threw: index out of range
+threw: String index 9 out of range for length 6
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -9 out of range for length 3
+threw: String index 7 out of range for length 6
+threw: List index 5 out of range for length 3
+threw: List index -10 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index -6 out of range for length 3
+threw: String index 10 out of range for length 6
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: String index 9 out of range for length 6
+threw: List index -5 out of range for length 3
+threw: String index 7 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -5 out of range for length 3
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -7 out of range for length 3
 threw 3 times: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index -8 out of range for length 6
+threw: String index 7 out of range for length 6
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index 5 out of range for length 3
+threw: String index -10 out of range for length 6
+threw: List index 3 out of range for length 3
+threw: String index -7 out of range for length 6
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index -10 out of range for length 6
+threw: String index -8 out of range for length 6
 threw: Dict has no key 'missing'
-threw 3 times: index out of range
+threw: List index 3 out of range for length 3
+threw: List index -7 out of range for length 3
+threw: List index 3 out of range for length 3
 threw: Dict has no key 'missing'
-threw 9 times: index out of range
+threw: List index 5 out of range for length 3
+threw: String index 8 out of range for length 6
+threw: List index 3 out of range for length 3
+threw: List index 7 out of range for length 3
+threw: String index -7 out of range for length 6
+threw: List index -6 out of range for length 3
+threw: List index 3 out of range for length 3
+threw: String index 10 out of range for length 6
+threw: List index 8 out of range for length 3
 threw: Dict has no key 'missing'
-threw 6 times: index out of range
+threw: String index 8 out of range for length 6
+threw: List index -9 out of range for length 3
+threw: List index -10 out of range for length 3
+threw: List index 6 out of range for length 3
+threw: List index 9 out of range for length 3
+threw: String index -9 out of range for length 6
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: List index 7 out of range for length 3
+threw: List index -9 out of range for length 3
 threw: Dict has no key 'missing'
-threw 5 times: index out of range
+threw: String index 10 out of range for length 6
+threw: List index 6 out of range for length 3
+threw: List index -6 out of range for length 3
+threw: String index 7 out of range for length 6
+threw: String index -10 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: String index 10 out of range for length 6
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -5 out of range for length 3
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index -10 out of range for length 6
+threw: String index -7 out of range for length 6
 threw 2 times: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -9 out of range for length 3
+threw: String index 9 out of range for length 6
+threw: List index -4 out of range for length 3
+threw: String index -9 out of range for length 6
 threw: Dict has no key 'missing'
-threw 8 times: index out of range
+threw: String index -9 out of range for length 6
+threw: List index -5 out of range for length 3
+threw: String index -7 out of range for length 6
+threw: String index -10 out of range for length 6
+threw: List index 6 out of range for length 3
+threw: List index 3 out of range for length 3
+threw: String index -7 out of range for length 6
+threw: List index 9 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw 10 times: index out of range
+threw: String index -10 out of range for length 6
+threw: String index 6 out of range for length 6
+threw: String index 9 out of range for length 6
+threw: List index 5 out of range for length 3
+threw: String index 10 out of range for length 6
+threw: String index -7 out of range for length 6
+threw: List index 7 out of range for length 3
+threw: String index 10 out of range for length 6
+threw: List index -7 out of range for length 3
+threw: List index 9 out of range for length 3
 threw: Dict has no key 'missing'
-threw: index out of range
+threw: List index -9 out of range for length 3
 threw 2 times: Dict has no key 'missing'
-threw: index out of range
+threw: String index 7 out of range for length 6
 threw: Dict has no key 'missing'
-threw 2 times: index out of range
+threw: String index -7 out of range for length 6
+threw: List index 10 out of range for length 3
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -7 out of range for length 3
+threw: List index -10 out of range for length 3
+threw: String index 8 out of range for length 6
+threw: List index -10 out of range for length 3
 threw: Dict has no key 'missing'
-threw 4 times: index out of range
+threw: List index -7 out of range for length 3
+threw: List index 10 out of range for length 3
+threw: String index -8 out of range for length 6
+threw: List index 8 out of range for length 3
 threw: Dict has no key 'missing'

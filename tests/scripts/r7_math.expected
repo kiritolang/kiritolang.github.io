@@ -7,10 +7,11 @@ threw: gcd expects Integers
 threw: factorial result too large for Integer
 threw: factorial is not defined for negatives
 threw: factorial expects an Integer
-threw: comb/perm result too large for Integer
-threw 2 times: comb/perm require non-negative Integers
-threw: comb/perm result too large for Integer
-threw: comb/perm require non-negative Integers
+threw: comb result too large for Integer
+threw: comb: n must be non-negative, got -1
+threw: comb: k must be non-negative, got -1
+threw: perm result too large for Integer
+threw: perm: n must be non-negative, got -1
 threw: prod result too large for Integer
 threw: prod expects an iterable, got 'Integer'
 threw: prod expects numbers

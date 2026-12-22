@@ -1,0 +1,58 @@
+xs[2] -> 30
+xs[-3] -> 10
+xs[3] !! List index 3 out of range for length 3
+xs[-4] !! List index -4 out of range for length 3
+[][0] !! List index 0 out of range for length 0
+[][-1] !! List index -1 out of range for length 0
+xs[max] !! List index 9223372036854775807 out of range for length 3
+xs[min] !! List index -9223372036854775808 out of range for length 3
+xs[1.0] !! List index must be Integer, not 'Float'
+xs[True] !! List index must be Integer, not 'Bool'
+xs[3] = 0 !! List index 3 out of range for length 3
+xs[-4] = 0 !! List index -4 out of range for length 3
+xs["a"] = 0 !! List index must be Integer, not 'String'
+xs[-1] = 0 -> [10, 20, 0]
+'héllo'[4] -> o
+'héllo'[5] !! String index 5 out of range for length 5
+'héllo'[-6] !! String index -6 out of range for length 5
+'abc'[3] !! String index 3 out of range for length 3
+''[0] !! String index 0 out of range for length 0
+'abc'[None] !! String index must be Integer, not 'None'
+b[1] -> 2
+b[2] !! Bytes index 2 out of range for length 2
+b[-3] !! Bytes index -3 out of range for length 2
+b['0'] !! Bytes index must be Integer, not 'String'
+r[4] -> 8
+r[5] !! range index 5 out of range for length 5
+r[-6] !! range index -6 out of range for length 5
+[1, 2].pop(-2) -> 1
+[1, 2].pop(2) !! List.pop index 2 out of range for length 2
+[1, 2].pop(-3) !! List.pop index -3 out of range for length 2
+[].pop() !! pop from empty List
+dq[3] -> 3
+dq[-4] -> 0
+dq[4] !! deque index 4 out of range for length 4
+dq[-5] !! deque index -5 out of range for length 4
+'{} {}'.format(1) !! format index 1 out of range for 1 argument(s)
+'{1}'.format(1) !! format index 1 out of range for 1 argument(s)
+'{0}'.format() !! format index 0 out of range for 0 argument(s)
+'{007}'.format(1) !! format index 007 out of range for 1 argument(s)
+'{99999999999999999999}'.format(1) !! format index 99999999999999999999 out of range for 1 argument(s)
+s[2] -> 3
+s[3] !! Series index 3 out of range for length 3
+s[-4] !! Series index -4 out of range for length 3
+s['z'] !! Series: no label 'z'
+s.iat(-3) -> 1
+s.iat(3) !! Series.iat index 3 out of range for length 3
+s.iat('a') !! Series.iat index must be Integer, not 'String'
+df.iloc[1] -> [2, 4]
+df.iloc[2] !! DataFrame row index 2 out of range for length 2
+df.iloc[-3] !! DataFrame row index -3 out of range for length 2
+df.iloc[[0, 5]] !! DataFrame row index 5 out of range for length 2
+df.iloc['0'] !! DataFrame row index must be Integer, not 'String'
+df.rowat(-1) -> [2, 4]
+tabular.DataFrame().rowat(0) !! DataFrame row index 0 out of range for length 0
+df.iat(1, 1) -> 4
+df.iat(2, 0) !! DataFrame.iat row index 2 out of range for length 2
+df.iat(0, 2) !! DataFrame.iat column index 2 out of range for length 2
+df.iat(0, -3) !! DataFrame.iat column index -3 out of range for length 2

@@ -1,55 +1,55 @@
-throws: replace requires a String
-throws: replace requires a String
-throws: replace requires a String
-throws: split requires a String
-throws: split requires a String
-throws: find requires a String
-throws: find requires a String
-throws: index requires a String
-throws: rfind requires a String
-throws: rindex requires a String
-throws: count requires a String
-throws: startswith requires a String
-throws: endswith requires a String
-throws: removeprefix requires a String
-throws: removesuffix requires a String
+throws: replace old expected String, got 'Integer'
+throws: replace new expected String, got 'Integer'
+throws: replace old expected String, got 'None'
+throws: split sep expected String, got 'Integer'
+throws: split sep expected String, got 'Float'
+throws: find sub expected String, got 'Integer'
+throws: find sub expected String, got 'None'
+throws: index sub expected String, got 'Integer'
+throws: rfind sub expected String, got 'Integer'
+throws: rindex sub expected String, got 'Integer'
+throws: count sub expected String, got 'Integer'
+throws: startswith prefix expected String, got 'Integer'
+throws: endswith suffix expected String, got 'Integer'
+throws: removeprefix prefix expected String, got 'Integer'
+throws: removesuffix suffix expected String, got 'Integer'
 throws: join expects an iterable, got 'Integer'
-throws: join requires a String
-throws: join requires a String
-throws: partition requires a String
-throws: rpartition requires a String
+throws: join element expected String, got 'Integer'
+throws: join element expected String, got 'Integer'
+throws: partition sep expected String, got 'Integer'
+throws: rpartition sep expected String, got 'Integer'
 throws: empty separator
 throws: empty separator
-throws: encode requires a String
+throws: encode encoding expected String, got 'Integer'
 throws: unknown encoding: 'utf-99'
 throws: 'ascii' codec can't encode code point U+00E9
-throws: zfill expects an Integer width
-throws: ljust expects an Integer width
-throws: rjust expects an Integer width
-throws: center expects an Integer width
-throws: levenshtein expects a String or a List of Strings
+throws: zfill width expected Integer, got 'String'
+throws: ljust width expected Integer, got 'String'
+throws: rjust width expected Integer, got 'String'
+throws: center width expected Integer, got 'String'
+throws: levenshtein expects a String or a List of Strings, got 'Integer'
 throws: type 'Integer' is not callable
-throws: String apply: result must be a String
+throws: String apply result expected String, got 'Integer'
 throws: empty separator
 throws: substring not found
 throws: substring not found
-throws: format index out of range
+throws: format index 1 out of range for 1 argument(s)
 throws: format() got an unexpected keyword argument 'name'
 throws: format field must be an index
 throws: format field must be an index
-throws: levenshtein expects a String or a List of Strings
-throws: levenshtein expects a String or a List of Strings
-throws: levenshtein: the List must contain only Strings
-throws: String apply: result must be a String
+throws: levenshtein expects a String or a List of Strings, got 'Integer'
+throws: levenshtein expects a String or a List of Strings, got 'Bytes'
+throws: levenshtein: the List must contain only Strings, got 'Integer'
+throws: String apply result expected String, got 'Integer'
 throws: type 'Integer' is not callable
 throws: pop from empty List
-throws: pop index out of range
-throws: pop index out of range
+throws: List.pop index 5 out of range for length 2
+throws: List.pop index -3 out of range for length 2
 throws: index: value not in List
 throws: remove: value not in List
 throws: extend expects an iterable, got 'Integer'
-throws: insert expects an Integer
-throws: insert expects an Integer
+throws: insert index expected Integer, got 'String'
+throws: insert index expected Integer, got 'Float'
 throws: type 'String' does not support the binary operator '<' with 'Integer'
 throws: append() missing required argument 'item'
 throws: index: value not in List
@@ -69,7 +69,7 @@ throws: issubset expects an iterable, got 'Integer'
 throws: unhashable type 'List'
 throws: unhashable type 'List'
 throws: unhashable type 'List'
-throws: pop: key not found
+throws: pop: Dict has no key 'z'
 throws: popitem: dictionary is empty
 throws: unhashable type 'List'
 throws: unhashable type 'List'
@@ -79,10 +79,10 @@ throws: Bytes() element out of range (0..255)
 throws: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
 throws: fromhex: odd-length hex string
 throws: fromhex: non-hex digit
-throws: Bytes index out of range
-throws: Bytes index out of range
-throws: 'ascii' codec can't decode byte 0xff
-throws: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+throws: Bytes index 10 out of range for length 3
+throws: Bytes index -4 out of range for length 3
+throws: 'ascii' codec can't decode Bytes at byte 0: byte 0xff is above 0x7f
+throws: 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
 throws: unknown encoding: 'utf-99'
 throws: can only concatenate Bytes to Bytes, not 'List'
 throws: can only repeat Bytes by an Integer

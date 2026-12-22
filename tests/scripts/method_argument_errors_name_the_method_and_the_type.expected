@@ -1,0 +1,44 @@
+find ok -> 4
+find start !! find start expected Integer, got 'String'
+find end !! find end expected Integer, got 'Float'
+find start Bool !! find start expected Integer, got 'Bool'
+find sub !! find sub expected String, got 'None'
+rfind ok -> 1
+rfind sub !! rfind sub expected String, got 'Integer'
+index end !! index end expected Integer, got 'String'
+rindex start !! rindex start expected Integer, got 'List'
+count ok -> 2
+count sub !! count sub expected String, got 'Bytes'
+startswith ok -> True
+startswith prefix !! startswith prefix expected String, got 'List'
+endswith end !! endswith end expected Integer, got 'String'
+split ok -> ['a', 'b,c']
+split sep !! split sep expected String, got 'Integer'
+split maxsplit !! split maxsplit expected Integer, got 'String'
+replace ok -> bbb
+replace old !! replace old expected String, got 'Integer'
+replace new !! replace new expected String, got 'Integer'
+replace count !! replace count expected Integer, got 'Float'
+strip ok -> a
+lstrip chars !! lstrip chars expected String, got 'Integer'
+join ok -> a-b
+join element !! join element expected String, got 'Integer'
+ljust ok -> ab**
+ljust width !! ljust width expected Integer, got 'String'
+rjust fillchar !! rjust fillchar expected String, got 'Integer'
+center width !! center width expected Integer, got 'None'
+zfill width !! zfill width expected Integer, got 'Float'
+partition sep !! partition sep expected String, got 'None'
+rpartition sep !! rpartition sep expected String, got 'Integer'
+removeprefix prefix !! removeprefix prefix expected String, got 'Integer'
+removesuffix suffix !! removesuffix suffix expected String, got 'Integer'
+encode encoding !! encode encoding expected String, got 'Integer'
+levenshtein !! levenshtein expects a String or a List of Strings, got 'Integer'
+levenshtein list !! levenshtein: the List must contain only Strings, got 'None'
+apply result !! String apply result expected String, got 'Integer'
+insert ok -> None
+insert index !! insert index expected Integer, got 'String'
+pop index !! pop index expected Integer, got 'Float'
+index ok -> 2
+index start !! index start expected Integer, got 'String'
+index end !! index end expected Integer, got 'Bool'

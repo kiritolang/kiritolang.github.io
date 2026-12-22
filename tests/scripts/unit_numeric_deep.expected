@@ -3,17 +3,17 @@ Matrix index must be Integer
 Matrix index must be Integer
 ComplexMatrix index must be Integer
 ComplexMatrix index must be Integer
-ComplexMatrix too large
+ComplexMatrix too large: 100000 x 100000 is more than 16777216 elements
 Matrix element expected a number, got 'String'
-Matrix element expects a Complex or a number
+Matrix element expected a Complex or a number, got 'String'
 of re expected a number, got 'String'
 Complex re expected a number, got 'List'
-real expected a number, got 'String'
+real re expected a number, got 'String'
 polar r expected a number, got 'String'
-vector element expects a Complex or a number
-ComplexMatrix index out of range
-ComplexMatrix index out of range
-ComplexMatrix row index out of range
+vector element expected a Complex or a number, got 'String'
+ComplexMatrix index 5 is out of range for axis 0 of shape [2, 2]
+ComplexMatrix index 5 is out of range for axis 0 of shape [2, 2]
+ComplexMatrix row index 9 is out of range for axis 0 of shape [2, 2]
 ComplexMatrix index needs 1 (row) or 2 (element) indices
 ComplexMatrix element assignment needs two indices: m[i, j] = v
 dot expects a ComplexMatrix vector
@@ -22,7 +22,7 @@ type 'ComplexMatrix' does not support the binary operator '/' with 'Integer'
 type 'Integer' does not support the binary operator '*' with 'ComplexMatrix'
 type 'Float' does not support the binary operator '*' with 'ComplexMatrix'
 lcm expects Integers
-perm expects Integers
+perm n expected Integer, got 'Float'
 5.0
 -1.0
 1.0

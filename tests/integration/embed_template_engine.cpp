@@ -158,7 +158,7 @@ Function(name, ctx) -> String:
     return ctx["definitely_missing_key"]
 )KI");
         TemplateEngine te(throwing);
-        CHECK_THROWS_MSG(te.render("{{anything}}", ctx), "key not found: definitely_missing_key");
+        CHECK_THROWS_MSG(te.render("{{anything}}", ctx), "Dict has no key 'definitely_missing_key'");
     }
 
     return RUN_TESTS();

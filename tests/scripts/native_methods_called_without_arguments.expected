@@ -2,4 +2,4 @@ error: write() takes at least 1 positional argument(s) but 0 given
 error: format() takes at least 1 positional argument(s) but 0 given
 error: _setstate_() takes at least 1 positional argument(s) but 0 given
 3 0 abc 2020  2020-01-02 03:04:05
-error: BytesIO.write expects a String or Bytes
+error: BytesIO.write expects a String or Bytes, got 'Integer'

@@ -1,6 +1,6 @@
-throws: Tensor index out of range
-throws: Tensor index out of range
-throws: Tensor index out of range
+throws: Tensor index 5 is out of range for axis 0 of shape [3]
+throws: Tensor index 5 is out of range for axis 0 of shape [2, 2]
+throws: Tensor index 5 is out of range for axis 1 of shape [2, 2]
 throws: tensors are not broadcastable to a common shape
 throws: tensors are not broadcastable to a common shape
 throws: tensor division by zero
@@ -8,7 +8,7 @@ throws: tensor division by zero
 throws: tensor floor-division by zero
 throws: tensor modulo by zero
 throws: zero cannot be raised to a negative power
-throws: reshape: total number of elements must be unchanged
+throws: reshape: cannot reshape a tensor of shape [4] (4 elements) to [3]
 throws: tensor sqrt: math domain error (got -1.0)
 throws: tensor log: math domain error (got -1.0)
 throws: tensor asin: math domain error (got 2.0)
@@ -22,7 +22,7 @@ throws: Matrix +/- requires Matrices of equal shape
 throws: Matrix multiply: inner dimensions differ
 throws: matrix is singular (no inverse)
 throws: determinant requires a square Matrix
-throws: Matrix index out of range
-throws: Matrix index out of range
+throws: Matrix index 5 is out of range for axis 0 of shape [2, 2]
+throws: Matrix index 5 is out of range for axis 1 of shape [2, 2]
 throws: cross is only defined for two 3-element vectors
 r9_tensor_matrix: 138 checks passed

@@ -1,12 +1,12 @@
-\U12 -> invalid regex: incomplete \U escape (8 hex digits expected)
-\U0001F60 -> invalid regex: incomplete \U escape (8 hex digits expected)
-\U0001F60g -> invalid regex: incomplete \U escape (8 hex digits expected)
-\u12 -> invalid regex: incomplete \u escape (4 hex digits expected)
-\u004g -> invalid regex: incomplete \u escape (4 hex digits expected)
-\x -> invalid regex: incomplete \x escape (2 hex digits expected)
-\x4 -> invalid regex: incomplete \x escape (2 hex digits expected)
-\x4z -> invalid regex: incomplete \x escape (2 hex digits expected)
-[\U1] -> invalid regex: incomplete \U escape (8 hex digits expected)
-[a-\u00] -> invalid regex: incomplete \u escape (4 hex digits expected)
-a\U -> invalid regex: incomplete \U escape (8 hex digits expected)
+\U12 -> invalid regex: incomplete \U escape (8 hex digits expected) at position 0
+\U0001F60 -> invalid regex: incomplete \U escape (8 hex digits expected) at position 0
+\U0001F60g -> invalid regex: incomplete \U escape (8 hex digits expected) at position 0
+\u12 -> invalid regex: incomplete \u escape (4 hex digits expected) at position 0
+\u004g -> invalid regex: incomplete \u escape (4 hex digits expected) at position 0
+\x -> invalid regex: incomplete \x escape (2 hex digits expected) at position 0
+\x4 -> invalid regex: incomplete \x escape (2 hex digits expected) at position 0
+\x4z -> invalid regex: incomplete \x escape (2 hex digits expected) at position 0
+[\U1] -> invalid regex: incomplete \U escape (8 hex digits expected) at position 1
+[a-\u00] -> invalid regex: incomplete \u escape (4 hex digits expected) at position 3
+a\U -> invalid regex: incomplete \U escape (8 hex digits expected) at position 1
 True True ABC

@@ -230,7 +230,7 @@ Function(state : Dict, sample : Dict) -> Dict:
     return state
 )KI");
         Aggregator broken(vm, keyReducer, summarizer, alert);
-        CHECK_THROWS_MSG(broken.ingest({"cpu", 1.0}), "key not found: missing");
+        CHECK_THROWS_MSG(broken.ingest({"cpu", 1.0}), "Dict has no key 'missing'");
     }
 
     // ---- adversarial: an alert predicate returning a non-Bool must throw ----

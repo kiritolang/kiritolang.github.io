@@ -295,7 +295,7 @@ assert raises_msg(Function(): return dd.detach(), "socket is closed"), "second d
 # getpeername on an unconnected socket throws
 assert raises_msg(Function(): return net.tcpsocket().getpeername(), "getpeername failed: "), "getpeername unconnected throws"
 # send requires String or Bytes
-assert raises_msg(Function(): return net.socketpair()[0].send(123), "send expects a String or Bytes"), "send non-str/bytes throws"
+assert raises_msg(Function(): return net.socketpair()[0].send(123), "send expects a String or Bytes, got 'Integer'"), "send non-str/bytes throws"
 # missing required args on a socket method are a clean error (arity guard), not UB
 assert raises_msg(Function(): return net.tcpsocket().connect("127.0.0.1"), "connect() missing required argument 'port'"), "connect missing port throws"
 assert raises_msg(Function(): return net.tcpsocket().send(), "send() missing required argument 'data'"), "send missing data throws"

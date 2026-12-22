@@ -1,30 +1,30 @@
-start expects an Integer
-start expects an Integer
-start expects an Integer
-start expects an Integer
-start expects an Integer
-start expects an Integer
-start expects an Integer
+find start expected Integer, got 'Float'
+rfind start expected Integer, got 'Float'
+index start expected Integer, got 'Float'
+rindex start expected Integer, got 'Float'
+count start expected Integer, got 'Float'
+startswith start expected Integer, got 'Float'
+endswith start expected Integer, got 'Float'
 3
 1
 -1
-split expects an Integer
-replace expects an Integer
+split maxsplit expected Integer, got 'Float'
+replace count expected Integer, got 'Float'
 ['a', 'b,c']
 bba
-ljust expects an Integer width
-rjust expects an Integer width
-center expects an Integer width
-zfill expects an Integer width
+ljust width expected Integer, got 'Float'
+rjust width expected Integer, got 'Float'
+center width expected Integer, got 'Float'
+zfill width expected Integer, got 'Float'
 Bytes index must be Integer, not 'Float'
 slice step cannot be zero
 type 'Bytes' does not support the binary operator '<' with 'String'
 20
 30
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
 True
 True
 2

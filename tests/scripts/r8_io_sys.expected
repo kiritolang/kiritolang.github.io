@@ -11,15 +11,16 @@ threw: read() got an unexpected keyword argument 'size'
 threw: input() got an unexpected keyword argument 'prompt'
 threw: stdin is not writable
 threw 2 times: a write stream is not readable
-threw: setenv failed for 'BAD=NAME'
-threw: setenv failed for ''
-threw 2 times: input expects a String or Bytes
-threw: cwd expected String, got 'Integer'
-threw: timeout expected a number, got 'String'
+threw: setenv failed for 'BAD=NAME': invalid name (a name must be non-empty and hold no '=')
+threw: setenv failed for '': invalid name (a name must be non-empty and hold no '=')
+threw: createprocess input expects a String or Bytes, got 'Integer'
+threw: createprocess input expects a String or Bytes, got 'List'
+threw: createprocess cwd expected String, got 'Integer'
+threw: createprocess timeout expected a number, got 'String'
 threw: createprocess argument expected String, got 'List'
 threw: createprocess argument expected String, got 'None'
-threw: input expects a String or Bytes
+threw: createprocess input expects a String or Bytes, got 'Float'
 threw: createprocess/shell: timeout must not be negative (0 means no limit)
-threw: shell expected String, got 'Integer'
-threw: input expects a String or Bytes
+threw: shell command expected String, got 'Integer'
+threw: shell input expects a String or Bytes, got 'Integer'
 threw: failed to change directory to '<tmp>/r8iosys_scratch/no_such_cwd_r8': No such file or directory

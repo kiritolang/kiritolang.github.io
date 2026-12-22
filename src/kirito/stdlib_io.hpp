@@ -24,19 +24,11 @@
 
 namespace kirito {
 
-// Raw bytes from a String or a Bytes argument (so binary write() / writelines() accept either).
-inline const std::string& ioRawBytes(KiritoVM& vm, Handle h, const char* who) {
-    Object& o = vm.arena().deref(h);
-    if (o.kind() == ValueKind::String) return static_cast<StrVal&>(o).value();
-    if (auto* b = dynamic_cast<BytesVal*>(&o)) return b->data;
-    throw KiritoError(std::string(who) + " expects a String or Bytes");
-}
-
 // The size argument of read / readbytes: up to that many (characters or bytes), or the rest when it is absent,
 // None or negative. The one reading of it for every stream.
 inline std::optional<std::size_t> readSizeArg(KiritoVM& vm, std::span<const Handle> a, const char* who) {
     if (a.empty() || vm.arena().deref(a[0]).kind() == ValueKind::None) return std::nullopt;
-    const int64_t want = Value(vm, a[0]).asInt(who);
+    const int64_t want = Value(vm, a[0]).asInt((std::string(who) + " size").c_str());
     return want >= 0 ? std::optional<std::size_t>(toSize(want)) : std::nullopt;
 }
 
@@ -67,10 +59,6 @@ struct IoStream {
 // A C++ stream reports a failed write only in its state bits; these turn it into an error. Old bits are
 // cleared first, so that one failure (or the end of a file) does not condemn every later write — but only
 // if there are any: workers write to std::cout at the same time.
-// Why a file operation failed, from the errno the C library left behind (an open, a write, a flush, a close).
-inline std::string systemFailureReason(int err) {
-    return err != 0 ? std::generic_category().message(err) : "the system gave no reason";
-}
 // errno is reset before the operation, so the reason is the failed operation's own, not one left from earlier.
 [[noreturn]] inline void throwWriteFailed(const std::string& target, int err) {
     throw KiritoError("write failed: " + target + ": " + systemFailureReason(err));
@@ -282,7 +270,7 @@ public:
         if (name == "write")
             return bind("write", {"data"}, [self, file](KiritoVM& vm, std::span<const Handle> a) {
                 Args(vm, a, "write").require(1);
-                file(vm, self).streamWrite(ioRawBytes(vm, a[0], "write"));  // String or Bytes
+                file(vm, self).streamWrite(argStringOrBytes(vm, a[0], "write"));  // String or Bytes
                 return vm.none();
             });
         if (name == "close" || name == "_exit_")
@@ -305,7 +293,7 @@ public:
                 auto items = vm.arena().deref(a[0]).iterate(vm);
                 if (!items) throw notIterableError("writelines: argument must be iterable", vm.arena().deref(a[0]).typeName());  // a write-only stream returns nullopt, not a throw
                 auto& f = file(vm, self);
-                for (Handle h : items.value()) f.streamWrite(ioRawBytes(vm, h, "writelines"));  // String or Bytes
+                for (Handle h : items.value()) f.streamWrite(argStringOrBytes(vm, h, "writelines"));  // String or Bytes
                 return vm.none();
             });
         if (name == "flush")
@@ -329,8 +317,8 @@ public:
             return bind("seek", {"offset", "whence"}, [self, file](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 file(vm, self).requireOpen();
                 Args(vm, a, "seek").require(1);
-                int64_t off = Value(vm, a[0]).asInt("seek");
-                int64_t whence = (a.size() > 1) ? Value(vm, a[1]).asInt("seek") : 0;  // 0=set, 1=cur, 2=end
+                int64_t off = Value(vm, a[0]).asInt("seek offset");
+                int64_t whence = (a.size() > 1) ? Value(vm, a[1]).asInt("seek whence") : 0;  // 0=set, 1=cur, 2=end
                 if (whence < 0 || whence > 2) throw KiritoError("seek: whence must be 0 (set), 1 (cur), or 2 (end)");
                 auto& s = file(vm, self).stream;
                 s.clear();
@@ -444,7 +432,7 @@ public:
         if (name == "write")
             return bind("write", {"data"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 Args(vm, a, "write").require(1);                                // guard the positional fast path (a[0] OOB otherwise)
-                const std::string& data = ioRawBytes(vm, a[0], "BytesIO.write");   // String or Bytes
+                const std::string& data = argStringOrBytes(vm, a[0], "BytesIO.write");   // String or Bytes
                 BytesIO& b = io(vm, self);
                 const std::size_t before = b.nativeBytes();
                 b.streamWrite(data);
@@ -460,7 +448,7 @@ public:
                 if (!items) throw notIterableError("writelines: argument must be iterable", vm.arena().deref(a[0]).typeName());
                 auto& b = io(vm, self);
                 const std::size_t before = b.nativeBytes();
-                for (Handle h : items.value()) b.streamWrite(ioRawBytes(vm, h, "writelines"));  // String or Bytes
+                for (Handle h : items.value()) b.streamWrite(argStringOrBytes(vm, h, "writelines"));  // String or Bytes
                 vm.arena().notePayloadGrowth(b, before);
                 vm.collectIfDue();
                 return vm.none();
@@ -493,8 +481,8 @@ public:
             return bind("seek", {"offset", "whence"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 auto& b = io(vm, self);
                 Args(vm, a, "seek").require(1);
-                int64_t off = Value(vm, a[0]).asInt("seek");
-                const int64_t whence = a.size() > 1 ? Value(vm, a[1]).asInt("seek") : 0;
+                int64_t off = Value(vm, a[0]).asInt("seek offset");
+                const int64_t whence = a.size() > 1 ? Value(vm, a[1]).asInt("seek whence") : 0;
                 if (whence < 0 || whence > 2) throw KiritoError("seek: whence must be 0 (set), 1 (cur), or 2 (end)");
                 int64_t base = whence == 1 ? static_cast<int64_t>(b.pos)
                              : whence == 2 ? static_cast<int64_t>(b.buf.size()) : 0;
@@ -640,7 +628,7 @@ public:
         if (name == "write")
             return bind("write", {"data"}, [self, me](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 Args(vm, a, "write").require(1);
-                me(vm, self).streamWrite(ioRawBytes(vm, a[0], "write"));  // a Bytes is written as it is
+                me(vm, self).streamWrite(argStringOrBytes(vm, a[0], "write"));  // a Bytes is written as it is
                 return vm.none();
             });
         if (name == "read")
@@ -778,7 +766,7 @@ public:
             Object& o = vm.arena().deref(a[0]);
             if (o.kind() != ValueKind::String && !dynamic_cast<BytesVal*>(&o))
                 throw KiritoError(std::string("BytesIO initial must be a String or Bytes, got '") + o.typeName() + "'");
-            const std::string& initial = ioRawBytes(vm, a[0], "BytesIO");
+            const std::string& initial = argStringOrBytes(vm, a[0], "BytesIO");
             if (initial.size() > BytesIO::kMaxBuf) throw KiritoError("BytesIO too large");  // the cap holds from the start
             return vm.alloc(std::make_unique<BytesIO>(initial));
         });
@@ -838,16 +826,9 @@ public:
         });
         m.fn("open", {{"path", "String"}, {"mode", "String", vm.makeString("r")}}, "File",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const Object& po = vm.arena().deref(a[0]);
-            if (po.kind() != ValueKind::String) throw KiritoError("open path must be a String");
-            std::string path = static_cast<const StrVal&>(po).value();
+            std::string path = Value(vm, a[0]).asStringRef("open path");
             requireNoNulPath(path, "open");  // a NUL would truncate the path (validation bypass)
-            std::string mode = "r";
-            if (a.size() == 2) {
-                const Object& mo = vm.arena().deref(a[1]);
-                if (mo.kind() != ValueKind::String) throw KiritoError("open mode must be a String");
-                mode = static_cast<const StrVal&>(mo).value();
-            }
+            std::string mode = a.size() == 2 ? Value(vm, a[1]).asStringRef("open mode") : std::string("r");
             // A trailing 'b' (e.g. "rb", "wb") makes read()/readline()/iteration yield Bytes instead
             // of a String, for binary files. The underlying stream is always std::ios::binary anyway
             // (Kirito strings are byte/code-point exact, so contents and tell()/seek()/read() offsets

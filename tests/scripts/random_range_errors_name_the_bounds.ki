@@ -1,0 +1,37 @@
+# randint and randrange with bounds that hold no Integer name the bounds; sample with k outside 0..len names k and
+# the size of the population. A Random of each generator says the same.
+var io = import("io")
+var random = import("random")
+
+var show = Function(label, f):
+    try:
+        io.print(label + " -> " + String(f()))
+    catch as e:
+        io.print(label + " !! " + String(e))
+
+var MAX = 9223372036854775807
+var MIN = -MAX - 1
+for source in [random.Random(7), random.Random(7, "mt19937")]:
+    show("randint(5, 3)", Function(): return source.randint(5, 3))
+    show("randint(0, -1)", Function(): return source.randint(0, -1))
+    show("randint(MAX, MIN)", Function(): return source.randint(MAX, MIN))
+    show("randint(3, 3)", Function(): return source.randint(3, 3))
+    show("randint(MIN, MIN)", Function(): return source.randint(MIN, MIN))
+    show("randrange(0)", Function(): return source.randrange(0))
+    show("randrange(-3)", Function(): return source.randrange(-3))
+    show("randrange(5, 5)", Function(): return source.randrange(5, 5))
+    show("randrange(5, 0)", Function(): return source.randrange(5, 0))
+    show("randrange(0, 10, -1)", Function(): return source.randrange(0, 10, -1))
+    show("randrange(MAX, MIN, 1)", Function(): return source.randrange(MAX, MIN, 1))
+    show("randrange(None, 0)", Function(): return source.randrange(None, 0))
+    show("randrange(1)", Function(): return source.randrange(1))
+    show("randrange(4, 5)", Function(): return source.randrange(4, 5))
+    show("randrange(10, 9, -1)", Function(): return source.randrange(10, 9, -1))
+    show("sample(pop, 6)", Function(): return source.sample([10, 20, 30, 40, 50], 6))
+    show("sample(pop, -1)", Function(): return source.sample([10, 20, 30, 40, 50], -1))
+    show("sample([], 1)", Function(): return source.sample([], 1))
+    show("sample(\"abc\", 4)", Function(): return source.sample("abc", 4))
+    show("sample(pop, MAX)", Function(): return source.sample([1], MAX))
+    show("sample(pop, MIN)", Function(): return source.sample([1], MIN))
+    show("sample([], 0)", Function(): return source.sample([], 0))
+    show("sorted(sample(pop, 5))", Function(): return sorted(source.sample([10, 20, 30, 40, 50], 5)))

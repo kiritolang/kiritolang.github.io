@@ -1566,19 +1566,24 @@ Lower-level, when the full `Value` wrapper is more than you need in a hot native
 ```cpp
 inline const std::string& argString(KiritoVM& vm, Handle h, const char* who);   // requires String
 inline int64_t            argInt   (KiritoVM& vm, Handle h, const char* who);   // requires Integer
+[[noreturn]] inline void  throwArgExpects(std::string_view who, const char* want, const Object& got);
 inline void               requireArgs(std::span<const Handle> a, std::size_t n, const char* who);
 inline std::vector<int64_t> sliceIndices(KiritoVM& vm, int64_t len,
                                           Handle startH, Handle stopH, Handle stepH);
 ```
 
-- **`argString` / `argInt`** — throw `"<who> expects a String"` / `"<who> expects an Integer"` on
-  a type mismatch.
+- **`argString` / `argInt`** — throw `"<who> expects a String, got '<T>'"` / `"<who> expects an Integer, got
+  '<T>'"` on a type mismatch. Let `who` name the function, and the parameter when there are several (`"hmac
+  key"`).
+- **`throwArgExpects(who, want, got)`** — the same message for a type of your own: `throwArgExpects("frob mode",
+  "a Bool or None", obj)` throws `frob mode expects a Bool or None, got 'Bytes'`.
 - **`requireArgs`** — for methods whose fast path indexes a fixed `a[i]`, guard first with a clean
   "takes at least N positional argument(s) but M given" message rather than reading past the span.
 - **`sliceIndices`** — resolve `[start:stop:step]` to a concrete index list. Handles `None` bounds,
   negative indices, out-of-range clamping, and a negative step. Throws on a zero step. String, Bytes and List
   slicing use it.
-- **`argStringOrBytes`** (`bytes.hpp`) — read the raw bytes of a String (its UTF-8) or a Bytes.
+- **`argStringOrBytes`** (`bytes.hpp`) — read the raw bytes of a String (its UTF-8) or a Bytes; anything else
+  throws `<who> expects a String or Bytes, got '<T>'`.
   **`requireNoNulPath`** rejects a path with an embedded NUL byte.
 - **`toleranceSig(vm, rs)`** — the `(other, reltol = 1e-9, abstol = 0.0)` signature shared by every `compare`
   method; pair it with `floatClose`.

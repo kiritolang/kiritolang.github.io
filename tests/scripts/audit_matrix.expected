@@ -41,8 +41,8 @@ error: inverse requires a square Matrix
 error: trace requires a square Matrix
 error: matrix is singular (no inverse)
 error: Matrix rows must have equal length
-error: Matrix index out of range
-error: Matrix index out of range
+error: Matrix index 5 is out of range for axis 0 of shape [2, 2]
+error: Matrix index 5 is out of range for axis 0 of shape [2, 2]
 error: Matrix multiply: inner dimensions differ
 error: dot requires vectors of equal length
 error: cross is only defined for two 3-element vectors

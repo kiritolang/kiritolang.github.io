@@ -351,7 +351,7 @@ public:
         KiritoVM& vm = m.vm();
         m.fn("parse", {{"text", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             RootScope roots(vm);
-            json::Parser p(vm, Args(vm, a, "json.parse")[0].asStringRef("json.parse"), roots);
+            json::Parser p(vm, Args(vm, a, "json.parse")[0].asStringRef("json.parse text"), roots);
             return p.parse();
         });
         m.fn("stringify", {{"value"}, {"indent", "Integer", vm.makeInt(0)}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {

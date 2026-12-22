@@ -7,7 +7,7 @@ threw: connect() missing required argument 'port'
 threw: port out of range: 70000 (must be 0-65535)
 threw: port out of range: -1 (must be 0-65535)
 threw: send() missing required argument 'data'
-threw: send expects a String or Bytes
+threw: send expects a String or Bytes, got 'Integer'
 threw: recv size must be non-negative
 threw: recv failed: <os error>
 threw: connect failed: <os error>

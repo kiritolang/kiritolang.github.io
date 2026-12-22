@@ -320,11 +320,11 @@ var roundToInteger = Function(x):
     if type(x) == "Integer":
         return x                                # a Float could not hold every Integer
     if x != x:
-        throw "cannot round NaN to Integer"
+        throw "round: cannot convert NaN to Integer"
     if not floats.isFinite(x):
-        throw "cannot round infinity to Integer"
-    if x < -TWO63 or x >= TWO63:
-        throw "rounded value out of Integer range"
+        throw "round: cannot convert infinity to Integer"
+    if x < -TWO63 or x >= TWO63:                # beyond 2**52 every Float is whole: x is its own rounding
+        throw "round: result " + String(x) + " is out of Integer range"
     var whole = Integer(x)
     var rest = x - Float(whole)                 # exact: x and its whole part share their high bits
     if rest >= 0.5:

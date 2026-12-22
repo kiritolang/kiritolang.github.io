@@ -103,13 +103,13 @@ n = n + 2
 # =================================================================================================
 # domain edges: out-of-domain arguments throw a clear "math domain error", not NaN/inf rubbish
 check(throws(Function(): return math.sqrt(-1), "sqrt: math domain error (got -1.0)"))
-check(throws(Function(): return math.log(0), "log: math domain error (argument must be > 0)"))            # log of <= 0 throws
-check(throws(Function(): return math.log(-1), "log: math domain error (argument must be > 0)"))
+check(throws(Function(): return math.log(0), "log: math domain error (got 0.0)"))            # log of <= 0 throws
+check(throws(Function(): return math.log(-1), "log: math domain error (got -1.0)"))
 check(throws(Function(): return math.acos(2), "acos: math domain error (got 2.0)") and throws(Function(): return math.asin(-2), "asin: math domain error (got -2.0)"))
 check(throws(Function(): return math.atanh(2), "atanh: math domain error (got 2.0)") and throws(Function(): return math.atanh(1), "atanh: math domain error (got 1.0)"))
 check(throws(Function(): return math.gamma(-1), "gamma: math domain error (got -1.0)"))         # pole at non-positive integers
 check(throws(Function(): return math.gamma(0), "gamma: math domain error (got 0.0)"))
-check(throws(Function(): return math.log(10, 1), "log: math domain error (base must be > 0 and != 1)"))        # base 1 (log(1)=0) throws
+check(throws(Function(): return math.log(10, 1), "log: math domain error (base must be > 0 and != 1, got 1.0)"))        # base 1 (log(1)=0) throws
 n = n + 8
 
 # atan2 covers all four quadrants + axes

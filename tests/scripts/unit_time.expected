@@ -14,4 +14,4 @@
 True
 datetime timestamp expected a number, got 'String'
 sleep expected a number, got 'String'
-format expects a String
+format expects a String, got 'Integer'

@@ -55,6 +55,14 @@ int main() {
             line = e.span.line; col = e.span.col;
         }
         CHECK(line == 1 && col == 5);
+        // a bracket open at the end: at the innermost open bracket, with its span (the .ki error cases pin the text)
+        line = col = 0;
+        try { (void)Lexer("f(1,\n  [2, (3)\n\n").tokenize(); }
+        catch (const KiritoError& e) {
+            CHECK(std::string(e.what()) == "'[' was never closed");
+            line = e.span.line; col = e.span.col;
+        }
+        CHECK(line == 2 && col == 3);
     }
     {
         // Universal newlines: CRLF (Windows / Windows->WSL copies) lexes identically to LF. A blank
@@ -139,6 +147,8 @@ int main() {
         CHECK(Lexer::inputEnd("s = \"abc") == E::Complete);               // a one-line string cannot continue
         CHECK(Lexer::inputEnd("x = (1 $") == E::Complete);                // an error no later line repairs
         CHECK(Lexer::inputEnd("x = )") == E::Complete);
+        CHECK(Lexer::inputEnd("x = (\"abc") == E::Complete);           // an error inside a bracket, before the end
+        CHECK(Lexer::inputEnd("x = (1]") == E::Complete);                 // a mismatched closer closes the bracket
     }
     return RUN_TESTS();
 }

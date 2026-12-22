@@ -83,8 +83,8 @@ assert throws(Function(): return zlib.decompress("garbage zlib data"), "zlib: un
 assert throws(Function(): return zlib.decompress(Bytes([1, 2, 3, 4, 5, 6])), "zlib: unsupported zlib compression method"), "zlib short garbage throws"
 assert throws(Function(): return zlib.decompress(""), "zlib: zlib data too short"), "zlib empty-stream decompress throws"
 assert throws(Function(): return zlib.inflate(Bytes([255, 255, 255])), "zlib: invalid block type"), "inflate garbage throws"
-assert throws(Function(): return zlib.compress(42), "compress expects a String or Bytes"), "zlib compress rejects Integer"
-assert throws(Function(): return zlib.compress([1, 2, 3]), "compress expects a String or Bytes"), "zlib compress rejects List"
+assert throws(Function(): return zlib.compress(42), "compress expects a String or Bytes, got 'Integer'"), "zlib compress rejects Integer"
+assert throws(Function(): return zlib.compress([1, 2, 3]), "compress expects a String or Bytes, got 'List'"), "zlib compress rejects List"
 
 # flip a byte in a valid zlib body -> detected (bad Huffman / Adler mismatch)
 var zb = zlib.compress(Bytes("important payload to corrupt".encode()))
@@ -120,7 +120,7 @@ assert len(gzip.compress(Bytes())) == 20, "gzip empty stream is 20 bytes"
 assert throws(Function(): return gzip.decompress("not a gzip stream at all"), "gzip: bad magic (not a gzip stream)"), "gzip bad magic throws"
 assert throws(Function(): return gzip.decompress(Bytes([0, 1, 2, 3])), "gzip: stream too short"), "gzip bad magic bytes throw"
 assert throws(Function(): return gzip.decompress(Bytes([31, 139, 8, 0, 0])), "gzip: stream too short"), "gzip truncated header throws"
-assert throws(Function(): return gzip.compress(3.14), "compress expects a String or Bytes"), "gzip rejects Float"
+assert throws(Function(): return gzip.compress(3.14), "compress expects a String or Bytes, got 'Float'"), "gzip rejects Float"
 # byte-flip in the gzip DEFLATE body -> CRC-32 mismatch detected
 var gg = gzip.compress(Bytes("data that will be corrupted in its body".encode()))
 var gn = len(gg)
@@ -193,10 +193,10 @@ assert hash.sha256("hello") != hash.sha256("hellp"), "sha256 avalanche"
 assert hash.crc32("hello") != hash.crc32("hellp"), "crc32 avalanche"
 
 # wrong-type inputs throw cleanly, never crash
-assert throws(Function(): return hash.md5(42), "md5 expects a String or Bytes"), "md5 rejects Integer"
-assert throws(Function(): return hash.sha256([1, 2, 3]), "sha256 expects a String or Bytes"), "sha256 rejects List"
-assert throws(Function(): return hash.crc32(None), "crc32 expects a String or Bytes"), "crc32 rejects None"
-assert throws(Function(): return hash.crc64(3.14), "crc64 expects a String or Bytes"), "crc64 rejects Float"
+assert throws(Function(): return hash.md5(42), "md5 expects a String or Bytes, got 'Integer'"), "md5 rejects Integer"
+assert throws(Function(): return hash.sha256([1, 2, 3]), "sha256 expects a String or Bytes, got 'List'"), "sha256 rejects List"
+assert throws(Function(): return hash.crc32(None), "crc32 expects a String or Bytes, got 'None'"), "crc32 rejects None"
+assert throws(Function(): return hash.crc64(3.14), "crc64 expects a String or Bytes, got 'Float'"), "crc64 rejects Float"
 
 # =============================================================================================
 # 6. base64 — round-trip, padding edges (lengths 0..8), all-256, urlsafe alphabet

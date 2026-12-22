@@ -1,2 +1,2 @@
 cov_deque_idx_oob.ki", line 1, in <module>
-error: uncaught exception: deque index out of range
+error: uncaught exception: deque index 5 out of range for length 2

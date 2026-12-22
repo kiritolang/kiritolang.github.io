@@ -4,7 +4,7 @@ cached: True with .ki: True 42
 assign from outside !! cannot assign to 'answer' of module 'mymod' from outside it: a module's variables are changed by its own functions
 unchanged: 42
 missing !! no module named 'does_not_exist'
-broken !! expected a parameter name
+broken !! '(' was never closed
 7.0
 main: True ['alpha', 'beta']
 argmod: False []
@@ -16,5 +16,5 @@ after cycles: 9.0 42
 pair again !! circular import detected: cyca -> cycb -> cyca
 diamond: 99 True True
 stderr: 
-<dir>/lib/broken.ki:1:23: error: expected a parameter name
+<dir>/lib/broken.ki:1:19: error: '(' was never closed
 random arguments agreed: 40 of 40

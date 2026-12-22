@@ -1,32 +1,32 @@
 1/0 throws with a clear message -> division by zero
 1//0 throws -> integer division by zero
 5%0 throws -> integer modulo by zero
-Integer(huge Float) throws -> Integer: result out of Integer range
+Integer(huge Float) throws -> Integer: result 1e+100 is out of Integer range
 Integer(NaN) throws -> Integer: cannot convert NaN to Integer
 Integer(inf) throws -> Integer: cannot convert infinity to Integer
 Integer(-inf) throws -> Integer: cannot convert infinity to Integer
-out-of-range negative index -> index out of range
-out-of-range positive index -> index out of range
+out-of-range negative index -> List index -6 out of range for length 5
+out-of-range positive index -> List index 100 out of range for length 5
 slice step 0 throws -> slice step cannot be zero
 index on empty throws -> index: value not in List
 huge list repeat throws (not OOM) -> repeated List too large
 split empty sep throws -> empty separator
 index absent throws -> substring not found
 huge string repeat throws -> repeated String too large
-pop missing without default throws -> pop: key not found
+pop missing without default throws -> pop: Dict has no key 'missing'
 List as Dict key throws -> unhashable type 'List'
 remove missing throws -> remove: value not in Set
 Bytes([256]) throws -> Bytes() element out of range (0..255)
 Bytes([-1]) throws -> Bytes() element out of range (0..255)
 Bytes([Float]) throws -> Bytes() list elements must be Integers
 code-point > 255 in latin-1 throws -> 'latin-1' codec can't encode code point U+20AC
-byte > 127 in ascii decode throws -> 'ascii' codec can't decode byte 0xc8
+byte > 127 in ascii decode throws -> 'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f
 fromhex odd-length throws -> fromhex: odd-length hex string
 fromhex non-hex throws -> fromhex: non-hex digit
 Bytes is immutable (no item assignment) -> type 'Bytes' does not support item assignment
 sqrt(-1) throws -> sqrt: math domain error (got -1.0)
-log(0) throws -> log: math domain error (argument must be > 0)
-log(-1) throws -> log: math domain error (argument must be > 0)
+log(0) throws -> log: math domain error (got 0.0)
+log(-1) throws -> log: math domain error (got -1.0)
 factorial(-1) throws -> factorial is not defined for negatives
 malformed JSON throws:  -> JSON parse error: expected string key at byte 1
 malformed JSON throws:  -> JSON parse error: unexpected end of input at byte 6
@@ -36,8 +36,8 @@ malformed JSON throws:  -> JSON parse error: invalid literal at byte 0
 gzip too short throws -> gzip: stream too short
 gzip bad magic throws -> gzip: bad magic (not a gzip stream)
 zlib garbage throws -> zlib: unsupported zlib compression method
-backreference rejected -> invalid regex: backreferences are not supported (they would break the linear-time guarantee)
-lookahead rejected -> invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+backreference rejected -> invalid regex: backreferences are not supported (they would break the linear-time guarantee) at position 3
+lookahead rejected -> invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee) at position 0
 range step 0 throws -> range step cannot be zero
 huge range throws -> range too large
 ord of multi-char throws -> ord expects a single character

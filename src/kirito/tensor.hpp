@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -37,6 +39,35 @@ using Shape = std::vector<std::size_t>;
 struct TensorError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
+
+// The range diagnostics of the engine and of the tensor, matrix and complex modules built on it: one wording each,
+// naming the operation and the offending value next to the shape it does not fit.
+// A shape as Kirito prints it (`[2, 3]`).
+inline std::string shapeText(const Shape& s) {
+    std::string text = "[";
+    for (std::size_t i = 0; i < s.size(); ++i) text += (i ? ", " : "") + std::to_string(s[i]);
+    return text + "]";
+}
+// "squeeze: axis 3 is out of range for a tensor of rank 2"; `axis` as the caller gave it: a Kirito Integer, negative
+// or not, or the unsigned axis of the C++ API.
+template <std::integral Axis>
+std::string axisOutOfRange(std::string_view op, Axis axis, std::size_t rank) {
+    return std::string(op) + ": axis " + std::to_string(axis) + " is out of range for a tensor of rank " +
+           std::to_string(rank);
+}
+// "Tensor index 5 is out of range for axis 1 of shape [2, 3]"; `index` as the caller gave it: a Kirito Integer, or the
+// unsigned position of the C++ API.
+template <std::integral Index>
+std::string indexOutOfRange(std::string_view what, Index index, std::size_t axis, const Shape& shape) {
+    return std::string(what) + " index " + std::to_string(index) + " is out of range for axis " + std::to_string(axis) +
+           " of shape " + shapeText(shape);
+}
+// "Matrix too large: 5000 x 5000 is more than 16777216 elements"
+// The dimensions are 64-bit so that a request a 32-bit size_t cannot hold is named as the caller wrote it.
+inline std::string matrixTooLarge(std::string_view type, std::uint64_t rows, std::uint64_t cols, std::uint64_t limit) {
+    return std::string(type) + " too large: " + std::to_string(rows) + " x " + std::to_string(cols) + " is more than " +
+           std::to_string(limit) + " elements";
+}
 
 // The Euclidean norm sqrt(sum |x|^2) of real or complex elements: Matrix.norm, ComplexMatrix.norm and tensor.norm.
 // The squares are summed in order, as written, which keeps every ordinary result bit-for-bit what a plain loop gives.
@@ -194,7 +225,8 @@ public:
         Shape st = strides();
         std::size_t off = 0;
         for (std::size_t i = 0; i < idx.size(); ++i) {
-            if (idx[i] >= shape[i]) throw TensorError("tensor index out of range");
+            if (idx[i] >= shape[i])
+                throw TensorError(indexOutOfRange("Tensor", idx[i], i, shape));
             off += idx[i] * st[i];
         }
         return off;
@@ -207,7 +239,9 @@ public:
 
 template <class T>
 Tensor<T> reshape(const Tensor<T>& t, const Shape& newshape) {
-    if (numel(newshape) != t.size()) throw TensorError("reshape: total number of elements must be unchanged");
+    if (numel(newshape) != t.size())
+        throw TensorError("reshape: cannot reshape a tensor of shape " + shapeText(t.shape) + " (" + std::to_string(t.size()) +
+                          " elements) to " + shapeText(newshape));
     return Tensor<T>(newshape, t.data);
 }
 
@@ -405,7 +439,7 @@ template <class T> T maxAll(const Tensor<T>& t) {
 template <class T, class Comb>
 Tensor<T> reduceAxis(const Tensor<T>& t, std::size_t axis, Comb comb,
                      std::optional<std::type_identity_t<T>> identity = std::nullopt) {
-    if (axis >= t.ndim()) throw TensorError("reduction axis out of range");
+    if (axis >= t.ndim()) throw TensorError(axisOutOfRange("reduceAxis", axis, t.ndim()));
     Shape outshape;
     for (std::size_t i = 0; i < t.ndim(); ++i) if (i != axis) outshape.push_back(t.shape[i]);
     Tensor<T> out(outshape);
@@ -586,7 +620,7 @@ inline std::vector<std::int64_t> slicePicks(std::int64_t start, std::int64_t sto
 // -1 is "before the first element". Other bounds throw. stop is exclusive in the walk direction; step != 0.
 template <class T>
 Tensor<T> sliceAxis(const Tensor<T>& t, std::size_t axis, std::int64_t start, std::int64_t stop, std::int64_t step) {
-    if (axis >= t.ndim()) throw TensorError("slice axis out of range");
+    if (axis >= t.ndim()) throw TensorError(axisOutOfRange("sliceAxis", axis, t.ndim()));
     if (step == 0) throw TensorError("slice step cannot be zero");
     const std::int64_t len = static_cast<std::int64_t>(t.shape[axis]);
     const std::int64_t lo = step > 0 ? 0 : -1, hi = step > 0 ? len : len - 1;
@@ -615,7 +649,7 @@ Tensor<T> sliceAxis(const Tensor<T>& t, std::size_t axis, std::int64_t start, st
 // Reverse the order of elements along one axis.
 template <class T>
 Tensor<T> flip(const Tensor<T>& t, std::size_t axis) {
-    if (axis >= t.ndim()) throw TensorError("flip axis out of range");
+    if (axis >= t.ndim()) throw TensorError(axisOutOfRange("flip", axis, t.ndim()));
     return sliceAxis(t, axis, static_cast<std::ptrdiff_t>(t.shape[axis]) - 1, -1, -1);
 }
 
@@ -624,7 +658,7 @@ template <class T>
 Tensor<T> concatenate(const std::vector<const Tensor<T>*>& parts, std::size_t axis) {
     if (parts.empty()) throw TensorError("concatenate needs at least one tensor");
     std::size_t nd = parts[0]->ndim();
-    if (axis >= nd) throw TensorError("concatenate axis out of range");
+    if (axis >= nd) throw TensorError(axisOutOfRange("concatenate", axis, nd));
     Shape outshape = parts[0]->shape;
     std::size_t axisTotal = 0;
     for (const Tensor<T>* p : parts) {
@@ -662,7 +696,8 @@ Tensor<T> takeAxis0(const Tensor<T>& t, const std::vector<std::int64_t>& idx) {
     for (std::size_t i = 0; i < idx.size(); ++i) {
         std::int64_t r = idx[i];
         if (r < 0) r += dim;   // NumPy-style: negatives count from the end, like scalar/slice indexing
-        if (r < 0 || static_cast<std::uint64_t>(r) >= t.shape[0]) throw TensorError("index out of range");
+        if (r < 0 || static_cast<std::uint64_t>(r) >= t.shape[0])
+            throw TensorError(indexOutOfRange("Tensor", idx[i], 0, t.shape));
         std::copy(t.data.begin() + static_cast<std::ptrdiff_t>(r) * static_cast<std::ptrdiff_t>(block),
                   t.data.begin() + (static_cast<std::ptrdiff_t>(r) + 1) * static_cast<std::ptrdiff_t>(block),
                   out.data.begin() + static_cast<std::ptrdiff_t>(i) * static_cast<std::ptrdiff_t>(block));
@@ -673,7 +708,7 @@ Tensor<T> takeAxis0(const Tensor<T>& t, const std::vector<std::int64_t>& idx) {
 // Cumulative scan along an axis with a binary op (cumsum/cumprod).
 template <class T, class Op>
 Tensor<T> cumulative(const Tensor<T>& t, std::size_t axis, Op op) {
-    if (axis >= t.ndim()) throw TensorError("cumulative axis out of range");
+    if (axis >= t.ndim()) throw TensorError(axisOutOfRange("cumulative", axis, t.ndim()));
     Tensor<T> out = t;
     Shape st = t.strides();
     std::size_t step = st[axis];

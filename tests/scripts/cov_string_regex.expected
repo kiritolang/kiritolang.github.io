@@ -1,7 +1,7 @@
 tw.wrap("a b c", 0) -> argument 'width' must be at least 1, got 0
 tw.wrap("a b c", -5) -> argument 'width' must be at least 1, got -5
-re.compile("(?<=a)") -> invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
-re.compile("(?<!a)") -> invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+re.compile("(?<=a)") -> invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee) at position 0
+re.compile("(?<!a)") -> invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee) at position 0
 re.sub("(a)", "\\5", "a") -> invalid group reference 5 in replacement template
 re.search("(a)", "a").group(9) -> no such group: 9
 cov string/regex: all passed

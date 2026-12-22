@@ -1,0 +1,78 @@
+# A regex syntax error says where in the pattern it is: `at position N`, the code-point index of the construct at
+# fault — the bracket, the quantifier, the escape's backslash, the group's '(' or the class's '[' (the range's first
+# endpoint for a bad range). `invalid regex: nothing to repeat` alone left a long pattern to be searched by hand.
+# Positions count code points, as Kirito's String indices do, so a pattern after 'é' or '日' is not off by bytes.
+# Each case is checked against the index computed here independently: pattern.find(construct) (or rfind).
+var io = import("io")
+var regex = import("regex")
+var checked = 0
+var expect = Function(pattern, what, at):
+    var want = "invalid regex: " + what + " at position " + String(at)
+    try:
+        discard regex.compile(pattern)
+    catch as e:
+        assert String(e) == want, pattern + ": got '" + String(e) + "', want '" + want + "'"
+        checked = checked + 1
+        return
+    assert False, pattern + ": compiled, want '" + want + "'"
+
+var shorthand = "bad character range in class (a shorthand class cannot be a range endpoint)"
+# brackets
+expect("ab)", "unbalanced ')' in pattern", 2)
+expect("(a)b)", "unbalanced ')' in pattern", "(a)b)".rfind(")"))
+expect("x(ab", "missing ) in pattern", 1)
+expect("((a)", "missing ) in pattern", 0)                       # the outer group is the one left open
+expect("ab[cd", "unterminated character class", 2)
+expect("[", "unterminated character class", 0)
+# quantifiers
+expect("*a", "nothing to repeat", 0)
+expect("ab**", "nothing to repeat", 3)
+expect("a|+", "nothing to repeat", 2)
+expect("^*", "nothing to repeat", 1)
+expect("a(?i)*", "nothing to repeat", 5)
+expect("x^{2}", "nothing to repeat", 2)
+expect("ab{3,2}", "bad repetition bounds {3,2}", 2)
+expect("a{1001}", "repetition count too large (max 1000)", 1)
+# escapes: the position of the backslash
+expect("ab\\", "trailing backslash in pattern", 2)
+expect("a(b)\\1", "backreferences are not supported (they would break the linear-time guarantee)", 4)
+expect("xy\\x4", "incomplete \\x escape (2 hex digits expected)", 2)
+expect("\\u12", "incomplete \\u escape (4 hex digits expected)", 0)
+expect("a\\U0011FFFF", "escape value out of range (above U+10FFFF)", 1)
+expect("ab\\uD800", "escape is a UTF-16 surrogate (not a scalar code point)", 2)
+# groups: the position of the '(' (a group name's own errors: where the name starts)
+expect("a(?=b)", "lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)", 1)
+expect("a(?<!b)", "lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)", 1)
+expect("(?P<n>a)(?P=n)", "named backreferences are not supported", 8)
+expect("ab(?Px)", "malformed named group (expected '<')", 2)
+expect("(?#c)", "unsupported (?...) group", 0)
+expect("(?P<a>x)(?P<a>y)", "duplicate group name 'a'", 8)
+expect("(?P<>x)", "empty group name", 4)
+expect("a(?<1x>y)", "bad group name '1x'", 4)
+expect("(?<abc", "malformed group name", 3)
+# classes: a bad range at its first endpoint, an escape inside at its backslash
+expect("x[z-a]", "bad character range in class", 2)
+expect("[ab\\d-z]", shorthand, 3)
+expect("[a-\\w]", shorthand, 1)
+expect("[^\\d-z]", shorthand, 2)
+expect("[a\\", "trailing backslash in character class", 2)
+expect("[a-\\", "trailing backslash in character class", 3)
+expect("[\\x4]", "incomplete \\x escape (2 hex digits expected)", 1)
+# code points, not bytes
+expect("é*(", "missing ) in pattern", 2)
+expect("日本語)", "unbalanced ')' in pattern", 3)
+expect("ü[z-a]", "bad character range in class", 2)
+expect("😀\\x", "incomplete \\x escape (2 hex digits expected)", 1)
+# depth: the position where the nesting passes the limit of 2000 levels. The pattern is one level and each '(' two
+# more (the group and its alternation), so the group opened at index 999 reaches 2001, just after its '(' (index 1000).
+expect("(" * 3000, "pattern nested too deeply", 1000)
+# the one-shot functions and the methods report the same position
+try:
+    discard regex.search("a)", "a")
+catch as e:
+    assert String(e) == "invalid regex: unbalanced ')' in pattern at position 1", String(e)
+    checked = checked + 1
+# the patterns that compile are untouched by all this
+for ok in ["a{,2}", "a{x}", "[\\d-]", "[-\\d]", "(?i)a", "(?P<n>a)(?:b)", "\\u00e9", "[a-z]", "é+", "\\(\\)"]:
+    discard regex.compile(ok)
+io.print("checked", checked, "positions")

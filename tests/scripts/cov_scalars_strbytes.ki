@@ -206,8 +206,8 @@ assert len("a" * 100000) == 100000, "large repeat"
 assert "a" in cafe and "" in "x", "substring / empty membership"
 
 # String indexing HARDENING:
-assert "index out of range" in emsg(Function(): return cafe[10]), "oob index"
-assert "index out of range" in emsg(Function(): return cafe[-10]), "oob negative index"
+assert "String index 10 out of range for length 4" == emsg(Function(): return cafe[10]), "oob index"
+assert "String index -10 out of range for length 4" == emsg(Function(): return cafe[-10]), "oob negative index"
 assert "slice step cannot be zero" in emsg(Function(): return cafe[::0]), "zero step"
 assert "does not support item assignment" in emsg(Function(): return immutS()), "strings are immutable"
 assert "can only repeat String by an Integer" in emsg(Function(): return "ab" * 1.5), "repeat by float"
@@ -249,7 +249,7 @@ assert "abc".partition("=") == ["abc", "", ""], "partition absent"
 assert "a=b=c".rpartition("=") == ["a=b", "=", "c"], "rpartition last"
 # split HARDENING:
 assert "empty separator" in emsg(Function(): return "abc".split("")), "split empty sep errors"
-assert "join requires a String" in emsg(Function(): return ",".join([1, 2])), "join non-string element"
+assert "join element expected String, got 'Integer'" == emsg(Function(): return ",".join([1, 2])), "join non-string element"
 # DELTA: rsplit / splitlines are NOT implemented (task brief lists them; docs & impl omit them):
 assert "has no attribute 'rsplit'" in emsg(Function(): return "a,b".rsplit(",")), "rsplit absent"
 assert "has no attribute 'splitlines'" in emsg(Function(): return "a\nb".splitlines()), "splitlines absent"
@@ -283,7 +283,7 @@ assert "foobar".removesuffix("bar") == "foo", "removesuffix"
 # find/index HARDENING:
 assert "substring not found" in emsg(Function(): return "abc".index("z")), "index absent errors"
 assert "substring not found" in emsg(Function(): return "abc".rindex("z")), "rindex absent errors"
-assert "startswith requires a String" in emsg(Function(): return "hi".startswith(["h"])), "startswith rejects list (no tuple form)"
+assert "startswith prefix expected String, got 'List'" == emsg(Function(): return "hi".startswith(["h"])), "startswith rejects list (no tuple form)"
 
 # ============================================================================
 # String — isX predicates
@@ -315,7 +315,7 @@ assert "12345".zfill(3) == "12345", "zfill shorter width unchanged"
 # format / justify HARDENING:
 assert "format field must be an index" in emsg(Function(): return "{:05d}".format(42)), "format method rejects format-spec"
 assert "format field must be an index" in emsg(Function(): return "{x}".format()), "format method rejects named field"
-assert "format index out of range" in emsg(Function(): return "{} {}".format("a")), "format too few args"
+assert "format index 1 out of range for 1 argument(s)" == emsg(Function(): return "{} {}".format("a")), "format too few args"
 assert "ljust fill must be a single character" in emsg(Function(): return "hi".ljust(5, "**")), "ljust multi-char fill"
 
 # ============================================================================
@@ -382,7 +382,7 @@ assert Bytes([1, 2]) < Bytes([1, 3]), "lexicographic ordering"
 assert Bool(Bytes([])) == False and Bool(Bytes([0])) == True, "empty Bytes falsy"
 assert {Bytes([1]): "x"}[Bytes([1])] == "x", "Bytes hashable / dict key"
 # Bytes indexing HARDENING:
-assert "index out of range" in emsg(Function(): return Bytes([1, 2, 3])[10]), "byte oob index errors"
+assert "Bytes index 10 out of range for length 3" == emsg(Function(): return Bytes([1, 2, 3])[10]), "byte oob index errors"
 
 # ============================================================================
 # Bytes — hex / fromhex / decode / apply

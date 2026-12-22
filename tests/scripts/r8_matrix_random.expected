@@ -1,2 +1,4 @@
 r8_matrix_random: 82 checks passed
-threw 3 times: Matrix too large
+threw: Matrix too large: 70000 x 70000 is more than 16777216 elements
+threw: Matrix too large: 40000 x 40000 is more than 16777216 elements
+threw: Matrix too large: 1 x 100000000 is more than 16777216 elements

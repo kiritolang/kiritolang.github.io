@@ -24,9 +24,9 @@ smallest +025d -> -000009223372036854775808
 round of a String -> error: round expects a number
 round of a Bool -> error: round expects a number
 round with Float ndigits -> error: round ndigits must be an Integer
-round of NaN -> error: cannot round NaN to Integer
-round of infinity -> error: cannot round infinity to Integer
-round past the Integer range -> error: rounded value out of Integer range
+round of NaN -> error: round: cannot convert NaN to Integer
+round of infinity -> error: round: cannot convert infinity to Integer
+round past the Integer range -> error: round: result 9.22337203685478e+18 is out of Integer range
 round just inside the range -> -9223372036854775808
 round half away -> [1, -1, 2, 3, -3]
 round negative to zero digits -> -0.0

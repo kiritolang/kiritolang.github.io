@@ -1,4 +1,5 @@
 OK levenshtein
-threw 2 times: levenshtein expects a String or a List of Strings
-threw: levenshtein: the List must contain only Strings
-threw: levenshtein expects a String or a List of Strings
+threw: levenshtein expects a String or a List of Strings, got 'Integer'
+threw: levenshtein expects a String or a List of Strings, got 'None'
+threw: levenshtein: the List must contain only Strings, got 'Integer'
+threw: levenshtein expects a String or a List of Strings, got 'Dict'

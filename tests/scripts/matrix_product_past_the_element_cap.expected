@@ -1,5 +1,5 @@
-Matrix too large
-ComplexMatrix too large
+Matrix too large: 4097 x 4097 is more than 16777216 elements
+ComplexMatrix too large: 4097 x 4097 is more than 16777216 elements
 [4096, 4096] True
-Matrix too large
-ComplexMatrix too large
+Matrix too large: 8193 x 8193 is more than 16777216 elements
+ComplexMatrix too large: 8193 x 8193 is more than 16777216 elements

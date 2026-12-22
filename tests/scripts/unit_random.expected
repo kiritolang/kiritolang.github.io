@@ -6,7 +6,7 @@ True
 3
 True
 choice from empty sequence
-randint: empty range
+randint: empty range, a 5 is greater than b 1
 5
 1
 []

@@ -1,0 +1,61 @@
+# An argument refused with an "expects ..." message names the type it was given: `md5 expects a String or Bytes`
+# said what was wanted but not what came, so `md5(x)` with a computed x left the reader guessing. Every such message
+# (the shared String/Bytes, String and Integer checks, BigInt, dump.loads) now ends in `, got '<type>'`; the right
+# types still work, Bool included where an Integer is (BigInt(True) is 1).
+var io = import("io")
+var hash = import("hash")
+var zlib = import("zlib")
+var gzip = import("gzip")
+var int = import("int")
+var dump = import("dump")
+var net = import("net")
+var sys = import("sys")
+var path = import("path")
+var checked = 0
+var expect = Function(f, want):
+    try:
+        discard f()
+    catch as e:
+        assert String(e) == want, "got '" + String(e) + "', want '" + want + "'"
+        checked = checked + 1
+        return
+    assert False, "no error, want '" + want + "'"
+
+# String or Bytes: hash, zlib, gzip, hmac, io writes, socket sends, a process's input
+assert hash.md5("") == hash.md5(Bytes([])) and hash.md5("abc") == "900150983cd24fb0d6963f7d28e17f72"
+expect(Function(): return hash.md5(1), "md5 expects a String or Bytes, got 'Integer'")
+expect(Function(): return hash.md5(None), "md5 expects a String or Bytes, got 'None'")
+expect(Function(): return hash.sha256([104]), "sha256 expects a String or Bytes, got 'List'")
+expect(Function(): return hash.crc32({}), "crc32 expects a String or Bytes, got 'Dict'")
+expect(Function(): return hash.crc64(1.5), "crc64 expects a String or Bytes, got 'Float'")
+expect(Function(): return hash.hmac(True, "m", "sha256"), "hmac key expects a String or Bytes, got 'Bool'")
+expect(Function(): return hash.hmac("k", 2, "sha256"), "hmac msg expects a String or Bytes, got 'Integer'")
+expect(Function(): return hash.comparedigest("a", 1), "comparedigest b expects a String or Bytes, got 'Integer'")
+expect(Function(): return zlib.compress(42), "compress expects a String or Bytes, got 'Integer'")
+expect(Function(): return gzip.compress(1.5), "compress expects a String or Bytes, got 'Float'")
+var buf = io.BytesIO()
+discard buf.write(Bytes([1]))
+expect(Function(): return buf.write(1), "BytesIO.write expects a String or Bytes, got 'Integer'")
+expect(Function(): return buf.writelines(["a", 2]), "writelines expects a String or Bytes, got 'Integer'")
+expect(Function(): return io.BytesIO(5), "BytesIO initial must be a String or Bytes, got 'Integer'")
+var sock = net.udpsocket()
+expect(Function(): return sock.send(7), "send expects a String or Bytes, got 'Integer'")
+expect(Function(): return sock.sendto([1], "127.0.0.1", 9), "sendto expects a String or Bytes, got 'List'")
+sock.close()
+expect(Function(): return sys.createprocess([path.executable, "--version"], input = 5), "createprocess input expects a String or Bytes, got 'Integer'")
+expect(Function(): return sys.shell("true", input = [1]), "shell input expects a String or Bytes, got 'List'")
+
+# BigInt: the constructor and the functions that coerce their operands
+assert String(int.BigInt(True)) == "1" and String(int.BigInt("12")) == "12"
+expect(Function(): return int.BigInt(1.5), "BigInt expects an Integer, a String, or a BigInt, got 'Float'")
+expect(Function(): return int.BigInt(None), "BigInt expects an Integer, a String, or a BigInt, got 'None'")
+expect(Function(): return int.BigInt([1]), "BigInt expects an Integer, a String, or a BigInt, got 'List'")
+expect(Function(): return int.gcd(1.0, 2), "gcd a expects a BigInt or Integer, got 'Float'")
+expect(Function(): return int.factorial("5"), "factorial n expects a BigInt or Integer, got 'String'")
+expect(Function(): return int.BigInt(3).modpow(1.5, 7), "modpow exponent expects a BigInt or Integer, got 'Float'")
+
+# dump.loads takes the Bytes dumps made (or a String of them)
+assert dump.loads(dump.dumps([1, "a"])) == [1, "a"]
+expect(Function(): return dump.loads(5), "loads expects a Bytes (or String) of dump data, got 'Integer'")
+expect(Function(): return dump.loads(None), "loads expects a Bytes (or String) of dump data, got 'None'")
+io.print("checked", checked, "expects messages")

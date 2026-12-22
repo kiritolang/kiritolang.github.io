@@ -45,6 +45,7 @@ ERROR_TYPES = {
 # Helpers that throw a message they are given: name -> (index of the message argument, how it is thrown).
 CARRIERS = {
     "fail": (0, "JSON parse error: {} at byte " + WILD),
+    "syntaxError": (0, WILD + ": {} at position " + WILD),
     "sslError": (0, "{}" + WILD),
     "invokeOp": (4, "{}"),
     "rootedIterate": (3, "{}, got '" + WILD + "'"),
@@ -99,10 +100,9 @@ ALLOWED = {
                                      "always one the dispatcher made",
     "internal error: module '<name>' has no native state": "only a native module's setup() sets the state, and "
                                                            "Kirito code cannot reach it",
+    "process timed out": "sys catches the ProcTimeout and words it: <fn>: '<program>' timed out after <timeout> seconds",
     "pbkdf2: iterations must be >= 1": _CHECKED_FIRST,
     "empty argument list": _CHECKED_FIRST,
-    "concatenate needs at least one tensor": _CHECKED_FIRST,
-    "stack needs at least one tensor": _CHECKED_FIRST,
     "transpose of last two axes needs rank >= 2": _CHECKED_FIRST,
     "wrong number of indices for this tensor": _CHECKED_FIRST,
     "cannot index a 0-D tensor": _CHECKED_FIRST,
@@ -248,6 +248,14 @@ def assigned_texts(tokens, name):
     return found
 
 
+def callee(expression):
+    """The function an expression's tokens call first, past any namespace qualifiers (tensor::axisOutOfRange)."""
+    i = 0
+    while i + 2 < len(expression) and expression[i + 1] == "::":
+        i += 2
+    return expression[i:]
+
+
 def returned_texts(tokens, name):
     """The texts returned by the function `name` defined in a file."""
     for i in range(1, len(tokens) - 1):
@@ -300,7 +308,7 @@ class Source:
                 continue                                      # a rethrow
             origin, expression = "%s:%d" % (name, lines[i]), "".join(message)
             texts = list(filter(is_specific, texts_of(message))) or self._resolve(message, tokens, all_files)
-            if not texts and (name, expression) not in PASSED_ON and message[0] not in CARRIERS:
+            if not texts and (name, expression) not in PASSED_ON and callee(message)[0] not in CARRIERS:
                 self.unresolved.append((origin, expression))
             for text in texts:
                 template = "{}" if text.startswith("gzip:") else ERROR_TYPES[t]
@@ -309,11 +317,11 @@ class Source:
     @staticmethod
     def _resolve(message, tokens, all_files):
         """The texts of a message held in a variable or built by a function."""
-        texts = []
+        texts, call = [], callee(message)
         if len(message) == 1:
             texts = assigned_texts(tokens, message[0])
-        elif message[1] == "(" and message[0] not in CARRIERS:
-            texts = [text for other in all_files for text in returned_texts(other, message[0])]
+        elif len(call) > 1 and call[1] == "(" and call[0] not in CARRIERS:
+            texts = [text for other in all_files for text in returned_texts(other, call[0])]
         return list(filter(is_specific, texts))
 
     def _read_bytecode(self, name, tokens, lines):

@@ -15,19 +15,19 @@ pow(2, 2.0, 5) !! pow exp must be Integer with 3 args
 pow(2, 2, 5.0) !! pow mod must be Integer with 3 args
 7219428434016265740 9223372036854775807 9223372036854775807 2432902008176640000 9223372036854775807
 0 120 0 0 1
-comb(67, 33) !! comb/perm result too large for Integer
-comb(MAX, 2) !! comb/perm result too large for Integer
-perm(21, 21) !! comb/perm result too large for Integer
-comb(5, -1) !! comb/perm require non-negative Integers
-comb(1.0, 1) !! comb expects Integers
-comb(True, 1) !! comb expects Integers
+comb(67, 33) !! comb result too large for Integer
+comb(MAX, 2) !! comb result too large for Integer
+perm(21, 21) !! perm result too large for Integer
+comb(5, -1) !! comb: k must be non-negative, got -1
+comb(1.0, 1) !! comb n expected Integer, got 'Float'
+comb(True, 1) !! comb n expected Integer, got 'Bool'
 1 -1 2 -2 3 -3 2.67
 20.0 30.0 -30.0 0.0 9200000000000000000
-round(9.3e18) !! rounded value out of Integer range
-round(-9.3e18) !! rounded value out of Integer range
+round(9.3e18) !! round: result 9.3e+18 is out of Integer range
+round(-9.3e18) !! round: result -9.3e+18 is out of Integer range
 9223372036854774784 -9223372036854775808 -9223372036854775808 -9223372036854775808
-Integer(2.0 ** 63) !! Integer: result out of Integer range
-floor(-9.3e18) !! floor: result out of Integer range
+Integer(2.0 ** 63) !! Integer: result 9.22337203685478e+18 is out of Integer range
+floor(-9.3e18) !! floor: result -9.3e+18 is out of Integer range
 [31, 1, 7, 16, 12, 0, 7, 0, 9223372036854775807, -9223372036854775808, 9223372036854775807, -9223372036854775808, -9223372036854775808]
 Integer '9223372036854775808' !! cannot convert String to Integer: '9223372036854775808'
 Integer '-9223372036854775809' !! cannot convert String to Integer: '-9223372036854775809'

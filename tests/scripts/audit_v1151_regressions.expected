@@ -37,7 +37,7 @@ A09-4 _setstate_ without _getstate_: cannot serialize 'Half': it defines _setsta
 A09-4 ok
 A05-1 range(40000000): range too large
 A05-1 ok
-A10-3 Matrix.row(9): Matrix row index out of range
+A10-3 Matrix.row(9): Matrix row index 9 is out of range for axis 0 of shape [2, 2]
 A06-3 ok
 A06-3 sorted cyclic lists ended
 A06-3 mixed sort keys: type 'Integer' does not support the binary operator '<' with 'String'

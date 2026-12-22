@@ -4,4 +4,4 @@ threw: argument 'x' must be Number, got String
 threw: 'NegLen'._len_ must return a non-negative Integer, got -5
 threw 3 times: Tensor too large
 threw 2 times: matrix is singular (no inverse)
-threw: index out of range
+threw: take index -4 is out of range for axis 0 of shape [3, 2]

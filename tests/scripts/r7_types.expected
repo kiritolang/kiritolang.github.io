@@ -5,17 +5,17 @@ threw: compare() reltol and abstol must be non-negative, got -1.0 and 0.0
 threw: compare() reltol and abstol must be non-negative, got 1e-09 and -1.0
 threw 2 times: NaN cannot be used as a Dict or Set key (it is never equal to itself)
 threw: can only repeat String by an Integer
-threw: index must be Integer, not 'Bool'
+threw: String index must be Integer, not 'Bool'
 threw: format: argument 1 is not used
 threw: repeated Bytes too large
-threw: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw: 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
 threw: type 'List' does not support the binary operator '<' with 'Set'
 threw: type 'Set' does not support the binary operator '<' with 'List'
 threw: type 'Dict' does not support the binary operator '<' with 'Dict'
 threw: type 'List' takes exactly one index
 threw: type 'Dict' takes exactly one index
 threw: type 'Set' is not indexable
-threw: index out of range
+threw: List index -4 out of range for length 3
 threw 2 times: unhashable type 'List'
 threw: type 'Integer' does not support the binary operator '*' with 'V'
 threw: type 'Integer' does not support the binary operator '+' with 'V'

@@ -222,7 +222,7 @@ Function(cart, subtotal) -> Integer:
 Function(cart, subtotal) -> Integer:
     return cart[0]["nonexistent"]
 )KI"));
-        CHECK_THROWS_MSG(eng.checkout(cart), "key not found: nonexistent");
+        CHECK_THROWS_MSG(eng.checkout(cart), "Dict has no key 'nonexistent'");
     }
 
     // ---- determinism: the same cart + promotion set yields the same total every time ----

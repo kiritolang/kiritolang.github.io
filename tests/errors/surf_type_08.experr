@@ -1,1 +1,1 @@
-surf_type_08.ki:2:18: error: index must be Integer, not 'String'
+surf_type_08.ki:2:18: error: List index must be Integer, not 'String'

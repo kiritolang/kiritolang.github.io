@@ -18,39 +18,40 @@ var need = Function(method, names, values):
 # ---- sockets ----
 var FAMILIES = {"inet": "inet", "inet4": "inet", "ipv4": "inet", "inet6": "inet6", "ipv6": "inet6"}
 var TYPES = {"stream": "stream", "tcp": "stream", "dgram": "dgram", "udp": "dgram"}
-var familyOf = Function(name):
-    if _args.string(name, "family") not in FAMILIES:
+# `who` names the function and the parameter for a wrong type, as natively ("socket family").
+var familyOf = Function(name, who):
+    if _args.string(name, who) not in FAMILIES:
         throw "unknown address family '" + name + "' (expected 'inet' or 'inet6')"
     return FAMILIES[name]
-var typeOf = Function(name):
-    if _args.string(name, "type") not in TYPES:
+var typeOf = Function(name, who):
+    if _args.string(name, who) not in TYPES:
         throw "unknown socket type '" + name + "' (expected 'stream' or 'dgram')"
     return TYPES[name]
 var OPTIONS = ["reuseaddr", "broadcast", "keepalive", "rcvbuf", "sndbuf", "nodelay", "reuseport"]
 var READABLE_OPTIONS = OPTIONS + ["error", "type", "acceptconn"]
 var checkOption = Function(method, name, known):
-    if _args.string(name, "argument") not in known:
+    if _args.string(name, method + " option") not in known:
         throw method + ": unknown option '" + name + "' (valid: " + ", ".join(known) + ")"
-var checkPort = Function(port):
-    if _args.integer(port, "argument") < 0 or port > 65535:
+var checkPort = Function(port, who):
+    if _args.integer(port, who) < 0 or port > 65535:
         throw "port out of range: " + String(port) + " (must be 0-65535)"
 # A value for a C int.
-var checkInt = Function(v, what):
-    if _args.integer(v, "argument") < -2147483648 or v > 2147483647:
+var checkInt = Function(v, who, what):
+    if _args.integer(v, who) < -2147483648 or v > 2147483647:
         throw what + " out of range: " + String(v)
 # The C interface would stop at a NUL and look up a different name than the one the caller checked.
 var checkName = Function(name):
     if "\0" in name:
         throw "a host or service name must not contain a NUL byte"
-var checkHost = Function(host, failure):
-    if _args.string(host, "argument") == "":
+var checkHost = Function(host, who, failure):
+    if _args.string(host, who) == "":
         throw failure + " '': the name is empty"
     checkName(host)
 var checkPayload = Function(data, method):
     if type(data) != "String" and type(data) != "Bytes":
-        throw method + " expects a String or Bytes"
+        throw method + " expects a String or Bytes, got '" + type(data) + "'"
 var checkSize = Function(n, method):
-    if type(n) != "Missing" and _args.integer(n, "argument") < 0:
+    if type(n) != "Missing" and _args.integer(n, method + " n") < 0:
         throw method + " size must be non-negative"
 # Every operation on an open socket ends here.
 var transfer = Function(s, method):
@@ -61,7 +62,7 @@ var checkOpen = Function(s, method):
         throw method + ": socket is closed"
 var setFlag = Function(s, method, flag):
     need(method, ["flag"], [flag])
-    discard _args.boolean(flag, method)
+    discard _args.boolean(flag, method + " flag")
     transfer(s, method)
 
 class Socket:
@@ -72,17 +73,17 @@ class Socket:
         self._closed = False
     var connect = Function(self, host = MISSING, port = MISSING):
         need("connect", ["host", "port"], [host, port])
-        checkPort(port)
-        checkHost(host, "connect: could not resolve host")
+        checkPort(port, "connect port")
+        checkHost(host, "connect host", "connect: could not resolve host")
         transfer(self, "connect")
     var bind = Function(self, host = MISSING, port = MISSING):
         need("bind", ["host", "port"], [host, port])
         checkOpen(self, "bind")
-        checkPort(port)
-        checkName(_args.string(host, "argument"))
+        checkPort(port, "bind port")
+        checkName(_args.string(host, "bind host"))
         offline("bind")
     var listen = Function(self, backlog = 16):
-        checkInt(backlog, "listen: backlog")
+        checkInt(backlog, "listen backlog", "listen: backlog")
         transfer(self, "listen")
     var accept = Function(self): return transfer(self, "accept")
     var send = Function(self, data = MISSING):
@@ -92,8 +93,8 @@ class Socket:
     var sendto = Function(self, data = MISSING, host = MISSING, port = MISSING):
         need("sendto", ["data", "host", "port"], [data, host, port])
         checkPayload(data, "sendto")
-        checkPort(port)
-        checkHost(host, "sendto: could not resolve host")
+        checkPort(port, "sendto port")
+        checkHost(host, "sendto host", "sendto: could not resolve host")
         transfer(self, "sendto")
     var recv = Function(self, n = MISSING):
         checkSize(n, "recv")
@@ -104,19 +105,19 @@ class Socket:
     var recvall = Function(self): return transfer(self, "recvall")
     var settimeout = Function(self, seconds = MISSING):
         need("settimeout", ["seconds"], [seconds])
-        if not (_args.number(seconds, "settimeout") >= 0):
+        if not (_args.number(seconds, "settimeout seconds") >= 0):
             throw "settimeout: seconds must be >= 0"
         checkOpen(self, "settimeout")
     var shutdown = Function(self, how = "both"):
-        if _args.string(how, "argument") not in ["read", "r", "write", "w", "both", "rw", "readwrite"]:
+        if _args.string(how, "shutdown how") not in ["read", "r", "write", "w", "both", "rw", "readwrite"]:
             throw "shutdown: how must be 'read', 'write', or 'both' (got '" + how + "')"
         transfer(self, "shutdown")
     var getsockname = Function(self): return transfer(self, "getsockname")
     var getpeername = Function(self): return transfer(self, "getpeername")
     var setsockopt = Function(self, option = MISSING, value = MISSING):
         need("setsockopt", ["option", "value"], [option, value])
-        discard _args.string(option, "argument")
-        checkInt(value, "setsockopt: value")
+        discard _args.string(option, "setsockopt option")
+        checkInt(value, "setsockopt value", "setsockopt: value")
         checkOption("setsockopt", option, OPTIONS)
         transfer(self, "setsockopt")
     var getsockopt = Function(self, option = MISSING):
@@ -307,7 +308,7 @@ var sessionRequest = Function(session, method, url, options):
 # A Session's verb method: the native requires the URL, so a call without one is refused before it is checked.
 var verb = Function(session, name, method, url, options):
     need(name, ["url"], [url])
-    return sessionRequest(session, method, _args.string(url, "url"), options)
+    return sessionRequest(session, method, _args.string(url, name + " url"), options)
 class Session:
     var _init_ = Function(self):
         self.headers = {}
@@ -321,8 +322,8 @@ class Session:
     var options = Function(self, url = MISSING, options = None): return verb(self, "options", "OPTIONS", url, options)
     var request = Function(self, method = MISSING, url = MISSING, options = None):
         need("request", ["method", "url"], [method, url])
-        var checkedMethod = _args.string(method, "method")   # the first bad argument is the one named
-        return sessionRequest(self, checkedMethod, _args.string(url, "url"), options)
+        var checkedMethod = _args.string(method, "request method")   # the first bad argument is the one named
+        return sessionRequest(self, checkedMethod, _args.string(url, "request url"), options)
     var _str_ = Function(self): return "<Session>"
     var _inspectmembers_ = Function(self):
         var verbs = ["get", "post", "put", "delete", "patch", "head", "options"]

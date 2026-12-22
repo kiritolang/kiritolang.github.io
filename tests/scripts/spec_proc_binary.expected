@@ -1,7 +1,7 @@
-throws: input expects a String or Bytes
-throws: input expects a String or Bytes
-throws: input expects a String or Bytes
+throws: createprocess input expects a String or Bytes, got 'Integer'
+throws: createprocess input expects a String or Bytes, got 'List'
+throws: createprocess input expects a String or Bytes, got 'Dict'
 throws: createprocess argument expected String, got 'Integer'
-throws: binary expected Bool, got 'Integer'
-throws: binary expected Bool, got 'Integer'
+throws: createprocess binary expected Bool, got 'Integer'
+throws: createprocess binary expected Bool, got 'Integer'
 spec_proc_binary: 82 checks passed

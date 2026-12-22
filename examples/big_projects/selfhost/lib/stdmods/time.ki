@@ -22,7 +22,7 @@ var datetime = Function(timestamp = None) -> DateTime:
         return now()
     if type(timestamp) == "Integer":      # exact, where a Float is not
         return _time.DateTime(timestamp)
-    return _time.DateTime(_time.wholeSeconds(_args.number(timestamp, "datetime timestamp"), "datetime", ["a timestamp", "timestamp out of representable range"]))
+    return _time.DateTime(_time.wholeSeconds(_args.number(timestamp, "datetime timestamp"), "datetime", ["a timestamp", Function(v): return "timestamp out of representable range"]))
 
 # Components out of range carry over: month 13 is January of the next year.
 var make = Function(year: Integer, month: Integer, day: Integer, hour: Integer = 0, minute: Integer = 0, second: Integer = 0) -> DateTime:

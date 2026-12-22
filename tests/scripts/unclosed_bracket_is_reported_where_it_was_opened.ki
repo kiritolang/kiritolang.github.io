@@ -1,0 +1,41 @@
+# A bracket still open at the end of the source is reported at the bracket that was opened ('(' was never closed,
+# at its line:column), not at the end of the file: the innermost one when several are open, wherever the source
+# goes on below it. A closer that does not match is the parser's to report at the closer, an error before the end
+# inside a bracket is reported where it is, and a source whose brackets all close runs. Each case runs in a child.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+
+var dir = kc.scratch("unclosed_bracket")
+var program = path.join(dir, "prog.ki")
+var run = Function(source):
+    with io.open(program, "w") as f:
+        discard f.write(source)
+    var r = sys.createprocess(kc.command + [program])
+    return [r["code"], r["stdout"].strip(), r["stderr"].replace(program, "<prog>").strip()]
+
+for source in [
+        "var x = (1 + 2\n",                               # ( at 1:9
+        "var xs = [1,\n    2,\n    3\n",                   # [ at 1:10, the file goes on three lines
+        "var d = {\"a\":\n    1\n",                       # {
+        "var io = import(\"io\")\nio.print(len([1, 2]\nvar y = 2\n",   # [ closed: len( at 2:13, inside print(
+        "f(g(1), [2,\n",                                  # the innermost: [ at 1:9
+        "f(g(1), [2]\n",                                  # [ closed: the outer ( at 1:2
+        "var x = (1",                                     # no final line break
+        "var s = \"é\" + (1\n",                           # columns count characters
+        "var x = 1\n\n\n    # a comment (\nvar y = (\n\n",  # a bracket in a comment opens nothing
+        "var s = f\"{(1 + 2}\"\n",                        # inside an f-string hole: its place in the file
+        "var s = \"\"\"abc\n",                            # a triple-quoted string: at its opening quotes
+        "var x = (1]\n",                                  # a closer that does not match: at the closer
+        "var x = 1)\n",                                   # a closer with nothing open
+        "var x = (1 $\n",                                 # an error before the end inside a bracket
+        "var x = (\"abc\n",                               # an unterminated one-line string inside a bracket
+        "var io = import(\"io\")\nio.print([1,\n  (2 +\n   3)], {\"k\":\n 4})\n"]:   # all closed: runs
+    io.print(run(source))
+
+# The REPL asks for another line inside an open bracket; at the end of the input the bracket is reported where it
+# was opened.
+var r = sys.createprocess(kc.command, input = "var y = [1,\n(2\n")
+io.print(r["code"], r["stderr"].strip())
+discard path.rmtree(dir)

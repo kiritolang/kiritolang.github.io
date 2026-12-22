@@ -68,9 +68,9 @@ assert "abcde"[1:3] == "bc" and "abcde"[:2] == "ab" and "abcde"[2:] == "cde", "s
 assert "abcde"[::-1] == "edcba" and "café"[::-1] == "éfac", "reverse slice (code points)"
 assert "abcdef"[::2] == "ace" and "abcdef"[1::2] == "bdf", "step slice"
 assert "abc"[10:20] == "" and "abc"[-100:] == "abc", "out-of-range slice clamps"
-assert raises_msg(Function(): return "abc"[10], "index out of range"), "index OOB raises"
-assert raises_msg(Function(): return "abc"[-10], "index out of range"), "negative index OOB raises"
-assert raises_msg(Function(): return "abc"["x"], "index must be Integer"), "non-Integer index raises"
+assert raises_msg(Function(): return "abc"[10], "String index 10 out of range for length 3"), "index OOB raises"
+assert raises_msg(Function(): return "abc"[-10], "String index -10 out of range for length 3"), "negative index OOB raises"
+assert raises_msg(Function(): return "abc"["x"], "String index must be Integer, not 'String'"), "non-Integer index raises"
 
 # ============================================================ iteration
 var chars = []
@@ -114,7 +114,7 @@ assert raises_msg(Function(): return "abc".split(""), "empty separator"), "split
 assert ", ".join(["a", "b", "c"]) == "a, b, c", "join"
 assert "".join(["a", "b"]) == "ab" and "-".join([]) == "" and "-".join(["solo"]) == "solo", "join edge"
 assert ",".join("abc") == "a,b,c", "join iterates a String"
-assert raises_msg(Function(): return "-".join([1, 2]), "join requires a String"), "join non-String elem raises"
+assert raises_msg(Function(): return "-".join([1, 2]), "join element expected String, got 'Integer'"), "join non-String elem raises"
 
 # ============================================================ replace
 assert "Ho Ho Ho".replace("Ho", "X") == "X X X", "replace all"
@@ -123,7 +123,7 @@ assert "aaa".replace("a", "b", 0) == "aaa", "replace count 0 = no-op"
 assert "aaa".replace("x", "y") == "aaa", "replace absent"
 assert "abc".replace("", "-") == "-a-b-c-", "replace empty pattern at every boundary"
 assert "abc".replace("", "-", 2) == "-a-bc", "replace empty pattern with count"
-assert raises_msg(Function(): return "a".replace(5, "x"), "replace requires a String"), "replace non-String raises"
+assert raises_msg(Function(): return "a".replace(5, "x"), "replace old expected String, got 'Integer'"), "replace non-String raises"
 
 # ============================================================ startswith / endswith
 assert "hello".startswith("he") and not "hello".startswith("lo"), "startswith"
@@ -170,9 +170,9 @@ assert "hi".ljust(1) == "hi" and "hi".center(0) == "hi", "width <= len returns u
 assert "héllo".ljust(8, "-") == "héllo---", "ljust pads by code-point width"
 assert "42".zfill(5) == "00042" and "-42".zfill(5) == "-0042" and "+42".zfill(5) == "+0042", "zfill sign-aware"
 assert "abc".zfill(2) == "abc", "zfill width <= len"
-assert raises_msg(Function(): return "x".ljust("y"), "expects an Integer width"), "ljust non-Integer width raises"
+assert raises_msg(Function(): return "x".ljust("y"), "ljust width expected Integer, got 'String'"), "ljust non-Integer width raises"
 assert raises_msg(Function(): return "x".ljust(5, "ab"), "single character"), "ljust multi-char fill raises"
-assert raises_msg(Function(): return "x".zfill("y"), "expects an Integer width"), "zfill non-Integer raises"
+assert raises_msg(Function(): return "x".zfill("y"), "zfill width expected Integer, got 'String'"), "zfill non-Integer raises"
 
 # ============================================================ partition / rpartition
 assert "a-b-c".partition("-") == ["a", "-", "b-c"], "partition first"
@@ -189,7 +189,7 @@ assert "abc".levenshtein("abc") == 0 and "abc".levenshtein("") == 3 and "".leven
 assert "é😀".levenshtein("e😀") == 1, "levenshtein by code point"
 assert "abc".levenshtein(["abd", "xyz", "abc"]) == [1, 3, 0], "levenshtein over List"
 assert raises_msg(Function(): return "abc".levenshtein(5), "expects a String or a List"), "levenshtein bad arg raises"
-assert raises_msg(Function(): return "abc".levenshtein([1]), "must contain only Strings"), "levenshtein bad list raises"
+assert raises_msg(Function(): return "abc".levenshtein([1]), "levenshtein: the List must contain only Strings, got 'Integer'"), "levenshtein bad list raises"
 
 # ============================================================ encode  (String -> Bytes)
 assert "Hi".encode().hex() == "4869", "encode utf-8 default"
@@ -203,7 +203,7 @@ assert "ab".apply(Function(c): return c + c) == "aabb", "apply expands"
 assert "abc".apply(Function(c): return c if c != "b" else "") == "ac", "apply can drop"
 assert "".apply(Function(c): return c) == "", "apply empty"
 assert "aBc".apply(Function(c): return c.upper()) == "ABC", "apply transforms"
-assert raises_msg(Function(): return "a".apply(Function(c): return 5), "result must be a String"), "apply non-String result raises"
+assert raises_msg(Function(): return "a".apply(Function(c): return 5), "String apply result expected String, got 'Integer'"), "apply non-String result raises"
 assert raises_msg(Function(): return "a".apply(), "missing required argument 'fn'"), "apply no-arg raises"
 
 # ============================================================ .format() (positional {} / {N} only)
@@ -216,8 +216,8 @@ assert "{}".format(42) == "42" and "{}".format([1, "a"]) == "[1, 'a']", "format 
 # .format() does NOT support named fields or format specs (docs say use f-string / format()).
 assert raises_msg(Function(): return "{x}".format(1), "format field must be an index"), "format named field rejected"
 assert raises_msg(Function(): return "{".format(), "unmatched '{'"), "format unmatched brace raises"
-assert raises_msg(Function(): return "{}".format(), "index out of range"), "format too few args raises"
-assert raises_msg(Function(): return "{5}".format(1), "index out of range"), "format index OOB raises"
+assert raises_msg(Function(): return "{}".format(), "format index 0 out of range for 0 argument(s)"), "format too few args raises"
+assert raises_msg(Function(): return "{5}".format(1), "format index 5 out of range for 1 argument(s)"), "format index OOB raises"
 
 # ============================================================ str-vs-repr distinction
 assert String("hi") == "hi", "String(s) is raw text"

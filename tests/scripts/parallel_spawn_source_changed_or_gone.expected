@@ -1,4 +1,4 @@
 unchanged -> 42
 no function there !! parallel: worker thrown: parallel.spawn: could not locate the spawned function in '<module>.ki'
-does not parse !! parallel: worker thrown: <module>.ki:2:1: expected a type name after ':'
+does not parse !! parallel: worker thrown: <module>.ki:1:20: '(' was never closed
 file removed !! parallel: worker thrown: parallel.spawn: cannot read source file '<module>.ki' (the spawned function must be defined in a loadable .ki file)

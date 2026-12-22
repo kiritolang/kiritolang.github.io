@@ -21,15 +21,15 @@ threw: type 'Bool' does not support the binary operator '**' with 'Integer'
 threw: type 'Bool' does not support the unary operator '-'
 threw: abs expects a number
 threw: round expects a number
-threw: sum expects numbers
+threw: sum expects numbers, got 'Bool'
 threw 3 times: type 'Bool' does not support the binary operator '<' with 'Bool'
 threw: type 'Bool' does not support the binary operator '//' with 'Integer'
 threw: type 'Bool' does not support the binary operator '**' with 'Integer'
 threw: type 'None' does not support the binary operator '+' with 'Integer'
 threw: type 'None' does not support the binary operator '<' with 'Integer'
 threw 2 times: abs expects a number
-threw: cannot round infinity to Integer
-threw: cannot round NaN to Integer
+threw: round: cannot convert infinity to Integer
+threw: round: cannot convert NaN to Integer
 threw: round expects a number
 threw: round ndigits must be an Integer
 threw: type 'String' does not support the binary operator '//' with 'Integer'

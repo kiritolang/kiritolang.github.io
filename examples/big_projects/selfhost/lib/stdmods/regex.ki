@@ -11,9 +11,10 @@ var S = DOTALL
 
 var _programs = {}                        # [flags, pattern] as text -> its program, shared by all its uses
 var _MAX_PROGRAMS = 256
-var compile = Function(pattern: String, flags: Integer = 0) -> Regex:
-    discard _args.string(pattern, "pattern")
-    if _args.integer(flags, "flags") < 0 or flags > IGNORECASE + MULTILINE + DOTALL:
+# compile, for the function `fn` that a wrong argument names, as natively ("match pattern expected String, ...").
+var _compile = Function(pattern, flags, fn) -> Regex:
+    discard _args.string(pattern, fn + " pattern")
+    if _args.integer(flags, fn + " flags") < 0 or flags > IGNORECASE + MULTILINE + DOTALL:
         throw "unknown regex flags " + String(flags)
     var key = String(flags) + ":" + pattern
     if key not in _programs:
@@ -22,18 +23,19 @@ var compile = Function(pattern: String, flags: Integer = 0) -> Regex:
             _programs.clear()
         _programs[key] = program
     return _regex.Regex(_programs[key], pattern)
+var compile = Function(pattern: String, flags: Integer = 0) -> Regex: return _compile(pattern, flags, "compile")
 
 # A pattern that matches exactly `s`.
 var escape = Function(s: String) -> String:
     var literal = Function(c): return c if c in _regex.NAME_CHARACTERS or ord(c) > 127 else "\\" + c
-    return "".join(map(literal, _args.string(s, "escape")))
+    return "".join(map(literal, _args.string(s, "escape s")))
 
-var match = Function(pattern: String, string: String, flags: Integer = 0): return compile(pattern, flags).match(string)
-var search = Function(pattern: String, string: String, flags: Integer = 0): return compile(pattern, flags).search(string)
-var fullmatch = Function(pattern: String, string: String, flags: Integer = 0): return compile(pattern, flags).fullmatch(string)
-var findall = Function(pattern: String, string: String, flags: Integer = 0) -> List: return compile(pattern, flags).findall(string)
-var finditer = Function(pattern: String, string: String, flags: Integer = 0) -> List: return compile(pattern, flags).finditer(string)
+var match = Function(pattern: String, string: String, flags: Integer = 0): return _compile(pattern, flags, "match").match(string)
+var search = Function(pattern: String, string: String, flags: Integer = 0): return _compile(pattern, flags, "search").search(string)
+var fullmatch = Function(pattern: String, string: String, flags: Integer = 0): return _compile(pattern, flags, "fullmatch").fullmatch(string)
+var findall = Function(pattern: String, string: String, flags: Integer = 0) -> List: return _compile(pattern, flags, "findall").findall(string)
+var finditer = Function(pattern: String, string: String, flags: Integer = 0) -> List: return _compile(pattern, flags, "finditer").finditer(string)
 var split = Function(pattern: String, string: String, maxsplit: Integer = 0, flags: Integer = 0) -> List:
-    return compile(pattern, flags).split(string, maxsplit)
+    return _compile(pattern, flags, "split").split(string, maxsplit)
 var sub = Function(pattern: String, repl, string: String, count: Integer = 0, flags: Integer = 0) -> String:
-    return compile(pattern, flags).sub(repl, string, count)
+    return _compile(pattern, flags, "sub").sub(repl, string, count)

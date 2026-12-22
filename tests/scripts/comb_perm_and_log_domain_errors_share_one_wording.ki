@@ -1,0 +1,70 @@
+# comb and perm of math (Integers) and int (BigInts) check their counts with one rule and one wording, n first, naming
+# the value; math's argument types are named as math's other functions name them. The logarithms' domain errors are
+# worded alike: the function and the argument it got.
+var io = import("io")
+var math = import("math")
+var int = import("int")
+
+var show = Function(label, f):
+    try:
+        io.print(label + " -> " + String(f()))
+    catch as e:
+        io.print(label + " !! " + String(e))
+
+var modules = {"math": math, "int": int}
+for name, m in modules.items():
+    show(name + ".comb(-1, 2)", Function(): return m.comb(-1, 2))
+    show(name + ".comb(3, -2)", Function(): return m.comb(3, -2))
+    show(name + ".comb(-1, -2)", Function(): return m.comb(-1, -2))
+    show(name + ".perm(-3, 1)", Function(): return m.perm(-3, 1))
+    show(name + ".perm(3, -1)", Function(): return m.perm(3, -1))
+    show(name + ".perm(-9223372036854775807, -1)", Function(): return m.perm(-9223372036854775807, -1))
+    show(name + ".comb(3, 5)", Function(): return m.comb(3, 5))
+    show(name + ".comb(0, 0)", Function(): return m.comb(0, 0))
+    show(name + ".comb(10, 3)", Function(): return m.comb(10, 3))
+    show(name + ".perm(5, 2)", Function(): return m.perm(5, 2))
+    show(name + ".perm(5, 0)", Function(): return m.perm(5, 0))
+    show(name + ".perm(3, 5)", Function(): return m.perm(3, 5))
+show("int.comb(-(2 ** 100), 1)", Function(): return int.comb(-int.BigInt(2) ** 100, 1))
+show("int.perm(3, -(2 ** 70))", Function(): return int.perm(3, -int.BigInt(2) ** 70))
+show("int.comb(100, 50)", Function(): return int.comb(100, 50))
+show("math.perm(5)", Function(): return math.perm(5))
+show("math.perm(-5)", Function(): return math.perm(-5))
+show("math.comb(1.5, 1)", Function(): return math.comb(1.5, 1))
+show("math.comb(5, True)", Function(): return math.comb(5, True))
+show("math.perm(5, 2.0)", Function(): return math.perm(5, 2.0))
+show("math.perm(\"5\")", Function(): return math.perm("5"))
+show("math.comb(\"a\", -1)", Function(): return math.comb("a", -1))
+show("math.comb(100, 50)", Function(): return math.comb(100, 50))
+show("math.perm(30, 20)", Function(): return math.perm(30, 20))
+show("math.perm(21)", Function(): return math.perm(21))
+show("math.perm(20)", Function(): return math.perm(20))
+show("math.comb(66, 33)", Function(): return math.comb(66, 33))
+show("math.comb(67, 33)", Function(): return math.comb(67, 33))
+
+# The logarithms, and the other domain errors of math, in one wording.
+var nan = Float("nan")
+var inf = Float("inf")
+for x in [0, -0.0, -1, -inf]:
+    show("log(" + String(x) + ")", Function(): return math.log(x))
+    show("log2(" + String(x) + ")", Function(): return math.log2(x))
+    show("log10(" + String(x) + ")", Function(): return math.log10(x))
+for x in [-1, -2.5, -inf]:
+    show("log1p(" + String(x) + ")", Function(): return math.log1p(x))
+show("log(0, 1)", Function(): return math.log(0, 1))
+for base in [1, 0, -2, 1.0, -inf]:
+    show("log(8, " + String(base) + ")", Function(): return math.log(8, base))
+show("log(8, 2)", Function(): return math.log(8, 2))
+show("log(1)", Function(): return math.log(1))
+show("log(e, None)", Function(): return math.log(math.e, None))
+show("log(nan)", Function(): return math.log(nan))
+show("log(8, nan)", Function(): return math.log(8, nan))
+show("log(inf)", Function(): return math.log(inf))
+show("log1p(-0.5)", Function(): return math.log1p(-0.5))
+show("log2(0.5)", Function(): return math.log2(0.5))
+show("sqrt(-1)", Function(): return math.sqrt(-1))
+show("acosh(0.5)", Function(): return math.acosh(0.5))
+show("gamma(0)", Function(): return math.gamma(0))
+show("fmod(1, 0)", Function(): return math.fmod(1, 0))
+show("fmod(inf, 1)", Function(): return math.fmod(inf, 1))
+show("fmod(nan, 0)", Function(): return math.fmod(nan, 0))

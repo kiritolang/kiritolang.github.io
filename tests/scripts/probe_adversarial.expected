@@ -7,6 +7,6 @@ threw: range too large
 threw: division by zero
 threw: integer division by zero
 threw: integer modulo by zero
-threw: index out of range
+threw: List index 99 out of range for length 2
 threw: Dict has no key 'z'
-threw: index out of range
+threw: String index 100 out of range for length 3

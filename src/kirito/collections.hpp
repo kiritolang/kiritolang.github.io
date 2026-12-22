@@ -235,10 +235,10 @@ private:
 
 // Hash-bucketed mapping. Keys must be hashable; lookup hashes then compares with the value
 // protocol's equals within the bucket.
-// The one error of every read of a key a Dict lacks: Kirito's d[k], Value::at on a Dict, and the C++ Dict::at.
-// `keyText` is String(key).
-inline KiritoError dictMissingKey(const std::string& keyText) {
-    return KiritoError("Dict has no key '" + keyText + "'");
+// The one error of every use of a key a Dict lacks: Kirito's d[k], Value::at on a Dict, and the C++ Dict::at, and with
+// the `operation` in front, d.pop(k) and d.remove(k). `keyText` is String(key).
+inline KiritoError dictMissingKey(const std::string& keyText, const std::string& operation = "") {
+    return KiritoError((operation.empty() ? "" : operation + ": ") + "Dict has no key '" + keyText + "'");
 }
 
 class DictVal : public Object {

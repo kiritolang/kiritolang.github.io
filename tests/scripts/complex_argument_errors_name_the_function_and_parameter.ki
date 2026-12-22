@@ -1,0 +1,100 @@
+# Every argument error of the complex module names the function and the parameter, and the type it got, in the form of
+# math's ("sqrt x expected a number, got 'String'"); an operand of Complex arithmetic that is no number gets the
+# operator's message, as for every other type. The good calls around them still work.
+var io = import("io")
+var complex = import("complex")
+var matrix = import("matrix")
+
+var show = Function(label, f):
+    try:
+        io.print(label + " -> " + String(f()))
+    catch as e:
+        io.print(label + " !! " + String(e))
+
+# The functions of one Complex argument, each with a bad argument of three types, and a good one.
+var unary = {"exp": complex.exp, "log": complex.log, "log10": complex.log10, "sqrt": complex.sqrt, "cbrt": complex.cbrt,
+    "sin": complex.sin, "cos": complex.cos, "tan": complex.tan, "asin": complex.asin, "acos": complex.acos,
+    "atan": complex.atan, "sinh": complex.sinh, "cosh": complex.cosh, "tanh": complex.tanh, "asinh": complex.asinh,
+    "acosh": complex.acosh, "atanh": complex.atanh, "modulus": complex.modulus, "abs": complex.abs,
+    "phase": complex.phase, "argument": complex.argument, "norm2": complex.norm2, "conjugate": complex.conjugate}
+for name, f in unary.items():
+    show(name + "(\"x\")", Function(): return f("x"))
+    show(name + "(None)", Function(): return f(None))
+    show(name + "(True)", Function(): return f(True))
+# A good argument of each accepted kind: Complex, Integer, Float.
+show("modulus(3+4i)", Function(): return complex.modulus(complex.of(3, 4)))
+show("modulus(-5)", Function(): return complex.modulus(-5))
+show("abs(2.5)", Function(): return complex.abs(2.5))
+show("norm2(1+1i)", Function(): return complex.norm2(complex.of(1, 1)))
+show("conjugate(1+2i)", Function(): return complex.conjugate(complex.of(1, 2)))
+show("exp(0)", Function(): return complex.exp(0))
+show("sqrt(-4)", Function(): return complex.sqrt(-4))
+
+# Two arguments: the first bad one is named.
+show("pow(\"a\", \"b\")", Function(): return complex.pow("a", "b"))
+show("pow(2, [1])", Function(): return complex.pow(2, [1]))
+show("pow(1i, 2)", Function(): return complex.pow(complex.i, 2))
+show("of(\"a\", \"b\")", Function(): return complex.of("a", "b"))
+show("of(1, None)", Function(): return complex.of(1, None))
+show("Complex(\"a\")", Function(): return complex.Complex("a"))
+show("Complex(1, \"b\")", Function(): return complex.Complex(1, "b"))
+show("real(\"a\")", Function(): return complex.real("a"))
+show("real(7)", Function(): return complex.real(7))
+show("polar(\"r\", 0)", Function(): return complex.polar("r", 0))
+show("polar(1, \"t\")", Function(): return complex.polar(1, "t"))
+show("compare", Function(): return complex.of(1, 2).compare("x"))
+show("compare ok", Function(): return complex.of(1, 2).compare(complex.of(1, 2)))
+
+# The matrix constructors of both modules, which share their wording.
+for m in [complex, matrix]:
+    var name = "complex" if m == complex else "matrix"
+    show(name + ".zeros(\"a\", 1)", Function(): return m.zeros("a", 1))
+    show(name + ".zeros(1, 2.0)", Function(): return m.zeros(1, 2.0))
+    show(name + ".ones(None, 1)", Function(): return m.ones(None, 1))
+    show(name + ".ones(1, \"b\")", Function(): return m.ones(1, "b"))
+    show(name + ".identity(\"n\")", Function(): return m.identity("n"))
+    show(name + ".zeros(-1, 1)", Function(): return m.zeros(-1, 1))
+    show(name + ".identity(2)", Function(): return m.identity(2))
+show("complex.Matrix([[1, \"x\"]])", Function(): return complex.Matrix([[1, "x"]]))
+show("complex.vector([None])", Function(): return complex.vector([None]))
+show("ComplexMatrix set", Function(): return complex.zeros(1, 1).set(0, 0, "x"))
+var assignList = Function():
+    var cm = complex.zeros(1, 1)
+    cm[0, 0] = [1]
+    return cm
+show("ComplexMatrix [0, 0] =", assignList)
+
+# State with a part of the wrong type names the class, the hook and the part.
+show("ComplexMatrix _setstate_ rows", Function(): return complex.zeros(1, 1)._setstate_(["1", 1, []]))
+show("ComplexMatrix _setstate_ cols", Function(): return complex.zeros(1, 1)._setstate_([1, None, []]))
+show("ComplexMatrix _setstate_ re", Function(): return complex.zeros(1, 1)._setstate_([1, 1, [["x", 0.0]]]))
+show("ComplexMatrix _setstate_ im", Function(): return complex.zeros(1, 1)._setstate_([1, 1, [[0.0, "y"]]]))
+show("Matrix _setstate_ rows", Function(): return matrix.zeros(1, 1)._setstate_([1.5, 1, [0.0]]))
+show("Matrix _setstate_ element", Function(): return matrix.zeros(1, 1)._setstate_([1, 1, ["z"]]))
+
+# Arithmetic: a non-number operand is refused with the operator's message; numbers of every kind work.
+var z = complex.of(1, 2)
+show("z + \"s\"", Function(): return z + "s")
+show("z - \"s\"", Function(): return z - "s")
+show("z * \"s\"", Function(): return z * "s")
+show("z / \"s\"", Function(): return z / "s")
+show("z ** \"s\"", Function(): return z ** "s")
+show("z % \"s\"", Function(): return z % "s")
+show("z // \"s\"", Function(): return z // "s")
+show("z + None", Function(): return z + None)
+show("z * [1]", Function(): return z * [1])
+show("z % 2", Function(): return z % 2)
+show("z < 1", Function(): return z < 1)
+show("z + 1", Function(): return z + 1)
+show("z * 2.5", Function(): return z * 2.5)
+show("z / 1i", Function(): return z / complex.i)
+show("ComplexMatrix * \"s\"", Function(): return complex.identity(2) * "s")
+show("ComplexMatrix * None", Function(): return complex.identity(2) * None)
+show("ComplexMatrix * Matrix", Function(): return complex.identity(2) * matrix.identity(2))
+show("ComplexMatrix * 2", Function(): return complex.identity(2) * 2)
+show("ComplexMatrix * 1i", Function(): return complex.identity(2) * complex.i)
+show("Matrix * \"s\"", Function(): return matrix.identity(2) * "s")
+show("Matrix * 1i", Function(): return matrix.identity(2) * complex.i)
+show("Matrix * ComplexMatrix", Function(): return matrix.identity(2) * complex.identity(2))
+show("Matrix * 3", Function(): return matrix.identity(2) * 3)
+show("Matrix * 0.5", Function(): return matrix.identity(2) * 0.5)

@@ -1,0 +1,59 @@
+floor(1e+20) !! floor: result 1e+20 is out of Integer range
+floor(-1e+20) !! floor: result -1e+20 is out of Integer range
+floor(9.3e+18) !! floor: result 9.3e+18 is out of Integer range
+floor(-9.3e+18) !! floor: result -9.3e+18 is out of Integer range
+floor(1e+300) !! floor: result 1e+300 is out of Integer range
+floor(9.22337203685478e+18) !! floor: result 9.22337203685478e+18 is out of Integer range
+floor(nan) !! floor: cannot convert NaN to Integer
+floor(inf) !! floor: cannot convert infinity to Integer
+floor(-inf) !! floor: cannot convert infinity to Integer
+floor(-9223372036854775808.0) -> -9223372036854775808
+floor(9223372036854774784.0) -> 9223372036854774784
+floor(2.5) -> 2
+floor(-2.5) -> -3
+ceil(1e+20) !! ceil: result 1e+20 is out of Integer range
+ceil(-1e+20) !! ceil: result -1e+20 is out of Integer range
+ceil(9.3e+18) !! ceil: result 9.3e+18 is out of Integer range
+ceil(-9.3e+18) !! ceil: result -9.3e+18 is out of Integer range
+ceil(1e+300) !! ceil: result 1e+300 is out of Integer range
+ceil(9.22337203685478e+18) !! ceil: result 9.22337203685478e+18 is out of Integer range
+ceil(nan) !! ceil: cannot convert NaN to Integer
+ceil(inf) !! ceil: cannot convert infinity to Integer
+ceil(-inf) !! ceil: cannot convert infinity to Integer
+ceil(-9223372036854775808.0) -> -9223372036854775808
+ceil(9223372036854774784.0) -> 9223372036854774784
+ceil(2.5) -> 3
+ceil(-2.5) -> -2
+round(1e+20) !! round: result 1e+20 is out of Integer range
+round(-1e+20) !! round: result -1e+20 is out of Integer range
+round(9.3e+18) !! round: result 9.3e+18 is out of Integer range
+round(-9.3e+18) !! round: result -9.3e+18 is out of Integer range
+round(1e+300) !! round: result 1e+300 is out of Integer range
+round(9.22337203685478e+18) !! round: result 9.22337203685478e+18 is out of Integer range
+round(nan) !! round: cannot convert NaN to Integer
+round(inf) !! round: cannot convert infinity to Integer
+round(-inf) !! round: cannot convert infinity to Integer
+round(-9223372036854775808.0) -> -9223372036854775808
+round(9223372036854774784.0) -> 9223372036854774784
+round(2.5) -> 3
+round(-2.5) -> -3
+Integer(1e+20) !! Integer: result 1e+20 is out of Integer range
+Integer(-1e+20) !! Integer: result -1e+20 is out of Integer range
+Integer(9.3e+18) !! Integer: result 9.3e+18 is out of Integer range
+Integer(-9.3e+18) !! Integer: result -9.3e+18 is out of Integer range
+Integer(1e+300) !! Integer: result 1e+300 is out of Integer range
+Integer(9.22337203685478e+18) !! Integer: result 9.22337203685478e+18 is out of Integer range
+Integer(nan) !! Integer: cannot convert NaN to Integer
+Integer(inf) !! Integer: cannot convert infinity to Integer
+Integer(-inf) !! Integer: cannot convert infinity to Integer
+Integer(-9223372036854775808.0) -> -9223372036854775808
+Integer(9223372036854774784.0) -> 9223372036854774784
+Integer(2.5) -> 2
+Integer(-2.5) -> -2
+floor(-9223372036854775808.5) -> -9223372036854775808
+round(9223372036854775807) -> 9223372036854775807
+round(1e20, 2) -> 1e+20
+add(1e30) !! add/sub: result 1e+30 is out of Integer range
+sub(-1e30) !! add/sub: result -1e+30 is out of Integer range
+add(nan) !! add/sub: cannot convert NaN to Integer
+add(1.5) -> 1

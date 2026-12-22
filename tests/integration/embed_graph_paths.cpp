@@ -193,7 +193,7 @@ Function(edge : Dict) -> Float:
 Function(edge : Dict) -> Float:
     return edge["distance"]
 )KI");
-        CHECK_THROWS_MSG(g.shortest("A", "D", keyModel), "key not found: distance");
+        CHECK_THROWS_MSG(g.shortest("A", "D", keyModel), "Dict has no key 'distance'");
     }
 
     return RUN_TESTS();

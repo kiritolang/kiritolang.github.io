@@ -945,14 +945,16 @@ void argumentHelpers() {
     RootScope rs(vm);
     Handle s = rs.add(vm.makeString("text")), i = vm.makeInt(3), b = rs.add(Bytes(vm, std::string("\x01\x02", 2)));
     CHECK(argString(vm, s, "who") == "text" && argInt(vm, i, "who") == 3);
-    CHECK_THROWS_MSG(argString(vm, i, "open"), "open expects a String");
-    CHECK_THROWS_MSG(argInt(vm, s, "range"), "range expects an Integer");
-    CHECK_THROWS_MSG(argInt(vm, vm.makeBool(true), "range"), "range expects an Integer");
+    CHECK_THROWS_MSG(argString(vm, i, "open"), "open expects a String, got 'Integer'");
+    CHECK_THROWS_MSG(argInt(vm, s, "range"), "range expects an Integer, got 'String'");
+    CHECK_THROWS_MSG(argInt(vm, vm.makeBool(true), "range"), "range expects an Integer, got 'Bool'");
     std::vector<Handle> two{i, i};
     requireArgs(two, 2, "pair");
     CHECK_THROWS_MSG(requireArgs(two, 3, "triple"), "triple() takes at least 3 positional argument(s) but 2 given");
     CHECK(argStringOrBytes(vm, s, "hash") == "text" && argStringOrBytes(vm, b, "hash") == std::string("\x01\x02", 2));
-    CHECK_THROWS_MSG(argStringOrBytes(vm, i, "hash"), "hash expects a String or Bytes");
+    CHECK_THROWS_MSG(argStringOrBytes(vm, i, "hash"), "hash expects a String or Bytes, got 'Integer'");
+    // throwArgExpects: the one "expects" message a native module gives for its own kinds of argument.
+    CHECK_THROWS_MSG(throwArgExpects("frob mode", "a Bool or None", vm.arena().deref(b)), "frob mode expects a Bool or None, got 'Bytes'");
     requireNoNulPath("plain/path.txt", "open");
     requireNoNulPath("", "open");
     CHECK_THROWS_MSG(requireNoNulPath(std::string("safe.txt\0.sh", 12), "open"), "open: embedded NUL byte in path");

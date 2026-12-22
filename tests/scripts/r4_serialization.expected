@@ -22,7 +22,7 @@ threw: JSON parse error: invalid \u escape (expected hex digits) at byte 1
 threw: JSON parse error: trailing characters after JSON value at byte 4
 threw: JSON parse error: unexpected character '/' at byte 0
 threw: JSON parse error: unexpected character '﻿' at byte 0
-threw: json.parse expected String, got 'Integer'
+threw: json.parse text expected String, got 'Integer'
 threw: JSON parse error: nesting too deep at byte 1000
 threw: JSON parse error: nesting too deep at byte 5000
 threw: cannot serialize a cyclic structure to JSON

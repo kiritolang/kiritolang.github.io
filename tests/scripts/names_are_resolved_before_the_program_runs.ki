@@ -33,7 +33,7 @@ for source in [
     io.print(compile(source))
 
 # the nesting bound differs between builds (lower under the sanitizers), so only the message is printed
-var deepbrackets = "[" * 6000
+var deepbrackets = "[" * 6000 + "]" * 6000
 var deepparens = "(" * 6000 + "1" + ")" * 6000
 for source in [deepbrackets, deepparens]:
     var r = compile(source)

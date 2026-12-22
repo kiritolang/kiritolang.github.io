@@ -4,25 +4,25 @@ tensordot(a, a, -1) -> tensordot: the axis count must be non-negative
 tensordot axes [[1], [0]] = [[7.0, 10.0], [15.0, 22.0]]
 tensordot axes [[-1], [0]] = [[7.0, 10.0], [15.0, 22.0]]
 tensordot axes [[1], [0, 1]] -> tensordot: the two axis lists must have equal length
-tensordot axes [[2], [0]] -> tensordot: axis out of range
-tensordot axes [[-3], [0]] -> tensordot: axis out of range
+tensordot axes [[2], [0]] -> tensordot: axis 2 is out of range for a tensor of rank 2
+tensordot axes [[-3], [0]] -> tensordot: axis -3 is out of range for a tensor of rank 2
 squeeze(1) shape = [2]
 squeeze(0) -> cannot squeeze an axis whose size is not 1
-squeeze(2) -> axis out of range
+squeeze(2) -> squeeze: axis 2 is out of range for a tensor of rank 2
 squeeze() of [1, 1] = []
 flip(1) = [[2.0, 1.0], [4.0, 3.0]]
 flip() = [[4.0, 3.0], [2.0, 1.0]]
-flip(2) -> axis out of range
+flip(2) -> flip: axis 2 is out of range for a tensor of rank 2
 broadcastto [2, 2] from [2] = [[1.0, 2.0], [1.0, 2.0]]
 broadcastto [3] from [2] -> tensors are not broadcastable to a common shape
 broadcastto [2] from [2, 2] -> broadcastto: cannot broadcast to the requested shape
 broadcastto Complex [3] from [2] -> tensors are not broadcastable to a common shape
-concatenate([]) -> expected at least one Tensor
-stack([]) -> expected at least one Tensor
+concatenate([]) -> concatenate needs at least one tensor
+stack([]) -> stack needs at least one tensor
 concatenate([v3], 0) = [1.0, 2.0, 3.0]
 argmax(1) = [1.0, 1.0]
 argmin(0) = [0.0, 0.0]
-argmax(2) -> axis out of range
+argmax(2) -> argmax: axis 2 is out of range for a tensor of rank 2
 cross(v3, v3) = [0.0, 0.0, 0.0]
 cross(2-vector) -> cross requires two 3-element vectors
 cross(4-vector) -> cross requires two 3-element vectors
@@ -32,13 +32,13 @@ c[0] = 9.0 on a 2-D tensor -> Tensor element assignment needs a full index (one 
 c[0, 1] = 9.0 = [[1.0, 9.0], [3.0, 4.0]]
 take([1], 0) = [[3.0, 4.0]]
 take([1], -1) = [[2.0], [4.0]]
-take([0], 2) -> take: axis out of range
-take([0], -3) -> take: axis out of range
+take([0], 2) -> take: axis 2 is out of range for a tensor of rank 2
+take([0], -3) -> take: axis -3 is out of range for a tensor of rank 2
 take of a 0-D tensor -> take: tensor has no axes
 split(a, 2, 0) = [[[1.0, 2.0]], [[3.0, 4.0]]]
 split(a, 2, -1) = [[[1.0], [3.0]], [[2.0], [4.0]]]
-split(a, 2, 2) -> split axis out of range
-split(a, 2, -3) -> split axis out of range
+split(a, 2, 2) -> split: axis 2 is out of range for a tensor of rank 2
+split(a, 2, -3) -> split: axis -3 is out of range for a tensor of rank 2
 split(v3, [1, 2], 0) = [[1.0], [2.0, 3.0]]
 split(v3, [0, 3], 0) = [[], [1.0, 2.0, 3.0]]
 split(v3, [1, 1], 0) -> split: section sizes must sum to the axis length

@@ -85,12 +85,17 @@ public:
     Handle getItem(KiritoVM& vm, std::span<const Handle> keys) override;
     void setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) override;
 
-    static std::size_t indexOf(KiritoVM& vm, Handle h) {
+    // An index argument: an Integer, checked against its axis by inRange once every index has its type checked.
+    static int64_t indexOf(KiritoVM& vm, Handle h) {
         const Object& o = vm.arena().deref(h);
         if (o.kind() != ValueKind::Integer) throw KiritoError("Matrix index must be Integer");
-        int64_t v = static_cast<const IntVal&>(o).value();
-        if (v < 0) throw KiritoError("Matrix index out of range");
-        return toSize(v);
+        return static_cast<const IntVal&>(o).value();
+    }
+    // `index` along `axis` (0: rows, 1: columns), refused with the index and the shape; `what` names the index.
+    std::size_t inRange(int64_t index, std::size_t axis, const char* what = "Matrix") const {
+        if (index < 0 || static_cast<uint64_t>(index) >= t.shape[axis])
+            throw KiritoError(tensor::indexOutOfRange(what, index, axis, t.shape));
+        return static_cast<std::size_t>(index);
     }
 };
 
@@ -103,8 +108,9 @@ inline double numOf(KiritoVM& vm, Handle h) {
 // Cap total element count so a hostile/absurd dimension throws a catchable error instead of an
 // uncaught std::bad_alloc (which would terminate the VM). ~16M doubles = 128 MB is plenty for CPU.
 inline constexpr std::size_t kMaxMatrixElems = 16ull * 1024 * 1024;
-inline void requireSize(std::size_t r, std::size_t c) {
-    if (c != 0 && r > kMaxMatrixElems / c) throw KiritoError("Matrix too large");
+// 64-bit dimensions, so that a user request is checked, and named, before it is narrowed to size_t (toSize saturates).
+inline void requireSize(uint64_t r, uint64_t c) {
+    if (c != 0 && r > kMaxMatrixElems / c) throw KiritoError(tensor::matrixTooLarge("Matrix", r, c, kMaxMatrixElems));
 }
 inline std::unique_ptr<MatrixVal> make(std::size_t r, std::size_t c, double fill = 0.0) {
     requireSize(r, c);
@@ -133,6 +139,8 @@ inline Handle MatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
                 mat::requireSize(rows(), other->cols());   // before the product is computed
                 return vm.alloc(mat::fromTensor(tensor::matmul(t, other->t)));
             }
+            if (b.kind() != ValueKind::Integer && b.kind() != ValueKind::Float)
+                throw unsupportedBinaryError("Matrix", op, b.typeName());
             return vm.alloc(mat::fromTensor(tensor::scalarOp(t, mat::numOf(vm, rhs), '*')));  // scalar
         }
     } catch (const tensor::TensorError& e) {
@@ -143,16 +151,15 @@ inline Handle MatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
 
 inline Handle MatrixVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     if (keys.size() == 1) {  // a whole row, as a List
-        std::size_t r = indexOf(vm, keys[0]);
-        if (r >= rows()) throw KiritoError("Matrix row index out of range");
+        const std::size_t r = inRange(indexOf(vm, keys[0]), 0, "Matrix row");
         RootScope rs(vm);
         auto list = std::make_unique<ListVal>();
         for (std::size_t c = 0; c < cols(); ++c) list->elems.push_back(rs.add(vm.makeFloat(at(r, c))));
         return vm.alloc(std::move(list));
     }
     if (keys.size() == 2) {  // a single element
-        std::size_t r = indexOf(vm, keys[0]), c = indexOf(vm, keys[1]);
-        if (r >= rows() || c >= cols()) throw KiritoError("Matrix index out of range");
+        const int64_t row = indexOf(vm, keys[0]), col = indexOf(vm, keys[1]);
+        const std::size_t r = inRange(row, 0), c = inRange(col, 1);
         return vm.makeFloat(at(r, c));
     }
     throw KiritoError("Matrix index needs 1 (row) or 2 (element) indices");
@@ -160,8 +167,8 @@ inline Handle MatrixVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
 
 inline void MatrixVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) {
     if (keys.size() != 2) throw KiritoError("Matrix element assignment needs two indices: m[i, j] = v");
-    std::size_t r = indexOf(vm, keys[0]), c = indexOf(vm, keys[1]);
-    if (r >= rows() || c >= cols()) throw KiritoError("Matrix index out of range");
+    const int64_t row = indexOf(vm, keys[0]), col = indexOf(vm, keys[1]);
+    const std::size_t r = inRange(row, 0), c = inRange(col, 1);
     at(r, c) = mat::numOf(vm, value);
 }
 
@@ -172,7 +179,7 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     auto self_m = [](KiritoVM& vm, Handle self) -> MatrixVal& {
         return static_cast<MatrixVal&>(vm.arena().deref(self));
     };
-    auto idx = [](KiritoVM& vm, Handle h) -> std::size_t { return MatrixVal::indexOf(vm, h); };
+    auto idx = [](KiritoVM& vm, Handle h) -> int64_t { return MatrixVal::indexOf(vm, h); };
     if (name == "rows") return bind("rows", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) { return vm.makeInt(static_cast<int64_t>(self_m(vm, self).rows())); });
     if (name == "cols") return bind("cols", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) { return vm.makeInt(static_cast<int64_t>(self_m(vm, self).cols())); });
     if (name == "shape") return bind("shape", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -206,15 +213,15 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "get") return bind("get", {"row", "col"}, [self, self_m, idx](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "get").require(2);
         auto& m = self_m(vm, self);
-        std::size_t r = idx(vm, a[0]), c = idx(vm, a[1]);
-        if (r >= m.rows() || c >= m.cols()) throw KiritoError("Matrix index out of range");
+        const int64_t row = idx(vm, a[0]), col = idx(vm, a[1]);
+        const std::size_t r = m.inRange(row, 0), c = m.inRange(col, 1);
         return vm.makeFloat(m.at(r, c));
     });
     if (name == "set") return bind("set", {"row", "col", "value"}, [self, self_m, idx](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "set").require(3);
         auto& m = self_m(vm, self);
-        std::size_t r = idx(vm, a[0]), c = idx(vm, a[1]);
-        if (r >= m.rows() || c >= m.cols()) throw KiritoError("Matrix index out of range");
+        const int64_t row = idx(vm, a[0]), col = idx(vm, a[1]);
+        const std::size_t r = m.inRange(row, 0), c = m.inRange(col, 1);
         m.at(r, c) = mat::numOf(vm, a[2]);
         return vm.none();
     });
@@ -255,8 +262,7 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "row") return bind("row", {"i"}, [self, self_m, idx](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "row").require(1);
         auto& m = self_m(vm, self);
-        std::size_t r = idx(vm, a[0]);
-        if (r >= m.rows()) throw KiritoError("Matrix row index out of range");  // match getItem's text
+        const std::size_t r = m.inRange(idx(vm, a[0]), 0, "Matrix row");   // getItem's text
         RootScope rs(vm);
         auto list = std::make_unique<ListVal>();
         for (std::size_t c = 0; c < m.cols(); ++c) list->elems.push_back(rs.add(vm.makeFloat(m.at(r, c))));
@@ -309,16 +315,16 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         auto& m = self_m(vm, self);
         auto items = Value(vm, a[0]).items();
         if (items.size() < 3) throw KiritoError("Matrix _setstate_: malformed state");
-        int64_t r64 = items[0].asInt("rows"), c64 = items[1].asInt("cols");
+        const int64_t r64 = items[0].asInt("Matrix _setstate_ rows"), c64 = items[1].asInt("Matrix _setstate_ cols");
         // A negative dim would cast to a huge size_t and slip past the element-count guard (c==0
         // skips it), yielding a matrix with rows()==-1 from untrusted state. Reject it up front
         // (the complex-matrix sibling already does). ints are non-negative counts.
         if (r64 < 0 || c64 < 0) throw KiritoError("Matrix _setstate_: negative dimension");
-        std::size_t r = toSize(r64);
-        std::size_t c = toSize(c64);
-        mat::requireSize(r, c);
+        mat::requireSize(static_cast<uint64_t>(r64), static_cast<uint64_t>(c64));
+        const std::size_t r = toSize(r64);
+        const std::size_t c = toSize(c64);
         std::vector<double> data;
-        for (Value e : items[2].items()) data.push_back(e.asFloat("element"));
+        for (Value e : items[2].items()) data.push_back(e.asFloat("Matrix _setstate_ element"));
         if (data.size() != r * c) throw KiritoError("Matrix _setstate_: data size does not match shape");
         m.t = tensor::Tensor<double>(tensor::Shape{r, c}, std::move(data));
         return vm.none();
@@ -348,6 +354,7 @@ public:
                 if (a.size() >= 2) { if (hasC) throw repeatedArgumentError("Matrix", "cols"); c = Value(vm, a[1]).asInt("Matrix cols"); hasC = true; }
                 if (!hasR || !hasC) throw KiritoError("Matrix(rows, cols) needs both rows and cols");
                 if (r < 0 || c < 0) throw KiritoError("Matrix dimensions must be non-negative");
+                mat::requireSize(static_cast<uint64_t>(r), static_cast<uint64_t>(c));
                 return vm.alloc(mat::make(toSize(r), toSize(c)));
             }
             Args args(vm, a, "Matrix");
@@ -370,20 +377,23 @@ public:
         });
         m.fn("zeros", {{"rows", "Integer"}, {"cols", "Integer"}}, "Matrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "zeros");
-            auto rows = args[0].asInt("rows"), cols = args[1].asInt("cols");
+            const int64_t rows = args[0].asInt("zeros rows"), cols = args[1].asInt("zeros cols");
             if (rows < 0 || cols < 0) throw KiritoError("matrix.zeros: dimensions must be non-negative");
+            mat::requireSize(static_cast<uint64_t>(rows), static_cast<uint64_t>(cols));
             return vm.alloc(mat::make(toSize(rows), toSize(cols), 0.0));
         });
         m.fn("ones", {{"rows", "Integer"}, {"cols", "Integer"}}, "Matrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "ones");
-            auto rows = args[0].asInt("rows"), cols = args[1].asInt("cols");
+            const int64_t rows = args[0].asInt("ones rows"), cols = args[1].asInt("ones cols");
             if (rows < 0 || cols < 0) throw KiritoError("matrix.ones: dimensions must be non-negative");
+            mat::requireSize(static_cast<uint64_t>(rows), static_cast<uint64_t>(cols));
             return vm.alloc(mat::make(toSize(rows), toSize(cols), 1.0));
         });
         m.fn("identity", {{"n", "Integer"}}, "Matrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            auto n64 = Args(vm, a, "identity")[0].asInt("n");
+            auto n64 = Args(vm, a, "identity")[0].asInt("identity n");
             if (n64 < 0) throw KiritoError("matrix.identity: dimension must be non-negative");
-            std::size_t n = toSize(n64);
+            mat::requireSize(static_cast<uint64_t>(n64), static_cast<uint64_t>(n64));
+            const std::size_t n = toSize(n64);
             auto mtx = mat::make(n, n);
             for (std::size_t i = 0; i < mtx->rows(); ++i) mtx->at(i, i) = 1.0;
             return vm.alloc(std::move(mtx));

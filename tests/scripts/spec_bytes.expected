@@ -3,12 +3,12 @@ throws: Bytes() element out of range (0..255)
 throws: Bytes() list elements must be Integers
 throws: negative count
 throws: unknown encoding: 'utf-99'
-throws: Bytes index out of range
-throws: Bytes index out of range
+throws: Bytes index 5 out of range for length 5
+throws: Bytes index -6 out of range for length 5
 throws: can only concatenate Bytes to Bytes, not 'String'
 throws: 'latin-1' codec can't encode code point U+20AC
 throws: 'ascii' codec can't encode code point U+00E9
-throws: 'ascii' codec can't decode byte 0xc8
+throws: 'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f
 throws: fromhex: odd-length hex string
 throws: fromhex: non-hex digit
 throws: Bytes apply: result must be a byte (0..255)

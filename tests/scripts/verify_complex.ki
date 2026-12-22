@@ -165,7 +165,7 @@ assert raises_msg(Function(): return c.zero ** c.real(-1), "zero to a negative o
 assert raises_msg(Function(): return c.pow(c.zero, c.i), "zero to a negative or complex power"), "pow(0, i) throws"
 assert raises_msg(Function(): return c.zero / c.zero, "complex division by zero"), "0/0 throws"
 # arithmetic with a non-number RHS
-assert raises_msg(Function(): return c.i + "x", "Complex or a number"), "Complex + String throws"
+assert raises_msg(Function(): return c.i + "x", "type 'Complex' does not support the binary operator '+' with 'String'"), "Complex + String throws"
 # but sqrt(-1), log(-1), asin(2) must NOT throw (valid off the real domain) — silent-error probe
 assert not raises(Function(): return c.sqrt(c.real(-1))), "sqrt(-1) does NOT throw"
 assert not raises(Function(): return c.log(c.real(-1))), "log(-1) does NOT throw"
@@ -182,7 +182,7 @@ assert raises_msg(Function(): return c.Matrix([[c.zero, c.zero], [c.zero, c.zero
 assert raises_msg(Function(): return c.identity(2) + c.identity(3), "equal shape"), "cm add shape mismatch throws"
 assert raises_msg(Function(): return c.Matrix([[c.one, c.one]]) * c.Matrix([[c.one, c.one]]), "inner dimensions differ"), "cm matmul inner mismatch throws"
 assert raises_msg(Function(): return c.identity(2)[5, 0], "out of range"), "cm element index OOB throws"
-assert raises_msg(Function(): return c.identity(2)[5], "row index out of range"), "cm row index OOB throws"
+assert raises_msg(Function(): return c.identity(2)[5], "ComplexMatrix row index 5 is out of range for axis 0 of shape [2, 2]"), "cm row index OOB throws"
 assert raises_msg(Function(): return c.Matrix([[c.one, c.one], [c.one]]), "equal length"), "cm ragged ctor throws"
 assert raises_msg(Function(): return c.vector([c.one, c.one]).dot(c.vector([c.one, c.one, c.one])), "equal length"), "cm dot mismatched lengths throws"
 assert raises_msg(Function(): return c.identity(2).dot(c.identity(2)), "requires vectors"), "cm dot non-vector throws"

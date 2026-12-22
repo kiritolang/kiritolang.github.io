@@ -1,19 +1,19 @@
-strip requires a String
-lstrip requires a String
-rstrip requires a String
-find requires a String
-rfind requires a String
-index requires a String
-rindex requires a String
-partition requires a String
-rpartition requires a String
-count requires a String
-startswith requires a String
-endswith requires a String
-replace requires a String
-replace requires a String
-split requires a String
-join requires a String
-removeprefix requires a String
-removesuffix requires a String
-center requires a String
+strip chars expected String, got 'Integer'
+lstrip chars expected String, got 'Integer'
+rstrip chars expected String, got 'Integer'
+find sub expected String, got 'Integer'
+rfind sub expected String, got 'Integer'
+index sub expected String, got 'Integer'
+rindex sub expected String, got 'Integer'
+partition sep expected String, got 'Integer'
+rpartition sep expected String, got 'Integer'
+count sub expected String, got 'Integer'
+startswith prefix expected String, got 'Integer'
+endswith suffix expected String, got 'Integer'
+replace old expected String, got 'Integer'
+replace new expected String, got 'Integer'
+split sep expected String, got 'Integer'
+join element expected String, got 'Integer'
+removeprefix prefix expected String, got 'Integer'
+removesuffix suffix expected String, got 'Integer'
+center fillchar expected String, got 'Integer'

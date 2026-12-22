@@ -47,7 +47,7 @@ E Bytes() got an unexpected keyword argument 'y'
 E Bytes() list elements must be Integers
 E Bytes() list elements must be Integers
 b'\xc3\xa9'
-E encode requires a String
+E encode encoding expected String, got 'Integer'
 b'\xe9'
 E unknown encoding: 'x'
-E encode requires a String
+E encode encoding expected String, got 'Integer'

@@ -14,7 +14,7 @@ threw: quantiles: n must be at least 1
 threw: module 'statistics' has no member 'fmean'
 threw: module 'statistics' has no member 'geometric_mean'
 threw: module 'statistics' has no member 'median_grouped'
-threw: statistics: the data must be numbers, got a String
+threw: statistics.mean: the data must be numbers, got 'String'
 threw: nlargest() got an unexpected keyword argument 'key'
 threw: type 'String' does not support the binary operator '<' with 'Integer'
 threw: module 'bisect' has no member 'bisect_left'

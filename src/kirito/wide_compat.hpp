@@ -13,6 +13,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include "common.hpp"   // requireUtf8, KiritoError
 
@@ -66,8 +67,7 @@ inline std::wstring toWide(std::string_view utf8, std::string_view source) {
 // The system's UTF-16 as UTF-8, `source` naming the text in the error when it has none.
 inline std::string toUtf8(std::wstring_view wide, std::string_view source) {
     if (const std::size_t bad = firstUnpairedSurrogate(wide); bad != std::wstring_view::npos)
-        throw KiritoError("'utf-16' codec can't decode " + std::string(source) + " at unit " + std::to_string(bad) +
-                          ": unpaired surrogate");
+        throw KiritoError(decodeFailure("utf-16", source, " at unit " + std::to_string(bad), "unpaired surrogate"));
     if (wide.empty()) return std::string();
     const int len = systemLength(wide.size(), source);
     const int n = ::WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), len, nullptr, 0, nullptr, nullptr);
@@ -112,5 +112,14 @@ inline std::string pathText(const std::filesystem::path& p, [[maybe_unused]] std
 }
 
 }  // namespace kirito::widecompat
+
+namespace kirito {
+
+// Why a system call failed, from the errno the C library left behind (an open, a write, a flush, a close, setenv).
+inline std::string systemFailureReason(int err) {
+    return err != 0 ? std::generic_category().message(err) : "the system gave no reason";
+}
+
+}  // namespace kirito
 
 #endif

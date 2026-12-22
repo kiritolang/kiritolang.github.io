@@ -1,18 +1,18 @@
-[192, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[193, 191] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[224, 128, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[224, 159, 191] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[240, 128, 128, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[240, 143, 191, 191] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+[192, 128] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[193, 191] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[224, 128, 128] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[224, 159, 191] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[240, 128, 128, 128] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[240, 143, 191, 191] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
 [244, 143, 191, 191] 1 [1114111]
 [237, 159, 191] 1 [55295]
 [238, 128, 128] 1 [57344]
 [194, 128] 1 [128]
 [0] 1 [0]
 [127] 1 [127]
-[226, 130] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[226, 40, 161] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[245, 128, 128, 128] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[255] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[194] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
-[97, 192, 128, 98] 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+[226, 130] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[226, 40, 161] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[245, 128, 128, 128] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[255] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[194] 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+[97, 192, 128, 98] 'utf-8' codec can't decode Bytes at byte 1: invalid UTF-8 byte sequence

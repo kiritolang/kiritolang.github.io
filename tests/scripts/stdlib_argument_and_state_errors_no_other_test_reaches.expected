@@ -5,9 +5,9 @@ datetime(9.3e18) -> datetime: timestamp out of representable range
 format %Y x 3 = 202420242024
 sub String = aXc
 sub function = aBcB
-sub Integer -> sub replacement must be a String or a function
-sub None -> sub replacement must be a String or a function
-sub function returning Integer -> sub replacement function must return a String
+sub Integer -> sub replacement must be a String or a function, got 'Integer'
+sub None -> sub replacement must be a String or a function, got 'None'
+sub function returning Integer -> sub replacement function must return a String, got 'Integer'
 sub function, no match = xyz
 Matrix(2, 3).shape = [2, 3]
 Matrix(2) -> Matrix expects a nested list or (rows, cols)
@@ -21,8 +21,8 @@ complex dot vectors = 11.0+0.0i
 complex dot square -> dot requires vectors (a 1×n or n×1 ComplexMatrix)
 complex dot real Matrix -> dot expects a ComplexMatrix vector
 dump round trip = [1, 'a']
-dump.loads(5) -> loads expects a Bytes (or String) of dump data
-dump.loads(None) -> loads expects a Bytes (or String) of dump data
+dump.loads(5) -> loads expects a Bytes (or String) of dump data, got 'Integer'
+dump.loads(None) -> loads expects a Bytes (or String) of dump data, got 'None'
 fromstring base 36 = 35
 fromstring base 2 = 5
 fromstring base 37 -> fromstring: base must be between 2 and 36

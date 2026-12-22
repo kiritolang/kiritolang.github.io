@@ -1,12 +1,12 @@
 0 type 'Integer' is not iterable
 1 Matrix _setstate_: malformed state
 2 Matrix _setstate_: data size does not match shape
-3 element expected a number, got 'String'
-4 Matrix too large
+3 Matrix _setstate_ element expected a number, got 'String'
+4 Matrix too large: 100000000 x 100000000 is more than 16777216 elements
 5 ComplexMatrix _setstate_: element must be [re, im]
 6 ComplexMatrix _setstate_: element must be [re, im]
 7 ComplexMatrix _setstate_: data size does not match shape
-8 rows expected Integer, got 'String'
+8 ComplexMatrix _setstate_ rows expected Integer, got 'String'
 9 Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)
 10 Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)
 11 DateTime _setstate_: cannot re-initialize an established DateTime (it is immutable once built)
@@ -19,7 +19,7 @@
 18 dtype expected String, got 'Integer'
 19 Tensor _setstate_: malformed state
 blob ERR Complex _setstate_: malformed state
-blob ERR im expected a number, got 'String'
+blob ERR Complex _setstate_ im expected a number, got 'String'
 blob ERR type 'Float' is not iterable
 blob ERR DateTime _setstate_: expected an Integer epoch
 blob ERR DateTime _setstate_: expected an Integer epoch

@@ -22,11 +22,11 @@ True
 Float
 True
 error: choice from empty sequence
-error: randrange: empty range
-error: randrange: empty range
-error: randint: empty range
-error: sample: k out of range
-error: sample: k out of range
+error: randrange: empty range, start 0, stop 0, step 1
+error: randrange: empty range, start 5, stop 5, step 1
+error: randint: empty range, a 5 is greater than b 3
+error: sample: k 10 is out of range for a population of 2
+error: sample: k -1 is out of range for a population of 2
 error: shuffle requires a List
 error: expovariate: lambda must be positive and finite
 error: expovariate: lambda must be positive and finite

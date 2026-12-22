@@ -20,7 +20,7 @@ HELLO
 String
 aabbcc
 héllo
-String apply: result must be a String
+String apply result expected String, got 'Integer'
 boom
 type 'Integer' is not callable
 True

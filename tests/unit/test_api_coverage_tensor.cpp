@@ -72,11 +72,11 @@ void constructionAndIndexing() {
     const Tensor<double>& ct = t;
     CHECK_THROWS_MSG(ct.at({1, 2}), "wrong number of indices for this tensor");
     CHECK_THROWS_MSG(t.at({1, 2, 3, 0}), "wrong number of indices for this tensor");
-    CHECK_THROWS_MSG(ct.at({2, 0, 0}), "tensor index out of range");
-    CHECK_THROWS_MSG(t.at({0, 3, 0}), "tensor index out of range");
-    CHECK_THROWS_MSG(t.at({0, 0, 4}), "tensor index out of range");
-    CHECK_THROWS_MSG(t.at({0, 0, SIZE_MAX}), "tensor index out of range");
-    CHECK_THROWS_MSG(empty.at({0, 0}), "tensor index out of range");
+    CHECK_THROWS_MSG(ct.at({2, 0, 0}), "Tensor index 2 is out of range for axis 0 of shape [2, 3, 4]");
+    CHECK_THROWS_MSG(t.at({0, 3, 0}), "Tensor index 3 is out of range for axis 1 of shape [2, 3, 4]");
+    CHECK_THROWS_MSG(t.at({0, 0, 4}), "Tensor index 4 is out of range for axis 2 of shape [2, 3, 4]");
+    CHECK_THROWS_MSG(t.at({0, 0, SIZE_MAX}), ("Tensor index " + std::to_string(SIZE_MAX) + " is out of range for axis 2").c_str());
+    CHECK_THROWS_MSG(empty.at({0, 0}), "Tensor index 0 is out of range for axis 0 of shape [0, 3]");
     // The engine's errors are one catchable type, a std::runtime_error.
     bool caught = false;
     try { ts::reshape(t, {5}); } catch (const std::runtime_error& e) { caught = dynamic_cast<const ts::TensorError*>(&e) != nullptr; }
@@ -85,8 +85,8 @@ void constructionAndIndexing() {
 
 void shapeOperations() {
     const Tensor<double> t = iota({2, 3, 4});
-    CHECK_THROWS_MSG(ts::reshape(t, {5, 5}), "reshape: total number of elements must be unchanged");
-    CHECK_THROWS_MSG(ts::reshape(t, {}), "reshape: total number of elements must be unchanged");
+    CHECK_THROWS_MSG(ts::reshape(t, {5, 5}), "reshape: cannot reshape a tensor of shape [2, 3, 4] (24 elements) to [5, 5]");
+    CHECK_THROWS_MSG(ts::reshape(t, {}), "reshape: cannot reshape a tensor of shape [2, 3, 4] (24 elements) to []");
     const Tensor<double> r = ts::reshape(t, {4, 6});
     CHECK((r.shape == Shape{4, 6}) && r.data == t.data);
     CHECK(ts::reshape(Tensor<double>(Shape{1}, 5.0), {}).isScalar());
@@ -276,8 +276,8 @@ void reductions() {
             CHECK(r.data[lin] == sum);
         }
     }
-    CHECK_THROWS_MSG(ts::reduceAxis(t, 3, plus), "reduction axis out of range");
-    CHECK_THROWS_MSG(ts::reduceAxis(Tensor<double>(Shape{}, 1.0), 0, plus), "reduction axis out of range");
+    CHECK_THROWS_MSG(ts::reduceAxis(t, 3, plus), "reduceAxis: axis 3 is out of range for a tensor of rank 3");
+    CHECK_THROWS_MSG(ts::reduceAxis(Tensor<double>(Shape{}, 1.0), 0, plus), "reduceAxis: axis 0 is out of range for a tensor of rank 0");
     // An empty axis: no element to seed with, so it throws unless an identity is given, which is then the result.
     const Tensor<double> hollow(Shape{3, 0});
     CHECK_THROWS_MSG(ts::reduceAxis(hollow, 1, plus), "zero-size reduction: cannot reduce over an empty axis");
@@ -298,7 +298,7 @@ void reductions() {
             for (std::size_t s = 0; s <= j; ++s) across *= m.at({i, s});
             CHECK(c0.at({i, j}) == down && c1.at({i, j}) == across);
         }
-    CHECK_THROWS_MSG(ts::cumulative(m, 2, times), "cumulative axis out of range");
+    CHECK_THROWS_MSG(ts::cumulative(m, 2, times), "cumulative: axis 2 is out of range for a tensor of rank 2");
     CHECK(ts::cumulative(Tensor<double>(Shape{0, 2}), 1, times).size() == 0);
 }
 
@@ -366,8 +366,8 @@ void linearAlgebra() {
 
 void structuralOperations() {
     const Tensor<double> m = iota({3, 4});
-    CHECK_THROWS_MSG(ts::flip(m, 2), "flip axis out of range");
-    CHECK_THROWS_MSG(ts::flip(Tensor<double>(Shape{}, 1.0), 0), "flip axis out of range");
+    CHECK_THROWS_MSG(ts::flip(m, 2), "flip: axis 2 is out of range for a tensor of rank 2");
+    CHECK_THROWS_MSG(ts::flip(Tensor<double>(Shape{}, 1.0), 0), "flip: axis 0 is out of range for a tensor of rank 0");
     const Tensor<double> f = ts::flip(m, 1);
     for (std::size_t i = 0; i < 3; ++i)
         for (std::size_t j = 0; j < 4; ++j) CHECK(f.at({i, j}) == m.at({i, 3 - j}));
@@ -379,7 +379,7 @@ void structuralOperations() {
     CHECK((r.shape == Shape{3, 2}) && r.at({2, 0}) == m.at({2, 3}) && r.at({2, 1}) == m.at({2, 0}));
     // concatenate: every refusal, then a join along each axis against the parts, with an empty part.
     CHECK_THROWS_MSG(ts::concatenate<double>({}, 0), "concatenate needs at least one tensor");
-    CHECK_THROWS_MSG(ts::concatenate<double>({&m}, 2), "concatenate axis out of range");
+    CHECK_THROWS_MSG(ts::concatenate<double>({&m}, 2), "concatenate: axis 2 is out of range for a tensor of rank 2");
     const Tensor<double> v = iota({4}), other = iota({2, 4}, 100.0), none(Shape{0, 4}), narrow = iota({3, 1}, 50.0);
     CHECK_THROWS_MSG(ts::concatenate<double>({&m, &v}, 0), "concatenate: tensors must have the same rank");
     CHECK_THROWS_MSG(ts::concatenate<double>({&m, &narrow}, 0), "concatenate: shapes differ off the join axis");
@@ -406,8 +406,8 @@ void structuralOperations() {
     CHECK((ts::takeAxis0(m, {}).shape == Shape{0, 4}));
     for (std::int64_t bad : {std::int64_t{3}, std::int64_t{-4}, std::numeric_limits<std::int64_t>::max(),
                              std::numeric_limits<std::int64_t>::min()})
-        CHECK_THROWS_MSG(ts::takeAxis0(m, {0, bad}), "index out of range");
-    CHECK_THROWS_MSG(ts::takeAxis0(Tensor<double>(Shape{0, 2}), {0}), "index out of range");
+        CHECK_THROWS_MSG(ts::takeAxis0(m, {0, bad}), ("Tensor index " + std::to_string(bad) + " is out of range for axis 0 of shape [3, 4]").c_str());
+    CHECK_THROWS_MSG(ts::takeAxis0(Tensor<double>(Shape{0, 2}), {0}), "Tensor index 0 is out of range for axis 0 of shape [0, 2]");
     CHECK((ts::takeAxis0(Tensor<double>(Shape{0, 2}), {}).shape == Shape{0, 2}));
 }
 

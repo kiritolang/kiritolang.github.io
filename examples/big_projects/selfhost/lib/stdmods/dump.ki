@@ -101,7 +101,7 @@ class _Reader:
 var _LEAF_SIZES = {"B": 1, "I": 8, "F": 8}
 var loads = Function(data):
     if type(data) != "Bytes" and type(data) != "String":
-        throw "loads expects a Bytes (or String) of dump data"
+        throw "loads expects a Bytes (or String) of dump data, got '" + type(data) + "'"
     var reader = _Reader(data if type(data) == "Bytes" else data.encode())
     if reader.take(4) != "KDMP".encode():
         throw "bad dump header"

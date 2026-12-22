@@ -6,6 +6,7 @@
 // move or free the string getenv returned). Names and values are UTF-8 text; on Windows they go through the wide
 // functions (wide_compat.hpp), as the narrow ones read and write the ANSI code page.
 
+#include <cerrno>
 #include <cstdlib>
 #include <cwchar>
 #include <memory>
@@ -74,8 +75,8 @@ inline std::optional<std::string> readEnvironmentVariableLocked(const std::strin
     return readEnvironmentVariable(name);
 }
 
-// Set a variable; false if the system refuses the name. The caller holds envMutex().
-inline bool writeEnvironmentVariable(const std::string& name, const std::string& value) {
+// Set a variable; the system's reason when it refuses (nullopt: set). The caller holds envMutex().
+inline std::optional<std::string> writeEnvironmentVariable(const std::string& name, const std::string& value) {
 #if defined(_WIN32)
     const std::wstring wideName = widecompat::toWide(name, "an environment variable's name");
     const std::wstring wideValue = widecompat::toWide(value, environmentVariableSource(name));
@@ -83,23 +84,28 @@ inline bool writeEnvironmentVariable(const std::string& name, const std::string&
     // environmentEntries and child processes read. In this order: _wputenv_s also writes the Win32 environment, and
     // with an empty value it removes the name there.
     ::_wputenv_s(wideName.c_str(), wideValue.c_str());
-    return ::SetEnvironmentVariableW(wideName.c_str(), wideValue.c_str()) != 0;
+    if (::SetEnvironmentVariableW(wideName.c_str(), wideValue.c_str()) != 0) return std::nullopt;
+    return widecompat::systemErrorText(::GetLastError());
 #else
-    return ::setenv(name.c_str(), value.c_str(), 1) == 0;
+    if (::setenv(name.c_str(), value.c_str(), 1) == 0) return std::nullopt;
+    return systemFailureReason(errno);
 #endif
 }
 
 // Remove a variable; removing one that is not set is no failure, as with POSIX unsetenv. False if the system refuses
 // the name. The caller holds envMutex().
-inline bool removeEnvironmentVariable(const std::string& name) {
+inline std::optional<std::string> removeEnvironmentVariable(const std::string& name) {
 #if defined(_WIN32)
     const std::wstring wideName = widecompat::toWide(name, "an environment variable's name");
-    const bool ok = ::SetEnvironmentVariableW(wideName.c_str(), nullptr) != 0 ||
-                    ::GetLastError() == ERROR_ENVVAR_NOT_FOUND;
-    if (ok) ::_wputenv_s(wideName.c_str(), L"");
-    return ok;
+    if (::SetEnvironmentVariableW(wideName.c_str(), nullptr) == 0) {
+        const DWORD err = ::GetLastError();
+        if (err != ERROR_ENVVAR_NOT_FOUND) return widecompat::systemErrorText(err);
+    }
+    ::_wputenv_s(wideName.c_str(), L"");
+    return std::nullopt;
 #else
-    return ::unsetenv(name.c_str()) == 0;   // EINVAL for "" or a name holding '='
+    if (::unsetenv(name.c_str()) == 0) return std::nullopt;   // EINVAL for "" or a name holding '='
+    return systemFailureReason(errno);
 #endif
 }
 

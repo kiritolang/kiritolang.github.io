@@ -19,13 +19,13 @@ modinv mod -7 !! modinv: modulus must be >= 2
 comb 100 50 -> 100891344545564193334812497256
 comb k > n -> 0
 comb 0 0 -> 1
-comb negative !! comb: requires non-negative integers
+comb negative !! comb: n must be non-negative, got -1
 perm 5 0 -> 1
 perm k > n -> 0
-perm negative !! perm: requires non-negative integers
+perm negative !! perm: k must be non-negative, got -1
 factorial 25 -> 15511210043330985984000000
 factorial Bool -> 1
-factorial Float !! factorial n expects a BigInt or Integer
+factorial Float !! factorial n expects a BigInt or Integer, got 'Float'
 factorial 2**70 !! factorial n is too large to use here
 gcd 0 0 -> 0
 gcd negatives -> 6
@@ -50,8 +50,8 @@ big 1e5 !! int: invalid integer literal '1e5'
 big --5 !! int: invalid integer literal '--5'
 big + 5 !! int: invalid integer literal '+ 5'
 big Arabic-Indic digit !! int: invalid integer literal '٣'
-big Float !! BigInt expects an Integer, a String, or a BigInt
-big None !! BigInt expects an Integer, a String, or a BigInt
+big Float !! BigInt expects an Integer, a String, or a BigInt, got 'Float'
+big None !! BigInt expects an Integer, a String, or a BigInt, got 'None'
 big Bool -> 1
 toint 2**63 !! toint: value does not fit in a native Integer
 toint MIN -> -9223372036854775808
@@ -78,7 +78,7 @@ int.pow over the size limit !! int: pow result too large (exceeds size limit)
 -7 // 2 -> -4
 -7 % 2 -> 1
 7 % -2 -> -1
-big as index !! index must be Integer, not 'BigInt'
+big as index !! List index must be Integer, not 'BigInt'
 Bool(big 0) -> False
 isprime 1, 2, -7, 0 -> [False, True, False, False]
 isprime 2**32 - 5 -> True
@@ -111,19 +111,19 @@ choices k -1 !! choices: k must be non-negative
 choices empty !! choices from empty population
 choices k None -> 1
 sample k 0 -> []
-sample k > n !! sample: k out of range
-sample k < 0 !! sample: k out of range
+sample k > n !! sample: k 4 is out of range for a population of 3
+sample k < 0 !! sample: k -1 is out of range for a population of 3
 sample all of a Set -> [1, 2, 3]
 shuffle empty -> None
 shuffle String !! shuffle requires a List
-randrange empty !! randrange: empty range
+randrange empty !! randrange: empty range, start 0, stop 10, step -1
 randrange step 0 !! randrange: step must not be zero
 randrange single -> 5
 randrange 2**63 members !! randrange: range too large to sample
 randrange 2**63 - 1 members -> True
 randint full range is an Integer -> Integer
 randint a == b -> 5
-randint a > b !! randint: empty range
+randint a > b !! randint: empty range, a 6 is greater than b 5
 randint Float !! randint a expected Integer, got 'Float'
 randint Bool !! randint a expected Integer, got 'Bool'
 uniform a == b -> 3.0
@@ -150,8 +150,8 @@ randomurlsafe 4 (6 chars, no padding) -> 6
 --- statistics ---
 mean overflowing sum -> 1.7976931348623157e+308
 median overflowing pair -> 1.7976931348623157e+308
-mean Bool !! statistics: the data must be numbers, got a Bool
-median String !! statistics: the data must be numbers, got a String
+mean Bool !! statistics.mean: the data must be numbers, got 'Bool'
+median String !! statistics.median: the data must be numbers, got 'String'
 mode counts 1 and 1.0 together -> [1, 2]
 mode unhashable !! unhashable type 'List'
 mode empty !! no mode for empty data
@@ -169,7 +169,7 @@ median of a Set -> 2.0
 median of a range -> 1.5
 mean empty range !! mean requires at least one data point
 mean of a map !! type 'map' has no length
-mean BigInt !! cannot convert 'BigInt' to Float
+mean BigInt !! statistics.mean: the data must be numbers, got 'BigInt'
 --- complex ---
 pow 0 ** 0 -> 1.0+0.0i
 pow 0 ** i !! complex pow: zero to a negative or complex power
@@ -183,7 +183,7 @@ division by -0 !! complex division by zero
 ordering !! complex numbers are not ordered (no <, <=, >, >=)
 == Integer both ways -> [True, True, True]
 2**53 + 1 rounds on construction -> False
-+ String !! Complex arithmetic expects a Complex or a number
++ String !! type 'Complex' does not support the binary operator '+' with 'String'
 number on the left !! type 'Integer' does not support the binary operator '+' with 'Complex'
 Complex(Bool) !! Complex re expected a number, got 'Bool'
 Complex(String) !! Complex re expected a number, got 'String'
@@ -235,20 +235,20 @@ rows only !! Matrix expects a nested list or (rows, cols)
 negative !! Matrix dimensions must be non-negative
 three positional !! Matrix expects a nested list or (rows, cols)
 unknown keyword !! Matrix() got an unexpected keyword argument 'foo'
-2**24 + 1 elements !! Matrix too large
-overflowing dimensions !! Matrix too large
+2**24 + 1 elements !! Matrix too large: 1 x 16777217 is more than 16777216 elements
+overflowing dimensions !! Matrix too large: 9223372036854775807 x 2 is more than 16777216 elements
 dot row with column -> 5.0
 dot lengths !! dot requires vectors of equal length
 dot non-vector !! dot requires vectors (a 1×n or n×1 Matrix)
 cross keeps u orientation -> [[[0.0, 0.0, 1.0]], [[0.0], [0.0], [1.0]]]
 cross 2-D !! cross is only defined for two 3-element vectors
 norm 3 4 -> 5.0
-index -1 !! Matrix index out of range
-index column out of range !! Matrix index out of range
+index -1 !! Matrix row index -1 is out of range for axis 0 of shape [2, 2]
+index column out of range !! Matrix index 2 is out of range for axis 1 of shape [2, 2]
 Float index !! Matrix index must be Integer
 three indices !! Matrix index needs 1 (row) or 2 (element) indices
-set out of range !! Matrix index out of range
-row out of range !! Matrix row index out of range
+set out of range !! Matrix index 5 is out of range for axis 1 of shape [1, 2]
+row out of range !! Matrix row index 1 is out of range for axis 0 of shape [1, 2]
 apply to String !! Matrix expected a number, got 'String'
 compare abstol -> [False, True]
 compare shapes -> False

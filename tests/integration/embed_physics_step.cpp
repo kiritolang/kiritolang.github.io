@@ -192,7 +192,7 @@ Function(state):
     // ---- adversarial: a force law that indexes a missing key throws. ----
     {
         Integrator missing(vm, compile("Function(state) -> Float: return state[\"mass\"]\n"));
-        CHECK_THROWS_MSG(missing.accel({0.0, 0.0}, 0.0), "key not found: mass");
+        CHECK_THROWS_MSG(missing.accel({0.0, 0.0}, 0.0), "Dict has no key 'mass'");
     }
 
     return RUN_TESTS();

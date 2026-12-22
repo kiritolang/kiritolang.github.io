@@ -1,1 +1,1 @@
-cov_int_comb_neg.ki:1:27: error: comb: requires non-negative integers
+cov_int_comb_neg.ki:1:27: error: comb: n must be non-negative, got -1

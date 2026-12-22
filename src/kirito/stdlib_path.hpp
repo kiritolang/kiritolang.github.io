@@ -148,8 +148,9 @@ public:
         KiritoVM& vm = m.vm();
         // Funnel for every path argument: a NUL in the String would truncate the path at the OS
         // boundary, so it is refused here — also by the pure string ops, whose result is a path too.
-        auto pathArg = [](KiritoVM& vm, Handle h) -> std::string {
-            std::string p = Value(vm, h).asStringRef("path");
+        // `who` names the function and the parameter ("mkdir path") for a wrong-typed argument.
+        auto pathArg = [](KiritoVM& vm, Handle h, const char* who) -> std::string {
+            std::string p = Value(vm, h).asStringRef(who);
             requireNoNulPath(p, "path");
             return p;
         };
@@ -160,10 +161,10 @@ public:
         m.fn("join", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "join");
             if (args.empty()) throw KiritoError("join expected at least one path component");
-            std::string out = args[0].asStringRef("join");
+            std::string out = args[0].asStringRef("join part");
             requireNoNulPath(out, "join");
             for (std::size_t i = 1; i < a.size(); ++i) {
-                std::string part = args[i].asStringRef("join");
+                std::string part = args[i].asStringRef("join part");
                 requireNoNulPath(part, "join");
                 if (!part.empty() && part[0] == '/') out = part;            // absolute resets
                 else if (out.empty() || out.back() == '/') out += part;     // no double separator
@@ -177,7 +178,7 @@ public:
         // the input — they do not rewrite separators — so only basename (the final component) is
         // guaranteed free of a backslash; a '\' already inside a retained prefix is preserved.
         m.fn("dirname", {{"path", "String"}}, "String", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string p = pathArg(vm, a[0]);
+            std::string p = pathArg(vm, a[0], "dirname path");
             std::size_t s = p.find_last_of("/\\");
             if (s == std::string::npos) return Value(vm, std::string());
             std::size_t end = s;   // strip the separator run back to the parent (os.path.dirname)
@@ -187,12 +188,12 @@ public:
             return Value(vm, end == 0 ? p.substr(0, s + 1) : p.substr(0, end));
         });
         m.fn("basename", {{"path", "String"}}, "String", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string p = pathArg(vm, a[0]);
+            std::string p = pathArg(vm, a[0], "basename path");
             std::size_t s = p.find_last_of("/\\");
             return Value(vm, s == std::string::npos ? p : p.substr(s + 1));
         });
         m.fn("splitext", {{"path", "String"}}, "List", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string path = pathArg(vm, a[0]);
+            std::string path = pathArg(vm, a[0], "splitext path");
             std::size_t sep = path.find_last_of("/\\");
             std::size_t baseStart = (sep == std::string::npos) ? 0 : sep + 1;
             // an extension dot must come AFTER at least one non-dot char in the final component, so a
@@ -211,18 +212,18 @@ public:
         // size to return).
         m.fn("exists", {{"path", "String"}}, "Bool", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::exists(widecompat::pathOf(pathArg(vm, a[0])), ec));
+            return Value(vm, std::filesystem::exists(widecompat::pathOf(pathArg(vm, a[0], "exists path")), ec));
         });
         m.fn("isfile", {{"path", "String"}}, "Bool", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::is_regular_file(widecompat::pathOf(pathArg(vm, a[0])), ec));
+            return Value(vm, std::filesystem::is_regular_file(widecompat::pathOf(pathArg(vm, a[0], "isfile path")), ec));
         });
         m.fn("isdir", {{"path", "String"}}, "Bool", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::error_code ec;
-            return Value(vm, std::filesystem::is_directory(widecompat::pathOf(pathArg(vm, a[0])), ec));
+            return Value(vm, std::filesystem::is_directory(widecompat::pathOf(pathArg(vm, a[0], "isdir path")), ec));
         });
         m.fn("getsize", {{"path", "String"}}, "Integer", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const std::string p = pathArg(vm, a[0]);
+            const std::string p = pathArg(vm, a[0], "getsize path");
             std::error_code ec;
             auto sz = std::filesystem::file_size(widecompat::pathOf(p), ec);
             if (ec) throw KiritoError(pathFailure("getsize", p, ec));
@@ -235,7 +236,7 @@ public:
             std::error_code ec;
             // Manual increment(ec): the range-for's operator++ THROWS on a mid-iteration error, which
             // would break the "tolerant: missing/inaccessible -> []" contract.
-            const std::string dir = pathArg(vm, a[0]);
+            const std::string dir = pathArg(vm, a[0], "listdir path");
             std::filesystem::directory_iterator it(widecompat::pathOf(dir), ec), end;
             for (; !ec && it != end; it.increment(ec))
                 out.push(String(vm, fileSystemText(it->path().filename(), "a name in directory '" + dir + "'")));
@@ -249,7 +250,7 @@ public:
             // (e.g. no read permission). increment(ec) reports the error instead; skip_permission_denied
             // keeps the walk going past an unreadable subtree rather than aborting the whole walk.
             auto opts = std::filesystem::directory_options::skip_permission_denied;
-            const std::string dir = pathArg(vm, a[0]);
+            const std::string dir = pathArg(vm, a[0], "walk dir");
             std::filesystem::recursive_directory_iterator it(widecompat::pathOf(dir), opts, ec), end;
             for (; !ec && it != end; it.increment(ec)) {
                 std::error_code sec;
@@ -296,9 +297,9 @@ public:
         // directory. Returns True when it actually creates the directory.
         m.fn("mkdir", {{"path", "String"}, {"existok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string p = pathArg(vm, a[0]);
+            std::string p = pathArg(vm, a[0], "mkdir path");
             const std::filesystem::path fp = widecompat::pathOf(p);
-            bool existok = Value(vm, a[1]).asBool("existok");
+            bool existok = Value(vm, a[1]).asBool("mkdir existok");
             std::error_code ec;
             if (std::filesystem::exists(fp, ec)) {
                 if (!std::filesystem::is_directory(fp, ec)) throw KiritoError("mkdir: '" + p + "' exists and is not a directory");
@@ -314,8 +315,8 @@ public:
         // it removes something. A non-empty directory throws ("directory not empty") — use rmtree.
         m.fn("remove", {{"path", "String"}, {"missingok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string p = pathArg(vm, a[0]);
-            bool missingok = Value(vm, a[1]).asBool("missingok");
+            std::string p = pathArg(vm, a[0], "remove path");
+            bool missingok = Value(vm, a[1]).asBool("remove missingok");
             std::error_code ec;
             bool removed = std::filesystem::remove(widecompat::pathOf(p), ec);   // false = nothing was there (no error set)
             // A path below a file does not exist: Windows says so, POSIX remove() says ENOTDIR.
@@ -331,8 +332,8 @@ public:
         // when it removes something.
         m.fn("rmtree", {{"path", "String"}, {"missingok", "Bool", vm.makeBool(false)}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string p = pathArg(vm, a[0]);
-            bool missingok = Value(vm, a[1]).asBool("missingok");
+            std::string p = pathArg(vm, a[0], "rmtree path");
+            bool missingok = Value(vm, a[1]).asBool("rmtree missingok");
             std::error_code ec;
             auto count = std::filesystem::remove_all(widecompat::pathOf(p), ec);   // number of entries deleted (0 = absent)
             // As in remove: a path below a file does not exist, though POSIX remove_all says ENOTDIR.
@@ -343,8 +344,8 @@ public:
             return Value(vm, count > 0);
         });
         m.fn("rename", {{"src", "String"}, {"dst", "String"}}, "", [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const std::string src = pathArg(vm, a[0]);
-            const std::string dst = pathArg(vm, a[1]);
+            const std::string src = pathArg(vm, a[0], "rename src");
+            const std::string dst = pathArg(vm, a[1], "rename dst");
             std::error_code ec;
             std::filesystem::rename(widecompat::pathOf(src), widecompat::pathOf(dst), ec);
             if (ec) throw KiritoError("rename: '" + src + "' -> '" + dst + "': " + ec.message());
@@ -356,12 +357,12 @@ public:
         // setgid + sticky. An OS failure stays lenient (returns False; a missing file is False).
         m.fn("chmod", {{"path", "String"}, {"mode", "Integer"}}, "Bool",
              [pathArg](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const int64_t requested = Value(vm, a[1]).asInt("mode");
+            const int64_t requested = Value(vm, a[1]).asInt("chmod mode");
             if (requested < 0 || requested > kMaxPathMode)
                 throw KiritoError("chmod: mode must be between 0 and 0o7777 (4095), got " + std::to_string(requested));
             const auto mode = static_cast<unsigned>(requested);
             std::error_code ec;
-            std::filesystem::permissions(widecompat::pathOf(pathArg(vm, a[0])), std::filesystem::perms(mode),
+            std::filesystem::permissions(widecompat::pathOf(pathArg(vm, a[0], "chmod path")), std::filesystem::perms(mode),
                                          std::filesystem::perm_options::replace, ec);
             return Value(vm, !ec);
         });

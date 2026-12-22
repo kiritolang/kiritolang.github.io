@@ -2,8 +2,8 @@ r7_io_sys: 330 checks passed
 threw: could not open file '<tmp>/r7iosys_scratch/does_not_exist_r7.txt': No such file or directory
 threw: unsupported file mode 'q'
 threw: unsupported file mode 'zzz'
-threw: open path must be a String
-threw: open mode must be a String
+threw: open path expected String, got 'Integer'
+threw: open mode expected String, got 'Integer'
 threw: open() takes at most 2 positional argument(s) but 3 given
 threw: seek: resulting position is negative
 threw: seek: whence must be 0 (set), 1 (cur), or 2 (end)
@@ -11,12 +11,13 @@ threw: seek() takes at least 1 positional argument(s) but 0 given
 threw: file not open for writing: <tmp>/r7iosys_scratch/basic.txt
 threw 2 times: file not open for reading: <tmp>/r7iosys_scratch/basic.txt
 threw 4 times: I/O operation on closed file: <tmp>/r7iosys_scratch/basic.txt
-threw 2 times: write expects a String or Bytes
+threw: write expects a String or Bytes, got 'Integer'
+threw: write expects a String or Bytes, got 'List'
 threw: I/O operation on closed file: <tmp>/r7iosys_scratch/basic.txt
 threw: getsize: '<tmp>/r7iosys_scratch/missing_r7.txt': No such file or directory
 threw: seek() takes at least 1 positional argument(s) but 0 given
 threw: seek: whence must be 0 (set), 1 (cur), or 2 (end)
-threw: read expected Integer, got 'String'
+threw: read size expected Integer, got 'String'
 threw: BytesIO initial must be a String or Bytes, got 'Integer'
 threw: flush() got an unexpected keyword argument 'bogus'
 threw: tell() got an unexpected keyword argument 'bogus'
@@ -30,11 +31,13 @@ threw 2 times: stdin is not writable
 threw: rename: '<tmp>/r7iosys_scratch/no_src_r7' -> '<tmp>/r7iosys_scratch/no_dst_r7': <os error>
 threw: chmod() missing required argument 'mode'
 threw: remove: '<tmp>/r7iosys_scratch/never_existed_r7.txt' does not exist (pass missingok = True to ignore)
-threw: getenv expected String, got 'Integer'
-threw 2 times: setenv expected String, got 'Integer'
+threw: getenv name expected String, got 'Integer'
+threw: setenv value expected String, got 'Integer'
+threw: setenv name expected String, got 'Integer'
 threw: join expected at least one path component
 threw: failed to change directory to '<tmp>/r7iosys_scratch/no_such_cwd_r7': No such file or directory
-threw 2 times: process timed out
+threw: createprocess: '<ki>' timed out after 0.3 seconds
+threw: createprocess: '<ki>' timed out after 1 seconds
 threw: failed to start 'no_such_program_r7_zzz_xyz': <os error>
 threw: createprocess: args must be a non-empty List (the program and its arguments)
 threw 2 times: createprocess: args must be a List of Strings (the program and its arguments)

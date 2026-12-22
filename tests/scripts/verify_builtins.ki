@@ -126,14 +126,14 @@ assert all([1, True, "x"]) and all([]) and not all([1, 0]), "all"
 assert any([0, "", 1]) and not any([]) and not any([0, ""]), "any"
 assert raises_msg(Function(): return len(5), "has no length"), "len non-iterable raises (clean message)"
 assert raises_msg(Function(): return List(map(Function(x): return x, 5)), "is not iterable"), "map non-iterable raises"
-assert raises_msg(Function(): return sum([1, "x"]), "sum expects numbers"), "sum non-number raises"
+assert raises_msg(Function(): return sum([1, "x"]), "sum expects numbers, got 'String'"), "sum non-number raises"
 
 # ============================================================ numbers
 assert abs(-5) == 5 and abs(5) == 5 and abs(-2.5) == 2.5, "abs"
 assert round(0.5) == 1 and round(-1.5) == -2 and round(2.5) == 3, "round half away from zero"
 assert round(3.14159, 2) == 3.14 and type(round(3.14159, 2)) == "Float", "round ndigits"
 assert round(3.14159, ndigits = 2) == 3.14, "round keyword"
-assert raises_msg(Function(): return round(Float("nan")), "cannot round NaN to Integer"), "round(nan)->Integer raises"
+assert raises_msg(Function(): return round(Float("nan")), "round: cannot convert NaN to Integer"), "round(nan)->Integer raises"
 var rnan = round(Float("nan"), 2)
 assert rnan != rnan, "round(nan, 2) passes through"
 assert divmod(7, 3) == [2, 1] and divmod(-7, 3) == [-3, 2], "divmod floor"

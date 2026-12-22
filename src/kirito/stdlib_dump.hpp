@@ -250,7 +250,7 @@ public:
             const Object& o = vm.arena().deref(v.handle());
             if (const auto* b = dynamic_cast<const BytesVal*>(&o)) return dumpfmt::read(vm, b->data);
             if (v.isString()) return dumpfmt::read(vm, v.asStringRef());
-            throw KiritoError("loads expects a Bytes (or String) of dump data");
+            throwArgExpects("loads", "a Bytes (or String) of dump data", o);
         });
         m.fn("save", {{"value"}, {"path", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // save(value, path): serialize `value` straight to a file (dumps + write in one step).

@@ -117,8 +117,8 @@ assert raises_msg(Function(): return m.identity(2) - m.identity(3), "equal shape
 # non-conformable multiply
 assert raises_msg(Function(): return m.Matrix([[1, 2]]) * m.Matrix([[1, 2]]), "inner dimensions differ"), "matmul inner mismatch throws"
 # element indexing
-assert raises_msg(Function(): return m.identity(2)[5, 0], "Matrix index out of range"), "element index OOB throws"
-assert raises_msg(Function(): return m.identity(2)[5], "row index out of range"), "row index OOB throws"
+assert raises_msg(Function(): return m.identity(2)[5, 0], "Matrix index 5 is out of range for axis 0 of shape [2, 2]"), "element index OOB throws"
+assert raises_msg(Function(): return m.identity(2)[5], "Matrix row index 5 is out of range for axis 0 of shape [2, 2]"), "row index OOB throws"
 assert raises_msg(Function(): return m.identity(2)[-1, 0], "out of range"), "negative index throws"
 assert raises_msg(Function(): return m.identity(2)[0, 0, 0], "needs 1 (row) or 2 (element)"), "3 indices throws"
 # element assignment needs two indices

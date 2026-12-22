@@ -9,33 +9,33 @@ var tlsenabled = False
 # ---- sockets and names ----
 var Socket = Function() -> Socket: return _net.Socket("inet", "stream")
 var socket = Function(family: String = "inet", type: String = "stream") -> Socket:
-    return _net.Socket(_net.familyOf(family), _net.typeOf(type))
-var tcpsocket = Function(family: String = "inet") -> Socket: return _net.Socket(_net.familyOf(family), "stream")
-var udpsocket = Function(family: String = "inet") -> Socket: return _net.Socket(_net.familyOf(family), "dgram")
+    return _net.Socket(_net.familyOf(family, "socket family"), _net.typeOf(type, "socket type"))
+var tcpsocket = Function(family: String = "inet") -> Socket: return _net.Socket(_net.familyOf(family, "tcpsocket family"), "stream")
+var udpsocket = Function(family: String = "inet") -> Socket: return _net.Socket(_net.familyOf(family, "udpsocket family"), "dgram")
 var socketpair = Function(type: String = "stream") -> List:
-    discard _net.typeOf(type)
+    discard _net.typeOf(type, "socketpair type")
     _net.offline("socketpair")
 var fromfd = Function(fd: Integer, family: String = "inet", type: String = "stream") -> Socket:
-    discard _args.integer(fd, "fromfd")
-    discard _net.familyOf(family)
-    discard _net.typeOf(type)
+    discard _args.integer(fd, "fromfd fd")
+    discard _net.familyOf(family, "fromfd family")
+    discard _net.typeOf(type, "fromfd type")
     if fd < 0 or fd > 2147483647:
         throw "fromfd: not a descriptor: " + String(fd)
     _net.offline("fromfd")
 var gethostname = Function() -> String: return _os.createprocess(["hostname"], "", "", 0.0, False)["stdout"].strip()
 var gethostbyname = Function(host: String) -> String:
-    if _args.string(host, "host") == "":
+    if _args.string(host, "gethostbyname host") == "":
         throw "gethostbyname: cannot resolve '': the name is empty"
     _net.checkName(host)
     _net.offline("gethostbyname")
 var getaddrinfo = Function(host: String, port = None, family: String = "", type: String = "") -> List:
-    discard _args.string(host, "host")
+    discard _args.string(host, "getaddrinfo host")
     if not isinstance(port, "None") and not isinstance(port, "String"):
-        _net.checkPort(_args.integer(port, "port"))
-    if _args.string(family, "family") != "":
-        discard _net.familyOf(family)
-    if _args.string(type, "type") != "":
-        discard _net.typeOf(type)
+        _net.checkPort(_args.integer(port, "getaddrinfo port"), "getaddrinfo port")
+    if _args.string(family, "getaddrinfo family") != "":
+        discard _net.familyOf(family, "getaddrinfo family")
+    if _args.string(type, "getaddrinfo type") != "":
+        discard _net.typeOf(type, "getaddrinfo type")
     _net.checkName(host)
     _net.checkName(String(port))
     _net.offline("getaddrinfo")
@@ -43,18 +43,18 @@ var getaddrinfo = Function(host: String, port = None, family: String = "", type:
 # ---- HTTP ----
 var Session = Function() -> Session: return _net.Session()
 var request = Function(method: String, url: String, options = None) -> Response:
-    var checkedMethod = _args.string(method, "method")   # the first bad argument is the one named
-    return _net.request(checkedMethod, _args.string(url, "url"), options)
-var get = Function(url: String, options = None) -> Response: return _net.request("GET", _args.string(url, "url"), options)
-var post = Function(url: String, options = None) -> Response: return _net.request("POST", _args.string(url, "url"), options)
-var put = Function(url: String, options = None) -> Response: return _net.request("PUT", _args.string(url, "url"), options)
-var delete = Function(url: String, options = None) -> Response: return _net.request("DELETE", _args.string(url, "url"), options)
-var patch = Function(url: String, options = None) -> Response: return _net.request("PATCH", _args.string(url, "url"), options)
-var head = Function(url: String, options = None) -> Response: return _net.request("HEAD", _args.string(url, "url"), options)
-var options = Function(url: String, options = None) -> Response: return _net.request("OPTIONS", _args.string(url, "url"), options)
+    var checkedMethod = _args.string(method, "request method")   # the first bad argument is the one named
+    return _net.request(checkedMethod, _args.string(url, "request url"), options)
+var get = Function(url: String, options = None) -> Response: return _net.request("GET", _args.string(url, "get url"), options)
+var post = Function(url: String, options = None) -> Response: return _net.request("POST", _args.string(url, "post url"), options)
+var put = Function(url: String, options = None) -> Response: return _net.request("PUT", _args.string(url, "put url"), options)
+var delete = Function(url: String, options = None) -> Response: return _net.request("DELETE", _args.string(url, "delete url"), options)
+var patch = Function(url: String, options = None) -> Response: return _net.request("PATCH", _args.string(url, "patch url"), options)
+var head = Function(url: String, options = None) -> Response: return _net.request("HEAD", _args.string(url, "head url"), options)
+var options = Function(url: String, options = None) -> Response: return _net.request("OPTIONS", _args.string(url, "options url"), options)
 
 # ---- URLs ----
-var quote = Function(s: String) -> String: return _net.quote(_args.string(s, "s"))
+var quote = Function(s: String) -> String: return _net.quote(_args.string(s, "quote s"))
 var _HEX = Set("0123456789abcdefABCDEF")
 # The decoded bytes must be UTF-8 text; an error names `source`, the call (stdlib_net.hpp).
 var _unquote = Function(s, source):
@@ -70,7 +70,7 @@ var _unquote = Function(s, source):
             data.extend(("%" + part).encode())
     return _os.text(Bytes(data), source, 0)
 var unquote = Function(s: String) -> String:
-    var text = _args.string(s, "s")
+    var text = _args.string(s, "unquote s")
     return _unquote(text, "unquote('" + text + "')")
 var urlencode = Function(params: Dict) -> String:
     if type(params) != "Dict":
@@ -78,7 +78,7 @@ var urlencode = Function(params: Dict) -> String:
     return _net.formEncode(_net.textPairs(params))
 var parseqs = Function(query: String) -> Dict:
     var out = {}
-    var text = _args.string(query, "parseqs")
+    var text = _args.string(query, "parseqs query")
     var source = "parseqs('" + text + "')"
     for pair in text.split("&"):
         var name = _unquote(pair.split("=", 1)[0], source)
@@ -87,7 +87,7 @@ var parseqs = Function(query: String) -> Dict:
             out[name] = value
     return out
 var urlsplit = Function(url: String) -> Dict:
-    var parts = _net.splitScheme(_args.string(url, "urlsplit"))
+    var parts = _net.splitScheme(_args.string(url, "urlsplit url"))
     var rest = parts[1]
     var out = {"scheme": parts[0], "host": "", "port": "", "path": "", "query": "", "fragment": ""}
     for part in [["#", "fragment"], ["?", "query"]]:

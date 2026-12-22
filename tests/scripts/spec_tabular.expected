@@ -1,9 +1,9 @@
-missing column -> Dict has no key 'nope'
+missing column -> DataFrame: no column 'nope'
 Series length mismatch -> Series: length mismatch (3 vs 2)
-iloc past the end -> index out of range
-iloc before the start -> index out of range
-groupby on a missing column -> Dict has no key 'nope'
-agg with an unknown reduction -> agg: unknown reduction 'bogus' for column 'v' (expected sum/mean/min/max/std/count/median)
+iloc past the end -> DataFrame row index 5 out of range for length 1
+iloc before the start -> DataFrame row index -2 out of range for length 1
+groupby on a missing column -> DataFrame.groupby: no column 'nope'
+agg with an unknown reduction -> GroupBy.agg: unknown reduction 'bogus' for column 'v' (expected sum/mean/min/max/std/count/median)
 merge on a missing key -> merge: left frame has no join column 'missing'
 merge with an unknown how -> merge: how must be one of inner/left/right/outer, got 'sideways'
 ragged columns -> DataFrame: all columns must have the same length

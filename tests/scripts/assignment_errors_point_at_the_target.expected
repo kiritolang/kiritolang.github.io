@@ -1,12 +1,12 @@
 4:4: error: type 'Integer' has no attribute 'x'
 4:4: error: type 'Integer' does not support item assignment
 4:4: error: type 'Integer' does not support item assignment
-4:4: error: index out of range
+4:4: error: List index 5 out of range for length 1
 4:4: error: type 'List' takes exactly one index
 4:5: error: type 'Integer' has no attribute 'y'
 4:8: error: type 'Integer' does not support item assignment
 4:9: error: type 'Integer' has no attribute 'z'
 4:2: error: type 'List' has no attribute 'q'
-4:7: error: index out of range
+4:7: error: List index 7 out of range for length 1
 6:8: error: name 'q' is not defined
 5:6: error: type 'List' has no attribute 'w'

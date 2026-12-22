@@ -8,8 +8,8 @@ a/
 
 a/\b
 threw: join expected at least one path component
-threw: join expected String, got 'Integer'
-threw: join expected String, got 'None'
+threw: join part expected String, got 'Integer'
+threw: join part expected String, got 'None'
 a/b
 
 
@@ -31,10 +31,10 @@ b
 ['..', '']
 ['file', '.']
 ['dir.x/file', '']
-threw: path expected String, got 'Integer'
-threw: path expected String, got 'None'
-threw: path expected String, got 'List'
-threw: path expected String, got 'Integer'
+threw: dirname path expected String, got 'Integer'
+threw: basename path expected String, got 'None'
+threw: splitext path expected String, got 'List'
+threw: exists path expected String, got 'Integer'
 True
 True
 True

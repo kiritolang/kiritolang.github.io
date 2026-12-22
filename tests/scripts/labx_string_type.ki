@@ -27,9 +27,9 @@ assert cafe[3] == chr(233), "index a multibyte char"
 assert cafe[-1] == chr(233), "negative index from end"
 assert cafe[0] == "c", "index first"
 # Out-of-range scalar index THROWS (does not clamp)
-assert raises_msg(Function(): return cafe[4], "index out of range"), "index >= len throws"
-assert raises_msg(Function(): return cafe[-5], "index out of range"), "index too negative throws"
-assert raises_msg(Function(): return ""[0], "index out of range"), "empty string index throws"
+assert raises_msg(Function(): return cafe[4], "String index 4 out of range for length 4"), "index >= len throws"
+assert raises_msg(Function(): return cafe[-5], "String index -5 out of range for length 4"), "index too negative throws"
+assert raises_msg(Function(): return ""[0], "String index 0 out of range for length 0"), "empty string index throws"
 # Slicing CLAMPS out-of-range bounds (never throws)
 assert cafe[0:100] == cafe, "slice end past len clamps"
 assert cafe[-100:2] == "ca", "slice start too negative clamps to 0"
@@ -224,8 +224,8 @@ assert "12".zfill(1) == "12", "zfill width<len -> unchanged"
 assert cafe.zfill(6) == "00" + cafe, "zfill counts code points"
 assert raises_msg(Function(): return "hi".ljust(5, "ab"), "ljust fill must be a single character"), "ljust multichar fill raises"
 assert raises_msg(Function(): return "hi".center(5, ""), "center fill must be a single character"), "center empty fill raises"
-assert raises_msg(Function(): return "hi".zfill("x"), "zfill expects an Integer width"), "zfill non-Integer raises"
-assert raises_msg(Function(): return "hi".ljust("x"), "ljust expects an Integer width"), "ljust non-Integer raises"
+assert raises_msg(Function(): return "hi".zfill("x"), "zfill width expected Integer, got 'String'"), "zfill non-Integer raises"
+assert raises_msg(Function(): return "hi".ljust("x"), "ljust width expected Integer, got 'String'"), "ljust non-Integer raises"
 
 # ============================================================================
 # partition / rpartition
@@ -265,7 +265,7 @@ assert raises_msg(Function(): return "x".encode("bogus"), "unknown encoding"), "
 assert "ab".apply(Function(c): return c + c) == "aabb", "apply expands"
 assert "abc".apply(Function(c): return "") == "", "apply dropping all -> empty"
 assert "abc".apply(Function(c): return c.upper()) == "ABC", "apply transform"
-assert raises_msg(Function(): return "ab".apply(Function(c): return 1), "result must be a String"), "apply non-String result raises"
+assert raises_msg(Function(): return "ab".apply(Function(c): return 1), "String apply result expected String, got 'Integer'"), "apply non-String result raises"
 
 # ============================================================================
 # .format() — positional {} and {N} only, {{ }} escapes, error paths
@@ -277,8 +277,8 @@ assert "{{literal}}".format() == "{literal}", "escaped braces"
 assert "no fields".format() == "no fields", "no fields"
 assert "{}".format(42) == "42", "non-String arg stringified"
 assert "{}".format([1, "a"]) == "[1, 'a']", "container arg uses repr for its String elements"
-assert raises_msg(Function(): return "{}".format(), "format index out of range"), "too few args raises"
-assert raises_msg(Function(): return "{2}".format("a"), "format index out of range"), "index out of range raises"
+assert raises_msg(Function(): return "{}".format(), "format index 0 out of range for 0 argument(s)"), "too few args raises"
+assert raises_msg(Function(): return "{2}".format("a"), "format index 2 out of range for 1 argument(s)"), "index out of range raises"
 assert raises_msg(Function(): return "{x}".format(1), "format field must be an index"), "named field rejected"
 assert raises_msg(Function(): return "{".format(), "unmatched '{'"), "unmatched brace raises"
 

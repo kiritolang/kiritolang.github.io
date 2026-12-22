@@ -244,7 +244,7 @@ var _coerce = Function(v, who):
         return _digits(v)
     if kind == "Bool":
         return [1] if v else []
-    throw who + " expects a BigInt or Integer"
+    throw who + " expects a BigInt or Integer, got '" + kind + "'"
 var _small = Function(v, who):
     var a = _coerce(v, who)
     if not _fits(a):
@@ -465,7 +465,7 @@ var _read = Function(value):
     if type(value) == "String":
         return _parse(value, 0)
     if type(value) != "BigInt" and type(value) != "Integer" and type(value) != "Bool":
-        throw "BigInt expects an Integer, a String, or a BigInt"
+        throw "BigInt expects an Integer, a String, or a BigInt, got '" + type(value) + "'"
     return _coerce(value, "")
 # An operator takes a BigInt or an Integer on the right, never a Bool (only the module functions do).
 var _other = Function(v, symbol):
@@ -554,8 +554,10 @@ var factorial = Function(n) -> BigInt:
 # n and k of comb/perm, of any size: after k > n (whose result is 0) is ruled out.
 var _counts = Function(n, k, name):
     var out = [_coerce(n, name + " n"), _coerce(k, name + " k")]
-    if _isNegative(out[0]) or _isNegative(out[1]):
-        throw name + ": requires non-negative integers"
+    if _isNegative(out[0]):
+        throw name + ": n must be non-negative, got " + String(n)
+    if _isNegative(out[1]):
+        throw name + ": k must be non-negative, got " + String(k)
     return out
 # The count of factors, once the size check has passed: one past the Integer range cannot fit.
 var _factorCount = Function(k, name):

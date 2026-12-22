@@ -8,10 +8,10 @@ threw: unknown format type 'Q'
 threw: rjust: width must be non-negative, got -5
 threw: center fill must be a single character
 threw: ljust fill must be a single character
-threw: rjust expects an Integer width
-threw: ljust expects an Integer width
-threw: String apply: result must be a String
-threw: join requires a String
+threw: rjust width expected Integer, got 'Float'
+threw: ljust width expected Integer, got 'String'
+threw: String apply result expected String, got 'Integer'
+threw: join element expected String, got 'Integer'
 threw: join expects an iterable, got 'Integer'
 threw: type 'String' has no attribute 'rsplit'
 threw: type 'String' has no attribute 'casefold'
@@ -22,7 +22,7 @@ threw: Bytes() expects an iterable of Integers (0..255), an Integer, a String, o
 threw: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Bool'
 threw: Bytes() list elements must be Integers
 threw 2 times: fromhex: non-hex digit
-threw 6 times: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw 6 times: 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
 threw: 'in <Bytes>' requires an Integer byte or a Bytes, not 'String'
 threw: type 'Bytes' does not support the binary operator '<' with 'List'
 threw: type 'Set' does not support the binary operator '-' with 'List'

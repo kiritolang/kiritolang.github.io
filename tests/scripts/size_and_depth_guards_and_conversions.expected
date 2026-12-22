@@ -35,20 +35,20 @@ moderate 0 9 True 7
 1000.0 1500.0 0.002 100000.0 Float True 10 100.0 5.0
 Integer(inf) !! Integer: cannot convert infinity to Integer
 Integer(nan) !! Integer: cannot convert NaN to Integer
-Integer(1e300) !! Integer: result out of Integer range
+Integer(1e300) !! Integer: result 1e+300 is out of Integer range
 Integer(-inf) !! Integer: cannot convert infinity to Integer
 floor(inf) !! floor: cannot convert infinity to Integer
-ceil(1e300) !! ceil: result out of Integer range
-round(inf) !! cannot round infinity to Integer
-round(1e300) !! rounded value out of Integer range
-round(nan) !! cannot round NaN to Integer
+ceil(1e300) !! ceil: result 1e+300 is out of Integer range
+round(inf) !! round: cannot convert infinity to Integer
+round(1e300) !! round: result 1e+300 is out of Integer range
+round(nan) !! round: cannot convert NaN to Integer
 3 -3 0 3 -4 2 3 4 3.14
 5 5 2.5 0.0 9223372036854775807
 abs(MIN) !! integer overflow: abs(-9223372036854775808) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
 155117520 184756 126410606437752 465428353255261088
 1 1 720 0 2432902008176640000
-comb(70, 35) !! comb/perm result too large for Integer
-comb(-1, 1) !! comb/perm require non-negative Integers
+comb(70, 35) !! comb result too large for Integer
+comb(-1, 1) !! comb: n must be non-negative, got -1
 31 31 15 10 -255 255
 Integer('0xZZ') !! cannot convert String to Integer: '0xZZ'
 Integer('0b3') !! cannot convert String to Integer: '0b3'

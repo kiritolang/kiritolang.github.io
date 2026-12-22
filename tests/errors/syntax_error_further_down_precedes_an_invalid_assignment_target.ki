@@ -1,4 +1,4 @@
 # Assignment targets are checked when the program compiles, after it parsed: a syntax error further down is
 # reported first.
 3 = 4
-var x = (
+var x = 1 +

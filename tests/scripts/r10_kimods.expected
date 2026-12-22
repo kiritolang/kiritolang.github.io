@@ -28,11 +28,11 @@ threw: merge: how must be one of inner/left/right/outer, got 'cross'
 threw: Series: length mismatch (2 vs 3)
 threw: boolean mask length does not match row count
 threw: readcsv: row 2 has 3 fields, expected 2
-threw: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
-threw 2 times: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
-threw 2 times: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
-threw: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
-threw: invalid regex: nothing to repeat
-threw: invalid regex: unterminated character class
-threw: invalid regex: missing ) in pattern
-threw: invalid regex: bad repetition bounds {3,2}
+threw: invalid regex: backreferences are not supported (they would break the linear-time guarantee) at position 3
+threw 2 times: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee) at position 1
+threw 2 times: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee) at position 0
+threw: invalid regex: backreferences are not supported (they would break the linear-time guarantee) at position 0
+threw: invalid regex: nothing to repeat at position 0
+threw: invalid regex: unterminated character class at position 0
+threw: invalid regex: missing ) in pattern at position 0
+threw: invalid regex: bad repetition bounds {3,2} at position 1

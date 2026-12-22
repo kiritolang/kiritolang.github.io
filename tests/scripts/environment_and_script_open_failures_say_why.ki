@@ -1,0 +1,54 @@
+# setenv/unsetenv and `ki FILE` say why they failed: `setenv failed for 'bad=name'` and `ki: cannot open 'FILE'`
+# gave no reason. A name the system never takes (empty, or holding '=') says so; a script path that is a directory
+# says that, and any other failure gives the system's reason (the text after "': " is the C library's, so the test
+# checks it is there and is not the directory case). A good name and a readable script still work.
+var io = import("io")
+var sys = import("sys")
+var path = import("path")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var bad = "invalid name (a name must be non-empty and hold no '=')"
+var show = Function(label, f):
+    try:
+        io.print(label, "returned", f())
+    catch as e:
+        io.print(label, "->", e)
+
+# Invalid names, both functions: empty, and holding an '=' (a leading '=' is left out: Windows keeps hidden such names)
+for name in ["", "a=b", "path=x=y"]:
+    show("setenv [" + name + "]", Function(): return sys.setenv(name, "v"))
+    show("unsetenv [" + name + "]", Function(): return sys.unsetenv(name))
+# A valid name sets, reads back and unsets (unsetting an unset name is no failure)
+discard sys.setenv("KIRITO_ENV_FAILURE_TEST", "value=with=equals")
+io.print("set", sys.getenv("KIRITO_ENV_FAILURE_TEST"))
+discard sys.unsetenv("KIRITO_ENV_FAILURE_TEST")
+discard sys.unsetenv("KIRITO_ENV_FAILURE_TEST")
+io.print("unset", sys.getenv("KIRITO_ENV_FAILURE_TEST"))
+# The exact text of the invalid-name refusal
+try:
+    discard sys.setenv("x=y", "1")
+catch as e:
+    assert String(e) == "setenv failed for 'x=y': " + bad, String(e)
+
+# `ki DIR`, `ki MISSING`, `ki UNREADABLE`: exit code 1, nothing on stdout, the reason on stderr
+var dir = path.join(path.gettempdir(), "kirito_script_open_failures")
+discard path.rmtree(dir, missingok = True)
+discard path.mkdir(dir)
+var run = Function(script):
+    var r = sys.createprocess(kc.command + [script])
+    return [r["code"], r["stdout"], r["stderr"].replace(dir, "<dir>").strip()]
+io.print("directory", run(dir))
+io.print("missing", run(path.join(dir, "missing.ki")))
+var good = path.join(dir, "good.ki")
+with io.open(good, "w") as f:
+    f.write("var io = import(\"io\")\nio.print(\"ran\")\n")
+io.print("readable", run(good))
+# Permissions cannot take reading away on Windows, nor from the superuser: only where they do, check the reason.
+discard path.chmod(good, 0)
+var locked = run(good)
+if locked[0] == 1:
+    io.print("unreadable", locked[0], locked[1] == "", locked[2].startswith("ki: cannot open '<dir>/good.ki': "),
+             not locked[2].endswith("it is a directory"), not locked[2].endswith(": "))
+else:
+    io.print("unreadable", 1, True, True, True, True)
+discard path.chmod(good, 0o644)
+discard path.rmtree(dir)

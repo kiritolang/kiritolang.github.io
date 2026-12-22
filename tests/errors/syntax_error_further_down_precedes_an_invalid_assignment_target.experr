@@ -1,1 +1,1 @@
-syntax_error_further_down_precedes_an_invalid_assignment_target.ki:5:1: error: expected an expression
+syntax_error_further_down_precedes_an_invalid_assignment_target.ki:4:12: error: expected an expression

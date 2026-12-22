@@ -1,5 +1,5 @@
 r7_serde_data: 262 checks passed
-threw: md5 expects a String or Bytes
+threw: md5 expects a String or Bytes, got 'Integer'
 threw: json.stringify: indent must be non-negative, got -3
 threw: JSON parse error: unexpected end of input at byte 0
 threw: JSON parse error: expected string key at byte 1
@@ -40,13 +40,13 @@ threw 2 times: zlib: unsupported zlib compression method
 threw: zlib: invalid block type
 threw: zlib: zlib data too short
 threw: zlib: zlib checksum mismatch (corrupt data)
-threw: compress expects a String or Bytes
+threw: compress expects a String or Bytes, got 'Integer'
 threw 3 times: gzip: stream too short
 threw: gzip: ISIZE mismatch (corrupt or truncated stream)
 threw: gzip: bad magic (not a gzip stream)
 threw: zlib: unsupported zlib compression method
 threw 5 times: strptime: text does not match format
-threw: diff expects a DateTime
-threw: add/sub expects a number of seconds
+threw: diff expects a DateTime, got 'Integer'
+threw: add expects a number of seconds, got 'String'
 threw: datetime: cannot convert NaN to a timestamp
 threw: datetime: cannot convert infinity to a timestamp

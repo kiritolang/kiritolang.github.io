@@ -10,5 +10,5 @@
 [None, 0] [0, 0] [0, 0] [0, 0] [''] 1
 None [] ['y'] ['z']
 None []
-endpos expected Integer, got 'String'
-pos expected Integer, got 'String'
+search endpos expected Integer, got 'String'
+findall pos expected Integer, got 'String'

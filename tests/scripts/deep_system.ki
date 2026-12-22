@@ -297,9 +297,9 @@ assert path.join("/only") == "/only", "path.join: a single absolute part"
 assert throws(Function(): return path.join(), "join expected at least one path component"), "path.join() with no parts throws"
 
 # type errors throw across sys entry points
-assert throws(Function(): return sys.getenv(1), "getenv expected String, got 'Integer'"), "getenv rejects a non-String name"
-assert throws(Function(): return sys.setenv("k", 1), "setenv expected String, got 'Integer'"), "setenv rejects a non-String value"
-assert throws(Function(): return path.join("a", 5), "join expected String, got 'Integer'"), "path.join rejects a non-String part"
+assert throws(Function(): return sys.getenv(1), "getenv name expected String, got 'Integer'"), "getenv rejects a non-String name"
+assert throws(Function(): return sys.setenv("k", 1), "setenv value expected String, got 'Integer'"), "setenv rejects a non-String value"
+assert throws(Function(): return path.join("a", 5), "join part expected String, got 'Integer'"), "path.join rejects a non-String part"
 
 assert path.gettempdir() != "", "gettempdir is non-empty"
 
@@ -386,7 +386,7 @@ assert base.add(86400).day == 2, "add(86400) advances one day"
 assert base.add(86400).diff(base) == 86400, "diff is +86400 s"
 assert base.sub(60).diff(base) == -60, "sub(60) leaves a -60 s diff"
 assert base.add(3600.5).hour == 1, "Float seconds truncate toward the second"
-assert throws(Function(): return dt.diff(5), "diff expects a DateTime"), "diff with a non-DateTime throws"
+assert throws(Function(): return dt.diff(5), "diff expects a DateTime, got 'Integer'"), "diff with a non-DateTime throws"
 
 # strptime: supported codes, defaults, literal matching, %% , and an unsupported code throwing
 var sp = time.strptime("2024-06-01 13:30:45", "%Y-%m-%d %H:%M:%S")
@@ -491,11 +491,11 @@ var v6np = net.urlsplit("http://[2001:db8::1]/p")
 assert v6np["host"] == "[2001:db8::1]" and v6np["port"] == "", "urlsplit IPv6 with no port"
 
 # every URL helper rejects a wrong argument type
-assert throws(Function(): return net.quote(1), "s expected String, got 'Integer'"), "quote rejects a non-String"
-assert throws(Function(): return net.unquote([1]), "s expected String, got 'List'"), "unquote rejects a non-String"
+assert throws(Function(): return net.quote(1), "quote s expected String, got 'Integer'"), "quote rejects a non-String"
+assert throws(Function(): return net.unquote([1]), "unquote s expected String, got 'List'"), "unquote rejects a non-String"
 assert throws(Function(): return net.urlencode("nope"), "pairs expected Dict, got 'String'"), "urlencode rejects a non-Dict"
-assert throws(Function(): return net.parseqs(1), "parseqs expected String, got 'Integer'"), "parseqs rejects a non-String"
-assert throws(Function(): return net.urlsplit({}), "urlsplit expected String, got 'Dict'"), "urlsplit rejects a non-String"
+assert throws(Function(): return net.parseqs(1), "parseqs query expected String, got 'Integer'"), "parseqs rejects a non-String"
+assert throws(Function(): return net.urlsplit({}), "urlsplit url expected String, got 'Dict'"), "urlsplit rejects a non-String"
 
 # a Socket allocates without touching the network, and closes cleanly
 var sock = net.Socket()

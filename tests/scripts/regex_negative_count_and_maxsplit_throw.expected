@@ -14,4 +14,4 @@ keyword error: sub: count must be >= 0 (0 replaces every match), got -2 error: s
 no match error: sub: count must be >= 0 (0 replaces every match), got -1 error: split: maxsplit must be >= 0 (0 splits at every match), got -1
 function repl error: sub: count must be >= 0 (0 replaces every match), got -1
 empty matches -a-b ['', 'ab']
-not an Integer error: count expected Integer, got 'Float' error: maxsplit expected Integer, got 'None'
+not an Integer error: sub count expected Integer, got 'Float' error: split maxsplit expected Integer, got 'None'

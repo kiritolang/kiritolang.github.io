@@ -18,7 +18,7 @@ if sys.platform != "windows":
         # CTest timeout would then fail the test). With it, the whole tree dies and we return at ~0.5s.
         discard sys.shell("sleep 30 & wait", timeout = 0.5)
     catch as e:
-        threw = String(e) == "process timed out"
+        threw = String(e) == "shell: 'sleep 30 & wait' timed out after 0.5 seconds"
     var elapsed = t.monotonic() - start
     assert threw, "a past-timeout child must throw the timeout error"
     assert elapsed < 10.0, "must return promptly after the timeout, not wait out the grandchild"

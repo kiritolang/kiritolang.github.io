@@ -1,2 +1,2 @@
 # A file that ends without a line break: the error is at the end of its last line, not at its first column.
-var x = (1 +
+var x = 1 +

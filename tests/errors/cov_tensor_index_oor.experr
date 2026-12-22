@@ -1,1 +1,1 @@
-cov_tensor_index_oor.ki:1:35: error: Tensor index out of range
+cov_tensor_index_oor.ki:1:35: error: Tensor index 9 is out of range for axis 0 of shape [3]

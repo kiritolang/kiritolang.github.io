@@ -108,9 +108,9 @@ var plus = Function(l, r): return l + r if type(l) != INSTANCE and type(r) != IN
 # does); from there on the total is a Float. Only the final Integer total must be in range. The first value type
 # takes over the total so far on its right (addition dispatches on the left operand) and adds everything after it.
 var builtinSum = Function(St, a, k):
-    var start = at(a, 1, 0)
+    var start = a[1] if len(a) > 1 else 0         # a None start is no number, as natively
     if not isSummable(start):
-        throw "sum start must be a number"
+        throw "sum start must be a number, got '" + typeName(start) + "'"
     var generic = type(start) == INSTANCE
     var total = start                     # in generic mode
     var exact = _addExact([0, 0], start if type(start) == "Integer" else 0)
@@ -118,7 +118,7 @@ var builtinSum = Function(St, a, k):
     var isFloat = type(start) == "Float"
     for x in iterable(a[0], "sum() argument is not iterable"):
         if not isSummable(x):
-            throw "sum expects numbers"
+            throw "sum expects numbers, got '" + typeName(x) + "'"
         if generic:
             total = plus(total, x)
         elif type(x) == INSTANCE:

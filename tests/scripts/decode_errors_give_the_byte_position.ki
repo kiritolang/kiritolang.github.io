@@ -1,0 +1,44 @@
+# Bytes.decode names the offset of the first byte it cannot decode, as reading a file or a BytesIO does: the utf-8
+# message said only "invalid UTF-8 byte sequence" and the ascii one only the byte, so in a long buffer the bad byte
+# had to be searched for. Both now read `'<codec>' codec can't decode Bytes at byte N: <why>` (one message for every
+# decode). Each offset is also checked independently: the bytes before it decode, and those from it on fail at 0.
+var io = import("io")
+var checked = 0
+var message = Function(f):
+    try:
+        discard f()
+    catch as e:
+        return String(e)
+    return "no error"
+
+# utf-8: the offset of the sequence that is not UTF-8 (a lead byte whose sequence is cut or wrong is the offset)
+var utf8cases = [
+    [[255], 0], [[97, 98, 255], 2], [[97, 128], 1], [[0xc3], 0], [[97, 0xc3, 0xa9, 0xc3], 3],
+    [[0xe6, 0x97, 0xa5, 0xe6, 0x97], 3], [[0xc0, 0x80], 0], [[97, 0xed, 0xa0, 0x80], 1],
+    [[0xf0, 0x9f, 0x98, 0x80, 0xf4, 0x90, 0x80, 0x80], 4], [[0x41, 0xe2, 0x28, 0xa1], 1]]
+for c in utf8cases:
+    var want = "'utf-8' codec can't decode Bytes at byte " + String(c[1]) + ": invalid UTF-8 byte sequence"
+    assert message(Function(): return Bytes(c[0]).decode()) == want, String(c[0]) + ": " + message(Function(): return Bytes(c[0]).decode())
+    assert message(Function(): return Bytes(c[0]).decode("UTF8")) == want, "the encoding's spelling does not matter"
+    # independent: the bytes before the offset decode, and the rest from the offset on does not
+    discard Bytes(c[0][:c[1]]).decode()
+    assert message(Function(): return Bytes(c[0][c[1]:]).decode()).endswith("at byte 0: invalid UTF-8 byte sequence")
+    checked = checked + 1
+
+# ascii: the offset of the first byte above 0x7f, and that byte; the codec named as it was given
+for c in [[[0xff], 0, "0xff"], [[104, 105, 0x80], 2, "0x80"], [[0x7f, 0x7f, 0xc8, 0xff], 2, "0xc8"]]:
+    var want = "'ascii' codec can't decode Bytes at byte " + String(c[1]) + ": byte " + c[2] + " is above 0x7f"
+    assert message(Function(): return Bytes(c[0]).decode("ascii")) == want, message(Function(): return Bytes(c[0]).decode("ascii"))
+    discard Bytes(c[0][:c[1]]).decode("ascii")
+    checked = checked + 1
+io.print(message(Function(): return Bytes([65, 200]).decode("ASCII")))
+
+# what decodes still decodes: empty, all of ascii, latin-1 of every byte, valid utf-8 of every length
+assert Bytes([]).decode() == "" and Bytes([]).decode("ascii") == ""
+assert Bytes(range(128)).decode("ascii") == Bytes(range(128)).decode()
+assert len(Bytes(range(256)).decode("latin-1")) == 256
+assert Bytes([0x61, 0xc3, 0xa9, 0xe6, 0x97, 0xa5, 0xf0, 0x9f, 0x98, 0x80]).decode() == "aé日😀"
+# a BytesIO read names its offset the same way
+var b = io.BytesIO(Bytes([97, 98, 99, 255]))
+io.print(message(Function(): return b.read()))
+io.print("checked", checked, "offsets")

@@ -15,7 +15,7 @@ threw: port out of range: -1 (must be 0-65535)
 threw: port out of range: 70000 (must be 0-65535)
 threw: recvfrom size must be non-negative
 threw: shutdown: how must be 'read', 'write', or 'both' (got 'sideways')
-threw: sendto expects a String or Bytes
+threw: sendto expects a String or Bytes, got 'Integer'
 threw: recv: socket is closed
 threw: send: socket is closed
 threw: getsockname: socket is closed

@@ -164,8 +164,8 @@ assert failswith(Function(): return io.open(tmpfile("nope_missing.txt"), "r")).s
 assert "unsupported file mode" in emsg(Function(): return io.open(p, "q"))
 assert "unsupported file mode" in emsg(Function(): return io.open(p, "rw"))
 assert "embedded NUL byte in path" in emsg(Function(): return io.open("a\x00b", "r"))
-assert "open path must be a String" in emsg(Function(): return io.open(5))
-assert "open mode must be a String" in emsg(Function(): return io.open(p, 5))
+assert "open path expected String, got 'Integer'" in emsg(Function(): return io.open(5))
+assert "open mode expected String, got 'Integer'" in emsg(Function(): return io.open(p, 5))
 assert "missing required argument" in emsg(Function(): return io.open())
 assert "at most 2 positional" in emsg(Function(): return io.open(p, "r", "extra"))
 
@@ -193,7 +193,7 @@ var ri = io.open(p, "r")
 var whole = ri.read(None)                                                   # File.read(None) reads the rest
 discard ri.seek(0)
 assert ri.read() == whole
-assert "read expected Integer" in emsg(Function(): return ri.read(1.5))            # any other non-Integer throws
+assert "read size expected Integer, got 'Float'" in emsg(Function(): return ri.read(1.5))            # any other non-Integer throws
 ri.close()
 
 # ============================================================================
@@ -323,9 +323,9 @@ assert path.splitext("...x") == ["...x", ""]
 assert path.splitext("foo.") == ["foo", "."]
 
 # HARDENING: pure string ops reject a non-String and a NUL
-assert "path expected String" in emsg(Function(): return path.dirname(5))
-assert "path expected String" in emsg(Function(): return path.basename(5))
-assert "path expected String" in emsg(Function(): return path.splitext(5))
+assert "dirname path expected String" in emsg(Function(): return path.dirname(5))
+assert "basename path expected String" in emsg(Function(): return path.basename(5))
+assert "splitext path expected String" in emsg(Function(): return path.splitext(5))
 assert "join expected at least one path component" in emsg(Function(): return path.join())
 assert "embedded NUL byte in path" in emsg(Function(): return path.exists("a\x00b"))
 

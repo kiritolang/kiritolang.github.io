@@ -103,7 +103,7 @@ var idxCaught = False
 try:
     discard [1, 2][10]
 catch as e:
-    idxCaught = e == "index out of range"
+    idxCaught = e == "List index 10 out of range for length 2"
 assert idxCaught, "catch index out of range"
 
 # --- nested try, inner handles, outer continues ---

@@ -293,7 +293,7 @@ The price of the guarantee (the same trade-off the RE2 library makes) is that tw
 try:
     discard re.compile(r"(a)\1")
 catch as e:
-    io.print("rejected:", e)     # => rejected: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+    io.print("rejected:", e)     # => rejected: invalid regex: backreferences are not supported (they would break the linear-time guarantee) at position 3
 ```
 
 ## Try it

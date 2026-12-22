@@ -1,1 +1,1 @@
-math_domain_log.ki:1:27: error: log: math domain error (argument must be > 0)
+math_domain_log.ki:1:27: error: log: math domain error (got 0.0)

@@ -319,7 +319,7 @@ class Random:
             discard _args.integer(_given(a), "randint a")
             discard _args.integer(b, "randint b")
         if a > b:
-            throw "randint: empty range"
+            throw "randint: empty range, a " + String(a) + " is greater than b " + String(b)
         var span = _minus(_biased(b), _biased(a))
         if span[0] < 2147483648 and span != [2147483647, 4294967295]:
             return a + self._below(span[0] * 4294967296 + span[1] + 1)
@@ -338,7 +338,7 @@ class Random:
         if by == 0:
             throw "randrange: step must not be zero"
         if last <= first if by > 0 else first <= last:
-            throw "randrange: empty range"
+            throw "randrange: empty range, start " + String(first) + ", stop " + String(last) + ", step " + String(by)
         # The number of members, rounded up. The distance may exceed an Integer, so it is halves.
         var span = _minus(_biased(last), _biased(first)) if by > 0 else _minus(_biased(first), _biased(last))
         if span[0] < 2147483648 and by != _SMALLEST:
@@ -388,7 +388,7 @@ class Random:
             throw "sample expects (population, k)"
         var items = _args.elements(_given(population), "sample expects an iterable population")
         if _args.integer(k, "sample k") < 0 or k > len(items):
-            throw "sample: k out of range"
+            throw "sample: k " + String(k) + " is out of range for a population of " + String(len(items))
         for i in range(k):
             var j = i + self._below(len(items) - i)
             var x = items[i]

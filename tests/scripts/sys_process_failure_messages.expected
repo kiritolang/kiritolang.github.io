@@ -1,14 +1,14 @@
-timeout -> process timed out
+timeout -> createprocess: '<ki>' timed out after 0.3 seconds
 killed at once True
-shell timeout -> process timed out
+shell timeout -> shell: '<command>' timed out after 0.3 seconds
 missing cwd -> failed to change directory to '<dir>/nope': <reason>
 cwd is a file -> failed to change directory to '<dir>/sleeper.ki': <reason>
 missing program -> failed to start '<dir>/no-such-program': <reason>
 NaN timeout -> createprocess/shell: timeout must not be NaN
 negative timeout -> createprocess/shell: timeout must not be negative (0 means no limit)
-timeout a String -> timeout expected a number, got 'String'
-cwd an Integer -> cwd expected String, got 'Integer'
-input an Integer -> input expects a String or Bytes
+timeout a String -> createprocess timeout expected a number, got 'String'
+cwd an Integer -> createprocess cwd expected String, got 'Integer'
+input an Integer -> createprocess input expects a String or Bytes, got 'Integer'
 empty args -> createprocess: args must be a non-empty List (the program and its arguments)
 args not a List -> createprocess: args must be a List of Strings (the program and its arguments)
 argument not a String -> createprocess argument expected String, got 'Integer'

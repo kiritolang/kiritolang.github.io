@@ -86,6 +86,16 @@ inline KiritoError unsupportedBinaryError(const std::string& left, BinOp op, con
 inline KiritoError notIterableError(const std::string& context, const std::string& typeName) {
     return KiritoError(context + ", got '" + typeName + "'");
 }
+// Single source of the error of an argument of the wrong type: `who` names the function or method and the parameter
+// ("find start"), `want` the type it takes and `got` the type it was given.
+inline KiritoError argTypeError(const std::string& who, const std::string& want, const std::string& got) {
+    return KiritoError(who + " expected " + want + ", got '" + got + "'");
+}
+// Single source of the error of an index past either end of a sequence: `what` names the sequence or the operation
+// ("List", "range", "List.pop"), `index` is the index as given (a negative one before it counted from the end).
+inline KiritoError indexOutOfRange(const std::string& what, int64_t index, uint64_t length) {
+    return KiritoError(what + " index " + std::to_string(index) + " out of range for length " + std::to_string(length));
+}
 inline KiritoError unsupportedUnaryError(const std::string& typeName, UnOp op) {
     return KiritoError("type '" + typeName + "' does not support the unary operator '" + unOpSymbol(op) + "'");
 }

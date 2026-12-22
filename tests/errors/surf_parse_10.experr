@@ -1,1 +1,1 @@
-surf_parse_10.ki:2:17: error: expected '}' to close the set
+surf_parse_10.ki:2:9: error: '{' was never closed

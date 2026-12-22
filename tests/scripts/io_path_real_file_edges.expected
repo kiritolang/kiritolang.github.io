@@ -3,7 +3,7 @@ walk of a file -> []
 binary writelines -> [104, 105, 10, 65]
 walk(dir = d) entries -> 1
 chmod high bits, still a file -> True
-seek('x') !! seek expected Integer, got 'String'
+seek('x') !! seek offset expected Integer, got 'String'
 seek(-5) !! seek: resulting position is negative
 seek past the end, then write -> [7, 65, 66]
 rename over an existing file -> ['SRC', False]

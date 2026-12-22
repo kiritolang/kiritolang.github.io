@@ -20,13 +20,13 @@ threw: Series: length mismatch (2 vs 3)
 threw: Series: length mismatch (3 vs 2)
 threw: DataFrame: all columns must have the same length
 threw 2 times: DataFrame: data must be a Dict of columns or a List of rows
-threw: Dict has no key 'nope'
-threw: Dict has no key 'missing'
+threw: DataFrame: no column 'nope'
+threw: DataFrame: no column 'missing'
 threw: 'DataFrame' object has no attribute '__setitem__'
 threw: 'DataFrame' object has no attribute 'median'
 threw: 'DataFrame' has no operator '_add_'
-threw: Dict has no key 'nope'
-threw: agg: unknown reduction 'BOGUS' for column 'v' (expected sum/mean/min/max/std/count/median)
+threw: DataFrame.groupby: no column 'nope'
+threw: GroupBy.agg: unknown reduction 'BOGUS' for column 'v' (expected sum/mean/min/max/std/count/median)
 threw: merge: left frame has no join column 'missing'
 threw: merge: how must be one of inner/left/right/outer, got 'bogus'
 threw: readcsv: row 2 has 3 fields, expected 2

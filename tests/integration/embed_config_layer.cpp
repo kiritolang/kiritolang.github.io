@@ -237,7 +237,7 @@ Function(cfg : Dict) -> List:
         Dict srv(vm);
         srv.set("port", Value(vm, (int64_t)8080));
         noLog.set("server", srv);
-        CHECK_THROWS_MSG(bad.validate(noLog), "key not found: log");
+        CHECK_THROWS_MSG(bad.validate(noLog), "Dict has no key 'log'");
     }
 
     // ---- edge: no layers at all resolves to the empty Dict (the fold's seed), which the validator

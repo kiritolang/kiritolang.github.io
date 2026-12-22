@@ -1,6 +1,6 @@
 1832624140942590534 2598960 1 7219428434016265740 1000 1000
-comb(100000, 50000) !! comb/perm result too large for Integer
-comb(67, 33) !! comb/perm result too large for Integer
+comb(100000, 50000) !! comb result too large for Integer
+comb(67, 33) !! comb result too large for Integer
 31 15 10 0 -1
 0x0x5 !! cannot convert String to Integer: '0x0x5'
 0xZ !! cannot convert String to Integer: '0xZ'
@@ -12,8 +12,8 @@ f-string .3f -> 3.142
 .0f -> 2
 .100f length -> 102
 x.... [  x  ] xééé 世世x →x→→
-\uD800 !! invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
-\uDFFF !! invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
+\uD800 !! invalid regex: escape is a UTF-16 surrogate (not a scalar code point) at position 0
+\uDFFF !! invalid regex: escape is a UTF-16 surrogate (not a scalar code point) at position 0
 search A -> True
 \u00e9 -> True
 2000 groups !! invalid regex: too many capture groups (max 1000)

@@ -57,15 +57,34 @@ var _common = Function(a, b):
             throw "tensors are not broadcastable to a common shape"
         return pair[1] if pair[0] == 1 else pair[0]
     return List(map(join, zip([1] * (rank - len(a)) + a, [1] * (rank - len(b)) + b)))
-# An axis argument as an index into the shape; None stays None (the whole tensor).
-var _axisOf = Function(t, axis):
+# An axis argument of the method `op` as an index into the shape; None stays None (the whole tensor).
+var _axisOf = Function(t, axis, op):
     if type(axis) == "None":
         return None
-    return _wrapped(_args.integer(axis, "axis"), len(t._array.shape), "axis out of range")
+    return _axisIn(_args.integer(axis, "axis"), len(t._array.shape), op)
 var _wrapped = Function(i, n, message):
     var at = i + n if i < 0 else i
     if at < 0 or at >= n:
         throw message
+    return at
+# The diagnostics of the engine's range checks, worded as tensor.hpp words them.
+var _axisError = Function(op, axis, rank): return op + ": axis " + String(axis) + " is out of range for a tensor of rank " + String(rank)
+var _indexError = Function(what, index, axis, shape):
+    return what + " index " + String(index) + " is out of range for axis " + String(axis) + " of shape " + String(shape)
+# `axis` of a tensor of rank `rank` for the operation `op`, negatives counted from the end; a new axis (expanddims,
+# stack) has `rank + 1` places.
+var _axisIn = Function(axis, rank, op, places = None):
+    var n = rank if places == None else places
+    var at = axis + n if axis < 0 else axis
+    if at < 0 or at >= n:
+        throw _axisError(op, axis, rank)
+    return at
+# `index` along `axis` of `shape`, negatives counted from the end.
+var _indexIn = Function(index, axis, shape, what):
+    var n = shape[axis]
+    var at = index + n if index < 0 else index
+    if at < 0 or at >= n:
+        throw _indexError(what, index, axis, shape)
     return at
 
 # ---- strided access: every rearrangement is a walk over `shape` with a step in the source per axis ----
@@ -121,7 +140,7 @@ var _holds = Function(shape, n):
     return n == 1
 var _reshaped = Function(a, shape):
     if not _holds(shape, len(a.data)):
-        throw "reshape: total number of elements must be unchanged"
+        throw "reshape: cannot reshape a tensor of shape " + String(a.shape) + " (" + String(len(a.data)) + " elements) to " + String(shape)
     discard _size(shape)
     return _Array(shape, a.data, a.complex)
 var _flipped = Function(a, axes):
@@ -252,9 +271,9 @@ class Tensor:
         var rank = len(self._array.shape)
         return _permute(self, List(map(Function(d): return _wrapped(_args.integer(d, "axis"), rank, "permute: axes must be a permutation"), axes)))
     var swapaxes = Function(self, axis1, axis2): return _swapped(self, axis1, axis2)
-    var squeeze = Function(self, axis = None): return _squeezed(self, _axisOf(self, axis))
+    var squeeze = Function(self, axis = None): return _squeezed(self, _axisOf(self, axis, "squeeze"))
     var expanddims = Function(self, axis): return _expanded(self, _args.integer(axis, "axis"))
-    var flip = Function(self, axis = None): return _flip(self, _axisOf(self, axis))
+    var flip = Function(self, axis = None): return _flip(self, _axisOf(self, axis, "flip"))
     var broadcastto = Function(self, shape): return _broadcastTo(self, _counted(shape))
     var repeat = Function(self, count, axis = None): return _repeated(self, count, axis)
     var tile = Function(self, reps): return _tiled(self, _counted(reps))
@@ -266,23 +285,23 @@ class Tensor:
             throw "matmul expects a Tensor"
         return _matmul(self, other)
     var dot = Function(self, other): return _dot(self, other)
-    var sum = Function(self, axis = None): return _sum(self, _axisOf(self, axis))
-    var mean = Function(self, axis = None): return _mean(self, _axisOf(self, axis))
+    var sum = Function(self, axis = None): return _sum(self, _axisOf(self, axis, "sum"))
+    var mean = Function(self, axis = None): return _mean(self, _axisOf(self, axis, "mean"))
     var prod = Function(self, axis = None): return _prod(self, axis)
-    var min = Function(self, axis = None): return _extreme(self, _axisOf(self, axis), False)
-    var max = Function(self, axis = None): return _extreme(self, _axisOf(self, axis), True)
-    var argmin = Function(self, axis = None): return _argExtreme(self, _axisOf(self, axis), False)
-    var argmax = Function(self, axis = None): return _argExtreme(self, _axisOf(self, axis), True)
-    var ptp = Function(self, axis = None): return _range(self, _axisOf(self, axis))
-    var std = Function(self, axis = None, ddof = 0): return _deviation(self, _axisOf(self, axis), ddof, "std()", _libm.sqrt)
-    var varr = Function(self, axis = None, ddof = 0): return _deviation(self, _axisOf(self, axis), ddof, "var()", Function(v): return v)
-    var all = Function(self, axis = None): return _truth(self, _axisOf(self, axis), True)
-    var any = Function(self, axis = None): return _truth(self, _axisOf(self, axis), False)
-    var median = Function(self, axis = None): return _median(self, _axisOf(self, axis))
-    var cumsum = Function(self, axis = None): return _cumulative(self, _axisOf(self, axis), True)
-    var cumprod = Function(self, axis = None): return _cumulative(self, _axisOf(self, axis), False)
-    var sort = Function(self, axis = None): return _sorted(self, _axisOf(self, axis))
-    var argsort = Function(self, axis = None): return _argSorted(self, _axisOf(self, axis))
+    var min = Function(self, axis = None): return _extreme(self, _axisOf(self, axis, "min"), False)
+    var max = Function(self, axis = None): return _extreme(self, _axisOf(self, axis, "max"), True)
+    var argmin = Function(self, axis = None): return _argExtreme(self, _axisOf(self, axis, "argmin"), False)
+    var argmax = Function(self, axis = None): return _argExtreme(self, _axisOf(self, axis, "argmax"), True)
+    var ptp = Function(self, axis = None): return _range(self, _axisOf(self, axis, "ptp"))
+    var std = Function(self, axis = None, ddof = 0): return _deviation(self, _axisOf(self, axis, "std"), ddof, "std()", _libm.sqrt)
+    var varr = Function(self, axis = None, ddof = 0): return _deviation(self, _axisOf(self, axis, "var"), ddof, "var()", Function(v): return v)
+    var all = Function(self, axis = None): return _truth(self, _axisOf(self, axis, "all"), True)
+    var any = Function(self, axis = None): return _truth(self, _axisOf(self, axis, "any"), False)
+    var median = Function(self, axis = None): return _median(self, _axisOf(self, axis, "median"))
+    var cumsum = Function(self, axis = None): return _cumulative(self, _axisOf(self, axis, "cumsum"), True)
+    var cumprod = Function(self, axis = None): return _cumulative(self, _axisOf(self, axis, "cumprod"), False)
+    var sort = Function(self, axis = None): return _sorted(self, _axisOf(self, axis, "sort"))
+    var argsort = Function(self, axis = None): return _argSorted(self, _axisOf(self, axis, "argsort"))
 
     var eq = Function(self, other): return _masked(self, other, "eq")
     var ne = Function(self, other): return _masked(self, other, "ne")
@@ -617,7 +636,7 @@ var _region = Function(shape, keys):
         else:
             if type(key) != "Integer" and not basic:
                 throw "Tensor index must be Integer"
-            out[2] = out[2] + _wrapped(_args.integer(key, "tensor index"), shape[axis], "Tensor index out of range") * strides[axis]
+            out[2] = out[2] + _indexIn(_args.integer(key, "tensor index"), axis, shape, "Tensor") * strides[axis]
             axis = axis + 1
     return out
 var _item = Function(t, keys):
@@ -641,7 +660,7 @@ var _item = Function(t, keys):
         var rows = List(map(Function(i): return _args.integer(i, "index"), key))
         if len(a.shape) == 0:
             throw "cannot index a 0-D tensor"
-        var where = _rows(a.shape, 0, rows)
+        var where = _rows(a.shape, 0, rows, "Tensor")
         return _Tensor(_Array([len(rows)] + a.shape[1:], List(map(Function(at): return a.data[at], where)), a.complex))
     var region = _region(a.shape, keys)
     if not _isBasic(keys) and len(region[0]) > 0:
@@ -682,15 +701,15 @@ var _picked = Function(t, shape, where):
     return _recorded(_Array(shape, List(map(Function(at): return a.data[at], where)), a.complex), [[t, scatter]])
 var _slice = Function(t, start, stop, step, axis):
     var shape = t._array.shape
-    var at = _wrapped(0 if type(axis) == "None" else _args.integer(axis, "axis"), len(shape), "slice axis out of range")
+    var at = _axisIn(0 if type(axis) == "None" else _args.integer(axis, "axis"), len(shape), "slice")
     var part = _resolved(start, stop, step, shape[at])
     var cut = _cut(t._array, at, part[0], part[1], part[2])
     return _picked(t, cut[0], _offsets(cut[0], cut[1], cut[2]))
 # The offsets of the given positions along an axis.
-var _rows = Function(shape, axis, indices):
+var _rows = Function(shape, axis, indices, what):
     var n = shape[axis]
     var width = _product(shape[axis + 1:])
-    var starts = List(map(Function(i): return _wrapped(i, n, "index out of range") * width, indices))
+    var starts = List(map(Function(i): return _indexIn(i, axis, shape, what) * width, indices))
     discard _size(_with(shape, axis, len(indices)))
     var out = []
     for block in range(_product(shape[:axis])):
@@ -703,8 +722,8 @@ var _take = Function(t, indices, axis):
     var shape = t._array.shape
     if len(shape) == 0:
         throw "take: tensor has no axes"
-    at = _wrapped(at, len(shape), "take: axis out of range")
-    return _picked(t, _with(shape, at, len(picks)), _rows(shape, at, picks))
+    at = _axisIn(at, len(shape), "take")
+    return _picked(t, _with(shape, at, len(picks)), _rows(shape, at, picks, "take"))
 
 # ---- rearranging ----
 var _reshape = Function(t, shape):
@@ -718,8 +737,8 @@ var _swapped = Function(t, axis1, axis2):
     var axes = List(range(len(t._array.shape)))
     var first = _args.integer(axis1, "axis1")
     var second = _args.integer(axis2, "axis2")
-    var x = _wrapped(first, len(axes), "swapaxes axis out of range")
-    var y = _wrapped(second, len(axes), "swapaxes axis out of range")
+    var x = _axisIn(first, len(axes), "swapaxes")
+    var y = _axisIn(second, len(axes), "swapaxes")
     axes[x] = y
     axes[y] = x
     return _permute(t, axes)
@@ -732,7 +751,7 @@ var _squeezed = Function(t, axis):
     return _reshape(t, _without(shape, axis))
 var _expanded = Function(t, axis):
     var shape = t._array.shape
-    var at = _wrapped(axis, len(shape) + 1, "expanddims axis out of range")
+    var at = _axisIn(axis, len(shape), "expanddims", len(shape) + 1)
     return _reshape(t, shape[:at] + [1] + shape[at:])
 var _flip = Function(t, axis):
     var axes = List(range(len(t._array.shape))) if axis == None else [axis]
@@ -748,7 +767,7 @@ var _repeated = Function(t, count, axis):
     if _args.integer(count, "count") < 0:
         throw "repeat count must be non-negative"
     _detached(t, "repeat()")
-    var at = _axisOf(t, axis)
+    var at = _axisOf(t, axis, "repeat")
     var a = t._array if at != None else _reshaped(t._array, [len(t._array.data)])
     at = 0 if at == None else at
     discard _size([a.shape[at], count])
@@ -838,7 +857,7 @@ var _mean = Function(t, axis):
         [[t, Function(g): return _mapped(_broadcast(_reshaped(g, _with(a.shape, axis, 1)), a.shape), Function(x): return x / n)]])
 var _prod = Function(t, axis):
     _detached(t, "prod()")
-    var at = _axisOf(t, axis)
+    var at = _axisOf(t, axis, "prod")
     var a = t._array
     var one = _complex.ONE if a.complex else 1.0
     if at == None:
@@ -1171,12 +1190,14 @@ var tril = Function(t : Tensor, k : Integer = 0) -> Tensor: return _triangle(t, 
 var triu = Function(t : Tensor, k : Integer = 0) -> Tensor: return _triangle(t, k, "triu", Function(off): return off >= k)
 
 # ---- joining and splitting ----
-var _tensorList = Function(tensors):
+# The tensors of concatenate/stack (`op`): a List of at least one Tensor.
+var _tensorList = Function(tensors, op):
     var out = _args.items(tensors)
-    if any(map(Function(t): return type(t) != "Tensor", out)):
-        throw "expected a List of Tensors"
+    for t in out:
+        if type(t) != "Tensor":
+            throw op + " expects a List of Tensors, got an element of type '" + type(t) + "'"
     if len(out) == 0:
-        throw "expected at least one Tensor"
+        throw op + " needs at least one tensor"
     return out
 var _joined = Function(tensors, axis):
     var complex = any(map(Function(t): return t._array.complex, tensors))
@@ -1204,12 +1225,13 @@ var _joined = Function(tensors, axis):
             return _gather(g, cut[0], cut[1], cut[2]) if count > 0 else _filled(cut[0], 0.0)
     return _recorded(_Array(joined, data, complex), List(map(Function(i): return [tensors[i], rule(starts[i], arrays[i].shape[axis])], range(len(tensors)))))
 var concatenate = Function(tensors : List, axis : Integer = 0) -> Tensor:
-    var parts = _tensorList(tensors)
-    return _joined(parts, _wrapped(_args.integer(axis, "axis"), len(parts[0]._array.shape), "concatenate axis out of range"))
+    var parts = _tensorList(tensors, "concatenate")
+    return _joined(parts, _axisIn(_args.integer(axis, "axis"), len(parts[0]._array.shape), "concatenate"))
 var concat = concatenate
 var stack = Function(tensors : List, axis : Integer = 0) -> Tensor:
-    var parts = _tensorList(tensors)
-    var at = _wrapped(_args.integer(axis, "axis"), len(parts[0]._array.shape) + 1, "stack axis out of range")
+    var parts = _tensorList(tensors, "stack")
+    var rank = len(parts[0]._array.shape)
+    var at = _axisIn(_args.integer(axis, "axis"), rank, "stack", rank + 1)
     for t in parts:
         if t._array.shape != parts[0]._array.shape:
             throw "stack: all tensors must have the same shape, got " + String(parts[0]._array.shape) + " and " + String(t._array.shape)
@@ -1217,7 +1239,7 @@ var stack = Function(tensors : List, axis : Integer = 0) -> Tensor:
 var split = Function(t : Tensor, sections : [Integer, List], axis : Integer = 0) -> List:
     if type(t) != "Tensor":
         throw "split expects a Tensor"
-    var at = _wrapped(_args.integer(axis, "axis"), len(t._array.shape), "split axis out of range")
+    var at = _axisIn(_args.integer(axis, "axis"), len(t._array.shape), "split")
     var length = t._array.shape[at]
     var sizes = []
     if type(sections) == "Integer":
@@ -1248,7 +1270,7 @@ var _contracted = Function(a, b, aaxes, baxes):
         throw "tensordot: the two axis lists must have equal length"
     var left = a._array.shape
     var right = b._array.shape
-    var wrapped = Function(axes, shape): return List(map(Function(axis): return _wrapped(axis, len(shape), "tensordot: axis out of range"), axes))
+    var wrapped = Function(axes, shape): return List(map(Function(axis): return _axisIn(axis, len(shape), "tensordot"), axes))
     var ac = wrapped(aaxes, left)
     var bc = wrapped(baxes, right)
     var dims = Function(shape, axes): return List(map(Function(axis): return shape[axis], axes))

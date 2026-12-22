@@ -216,7 +216,7 @@ class _Reader:
             if len(out) < count:
                 out.append(self.record())
         return out
-var loads = Function(text : String): return _loadBytes(_args.string(text, "loads").encode())
+var loads = Function(text : String): return _loadBytes(_args.string(text, "loads text").encode())
 var _loadBytes = Function(data):
     var reader = _Reader(data)
     var header = reader.token()

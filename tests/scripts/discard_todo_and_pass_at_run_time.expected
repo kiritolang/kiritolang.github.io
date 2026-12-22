@@ -1,4 +1,4 @@
 3
 7
 None
-discard does not swallow errors: index out of range
+discard does not swallow errors: List index 5 out of range for length 1

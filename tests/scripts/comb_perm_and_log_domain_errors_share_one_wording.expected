@@ -1,0 +1,75 @@
+math.comb(-1, 2) !! comb: n must be non-negative, got -1
+math.comb(3, -2) !! comb: k must be non-negative, got -2
+math.comb(-1, -2) !! comb: n must be non-negative, got -1
+math.perm(-3, 1) !! perm: n must be non-negative, got -3
+math.perm(3, -1) !! perm: k must be non-negative, got -1
+math.perm(-9223372036854775807, -1) !! perm: n must be non-negative, got -9223372036854775807
+math.comb(3, 5) -> 0
+math.comb(0, 0) -> 1
+math.comb(10, 3) -> 120
+math.perm(5, 2) -> 20
+math.perm(5, 0) -> 1
+math.perm(3, 5) -> 0
+int.comb(-1, 2) !! comb: n must be non-negative, got -1
+int.comb(3, -2) !! comb: k must be non-negative, got -2
+int.comb(-1, -2) !! comb: n must be non-negative, got -1
+int.perm(-3, 1) !! perm: n must be non-negative, got -3
+int.perm(3, -1) !! perm: k must be non-negative, got -1
+int.perm(-9223372036854775807, -1) !! perm: n must be non-negative, got -9223372036854775807
+int.comb(3, 5) -> 0
+int.comb(0, 0) -> 1
+int.comb(10, 3) -> 120
+int.perm(5, 2) -> 20
+int.perm(5, 0) -> 1
+int.perm(3, 5) -> 0
+int.comb(-(2 ** 100), 1) !! comb: n must be non-negative, got -1267650600228229401496703205376
+int.perm(3, -(2 ** 70)) !! perm: k must be non-negative, got -1180591620717411303424
+int.comb(100, 50) -> 100891344545564193334812497256
+math.perm(5) -> 120
+math.perm(-5) !! perm: n must be non-negative, got -5
+math.comb(1.5, 1) !! comb n expected Integer, got 'Float'
+math.comb(5, True) !! comb k expected Integer, got 'Bool'
+math.perm(5, 2.0) !! perm k expected Integer, got 'Float'
+math.perm("5") !! perm n expected Integer, got 'String'
+math.comb("a", -1) !! comb n expected Integer, got 'String'
+math.comb(100, 50) !! comb result too large for Integer
+math.perm(30, 20) !! perm result too large for Integer
+math.perm(21) !! perm result too large for Integer
+math.perm(20) -> 2432902008176640000
+math.comb(66, 33) -> 7219428434016265740
+math.comb(67, 33) !! comb result too large for Integer
+log(0) !! log: math domain error (got 0.0)
+log2(0) !! log2: math domain error (got 0.0)
+log10(0) !! log10: math domain error (got 0.0)
+log(-0.0) !! log: math domain error (got -0.0)
+log2(-0.0) !! log2: math domain error (got -0.0)
+log10(-0.0) !! log10: math domain error (got -0.0)
+log(-1) !! log: math domain error (got -1.0)
+log2(-1) !! log2: math domain error (got -1.0)
+log10(-1) !! log10: math domain error (got -1.0)
+log(-inf) !! log: math domain error (got -inf)
+log2(-inf) !! log2: math domain error (got -inf)
+log10(-inf) !! log10: math domain error (got -inf)
+log1p(-1) !! log1p: math domain error (got -1.0)
+log1p(-2.5) !! log1p: math domain error (got -2.5)
+log1p(-inf) !! log1p: math domain error (got -inf)
+log(0, 1) !! log: math domain error (got 0.0)
+log(8, 1) !! log: math domain error (base must be > 0 and != 1, got 1.0)
+log(8, 0) !! log: math domain error (base must be > 0 and != 1, got 0.0)
+log(8, -2) !! log: math domain error (base must be > 0 and != 1, got -2.0)
+log(8, 1.0) !! log: math domain error (base must be > 0 and != 1, got 1.0)
+log(8, -inf) !! log: math domain error (base must be > 0 and != 1, got -inf)
+log(8, 2) -> 3.0
+log(1) -> 0.0
+log(e, None) -> 1.0
+log(nan) -> nan
+log(8, nan) -> nan
+log(inf) -> inf
+log1p(-0.5) -> -0.693147180559945
+log2(0.5) -> -1.0
+sqrt(-1) !! sqrt: math domain error (got -1.0)
+acosh(0.5) !! acosh: math domain error (got 0.5)
+gamma(0) !! gamma: math domain error (got 0.0)
+fmod(1, 0) !! fmod: math domain error (divisor is zero)
+fmod(inf, 1) !! fmod: math domain error (infinite dividend)
+fmod(nan, 0) -> nan

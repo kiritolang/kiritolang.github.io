@@ -14,7 +14,7 @@ var _LOG10_E = 0.4342944819032518
 
 var Complex = Function(re : Number, im = 0) -> Complex: return _C(_args.number(re, "Complex re"), _args.number(im, "Complex im"))
 var of = Function(re : Number, im : Number) -> Complex: return _C(_args.number(re, "of re"), _args.number(im, "of im"))
-var real = Function(re : Number) -> Complex: return _C(_args.number(re, "real"), 0.0)
+var real = Function(re : Number) -> Complex: return _C(_args.number(re, "real re"), 0.0)
 var polar = Function(r : Number, theta : Number) -> Complex:
     var radius = _args.number(r, "polar r")
     var angle = _args.number(theta, "polar theta")
@@ -25,18 +25,18 @@ var zero = _values.ZERO
 var one = _values.ONE
 var i = _C(0.0, 1.0)
 
-var modulus = Function(z) -> Float: return _values.modulus(_toC(z))
-var abs = Function(z) -> Float: return _values.modulus(_toC(z))
-var phase = Function(z) -> Float: return _values.argument(_toC(z))
-var argument = Function(z) -> Float: return _values.argument(_toC(z))
-var norm2 = Function(z) -> Float: return _values.norm2(_toC(z))
-var conjugate = Function(z) -> Complex: return _values.conjugate(_toC(z))
+var modulus = Function(z) -> Float: return _values.modulus(_toC(z, "modulus z"))
+var abs = Function(z) -> Float: return _values.modulus(_toC(z, "abs z"))
+var phase = Function(z) -> Float: return _values.argument(_toC(z, "phase z"))
+var argument = Function(z) -> Float: return _values.argument(_toC(z, "argument z"))
+var norm2 = Function(z) -> Float: return _values.norm2(_toC(z, "norm2 z"))
+var conjugate = Function(z) -> Complex: return _values.conjugate(_toC(z, "conjugate z"))
 
 # ---- exponential, logarithm, roots and powers ----
-var exp = Function(z) -> Complex: return _values.exp(_toC(z))
+var exp = Function(z) -> Complex: return _values.exp(_toC(z, "exp z"))
 # `z`, unless it is one of the poles of the function `name`
 var _regular = Function(z, name, poles, what):
-    var c = _toC(z)
+    var c = _toC(z, name + " z")
     if any(map(Function(pole): return c.re == pole[0] and c.im == pole[1], poles)):
         throw name + ": math domain error (" + what + ")"
     return c
@@ -74,10 +74,10 @@ var _sqrt = Function(c):
     var larger = _libm.sqrt(0.5 * (_libm.hypot(x, y) + _fabs(x)))
     var smaller = _fabs(0.5 * (y / larger))
     return _C(larger * out, _copysign(smaller * out, y)) if x > 0.0 else _C(smaller * out, _copysign(larger * out, y))
-var sqrt = Function(z) -> Complex: return _sqrt(_toC(z))
-var pow = Function(z, w) -> Complex: return _values.power(_toC(z), _toC(w))
+var sqrt = Function(z) -> Complex: return _sqrt(_toC(z, "sqrt z"))
+var pow = Function(z, w) -> Complex: return _values.power(_toC(z, "pow z"), _toC(w, "pow w"))
 var cbrt = Function(z) -> Complex:
-    var c = _toC(z)
+    var c = _toC(z, "cbrt z")
     if c.re == 0.0 and c.im == 0.0:       # exactly 0+0i, whatever the signs of the zeros
         return _C(0.0, 0.0)
     return _values.exp(_C(1.0 / 3.0, 0.0) * _values.log(c))
@@ -101,14 +101,14 @@ var _tanh = Function(c):
     var s = _libm.sinh(x)
     var bottom = cosine * cosine + (s * s if _fabs(s) > _fabs(cosine) * 2.220446049250313e-16 else 0.0)
     return _C(s * _libm.cosh(x) / bottom, sine * cosine / bottom)
-var sinh = Function(z) -> Complex: return _sinh(_toC(z))
-var cosh = Function(z) -> Complex: return _cosh(_toC(z))
-var tanh = Function(z) -> Complex: return _tanh(_toC(z))
+var sinh = Function(z) -> Complex: return _sinh(_toC(z, "sinh z"))
+var cosh = Function(z) -> Complex: return _cosh(_toC(z, "cosh z"))
+var tanh = Function(z) -> Complex: return _tanh(_toC(z, "tanh z"))
 var sin = Function(z) -> Complex: 
-    var c = _toC(z)
+    var c = _toC(z, "sin z")
     return _C(_values.grown(_libm.cosh, c.im, _libm.sin(c.re), False), _values.grown(_libm.sinh, c.im, _libm.cos(c.re), True))
-var cos = Function(z) -> Complex: return _cosh(_rotated(_toC(z)))
-var tan = Function(z) -> Complex: return _back(_tanh(_rotated(_toC(z))))
+var cos = Function(z) -> Complex: return _cosh(_rotated(_toC(z, "cos z")))
+var tan = Function(z) -> Complex: return _back(_tanh(_rotated(_toC(z, "tan z"))))
 
 # ---- their inverses, by Kahan's formulas ----
 # log |2 * c| for a large c
@@ -164,11 +164,11 @@ var _atanh = Function(c):
     if a < 1.0 and (a >= 0.75 or b >= 0.5):
         rest = -_values.excess(a, b)
     return _C(re, 0.5 * _libm.atan2(2.0 * y, rest + 0.0))
-var asinh = Function(z) -> Complex: return _asinh(_toC(z))
-var acosh = Function(z) -> Complex: return _acosh(_toC(z))
+var asinh = Function(z) -> Complex: return _asinh(_toC(z, "asinh z"))
+var acosh = Function(z) -> Complex: return _acosh(_toC(z, "acosh z"))
 var atanh = Function(z) -> Complex: return _atanh(_regular(z, "atanh", [[1.0, 0.0], [-1.0, 0.0]], "atanh of ±1"))
-var asin = Function(z) -> Complex: return _back(_asinh(_rotated(_toC(z))))
-var acos = Function(z) -> Complex: return _acos(_toC(z))
+var asin = Function(z) -> Complex: return _back(_asinh(_rotated(_toC(z, "asin z"))))
+var acos = Function(z) -> Complex: return _acos(_toC(z, "acos z"))
 var atan = Function(z) -> Complex: return _back(_atanh(_rotated(_regular(z, "atan", [[0.0, 1.0], [0.0, -1.0]], "atan of ±i"))))
 
 # ---- matrices ----

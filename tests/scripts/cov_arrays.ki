@@ -435,7 +435,7 @@ assert tr.all() == True
 assert T.Tensor([0, 0]).any() == False
 # out-of-range axis throws.
 io.print("tr.sum(axis=5)", "->", failswith(Function(): return tr.sum(axis=5)))
-assert "axis out of range" in emsg(Function(): return tr.sum(axis=5))
+assert "sum: axis 5 is out of range for a tensor of rank" in emsg(Function(): return tr.sum(axis=5))
 # empty-axis contract: sum/prod have identities and return them; mean/max/std throw.
 assert T.zeros([3, 0]).sum(axis=1).tolist() == [0.0, 0.0, 0.0]
 assert T.zeros([3, 0]).prod(axis=1).tolist() == [1.0, 1.0, 1.0]

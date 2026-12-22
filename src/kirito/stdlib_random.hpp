@@ -22,6 +22,12 @@
 
 namespace kirito {
 
+// The bounds of a randint or randrange that hold no Integer, named with their values: "randint: empty range, a 5 is
+// greater than b 3".
+inline std::string emptyRandomRange(std::string_view who, std::string_view bounds) {
+    return std::string(who) + ": empty range, " + std::string(bounds);
+}
+
 // Fill a fresh std::string with `n` bytes from the OS CSPRNG (or throw). Shared by randombytes/hex/
 // urlsafe. `n` is validated non-negative and bounded by the module-wide repetition cap.
 inline std::string secureRandomBytes(int64_t n, const char* who) {
@@ -208,7 +214,9 @@ public:
             return bind("randint", {"a", "b"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.size() < 2) throw KiritoError("randint expects (a, b)");
                 int64_t lo = asInt(vm, a[0], "randint a"), hi = asInt(vm, a[1], "randint b");
-                if (lo > hi) throw KiritoError("randint: empty range");
+                if (lo > hi)
+                    throw KiritoError(
+                        emptyRandomRange("randint", "a " + std::to_string(lo) + " is greater than b " + std::to_string(hi)));
                 int64_t v = rng(vm, self).between(lo, hi);
                 return vm.makeInt(v);
             });
@@ -227,7 +235,9 @@ public:
                 // Count the members of range(start, stop, step), overflow-safe: stop-start can exceed
                 // int64 for a wide span (signed subtraction would be UB), so work in unsigned wraparound.
                 bool empty = step > 0 ? !(stop > start) : !(start > stop);
-                if (empty) throw KiritoError("randrange: empty range");
+                if (empty)
+                    throw KiritoError(emptyRandomRange("randrange", "start " + std::to_string(start) + ", stop " + std::to_string(stop) +
+                                                                   ", step " + std::to_string(step)));
                 uint64_t span = step > 0 ? static_cast<uint64_t>(stop) - static_cast<uint64_t>(start)
                                          : static_cast<uint64_t>(start) - static_cast<uint64_t>(stop);
                 uint64_t ustep = step > 0 ? static_cast<uint64_t>(step) : (0ull - static_cast<uint64_t>(step));
@@ -287,7 +297,8 @@ public:
                 std::vector<Handle> pool = items.value();
                 int64_t k = asInt(vm, a[1], "sample k");
                 if (k < 0 || toSize(k) > pool.size())
-                    throw KiritoError("sample: k out of range");
+                    throw KiritoError("sample: k " + std::to_string(k) + " is out of range for a population of " +
+                                      std::to_string(pool.size()));
                 RootScope rs(vm);
                 auto out = std::make_unique<ListVal>();
                 for (std::size_t picked = 0; picked < toSize(k); ++picked) {

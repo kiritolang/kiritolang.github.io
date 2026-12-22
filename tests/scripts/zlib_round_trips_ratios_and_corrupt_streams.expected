@@ -26,8 +26,8 @@ error: zlib: unsupported zlib compression method
 error: zlib: zlib data too short
 error: zlib: invalid block type
 error: zlib: invalid block type
-error: compress expects a String or Bytes
-error: adler32 expects a String or Bytes
+error: compress expects a String or Bytes, got 'Integer'
+error: adler32 expects a String or Bytes, got 'List'
 error: zlib: zlib checksum mismatch (corrupt data)
 error: zlib: unexpected end of deflate stream
 AAABBBCCC True

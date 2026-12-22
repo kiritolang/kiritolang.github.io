@@ -1524,7 +1524,7 @@ captures `""`, and `search("(?:|\\w)*", "A1")` matches `"A1"` where Python match
 ### Module functions
 
 - `compile(pattern: String, flags: Integer = 0) → Regex` — compile a pattern; throws `invalid regex: …` on an
-  error.
+  error, ending in `at position <n>` (the code-point index of the construct at fault) for a syntax error.
 - `match(pattern: String, string: String, flags: Integer = 0) → Match` — match at the start of the string.
 - `search(pattern: String, string: String, flags: Integer = 0) → Match` — the first match anywhere.
 - `fullmatch(pattern: String, string: String, flags: Integer = 0) → Match` — match the whole string.
@@ -1817,7 +1817,8 @@ The process, its environment, and other programs.
 - `getenv(name: String, default = None)` — an environment variable, or `default` if it is not set. A name no
   variable can have (`""`, or one holding `=`) is never set.
 - `setenv(name: String, value: String) → None` — set a variable, for this process and the programs it starts.
-  An empty value is kept as one: `getenv` then returns `""`.
+  An empty value is kept as one: `getenv` then returns `""`. A name the system refuses (`""`, or one holding `=`)
+  throws `setenv failed for '<name>': invalid name (…)`; any other refusal names the system's reason.
 - `unsetenv(name: String) → None` — remove a variable; one that is not set is no error. A name the system
   refuses (`""`, or one holding `=`) throws, as for `setenv`.
 - `environ() → Dict` — a copy of all variables.
@@ -1862,8 +1863,8 @@ Both return `{"code": Integer, "stdout": String, "stderr": String}`. A failing p
 - The call returns when the program has ended and its output is closed. A program it left running in the
   background keeps the output open, unless that was redirected.
 - After `timeout` seconds without returning, the program and those it started are killed (on POSIX, all but
-  those that left its process group) and `process timed out` is thrown. `0` and `None` mean no limit; a
-  negative number and NaN throw.
+  those that left its process group) and `createprocess: '<program>' timed out after <timeout> seconds` (or
+  `shell: '<command>' …`) is thrown. `0` and `None` mean no limit; a negative number and NaN throw.
 - With `binary = True`, `stdout` and `stderr` are Bytes. Otherwise they are Strings, so the output must be
   UTF-8: other bytes throw `'utf-8' codec can't decode the process's stdout at byte <n>` (or `stderr`). A
   Windows program writing in the console's code page needs `binary = True` and a `decode` with that encoding.

@@ -1,8 +1,9 @@
 OK sys_time
 threw: sleep expected a number, got 'String'
-threw: getenv expected String, got 'Integer'
-threw: setenv expected String, got 'Integer'
+threw: getenv name expected String, got 'Integer'
+threw: setenv name expected String, got 'Integer'
 threw: failed to start 'no_such_prog_labx_zzz': <os error>
 threw: createprocess: args must be a non-empty List (the program and its arguments)
-threw: shell expected String, got 'Integer'
-threw 2 times: process timed out
+threw: shell command expected String, got 'Integer'
+threw: createprocess: 'sleep' timed out after 0.3 seconds
+threw: shell: 'sleep 5' timed out after 0.3 seconds

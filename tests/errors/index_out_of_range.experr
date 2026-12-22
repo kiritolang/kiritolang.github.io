@@ -1,2 +1,2 @@
-index out of range
-index_out_of_range.ki:2:2: error: index out of range
+List index 5 out of range for length 2
+index_out_of_range.ki:2:2: error: List index 5 out of range for length 2

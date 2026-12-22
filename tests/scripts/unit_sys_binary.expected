@@ -12,8 +12,8 @@ True
 True
 True
 5
-input expects a String or Bytes
-input expects a String or Bytes
-input expects a String or Bytes
+shell input expects a String or Bytes, got 'Integer'
+shell input expects a String or Bytes, got 'List'
+createprocess input expects a String or Bytes, got 'Dict'
 True
 30

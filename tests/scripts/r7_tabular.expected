@@ -2,7 +2,7 @@ r7_tabular: 119 checks passed
 threw: merge: right frame has no join column 'id'
 threw: merge: how must be one of inner/left/right/outer, got 'cross'
 threw: merge: how must be one of inner/left/right/outer, got 'diagonal'
-threw: index out of range
+threw: Series index 10 out of range for length 3
 threw: Series: length mismatch (3 vs 2)
 threw: Series: length mismatch (2 vs 3)
 threw 2 times: Series: length mismatch (3 vs 2)

@@ -18,7 +18,7 @@ var throws = Function(f):
         discard f()
         return False
     catch as caught:
-        thrown.append(String(caught))
+        thrown.append(String(caught).replace(path.executable, "<ki>"))
         return True
 
 # A private scratch dir so the suite can't collide with other tests sharing gettempdir().

@@ -177,7 +177,7 @@ hi
 1
 [3, 0, 3]
 1
-levenshtein expects a String or a List of Strings
-levenshtein: the List must contain only Strings
+levenshtein expects a String or a List of Strings, got 'Integer'
+levenshtein: the List must contain only Strings, got 'Integer'
 swift
 1.0

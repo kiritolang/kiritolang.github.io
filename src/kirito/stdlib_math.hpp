@@ -27,6 +27,11 @@ inline double mathNum(KiritoVM& vm, Handle h, const std::string& who) {
     return Value(vm, h).asFloat(who.c_str());
 }
 
+// The domain errors of every math function, worded alike: "log2: math domain error (got 0.0)".
+inline std::string mathDomainError(std::string_view function, std::string_view detail) {
+    return std::string(function) + ": math domain error (" + std::string(detail) + ")";
+}
+
 // toInt64Checked / doubleFitsInt64 (the shared float→int64 guard) live in builtins.hpp so every
 // caller — Integer()/round()/datetime as well as floor/ceil here — routes through one boundary.
 
@@ -52,7 +57,7 @@ public:
             m.fn(nm, {{"x", "Number"}}, "Float", [f, ok, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 double x = mathNum(vm, a[0], std::string(nm) + " x");
                 if (ok && !std::isnan(x) && !ok(x))
-                    throw KiritoError(std::string(nm) + ": math domain error (got " + floatToString(x) + ")");
+                    throw KiritoError(mathDomainError(nm, "got " + floatToString(x)));
                 return Value(vm, f(x));
             });
         };
@@ -103,8 +108,8 @@ public:
             // domain error when the divisor is 0 or the dividend is infinite (both yield NaN in libm);
             // NaN inputs pass through, and fmod(finite, inf)=finite is fine (A13-1).
             if (!std::isnan(x) && !std::isnan(y)) {
-                if (y == 0.0) throw KiritoError("fmod: math domain error (divisor is zero)");
-                if (std::isinf(x)) throw KiritoError("fmod: math domain error (infinite dividend)");
+                if (y == 0.0) throw KiritoError(mathDomainError("fmod", "divisor is zero"));
+                if (std::isinf(x)) throw KiritoError(mathDomainError("fmod", "infinite dividend"));
             }
             return Value(vm, std::fmod(x, y));
         });
@@ -132,11 +137,12 @@ public:
             // log(x) is the natural log; log(x, base) changes the base. A None base (the default) is
             // the natural log too. The argument must be > 0 and a given base must be > 0 and != 1.
             double x = mathNum(vm, a[0], "log x");
-            if (!std::isnan(x) && x <= 0.0) throw KiritoError("log: math domain error (argument must be > 0)");
+            if (!std::isnan(x) && x <= 0.0) throw KiritoError(mathDomainError("log", "got " + floatToString(x)));
             if (a.size() < 2 || vm.arena().deref(a[1]).kind() == ValueKind::None)
                 return Value(vm, std::log(x));
             double b = mathNum(vm, a[1], "log base");
-            if (!std::isnan(b) && (b <= 0.0 || b == 1.0)) throw KiritoError("log: math domain error (base must be > 0 and != 1)");
+            if (!std::isnan(b) && (b <= 0.0 || b == 1.0))
+                throw KiritoError(mathDomainError("log", "base must be > 0 and != 1, got " + floatToString(b)));
             return Value(vm, std::log(x) / std::log(b));
         });
         m.fn("pow", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
@@ -248,16 +254,13 @@ public:
         // comb(n, k) / perm(n, k): combinations / partial permutations, computed without overflow
         // for the common small cases (throws if the exact result exceeds int64).
         auto combPerm = [](KiritoVM& vm, std::span<const Handle> a, bool comb) -> Handle {
-            auto geti = [&](Handle h, const char* w) {
-                const Object& o = vm.arena().deref(h);
-                if (o.kind() != ValueKind::Integer) throw KiritoError(std::string(w) + " expects Integers");
-                return static_cast<const IntVal&>(o).value();
-            };
-            int64_t n = geti(a[0], comb ? "comb" : "perm");
+            const char* who = comb ? "comb" : "perm";
+            const std::string tooLarge = std::string(who) + " result too large for Integer";
+            const int64_t n = Value(vm, a[0]).asInt(comb ? "comb n" : "perm n");
             // perm(n) (k omitted / None) means perm(n, n) == n!; comb always needs both.
             bool haveK = a.size() > 1 && vm.arena().deref(a[1]).kind() != ValueKind::None;
-            int64_t k = haveK || comb ? geti(a[1], comb ? "comb" : "perm") : n;
-            if (n < 0 || k < 0) throw KiritoError("comb/perm require non-negative Integers");
+            int64_t k = haveK || comb ? Value(vm, a[1]).asInt(comb ? "comb k" : "perm k") : n;
+            checkCombPermCounts(who, n, k, [](int64_t c) { return c < 0; }, [](int64_t c) { return std::to_string(c); });
             if (k > n) return Value(vm, 0);
             if (comb && k > n - k) k = n - k;  // symmetry: fewer multiplications
             if (!comb) {
@@ -265,9 +268,8 @@ public:
                 unsigned long long r = 1;
                 for (int64_t i = 0; i < k; ++i)
                     if (__builtin_mul_overflow(r, static_cast<unsigned long long>(n - i), &r))
-                        throw KiritoError("comb/perm result too large for Integer");
-                if (r > static_cast<unsigned long long>(INT64_MAX))
-                    throw KiritoError("comb/perm result too large for Integer");
+                        throw KiritoError(tooLarge);
+                if (r > static_cast<unsigned long long>(INT64_MAX)) throw KiritoError(tooLarge);
                 return Value(vm, static_cast<int64_t>(r));
             }
             // comb: multiply then divide step-by-step so the running value stays the EXACT partial
@@ -283,7 +285,7 @@ public:
                 const unsigned long long d = static_cast<unsigned long long>(i), g = std::gcd(r, d);
                 if (__builtin_mul_overflow(r / g, static_cast<unsigned long long>(n - k + i) / (d / g), &r) ||
                     r > static_cast<unsigned long long>(INT64_MAX))
-                    throw KiritoError("comb/perm result too large for Integer");
+                    throw KiritoError(tooLarge);
             }
             return Value(vm, static_cast<int64_t>(r));
         };

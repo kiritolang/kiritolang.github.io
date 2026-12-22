@@ -1,6 +1,6 @@
 sqrt: math domain error (got -1.0)
-log: math domain error (argument must be > 0)
-log: math domain error (argument must be > 0)
+log: math domain error (got 0.0)
+log: math domain error (got -1.0)
 asin: math domain error (got 2.0)
 acos: math domain error (got 2.0)
 acosh: math domain error (got 0.0)
@@ -13,7 +13,7 @@ gamma: math domain error (got -2.0)
 a negative base cannot be raised to a fractional power
 zero cannot be raised to a negative power
 fmod: math domain error (divisor is zero)
-log: math domain error (base must be > 0 and != 1)
+log: math domain error (base must be > 0 and != 1, got 1.0)
 True
 True
 4.0

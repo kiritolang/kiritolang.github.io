@@ -1,5 +1,5 @@
-refused: Matrix index out of range
-refused: Matrix index out of range
+refused: Matrix index 5 is out of range for axis 0 of shape [2, 2]
+refused: Matrix index -3 is out of range for axis 1 of shape [2, 2]
 refused: Matrix rows must have equal length
 refused: inverse requires a square Matrix
 refused: dot requires vectors of equal length

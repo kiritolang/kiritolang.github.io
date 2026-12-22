@@ -2,8 +2,8 @@
 True
 True
 sqrt: math domain error (got -1.0)
-log: math domain error (argument must be > 0)
-log: math domain error (argument must be > 0)
+log: math domain error (got 0.0)
+log: math domain error (got -1.0)
 acos: math domain error (got 2.0)
 asin: math domain error (got 2.0)
 atanh: math domain error (got 2.0)
@@ -17,8 +17,8 @@ lgamma: math domain error (got 0.0)
 a negative base cannot be raised to a fractional power
 zero cannot be raised to a negative power
 fmod: math domain error (divisor is zero)
-log: math domain error (base must be > 0 and != 1)
-log: math domain error (base must be > 0 and != 1)
+log: math domain error (base must be > 0 and != 1, got 1.0)
+log: math domain error (base must be > 0 and != 1, got -2.0)
 True
 True
 True
@@ -39,8 +39,8 @@ Float
 1.0
 floor: cannot convert NaN to Integer
 ceil: cannot convert infinity to Integer
-floor: result out of Integer range
--9223372036854775808 ceil: result out of Integer range
+floor: result 1e+30 is out of Integer range
+-9223372036854775808 ceil: result 9.22337203685478e+18 is out of Integer range
 1.0
 -1.0
 1.0
@@ -73,9 +73,9 @@ factorial result too large for Integer
 1
 0
 30240
-comb/perm require non-negative Integers
-comb/perm require non-negative Integers
-comb/perm require non-negative Integers
+comb: n must be non-negative, got -1
+perm: n must be non-negative, got -1
+comb: k must be non-negative, got -1
 24
 6.0
 1

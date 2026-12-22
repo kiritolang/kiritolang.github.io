@@ -5,11 +5,11 @@ zfill() -> zfill() missing required argument 'width'
 ljust(fillchar) -> ljust() missing required argument 'width'
 rjust(fillchar) -> rjust() missing required argument 'width'
 center(fillchar) -> center() missing required argument 'width'
-ljust(None) -> ljust expects an Integer width
-rjust(1.0) -> rjust expects an Integer width
-center(True) -> center expects an Integer width
-zfill('5') -> zfill expects an Integer width
-zfill(width = None) -> zfill expects an Integer width
+ljust(None) -> ljust width expected Integer, got 'None'
+rjust(1.0) -> rjust width expected Integer, got 'Float'
+center(True) -> center width expected Integer, got 'Bool'
+zfill('5') -> zfill width expected Integer, got 'String'
+zfill(width = None) -> zfill width expected Integer, got 'None'
 ljust(4, '*', 1) -> ljust() takes at most 2 positional argument(s) but 3 given
 zfill(4, 1) -> zfill() takes at most 1 positional argument(s) but 2 given
 center(4, fill = '*') -> center() got an unexpected keyword argument 'fill'

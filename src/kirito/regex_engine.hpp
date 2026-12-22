@@ -108,24 +108,29 @@ public:
     Node parse() {
         // A leading run of global inline-flag groups, e.g. (?i)(?m), applies to the whole pattern.
         Node root = parseAlternation();
-        if (pos_ != s_.size()) throw RegexError("unbalanced ')' in pattern");
+        if (pos_ != s_.size()) syntaxError("unbalanced ')' in pattern", pos_);
         return root;
     }
     int groupCount() const { return groupCounter_; }
 
 private:
+    // Every syntax error names where it is: the code-point index, in the pattern, of the construct at fault (the
+    // bracket, the quantifier, the escape's backslash, the group's '(' or the class's '[').
+    [[noreturn]] static void syntaxError(const std::string& what, std::size_t at) {
+        throw RegexError(what + " at position " + std::to_string(at));
+    }
     int32_t peek() const { return pos_ < s_.size() ? s_[pos_] : -1; }
     int32_t next() { return s_[pos_++]; }
     bool eat(int32_t c) { if (peek() == c) { ++pos_; return true; } return false; }
 
     struct Depth {
         int& d;
-        explicit Depth(int& dd) : d(dd) { if (++d > 2000) throw RegexError("pattern nested too deeply"); }
+        Depth(int& dd, std::size_t at) : d(dd) { if (++d > 2000) syntaxError("pattern nested too deeply", at); }
         ~Depth() { --d; }
     };
 
     Node parseAlternation() {
-        Depth g(depth_);
+        Depth g(depth_, pos_);
         std::vector<Node> alts;
         alts.push_back(parseConcat());
         while (eat('|')) alts.push_back(parseConcat());
@@ -153,7 +158,7 @@ private:
         // so it stays repeatable.
         bool zeroWidth = atom.kind == Node::Anchor || atom.kind == Node::Empty;
         if (zeroWidth && (c == '*' || c == '+' || c == '?'))
-            throw RegexError("nothing to repeat");
+            syntaxError("nothing to repeat", pos_);
         if (c == '*' || c == '+' || c == '?') {
             ++pos_;
             bool greedy = !eat('?');
@@ -180,9 +185,9 @@ private:
                 hi = lo;  // {n}
             }
             if (ok && eat('}')) {
-                if (zeroWidth) throw RegexError("nothing to repeat");
-                if (hi != -1 && hi < lo) throw RegexError("bad repetition bounds {" + std::to_string(lo) + "," + std::to_string(hi) + "}");
-                if (lo > 1000 || hi > 1000) throw RegexError("repetition count too large (max 1000)");
+                if (zeroWidth) syntaxError("nothing to repeat", save);
+                if (hi != -1 && hi < lo) syntaxError("bad repetition bounds {" + std::to_string(lo) + "," + std::to_string(hi) + "}", save);
+                if (lo > 1000 || hi > 1000) syntaxError("repetition count too large (max 1000)", save);
                 bool greedy = !eat('?');
                 Node n; n.kind = Node::Repeat; n.rmin = lo; n.rmax = hi; n.greedy = greedy;
                 n.kids.push_back(std::move(atom));
@@ -194,12 +199,12 @@ private:
     }
 
     Node parseAtom() {
-        Depth g(depth_);
+        Depth g(depth_, pos_);
         int32_t c = peek();
         if (c == '(') return parseGroup();
         if (c == '[') return parseClass();
-        if (c == ')') throw RegexError("unbalanced ')' in pattern");
-        if (c == '*' || c == '+' || c == '?') throw RegexError("nothing to repeat");
+        if (c == ')') syntaxError("unbalanced ')' in pattern", pos_);
+        if (c == '*' || c == '+' || c == '?') syntaxError("nothing to repeat", pos_);
         if (c == '.') { ++pos_; Node n; n.kind = Node::Any; return n; }
         // ^ and $ are flag-agnostic "line" anchors; whether they honor MULTILINE is decided at match
         // time (so an inline (?m) anywhere in the pattern applies). \A and \z/\Z are the absolute ones.
@@ -211,22 +216,23 @@ private:
     }
 
     Node parseGroup() {
+        const std::size_t open = pos_;
         ++pos_;  // consume '('
         int capture = -1;
         std::string name;
         if (eat('?')) {
             int32_t k = peek();
             if (k == ':') { ++pos_; }                                   // (?:...) non-capturing
-            else if (k == '=' || k == '!') throw RegexError("lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)");
+            else if (k == '=' || k == '!') syntaxError("lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)", open);
             else if (k == 'P') {
                 ++pos_;
-                if (eat('=')) throw RegexError("named backreferences are not supported");
-                if (!eat('<')) throw RegexError("malformed named group (expected '<')");
+                if (eat('=')) syntaxError("named backreferences are not supported", open);
+                if (!eat('<')) syntaxError("malformed named group (expected '<')", open);
                 name = parseGroupName('>');
                 capture = ++groupCounter_;
             } else if (k == '<') {
                 ++pos_;
-                if (peek() == '=' || peek() == '!') throw RegexError("lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)");
+                if (peek() == '=' || peek() == '!') syntaxError("lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)", open);
                 name = parseGroupName('>');
                 capture = ++groupCounter_;
             } else {
@@ -239,21 +245,21 @@ private:
                     else if (f == 's') { flags_ |= DOTALL; ++pos_; any = true; }
                     else break;
                 }
-                if (!any || !eat(')')) throw RegexError("unsupported (?...) group");
+                if (!any || !eat(')')) syntaxError("unsupported (?...) group", open);
                 Node e; e.kind = Node::Empty; return e;
             }
         } else {
             capture = ++groupCounter_;
         }
         Node inner = parseAlternation();
-        if (!eat(')')) throw RegexError("missing ) in pattern");
+        if (!eat(')')) syntaxError("missing ) in pattern", open);
         Node n; n.kind = Node::Group; n.group = capture;
         n.kids.push_back(std::move(inner));
         if (capture >= 1) {
             if (static_cast<int>(names_.size()) <= capture) names_.resize(capture + 1);
             names_[capture] = name;
             if (!name.empty()) {
-                if (nameMap_.count(name)) throw RegexError("duplicate group name '" + name + "'");
+                if (nameMap_.count(name)) syntaxError("duplicate group name '" + name + "'", open);
                 nameMap_[name] = capture;
             }
         }
@@ -261,19 +267,20 @@ private:
     }
 
     std::string parseGroupName(int32_t close) {
+        const std::size_t start = pos_;
         std::string out;
         while (pos_ < s_.size() && peek() != close) { utf8Encode(static_cast<unsigned>(next()), out); }
-        if (!eat(close)) throw RegexError("malformed group name");
-        if (out.empty()) throw RegexError("empty group name");
+        if (!eat(close)) syntaxError("malformed group name", start);
+        if (out.empty()) syntaxError("empty group name", start);
         // A group name must be an identifier: a letter or '_' then letters/digits/'_'.
         auto ident = [](unsigned char ch) {
             return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_';
         };
         if (!ident(static_cast<unsigned char>(out[0])))
-            throw RegexError("bad group name '" + out + "'");
+            syntaxError("bad group name '" + out + "'", start);
         for (unsigned char ch : out)
             if (!ident(ch) && !(ch >= '0' && ch <= '9'))
-                throw RegexError("bad group name '" + out + "'");
+                syntaxError("bad group name '" + out + "'", start);
         return out;
     }
 
@@ -300,8 +307,9 @@ private:
 
     // \d \w \s and their negations, anchors, and escaped characters.
     Node parseEscape() {
+        escape_ = pos_;
         ++pos_;  // consume '\'
-        if (pos_ >= s_.size()) throw RegexError("trailing backslash in pattern");
+        if (pos_ >= s_.size()) syntaxError("trailing backslash in pattern", escape_);
         int32_t c = next();
         switch (c) {
             case 'd': { return classNode(digitRanges(), false); } break;
@@ -316,7 +324,7 @@ private:
             case 'Z': case 'z': { return anchorNode(AEndText); } break;
             default: { break; } break;
         }
-        if (c >= '1' && c <= '9') throw RegexError("backreferences are not supported (they would break the linear-time guarantee)");
+        if (c >= '1' && c <= '9') syntaxError("backreferences are not supported (they would break the linear-time guarantee)", escape_);
         Node n; n.kind = Node::Lit; n.ch = decodeEscapeChar(c); return n;
     }
 
@@ -338,14 +346,14 @@ private:
             if (h >= '0' && h <= '9') d = static_cast<uint32_t>(h - '0');
             else if (h >= 'a' && h <= 'f') d = static_cast<uint32_t>(h - 'a' + 10);
             else if (h >= 'A' && h <= 'F') d = static_cast<uint32_t>(h - 'A' + 10);
-            else throw RegexError(std::string("incomplete \\") + letter + " escape (" + std::to_string(n) +
-                                  " hex digits expected)");
+            else syntaxError(std::string("incomplete \\") + letter + " escape (" + std::to_string(n) + " hex digits expected)",
+                      escape_);
             v = v * 16u + d; ++pos_;
         }
-        if (v > 0x10FFFF) throw RegexError("escape value out of range (above U+10FFFF)");
+        if (v > 0x10FFFF) syntaxError("escape value out of range (above U+10FFFF)", escape_);
         // A lone UTF-16 surrogate is not a valid scalar value; it can never match well-formed input
         // (a silently-dead pattern element), so reject it like Python's re does.
-        if (v >= 0xD800 && v <= 0xDFFF) throw RegexError("escape is a UTF-16 surrogate (not a scalar code point)");
+        if (v >= 0xD800 && v <= 0xDFFF) syntaxError("escape is a UTF-16 surrogate (not a scalar code point)", escape_);
         return static_cast<int32_t>(v);
     }
 
@@ -358,22 +366,25 @@ private:
     }
 
     Node parseClass() {
+        const std::size_t open = pos_;
         ++pos_;  // consume '['
         CharClass cc;
         if (eat('^')) cc.negated = true;
         bool first = true;
         while (true) {
-            if (pos_ >= s_.size()) throw RegexError("unterminated character class");
+            if (pos_ >= s_.size()) syntaxError("unterminated character class", open);
+            const std::size_t item = pos_;
             int32_t c = peek();
             if (c == ']' && !first) { ++pos_; break; }
             first = false;
             // a shorthand inside the class contributes its ranges
             if (c == '\\') {
+                escape_ = pos_;
                 ++pos_;
-                if (pos_ >= s_.size()) throw RegexError("trailing backslash in character class");
+                if (pos_ >= s_.size()) syntaxError("trailing backslash in character class", escape_);
                 int32_t e = next();
                 if (isShorthand(e)) {
-                    if (startsRange()) throw RegexError(kShorthandEndpoint);
+                    if (startsRange()) syntaxError(kShorthandEndpoint, item);
                     addRanges(cc, shorthandRanges(e));
                     continue;
                 }
@@ -385,14 +396,15 @@ private:
                 ++pos_;  // consume '-'
                 int32_t hi = peek();
                 if (hi == '\\') {
+                    escape_ = pos_;
                     ++pos_;
-                    if (pos_ >= s_.size()) throw RegexError("trailing backslash in character class");
+                    if (pos_ >= s_.size()) syntaxError("trailing backslash in character class", escape_);
                     int32_t esc = next();
-                    if (isShorthand(esc)) throw RegexError(kShorthandEndpoint);
+                    if (isShorthand(esc)) syntaxError(kShorthandEndpoint, item);
                     hi = classSingleEscape(esc);
                 }
                 else ++pos_;
-                if (hi < c) throw RegexError("bad character range in class");
+                if (hi < c) syntaxError("bad character range in class", item);
                 cc.ranges.push_back({c, hi});
             } else {
                 cc.ranges.push_back({c, c});
@@ -428,6 +440,7 @@ private:
 
     const std::vector<int32_t>& s_;
     std::size_t pos_ = 0;
+    std::size_t escape_ = 0;   // where the escape being read starts (its backslash), for an error inside it
     int depth_ = 0;
     int groupCounter_ = 0;
     int& flags_;

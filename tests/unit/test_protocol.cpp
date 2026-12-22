@@ -52,8 +52,8 @@ int main() {
         // the GC/serialization contract: enumerates exactly the contained handles, in order
         CHECK(kids.size() == 3 && kids[0] == static_cast<ListVal&>(lo).elems[0] && kids[1] == static_cast<ListVal&>(lo).elems[1]);
         std::array<Handle, 1> k5{vm.makeInt(5)};
-        CHECK_THROWS_MSG(lo.getItem(vm, k5), "index out of range");
-        CHECK_THROWS_MSG(lo.setItem(vm, k5, vm.none()), "index out of range");
+        CHECK_THROWS_MSG(lo.getItem(vm, k5), "List index 5 out of range for length 3");
+        CHECK_THROWS_MSG(lo.setItem(vm, k5, vm.none()), "List index 5 out of range for length 3");
         std::array<Handle, 1> kneg{vm.makeInt(-1)};
         CHECK(vm.stringify(lo.getItem(vm, kneg)) == "30");
         CHECK(vm.stringify(lo.slice(vm, vm.none(), vm.none(), vm.makeInt(-1))) == "[30, 99, 10]");

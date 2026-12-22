@@ -15,7 +15,7 @@ var _bit = import("bits")
 
 var _bytesOf = Function(data, who):
     if type(data) != "String" and type(data) != "Bytes":
-        throw who + " expects a String or Bytes"
+        throw who + " expects a String or Bytes, got '" + type(data) + "'"
     return data if type(data) == "Bytes" else data.encode()
 
 # ---- MD5 (RFC 1321) ----

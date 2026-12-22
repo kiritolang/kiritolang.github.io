@@ -15,14 +15,14 @@ index missing throws -> substring not found
 rindex missing throws -> substring not found
 named field throws (only f-strings allow {name}) -> format field must be an index
 encode non-ASCII as ascii throws -> 'ascii' codec can't encode code point U+00E9
-Bytes OOB throws -> Bytes index out of range
+Bytes OOB throws -> Bytes index 10 out of range for length 2
 String in Bytes throws -> 'in <Bytes>' requires an Integer byte or a Bytes, not 'String'
 Bytes + String throws -> can only concatenate Bytes to Bytes, not 'String'
-non-ASCII byte decoded as ascii throws -> 'ascii' codec can't decode byte 0xc8
+non-ASCII byte decoded as ascii throws -> 'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f
 fromhex non-hex throws -> fromhex: non-hex digit
 fromhex odd-length throws -> fromhex: odd-length hex string
 apply out-of-range result throws -> Bytes apply: result must be a byte (0..255)
-OOB throws -> index out of range
+OOB throws -> List index 100 out of range for length 4
 slice step 0 throws -> slice step cannot be zero
 List + non-List throws -> can only concatenate List to List, not 'Integer'
 List * non-Integer throws -> can only repeat List by an Integer
@@ -30,7 +30,7 @@ List unhashable as Dict key -> unhashable type 'List'
 List unhashable as Set element -> unhashable type 'List'
 List m[i, j] = v throws -> type 'List' takes exactly one index
 pop empty throws -> pop from empty List
-pop OOB throws -> pop index out of range
+pop OOB throws -> List.pop index 10 out of range for length 1
 remove missing throws -> remove: value not in List
 index missing throws -> index: value not in List
 Set: unhashable elements throw -> unhashable type 'List'
@@ -41,8 +41,8 @@ Set unhashable as Dict key -> unhashable type 'Set'
 missing key throws -> Dict has no key 'zz'
 List key throws -> unhashable type 'List'
 Dict m[i, j] throws (per doc: types that define it) -> type 'Dict' takes exactly one index
-pop missing without default throws -> pop: key not found
-Dict.remove on a missing key throws (matches the doc) -> key not found: zz
+pop missing without default throws -> pop: Dict has no key 'zz'
+Dict.remove on a missing key throws (matches the doc) -> remove: Dict has no key 'zz'
 popitem empty throws -> popitem: dictionary is empty
 update bad pair throws -> update: each pair must have exactly 2 elements (key, value)
 List/Set/Dict unhashable -> unhashable type 'List'

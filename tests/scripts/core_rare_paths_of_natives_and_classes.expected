@@ -7,8 +7,8 @@ complex vs string [False, True]
 tensor attr -> type 'Tensor' has no attribute 'nosuch'
 nograd attr -> type 'NoGradContext' has no attribute 'nosuch'
 slice attr -> type 'Slice' has no attribute 'nosuch'
-comb -> comb/perm result too large for Integer
-perm -> comb/perm result too large for Integer
+comb -> comb result too large for Integer
+perm -> perm result too large for Integer
 ljust -> ljust result too large
 center -> center result too large
 native _init_ -> _init_() should return None, got 'String'
@@ -17,7 +17,7 @@ native _call_ keyword -> len() got multiple values for argument 'x'
 class Child(Base):
   extra(self)
   hello(self)
-sum -> sum expects numbers
+sum -> sum expects numbers, got 'String'
 regex escape a.-c
 uniform -> uniform a expected a number, got 'String'
 bits vs float [True, False, True, True]

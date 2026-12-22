@@ -6,12 +6,12 @@ var platform = _os.platform
 var arch = _os.arch
 var version = _os.version
 
-var getenv = Function(name: String, default = None) -> String: return _os.getenv(_noNul(_args.string(name, "getenv"), "getenv: the name"), default)
+var getenv = Function(name: String, default = None) -> String: return _os.getenv(_noNul(_args.string(name, "getenv name"), "getenv: the name"), default)
 var setenv = Function(name: String, value: String):
-    discard _args.string(name, "setenv")
-    discard _args.string(value, "setenv")
+    discard _args.string(name, "setenv name")
+    discard _args.string(value, "setenv value")
     return _os.setenv(_noNul(name, "setenv: the name"), _noNul(value, "setenv: the value"))
-var unsetenv = Function(name: String): return _os.unsetenv(_noNul(_args.string(name, "unsetenv"), "unsetenv: the name"))
+var unsetenv = Function(name: String): return _os.unsetenv(_noNul(_args.string(name, "unsetenv name"), "unsetenv: the name"))
 var environ = Function() -> Dict: return _os.environ()
 var exit = Function(code = 0): return _os.exit(code)
 var traceback = Function() -> String: return _os.traceback()
@@ -23,21 +23,29 @@ var _noNul = Function(text, what):
     if "\0" in text:
         throw what + " must not contain a NUL byte"
     return text
-var _run = Function(argv, cwd, input, timeout, binary):
-    var where = _optional(cwd, "", _args.string, "cwd")
+# Run argv for `fn` (createprocess or shell), whose time limit names `what`: the program, or the shell command.
+var _run = Function(fn, what, argv, cwd, input, timeout, binary):
+    var where = _optional(cwd, "", _args.string, fn + " cwd")
     for argument in argv:
         discard _noNul(argument, "createprocess/shell: an argument")
     discard _noNul(where, "createprocess/shell: cwd")
     if type(cwd) != "None" and where == "":           # None is this directory; "" names none
         throw "failed to change directory to '': No such file or directory"
     if type(input) != "None" and type(input) != "String" and type(input) != "Bytes":
-        throw "input expects a String or Bytes"
-    var limit = _optional(timeout, 0.0, _args.number, "timeout")
+        throw fn + " input expects a String or Bytes, got '" + type(input) + "'"
+    var limit = _optional(timeout, 0.0, _args.number, fn + " timeout")
     if limit != limit:
         throw "createprocess/shell: timeout must not be NaN"
     if limit < 0:
         throw "createprocess/shell: timeout must not be negative (0 means no limit)"
-    return _os.createprocess(argv, where, "" if type(input) == "None" else input, limit, _args.boolean(binary, "binary"))
+    var mode = _args.boolean(binary, fn + " binary")
+    try:
+        return _os.createprocess(argv, where, "" if type(input) == "None" else input, limit, mode)
+    catch as e:
+        # The bridge runs everything as createprocess of argv, with the limit as a Float: word it as natively.
+        if e == "createprocess: '" + argv[0] + "' timed out after " + String(limit) + " seconds":
+            throw fn + ": '" + what + "' timed out after " + String(timeout) + " seconds"
+        throw e
 
 var createprocess = Function(args: List, cwd = None, input = "", timeout = None, binary: Bool = False) -> Dict:
     if type(args) != "List":
@@ -46,7 +54,8 @@ var createprocess = Function(args: List, cwd = None, input = "", timeout = None,
         discard _args.string(argument, "createprocess argument")
     if len(args) == 0:
         throw "createprocess: args must be a non-empty List (the program and its arguments)"
-    return _run(args, cwd, input, timeout, binary)
+    return _run("createprocess", args[0], args, cwd, input, timeout, binary)
 # Run `command` by the system's shell.
 var shell = Function(command: String, cwd = None, input = "", timeout = None, binary: Bool = False) -> Dict:
-    return _run((["cmd.exe", "/c"] if platform == "windows" else ["/bin/sh", "-c"]) + [_args.string(command, "shell")], cwd, input, timeout, binary)
+    discard _args.string(command, "shell command")
+    return _run("shell", command, (["cmd.exe", "/c"] if platform == "windows" else ["/bin/sh", "-c"]) + [command], cwd, input, timeout, binary)

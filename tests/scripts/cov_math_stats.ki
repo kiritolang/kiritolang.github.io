@@ -126,9 +126,9 @@ assert approx(math.log2(8), 3.0)
 assert approx(math.log10(1000), 3.0)
 assert math.log(1) == 0.0
 # log domain errors
-assert "log: math domain error (argument must be > 0)" in emsg(Function(): return math.log(0))
+assert "log: math domain error (got 0.0)" == emsg(Function(): return math.log(0))
 io.print("math.log(-1)", "->", failswith(Function(): return math.log(-1)))
-assert "base must be > 0 and != 1" in emsg(Function(): return math.log(8, 1))
+assert "log: math domain error (base must be > 0 and != 1, got 1.0)" == emsg(Function(): return math.log(8, 1))
 io.print("math.log(8, 0)", "->", failswith(Function(): return math.log(8, 0)))
 io.print("math.log(8, -2)", "->", failswith(Function(): return math.log(8, -2)))
 assert "log2: math domain error" in emsg(Function(): return math.log2(0))
@@ -254,17 +254,17 @@ assert math.comb(5, 0) == 1
 assert math.comb(5, 5) == 1
 assert math.comb(5, 6) == 0             # k > n -> 0
 assert math.comb(30, 15) == 155117520
-assert "comb/perm require non-negative Integers" in emsg(Function(): return math.comb(-1, 2))
+assert "comb: n must be non-negative, got -1" == emsg(Function(): return math.comb(-1, 2))
 io.print("math.comb(5, -1)", "->", failswith(Function(): return math.comb(5, -1)))
-assert "comb/perm result too large" in emsg(Function(): return math.comb(100, 50))
+assert "comb result too large for Integer" == emsg(Function(): return math.comb(100, 50))
 
 assert math.perm(5, 2) == 20
 assert math.perm(5) == 120              # k omitted -> n!
 assert math.perm(5, 0) == 1
 assert math.perm(3, 5) == 0             # k > n -> 0
 assert math.perm(5, None) == 120        # explicit None == omitted
-assert "comb/perm require non-negative Integers" in emsg(Function(): return math.perm(-1))
-assert "comb/perm result too large" in emsg(Function(): return math.perm(30, 20))
+assert "perm: n must be non-negative, got -1" == emsg(Function(): return math.perm(-1))
+assert "perm result too large for Integer" == emsg(Function(): return math.perm(30, 20))
 
 # ==================================================================================================
 # math — prod
@@ -485,7 +485,7 @@ for i in range(200):
     var v = ri.randint(1, 6)
     assert v >= 1 and v <= 6                          # inclusive both ends
 assert ri.randint(5, 5) == 5
-assert "randint: empty range" in emsg(Function(): return random.Random(1).randint(5, 1))
+assert "randint: empty range, a 5 is greater than b 1" == emsg(Function(): return random.Random(1).randint(5, 1))
 # randrange like range
 for i in range(200):
     var v = ri.randrange(10)
@@ -497,7 +497,7 @@ for i in range(200):
     var v = ri.randrange(2, 10, 2)
     assert v >= 2 and v < 10 and v % 2 == 0
 assert "randrange: step must not be zero" in emsg(Function(): return random.Random(1).randrange(0, 10, 0))
-assert "randrange: empty range" in emsg(Function(): return random.Random(1).randrange(5, 5))
+assert "randrange: empty range, start 5, stop 5, step 1" == emsg(Function(): return random.Random(1).randrange(5, 5))
 io.print("random.Random(1).randrange(10, 0)", "->", failswith(Function(): return random.Random(1).randrange(10, 0)))
 
 # ==================================================================================================
@@ -525,7 +525,7 @@ for x in samp:
     assert x in pop
 assert rp.sample(pop, 0) == []
 assert rp.sample(pop, 5) != None                      # k == len is allowed
-assert "sample: k out of range" in emsg(Function(): return random.Random(1).sample(pop, 6))
+assert "sample: k 6 is out of range for a population of 5" == emsg(Function(): return random.Random(1).sample(pop, 6))
 io.print("random.Random(1).sample(pop, -1)", "->", failswith(Function(): return random.Random(1).sample(pop, -1)))
 # shuffle: in place, preserves the multiset
 var lst = [1, 2, 3, 4, 5, 6, 7, 8]

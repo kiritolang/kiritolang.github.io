@@ -1,0 +1,31 @@
+# sum adds numbers only (no String or List concatenation): an element or a start that is not a number is named by
+# its type, `sum expects numbers, got 'String'`, also after a BigInt switched the total to the generic fold, and
+# for a lazy source. Bytes is no number either (it was taken for a value type and reported by Bytes' own '+').
+# Numbers, an empty source and a numeric start succeed.
+var io = import("io")
+var int = import("int")
+
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", e)
+
+show("sum([1, 2.5])", Function(): return sum([1, 2.5]))
+show("sum([], 5)", Function(): return sum([], 5))
+show("sum([1], 0.5)", Function(): return sum([1], 0.5))
+show("sum([1, BigInt])", Function(): return sum([1, int.BigInt(2)]))
+show("sum(['a', 'b'])", Function(): return sum(["a", "b"]))
+show("sum([1, 'x'])", Function(): return sum([1, "x"]))
+show("sum([True])", Function(): return sum([True]))
+show("sum([None])", Function(): return sum([None]))
+show("sum([1.5, []])", Function(): return sum([1.5, []]))
+show("sum([BigInt, {}])", Function(): return sum([int.BigInt(1), {}]))
+show("sum(map)", Function(): return sum(map(Function(x): return x if x < 2 else Bytes([x]), [0, 1, 2])))
+show("sum([Bytes])", Function(): return sum([Bytes([1]), Bytes([2])]))
+show("sum([], Bytes)", Function(): return sum([], Bytes([1])))
+show("sum([1], 'x')", Function(): return sum([1], "x"))
+show("sum([[1]], [])", Function(): return sum([[1]], []))
+show("sum([1], None)", Function(): return sum([1], None))
+show("sum([], True)", Function(): return sum([], True))
+show("sum(5)", Function(): return sum(5))

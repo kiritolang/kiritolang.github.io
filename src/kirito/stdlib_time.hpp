@@ -383,7 +383,7 @@ public:
                     int64_t delta;
                     if (o.kind() == ValueKind::Integer) delta = static_cast<const IntVal&>(o).value();
                     else if (o.kind() == ValueKind::Float) delta = toInt64Checked(static_cast<const FloatVal&>(o).value(), "add/sub");  // NaN/inf/range-safe
-                    else throw KiritoError("add/sub expects a number of seconds");
+                    else throwArgExpects(sub ? "sub" : "add", "a number of seconds", o);
                     int64_t base = static_cast<DateTime&>(vm.arena().deref(self)).epoch;
                     // Overflow-safe (no UB even for delta == INT64_MIN); a wrapped epoch would be nonsense anyway.
                     int64_t result;
@@ -397,7 +397,7 @@ public:
                 "diff", {"other"},
                 [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                     const auto* other = dynamic_cast<const DateTime*>(&vm.arena().deref(a[0]));
-                    if (!other) throw KiritoError("diff expects a DateTime");
+                    if (!other) throwArgExpects("diff", "a DateTime", vm.arena().deref(a[0]));
                     return vm.makeInt(static_cast<DateTime&>(vm.arena().deref(self)).epoch - other->epoch);
                 }, std::vector<Handle>{self}, 1);
         if (name == "iso" || name == "isoformat")
@@ -413,7 +413,7 @@ public:
                     Args(vm, a, "format").require(1);                       // guard the positional fast path (a[0] OOB otherwise)
                     auto& dt = static_cast<DateTime&>(vm.arena().deref(self));
                     const Object& o = vm.arena().deref(a[0]);
-                    if (o.kind() != ValueKind::String) throw KiritoError("format expects a String");
+                    if (o.kind() != ValueKind::String) throwArgExpects("format", "a String", o);
                     return vm.makeString(DateFormatter(dt.tm, dt.epoch).format(static_cast<const StrVal&>(o).value()));
                 }, std::vector<Handle>{self});
         // --- serialization (serialize / dump): a DateTime is fully determined by its epoch. ---

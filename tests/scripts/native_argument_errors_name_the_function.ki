@@ -1,0 +1,156 @@
+# A wrong-typed argument of a native function of net, path, sys, io, regex, json or serialize names the function and
+# the parameter, then the type wanted and the type given (`quote s expected String, got 'Integer'`), as math does: it
+# once named the parameter alone (`s expected ...`), or only the function (`join expected ...`), so a program calling
+# several functions could not tell which one refused. Each case also runs once with a right argument, which works.
+var io = import("io")
+var net = import("net")
+var path = import("path")
+var sys = import("sys")
+var regex = import("regex")
+var json = import("json")
+var serialize = import("serialize")
+var checked = 0
+var expect = Function(f, want):
+    try:
+        discard f()
+    catch as e:
+        assert String(e) == want, "got '" + String(e) + "', want '" + want + "'"
+        checked = checked + 1
+        return
+    assert False, "no error, want '" + want + "'"
+
+# net: the URL helpers, the socket constructors and name lookups, the HTTP entry points (checked before any I/O)
+assert net.quote("a b") == "a%20b" and net.unquote("a%20b") == "a b"
+expect(Function(): return net.quote(1), "quote s expected String, got 'Integer'")
+expect(Function(): return net.unquote(None), "unquote s expected String, got 'None'")
+expect(Function(): return net.parseqs(1.5), "parseqs query expected String, got 'Float'")
+expect(Function(): return net.urlsplit([]), "urlsplit url expected String, got 'List'")
+expect(Function(): return net.socket(1), "socket family expected String, got 'Integer'")
+expect(Function(): return net.socket("inet", True), "socket type expected String, got 'Bool'")
+expect(Function(): return net.tcpsocket(4), "tcpsocket family expected String, got 'Integer'")
+expect(Function(): return net.udpsocket(6), "udpsocket family expected String, got 'Integer'")
+expect(Function(): return net.socketpair(1), "socketpair type expected String, got 'Integer'")
+expect(Function(): return net.fromfd("3"), "fromfd fd expected Integer, got 'String'")
+expect(Function(): return net.gethostbyname(127), "gethostbyname host expected String, got 'Integer'")
+expect(Function(): return net.getaddrinfo(1), "getaddrinfo host expected String, got 'Integer'")
+expect(Function(): return net.getaddrinfo("localhost", 1.5), "getaddrinfo port expected Integer, got 'Float'")
+expect(Function(): return net.getaddrinfo("localhost", 80, 4), "getaddrinfo family expected String, got 'Integer'")
+expect(Function(): return net.getaddrinfo("localhost", 80, "inet", 1), "getaddrinfo type expected String, got 'Integer'")
+expect(Function(): return net.request(1, "http://127.0.0.1:9/"), "request method expected String, got 'Integer'")
+expect(Function(): return net.request("GET", 2), "request url expected String, got 'Integer'")
+expect(Function(): return net.get(1), "get url expected String, got 'Integer'")
+expect(Function(): return net.post(None), "post url expected String, got 'None'")
+expect(Function(): return net.Session().get(1), "get url expected String, got 'Integer'")
+expect(Function(): return net.Session().request("GET", 1), "request url expected String, got 'Integer'")
+
+# net: Socket methods, on a socket never connected: the arguments are checked before the socket is used
+var s = net.tcpsocket()
+expect(Function(): return s.settimeout("1"), "settimeout seconds expected a number, got 'String'")
+expect(Function(): return s.setblocking(1), "setblocking flag expected Bool, got 'Integer'")
+expect(Function(): return s.recv("4"), "recv n expected Integer, got 'String'")
+expect(Function(): return s.shutdown(1), "shutdown how expected String, got 'Integer'")
+expect(Function(): return s.getsockopt(1), "getsockopt option expected String, got 'Integer'")
+expect(Function(): return s.setsockopt("rcvbuf", "x"), "setsockopt value expected Integer, got 'String'")
+expect(Function(): return s.setsockopt(1, 1), "setsockopt option expected String, got 'Integer'")
+s.close()
+var u = net.udpsocket()
+expect(Function(): return u.sendto("x", 1, 9), "sendto host expected String, got 'Integer'")
+expect(Function(): return u.sendto("x", "127.0.0.1", "9"), "sendto port expected Integer, got 'String'")
+expect(Function(): return u.recvfrom(1.0), "recvfrom n expected Integer, got 'Float'")
+expect(Function(): return u.bind(1, 0), "bind host expected String, got 'Integer'")
+expect(Function(): return u.bind("127.0.0.1", "0"), "bind port expected Integer, got 'String'")
+u.close()
+var t = net.tcpsocket()
+expect(Function(): return t.connect("127.0.0.1", "9"), "connect port expected Integer, got 'String'")
+expect(Function(): return t.connect(1, 9), "connect host expected String, got 'Integer'")
+expect(Function(): return t.listen("1"), "listen backlog expected Integer, got 'String'")
+expect(Function(): return t.setnodelay(1), "setnodelay flag expected Bool, got 'Integer'")
+t.close()
+
+# path: every function that takes a path, and the flags
+assert path.basename("a/b.txt") == "b.txt" and path.join("a", "b") == "a/b"
+expect(Function(): return path.join(1), "join part expected String, got 'Integer'")
+expect(Function(): return path.join("a", "b", None), "join part expected String, got 'None'")
+expect(Function(): return path.dirname(1), "dirname path expected String, got 'Integer'")
+expect(Function(): return path.basename(1), "basename path expected String, got 'Integer'")
+expect(Function(): return path.splitext(1), "splitext path expected String, got 'Integer'")
+expect(Function(): return path.exists(1), "exists path expected String, got 'Integer'")
+expect(Function(): return path.isfile(1), "isfile path expected String, got 'Integer'")
+expect(Function(): return path.isdir(1), "isdir path expected String, got 'Integer'")
+expect(Function(): return path.getsize(1), "getsize path expected String, got 'Integer'")
+expect(Function(): return path.listdir(1), "listdir path expected String, got 'Integer'")
+expect(Function(): return path.walk(1), "walk dir expected String, got 'Integer'")
+expect(Function(): return path.mkdir(1), "mkdir path expected String, got 'Integer'")
+expect(Function(): return path.mkdir(path.gettempdir(), 1), "mkdir existok expected Bool, got 'Integer'")
+expect(Function(): return path.remove(1), "remove path expected String, got 'Integer'")
+expect(Function(): return path.remove("x", "yes"), "remove missingok expected Bool, got 'String'")
+expect(Function(): return path.rmtree(1), "rmtree path expected String, got 'Integer'")
+expect(Function(): return path.rmtree("x", 0), "rmtree missingok expected Bool, got 'Integer'")
+expect(Function(): return path.rename(1, "b"), "rename src expected String, got 'Integer'")
+expect(Function(): return path.rename("a", 2), "rename dst expected String, got 'Integer'")
+expect(Function(): return path.chmod(1, 0o644), "chmod path expected String, got 'Integer'")
+expect(Function(): return path.chmod("x", "0o644"), "chmod mode expected Integer, got 'String'")
+
+# sys: the environment and the process runners
+assert sys.getenv("KIRITO_SURELY_UNSET_NAME") == None
+expect(Function(): return sys.getenv(1), "getenv name expected String, got 'Integer'")
+expect(Function(): return sys.setenv(1, "v"), "setenv name expected String, got 'Integer'")
+expect(Function(): return sys.setenv("K", 1), "setenv value expected String, got 'Integer'")
+expect(Function(): return sys.unsetenv(1), "unsetenv name expected String, got 'Integer'")
+expect(Function(): return sys.shell(1), "shell command expected String, got 'Integer'")
+expect(Function(): return sys.shell("true", cwd = 1), "shell cwd expected String, got 'Integer'")
+expect(Function(): return sys.shell("true", timeout = "1"), "shell timeout expected a number, got 'String'")
+expect(Function(): return sys.shell("true", binary = 1), "shell binary expected Bool, got 'Integer'")
+expect(Function(): return sys.createprocess([path.executable], cwd = 1), "createprocess cwd expected String, got 'Integer'")
+expect(Function(): return sys.createprocess([path.executable], timeout = []), "createprocess timeout expected a number, got 'List'")
+expect(Function(): return sys.createprocess([path.executable], binary = "no"), "createprocess binary expected Bool, got 'String'")
+
+# io: open, the stream methods (File, BytesIO, the module's read)
+expect(Function(): return io.open(1), "open path expected String, got 'Integer'")
+expect(Function(): return io.open("x", 1), "open mode expected String, got 'Integer'")
+var b = io.BytesIO("abc")
+assert b.read(1) == "a"
+expect(Function(): return b.read("1"), "read size expected Integer, got 'String'")
+expect(Function(): return b.readbytes(1.0), "readbytes size expected Integer, got 'Float'")
+expect(Function(): return b.seek("0"), "seek offset expected Integer, got 'String'")
+expect(Function(): return b.seek(0, "0"), "seek whence expected Integer, got 'String'")
+var p = path.join(path.gettempdir(), "kirito_native_argument_errors.txt")
+with io.open(p, "w") as f:
+    f.write("text")
+with io.open(p, "r") as f:
+    expect(Function(): return f.read([]), "read size expected Integer, got 'List'")
+    expect(Function(): return f.seek(None), "seek offset expected Integer, got 'None'")
+    expect(Function(): return f.seek(0, 1.0), "seek whence expected Integer, got 'Float'")
+discard path.remove(p)
+
+# regex: compile, the one-shot functions and the Regex methods
+assert regex.compile("a+").search("baa").group() == "aa"
+expect(Function(): return regex.compile(1), "compile pattern expected String, got 'Integer'")
+expect(Function(): return regex.compile("a", "i"), "compile flags expected Integer, got 'String'")
+expect(Function(): return regex.escape(1), "escape s expected String, got 'Integer'")
+expect(Function(): return regex.match(1, "a"), "match pattern expected String, got 'Integer'")
+expect(Function(): return regex.search("a", "a", "0"), "search flags expected Integer, got 'String'")
+expect(Function(): return regex.findall(None, "a"), "findall pattern expected String, got 'None'")
+expect(Function(): return regex.split(1, "a"), "split pattern expected String, got 'Integer'")
+expect(Function(): return regex.split("a", "a", 0, "0"), "split flags expected Integer, got 'String'")
+expect(Function(): return regex.sub(1, "x", "a"), "sub pattern expected String, got 'Integer'")
+expect(Function(): return regex.sub("a", "x", "a", 0, "0"), "sub flags expected Integer, got 'String'")
+var r = regex.compile("a")
+expect(Function(): return r.match(1), "match string expected String, got 'Integer'")
+expect(Function(): return r.search("a", "0"), "search pos expected Integer, got 'String'")
+expect(Function(): return r.fullmatch("a", 0, "1"), "fullmatch endpos expected Integer, got 'String'")
+expect(Function(): return r.finditer(1), "finditer string expected String, got 'Integer'")
+expect(Function(): return r.findall("a", 0.0), "findall pos expected Integer, got 'Float'")
+expect(Function(): return r.sub("x", 1), "sub string expected String, got 'Integer'")
+expect(Function(): return r.sub("x", "a", "1"), "sub count expected Integer, got 'String'")
+expect(Function(): return r.split(1), "split string expected String, got 'Integer'")
+expect(Function(): return r.split("a", None), "split maxsplit expected Integer, got 'None'")
+
+# json and serialize
+assert json.parse("[1]") == [1]
+expect(Function(): return json.parse(1), "json.parse text expected String, got 'Integer'")
+expect(Function(): return json.stringify([1], "2"), "json.stringify indent expected Integer, got 'String'")
+expect(Function(): return serialize.loads(1), "loads text expected String, got 'Integer'")
+expect(Function(): return serialize.save(1, 2), "save path expected String, got 'Integer'")
+expect(Function(): return serialize.load(1), "load path expected String, got 'Integer'")
+io.print("checked", checked, "argument errors")

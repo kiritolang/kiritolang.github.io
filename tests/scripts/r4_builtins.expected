@@ -12,11 +12,11 @@ threw: range() got multiple values for argument 'start'
 threw: range() takes at most 3 positional argument(s) but 4 given
 threw 2 times: range expects Integers
 threw: range too large
-threw: sum expects numbers
-threw: sum start must be a number
+threw: sum expects numbers, got 'String'
+threw: sum start must be a number, got 'String'
 threw: sum() argument is not iterable, got 'Integer'
-threw: sum start must be a number
-threw: sum expects numbers
+threw: sum start must be a number, got 'List'
+threw: sum expects numbers, got 'Bool'
 threw: min() takes at least 1 positional argument(s) but 0 given
 threw: max() arg is an empty sequence
 threw: min() arg is an empty sequence

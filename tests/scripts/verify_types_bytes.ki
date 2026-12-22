@@ -143,13 +143,13 @@ assert raises_msg(Function(): return b.apply(Function(x): return 300), "must be 
 assert raises_msg(Function(): return b.apply(Function(x): return -1), "must be a byte (0..255)"), "apply negative result raises"
 
 # ============================================================ HARDENING
-assert raises_msg(Function(): return b[5], "Bytes index out of range"), "index OOR (positive)"
-assert raises_msg(Function(): return b[-3], "Bytes index out of range"), "index OOR (negative)"
-assert raises_msg(Function(): return Bytes([])[0], "Bytes index out of range"), "index into empty raises"
-assert raises_msg(Function(): return b["k"], "Bytes index must be Integer"), "non-Integer index raises"
+assert raises_msg(Function(): return b[5], "Bytes index 5 out of range for length 2"), "index OOR (positive)"
+assert raises_msg(Function(): return b[-3], "Bytes index -3 out of range for length 2"), "index OOR (negative)"
+assert raises_msg(Function(): return Bytes([])[0], "Bytes index 0 out of range for length 0"), "index into empty raises"
+assert raises_msg(Function(): return b["k"], "Bytes index must be Integer, not 'String'"), "non-Integer index raises"
 assert raises_msg(Function(): return b.decode("bogus"), "unknown encoding: 'bogus'"), "decode unknown encoding raises"
 assert raises_msg(Function(): return "é".encode("ascii"), "'ascii' codec can't encode code point U+00E9"), "encode non-ascii char as ascii raises"
-assert raises_msg(Function(): return Bytes([200]).decode("ascii"), "'ascii' codec can't decode byte 0xc8"), "decode >127 as ascii raises"
+assert raises_msg(Function(): return Bytes([200]).decode("ascii"), "'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f"), "decode >127 as ascii raises"
 assert raises_msg(Function(): return Bytes([0xff, 0xfe]).decode("utf-8"), "invalid UTF-8 byte sequence"), "decode invalid utf-8 raises"
 assert raises_msg(Function(): return Bytes([0xc3]).decode("utf-8"), "invalid UTF-8 byte sequence"), "decode truncated utf-8 raises"
 assert raises_msg(Function(): return "Ā".encode("latin-1"), "codec can't encode code point"), "encode >255 as latin-1 raises"

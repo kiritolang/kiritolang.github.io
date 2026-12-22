@@ -1,1 +1,1 @@
-surf_cont_03.ki:3:10: error: Bytes index out of range
+surf_cont_03.ki:3:10: error: Bytes index 9 out of range for length 3

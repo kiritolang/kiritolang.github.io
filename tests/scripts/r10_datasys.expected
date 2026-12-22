@@ -8,7 +8,7 @@ threw: unsupported file mode 'q'
 threw: could not open file '<tmp>/r10_datasys_work/no_such_dir/x': No such file or directory
 threw: print() got an unexpected keyword argument 'bogus'
 threw: join expected at least one path component
-threw: path expected String, got 'Integer'
+threw: dirname path expected String, got 'Integer'
 threw: getsize: '<tmp>/r10_datasys_work/ghost': No such file or directory
 threw: getsize: '<tmp>/r10_datasys_work': Is a directory
 threw: mkdir: '<tmp>/r10_datasys_work/mkdir_target' already exists (pass existok = True to ignore)
@@ -35,7 +35,7 @@ threw: bad serialization header
 threw: corrupt serialized data: bad object count
 threw: bad dump header
 threw: unsupported dump version 9
-threw: loads expects a Bytes (or String) of dump data
+threw: loads expects a Bytes (or String) of dump data, got 'Integer'
 threw: zlib: unsupported zlib compression method
 threw: gzip: stream too short
 threw: zlib: invalid stored block lengths
@@ -43,9 +43,10 @@ threw: zlib: zlib data too short
 threw: gzip: stream too short
 threw: gzip: bad magic (not a gzip stream)
 threw: zlib: unsupported zlib compression method
-threw 2 times: compress expects a String or Bytes
-threw: md5 expects a String or Bytes
-threw: crc32 expects a String or Bytes
+threw: compress expects a String or Bytes, got 'Integer'
+threw: compress expects a String or Bytes, got 'List'
+threw: md5 expects a String or Bytes, got 'Integer'
+threw: crc32 expects a String or Bytes, got 'List'
 threw: make component expected Integer, got 'Float'
 threw: make component expected Integer, got 'String'
 threw: datetime: cannot convert NaN to a timestamp

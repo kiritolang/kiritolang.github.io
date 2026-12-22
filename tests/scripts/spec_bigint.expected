@@ -8,5 +8,5 @@ throws: int: invalid integer literal '12x'
 throws: fromstring: base must be between 2 and 36
 throws: int: invalid integer literal 'hello'
 throws: factorial: not defined for negatives
-throws: BigInt expects an Integer, a String, or a BigInt
+throws: BigInt expects an Integer, a String, or a BigInt, got 'Float'
 OK bigint

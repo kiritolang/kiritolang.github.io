@@ -1,0 +1,23 @@
+pop 'a' -> 1
+pop 'a' again !! pop: Dict has no key 'a'
+pop 'a', default -> dflt
+pop 'a', None default -> None
+pop 3 !! pop: Dict has no key '3'
+pop 2.5 !! pop: Dict has no key '2.5'
+pop True !! pop: Dict has no key 'True'
+pop '' !! pop: Dict has no key ''
+pop it's !! pop: Dict has no key 'it's'
+pop Point(2) !! pop: Dict has no key 'Point(2)'
+pop Point(1) -> p
+pop None -> 0
+pop [1] !! unhashable type 'List'
+after pops -> {2: 'two'}
+remove 'zz' !! remove: Dict has no key 'zz'
+remove 7 !! remove: Dict has no key '7'
+remove None !! remove: Dict has no key 'None'
+remove 2 -> None
+remove 2 again !! remove: Dict has no key '2'
+after removes -> {}
+{}.pop('k') !! pop: Dict has no key 'k'
+{}.remove('k') !! remove: Dict has no key 'k'
+d['zz'] !! Dict has no key 'zz'

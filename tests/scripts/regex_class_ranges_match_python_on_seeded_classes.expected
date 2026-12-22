@@ -1,11 +1,11 @@
 413 classes, 413 agree with Python; 30 refused as a bad character range
-[\d-z] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
-[a-\d] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
-[\D-a] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
-[0-\S] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
-[\d-\w] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
-[^\d-z] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
-[\w--] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
+[\d-z] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 1
+[a-\d] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 1
+[\D-a] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 1
+[0-\S] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 1
+[\d-\w] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 1
+[^\d-z] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 2
+[\w--] !! invalid regex: bad character range in class (a shorthand class cannot be a range endpoint) at position 1
 [\d-] ['-', '5']
 [-\d] ['-', '5']
 [^\d-] ['a', 'c', ' ', 'e', '_', 'z']

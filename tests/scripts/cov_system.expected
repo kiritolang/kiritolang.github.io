@@ -1,6 +1,6 @@
 time.make(9999999999, 1, 1) -> make: date component out of range
 time.datetime(math.nan) -> datetime: cannot convert NaN to a timestamp
 time.datetime(math.inf) -> datetime: cannot convert infinity to a timestamp
-d0.add("nope") -> add/sub expects a number of seconds
-d0.diff(5) -> diff expects a DateTime
+d0.add("nope") -> add expects a number of seconds, got 'String'
+d0.diff(5) -> diff expects a DateTime, got 'Integer'
 cov system: all passed

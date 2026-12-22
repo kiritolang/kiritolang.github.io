@@ -234,13 +234,22 @@ inline double floorDivD(double x, double y) {
     return quotient - whole > 0.5 ? whole + 1.0 : whole;
 }
 
-// Convert a double to int64 safely: casting a NaN/inf/out-of-range double to int64 is UB, so guard.
-// `who` names the operation for a contextual, structured diagnostic (e.g. "Integer", "floor").
+// Convert a whole double to int64 safely: casting a NaN/inf/out-of-range double to int64 is UB, so guard. `who` names
+// the operation and the message the value, as it prints: "floor: result 1e+20 is out of Integer range".
 inline int64_t toInt64Checked(double d, const char* who) {
     if (std::isnan(d)) throw KiritoError(std::string(who) + ": cannot convert NaN to Integer");
     if (std::isinf(d)) throw KiritoError(std::string(who) + ": cannot convert infinity to Integer");
-    if (!doubleFitsInt64(d)) throw KiritoError(std::string(who) + ": result out of Integer range");
+    if (!doubleFitsInt64(d))
+        throw KiritoError(std::string(who) + ": result " + floatToString(d) + " is out of Integer range");
     return static_cast<int64_t>(d);
+}
+
+// n and k of comb/perm, for math's Integers and int's BigInts alike: the one check, and wording, of both modules.
+// Each count must be non-negative, n checked first; `show` renders a count for the message.
+template <class Count, class IsNegative, class Show>
+void checkCombPermCounts(const char* who, const Count& n, const Count& k, IsNegative isNegative, Show show) {
+    if (isNegative(n)) throw KiritoError(std::string(who) + ": n must be non-negative, got " + show(n));
+    if (isNegative(k)) throw KiritoError(std::string(who) + ": k must be non-negative, got " + show(k));
 }
 
 // The unit value. Interned once per VM, so every `None` shares one arena slot.

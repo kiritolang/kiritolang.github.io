@@ -1,1 +1,1 @@
-unclosed_paren.ki:2:1: error: expected ')'
+unclosed_paren.ki:1:9: error: '(' was never closed

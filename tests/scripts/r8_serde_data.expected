@@ -1,6 +1,6 @@
 r8_serde_data: 223 checks passed
-threw: sha256 expects a String or Bytes
-threw: crc64 expects a String or Bytes
+threw: sha256 expects a String or Bytes, got 'List'
+threw: crc64 expects a String or Bytes, got 'None'
 threw 2 times: JSON parse error: nesting too deep at byte 5000
 threw: JSON parse error: invalid number at byte 0
 threw: JSON parse error: unexpected character '+' at byte 0
@@ -34,7 +34,7 @@ threw 2 times: zlib: unsupported zlib compression method
 threw: zlib: zlib data too short
 threw: zlib: invalid block type
 threw: zlib: zlib checksum mismatch (corrupt data)
-threw: compress expects a String or Bytes
+threw: compress expects a String or Bytes, got 'Dict'
 threw: gzip: truncated header/stream
 threw: gzip: trailing data after the last member
 threw 3 times: gzip: stream too short
@@ -46,10 +46,10 @@ threw: make() missing required argument 'day'
 threw: DateTime: epoch 253402300800 is out of representable range (year 10000)
 threw 6 times: strptime: text does not match format
 threw: DateTime arithmetic overflow
-threw: add/sub: result out of Integer range
+threw: add/sub: result 1e+30 is out of Integer range
 threw: add/sub: cannot convert infinity to Integer
 threw: add/sub: cannot convert NaN to Integer
-threw: diff expects a DateTime
-threw: add/sub expects a number of seconds
+threw: diff expects a DateTime, got 'Integer'
+threw: add expects a number of seconds, got 'String'
 threw: datetime: cannot convert NaN to a timestamp
 threw: datetime: cannot convert infinity to a timestamp

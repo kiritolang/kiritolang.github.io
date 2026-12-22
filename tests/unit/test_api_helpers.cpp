@@ -145,8 +145,8 @@ void numericHelpers() {
     CHECK(toInt64Checked(1.9, "f") == 1 && toInt64Checked(-1.9, "f") == -1 && toInt64Checked(-0.0, "f") == 0);
     CHECK(toInt64Checked(-9223372036854775808.0, "f") == std::numeric_limits<int64_t>::min());
     CHECK(toInt64Checked(9223372036854774784.0, "f") == 9223372036854774784LL);   // the largest double below 2**63
-    CHECK_THROWS_MSG(toInt64Checked(9223372036854775808.0, "floor"), "floor: result out of Integer range");
-    CHECK_THROWS_MSG(toInt64Checked(-9223372036854777856.0, "floor"), "floor: result out of Integer range");
+    CHECK_THROWS_MSG(toInt64Checked(9223372036854775808.0, "floor"), "floor: result 9.22337203685478e+18 is out of Integer range");
+    CHECK_THROWS_MSG(toInt64Checked(-9223372036854777856.0, "floor"), "floor: result -9.22337203685478e+18 is out of Integer range");
     CHECK_THROWS_MSG(toInt64Checked(nan, "round"), "round: cannot convert NaN to Integer");
     CHECK_THROWS_MSG(toInt64Checked(-inf, "round"), "round: cannot convert infinity to Integer");
     CHECK(doubleFitsInt64(-9223372036854775808.0) && !doubleFitsInt64(9223372036854775808.0));

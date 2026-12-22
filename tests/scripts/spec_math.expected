@@ -1,6 +1,6 @@
 throws: sqrt: math domain error (got -1.0)
-throws: log: math domain error (argument must be > 0)
-throws: log: math domain error (argument must be > 0)
+throws: log: math domain error (got -1.0)
+throws: log: math domain error (got 0.0)
 throws: asin: math domain error (got 2.0)
 throws: acos: math domain error (got 2.0)
 throws: acosh: math domain error (got 0.0)

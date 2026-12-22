@@ -18,7 +18,9 @@ threw: complex.zeros: dimensions must be non-negative
 threw: complex.ones: dimensions must be non-negative
 threw: complex.identity: dimension must be non-negative
 threw: Matrix rows must have equal length
-threw 3 times: ComplexMatrix index out of range
+threw: ComplexMatrix index 2 is out of range for axis 0 of shape [2, 2]
+threw: ComplexMatrix index 2 is out of range for axis 1 of shape [2, 2]
+threw: ComplexMatrix index -1 is out of range for axis 0 of shape [2, 2]
 threw: type 'Integer' does not support the binary operator '*' with 'ComplexMatrix'
 threw: dot requires vectors of equal length
 threw: cross is only defined for two 3-element vectors

@@ -14,24 +14,24 @@ threw 2 times: substring not found
 threw: type 'String' does not support item assignment
 threw: can only concatenate String to String, not 'Integer'
 threw: can only repeat String by an Integer
-threw: index out of range
+threw: String index 10 out of range for length 3
 threw: 'in <String>' requires a String, not 'Integer'
 threw: format field must be an index
-threw: format index out of range
+threw: format index 0 out of range for 0 argument(s)
 threw: empty separator
 threw: type 'String' has no attribute 'rsplit'
 threw 2 times: Bytes() element out of range (0..255)
-threw: Bytes index out of range
+threw: Bytes index 10 out of range for length 2
 threw: can only concatenate Bytes to Bytes, not 'String'
 threw: type 'Bytes' does not support item assignment
-threw: 'ascii' codec can't decode byte 0xc8
-threw: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw: 'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f
+threw: 'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
 threw: fromhex: odd-length hex string
 threw: fromhex: non-hex digit
 threw: pop from empty List
 threw: remove: value not in List
 threw: index: value not in List
-threw: index out of range
+threw: List index 5 out of range for length 1
 threw: can only concatenate List to List, not 'Integer'
 threw: type 'List' does not support the binary operator '<' with 'Integer'
 threw: type 'List' takes exactly one index
@@ -43,8 +43,8 @@ threw: remove: value not in Set
 threw: pop from an empty Set
 threw: unhashable type 'List'
 threw: Dict has no key 'z'
-threw: pop: key not found
-threw: key not found: z
+threw: pop: Dict has no key 'z'
+threw: remove: Dict has no key 'z'
 threw: popitem: dictionary is empty
 threw 2 times: unhashable type 'List'
 threw: update: each pair must have exactly 2 elements (key, value)

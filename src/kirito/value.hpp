@@ -379,7 +379,7 @@ protected:
     Handle storedIn(const Value& other, const char* who) const { return vm().arena().requireLive(handleIn(other, who), who); }
     bool compare(BinOp op, const Value& r, const char* who) const;
     [[noreturn]] void typeError(const char* who, const char* want) const {
-        throw KiritoError(std::string(who) + " expected " + want + ", got '" + typeName() + "'");
+        throw argTypeError(who, want, typeName());
     }
     [[noreturn]] static void unbound() { throw KiritoError("uninitialised Value (no VM)"); }
     // Adopt an allocation: store its handle AND pin it so a subsequent GC can't sweep it before the
@@ -527,7 +527,7 @@ public:
         const auto& s = static_cast<const StrVal&>(ref());
         std::ptrdiff_t n = static_cast<std::ptrdiff_t>(size());
         std::ptrdiff_t k = i < 0 ? i + n : i;
-        if (k < 0 || k >= n) throw KiritoError("String index out of range");
+        if (k < 0 || k >= n) throw indexOutOfRange("String", i, static_cast<uint64_t>(n));
         if (s.isAscii()) return String(*vm_, std::string(1, s.value()[static_cast<std::size_t>(k)]));
         const auto& starts = s.codePointStarts();
         std::size_t a = starts[static_cast<std::size_t>(k)];
@@ -592,7 +592,7 @@ public:
         const auto& d = data();
         std::ptrdiff_t n = static_cast<std::ptrdiff_t>(d.size());
         std::ptrdiff_t k = i < 0 ? i + n : i;
-        if (k < 0 || k >= n) throw KiritoError("Bytes index out of range");
+        if (k < 0 || k >= n) throw indexOutOfRange("Bytes", i, static_cast<uint64_t>(n));
         return static_cast<unsigned char>(d[static_cast<std::size_t>(k)]);
     }
 };
@@ -639,7 +639,7 @@ public:
         const auto& e = raw().elems;
         std::ptrdiff_t n = static_cast<std::ptrdiff_t>(e.size());
         std::ptrdiff_t k = i < 0 ? i + n : i;
-        if (k < 0 || k >= n) throw KiritoError("List index out of range");
+        if (k < 0 || k >= n) throw indexOutOfRange("List", i, static_cast<uint64_t>(n));
         return Value(*vm_, e[static_cast<std::size_t>(k)]);
     }
 
@@ -648,7 +648,7 @@ public:
         auto& l = mut();
         std::ptrdiff_t n = static_cast<std::ptrdiff_t>(l.elems.size());
         std::ptrdiff_t k = i < 0 ? i + n : i;
-        if (k < 0 || k >= n) throw KiritoError("List index out of range");
+        if (k < 0 || k >= n) throw indexOutOfRange("List", i, static_cast<uint64_t>(n));
         l.setElem(vm_->arena(), static_cast<std::size_t>(k), storedIn(v, "List::set"));  // barriered write
     }
 

@@ -8,12 +8,14 @@ var _isinf = _libm.isinf
 var _copysign = _libm.copysign
 var _fabs = _libm.fabs
 
-# A Complex, or a number on the real axis.
+# Whether `v` reads as a complex number: a Complex, or a number on the real axis.
+var isOperand = Function(v): return type(v) == "Complex" or type(v) == "Integer" or type(v) == "Float"
+# A Complex, or a number on the real axis; `who` names the function and the parameter.
 var coerce = Function(v, who = "Complex"):
     if type(v) == "Complex":
         return v
-    if type(v) != "Integer" and type(v) != "Float":
-        throw who + " expects a Complex or a number"
+    if not isOperand(v):
+        throw who + " expected a Complex or a number, got '" + type(v) + "'"
     return Complex(Float(v), 0.0)
 var isZero = Function(c): return c.re == 0.0 and c.im == 0.0
 var modulus = Function(c): return _libm.hypot(c.re, c.im)
@@ -190,25 +192,29 @@ class Complex:
         self.im = im
     var _get_real_ = Function(self): return self.re
     var _get_imag_ = Function(self): return self.im
+    # The right operand of `symbol`, refused with the operator's message when it is not a number.
+    var _operand = Function(self, symbol, o):
+        if not isOperand(o):
+            self._unsupported(symbol, o)
+        return coerce(o)
     var _add_ = Function(self, o):
-        var b = coerce(o, "Complex arithmetic")
+        var b = self._operand("+", o)
         return Complex(self.re + b.re, self.im + b.im)
     var _sub_ = Function(self, o):
-        var b = coerce(o, "Complex arithmetic")
+        var b = self._operand("-", o)
         return Complex(self.re - b.re, self.im - b.im)
     var _mul_ = Function(self, o):
-        var b = coerce(o, "Complex arithmetic")
+        var b = self._operand("*", o)
         return _multiply(self.re, self.im, b.re, b.im)
     var _div_ = Function(self, o):
-        var b = coerce(o, "Complex arithmetic")
+        var b = self._operand("/", o)
         if isZero(b):
             throw "complex division by zero"
         return _divide(self.re, self.im, b.re, b.im)
-    var _pow_ = Function(self, o): return power(self, coerce(o, "Complex arithmetic"))
+    var _pow_ = Function(self, o): return power(self, self._operand("**", o))
     var _neg_ = Function(self): return Complex(-self.re, -self.im)
-    # The native message of an operator Complex lacks, after the operand is checked as for the others.
+    # The native message of an operator Complex lacks, or of an operand that is not a number.
     var _unsupported = Function(self, symbol, o):
-        discard coerce(o, "Complex arithmetic")
         throw "type 'Complex' does not support the binary operator '" + symbol + "' with '" + type(o) + "'"
     var _mod_ = Function(self, o): return self._unsupported("%", o)
     var _floordiv_ = Function(self, o): return self._unsupported("//", o)
@@ -232,7 +238,7 @@ class Complex:
     var norm2 = Function(self): return self.re * self.re + self.im * self.im
     var iszero = Function(self): return self.norm2() < 1e-20
     var compare = Function(self, other, reltol : Float = 1e-9, abstol : Float = 0.0) -> Bool:
-        var theirs = coerce(other, "compare")
+        var theirs = coerce(other, "compare other")
         var tolerance = _args.tolerances(reltol, abstol)
         return close(self, theirs, tolerance[0], tolerance[1])
     var _getstate_ = Function(self): return [self.re, self.im]
@@ -248,8 +254,8 @@ class Complex:
         var items = _args.items(state)
         if len(items) != 2:
             throw "Complex _setstate_: malformed state"
-        self.re = _args.number(items[0], "re")
-        self.im = _args.number(items[1], "im")
+        self.re = _args.number(items[0], "Complex _setstate_ re")
+        self.im = _args.number(items[1], "Complex _setstate_ im")
     var _inspectmembers_ = Function(self):
         return ["re: Float", "real: Float", "im: Float", "imag: Float", "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool",
             "conjugate() -> Complex", "modulus() -> Float", "magnitude() -> Float", "abs() -> Float", "argument() -> Float",
@@ -259,27 +265,27 @@ var ZERO = Complex(0.0, 0.0)
 var ONE = Complex(1.0, 0.0)
 # The state form of a Complex inside a matrix or tensor, and back.
 var pack = Function(c): return [c.re, c.im]
-var unpack = Function(pair, message):
+var unpack = Function(pair, message, owner = ""):
     var parts = _args.items(pair)
     if len(parts) < 2:
         throw message
-    return Complex(_args.number(parts[0], "re"), _args.number(parts[1], "im"))
+    return Complex(_args.number(parts[0], owner + "re"), _args.number(parts[1], owner + "im"))
 
 class ComplexMatrix(_dense.Dense):
     var _ZERO = ZERO
     var _ONE = ONE
     var _PLURAL = "matrices"
-    var _SCALAR = "ComplexMatrix scalar"
     var _ELEMENT = "ComplexMatrix element"
     var _APPLIED = "apply result"
     var _NEGATIVE = "dimensions must be non-negative"
     var _new = Function(self, rows, cols, data): return ComplexMatrix(rows, cols, data)
+    var _isScalar = Function(self, v): return isOperand(v)
     var _element = Function(self, v, who): return coerce(v, who)
     var _size = Function(self, x): return modulus(x)
     var _conjugated = Function(self, x): return x.conjugate()
     var _close = Function(self, x, y, relative, absolute): return close(x, y, relative, absolute)
     var _packed = Function(self, x): return pack(x)
-    var _unpacked = Function(self, pair): return unpack(pair, "ComplexMatrix _setstate_: element must be [re, im]")
+    var _unpacked = Function(self, pair): return unpack(pair, "ComplexMatrix _setstate_: element must be [re, im]", "ComplexMatrix _setstate_ ")
     var conjugate = Function(self): return self._mapped(self._conjugated)
     var hermitian = Function(self): return self.conjugate().transpose()
     var conjugatetranspose = hermitian

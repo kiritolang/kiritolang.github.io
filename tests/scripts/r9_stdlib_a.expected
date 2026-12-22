@@ -1,9 +1,9 @@
-throws: md5 expects a String or Bytes
-throws: md5 expects a String or Bytes
-throws: sha256 expects a String or Bytes
-throws: crc32 expects a String or Bytes
-throws: invalid regex: missing ) in pattern
-throws: invalid regex: duplicate group name 'x'
+throws: md5 expects a String or Bytes, got 'Integer'
+throws: md5 expects a String or Bytes, got 'None'
+throws: sha256 expects a String or Bytes, got 'List'
+throws: crc32 expects a String or Bytes, got 'Dict'
+throws: invalid regex: missing ) in pattern at position 0
+throws: invalid regex: duplicate group name 'x' at position 8
 throws: no such group: 5
 throws: zlib: zlib data too short
 throws: zlib: invalid block type

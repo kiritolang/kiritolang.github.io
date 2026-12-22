@@ -374,7 +374,7 @@ assert "zero to a negative or complex power" in emsg(Function(): return complex.
 assert "math domain error" in emsg(Function(): return complex.polar(math.inf, 0))
 assert "math domain error" in emsg(Function(): return complex.polar(1, math.nan))
 # non-number argument to a coercing function throws
-assert "expects a Complex or a number" in emsg(Function(): return complex.modulus("x"))
+assert "modulus z expected a Complex or a number, got 'String'" == emsg(Function(): return complex.modulus("x"))
 
 # ========================================================================================
 # complex module — ComplexMatrix
@@ -453,8 +453,8 @@ assert "square" in emsg(Function(): return complex.Matrix([[1, 2, 3]]).inverse()
 assert "singular" in emsg(Function(): return complex.zeros(2, 2).inverse())
 assert "inner dimensions differ" in emsg(Function(): return complex.Matrix([[1, 2]]) * complex.Matrix([[1, 2]]))
 assert "equal shape" in emsg(Function(): return complex.zeros(1, 2) + complex.zeros(2, 1))
-assert "row index out of range" in emsg(Function(): return complex.zeros(2, 2)[5])
-assert "index out of range" in emsg(Function(): return complex.zeros(2, 2)[5, 5])
+assert "ComplexMatrix row index 5 is out of range for axis 0 of shape [2, 2]" == emsg(Function(): return complex.zeros(2, 2)[5])
+assert "ComplexMatrix index 5 is out of range for axis 0 of shape [2, 2]" == emsg(Function(): return complex.zeros(2, 2)[5, 5])
 assert "equal length" in emsg(Function(): return complex.Matrix([[1, 2], [3]]))    # ragged rows
 assert "equal length" in emsg(Function(): return complex.vector([1, 2]).dot(complex.vector([1, 2, 3])))
 assert "3-element" in emsg(Function(): return complex.vector([1, 2]).cross(complex.vector([1, 2])))

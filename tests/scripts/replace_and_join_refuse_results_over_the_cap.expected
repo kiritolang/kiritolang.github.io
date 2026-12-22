@@ -10,7 +10,7 @@ join to the cap -> True
 join one past !! join result too large
 join separator past !! join result too large
 join lazy source past !! join result too large
-join non-String at the cap !! join requires a String
+join non-String at the cap !! join element expected String, got 'Integer'
 -a-b-c- -a-b-c- -a-bc x
 [] .h.é.llo bbbba
 xx xa bbb aaa

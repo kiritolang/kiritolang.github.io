@@ -23,7 +23,7 @@ s[-1] 30
 s[zz] -> Series: no label 'zz'
 s[True] -> Series: no label True
 s[None] -> Series: no label None
-s[7] -> index out of range
+s[7] -> Series index 7 out of range for length 3
 s[zz] = 1 -> Series: no label 'zz'
 s[b] = 21, s[2] = 31 [10, 21, 31]
 labels before positions [6, 5]

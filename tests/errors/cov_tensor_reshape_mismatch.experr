@@ -1,2 +1,2 @@
-reshape: total number of elements must be unchanged
-cov_tensor_reshape_mismatch.ki:2:28: error: reshape: total number of elements must be unchanged
+reshape: cannot reshape a tensor of shape [6] (6 elements) to [4, 2]
+cov_tensor_reshape_mismatch.ki:2:28: error: reshape: cannot reshape a tensor of shape [6] (6 elements) to [4, 2]

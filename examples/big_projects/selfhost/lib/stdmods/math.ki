@@ -13,10 +13,12 @@ var nan = _libm.nan
 # `who` names the function and the parameter ("sqrt x"), as the native bindings do.
 var _number = Function(x, who): return _args.number(x, who)
 # x as a Float, when `inside` holds for it or it is NaN.
+# The domain errors of every function, worded alike: "log2: math domain error (got 0.0)".
+var _domainError = Function(name, detail): return name + ": math domain error (" + detail + ")"
 var _within = Function(x, name, inside):
     var value = _number(x, name + " x")
     if value == value and not inside(value):
-        throw name + ": math domain error (got " + String(value) + ")"
+        throw _domainError(name, "got " + String(value))
     return value
 var _unit = Function(x): return x >= -1.0 and x <= 1.0
 var _positive = Function(x): return x > 0.0
@@ -48,14 +50,12 @@ var lgamma = Function(x : Number) -> Float: return _libm.lgamma(_within(x, "lgam
 var erf = Function(x : Number) -> Float: return _libm.erf(_number(x, "erf x"))
 var erfc = Function(x : Number) -> Float: return _libm.erfc(_number(x, "erfc x"))
 var log = Function(x : Number, base = None) -> Float:
-    var value = _number(x, "log x")
-    if value <= 0.0:
-        throw "log: math domain error (argument must be > 0)"
+    var value = _within(x, "log", _positive)
     if type(base) == "None":
         return _libm.log(value)
     var b = _number(base, "log base")
     if b <= 0.0 or b == 1.0:
-        throw "log: math domain error (base must be > 0 and != 1)"
+        throw _domainError("log", "base must be > 0 and != 1, got " + String(b))
     return _libm.log(value) / _libm.log(b)
 var pow = Function(x : Number, y : Number) -> Float:
     var b = _number(x, "pow x")
@@ -65,9 +65,9 @@ var fmod = Function(x : Number, y : Number) -> Float:
     var a = _number(x, "fmod x")
     var b = _number(y, "fmod y")
     if a == a and b == 0.0:
-        throw "fmod: math domain error (divisor is zero)"
+        throw _domainError("fmod", "divisor is zero")
     if b == b and _libm.isinf(a):
-        throw "fmod: math domain error (infinite dividend)"
+        throw _domainError("fmod", "infinite dividend")
     return _libm.fmod(a, b)
 
 var isnan = Function(x : Number) -> Bool: return _libm.isnan(_number(x, "isnan x"))
@@ -83,7 +83,7 @@ var _whole = Function(x, name):
     if not _libm.isfinite(x):
         throw name + ": cannot convert " + ("NaN" if x != x else "infinity") + " to Integer"
     if x < -9223372036854775808.0 or x >= 9223372036854775808.0:
-        throw name + ": result out of Integer range"
+        throw name + ": result " + String(x) + " is out of Integer range"
     return Integer(x)
 var floor = Function(x : Number) -> Integer: return x if type(x) == "Integer" else _whole(_libm.floor(_number(x, "floor x")), "floor")
 var ceil = Function(x : Number) -> Integer: return x if type(x) == "Integer" else _whole(_libm.ceil(_number(x, "ceil x")), "ceil")
@@ -128,10 +128,14 @@ var lcm = Function(a : Integer, b : Integer) -> Integer:
     if a == _SMALLEST or b == _SMALLEST:
         throw "lcm result too large for Integer"
     return _product(abs(a) // gcd(a, b), abs(b), "lcm")
+# n and k of comb/perm, as int's are checked: each an Integer, then non-negative, n first.
 var _checkCounts = Function(n, k, name):
-    _integers([n, k], name)
-    if n < 0 or k < 0:
-        throw "comb/perm require non-negative Integers"
+    discard _args.integer(n, name + " n")
+    discard _args.integer(k, name + " k")
+    if n < 0:
+        throw name + ": n must be non-negative, got " + String(n)
+    if k < 0:
+        throw name + ": k must be non-negative, got " + String(k)
 var comb = Function(n : Integer, k : Integer) -> Integer:
     _checkCounts(n, k, "comb")
     if k > n:
@@ -142,7 +146,7 @@ var comb = Function(n : Integer, k : Integer) -> Integer:
         # `out` is the binomial coefficient of n - least + i - 1 over i - 1. Dividing first keeps every
         # intermediate value below the result.
         var shared = gcd(out, i)
-        out = _product(out // shared, (n - least + i) // (i // shared), "comb/perm")
+        out = _product(out // shared, (n - least + i) // (i // shared), "comb")
     return out
 var perm = Function(n : Integer, k = None) -> Integer:
     var count = n if type(k) == "None" else k
@@ -151,7 +155,7 @@ var perm = Function(n : Integer, k = None) -> Integer:
         return 0
     var out = 1
     for i in range(min(count, 21)):       # as for a factorial
-        out = _product(out, n - i, "comb/perm")
+        out = _product(out, n - i, "perm")
     return out
 # The product, an Integer if every factor is one.
 var prod = Function(iterable, start = 1) -> Number:

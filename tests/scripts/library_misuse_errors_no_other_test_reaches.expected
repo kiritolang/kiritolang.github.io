@@ -30,7 +30,7 @@ ragged row 1 short -> DataFrame: row 1 has 1 fields but the frame is 2 wide
 ragged row 2 long -> DataFrame: row 2 has 3 fields but the frame is 2 wide
 df[0:1] = ... -> DataFrame: row slice-assignment (df[a:b] = ...) is not supported; assign a column df[name] = ... or use a boolean mask
 frame unchanged = {'k': ['a', 'b'], 'v': [1, 2]}
-agg unknown column -> agg: unknown column 'w'
+agg unknown column -> GroupBy.agg: no column 'w'
 agg known column = {'v': [1, 2]}
 merge how='cross' -> merge: how must be one of inner/left/right/outer, got 'cross'
 df.merge how='Inner' -> merge: how must be one of inner/left/right/outer, got 'Inner'

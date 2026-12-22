@@ -408,7 +408,7 @@ var inflate = Function(data):
 # prefix.
 var coded = Function(data, name, prefix, codec):
     if type(data) != "Bytes" and type(data) != "String":
-        throw name + " expects a String or Bytes"
+        throw name + " expects a String or Bytes, got '" + type(data) + "'"
     try:
         return codec(data.encode() if type(data) == "String" else data)
     catch String as e:

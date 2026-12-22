@@ -5,9 +5,9 @@
 5 -> 1
 6 -> 1000000
 7 -> 499999500000
-8 !! index out of range
-9 !! index out of range
-10 !! index out of range
+8 !! List index -100 out of range for length 3
+9 !! List index 999999999 out of range for length 3
+10 !! String index 50 out of range for length 2
 11 !! can only concatenate String to String, not 'Integer'
 12 !! type 'Integer' is not callable
 13 !! type 'Integer' is not iterable
@@ -18,7 +18,7 @@
 18 !! matrix is singular (no inverse)
 19 !! determinant requires a square Matrix
 20 !! Matrix multiply: inner dimensions differ
-21 !! Matrix index out of range
+21 !! Matrix index 9 is out of range for axis 0 of shape [2, 2]
 22 !! slice step cannot be zero
 23 !! maximum recursion depth exceeded
 24 !! JSON parse error: expected string key at byte 1

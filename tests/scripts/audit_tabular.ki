@@ -527,7 +527,7 @@ assert _descNone.shape() == [0, 0] and len(_descNone) == 0, "describe of no-nume
 var _descNum = tb.DataFrame({"n": [1, 2, 3, 4]}).describe()
 assert _descNum.shape() == [6, 1], "describe of a numeric frame has 6 stat rows"
 
-# --- agg reports a diagnostic (not a bare Dict 'key not found') for a bad reduction or column ---
+# --- agg reports a diagnostic (not a bare Dict 'Dict has no key') for a bad reduction or column ---
 var _gb = tb.DataFrame({"k": ["a", "a"], "v": [1, 2]}).groupby("k")
 io.print("agg rejects an unknown reduction", "->", failswith(Function(): return _gb.agg({"v": "nonsense"})))
 io.print("agg rejects an unknown column", "->", failswith(Function(): return _gb.agg({"nosuch": "sum"})))

@@ -4,9 +4,9 @@ threw: 'DataFrame' object has no attribute 'prod'
 threw: DataFrame: duplicate column name a_y
 threw 2 times: Series: non-numeric value in a numeric aggregation: b (type String)
 threw: DataFrame.slice: rows 1 to 9 are not all in a table of 3 rows
-threw: index out of range
+threw: DataFrame row index 5 out of range for length 3
 threw 2 times: DataFrame.loc: no label 'nope'
-threw: Dict has no key 'missing'
+threw: DataFrame.column: no column 'missing'
 threw: DataFrame.at: no label 'nope'
-threw: index out of range
+threw: DataFrame.iat row index 9 out of range for length 3
 threw: 'DataFrame' object has no attribute '__setitem__'

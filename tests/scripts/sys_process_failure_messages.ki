@@ -19,14 +19,19 @@ var show = Function(label, f):
     try:
         io.print(label, "returned", f())
     catch as e:
-        var text = String(e).replace(dir, "<dir>")
+        var text = String(e).replace(dir, "<dir>").replace(path.executable, "<ki>")
         if "': " in text:
             text = text.split("': ")[0] + "': <reason>"
         io.print(label, "->", text)
 var started = time.monotonic()
 show("timeout", Function(): return sys.createprocess(kc.command + [sleeper], timeout = 0.3))
 io.print("killed at once", time.monotonic() - started < 10)
-show("shell timeout", Function(): return sys.shell("\"" + path.executable + "\"" + kc.flagtext + " \"" + sleeper + "\"", timeout = 0.3))
+var sleepcommand = "\"" + path.executable + "\"" + kc.flagtext + " \"" + sleeper + "\""
+try:
+    discard sys.shell(sleepcommand, timeout = 0.3)
+    io.print("shell timeout returned")
+catch as e:
+    io.print("shell timeout ->", String(e).replace(sleepcommand, "<command>"))
 show("missing cwd", Function(): return sys.createprocess([path.executable, "--version"], cwd = path.join(dir, "nope")))
 show("cwd is a file", Function(): return sys.createprocess([path.executable, "--version"], cwd = sleeper))
 show("missing program", Function(): return sys.createprocess([path.join(dir, "no-such-program")]))

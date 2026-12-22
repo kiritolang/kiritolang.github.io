@@ -49,10 +49,10 @@ abc世[::-1] -> 世cba
 min([]) !! min() arg is an empty sequence
 max([]) !! max() arg is an empty sequence
 sum([]) -> 0
-[][0] !! index out of range
-[][-1] !! index out of range
+[][0] !! List index 0 out of range for length 0
+[][-1] !! List index -1 out of range for length 0
 {}[missing] !! Dict has no key 'missing'
-''[0] !! index out of range
+''[0] !! String index 0 out of range for length 0
 ab * 0 -> 
 ab * -5 -> 
 len(ab * 100000) -> 200000
@@ -61,6 +61,6 @@ len(ab * 100000) -> 200000
 1 < 'a' !! type 'Integer' does not support the binary operator '<' with 'String'
 None() !! type 'None' is not callable
 None.foo !! type 'None' has no attribute 'foo'
-'abc'[10] !! index out of range
-'abc'[-4] !! index out of range
+'abc'[10] !! String index 10 out of range for length 3
+'abc'[-4] !! String index -4 out of range for length 3
 20000 deep -> 1

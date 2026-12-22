@@ -38,9 +38,9 @@ io.read 2 hé
 BytesIO read 9223372036854775807 héllo 6
 BytesIO readbytes 9223372036854775807 b'h\xc3\xa9llo' 6
 io.read 9223372036854775807 héllo
-File wrong types error: read expected Integer, got 'Float' error: readbytes expected Integer, got 'String'
-BytesIO wrong types error: read expected Integer, got 'Bool' error: readbytes expected Integer, got 'List'
-io.read wrong type error: read expected Integer, got 'Float'
+File wrong types error: read size expected Integer, got 'Float' error: readbytes size expected Integer, got 'String'
+BytesIO wrong types error: read size expected Integer, got 'Bool' error: readbytes size expected Integer, got 'List'
+io.read wrong type error: read size expected Integer, got 'Float'
 stdin read abc b'de'
 stdin readline é
 stdin read None rest

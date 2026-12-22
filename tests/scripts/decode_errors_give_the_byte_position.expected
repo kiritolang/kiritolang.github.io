@@ -1,0 +1,3 @@
+'ASCII' codec can't decode Bytes at byte 1: byte 0xc8 is above 0x7f
+'utf-8' codec can't decode BytesIO at byte 3: invalid UTF-8 byte sequence
+checked 13 offsets

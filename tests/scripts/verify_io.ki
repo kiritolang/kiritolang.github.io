@@ -251,12 +251,12 @@ sk.close()
 assert raises_msg(Function(): return io.print("x", bogus = 1), "unexpected keyword argument"), "print bad kw raises"
 assert raises_msg(Function(): return io.read(1, bogus = 1), "unexpected keyword argument"), "read bad kw raises"
 # a StdStream's .write() takes a String or Bytes; anything else throws before any output.
-assert raises_msg(Function(): return io.originalstdout.write(65), "write expects a String or Bytes"), "StdStream.write Integer raises"
+assert raises_msg(Function(): return io.originalstdout.write(65), "write expects a String or Bytes, got 'Integer'"), "StdStream.write Integer raises"
 # BytesIO initial must be a String.
 assert raises_msg(Function(): return io.BytesIO([1, 2]), "initial must be a String or Bytes, got 'List'"), "BytesIO bad initial raises"
 # BytesIO.read of a non-Integer, non-None size throws (not a silent read-all).
 var bh = io.BytesIO("abc")
-assert raises_msg(Function(): return bh.read("x"), "read expected Integer, got 'String'"), "BytesIO.read non-Integer size raises"
+assert raises_msg(Function(): return bh.read("x"), "read size expected Integer, got 'String'"), "BytesIO.read non-Integer size raises"
 
 # ============================================================ SILENT-error probes (should NOT raise)
 # read(negative n) is treated as read-all (documented: only n>=0 caps), not an error.

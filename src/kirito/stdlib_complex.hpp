@@ -89,13 +89,18 @@ public:
 
 namespace cpx {
 
-// Read a Complex, Integer or Float as std::complex<double> (numbers sit on the real axis).
-inline cdouble asComplex(KiritoVM& vm, Handle h, const char* who = "Complex") {
+// Whether a value reads as a complex number: a Complex, or an Integer or Float on the real axis.
+inline bool isComplexOperand(const Object& o) {
+    return dynamic_cast<const ComplexVal*>(&o) || o.kind() == ValueKind::Integer || o.kind() == ValueKind::Float;
+}
+// Read a Complex, Integer or Float as std::complex<double> (numbers sit on the real axis). `who` names the function and
+// the parameter, as Value::asFloat's does: "exp z expected a Complex or a number, got 'String'".
+inline cdouble asComplex(KiritoVM& vm, Handle h, std::string_view who) {
     const Object& o = vm.arena().deref(h);
     if (const auto* c = dynamic_cast<const ComplexVal*>(&o)) return c->z;
     if (o.kind() == ValueKind::Integer) return cdouble(static_cast<double>(static_cast<const IntVal&>(o).value()), 0.0);
     if (o.kind() == ValueKind::Float) return cdouble(static_cast<const FloatVal&>(o).value(), 0.0);
-    throw KiritoError(std::string(who) + " expects a Complex or a number");
+    throw KiritoError(std::string(who) + " expected a Complex or a number, got '" + o.typeName() + "'");
 }
 
 inline Handle make(KiritoVM& vm, cdouble z) { return vm.alloc(std::make_unique<ComplexVal>(z)); }
@@ -135,7 +140,9 @@ inline Handle ComplexVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
     // Equality is handled by the evaluator via equals(); ordering is undefined for complex numbers.
     if (op == BinOp::Lt || op == BinOp::Le || op == BinOp::Gt || op == BinOp::Ge)
         throw KiritoError("complex numbers are not ordered (no <, <=, >, >=)");
-    cdouble b = cpx::asComplex(vm, rhs, "Complex arithmetic");
+    if (!cpx::isComplexOperand(vm.arena().deref(rhs)))
+        throw unsupportedBinaryError("Complex", op, vm.arena().deref(rhs).typeName());
+    const cdouble b = cpx::asComplex(vm, rhs, "Complex arithmetic");
     switch (op) {
         case BinOp::Add: { return cpx::make(vm, z + b); } break;
         case BinOp::Sub: { return cpx::make(vm, z - b); } break;
@@ -174,7 +181,7 @@ inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
             "compare", toleranceSig(vm, rs), "Bool",
             [self](KiritoVM& v, std::span<const Handle> a) -> Handle {
                 cdouble me = static_cast<ComplexVal&>(v.arena().deref(self)).z;
-                cdouble other = cpx::asComplex(v, a[0], "compare");
+                cdouble other = cpx::asComplex(v, a[0], "compare other");
                 const Tolerances tol = checkedTolerances(v, a[1], a[2]);
                 return v.makeBool(cClose(me, other, tol.rel, tol.abs));
             },
@@ -207,8 +214,8 @@ inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
             if (items.size() != 2) throw KiritoError("Complex _setstate_: malformed state");
             // Named locals sequence the checks: a function's arguments are evaluated in an unspecified order, so
             // with both parts bad the error would name `im` under one compiler and `re` under another.
-            const double re = items[0].asFloat("re");
-            const double im = items[1].asFloat("im");
+            const double re = items[0].asFloat("Complex _setstate_ re");
+            const double im = items[1].asFloat("Complex _setstate_ im");
             const cdouble z = cdouble(re, im);
             static_cast<ComplexVal&>(vm.arena().deref(self)).z = z;
             static_cast<ComplexVal&>(vm.arena().deref(self)).initialized_ = true;
@@ -278,20 +285,26 @@ public:
     Handle getItem(KiritoVM& vm, std::span<const Handle> keys) override;
     void setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) override;
 
-    static std::size_t indexOf(KiritoVM& vm, Handle h) {
+    // An index argument: an Integer, checked against its axis by inRange once every index has its type checked.
+    static int64_t indexOf(KiritoVM& vm, Handle h) {
         const Object& o = vm.arena().deref(h);
         if (o.kind() != ValueKind::Integer) throw KiritoError("ComplexMatrix index must be Integer");
-        int64_t v = static_cast<const IntVal&>(o).value();
-        if (v < 0) throw KiritoError("ComplexMatrix index out of range");
-        return toSize(v);
+        return static_cast<const IntVal&>(o).value();
+    }
+    // `index` along `axis` (0: rows, 1: columns), refused with the index and the shape; `what` names the index.
+    std::size_t inRange(int64_t index, std::size_t axis, const char* what = "ComplexMatrix") const {
+        if (index < 0 || static_cast<uint64_t>(index) >= t.shape[axis])
+            throw KiritoError(tensor::indexOutOfRange(what, index, axis, t.shape));
+        return static_cast<std::size_t>(index);
     }
 };
 
 namespace cpx {
 
 inline constexpr std::size_t kMaxElems = 16ull * 1024 * 1024;
-inline void requireMatrixSize(std::size_t r, std::size_t c) {
-    if (c != 0 && r > kMaxElems / c) throw KiritoError("ComplexMatrix too large");
+// 64-bit dimensions, so that a user request is checked, and named, before it is narrowed to size_t (toSize saturates).
+inline void requireMatrixSize(uint64_t r, uint64_t c) {
+    if (c != 0 && r > kMaxElems / c) throw KiritoError(tensor::matrixTooLarge("ComplexMatrix", r, c, kMaxElems));
 }
 inline std::unique_ptr<ComplexMatrixVal> makeMatrix(std::size_t r, std::size_t c, cdouble fill = cdouble(0.0, 0.0)) {
     requireMatrixSize(r, c);
@@ -333,7 +346,8 @@ inline Handle ComplexMatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rh
                 cpx::requireMatrixSize(rows(), other->cols());   // before the product is computed
                 return vm.alloc(cpx::fromTensor(tensor::matmul(t, other->t)));
             }
-            cdouble s = cpx::asComplex(vm, rhs, "ComplexMatrix scalar");  // scalar (Complex/number)
+            if (!cpx::isComplexOperand(b)) throw unsupportedBinaryError("ComplexMatrix", op, b.typeName());
+            const cdouble s = cpx::asComplex(vm, rhs, "ComplexMatrix scalar");
             return vm.alloc(cpx::fromTensor(tensor::scalarOp(t, s, '*')));
         }
     } catch (const tensor::TensorError& e) {
@@ -344,16 +358,15 @@ inline Handle ComplexMatrixVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rh
 
 inline Handle ComplexMatrixVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     if (keys.size() == 1) {  // a whole row, as a List of Complex
-        std::size_t r = indexOf(vm, keys[0]);
-        if (r >= rows()) throw KiritoError("ComplexMatrix row index out of range");
+        const std::size_t r = inRange(indexOf(vm, keys[0]), 0, "ComplexMatrix row");
         RootScope rs(vm);
         auto list = std::make_unique<ListVal>();
         for (std::size_t c = 0; c < cols(); ++c) list->elems.push_back(rs.add(cpx::make(vm, at(r, c))));
         return vm.alloc(std::move(list));
     }
     if (keys.size() == 2) {  // a single element
-        std::size_t r = indexOf(vm, keys[0]), c = indexOf(vm, keys[1]);
-        if (r >= rows() || c >= cols()) throw KiritoError("ComplexMatrix index out of range");
+        const int64_t row = indexOf(vm, keys[0]), col = indexOf(vm, keys[1]);
+        const std::size_t r = inRange(row, 0), c = inRange(col, 1);
         return cpx::make(vm, at(r, c));
     }
     throw KiritoError("ComplexMatrix index needs 1 (row) or 2 (element) indices");
@@ -361,8 +374,8 @@ inline Handle ComplexMatrixVal::getItem(KiritoVM& vm, std::span<const Handle> ke
 
 inline void ComplexMatrixVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) {
     if (keys.size() != 2) throw KiritoError("ComplexMatrix element assignment needs two indices: m[i, j] = v");
-    std::size_t r = indexOf(vm, keys[0]), c = indexOf(vm, keys[1]);
-    if (r >= rows() || c >= cols()) throw KiritoError("ComplexMatrix index out of range");
+    const int64_t row = indexOf(vm, keys[0]), col = indexOf(vm, keys[1]);
+    const std::size_t r = inRange(row, 0), c = inRange(col, 1);
     at(r, c) = cpx::asComplex(vm, value, "ComplexMatrix element");
 }
 
@@ -373,7 +386,7 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
     auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
         return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
     };
-    auto idx = [](KiritoVM& vm, Handle h) -> std::size_t { return ComplexMatrixVal::indexOf(vm, h); };
+    auto idx = [](KiritoVM& vm, Handle h) -> int64_t { return ComplexMatrixVal::indexOf(vm, h); };
     if (name == "rows") return bind("rows", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) { return vm.makeInt(static_cast<int64_t>(self_m(vm, self).rows())); });
     if (name == "cols") return bind("cols", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) { return vm.makeInt(static_cast<int64_t>(self_m(vm, self).cols())); });
     if (name == "shape") return bind("shape", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -407,23 +420,22 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
     if (name == "get") return bind("get", {"row", "col"}, [self, self_m, idx](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "get").require(2);
         auto& m = self_m(vm, self);
-        std::size_t r = idx(vm, a[0]), c = idx(vm, a[1]);
-        if (r >= m.rows() || c >= m.cols()) throw KiritoError("ComplexMatrix index out of range");
+        const int64_t row = idx(vm, a[0]), col = idx(vm, a[1]);
+        const std::size_t r = m.inRange(row, 0), c = m.inRange(col, 1);
         return cpx::make(vm, m.at(r, c));
     });
     if (name == "set") return bind("set", {"row", "col", "value"}, [self, self_m, idx](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "set").require(3);
         auto& m = self_m(vm, self);
-        std::size_t r = idx(vm, a[0]), c = idx(vm, a[1]);
-        if (r >= m.rows() || c >= m.cols()) throw KiritoError("ComplexMatrix index out of range");
+        const int64_t row = idx(vm, a[0]), col = idx(vm, a[1]);
+        const std::size_t r = m.inRange(row, 0), c = m.inRange(col, 1);
         m.at(r, c) = cpx::asComplex(vm, a[2], "ComplexMatrix element");
         return vm.none();
     });
     if (name == "row") return bind("row", {"i"}, [self, self_m, idx](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "row").require(1);
         auto& m = self_m(vm, self);
-        std::size_t r = idx(vm, a[0]);
-        if (r >= m.rows()) throw KiritoError("ComplexMatrix row index out of range");  // match getItem's text
+        const std::size_t r = m.inRange(idx(vm, a[0]), 0, "ComplexMatrix row");   // getItem's text
         RootScope rs(vm);
         auto list = std::make_unique<ListVal>();
         for (std::size_t c = 0; c < m.cols(); ++c) list->elems.push_back(rs.add(cpx::make(vm, m.at(r, c))));
@@ -519,17 +531,17 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
         auto& m = self_m(vm, self);
         auto items = Value(vm, a[0]).items();
         if (items.size() < 3) throw KiritoError("ComplexMatrix _setstate_: malformed state");
-        auto r64 = items[0].asInt("rows"), c64 = items[1].asInt("cols");
+        auto r64 = items[0].asInt("ComplexMatrix _setstate_ rows"), c64 = items[1].asInt("ComplexMatrix _setstate_ cols");
         if (r64 < 0 || c64 < 0) throw KiritoError("ComplexMatrix _setstate_: dimensions must be non-negative");
-        std::size_t r = toSize(r64);
-        std::size_t c = toSize(c64);
-        cpx::requireMatrixSize(r, c);
+        cpx::requireMatrixSize(static_cast<uint64_t>(r64), static_cast<uint64_t>(c64));
+        const std::size_t r = toSize(r64);
+        const std::size_t c = toSize(c64);
         std::vector<cdouble> data;
         for (Value e : items[2].items()) {
             auto p = e.items();   // guard: a corrupt/hand-crafted state could give a short pair
             if (p.size() < 2) throw KiritoError("ComplexMatrix _setstate_: element must be [re, im]");
-            const double re = p[0].asFloat("re");   // sequenced: the first bad part is the one named
-            data.push_back(cdouble(re, p[1].asFloat("im")));
+            const double re = p[0].asFloat("ComplexMatrix _setstate_ re");   // sequenced: the first bad part is the one named
+            data.push_back(cdouble(re, p[1].asFloat("ComplexMatrix _setstate_ im")));
         }
         if (data.size() != r * c) throw KiritoError("ComplexMatrix _setstate_: data size does not match shape");
         m.t = tensor::Tensor<cdouble>(tensor::Shape{r, c}, std::move(data));
@@ -568,7 +580,7 @@ public:
             return vm.alloc(std::make_unique<ComplexVal>(re, im));
         });
         m.fn("real", {{"re", "Number"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return vm.alloc(std::make_unique<ComplexVal>(Args(vm, a, "real")[0].asFloat("real"), 0.0));
+            return vm.alloc(std::make_unique<ComplexVal>(Args(vm, a, "real")[0].asFloat("real re"), 0.0));
         });
         // polar(r, theta) -> r·(cos θ + i sin θ); rect == Complex. A non-finite rho/theta drives
         // std::polar to silent NaN garbage (and is UB), so reject those as a domain error. A negative
@@ -588,14 +600,18 @@ public:
         // Scalar reductions: modulus/abs, phase/argument, norm2, conjugate. `abs`/`argument` are
         // aliases of `modulus`/`phase` (one shared impl registered under both names — single source
         // of truth, matching the ComplexVal::getAttr method-alias pattern above).
-        auto modulusFn = [](KiritoVM& vm, std::span<const Handle> a) -> Handle { return Value(vm, std::abs(cpx::asComplex(vm, a[0]))); };
-        m.fn("modulus", {{"z"}}, "Float", modulusFn);
-        m.fn("abs", {{"z"}}, "Float", modulusFn);
-        auto phaseFn = [](KiritoVM& vm, std::span<const Handle> a) -> Handle { return Value(vm, std::arg(cpx::asComplex(vm, a[0]))); };
-        m.fn("phase", {{"z"}}, "Float", phaseFn);
-        m.fn("argument", {{"z"}}, "Float", phaseFn);
-        m.fn("norm2", {{"z"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle { return Value(vm, std::norm(cpx::asComplex(vm, a[0]))); });
-        m.fn("conjugate", {{"z"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle { return cpx::make(vm, std::conj(cpx::asComplex(vm, a[0]))); });
+        // One registration per name, so the argument error names the function called ("abs z expected ...").
+        auto real = [&](const char* nm, double (*f)(const cdouble&)) {
+            m.fn(nm, {{"z"}}, "Float", [f, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                return Value(vm, f(cpx::asComplex(vm, a[0], std::string(nm) + " z")));
+            });
+        };
+        real("modulus", [](const cdouble& z) { return std::abs(z); });
+        real("abs", [](const cdouble& z) { return std::abs(z); });
+        real("phase", [](const cdouble& z) { return std::arg(z); });
+        real("argument", [](const cdouble& z) { return std::arg(z); });
+        real("norm2", [](const cdouble& z) { return std::norm(z); });
+        m.fn("conjugate", {{"z"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle { return cpx::make(vm, std::conj(cpx::asComplex(vm, a[0], "conjugate z"))); });
 
         // Analytic functions — the complex extensions of the `math` module's transcendental set.
         // Each accepts a Complex or a real number and returns a Complex. `bad` is an optional domain
@@ -606,7 +622,7 @@ public:
         // log(-1)=iπ, asin(2), acosh(0) are all valid and must NOT throw).
         auto unary = [&](const char* nm, cdouble (*f)(const cdouble&), const char* (*bad)(const cdouble&) = nullptr) {
             m.fn(nm, {{"z"}}, "Complex", [f, bad, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                cdouble z = cpx::asComplex(vm, a[0]);
+                const cdouble z = cpx::asComplex(vm, a[0], std::string(nm) + " z");
                 if (bad) { const char* msg = bad(z); if (msg) throw KiritoError(std::string(nm) + ": " + msg); }
                 return cpx::make(vm, f(z));
             });
@@ -641,12 +657,13 @@ public:
         // pow(z, w) and a cube root (no std::cbrt for complex; use the principal value). Zero thrown
         // to a negative or non-real power is a singularity (a domain error there).
         m.fn("pow", {{"z"}, {"w"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return cpx::make(vm, cpx::cpow(cpx::asComplex(vm, a[0]), cpx::asComplex(vm, a[1])));
+            const cdouble z = cpx::asComplex(vm, a[0], "pow z");   // sequenced: the first bad argument is the one named
+            return cpx::make(vm, cpx::cpow(z, cpx::asComplex(vm, a[1], "pow w")));
         });
         m.fn("cbrt", {{"z"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // std::pow takes 0 through exp(log 0 / 3), whose zero signs C leaves unspecified: the root of a zero
             // is exactly 0+0i, as sqrt's is.
-            const cdouble z = cpx::asComplex(vm, a[0]);
+            const cdouble z = cpx::asComplex(vm, a[0], "cbrt z");
             if (z == cdouble(0.0, 0.0)) return cpx::make(vm, cdouble(0.0, 0.0));
             return cpx::make(vm, std::pow(z, cdouble(1.0 / 3.0, 0.0)));
         });
@@ -674,20 +691,23 @@ public:
         });
         m.fn("zeros", {{"rows", "Integer"}, {"cols", "Integer"}}, "ComplexMatrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "zeros");
-            auto rows = args[0].asInt("rows"), cols = args[1].asInt("cols");
+            const int64_t rows = args[0].asInt("zeros rows"), cols = args[1].asInt("zeros cols");
             if (rows < 0 || cols < 0) throw KiritoError("complex.zeros: dimensions must be non-negative");
+            cpx::requireMatrixSize(static_cast<uint64_t>(rows), static_cast<uint64_t>(cols));
             return vm.alloc(cpx::makeMatrix(toSize(rows), toSize(cols)));
         });
         m.fn("ones", {{"rows", "Integer"}, {"cols", "Integer"}}, "ComplexMatrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "ones");
-            auto rows = args[0].asInt("rows"), cols = args[1].asInt("cols");
+            const int64_t rows = args[0].asInt("ones rows"), cols = args[1].asInt("ones cols");
             if (rows < 0 || cols < 0) throw KiritoError("complex.ones: dimensions must be non-negative");
+            cpx::requireMatrixSize(static_cast<uint64_t>(rows), static_cast<uint64_t>(cols));
             return vm.alloc(cpx::makeMatrix(toSize(rows), toSize(cols), cdouble(1.0, 0.0)));
         });
         m.fn("identity", {{"n", "Integer"}}, "ComplexMatrix", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            auto n64 = Args(vm, a, "identity")[0].asInt("n");
+            auto n64 = Args(vm, a, "identity")[0].asInt("identity n");
             if (n64 < 0) throw KiritoError("complex.identity: dimension must be non-negative");
-            std::size_t n = toSize(n64);
+            cpx::requireMatrixSize(static_cast<uint64_t>(n64), static_cast<uint64_t>(n64));
+            const std::size_t n = toSize(n64);
             auto mtx = cpx::makeMatrix(n, n);
             for (std::size_t i = 0; i < n; ++i) mtx->at(i, i) = cdouble(1.0, 0.0);
             return vm.alloc(std::move(mtx));

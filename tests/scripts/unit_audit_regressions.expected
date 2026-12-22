@@ -12,7 +12,7 @@ triu expects a Tensor
 tril expects a Tensor
 diag expects a Tensor
 insert() missing required argument 'index'
-insert expects an Integer
+insert index expected Integer, got 'String'
 remove() missing required argument 'value'
 pop() missing required argument 'key'
 discard() missing required argument 'value'

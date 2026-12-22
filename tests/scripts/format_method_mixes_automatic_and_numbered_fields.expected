@@ -5,5 +5,5 @@
 {2}{}{}{} -> ['zxyz']
 {}{1} unused 2 -> format: argument 2 is not used
 {1}{} unused 2 -> format: argument 2 is not used
-{}{}{0} too few -> format index out of range
+{}{}{0} too few -> format index 1 out of range for 1 argument(s)
 {{}}{}{0} -> ['{}77']

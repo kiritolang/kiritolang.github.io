@@ -1,1 +1,1 @@
-surf_cont_01.ki:3:10: error: index out of range
+surf_cont_01.ki:3:10: error: List index -5 out of range for length 3

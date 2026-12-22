@@ -5,7 +5,7 @@ True
 hello world
 abc
 payload
-threw: seek expected Integer, got 'String'
+threw: seek offset expected Integer, got 'String'
 0
 threw: unsupported file mode 'w+'
 threw: unsupported file mode 'a+'

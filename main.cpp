@@ -1,3 +1,4 @@
+#include <cerrno>
 #include <charconv>
 #include <cstdlib>
 #include <filesystem>
@@ -347,9 +348,14 @@ int main(int argc, char** argv) {
     std::error_code ec;
     const std::filesystem::path scriptPath = kirito::widecompat::pathOf(file);
 
+    if (std::filesystem::is_directory(scriptPath, ec)) {   // a directory opens, but reads as empty
+        std::cerr << "ki: cannot open '" << file << "': it is a directory\n";
+        return 1;
+    }
+    errno = 0;   // so the reason is this open's own, not one left from earlier
     std::ifstream in(scriptPath, std::ios::binary);   // the lexer handles line endings (see importModule)
-    if (!in || std::filesystem::is_directory(scriptPath, ec)) {   // a directory opens, but reads as empty
-        std::cerr << "ki: cannot open '" << file << "'\n";
+    if (!in) {
+        std::cerr << "ki: cannot open '" << file << "': " << kirito::systemFailureReason(errno) << "\n";
         return 1;
     }
     std::stringstream buffer;

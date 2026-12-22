@@ -28,9 +28,9 @@ assert xs[1:] == [20, 30, 40, 50] and xs[:2] == [10, 20], "list open slice"
 assert xs[10:20] == [], "list slice past end empty"
 assert 30 in xs and 99 not in xs, "list in"
 assert [] == [] and [1] != [], "list eq empty"
-assert raises_msg(Function(): return xs[5], "index out of range"), "list index OOR raises"
-assert raises_msg(Function(): return xs[-6], "index out of range"), "list index neg OOR raises"
-assert raises_msg(Function(): return xs["a"], "index must be Integer"), "list non-int index raises"
+assert raises_msg(Function(): return xs[5], "List index 5 out of range for length 5"), "list index OOR raises"
+assert raises_msg(Function(): return xs[-6], "List index -6 out of range for length 5"), "list index neg OOR raises"
+assert raises_msg(Function(): return xs["a"], "List index must be Integer, not 'String'"), "list non-int index raises"
 
 # ============================================================ LIST — + concat, * repeat
 assert [1, 2] + [3, 4] == [1, 2, 3, 4], "list concat"
@@ -65,8 +65,8 @@ assert la == [99, 50, 2, 7], "insert past end clamps to end"
 la.insert(-100, 0)
 assert la == [0, 99, 50, 2, 7], "insert far-negative clamps to front"
 assert raises_msg(Function(): return [].pop(), "pop from empty List"), "pop empty raises"
-assert raises_msg(Function(): return [1].pop(5), "pop index out of range"), "pop OOR raises"
-assert raises_msg(Function(): return [1].pop("x"), "pop index must be an Integer"), "pop non-int raises"
+assert raises_msg(Function(): return [1].pop(5), "List.pop index 5 out of range for length 1"), "pop OOR raises"
+assert raises_msg(Function(): return [1].pop("x"), "pop index expected Integer, got 'String'"), "pop non-int raises"
 
 # ============================================================ LIST — remove / index / count
 var lr = [5, 6, 5, 7, 5]
@@ -232,11 +232,11 @@ assert dg.get("a", 99) == 1, "get present ignores default"
 var dp = {"a": 1, "b": 2}
 assert dp.pop("a") == 1 and "a" not in dp and len(dp) == 1, "pop present"
 assert dp.pop("z", -1) == -1, "pop missing with default"
-assert raises_msg(Function(): return {"a": 1}.pop("z"), "pop: key not found"), "pop missing no default raises"
+assert raises_msg(Function(): return {"a": 1}.pop("z"), "pop: Dict has no key 'z'"), "pop missing no default raises"
 var dm = {"a": 1, "b": 2}
 dm.remove("a")
 assert "a" not in dm and len(dm) == 1, "remove present"
-assert raises_msg(Function(): return {"a": 1}.remove("z"), "key not found"), "remove missing raises"
+assert raises_msg(Function(): return {"a": 1}.remove("z"), "remove: Dict has no key 'z'"), "remove missing raises"
 var ds = {"a": 1}
 assert ds.setdefault("a", 99) == 1 and ds["a"] == 1, "setdefault existing returns value"
 assert ds.setdefault("b", 5) == 5 and ds["b"] == 5, "setdefault inserts default"

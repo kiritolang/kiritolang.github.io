@@ -195,7 +195,7 @@ assert raises_msg(Function(): return T.Tensor([1.0, 2.0]).matmul(T.Tensor([1.0, 
 assert raises_msg(Function(): return M.matmul(T.eye(3)), "inner dimensions differ"), "matmul inner mismatch raises"
 assert raises_msg(Function(): return T.Tensor([1.0, 2.0]).dot(T.Tensor([1.0])), "equal length"), "dot length mismatch raises"
 assert raises_msg(Function(): return T.tensordot(M, 5, 1), "Tensor"), "tensordot non-tensor raises"
-assert raises_msg(Function(): return M.reshape([3, 3]), "unchanged"), "reshape element-count mismatch raises"
+assert raises_msg(Function(): return M.reshape([3, 3]), "reshape: cannot reshape a tensor of shape"), "reshape element-count mismatch raises"
 
 # ================================================================ reductions
 var r = T.Tensor([[1.0, 2.0], [3.0, 4.0]])
@@ -222,7 +222,7 @@ assert T.Tensor([1.0, 2.0, 3.0, 4.0]).median() == 2.5, "median even"
 assert T.Tensor([1.0, 2.0, 3.0]).cumsum().tolist() == [1.0, 3.0, 6.0], "cumsum"
 assert T.Tensor([1.0, 2.0, 3.0]).cumprod().tolist() == [1.0, 2.0, 6.0], "cumprod"
 # hardening: reduction axis out of range, argmax empty
-assert raises_msg(Function(): return r.sum(5), "axis out of range"), "sum bad axis raises"
+assert raises_msg(Function(): return r.sum(5), "sum: axis 5 is out of range for a tensor of rank"), "sum bad axis raises"
 assert raises_msg(Function(): return T.zeros([0]).argmax(), "empty"), "argmax empty raises"
 
 # ================================================================ structural

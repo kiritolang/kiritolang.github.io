@@ -137,11 +137,11 @@ var _linear = {"determinant": determinant, "inverse": inverse, "trace": trace, "
 
 var _checkSize = Function(name, rows, cols, limit = _MAX_ELEMENTS):
     if cols != 0 and rows > limit // cols:
-        throw name + " too large"
+        throw name + " too large: " + String(rows) + " x " + String(cols) + " is more than " + String(limit) + " elements"
 
 # The base of Matrix and ComplexMatrix, whose names appear in the messages. They provide _new(rows, cols, data),
-# the constants _ZERO, _ONE, _PLURAL, _SCALAR, _ELEMENT, _APPLIED and _NEGATIVE, and for an element
-# _element(v, who), _size, _conjugated, _close(x, y, rel, abs) and the state form _packed/_unpacked.
+# the constants _ZERO, _ONE, _PLURAL, _ELEMENT, _APPLIED and _NEGATIVE, and for an element
+# _isScalar(v), _element(v, who), _size, _conjugated, _close(x, y, rel, abs) and the state form _packed/_unpacked.
 class Dense:
     var _init_ = Function(self, rows, cols, data):
         self._height = rows
@@ -156,19 +156,19 @@ class Dense:
     var _index = Function(self, v):
         if type(v) != "Integer":
             self._fail("index must be Integer")
-        if v < 0:
-            self._fail("index out of range")
         return v
+    # `index` along `axis` (0: rows, 1: columns), refused with the index and the shape; `what` names the index.
+    var _inRange = Function(self, index, axis, what):
+        if index < 0 or index >= self.shape()[axis]:
+            throw what + " index " + String(index) + " is out of range for axis " + String(axis) + " of shape " + String(self.shape())
+        return index
     var _cell = Function(self, i, j):
         var r = self._index(i)
         var c = self._index(j)
-        if r >= self._height or c >= self._width:
-            self._fail("index out of range")
-        return r * self._width + c
+        return self._inRange(r, 0, type(self)) * self._width + self._inRange(c, 1, type(self))
     var row = Function(self, i):
-        if self._index(i) >= self._height:
-            self._fail("row index out of range")
-        return self._data[i * self._width:(i + 1) * self._width]
+        var r = self._inRange(self._index(i), 0, type(self) + " row")
+        return self._data[r * self._width:(r + 1) * self._width]
     var get = Function(self, row, col): return self._data[self._cell(row, col)]
     var set = Function(self, row, col, value):
         var at = self._cell(row, col)
@@ -195,7 +195,9 @@ class Dense:
     var _sub_ = Function(self, o): return self._combined(o, Function(pair): return pair[0] - pair[1])
     var _mul_ = Function(self, o):
         if type(o) != type(self):
-            var factor = self._element(o, self._SCALAR)
+            if not self._isScalar(o):
+                self._unsupported("*", o)
+            var factor = self._element(o, type(self) + " scalar")
             return self._mapped(Function(x): return x * factor)
         if self._width != o._height:
             self._fail("multiply: inner dimensions differ")
@@ -265,8 +267,8 @@ class Dense:
         var items = _args.items(state)
         if len(items) < 3:
             self._fail("_setstate_: malformed state")
-        var rows = _args.integer(items[0], "rows")
-        var cols = _args.integer(items[1], "cols")
+        var rows = _args.integer(items[0], type(self) + " _setstate_ rows")
+        var cols = _args.integer(items[1], type(self) + " _setstate_ cols")
         if rows < 0 or cols < 0:
             self._fail("_setstate_: " + self._NEGATIVE)
         _checkSize(type(self), rows, cols)
@@ -296,14 +298,16 @@ var fromRows = Function(make, rows, element):
 var filled = Function(make, rows, cols, value):
     _checkSize(type(make(0, 0, [])), rows, cols)
     return make(rows, cols, [value] * (rows * cols))
+# `who` is the module's function ("complex.zeros"); an argument error names the function alone, as math's do.
 var filledWith = Function(make, rows, cols, value, who):
-    var r = _args.integer(rows, "rows")
-    var c = _args.integer(cols, "cols")
+    var name = who.split(".")[-1]
+    var r = _args.integer(rows, name + " rows")
+    var c = _args.integer(cols, name + " cols")
     if r < 0 or c < 0:
         throw who + ": dimensions must be non-negative"
     return filled(make, r, c, value)
 var identity = Function(make, size, zero, one, who):
-    var n = _args.integer(size, "n")
+    var n = _args.integer(size, "identity n")
     if n < 0:
         throw who + ": dimension must be non-negative"
     _checkSize(type(make(0, 0, [])), n, n)

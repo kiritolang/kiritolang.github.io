@@ -276,7 +276,7 @@ public:
             return Value(vm, serial::dumps(vm, Args(vm, a, "dumps")[0]));
         });
         m.fn("loads", {{"text", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return serial::loads(vm, Args(vm, a, "loads")[0].asStringRef("loads"));
+            return serial::loads(vm, Args(vm, a, "loads")[0].asStringRef("loads text"));
         });
         m.fn("save", {{"value"}, {"path", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "save");

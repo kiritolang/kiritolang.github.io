@@ -552,8 +552,11 @@ inline uint64_t factorCount(const Big& k, const char* who) {
     return count;
 }
 // n * (n-1) * ... * (n-k+1), for any n >= 0.
+inline void checkCounts(const char* who, const Big& n, const Big& k) {
+    checkCombPermCounts(who, n, k, [](const Big& c) { return c.neg; }, [](const Big& c) { return toString(c); });
+}
 inline Big perm(const Big& n, const Big& k) {
-    if (n.neg || k.neg) throw KiritoError("perm: requires non-negative integers");
+    checkCounts("perm", n, k);
     if (cmp(k, n) > 0) return Big{};
     // The top floor(k/2) factors are each at least n - floor(k/2) + 1.
     const Big half = shr1(k);
@@ -569,7 +572,7 @@ inline Big perm(const Big& n, const Big& k) {
 }
 // The binomial coefficient, for any n >= 0: k is replaced by n - k when that is smaller.
 inline Big comb(const Big& n, Big k) {
-    if (n.neg || k.neg) throw KiritoError("comb: requires non-negative integers");
+    checkCounts("comb", n, k);
     if (cmp(k, n) > 0) return Big{};
     const Big rest = sub(n, k);
     if (cmp(rest, k) < 0) k = rest;
@@ -921,7 +924,7 @@ inline Big coerce(KiritoVM& vm, Handle h, const char* who) {
     if (const auto* b = dynamic_cast<const BigIntVal*>(&o)) return b->val;
     if (o.kind() == ValueKind::Integer) return fromInt64(static_cast<const IntVal&>(o).value());
     if (o.kind() == ValueKind::Bool) return fromInt64(static_cast<const BoolVal&>(o).value() ? 1 : 0);
-    throw KiritoError(std::string(who) + " expects a BigInt or Integer");
+    throwArgExpects(who, "a BigInt or Integer", o);
 }
 inline int64_t coerceInt(KiritoVM& vm, Handle h, const char* who) {
     Big b = coerce(vm, h, who);
@@ -1113,7 +1116,7 @@ public:
             if (o.kind() == ValueKind::Integer) return fromInt64(static_cast<const IntVal&>(o).value());
             if (o.kind() == ValueKind::Bool) return fromInt64(static_cast<const BoolVal&>(o).value() ? 1 : 0);
             if (o.kind() == ValueKind::String) return parseBig(static_cast<const StrVal&>(o).value(), 0);
-            throw KiritoError("BigInt expects an Integer, a String, or a BigInt");
+            throwArgExpects("BigInt", "an Integer, a String, or a BigInt", o);
         };
         m.fn("BigInt", {{"value"}}, "BigInt", [construct](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             return make(vm, construct(vm, Args(vm, a, "BigInt")[0].handle()));

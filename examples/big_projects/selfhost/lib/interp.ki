@@ -166,7 +166,7 @@ var itself = Function(s, a): return s
 var writeLines = Function(s, a):
     for line in values.iterable(a[0], "writelines: argument must be iterable"):
         if type(line) != "String" and type(line) != "Bytes":
-            throw "writelines expects a String or Bytes"
+            throw "writelines expects a String or Bytes, got '" + typeName(line) + "'"
         discard writeTo(s, line)
 var writeTo = Function(stream, text):
     if type(stream) == INSTANCE:
@@ -207,13 +207,13 @@ var charsEnd = Function(data, start, chars):
 var sizeIn = Function(a, who):
     var size = at(a, 0)
     if size != None:
-        discard need(size, "Integer", who + " expected Integer, got '" + typeName(size) + "'")
+        discard need(size, "Integer", who + " size expected Integer, got '" + typeName(size) + "'")
     return -1 if size == None else size
 
 var toBytes = Function(v):
     if type(v) == "Bytes":
         return v
-    return need(v, "String", "BytesIO.write expects a String or Bytes").encode()
+    return need(v, "String", "BytesIO.write expects a String or Bytes, got '" + typeName(v) + "'").encode()
 var MAX_BYTES = 256 * 1024 * 1024
 var bytesWrite = Function(s, a):
     var chunk = toBytes(a[0])
@@ -226,10 +226,13 @@ var bytesWrite = Function(s, a):
     s.position = end
     return len(chunk)
 var offsetIn = Function(a):
-    return need(a[0], "Integer", "seek expected Integer, got '" + typeName(a[0]) + "'")
+    return need(a[0], "Integer", "seek offset expected Integer, got '" + typeName(a[0]) + "'")
+var whenceIn = Function(a):
+    var whence = at(a, 1, 0)
+    return need(whence, "Integer", "seek whence expected Integer, got '" + typeName(whence) + "'")
 var bytesSeek = Function(s, a):
     discard offsetIn(a)
-    var whence = at(a, 1, 0)
+    var whence = whenceIn(a)
     if whence != 0 and whence != 1 and whence != 2:
         throw "seek: whence must be 0 (set), 1 (cur), or 2 (end)"
     var base = [0, s.position, len(s.data)][whence]
@@ -274,7 +277,7 @@ var FILE = {"write": [["data"], 1, Function(s, a): return s.handle.write(a[0])],
     "readbytes": [["size"], 0, Function(s, a): return s.handle.readbytes() if len(a) == 0 else s.handle.readbytes(a[0])],
     "readline": [[], 0, Function(s, a): return s.handle.readline()],
     "readlines": [[], 0, Function(s, a): return s.handle.readlines()],
-    "seek": [["offset", "whence"], 1, Function(s, a): return s.handle.seek(offsetIn(a), at(a, 1, 0))],
+    "seek": [["offset", "whence"], 1, Function(s, a): return s.handle.seek(offsetIn(a), whenceIn(a))],
     "tell": [[], 0, Function(s, a): return s.handle.tell()], "flush": [[], 0, Function(s, a): return s.handle.flush()],
     "close": [[], 0, Function(s, a): return s.handle.close()], "_enter_": [[], 0, itself],
     "_exit_": [[], 0, Function(s, a): return s.handle.close()]}
@@ -292,7 +295,7 @@ var inputOf = Function(St) -> Bytes:
 var emit = Function(s, a):
     if type(a[0]) == "Bytes":
         return s.St[s.name].append(a[0].decode())
-    s.St[s.name].append(need(a[0], "String", "write expects a String or Bytes"))
+    s.St[s.name].append(need(a[0], "String", "write expects a String or Bytes, got '" + typeName(a[0]) + "'"))
 var unreadable = Function(s, a): throw "a write stream is not readable"
 var unwritable = Function(s, a): throw "stdin is not writable"
 var inputTake = Function(s, end):
@@ -371,7 +374,9 @@ var ioBytesIO = Function(St, a, k):
     return s
 var ioOpen = Function(St, a, k):
     var s = Stream(St, "File", FILE)
-    s.handle = hostIo.open(need(a[0], "String", "open path must be a String"), need(at(a, 1, "r"), "String", "open mode must be a String"))
+    var mode = at(a, 1, "r")
+    discard need(a[0], "String", "open path expected String, got '" + typeName(a[0]) + "'")
+    s.handle = hostIo.open(a[0], need(mode, "String", "open mode expected String, got '" + typeName(mode) + "'"))
     return s
 # io.setstdout and its siblings: make the argument the stream `name` and return the one it replaces.
 var streamSetter = Function(table, name):
@@ -398,10 +403,11 @@ var ioModule = Function(St):
 # The text functions of `path` are Kirito, as stdlib_path.hpp computes them: a separator is '/' or '\', and
 # join puts '/' between parts.
 var SEPARATORS = "/\\"
-var pathText = Function(p, who):
+# `who` names the function and the parameter for a wrong type ("dirname path"); `nul` what a NUL is reported for.
+var pathText = Function(p, who, nul = "path"):
     discard need(p, "String", who + " expected String, got '" + typeName(p) + "'")
     if "\0" in p:
-        throw who + ": embedded NUL byte in path"
+        throw nul + ": embedded NUL byte in path"
     return p
 # The index of the last occurrence in p of any character of `chars`, or -1.
 var lastOf = Function(p, chars):
@@ -410,7 +416,7 @@ var lastOf = Function(p, chars):
         i = i - 1
     return i
 var pathDirname = Function(a):
-    var p = pathText(a[0], "path")
+    var p = pathText(a[0], "dirname path")
     var s = lastOf(p, SEPARATORS)
     if s < 0:
         return ""
@@ -419,11 +425,11 @@ var pathDirname = Function(a):
         end = end - 1
     return p[:s + 1] if end == 0 else p[:end]
 var pathBasename = Function(a):
-    var p = pathText(a[0], "path")
+    var p = pathText(a[0], "basename path")
     return p[lastOf(p, SEPARATORS) + 1:]
 # [root, extension]: the extension starts at the last '.', unless that is among the leading dots of the base name.
 var pathSplitext = Function(a):
-    var p = pathText(a[0], "path")
+    var p = pathText(a[0], "splitext path")
     var scan = lastOf(p, SEPARATORS) + 1
     while scan < len(p) and p[scan] == ".":
         scan = scan + 1
@@ -479,9 +485,9 @@ var systemCall = Function(St, name, params, required, run):
 var pathJoin = Function(St, args, kwargs):
     if len(args) == 0:
         throw "join expected at least one path component"
-    var out = pathText(args[0], "join")
+    var out = pathText(args[0], "join part", "join")
     for part in args[1:]:
-        var text = pathText(part, "join")
+        var text = pathText(part, "join part", "join")
         if text != "" and text[0] == "/":            # an absolute part starts over
             out = text
         elif out == "" or out[-1] == "/":

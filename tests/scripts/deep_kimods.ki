@@ -461,7 +461,7 @@ assert st.multimode([1, 2, 3]) == [1, 2, 3], "all-distinct: every value is a mod
 assert st.pvariance([7]) == 0.0 and st.pstdev([7]) == 0.0, "pvariance/pstdev of a single sample is 0"
 assert throws(Function(): return st.variance([5]), "variance requires at least two data points"), "variance needs >= 2 samples"
 assert throws(Function(): return st.pvariance([]), "pvariance requires at least one data point"), "pvariance needs >= 1 sample"
-assert throws(Function(): return st.stdev([5]), "variance requires at least two data points"), "stdev inherits variance's n>=2 requirement"
+assert throws(Function(): return st.stdev([5]), "stdev requires at least two data points"), "stdev needs >= 2 samples and names itself"
 assert throws(Function(): return st.mean([]), "mean requires at least one data point"), "mean of empty throws"
 assert throws(Function(): return st.median([]), "median requires at least one data point"), "median of empty throws"
 

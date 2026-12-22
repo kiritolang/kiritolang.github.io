@@ -18,7 +18,7 @@ class IdxGen:
         self.data = [10, 20]
     var _iter_ = Function(self): return self
     var _next_ = Function(self):
-        var v = self.data[self.i]        # native "index out of range" once i >= 2
+        var v = self.data[self.i]        # native "List index 2 out of range for length 2" once i >= 2
         self.i = self.i + 1
         return v
 
@@ -28,13 +28,13 @@ var forFn = Function():
         discard x
     return 0
 var forErr = emsg(forFn)
-assert "index out of range" in forErr, "native error in _next_ surfaces via for-loop"
+assert "List index 2 out of range for length 2" in forErr, "native error in _next_ surfaces via for-loop"
 assert not ("dangling handle" in forErr), "no dangling-handle corruption via for-loop"
 
 # eager consumers drain through the same path
-assert "index out of range" in emsg(Function(): return List(IdxGen())), "native error via List(gen)"
-assert "index out of range" in emsg(Function(): return sum(IdxGen())), "native error via sum(gen)"
-assert "index out of range" in emsg(Function(): return sorted(IdxGen())), "native error via sorted(gen)"
+assert "List index 2 out of range for length 2" in emsg(Function(): return List(IdxGen())), "native error via List(gen)"
+assert "List index 2 out of range for length 2" in emsg(Function(): return sum(IdxGen())), "native error via sum(gen)"
+assert "List index 2 out of range for length 2" in emsg(Function(): return sorted(IdxGen())), "native error via sorted(gen)"
 
 # a different native error (divide by zero) from _next_
 class DivGen:

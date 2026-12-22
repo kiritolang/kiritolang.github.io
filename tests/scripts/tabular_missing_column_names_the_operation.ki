@@ -1,0 +1,33 @@
+# A column a DataFrame does not have is named with the operation that wanted it, shown as in a List's display (a
+# String quoted, an Integer bare), as a Series' missing label is: `DataFrame: no column 'nope'`. The columns it
+# has work, and a failed lookup leaves the table as it was.
+var io = import("io")
+var tabular = import("tabular")
+
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", e)
+
+var df = tabular.DataFrame({"k": ["a", "b", "a"], "v": [1, 2, 3]})
+show("df['v']", Function(): return df["v"].tolist())
+show("df['nope']", Function(): return df["nope"])
+show("df[0]", Function(): return df[0])
+show("df['']", Function(): return df[""])
+show("df[['v', 'nope']]", Function(): return df[["v", "nope"]])
+show("df[['v']]", Function(): return df[["v"]].columns)
+show("column('nope')", Function(): return df.column("nope"))
+show("at(0, 'nope')", Function(): return df.at(0, "nope"))
+show("at(0, 'v')", Function(): return df.at(0, "v"))
+show("sortvalues('nope')", Function(): return df.sortvalues("nope"))
+show("sortvalues('v', False)", Function(): return df.sortvalues("v", False)["v"].tolist())
+show("setindex('nope')", Function(): return df.setindex("nope"))
+show("setindex('k')", Function(): return df.setindex("k").index)
+show("groupby('nope')", Function(): return df.groupby("nope"))
+show("groupby('k').sum()", Function(): return df.groupby("k").sum()["v"].tolist())
+show("agg({'nope': 'sum'})", Function(): return df.groupby("k").agg({"nope": "sum"}))
+show("agg({'v': 'bogus'})", Function(): return df.groupby("k").agg({"v": "bogus"}))
+show("agg({'v': 'max'})", Function(): return df.groupby("k").agg({"v": "max"})["v"].tolist())
+show("Series missing label", Function(): return tabular.Series([1], ["x"])["nope"])
+show("unchanged", Function(): return [df.columns, df.shape()])

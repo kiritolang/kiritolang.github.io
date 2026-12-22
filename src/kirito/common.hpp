@@ -316,6 +316,14 @@ inline std::optional<std::size_t> firstInvalidUtf8(std::string_view s) {
     return std::nullopt;
 }
 
+// The one decode-failure message: what `codec` could not decode, where (" at byte N", the offset of the bad byte), and
+// why — `'utf-8' codec can't decode Bytes at byte 3: invalid UTF-8 byte sequence`.
+inline std::string decodeFailure(std::string_view codec, std::string_view source, std::string_view where,
+                                 std::string_view reason) {
+    return "'" + std::string(codec) + "' codec can't decode " + std::string(source) + std::string(where) + ": " +
+           std::string(reason);
+}
+
 // Bytes that must be UTF-8 to become a String's content: they must be well-formed, or later String operations would
 // work on bytes that are no characters. `source` names where they came from; `start` is the offset of their first
 // byte there, if known (a pipe has none).
@@ -324,7 +332,7 @@ inline void requireUtf8(std::string_view bytes, std::string_view source, std::op
     if (!bad) return;
     const std::string where = start ? " at byte " + std::to_string(*start + *bad)
                                     : " at byte " + std::to_string(*bad) + " of the text read";
-    throw KiritoError("'utf-8' codec can't decode " + std::string(source) + where + ": invalid UTF-8 byte sequence");
+    throw KiritoError(decodeFailure("utf-8", source, where, "invalid UTF-8 byte sequence"));
 }
 // Bytes from outside the program (a text file, standard input, a process's output, an HTTP body, an environment
 // variable, a directory listing) as the content of a String.

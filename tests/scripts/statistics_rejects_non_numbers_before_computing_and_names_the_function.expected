@@ -1,0 +1,104 @@
+mean with None !! statistics.mean: the data must be numbers, got 'None'
+mean with Bool !! statistics.mean: the data must be numbers, got 'Bool'
+mean with String !! statistics.mean: the data must be numbers, got 'String'
+mean with List !! statistics.mean: the data must be numbers, got 'List'
+mean with BigInt !! statistics.mean: the data must be numbers, got 'BigInt'
+mean with Complex !! statistics.mean: the data must be numbers, got 'Complex'
+mean with range !! statistics.mean: the data must be numbers, got 'range'
+mean bad first !! statistics.mean: the data must be numbers, got 'None'
+mean bad last !! statistics.mean: the data must be numbers, got 'Bool'
+mean two bad !! statistics.mean: the data must be numbers, got 'String'
+mean [None] !! statistics.mean: the data must be numbers, got 'None'
+median with None !! statistics.median: the data must be numbers, got 'None'
+median with Bool !! statistics.median: the data must be numbers, got 'Bool'
+median with String !! statistics.median: the data must be numbers, got 'String'
+median with List !! statistics.median: the data must be numbers, got 'List'
+median with BigInt !! statistics.median: the data must be numbers, got 'BigInt'
+median with Complex !! statistics.median: the data must be numbers, got 'Complex'
+median with range !! statistics.median: the data must be numbers, got 'range'
+median bad first !! statistics.median: the data must be numbers, got 'None'
+median bad last !! statistics.median: the data must be numbers, got 'Bool'
+median two bad !! statistics.median: the data must be numbers, got 'String'
+median [None] !! statistics.median: the data must be numbers, got 'None'
+variance with None !! statistics.variance: the data must be numbers, got 'None'
+variance with Bool !! statistics.variance: the data must be numbers, got 'Bool'
+variance with String !! statistics.variance: the data must be numbers, got 'String'
+variance with List !! statistics.variance: the data must be numbers, got 'List'
+variance with BigInt !! statistics.variance: the data must be numbers, got 'BigInt'
+variance with Complex !! statistics.variance: the data must be numbers, got 'Complex'
+variance with range !! statistics.variance: the data must be numbers, got 'range'
+variance bad first !! statistics.variance: the data must be numbers, got 'None'
+variance bad last !! statistics.variance: the data must be numbers, got 'Bool'
+variance two bad !! statistics.variance: the data must be numbers, got 'String'
+variance [None] !! variance requires at least two data points
+pvariance with None !! statistics.pvariance: the data must be numbers, got 'None'
+pvariance with Bool !! statistics.pvariance: the data must be numbers, got 'Bool'
+pvariance with String !! statistics.pvariance: the data must be numbers, got 'String'
+pvariance with List !! statistics.pvariance: the data must be numbers, got 'List'
+pvariance with BigInt !! statistics.pvariance: the data must be numbers, got 'BigInt'
+pvariance with Complex !! statistics.pvariance: the data must be numbers, got 'Complex'
+pvariance with range !! statistics.pvariance: the data must be numbers, got 'range'
+pvariance bad first !! statistics.pvariance: the data must be numbers, got 'None'
+pvariance bad last !! statistics.pvariance: the data must be numbers, got 'Bool'
+pvariance two bad !! statistics.pvariance: the data must be numbers, got 'String'
+pvariance [None] !! statistics.pvariance: the data must be numbers, got 'None'
+stdev with None !! statistics.stdev: the data must be numbers, got 'None'
+stdev with Bool !! statistics.stdev: the data must be numbers, got 'Bool'
+stdev with String !! statistics.stdev: the data must be numbers, got 'String'
+stdev with List !! statistics.stdev: the data must be numbers, got 'List'
+stdev with BigInt !! statistics.stdev: the data must be numbers, got 'BigInt'
+stdev with Complex !! statistics.stdev: the data must be numbers, got 'Complex'
+stdev with range !! statistics.stdev: the data must be numbers, got 'range'
+stdev bad first !! statistics.stdev: the data must be numbers, got 'None'
+stdev bad last !! statistics.stdev: the data must be numbers, got 'Bool'
+stdev two bad !! statistics.stdev: the data must be numbers, got 'String'
+stdev [None] !! stdev requires at least two data points
+pstdev with None !! statistics.pstdev: the data must be numbers, got 'None'
+pstdev with Bool !! statistics.pstdev: the data must be numbers, got 'Bool'
+pstdev with String !! statistics.pstdev: the data must be numbers, got 'String'
+pstdev with List !! statistics.pstdev: the data must be numbers, got 'List'
+pstdev with BigInt !! statistics.pstdev: the data must be numbers, got 'BigInt'
+pstdev with Complex !! statistics.pstdev: the data must be numbers, got 'Complex'
+pstdev with range !! statistics.pstdev: the data must be numbers, got 'range'
+pstdev bad first !! statistics.pstdev: the data must be numbers, got 'None'
+pstdev bad last !! statistics.pstdev: the data must be numbers, got 'Bool'
+pstdev two bad !! statistics.pstdev: the data must be numbers, got 'String'
+pstdev [None] !! statistics.pstdev: the data must be numbers, got 'None'
+quantiles with None !! statistics.quantiles: the data must be numbers, got 'None'
+quantiles with Bool !! statistics.quantiles: the data must be numbers, got 'Bool'
+quantiles with String !! statistics.quantiles: the data must be numbers, got 'String'
+quantiles with List !! statistics.quantiles: the data must be numbers, got 'List'
+quantiles with BigInt !! statistics.quantiles: the data must be numbers, got 'BigInt'
+quantiles with Complex !! statistics.quantiles: the data must be numbers, got 'Complex'
+quantiles with range !! statistics.quantiles: the data must be numbers, got 'range'
+quantiles bad first !! statistics.quantiles: the data must be numbers, got 'None'
+quantiles bad last !! statistics.quantiles: the data must be numbers, got 'Bool'
+quantiles two bad !! statistics.quantiles: the data must be numbers, got 'String'
+quantiles [None] !! statistics.quantiles: the data must be numbers, got 'None'
+variance([1]) !! variance requires at least two data points
+stdev([1]) !! stdev requires at least two data points
+stdev([]) !! stdev requires at least two data points
+pvariance([]) !! pvariance requires at least one data point
+pstdev([]) !! pstdev requires at least one data point
+mean([]) !! mean requires at least one data point
+median([]) !! median requires at least one data point
+quantiles([1]) !! quantiles requires at least two data points
+mean -> 5.0
+median -> 4.5
+median odd -> 2.0
+variance -> 4.57142857142857
+pvariance -> 4.0
+stdev -> 2.1380899352994
+pstdev -> 2.0
+quantiles -> [1.5, 3.0, 4.5]
+pvariance([3]) -> 0.0
+stdev([1, 3]) -> 1.4142135623731
+mean of a Range -> 2.5
+median of an iterator -> 2.0
+mean of a String !! statistics.mean: the data must be numbers, got 'String'
+median of an Integer !! type 'Integer' is not iterable
+[3, 1, 2]
+mean with inf -> inf
+median with nan -> nan
+mode -> a
+multimode -> [None, True]

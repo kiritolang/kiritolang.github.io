@@ -34,11 +34,12 @@ inline void rejectNul(const std::string& s, const char* what) {
 }
 
 // Run an external program or shell command with optional cwd / stdin / timeout, returning a Dict
-// {code, stdout, stderr}. Shared by sys.createprocess and sys.shell, whose callers have rejected NULs in what
-// `invocation` was built from. A spawn failure or timeout becomes a clean catchable KiritoError.
-inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& invocation,
-                                 Value cwdV, Value inputV, Value timeoutV, bool binary) {
-    std::string cwd = cwdV.isNone() ? std::string() : cwdV.asStringRef("cwd");
+// {code, stdout, stderr}. Shared by sys.createprocess and sys.shell (`fn`), whose callers have rejected NULs in what
+// `invocation` was built from; `what` is the program or the command, as a timeout names it. A spawn failure or
+// timeout becomes a clean catchable KiritoError.
+inline Handle runExternalProcess(KiritoVM& vm, const std::string& fn, const proccompat::Invocation& invocation,
+                                 const std::string& what, Value cwdV, Value inputV, Value timeoutV, bool binary) {
+    std::string cwd = cwdV.isNone() ? std::string() : cwdV.asStringRef((fn + " cwd").c_str());
     // `input` is delivered by length, so it may hold NULs.
     rejectNul(cwd, "createprocess/shell: cwd");
     // None is this process's directory; "" names no directory at all, on every system (proccompat::run reads an
@@ -49,13 +50,15 @@ inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& inv
     // is fed VERBATIM — the only way to hand a subprocess arbitrary binary (a String built from
     // Bytes.decode() would re-encode high bytes into multi-byte UTF-8 and corrupt a binary consumer
     // like ffmpeg). `binary=True` likewise returns stdout/stderr as raw Bytes instead of a String.
-    std::string input = inputV.isNone() ? std::string() : argStringOrBytes(vm, inputV.handle(), "input");
-    double timeout = timeoutV.isNone() ? 0.0 : timeoutV.asFloat("timeout");
+    std::string input = inputV.isNone() ? std::string() : argStringOrBytes(vm, inputV.handle(), fn + " input");
+    double timeout = timeoutV.isNone() ? 0.0 : timeoutV.asFloat((fn + " timeout").c_str());
     if (std::isnan(timeout)) throw KiritoError("createprocess/shell: timeout must not be NaN");
     if (timeout < 0) throw KiritoError("createprocess/shell: timeout must not be negative (0 means no limit)");
     proccompat::ProcResult r;
     try {
         r = proccompat::run(invocation, cwd, input, timeout);
+    } catch (const proccompat::ProcTimeout&) {
+        throw KiritoError(fn + ": '" + what + "' timed out after " + timeoutV.str() + " seconds");
     } catch (const proccompat::ProcError& e) {
         throw KiritoError(std::string(e.what()));
     }
@@ -71,6 +74,14 @@ inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& inv
         d.set("stderr", Value(vm, outsideText(std::move(r.err), "the process's stderr", 0)));
     }
     return d;
+}
+
+// Why setenv/unsetenv (`fn`) failed for `name`: a name the system never takes (empty, or holding '=') says so, as the
+// system's own reason for it ("Invalid argument") does not tell which argument; any other failure gives that reason.
+inline std::string environmentWriteFailure(const std::string& fn, const std::string& name, const std::string& reason) {
+    const bool invalidName = name.empty() || name.find('=') != std::string::npos;
+    return fn + " failed for '" + name + "': " +
+           (invalidName ? std::string("invalid name (a name must be non-empty and hold no '=')") : reason);
 }
 
 // Environment variables are outside bytes: a name or value that is not UTF-8 throws, naming the variable (a name
@@ -125,7 +136,7 @@ public:
         m.fn("getenv", {{"name", "String"}, {"default", "", vm.none()}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // getenv(name[, default]) -> String, or default/None if unset.
             Args args(vm, a, "getenv");
-            std::string name = args[0].asStringRef("getenv");
+            std::string name = args[0].asStringRef("getenv name");
             rejectNul(name, "getenv: the name");
             const std::optional<std::string> v = readEnvironmentVariableLocked(name);
             if (v) return detail::makeKnownString(vm, outsideText(*v, environmentVariableSource(name), 0));
@@ -134,20 +145,20 @@ public:
 
         m.fn("setenv", {{"name", "String"}, {"value", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "setenv");
-            std::string name = args[0].asStringRef("setenv");
-            std::string value = args[1].asStringRef("setenv");
+            std::string name = args[0].asStringRef("setenv name");
+            std::string value = args[1].asStringRef("setenv value");
             rejectNul(name, "setenv: the name");
             rejectNul(value, "setenv: the value");
             std::lock_guard<std::mutex> lk(envMutex());
-            if (!writeEnvironmentVariable(name, value)) throw KiritoError("setenv failed for '" + name + "'");
+            if (const auto why = writeEnvironmentVariable(name, value)) throw KiritoError(environmentWriteFailure("setenv", name, *why));
             return Value::None(vm);
         });
 
         m.fn("unsetenv", {{"name", "String"}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string name = Args(vm, a, "unsetenv")[0].asStringRef("unsetenv");
+            std::string name = Args(vm, a, "unsetenv")[0].asStringRef("unsetenv name");
             rejectNul(name, "unsetenv: the name");
             std::lock_guard<std::mutex> lk(envMutex());
-            if (!removeEnvironmentVariable(name)) throw KiritoError("unsetenv failed for '" + name + "'");
+            if (const auto why = removeEnvironmentVariable(name)) throw KiritoError(environmentWriteFailure("unsetenv", name, *why));
             return Value::None(vm);
         });
 
@@ -224,8 +235,9 @@ public:
             for (Value e : args[0].items()) argv.push_back(e.asStringRef("createprocess argument"));
             if (argv.empty()) throw KiritoError("createprocess: args must be a non-empty List (the program and its arguments)");
             for (const auto& s : argv) rejectNul(s, "createprocess/shell: an argument");
-            return runExternalProcess(vm, proccompat::programInvocation(argv), args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
-                                      args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).asBool("binary"));
+            return runExternalProcess(vm, "createprocess", proccompat::programInvocation(argv), argv[0],
+                                      args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")), args.opt(3, Value::None(vm)),
+                                      args.opt(4, Value(vm, false)).asBool("createprocess binary"));
         });
 
         // shell(command, cwd=None, input="", timeout=None) -> {code, stdout, stderr}. Runs `command`
@@ -236,10 +248,11 @@ public:
               {"binary", "Bool", vm.makeBool(false)}},
              "Dict", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "shell");
-            std::string cmd = args[0].asStringRef("shell");
+            std::string cmd = args[0].asStringRef("shell command");
             rejectNul(cmd, "createprocess/shell: an argument");
-            return runExternalProcess(vm, proccompat::shellInvocation(cmd), args.opt(1, Value::None(vm)), args.opt(2, Value(vm, "")),
-                                      args.opt(3, Value::None(vm)), args.opt(4, Value(vm, false)).asBool("binary"));
+            return runExternalProcess(vm, "shell", proccompat::shellInvocation(cmd), cmd, args.opt(1, Value::None(vm)),
+                                      args.opt(2, Value(vm, "")), args.opt(3, Value::None(vm)),
+                                      args.opt(4, Value(vm, false)).asBool("shell binary"));
         });
     }
 };

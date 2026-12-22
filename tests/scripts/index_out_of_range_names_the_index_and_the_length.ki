@@ -1,0 +1,89 @@
+# An index past either end of a sequence names the sequence (or the operation), the index as written and the length:
+# `List index 7 out of range for length 3`. The last valid index on each side succeeds; one past it fails. A
+# non-Integer index names the sequence and the type it got. The same words for List, String (counted in characters),
+# Bytes, range, List.pop, collections.deque and the tabular positions, and their own for a .format field.
+var io = import("io")
+var collections = import("collections")
+var tabular = import("tabular")
+
+var show = Function(label, thunk):
+    try:
+        io.print(label, "->", thunk())
+    catch as e:
+        io.print(label, "!!", e)
+
+var xs = [10, 20, 30]
+show("xs[2]", Function(): return xs[2])
+show("xs[-3]", Function(): return xs[-3])
+show("xs[3]", Function(): return xs[3])
+show("xs[-4]", Function(): return xs[-4])
+show("[][0]", Function(): return [][0])
+show("[][-1]", Function(): return [][-1])
+show("xs[max]", Function(): return xs[9223372036854775807])
+show("xs[min]", Function(): return xs[-9223372036854775807 - 1])
+show("xs[1.0]", Function(): return xs[1.0])
+show("xs[True]", Function(): return xs[True])
+var assign = Function(i):
+    xs[i] = 0
+    return xs
+show("xs[3] = 0", Function(): return assign(3))
+show("xs[-4] = 0", Function(): return assign(-4))
+show("xs[\"a\"] = 0", Function(): return assign("a"))
+show("xs[-1] = 0", Function(): return assign(-1))
+
+show("'héllo'[4]", Function(): return "héllo"[4])
+show("'héllo'[5]", Function(): return "héllo"[5])
+show("'héllo'[-6]", Function(): return "héllo"[-6])
+show("'abc'[3]", Function(): return "abc"[3])
+show("''[0]", Function(): return ""[0])
+show("'abc'[None]", Function(): return "abc"[None])
+
+var b = Bytes([1, 2])
+show("b[1]", Function(): return b[1])
+show("b[2]", Function(): return b[2])
+show("b[-3]", Function(): return b[-3])
+show("b['0']", Function(): return b["0"])
+
+var r = range(0, 10, 2)
+show("r[4]", Function(): return r[4])
+show("r[5]", Function(): return r[5])
+show("r[-6]", Function(): return r[-6])
+
+show("[1, 2].pop(-2)", Function(): return [1, 2].pop(-2))
+show("[1, 2].pop(2)", Function(): return [1, 2].pop(2))
+show("[1, 2].pop(-3)", Function(): return [1, 2].pop(-3))
+show("[].pop()", Function(): return [].pop())
+
+var dq = collections.deque([1, 2, 3])
+dq.appendleft(0)
+show("dq[3]", Function(): return dq[3])
+show("dq[-4]", Function(): return dq[-4])
+show("dq[4]", Function(): return dq[4])
+show("dq[-5]", Function(): return dq[-5])
+
+show("'{} {}'.format(1)", Function(): return "{} {}".format(1))
+show("'{1}'.format(1)", Function(): return "{1}".format(1))
+show("'{0}'.format()", Function(): return "{0}".format())
+show("'{007}'.format(1)", Function(): return "{007}".format(1))
+show("'{99999999999999999999}'.format(1)", Function(): return "{99999999999999999999}".format(1))
+
+var s = tabular.Series([1, 2, 3], ["a", "b", "c"])
+show("s[2]", Function(): return s[2])
+show("s[3]", Function(): return s[3])
+show("s[-4]", Function(): return s[-4])
+show("s['z']", Function(): return s["z"])
+show("s.iat(-3)", Function(): return s.iat(-3))
+show("s.iat(3)", Function(): return s.iat(3))
+show("s.iat('a')", Function(): return s.iat("a"))
+var df = tabular.DataFrame({"x": [1, 2], "y": [3, 4]})
+show("df.iloc[1]", Function(): return df.iloc[1].tolist())
+show("df.iloc[2]", Function(): return df.iloc[2])
+show("df.iloc[-3]", Function(): return df.iloc[-3])
+show("df.iloc[[0, 5]]", Function(): return df.iloc[[0, 5]])
+show("df.iloc['0']", Function(): return df.iloc["0"])
+show("df.rowat(-1)", Function(): return df.rowat(-1).tolist())
+show("tabular.DataFrame().rowat(0)", Function(): return tabular.DataFrame().rowat(0))
+show("df.iat(1, 1)", Function(): return df.iat(1, 1))
+show("df.iat(2, 0)", Function(): return df.iat(2, 0))
+show("df.iat(0, 2)", Function(): return df.iat(0, 2))
+show("df.iat(0, -3)", Function(): return df.iat(0, -3))

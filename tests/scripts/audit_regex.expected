@@ -72,23 +72,23 @@ def
 None
 None
 word
-la: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
-lb: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
-lne: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
-br: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
-ntr: invalid regex: nothing to repeat
-ubr: invalid regex: missing ) in pattern
-unb: invalid regex: unbalanced ')' in pattern
-clc: invalid regex: unterminated character class
-rng: invalid regex: bad character range in class
-trb: invalid regex: trailing backslash in pattern
-bnd: invalid regex: bad repetition bounds {3,2}
+la: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee) at position 0
+lb: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee) at position 0
+lne: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee) at position 0
+br: invalid regex: backreferences are not supported (they would break the linear-time guarantee) at position 3
+ntr: invalid regex: nothing to repeat at position 0
+ubr: invalid regex: missing ) in pattern at position 0
+unb: invalid regex: unbalanced ')' in pattern at position 1
+clc: invalid regex: unterminated character class at position 0
+rng: invalid regex: bad character range in class at position 1
+trb: invalid regex: trailing backslash in pattern at position 0
+bnd: invalid regex: bad repetition bounds {3,2} at position 1
 None
 trbk: bad replacement: trailing backslash
 gln: bad replacement: no group named 'missing'
 gnm: bad replacement: expected '<' after \g
-nstr: sub replacement function must return a String
-rtp: sub replacement must be a String or a function
+nstr: sub replacement function must return a String, got 'Integer'
+rtp: sub replacement must be a String or a function, got 'Integer'
 nsg: no such group: 99
 ngn: no such group: 'nope'
 ['', '', '', '']

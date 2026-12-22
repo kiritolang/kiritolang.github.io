@@ -1,0 +1,20 @@
+df['v'] -> [1, 2, 3]
+df['nope'] !! DataFrame: no column 'nope'
+df[0] !! DataFrame: no column 0
+df[''] !! DataFrame: no column ''
+df[['v', 'nope']] !! DataFrame: no column 'nope'
+df[['v']] -> ['v']
+column('nope') !! DataFrame.column: no column 'nope'
+at(0, 'nope') !! DataFrame.at: no column 'nope'
+at(0, 'v') -> 1
+sortvalues('nope') !! DataFrame.sortvalues: no column 'nope'
+sortvalues('v', False) -> [3, 2, 1]
+setindex('nope') !! DataFrame.setindex: no column 'nope'
+setindex('k') -> ['a', 'b', 'a']
+groupby('nope') !! DataFrame.groupby: no column 'nope'
+groupby('k').sum() -> [4, 2]
+agg({'nope': 'sum'}) !! GroupBy.agg: no column 'nope'
+agg({'v': 'bogus'}) !! GroupBy.agg: unknown reduction 'bogus' for column 'v' (expected sum/mean/min/max/std/count/median)
+agg({'v': 'max'}) -> [3, 2]
+Series missing label !! Series: no label 'nope'
+unchanged -> [['k', 'v'], [3, 2]]

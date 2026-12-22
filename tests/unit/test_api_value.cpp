@@ -296,9 +296,9 @@ void universalReads() {
     Value list(vm, rs.add(vm.runSource("[10, 20, 30]\n")));
     CHECK(list.at(0).asInt() == 10 && list.at(-1).asInt() == 30);
     CHECK(Value(vm, "abc").at(-1).asStringRef() == "c");
-    CHECK_THROWS_MSG(list.at(3), "index out of range");
-    CHECK_THROWS_MSG(list.at(-4), "index out of range");
-    CHECK_THROWS_MSG(Value(vm, "abc").at(3), "index out of range");
+    CHECK_THROWS_MSG(list.at(3), "List index 3 out of range for length 3");
+    CHECK_THROWS_MSG(list.at(-4), "List index -4 out of range for length 3");
+    CHECK_THROWS_MSG(Value(vm, "abc").at(3), "String index 3 out of range for length 3");
     CHECK_THROWS_MSG(Value(vm, 5).at(0), "type 'Integer' is not indexable");
     // Dict shortcuts on the base, and their errors on another kind.
     Value d(vm, rs.add(vm.runSource("{\"k\": 1}\n")));
@@ -506,9 +506,9 @@ void stringAndBytes() {
     String s(vm, "café日");
     CHECK(s.utf8().size() == 8 && s.size() == 5 && s.value() == s.utf8());
     CHECK(s[0] == "c" && s[3] == "é" && s[-1] == "日" && s[-5] == "c");
-    CHECK_THROWS_MSG(s[5], "String index out of range");
-    CHECK_THROWS_MSG(s[-6], "String index out of range");
-    CHECK_THROWS_MSG(String(vm, "")[0], "String index out of range");
+    CHECK_THROWS_MSG(s[5], "String index 5 out of range for length 5");
+    CHECK_THROWS_MSG(s[-6], "String index -6 out of range for length 5");
+    CHECK_THROWS_MSG(String(vm, "")[0], "String index 0 out of range for length 0");
     CHECK(s.contains("fé") && s.contains("") && !s.contains("x"));
     CHECK(s.startsWith("ca") && s.startsWith("") && !s.startsWith("café日!"));
     CHECK(s.endsWith("日") && s.endsWith("") && !s.endsWith("x"));
@@ -526,8 +526,8 @@ void stringAndBytes() {
     Bytes b(vm, blob);
     CHECK(b.size() == 4 && b.data() == blob && !b.empty());
     CHECK(b[0] == 0 && b[1] == 127 && b[2] == 128 && b[3] == 255 && b[-1] == 255 && b[-4] == 0);
-    CHECK_THROWS_MSG(b[4], "Bytes index out of range");
-    CHECK_THROWS_MSG(b[-5], "Bytes index out of range");
+    CHECK_THROWS_MSG(b[4], "Bytes index 4 out of range for length 4");
+    CHECK_THROWS_MSG(b[-5], "Bytes index -5 out of range for length 4");
     CHECK(Bytes(vm, std::string_view("")).empty());
     CHECK(Bytes(vm, std::string("xy")).size() == 2);
     CHECK(Value(vm, b.handle()).isBytes() && b.typeName() == "Bytes");
@@ -539,13 +539,13 @@ void listWrapper() {
     List xs(vm, {10, "a", 2.5});
     CHECK(xs.size() == 3 && !xs.empty());
     CHECK(xs[0].asInt() == 10 && xs[-1].asFloat() == 2.5 && xs[-3].asInt() == 10);
-    CHECK_THROWS_MSG(xs[3], "List index out of range");
-    CHECK_THROWS_MSG(xs[-4], "List index out of range");
+    CHECK_THROWS_MSG(xs[3], "List index 3 out of range for length 3");
+    CHECK_THROWS_MSG(xs[-4], "List index -4 out of range for length 3");
     xs.set(-1, Value(vm, "last"));
     xs.set(0, Value(vm, 11));
     CHECK(xs[2].asStringRef() == "last" && xs[0].asInt() == 11);
-    CHECK_THROWS_MSG(xs.set(3, Value(vm, 1)), "List index out of range");
-    CHECK_THROWS_MSG(xs.set(-4, Value(vm, 1)), "List index out of range");
+    CHECK_THROWS_MSG(xs.set(3, Value(vm, 1)), "List index 3 out of range for length 3");
+    CHECK_THROWS_MSG(xs.set(-4, Value(vm, 1)), "List index -4 out of range for length 3");
     // push: a Value, a Handle, a C++ primitive; chainable.
     xs.push(Value(vm, 1)).push(vm.makeInt(2)).push(3.5).push("s");
     CHECK(xs.size() == 7 && xs[-1].asStringRef() == "s");

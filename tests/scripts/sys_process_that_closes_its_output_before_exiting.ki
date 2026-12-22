@@ -4,7 +4,7 @@ var io = import("io")
 var sys = import("sys")
 if sys.platform == "windows":
     io.print(3, "")
-    io.print("process timed out")
+    io.print("createprocess: 'sh' timed out after 0.5 seconds")
 else:
     var r = sys.createprocess(["sh", "-c", "exec >&- 2>&-; sleep 0.3; exit 3"], timeout = 10)
     io.print(r["code"], r["stdout"])

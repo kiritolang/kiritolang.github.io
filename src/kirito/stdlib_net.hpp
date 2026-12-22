@@ -194,14 +194,15 @@ public:
         return fd;
     }
 
-    static int64_t asInt(KiritoVM& vm, Handle h) { return Value(vm, h).asInt("argument"); }
-    // An Integer that the OS takes as a C int.
-    static int asCInt(KiritoVM& vm, Handle h, const char* what) {
-        const int64_t v = asInt(vm, h);
+    // `who` names the method and the parameter ("connect port") for a wrong-typed argument.
+    static int64_t asInt(KiritoVM& vm, Handle h, const char* who) { return Value(vm, h).asInt(who); }
+    // An Integer that the OS takes as a C int; `what` names it in the out-of-range message.
+    static int asCInt(KiritoVM& vm, Handle h, const char* who, const char* what) {
+        const int64_t v = asInt(vm, h, who);
         if (!std::in_range<int>(v)) throw KiritoError(std::string(what) + " out of range: " + std::to_string(v));
         return static_cast<int>(v);
     }
-    static const std::string& asStr(KiritoVM& vm, Handle h) { return Value(vm, h).asStringRef("argument"); }
+    static const std::string& asStr(KiritoVM& vm, Handle h, const char* who) { return Value(vm, h).asStringRef(who); }
 
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;
 };
@@ -342,13 +343,6 @@ inline std::string getSockOptNames() {
     return names;
 }
 
-// Extract the raw bytes to transmit from a String or Bytes argument (send/sendto accept either).
-inline std::string payloadBytes(KiritoVM& vm, Handle h, const char* who) {
-    Object& o = vm.arena().deref(h);
-    if (o.kind() == ValueKind::String) return static_cast<StrVal&>(o).value();
-    if (auto* b = dynamic_cast<BytesVal*>(&o)) return b->data;
-    throw KiritoError(std::string(who) + " expects a String or Bytes");
-}
 
 inline void sendAll(netcompat::socket_t fd, const std::string& data, double timeout) {
     std::size_t sent = 0;
@@ -1452,7 +1446,7 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     auto verb = [&](const char* nm, const char* method) {
         return makeMethod(vm, nm, {"url", "options"},
             [self, nm, method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                return sessionDo(vm, self, method, Value(vm, a[0]).asStringRef("url"), a.size() > 1 ? a[1] : vm.none());
+                return sessionDo(vm, self, method, Value(vm, a[0]).asStringRef((std::string(nm) + " url").c_str()), a.size() > 1 ? a[1] : vm.none());
             }, std::vector<Handle>{self}, 1);
     };
     if (name == "get") return verb("get", "GET");
@@ -1466,8 +1460,8 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
         return makeMethod(vm, "request", {"method", "url", "options"},
             [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 // Sequenced: with both bad, `method` is the one named, whatever the compiler's argument order.
-                const std::string method = Value(vm, a[0]).asStringRef("method");
-                return sessionDo(vm, self, method, Value(vm, a[1]).asStringRef("url"), a.size() > 2 ? a[2] : vm.none());
+                const std::string method = Value(vm, a[0]).asStringRef("request method");
+                return sessionDo(vm, self, method, Value(vm, a[1]).asStringRef("request url"), a.size() > 2 ? a[2] : vm.none());
             }, std::vector<Handle>{self}, 2);
     return Object::getAttr(vm, self, name);
 }
@@ -1490,9 +1484,9 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "connect")
         return bindReq("connect", 2, {"host", "port"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
-            int64_t port = asInt(vm, a[1]);
+            int64_t port = asInt(vm, a[1], "connect port");
             net::requirePort(port);
-            std::string host = asStr(vm, a[0]);
+            std::string host = asStr(vm, a[0], "connect host");
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
             net::requireAddressFamily(host, s.family, "connect");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err))
@@ -1508,9 +1502,9 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         return bindReq("bind", 2, {"host", "port"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
             netcompat::setSockOptInt(s.fdOrThrow("bind"), SOL_SOCKET, SO_REUSEADDR, 1);
-            int64_t port = asInt(vm, a[1]);
+            int64_t port = asInt(vm, a[1], "bind port");
             net::requirePort(port);
-            std::string host = asStr(vm, a[0]);
+            std::string host = asStr(vm, a[0], "bind host");
             // Resolve so bind("localhost", ...) binds the loopback, not every interface; an empty host
             // means "all interfaces" (AI_PASSIVE → INADDR_ANY / in6addr_any for the socket's family).
             // Family-aware: an AF_INET6 socket binds an IPv6 address, an AF_INET socket an IPv4 one.
@@ -1524,7 +1518,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "listen")
         return bind("listen", {"backlog"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            int backlog = a.empty() ? 16 : asCInt(vm, a[0], "listen: backlog");
+            int backlog = a.empty() ? 16 : asCInt(vm, a[0], "listen backlog", "listen: backlog");
             if (::listen(sock(vm, self).fdOrThrow("listen"), backlog) != 0)
                 throw KiritoError("listen failed: " + netcompat::lastError());
             return vm.none();
@@ -1549,7 +1543,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "send")
         return bindReq("send", 1, {"data"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string data = net::payloadBytes(vm, a[0], "send");   // String or Bytes
+            std::string data = argStringOrBytes(vm, a[0], "send");   // String or Bytes
             auto& s = sock(vm, self);
             (void)s.fdOrThrow("send");
 #ifdef KIRITO_ENABLE_TLS
@@ -1560,7 +1554,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "recv")
         return bind("recv", {"n"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {  // param `n` matches the docs (recv([n]))
-            int64_t reqN = a.empty() ? 4096 : asInt(vm, a[0]);
+            int64_t reqN = a.empty() ? 4096 : asInt(vm, a[0], "recv n");
             if (reqN < 0) throw KiritoError("recv size must be non-negative");
             // recv(0) returns empty Bytes immediately (Python semantics). A raw ::recv(fd, buf, 0)
             // BLOCKS on Linux until data or EOF, which is a surprising hang; short-circuit it. Still
@@ -1591,7 +1585,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "settimeout")
         return bindReq("settimeout", 1, {"seconds"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const double secs = net::checkTimeout(Value(vm, a[0]).asFloat("settimeout"), "settimeout: seconds");
+            const double secs = net::checkTimeout(Value(vm, a[0]).asFloat("settimeout seconds"), "settimeout: seconds");
             auto& s = sock(vm, self);
             if (!netcompat::setIoTimeout(s.fdOrThrow("settimeout"), secs))
                 throw KiritoError("settimeout failed: " + netcompat::lastError());
@@ -1602,11 +1596,11 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "sendto")
         return bindReq("sendto", 3, {"data", "host", "port"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& s = sock(vm, self);
-            std::string data = net::payloadBytes(vm, a[0], "sendto");   // String or Bytes
+            std::string data = argStringOrBytes(vm, a[0], "sendto");   // String or Bytes
             if (data.size() > netcompat::kIoChunk) throw KiritoError("sendto: datagram too large");
-            int64_t port = asInt(vm, a[2]);
+            int64_t port = asInt(vm, a[2], "sendto port");
             net::requirePort(port);
-            std::string host = asStr(vm, a[1]);
+            std::string host = asStr(vm, a[1], "sendto host");
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
             net::requireAddressFamily(host, s.family, "sendto");
             if (!net::resolveAddr(host, static_cast<int>(port), s.family, s.socktype, ss, sl, err))
@@ -1618,7 +1612,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "recvfrom")   // recvfrom([n]) -> [Bytes, [host, port]]
         return bind("recvfrom", {"n"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            int64_t reqN = a.empty() ? 65536 : asInt(vm, a[0]);
+            int64_t reqN = a.empty() ? 65536 : asInt(vm, a[0], "recvfrom n");
             if (reqN < 0) throw KiritoError("recvfrom size must be non-negative");
             std::size_t n = static_cast<std::size_t>(std::min<int64_t>(reqN, 64ll * 1024 * 1024));
             std::vector<char> buf(n);
@@ -1642,7 +1636,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     // --- half-close / address introspection ---
     if (name == "shutdown")
         return bind("shutdown", {"how"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string how = a.empty() ? "both" : asStr(vm, a[0]);
+            std::string how = a.empty() ? "both" : asStr(vm, a[0], "shutdown how");
             int h;
             if (how == "read" || how == "r") h = 0;
             else if (how == "write" || how == "w") h = 1;
@@ -1672,8 +1666,8 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     // --- socket options (string-keyed; no raw SO_*/IPPROTO_* integers leak into Kirito) ---
     if (name == "setsockopt")
         return bindReq("setsockopt", 2, {"option", "value"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string opt = asStr(vm, a[0]);
-            const int val = asCInt(vm, a[1], "setsockopt: value");
+            std::string opt = asStr(vm, a[0], "setsockopt option");
+            const int val = asCInt(vm, a[1], "setsockopt value", "setsockopt: value");
             net::SockOpt so;
             if (!net::lookupSockOpt(opt, so))
                 throw KiritoError("setsockopt: unknown option '" + opt + "' (valid: " + net::sockOptNames() + ")");
@@ -1683,7 +1677,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         });
     if (name == "getsockopt")
         return bindReq("getsockopt", 1, {"option"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string opt = asStr(vm, a[0]);
+            std::string opt = asStr(vm, a[0], "getsockopt option");
             net::SockOpt so;
             if (!net::lookupGetSockOpt(opt, so))
                 throw KiritoError("getsockopt: unknown option '" + opt + "' (valid: " + net::getSockOptNames() + ")");
@@ -1697,7 +1691,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         // the option strings for the everyday cases.
         auto boolSetter = [&](const char* methodName, int level, int opt) {
             return bindReq(methodName, 1, {"flag"}, [self, sock, level, opt, methodName](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                int on = Value(vm, a[0]).asBool(methodName) ? 1 : 0;
+                int on = Value(vm, a[0]).asBool((std::string(methodName) + " flag").c_str()) ? 1 : 0;
                 if (!netcompat::setSockOptInt(sock(vm, self).fdOrThrow(methodName), level, opt, on))
                     throw KiritoError(std::string(methodName) + " failed: " + netcompat::lastError());
                 return vm.none();
@@ -1710,7 +1704,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     }
     if (name == "setblocking")
         return bindReq("setblocking", 1, {"flag"}, [self, sock](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            bool blocking = Value(vm, a[0]).asBool("setblocking");
+            bool blocking = Value(vm, a[0]).asBool("setblocking flag");
             auto& s = sock(vm, self);
             if (!netcompat::setBlocking(s.fdOrThrow("setblocking"), blocking))
                 throw KiritoError("setblocking failed: " + netcompat::lastError());
@@ -1807,7 +1801,7 @@ inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view n
     if (name == "header")
         return makeMethod(vm, "header", {"name", "default"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             auto& r = static_cast<ResponseVal&>(vm.arena().deref(self));
-            std::string want = net::asciiLower(Value(vm, a[0]).asStringRef("header"));
+            std::string want = net::asciiLower(Value(vm, a[0]).asStringRef("header name"));
             const DictVal& hd = static_cast<const DictVal&>(vm.arena().deref(r.headersH));
             // r.headers is an ordinary Dict the caller may have given keys of any type: those never match
             for (Handle k : hd.keys()) {
@@ -1842,25 +1836,25 @@ public:
         m.fn("socket", {{"family", "String", vm.makeString("inet")}, {"type", "String", vm.makeString("stream")}}, "Socket",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                  Args args(vm, a, "socket");
-                 int fam = net::parseFamily(args[0].asStringRef("family"));
-                 int typ = net::parseType(args[1].asStringRef("type"));
+                 int fam = net::parseFamily(args[0].asStringRef("socket family"));
+                 int typ = net::parseType(args[1].asStringRef("socket type"));
                  return vm.alloc(std::make_unique<SocketVal>(fam, typ));
              });
         m.fn("tcpsocket", {{"family", "String", vm.makeString("inet")}}, "Socket",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                 int fam = net::parseFamily(Args(vm, a, "tcpsocket")[0].asStringRef("family"));
+                 int fam = net::parseFamily(Args(vm, a, "tcpsocket")[0].asStringRef("tcpsocket family"));
                  return vm.alloc(std::make_unique<SocketVal>(fam, SOCK_STREAM));
              });
         m.fn("udpsocket", {{"family", "String", vm.makeString("inet")}}, "Socket",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                 int fam = net::parseFamily(Args(vm, a, "udpsocket")[0].asStringRef("family"));
+                 int fam = net::parseFamily(Args(vm, a, "udpsocket")[0].asStringRef("udpsocket family"));
                  return vm.alloc(std::make_unique<SocketVal>(fam, SOCK_DGRAM));
              });
         // socketpair(type) -> [Socket, Socket]: a connected, share-nothing pair (Python socketpair).
         // POSIX uses AF_UNIX natively; Windows emulates a stream pair over 127.0.0.1 (dgram unsupported).
         m.fn("socketpair", {{"type", "String", vm.makeString("stream")}}, "List",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                 std::string ts = Args(vm, a, "socketpair")[0].asStringRef("type");
+                 std::string ts = Args(vm, a, "socketpair")[0].asStringRef("socketpair type");
                  int typ = net::parseType(ts);
                  netcompat::socket_t fds[2];
                  if (!netcompat::socketPair(typ, fds))
@@ -1879,9 +1873,9 @@ public:
         m.fn("fromfd", {{"fd", "Integer"}, {"family", "String", vm.makeString("inet")}, {"type", "String", vm.makeString("stream")}}, "Socket",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                  Args args(vm, a, "fromfd");
-                 int64_t fd = args[0].asInt("fromfd");
-                 int fam = net::parseFamily(args[1].asStringRef("family"));
-                 int typ = net::parseType(args[2].asStringRef("type"));
+                 int64_t fd = args[0].asInt("fromfd fd");
+                 int fam = net::parseFamily(args[1].asStringRef("fromfd family"));
+                 int typ = net::parseType(args[2].asStringRef("fromfd type"));
                  if (!std::in_range<netcompat::socket_t>(fd) || !netcompat::isValid(static_cast<netcompat::socket_t>(fd)))
                      throw KiritoError("fromfd: not a descriptor: " + std::to_string(fd));
                  return vm.alloc(std::make_unique<SocketVal>(static_cast<netcompat::socket_t>(fd), fam, typ));
@@ -1893,7 +1887,7 @@ public:
         });
         // gethostbyname(host) -> the first IPv4 address as a string (Python's IPv4-only semantics).
         m.fn("gethostbyname", {{"host", "String"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string host = Args(vm, a, "gethostbyname")[0].asStringRef("host");
+            std::string host = Args(vm, a, "gethostbyname")[0].asStringRef("gethostbyname host");
             sockaddr_storage ss{}; socklen_t sl = 0; std::string err;
             if (!net::resolveAddr(host, 0, AF_INET, SOCK_STREAM, ss, sl, err))
                 throw KiritoError("gethostbyname: cannot resolve '" + host + "': " + err);
@@ -1905,19 +1899,19 @@ public:
         m.fn("getaddrinfo", {{"host", "String"}, {"port", "", vm.none()}, {"family", "String", vm.makeString("")}, {"type", "String", vm.makeString("")}}, "List",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                  Args args(vm, a, "getaddrinfo");
-                 std::string host = args[0].asStringRef("host");
+                 std::string host = args[0].asStringRef("getaddrinfo host");
                  std::string portStr;
                  Value p(vm, a[1]);
                  if (p.isNone()) portStr = "";
-                 else if (p.isString()) portStr = p.asStringRef("port");
+                 else if (p.isString()) portStr = p.asStringRef("getaddrinfo port");
                  else {
-                     const int64_t port = p.asInt("port");
+                     const int64_t port = p.asInt("getaddrinfo port");
                      net::requirePort(port);
                      portStr = std::to_string(port);
                  }
                  int fam = AF_UNSPEC, typ = 0;
-                 std::string fs = args[2].asStringRef("family"); if (!fs.empty()) fam = net::parseFamily(fs);
-                 std::string ty = args[3].asStringRef("type");   if (!ty.empty()) typ = net::parseType(ty);
+                 std::string fs = args[2].asStringRef("getaddrinfo family"); if (!fs.empty()) fam = net::parseFamily(fs);
+                 std::string ty = args[3].asStringRef("getaddrinfo type");   if (!ty.empty()) typ = net::parseType(ty);
                  addrinfo hints{}; hints.ai_family = fam; hints.ai_socktype = typ;
                  std::string err;
                  const net::AddrList res = net::lookup(host, portStr, hints, err);
@@ -1949,14 +1943,14 @@ public:
         m.fn("request", {{"method", "String"}, {"url", "String"}, {"options", "", vm.none()}}, "Response",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                  Args args(vm, a, "request");
-                 const std::string method = args[0].asStringRef("method");   // sequenced: first bad argument named
-                 return netRequest(vm, method, args[1].asStringRef("url"), args[2]);
+                 const std::string method = args[0].asStringRef("request method");   // sequenced: first bad argument named
+                 return netRequest(vm, method, args[1].asStringRef("request url"), args[2]);
              });
         auto verb = [&m](const char* fnName, const char* method) {
             m.fn(fnName, {{"url", "String"}, {"options", "", m.vm().none()}}, "Response",
-                 [method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                     Args args(vm, a, "http");
-                     return netRequest(vm, method, args[0].asStringRef("url"), args[1]);
+                 [fnName, method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                     Args args(vm, a, fnName);
+                     return netRequest(vm, method, args[0].asStringRef((std::string(fnName) + " url").c_str()), args[1]);
                  });
         };
         verb("get", "GET");
@@ -1969,17 +1963,17 @@ public:
 
         // --- URL helpers (urllib.parse style) ---
         m.fn("quote", {{"s", "String"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, net::percentEncode(Args(vm, a, "quote")[0].asStringRef("s")));
+            return Value(vm, net::percentEncode(Args(vm, a, "quote")[0].asStringRef("quote s")));
         });
         m.fn("unquote", {{"s", "String"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const std::string quoted = Args(vm, a, "unquote")[0].asStringRef("s");
+            const std::string quoted = Args(vm, a, "unquote")[0].asStringRef("unquote s");
             return String(vm, outsideText(net::percentDecode(quoted), "unquote('" + quoted + "')", 0));
         });
         m.fn("urlencode", {{"params", "Dict"}}, "String", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             return Value(vm, formUrlencode(textPairs(vm, a[0])));
         });
         m.fn("parseqs", {{"query", "String"}}, "Dict", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            std::string q = Args(vm, a, "parseqs")[0].asStringRef("parseqs");
+            std::string q = Args(vm, a, "parseqs")[0].asStringRef("parseqs query");
             Dict d(vm);
             std::size_t i = 0;
             while (i < q.size()) {
@@ -1997,7 +1991,7 @@ public:
             return d;
         });
         m.fn("urlsplit", {{"url", "String"}}, "Dict", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            net::UrlParts p = net::splitUrl(Args(vm, a, "urlsplit")[0].asStringRef("urlsplit"));
+            net::UrlParts p = net::splitUrl(Args(vm, a, "urlsplit")[0].asStringRef("urlsplit url"));
             return Dict(vm, {{"scheme", p.scheme}, {"host", p.host}, {"port", p.port},
                              {"path", p.path}, {"query", p.query}, {"fragment", p.fragment}});
         });

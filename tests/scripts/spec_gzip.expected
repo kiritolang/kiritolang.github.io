@@ -1,8 +1,8 @@
 throws: gzip: bad magic (not a gzip stream)
 throws: gzip: stream too short
-throws: compress expects a String or Bytes
+throws: compress expects a String or Bytes, got 'Integer'
 throws: zlib: unsupported zlib compression method
 throws: zlib: invalid block type
 throws: zlib: unsupported zlib compression method
-throws: crc32 expects a String or Bytes
+throws: crc32 expects a String or Bytes, got 'List'
 OK gzip

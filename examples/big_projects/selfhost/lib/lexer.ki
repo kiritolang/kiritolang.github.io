@@ -386,12 +386,12 @@ var tokenize = Function(src):
     var toks = []
     var indents = [0]
     var narrowIndents = [0]         # the same widths with a tab counted as one column
-    var parens = 0
+    var openBrackets = []          # [bracket, line, col] of each bracket open here, innermost last
     var atLineStart = True
     var pendingContent = False     # did this logical line emit any real token?
 
     while i < n:
-        if atLineStart and parens == 0:
+        if atLineStart and len(openBrackets) == 0:
             # Measure indentation (tabs expand to the next multiple of 8).
             var col = 0
             var narrow = 0
@@ -449,7 +449,7 @@ var tokenize = Function(src):
         if c == "\n":
             line = line + 1
             lineStartIdx = i + 1
-            if parens > 0:
+            if len(openBrackets) > 0:
                 i = i + 1
                 continue
             if pendingContent:
@@ -512,10 +512,10 @@ var tokenize = Function(src):
             continue
         # operators: maximal munch over 3,2,1 char tables
         if c == "(" or c == "[" or c == "{":
-            parens = parens + 1
+            openBrackets.append([c, line, colNow])
         if c == ")" or c == "]" or c == "}":
-            if parens > 0:
-                parens = parens - 1
+            if len(openBrackets) > 0:
+                openBrackets.pop()
         var three = src[i:i + 3]
         var two = src[i:i + 2]
         if three in OPS3:
@@ -536,6 +536,10 @@ var tokenize = Function(src):
         var code = ord(c)
         lexError(line, colNow, "unexpected character '" + (c if code >= 32 and code != 127 and (code < 128 or code >= 160) else "\\x" + hex(code)[2:].zfill(2)) + "'")
 
+    # A bracket still open at the end is reported where it was opened, as the real lexer does.
+    if len(openBrackets) > 0:
+        var innermost = openBrackets[-1]
+        lexError(innermost[1], innermost[2], "'" + innermost[0] + "' was never closed")
     # The end of the text, just after its last character (column 1 of a new line when it ends with a line break).
     var endCol = n - lineStartIdx + 1
     if pendingContent:

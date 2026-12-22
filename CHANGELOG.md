@@ -31,7 +31,30 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - A missing Dict key read with `d[k]` throws `Dict has no key '<k>'` (was `key not found: <k>`), the message
   the C++ `Dict::at`, `Dict::operator[]`, `Value::at` and `Value::get` give too: one message for every way of
   reading it, from one place (`Dict::at(1)` said `key not found: 1` while `Dict::at(Value(vm, 1))` said `Dict
-  has no key '1'`). `d.remove(k)` and `d.pop(k)` keep their messages.
+  has no key '1'`). `d.pop(k)` and `d.remove(k)` say it after their name, `pop: Dict has no key 'k'` (were
+  `pop: key not found`, which named no key, and `key not found: k`).
+- A source that ends inside a `(`, `[` or `{` is reported at that bracket: `'(' was never closed` at its
+  line and column (the innermost one when several are open). It was reported at the end of the file with
+  whatever the parser expected there (`expected ')'`, `expected an expression`, ...), often lines below.
+- An index past either end names the sequence, the index and the length, from one helper: `List index 7 out of
+  range for length 3` (also String, Bytes, `range`, `List.pop`, `deque`, the C++ `List`/`String`/`Bytes`
+  accessors and `Value::at`); it was a bare `index out of range`. `<T> index must be Integer, not '<U>'` names
+  the List or String too. `.format` says `format index 2 out of range for 1 argument(s)`. `tabular` checks a
+  position itself: `Series index`, `Series.iat index`, `DataFrame row index` (`iloc`, `rowat`, `rowsat`) and
+  `DataFrame.iat row`/`column index ... out of range for length <n>`, where a List's error named no table.
+- An argument of the wrong type to a String or List method names the method, the parameter and the type it
+  got: `"ab".find("a", "0")` throws `find start expected Integer, got 'String'` (was `start expects an
+  Integer`), `split sep expected String, got 'Integer'` (was `split requires a String`), likewise
+  `ljust width`, `insert index`, `pop index`, `index start`, `join element` and `String apply result`;
+  `levenshtein` adds `, got '<T>'`. One helper words them all, the one the C++ `Value::as...` accessors use.
+- `sum` names the type it cannot add: `sum expects numbers, got 'String'` and `sum start must be a number, got
+  'List'` (they named none). Bytes is refused the same way; it was reported by Bytes' own `+` (`can only
+  concatenate Bytes to Bytes, not 'Integer'`), and the self-hosted interpreter already said `got 'Bytes'`.
+  The self-hosted interpreter took a `None` start for 0; it throws `sum start must be a number, got 'None'`.
+- `tabular`: a column the table lacks is named with the operation, as a Series' missing label is:
+  `df["nope"]` throws `DataFrame: no column 'nope'` (was `Dict has no key 'nope'`), likewise `df[[...]]`,
+  `DataFrame.column`/`at`/`sortvalues`/`setindex`/`groupby` and `GroupBy.agg` (was `agg: unknown column`).
+  `GroupBy.agg: unknown reduction ...` names the class too.
 - `parallel`: `Lock.acquire`, `Semaphore.acquire` and `Queue.put`/`get` with `block = False` and a `timeout`
   throw `<op>: a timeout needs block = True`; the timeout was ignored.
 - C++ API: `createSemaphore` with a negative count and `createBarrier` (or `Barrier`) with fewer than 1 party
@@ -436,6 +459,43 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `DateTime.add`/`sub`, `diff` and `format` name the method and the type given: `add expects a number of
+  seconds, got 'String'` (it said `add/sub expects a number of seconds`), `diff expects a DateTime, got 'Integer'`.
+- Argument errors of the `complex` module name the function and the parameter, as `math`'s do: `exp z expected
+  a Complex or a number, got 'String'`, `pow w …`, `real re …`, `zeros rows expected Integer, got 'String'`
+  (also `matrix.zeros`/`ones`/`identity`), `compare other …`; every function said `Complex expects a Complex
+  or a number` and the matrix constructors `rows expected Integer`. A non-number operand of Complex,
+  ComplexMatrix or Matrix arithmetic gets the operator's message, `type 'Complex' does not support the binary
+  operator '+' with 'String'` (was `Complex arithmetic expects a Complex or a number`, or `Matrix expected a
+  number` for `matrix * "s"`).
+- `statistics.mean`, `median`, `variance`, `pvariance`, `stdev`, `pstdev` and `quantiles` check their data
+  before computing, with one message naming the function and the type: `statistics.median: the data must be
+  numbers, got 'None'`. `median` and `quantiles` sorted first and failed with `type 'None' does not support
+  the binary operator '<'`, the others said `cannot convert 'None' to Float` or `statistics: the data must be
+  numbers, got a String`. `stdev([1])` and `pstdev([])` name themselves (they said `variance …` and `pvariance
+  …`).
+- Tensor, Matrix and ComplexMatrix range errors name the operation and the offending value: an axis gives
+  `squeeze: axis 3 is out of range for a tensor of rank 2` (was `axis out of range`, `squeeze axis out of
+  range`, …), an index `Tensor index 5 is out of range for axis 1 of shape [2, 3]` (also `take index …`,
+  `Matrix index …`, `Matrix row index …`), a reshape `reshape: cannot reshape a tensor of shape [2, 3] (6
+  elements) to [4]`, a matrix size `Matrix too large: 5000 x 5000 is more than 16777216 elements`.
+  `concatenate([])` and `stack([])` throw `concatenate needs at least one tensor` / `stack …` (was `expected
+  at least one Tensor`), and a non-Tensor in the list `concatenate expects a List of Tensors, got an element
+  of type 'Integer'`. C++ API: the engine's axis and index errors (`reduceAxis`, `sliceAxis`, `flip`,
+  `concatenate`, `cumulative`, `Tensor::at`, `takeAxis0`) and `reshape` are worded the same.
+- `Random.randint`, `randrange` and `sample` name the values they refuse: `randint: empty range, a 5 is
+  greater than b 3`, `randrange: empty range, start 5, stop 0, step 1`, `sample: k 6 is out of range for a
+  population of 5` (each said only `empty range` or `k out of range`).
+- A Float too large for an Integer is named: `floor: result 1e+20 is out of Integer range`, also for
+  `math.ceil`, `Integer()` and a DateTime offset; `round` uses the same messages (`round: result 1e+20 is out
+  of Integer range`, `round: cannot convert NaN to Integer`), where it said `rounded value out of Integer
+  range` and `cannot round NaN to Integer`.
+- `math.comb`/`perm` and `int.comb`/`perm` check their counts with one rule and one message, naming the value:
+  `comb: n must be non-negative, got -1` (`math` said `comb/perm require non-negative Integers`, `int` `comb:
+  requires non-negative integers`); `math.comb(1.5, 1)` says `comb n expected Integer, got 'Float'` (was `comb
+  expects Integers`) and an overflow `comb result too large for Integer` (was `comb/perm …`). `math.log` words
+  its domain errors as `log2` and `log10` do: `log: math domain error (got 0.0)` and `log: math domain error
+  (base must be > 0 and != 1, got 1.0)` (was `(argument must be > 0)` and no value).
 - `tensor.stack` of tensors of different shapes reported a `concatenate` error (`concatenate: shapes differ off
   the join axis`, or `… must have the same rank`), the operation it uses inside. It throws `stack: all tensors
   must have the same shape, got [2, 2] and [3, 3]`.
@@ -490,6 +550,26 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   gave `-0.0`. The Integer factors before the first Float are multiplied exactly, as `*` does.
 - A wrong argument to a `math` function names the function and the parameter: `sqrt x expected a number, got
   'Bool'` (every function said `math expected a number`).
+- A wrong-typed argument of `net`, `path`, `sys`, `io`, `regex`, `json` and `serialize` names the function and
+  the parameter, as `math` does: `quote s expected String, got 'Integer'`, `mkdir existok expected Bool, got
+  'Integer'` (they said `s expected ...`, `join expected ...` or `open path must be a String`). An `expects
+  ...` refusal names the type given: `md5 expects a String or Bytes, got 'Integer'`, `BigInt expects an
+  Integer, a String, or a BigInt, got 'Float'`, `loads expects ...` of `dump`; also the regex group key and
+  `sub` replacement messages. One helper words them all (C++ `throwArgExpects`; `argString`, `argInt` and
+  `argStringOrBytes` use it), and io's and net's own copies of the String-or-Bytes check are gone.
+- `setenv` and `unsetenv` say why they failed: `setenv failed for 'a=b': invalid name (a name must be
+  non-empty and hold no '=')`, or the system's reason. `ki FILE` says why it cannot run FILE: `ki: cannot open
+  'FILE': it is a directory`, or the system's reason (`No such file or directory`).
+- A child stopped by its `timeout` names the program or the command and the limit as given:
+  `createprocess: 'sleep' timed out after 0.3 seconds`, `shell: 'make' timed out after 1 seconds` (it was
+  `process timed out`).
+- A regex syntax error gives its place in the pattern, the code-point index of the construct at fault:
+  `invalid regex: nothing to repeat at position 3` for `ab**` (a bracket, a quantifier, an escape's backslash,
+  a group's `(`, a class's `[` or a bad range's first end).
+- `Bytes.decode` names the offset of the first byte it cannot decode, as reading a file or a BytesIO does, in
+  one message for every decode: `'utf-8' codec can't decode Bytes at byte 2: invalid UTF-8 byte sequence`,
+  `'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f` (they said `'utf-8' codec can't
+  decode: invalid UTF-8 byte sequence` and `'ascii' codec can't decode byte 0xc8`).
 - `Tensor.argmin` and `argmax` along an axis that has elements, of a tensor empty elsewhere (shape `[0, 3]`
   along axis 1), give an empty tensor, as `min` and `max` do; they threw `argmin/argmax of an empty tensor`.
 - `inspect` of a `Random` shows the defaults of `choices`, `gauss`, `normalvariate` and `expovariate`.

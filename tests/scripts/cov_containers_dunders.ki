@@ -151,11 +151,11 @@ assert seen == [1, 2, 3], "for over a list snapshots the starting length"
 
 # --- List HARDENING: bad input MUST raise the correct message ---------------
 assert "pop from empty List" in emsg(Function(): return [].pop()), "pop empty list message"
-assert "pop index out of range" in emsg(Function(): return [1].pop(5)), "pop out-of-range message"
+assert "List.pop index 5 out of range for length 1" == emsg(Function(): return [1].pop(5)), "pop out-of-range message"
 assert "remove: value not in List" in emsg(Function(): return [1, 2].remove(9)), "remove missing message"
 assert "index: value not in List" in emsg(Function(): return [1, 2].index(9)), "index missing message"
-assert "index out of range" in emsg(Function(): return [1][5]), "getitem oob message"
-assert "index out of range" in emsg(Function(): return [1][-5]), "getitem neg oob message"
+assert "List index 5 out of range for length 1" == emsg(Function(): return [1][5]), "getitem oob message"
+assert "List index -5 out of range for length 1" == emsg(Function(): return [1][-5]), "getitem neg oob message"
 assert "can only repeat List by an Integer" in emsg(Function(): return [1] * "x"), "repeat by non-int message"
 assert "can only concatenate List to List" in emsg(Function(): return [1] + 3), "concat non-list message"
 var sortmixed = Function():
@@ -380,9 +380,9 @@ var dmutrun = Function():
 assert not threw(dmutrun), "iterating a dict without mutation is fine"
 
 # --- Dict HARDENING ---------------------------------------------------------
-assert "pop: key not found" in emsg(Function(): return {"a": 1}.pop("z")), "pop missing no-default message"
+assert "pop: Dict has no key 'z'" == emsg(Function(): return {"a": 1}.pop("z")), "pop missing no-default message"
 assert "popitem: dictionary is empty" in emsg(Function(): return {}.popitem()), "popitem empty message"
-assert "key not found: z" in emsg(Function(): return {"a": 1}.remove("z")), "remove missing message"
+assert "remove: Dict has no key 'z'" == emsg(Function(): return {"a": 1}.remove("z")), "remove missing message"
 assert "Dict has no key 'z'" in emsg(Function(): return {"a": 1}["z"]), "getitem missing message"
 assert "unhashable type 'List'" in emsg(Function(): return {}[[1]]), "unhashable list key lookup"
 assert "unhashable type 'Set'" in emsg(Function(): return {Set(): 1}), "unhashable set key literal"

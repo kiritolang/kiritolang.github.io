@@ -1,0 +1,46 @@
+randint(5, 3) !! randint: empty range, a 5 is greater than b 3
+randint(0, -1) !! randint: empty range, a 0 is greater than b -1
+randint(MAX, MIN) !! randint: empty range, a 9223372036854775807 is greater than b -9223372036854775808
+randint(3, 3) -> 3
+randint(MIN, MIN) -> -9223372036854775808
+randrange(0) !! randrange: empty range, start 0, stop 0, step 1
+randrange(-3) !! randrange: empty range, start 0, stop -3, step 1
+randrange(5, 5) !! randrange: empty range, start 5, stop 5, step 1
+randrange(5, 0) !! randrange: empty range, start 5, stop 0, step 1
+randrange(0, 10, -1) !! randrange: empty range, start 0, stop 10, step -1
+randrange(MAX, MIN, 1) !! randrange: empty range, start 9223372036854775807, stop -9223372036854775808, step 1
+randrange(None, 0) !! randrange: empty range, start 0, stop 0, step 1
+randrange(1) -> 0
+randrange(4, 5) -> 4
+randrange(10, 9, -1) -> 10
+sample(pop, 6) !! sample: k 6 is out of range for a population of 5
+sample(pop, -1) !! sample: k -1 is out of range for a population of 5
+sample([], 1) !! sample: k 1 is out of range for a population of 0
+sample("abc", 4) !! sample: k 4 is out of range for a population of 3
+sample(pop, MAX) !! sample: k 9223372036854775807 is out of range for a population of 1
+sample(pop, MIN) !! sample: k -9223372036854775808 is out of range for a population of 1
+sample([], 0) -> []
+sorted(sample(pop, 5)) -> [10, 20, 30, 40, 50]
+randint(5, 3) !! randint: empty range, a 5 is greater than b 3
+randint(0, -1) !! randint: empty range, a 0 is greater than b -1
+randint(MAX, MIN) !! randint: empty range, a 9223372036854775807 is greater than b -9223372036854775808
+randint(3, 3) -> 3
+randint(MIN, MIN) -> -9223372036854775808
+randrange(0) !! randrange: empty range, start 0, stop 0, step 1
+randrange(-3) !! randrange: empty range, start 0, stop -3, step 1
+randrange(5, 5) !! randrange: empty range, start 5, stop 5, step 1
+randrange(5, 0) !! randrange: empty range, start 5, stop 0, step 1
+randrange(0, 10, -1) !! randrange: empty range, start 0, stop 10, step -1
+randrange(MAX, MIN, 1) !! randrange: empty range, start 9223372036854775807, stop -9223372036854775808, step 1
+randrange(None, 0) !! randrange: empty range, start 0, stop 0, step 1
+randrange(1) -> 0
+randrange(4, 5) -> 4
+randrange(10, 9, -1) -> 10
+sample(pop, 6) !! sample: k 6 is out of range for a population of 5
+sample(pop, -1) !! sample: k -1 is out of range for a population of 5
+sample([], 1) !! sample: k 1 is out of range for a population of 0
+sample("abc", 4) !! sample: k 4 is out of range for a population of 3
+sample(pop, MAX) !! sample: k 9223372036854775807 is out of range for a population of 1
+sample(pop, MIN) !! sample: k -9223372036854775808 is out of range for a population of 1
+sample([], 0) -> []
+sorted(sample(pop, 5)) -> [10, 20, 30, 40, 50]

@@ -35,8 +35,8 @@ assert "must not contain a NUL byte" in emsg(Function():
 
 # --- setenv: the OS-refused names surface a failure, never a silent success --------------------
 # POSIX setenv() rejects an empty name and a name containing '=' (EINVAL); the binding reports it.
-assert emsg(Function(): return sys.setenv("", "v")) == "setenv failed for ''", "setenv('') is rejected"
-assert emsg(Function(): return sys.setenv("a=b", "v")) == "setenv failed for 'a=b'", "setenv name with '=' is rejected"
+assert emsg(Function(): return sys.setenv("", "v")) == "setenv failed for '': invalid name (a name must be non-empty and hold no '=')", "setenv('') is rejected"
+assert emsg(Function(): return sys.setenv("a=b", "v")) == "setenv failed for 'a=b': invalid name (a name must be non-empty and hold no '=')", "setenv name with '=' is rejected"
 # a well-formed setenv still works (guards against the rejection above being over-broad).
 sys.setenv("KIRITO_SPEC_COV_SYS", "present")
 assert sys.getenv("KIRITO_SPEC_COV_SYS") == "present", "a valid setenv round-trips"

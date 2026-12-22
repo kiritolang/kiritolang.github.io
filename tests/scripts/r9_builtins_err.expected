@@ -38,7 +38,7 @@ threw: reversed expects an iterable, got 'None'
 threw: type 'String' does not support the binary operator '<' with 'Integer'
 threw: sorted() argument is not iterable, got 'Integer'
 threw: sorted() argument is not iterable, got 'None'
-threw 2 times: sum expects numbers
+threw 2 times: sum expects numbers, got 'String'
 threw: sum() argument is not iterable, got 'Integer'
 threw: sum() argument is not iterable, got 'None'
 threw: min() arg is an empty sequence
@@ -48,8 +48,8 @@ threw: min() argument is not iterable, got 'None'
 threw: all expects an iterable, got 'Integer'
 threw: any expects an iterable, got 'None'
 threw 3 times: abs expects a number
-threw: cannot round infinity to Integer
-threw: cannot round NaN to Integer
+threw: round: cannot convert infinity to Integer
+threw: round: cannot convert NaN to Integer
 threw 2 times: round expects a number
 threw: round ndigits must be an Integer
 threw: integer division by zero

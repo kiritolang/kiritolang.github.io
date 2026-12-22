@@ -153,8 +153,8 @@ text-mode file read, standard input, a BytesIO's text, a process's output withou
 response's `text`, status line and headers, environment variables, the names `path.listdir` and `path.walk`
 return, the command-line arguments, `net.unquote` and `net.parseqs`, and Strings loaded by `dump` or `serialize`
 throw `'utf-8' codec can't decode <source> at byte <n>: invalid UTF-8 byte sequence` on bytes that are not
-UTF-8, as `Bytes.decode()` does (its message names no source: `'utf-8' codec can't decode: invalid UTF-8 byte
-sequence`); `<source>` says where they came from. Read such data as [`Bytes`](#bytes) and
+UTF-8, as `Bytes.decode()` does (its `<source>` is `Bytes`); `<source>` says where they came from, and `<n>` is
+the offset of the first byte that is not UTF-8. Read such data as [`Bytes`](#bytes) and
 decode it with the encoding it is in. Nothing makes a String of other bytes: binary results, such as those of
 [`zlib`](stdlib.html#zlib) and [`gzip`](stdlib.html#gzip), are Bytes.
 

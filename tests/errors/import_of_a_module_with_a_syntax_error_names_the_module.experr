@@ -1,3 +1,3 @@
 line 7, in <module>
 line 6, in load
-imported_module_with_a_syntax_error_helper.ki:3:1: error: expected an expression
+imported_module_with_a_syntax_error_helper.ki:2:14: error: '(' was never closed

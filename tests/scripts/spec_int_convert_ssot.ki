@@ -21,7 +21,7 @@ assert throwsMsg(Function(): return Integer(-math.inf), "cannot convert infinity
 assert throwsMsg(Function(): return Integer(1e300), "out of Integer range"), "Integer(1e300)"
 
 # round() keeps its rounding-specific wording but shares the same boundary predicate.
-assert throwsMsg(Function(): return round(math.nan), "cannot round NaN"), "round(nan)"
+assert throwsMsg(Function(): return round(math.nan), "round: cannot convert NaN to Integer"), "round(nan)"
 assert throwsMsg(Function(): return round(1e300), "out of Integer range"), "round(1e300)"
 
 # In-range conversions still work (9e18 < 2^63).

@@ -96,14 +96,28 @@ inline void gcWriteBarrier(ObjectArena& arena, Object* container, Handle value, 
 
 // kMaxRepeat (the ~256 MB repetition/padding cap) is defined in common.hpp so bytes.hpp shares it.
 
+// Read a String or an Integer argument of a String or List method, or throw argTypeError naming the method and the
+// parameter ("find start expected Integer, got 'String'"). The name is put together only for the error: these run on
+// every call of a search method.
+inline const std::string& asStr(KiritoVM& vm, Handle h, std::string_view method, std::string_view param) {
+    const Object& o = vm.arena().deref(h);
+    if (o.kind() != ValueKind::String)
+        throw argTypeError(std::string(method) + " " + std::string(param), "String", o.typeName());
+    return static_cast<const StrVal&>(o).value();
+}
+inline int64_t asInteger(KiritoVM& vm, Handle h, std::string_view method, std::string_view param) {
+    const Object& o = vm.arena().deref(h);
+    if (o.kind() != ValueKind::Integer)
+        throw argTypeError(std::string(method) + " " + std::string(param), "Integer", o.typeName());
+    return static_cast<const IntVal&>(o).value();
+}
+
 // The code points ljust/rjust/center/zfill add to `s` for the width argument a[0]: zero when the
 // width does not exceed the length. A negative width is refused rather than read as "no padding", and
 // the width is range-checked before any arithmetic, so no width can overflow the subtraction.
 inline std::size_t paddingNeeded(KiritoVM& vm, std::span<const Handle> a, const std::string& op,
                                  const std::string& s) {
-    if (a.empty() || vm.arena().deref(a[0]).kind() != ValueKind::Integer)
-        throw KiritoError(op + " expects an Integer width");
-    const int64_t width = static_cast<const IntVal&>(vm.arena().deref(a[0])).value();
+    const int64_t width = asInteger(vm, a[0], op, "width");
     if (width < 0) throw KiritoError(op + ": width must be non-negative, got " + std::to_string(width));
     if (static_cast<uint64_t>(width) > kMaxRepeat) throw KiritoError(op + " width too large");
     const std::size_t length = utf8Length(s);
@@ -491,14 +505,15 @@ inline Handle StrVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
 // --- Collection out-of-line members ----------------------------------------------------------
 
 // Resolve an Integer key against a sequence length, supporting negative indices (count from the end).
-inline std::size_t sequenceIndex(KiritoVM& vm, std::size_t size, Handle key) {
+// `sequence` is the sequence's type name, for the errors.
+inline std::size_t sequenceIndex(KiritoVM& vm, const std::string& sequence, std::size_t size, Handle key) {
     const Object& k = vm.arena().deref(key);
     if (k.kind() != ValueKind::Integer)
-        throw KiritoError("index must be Integer, not '" + k.typeName() + "'");
-    int64_t i = static_cast<const IntVal&>(k).value();
-    int64_t n = static_cast<int64_t>(size);
-    if (i < 0) i += n;
-    if (i < 0 || i >= n) throw KiritoError("index out of range");
+        throw KiritoError(sequence + " index must be Integer, not '" + k.typeName() + "'");
+    const int64_t given = static_cast<const IntVal&>(k).value();
+    const int64_t n = static_cast<int64_t>(size);
+    const int64_t i = given < 0 ? given + n : given;
+    if (i < 0 || i >= n) throw indexOutOfRange(sequence, given, size);
     return static_cast<std::size_t>(i);
 }
 
@@ -620,7 +635,7 @@ inline std::string emptyExtremumError(bool wantMax) {
 inline Handle ListVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     Handle k = singleKey(*this, keys);
     if (const auto sliced = sliceByValue(vm, *this, k)) return *sliced;
-    return elems[sequenceIndex(vm, elems.size(), k)];
+    return elems[sequenceIndex(vm, "List", elems.size(), k)];
 }
 inline void ListVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) {
     Handle k = singleKey(*this, keys);
@@ -655,7 +670,7 @@ inline void ListVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle 
         }
         return;
     }
-    setElem(vm.arena(), sequenceIndex(vm, elems.size(), k), value);
+    setElem(vm.arena(), sequenceIndex(vm, "List", elems.size(), k), value);
 }
 inline Handle ListVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
     const Object& b = vm.arena().deref(rhs);
@@ -722,11 +737,11 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 int64_t idx = static_cast<int64_t>(list.elems.size()) - 1;
                 if (!a.empty()) {
                     const Object& o = vm.arena().deref(a[0]);
-                    if (o.kind() != ValueKind::Integer) throw KiritoError("pop index must be an Integer");
-                    idx = static_cast<const IntVal&>(o).value();
-                    if (idx < 0) idx += static_cast<int64_t>(list.elems.size());
+                    if (o.kind() != ValueKind::Integer) throw argTypeError("pop index", "Integer", o.typeName());
+                    const int64_t given = static_cast<const IntVal&>(o).value();
+                    idx = given < 0 ? given + static_cast<int64_t>(list.elems.size()) : given;
                     if (idx < 0 || idx >= static_cast<int64_t>(list.elems.size()))
-                        throw KiritoError("pop index out of range");
+                        throw indexOutOfRange("List.pop", given, list.elems.size());
                 }
                 Handle v = list.elems[static_cast<std::size_t>(idx)];
                 const bool atEnd = idx + 1 == static_cast<int64_t>(list.elems.size());
@@ -801,7 +816,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
         return makeMethod(vm,
             "insert", {"index", "item"}, [self, self_list](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 auto& list = self_list(vm, self);
-                int64_t i = argInt(vm, a[0], "insert");  // checked: a non-Integer index is a clean error, not a bad downcast
+                int64_t i = asInteger(vm, a[0], "insert", "index");  // checked: a non-Integer index is a clean error, not a bad downcast
                 if (i < 0) i += static_cast<int64_t>(list.elems.size());
                 if (i < 0) i = 0;
                 if (i > static_cast<int64_t>(list.elems.size())) i = static_cast<int64_t>(list.elems.size());
@@ -837,14 +852,14 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
                 for (Handle h : snap) rs.add(h);
                 // Optional [start[, end]] search window (negatives count from the end).
                 int64_t n = static_cast<int64_t>(snap.size()), start = 0, end = n;
-                auto clampIdx = [&](Handle h, int64_t dflt) {
+                auto clampIdx = [&](Handle h, int64_t dflt, const char* who) {
                     if (vm.arena().deref(h).kind() == ValueKind::None) return dflt;
-                    int64_t k = argInt(vm, h, "index");
+                    int64_t k = asInteger(vm, h, "index", who);
                     if (k < 0) k += n;
                     return k < 0 ? int64_t{0} : k > n ? n : k;
                 };
-                if (a.size() > 1) start = clampIdx(a[1], 0);
-                if (a.size() > 2) end = clampIdx(a[2], n);
+                if (a.size() > 1) start = clampIdx(a[1], 0, "start");
+                if (a.size() > 2) end = clampIdx(a[2], n, "end");
                 for (int64_t i = start; i < end; ++i)
                     if (kiEquals(vm, snap[static_cast<std::size_t>(i)], a[0]))
                         return vm.makeInt(i);
@@ -968,14 +983,14 @@ inline Handle DictVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
         return bindReq("pop", 1, {"key", "default"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (const auto value = dict(vm, self).take(vm.arena(), a[0])) return *value;
             if (a.size() > 1) return a[1];
-            throw KiritoError("pop: key not found");
+            throw dictMissingKey(vm.stringify(a[0]), "pop");
         });
     if (name == "remove")
         return bindReq("remove", 1, {"key"}, [self, dict](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // Like pop, throw on a missing key (the doc says "throws if absent; like pop but
             // returns nothing"). DictVal::remove returns a bool telling whether anything was deleted.
             if (!dict(vm, self).remove(vm.arena(), a[0]))
-                throw KiritoError("key not found: " + vm.stringify(a[0]));
+                throw dictMissingKey(vm.stringify(a[0]), "remove");
             return vm.none();
         });
     if (name == "copy")
@@ -1206,11 +1221,11 @@ inline Handle SetVal::binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) {
 inline Handle StrVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     if (const auto sliced = sliceByValue(vm, *this, singleKey(*this, keys))) return *sliced;
     if (isAscii()) {  // O(1): code-point index == byte index
-        std::size_t i = sequenceIndex(vm, value_.size(), singleKey(*this, keys));
+        std::size_t i = sequenceIndex(vm, "String", value_.size(), singleKey(*this, keys));
         return detail::makeKnownString(vm, value_.substr(i, 1));
     }
     const auto& starts = codePointStarts();  // cached
-    std::size_t i = sequenceIndex(vm, starts.size(), singleKey(*this, keys));
+    std::size_t i = sequenceIndex(vm, "String", starts.size(), singleKey(*this, keys));
     std::size_t b = starts[i];
     std::size_t e = (i + 1 < starts.size()) ? starts[i + 1] : value_.size();
     return detail::makeKnownString(vm, value_.substr(b, e - b));
@@ -1260,12 +1275,6 @@ inline bool StrVal::contains(KiritoVM& vm, Handle value) {
     return value_.find(static_cast<const StrVal&>(o).value()) != std::string::npos;
 }
 
-// Read a String argument or throw.
-inline const std::string& asStr(KiritoVM& vm, Handle h, const char* what) {
-    const Object& o = vm.arena().deref(h);
-    if (o.kind() != ValueKind::String) throw KiritoError(std::string(what) + " requires a String");
-    return static_cast<const StrVal&>(o).value();
-}
 
 // Map a code-point index (negative counts from the end, out-of-range clamps) to a byte offset and
 // back, for the positions of the search methods. Both use the String's cached offsets, so that a loop
@@ -1328,15 +1337,16 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     // The part of the String that the optional [start[, end]] arguments (args[from] onward) select, and
     // its byte offset. None if the start lies past the end: not even "" is found there.
     using Window = std::optional<std::pair<std::string_view, std::size_t>>;
-    auto window = [](KiritoVM& vm, std::span<const Handle> a, std::size_t from, const StrVal& s) -> Window {
+    auto window = [](KiritoVM& vm, std::span<const Handle> a, std::size_t from, const StrVal& s,
+                     std::string_view method) -> Window {
         std::size_t lo = 0, hi = s.value().size();
         if (a.size() > from && vm.arena().deref(a[from]).kind() != ValueKind::None) {
-            const int64_t start = argInt(vm, a[from], "start");
+            const int64_t start = asInteger(vm, a[from], method, "start");
             if (start > byteToCpIndex(s, hi)) return std::nullopt;
             lo = cpIndexToByte(s, start);
         }
         if (a.size() > from + 1 && vm.arena().deref(a[from + 1]).kind() != ValueKind::None)
-            hi = cpIndexToByte(s, argInt(vm, a[from + 1], "end"));
+            hi = cpIndexToByte(s, asInteger(vm, a[from + 1], method, "end"));
         if (hi < lo) return std::nullopt;
         return std::pair(std::string_view(s.value()).substr(lo, hi - lo), lo);
     };
@@ -1352,7 +1362,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "encode")
         return bind("encode", {"encoding"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             std::string enc = "utf-8";
-            if (!a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None) enc = asStr(vm, a[0], "encode");
+            if (!a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None) enc = asStr(vm, a[0], "encode", "encoding");
             return vm.alloc(std::make_unique<BytesVal>(bytesutil::encode(recv(vm, self), enc)));
         });
     // apply(fn) — a new String with `fn` applied to each character (fn takes/returns a String).
@@ -1367,7 +1377,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 RootScope rs(vm);                            // root the per-char arg + result across the call
                 std::array<Handle, 1> args{rs.add(detail::makeKnownString(vm, s.substr(b, e - b)))};
                 const Object& r = vm.arena().deref(rs.add(vm.arena().deref(fn).call(vm, args)));
-                if (r.kind() != ValueKind::String) throw KiritoError("String apply: result must be a String");
+                if (r.kind() != ValueKind::String) throw argTypeError("String apply result", "String", r.typeName());
                 out += static_cast<const StrVal&>(r).value();
             }
             return detail::makeKnownString(vm, std::move(out));
@@ -1388,7 +1398,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             // Match by CODE POINT (not byte) so a multibyte char in `chars` can't peel a shared
             // continuation byte off a multibyte char in `s` and corrupt the UTF-8.
             bool hasChars = !a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None;
-            std::string chars = hasChars ? asStr(vm, a[0], method.c_str()) : std::string();
+            std::string chars = hasChars ? asStr(vm, a[0], method, "chars") : std::string();
             std::vector<unsigned> stripCps;
             if (hasChars) for (std::size_t st : utf8Starts(chars)) stripCps.push_back(utf8DecodeAt(chars, st));
             auto isTrim = [&](unsigned cp) {
@@ -1407,26 +1417,26 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "startswith")
         return bindReq("startswith", 1, {"prefix", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
-            const std::string& p = asStr(vm, a[0], "startswith");
-            const Window in = window(vm, a, 1, s);
+            const std::string& p = asStr(vm, a[0], "startswith", "prefix");
+            const Window in = window(vm, a, 1, s, "startswith");
             return vm.makeBool(in && in->first.starts_with(p));
         });
     if (name == "endswith")
         return bindReq("endswith", 1, {"suffix", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
-            const std::string& p = asStr(vm, a[0], "endswith");
-            const Window in = window(vm, a, 1, s);
+            const std::string& p = asStr(vm, a[0], "endswith", "suffix");
+            const Window in = window(vm, a, 1, s, "endswith");
             return vm.makeBool(in && in->first.ends_with(p));
         });
     if (name == "replace")
         return bindReq("replace", 2, {"old", "new", "count"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
             std::string s = recv(vm, self);
-            const std::string& from = asStr(vm, a[0], "replace");
-            const std::string& to = asStr(vm, a[1], "replace");
+            const std::string& from = asStr(vm, a[0], "replace", "old");
+            const std::string& to = asStr(vm, a[1], "replace", "new");
             // Optional count: replace at most that many occurrences (a negative or None means all).
             int64_t count = -1;
             if (a.size() > 2 && vm.arena().deref(a[2]).kind() != ValueKind::None)
-                count = argInt(vm, a[2], "replace");
+                count = asInteger(vm, a[2], "replace", "count");
             // An empty pattern matches at every code-point boundary (so the replacement is interleaved
             // between characters and at both ends); any other matches left to right without overlap.
             // Visits the byte offsets of the first `count` matches (all for a negative count).
@@ -1465,8 +1475,8 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "count")
         return bindReq("count", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
-            const std::string& sub = asStr(vm, a[0], "count");
-            const Window in = window(vm, a, 1, s);
+            const std::string& sub = asStr(vm, a[0], "count", "sub");
+            const Window in = window(vm, a, 1, s, "count");
             if (!in) return vm.makeInt(0);
             const auto [text, lo] = *in;
             // The empty string occurs at every code-point boundary (so "abc".count("") == 4: before each
@@ -1480,8 +1490,8 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "find")
         return bindReq("find", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
-            const std::string& sub = asStr(vm, a[0], "find");
-            const Window in = window(vm, a, 1, s);
+            const std::string& sub = asStr(vm, a[0], "find", "sub");
+            const Window in = window(vm, a, 1, s, "find");
             const std::size_t at = in ? in->first.find(sub) : std::string_view::npos;
             return vm.makeInt(at == std::string_view::npos ? -1 : byteToCpIndex(s, in->second + at));
         });
@@ -1495,7 +1505,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             int64_t maxsplit = -1;
             std::size_t maxIdx = noSep ? (a.empty() ? 0 : 1) : 1;
             if (a.size() > maxIdx && vm.arena().deref(a[maxIdx]).kind() != ValueKind::None)
-                maxsplit = argInt(vm, a[maxIdx], "split");
+                maxsplit = asInteger(vm, a[maxIdx], "split", "maxsplit");
             // Root the result list ONCE (not each field): with card marking the promoted list's
             // minor rescan is O(new fields), so a big split no longer walks an O(N) tempRoots set.
             RootScope rs(vm);
@@ -1521,7 +1531,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                     ++splits;
                 }
             } else {
-                const std::string& sep = asStr(vm, a[0], "split");
+                const std::string& sep = asStr(vm, a[0], "split", "sep");
                 if (sep.empty()) throw KiritoError("empty separator");
                 std::size_t pos, prev = 0;
                 while (!reached() && (pos = s.find(sep, prev)) != std::string::npos) {
@@ -1541,7 +1551,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
             // The source may be lazy, so the final size is unknown up front: each piece is checked
             // against the cap before it is appended, so the text never grows past the cap.
             streamIterate(vm, a[0], "join expects an iterable", [&](Handle h) {  // streams a lazy source
-                const std::string& item = asStr(vm, h, "join");
+                const std::string& item = asStr(vm, h, "join", "element");
                 const uint64_t grown = static_cast<uint64_t>(out.size()) + (first ? 0 : sep.size()) + item.size();
                 if (grown > kMaxRepeat) throw KiritoError("join result too large");
                 if (!first) out += sep;
@@ -1564,15 +1574,20 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                     if (close == std::string::npos) throw KiritoError("unmatched '{' in format string");
                     std::string spec = tmpl.substr(i + 1, close - i - 1);
                     std::size_t idx;
+                    // The field as written (an explicit one may not fit any integer), else the automatic index.
+                    const auto outOfRange = [&] {
+                        return KiritoError("format index " + (spec.empty() ? std::to_string(idx) : spec) +
+                                           " out of range for " + std::to_string(a.size()) + " argument(s)");
+                    };
                     if (spec.empty()) {
                         idx = auto_i++;
                     } else {
                         for (char ch : spec)
                             if (ch < '0' || ch > '9') throw KiritoError("format field must be an index");
                         try { idx = toSize(std::stoull(spec)); }
-                        catch (const std::out_of_range&) { throw KiritoError("format index out of range"); }
+                        catch (const std::out_of_range&) { throw outOfRange(); }
                     }
-                    if (idx >= a.size()) throw KiritoError("format index out of range");
+                    if (idx >= a.size()) throw outOfRange();
                     used[idx] = true;
                     out += vm.stringify(a[idx]);
                     i = close;
@@ -1594,8 +1609,8 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "index")
         return bindReq("index", 1, {"sub", "start", "end"}, [self, recvStr, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
-            const std::string& sub = asStr(vm, a[0], "index");
-            const Window in = window(vm, a, 1, s);
+            const std::string& sub = asStr(vm, a[0], "index", "sub");
+            const Window in = window(vm, a, 1, s, "index");
             const std::size_t at = in ? in->first.find(sub) : std::string_view::npos;
             if (at == std::string_view::npos) throw KiritoError("substring not found");
             return vm.makeInt(byteToCpIndex(s, in->second + at));
@@ -1604,8 +1619,9 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         bool raise = name == "rindex";
         return bindReq(std::string(name), 1, {"sub", "start", "end"}, [self, recvStr, raise, window](KiritoVM& vm, std::span<const Handle> a) {
             const StrVal& s = recvStr(vm, self);
-            const std::string& sub = asStr(vm, a[0], raise ? "rindex" : "rfind");
-            const Window in = window(vm, a, 1, s);
+            const std::string_view method = raise ? "rindex" : "rfind";
+            const std::string& sub = asStr(vm, a[0], method, "sub");
+            const Window in = window(vm, a, 1, s, method);
             const std::size_t at = in ? in->first.rfind(sub) : std::string_view::npos;
             if (at == std::string_view::npos) {
                 if (raise) throw KiritoError("substring not found");
@@ -1653,14 +1669,14 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     if (name == "removeprefix")
         return bindReq("removeprefix", 1, {"prefix"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& s = recv(vm, self);
-            const std::string& p = asStr(vm, a[0], "removeprefix");
+            const std::string& p = asStr(vm, a[0], "removeprefix", "prefix");
             if (s.size() >= p.size() && s.compare(0, p.size(), p) == 0) return detail::makeKnownString(vm, s.substr(p.size()));
             return detail::makeKnownString(vm, s);
         });
     if (name == "removesuffix")
         return bindReq("removesuffix", 1, {"suffix"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) {
             const std::string& s = recv(vm, self);
-            const std::string& p = asStr(vm, a[0], "removesuffix");
+            const std::string& p = asStr(vm, a[0], "removesuffix", "suffix");
             if (!p.empty() && s.size() >= p.size() && s.compare(s.size() - p.size(), p.size(), p) == 0)
                 return detail::makeKnownString(vm, s.substr(0, s.size() - p.size()));
             return detail::makeKnownString(vm, s);
@@ -1671,7 +1687,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         return bindReq(op, 1, {"width", "fillchar"}, [self, recv, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
             const std::size_t pad = paddingNeeded(vm, a, op, s);
-            std::string fill = a.size() > 1 ? asStr(vm, a[1], op.c_str()) : " ";
+            std::string fill = a.size() > 1 ? asStr(vm, a[1], op, "fillchar") : " ";
             if (utf8Length(fill) != 1) throw KiritoError(op + " fill must be a single character");
             if (pad == 0) return detail::makeKnownString(vm, s);
             // The width bound is a CODE-POINT count, but a fill char is up to 4 UTF-8 bytes, so
@@ -1703,7 +1719,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         bool right = name == "rpartition";
         return bindReq(std::string(name), 1, {"sep"}, [self, recv, right](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
-            const std::string& sep = asStr(vm, a[0], right ? "rpartition" : "partition");
+            const std::string& sep = asStr(vm, a[0], right ? "rpartition" : "partition", "sep");
             if (sep.empty()) throw KiritoError("empty separator");
             std::size_t pos = right ? s.rfind(sep) : s.find(sep);
             RootScope rs(vm);
@@ -1734,13 +1750,13 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
                 for (Handle e : static_cast<const ListVal&>(arg).elems) {
                     const Object& eo = vm.arena().deref(e);
                     if (eo.kind() != ValueKind::String)
-                        throw KiritoError("levenshtein: the List must contain only Strings");
+                        throw KiritoError("levenshtein: the List must contain only Strings, got '" + eo.typeName() + "'");
                     out->elems.push_back(rs.add(vm.makeInt(
                         levenshteinDistance(src, strCodepoints(static_cast<const StrVal&>(eo).value())))));
                 }
                 return vm.alloc(std::move(out));
             }
-            throw KiritoError("levenshtein expects a String or a List of Strings");
+            throw KiritoError("levenshtein expects a String or a List of Strings, got '" + vm.arena().deref(a[0]).typeName() + "'");
         });
     return Object::getAttr(vm, self, name);
 }
@@ -3536,10 +3552,10 @@ public:
         if (const auto sliced = sliceByValue(vm, *this, k)) return *sliced;
         const Object& ko = vm.arena().deref(k);
         if (ko.kind() != ValueKind::Integer) throw KiritoError("range indices must be Integers or a Slice");
-        int64_t i = static_cast<const IntVal&>(ko).value();
-        int64_t n = static_cast<int64_t>(count());
-        if (i < 0) i += n;
-        if (i < 0 || i >= n) throw KiritoError("range index out of range");
+        const int64_t given = static_cast<const IntVal&>(ko).value();
+        const int64_t n = static_cast<int64_t>(count());
+        const int64_t i = given < 0 ? given + n : given;
+        if (i < 0 || i >= n) throw indexOutOfRange("range", given, count());
         return vm.makeInt(at(static_cast<uint64_t>(i)));
     }
     std::optional<std::vector<Handle>> iterate(KiritoVM& vm) override {
@@ -4056,10 +4072,7 @@ inline void KiritoVM::installBuiltins() {
             return vm.makeFloat(roundToDecimalPlaces(x, nd));
         }
         if (xo.kind() == ValueKind::Integer) return a[0];   // a Float could not hold every Integer
-        if (std::isnan(x)) throw KiritoError("cannot round NaN to Integer");
-        if (std::isinf(x)) throw KiritoError("cannot round infinity to Integer");
-        if (!doubleFitsInt64(x)) throw KiritoError("rounded value out of Integer range");
-        return vm.makeInt(static_cast<int64_t>(roundHalfAwayFromZero(x)));  // round(x) -> Integer
+        return vm.makeInt(toInt64Checked(roundHalfAwayFromZero(x), "round"));  // round(x) -> Integer
     });
     // range is variadic by position (range(stop) / range(start, stop) / range(start, stop, step))
     // but also names its three parameters: start, stop (alias end), and step. Positionals bind by the
@@ -4159,6 +4172,11 @@ inline void KiritoVM::installBuiltins() {
             if (!fits) throwIntegerOverflow("sum of the Integers");
             return vm.makeInt(static_cast<int64_t>(low));
         };
+        // A value type that may add to a number (BigInt, Complex, a class with `_add_`): an Instance, but not Bytes,
+        // which is one too and adds only to Bytes; sum concatenates nothing.
+        auto isNumericLike = [](const Object& o) {
+            return o.kind() == ValueKind::Instance && dynamic_cast<const BytesVal*>(&o) == nullptr;
+        };
         if (a.size() > 1) {  // optional start value (default 0)
             const Object& st = vm.arena().deref(a[1]);
             if (st.kind() == ValueKind::Float) { isFloat = true; f = static_cast<const FloatVal&>(st).value(); }   // -0.0 stays
@@ -4166,8 +4184,8 @@ inline void KiritoVM::installBuiltins() {
             // A non-scalar start only seeds the generic fold if it is a numeric-like value type
             // (BigInt/Complex/user `_add_`, all ValueKind::Instance). A String/List/Bytes start is
             // rejected — sum concatenates nothing (the deliberate "no list start concat" contract).
-            else if (st.kind() == ValueKind::Instance) { generic = true; gRoots[0] = a[1]; }
-            else throw KiritoError("sum start must be a number");
+            else if (isNumericLike(st)) { generic = true; gRoots[0] = a[1]; }
+            else throw KiritoError("sum start must be a number, got '" + st.typeName() + "'");
         }
         streamIterate(vm, a[0], "sum() argument is not iterable", [&](Handle h) {
             const Object& o = vm.arena().deref(h);
@@ -4175,7 +4193,7 @@ inline void KiritoVM::installBuiltins() {
             if (!generic) {
                 if (k == ValueKind::Float) { addFloat(static_cast<const FloatVal&>(o).value()); return true; }
                 if (k == ValueKind::Integer) { addInteger(static_cast<const IntVal&>(o).value()); return true; }
-                if (k == ValueKind::Instance) {
+                if (isNumericLike(o)) {
                     // First non-scalar numeric (BigInt/Complex/user `_add_`): fold the accumulated scalar
                     // INTO it (the native type must be on the LEFT — arithmetic dispatches on the left
                     // operand and reals coerce to it).
@@ -4185,14 +4203,14 @@ inline void KiritoVM::installBuiltins() {
                     gRoots[1] = Handle{};
                     return true;
                 }
-                throw KiritoError("sum expects numbers");   // String/List/Bytes/… — preserve the contract
+                throw KiritoError("sum expects numbers, got '" + o.typeName() + "'");   // String/List/Bytes/…: the contract
             }
             // generic mode: fold numbers and numeric value types; reject everything else the same way.
-            if (k == ValueKind::Float || k == ValueKind::Integer || k == ValueKind::Instance) {
+            if (k == ValueKind::Float || k == ValueKind::Integer || isNumericLike(o)) {
                 gRoots[0] = applyBinaryOp(vm, BinOp::Add, gRoots[0], h);   // acc (native) + element
                 return true;
             }
-            throw KiritoError("sum expects numbers");
+            throw KiritoError("sum expects numbers, got '" + o.typeName() + "'");
         });
         return generic ? gRoots[0] : scalarHandle();
     });

@@ -1,3 +1,3 @@
-error_after_a_caught_deserialization_compile_error_has_its_own_traceback.ki:10:31: error: index out of range
+error_after_a_caught_deserialization_compile_error_has_its_own_traceback.ki:10:31: error: List index 5 out of range for length 1
 line 11, in <module>
 line 10, in h

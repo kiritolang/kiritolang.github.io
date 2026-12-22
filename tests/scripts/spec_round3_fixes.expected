@@ -35,7 +35,7 @@ True
 True
 True
 True
-throws: read expected Integer, got 'Float'
+throws: read size expected Integer, got 'Float'
 throws: seek: whence must be 0 (set), 1 (cur), or 2 (end)
 True
 True

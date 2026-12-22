@@ -28,7 +28,7 @@ True
 
 example.com
 80
-key not found: missing
+remove: Dict has no key 'missing'
 {}
 True
 True
@@ -50,14 +50,14 @@ True
 [5.0, 7.0, 9.0]
 [2.0, 2.0]
 21.0
-axis out of range
-axis out of range
+sum: axis -3 is out of range for a tensor of rank 2
+sum: axis 2 is out of range for a tensor of rank 2
 hé
 café
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
-'utf-8' codec can't decode: invalid UTF-8 byte sequence
-'ascii' codec can't decode byte 0xc8
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+'utf-8' codec can't decode Bytes at byte 0: invalid UTF-8 byte sequence
+'ascii' codec can't decode Bytes at byte 0: byte 0xc8 is above 0x7f
 1
 1
 5

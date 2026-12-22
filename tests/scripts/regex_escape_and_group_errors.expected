@@ -1,10 +1,10 @@
-(?x): invalid regex: unsupported (?...) group
-(?#c): invalid regex: unsupported (?...) group
-(?P=n): invalid regex: named backreferences are not supported
-\ud800: invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
-\udfff: invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
-\U0000d800: invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
-\U00110000: invalid regex: escape value out of range (above U+10FFFF)
-[\ud800]: invalid regex: escape is a UTF-16 surrogate (not a scalar code point)
+(?x): invalid regex: unsupported (?...) group at position 0
+(?#c): invalid regex: unsupported (?...) group at position 0
+(?P=n): invalid regex: named backreferences are not supported at position 8
+\ud800: invalid regex: escape is a UTF-16 surrogate (not a scalar code point) at position 0
+\udfff: invalid regex: escape is a UTF-16 surrogate (not a scalar code point) at position 0
+\U0000d800: invalid regex: escape is a UTF-16 surrogate (not a scalar code point) at position 0
+\U00110000: invalid regex: escape value out of range (above U+10FFFF) at position 0
+[\ud800]: invalid regex: escape is a UTF-16 surrogate (not a scalar code point) at position 1
 \uD7FF ok: [0, 1]
 \U0001F600 ok: [1, 3]

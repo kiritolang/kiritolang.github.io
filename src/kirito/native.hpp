@@ -16,17 +16,23 @@
 
 namespace kirito {
 
+// The one wrong-argument message of the "expects" form: `who` (the function, and the parameter when it takes several)
+// expects `want` ("a String or Bytes"), and the type it got is named — `md5 expects a String or Bytes, got 'Integer'`.
+[[noreturn]] inline void throwArgExpects(std::string_view who, const char* want, const Object& got) {
+    throw KiritoError(std::string(who) + " expects " + want + ", got '" + got.typeName() + "'");
+}
+
 // Shared argument-extraction helpers for native functions/modules — one place to dereference a
 // Handle and type-check it, so modules don't each reimplement asStr/asInt (DRY). `who` names the
 // caller for the error message.
 inline const std::string& argString(KiritoVM& vm, Handle h, const char* who) {
     const Object& o = vm.arena().deref(h);
-    if (o.kind() != ValueKind::String) throw KiritoError(std::string(who) + " expects a String");
+    if (o.kind() != ValueKind::String) throwArgExpects(who, "a String", o);
     return static_cast<const StrVal&>(o).value();
 }
 inline int64_t argInt(KiritoVM& vm, Handle h, const char* who) {
     const Object& o = vm.arena().deref(h);
-    if (o.kind() != ValueKind::Integer) throw KiritoError(std::string(who) + " expects an Integer");
+    if (o.kind() != ValueKind::Integer) throwArgExpects(who, "an Integer", o);
     return static_cast<const IntVal&>(o).value();
 }
 // A Kirito String is byte-transparent, so it can hold an embedded NUL — but the OS filesystem APIs

@@ -1,0 +1,31 @@
+# A child stopped by its time limit names the program (createprocess) or the command (shell) and the limit, as it
+# was given (0.25, 1): `process timed out` said neither, so a program running several children could not tell which
+# one hung. The child is this interpreter running a sleeping script, shown as <ki> and <script>; a child that ends
+# within its limit still returns its result, and the limit does not wait out the sleep.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var time = import("time")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var dir = kc.scratch("timeout_message")
+var sleeper = path.join(dir, "sleeper.ki")
+with io.open(sleeper, "w") as f:
+    f.write("var time = import(\"time\")\ntime.sleep(30)\n")
+var quick = path.join(dir, "quick.ki")
+with io.open(quick, "w") as f:
+    f.write("var io = import(\"io\")\nio.print(\"done\")\n")
+var command = "\"" + path.executable + "\"" + kc.flagtext + " \"" + sleeper + "\""
+var show = Function(label, f):
+    var started = time.monotonic()
+    try:
+        io.print(label, "returned", f())
+    catch as e:
+        io.print(label, "->", String(e).replace(command, "<command>").replace(path.executable, "<ki>"))
+    io.print("  stopped at once", time.monotonic() - started < 15)
+
+show("createprocess Float limit", Function(): return sys.createprocess(kc.command + [sleeper], timeout = 0.25))
+show("createprocess Integer limit", Function(): return sys.createprocess(kc.command + [sleeper], timeout = 1))
+show("shell Float limit", Function(): return sys.shell(command, timeout = 0.25))
+show("within the limit", Function(): return sys.createprocess(kc.command + [quick], timeout = 60)["stdout"].strip())
+show("no limit (0)", Function(): return sys.createprocess(kc.command + [quick], timeout = 0)["code"])
+discard path.rmtree(dir)

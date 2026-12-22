@@ -180,7 +180,7 @@ with io.open(wl, "r") as f:
     assert f.read() == "abc", "writelines over a String writes each character"
 with io.open(wl, "w") as f:
     assert raises(Function(): return f.writelines(42), "writelines: argument must be iterable, got 'Integer'"), "writelines rejects a non-iterable"
-    assert raises(Function(): return f.writelines([1, 2]), "writelines expects a String or Bytes"), "writelines rejects non-String/Bytes items"
+    assert raises(Function(): return f.writelines([1, 2]), "writelines expects a String or Bytes, got 'Integer'"), "writelines rejects non-String/Bytes items"
 
 # ============================================================ binary round-trip incl. NUL + high bytes
 var bin = P("blob.bin")
@@ -242,7 +242,7 @@ assert path.join("a", "") == "a/", "a trailing empty component still emits one s
 assert path.join("a", "", "b") == "a/b", "an empty middle component collapses"
 assert path.join("solo") == "solo", "a single component is itself"
 assert raises_msg(Function(): return path.join(), "at least one"), "join() with no parts throws"
-assert raises(Function(): return path.join("a", 5), "join expected String, got 'Integer'"), "join rejects a non-String part"
+assert raises(Function(): return path.join("a", 5), "join part expected String, got 'Integer'"), "join rejects a non-String part"
 
 # ============================================================ splitext: dotfiles + trailing dot
 assert path.splitext("archive.tar.gz") == ["archive.tar", ".gz"], "splitext takes only the last ext"

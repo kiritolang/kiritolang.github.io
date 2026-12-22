@@ -1,0 +1,10 @@
+createprocess Float limit -> createprocess: '<ki>' timed out after 0.25 seconds
+  stopped at once True
+createprocess Integer limit -> createprocess: '<ki>' timed out after 1 seconds
+  stopped at once True
+shell Float limit -> shell: '<command>' timed out after 0.25 seconds
+  stopped at once True
+within the limit returned done
+  stopped at once True
+no limit (0) returned 0
+  stopped at once True

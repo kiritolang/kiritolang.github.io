@@ -13,17 +13,19 @@ threw: repeat() missing required argument 'times'
 threw: step for islice() must be a positive integer
 threw: r for permutations() must be non-negative
 threw: r for combinations() must be non-negative
-threw: index out of range
+threw: List index 1 out of range for length 1
 threw: reduce of empty sequence with no initial value
 threw: function takes at most 1 positional argument(s) but 2 given
 threw: unhashable type 'List'
 threw: pop from an empty deque
 threw: mean requires at least one data point
 threw: median requires at least one data point
-threw: statistics: the data must be numbers, got a Bool
+threw: statistics.mean: the data must be numbers, got 'Bool'
 threw: no mode for empty data
-threw 2 times: variance requires at least two data points
-threw 2 times: pvariance requires at least one data point
+threw: variance requires at least two data points
+threw: stdev requires at least two data points
+threw: pvariance requires at least one data point
+threw: pstdev requires at least one data point
 threw: quantiles requires at least two data points
 threw 2 times: quantiles: n must be at least 1
 threw: heappop from empty heap

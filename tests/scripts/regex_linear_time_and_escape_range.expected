@@ -1,8 +1,8 @@
 None None 6001 under 5 seconds: True
-error: invalid regex: escape value out of range (above U+10FFFF)
-error: invalid regex: escape value out of range (above U+10FFFF)
-error: invalid regex: incomplete \x escape (2 hex digits expected)
-error: invalid regex: incomplete \u escape (4 hex digits expected)
-error: invalid regex: incomplete \U escape (8 hex digits expected)
+error: invalid regex: escape value out of range (above U+10FFFF) at position 0
+error: invalid regex: escape value out of range (above U+10FFFF) at position 0
+error: invalid regex: incomplete \x escape (2 hex digits expected) at position 0
+error: invalid regex: incomplete \u escape (4 hex digits expected) at position 0
+error: invalid regex: incomplete \U escape (8 hex digits expected) at position 0
 True A A A
 True é None a
