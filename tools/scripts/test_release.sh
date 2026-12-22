@@ -37,14 +37,20 @@ check_golden() {
     if [ -f "$argf" ]; then while IFS= read -r tok || [ -n "$tok" ]; do args+=("$tok"); done < "$argf"; fi
     # The exit code counts too: a sanitizer that aborts at shutdown has already printed the right output.
     # Compared as bytes through cmp: $(...) would drop trailing newlines from both sides.
+    # Each program gets its own temporary directory, as the CMake runner gives it: goldens write fixed names there,
+    # and several runs of this script (one per binary) may run at once.
+    local tmp; tmp="$(mktemp -d)"
     out="$(mktemp)"
-    timeout "$KI_TIMEOUT" "$@" "$s" "${args[@]}" < "$in" 2>/dev/null | tr -d '\r' > "$out"; rc=${PIPESTATUS[0]}
+    TMPDIR="$tmp" TMP="$tmp" TEMP="$tmp" timeout "$KI_TIMEOUT" "$@" "$s" "${args[@]}" < "$in" 2>/dev/null \
+        | tr -d '\r' > "$out"; rc=${PIPESTATUS[0]}
     { [ "$rc" -eq 0 ] && tr -d '\r' < "${s%.ki}.expected" | cmp -s - "$out"; } || echo "  FAIL       $s (exit $rc)"
-    rm -f "$out"
+    rm -rf "$out" "$tmp"
 }
 check_error() {
-    local s="$1" err rc n; shift
-    err="$(timeout "$KI_TIMEOUT" "$@" "$s" < /dev/null 2>&1 >/dev/null)"; rc=$?
+    local s="$1" err rc n tmp; shift
+    tmp="$(mktemp -d)"
+    err="$(TMPDIR="$tmp" TMP="$tmp" TEMP="$tmp" timeout "$KI_TIMEOUT" "$@" "$s" < /dev/null 2>&1 >/dev/null)"; rc=$?
+    rm -rf "$tmp"
     err="${err//$'\r'/}"
     # A reported error exits 1; a crash or sanitizer abort after the right text is not a pass.
     [ "$rc" -eq 1 ] || { echo "  FAIL(err)  $s (exit $rc, expected 1)"; return; }

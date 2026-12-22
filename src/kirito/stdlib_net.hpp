@@ -1504,7 +1504,15 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "accept")
         return bind("accept", {}, [self, sock](KiritoVM& vm, std::span<const Handle>) -> Handle {
             auto& s = sock(vm, self);
-            netcompat::socket_t c = ::accept(s.fdOrThrow("accept"), nullptr, nullptr);
+            const netcompat::socket_t listening = s.fdOrThrow("accept");
+            // Windows applies SO_RCVTIMEO to recv but not to accept, which would then wait forever: wait for a
+            // pending connection up to the timeout first, on every platform alike.
+            if (const double timeout = s.ioTimeout(); timeout > 0) {
+                const int ready = netcompat::waitFor(listening, timeout, /*write=*/false);
+                if (ready == 0) throw net::timedOutError("accept", timeout);
+                if (ready < 0) throw net::socketError("accept", timeout);
+            }
+            netcompat::socket_t c = ::accept(listening, nullptr, nullptr);
             if (!netcompat::isValid(c)) throw net::socketError("accept", s.ioTimeout());
             return vm.alloc(std::make_unique<SocketVal>(c, s.family, s.socktype));  // inherit family/type
         });

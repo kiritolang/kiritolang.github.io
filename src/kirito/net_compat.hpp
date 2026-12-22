@@ -194,30 +194,32 @@ inline double ioTimeout(socket_t s) {
 #endif
 }
 
-// Wait until a connect in progress has finished, well or not: 1, or 0 on timeout, or -1 on error.
-inline int waitConnected(socket_t s, double seconds) {
+// Wait until `s` is ready to read (a pending connection, data or end of stream), or with `write` until a connect in
+// progress has finished, well or not: 1, or 0 when `seconds` pass, or -1 on error.
+inline int waitFor(socket_t s, double seconds, bool write) {
 #if defined(_WIN32)
     // A Windows fd_set is a list of handles, so it has no highest descriptor (POSIX select() does, and
     // writes out of bounds above it: hence poll() there). A failed connect is reported in `failed` only.
-    fd_set done, failed;
-    FD_ZERO(&done);
+    fd_set ready, failed;
+    FD_ZERO(&ready);
     FD_ZERO(&failed);
-    FD_SET(s, &done);
+    FD_SET(s, &ready);
     FD_SET(s, &failed);
     const int ms = timeoutMillis(seconds);
     timeval tv{ms / 1000, (ms % 1000) * 1000};
-    const int rc = ::select(0, nullptr, &done, &failed, &tv);
+    const int rc = write ? ::select(0, nullptr, &ready, &failed, &tv) : ::select(0, &ready, nullptr, nullptr, &tv);
     return rc > 0 ? 1 : rc;
 #else
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMillis(seconds));
     for (;;) {
         const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-        pollfd p{s, POLLOUT, 0};
+        pollfd p{s, static_cast<short>(write ? POLLOUT : POLLIN), 0};
         const int rc = ::poll(&p, 1, static_cast<int>(std::max<int64_t>(left.count(), 0)));
         if (rc >= 0 || errno != EINTR) return rc;
     }
 #endif
 }
+inline int waitConnected(socket_t s, double seconds) { return waitFor(s, seconds, /*write=*/true); }
 
 enum class ConnectResult { connected, failed, timedOut };
 

@@ -303,6 +303,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- On Windows, `Socket.accept()` ignored the socket's timeout and waited forever (Windows applies `SO_RCVTIMEO`
+  to receives only); it now waits for a pending connection up to the limit on every system and throws
+  `accept timed out after <seconds> s`.
 - `slice(...).indices()` without its length read past its arguments and returned a value that depended on the
   VM stack; it throws `indices() missing required argument 'length'`. The C++ `Args[i]` is bounds-checked
   like `Args::at(i)`.
