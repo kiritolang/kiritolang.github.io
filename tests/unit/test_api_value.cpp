@@ -5,6 +5,7 @@
 // overloads, their `who` labels and their empty state have no Kirito spelling. runSource only creates the
 // Kirito objects these wrappers are pointed at.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -717,6 +718,101 @@ void containerSnapshotsOutliveAClear() {
     CHECK(pairs[63].first.asStringRef() == "k63" && pairs[63].second.asStringRef() == "v63");
 }
 
+// A Handle handed to an initializer list straight from an allocating call has nothing rooting it, and the earlier
+// elements' allocations collected it: List(vm, {"a", vm.makeString("b")}) and Dict(vm, {{"k", vm.makeString("v")}})
+// held a dangling handle under a collection at every allocation. The constructors now root every Handle and Value
+// of the list before making the first element.
+void initializerListsRootTheFreshHandlesPassedIn() {
+    KiritoVM vm;
+    vm.setGcThreshold(1);
+    for (int round = 0; round < 20; ++round) {
+        const std::string tag = "t" + std::to_string(round);
+        List xs(vm, {"a", 1.5, vm.makeString(tag), std::string(40, 'x')});
+        CHECK(xs[2].asStringRef() == tag && xs[0].asStringRef() == "a" && xs[3].asStringRef() == std::string(40, 'x'));
+        Set s(vm, {"a", 2.5, vm.makeString(tag)});
+        CHECK(s.size() == 3 && s.contains(Value(vm, tag)));
+        Dict d(vm, {{"k", vm.makeString(tag)}, {"other", 1}});
+        CHECK(d["k"].asStringRef() == tag && d["other"].asInt() == 1);
+        Dict byKey(vm, {{"x", 0.25}, {vm.makeString(tag), "v"}});
+        CHECK(byKey[tag].asStringRef() == "v");
+        Value view(vm, vm.makeString(tag + "!"));                      // a view that does not pin
+        List viaValue(vm, {3.5, view});
+        CHECK(viaValue[1].asStringRef() == tag + "!");
+    }
+    RootScope rs(vm);
+    Value concat = Value::adopting(vm, vm.runSource("Function(a, b, c): return a + b + c\n"));
+    CHECK(concat.call({"a", "b", vm.makeString("c")}).asStringRef() == "abc");
+    CHECK(concat.call({String(vm, "x"), "y", vm.makeString("z")}).asStringRef() == "xyz");
+    // A Value of another VM is still refused, now before anything is made.
+    KiritoVM other;
+    Value foreign(other, "f");
+    const std::size_t live = vm.liveCount();
+    CHECK_THROWS_MSG(List(vm, {"a", foreign}), "a List, Dict, Set or call argument list: the Value belongs to another KiritoVM");
+    CHECK_THROWS_MSG(Dict(vm, {{"k", foreign}}), "the Value belongs to another KiritoVM");
+    CHECK_THROWS_MSG(Set(vm, {foreign}), "the Value belongs to another KiritoVM");
+    CHECK_THROWS_MSG(concat.call({"a", "b", foreign}), "the Value belongs to another KiritoVM");
+    CHECK(vm.liveCount() <= live);
+}
+
+// Value::at(i) makes the Integer key itself and hands it to getItem; a getItem that allocates before it reads the key
+// (a native type's, here) found it collected under a collection at every allocation.
+struct ReadsKeyLate : NativeClass<ReadsKeyLate> {
+    static constexpr const char* kTypeName = "ReadsKeyLate";
+    Handle getItem(KiritoVM& vm, std::span<const Handle> keys) override {
+        RootScope rs(vm);
+        Handle prefix = rs.add(vm.makeString("item "));
+        for (int i = 0; i < 8; ++i) vm.makeFloat(i + 0.5);            // allocations the key has to survive
+        return vm.makeString(Value(vm, prefix).asStringRef() + std::to_string(Value(vm, singleKey(*this, keys)).asInt()));
+    }
+};
+void atRootsTheKeyItMakes() {
+    KiritoVM vm;
+    vm.setGcThreshold(1);
+    RootScope rs(vm);
+    Value v(vm, rs.add(vm.alloc(std::make_unique<ReadsKeyLate>())));
+    for (std::ptrdiff_t i : {std::ptrdiff_t{1000}, std::ptrdiff_t{-5000}, std::ptrdiff_t{7}, PTRDIFF_MAX})
+        CHECK(v.at(i).asStringRef() == "item " + std::to_string(i));
+}
+
+// A range-for over a Dict or a Set walks a rooted snapshot: a body that clears the container and collects leaves the
+// elements not yet reached valid (they were bare handles that dangled). Copies of an iterator share the snapshot.
+void rangeForOverASnapshot() {
+    KiritoVM vm;
+    Dict d(vm);
+    Set s(vm);
+    for (int i = 0; i < 40; ++i) {
+        d.set("key" + std::to_string(i), Value(vm, "value" + std::to_string(i)));
+        s.add(Value(vm, "elem" + std::to_string(i)));
+    }
+    std::string seen;
+    for (auto [k, v] : d) {
+        d.clear();
+        vm.collectGarbage();
+        vm.runSource("var churn = List(range(2000))\n");
+        seen += k.asStringRef() + "=" + v.asStringRef() + ";";
+    }
+    CHECK(d.empty() && seen.find("key0=value0;") == 0 && seen.find("key39=value39;") != std::string::npos);
+    CHECK(std::count(seen.begin(), seen.end(), ';') == 40);
+    int n = 0;
+    for (Value e : s) {
+        s.discard(e);
+        vm.collectGarbage();
+        n += e.asStringRef().rfind("elem", 0) == 0;
+    }
+    CHECK(n == 40 && s.empty());
+    // Empty containers, and the iterator protocol itself.
+    CHECK(!(Dict(vm).begin() != Dict(vm).end()) && !(Set(vm).begin() != Set(vm).end()));
+    Set three(vm, {1, 2, 3});
+    auto it = three.begin();
+    auto copy = it;
+    CHECK(it != three.end() && !(it != copy));
+    ++copy;
+    CHECK(it != copy && (*it).asInt() == 1 && (*copy).asInt() == 2);
+    ++copy;
+    ++copy;
+    CHECK(!(copy != three.end()));
+}
+
 }  // namespace
 
 int main() {
@@ -737,5 +833,8 @@ int main() {
     wrappersUnderGcPressure();
     wrappersKeepTheValueSurface();
     containerSnapshotsOutliveAClear();
+    initializerListsRootTheFreshHandlesPassedIn();
+    atRootsTheKeyItMakes();
+    rangeForOverASnapshot();
     return RUN_TESTS();
 }

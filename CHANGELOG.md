@@ -515,6 +515,27 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   compile.
 - C++ API: the elements of `Set::items()` and of a Dict's `keys()`, `values()` and `pairs()` are rooted, as
   those of `Value::items()` are; after a `clear()` and a collection they were dangling handles.
+- C++ API: a `Handle` fresh from an allocating call in a `List`, `Set` or `Dict` initializer list or in
+  `call({...})` was collected by the allocation of an element before it: `List(vm, {"a", vm.makeString("b")})`
+  and `Dict(vm, {{"k", vm.makeString("v")}})` held a dangling handle. Every `Handle` and `Value` of the list
+  is rooted before the first element is made.
+- C++ API: `popAuxRoots()` with no region registered popped an empty vector, and `popAuxRootsTo(mark)` above
+  the stack registered null regions that the collector then read; both throw.
+- C++ API: adding to a `RootScope` that is not the innermost, and destroying `AuxRoots` out of reverse order,
+  abort with `kirito: invariant violated: <rule>` in every build. The first was an `assert`, which `NDEBUG`
+  (the Release build) removed, so the shipped library let the misuse corrupt the roots.
+- C++ API: a range-for over a `Dict` or a `Set` walked a snapshot of bare handles: a body that changed the
+  container and allocated left the elements not yet reached dangling. It walks the rooted snapshot
+  `pairs()` / `items()` take.
+- C++ API: `Value::at(i)` handed the Integer key it made to `getItem` unrooted; a native `getItem` that
+  allocated before it read the key found it collected.
+- C++ API: `len()` of a native type whose `length()` returns `std::nullopt` threw the C++ text `bad optional
+  access`; it throws `type '<T>' has no length`, like `Value::len()`. A negative length throws `type '<T>'
+  reported a negative length <n>`; `len()` returned it and `Value::len()` made a huge `size_t` of it.
+- C++ API: a native type with `_getstate_` but no `_setstate_` was saved by `serialize`, `dump` and `copy` but
+  could not be loaded; it is refused when saved, as such a class is.
+- C++ API: a `Parser` given no source text recorded `()` as the source of a one-line function literal, so
+  `spawnTask` with that source reported the file as changed; it records none.
 - An unknown type name in a `catch` is reported at the `catch` line; it had no position at module level and
   the line of the call inside a function.
 - `pow(base, exp)` and `divmod(a, b)` work as the operators `**`, `//` and `%` do, also for a BigInt, a

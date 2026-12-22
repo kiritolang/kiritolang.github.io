@@ -3796,7 +3796,7 @@ inline void KiritoVM::installBuiltins() {
     }
 
     defSig("len", {{"x"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> args) -> Handle {
-        return vm.makeInt(vm.arena().deref(args[0]).length(vm).value());
+        return vm.makeInt(lengthOf(vm, vm.arena().deref(args[0])));
     });
 
     // slice(start, stop, step = None) -> a Slice value (the same value the `a:b:c` subscript literal

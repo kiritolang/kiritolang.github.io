@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <optional>
@@ -44,6 +45,17 @@ static_assert(sizeof(off_t) == 8, "Kirito needs 64-bit file offsets: compile wit
 #endif
 
 namespace kirito {
+
+// A usage rule of the C++ API whose violation would corrupt memory and that cannot be reported by throwing (it is
+// checked in a destructor, or on a path that must not unwind): always checked, in every build — unlike `assert`, which
+// NDEBUG (the Release build type) removes — and fatal, with the rule on stderr. A KiritoError is the report for any
+// misuse that can throw instead.
+inline void invariant(bool holds, const char* rule) noexcept {
+    if (holds) return;
+    std::fprintf(stderr, "kirito: invariant violated: %s\n", rule);
+    std::fflush(stderr);
+    std::abort();
+}
 
 // A non-negative count or index as a size_t, SATURATING where size_t is narrower (32-bit targets). A
 // request too big for the machine thus stays too big, and the bounds or "too large" check that follows

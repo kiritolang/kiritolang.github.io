@@ -95,8 +95,9 @@ Kirito's own build shares one precompiled header across all its tests in the sam
 | `KIRITO_SANITIZER_BUILD` | defined by `common.hpp` when Address- or ThreadSanitizer is on: it lowers the depth limits and bypasses the object pool. Never define it yourself. |
 | `KIRITO_GCOV_DUMP` | internal to Kirito's coverage build (`coverage.sh`): flushes the coverage counters before `sys.exit`. Never define it yourself. |
 
-`assert` guards a few usage rules (such as [adding to a non-innermost `RootScope`](#the-rooting-rule)), so
-develop without `-DNDEBUG`.
+A few usage rules that cannot be reported by throwing, such as [adding to a non-innermost
+`RootScope`](#the-rooting-rule), are checked in every build, `-DNDEBUG` included: a violation prints `kirito: invariant
+violated: <rule>` to standard error and aborts the process, since going on would corrupt the roots.
 
 The library reads no environment variable of its own. `KIRITO_PATH`, `KIRITO_GC_THRESHOLD`,
 `KIRITO_NO_INLINE` and `KIRITO_HASH_SEED` belong to the `ki` program: an embedder calls `addLibPath`,
@@ -412,9 +413,9 @@ vm.registerGlobal("prev", preserved);                      // still live
 ```
 
 Add only to the **innermost** open scope. All scopes share one stack, so a handle added to an outer scope
-from inside an inner one (a callback of an iteration helper, say) goes when the inner scope ends. Builds
-without `NDEBUG` assert on this. An accumulator updated from such a callback belongs in an `AuxRoots<N>`, a fixed
-set of root slots: `AuxRoots<1> best(vm); ... best[0] = h;`.
+from inside an inner one (a callback of an iteration helper, say) goes when the inner scope ends. Every build checks
+this and aborts (`kirito: invariant violated: add to the innermost RootScope only`). An accumulator updated from such a
+callback belongs in an `AuxRoots<N>`, a fixed set of root slots: `AuxRoots<1> best(vm); ... best[0] = h;`.
 
 The arguments of a native function are rooted by its caller until it returns, and the value you return needs no
 root either. A handle that you *create* inside and keep across another allocation does.
@@ -747,7 +748,9 @@ Dict cfg (vm, {{"name", "Ada"}, {"nums", nums}});     // Dict {String: Value}
 The initializer list can't see the container's VM, so each element is a `detail::Anything` — a tiny
 deferred holder that materialises into a `Handle` (via `vm.makeInt` / `makeString` / … or straight
 through for an existing `Value`/`Handle`) inside the constructor, which does have the VM. That is why
-`{1, "a", 3.14, someValue}` type-checks with mixed element types.
+`{1, "a", 3.14, someValue}` type-checks with mixed element types. A `Handle` or `Value` in the list is rooted before
+the first element is made, so one handle fresh from `vm.makeString(...)` may stand anywhere in it. Two such calls in
+one list are not safe: C++ evaluates both before the constructor runs, and the second may collect the first.
 
 Integers are converted to `int64_t`: an unsigned value above 2⁶³ - 1 throws `KiritoError` (`integer overflow`)
 instead of becoming a negative `Integer`.
@@ -932,7 +935,7 @@ class Dict : public Value {
     std::vector<Value> keys()   const;                        // snapshots; each element rooted
     std::vector<Value> values() const;
     std::vector<std::pair<Value, Value>> pairs() const;
-    // range-for: for (auto [k, v] : d) …
+    // range-for: for (auto [k, v] : d) … over a rooted snapshot, so the body may change the Dict
 };
 ```
 ```cpp
@@ -959,7 +962,7 @@ class Set : public Value {
     void   discard(const Value& v);               // silent if absent; Value only (no templated form)
     void   clear();
     std::vector<Value> items() const;             // a snapshot; each element rooted
-    // range-for: for (Value e : s) …
+    // range-for: for (Value e : s) … over a rooted snapshot, so the body may change the Set
 };
 ```
 ```cpp
@@ -1573,7 +1576,9 @@ vm.registerDeserializer("Tally", [](KiritoVM& vm, Handle) -> Handle {
 
 `serialize`, `dump` and `copy` then handle the type. The reading VM needs the same registration; without it
 it throws `cannot deserialize 'Tally': no class or registered deserializer in this VM`. A type without
-`_getstate_`, such as one that wraps an open file or socket, is rejected when saved. `Bytes`, `Matrix`, `Complex`,
+`_getstate_`, such as one that wraps an open file or socket, is rejected when saved, and so is one with `_getstate_`
+but no `_setstate_` (`cannot serialize '<T>': it defines _getstate_ but no _setstate_`), which could be written but
+never read back. `Bytes`, `Matrix`, `Complex`,
 `ComplexMatrix`, `DateTime`, `Random`, `BigInt`, the `bits` values and types and gradient-free `Tensor` work this way.
 
 The state is stored under `serialTypeName()`, which is also the name the deserializer is registered under; it
@@ -1627,7 +1632,7 @@ public:
     virtual std::string              serialTypeName() const;                 // serialized name; default typeName()
 
     // operation slots — each defaults to a clear "unsupported" KiritoError, except iterate (nullopt: the
-    // caller says `type '<T>' is not iterable`), lazyIterate (nullptr) and length (nullopt)
+    // caller says `type '<T>' is not iterable`) and lazyIterate (nullptr); length may also return nullopt
     virtual Handle binary (KiritoVM&, BinOp, Handle self, Handle rhs);
     virtual Handle unary  (KiritoVM&, UnOp, Handle self);
     virtual Handle call   (KiritoVM&, std::span<const Handle> args);
@@ -1644,6 +1649,9 @@ public:
     virtual bool                               contains(KiritoVM&, Handle value);     // the `in` operator
 };
 ```
+
+`len(obj)` and `Value::len()` report a `length` of `nullopt` as `type '<T>' has no length`, and a negative one as
+`type '<T>' reported a negative length <n>`.
 
 A type that overrides `call` and takes keyword arguments overrides `callKw` too; every call with keywords
 (`applyCall`, a Kirito call) reaches it. The default refuses them with `type '<T>' is not callable with keyword
@@ -2120,9 +2128,9 @@ public:
     void        pinHandle(Handle h);             // PinnedHandle, and every wrapper that allocates
     void        unpinHandle(Handle h);           //   "
     void        pushAuxRoots(const std::vector<Handle>* v);   // AuxRoots; the vector must outlive the pop
-    void        popAuxRoots();                                 //   "
+    void        popAuxRoots();                                 //   "  throws when none is registered
     std::size_t auxRootMark() const;                           //   "
-    void        popAuxRootsTo(std::size_t mark);               //   "
+    void        popAuxRootsTo(std::size_t mark);               //   "  throws for a mark above the stack
 
     // GC control and statistics
     void        collectGarbage();                // a major collection now
@@ -2228,6 +2236,13 @@ struct GcPauseScope { KiritoVM& vm; bool prev;                                  
                       explicit GcPauseScope(KiritoVM& v); ~GcPauseScope(); };   // no automatic GC
 struct CallGuard    { KiritoVM& vm; explicit CallGuard(KiritoVM& v); ~CallGuard(); };   // one nested call
 ```
+
+`AuxRoots` registers its slots on a stack shared with the interpreter, so destroy them in reverse order of construction
+(locals do this by themselves); another order aborts with `kirito: invariant violated: destroy AuxRoots in reverse order only`, in every build, as
+`RootScope` does for its rule. The raw
+pops refuse a misuse instead of corrupting that stack: `popAuxRoots()` with nothing registered throws `popAuxRoots: no
+auxiliary root region is registered`, and `popAuxRootsTo(mark)` with a mark above `auxRootMark()` throws
+`popAuxRootsTo: mark <m> is above the <n> registered auxiliary root regions`; neither changes anything then.
 
 Use a `CallGuard` in a native function that recurses by itself, so that the recursion limit covers it.
 `PinnedHandle` (value.hpp) is the root to *store*: see [the rooting rule](#the-rooting-rule).
@@ -2506,7 +2521,10 @@ most 64 dimensions (`kMaxRank`) and 67,108,864 elements (`kMaxElems`); a larger 
 Kirito `Tensor` value is a `TensorVal` (`stdlib_tensor.hpp`) whose `store` is a
 `std::variant<Tensor<double>, Tensor<cdouble>>`.
 
-`solve` factorizes with partial pivoting, O(n³) once and O(n²) for each right-hand side. `solve` and `inverse` throw
+`solve` factorizes with partial pivoting, O(n³) once and O(n²) for each right-hand side. Its two halves are public:
+`luFactor(a)` returns an `LU<T>` (its `singular` flag set for a singular matrix), and `luSolve(lu, b)` solves for
+each column of `b`. They check nothing: `a` must be square and 2-D, `lu` not singular, and `b` 2-D with `lu.n`
+rows; `solve`, `inverse` and `determinant` check these first. `solve` and `inverse` throw
 on a matrix that is singular, judged relative to its largest element, or not finite; `determinant` returns 0 for a
 singular one.
 
@@ -2579,7 +2597,7 @@ names you use (`using kirito::Value;`).
   `NativeParam`, `NativeFunction`, `NativeModule`, `NativeModuleState`, `NativeClass`, `ModuleBuilder`, `Arity`, `KiFunction`, `KiritoVM`,
   `KiritoDispatcher`, `KiritoError`, `KiritoThrow`, `Object`, `ObjectArena`, `ValueKind`, `BinOp`, `UnOp`, `LazyIterator`,
   `PullResult`, `SourceCursor`, `LazyRootScope`, `SourceSpan`, `TraceFrame`, `StringifyCtx`, `EqualsGuard`, `CardTable`, `AttrMap`,
-  `TransparentStrHash`, `EntryIndex`
+  `TransparentStrHash`, `EntryIndex`, `Tolerances`
 - **Concurrency**: `Event`, `Lock`, `Semaphore`, `Barrier`, `Task`, `ConcurrentQueue`, `Waitable`, `WaitResult`
 - **Compiler**: `Lexer`, `Token`, `TokenType`, `Parser`, `Resolver`, `Compiler`, `Analyzer`, `Warning`, `CallCheck`,
   `NameSet`, `Op`, `Instr`, `Proto`, `CallSpec`, `MethodCallSpec`,

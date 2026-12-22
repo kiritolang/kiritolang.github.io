@@ -876,6 +876,88 @@ void dispatcherSettings() {
     fs::remove_all(dir);
 }
 
+
+// The task half of section 17, driven from C++ as the parallel module drives it: findFunctionBySpan locates a function
+// literal, packArgs makes the argument blob, spawnTask runs it on a worker VM, taskDone polls, joinTask returns the
+// dump blob once, and a failing, missing or edited function is reported through hasError / errorText.
+void dispatcherTasks() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("kirito_api_tasks_" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir);
+    const std::string file = (dir / "jobs.ki").string();
+    const std::string source = "var scale = 3\n"
+                               "var mul = Function(x, by = 2): return x * by * scale\n"
+                               "var fail = Function(): throw \"worker says no\"\n"
+                               "var outer = Function():\n    var inner = Function(y): return y + 1\n    return inner\n";
+    { std::ofstream(file) << source; }
+    Lexer lexer(source);
+    std::vector<Token> tokens = lexer.tokenize();
+    // Without the source text a function literal records none (an inline one used to record "()").
+    const ast::Program bare = Parser(tokens).parseProgram();
+    int bareDepth = -1;
+    const ast::FunctionExpr* bareMul = findFunctionBySpan(bare, 2, 11, bareDepth);
+    CHECK(bareMul != nullptr && bareMul->source.empty());
+    Parser parser(std::move(tokens), lexer.source());
+    const ast::Program program = parser.parseProgram();
+    int depth = -1;
+    const ast::FunctionExpr* mul = findFunctionBySpan(program, 2, 11, depth);
+    CHECK(mul != nullptr && depth == 0);
+    const ast::FunctionExpr* inner = findFunctionBySpan(program, 5, 17, depth);
+    CHECK(inner != nullptr && depth == 1);
+    CHECK(findFunctionBySpan(program, 1, 1, depth) == nullptr && findFunctionBySpan(program, 99, 1, depth) == nullptr);
+    if (!mul || !inner) return;
+    CHECK(mul->source == "(Function(x, by = 2): return x * by * scale)");
+    const uint32_t mulLine = mul->span.line, mulCol = mul->span.col;
+
+    KiritoDispatcher d(std::uint64_t{7});
+    KiritoVM& vm = d.mainVM();
+    auto run = [&](uint32_t line, uint32_t col, std::vector<Handle> pos, std::vector<NamedArg> named,
+                   std::string fnSource, bool& hasError, std::string& errorText) {
+        const uint64_t id = d.spawnTask(file, line, col, packArgs(vm, pos, named), "", fnSource);
+        const std::string blob = d.joinTask(id, hasError, errorText);
+        CHECK(d.taskDone(id));                                   // joined: unknown now, so done
+        CHECK_THROWS_MSG(d.joinTask(id, hasError, errorText), "parallel: invalid task handle");   // once only
+        return blob;
+    };
+    bool hasError = true;
+    std::string errorText;
+    std::string blob = run(mulLine, mulCol, {vm.makeInt(5)}, {{"by", vm.makeInt(10)}}, mul->source, hasError, errorText);
+    CHECK(!hasError && errorText.empty());
+    CHECK(vm.stringify(dumpfmt::read(vm, blob)) == "150");
+    blob = run(mulLine, mulCol, {vm.makeInt(4)}, {}, "", hasError, errorText);        // no source check, default `by`
+    CHECK(!hasError && vm.stringify(dumpfmt::read(vm, blob)) == "24");
+    // A worker failure: a Kirito throw, an argument error, an unknown position, and a source that no longer matches.
+    run(3, 12, {}, {}, "", hasError, errorText);
+    CHECK(hasError && errorText.find("worker says no") != std::string::npos);
+    run(mulLine, mulCol, {}, {}, "", hasError, errorText);
+    CHECK(hasError && errorText.find("missing required argument 'x'") != std::string::npos);
+    run(1, 1, {}, {}, "", hasError, errorText);
+    CHECK(hasError && errorText.find("could not locate the spawned function") != std::string::npos);
+    run(mulLine, mulCol, {vm.makeInt(1)}, {}, "Function(x): return x", hasError, errorText);
+    CHECK(hasError && errorText.find("has changed since the function was loaded") != std::string::npos);
+    // A nested function sees none of its enclosing function's locals, but its own argument works.
+    blob = run(inner->span.line, inner->span.col, {vm.makeInt(41)}, {}, "", hasError, errorText);
+    CHECK(!hasError && vm.stringify(dumpfmt::read(vm, blob)) == "42");
+    // A file that does not exist.
+    const uint64_t missing = d.spawnTask((dir / "nope.ki").string(), 1, 1, packArgs(vm, {}, {}));
+    d.joinTask(missing, hasError, errorText);
+    CHECK(hasError && errorText.find("cannot read source file") != std::string::npos);
+    CHECK(d.taskDone(123456789));                                // an id it never issued
+    CHECK_THROWS_MSG(d.joinTask(123456789, hasError, errorText), "parallel: invalid task handle");
+    // The other primitives are found by id, and only by their own kind's lookup.
+    auto barrier = d.createBarrier(0);
+    CHECK(barrier->parties() == 1 && d.barrierById(barrier->id()) == barrier && d.queueById(barrier->id()) == nullptr);
+    int64_t index = 99;
+    CHECK(barrier->wait(std::nullopt, index) == WaitResult::Ok && index == 0);   // one party: never blocks
+    auto sem = d.createSemaphore(1);
+    CHECK(d.semaphoreById(sem->id()) == sem && d.lockById(sem->id()) == nullptr && d.eventById(sem->id()) == nullptr);
+    // After shutdown no task starts.
+    d.shutdown();
+    CHECK_THROWS_MSG(d.spawnTask(file, mulLine, mulCol, packArgs(vm, std::vector<Handle>{vm.makeInt(1)}, {})),
+                     "parallel: the dispatcher is shutting down");
+    fs::remove_all(dir);
+}
+
 }  // namespace
 
 int main() {
@@ -897,5 +979,6 @@ int main() {
     diagnostics();
     severalVms();
     dispatcherSettings();
+    dispatcherTasks();
     return RUN_TESTS();
 }

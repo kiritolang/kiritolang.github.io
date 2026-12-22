@@ -409,6 +409,48 @@ void rootsArePerVm() {
     CHECK(inB.value().asStringRef() == "b's");
 }
 
+
+// Misused auxiliary-root pops fail loudly instead of popping an empty vector (undefined behaviour) or growing the
+// stack with null regions the collector would read. A failed pop changes nothing. (AuxRoots destroyed out of reverse
+// order is an assert, like RootScope's innermost rule; this framework has no death tests, so only the correct nesting
+// is exercised here.)
+void auxRootPopsAreChecked() {
+    KiritoVM vm;
+    const std::size_t base = vm.auxRootMark();
+    const std::string above = "popAuxRootsTo: mark " + std::to_string(base + 1) + " is above the " + std::to_string(base) +
+                              " registered auxiliary root regions";
+    CHECK_THROWS_MSG(vm.popAuxRootsTo(base + 1), above.c_str());
+    CHECK(vm.auxRootMark() == base);
+    std::vector<Handle> region{vm.makeString("kept")};
+    vm.pushAuxRoots(&region);
+    CHECK_THROWS_MSG(vm.popAuxRootsTo(SIZE_MAX), "is above the");
+    CHECK(vm.auxRootMark() == base + 1);
+    vm.collectGarbage();
+    CHECK(vm.stringify(region[0]) == "kept");                         // the failed pop left the region registered
+    vm.popAuxRootsTo(base + 1);                                       // a mark equal to the height pops nothing
+    CHECK(vm.auxRootMark() == base + 1);
+    vm.popAuxRoots();
+    vm.popAuxRootsTo(base);
+    while (vm.auxRootMark() > 0) vm.popAuxRoots();                    // drop whatever the VM itself registered
+    CHECK_THROWS_MSG(vm.popAuxRoots(), "popAuxRoots: no auxiliary root region is registered");
+    CHECK(vm.auxRootMark() == 0);
+    // Nested AuxRoots destroyed in reverse order of construction (the only allowed order) keep working.
+    {
+        AuxRoots<1> outer(vm);
+        outer[0] = vm.makeString("outer");
+        {
+            AuxRoots<2> inner(vm);
+            inner[1] = vm.makeString("inner");
+            vm.collectGarbage();
+            CHECK(vm.stringify(inner[1]) == "inner" && vm.auxRootMark() == 2);
+        }
+        vm.collectGarbage();
+        CHECK(vm.stringify(outer[0]) == "outer" && vm.auxRootMark() == 1);
+    }
+    CHECK(vm.auxRootMark() == 0);
+    CHECK(vm.stringify(vm.runSource("[1, 2][-1]\n")) == "2");         // the VM still runs with an empty stack
+}
+
 }  // namespace
 
 int main() {
@@ -416,6 +458,7 @@ int main() {
     rootScopeContract();
     rawRootPrimitives();
     auxRootsContract();
+    auxRootPopsAreChecked();
     pinnedHandleContract();
     anEmptyPinnedHandleReportsInsteadOfDereferencingNull();
     wrapperPinsAndViews();

@@ -109,9 +109,16 @@ struct Anything {
     Anything(std::string s)           : v(std::move(s)) {}
     Anything(std::string_view s)      : v(std::string(s)) {}
 
+    // Root a Handle the caller passed in (a raw one, or a Value's) before any item is materialised: it may be a
+    // fresh allocation nothing else holds (`List(vm, {"a", vm.makeString("b")})`), which materialising "a" collects.
+    void rootIn(KiritoVM& vm, RootScope& rs) const {
+        requireOwner(vm);
+        if (const Handle* h = std::get_if<Handle>(&v)) rs.add(*h);
+    }
+
     // Realise into an arena handle now that a VM is available.
     Handle toHandle(KiritoVM& vm) const {
-        if (owner && owner != &vm) throwForeignValue("a List, Dict, Set or call argument list");
+        requireOwner(vm);
         return std::visit([&vm](const auto& x) -> Handle {
             using T = std::decay_t<decltype(x)>;
             if      constexpr (std::is_same_v<T, Handle>)         return x;
@@ -121,6 +128,11 @@ struct Anything {
             else if constexpr (std::is_same_v<T, std::string>)    return vm.makeString(x);
             else /* nullptr_t */                                   return vm.none();
         }, v);
+    }
+
+private:
+    void requireOwner(const KiritoVM& vm) const {
+        if (owner && owner != &vm) throwForeignValue("a List, Dict, Set or call argument list");
     }
 };
 
@@ -133,6 +145,24 @@ template <class T> inline void rootArg(RootScope& rs, const T& x) {
     if constexpr (std::is_same_v<std::decay_t<T>, Handle>) rs.add(x);
     else if constexpr (std::is_base_of_v<Value, std::decay_t<T>>) rs.add(x.handle());
 }
+
+// The range-for iterator of Dict and Set: it owns a snapshot of rooted elements, shared by its copies, and the
+// default-constructed one is the end.
+template <class E> class SnapshotIterator {
+public:
+    SnapshotIterator() = default;
+    explicit SnapshotIterator(std::vector<E> elems) : elems_(std::make_shared<const std::vector<E>>(std::move(elems))) {}
+    const E& operator*() const { return (*elems_)[i_]; }
+    SnapshotIterator& operator++() { ++i_; return *this; }
+    bool operator!=(const SnapshotIterator& o) const {
+        return atEnd() != o.atEnd() || (!atEnd() && (elems_ != o.elems_ || i_ != o.i_));
+    }
+
+private:
+    bool atEnd() const { return !elems_ || i_ >= elems_->size(); }
+    std::shared_ptr<const std::vector<E>> elems_;
+    std::size_t i_ = 0;
+};
 
 }  // namespace detail
 
@@ -245,9 +275,7 @@ public:
 
     // Length across any type that has one (String/List/Dict/Set/Bytes/…). Throws if none.
     std::size_t len() const {
-        auto n = ref().length(vm());
-        if (!n) throw KiritoError("type '" + typeName() + "' has no length");
-        return static_cast<std::size_t>(*n);
+        return toSize(lengthOf(vm(), ref()));
     }
 
     // Iterate any iterable into Values (list elements, string code-points, dict keys, …). Each element
@@ -323,6 +351,7 @@ public:
         // Root each freshly-materialised arg handle: a later toHandle() alloc, or the callee's
         // newScope prologue, would otherwise sweep an earlier unrooted arg (A09-3).
         RootScope rs(vm());
+        for (const auto& a : args) a.rootIn(vm(), rs);
         std::vector<Handle> hs;
         hs.reserve(args.size());
         for (const auto& a : args) hs.push_back(rs.add(a.toHandle(vm())));
@@ -585,9 +614,10 @@ public:
     // Fresh List from an initializer list of any-type items.
     List(KiritoVM& vm, std::initializer_list<detail::Anything> items) {
         RootScope roots(vm);
+        for (const auto& a : items) a.rootIn(vm, roots);
         auto lv = std::make_unique<ListVal>();
         lv->elems.reserve(items.size());
-        for (const auto& a : items) { Handle h = a.toHandle(vm); roots.add(h); lv->elems.push_back(h); }
+        for (const auto& a : items) lv->elems.push_back(roots.add(a.toHandle(vm)));
         adopt(vm, vm.alloc(std::move(lv)));
     }
     // Fresh List from an existing vector of Handles (bulk).
@@ -680,13 +710,14 @@ public:
     Dict(KiritoVM& vm, std::initializer_list<
              std::pair<detail::Anything, detail::Anything>> entries) {
         RootScope roots(vm);
+        for (const auto& [ka, va] : entries) { ka.rootIn(vm, roots); va.rootIn(vm, roots); }
         auto dv = std::make_unique<DictVal>();
         for (const auto& [ka, va] : entries) {
             // Root each handle AS IT IS MATERIALISED, not both afterwards: `va.toHandle(vm)`
             // allocates, and until `dv` is itself arena-reachable (the alloc below) nothing traces
             // what it holds — so an unrooted `kh` would be collected by the value's allocation, and
-            // the finished Dict would hand out a dangling key. The List/Set ctors already root one
-            // item at a time for the same reason. (v1.15 A19-1: this shipped `net.urlsplit`,
+            // the finished Dict would hand out a dangling key. The handles the caller passed in were
+            // rooted above, before the first allocation. (v1.15 A19-1: this shipped `net.urlsplit`,
             // `regex.groupdict`, `json.loads` etc. with dangling members under a GC.)
             Handle kh = roots.add(ka.toHandle(vm));
             Handle vh = roots.add(va.toHandle(vm));
@@ -805,27 +836,11 @@ public:
         return out;
     }
 
-    // Range-for support: for (auto [k, v] : d) …
-    class Iterator {
-    public:
-        Iterator(KiritoVM* vm, std::vector<std::pair<Handle, Handle>> ps, std::size_t i)
-            : vm_(vm), ps_(std::move(ps)), i_(i) {}
-        std::pair<Value, Value> operator*() const {
-            return {Value(*vm_, ps_[i_].first), Value(*vm_, ps_[i_].second)};
-        }
-        Iterator& operator++() { ++i_; return *this; }
-        bool operator!=(const Iterator& o) const { return i_ != o.i_; }
-    private:
-        KiritoVM* vm_;
-        std::vector<std::pair<Handle, Handle>> ps_;
-        std::size_t i_;
-    };
-    Iterator begin() const { return Iterator(vm_, raw().pairs(), 0); }
-    Iterator end() const {
-        auto ps = raw().pairs();
-        auto n = ps.size();
-        return Iterator(vm_, std::move(ps), n);
-    }
+    // Range-for support: for (auto [k, v] : d) … over the rooted snapshot pairs() takes, so the body may change the
+    // Dict (or anything else) and allocate: a pair not yet reached stays valid.
+    using Iterator = detail::SnapshotIterator<std::pair<Value, Value>>;
+    Iterator begin() const { return Iterator(pairs()); }
+    Iterator end() const { return Iterator(); }
 
 private:
     const DictVal& raw() const { return static_cast<const DictVal&>(ref()); }
@@ -848,8 +863,9 @@ public:
     }
     Set(KiritoVM& vm, std::initializer_list<detail::Anything> items) {
         RootScope roots(vm);
+        for (const auto& a : items) a.rootIn(vm, roots);
         auto sv = std::make_unique<SetVal>();
-        for (const auto& a : items) { Handle h = a.toHandle(vm); roots.add(h); sv->add(vm.arena(), h); }
+        for (const auto& a : items) sv->add(vm.arena(), roots.add(a.toHandle(vm)));
         adopt(vm, vm.alloc(std::move(sv)));
     }
 
@@ -882,24 +898,10 @@ public:
         return out;
     }
 
-    class Iterator {
-    public:
-        Iterator(KiritoVM* vm, std::vector<Handle> hs, std::size_t i)
-            : vm_(vm), hs_(std::move(hs)), i_(i) {}
-        Value operator*() const { return Value(*vm_, hs_[i_]); }
-        Iterator& operator++() { ++i_; return *this; }
-        bool operator!=(const Iterator& o) const { return i_ != o.i_; }
-    private:
-        KiritoVM* vm_;
-        std::vector<Handle> hs_;
-        std::size_t i_;
-    };
-    Iterator begin() const { return Iterator(vm_, raw().items(), 0); }
-    Iterator end() const {
-        auto is = raw().items();
-        auto n = is.size();
-        return Iterator(vm_, std::move(is), n);
-    }
+    // Range-for over the rooted snapshot items() takes, as Dict's: the body may change the Set.
+    using Iterator = detail::SnapshotIterator<Value>;
+    Iterator begin() const { return Iterator(items()); }
+    Iterator end() const { return Iterator(); }
 
 private:
     const SetVal& raw() const { return static_cast<const SetVal&>(ref()); }
@@ -1050,8 +1052,10 @@ inline std::optional<Bytes> Value::tryBytes() const {
 // getItem may allocate a fresh result (a 1-char String, a Bytes byte, a slice), so pin it against a
 // GC before first use — a bare String/Bytes index otherwise returns a dangling handle. A19-2.
 inline Value Value::at(std::ptrdiff_t i) const {
-    Handle key = vm().makeInt(static_cast<int64_t>(i));
-    std::array<Handle, 1> keys{key};
+    // The key is this call's own allocation (an Integer beyond the interned ones), so this call roots it, as every
+    // caller of getItem roots its keys: a getItem that allocates before it reads the key would collect it.
+    RootScope rs(vm());
+    std::array<Handle, 1> keys{rs.add(vm().makeInt(static_cast<int64_t>(i)))};
     return Value::adopting(vm(), ref().getItem(vm(), keys));
 }
 inline std::vector<std::pair<Value, Value>> Value::pairs() const { return asDict("pairs").pairs(); }

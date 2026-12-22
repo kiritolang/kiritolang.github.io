@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <algorithm>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -416,6 +417,214 @@ void environments() {
     CHECK(vm.stringify(*o.findLocal("young")) == "young value");
 }
 
+
+// The CERT INT32-C overflow conditions: an oracle written without the compiler builtins checkedAdd & co. use.
+bool addOverflows(int64_t a, int64_t b) {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max(), kMin = std::numeric_limits<int64_t>::min();
+    return (b > 0 && a > kMax - b) || (b < 0 && a < kMin - b);
+}
+bool subOverflows(int64_t a, int64_t b) {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max(), kMin = std::numeric_limits<int64_t>::min();
+    return (b < 0 && a > kMax + b) || (b > 0 && a < kMin + b);
+}
+bool mulOverflows(int64_t a, int64_t b) {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max(), kMin = std::numeric_limits<int64_t>::min();
+    if (a > 0) return b > 0 ? a > kMax / b : b < kMin / a;
+    if (a < 0) return b > 0 ? a < kMin / b : (b != 0 && a < kMax / b);
+    return false;
+}
+// The message of the KiritoError `fn` throws, or "" when it throws none.
+std::string throwsText(auto fn) {
+    try {
+        fn();
+    } catch (const KiritoError& e) {
+        return e.message();
+    }
+    return "";
+}
+std::string overflowText(const std::string& expression) {
+    return "integer overflow: " + expression +
+           " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)";
+}
+
+// checkedAdd / checkedSub / checkedMul / checkedNeg / checkedAbs / checkedFloorDiv / floorMod / checkedPow /
+// checkedShl (common.hpp, section 18): exact, or the documented overflow error naming the expression. Seeded random
+// operands biased to the edges of the range, against the CERT conditions and Python's floor semantics.
+void checkedIntegerHelpers() {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max(), kMin = std::numeric_limits<int64_t>::min();
+    std::mt19937_64 rng(20261222);
+    const std::vector<int64_t> edges{0, 1, -1, 2, -2, 3, 7, -7, 3037000499, 3037000500, -3037000500, 4294967296,
+                                     kMax, kMin, kMax - 1, kMin + 1, kMax / 2, kMin / 2, 1000000007};
+    auto pick = [&]() -> int64_t {
+        switch (rng() % 3) {
+            case 0: return edges[rng() % edges.size()];
+            case 1: return static_cast<int64_t>(rng());
+            default: return static_cast<int64_t>(rng() % 2000001) - 1000000;
+        }
+    };
+    for (int i = 0; i < 20000; ++i) {
+        const int64_t a = pick(), b = pick();
+        const std::string sa = std::to_string(a), sb = std::to_string(b);
+        if (addOverflows(a, b)) CHECK(throwsText([&] { checkedAdd(a, b); }) == overflowText(sa + " + " + sb));
+        else CHECK(checkedAdd(a, b) == static_cast<int64_t>(static_cast<uint64_t>(a) + static_cast<uint64_t>(b)));
+        if (subOverflows(a, b)) CHECK(throwsText([&] { checkedSub(a, b); }) == overflowText(sa + " - " + sb));
+        else CHECK(checkedSub(a, b) == static_cast<int64_t>(static_cast<uint64_t>(a) - static_cast<uint64_t>(b)));
+        if (mulOverflows(a, b)) CHECK(throwsText([&] { checkedMul(a, b); }) == overflowText(sa + " * " + sb));
+        else CHECK(checkedMul(a, b) == static_cast<int64_t>(static_cast<uint64_t>(a) * static_cast<uint64_t>(b)));
+        if (b == 0) continue;
+        if (a == kMin && b == -1) {
+            CHECK(throwsText([&] { checkedFloorDiv(a, b); }) == overflowText(sa + " // " + sb));
+            CHECK(floorMod(a, b) == 0);
+            continue;
+        }
+        // Python: a == b * (a // b) + a % b (b * q itself may leave the range, so modulo 2**64), with a % b of b's
+        // sign and smaller in magnitude; q is the largest integer not above a / b.
+        const int64_t q = checkedFloorDiv(a, b), r = floorMod(a, b);
+        CHECK(static_cast<int64_t>(static_cast<uint64_t>(b) * static_cast<uint64_t>(q) + static_cast<uint64_t>(r)) == a);
+        if (q < kMax && !mulOverflows(b, q) && !mulOverflows(b, q + 1))   // the definition of the floor
+            CHECK(b > 0 ? (b * q <= a && a < b * (q + 1)) : (b * q >= a && a > b * (q + 1)));
+        CHECK(r == 0 || ((r < 0) == (b < 0)));
+        CHECK(b > 0 ? (r >= 0 && r < b) : (r <= 0 && r > b));
+    }
+    CHECK(floorMod(kMin, -1) == 0 && floorMod(7, -1) == 0 && floorMod(-7, 2) == 1 && floorMod(7, -2) == -1);
+    CHECK(checkedFloorDiv(-7, 2) == -4 && checkedFloorDiv(7, -2) == -4 && checkedFloorDiv(kMin, 1) == kMin);
+    CHECK(checkedNeg(kMax) == -kMax && checkedNeg(0) == 0 && checkedAbs(kMin + 1) == kMax && checkedAbs(-3) == 3);
+    CHECK(throwsText([] { checkedNeg(std::numeric_limits<int64_t>::min()); }) ==
+          overflowText("-(-9223372036854775808)"));
+    CHECK(throwsText([] { checkedAbs(std::numeric_limits<int64_t>::min()); }) ==
+          overflowText("abs(-9223372036854775808)"));
+    // checkedPow: repeated checked multiplication is the oracle; a negative base is written in parentheses.
+    for (int64_t base : std::vector<int64_t>{0, 1, -1, 2, -2, 3, -3, 10, 3037000499, -3037000500, 2147483648}) {
+        for (int64_t e = 0; e < 70; ++e) {
+            int64_t want = 1;
+            bool over = false;
+            for (int64_t k = 0; k < e && !over; ++k) {
+                if (mulOverflows(want, base)) over = true;
+                else want *= base;
+            }
+            const std::string text = (base < 0 ? "(" + std::to_string(base) + ")" : std::to_string(base)) + " ** " +
+                                     std::to_string(e);
+            if (over) CHECK(throwsText([&] { checkedPow(base, e); }) == overflowText(text));
+            else CHECK(checkedPow(base, e) == want);
+        }
+    }
+    CHECK(checkedPow(-2, 63) == kMin && checkedPow(1, kMax) == 1 && checkedPow(-1, kMax) == -1 && checkedPow(0, 0) == 1);
+    CHECK(checkedPow(0, kMax) == 0 && checkedPow(-1, kMax - 1) == 1);
+    // checkedShl: a * 2**n exactly; shifting 0 never overflows, a shift of 64 or more always does otherwise.
+    for (int64_t a : std::vector<int64_t>{1, -1, 3, -3, int64_t{1} << 40, -(int64_t{1} << 40), kMax, kMin}) {
+        for (int64_t n = 0; n < 70; ++n) {
+            bool over = n >= 64;
+            int64_t want = a;
+            for (int64_t k = 0; k < n && !over; ++k) {
+                if (mulOverflows(want, 2)) over = true;
+                else want *= 2;
+            }
+            if (over) CHECK(throwsText([&] { checkedShl(a, n); }) ==
+                            overflowText("shl(" + std::to_string(a) + ", " + std::to_string(n) + ")"));
+            else CHECK(checkedShl(a, n) == want);
+        }
+    }
+    CHECK(checkedShl(0, 1000) == 0 && checkedShl(-1, 63) == kMin);
+}
+
+// The UTF-8 checks a native applies to text from outside (common.hpp, section 11): requireUtf8 / outsideText name
+// the source and the absolute offset of the first bad byte (or the offset in the text read, without a start),
+// utf8Width sizes a character from its lead byte, and readUtf8Chars completes a character its reads split.
+void outsideTextChecks() {
+    requireUtf8("plain ascii", "a file", 0);
+    requireUtf8("caf\xc3\xa9 \xf0\x9f\x98\x80", "a file", std::nullopt);
+    CHECK(throwsText([] { requireUtf8("ab\xff", "the file 'x.txt'", 100); }) ==
+          "'utf-8' codec can't decode the file 'x.txt' at byte 102: invalid UTF-8 byte sequence");
+    CHECK(throwsText([] { requireUtf8("abc\xc3", "standard input", std::nullopt); }) ==
+          "'utf-8' codec can't decode standard input at byte 3 of the text read: invalid UTF-8 byte sequence");
+    for (const char* bad : {"\x80", "\xc0\xaf", "\xe0\x80\xaf", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xf8\x88\x80\x80\x80"})
+        CHECK(throwsText([&] { requireUtf8(bad, "s", 0); }) == "'utf-8' codec can't decode s at byte 0: invalid UTF-8 byte sequence");
+    CHECK(outsideText("ok \xc3\xa9", "env", 0) == "ok \xc3\xa9");
+    CHECK(throwsText([] { outsideText(std::string("a\0\xfe", 3), "env", 5); }) ==
+          "'utf-8' codec can't decode env at byte 7: invalid UTF-8 byte sequence");
+    CHECK(utf8Width(0x00) == 1 && utf8Width(0x7f) == 1 && utf8Width(0x80) == 1 && utf8Width(0xbf) == 1);
+    CHECK(utf8Width(0xc3) == 2 && utf8Width(0xe2) == 3 && utf8Width(0xf0) == 4 && utf8Width(0xf8) == 1 && utf8Width(0xff) == 1);
+    // A reader that hands out at most `chunk` bytes a call splits every multibyte character somewhere.
+    const std::string text = "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80z\xc3\xa9";   // a é € 😀 z é: 6 characters
+    for (std::size_t chunk = 1; chunk <= 5; ++chunk) {
+        for (std::size_t chars = 0; chars <= 8; ++chars) {
+            std::size_t at = 0, reads = 0;
+            auto readRaw = [&](std::size_t k) {
+                ++reads;
+                const std::string out = text.substr(at, std::min({k, chunk, text.size() - at}));
+                at += out.size();
+                return out;
+            };
+            // A short read means the end to readUtf8Chars, so a source that splits reads must still fill each ask.
+            auto filling = [&](std::size_t k) {
+                std::string out;
+                while (out.size() < k && at < text.size()) out += readRaw(k - out.size());
+                return out;
+            };
+            const std::string got = readUtf8Chars(chars, filling);
+            const std::size_t want = std::min<std::size_t>(chars, 6);
+            std::size_t n = 0, bytes = 0;
+            while (n < want) { bytes += utf8Width(static_cast<unsigned char>(text[bytes])); ++n; }
+            CHECK(got == text.substr(0, bytes));
+            CHECK(at == bytes || chars > 6);                      // never reads past the last character asked for
+        }
+    }
+    // Bytes that are not UTF-8 end the read after the round that met them; the caller's check reports them.
+    std::size_t pos = 0, calls = 0;
+    const std::string broken = std::string("ab\xff\xfe") + std::string(40, 'c');
+    const std::string upToBad = readUtf8Chars(20, [&](std::size_t k) {
+        ++calls;
+        const std::string out = broken.substr(pos, k);
+        pos += out.size();
+        return out;
+    });
+    CHECK(calls == 1 && upToBad == broken.substr(0, 20) && firstInvalidUtf8(upToBad) == std::optional<std::size_t>(2));
+    CHECK(readUtf8Chars(0, [](std::size_t) -> std::string { throw std::logic_error("no read for 0 characters"); }).empty());
+}
+
+// The message builders natives use to fail in the interpreter's own words (section 18).
+void errorMessageBuilders() {
+    CHECK(calleeLabel("f") == "f()" && calleeLabel("") == "function");
+    CHECK(missingArgumentError("f", "x").message() == "f() missing required argument 'x'");
+    CHECK(unexpectedKeywordError("", "k").message() == "function got an unexpected keyword argument 'k'");
+    CHECK(repeatedArgumentError("g", "p").message() == "g() got multiple values for argument 'p'");
+    CHECK(tooManyPositionalError("h", 2, 5).message() == "h() takes at most 2 positional argument(s) but 5 given");
+    CHECK(tooManyPositionalError("h", 0, 1, " (x)").message() == "h() takes at most 0 positional argument(s) but 1 given (x)");
+    CHECK(tooFewPositionalError("h", 3, 0).message() == "h() takes at least 3 positional argument(s) but 0 given");
+    CHECK(unsupportedBinaryError("A", BinOp::FloorDiv, "B").message() ==
+          "type 'A' does not support the binary operator '//' with 'B'");
+    CHECK(unsupportedBinaryError("A", BinOp::NotIn, "B").message() ==
+          "type 'A' does not support the binary operator 'not in' with 'B'");
+    CHECK(unsupportedUnaryError("A", UnOp::Neg).message() == "type 'A' does not support the unary operator '-'");
+    CHECK(unsupportedUnaryError("A", UnOp::Not).message() == "type 'A' does not support the unary operator 'not'");
+    CHECK(notIterableError("sum() argument is not iterable", "Integer").message() ==
+          "sum() argument is not iterable, got 'Integer'");
+    CHECK(unhashableError("List").message() == "unhashable type 'List'" && unhashableError("List").value == Handle{});
+    // binOpMethod / unOpMethod: the special-method name, "" for the membership operators and `not`.
+    CHECK(std::string(binOpMethod(BinOp::Pow)) == "_pow_" && std::string(binOpMethod(BinOp::In)).empty());
+    CHECK(std::string(unOpMethod(UnOp::Neg)) == "_neg_");
+}
+
+// base64Encode (bytes.hpp): the RFC 4648 section 10 test vectors, the URL-safe alphabet and the unpadded form.
+void base64Encoder() {
+    const std::pair<const char*, const char*> vectors[] = {{"", ""}, {"f", "Zg=="}, {"fo", "Zm8="}, {"foo", "Zm9v"},
+                                                           {"foob", "Zm9vYg=="}, {"fooba", "Zm9vYmE="},
+                                                           {"foobar", "Zm9vYmFy"}};
+    for (const auto& [in, out] : vectors) {
+        CHECK(base64Encode(in) == out);
+        std::string unpadded = out;
+        while (!unpadded.empty() && unpadded.back() == '=') unpadded.pop_back();
+        CHECK(base64Encode(in, false, false) == unpadded);
+    }
+    CHECK(base64Encode("\xfb\xff\xbf") == "+/+/" && base64Encode("\xfb\xff\xbf", true) == "-_-_");
+    CHECK(base64Encode(std::string("\0\0\0\0", 4)) == "AAAAAA==");
+    // Long input: every 3 bytes give 4 characters, whatever lies before them.
+    std::string all;
+    for (int i = 0; i < 256 * 3; ++i) all += static_cast<char>(i % 256);
+    const std::string enc = base64Encode(all);
+    CHECK(enc.size() == 1024 && enc.find('=') == std::string::npos && enc.substr(0, 4) == "AAEC");
+}
+
 }  // namespace
 
 int main() {
@@ -429,5 +638,9 @@ int main() {
     rawContainers();
     rawScalarsAndSequences();
     environments();
+    checkedIntegerHelpers();
+    outsideTextChecks();
+    errorMessageBuilders();
+    base64Encoder();
     return RUN_TESTS();
 }

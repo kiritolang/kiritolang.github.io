@@ -56,6 +56,12 @@ kirito_test(test_io unit/test_io.cpp)
 # TU is a main returning 77, which CTest reports as skipped.
 kirito_test(test_net_tls unit/test_net_tls.cpp)
 set_tests_properties(test_net_tls PROPERTIES SKIP_RETURN_CODE 77)
+# The always-on invariants (RootScope / AuxRoots misuse abort in every build): this TU defines NDEBUG itself to prove
+# the checks survive it, so it cannot share the precompiled header (built without NDEBUG in non-Release presets).
+add_executable(test_invariants_abort unit/test_invariants_abort.cpp)
+target_link_libraries(test_invariants_abort PRIVATE kirito Threads::Threads)
+target_compile_options(test_invariants_abort PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME test_invariants_abort COMMAND test_invariants_abort)
 # kpm end-to-end integration: drives the REAL kpm under `ki` against a localhost mock git host
 # (GitHub- and GitLab-shaped), exercising install/deps/semver/update/remove/version-conflict and every
 # misconfiguration failure mode. Needs python3 + the built `ki`; skipped if python3 is absent.

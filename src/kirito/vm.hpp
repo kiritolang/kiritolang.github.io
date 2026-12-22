@@ -1,7 +1,6 @@
 #ifndef KIRITO_VM_HPP
 #define KIRITO_VM_HPP
 
-#include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -29,6 +28,7 @@ class KiritoDispatcher;  // multiprocessing coordinator (dispatcher.hpp); a bare
 struct Proto;            // a compiled body (bytecode.hpp); the optional second execution engine
 
 struct RootScope;
+template <std::size_t N> class AuxRoots;
 
 // One KiritoVM == one fully-encapsulated Kirito process. It owns the whole process state by
 // composing its sub-objects: the value arena, the global (built-ins) environment, and interned
@@ -162,10 +162,21 @@ public:
     // makes every operand it holds a GC root for as long as the frame is live. Nested frames each
     // register their own. Pointers stay valid because each frame owns its vector for its lifetime.
     void pushAuxRoots(const std::vector<Handle>* v) { auxRoots_.push_back(v); }
-    void popAuxRoots() { auxRoots_.pop_back(); }
+    // A pop with nothing to pop, or to a mark above the stack, is a misuse that would be undefined behaviour (or
+    // register null regions the collector then reads): it throws. The RAII users pop in destructors, where it
+    // holds by construction.
+    void popAuxRoots() {
+        if (auxRoots_.empty()) throw KiritoError("popAuxRoots: no auxiliary root region is registered");
+        auxRoots_.pop_back();
+    }
     // For a scope that registers a variable number of regions: take a mark, later drop back to it.
     std::size_t auxRootMark() const noexcept { return auxRoots_.size(); }
-    void popAuxRootsTo(std::size_t mark) noexcept { auxRoots_.resize(mark); }
+    void popAuxRootsTo(std::size_t mark) {
+        if (mark > auxRoots_.size())
+            throw KiritoError("popAuxRootsTo: mark " + std::to_string(mark) + " is above the " +
+                              std::to_string(auxRoots_.size()) + " registered auxiliary root regions");
+        auxRoots_.resize(mark);
+    }
 
     // Nesting depth of native iterator pulls, bounding a cyclic `_iter_` (see SourceCursor::next).
     int& iteratorDepth() noexcept { return iteratorDepth_; }
@@ -628,6 +639,7 @@ private:
     static constexpr int64_t kSmallIntHi = 256;
     // --- bytecode engine state ---
     friend struct RootScope;
+    template <std::size_t N> friend class AuxRoots;
     const RootScope* innermostRootScope_ = nullptr;     // misuse check only: see RootScope
     std::vector<const std::vector<Handle>*> auxRoots_;   // live operand stacks (GC roots)
     std::vector<std::vector<Handle>> stackPool_;         // reusable operand-stack buffers (acquireStack)
@@ -780,7 +792,7 @@ struct CallGuard {
 //
 // Only the INNERMOST open scope may be added to: all scopes share one stack, so a handle added to an outer
 // scope goes when the inner one ends. A result that must outlive an inner scope belongs in an aux region
-// (AuxRoots). Debug and sanitizer builds check this.
+// (AuxRoots). Every build checks this (invariant(), common.hpp).
 struct RootScope {
     KiritoVM& vm;
     std::size_t mark;
@@ -806,7 +818,7 @@ struct RootScope {
     }
 
 private:
-    void checkInnermost() const { assert(vm.innermostRootScope_ == this && "add to the innermost RootScope only"); }
+    void checkInnermost() const { invariant(vm.innermostRootScope_ == this, "add to the innermost RootScope only"); }
     const RootScope* enclosing_;
 };
 
@@ -816,7 +828,12 @@ template <std::size_t N>
 class AuxRoots {
 public:
     explicit AuxRoots(KiritoVM& vm) : vm_(vm), slots_(N) { vm_.pushAuxRoots(&slots_); }
-    ~AuxRoots() { vm_.popAuxRoots(); }
+    // Destroyed in reverse order of construction only: another region's pop would drop this one and leave a pointer to
+    // destroyed slots registered. Checked like RootScope's innermost rule, by invariant() (a destructor must not throw).
+    ~AuxRoots() {
+        invariant(!vm_.auxRoots_.empty() && vm_.auxRoots_.back() == &slots_, "destroy AuxRoots in reverse order only");
+        vm_.popAuxRoots();
+    }
     AuxRoots(const AuxRoots&) = delete;
     AuxRoots& operator=(const AuxRoots&) = delete;
     Handle& operator[](std::size_t i) {

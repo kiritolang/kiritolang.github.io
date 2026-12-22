@@ -7,6 +7,7 @@
 // Why C++ and not a .ki golden: every subject here is a C++ class, function or callback signature an embedder
 // writes against; a Kirito program can only call what these produce, not construct or inspect them.
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -439,6 +440,25 @@ struct Opaque : NativeClass<Opaque> {
     static constexpr const char* kTypeName = "Opaque";
 };
 
+// A native type with _getstate_ but no _setstate_: its value could be written but never read back.
+struct StateOnly : NativeClass<StateOnly> {
+    static constexpr const char* kTypeName = "StateOnly";
+    Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
+        if (name == "_getstate_")
+            return makeMethod(vm, "_getstate_", {}, [](KiritoVM& v, std::span<const Handle>) -> Handle { return v.makeInt(5); },
+                              {self});
+        return Object::getAttr(vm, self, name);
+    }
+};
+
+// A native type whose length() is whatever it was built with; nullopt stands for "no length".
+struct Sized : NativeClass<Sized> {
+    static constexpr const char* kTypeName = "Sized";
+    std::optional<int64_t> n;
+    explicit Sized(std::optional<int64_t> x) : n(x) {}
+    std::optional<int64_t> length(KiritoVM&) override { return n; }
+};
+
 void registerTally(KiritoVM& vm) {
     vm.registerDeserializer("app.Tally", [](KiritoVM& v, Handle) -> Handle { return v.alloc(std::make_unique<Tally>()); });
     vm.registerGlobal("Tally", vm.alloc(std::make_unique<NativeFunction>(
@@ -474,6 +494,15 @@ void nativeSerialization() {
                      "type 'Opaque' (define _getstate_/_setstate_ to make it serializable)");
     CHECK_THROWS_MSG(vm.runSource("import(\"dump\").dumps([opaque])\n"),
                      "type 'Opaque' (define _getstate_/_setstate_ to make it serializable)");
+    // One with _getstate_ but no _setstate_ is refused when saved, as such a class is: the save used to succeed and
+    // write a blob no VM could load.
+    vm.registerDeserializer("StateOnly", [](KiritoVM& v, Handle) -> Handle { return v.alloc(std::make_unique<StateOnly>()); });
+    vm.registerGlobal("stateonly", vm.alloc(std::make_unique<StateOnly>()));
+    CHECK_THROWS_MSG(vm.runSource("import(\"serialize\").dumps([1, stateonly])\n"),
+                     "cannot serialize 'StateOnly': it defines _getstate_ but no _setstate_");
+    CHECK_THROWS_MSG(vm.runSource("import(\"dump\").dumps({\"s\": stateonly})\n"),
+                     "cannot serialize 'StateOnly': it defines _getstate_ but no _setstate_");
+    CHECK_THROWS_MSG(vm.runSource("import(\"copy\").deepcopy(stateonly)\n"), "it defines _getstate_ but no _setstate_");
     // dumpfmt::write / read: the C++ form of the dump format, across two VMs.
     RootScope rs(vm);
     Handle t = rs.add(vm.runSource("{\"n\": [1, 2.5, \"x\"], \"t\": Tally(9)}\n"));
@@ -486,6 +515,233 @@ void nativeSerialization() {
     CHECK(Value(reader, back).get("t").getAttr("total").asInt() == 9);
     CHECK_THROWS(dumpfmt::read(reader, std::string("not a dump blob")));
     CHECK_THROWS(dumpfmt::read(reader, blob.substr(0, blob.size() / 2)));
+}
+
+// len() and Value::len() read a native type's length(): nullopt is "no length" (len() used to throw the C++ text
+// "bad optional access"), and a negative length, a bug of the type, is refused (len() returned it, Value::len() turned
+// it into a huge size_t).
+void nativeLength() {
+    KiritoVM vm;
+    vm.registerGlobal("sized", vm.alloc(std::make_unique<NativeFunction>(
+        "sized", [](KiritoVM& v, std::span<const Handle> a) -> Handle {
+            Value x(v, a[0]);
+            return v.alloc(std::make_unique<Sized>(x.isNone() ? std::nullopt : std::optional<int64_t>(x.asInt())));
+        })));
+    CHECK(show(vm, vm.runSource("[len(sized(0)), len(sized(7)), len(sized(9223372036854775807))]\n")) ==
+          "[0, 7, 9223372036854775807]");
+    CHECK_THROWS_MSG(vm.runSource("len(sized(None))\n"), "type 'Sized' has no length");
+    CHECK(show(vm, vm.runSource("var r = \"\"\ntry:\n    len(sized(None))\ncatch as e:\n    r = e\nr\n")) ==
+          "type 'Sized' has no length");
+    CHECK_THROWS_MSG(vm.runSource("len(sized(-1))\n"), "type 'Sized' reported a negative length -1");
+    CHECK_THROWS_MSG(vm.runSource("len(sized(-9223372036854775807 - 1))\n"),
+                     "type 'Sized' reported a negative length -9223372036854775808");
+    RootScope rs(vm);
+    Value none = Value::adopting(vm, vm.runSource("sized(None)\n"));
+    Value neg = Value::adopting(vm, vm.runSource("sized(-5)\n"));
+    Value three = Value::adopting(vm, vm.runSource("sized(3)\n"));
+    CHECK_THROWS_MSG(none.len(), "type 'Sized' has no length");
+    CHECK_THROWS_MSG(neg.len(), "type 'Sized' reported a negative length -5");
+    CHECK(three.len() == 3);
+    CHECK_THROWS_MSG(lengthOf(vm, vm.arena().deref(vm.makeInt(4))), "type 'Integer' has no length");
+    CHECK(lengthOf(vm, vm.arena().deref(three)) == 3);
+}
+
+
+// NativeModuleState (section 7): the C++-only state a module sets with ModuleBuilder::state. nativeModuleState imports
+// the module on first use, Kirito code can neither see nor replace it, and a module without that state (or with
+// another type of state) is refused.
+struct CounterState : NativeModuleState {
+    int64_t calls = 0;
+};
+struct OtherState : NativeModuleState {};
+struct CountingModule : NativeModule {
+    std::string name() const override { return "counting"; }
+    void setup(ModuleBuilder& m) override {
+        m.state(std::make_unique<CounterState>());
+        m.fn("tick", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
+            return vm.makeInt(++nativeModuleState<CounterState>(vm, "counting").calls);
+        });
+    }
+};
+void moduleState() {
+    KiritoVM vm;
+    vm.install<CountingModule>();
+    CHECK(nativeModuleState<CounterState>(vm, "counting").calls == 0);              // imports it
+    CHECK(show(vm, vm.runSource("var c = import(\"counting\")\n[c.tick(), c.tick()]\n")) == "[1, 2]");
+    CHECK(nativeModuleState<CounterState>(vm, "counting").calls == 2);
+    // Rebinding members, or adding one called like the state, reaches nothing the state holds.
+    vm.runSource("var c = import(\"counting\")\nc.state = 5\nc.nativeState = 6\n");
+    CHECK(show(vm, vm.runSource("import(\"counting\").tick()\n")) == "3");
+    CHECK(show(vm, vm.runSource("inspect(import(\"counting\"))\n")).find("calls") == std::string::npos);
+    CHECK_THROWS_MSG(nativeModuleState<OtherState>(vm, "counting"), "internal error: module 'counting' has no native state");
+    CHECK_THROWS_MSG(nativeModuleState<CounterState>(vm, "math"), "internal error: module 'math' has no native state");
+    CHECK_THROWS(nativeModuleState<CounterState>(vm, "no_such_module_here"));
+    // Each VM has its own.
+    KiritoVM other;
+    other.install<CountingModule>();
+    CHECK(nativeModuleState<CounterState>(other, "counting").calls == 0);
+}
+
+// Classes, instances and the _super_ proxy from C++ (section 12): ClassValue::callFull binds keywords like a Kirito
+// call, InstanceValue::callKw forwards to _call_, and SuperValue is what self._super_() returns.
+void classesFromCpp() {
+    KiritoVM vm;
+    vm.setGcThreshold(1);
+    RootScope rs(vm);
+    Handle classes = rs.add(vm.runSource(
+        "class Base:\n    var _init_ = Function(self, x, y = 2):\n        self.x = x\n        self.y = y\n"
+        "    var who = Function(self): return \"base\"\n"
+        "class Kid(Base):\n    var who = Function(self): return \"kid\"\n"
+        "    var up = Function(self): return self._super_()\n"
+        "    var _call_ = Function(self, a, b = 10): return a * b\n"
+        "[Base, Kid]\n"));
+    Handle base = List(vm, classes)[0], kid = List(vm, classes)[1];
+    auto& kidClass = static_cast<ClassValue&>(vm.arena().deref(kid));
+    std::vector<Handle> pos{vm.makeInt(1)};
+    std::vector<NamedArg> named{{"y", vm.makeInt(7)}};
+    Value inst = Value::adopting(vm, kidClass.callFull(vm, pos, named));
+    CHECK(inst.getAttr("x").asInt() == 1 && inst.getAttr("y").asInt() == 7);
+    Value dflt = Value::adopting(vm, kidClass.callFull(vm, pos, {}));
+    CHECK(dflt.getAttr("y").asInt() == 2);
+    std::vector<NamedArg> both{{"x", vm.makeInt(3)}};
+    CHECK_THROWS_MSG(kidClass.callFull(vm, pos, both), "got multiple values for argument 'x'");
+    std::vector<NamedArg> unknown{{"z", vm.makeInt(3)}};
+    CHECK_THROWS_MSG(kidClass.callFull(vm, pos, unknown), "got an unexpected keyword argument 'z'");
+    CHECK_THROWS_MSG(kidClass.callFull(vm, {}, {}), "missing required argument 'x'");
+    CHECK(kidClass.hasBase && kidClass.base == base && kidClass.findMethod(vm.arena(), "_init_") != nullptr);
+    CHECK(static_cast<ClassValue&>(vm.arena().deref(base)).base == Handle{});
+    auto& instObj = static_cast<InstanceValue&>(vm.arena().deref(inst));
+    CHECK(instObj.cls == kid && instObj.className == "Kid" && instObj.findMethod(vm.arena(), "who") != nullptr);
+    std::vector<NamedArg> bkw{{"b", vm.makeInt(3)}};
+    std::vector<Handle> a5{vm.makeInt(5)};
+    CHECK(Value::adopting(vm, instObj.callKw(vm, a5, bkw)).asInt() == 15);
+    // The _super_ proxy: an Instance-kind object named Super, equal only to itself, holding the receiver alive.
+    Value sup = inst.getAttr("up").call({});
+    auto* proxy = dynamic_cast<SuperValue*>(&vm.arena().deref(sup));
+    CHECK(proxy != nullptr && proxy->instance == inst.handle() && proxy->startClass == base);
+    CHECK(sup.kind() == ValueKind::Instance && sup.typeName() == "Super" && sup.str() == "<Super object>" && sup.truthy());
+    CHECK(sup.getAttr("who").call({}).asStringRef() == "base");
+    Value sup2 = inst.getAttr("up").call({});
+    CHECK(sup == sup && !(sup == sup2));
+    std::vector<Handle> kids;
+    proxy->children(kids);
+    CHECK(kids.size() == 2 && kids[0] == inst.handle() && kids[1] == base);
+    PinnedHandle keep(sup);
+    inst = Value();
+    dflt = Value();
+    vm.collectGarbage();
+    CHECK(keep.value().getAttr("who").call({}).asStringRef() == "base");                 // the receiver survives
+    CHECK(Value(vm, static_cast<SuperValue&>(vm.arena().deref(keep)).instance).getAttr("x").asInt() == 1);
+}
+
+// isStopIteration (section 18): the built-in StopIteration class, an instance of it or of a subclass, and nothing else
+// (not Handle{}, not a same-named class of another module).
+void stopIterationTest() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    Handle vals = rs.add(vm.runSource(
+        "class Done(StopIteration):\n    pass\nclass StopIterationLookalike:\n    pass\n"
+        "[StopIteration, StopIteration(), Done(), Done, StopIterationLookalike(), 1, None]\n"));
+    List l(vm, vals);
+    CHECK(isStopIteration(vm, l[0]) && isStopIteration(vm, l[1]) && isStopIteration(vm, l[2]));
+    CHECK(!isStopIteration(vm, l[4]) && !isStopIteration(vm, l[5]) && !isStopIteration(vm, l[6]));
+    CHECK(!isStopIteration(vm, Handle{}));
+    CHECK(vm.stopIterationClass() == l[0].handle());
+    (void)isStopIteration(vm, l[3]);                       // a subclass VALUE: defined either way, must not throw
+}
+
+// bindKeywordSlots (section 8): the binding makeMethod uses, for a type whose own callKw takes keywords.
+void keywordSlotBinding() {
+    KiritoVM vm;
+    const std::vector<std::string> params{"a", "b", "c"};
+    const Handle one = vm.makeInt(1), two = vm.makeInt(2), three = vm.makeInt(3);
+    auto bind = [&](std::vector<Handle> pos, std::vector<NamedArg> named, std::size_t minArgs = 0) {
+        return bindKeywordSlots(vm, "m", params, minArgs, pos, named);
+    };
+    CHECK((bind({one}, {{"c", three}}) == std::vector<Handle>{one, vm.none(), three}));   // a hole becomes None
+    CHECK((bind({}, {{"b", two}}) == std::vector<Handle>{vm.none(), two}));              // trailing unset dropped
+    CHECK((bind({one, two}, {}) == std::vector<Handle>{one, two}));
+    CHECK((bind({one, two, three, one}, {}) == std::vector<Handle>{one, two, three, one}));   // the caller counts positionals
+    CHECK(bind({}, {}).empty());
+    CHECK_THROWS_MSG(bind({}, {{"d", one}}), "m() got an unexpected keyword argument 'd'");
+    CHECK_THROWS_MSG(bind({one}, {{"a", two}}), "m() got multiple values for argument 'a'");
+    CHECK_THROWS_MSG(bind({}, {{"b", two}, {"b", three}}), "m() got multiple values for argument 'b'");
+    CHECK_THROWS_MSG(bind({}, {{"c", three}}, 2), "m() missing required argument 'a'");
+    CHECK_THROWS_MSG(bind({one}, {}, 2), "m() missing required argument 'b'");
+    CHECK_THROWS_MSG(bind({one, two, three}, {}, 5), "m() takes at least 5 positional argument(s) but 3 given");
+    CHECK((bind({one, two}, {{"c", three}}, 2) == std::vector<Handle>{one, two, three}));
+    CHECK_THROWS_MSG(bindKeywordSlots(vm, "", params, 0, {}, std::vector<NamedArg>{{"q", one}}),
+                     "function got an unexpected keyword argument 'q'");
+}
+
+// A hashable native type keys a Dict and a Set through bucketHash (seeded), while hash.hash returns its stable hash().
+// An override of bucketHash changes only where an entry sits, never what is found.
+struct Key : NativeClass<Key> {
+    static constexpr const char* kTypeName = "Key";
+    int64_t id;
+    bool clumped;
+    Key(int64_t i, bool c) : id(i), clumped(c) {}
+    bool equals(const ObjectArena&, const Object& other) const override {
+        auto* o = dynamic_cast<const Key*>(&other);
+        return o && o->id == id;
+    }
+    bool hashable() const override { return true; }
+    HashValue hash() const override { return hashmix::hashInt(id); }
+    std::size_t bucketHash(std::uint64_t seed) const override {
+        return clumped ? static_cast<std::size_t>(seed & 3) : NativeClass<Key>::bucketHash(seed);   // all collide
+    }
+};
+void hashableNativeKeys() {
+    for (bool clumped : {false, true}) {
+        KiritoVM vm(42);
+        vm.registerGlobal("key", vm.alloc(std::make_unique<NativeFunction>(
+            "key", [clumped](KiritoVM& v, std::span<const Handle> a) -> Handle {
+                return v.alloc(std::make_unique<Key>(Value(v, a[0]).asInt(), clumped));
+            })));
+        CHECK(show(vm, vm.runSource(
+                  "var d = {}\nfor i in range(300):\n    d[key(i % 100)] = i\n"
+                  "var s = Set()\nfor i in range(250):\n    s.add(key(i % 50))\n"
+                  "[len(d), d[key(7)], len(s), key(49) in s, key(50) in s, key(3) == key(3), key(3) == 3]\n")) ==
+              "[100, 207, 50, True, False, True, False]");
+        CHECK(show(vm, vm.runSource("import(\"hash\").hash(key(12345)) == import(\"hash\").hash(key(12345))\n")) == "True");
+        RootScope rs(vm);
+        Value k = Value::adopting(vm, vm.runSource("key(9)\n"));
+        CHECK(k.hash() == hashmix::hashInt(9));
+        CHECK(show(vm, vm.runSource("import(\"hash\").hash(key(9))\n")) ==
+              std::to_string(static_cast<int64_t>(hashmix::hashInt(9))));
+    }
+}
+
+// An embedder that moves a List's elements itself calls gcReorderShift, and one that grows a value in place reports
+// it with notePayloadGrowth then offers a collection with collectIfDue (sections 10 and 11).
+void manualListMutation() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    List l(vm);
+    for (int i = 0; i < 64; ++i) l.push(Value(vm, "old" + std::to_string(i)));
+    vm.collectGarbage();                                         // the list and its elements are old now
+    auto& raw = static_cast<ListVal&>(vm.arena().deref(l));
+    raw.setElem(vm.arena(), 0, vm.makeString("young"));          // a young child behind the barrier, on card 0
+    std::reverse(raw.elems.begin(), raw.elems.end());            // moved to the last slot, off its card
+    raw.gcReorderShift();
+    vm.minorCollect();
+    vm.minorCollect();
+    CHECK(l[-1].asStringRef() == "young" && l[0].asStringRef() == "old63");
+    raw.insertElem(vm.arena(), 1, vm.makeString("inserted"));
+    vm.minorCollect();
+    CHECK(l[1].asStringRef() == "inserted" && l.size() == 65);
+    // Payload growth: a large in-place growth makes a collection due, and collectIfDue runs it.
+    const std::size_t majors = vm.gcMajorCount(), minors = vm.gcMinorCount();
+    const std::size_t before = raw.nativeBytes();
+    raw.elems.reserve(raw.elems.size() + (std::size_t{80} << 20) / sizeof(Handle));   // ~80 MB of slots
+    vm.arena().notePayloadGrowth(raw, before);
+    vm.collectIfDue();
+    CHECK(vm.gcMajorCount() + vm.gcMinorCount() > majors + minors);
+    vm.arena().notePayloadGrowth(raw, raw.nativeBytes());       // no growth: nothing noted
+    const std::size_t after = vm.gcMajorCount() + vm.gcMinorCount();
+    vm.collectIfDue();
+    CHECK(vm.gcMajorCount() + vm.gcMinorCount() == after);
+    raw.elems.shrink_to_fit();
 }
 
 void runtimeHelpers() {
@@ -631,6 +887,13 @@ int main() {
     nativeClassDefaults();
     lazyIteration();
     nativeSerialization();
+    nativeLength();
+    moduleState();
+    classesFromCpp();
+    stopIterationTest();
+    keywordSlotBinding();
+    hashableNativeKeys();
+    manualListMutation();
     runtimeHelpers();
     argumentHelpers();
     sliceIndexResolution();

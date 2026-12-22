@@ -361,8 +361,20 @@ inline Handle Object::slice(KiritoVM&, Handle, Handle, Handle) {
 inline std::optional<std::vector<Handle>> Object::iterate(KiritoVM&) {
     return std::nullopt;
 }
+[[noreturn]] inline void throwNoLength(const std::string& typeName) {
+    throw KiritoError("type '" + typeName + "' has no length");
+}
 inline std::optional<int64_t> Object::length(KiritoVM&) {
-    throw KiritoError("type '" + typeName() + "' has no length");
+    throwNoLength(typeName());
+}
+// The length of a value as `len()` and Value::len report it. A native type may also answer nullopt for "none". A
+// negative length would turn into a huge size_t in a native consumer, so a type reporting one (a native's bug; a
+// class's `_len_` is checked itself) is an error.
+inline int64_t lengthOf(KiritoVM& vm, Object& o) {
+    const std::optional<int64_t> n = o.length(vm);
+    if (!n) throwNoLength(o.typeName());
+    if (*n < 0) throw KiritoError("type '" + o.typeName() + "' reported a negative length " + std::to_string(*n));
+    return *n;
 }
 inline bool Object::contains(KiritoVM&, Handle) {
     throw KiritoError("type '" + typeName() + "' does not support 'in'");

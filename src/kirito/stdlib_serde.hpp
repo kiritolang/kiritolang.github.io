@@ -237,9 +237,12 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                 // whatever it returns, tagged with the type name so `_setstate_` can restore it.
                 // Without _setstate_ the value could be written but never read back, and save would replace a
                 // good file with that one: refused here, before anything is written. (Checked before the
-                // _getstate_ method is fetched: that bound method is unrooted, and this lookup allocates.)
-                if (inst && inst->findMethod(vm.arena(), "_getstate_") && !serdeMethod(vm, h, "_setstate_"))
-                    throw KiritoError("cannot serialize '" + inst->className +
+                // _getstate_ method is fetched: that bound method is unrooted, and these lookups allocate.) A native type
+                // shows its methods only through getAttr, so its _getstate_ is looked up the same way.
+                const bool hasGetstate = inst ? inst->findMethod(vm.arena(), "_getstate_") != nullptr
+                                              : serdeMethod(vm, h, "_getstate_").has_value();
+                if (hasGetstate && !serdeMethod(vm, h, "_setstate_"))
+                    throw KiritoError("cannot serialize '" + (inst ? inst->className : o.typeName()) +
                                       "': it defines _getstate_ but no _setstate_");
                 if (auto gs = serdeMethod(vm, h, "_getstate_")) {
                     Handle state = roots.add(vm.arena().deref(*gs).call(vm, {}));

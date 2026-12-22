@@ -854,8 +854,9 @@ private:
         // would see the now-significant newline and fail (A01-1). Wrap an inline literal's source in
         // parens to restore exactly the newline suppression it was parsed under. A block body must NOT
         // be wrapped (its Indents would be suppressed) — and a block body can never appear inside
-        // brackets anyway, so an inline literal is the only across-lines case.
-        if (node->inlineBody) node->source = "(" + node->source + ")";
+        // brackets anyway, so an inline literal is the only across-lines case. No text (a Parser given no source)
+        // stays empty: "()" would claim a source.
+        if (node->inlineBody && !node->source.empty()) node->source = "(" + node->source + ")";
         return node;
     }
 

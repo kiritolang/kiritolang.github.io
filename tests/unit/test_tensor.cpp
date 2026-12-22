@@ -4,6 +4,8 @@
 // tensor_tolist_keeps_its_leaves_through_collections.ki.
 #include <cmath>
 #include <complex>
+#include <cstdint>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -97,6 +99,61 @@ int main() {
     Tensor<cd> z({2, 2}, {cd(1, 1), cd(2, 0), cd(0, 1), cd(1, -1)});
     CHECK(tensor::determinant(z) == cd(2, -2));     // (1+i)(1-i) - 2i = 2 - 2i
     CHECK_THROWS_MSG(tensor::minAll(z), "min is not defined");                // complex is unordered
+
+    // ===== the documented engine helpers the operations above build on (docs/pages/11-cpp-api.md, section 19) =====
+    // checkedNumel: the element count, or TensorError past kMaxElems elements or kMaxRank dimensions; a zero
+    // dimension makes an empty tensor, but the other dimensions are still held to the cap.
+    CHECK(tensor::checkedNumel({}) == 1 && tensor::checkedNumel({3, 4}) == 12 && tensor::checkedNumel({0, 5}) == 0);
+    CHECK(tensor::checkedNumel({tensor::kMaxElems}) == tensor::kMaxElems);
+    CHECK_THROWS_MSG(tensor::checkedNumel({tensor::kMaxElems + 1}), "Tensor too large");
+    CHECK_THROWS_MSG(tensor::checkedNumel({1u << 20, 1u << 20}), "Tensor too large");
+    CHECK_THROWS_MSG(tensor::checkedNumel({SIZE_MAX, 2}), "Tensor too large");
+    CHECK(tensor::checkedNumel({0, tensor::kMaxElems}) == 0 && tensor::checkedNumel(Shape(64, 1)) == 1);
+    CHECK_THROWS_MSG(tensor::checkedNumel({0, tensor::kMaxElems + 1}), "Tensor too large");   // they bound loops too
+    CHECK_THROWS_MSG(tensor::checkedNumel(Shape(65, 1)), "Tensor has too many dimensions (max 64)");
+    // nanpropMax / nanpropMin: a NaN on either side wins; otherwise the larger / smaller.
+    const double qnan = std::nan("");
+    CHECK(std::isnan(tensor::nanpropMax(qnan, 1.0)) && std::isnan(tensor::nanpropMax(1.0, qnan)));
+    CHECK(std::isnan(tensor::nanpropMin(qnan, 1.0)) && std::isnan(tensor::nanpropMin(1.0, qnan)));
+    CHECK(tensor::nanpropMax(-2.0, 3.0) == 3.0 && tensor::nanpropMin(-2.0, 3.0) == -2.0 && tensor::nanpropMax(4, 9) == 9);
+    // matmulIKJ: O += A·B with each output adding its products in ascending order of the shared index, so it equals
+    // the plain triple loop bit for bit (seeded random operands, shapes around the unrolled step of 4).
+    {
+        std::mt19937_64 rng(1222);
+        std::uniform_real_distribution<double> u(-1e3, 1e3);
+        for (std::size_t m : {1u, 3u}) for (std::size_t k : {0u, 1u, 4u, 7u, 9u}) for (std::size_t n : {1u, 5u}) {
+            std::vector<double> A(m * k), B(k * n), O(m * n), want(m * n);
+            for (auto& x : A) x = u(rng);
+            for (auto& x : B) x = u(rng);
+            for (std::size_t i = 0; i < m * n; ++i) O[i] = want[i] = u(rng);   // O is added to, not overwritten
+            tensor::kernels::matmulIKJ(A.data(), B.data(), O.data(), m, k, n);
+            for (std::size_t i = 0; i < m; ++i)
+                for (std::size_t j = 0; j < n; ++j)
+                    for (std::size_t p = 0; p < k; ++p) want[i * n + j] = want[i * n + j] + A[i * k + p] * B[p * n + j];
+            CHECK(O == want);
+        }
+    }
+    // luFactor / luSolve: PA = LU once, then each right-hand side in O(n^2); A · X reproduces B. A singular matrix
+    // is flagged, not divided by.
+    {
+        Tensor<double> m3({3, 3}, {2, 1, 1, 4, -6, 0, -2, 7, 2});
+        Tensor<double> rhs({3, 2}, {5, 1, -2, 0, 9, 3});
+        const auto f = tensor::luFactor(m3);
+        CHECK(!f.singular && f.n == 3 && f.pivotRow[0] == 1);                 // |4| is the largest first pivot
+        const Tensor<double> x = tensor::luSolve(f, rhs);
+        const Tensor<double> back = tensor::matmul(m3, x);
+        for (std::size_t i = 0; i < 6; ++i) CHECK(std::abs(back.data[i] - rhs.data[i]) < 1e-12);
+        CHECK(tensor::luFactor(Tensor<double>({2, 2}, {1, 2, 2, 4})).singular);
+        CHECK(tensor::luFactor(Tensor<double>({2, 2}, {0, 0, 0, 0})).singular);
+        CHECK_THROWS_MSG(tensor::luFactor(Tensor<double>({2, 2}, {1, INFINITY, 0, 1})), "non-finite");
+        CHECK_THROWS_MSG(tensor::luFactor(Tensor<double>({2, 2}, {1, qnan, 0, 1})), "non-finite");
+        Tensor<std::complex<double>> zc({2, 2}, {{0, 1}, {1, 0}, {1, 0}, {0, 1}});   // det = i*i - 1 = -2
+        const auto fz = tensor::luFactor(zc);
+        CHECK(!fz.singular);
+        const auto xz = tensor::luSolve(fz, Tensor<std::complex<double>>({2, 1}, {{1, 0}, {0, 0}}));
+        const auto bz = tensor::matmul(zc, xz);
+        CHECK(std::abs(bz.data[0] - std::complex<double>(1, 0)) < 1e-12 && std::abs(bz.data[1]) < 1e-12);
+    }
 
     return RUN_TESTS();
 }
