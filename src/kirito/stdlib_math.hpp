@@ -55,7 +55,9 @@ public:
                 return Value(vm, f(x));
             });
         };
-        unary("sqrt", std::sqrt, [](double x) { return x >= 0.0; });
+        // Called inline, not by its address: the compiler's square root is the correctly rounded instruction, while
+        // the mingw-w64 C runtime's sqrt() is not (sqrt(0.9999999999999999) gave 1.0 on Windows).
+        unary("sqrt", [](double x) { return std::sqrt(x); }, [](double x) { return x >= 0.0; });
         unary("cbrt", std::cbrt);
         unary("sin", std::sin);
         unary("cos", std::cos);

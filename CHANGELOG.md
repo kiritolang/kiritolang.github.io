@@ -365,6 +365,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- On Windows `math.sqrt` was not always correctly rounded (`math.sqrt(0.9999999999999999)` gave `1.0`): it called
+  the mingw-w64 C runtime's `sqrt()`, which rounds twice. It is the correctly rounded square root everywhere.
 - `**`, `math.pow` and a tensor `**` with an infinite operand give the IEEE result: `(-math.inf) ** 0.5` and
   `0.0 ** -math.inf` are `inf` (they threw). The two finite domain errors are one rule with one message each
   everywhere: `math.pow` and a tensor `**` throw `a negative base cannot be raised to a fractional power` and
