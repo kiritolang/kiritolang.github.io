@@ -15,6 +15,7 @@ var unsetenv = Function(name: String): return _os.unsetenv(_noNul(_args.string(n
 var environ = Function() -> Dict: return _os.environ()
 var exit = Function(code = 0): return _os.exit(code)
 var traceback = Function() -> String: return _os.traceback()
+var gccollect = Function(): return _os.gccollect()
 
 # An optional argument: None stands for `absent`.
 var _optional = Function(v, absent, check, who): return absent if type(v) == "None" else check(v, who)

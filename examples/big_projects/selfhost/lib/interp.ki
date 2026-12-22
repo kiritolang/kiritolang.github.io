@@ -453,6 +453,7 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["setenv", ["name", "value"], 2, Function(a): return hostSys.setenv(a[0], a[1])],
     ["unsetenv", ["name"], 1, Function(a): return hostSys.unsetenv(a[0])],
     ["environ", [], 0, Function(a): return hostSys.environ()],
+    ["gccollect", [], 0, Function(a): return hostSys.gccollect()],   # a guest's values are host values
     ["exit", ["code"], 0, Function(a): throw values.Exit(at(a, 0, 0))],
     ["createprocess", ["args", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.createprocess(a[0], None if a[1] == "" else a[1], a[2], a[3], a[4])],
     ["shell", ["command", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.shell(a[0], None if a[1] == "" else a[1], a[2], a[3], a[4])],

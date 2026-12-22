@@ -1818,6 +1818,9 @@ A variable's value becomes a String, so it must be UTF-8: `getenv` and `environ`
 decode the environment variable '<name>' at byte <n>: invalid UTF-8 byte sequence` (`environ` for the first
 such variable it meets; for a name that is not UTF-8 it says `an environment variable's name`).
 - `traceback() → String` — where the last caught error came from, `""` if there was none. Useful in a `catch`.
+- `gccollect() → None` — run a full garbage collection now, of this interpreter (a `parallel` worker collects its
+  own). Memory is otherwise reclaimed when allocation asks for it; this reclaims it at a point you choose, e.g. in a
+  test that checks a value is kept alive, or between the phases of a long program. It changes no value.
 - `exit(code = 0)` — end the process **at once**, also from a worker. Only the low 8 bits of `code`
   count on POSIX (`256` → `0`, `-1` → `255`). `None` means `0`. Any other value is printed to `stderr` and the
   exit code is `1`, as it is if data written earlier cannot be stored (see [File object](#file-object)).

@@ -1,0 +1,17 @@
+None
+gccollect() takes at most 0 positional argument(s) but 1 given
+kept rows intact: True 67
+sorted by a collecting key: True v0 v9000027
+max by a collecting key: True
+zip of collecting maps: True True True
+enumerate: True True
+any over a collecting map: True
+reduce: True
+class iterator: 30 True True
+_str_ inside String(List): True
+Dict with collecting _hash_/_eq_: True 20 Set size: 10
+exception value survives a collecting finally: True
+with: True
+f-string: True
+closure: True
+interleaved: True

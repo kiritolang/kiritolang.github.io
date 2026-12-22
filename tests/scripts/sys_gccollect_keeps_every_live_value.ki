@@ -1,0 +1,156 @@
+# sys.gccollect() runs a full collection at the point the program chooses. Called from inside every kind of callback a
+# native is in the middle of (sort keys, lazy iterators, _str_, _hash_/_eq_, finally with an exception in flight, a
+# with's _exit_, an f-string half built), it must free nothing still in use: every value is built fresh (no interned
+# small Integers, no literal Strings) and checked afterwards. Under ASan a value freed too early is a use after free.
+var io = import("io")
+var sys = import("sys")
+var functools = import("functools")
+
+var gc = Function(x):
+    sys.gccollect()
+    return x
+var fresh = Function(i): return "v" + String(i * 1000003)
+var big = Function(i): return 10 ** 15 + i
+
+# Returns None and takes no argument.
+io.print(sys.gccollect())                                                   # => None
+try:
+    sys.gccollect(1)
+catch as e:
+    io.print(e)
+
+# Top level: what was dropped goes, what is kept stays intact.
+var kept = []
+for i in range(200):
+    var row = {fresh(i): [big(i), fresh(i + 1), {big(i)}]}
+    if i % 3 == 0:
+        kept.append(row)
+sys.gccollect()
+var ok = True
+for j in range(len(kept)):
+    var i = j * 3
+    var row = kept[j]
+    ok = ok and row[fresh(i)][0] == big(i) and row[fresh(i)][1] == fresh(i + 1) and big(i) in row[fresh(i)][2]
+io.print("kept rows intact:", ok, len(kept))
+
+# Inside a sort key and a min/max key.
+var words = []
+for i in range(50):
+    words.append(fresh(49 - i))
+var sortedWords = sorted(words, key = Function(w): return gc(w + "!"))
+io.print("sorted by a collecting key:", sortedWords == sorted(words), sortedWords[0], sortedWords[-1])
+io.print("max by a collecting key:", max(words, key = Function(w): return gc(len(w) * 1000003 + big(0))) == words[0])
+
+# Lazy iterators: map, filter, zip, enumerate, consumed one element at a time by a for loop.
+var total = 0
+var seen = []
+for pair in zip(map(Function(i): return gc(big(i)), range(40)), filter(Function(s): return gc(len(s) > 0), map(fresh, range(40)))):
+    total = total + pair[0]
+    seen.append(pair[1])
+io.print("zip of collecting maps:", total == 40 * 10 ** 15 + 780, seen[0] == fresh(0), seen[-1] == fresh(39))
+var en = []
+for k, v in enumerate(map(Function(i): return gc(fresh(i)), range(10)), 5):
+    en.append(String(k) + v)
+io.print("enumerate:", en[0] == "5" + fresh(0), en[-1] == "14" + fresh(9))
+io.print("any over a collecting map:", any(map(Function(i): return gc(big(i)) == big(33), range(40))))
+io.print("reduce:", functools.reduce(Function(a, b): return gc(a + b), map(big, range(10))) == 10 * 10 ** 15 + 45)
+
+# A class iterator whose _next_ collects.
+class Countdown:
+    var _init_ = Function(self, n):
+        self.n = n
+        self.made = []
+    var _iter_ = Function(self): return self
+    var _next_ = Function(self):
+        if self.n == 0:
+            throw StopIteration()
+        self.n = self.n - 1
+        self.made.append(fresh(self.n))
+        return gc(self.made[-1])
+var drained = []
+for s in Countdown(30):
+    drained.append(s)
+io.print("class iterator:", len(drained), drained[0] == fresh(29), drained[-1] == fresh(0))
+
+# _str_ that collects while a List of instances is being turned into text.
+class Shown:
+    var _init_ = Function(self, i): self.text = fresh(i)
+    var _str_ = Function(self): return gc("<" + self.text + ">")
+var shown = String([Shown(1), Shown(2), Shown(3)])
+io.print("_str_ inside String(List):", shown == "[<" + fresh(1) + ">, <" + fresh(2) + ">, <" + fresh(3) + ">]")
+
+# _hash_ and _eq_ that collect while a Dict and a Set place and find keys.
+class Key:
+    var _init_ = Function(self, i): self.name = fresh(i)
+    var _hash_ = Function(self):
+        sys.gccollect()
+        return len(self.name) * 31 + Integer(self.name[1:]) % 1000
+    var _eq_ = Function(self, other):
+        sys.gccollect()
+        return isinstance(other, Key) and self.name == other.name
+var table = {}
+for i in range(20):
+    table[Key(i)] = big(i)
+var found = True
+for i in range(20):
+    found = found and table[Key(i)] == big(i)
+var keys = Set()
+for i in range(20):
+    keys.add(Key(i % 10))
+io.print("Dict with collecting _hash_/_eq_:", found, len(table), "Set size:", len(keys))
+
+# A finally that collects while the thrown value is in flight, and a catch that collects before reading it.
+class Problem:
+    var _init_ = Function(self, i): self.detail = fresh(i)
+try:
+    try:
+        throw Problem(7)
+    finally:
+        sys.gccollect()
+catch Problem as p:
+    sys.gccollect()
+    io.print("exception value survives a collecting finally:", p.detail == fresh(7))
+
+# A with whose _exit_ collects, on the normal path and on the error path.
+class Guard:
+    var _init_ = Function(self, log): self.log = log
+    var _enter_ = Function(self): return gc(fresh(1))
+    var _exit_ = Function(self):
+        sys.gccollect()
+        self.log.append(fresh(2))
+var log = []
+with Guard(log) as token:
+    sys.gccollect()
+    log.append(token)
+try:
+    with Guard(log):
+        throw fresh(3)
+catch String as e:
+    log.append(e)
+io.print("with:", log == [fresh(1), fresh(2), fresh(2), fresh(3)])
+
+# An f-string half built, and a closure's captured variables.
+var a = fresh(10)
+var b = big(5)
+var text = f"{a}|{gc(fresh(11))}|{b}"
+io.print("f-string:", text == fresh(10) + "|" + fresh(11) + "|" + String(big(5)))
+var makeCounter = Function(start):
+    var seen = [start]
+    return Function():
+        sys.gccollect()
+        seen.append(seen[-1] + 1)
+        return seen
+var counter = makeCounter(big(1))
+discard counter()
+io.print("closure:", counter() == [big(1), big(2), big(3)])
+
+# Many collections in a row, interleaved with allocation.
+var acc = []
+for i in range(300):
+    acc.append(fresh(i))
+    if i % 7 == 0:
+        sys.gccollect()
+var intact = True
+for i in range(300):
+    intact = intact and acc[i] == fresh(i)
+io.print("interleaved:", intact)

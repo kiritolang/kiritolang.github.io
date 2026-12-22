@@ -253,6 +253,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Library and C++ API
 
+- `sys.gccollect()` runs a full garbage collection of the calling interpreter now, at a point the program chooses
+  (tests of what stays reachable, phases of a long program).
 - Every `json.parse` (and `r.json()`) error ends with where it is, `JSON parse error: <what> at byte <n>`,
   counting the bytes of the UTF-8 text from 0; an unexpected character is shown (`unexpected character 'x' at
   byte 3`, a control character as `U+00XX`).

@@ -1,0 +1,30 @@
+# sys.gccollect() in a parallel worker collects that worker's own interpreter: its values survive, the result
+# crosses back intact, and the main program's values are untouched.
+var io = import("io")
+var sys = import("sys")
+var parallel = import("parallel")
+
+var work = Function(n):
+    var rows = []
+    for i in range(n):
+        rows.append("w" + String(i * 1000003))
+        if i % 10 == 0:
+            sys.gccollect()
+    sys.gccollect()
+    return rows
+
+if argmain:
+    var mine = []
+    for i in range(50):
+        mine.append("m" + String(i * 1000003))
+    var t = parallel.spawn(work, 60)
+    sys.gccollect()
+    var rows = t.join()
+    var ok = len(rows) == 60
+    for i in range(60):
+        ok = ok and rows[i] == "w" + String(i * 1000003)
+    var mineOk = True
+    for i in range(50):
+        mineOk = mineOk and mine[i] == "m" + String(i * 1000003)
+    io.print("worker rows intact:", ok)                 # => worker rows intact: True
+    io.print("main values intact:", mineOk)             # => main values intact: True

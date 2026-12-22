@@ -261,7 +261,7 @@ endforeach()
 # equal the SAME .expected under per-alloc GC, so this is also the soak-differential at the .ki layer.
 # The parallel goldens are here because workers get the threshold too, and their arguments and results pass
 # through the serializer while user code runs. ---
-set(parallel_soak_scripts
+set(parallel_soak_scripts sys_gccollect_in_a_parallel_worker
     audit_parallel labx_parallel parallel_basic parallel_class_identity
     parallel_reference_from_another_run parallel_sync probe_parallel probe_parallel_adversarial
     probe_parallel_fuzz r5_parallel r6_parallel r7_parallel r8_parallel r10_parallel
@@ -286,7 +286,7 @@ set(gc_soak_extra_scripts
     gc_fresh_elements_survive_callbacks_soak gc_old_containers_keep_young_values_soak gc_exception_unwinds_a_deep_allocating_recursion_soak containers_changed_by_their_own_keys_soak
     tensor_tolist_keeps_its_leaves_through_collections containers_usable_after_callback_errors_soak
     padding_with_the_most_negative_width depth_limits_agree_at_one_thousand)
-set(gc_soak_scripts spec_cheapcall spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
+set(gc_soak_scripts spec_cheapcall sys_gccollect_keeps_every_live_value spec_inline_adversarial spec_inline_function spec_inline_function_multi spec_inline_function_annot spec_inline_stale_local spec_inline_callee_shadowing spec_inline_stopiteration_depth gc_lazy_iterator_soak gc_lazy_sources_soak spec_gc_equality_drops_container spec_gc_set_algebra_drops_elements spec_gc_stringify_drops_container spec_gc_dict_pop_drops_value spec_key_lookup_agrees_with_equality spec_native_method_outlives_receiver unit_audit_v113 unit_audit_v114 unit_fold_const_gc
            integer_overflow_throws integer_overflow_in_builtins integer_overflow_folded_at_compile_time
            integer_literal_min_folds bits_reference bits_properties bits_surface bits_errors
            control_flow_matches_python_model control_flow_inlined_matches_python_model

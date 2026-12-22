@@ -198,6 +198,14 @@ public:
             return Value(vm, formatTraceback(vm.lastTraceback()));
         });
 
+        // gccollect() -> None: a full collection of this VM now, so a test (or a program between phases) can reclaim
+        // garbage at a known point instead of waiting for the allocation-driven cadence. Every live value of a call in
+        // progress is a root (operand stacks, natives' RootScopes), so collecting here is as safe as at any allocation.
+        m.fn("gccollect", {}, "", [](KiritoVM& vm, std::span<const Handle>) -> Handle {
+            vm.collectGarbage();
+            return vm.none();
+        });
+
         // --- running external programs (NOT the `parallel` worker-VM model) -----------------------
         // createprocess(args, cwd=None, input="", timeout=None, binary=False) -> {code, stdout,
         // stderr}. Runs a program DIRECTLY by its argument vector (args[0] is the program, found on
