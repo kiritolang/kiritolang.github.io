@@ -1,0 +1,15 @@
+# isprobableprime is documented as fast for numbers of thousands of bits, but BigInt division went one bit at a
+# time, so one Miller-Rabin test of a 1024-bit number took 7 seconds and randomprime(1024) about 20. The
+# Mersenne numbers 2**p - 1 below are prime for p = 1279 and 2203 and composite for p = 1277, 2207; 2**p + 1 is
+# divisible by 3 for odd p; the product of two primes has no small factor. (The run time is the regression check:
+# the old division needed minutes for this file.)
+var io = import("io")
+var int = import("int")
+for p in [1279, 2203, 1277, 2207]:
+    var m = int.pow(2, p) - 1
+    io.print(p, m.isprobableprime(10), int.isprobableprime(m + 2, 5))
+var a = int.pow(2, 1279) - 1
+var b = int.pow(2, 607) - 1
+io.print(int.isprobableprime(a * b), int.isprobableprime(a * a, 3))
+var q = int.randomprime(1024)
+io.print(q.bitlength(), q.isprobableprime(), int.isprobableprime(q * q, 2))

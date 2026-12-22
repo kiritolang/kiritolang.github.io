@@ -1,0 +1,30 @@
+# A wrong argument to a Random method names the method and the parameter: uniform said only "expected a number" and
+# randint "argument expected Integer". An omitted or None argument of gauss and expovariate means its default.
+var io = import("io")
+var random = import("random")
+var r = random.Random(7)
+var attempt = Function(name, f):
+    try:
+        discard f()
+        io.print(name, "ok")
+    catch as e:
+        io.print(name, "->", e)
+attempt("uniform a", Function(): return r.uniform("0", 1))
+attempt("uniform b", Function(): return r.uniform(0, True))
+attempt("gauss mu", Function(): return r.gauss([1]))
+attempt("gauss sigma", Function(): return r.gauss(0, "1"))
+attempt("normalvariate sigma", Function(): return r.normalvariate(0, None))
+attempt("expovariate lambd", Function(): return r.expovariate("2"))
+attempt("expovariate None", Function(): return r.expovariate(None))
+attempt("randint a", Function(): return r.randint(1.0, 2))
+attempt("randint b", Function(): return r.randint(1, 2.5))
+attempt("randrange stop", Function(): return r.randrange("9"))
+attempt("randrange start", Function(): return r.randrange(0.5, 9))
+attempt("randrange step", Function(): return r.randrange(0, 9, False))
+attempt("randrange stop by keyword", Function(): return r.randrange(5, step = 2))
+attempt("choices k", Function(): return r.choices([1, 2], 1.5))
+attempt("sample k", Function(): return r.sample([1, 2], "1"))
+attempt("seed a", Function(): return r.seed(2.0))
+var a = random.Random(3)
+var b = random.Random(3)
+io.print(a.expovariate() == b.expovariate(None), a.gauss() == b.gauss(None, None))

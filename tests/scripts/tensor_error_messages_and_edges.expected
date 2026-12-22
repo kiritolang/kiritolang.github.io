@@ -81,8 +81,8 @@ tensor % 0 !! tensor modulo by zero
 tensor // 0.0 !! tensor floor-division by zero
 complex / 0 !! tensor division by zero
 reciprocal 0 !! tensor division by zero (reciprocal of 0)
-0 ** -1 !! tensor pow: math domain error (zero to a negative power)
--8 ** 0.5 !! tensor pow: math domain error (negative base -8.0 with a non-integer exponent 0.5)
+0 ** -1 !! zero cannot be raised to a negative power
+-8 ** 0.5 !! a negative base cannot be raised to a fractional power
 --- empty and 0-d ---
 sum -> 0.0
 prod -> 1.0

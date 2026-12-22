@@ -1,0 +1,28 @@
+# Tensor.permute counts a negative axis from the end, as every other axis argument does (NumPy's transpose too);
+# it threw "Tensor shape dimensions must be non-negative", reading the axes as shape sizes. An axis out of range,
+# repeated, or missing throws; the gradient flows back through the inverse permutation.
+var io = import("io")
+var T = import("tensor")
+var a = T.arange(24).reshape([2, 3, 4])
+io.print(a.permute([-1, -3, -2]).shape(), a.permute([2, 0, 1]) == a.permute([-1, -3, -2]))
+io.print(a.permute([0, -1, 1]).shape(), a.permute([-3, -2, -1]) == a)
+io.print(T.arange(6).reshape([2, 3]).permute([-1, 0]).tolist())
+var attempt = Function(axes):
+    try:
+        io.print(a.permute(axes).shape())
+    catch as e:
+        io.print(axes, e)
+attempt([0, 1, 3])
+attempt([0, 1, -4])
+attempt([0, 0, 1])
+attempt([2, -1, 0])
+attempt([0, 1])
+attempt([0, 1, 2, 3])
+attempt([0, 1, 1.0])
+attempt([-9223372036854775807 - 1, 0, 1])
+var w = T.Tensor([0, 1, 2, 3, 4, 5], requiresgrad = True)
+var x = w.reshape([2, 3])
+(x.permute([-1, -2]) * T.Tensor([[1, 2], [3, 4], [5, 6]])).sum().backward()
+io.print(w.grad.tolist())   # [1, 3, 5, 2, 4, 6]: element (i, j) of x meets element (j, i) of the weights
+var c = T.Tensor([[1, 2]], dtype = "Complex").permute([-1, -2])
+io.print(c.shape(), c.dtype())

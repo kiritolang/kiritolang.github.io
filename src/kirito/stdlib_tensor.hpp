@@ -615,17 +615,6 @@ inline void checkMathDomain(MathOp k, double x) {
     }
 }
 
-// pow domain: a negative base with a non-integer exponent (a complex result) or zero to a negative
-// power (a pole) are domain errors, matching the scalar `math.pow` guard.
-inline void checkPowDomain(double base, double p) {
-    if (std::isnan(base) || std::isnan(p)) return;
-    if (base < 0.0 && p != std::floor(p))
-        throw KiritoError("tensor pow: math domain error (negative base " + floatToString(base) +
-                          " with a non-integer exponent " + floatToString(p) + ")");
-    if (base == 0.0 && p < 0.0)
-        throw KiritoError("tensor pow: math domain error (zero to a negative power)");
-}
-
 // d/dx x**p. x**0 is the constant 1, also at 0, where the general formula is 0 * inf.
 inline double powSlope(double x, double p) { return p == 0.0 ? 0.0 : p * std::pow(x, p - 1.0); }
 
@@ -651,7 +640,7 @@ inline Handle g_pow(KiritoVM& vm, Handle ah, double p) {
     TensorVal& A = asT(vm, ah);
     if (A.isComplex()) throw KiritoError("pow is Float-only on tensors");
     const FT& a = std::get<FT>(A.store);
-    FT out = tensor::mapUnary(a, [p](double x) { checkPowDomain(x, p); return std::pow(x, p); });
+    FT out = tensor::mapUnary(a, [p](double x) { return realPow(x, p); });
     if (!wantsGrad(vm, {&A})) return make(vm, std::move(out));
     FT acopy = a;
     auto bw = [acopy, p](const FT& g) -> std::vector<FT> {
@@ -1049,7 +1038,7 @@ inline Handle g_maxmin(KiritoVM& vm, Handle ah, Handle bh, bool isMax) {
 inline Handle g_powT(KiritoVM& vm, Handle ah, Handle bh) {
     TensorVal& A = asT(vm, ah); TensorVal& B = asT(vm, bh);
     const FT& a = reqFloat(A, "pow"); const FT& b = reqFloat(B, "pow");
-    FT out = tensor::elementwise(a, b, [](double x, double y) { checkPowDomain(x, y); return std::pow(x, y); });
+    FT out = tensor::elementwise(a, b, [](double x, double y) { return realPow(x, y); });
     if (!wantsGrad(vm, {&A, &B})) return make(vm, std::move(out));
     bool ag = A.requiresGrad, bg = B.requiresGrad;
     tensor::Shape ash = a.shape, bsh = b.shape;
@@ -1490,7 +1479,9 @@ inline Handle normT(KiritoVM& vm, Handle ah, double ord) {
     warnDetach(vm, "norm()", asT(vm, ah));
     const FT& a = reqFloat(asT(vm, ah), "norm");
     if (ord == 0.0) { double c = 0; for (double x : a.data) c += (x != 0.0); return vm.makeFloat(c); }  // NumPy: count of nonzeros
-    if (ord == 2.0) { double s = 0; for (double x : a.data) s += x * x; return vm.makeFloat(std::sqrt(s)); }
+    if (ord == 2.0)
+        return vm.makeFloat(tensor::euclideanNorm(a.data, [](double x) { return x * x; }, [](double x) { return std::fabs(x); },
+                                              [](double x, double f) { return x / f; }));
     if (std::isinf(ord)) {
         if (ord > 0) { double m = 0; for (double x : a.data) m = tensor::nanpropMax(m, std::fabs(x)); return vm.makeFloat(m); }
         double m = HUGE_VAL; for (double x : a.data) m = tensor::nanpropMin(m, std::fabs(x));  // ord == -inf: NumPy min|x|
@@ -1943,7 +1934,15 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     });
     if (name == "permute") return bind("permute", {"axes"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         Args(vm, a, "permute").require(1);
-        tensor::Shape ax = tns::readShape(Value(vm, a[0]));
+        // Axes count from the end when negative, as everywhere else (readShape refused them as shape sizes).
+        const int64_t nd = static_cast<int64_t>(static_cast<TensorVal&>(vm.arena().deref(self)).ndim());
+        tensor::Shape ax;
+        for (Value e : Value(vm, a[0]).items()) {
+            int64_t axis = e.asInt("axis");
+            if (axis < 0) axis += nd;
+            if (axis < 0 || axis >= nd) throw KiritoError("permute: axes must be a permutation");
+            ax.push_back(static_cast<std::size_t>(axis));
+        }
         return tns::wrap([&]() { return tns::g_permute(vm, self, ax); });
     });
     if (name == "flatten") return bind("flatten", {}, [self](KiritoVM& vm, std::span<const Handle>) -> Handle {
@@ -2504,8 +2503,11 @@ public:
             if (step == 0) throw KiritoError("arange step must be non-zero");
             // Bound the element count BEFORE allocating: the old in-loop guard first grew the vector to
             // ~1 GB. ceil((stop-start)/step) is the count; a non-finite span (inf stop) is rejected
-            // instantly, and a NaN span collapses to 0 (an empty tensor, the existing NaN behaviour).
+            // instantly. A NaN argument, or start and stop the same infinity, has no count at all.
             double span = stop - start;
+            if (std::isnan(span) || std::isnan(step))
+                throw KiritoError("arange: the element count is not a number (a NaN argument, or start and stop the "
+                                  "same infinity)");
             double countf = ((span > 0) == (step > 0)) ? std::ceil(span / step) : 0.0;
             if (!std::isfinite(countf) || countf > static_cast<double>(tns::kMaxElems))
                 throw KiritoError("Tensor too large");

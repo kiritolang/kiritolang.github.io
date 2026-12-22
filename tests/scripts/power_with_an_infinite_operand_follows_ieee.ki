@@ -1,0 +1,26 @@
+# x ** y for Floats is one rule for `**`, math.pow and a tensor `**` (elementwise, with a number or a tensor
+# exponent): a finite negative base with a fractional exponent and zero to a finite negative power throw; an
+# infinite operand gives the IEEE result ((-inf) ** 0.5 and 0 ** -inf were refused; both are inf); NaN passes
+# through. Expected values are Python's math.pow, which follows IEEE (it raises for the two finite errors).
+var io = import("io")
+var math = import("math")
+var T = import("tensor")
+var show = Function(f):
+    try:
+        return f().repr()
+    catch as e:
+        return String(e)
+var case = Function(x, y):
+    var a = show(Function(): return x ** y)
+    var b = show(Function(): return math.pow(x, y))
+    var c = show(Function(): return (T.Tensor([x]) ** y).item())
+    var d = show(Function(): return (T.Tensor([x]) ** T.Tensor([y])).item())
+    if a == b and a == c and a == d:
+        io.print(x, y, a)
+    else:
+        io.print(x, y, "DISAGREE", a, b, c, d)
+var xs = [math.inf, -math.inf, 0.0, -0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, math.nan]
+var ys = [math.inf, -math.inf, 0.0, -0.0, 0.5, -0.5, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, math.nan]
+for x in xs:
+    for y in ys:
+        case(x, y)

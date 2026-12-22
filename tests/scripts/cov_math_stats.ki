@@ -59,8 +59,8 @@ assert math.pow(0, 0) == 1.0
 # domain errors
 assert "sqrt: math domain error" in emsg(Function(): return math.sqrt(-1))
 assert threw(Function(): return math.sqrt(-0.0001))
-assert "a negative base requires an integer exponent" in emsg(Function(): return math.pow(-2, 0.5))
-assert "zero to a negative power" in emsg(Function(): return math.pow(0, -1))
+assert "a negative base cannot be raised to a fractional power" in emsg(Function(): return math.pow(-2, 0.5))
+assert "zero cannot be raised to a negative power" in emsg(Function(): return math.pow(0, -1))
 # NaN passes through, is not a domain error
 assert math.isnan(math.sqrt(math.nan))
 # overflow to inf is a RANGE condition, not a domain error -> no throw

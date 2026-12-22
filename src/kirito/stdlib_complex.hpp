@@ -489,9 +489,9 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
     });
     if (name == "norm") return bind("norm", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) -> Handle {
         auto& m = self_m(vm, self);  // Euclidean / Frobenius 2-norm: sqrt(sum |z_i|²) -> Float
-        double acc = 0.0;
-        for (const cdouble& z : m.data()) acc += std::norm(z);
-        return vm.makeFloat(std::sqrt(acc));
+        return vm.makeFloat(tensor::euclideanNorm(
+            m.data(), [](const cdouble& z) { return std::norm(z); }, [](const cdouble& z) { return std::abs(z); },
+            [](const cdouble& z, double f) { return cdouble(z.real() / f, z.imag() / f); }));
     });
     // --- serialization (serialize / dump): round-trips as [rows, cols, [[re, im], ...]]. ---
     if (name == "_getstate_") return bind("_getstate_", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) -> Handle {

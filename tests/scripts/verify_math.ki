@@ -181,8 +181,8 @@ assert raises_msg(Function(): return m.gamma(-1.0), "domain error"), "gamma(-1) 
 assert raises_msg(Function(): return m.gamma(-2.0), "domain error"), "gamma(-2) domain error"
 assert raises_msg(Function(): return m.lgamma(0.0), "domain error"), "lgamma(0) domain error"
 assert raises_msg(Function(): return m.lgamma(-1.0), "domain error"), "lgamma(-1) domain error"
-assert raises_msg(Function(): return m.pow(-2.0, 0.5), "domain error"), "pow(-2, 0.5) domain error"
-assert raises_msg(Function(): return m.pow(0.0, -1.0), "domain error"), "pow(0, -1) domain error"
+assert raises_msg(Function(): return m.pow(-2.0, 0.5), "fractional power"), "pow(-2, 0.5) domain error"
+assert raises_msg(Function(): return m.pow(0.0, -1.0), "negative power"), "pow(0, -1) domain error"
 assert raises_msg(Function(): return m.fmod(5.0, 0.0), "domain error"), "fmod(x, 0) domain error"
 assert raises_msg(Function(): return m.fmod(m.inf, 3.0), "domain error"), "fmod(inf, 3) domain error"
 

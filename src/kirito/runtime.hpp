@@ -242,10 +242,7 @@ inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
                 return vm.makeInt(floorMod(x, y));
             } break;
             case BinOp::Pow: {
-                if (y < 0) {
-                    if (x == 0) throw KiritoError("zero cannot be raised to a negative power");
-                    return vm.makeFloat(std::pow(static_cast<double>(x), static_cast<double>(y)));
-                }
+                if (y < 0) return vm.makeFloat(realPow(static_cast<double>(x), static_cast<double>(y)));
                 return vm.makeInt(checkedPow(x, y));
             } break;
             default: { } break;
@@ -280,13 +277,7 @@ inline Handle numericBinary(KiritoVM& vm, BinOp op, Handle aH, Handle bH) {
                 return vm.makeFloat(floorModD(x, y));
             } break;
             case BinOp::Pow: {
-                // Match math.pow's domain policy (a NaN operand passes through): 0**-n (= 1/0) and a
-                // negative base to a fractional power both RAISE instead of silently yielding inf/NaN.
-                if (!std::isnan(x) && !std::isnan(y)) {
-                    if (x == 0.0 && y < 0.0) throw KiritoError("zero cannot be raised to a negative power");
-                    if (x < 0.0 && y != std::floor(y)) throw KiritoError("a negative base cannot be raised to a fractional power");
-                }
-                return vm.makeFloat(std::pow(x, y));
+                return vm.makeFloat(realPow(x, y));
             } break;
             default: { } break;
         }

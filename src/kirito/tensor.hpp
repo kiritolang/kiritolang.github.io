@@ -37,6 +37,25 @@ struct TensorError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// The Euclidean norm sqrt(sum |x|^2) of real or complex elements: Matrix.norm, ComplexMatrix.norm and tensor.norm.
+// The squares are summed in order, as written, which keeps every ordinary result bit-for-bit what a plain loop gives.
+// Only when that sum overflows to inf, or falls below the smallest normal Float (where squares lose digits or
+// vanish), is the norm recomputed with every element divided by the largest magnitude first: the norm of
+// [1e308, 1e308] is then 1.41e308, not inf, and that of [1e-310, 1e-310] 1.41e-310, not 0. `divided(x, f)` is x / f
+// for a Float f, part by part for a complex x (spelled out: complex<double> / double need not be exactly that).
+template <class Range, class Square, class Magnitude, class Divided>
+double euclideanNorm(const Range& xs, Square square, Magnitude magnitude, Divided divided) {
+    double sum = 0.0;
+    for (const auto& x : xs) sum += square(x);
+    if (!std::isinf(sum) && !(sum < std::numeric_limits<double>::min())) return std::sqrt(sum);   // NaN included
+    double largest = 0.0;
+    for (const auto& x : xs) largest = std::max(largest, magnitude(x));
+    if (largest == 0.0 || std::isinf(largest)) return largest;
+    double scaled = 0.0;
+    for (const auto& x : xs) scaled += square(divided(x, largest));
+    return largest * std::sqrt(scaled);
+}
+
 inline std::size_t numel(const Shape& s) {
     std::size_t n = 1;
     for (std::size_t d : s) n *= d;

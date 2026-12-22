@@ -69,10 +69,11 @@ The arithmetic operators are `+`, `-`, `*`, the three division forms below, and 
 - `//` (floor division), `%` (modulo), and `divmod(a, b)` floor toward negative infinity, so the
   remainder takes the sign of the divisor: `divmod(-7, 3) == [-3, 2]`. A zero Float remainder does too:
   `6.0 % -3` is `-0.0`.
-- `**` raises to a power (`2 ** 10 == 1024`), right-associative. A negative base with a *fractional*
-  exponent (`(-2) ** 0.5`) has no real result and **throws** a domain error — as does zero to a
-  negative power — mirroring the `math` module's `pow`/`sqrt` policy of throwing rather than returning
-  a silent `NaN`.
+- `**` raises to a power (`2 ** 10 == 1024`), right-associative. A finite negative base with a
+  *fractional* exponent (`(-2) ** 0.5`) has no real result and **throws** a domain error — as does zero
+  to a finite negative power — rather than returning a silent `NaN`. With an infinite operand the result
+  is the IEEE one: `(-math.inf) ** 0.5` and `0.0 ** -math.inf` are `inf`, `math.inf ** -1` is `0.0`, and a
+  NaN passes through. `math.pow` and a tensor `**` follow the same rule.
 - `bin(n)` / `oct(n)` / `hex(n)` render an Integer in base 2 / 8 / 16 as a `String`
   (`hex(255) == "0xff"`).
 - Kirito has no bitwise *operators*; the functions `bitand` / `bitor` / `bitxor` / `bitnot` and

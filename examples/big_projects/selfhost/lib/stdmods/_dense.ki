@@ -4,6 +4,25 @@
 var _args = import("_args")
 var _libm = import("_libm")
 
+# sqrt(sum |x|**2) (native tensor::euclideanNorm): summed in order, and recomputed with the elements divided by the
+# largest magnitude only when that sum overflows or falls below the smallest normal Float. `divided(x, f)` is x / f
+# for a Float f as the native element type divides (a Complex part by part).
+var euclideannorm = Function(xs, square, magnitude, divided):
+    var total = 0.0
+    for x in xs:
+        total = total + square(x)
+    if not _libm.isinf(total) and not total < 2.2250738585072014e-308:
+        return _libm.sqrt(total)
+    var largest = 0.0
+    for x in xs:
+        largest = max(largest, magnitude(x))
+    if largest == 0.0 or _libm.isinf(largest):
+        return largest
+    var scaled = 0.0
+    for x in xs:
+        scaled = scaled + square(divided(x, largest))
+    return largest * _libm.sqrt(scaled)
+
 var _MAX_ELEMENTS = 16 * 1024 * 1024
 # The cap of the tensor engine, which computes a product before the 16M cap of a Matrix applies to it.
 var TENSOR_ELEMENTS = 64 * 1024 * 1024

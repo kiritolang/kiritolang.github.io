@@ -1,0 +1,21 @@
+# tensor.arange with a NaN start, stop or step, or with start and stop the same infinity, has no element count;
+# it returned an empty tensor. It throws, as an infinite count does ("Tensor too large").
+var io = import("io")
+var math = import("math")
+var T = import("tensor")
+var attempt = Function(name, f):
+    try:
+        io.print(name, f().tolist())
+    catch as e:
+        io.print(name, "->", e)
+attempt("stop nan", Function(): return T.arange(math.nan))
+attempt("start nan", Function(): return T.arange(math.nan, 5))
+attempt("step nan", Function(): return T.arange(0, 5, math.nan))
+attempt("keyword step nan", Function(): return T.arange(stop = 5, step = math.nan))
+attempt("inf to inf", Function(): return T.arange(math.inf, math.inf))
+attempt("-inf to -inf", Function(): return T.arange(-math.inf, -math.inf, -1))
+attempt("to inf", Function(): return T.arange(0, math.inf))
+attempt("inf step", Function(): return T.arange(0, 5, math.inf))
+attempt("away from inf", Function(): return T.arange(0, math.inf, -1))
+attempt("ordinary", Function(): return T.arange(0, 1, 0.25))
+attempt("empty", Function(): return T.arange(5, 0))

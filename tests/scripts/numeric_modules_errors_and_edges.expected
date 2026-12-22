@@ -124,8 +124,8 @@ randrange 2**63 - 1 members -> True
 randint full range is an Integer -> Integer
 randint a == b -> 5
 randint a > b !! randint: empty range
-randint Float !! argument expected Integer, got 'Float'
-randint Bool !! argument expected Integer, got 'Bool'
+randint Float !! randint a expected Integer, got 'Float'
+randint Bool !! randint a expected Integer, got 'Bool'
 uniform a == b -> 3.0
 uniform inf !! uniform: a and b must be finite numbers
 uniform nan !! uniform: a and b must be finite numbers
@@ -136,7 +136,7 @@ gauss keyword sigma 0 -> 0.0
 gauss inf mu !! gauss: mu and sigma must be finite numbers
 expovariate 0 !! expovariate: lambda must be positive and finite
 expovariate inf !! expovariate: lambda must be positive and finite
-seed Float !! argument expected Integer, got 'Float'
+seed Float !! seed a expected Integer, got 'Float'
 unknown generator !! Random: unknown generator 'pcg' (expected 'xoshiro' or 'mersennetwister')
 Float seed !! Random seed expected Integer, got 'Float'
 generator aliases -> ['mersennetwister', 'xoshiro']

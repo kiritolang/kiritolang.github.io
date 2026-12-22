@@ -1,0 +1,11 @@
+stop nan -> arange: the element count is not a number (a NaN argument, or start and stop the same infinity)
+start nan -> arange: the element count is not a number (a NaN argument, or start and stop the same infinity)
+step nan -> arange: the element count is not a number (a NaN argument, or start and stop the same infinity)
+keyword step nan -> arange: the element count is not a number (a NaN argument, or start and stop the same infinity)
+inf to inf -> arange: the element count is not a number (a NaN argument, or start and stop the same infinity)
+-inf to -inf -> arange: the element count is not a number (a NaN argument, or start and stop the same infinity)
+to inf -> Tensor too large
+inf step []
+away from inf []
+ordinary [0.0, 0.25, 0.5, 0.75]
+empty []

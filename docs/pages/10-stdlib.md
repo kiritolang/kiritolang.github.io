@@ -350,7 +350,8 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.inverse() → ComplexMatrix` — by Gaussian elimination, O(n³); throws if singular.
 - `m.trace() → Complex` — the sum of the diagonal.
 - `m.apply(fn) → ComplexMatrix` — a new matrix with `fn` applied to each element.
-- `m.norm() → Float` — the Euclidean 2-norm `sqrt(Σ |zᵢ|²)`.
+- `m.norm() → Float` — the Euclidean 2-norm `sqrt(Σ |zᵢ|²)`, finite whenever the true norm is (see
+  [`matrix`](#matrix-object)).
 - `u.dot(v) → Complex` — the Hermitian inner product `Σ conj(uᵢ)·vᵢ` of two equal-length vectors.
 - `u.cross(v) → ComplexMatrix` — the cross product of two 3-element vectors.
 
@@ -605,8 +606,10 @@ multiplications of the odd part of the base, and a power of two (`int.big(2) ** 
 - `gcd(a, b) → BigInt` — greatest common divisor, never negative.
 - `lcm(a, b) → BigInt` — least common multiple, never negative.
 - `factorial(n) → BigInt` — `n!`. This and the next two are the unbounded versions of the `math` functions.
-- `comb(n, k) → BigInt` — combinations; `0` for `k > n`.
-- `perm(n, k) → BigInt` — permutations of `k` out of `n`; `0` for `k > n`. Both arguments are required.
+- `comb(n, k) → BigInt` — combinations; `0` for `k > n`. `n` may be of any size (`comb(2 ** 64, 2)`).
+- `perm(n, k) → BigInt` — permutations of `k` out of `n`; `0` for `k > n`. Both arguments are required, and
+  `n` may be of any size. `factorial`, `comb` and `perm` throw at once, before computing, when the result is
+  certain to pass the size limit.
 - `isqrt(n) → BigInt` — the integer square root, `⌊√n⌋`; throws on a negative `n`.
 - `abs(n) → BigInt` — the absolute value.
 - `pow(base, exp) → BigInt` — an exact power; `exp` must be ≥ 0.
@@ -854,7 +857,7 @@ Functions on real numbers. An argument is an Integer or a Float; a Bool throws. 
 Float first, so beyond ±2⁵³ it may lose precision, except in `floor`, `ceil` and the Integer functions.
 
 An argument outside the domain of a function throws a `math domain error`: `sqrt(-1)`, `log(0)`, `asin(2)`,
-`acosh(0)`, `atanh(1)`, `gamma(0)`, `pow(-2, 0.5)`, `pow(0, -1)`, `fmod(1, 0)` and the like. NaN passes
+`acosh(0)`, `atanh(1)`, `gamma(0)`, `fmod(1, 0)` and the like (`pow` throws the errors of `**`). NaN passes
 through unchanged, and a result that is too large becomes `inf` (`exp(1000)`). `sin`, `cos` and `tan` of an
 infinity return NaN. The transcendental functions (here and in [`complex`](#complex)) follow the platform's C
 math library, which can differ in the last digits and, more, for huge arguments, near overflow and underflow,
@@ -889,7 +892,9 @@ errors, `round`, `floor`, `ceil`, `trunc`, `fabs`, `copysign` and the Integer fu
 - `log2(x: Number) → Float` — base-2 logarithm.
 - `log10(x: Number) → Float` — base-10 logarithm.
 - `log(x: Number, base = None) → Float` — natural logarithm, or the logarithm in `base` (positive and not 1).
-- `pow(x: Number, y: Number) → Float` — `x ** y` as a Float. The builtin `pow` does Integer and modular
+- `pow(x: Number, y: Number) → Float` — `x ** y` as a Float, by the rule of the `**` operator: a finite
+  negative `x` with a fractional `y`, and `0` to a finite negative `y`, throw; an infinite operand gives the
+  IEEE result (`pow(-inf, 0.5)` and `pow(0, -inf)` are `inf`). The builtin `pow` does Integer and modular
   powers.
 - `gamma(x: Number) → Float` — the gamma function; throws at 0 and the negative integers.
 - `lgamma(x: Number) → Float` — the natural logarithm of `|gamma(x)|`; the same poles. `lgamma(-inf)` is
@@ -958,7 +963,9 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.trace() → Float` — the sum of the diagonal.
 - `m.sum() → Float` — the sum of all elements.
 - `m.apply(fn) → Matrix` — a new matrix with `fn` applied to each element.
-- `m.norm() → Float` — the Euclidean (Frobenius) norm `sqrt(Σ xᵢ²)`: the length of a vector.
+- `m.norm() → Float` — the Euclidean (Frobenius) norm `sqrt(Σ xᵢ²)`: the length of a vector. The squares are
+  summed in order; only if that sum overflows or underflows are the elements first divided by the largest
+  one, so the norm of huge or tiny elements is finite and not zero: `[[1e308, 1e308]]` gives `1.41e308`.
 - `u.dot(v) → Float` — the dot product of two equal-length vectors, in any orientation.
 - `u.cross(v) → Matrix` — the cross product of two 3-element vectors, in the orientation of `u`.
 
@@ -1386,8 +1393,8 @@ anything an attacker must not guess, use the [secure functions](#secure-random-f
 
 - `Random(seed = None, generator: String = "xoshiro") → Random` — a new generator. An Integer `seed` makes it
   reproducible; without one it is seeded by the operating system. `generator` is `"xoshiro"` (xoshiro256++,
-  also named `"xoshiro256"`), the faster one, or `"mersennetwister"` (also named `"mt19937"`), with the
-  longer period.
+  also named `"xoshiro256"`), the faster one, or `"mersennetwister"` (also named `"mt19937"`; the 64-bit
+  MT19937-64, so its numbers are not those of the 32-bit MT19937), with the longer period.
 
 ### Random object
 
@@ -1406,7 +1413,7 @@ anything an attacker must not guess, use the [secure functions](#secure-random-f
 - `r.shuffle(seq) → None` — shuffle a List in place.
 - `r.gauss(mu = 0.0, sigma = 1.0) → Float` — normal distribution, both finite and `sigma ≥ 0` (alias
   `r.normalvariate`).
-- `r.expovariate(lambd = 1.0) → Float` — exponential distribution with rate `lambd > 0`.
+- `r.expovariate(lambd = 1.0) → Float` — exponential distribution with rate `lambd > 0` (`None` means 1.0).
 
 The same seed and generator give the same Integers, choices and shuffles on every platform. The Float methods
 use the C++ standard library, so their values are only guaranteed to repeat with the same build. A generator
@@ -2072,7 +2079,8 @@ variable for [automatic differentiation](#automatic-differentiation), which only
 - `full(shape: List, value, dtype = None, requiresgrad = False) → Tensor` — filled with `value`.
 - `eye(n: Integer, dtype = None, requiresgrad = False) → Tensor` — the n×n identity (alias `identity`).
 - `arange([start, ]stop[, step]) → Tensor` — `start`, `start + step`, ... up to but excluding `stop`. Each
-  element is computed as `start + i * step`, so rounding does not accumulate.
+  element is computed as `start + i * step`, so rounding does not accumulate. A NaN argument, or a `start` and
+  `stop` that are the same infinity, throws.
 - `linspace(start: Number, stop: Number, num: Integer = 50) → Tensor` — `num` evenly spaced values, both ends
   included: the first is `start` and the last `stop`, even when the other is NaN or infinite.
 - `zeroslike(t: Tensor) → Tensor` — zeros with the shape and dtype of `t`.
@@ -2141,7 +2149,8 @@ axis the method works on all elements, as one row in the case of `cumsum`, `cump
   supported.
 - `t.flatten() → Tensor` — one-dimensional.
 - `t.transpose() → Tensor` — reverse the order of the dimensions.
-- `t.permute(axes: List) → Tensor` — reorder the dimensions.
+- `t.permute(axes: List) → Tensor` — reorder the dimensions; `axes` names each one once, a negative axis
+  counting from the end.
 - `t.swapaxes(axis1, axis2) → Tensor` — exchange two dimensions.
 - `t.squeeze(axis = None) → Tensor` — remove a dimension of size 1, or all of them.
 - `t.expanddims(axis) → Tensor` — insert a dimension of size 1.
@@ -2289,7 +2298,8 @@ the functions below `concatenate`, `stack`, `split`, `tensordot`, `contract`, `i
   the Frobenius norm. `0` counts the non-zero elements, `math.inf` gives the largest magnitude and
   `-math.inf` the smallest; any other `ord` gives `(Σ |xᵢ|^ord)^(1/ord)`. The norm of an empty Tensor is `0.0`
   for an `ord` ≥ 0 and for `-math.inf` (where the smallest of no magnitudes is taken as `0.0`), and `inf` for a
-  negative finite `ord`.
+  negative finite `ord`. The 2-norm never overflows or underflows on its own, as for
+  [`Matrix.norm`](#matrix-object).
 - `outer(a: Tensor, b: Tensor) → Tensor` — all products of an element of `a` and one of `b`, as a matrix.
 - `inner(a: Tensor, b: Tensor) → Tensor` — the sum of products over the last dimension of both.
 - `kron(a: Tensor, b: Tensor) → Tensor` — the Kronecker product of two matrices.

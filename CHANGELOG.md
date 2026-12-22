@@ -300,6 +300,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   now 0.02 s); other bases and `String(n)` convert nine or so digits per pass (decimal parsing about 20 times
   faster, `String` 10 times; both stay quadratic). A power of two (`int.big(2) ** n`) is a shift: 2 ** 16000000
   took tens of seconds, now milliseconds. The docs state the cost of each operation.
+- BigInt division works a 32-bit limb at a time instead of a bit at a time: `//`, `%`, `modpow` and so
+  `isprobableprime` are 30 to 70 times faster (a 1024-bit Miller-Rabin test of 40 rounds took 7 s, now 0.1 s;
+  `randomprime(1024)` 20 s, now 0.4 s).
 - Integer `//`, `%`, `==` and `!=` run in the VM's fast path: loops built on them, such as a Collatz count or Euclid's
   algorithm, are about 2 times faster.
 - Building a large `List`, `Set` or `Dict` from a lazy source, `apply` and `sorted` take time proportional to the
@@ -320,6 +323,24 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `**`, `math.pow` and a tensor `**` with an infinite operand give the IEEE result: `(-math.inf) ** 0.5` and
+  `0.0 ** -math.inf` are `inf` (they threw). The two finite domain errors are one rule with one message each
+  everywhere: `math.pow` and a tensor `**` throw `a negative base cannot be raised to a fractional power` and
+  `zero cannot be raised to a negative power`, as `**` does (they said `pow: math domain error (…)`).
+- `Matrix.norm`, `ComplexMatrix.norm` and `tensor.norm` overflowed and underflowed: the norm of
+  `[1e308, 1e308]` was `inf`, of `[1e-310, 1e-310]` `0.0`. Such a sum is now recomputed with the elements
+  scaled by the largest; any other norm is the same as before, bit for bit.
+- `tensor.arange` with a NaN argument, or with `start` and `stop` the same infinity, returned an empty tensor;
+  it throws.
+- `Tensor.permute` threw `Tensor shape dimensions must be non-negative` for a negative axis; it counts from
+  the end, as every other axis argument does.
+- A wrong argument to a `Random` method names the method and parameter (`uniform a expected a number, got
+  'String'`); it said `expected a number` or `argument expected Integer`. `expovariate(None)` is the default
+  rate, as `None` is for `gauss`.
+- `int.comb` and `int.perm` threw `comb n is too large to use here` for an `n` beyond the Integer range
+  (`int.comb(2 ** 64, 2)`); they take any size, as the other `int` functions do.
+- `int.factorial`, `comb` and `perm` of a result far past the size limit (`int.factorial(10 ** 9)`) multiplied
+  for minutes before throwing; they throw `<name>: result too large (exceeds size limit)` at once.
 - On Windows, `Socket.accept()` ignored the socket's timeout and waited forever (Windows applies `SO_RCVTIMEO`
   to receives only); it now waits for a pending connection up to the limit on every system and throws
   `accept timed out after <seconds> s`.

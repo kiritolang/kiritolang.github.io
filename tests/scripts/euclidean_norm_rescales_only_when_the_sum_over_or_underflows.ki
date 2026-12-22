@@ -1,0 +1,53 @@
+# Matrix.norm, ComplexMatrix.norm and tensor.norm sum the squares in order, and only when that sum overflows or
+# falls below the smallest normal Float divide the elements by the largest one first: the norm of [1e308, 1e308]
+# was inf and that of [1e-310, 1e-310] 0.0. Expected values of huge and tiny norms are Python's math.hypot; a
+# seeded check shows that ordinary inputs give exactly the plain sum's result, bit for bit.
+var io = import("io")
+var math = import("math")
+var random = import("random")
+var M = import("matrix")
+var C = import("complex")
+var T = import("tensor")
+var norms = Function(xs):
+    var m = M.vector(xs).norm()
+    var t = T.norm(T.Tensor(xs))
+    var c = C.vector(xs).norm()
+    io.print(m.repr(), t.repr(), c.repr())
+norms([1e308, 1e308])                  # 1.4142135623730951e+308
+norms([-1e308, 1e308, 1e307])          # 1.4177446878757825e+308
+norms([1e-310, 1e-310])                # 1.4142135623731e-310
+norms([3e-160, 4e-160])                # 5e-160
+norms([5e-324])                        # 5e-324
+norms([1.7976931348623157e308])        # 1.7976931348623157e+308
+norms([1.7976931348623157e308, 1.7976931348623157e308])   # inf: the true norm is past the largest Float
+norms([math.inf, 1.0])                 # inf
+norms([math.nan, 1e308, 1e308])        # nan
+norms([math.inf, math.nan])            # nan (math.hypot gives inf; here NaN wins, as in a plain sum)
+norms([0.0, -0.0])                     # 0.0
+norms([])                              # 0.0
+# A rescaled complex norm divides by the largest |z|, so it can be an ulp from math.hypot (1.4142135623730951e+308).
+io.print(C.Matrix([[C.of(1e308, 1e308)]]).norm().repr(), C.Matrix([[C.of(-3e-170, 0.0), C.of(0.0, 4e-170)]]).norm().repr())
+io.print(M.Matrix([[1e200, 1e200], [1e200, 1e200]]).norm().repr(), T.norm(T.ones([2, 2]) * 1e-200).repr())
+
+# Ordinary inputs: exactly sqrt of the in-order sum of squares.
+var r = random.Random(20261222)
+var differing = 0
+for trial in range(300):
+    var n = r.randint(1, 40)
+    var scale = 10.0 ** r.randint(-150, 150)
+    var xs = []
+    var ys = []
+    for i in range(n):
+        xs.append(r.uniform(-1, 1) * scale)
+        ys.append(r.uniform(-1, 1) * scale)
+    var plain = 0.0
+    var cplain = 0.0
+    var zs = []
+    for i in range(n):
+        plain = plain + xs[i] * xs[i]
+        cplain = cplain + (xs[i] * xs[i] + ys[i] * ys[i])
+        zs.append(C.of(xs[i], ys[i]))
+    var want = math.sqrt(plain)
+    if M.vector(xs).norm() != want or T.norm(T.Tensor(xs)) != want or C.vector(zs).norm() != math.sqrt(cplain):
+        differing = differing + 1
+io.print("ordinary inputs differing from the plain sum:", differing)

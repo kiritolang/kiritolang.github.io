@@ -166,8 +166,9 @@ module (see "Bitwise work is done by named functions" below).
 
 ## Float equality is exact — use `.compare` for tolerance
 
-`==` on Floats is **exact IEEE-754 bit equality**, just like `<` and `>`. Because the values you write
-in decimal can't always be represented exactly in binary, sums that *look* equal often aren't:
+`==` on Floats is **exact IEEE-754 equality** (`0.0 == -0.0` holds and NaN equals nothing), just like `<` and
+`>`. Because the values you write in decimal can't always be represented exactly in binary, sums that *look*
+equal often aren't:
 
 ```kirito
 var io = import("io")

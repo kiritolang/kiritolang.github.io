@@ -17,8 +17,10 @@
 #include <algorithm>
 #include <bit>
 #include <climits>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <span>
 #include <string>
 #include <utility>
@@ -110,15 +112,6 @@ inline std::vector<uint32_t> mulMag(const std::vector<uint32_t>& a, const std::v
     while (!r.empty() && r.back() == 0) r.pop_back();
     return r;
 }
-inline void shiftLeft1(std::vector<uint32_t>& v) {
-    uint32_t carry = 0;
-    for (std::size_t i = 0; i < v.size(); ++i) {
-        uint32_t nc = v[i] >> 31;
-        v[i] = static_cast<uint32_t>((v[i] << 1) | carry);
-        carry = nc;
-    }
-    if (carry) v.push_back(carry);
-}
 inline std::vector<uint32_t> shiftRight1(std::vector<uint32_t> v) {
     uint32_t carry = 0;
     for (std::size_t i = v.size(); i-- > 0;) {
@@ -129,25 +122,83 @@ inline std::vector<uint32_t> shiftRight1(std::vector<uint32_t> v) {
     while (!v.empty() && v.back() == 0) v.pop_back();
     return v;
 }
-// general magnitude divmod (bit-by-bit long division). b != 0. Returns {quotient, remainder}.
+// a = a / d in place (trimmed); returns the remainder. d != 0.
+inline uint32_t divSmallInPlace(std::vector<uint32_t>& a, uint32_t d) {
+    uint64_t rem = 0;
+    for (std::size_t i = a.size(); i-- > 0;) {
+        const uint64_t cur = (rem << 32) | a[i];
+        a[i] = static_cast<uint32_t>(cur / d);
+        rem = cur % d;
+    }
+    while (!a.empty() && a.back() == 0) a.pop_back();
+    return static_cast<uint32_t>(rem);
+}
+// Magnitude divmod, b != 0 and trimmed. Returns {quotient, remainder}, both trimmed. Knuth's Algorithm D
+// (TAOCP 4.3.1) on 32-bit limbs: O(size(a) * size(b)) limb operations, one quotient limb per step (a
+// bit-at-a-time division costs about 32 times as much, which made modpow, and so isprobableprime, slow).
 inline std::pair<std::vector<uint32_t>, std::vector<uint32_t>>
 divmodMag(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
     if (cmpMag(a, b) < 0) return {{}, a};
-    std::vector<uint32_t> q(a.size(), 0), r;
-    std::size_t bits = a.size() * 32;
-    for (std::size_t bi = bits; bi-- > 0;) {
-        shiftLeft1(r);
-        if ((a[bi >> 5] >> (bi & 31)) & 1u) {
-            if (r.empty()) r.push_back(1);
-            else r[0] |= 1u;
-        }
-        if (cmpMag(r, b) >= 0) {
-            r = subMag(r, b);
-            q[bi >> 5] |= (1u << (bi & 31));
-        }
+    if (b.size() == 1) {
+        std::vector<uint32_t> q = a;
+        const uint32_t r = divSmallInPlace(q, b[0]);
+        return {std::move(q), r != 0 ? std::vector<uint32_t>{r} : std::vector<uint32_t>{}};
     }
+    constexpr uint64_t kBase = uint64_t(1) << 32;
+    const std::size_t n = b.size(), m = a.size() - n;
+    // Normalize: shift both so the divisor's top limb has its high bit set, which bounds each estimated
+    // quotient limb to at most 2 too large.
+    const unsigned s = static_cast<unsigned>(std::countl_zero(b.back()));
+    auto shifted = [s](const std::vector<uint32_t>& x, std::size_t size) {
+        std::vector<uint32_t> out(size, 0);
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            out[i] |= s == 0 ? x[i] : x[i] << s;
+            if (s != 0 && i + 1 < size) out[i + 1] = x[i] >> (32 - s);
+        }
+        return out;
+    };
+    const std::vector<uint32_t> v = shifted(b, n);
+    std::vector<uint32_t> u = shifted(a, a.size() + 1);
+    std::vector<uint32_t> q(m + 1, 0);
+    for (std::size_t j = m + 1; j-- > 0;) {
+        const uint64_t top = (static_cast<uint64_t>(u[j + n]) << 32) | u[j + n - 1];
+        uint64_t qhat = top / v[n - 1], rhat = top % v[n - 1];
+        // qhat < kBase is tested first, so qhat * v[n - 2] cannot overflow; rhat < kBase when shifted.
+        while (qhat >= kBase || qhat * v[n - 2] > ((rhat << 32) | u[j + n - 2])) {
+            --qhat;
+            rhat += v[n - 1];
+            if (rhat >= kBase) break;
+        }
+        // u[j .. j+n] -= qhat * v
+        uint64_t carry = 0;
+        int64_t borrow = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const uint64_t product = qhat * v[i] + carry;
+            carry = product >> 32;
+            const int64_t t = static_cast<int64_t>(u[i + j]) - borrow - static_cast<int64_t>(product & 0xffffffffu);
+            u[i + j] = static_cast<uint32_t>(t);
+            borrow = t < 0 ? 1 : 0;
+        }
+        const int64_t t = static_cast<int64_t>(u[j + n]) - borrow - static_cast<int64_t>(carry);
+        u[j + n] = static_cast<uint32_t>(t);
+        if (t < 0) {   // qhat was one too large (rare): add v back
+            --qhat;
+            uint64_t c = 0;
+            for (std::size_t i = 0; i < n; ++i) {
+                const uint64_t sum = static_cast<uint64_t>(u[i + j]) + v[i] + c;
+                u[i + j] = static_cast<uint32_t>(sum);
+                c = sum >> 32;
+            }
+            u[j + n] = static_cast<uint32_t>(static_cast<uint64_t>(u[j + n]) + c);
+        }
+        q[j] = static_cast<uint32_t>(qhat);
+    }
+    std::vector<uint32_t> r(n, 0);   // the remainder is u[0 .. n), shifted back
+    for (std::size_t i = 0; i < n; ++i)
+        r[i] = s == 0 ? u[i] : (u[i] >> s) | (u[i + 1] << (32 - s));
     while (!q.empty() && q.back() == 0) q.pop_back();
-    return {q, r};
+    while (!r.empty() && r.back() == 0) r.pop_back();
+    return {std::move(q), std::move(r)};
 }
 
 // ---- signed operations ----
@@ -299,17 +350,6 @@ inline void mulAddSmall(std::vector<uint32_t>& a, uint32_t m, uint32_t add) {
         carry = cur >> 32;
     }
     if (carry) a.push_back(static_cast<uint32_t>(carry));
-}
-// a = a / d in place (trimmed); returns the remainder.
-inline uint32_t divSmallInPlace(std::vector<uint32_t>& a, uint32_t d) {
-    uint64_t rem = 0;
-    for (std::size_t i = a.size(); i-- > 0;) {
-        const uint64_t cur = (rem << 32) | a[i];
-        a[i] = static_cast<uint32_t>(cur / d);
-        rem = cur % d;
-    }
-    while (!a.empty() && a.back() == 0) a.pop_back();
-    return static_cast<uint32_t>(rem);
 }
 
 // The digits of n in `base` (2 to 36), quadratic in the length.
@@ -475,27 +515,72 @@ inline Big modinv(const Big& a, const Big& m) {
     if (cmp(oldR, one) != 0) throw KiritoError("modinv: arguments are not coprime (no inverse exists)");
     return divmodFloor(oldS, m).second;   // normalize into [0, m)
 }
+// log2 |x| (-inf for 0), for a magnitude of any size: from its top 64 bits.
+inline double log2Magnitude(const Big& x) {
+    const std::size_t bits = bitLength(x);
+    const std::size_t dropped = bits > 64 ? bits - 64 : 0;
+    uint64_t top = 0;
+    toUint64(Big{false, shiftedRight(x.mag, dropped)}, top);
+    return std::log2(static_cast<double>(top)) + static_cast<double>(dropped);
+}
+// Throws the size-limit error at once when a product of `factors` factors, each at least 2^log2Smallest, is
+// certain to pass the limit: without it factorial(10**9) multiplied for minutes before failing (powU64 has
+// the same guard). The estimate is a lower bound on the bit length, so no result that fits is refused.
+inline void checkProductSize(double factors, double log2Smallest, const char* who) {
+    if (factors > 0.0 && log2Smallest > 0.0 &&
+        factors * log2Smallest > static_cast<double>(kMaxLimbs) * 32.0 + 64.0)
+        throw KiritoError(std::string(who) + ": result too large (exceeds size limit)");
+}
+// r * small, for a small factor that fits 64 bits.
+inline Big mulU64(const Big& r, uint64_t small) { return mul(r, fromU64(small)); }
+// r / d for a d that divides r exactly.
+inline Big divExactU64(const Big& r, uint64_t d) { return divmodFloor(r, fromU64(d)).first; }
+
 inline Big factorial(int64_t n) {
     if (n < 0) throw KiritoError("factorial: not defined for negatives");
+    // n! >= (n/e)^n
+    if (n > 0) checkProductSize(static_cast<double>(n), std::log2(static_cast<double>(n) / std::numbers::e), "factorial");
     Big r = fromInt64(1);
-    for (int64_t i = 2; i <= n; ++i) { r = mul(r, fromInt64(i)); checkSize(r.mag.size()); }
+    for (int64_t i = 2; i <= n; ++i) { r = mulU64(r, static_cast<uint64_t>(i)); checkSize(r.mag.size()); }
     return r;
 }
-inline Big perm(int64_t n, int64_t k) {
-    if (n < 0 || k < 0) throw KiritoError("perm: requires non-negative integers");
-    if (k > n) return Big{};
-    Big r = fromInt64(1);
-    for (int64_t i = 0; i < k; ++i) { r = mul(r, fromInt64(n - i)); checkSize(r.mag.size()); }
+// The number of factors k of perm/comb as a 64-bit count, once k is known to be at most n. A k beyond 64
+// bits with n - k + 1 >= 2 has a result far past the size limit.
+inline uint64_t factorCount(const Big& k, const char* who) {
+    uint64_t count = 0;
+    if (!toUint64(k, count)) throw KiritoError(std::string(who) + ": result too large (exceeds size limit)");
+    return count;
+}
+// n * (n-1) * ... * (n-k+1), for any n >= 0.
+inline Big perm(const Big& n, const Big& k) {
+    if (n.neg || k.neg) throw KiritoError("perm: requires non-negative integers");
+    if (cmp(k, n) > 0) return Big{};
+    // The top floor(k/2) factors are each at least n - floor(k/2) + 1.
+    const Big half = shr1(k);
+    checkProductSize(toDouble(half), log2Magnitude(add(sub(n, half), fromInt64(1))), "perm");
+    const uint64_t count = factorCount(k, "perm");
+    Big r = fromInt64(1), factor = n;
+    for (uint64_t i = 0; i < count; ++i) {
+        r = mul(r, factor);
+        checkSize(r.mag.size());
+        factor = sub(factor, fromInt64(1));
+    }
     return r;
 }
-inline Big comb(int64_t n, int64_t k) {
-    if (n < 0 || k < 0) throw KiritoError("comb: requires non-negative integers");
-    if (k > n) return Big{};
-    if (k > n - k) k = n - k;
-    Big r = fromInt64(1);
-    for (int64_t i = 0; i < k; ++i) {
-        r = mul(r, fromInt64(n - i));
-        r = divmodFloor(r, fromInt64(i + 1)).first;   // exact: running value is a partial binomial
+// The binomial coefficient, for any n >= 0: k is replaced by n - k when that is smaller.
+inline Big comb(const Big& n, Big k) {
+    if (n.neg || k.neg) throw KiritoError("comb: requires non-negative integers");
+    if (cmp(k, n) > 0) return Big{};
+    const Big rest = sub(n, k);
+    if (cmp(rest, k) < 0) k = rest;
+    if (k.isZero()) return fromInt64(1);
+    // comb(n, k) >= (n/k)^k for k <= n/2
+    checkProductSize(toDouble(k), log2Magnitude(n) - log2Magnitude(k), "comb");
+    const uint64_t count = factorCount(k, "comb");
+    Big r = fromInt64(1), factor = sub(n, k);
+    for (uint64_t i = 1; i <= count; ++i) {
+        factor = add(factor, fromInt64(1));   // n - k + i
+        r = divExactU64(mul(r, factor), i);   // exact: the running value is comb(n - k + i, i)
         checkSize(r.mag.size());
     }
     return r;
@@ -1059,11 +1144,11 @@ public:
         });
         m.fn("comb", {{"n"}, {"k"}}, "BigInt", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "comb");
-            return make(vm, comb(coerceInt(vm, args[0].handle(), "comb n"), coerceInt(vm, args[1].handle(), "comb k")));
+            return make(vm, comb(coerce(vm, args[0].handle(), "comb n"), coerce(vm, args[1].handle(), "comb k")));
         });
         m.fn("perm", {{"n"}, {"k"}}, "BigInt", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "perm");
-            return make(vm, perm(coerceInt(vm, args[0].handle(), "perm n"), coerceInt(vm, args[1].handle(), "perm k")));
+            return make(vm, perm(coerce(vm, args[0].handle(), "perm n"), coerce(vm, args[1].handle(), "perm k")));
         });
         m.fn("isqrt", {{"n"}}, "BigInt", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             return make(vm, isqrt(coerce(vm, Args(vm, a, "isqrt")[0].handle(), "isqrt n")));

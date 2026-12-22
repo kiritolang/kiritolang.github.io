@@ -190,6 +190,17 @@ inline int compareIntFloat(int64_t i, double f) {
 }
 inline bool intFloatEqual(int64_t i, double f) { return compareIntFloat(i, f) == 0; }
 
+// x ** y for Float operands: the single rule behind `**`, `math.pow` and tensor `**`. Two finite cases have no
+// real result and throw; everything else is IEEE pow, so a NaN passes through and an infinite operand gives the
+// IEEE value ((-inf) ** 0.5 is inf, 0 ** -inf is inf, inf ** -1 is 0).
+inline double realPow(double x, double y) {
+    if (std::isfinite(x) && std::isfinite(y)) {
+        if (x == 0.0 && y < 0.0) throw KiritoError("zero cannot be raised to a negative power");
+        if (x < 0.0 && y != std::floor(y)) throw KiritoError("a negative base cannot be raised to a fractional power");
+    }
+    return std::pow(x, y);
+}
+
 // Floor-modulo of doubles: fmod is exact but truncates toward zero, so correct it to take the divisor's
 // sign, also for a zero remainder. Forming it as x - floor(x/y)*y would lose the remainder for a large |x/y|.
 inline double floorModD(double x, double y) {

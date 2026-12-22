@@ -1,0 +1,17 @@
+uniform a -> uniform a expected a number, got 'String'
+uniform b -> uniform b expected a number, got 'Bool'
+gauss mu -> gauss mu expected a number, got 'List'
+gauss sigma -> gauss sigma expected a number, got 'String'
+normalvariate sigma ok
+expovariate lambd -> expovariate lambd expected a number, got 'String'
+expovariate None ok
+randint a -> randint a expected Integer, got 'Float'
+randint b -> randint b expected Integer, got 'Float'
+randrange stop -> randrange stop expected Integer, got 'String'
+randrange start -> randrange start expected Integer, got 'Float'
+randrange step -> randrange step expected Integer, got 'Bool'
+randrange stop by keyword -> randrange stop expected Integer, got 'None'
+choices k -> choices k expected Integer, got 'Float'
+sample k -> sample k expected Integer, got 'String'
+seed a -> seed a expected Integer, got 'Float'
+True True

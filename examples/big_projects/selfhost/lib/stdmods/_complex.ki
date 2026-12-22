@@ -249,7 +249,7 @@ class ComplexMatrix(_dense.Dense):
     var conjugate = Function(self): return self._mapped(self._conjugated)
     var hermitian = Function(self): return self.conjugate().transpose()
     var conjugatetranspose = hermitian
-    var norm = Function(self): return _libm.sqrt(sum(map(norm2, self._data), 0.0))
+    var norm = Function(self): return _dense.euclideannorm(self._data, norm2, modulus, Function(z, f): return Complex(z.re / f, z.im / f))
     var _inspectmembers_ = Function(self):
         return ["rows() -> Integer", "cols() -> Integer", "shape() -> List",
             "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool", "get(row, col) -> Complex", "set(row, col, value)",

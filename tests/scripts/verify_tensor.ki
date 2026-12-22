@@ -315,7 +315,7 @@ assert raises_msg(Function(): return T.Tensor([2.0]).asin(), "math domain error"
 assert raises_msg(Function(): return T.Tensor([0.5]).acosh(), "math domain error"), "acosh(<1) raises"
 assert raises_msg(Function(): return T.Tensor([1.0]).atanh(), "math domain error"), "atanh(1) raises"
 assert raises_msg(Function(): return T.Tensor([0.0]).reciprocal(), "division by zero"), "reciprocal(0) raises"
-assert raises_msg(Function(): return T.Tensor([-2.0]).pow(0.5), "math domain error"), "pow(neg, 0.5) raises"
+assert raises_msg(Function(): return T.Tensor([-2.0]).pow(0.5), "fractional power"), "pow(neg, 0.5) raises"
 assert raises_msg(Function(): return T.Tensor([0.0]).pow(-1.0), "negative power"), "pow(0, -1) raises"
 
 # ================================================================ AUTOGRAD

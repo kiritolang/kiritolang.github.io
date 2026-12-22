@@ -48,6 +48,15 @@ var pow = Function(x, y):
     if x < 0.0 and isfinite(x) and isfinite(y) and y != trunc(y):
         return nan
     return x ** y
+# x ** y for Float operands (native realPow, behind `**`, math.pow and tensor `**`): two finite cases have no real
+# result and throw; everything else is IEEE pow.
+var realpow = Function(x, y):
+    if isfinite(x) and isfinite(y):
+        if x == 0.0 and y < 0.0:
+            throw "zero cannot be raised to a negative power"
+        if x < 0.0 and y != trunc(y):
+            throw "a negative base cannot be raised to a fractional power"
+    return pow(x, y)
 # What rounding a * b to `product` lost (Dekker): the factors are split into halves whose products are exact.
 var _productError = Function(a, b, product):
     var c = 134217729.0 * a

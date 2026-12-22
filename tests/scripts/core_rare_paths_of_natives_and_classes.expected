@@ -19,7 +19,7 @@ class Child(Base):
   hello(self)
 sum -> sum expects numbers
 regex escape a.-c
-uniform -> expected a number
+uniform -> uniform a expected a number, got 'String'
 bits vs float [True, False, True, True]
 inline assert None
 inline assert fails -> must be positive

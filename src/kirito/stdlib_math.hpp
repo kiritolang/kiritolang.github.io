@@ -137,14 +137,8 @@ public:
             return Value(vm, std::log(x) / std::log(b));
         });
         m.fn("pow", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
-            if (!std::isnan(x) && !std::isnan(y)) {
-                if (x < 0.0 && y != std::floor(y))
-                    throw KiritoError("pow: math domain error (a negative base requires an integer exponent)");
-                if (x == 0.0 && y < 0.0)
-                    throw KiritoError("pow: math domain error (zero to a negative power)");
-            }
-            return Value(vm, std::pow(x, y));
+            const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
+            return Value(vm, realPow(x, y));
         });
         m.fn("atan2", {{"y", "Number"}, {"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const double y = mathNum(vm, a[0]), x = mathNum(vm, a[1]);

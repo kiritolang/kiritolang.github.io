@@ -222,10 +222,6 @@ var _systemWord = Function(signed):
     for byte in data[1:]:
         word = word * 256 + byte
     return word
-var _number = Function(v):
-    if type(v) != "Integer" and type(v) != "Float":
-        throw "expected a number"
-    return Float(v)
 # The point u, 0 <= u < 1, of the way from a to b: never b, though the rounded sum may reach it.
 var _between = Function(a, b, u):
     var distance = b - a
@@ -257,7 +253,7 @@ class Random:
     var seed = Function(self, a = ...):
         if a == ...:
             throw "seed expects a value"
-        self._engine.seed(_args.integer(a, "argument"))
+        self._engine.seed(_args.integer(a, "seed a"))
     var _next = Function(self):
         if len(self._words) == 0:
             self._engine.refill()
@@ -290,15 +286,15 @@ class Random:
     var uniform = Function(self, a = ..., b = ...):
         if b == ...:
             throw "uniform expects (a, b)"
-        var low = _number(a)
-        var high = _number(b)
+        var low = _args.number(a, "uniform a")
+        var high = _args.number(b, "uniform b")
         if low - low != 0.0 or high - high != 0.0:
             throw "uniform: a and b must be finite numbers"
         return _between(low, high, self.random())
     # The polar method; of its two values one is used.
     var gauss = Function(self, mu = None, sigma = None):
-        var mean = 0.0 if type(mu) == "None" else _number(mu)
-        var deviation = 1.0 if type(sigma) == "None" else _number(sigma)
+        var mean = 0.0 if type(mu) == "None" else _args.number(mu, "gauss mu")
+        var deviation = 1.0 if type(sigma) == "None" else _args.number(sigma, "gauss sigma")
         if mean - mean != 0.0 or deviation - deviation != 0.0:
             throw "gauss: mu and sigma must be finite numbers"
         if deviation < 0.0:
@@ -310,8 +306,8 @@ class Random:
             if square <= 1.0 and square != 0.0:
                 return y * (-2.0 * _libm.log(square) / square) ** 0.5 * deviation + mean
     var normalvariate = Function(self, mu = None, sigma = None): return self.gauss(mu, sigma)
-    var expovariate = Function(self, lambd = 1.0):
-        var rate = _number(lambd)
+    var expovariate = Function(self, lambd = None):
+        var rate = 1.0 if type(lambd) == "None" else _args.number(lambd, "expovariate lambd")
         if not _args.isFinite(rate) or rate <= 0.0:
             throw "expovariate: lambda must be positive and finite"
         return -_libm.log(1.0 - self.random()) / rate
@@ -320,8 +316,8 @@ class Random:
         if type(a) != "Integer" or type(b) != "Integer":
             if b == ...:
                 throw "randint expects (a, b)"
-            discard _args.integer(_given(a), "argument")
-            discard _args.integer(b, "argument")
+            discard _args.integer(_given(a), "randint a")
+            discard _args.integer(b, "randint b")
         if a > b:
             throw "randint: empty range"
         var span = _minus(_biased(b), _biased(a))
@@ -335,10 +331,10 @@ class Random:
         var first = 0
         var last = start
         if stop != ... or step != ...:
-            first = 0 if type(_given(start)) == "None" else _args.integer(start, "argument")
+            first = 0 if type(_given(start)) == "None" else _args.integer(start, "randrange start")
             last = _given(stop)
-        last = _args.integer(last, "argument")
-        var by = 1 if type(_given(step)) == "None" else _args.integer(step, "argument")
+        last = _args.integer(last, "randrange stop")
+        var by = 1 if type(_given(step)) == "None" else _args.integer(step, "randrange step")
         if by == 0:
             throw "randrange: step must not be zero"
         if last <= first if by > 0 else first <= last:
@@ -373,7 +369,7 @@ class Random:
         var items = _args.elements(_given(population), "choices expects an iterable population")
         if len(items) == 0:
             throw "choices from empty population"
-        var count = 1 if type(k) == "None" else _args.integer(k, "argument")
+        var count = 1 if type(k) == "None" else _args.integer(k, "choices k")
         if count < 0:
             throw "choices: k must be non-negative"
         if count > _MAX_LENGTH:
@@ -391,7 +387,7 @@ class Random:
         if k == ...:
             throw "sample expects (population, k)"
         var items = _args.elements(_given(population), "sample expects an iterable population")
-        if _args.integer(k, "argument") < 0 or k > len(items):
+        if _args.integer(k, "sample k") < 0 or k > len(items):
             throw "sample: k out of range"
         for i in range(k):
             var j = i + self._below(len(items) - i)

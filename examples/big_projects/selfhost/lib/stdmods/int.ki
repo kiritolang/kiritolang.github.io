@@ -533,26 +533,65 @@ var lcm = Function(a, b) -> BigInt:
     if len(x) == 0 or len(y) == 0:
         return _big([])
     return _big(_magnitude(_times(_divide(x, _gcd(x, y))[0], y)))
+# A product of `factors` factors, each at least 10 ** log10Smallest, that is certain to pass the size limit throws
+# before anything is multiplied (native bigint::checkProductSize). The estimate is a lower bound on the size, so no
+# result that fits is refused.
+var _LIMIT_LOG10 = (33554432 + 64) / 3.321928094887362
+var _checkProductSize = Function(factors, log10Smallest, who):
+    if factors > 0 and log10Smallest > 0 and factors * log10Smallest > _LIMIT_LOG10:
+        throw who + ": result too large (exceeds size limit)"
 var factorial = Function(n) -> BigInt:
     var count = _small(n, "factorial n")
     if count < 0:
         throw "factorial: not defined for negatives"
+    if count > 0:
+        _checkProductSize(Float(count), _libm.log10(count / 2.718281828459045), "factorial")   # n! >= (n/e)**n
     return _big(_rangeProduct(1, count) if count > 0 else [1])
+# n and k of comb/perm, of any size: after k > n (whose result is 0) is ruled out.
 var _counts = Function(n, k, name):
-    var out = [_small(n, name + " n"), _small(k, name + " k")]
-    if out[0] < 0 or out[1] < 0:
+    var out = [_coerce(n, name + " n"), _coerce(k, name + " k")]
+    if _isNegative(out[0]) or _isNegative(out[1]):
         throw name + ": requires non-negative integers"
     return out
-var _arrangements = Function(n, k): return _rangeProduct(n - k + 1, n) if k > 0 else [1]
+# The count of factors, once the size check has passed: one past the Integer range cannot fit.
+var _factorCount = Function(k, name):
+    if not _fits(k):
+        throw name + ": result too large (exceeds size limit)"
+    return _integer(k)
+# The product of the `count` integers from low up, for low of any size.
+var _risingProduct = Function(low, count):
+    if _fits(low) and _compare(low, _digits(9223372036854775807 - count)) <= 0:
+        return _rangeProduct(_integer(low), _integer(low) + count - 1)
+    if count > 16:
+        var half = count // 2
+        return _times(_risingProduct(low, half), _risingProduct(_plus(low, _digits(half)), count - half))
+    var out = [1]
+    for i in range(count):
+        out = _times(out, _plus(low, _digits(i)))
+    return out
+var _arrangements = Function(n, k): return _risingProduct(_plus(_minus(n, _digits(k)), [1]), k) if k > 0 else [1]
 var comb = Function(n, k) -> BigInt:
     var counts = _counts(n, k, "comb")
-    if counts[1] > counts[0]:
+    if _compare(counts[1], counts[0]) > 0:
         return _big([])
-    var least = min(counts[1], counts[0] - counts[1])
-    return _big(_divide(_arrangements(counts[0], least), _arrangements(least, least))[0])
+    var rest = _minus(counts[0], counts[1])
+    var least = counts[1] if _compare(counts[1], rest) <= 0 else rest
+    if len(least) == 0:
+        return _big([1])
+    _checkProductSize(_float(least), _log10(counts[0]) - _log10(least), "comb")   # comb(n, k) >= (n/k)**k
+    var count = _factorCount(least, "comb")
+    return _big(_divide(_arrangements(counts[0], count), _arrangements(_digits(count), count))[0])
 var perm = Function(n, k) -> BigInt:
     var counts = _counts(n, k, "perm")
-    return _big(_arrangements(counts[0], counts[1]) if counts[1] <= counts[0] else [])
+    if _compare(counts[1], counts[0]) > 0:
+        return _big([])
+    if len(counts[1]) == 0:
+        return _big([1])
+    # The top k // 2 factors are each at least n - k // 2 + 1.
+    var half = _divide(counts[1], [2])[0]
+    if len(half) > 0:
+        _checkProductSize(_float(half), _log10(_plus(_minus(counts[0], half), [1])), "perm")
+    return _big(_arrangements(counts[0], _factorCount(counts[1], "perm")))
 var isqrt = Function(n) -> BigInt:
     var value = _coerce(n, "isqrt n")
     if _isNegative(value):

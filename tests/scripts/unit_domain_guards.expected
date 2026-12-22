@@ -10,8 +10,8 @@ log10: math domain error (got 0.0)
 log1p: math domain error (got -1.0)
 gamma: math domain error (got 0.0)
 gamma: math domain error (got -2.0)
-pow: math domain error (a negative base requires an integer exponent)
-pow: math domain error (zero to a negative power)
+a negative base cannot be raised to a fractional power
+zero cannot be raised to a negative power
 fmod: math domain error (divisor is zero)
 log: math domain error (base must be > 0 and != 1)
 True
@@ -33,7 +33,7 @@ tensor asin: math domain error (got 2.0)
 tensor atanh: math domain error (got 2.0)
 tensor acosh: math domain error (got 0.5)
 tensor division by zero (reciprocal of 0)
-tensor pow: math domain error (negative base -2.0 with a non-integer exponent 0.5)
+a negative base cannot be raised to a fractional power
 tensor clip: lower bound 5.0 is greater than upper bound 1.0
 2.0
 [0.0, 2.0]

@@ -90,19 +90,15 @@ public:
                           "' (expected 'xoshiro' or 'mersennetwister')");
     }
 
-    static int64_t asInt(KiritoVM& vm, Handle h) { return Value(vm, h).asInt("argument"); }
-    static double asNum(KiritoVM& vm, Handle h) {
-        const Object& o = vm.arena().deref(h);
-        if (o.kind() == ValueKind::Integer) return static_cast<double>(static_cast<const IntVal&>(o).value());
-        if (o.kind() == ValueKind::Float) return static_cast<const FloatVal&>(o).value();
-        throw KiritoError("expected a number");
-    }
+    // `who` names the method and parameter in the error, e.g. "uniform a expected a number, got 'String'".
+    static int64_t asInt(KiritoVM& vm, Handle h, const char* who) { return Value(vm, h).asInt(who); }
+    static double asNum(KiritoVM& vm, Handle h, const char* who) { return Value(vm, h).asFloat(who); }
     // A number argument that may be absent OR hole-filled with None (makeMethod fills a skipped leading
     // optional slot with None when a LATER argument is passed by keyword — e.g. gauss(sigma = 2)). A
     // None slot means "use the default", not a type error.
-    static double optNum(KiritoVM& vm, std::span<const Handle> a, std::size_t i, double dflt) {
+    static double optNum(KiritoVM& vm, std::span<const Handle> a, std::size_t i, double dflt, const char* who) {
         if (i >= a.size() || vm.arena().deref(a[i]).kind() == ValueKind::None) return dflt;
-        return asNum(vm, a[i]);
+        return asNum(vm, a[i], who);
     }
 
     // A uniform integer in [0, n), n > 0. Lemire's method, which is what libstdc++ does on 64-bit targets;
@@ -161,7 +157,7 @@ public:
         if (name == "seed")
             return bind("seed", {"a"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {  // param name matches inspect "seed(a)"
                 if (a.empty()) throw KiritoError("seed expects a value");
-                uint64_t s = static_cast<uint64_t>(asInt(vm, a[0]));
+                uint64_t s = static_cast<uint64_t>(asInt(vm, a[0], "seed a"));
                 // Re-seed the CURRENT engine (do not switch kind).
                 std::visit([s](auto& e) { e.seed(s); }, rng(vm, self).engine);
                 return vm.none();
@@ -176,7 +172,7 @@ public:
         if (name == "uniform")
             return bind("uniform", {"a", "b"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.size() < 2) throw KiritoError("uniform expects (a, b)");
-                double lo = asNum(vm, a[0]), hi = asNum(vm, a[1]);
+                double lo = asNum(vm, a[0], "uniform a"), hi = asNum(vm, a[1], "uniform b");
                 if (!std::isfinite(lo) || !std::isfinite(hi))
                     throw KiritoError("uniform: a and b must be finite numbers");
                 const double u = std::visit(
@@ -186,8 +182,8 @@ public:
             });
         if (name == "gauss" || name == "normalvariate")
             return bind(std::string(name).c_str(), {"mu", "sigma"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                double mu = optNum(vm, a, 0, 0.0);      // mu default 0; a None slot (keyword sigma) is "absent"
-                double sigma = optNum(vm, a, 1, 1.0);
+                double mu = optNum(vm, a, 0, 0.0, "gauss mu");      // mu default 0; a None slot (keyword sigma) is "absent"
+                double sigma = optNum(vm, a, 1, 1.0, "gauss sigma");
                 // Reject non-finite params too: a NaN slips past `sigma < 0` (NaN compares false),
                 // so `gauss(0, nan)` silently returned a quiet NaN instead of a clear error.
                 if (!std::isfinite(mu) || !std::isfinite(sigma))
@@ -200,7 +196,7 @@ public:
             });
         if (name == "expovariate")
             return bind("expovariate", {"lambd"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                double lambda = a.size() > 0 ? asNum(vm, a[0]) : 1.0;
+                double lambda = optNum(vm, a, 0, 1.0, "expovariate lambd");
                 if (!std::isfinite(lambda) || lambda <= 0.0)
                     throw KiritoError("expovariate: lambda must be positive and finite");
                 double x = std::visit(
@@ -211,22 +207,22 @@ public:
         if (name == "randint")  // inclusive [a, b]
             return bind("randint", {"a", "b"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 if (a.size() < 2) throw KiritoError("randint expects (a, b)");
-                int64_t lo = asInt(vm, a[0]), hi = asInt(vm, a[1]);
+                int64_t lo = asInt(vm, a[0], "randint a"), hi = asInt(vm, a[1], "randint b");
                 if (lo > hi) throw KiritoError("randint: empty range");
                 int64_t v = rng(vm, self).between(lo, hi);
                 return vm.makeInt(v);
             });
         if (name == "randrange")  // randrange(stop) | randrange(start, stop[, step]) — like range
             return bind("randrange", {"start", "stop", "step"}, [self, rng](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                auto optInt = [&](Handle h, int64_t dflt) -> int64_t {
-                    return vm.arena().deref(h).kind() == ValueKind::None ? dflt : asInt(vm, h);
+                auto optInt = [&](Handle h, int64_t dflt, const char* who) -> int64_t {
+                    return vm.arena().deref(h).kind() == ValueKind::None ? dflt : asInt(vm, h, who);
                 };
                 // makeMethod refuses a fourth argument. Not minArgs = 1: `randrange(stop = 5)` leaves `start` out.
                 if (a.empty()) throw missingArgumentError("randrange", "stop");   // the wording of range()
                 int64_t start = 0, stop = 0, step = 1;
-                if (a.size() == 1) stop = asInt(vm, a[0]);                       // randrange(stop)
-                else { start = optInt(a[0], 0); stop = asInt(vm, a[1]); }
-                if (a.size() == 3) step = optInt(a[2], 1);
+                if (a.size() == 1) stop = asInt(vm, a[0], "randrange stop");                       // randrange(stop)
+                else { start = optInt(a[0], 0, "randrange start"); stop = asInt(vm, a[1], "randrange stop"); }
+                if (a.size() == 3) step = optInt(a[2], 1, "randrange step");
                 if (step == 0) throw KiritoError("randrange: step must not be zero");
                 // Count the members of range(start, stop, step), overflow-safe: stop-start can exceed
                 // int64 for a wide span (signed subtraction would be UB), so work in unsigned wraparound.
@@ -257,7 +253,7 @@ public:
                 const std::vector<Handle>& pool = items.value();
                 if (pool.empty()) throw KiritoError("choices from empty population");
                 // k defaults to 1 (like choice, but as a 1-element List); an explicit None is also 1.
-                int64_t k = (a.size() < 2 || vm.arena().deref(a[1]).kind() == ValueKind::None) ? 1 : asInt(vm, a[1]);
+                int64_t k = (a.size() < 2 || vm.arena().deref(a[1]).kind() == ValueKind::None) ? 1 : asInt(vm, a[1], "choices k");
                 if (k < 0) throw KiritoError("choices: k must be non-negative");
                 // Resource guard on the result length, the shared kMaxRepeat (common.hpp) used for
                 // String/List/Bytes repetition — already used at the top of this file too.
@@ -289,7 +285,7 @@ public:
                 auto items = vm.arena().deref(a[0]).iterate(vm);
                 if (!items) throw notIterableError("sample expects an iterable population", vm.arena().deref(a[0]).typeName());
                 std::vector<Handle> pool = items.value();
-                int64_t k = asInt(vm, a[1]);
+                int64_t k = asInt(vm, a[1], "sample k");
                 if (k < 0 || toSize(k) > pool.size())
                     throw KiritoError("sample: k out of range");
                 RootScope rs(vm);

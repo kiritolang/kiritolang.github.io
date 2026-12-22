@@ -288,9 +288,9 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     });
     if (name == "norm") return bind("norm", {}, [self, self_m](KiritoVM& vm, std::span<const Handle>) -> Handle {
         auto& m = self_m(vm, self);  // Euclidean / Frobenius 2-norm (= the vector length for a vector)
-        double acc = 0.0;
-        for (double x : m.data()) acc += x * x;
-        return vm.makeFloat(std::sqrt(acc));
+        return vm.makeFloat(tensor::euclideanNorm(
+            m.data(), [](double x) { return x * x; }, [](double x) { return std::fabs(x); },
+            [](double x, double f) { return x / f; }));
     });
     // --- serialization (serialize / dump): a Matrix is a pure value, so it round-trips as
     // [rows, cols, [elements...]]. The matrix module registers the matching deserializer. ---

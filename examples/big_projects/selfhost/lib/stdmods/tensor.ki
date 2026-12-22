@@ -248,7 +248,9 @@ class Tensor:
     var reshape = Function(self, shape): return _reshape(self, _counted(shape))
     var flatten = Function(self): return _reshape(self, [len(self._array.data)])
     var transpose = Function(self): return _recorded(_transposed(self._array), [[self, _transposed]])
-    var permute = Function(self, axes): return _permute(self, _counted(axes))
+    var permute = Function(self, axes):
+        var rank = len(self._array.shape)
+        return _permute(self, List(map(Function(d): return _wrapped(_args.integer(d, "axis"), rank, "permute: axes must be a permutation"), axes)))
     var swapaxes = Function(self, axis1, axis2): return _swapped(self, axis1, axis2)
     var squeeze = Function(self, axis = None): return _squeezed(self, _axisOf(self, axis))
     var expanddims = Function(self, axis): return _expanded(self, _args.integer(axis, "axis"))
@@ -988,12 +990,7 @@ var _math = Function(t, name):
     var out = _mapped(a, _FUNCTIONS[name][0])
     var slope = _FUNCTIONS[name][1]
     return _recorded(out, [[t, Function(g): return _Array(a.shape, List(map(Function(i): return g.data[i] * slope(a.data[i], out.data[i]), range(len(a.data)))))]])
-var _powerOf = Function(x, p):
-    if x < 0.0 and p == p and p != _libm.floor(p):
-        throw "tensor pow: math domain error (negative base " + String(x) + " with a non-integer exponent " + String(p) + ")"
-    if x == 0.0 and p < 0.0:
-        throw "tensor pow: math domain error (zero to a negative power)"
-    return _libm.pow(x, p)
+var _powerOf = _libm.realpow
 # d/dx x**p. x**0 is the constant 1, also at 0, where the general formula is 0 * inf.
 var _powerSlope = Function(x, p): return 0.0 if p == 0.0 else p * _libm.pow(x, p - 1.0)
 var _power = Function(t, p):
@@ -1122,6 +1119,8 @@ var arange = Function(_rest, _named):
     if step == 0.0:
         throw "arange step must be non-zero"
     var span = given["stop"] - start
+    if span != span or step != step:
+        throw "arange: the element count is not a number (a NaN argument, or start and stop the same infinity)"
     var count = _libm.ceil(span / step) if (span > 0.0) == (step > 0.0) else 0.0
     if not _libm.isfinite(count) or count > _MAX_ELEMENTS:
         throw "Tensor too large"
@@ -1430,7 +1429,7 @@ var norm = Function(t : Tensor, ord : Number = 2) -> Float:
     if p == 1.0:
         return sum(sizes, 0.0)
     if p == 2.0:
-        return _libm.sqrt(_dense.dot(sizes, sizes, 0.0))
+        return _dense.euclideannorm(a.data, Function(x): return x * x, _libm.fabs, Function(x, f): return x / f)
     if _libm.isinf(p):
         return 0.0 if len(sizes) == 0 else _extremeOf(sizes, p > 0.0)
     return _libm.pow(sum(map(Function(x): return _libm.pow(x, p), sizes), 0.0), 1.0 / p)

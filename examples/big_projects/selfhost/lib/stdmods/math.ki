@@ -58,12 +58,7 @@ var log = Function(x : Number, base = None) -> Float:
     return _libm.log(value) / _libm.log(b)
 var pow = Function(x : Number, y : Number) -> Float:
     var b = _number(x)
-    var n = _number(y)
-    if b < 0.0 and n == n and n != _libm.floor(n):
-        throw "pow: math domain error (a negative base requires an integer exponent)"
-    if b == 0.0 and n < 0.0:
-        throw "pow: math domain error (zero to a negative power)"
-    return _libm.pow(b, n)
+    return _libm.realpow(b, _number(y))
 var hypot = Function(x : Number, y : Number) -> Float: return _libm.hypot(_number(x), _number(y))
 var fmod = Function(x : Number, y : Number) -> Float:
     var a = _number(x)

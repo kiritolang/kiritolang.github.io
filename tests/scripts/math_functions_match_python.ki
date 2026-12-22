@@ -12,7 +12,7 @@ var expect = Function(name, f, x, want):
     try:
         got = f(x)
     catch as e:
-        if want == "err" and String(e).find("domain error") >= 0 or want == "err" and String(e).find("Integer") >= 0:
+        if want == "err" and (String(e).find("domain error") >= 0 or String(e).find("Integer") >= 0 or String(e).find("cannot be raised") >= 0):
             return
         failures = failures + 1
         io.print("FAIL", name, x, "threw", e)

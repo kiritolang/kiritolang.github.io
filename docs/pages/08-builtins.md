@@ -170,8 +170,8 @@ operators `//`, `%` and `**`, so they take whatever those take: `pow(int.BigInt(
 - `chr(codepoint) → String` — the single-character String for a code point (0–0x10FFFF, no surrogates).
 - `format(value[, spec]) → String` — format a value with a mini-format-spec (see below).
 
-> Float `==` is exact IEEE-754 bit equality; use `.compare` for tolerance — see
-> [Float](types.html#float).
+> Float `==` is exact IEEE-754 equality (`0.0 == -0.0`, NaN equals nothing); use `.compare` for tolerance —
+> see [Float](types.html#float).
 
 ## Formatting with `format`
 

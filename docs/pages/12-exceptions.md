@@ -344,8 +344,8 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `division by zero` | `/` with a zero divisor | Check the divisor |
 | `integer division by zero` / `float division by zero` | `//` or `divmod` by zero | Check the divisor |
 | `integer modulo by zero` / `float modulo by zero` | `%` by zero | Check the divisor |
-| `zero cannot be raised to a negative power` | `0 ** -n` | Avoid a negative exponent on zero |
-| `a negative base cannot be raised to a fractional power` | `(-2) ** 0.5` | Use the `complex` module for such powers |
+| `zero cannot be raised to a negative power` | `0 ** -n`, also from `math.pow` and a tensor `**` (an infinite exponent is not an error: `0.0 ** -math.inf` is `inf`) | Avoid a negative exponent on zero |
+| `a negative base cannot be raised to a fractional power` | `(-2) ** 0.5`, also from `math.pow` and a tensor `**` (an infinite base or exponent is not an error: `(-math.inf) ** 0.5` is `inf`) | Use the `complex` module for such powers |
 
 ### Radix builtins (`bin` / `oct` / `hex`)
 
@@ -735,7 +735,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | Message | Cause | Fix |
 |---|---|---|
 | `Random: unknown generator '<name>' (expected 'xoshiro' or 'mersennetwister')` | Bad `generator=` kwarg | Use one of the two |
-| `uniform expects (a, b)` / `randint expects (a, b)` / `randrange() missing required argument 'stop'` / `expected a number` | Wrong number of arguments, or a non-number, to a distribution | Pass the expected numeric args |
+| `uniform expects (a, b)` / `randint expects (a, b)` / `randrange() missing required argument 'stop'` | Wrong number of arguments to a distribution (a non-number gives `uniform a expected a number, got 'String'`) | Pass the expected numeric args |
 | `expovariate: lambda must be positive and finite` | λ ≤ 0 or a non-finite λ (a NaN slips past `≤`) | Pass a finite λ > 0 |
 | `gauss: sigma must be non-negative` / `gauss: mu and sigma must be finite numbers` | A negative or non-finite param to `gauss`/`normalvariate` | Pass a finite `sigma ≥ 0` |
 | `uniform: a and b must be finite numbers` | A NaN/inf bound to `uniform` | Pass finite bounds |
@@ -760,7 +760,6 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `<fn>: math domain error (got <x>)` | A unary `math` fn outside its domain (`sqrt`(x<0), `asin`/`acos`(abs>1), `acosh`(x<1), `atanh`(abs≥1), `log2`/`log10`(x≤0), `gamma`/`lgamma` at a non-positive integer) | Restrict the argument to the domain (a `NaN` passes through) |
 | `fmod: math domain error (divisor is zero)` / `fmod: math domain error (infinite dividend)` | `math.fmod(x, 0)`, or `math.fmod(inf, y)` | Use a finite dividend and a non-zero divisor |
 | `log: math domain error (argument must be > 0)` / `log: math domain error (base must be > 0 and != 1)` | `math.log` with x≤0 or a bad base | Positive argument / valid base |
-| `pow: math domain error (a negative base requires an integer exponent)` / `pow: math domain error (zero to a negative power)` | `math.pow(-2, 0.5)` / `math.pow(0, -1)` | Integer exponent for a negative base (or use `complex`) |
 | `<fn> expects Integers` / `factorial expects an Integer` | A Float/other where `gcd`, `lcm`, `comb`, `perm`, `factorial` require an Integer | Pass Integers |
 | `factorial is not defined for negatives` / `comb/perm require non-negative Integers` | A negative argument | Pass non-negative Integers |
 | `prod expects an iterable, got '<T>'` / `prod start must be a number` / `prod expects numbers` | Bad `math.prod` input | Pass an iterable of numbers |
@@ -820,7 +819,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `boolean mask must match the tensor shape` | `t[mask]` with a wrong-shaped mask | Match the mask shape |
 | `tensor division by zero` / `tensor division by zero (reciprocal of 0)` / `tensor modulo by zero` / `tensor floor-division by zero` | A zero divisor | Use a non-zero divisor |
 | `nograd: _exit_ without _enter_` | `_exit_` of a `nograd()` object called by hand | Use it with `with` |
-| `tensor <fn>: math domain error (got <x>)` / `tensor pow: math domain error (negative base <x> with a non-integer exponent <y>)` / `tensor pow: math domain error (zero to a negative power)` / `tensor clip: a bound is NaN` / `tensor clip: lower bound <lo> is greater than upper bound <hi>` | Out-of-domain element math | Keep elements in domain / order clip bounds |
+| `tensor <fn>: math domain error (got <x>)` / `tensor clip: a bound is NaN` / `tensor clip: lower bound <lo> is greater than upper bound <hi>` | Out-of-domain element math | Keep elements in domain / order clip bounds |
 | `Tensor dtype must be "Float" or "Complex"` | Unknown `dtype=` string | Use `"Float"` or `"Complex"` |
 | `this math op is Float-only on tensors (use the complex module for complex math)` / `** is Float-only on tensors (use the complex module for complex powers)` / `pow is Float-only on tensors` / `% and // are Float-only on tensors` / `<who>: Float tensors only (this op is not defined for Complex)` | A Float-only op on a Complex tensor | Use a Float tensor / the `complex` module |
 | `ordering comparisons are not defined for Complex tensors (complex is unordered)` | `<`/`>`/… on a Complex tensor | Complex is unordered — use a Float tensor |
@@ -833,7 +832,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `einsum needs a subscripts string and at least one tensor` / `einsum: the number of operands does not match the subscripts` / `einsum: a subscript length does not match its operand rank` / `einsum: inconsistent dimension for an index` / `einsum: output label '<c>' does not appear in any input` / `einsum: output label '<c>' appears more than once` / `einsum: contraction size overflows` / `einsum: '...' is not supported` / `einsum: invalid subscript character '<c>'` | Malformed `einsum` call | One subscript per operand, one ASCII letter per axis |
 | `Tensor too large` | More than 64 Mi elements | Reduce the size |
 | `Tensor shape dimensions must be non-negative` / `Tensor: nested list is ragged (rows differ in length)` / `Tensor: nested list is ragged or irregular` / `Tensor: too many dimensions (max 64)` / `Tensor has too many dimensions (max 64)` | Bad construction input | Use a rectangular nested list, ≤64 dims |
-| `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange() takes at most 3 positional argument(s) but <n> given` / `arange() got multiple values for argument '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
+| `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange: the element count is not a number (a NaN argument, or start and stop the same infinity)` / `arange() takes at most 3 positional argument(s) but <n> given` / `arange() got multiple values for argument '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
 | `split: axis length is not divisible into that many sections` / `split: section sizes must be non-negative` / `split: section sizes must sum to the axis length` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D` / `take: tensor has no axes` | Bad structural-op args | Match the op's requirements |
 | `<op> expects a Tensor` / `<op> expects two Tensors` / `where expects three Tensors` / `expected at least one Tensor` / `expected a List of Tensors` | A non-Tensor operand, or an empty list to `concatenate`/`stack` | Pass Tensors |
 | `diag expects a 1-D or 2-D tensor` / `tril expects a 2-D tensor` / `triu expects a 2-D tensor` | Wrong rank | Reshape first |
@@ -961,9 +960,9 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `int: invalid integer literal '<s>'` | Non-numeric text (for the chosen base) to `BigInt`/`fromstring` | Pass valid digits |
 | `BigInt expects an Integer, a String, or a BigInt` | `BigInt(x)` on an unsupported type | Pass an Integer/String/BigInt |
 | `<who> expects a BigInt or Integer` | A Float, String, … as operand of BigInt arithmetic or argument of an `int` function | Convert it first |
-| `<who> is too large to use here` | A BigInt where a 64-bit Integer is needed (a factorial argument, a bit count) | Use a smaller value |
+| `<who> is too large to use here` | A BigInt where a 64-bit Integer is needed (a `factorial` argument, a bit count) | Use a smaller value |
 | `type 'BigInt' does not support the binary operator '<op>' with '<U>'` | An operator BigInt does not define | Use a supported operator |
-| `int: number too large (exceeds size limit)` / `int: pow result too large (exceeds size limit)` / `pow: exponent too large` | A BigInt operation would exceed about 33 million bits (runaway mul/pow/factorial). `int.pow` and `**` share one power engine, so a trivial base (0, ±1) returns the exact result instead of throwing | Reduce the magnitude/exponent |
+| `int: number too large (exceeds size limit)` / `int: pow result too large (exceeds size limit)` / `<who>: result too large (exceeds size limit)` / `pow: exponent too large` | A BigInt operation would exceed about 33 million bits (runaway mul/pow/factorial). `factorial`, `comb` and `perm` throw before computing anything when the result is certain to be too large. `int.pow` and `**` share one power engine, so a trivial base (0, ±1) returns the exact result instead of throwing | Reduce the magnitude/exponent |
 | `int.pow: negative exponent (use ** for a Float, or modpow for modular)` | A negative exponent to `int.pow` | Use `**` (Float) or `modpow` |
 | `integer division by zero` / `integer modulo by zero` / `division by zero` | `//` / `%` / `/` a BigInt by zero | Guard the divisor |
 | `modpow: modulus is zero` / `modpow: negative exponent` | Bad `modpow` args | Positive modulus, non-negative exponent |

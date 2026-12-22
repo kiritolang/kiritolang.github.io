@@ -234,8 +234,8 @@ assert raises_msg(Function(): return T.Tensor([2.0]).acos(), "math domain error"
 assert raises_msg(Function(): return T.Tensor([0.5]).acosh(), "math domain error"), "acosh <1 raises"
 assert raises_msg(Function(): return T.Tensor([1.0]).atanh(), "math domain error"), "atanh at 1 raises"
 assert raises_msg(Function(): return T.Tensor([0.0]).reciprocal(), "division by zero"), "reciprocal 0 raises"
-assert raises_msg(Function(): return T.Tensor([-2.0]) ** 0.5, "math domain error"), "pow negative base non-int raises"
-assert raises_msg(Function(): return T.Tensor([0.0]) ** (-1.0), "math domain error"), "pow zero to negative raises"
+assert raises_msg(Function(): return T.Tensor([-2.0]) ** 0.5, "fractional power"), "pow negative base non-int raises"
+assert raises_msg(Function(): return T.Tensor([0.0]) ** (-1.0), "negative power"), "pow zero to negative raises"
 # a NaN element passes through math ops (not a domain error)
 assert T.full([1], math.nan).sqrt().shape() == [1], "NaN passes through sqrt"
 

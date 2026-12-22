@@ -1,0 +1,23 @@
+# factorial, comb and perm throw the size-limit error before multiplying when the result is certain to pass the
+# limit of about 33 million bits: int.factorial(10**9) multiplied for minutes before failing. The estimate is a
+# lower bound, so results that fit are still computed (the last lines).
+var io = import("io")
+var int = import("int")
+var B = int.big
+var attempt = Function(f):
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)
+attempt(Function(): return int.factorial(1000000000))
+attempt(Function(): return int.factorial(9223372036854775807))
+attempt(Function(): return int.comb(1000000000000, 500000000000))
+attempt(Function(): return int.comb(int.pow(2, 64), int.pow(2, 63)))
+attempt(Function(): return int.comb(int.pow(10, 30), 10000000))
+attempt(Function(): return int.perm(1000000000000, 500000000000))
+attempt(Function(): return int.perm(int.pow(2, 64), int.pow(2, 64)))
+attempt(Function(): return int.perm(int.pow(2, 200), 1000000))
+attempt(Function(): return int.pow(3, 100000000))
+attempt(Function(): return int.factorial(300).bitlength())
+attempt(Function(): return int.comb(int.pow(10, 30), 100).bitlength())
+attempt(Function(): return int.perm(int.pow(2, 200), 100).bitlength())
