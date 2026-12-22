@@ -1,0 +1,21 @@
+flag help: arg: the name 'help' is reserved for -h and --help
+option help: arg: the name 'help' is reserved for -h and --help
+flag hush: ok
+option host: ok
+flag h: ok
+positional help: ok
+flag help after loud: arg: the name 'help' is reserved for -h and --help
+{'loud': True, 'rest': []}
+{'host': 'example.org', 'Hush': True, 'help': 'me', 'rest': []}
+{'host': 'a.b', 'Hush': False, 'help': 'me', 'rest': []}
+{'host': 'localhost', 'Hush': False, 'help': 'me', 'rest': []}
+usage: <help> [--host VALUE] [--Hush]
+
+serve
+
+arguments:
+  <help>  what to show
+  --host VALUE  (default localhost)  where
+  --Hush  say less
+  -h, --help  show this help and stop
+None

@@ -118,7 +118,7 @@ ok(json.loads(json.dumps([1, [2]], 4)) == [1, [2]], "json positional indent roun
 ok(json.dumps([], indent = 2) == "[]", "json indent empty list")
 ok(json.dumps({}, indent = 2) == "{}", "json indent empty dict")
 ok(json.dumps([1, 2], indent = 0) == "[1, 2]", "json indent=0 compact")
-ok(json.dumps([1, 2], indent = -3) == "[1, 2]", "json negative indent compact")
+ok(throws(Function(): return json.dumps([1, 2], indent = -3)), "json negative indent throws")
 
 # ============================================================ JSON: non-finite floats round-trip
 ok(json.dumps(math.nan) == "NaN", "json.dumps NaN")

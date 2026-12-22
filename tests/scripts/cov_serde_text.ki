@@ -49,9 +49,8 @@ assert json.stringify("") == "\"\""
 
 # --- pretty-print ---------------------------------------------------------------------------
 assert json.stringify({"a": 1, "b": [1, 2]}, 2) == "{\n  \"a\": 1,\n  \"b\": [\n    1,\n    2\n  ]\n}"
-# indent <= 0 is compact
+# indent 0 is compact; a negative one throws (json_negative_indent_throws covers the message)
 assert json.stringify([1, 2], 0) == "[1, 2]"
-assert json.stringify([1, 2], -5) == "[1, 2]"
 # empty containers stay inline even when pretty
 assert json.stringify({"a": []}, 2) == "{\n  \"a\": []\n}"
 assert json.stringify({"a": {}}, 2) == "{\n  \"a\": {}\n}"

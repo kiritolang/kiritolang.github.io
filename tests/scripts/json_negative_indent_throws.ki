@@ -1,0 +1,15 @@
+# A negative indent wrote compact text as if it were 0; it throws now, like an indent above 100. 0 stays compact.
+var io = import("io")
+var json = import("json")
+var attempt = Function(indent):
+    try:
+        io.print(String(indent) + ": " + json.stringify({"a": [1, 2]}, indent = indent))
+    catch as e:
+        io.print(String(indent) + ": " + String(e))
+for indent in [-1, -3, -100, -101, -9223372036854775807 - 1, 0, 1, 100, 101]:
+    attempt(indent)
+io.print(json.dumps([1], indent = 0))
+try:
+    discard json.dumps([1], -2)
+catch as e:
+    io.print(e)

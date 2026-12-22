@@ -34,7 +34,9 @@ The declaration methods return the parser, so they chain.
 the first letter of a name (flags are matched before options, each in declaration order). After a bare `--`
 every token is positional. A token such as `-5` is a positional too, so negative numbers need no `--`. Surplus
 positionals are collected under the `"rest"` key, which is always present, so no argument may have that name
-(declaring one throws, as does an empty name or a name declared twice). Short forms do not combine (`-n5` and `-xy` are positionals),
+(declaring one throws, as does an empty name or a name declared twice). `-h` and `--help` always ask for help,
+so a flag or option named `help` throws when declared (a positional may have that name), and a flag or option
+whose name starts with `h`, such as `--host`, has no short form. Short forms do not combine (`-n5` and `-xy` are positionals),
 and a value attached to a flag is ignored with a warning on standard error (`--loud=0` still sets it).
 
 An unknown option, a missing positional, an option without its value, and a value that cannot be converted
@@ -231,7 +233,7 @@ Iterating yields the elements left to right (from a copy made when the loop star
 - `c.mostcommon([n]) → List` — `[value, count]` pairs, highest count first, ties in first-seen order. With
   `n`, only the top `n` (`[]` for `n ≤ 0`).
 
-A Counter has no length and is not iterable: use `c.items()`.
+A Counter has no length, is not iterable and does not support `in`: use `c.items()` and `c.get(x)`.
 
 ### defaultdict object
 
@@ -241,6 +243,8 @@ A Counter has no length and is not iterable: use `c.items()`.
 - `d.keys() → List` — all keys.
 - `d.values() → List` — all values.
 - `d.items() → List` — all `[key, value]` pairs.
+
+A defaultdict has no length and is not iterable: use `d.keys()` or `d.items()`.
 
 ---
 
@@ -435,7 +439,9 @@ this.
   `skipblank` a line with nothing on it gives no row; a line holding `""` is still the row `[""]`.
 - `parserow(line: String) → List` — the fields of one row; a newline outside quotes is ordinary data here.
 - `format(rows) → String` — rows joined with `\n`, without a trailing newline. A row of one empty field is
-  written as `""`, so `parse` returns the same rows, also with `skipblank`.
+  written as `""`, so `parse` returns the same rows, also with `skipblank`. CSV has no spelling for a row
+  without fields: `[]` is written as an empty line, which `parse` reads as `[""]` (and skips with
+  `skipblank`).
 - `formatrow(fields) → String` — one row, from any iterable of fields except a String or Bytes. A field that
   contains a comma, a quote or a line break is quoted.
 
@@ -478,6 +484,8 @@ them, in another format. The two formats are not interchangeable.
 - `e.names() → List` — all names, in definition order.
 - `e.values() → List` — all values, in definition order.
 - `name in e → Bool` — membership test.
+
+An Enum has no length and is not iterable: use `e.names()` or `e.values()`.
 
 ---
 
@@ -771,7 +779,7 @@ argument is a single List, because Kirito has no argument spreading: `chain([[1,
 
 - `count(start = 0, step = 1, stop = None) → List` — `start`, `start + step`, ... up to but excluding `stop`,
   which is required in practice: leaving it out throws. Note that `step` comes before `stop`, unlike in
-  `range`. A Float `step` too small to change the running value throws.
+  `range`. A `step` of 0 throws, and so does a Float `step` too small to change the running value.
 - `repeat(value, times: Integer) → List` — `value` repeated `times` times.
 - `cycle(iterable, times: Integer) → List` — the elements of the iterable, `times` times over. A pass that
   yields nothing ends it, so a one-shot source (an object whose `_iter_` returns itself) gives its elements once.
@@ -779,9 +787,6 @@ argument is a single List, because Kirito has no argument spreading: `chain([[1,
 - `islice(iterable, start, stop, step = 1) → List` — the elements at positions `start`, `start + step`, ...
   before `stop`. Nothing after position `stop - 1` is drawn from the iterable, so a one-shot iterator can be
   read piece by piece. A negative `start` or `stop` and a `step` below 1 throw.
-
-Like `product`, `permutations` and `combinations`, `count`, `repeat` and `cycle` throw if the result would have
-more than 10,000,000 elements, before building it.
 - `accumulate(iterable, func = None) → List` — running sums, or running results of the two-argument `func`.
 - `product(lists) → List` — the Cartesian product of a list-of-iterables; `product([])` is `[[]]`.
 - `permutations(items, r = None) → List` — the orderings of `r` elements (all by default).
@@ -799,8 +804,12 @@ more than 10,000,000 elements, before building it.
   equal keys. Sort first to group all equal keys.
 
 `permutations` and `combinations` give their results as Lists in lexicographic order of position and need an
-indexable sequence (not a Set). They return `[]` if `r` exceeds the length and throw if it is negative. These
-two and `product` throw rather than build more than 10,000,000 results.
+indexable sequence (not a Set). They return `[]` if `r` exceeds the length and throw if it is negative.
+
+`count`, `repeat`, `cycle`, `product`, `permutations` and `combinations` throw if the result would have more
+than 10,000,000 elements, before building it (`cycle` after its first pass). The one exception is `cycle` over
+an object of a user class: its `_iter_` may yield other elements on each pass, so the size is known only by
+counting, and it throws when the 10,000,000th element is reached.
 
 ---
 
@@ -808,8 +817,8 @@ two and `product` throw rather than build more than 10,000,000 results.
 
 - `parse(text: String)` — parse JSON text: objects become Dicts, arrays Lists. Throws `JSON parse error: …` on
   malformed input (alias `loads`).
-- `stringify(value, indent: Integer = 0) → String` — serialize a value. Compact by default; an `indent` of 1
-  to 100 spaces pretty-prints (alias `dumps`).
+- `stringify(value, indent: Integer = 0) → String` — serialize a value. Compact by default and with an
+  `indent` of 0; an `indent` of 1 to 100 spaces pretty-prints, and a negative one throws (alias `dumps`).
 
 `stringify` accepts `None`, `Bool`, `Integer`, `Float`, `String`, `List` and `Dict`. Anything else, such as a
 `Set`, `Bytes`, `BigInt` or a class instance, throws `cannot serialize '<Type>' to JSON`, and so does a cyclic
@@ -1525,11 +1534,13 @@ Semantic versioning: parsing, comparing and range matching, after [semver.org](h
 range grammar of [node-semver](https://github.com/npm/node-semver). [`kpm`](packages.html) uses it to choose
 versions.
 
-A version is `MAJOR.MINOR.PATCH` with an optional `-prerelease` and `+build`. A leading `v` or `=`,
+A version is `MAJOR.MINOR.PATCH` with an optional `-prerelease` and `+build`. A leading `v`, `V` or `=`,
 surrounding spaces and leading zeros are tolerated. Each of the three numbers must fit an Integer. Unless
-noted, an invalid version throws.
+noted, an invalid version throws. Every version and range is a String; any other value throws, also as an
+element of the List given to `sort`, `rsort`, `maxsatisfying` and `minsatisfying`.
 
-- `clean(s: String) → String` — strip spaces and a leading `v` or `=`, without validating.
+- `clean(s: String) → String` — strip surrounding spaces and all leading `v`, `V`, `=` and spaces
+  (`"vv=1.0.0"` → `"1.0.0"`), without validating.
 - `parse(s: String) → Dict` — `major`, `minor` and `patch` (Integers), `prerelease` and `build` (Lists of
   Strings), and `raw`, the cleaned text.
 - `valid(s: String) → String` — the cleaned version, or `None` if it is invalid.
@@ -1537,26 +1548,27 @@ noted, an invalid version throws.
 - `minor(s: String) → Integer` — the minor number.
 - `patch(s: String) → Integer` — the patch number.
 - `prerelease(s: String) → List` — the prerelease identifiers, or `None` without any.
-- `compare(a, b) → Integer` — `-1`, `0` or `1` by precedence: numbers compare as numbers, a prerelease comes
-  before its release, and build metadata is ignored.
-- `eq(a, b) → Bool` — `compare(a, b) == 0`.
-- `neq(a, b) → Bool` — `compare(a, b) != 0`.
-- `lt(a, b) → Bool` — `compare(a, b) < 0`.
-- `lte(a, b) → Bool` — `compare(a, b) <= 0`.
-- `gt(a, b) → Bool` — `compare(a, b) > 0`.
-- `gte(a, b) → Bool` — `compare(a, b) >= 0`.
-- `diff(a, b) → String` — the first part that differs: `"major"`, `"minor"`, `"patch"` or `"prerelease"`, or
-  `None`.
+- `compare(a: String, b: String) → Integer` — `-1`, `0` or `1` by precedence: numbers compare as numbers, a
+  prerelease comes before its release, and build metadata is ignored.
+- `eq(a: String, b: String) → Bool` — `compare(a, b) == 0`.
+- `neq(a: String, b: String) → Bool` — `compare(a, b) != 0`.
+- `lt(a: String, b: String) → Bool` — `compare(a, b) < 0`.
+- `lte(a: String, b: String) → Bool` — `compare(a, b) <= 0`.
+- `gt(a: String, b: String) → Bool` — `compare(a, b) > 0`.
+- `gte(a: String, b: String) → Bool` — `compare(a, b) >= 0`.
+- `diff(a: String, b: String) → String` — the first part that differs: `"major"`, `"minor"`, `"patch"` or
+  `"prerelease"`, or `None`.
 - `inc(s: String, release: String) → String` — increase the `"major"`, `"minor"` or `"patch"` number, reset
   the lower ones, and drop prerelease and build.
-- `satisfies(version, rng) → Bool` — whether the version is in the range. An invalid range contains nothing.
+- `satisfies(version: String, rng: String) → Bool` — whether the version is in the range. An invalid range
+  contains nothing.
 - `validrange(rng: String) → Bool` — whether the range can be parsed.
 - `sort(versions) → List` — sort by precedence, ascending, dropping invalid versions. Equal ones keep their
   order.
 - `rsort(versions) → List` — the same, descending.
-- `maxsatisfying(versions, rng) → String` — the highest version in the range, spelled as in the List, or
-  `None`. Invalid versions are skipped.
-- `minsatisfying(versions, rng) → String` — the lowest one.
+- `maxsatisfying(versions, rng: String) → String` — the highest version in the range, spelled as in the List,
+  or `None`. Invalid versions are skipped.
+- `minsatisfying(versions, rng: String) → String` — the lowest one.
 
 A range combines these with spaces (all must hold) and `||` (any may hold):
 
@@ -1821,18 +1833,20 @@ output, selection, masks, aggregation, grouping and joins. A missing value is `N
   - a List of row Lists, all of equal width. `columns` names the columns (default `col0`, `col1`, ...).
   - a List of row Dicts. The columns are all keys in first-seen order, or `columns`; a key missing in a row
     gives `None`.
-- `readcsv(source: String, header = True, infer = True) → DataFrame` — read CSV. `source` is the CSV text, or
-  the name of an existing file if it has no line break (so a misspelled file name is read as CSV text).
-  Without `header` the columns are named `col0`, `col1`, .... With `infer` a cell becomes an Integer, a Float,
-  a Bool (`True`, `true`, `False`, `false`) or `None` (an empty cell) if it looks like one, else a String;
-  `0x1F`, cells with surrounding spaces, and whole numbers that do not fit an Integer (a Float would lose
-  digits) stay Strings. Without `infer` every cell is a String. Blank lines and a byte order mark are skipped,
-  missing cells at the end of a row are empty, and a row with too many cells throws.
-- `merge(left, right, on, how = "inner") → DataFrame` — join two tables on the column `on`. `how` is
-  `"inner"`, `"left"`, `"right"` or `"outer"`; the missing side is filled with `None`. Other columns that
-  occur in both get the suffixes `_x` and `_y`. A NaN key matches nothing, a `None` key matches `None`.
-- `concat(frames) → DataFrame` — stack tables. The columns are the union, with `None` where a table lacks one.
-- `GroupBy(frame, by) → GroupBy` — the same as `frame.groupby(by)`.
+- `readcsv(source: String, header: Bool = True, infer: Bool = True) → DataFrame` — read CSV. `source` is the
+  CSV text, or the name of an existing file if it has no line break (so a misspelled file name is read as CSV
+  text). Without `header` the columns are named `col0`, `col1`, .... With `infer` a cell becomes an Integer, a
+  Float, a Bool (`True`, `true`, `False`, `false`) or `None` (an empty cell) if it looks like one, else a
+  String; `0x1F`, cells with surrounding spaces, and whole numbers that do not fit an Integer (a Float would
+  lose digits) stay Strings. Without `infer` every cell is a String. Blank lines and a byte order mark are
+  skipped, missing cells at the end of a row are empty, and a row with too many cells throws.
+- `merge(left: DataFrame, right: DataFrame, on, how: String = "inner") → DataFrame` — join two tables on the
+  column `on`. `how` is `"inner"`, `"left"`, `"right"` or `"outer"`; the missing side is filled with `None`.
+  Other columns that occur in both get the suffixes `_x` and `_y`. A NaN key matches nothing, a `None` key
+  matches `None`.
+- `concat(frames: List) → DataFrame` — stack a List of DataFrames. The columns are the union, with `None`
+  where a table lacks one.
+- `GroupBy(frame: DataFrame, by) → GroupBy` — the same as `frame.groupby(by)`.
 
 Duplicate column names throw. A table without columns still has rows, as many as `index` has labels: dropping
 the last column keeps them. The methods return new objects; only the assignments `s[...] = v` and
@@ -1871,9 +1885,10 @@ iteration work on the values.
   `"String"`; any other name throws.
 - `s.fillna(value) → Series` — replace missing values.
 - `s.dropna() → Series` — remove them.
-- `s.head(n = 5) → Series` — the first `n` values.
-- `s.tail(n = 5) → Series` — the last `n` values.
-- `s.sortvalues(ascending = True) → Series` — sort by value; missing values come last in either direction.
+- `s.head(n: Integer = 5) → Series` — the first `n` values.
+- `s.tail(n: Integer = 5) → Series` — the last `n` values.
+- `s.sortvalues(ascending: Bool = True) → Series` — sort by value; missing values come last in either
+  direction.
 - `s.resetindex() → Series` — replace the labels by 0, 1, 2, ....
 - `s.tolist() → List` — a copy of the values.
 - `s.copy() → Series` — a copy.
@@ -1907,18 +1922,18 @@ columns. `len(df)` is the number of rows.
 - `df.iat(pos, col)` — one cell, by the positions of the row and the column.
 - `df.shape() → List` — `[rows, columns]`.
 - `df.nrows() → Integer` — the number of rows.
-- `df.head(n = 5) → DataFrame` — the first `n` rows.
-- `df.tail(n = 5) → DataFrame` — the last `n` rows.
-- `df.slice(start, stop) → DataFrame` — the rows from `start` up to `stop`; throws if one does not exist
-  (`df[start:stop]` does not).
+- `df.head(n: Integer = 5) → DataFrame` — the first `n` rows.
+- `df.tail(n: Integer = 5) → DataFrame` — the last `n` rows.
+- `df.slice(start: Integer, stop: Integer) → DataFrame` — the rows from `start` up to `stop`; throws if one
+  does not exist (`df[start:stop]` does not).
 - `df.assign(name, value) → DataFrame` — a copy with the column added.
 - `df.rename(columns: Dict) → DataFrame` — rename columns, given as old name → new name.
 - `df.drop(columns) → DataFrame` — remove a List of columns, or the one a String names; unknown names are
   ignored.
 - `df.setindex(col) → DataFrame` — turn a column into the row labels.
 - `df.resetindex() → DataFrame` — replace the row labels by 0, 1, 2, ....
-- `df.sortvalues(by, ascending = True) → DataFrame` — sort the rows by a column; missing values come last in
-  either direction.
+- `df.sortvalues(by, ascending: Bool = True) → DataFrame` — sort the rows by a column; missing values come
+  last in either direction.
 - `df.fillna(value) → DataFrame` — replace missing values.
 - `df.dropna() → DataFrame` — remove the rows that have one.
 - `df.sum() → Series` — the sum of each numeric column.
@@ -1930,12 +1945,12 @@ columns. `len(df)` is the number of rows.
 - `df.apply(fn) → Series` — call `fn` with each numeric column as a Series and collect the results.
 - `df.describe() → DataFrame` — `count`, `mean`, `std`, `min`, `median` and `max` of each numeric column.
 - `df.groupby(by) → GroupBy` — group the rows by the values of a column.
-- `df.merge(other, on, how = "inner") → DataFrame` — join, as the module function `merge`.
+- `df.merge(other: DataFrame, on, how: String = "inner") → DataFrame` — join, as the module function `merge`.
 - `df.todict() → Dict` — column name → List of values.
 - `df.torows() → List` — one Dict per row.
 - `df.iterrows() → List` — `[label, Series]` per row.
 - `df.tocsv() → String` — CSV text with a header row and without the row labels. A missing `None` becomes an
-  empty cell. In a table with one column that is a blank line, which `readcsv` skips.
+  empty cell; in a table with one column that cell is written as `""`, so `readcsv` keeps the row.
 - `df.copy() → DataFrame` — a copy.
 
 A column is *numeric* if it has at least one value and all its non-missing values are numbers or Bools. `==`
@@ -1944,8 +1959,8 @@ on two tables compares identity.
 ### GroupBy object
 
 Groups are in first-seen order. Rows with a NaN key are dropped; `None` is a group of its own. `g.keys` is the
-List of group keys, and `g.groups` a Dict from each key to its row positions. The results are labelled by
-group key.
+List of group keys, `g.groups` a Dict from each key to its row positions, `g.frame` the grouped table and
+`g.by` the column name. The results are labelled by group key.
 
 - `g.sum() → DataFrame` — the sum of each numeric column per group.
 - `g.mean() → DataFrame` — the mean.
@@ -2388,8 +2403,8 @@ entities, and skips comments, declarations and `DOCTYPE`. There is no support fo
 custom entities.
 
 - `parse(text: String) → Element` — the root element, or `None` if there is none (alias `fromstring`).
-- `tostring(element) → String` — write an element with everything in it.
-- `Element(tag, attrib = None) → Element` — a new element with the given attributes (a Dict).
+- `tostring(element: Element) → String` — write an element with everything in it.
+- `Element(tag: String, attrib: Dict = None) → Element` — a new element with the given attributes.
 
 The parser is **lenient**: it never throws on malformed markup but does its best, closing unclosed elements
 and ignoring the names in end tags. An unknown entity and a stray `&` are kept as text. Of several top-level
@@ -2403,9 +2418,10 @@ elements the last is returned. Do not use it to check that a document is valid.
 - `e.tail → String` — the text after this element, up to the next one.
 - `e.children → List` — the child elements. `len(e)`, `e[i]` and iteration use it.
 - `e.get(key, default = None)` — an attribute.
-- `e.find(tag) → Element` — the first child with that name, or `None`. Deeper descendants are not searched.
-- `e.findall(tag) → List` — all children with that name.
-- `e.findtext(tag, default = "")` — the text of the first such child.
+- `e.find(tag: String) → Element` — the first child with that name, or `None`. Deeper descendants are not
+  searched.
+- `e.findall(tag: String) → List` — all children with that name.
+- `e.findtext(tag: String, default = "")` — the text of the first such child.
 - `e.itertext() → List` — all texts in the element and its descendants, in document order.
 - `e.tostring() → String` — write the element; `String(e)` does the same.
 

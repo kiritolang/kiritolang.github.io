@@ -124,10 +124,10 @@ ok(json.loads("[]") == [], "json parse empty list")
 ok(len(json.loads("{}")) == 0, "json parse empty dict")
 ok(json.dumps([], indent = 2) == "[]", "json indent empty list compact")
 ok(json.dumps({}, indent = 2) == "{}", "json indent empty dict compact")
-# Pretty-printing: indent>0 inserts newlines; indent<=0 stays compact.
+# Pretty-printing: indent>0 inserts newlines; indent 0 stays compact, a negative one throws.
 ok("\n" in json.dumps({"a": 1}, indent = 2), "json indent inserts newline")
 ok(json.dumps([1, 2]) == json.dumps([1, 2], indent = 0), "json indent 0 == compact")
-ok(json.dumps([1, 2]) == json.dumps([1, 2], indent = -3), "json negative indent == compact")
+ok(throws(Function(): return json.dumps([1, 2], indent = -3)), "json negative indent throws")
 ok(json.loads(json.dumps({"x": [1, {"y": 2}]}, indent = 4))["x"][1]["y"] == 2, "json pretty rt")
 # Whitespace tolerance.
 ok(json.loads("  [ 1 , 2 ]  ")[1] == 2, "json whitespace tolerated")

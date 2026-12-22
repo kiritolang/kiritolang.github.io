@@ -188,6 +188,9 @@ arguments:
 (parse returned None — program would stop here)
 ```
 
+Because `-h` and `--help` are taken, declaring a flag or option named `help` throws at once. A flag or option
+whose name starts with `h`, such as `--host`, works by its long name but has no short form: `-h` shows the help.
+
 ## Handling bad input
 
 Unknown options, an option without its value, a missing required positional, and unconvertible values all throw a String — wrap `parse` in

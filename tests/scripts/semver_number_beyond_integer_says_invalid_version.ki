@@ -1,0 +1,19 @@
+# A version number beyond the Integer range threw Integer()'s "cannot convert String to Integer" from inside
+# semver; it is an invalid version like any other, and says so. Prerelease identifiers have no size limit.
+var io = import("io")
+var semver = import("semver")
+var attempt = Function(label, f):
+    try:
+        io.print(label + ": " + String(f()))
+    catch as e:
+        io.print(label + ": " + String(e))
+attempt("major too big", Function(): return semver.parse("99999999999999999999.0.0"))
+attempt("minor too big", Function(): return semver.parse("v1.99999999999999999999.0"))
+attempt("patch 2^63", Function(): return semver.parse("1.0.9223372036854775808"))
+attempt("patch 2^63-1", Function(): return semver.patch("1.0.9223372036854775807"))
+attempt("leading zeros", Function(): return semver.major("000000000000000000000001.0.0"))
+attempt("valid", Function(): return semver.valid("1.0.99999999999999999999"))
+attempt("compare", Function(): return semver.compare("1.0.0", "1.0.99999999999999999999"))
+attempt("range", Function(): return semver.validrange(">=99999999999999999999"))
+attempt("range satisfies", Function(): return semver.satisfies("1.0.0", "^1.99999999999999999999"))
+attempt("prerelease", Function(): return semver.compare("1.0.0-99999999999999999999", "1.0.0-99999999999999999998"))

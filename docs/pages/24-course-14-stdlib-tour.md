@@ -144,7 +144,8 @@ What you've seen is a slice. The full set, all imported the same way, includes:
 - **Text & data:** `string`, `textwrap`, `csv`, `json`, `xml`, `base64`, `semver` (version numbers and
   ranges), and `serialize`/`dump` (save and reload whole object graphs, including shared references and
   cycles).
-- **Numbers & math:** `math`, `statistics`, `random`, `int` (integers of any size, and primality tests), and
+- **Numbers & math:** `math`, `statistics`, `random`, `int` (integers of any size, and primality tests),
+  `bits` (fixed-width integers that wrap, such as `u8` and `i64`, and the bitwise functions), and
   the heavier numeric libraries — `matrix`, `complex`, and `tensor` — covered in the bonus lessons.
 - **Iteration & functions:** `itertools`, `functools`, `collections`, `heapq`, `bisect`, `enum`,
   `copy`.

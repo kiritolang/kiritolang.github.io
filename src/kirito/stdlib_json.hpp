@@ -339,8 +339,9 @@ public:
             Args args(vm, a, "json.stringify");
             // A huge indent would run out of memory with a raw allocator error: cap it with a clear message.
             int64_t indent64 = args.size() > 1 ? args[1].asInt("json.stringify indent") : 0;
+            if (indent64 < 0) throw KiritoError("json.stringify: indent must be non-negative, got " + std::to_string(indent64));
             if (indent64 > 100) throw KiritoError("json.stringify: indent too large (maximum 100)");
-            int indent = indent64 > 0 ? static_cast<int>(indent64) : 0;
+            int indent = static_cast<int>(indent64);
             std::string out;
             fum::unordered_set<const Object*> active;
             json::write(vm, args[0], out, active, indent);

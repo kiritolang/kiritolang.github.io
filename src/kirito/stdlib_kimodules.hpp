@@ -576,7 +576,7 @@ var multimode = Function(data):
             out.append(x)
     return out
 
-var quantiles = Function(data, n = 4):
+var quantiles = Function(data, n: Integer = 4) -> List:
     # Cut points dividing sorted data into n equal groups (the exclusive method, matching
     # CPython statistics.quantiles). `delta` is computed AFTER clamping the index, so a tail cut
     # (n larger than the sample) EXTRAPOLATES past the data range on the edge slope rather than
@@ -1324,6 +1324,13 @@ var _checkname = Function(name):
     if name == "rest":
         throw "arg: the name 'rest' is reserved for surplus positionals"
 
+# parse() reads -h and --help before any declared name, so a flag or option called help could never be set. A
+# name starting with h keeps its long form; it simply has no short form, since -h is always help.
+var _checkswitchname = Function(name):
+    _checkname(name)
+    if name == "help":
+        throw "arg: the name 'help' is reserved for -h and --help"
+
 class Parser:
     var _init_ = Function(self, description: String = ""):
         self._desc = description
@@ -1338,12 +1345,12 @@ class Parser:
         self._positionals.append([name, help])
         return self
     var option = Function(self, name, default = None, help: String = ""):
-        _checkname(name)
+        _checkswitchname(name)
         self._checkunique(name)
         self._options.append([name, default, help])
         return self
     var flag = Function(self, name, help: String = ""):
-        _checkname(name)
+        _checkswitchname(name)
         self._checkunique(name)
         self._flags.append([name, help])
         return self
@@ -1836,7 +1843,7 @@ class Series:
     var map = Function(self, fn):
         return self.apply(fn)
 
-    var astype = Function(self, typename):
+    var astype = Function(self, typename: String):
         # Validate against the documented dtype names up front: an unknown name (e.g. "int") must fail
         # loudly rather than silently defaulting to String and corrupting a numeric column.
         var conv = None
@@ -1869,15 +1876,15 @@ class Series:
             i = i + 1
         return Series(out, idx, self.name)
 
-    var head = Function(self, n = 5):
+    var head = Function(self, n: Integer = 5):
         return Series(self.values[0:n], self.index[0:n], self.name)
-    var tail = Function(self, n = 5):
+    var tail = Function(self, n: Integer = 5):
         var start = len(self.values) - n
         if start < 0:
             start = 0
         return Series(self.values[start:], self.index[start:], self.name)
 
-    var sortvalues = Function(self, ascending = True):
+    var sortvalues = Function(self, ascending: Bool = True):
         # Missing values (None or Float NaN, via _isnan) can't be ordered, so partition them out, sort
         # only the present values, and append the missing ones — they land LAST regardless of ascending
         # or descending (pandas na_position='last'; A20-5). Keying missing inline would let `reverse`
@@ -2139,9 +2146,9 @@ class DataFrame:
     var iat = Function(self, pos, col):
         return self.data[self.columns[col]][pos]
 
-    var head = Function(self, n = 5):
+    var head = Function(self, n: Integer = 5):
         return self.rowsat(_range(n if n < self.nrows() else self.nrows()))
-    var tail = Function(self, n = 5):
+    var tail = Function(self, n: Integer = 5):
         var total = self.nrows()
         var start = total - n
         if start < 0:
@@ -2152,7 +2159,7 @@ class DataFrame:
             positions.append(i)
             i = i + 1
         return self.rowsat(positions)
-    var slice = Function(self, start, stop):
+    var slice = Function(self, start: Integer, stop: Integer):
         var positions = []
         var i = start
         while i < stop:
@@ -2166,7 +2173,7 @@ class DataFrame:
             newdata[c] = List(self.data[c])
         return DataFrame(newdata, List(self.columns), List(self.index))
 
-    var rename = Function(self, columns):
+    var rename = Function(self, columns: Dict):
         var newcols = []
         var newdata = {}
         for c in self.columns:
@@ -2245,7 +2252,7 @@ class DataFrame:
             return DataFrame()
         return DataFrame(newdata, numcols, stats)
 
-    var sortvalues = Function(self, by, ascending = True):
+    var sortvalues = Function(self, by, ascending: Bool = True):
         var col = self.data[by]
         # Missing rows (None or Float NaN, via _isnan) sort to the END regardless of direction (pandas
         # na_position='last'; A20-5): partition them out, sort the present rows, append the missing.
@@ -2313,7 +2320,7 @@ class DataFrame:
     var groupby = Function(self, by):
         return GroupBy(self, by)
 
-    var merge = Function(self, other, on, how = "inner"):
+    var merge = Function(self, other: DataFrame, on, how: String = "inner"):
         return _merge(self, other, on, how)
 
     var tocsv = Function(self):
@@ -2361,7 +2368,7 @@ class DataFrame:
 
 # ===================================================================================== GroupBy
 class GroupBy:
-    var _init_ = Function(self, frame, by):
+    var _init_ = Function(self, frame: DataFrame, by):
         self.frame = frame
         self.by = by
         # ordered group keys + the row positions in each group
@@ -2429,7 +2436,7 @@ class GroupBy:
         return Series(vals, List(self.keys), "size")
 
     # agg(dict): {column: reduction-name} -> a DataFrame; reduction is one of sum/mean/min/max/std/count
-    var agg = Function(self, spec):
+    var agg = Function(self, spec: Dict):
         var reducers = {"sum": Function(s): return s.sum(), "mean": Function(s): return s.mean(),
                         "min": Function(s): return s.min(), "max": Function(s): return s.max(),
                         "std": Function(s): return s.std(), "count": Function(s): return s.count(),
@@ -2563,13 +2570,15 @@ var _merge = Function(left, right, on, how):
 
     return DataFrame(newdata, outcols, None)
 
-var merge = Function(left, right, on, how = "inner"):
+var merge = Function(left: DataFrame, right: DataFrame, on, how: String = "inner"):
     return _merge(left, right, on, how)   # `how` validation lives in _merge (shared with DataFrame.merge)
 
-var concat = Function(frames):
+var concat = Function(frames: List):
     # stack DataFrames vertically (union of columns, missing filled with None)
     var cols = []
     for f in frames:
+        if not isinstance(f, "DataFrame"):
+            throw "concat: every element must be a DataFrame, got " + type(f)
         for c in f.columns:
             if c not in cols:
                 cols.append(c)
@@ -2586,7 +2595,7 @@ var concat = Function(frames):
             i = i + 1
     return DataFrame(newdata, cols, _range(total))
 
-var readcsv = Function(source, header = True, infer = True):
+var readcsv = Function(source: String, header: Bool = True, infer: Bool = True):
     # source is CSV text (or a filename if it has no newline and the file exists)
     var text = source
     var io = import("io")
@@ -2710,7 +2719,7 @@ var _isspace = Function(c) -> Bool:
 
 # --- the Element tree ---------------------------------------------------------------------------
 class Element:
-    var _init_ = Function(self, tag, attrib = None):
+    var _init_ = Function(self, tag: String, attrib: [Dict, None] = None):
         self.tag = tag
         self.attrib = attrib if attrib != None else {}
         self.text = ""                 # character data before the first child
@@ -2727,20 +2736,20 @@ class Element:
     var get = Function(self, key, default = None):
         return self.attrib[key] if key in self.attrib else default
 
-    var find = Function(self, tag):
+    var find = Function(self, tag: String):
         for c in self.children:
             if c.tag == tag:
                 return c
         return None
 
-    var findall = Function(self, tag):
+    var findall = Function(self, tag: String) -> List:
         var out = []
         for c in self.children:
             if c.tag == tag:
                 out.append(c)
         return out
 
-    var findtext = Function(self, tag, default = ""):
+    var findtext = Function(self, tag: String, default = ""):
         var e = self.find(tag)
         return e.text if e != None else default
 
@@ -2919,7 +2928,7 @@ var parse = Function(text : String):
 
 # fromstring is an alias for parse (ElementTree naming); tostring serializes an element.
 var fromstring = parse
-var tostring = Function(element) -> String:
+var tostring = Function(element: Element) -> String:
     return element.tostring()
 )KI";
 
@@ -2955,6 +2964,14 @@ var clean = Function(s: String) -> String:
         t = t[1:]
     return t.strip()
 
+# A numeric identifier (all digits) of version `s` as an Integer; the spec sets no limit, but the parts of a
+# parsed version are Integers.
+var _number = Function(digits, s) -> Integer:
+    try:
+        return Integer(digits)
+    catch as e:
+        throw "invalid version '" + s + "': " + digits + " does not fit an Integer"
+
 # Split "MAJOR.MINOR.PATCH[-pre][+build]" (after clean()) into {"core", "prerelease", "build"}, Lists of
 # dot-separated Strings. Validates the identifiers; `core` is left to the caller, since a range may shorten it.
 var _split = Function(s):
@@ -2983,31 +3000,31 @@ var _split = Function(s):
 
 # Parse a strict "MAJOR.MINOR.PATCH[-pre][+build]" into a Dict, or throw. `pre`/`build` are Lists of
 # dot-separated identifier Strings. A leading 'v' is tolerated.
-var parse = Function(s):
+var parse = Function(s: String) -> Dict:
     var parts = _split(s)
     var nums = parts["core"]
     if len(nums) != 3:
         throw "invalid version '" + s + "': need MAJOR.MINOR.PATCH"
     if not (_isnum(nums[0]) and _isnum(nums[1]) and _isnum(nums[2])):
         throw "invalid version '" + s + "': non-numeric core"
-    return {"major": Integer(nums[0]), "minor": Integer(nums[1]), "patch": Integer(nums[2]),
+    return {"major": _number(nums[0], s), "minor": _number(nums[1], s), "patch": _number(nums[2], s),
             "prerelease": parts["prerelease"], "build": parts["build"], "raw": clean(s)}
 
 # Is `s` a valid semver? Returns the cleaned string, or None.
-var valid = Function(s):
+var valid = Function(s: String) -> [String, None]:
     try:
         var v = parse(s)
         return v["raw"]
     catch as e:
         return None
 
-var major = Function(s):
+var major = Function(s: String) -> Integer:
     return parse(s)["major"]
-var minor = Function(s):
+var minor = Function(s: String) -> Integer:
     return parse(s)["minor"]
-var patch = Function(s):
+var patch = Function(s: String) -> Integer:
     return parse(s)["patch"]
-var prerelease = Function(s):
+var prerelease = Function(s: String) -> [List, None]:
     var p = parse(s)["prerelease"]
     return p if len(p) > 0 else None
 
@@ -3060,24 +3077,24 @@ var _cmpv = Function(a, b):
 
 # Compare two version strings: -1 if a < b, 0 if equal precedence, 1 if a > b. Build metadata is
 # ignored (per the spec).
-var compare = Function(a, b):
+var compare = Function(a: String, b: String) -> Integer:
     return _cmpv(parse(a), parse(b))
 
-var eq = Function(a, b):
+var eq = Function(a: String, b: String) -> Bool:
     return compare(a, b) == 0
-var neq = Function(a, b):
+var neq = Function(a: String, b: String) -> Bool:
     return compare(a, b) != 0
-var lt = Function(a, b):
+var lt = Function(a: String, b: String) -> Bool:
     return compare(a, b) < 0
-var lte = Function(a, b):
+var lte = Function(a: String, b: String) -> Bool:
     return compare(a, b) <= 0
-var gt = Function(a, b):
+var gt = Function(a: String, b: String) -> Bool:
     return compare(a, b) > 0
-var gte = Function(a, b):
+var gte = Function(a: String, b: String) -> Bool:
     return compare(a, b) >= 0
 
 # The kind of change from a to b: "major"/"minor"/"patch"/"prerelease", or None if equal.
-var diff = Function(a, b):
+var diff = Function(a: String, b: String) -> [String, None]:
     var pa = parse(a)
     var pb = parse(b)
     if pa["major"] != pb["major"]:
@@ -3091,7 +3108,7 @@ var diff = Function(a, b):
     return None
 
 # Increment a version by a release type: "major"/"minor"/"patch". Drops prerelease/build.
-var inc = Function(s, release) -> String:
+var inc = Function(s: String, release: String) -> String:
     var p = parse(s)
     var mj = p["major"]
     var mn = p["minor"]
@@ -3128,7 +3145,7 @@ var _partial = Function(s):
     for part in parts["core"]:
         if not (part in _WILDCARDS or _isnum(part)):
             throw "invalid version '" + s + "': non-numeric core"
-        nums.append(None if part in _WILDCARDS or None in nums else Integer(part))
+        nums.append(None if part in _WILDCARDS or None in nums else _number(part, s))
     while len(nums) < 3:
         nums.append(None)
     if None in nums and (len(parts["prerelease"]) > 0 or len(parts["build"]) > 0):
@@ -3232,7 +3249,7 @@ var _testcomp = Function(pv, comp):
 
 # Does `version` satisfy `range`? Prerelease versions match only when a comparator in the same
 # satisfied set pins the same major.minor.patch with a prerelease (node-semver's default).
-var satisfies = Function(version, rng) -> Bool:
+var satisfies = Function(version: String, rng: String) -> Bool:
     var sets = None
     try:
         sets = _parserange(rng)         # an unparseable range satisfies nothing (node-semver)
@@ -3256,7 +3273,7 @@ var satisfies = Function(version, rng) -> Bool:
     return False
 
 # Is `rng` a parseable range?
-var validrange = Function(rng) -> Bool:
+var validrange = Function(rng: String) -> Bool:
     try:
         discard _parserange(rng)
         return True
@@ -3274,21 +3291,21 @@ class _Precedence:
 var _sortby = Function(versions, rev):
     return sorted(filter(Function(v): return valid(v) != None, versions), key = _Precedence, reverse = rev)
 # ascending by precedence
-var sort = Function(versions):
+var sort = Function(versions) -> List:
     return _sortby(versions, False)
 # descending by precedence
-var rsort = Function(versions):
+var rsort = Function(versions) -> List:
     return _sortby(versions, True)
 
 # The highest / lowest version in `versions` that satisfies `range`, or None.
-var maxsatisfying = Function(versions, rng):
+var maxsatisfying = Function(versions, rng: String) -> [String, None]:
     var best = None
     for v in versions:
         if valid(v) != None and satisfies(v, rng):
             if best == None or compare(v, best) > 0:
                 best = v
     return best
-var minsatisfying = Function(versions, rng):
+var minsatisfying = Function(versions, rng: String) -> [String, None]:
     var best = None
     for v in versions:
         if valid(v) != None and satisfies(v, rng):

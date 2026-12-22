@@ -940,7 +940,8 @@ try:
     for label, name, version, modules, why in (("name", "e\x1b[2J", "1.0.0", ["e.ki"], "invalid package name"),
                                                ("version", "e", "1.0\x1b]0;x\x07", ["e.ki"], "invalid version"),
                                                ("module path", "e", "1.0.0", ["e\n.ki"], "unsafe or invalid module path"),
-                                               ("leading-dot name", ".kpm-stage-1", "1.0.0", ["e.ki"], "invalid package name")):
+                                               ("leading-dot name", ".kpm-stage-1", "1.0.0", ["e.ki"], "invalid package name"),
+                                               ("leading-dash name", "-e", "1.0.0", ["e.ki"], "invalid package name")):
         fresh(); put_manifest(reg("o", "e"), "main", name, version, modules)
         rc, out, err = kpm("install", "o/e")
         check("hostile %s is refused and not echoed raw" % label, rc == 1 and why in err and "\x1b" not in out + err, repr(out + err))
@@ -956,7 +957,10 @@ try:
         check("KPM_TIMEOUT=%s is refused" % value, rc == 1 and "KPM_TIMEOUT must be" in err, err)
     rc, out, err = kpm("where", extra={"HOME": "", "USERPROFILE": ""})
     check("missing home directory is a message, not a traceback", rc == 1 and err.startswith("kpm: cannot locate"), err)
-    for args in (["list", "x"], ["outdated", "--all"], ["where", "x"], ["version", "x"], ["update-kpm", "--help"], ["update-ki", "--froce"]):
+    # A command that takes names refuses an option it does not know before it does anything; `help` takes nothing.
+    for args in (["list", "x"], ["outdated", "--all"], ["where", "x"], ["version", "x"], ["update-kpm", "--help"], ["update-ki", "--froce"],
+                 ["help", "extra"], ["--help", "x"], ["remove", "--force"], ["remove", "q", "-f"], ["install", "--bogus"],
+                 ["install", "--yes", "o/r", "--force"], ["update", "--bogus"], ["update", "--all", "q"], ["update", "q", "--al"]):
         rc, out, err = kpm(*args)
         check("unknown argument is refused: " + " ".join(args), rc == 1 and "unexpected argument" in err, out + err)
 

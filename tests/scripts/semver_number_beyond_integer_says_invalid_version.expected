@@ -1,0 +1,10 @@
+major too big: invalid version '99999999999999999999.0.0': 99999999999999999999 does not fit an Integer
+minor too big: invalid version 'v1.99999999999999999999.0': 99999999999999999999 does not fit an Integer
+patch 2^63: invalid version '1.0.9223372036854775808': 9223372036854775808 does not fit an Integer
+patch 2^63-1: 9223372036854775807
+leading zeros: 1
+valid: None
+compare: invalid version '1.0.99999999999999999999': 99999999999999999999 does not fit an Integer
+range: False
+range satisfies: False
+prerelease: 1

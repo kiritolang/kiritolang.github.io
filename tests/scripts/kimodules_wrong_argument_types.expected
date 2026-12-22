@@ -54,6 +54,44 @@ Parser.option('n', 1, 5): argument 'help' must be String, got Integer
 Parser.parse('ab'): argument 'args' must be List, got String
 Parser.parse([5]): arg: every argument must be a String, got Integer
 semver.parse(5): argument 's' must be String, got Integer
-semver.compare('1.0.0', 5): argument 's' must be String, got Integer
-semver.valid(5): None
-semver.satisfies('1.0.0', 5): False
+semver.compare('1.0.0', 5): argument 'b' must be String, got Integer
+semver.valid(5): argument 's' must be String, got Integer
+semver.satisfies('1.0.0', 5): argument 'rng' must be String, got Integer
+semver.major(None): argument 's' must be String, got None
+semver.prerelease(1.0): argument 's' must be String, got Float
+semver.lt(1, '1.0.0'): argument 'a' must be String, got Integer
+semver.diff('1.0.0', [1]): argument 'b' must be String, got List
+semver.inc('1.0.0', 1): argument 'release' must be String, got Integer
+semver.validrange(5): argument 'rng' must be String, got Integer
+semver.sort(['1.0.0', 5]): argument 's' must be String, got Integer
+semver.maxsatisfying(['1.0.0'], None): argument 'rng' must be String, got None
+semver.minsatisfying([2], '*'): argument 's' must be String, got Integer
+statistics.quantiles(l, 2.5): argument 'n' must be Integer, got Float
+statistics.quantiles(l, 'x'): argument 'n' must be Integer, got String
+statistics.quantiles(l, True): argument 'n' must be Integer, got Bool
+tabular.readcsv(5): argument 'source' must be String, got Integer
+tabular.readcsv(Bytes): argument 'source' must be String, got Bytes
+tabular.readcsv(text, 'yes'): argument 'header' must be Bool, got String
+tabular.readcsv(text, infer = 1): argument 'infer' must be Bool, got Integer
+tabular.merge(df, Dict, 'k'): argument 'right' must be DataFrame, got Dict
+tabular.merge(df, df, 'k', 5): argument 'how' must be String, got Integer
+df.merge(5, 'k'): argument 'other' must be DataFrame, got Integer
+tabular.concat(df): argument 'frames' must be List, got DataFrame
+tabular.concat([df, 5]): concat: every element must be a DataFrame, got Integer
+tabular.GroupBy(Dict, 'k'): argument 'frame' must be DataFrame, got Dict
+df.groupby('k').agg('sum'): argument 'spec' must be Dict, got String
+df.head('2'): argument 'n' must be Integer, got String
+df.tail(1.0): argument 'n' must be Integer, got Float
+df.slice(0, 1.5): argument 'stop' must be Integer, got Float
+df.rename(['k']): argument 'columns' must be Dict, got List
+df.sortvalues('k', 0): argument 'ascending' must be Bool, got Integer
+df['v'].head(None): argument 'n' must be Integer, got None
+df['v'].sortvalues('no'): argument 'ascending' must be Bool, got String
+df['v'].astype(Integer): argument 'typename' must be String, got Function
+xml.Element(5): argument 'tag' must be String, got Integer
+xml.Element('a', [1]): argument 'attrib' must be one of [Dict, None], got List
+Element.find(5): argument 'tag' must be String, got Integer
+Element.findall(None): argument 'tag' must be String, got None
+Element.findtext(1): argument 'tag' must be String, got Integer
+xml.tostring('<a/>'): argument 'element' must be Element, got String
+xml.tostring(Element): <a x="1" />

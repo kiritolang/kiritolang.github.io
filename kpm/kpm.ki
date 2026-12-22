@@ -276,8 +276,9 @@ var validateManifest = Function(manifest, where):
     var name = manifest["name"]
     if "/" in name or "\\" in name or not safeRelPath(name):
         throw "invalid package name '" + name + "' in " + where + " (no path separators or .. allowed)"
-    if name.startswith(".") or hasControlChar(name):
-        throw "invalid package name " + json.dumps(name) + " in " + where + " (no leading dot or control characters allowed)"
+    # A leading dash would make the name read as an option on kpm's command line (`kpm remove -x`).
+    if name.startswith(".") or name.startswith("-") or hasControlChar(name):
+        throw "invalid package name " + json.dumps(name) + " in " + where + " (no leading dot or dash, and no control characters allowed)"
     if "modules" not in manifest or type(manifest["modules"]) != "List":
         throw "kirito.json in " + where + " is missing a \"modules\" list"
     if len(manifest["modules"]) == 0:
@@ -1232,12 +1233,14 @@ var replaceWith = Function(target, data, check):
 # ---------------------------------------------------------------- commands
 var cmdInstall = Function(args):
     var specs, yes = splitYes(args)
+    rejectOptions(specs)
     if len(specs) == 0:
         fail("install needs at least one <owner/repo>")
     sweepStages()
     installSpecs(specs, True, yes)
 
 var cmdRemove = Function(names):
+    rejectOptions(names)
     if len(names) == 0:
         fail("remove needs a package name")
     sweepStages()
@@ -1299,9 +1302,11 @@ var cmdUpdate = Function(allArgs):
     var args, yes = splitYes(allArgs)
     sweepStages()
     var targets = []
-    if len(args) == 1 and args[0] == "--all":
+    if "--all" in args:
+        allowOnly(args, ["--all"])
         targets = listInstalled()
     else:
+        rejectOptions(args)
         for name in args:
             var rec = readRecord(name)
             if rec == None:
@@ -1517,6 +1522,13 @@ var allowOnly = Function(args, known):
         if a not in known:
             throw "unexpected argument '" + a + "'"
 
+# For a command that takes names or sources: no package name starts with a dash, so such an argument is an
+# option the command does not know.
+var rejectOptions = Function(args):
+    for a in args:
+        if a.startswith("-"):
+            throw "unexpected argument '" + a + "'"
+
 var dispatch = Function(cmd, rest):
     switch cmd:
         case "install", "i", "add":
@@ -1544,6 +1556,7 @@ var dispatch = Function(cmd, rest):
             allowOnly(rest, ["--force", "-f"])
             cmdUpgradeKi(rest)
         case "help", "-h", "--help":
+            allowOnly(rest, [])
             usage()
         default:
             io.eprint("kpm: unknown command '" + cmd + "'")

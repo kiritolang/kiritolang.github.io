@@ -856,6 +856,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `cannot serialize a cyclic structure to JSON` / `structure too deeply nested to serialize to JSON` | `json.stringify` hit a cycle / >1000 depth | Break the cycle / flatten |
 | `cannot serialize '<T>' to JSON` | A Set/Function/native in the graph | Convert to JSON-native types (List/Dict/scalars) |
 | `cannot serialize a Dict to JSON: two keys have the text '<key>'` | A Dict whose keys differ only in type, like `{1: "a", "1": "b"}` | Use keys with distinct text |
+| `json.stringify: indent must be non-negative, got <n>` | A negative `indent=` to `stringify` | Use 0 (compact) to 100 |
 | `json.stringify: indent too large (maximum 100)` | A huge `indent=` to `stringify` (would overflow/OOM the pad) | Use an indent ≤ 100 |
 
 ### serialize / dump — text (KSER2) & binary (KDMP)
@@ -1002,6 +1003,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `no such enum member: <name>` / `no such enum value: <value>` | `e.get(name)` / `e.nameof(value)` for an unknown name or value | Look up an existing member |
 | `unknown option: --<name>` / `unknown option: -<c>` | `arg.Parser.parse` given a flag/option the parser doesn't declare | Declare the option, or drop it |
 | `arg: the name 'rest' is reserved for surplus positionals` / `arg: an argument needs a name` | Declaring an argument named `"rest"` or `""` | Choose another name |
+| `arg: the name 'help' is reserved for -h and --help` | A `flag` or `option` named `help` (`parse` reads `-h`/`--help` first, so it could never be set) | Choose another name |
 | `arg: the name '<name>' is declared twice` | Two `positional`/`option`/`flag` declarations with one name (one would shadow the other) | Give each argument its own name |
 | `arg: an argument name must be a String, got <T>` / `arg: every argument must be a String, got <T>` | A declaration whose name, or a `parse` argument, is not a String | Pass Strings (`arglist` already is) |
 | `csv: a row must be a List of fields, got <T>` / `csv: rows must be a List of rows, got <T>` | A String or Bytes passed to `formatrow` or `format`, whose characters would become fields | Pass a List of fields / of rows |
@@ -1023,9 +1025,10 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `agg: unknown reduction '<name>' for column '<col>' (expected sum/mean/min/max/std/count/median)` / `agg: unknown column '<col>'` | `GroupBy.agg` with a bad reducer name or a column not in the frame | Use a documented reducer / an existing column |
 | `boolean mask length does not match row count` | Boolean-mask selection with a wrong-length mask | Match the mask to the frame |
 | `merge: how must be one of inner/left/right/outer, got '<how>'` | Invalid `how` to `tabular.merge` | Use inner/left/right/outer |
+| `concat: every element must be a DataFrame, got <type>` | `tabular.concat` given a List holding something other than a DataFrame | Pass a List of DataFrames |
 | `merge: left frame has no join column '<on>'` / `merge: right frame has no join column '<on>'` | The join column is missing from one frame | Join on a column both have |
 | `readcsv: row <r> has <n> fields, expected <k>` | A CSV row with more fields than the header (no silent data loss) | Fix the row / header |
-| `invalid version '<s>': need MAJOR.MINOR.PATCH` / `invalid version '<s>': non-numeric core` / `invalid version '<s>': empty prerelease identifier` / `invalid version '<s>': invalid prerelease identifier '<p>'` / `invalid version '<s>': empty build identifier` / `invalid version '<s>': invalid build identifier '<b>'` | A malformed version given to `semver` — a prerelease/build identifier must be non-empty and drawn from `[0-9A-Za-z-]` | Pass a valid semver, or probe with `valid()` first |
+| `invalid version '<s>': need MAJOR.MINOR.PATCH` / `invalid version '<s>': non-numeric core` / `invalid version '<s>': empty prerelease identifier` / `invalid version '<s>': invalid prerelease identifier '<p>'` / `invalid version '<s>': empty build identifier` / `invalid version '<s>': invalid build identifier '<b>'` / `invalid version '<s>': <digits> does not fit an Integer` | A malformed version given to `semver` — a prerelease/build identifier must be non-empty and drawn from `[0-9A-Za-z-]`, and each of the three numbers must fit an Integer | Pass a valid semver, or probe with `valid()` first |
 | `inc: release must be major/minor/patch, got '<release>'` | `semver.inc` with an unknown release part | Use major/minor/patch |
 | `cannot copy an unserializable value: <serialize error>` | `copy.copy`/`copy.deepcopy` of a value — or a graph containing one — that can't be serialized (a live socket/file/regex handle or a native function). There is no independent copy, so it fails loudly rather than return the original aliased as a "copy" | Exclude the resource from the graph, or give the type `_getstate_`/`_setstate_` |
 

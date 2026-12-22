@@ -105,10 +105,10 @@ ok(json.dumps(nan) == "NaN", "dumps emits NaN")
 ok(json.loads(json.dumps(json.parse("Infinity"))) == json.parse("Infinity"), "inf round-trips")
 
 # ============================================================ INDENT PRETTY-PRINT
-# indent <= 0 is compact; indent > 0 nests with `indent` spaces per level.
+# indent 0 is compact; indent > 0 nests with `indent` spaces per level; a negative one throws.
 ok(json.dumps([1, 2]) == "[1, 2]", "default is compact")
 ok(json.dumps([1, 2], 0) == "[1, 2]", "indent 0 is compact")
-ok(json.dumps([1, 2], -1) == "[1, 2]", "negative indent is compact")
+ok(throws(Function(): return json.dumps([1, 2], -1)), "negative indent throws")
 ok(json.dumps([1, 2], 2) == "[\n  1,\n  2\n]", "indent 2 nests a list")
 ok(json.dumps({"a": 1}, 2) == "{\n  \"a\": 1\n}", "indent 2 nests an object")
 # nested indent: two levels indent correctly

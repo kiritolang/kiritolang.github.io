@@ -191,7 +191,9 @@ var _keyText = Function(key):
 var _isText = Function(key): return type(key) == "String"
 
 var stringify = Function(value, indent : Integer = 0) -> String:
-    if _args.integer(indent, "json.stringify indent") > 100:
+    if _args.integer(indent, "json.stringify indent") < 0:
+        throw "json.stringify: indent must be non-negative, got " + String(indent)
+    if indent > 100:
         throw "json.stringify: indent too large (maximum 100)"
     var out = []
     # The open containers, innermost last: [id, the members still to write, last first, their keys in a Dict, the

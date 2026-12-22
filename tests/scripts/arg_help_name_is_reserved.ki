@@ -1,0 +1,27 @@
+# parse() reads -h and --help before any declared name, so a flag or option named help could never be set:
+# declaring one throws at once. A positional has no short form and may be named help. A flag or option whose
+# name starts with h (--host) works by its long name and has no short form: -h always shows the help.
+var io = import("io")
+var arg = import("arg")
+var attempt = Function(label, f):
+    try:
+        discard f()
+        io.print(label + ": ok")
+    catch as e:
+        io.print(label + ": " + String(e))
+attempt("flag help", Function(): return arg.Parser().flag("help"))
+attempt("option help", Function(): return arg.Parser().option("help", 1))
+attempt("flag hush", Function(): return arg.Parser().flag("hush"))
+attempt("option host", Function(): return arg.Parser().option("host", "localhost"))
+attempt("flag h", Function(): return arg.Parser().flag("h"))
+attempt("positional help", Function(): return arg.Parser().positional("help"))
+# The parser is unchanged by a refused declaration.
+var p = arg.Parser().flag("loud")
+attempt("flag help after loud", Function(): return p.flag("help"))
+io.print(p.parse(["-l"]))
+var q = arg.Parser("serve").positional("help", "what to show").option("host", "localhost", "where").flag("Hush", "say less")
+io.print(q.parse(["me", "--host", "example.org", "-H"]))
+io.print(q.parse(["me", "--host=a.b"]))
+io.print(q.parse(["me"]))
+# -h is the help, never the short form of --host: it prints the usage and parse returns None.
+io.print(q.parse(["me", "-h", "example.org"]))

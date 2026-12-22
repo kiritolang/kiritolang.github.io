@@ -51,15 +51,18 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - An empty `collections` `deque`, `Counter` or `defaultdict` is falsy.
 - `tabular.readcsv` keeps whole numbers that do not fit an Integer as Strings. As Floats they lost digits.
 - `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, an empty name, a name
-  declared twice, and names or arguments that are not Strings. A value given to a flag (`--loud=0`) is ignored
-  with a warning; it was ignored silently.
+  declared twice, and names or arguments that are not Strings. A flag or option named `help` throws when
+  declared: `-h` and `--help` always showed the help, so it could never be set. A name starting with `h` has
+  no short form. A value given to a flag (`--loud=0`) is ignored with a warning; it was ignored silently.
 - The public functions of the modules written in Kirito check the types of their arguments:
-  `textwrap.wrap(5)` says `argument 'text' must be String, got Integer`, and `csv.formatrow("abc")` throws
-  instead of writing `a,b,c`.
+  `textwrap.wrap(5)` says `argument 'text' must be String, got Integer`, `csv.formatrow("abc")` throws
+  instead of writing `a,b,c`, and `semver.valid(5)` and `semver.satisfies("1.0.0", 5)` throw instead of
+  returning `None` and `False`. A `semver` number beyond the Integer range says `invalid version`.
 - `itertools.count`, `repeat` and `cycle` throw past 10,000,000 elements, and `count` throws on a Float step
   too small to advance; they grew until memory ran out. `combinations` with a Float `r` throws.
 - `textwrap.wrap` needs a width of at least 1; 0 and negative widths put one word per line.
-- `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`.
+- `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`, and on a negative
+  `indent`, which wrote compact text.
 - `sys.createprocess` and `sys.shell`: a child process inherits only its three standard streams, and a
   `timeout` also covers output kept open by a program left in the background. A negative `timeout` throws;
   `0` means no limit.
@@ -215,7 +218,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   new commits on a branch.
 - The manifest and the modules of a package always come from the same commit, and a branch that has not moved is
   not downloaded again.
-- Unknown arguments and invalid `KPM_TIMEOUT` values are errors. Deep dependency graphs resolve much faster.
+- Unknown arguments and invalid `KPM_TIMEOUT` values are errors, also an option given to `install`, `remove`
+  or `update` and anything after `help`. A package name may not start with a dash. Deep dependency graphs
+  resolve much faster.
 - `install.sh` and `install.ps1` verify the checksum of the downloaded `ki` and replace an existing one only
   with a binary that runs.
 

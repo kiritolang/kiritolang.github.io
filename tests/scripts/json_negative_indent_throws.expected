@@ -1,0 +1,21 @@
+-1: json.stringify: indent must be non-negative, got -1
+-3: json.stringify: indent must be non-negative, got -3
+-100: json.stringify: indent must be non-negative, got -100
+-101: json.stringify: indent must be non-negative, got -101
+-9223372036854775808: json.stringify: indent must be non-negative, got -9223372036854775808
+0: {"a": [1, 2]}
+1: {
+ "a": [
+  1,
+  2
+ ]
+}
+100: {
+                                                                                                    "a": [
+                                                                                                                                                                                                        1,
+                                                                                                                                                                                                        2
+                                                                                                    ]
+}
+101: json.stringify: indent too large (maximum 100)
+[1]
+json.stringify: indent must be non-negative, got -2

@@ -91,9 +91,9 @@ it. Unknown fields are ignored.
 
 | Field | Meaning |
 |---|---|
-| `name` | Required. The package's name, without path separators and not starting with a dot. It installs to `~/.kirito/packages/<name>/`; name its main module `<name>.ki` so that it is imported as `import("<name>")`. |
+| `name` | Required. The package's name, without path separators and not starting with a dot or a dash. It installs to `~/.kirito/packages/<name>/`; name its main module `<name>.ki` so that it is imported as `import("<name>")`. |
 | `version` | Optional (default `0.0.0`). The package's semantic version. Recorded in `.kpm.json` and shown by `kpm list`. A constraint resolves against the repo's **git tags**, not this field — see [Versioning](#versioning). |
-| `modules` | Required, at least one. Repo-relative `.ki` paths to fetch and install; a path may not be absolute or contain `..`. Sub-paths (`extra/util.ki`) are recreated under the package directory. Each module's **importable name** is the path with `.ki` stripped, so `mypkg.ki` → `import("mypkg")` and `extra/util.ki` → `import("extra/util")`. See [Module-name collisions](#module-name-collisions). |
+| `modules` | Required, at least one. Repo-relative paths of the files to fetch and install, normally `.ki` modules; a path may not be absolute or contain `..`. A file of another kind (data, say) is installed too, but only a `.ki` file can be imported. Sub-paths (`extra/util.ki`) are recreated under the package directory. Each module's **importable name** is the path with `.ki` stripped, so `mypkg.ki` → `import("mypkg")` and `extra/util.ki` → `import("extra/util")`. See [Module-name collisions](#module-name-collisions). |
 | `dependencies` | Optional. Other packages, each written as on the command line: a source, optionally with an `@ref` or `@constraint`. Resolved together with everything else (constraints unified, cycles and duplicates guarded) and installed before the dependent — see [Dependency resolution](#dependency-resolution-and-version-conflicts). |
 
 ### Module-name collisions
@@ -273,7 +273,7 @@ A package source is written as one of:
 | Form | Host |
 |------|------|
 | `owner/repo` | GitHub.com (the default) |
-| `github.com/owner/repo` | GitHub.com, explicit |
+| `github.com/owner/repo` or `github:owner/repo` | GitHub.com, explicit |
 | `gitlab.com/owner/repo` or `gitlab:owner/repo` | GitLab.com |
 | `https://gitlab.com/owner/repo` (any full `http(s)://` URL) | host auto-detected from the domain |
 | `gitlab+https://git.example.com/group/repo` | a **self-hosted** GitLab (force the host *type*) |
