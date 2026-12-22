@@ -12,6 +12,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - C++ API: `setMaxCallDepth(0)` and `setMaxStackBytes(0)` throw `<setter>: the limit must be at least 1, got
   0`; 0 made every call fail. The dispatcher's `setMaxCallDepth(0)` means the default for the main VM too (it
   was 0 there and the default in workers).
+- C++ API: `setGcThreshold(0)` collected at every allocation, and a threshold above `SIZE_MAX / 8` wrapped its
+  major interval; both throw (`KiritoVM::maxGcThreshold()`). The dispatcher's `setGcThreshold(0)` still pins
+  nothing. `ki --gc-threshold` with something that is not a positive number (it was ignored) or above the
+  maximum, and `KIRITO_GC_THRESHOLD` above the maximum, are a usage error.
+- `KIRITO_HASH_SEED` was read without a check: `bad` and `""` gave seed 0, `-1` wrapped, `010` was octal and a
+  value past 2**64 - 1 saturated. An invalid value is now a usage error (exit 2) naming the variable; an empty
+  one counts as unset. Workers read it while another could run `sys.setenv`; `ki` now reads it once and gives
+  it to every worker, and the library reads no environment (`KiritoVM(seed)`, `KiritoDispatcher(seed)`).
+- `--lib=` and `--lib ""` added an empty import directory; they are a usage error, as `--lib` alone is.
 - **Integer overflow throws.** `+ - * // **`, unary `-`, `abs`, `sum`, `divmod` and the index of `enumerate`
   throw `integer overflow: … is out of the Integer range` instead of wrapping at 64 bits. Use `int.BigInt` for
   exact results of any size and the new `bits` module for arithmetic that wraps on purpose.
@@ -38,7 +47,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Every annotation must name a real type or class: the names `isinstance` accepts, now with `iterator` and
   `Super`. An unknown name, or a global that is no type (`x: len`), is a compile error; a `var` that holds no
   type (`var n = 5` then `x: n`) throws `unknown type 'n' in annotation` at the first value it refuses.
-- `Complex.is_zero()` is now `iszero()`.
 - NaN is rejected as a `Dict` or `Set` key, and `Set` reads (`in`, `contains`, `discard`) throw on an
   unhashable value.
 - `Tensor.round()` rounds half away from zero, like the built-in `round()`.
@@ -58,15 +66,17 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `tabular.readcsv` keeps whole numbers that do not fit an Integer as Strings. As Floats they lost digits.
 - `arg` rejects an argument named `"rest"`, which the surplus positionals overwrote, an empty name, a name
   declared twice, and names or arguments that are not Strings. A flag or option named `help` throws when
-  declared: `-h` and `--help` always showed the help, so it could never be set. A name starting with `h` has
-  no short form. A value given to a flag (`--loud=0`) is ignored with a warning; it was ignored silently.
+  declared: `-h` and `--help` always showed the help, so it could never be set. Any other name starting with
+  `h` is allowed and has no short form. A value given to a flag (`--loud=0`) is ignored with a warning; it was
+  ignored silently.
 - The public functions of the modules written in Kirito check the types of their arguments:
   `textwrap.wrap(5)` says `argument 'text' must be String, got Integer`, `csv.formatrow("abc")` throws
   instead of writing `a,b,c`, and `semver.valid(5)` and `semver.satisfies("1.0.0", 5)` throw instead of
   returning `None` and `False`. A `semver` number beyond the Integer range says `invalid version`.
 - `itertools.count`, `repeat` and `cycle` throw past 10,000,000 elements, and `count` throws on a Float step
   too small to advance; they grew until memory ran out. `combinations` with a Float `r` throws.
-- `textwrap.wrap` needs a width of at least 1; 0 and negative widths put one word per line.
+- `textwrap.wrap` with a width below 1 throws (`argument 'width' must be at least 1, got 0`); it put one word
+  per line.
 - `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`, and on a negative
   `indent`, which wrote compact text.
 - `sys.createprocess` and `sys.shell`: a child process inherits only its three standard streams, and a
@@ -92,10 +102,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   throws `cannot deserialize '<name>': ...`.
 - `save` and `load` of `serialize` and `dump` say `could not open file '<path>': <reason>`, as `io.open`
   does, instead of `could not open file for saving` / `for loading`.
-- `regex._cache` and `tensor._grad` are gone: the pattern cache and the grad mode are no longer module members
-  (see Fixed). `RegexCache` and `TensorGradFlag` are no longer type names for `isinstance` or `catch`.
-- The message `bits: u8 cannot take a u16 directly; ...` reads `bits: u8 cannot take a value of type u16
-  directly; ...`.
+- `regex._cache` and `tensor._grad` are gone: the pattern cache and the grad mode are no longer module
+  members, and `RegexCache` and `TensorGradFlag` are no longer type names for `isinstance` or `catch`.
+  Assigning to either member crashed the interpreter at the next regex or tensor operation (`re._cache = 5`
+  then `re.match(...)` was a segmentation fault), or turned gradient tracking off for good: the C++ read the
+  member back with an unchecked cast.
 - `format`: `#` works only with `b`, `o`, `x` and `X`, and a Bool with a number type throws (a Bool is not a
   number); both used to be accepted.
 - An empty Set prints `Set()`, no longer `{}` like an empty Dict.
@@ -110,12 +121,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `hash.hash` of a whole Float beyond the Integer range changed, so that it agrees with the equal BigInt.
 - A BigInt never equals a Bool (`int.big(1) == True` is `False`, as `1 == True` is); they are different `Dict`
   keys.
-- Names follow the lowercase rule: `Socket.is_tls` is `istls`, `starttls(server_hostname = …)` is
-  `serverhostname`, `path.mkdir(exist_ok = …)` is `existok`, `path.remove`/`rmtree(missing_ok = …)` are
-  `missingok`, and the `crypto.x509parse` keys `not_before`/`not_after` are `notbefore`/`notafter`. The old
-  names are gone.
-- More names follow the lowercase rule; the old names are gone. The `.compare` keywords `rel_tol`/`abs_tol`
-  are `reltol`/`abstol` (Integer, Float, Complex, ComplexMatrix, Matrix, Tensor and C++ `toleranceSig`); the
+- Names follow the lowercase rule; the old names are gone. `Complex.is_zero()` is `iszero()`, `Socket.is_tls`
+  is `istls`, `starttls(server_hostname = …)` is `serverhostname`, `path.mkdir(exist_ok = …)` is `existok`,
+  `path.remove`/`rmtree(missing_ok = …)` are `missingok`, and the `crypto.x509parse` keys
+  `not_before`/`not_after` are `notbefore`/`notafter`. The `.compare` keywords `rel_tol`/`abs_tol` are
+  `reltol`/`abstol` (Integer, Float, Complex, ComplexMatrix, Matrix, Tensor and C++ `toleranceSig`); the
   `crypto` keywords `private_pem`/`public_pem` are `privatepem`/`publicpem`; `string.ascii_lowercase`/
   `ascii_uppercase`/`ascii_letters` are `string.lowercase`/`uppercase`/`letters`; `tee.tee_stdout`/
   `tee_stderr` are `tee.stdout`/`tee.stderr`; the `random` generator names `"mersenne_twister"` and
@@ -132,6 +142,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `net.getaddrinfo` throws on a port outside 0..65535 (`70000` answered for port 4464) and lists only stream
   and datagram entries (raw-socket entries were named `"stream"`).
 - `Socket.cipher()` on a closed socket throws, like every other operation on it.
+- `io.open` of a directory throws `could not open file '<path>': it is a directory`, and so does
+  `path.mkdir(..., existok = True)` on a file.
+- `gzip.decompress` throws `gzip: reserved header flag bits are set` for a header with the reserved flag bits
+  set, as RFC 1952 asks; it accepted it. `zlib.inflate` and `decompress` reject surplus bytes after the
+  stream, and all decompression rejects invalid Huffman codes, as zlib does.
+- `regex` throws `unknown regex flags <n>` for flags it does not know.
+- `crypto`: an encrypted PEM asked for a pass phrase on the terminal; it throws.
+- `parallel`: leaving `with l:` after the body released the Lock passed silently; it throws `parallel.Lock:
+  release of an unlocked lock`, as `l.release()` does.
 - **Text from outside the program must be UTF-8.** A text-mode file read, standard input, a BytesIO's `read`,
   `readline` and `getvalue`, the output of `sys.createprocess`/`shell` without `binary = True`, an HTTP
   response's `text` and `json()`, its status line and headers (also cookies and redirects), `sys.getenv` and
@@ -139,38 +158,35 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `serialize` data, and the command-line arguments (`ki` exits with 2) throw `'utf-8' codec can't decode
   <source> at byte <n>: invalid UTF-8 byte sequence`, naming where the bytes came from. They returned a String
   holding the bytes, which later operations corrupted (`upper()` made the byte FF into U+0178). Binary reads,
-  Bytes and `content` are unchanged; the new `readbytes` reads any bytes (below).
+  Bytes and `content` are unchanged; the new `readbytes` reads any bytes (below), such as compressed data in a
+  BytesIO.
 - `zlib` and `gzip` always return Bytes: `compress`, `decompress`, `deflate`, `inflate` and the aliases `gzip`
   and `gunzip` take a String (its UTF-8 bytes) or a Bytes. A String argument used to give a String holding the
-  compressed bytes, which is not UTF-8; decode decompressed text with `.decode()`. C++ API: `makeStringOrBytes`,
-  which made that String, is gone.
+  compressed bytes, which is not UTF-8; decode decompressed text with `.decode()`. C++ API:
+  `makeStringOrBytes`, which made that String, is gone.
 - Text-mode `read(size)` of a File, standard input, a BytesIO and `io.read(n)` count characters, not bytes; a
   read never ends inside a character. Positions (`seek`, `tell`) still count bytes.
-- A BytesIO that holds bytes that are not UTF-8 (compressed data, say) is read back with `readbytes`: `read`
-  and `getvalue` throw for them.
 - `ljust`, `rjust`, `center` and `zfill` throw `<name>: width must be non-negative, got <w>` for a negative
   width (it returned the String unchanged; the most negative widths overflowed). A width from 0 to the length
   still returns the String unchanged.
 - One wording for every argument error of every callable, naming it: `f() missing required argument 'b'` (a
   Kirito function said `function missing ...`), `f() takes at most 1 positional argument(s) but 2 given` (a
   Kirito function said `'f' takes 1 positional argument(s) but 2 were given`), `zip() got an unexpected
-  keyword argument 'x'` and `u8() got an unexpected keyword argument 'x'` (both said `this callable does
-  not accept keyword arguments`). A class's constructor is named by the class, `Point() missing required
-  argument 'y'` (it said `_init_()`). An `InlineFunction` call says the same at compile time (it said
-  `InlineFunction 'f' ...`), and so do `range`, `arange` and `Matrix` (`range expects 1 to 3 positional
-  arguments`, `got multiple values for 'stop'`). Keywords to a native `_call_` reach the native, which reports
-  them as for a direct call (it said `'<class>' _call_ does not accept keyword arguments`). A value that is
-  not callable at all says `type '<T>' is not callable with keyword arguments`. A built-in method called
-  without an argument it needs says `missing required argument` too: `append()`, `count()`, `index()`,
-  `remove()`, `insert()`, `extend()`, `apply()`, `get()`, `pop()`, `update()`, `setdefault()`, `add()`,
-  `discard()`, `contains()`, the Set algebra, the String methods (`find() missing required argument 'sub'`),
-  `Slice.indices`, `Response.header`, `Session.get`/`request`, the socket methods and
-  `DateTime.add`/`sub`/`diff` (they said `append expected 1 argument`, `remove expects a value`, `find()
+  keyword argument 'x'` (it said `this callable does not accept keyword arguments`). A class's constructor is
+  named by the class, `Point() missing required argument 'y'` (it said `_init_()`). An `InlineFunction` call
+  says the same at compile time, and so do `range`, `arange` and `Matrix` (they said `range expects 1 to 3
+  positional arguments`, `range() got multiple values for 'stop'`). Keywords to a native `_call_` reach the
+  native, which reports them as for a direct call (it said `'<class>' _call_ does not accept keyword
+  arguments`). A value that is not callable at all says `type '<T>' is not callable with keyword arguments`. A
+  built-in method called without an argument it needs says `missing required argument` too: `append()`,
+  `count()`, `index()`, `remove()`, `insert()`, `extend()`, `apply()`, `get()`, `pop()`, `update()`,
+  `setdefault()`, `add()`, `discard()`, `contains()`, the Set algebra, the String methods (`find() missing
+  required argument 'sub'`), `Slice.indices`, `Response.header`, `Session.get`/`request`, the socket methods
+  and `DateTime.add`/`sub`/`diff` (they said `append expected 1 argument`, `remove expects a value`, `find()
   expected at least 1 argument(s)`, ...), and so does `randrange()` (`randrange() missing required argument
   'stop'`). Where no parameter is named, too few arguments say `<f>() takes at least <n> positional
-  argument(s) but <m> given`: `min()`, `max()`, `bits.u8()` (it said `takes exactly 1 argument, got 0`) and
-  the native methods and C++ `requireArgs`/`Args::require` (they said `expected at least <n> argument(s), got
-  <m>`).
+  argument(s) but <m> given`: `min()`, `max()`, the native methods such as `seek()` and `BytesIO.write()`, and
+  C++ `requireArgs`/`Args::require` (they said `expected at least <n> argument(s), got <m>`).
 
 ### Language
 
@@ -197,21 +213,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Binary standard streams: `io.stdin.readbytes([n])` returns Bytes, and `write` of `io.stdout`/`io.stderr`
   takes Bytes and writes them as they are. `readbytes` is also a method of File (in either mode) and BytesIO.
 - An error message that quotes outside data with bytes that are not UTF-8 shows them as `\xhh` when a `catch`
-  binds it (catching it failed on its own text).
+  binds it, so the caught String is valid UTF-8.
 - `Object::hash()` and `Value::hash()` return `kirito::HashValue`: 64 bits everywhere, and the same type as
   before on 64-bit targets.
 - New: `KiritoVM::setInliningEnabled` / `inliningEnabled`, `KiritoDispatcher::setInliningEnabled`.
 - New module `bits`: fixed-width integers that wrap modulo 2**width. `bits.Bits(width, signed = False)` makes
-  a type of 1 to 65536 bits; `u8` to `u128` and `i8` to `i128` are ready made. Values have the operators,
-  `bitand` and the other bit functions, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `cast`, `field`, bytes in
-  either order and hex, compare and hash by value with Integer, BigInt and Float, and can be serialized.
+  a type of 1 to 65536 bits; `u8` to `u128` and `i8` to `i128` are ready made, and take their argument by
+  keyword too (`bits.u8(value = 3)`). Values have the operators, `bitand` and the other bit functions, `rotl`,
+  `rotr`, `popcount`, `clz`, `ctz`, `cast`, `field`, bytes in either order and hex, compare and hash by value
+  with Integer, BigInt and Float, and can be serialized.
 - `Object::serialTypeName()`: the name a native type's state is stored under (default: its type name).
 - `Object::nativeBytes()`: the bytes a value owns outside itself, which the collector weighs;
   `ObjectArena::notePayloadGrowth` and `KiritoVM::collectIfDue` for a value that grows in place.
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
 - `Object::callKw(vm, args, named)` is virtual: a call with keyword arguments reaches every callable type
   through it. The default calls without keywords and refuses any.
-- A `bits` type takes its argument by keyword too: `bits.u8(value = 3)`.
 - `inspect` lists the aliases of a Complex (`real`, `imag`, `magnitude()`, `abs()`, `arg()`, `phase()`), a
   ComplexMatrix's `conjugatetranspose()` and a standard stream's `close()`; `tensor.split` shows `sections:
   [Integer, List]`, `sys.exit` an untyped `code`, and `Tensor.requiresgrad` the result `[Bool, None]`.
@@ -287,11 +303,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
-- Assigning to `regex._cache` or `tensor._grad` crashed the interpreter at the next regex or tensor operation
-  (`re._cache = 5` then `re.match(...)` was a segmentation fault), or turned gradient tracking off for good:
-  the C++ read the member back with an unchecked cast. The state now lives outside the module's members.
 - `slice(...).indices()` without its length read past its arguments and returned a value that depended on the
-  VM stack; it throws `indices() expected at least 1 argument(s), got 0`. The C++ `Args[i]` is bounds-checked
+  VM stack; it throws `indices() missing required argument 'length'`. The C++ `Args[i]` is bounds-checked
   like `Args::at(i)`.
 - A call that asks for the elements of a value that cannot be iterated says so in its own words, with the
   type: `sum(5)` gives `sum() argument is not iterable, got 'Integer'` and `Dict([1])` names the pair (both
@@ -311,15 +324,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - A syntax error inside an f-string field points at the faulty token, not at the start of the field.
 - A `Matrix` or `ComplexMatrix` product too large for the 16M-element cap is refused before it is computed; far
   past it, the message named the tensor engine (`Tensor too large`) instead of the matrix type.
-- `gzip.decompress` accepted a header with the reserved flag bits set; RFC 1952 says to reject it, and it now
-  throws `gzip: reserved header flag bits are set`.
 - An error inside an inlined call showed only the caller's frame, at the line of the inlined body; it now
   shows the same frames as a real call (as with `--no-inline`). The inlining depth limit is reported at the
   outermost call of the nest.
 - `1e`, `1_000` and `0x1p3` are reported as an invalid numeric literal; they gave "expected end of statement".
-- "does not support this binary operator" names the operator and the right operand's type; "duplicate switch
-  case value" names the value; "expected 1 values" reads "expected 1 value". The `_super_()` view is called
-  `Super` everywhere (`'Super' object has no attribute`, `<Super object>`).
+- "duplicate switch case value" names the value; "expected 1 values" reads "expected 1 value". The `_super_()`
+  view is called `Super` everywhere (`'Super' object has no attribute`, `<Super object>`).
 - `Response.header()` read a key of `r.headers` that is not a String as a String (undefined behaviour, seen
   as `std::bad_alloc`); such keys never match now.
 - A `HEAD` request redirected by a `303` continued as a `GET` and returned the body; it stays a `HEAD`. A
@@ -394,8 +404,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `parallel.spawn` throws if the file was edited and another function is now at the place of the spawned one. It
   ran the other function.
 - `parallel`: finished tasks that were never joined kept their threads.
-- `parallel`: leaving `with l:` after the body released the Lock passed silently; it throws `release of an
-  unlocked lock`, as `l.release()` does.
 - `parallel`: when the spawned function's file no longer parses in the worker, the error names `file:line:col`.
 - `parallel`: a `Queue` or another primitive loaded from the dump of another run is refused. It could refer to an
   unrelated object.
@@ -419,9 +427,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   call, and `callKw` on a function that is not keyword-aware did the same; the constructor throws, and
   `callKw` binds keywords like a Kirito call. A signature that names a parameter twice is rejected when it is
   made.
-- C++ API: `setGcThreshold(0)` collected at every allocation, and a threshold above `SIZE_MAX / 8` wrapped its
-  major interval; both throw (`KiritoVM::maxGcThreshold()`). The dispatcher's `setGcThreshold(0)` still pins
-  nothing. `ki --gc-threshold` and `KIRITO_GC_THRESHOLD` above the maximum are a usage error.
 - C++ API: `KiritoDispatcher::addLibPath` before the main VM existed gave it the directory twice.
 - C++ API: a `registerModule` factory that returns something other than a module is reported at the import,
   naming the module, and is not cached.
@@ -446,8 +451,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Inlined calls returned wrong results if the helper was rebound by another function or method, or declared in
   a block that had not run, or if a parameter default inlined a lambda before a captured parameter.
 - Inlined code is limited in size; helpers calling each other several times could take minutes to compile.
-- `f(x = 1, 2)` on an `InlineFunction` is an error, as on a `Function`. Rebinding its name says so. If both a
-  default and an annotation fail, the same error is thrown as by a `Function`.
+- Rebinding the name of an `InlineFunction` says so. If both a default and an annotation fail, the same error
+  is thrown as by a `Function`.
 - An error in a parameter default names the file of the function, and a default that reads a variable before
   its declaration has run says that the variable is not defined.
 - Inlining no longer adds hidden members to classes, and module-level inlined calls do not slow down with the
@@ -519,10 +524,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `csv.parse` dropped a last row that is one quoted empty field.
 - A function written inside an f-string could be dumped but not loaded again.
 - A `Slice` value works as a key on `String` and `Bytes`, as it did on `List`.
-- `io.open` of a directory throws, as does `path.mkdir(..., exist_ok = True)` on a file.
 - Tensor operations that drop the gradient (`diag`, `tril`, `triu`, `real`, `imag`, `conj`, `angle`, a partial
   index) warn like the others.
-- `ki --gc-threshold` with something that is not a positive number is an error. It was ignored.
 - `Matrix.apply` and `ComplexMatrix.apply` could write outside the result if the callback resized the matrix.
 - `tensor.stack` and `concatenate` over a lazy source could fail with "dangling handle".
 - `t[::-1] = t` and other overlapping assignments of a tensor to itself corrupted it.
@@ -548,16 +551,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   and `Secure` cookies are respected; a method called without its URL throws.
 - `net.urlsplit` took a URL inside the query for the URL itself.
 - Sockets: a host name with a NUL was cut there, and integers beyond 32 bits were truncated.
-- `crypto`: an encrypted PEM asked for a pass phrase on the terminal; it throws. `ecverify` returns `False` for
-  a malformed signature.
+- `crypto.ecverify` returns `False` for a malformed signature.
 - `regex.compile` read past the end of a pattern such as `"[a-\\"`, and hung on nested repetitions of an empty
   group.
-- Regex group numbers, counts and flags beyond 32 bits are no longer cut down, and unknown flags throw.
+- Regex group numbers, counts and flags beyond 32 bits are no longer cut down.
 - `DateTime.format` gives the same result on every platform. With a flag, width or modifier, `%Z`, `%z` and
   `%s` used the local time zone; a text of 262,144 characters or more became `""`, and a NUL cut it.
 - `time.strptime` ignored everything after a NUL.
-- `zlib.inflate` and `decompress` reject surplus bytes after the stream, and all decompression rejects invalid
-  Huffman codes, as zlib does.
 - C++: using an empty `Value` throws instead of crashing.
 - Clearer errors from `sys.createprocess`, `DataFrame.describe` and `GroupBy.agg`.
 - Windows: `round(0.49999999999999994)` was `1` (the C library adds one half); `round` and `Tensor.round`
@@ -577,10 +577,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `missingok = True`; such a path does not exist, as on Windows.
 - Test runners: an error case passes only with exit status 1 (a crash after the right message failed to fail),
   golden outputs are compared byte for byte including the last newline, every program has a time limit
-  (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake list
-  stops the configure instead of losing its soak or timeout run. Every golden and error case gets its own temporary
-  directory, so variants that run at the same time no longer remove each other's files. New: `tools/scripts/coverage.sh` (CMake preset
-  `coverage`) lists the interpreter lines that no golden or error case executes.
+  (`KI_TIMEOUT`, 300 s), the self-host runner needs its `PASS` line, and a renamed golden named in a CMake
+  list stops the configure instead of losing its soak or timeout run. Every golden and error case gets its own
+  temporary directory, which is also its `TMPDIR`, `TMP` and `TEMP`, so variants that run at the same time no
+  longer remove each other's files. The `--no-inline` runs of the goldens limited to 60 s are limited too, and
+  every other golden and error case stops after 600 s instead of CTest's 1500 s. New:
+  `tools/scripts/coverage.sh` (CMake preset `coverage`) lists the interpreter lines that no golden or error
+  case executes.
 - C++ tests pin the message of each error they expect instead of accepting any exception, and every negative
   check of the kpm integration test first proves that the action took place: a kpm that does nothing fails.
 - The 13 goldens that print a traceback also run with `--no-inline` (and at `--gc-threshold 1` with it), as
@@ -588,22 +591,17 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   run. `parallel_worker_inline_flag` tells whether a VM inlines by importing a module that compiles only
   without inlining (its traceback probe could no longer tell), and the child processes of
   `audit_v1151_regressions` run with `--no-inline` when the test does.
-- Tests of the language that were C++ programs running Kirito snippets are `.ki` goldens now: 17 new goldens
-  take the cases of 20 C++ files, 7 of which are gone; what stays in C++ tests the embedding API or VM
-  internals, and each file says why. `tests/scripts/kichild.ki` runs generated source, compile errors and the
-  command line in a child `ki`, with `--no-inline` when the golden has it. Three goldens joined the `--gc-
-  threshold 1` soak list. Two C++ checks had tested nothing: a nested f-string 4000 deep never reached the
-  depth limit (a placeholder cannot reuse an enclosing quote, so the third level is already an error), and a
-  fused `filter` with a side-effecting predicate was a parse error in both inlining modes; the goldens check
-  what they meant to.
-- The same move for 33 more C++ test files: 20 new goldens, and 6 C++ files are gone (the network client, TLS
-  client, module fuzz, native-value serialization, string-literal fuzz and cross-VM serialization tests).
-  Loading a dump or serialize blob in a fresh VM is now checked in a child `ki`; `tests/net_tls_server.py`
-  serves the TLS client cases (chunked, gzip, large bodies, a byte echo, a STARTTLS greeting, hostile peers) on
-  ports it chooses itself and names in a file (`--portfile`), since a guessed port can be taken.
-- Test runners: a golden's temporary directory is also its `TMP` and `TEMP`, not only `TMPDIR`. The
-  `--no-inline` runs of the goldens limited to 60 s are limited too, and every other golden and error case
-  stops after 600 s instead of CTest's 1500 s.
+- Tests of the language that were C++ programs running Kirito snippets are `.ki` goldens now: 37 new goldens
+  take the cases of 53 C++ files, 12 of which are gone (among them the network client, module fuzz,
+  native-value serialization, string-literal fuzz and cross-VM serialization tests); what stays in C++ tests
+  the embedding API or VM internals, and each file says why. `tests/scripts/kichild.ki` runs generated source,
+  compile errors and the command line in a child `ki`, with `--no-inline` when the golden runs with it, and
+  passes the threshold of a `--gc-threshold 1` twin to the child in `KIRITO_GC_THRESHOLD`. Loading a dump or
+  serialize blob in a fresh VM is checked in a child `ki`. Three goldens joined the `--gc-threshold 1` soak
+  list. Two C++ checks had tested nothing: a nested f-string 4000 deep never reached the depth limit (a
+  placeholder cannot reuse an enclosing quote, so the third level is already an error), and a fused `filter`
+  with a side-effecting predicate was a parse error in both inlining modes; the goldens check what they meant
+  to.
 - The docs checker (`test_docs_examples.py`) fails on a `# =>` it cannot check (on a line of its own, after a
   call that prints) instead of ignoring it, checks `io.print(x)# => V`, and takes a note only in parentheses,
   so `# => 1  2` no longer passes for a line that prints `1`. Its blocks run in a fresh temporary directory,
@@ -620,12 +618,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   of two names holding the same small Integer (always equal) now rebinds one of them.
 - `sys.getenv` of a name holding `=` returned part of another variable's value on POSIX (`getenv("A=B")` read
   `A=B=C`); such a name, like `""`, is never set.
-- `KIRITO_HASH_SEED` was read without a check: `bad` and `""` gave seed 0, `-1` wrapped, `010` was octal and
-  a value past 2**64 - 1 saturated. An invalid value is now a usage error (exit 2) naming the variable; an empty
-  one counts as unset. Workers read it while another could run `sys.setenv`; `ki` now reads it once and gives
-  it to every worker, and the library reads no environment (`KiritoVM(seed)`, `KiritoDispatcher(seed)`).
 - `path.getcwd()` returned `""` when the current directory had been removed; it throws.
-- `--lib=` and `--lib ""` added an empty import directory; they are a usage error, as `--lib` alone is.
 - `bind: cannot resolve host` reads `bind: could not resolve host`, as for `connect` and `sendto`. The check
   behind `gzip: truncated FEXTRA` could never fail and is gone; such data gives `gzip: truncated
   header/stream`.
@@ -638,7 +631,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   MB. C++ types report theirs through the new `Object::nativeBytes()`.
 - A `Function` stored as a class variable and called through an instance, with no parameter for the instance,
   reported "'f' takes 0 positional argument(s) but 0 were given"; the counts include the instance, which the
-  message says: `... but 1 were given (counting the bound receiver)`.
+  message says: `f() takes at most 0 positional argument(s) but 1 given (counting the bound receiver)`.
 - A function loaded by `serialize` or `dump` was named `__kirito_deser_result__` in errors and tracebacks,
   whose columns were shifted by that name; it keeps its own name. `dump` writes format 2 and `serialize`
   `KSER2`, which carry the name; blobs of the earlier formats still load (their functions show as anonymous).
@@ -648,9 +641,6 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   its digit count: `incomplete \U escape (8 hex digits expected)`.
 - A Complex with a -0.0 imaginary part printed `+0.0i`, unlike its `.im`; both parts print as `String(Float)`
   does: `complex.of(0.0, -0.0)` is `0.0-0.0i`. `complex.cbrt` of a zero is exactly `0+0i`.
-- Tests: goldens that start a `ki` child run it with `--no-inline` when they run with it (through
-  `kichild.ki`), and the `--gc-threshold 1` twins pass the threshold to children in `KIRITO_GC_THRESHOLD`;
-  `spec_net_tls` takes its port from the system.
 - A socket or HTTP call that its timeout stopped threw the system's words for the stall (`recv failed:
   Resource temporarily unavailable` on Linux, a Winsock code on Windows), also for `accept`, and a TLS
   handshake with a silent peer said only `failed`. All say `<operation> timed out after <seconds> s` now
@@ -658,18 +648,20 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   which said `HTTPS recv timed out`. A non-blocking socket's stall still fails with the system's reason. A
   socket from `accept` or `fromfd` knows the timeout it inherited. `recvall` names itself in its errors (it
   said `recv failed`).
-- `seek()` without an offset and `BytesIO.write()` without data give the shared arity message (`seek()
-  expected at least 1 argument(s), got 0`); `json.loads("")` says `unexpected end of input`; a Tensor that
-  requires a gradient says `cannot serialize or dump`, since `dump` refuses it too.
-- Tests: `test_net_tls` (an OpenSSL server in the test's process) is back, so every TLS build tests the TLS
-  client, also where python3, the openssl command or a POSIX shell is missing; it pins the hostile-peer and
-  timeout messages. `spec_net_tls` and `tls_client_against_python_server` fail when a tool is missing instead
-  of printing their pass line, are registered only where the tools exist, and `test_release.sh` skips them for
-  a Windows binary. `tests/net_tls_server.py` ends itself after 900 s, so a failed golden cannot leave it
-  running. `serialized_graphs_load_in_a_fresh_process` passes paths as arguments, since a Windows path in a
-  string literal reads as escapes. New goldens: random OS entropy, Integer/Float comparison, json numbers,
-  name resolution, native values through both codecs, HTTP redirect rules and HEAD, socket and TLS timeouts,
-  and invalid UTF-8 from a file, standard input, a BytesIO, a process, an HTTP response and its headers, the
+- `json.loads("")` says `unexpected end of input`; a Tensor that requires a gradient says `cannot serialize or
+  dump`, since `dump` refuses it too.
+- Tests: `test_net_tls` (an OpenSSL server in the test's process) stays a C++ test, so every TLS build tests
+  the TLS client, also where python3, the openssl command or a POSIX shell is missing; it pins the
+  hostile-peer and timeout messages. `tests/net_tls_server.py` serves the golden TLS client cases (chunked,
+  gzip, large bodies, a byte echo, a STARTTLS greeting, hostile peers) on ports it chooses itself and names in
+  a file (`--portfile`), since a guessed port can be taken; `spec_net_tls` takes its port from the system.
+  `spec_net_tls` and `tls_client_against_python_server` fail when a tool is missing instead of printing their
+  pass line, are registered only where the tools exist, and `test_release.sh` skips them for a Windows binary.
+  `tests/net_tls_server.py` ends itself after 900 s, so a failed golden cannot leave it running.
+  `serialized_graphs_load_in_a_fresh_process` passes paths as arguments, since a Windows path in a string
+  literal reads as escapes. New goldens: random OS entropy, Integer/Float comparison, json numbers, name
+  resolution, native values through both codecs, HTTP redirect rules and HEAD, socket and TLS timeouts, and
+  invalid UTF-8 from a file, standard input, a BytesIO, a process, an HTTP response and its headers, the
   environment, directory names, arguments, percent escapes and serialized data; text reads by characters at
   every size (with a seeded fuzz against a model) and binary standard input. The random-arguments fuzz checks
   the values of `math.sqrt`, `log` and `factorial` (which never succeeded in it before), and the inflate size
