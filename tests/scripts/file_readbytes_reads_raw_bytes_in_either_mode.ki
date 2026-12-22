@@ -1,0 +1,27 @@
+# File.readbytes([n]) returns Bytes in either mode: n bytes, or the rest; an empty Bytes at the end. Bytes that are
+# not UTF-8 (NUL, FF, half a character) come back as they are, also from a file opened as text. A standard input
+# rebound to a File reads bytes through it; an output stream refuses to read. The Bytes are printed inside Lists,
+# because the test runner cannot compare a NUL byte in the output.
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "!! " + String(e)
+var file = path.join(kc.scratch("file_readbytes_reads_raw_bytes_in_either_mode"), "b.bin")
+with io.open(file, "wb") as f:
+    discard f.write(Bytes([0, 255, 104, 105, 0xc3, 0xa9]))
+with io.open(file, "rb") as f:
+    io.print([f.readbytes(2)], [f.readbytes(0)], [f.readbytes()], [f.readbytes()], [f.readbytes(5)])
+with io.open(file, "r") as f:
+    io.print([f.readbytes(1)], [f.readbytes(-1)])
+with io.open(file, "r") as f:
+    io.print([f.readbytes(5)], attempt(Function(): return f.read()).replace(file, "<file>"))
+io.print(attempt(Function(): return io.stdout.readbytes()), attempt(Function(): return io.stderr.readbytes(1)))
+var saved = io.stdin
+io.stdin = io.open(file, "rb")
+io.print([io.stdin.readbytes(3)], [io.stdin.readbytes()])
+io.stdin.close()
+io.stdin = saved

@@ -1,0 +1,5 @@
+5 -> !! cannot deserialize function: its source is not a function literal
+[1, 2] -> !! cannot deserialize function: its source is not a function literal
+len([1]) -> !! cannot deserialize function: its source is not a function literal
+Function(: -> !! cannot deserialize function: expected a parameter name
+(Function(x): return x + 1) -> 42

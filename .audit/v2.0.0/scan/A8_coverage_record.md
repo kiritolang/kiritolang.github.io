@@ -19,7 +19,10 @@ Statuses: `test NAME` (a golden or error case that executes it, new or extended 
 `unreachable: reason`, `C++ API only`, `platform: ...`, `reachable but impractical` (a test would need minutes or
 gigabytes), `artifact` (see above). Line ranges with an instantiation in parentheses refer to that instantiation
 only. A second measurement after these tests, with the counter fix, ran 22884 of 23457 lines (97.6%); the 573 left
-are the rows here that are not `test`.
+are the rows here that are not `test`. A third measurement on the final 2.0.0 code (after the test review, the C++ API work, the UTF-8 and zlib
+changes; 2026-12-22) ran 23401 of 23997 lines (97.5%). Of the 596 lines not run, 41 were changed after the second
+measurement; their rows are marked `(2026-12-22)` in the file sections (two got new goldens); the rest are rows
+already recorded here.
 
 ## src/kirito/stdlib_net.hpp
 
@@ -58,6 +61,7 @@ are the rows here that are not `test`.
 | 1764,1771,1776,1783,1801,1827,1871 | opener line of a lambda whose body ran | artifact: the body is executed (its lines are counted); gcov puts the lambda's unused function-pointer thunk on this line |
 | 1788 | socketpair failed | reachable only under descriptor exhaustion; covered in kind by net_socket_fails_when_descriptors_run_out (socket), not tested separately |
 | 1853-1854 | getaddrinfo result Dict | artifact: executed by labx_net/verify_net/spec_net_primitives (only the exception-cleanup block of this multi-line initializer is attributed to these lines) |
+| (2026-12-22) | SSL_write timeout and failure on send | unreachable: the peer would have to stall or fail mid-record; not provokable deterministically (OS/TLS-level) |
 
 ## src/kirito/stdlib_tensor.hpp
 
@@ -112,6 +116,8 @@ are the rows here that are not `test`.
 | 3834,4252,4314 | opener line of a lambda whose body ran | artifact: the body is executed (its lines are counted); gcov puts the lambda's unused function-pointer thunk on this line |
 | 4194 | sum: non-number after a native numeric | test core_rare_paths_of_natives_and_classes |
 | 4527 | uncaught value whose _str_ fails | test source_forms_and_their_diagnostics |
+| (2026-12-22) | lambda closer of the padding repeat helper | artifact |
+| (2026-12-22) | registerModule factory returning a stale Handle or a non-module | C++ API only (test_api_native) |
 
 ## src/kirito/tensor.hpp
 
@@ -181,6 +187,9 @@ are the rows here that are not `test`.
 | 492-497,501 | stdin lazy line iterator | test io_stdin_and_file_streams_read_eagerly |
 | 507-511 | stdin eager iterate | test io_stdin_and_file_streams_read_eagerly (writelines of io.stdin) |
 | 640,701 | opener line of a lambda whose body ran | artifact: the body is executed (its lines are counted); gcov puts the lambda's unused function-pointer thunk on this line |
+| (2026-12-22) | File.readbytes | test file_readbytes_reads_raw_bytes_in_either_mode |
+| (2026-12-22) | File::streamReadBytes (the virtual override) | unreachable: no Kirito path calls streamReadBytes on a File; File.readbytes reads directly, and io.stdin rebound to a File dispatches to the File method |
+| (2026-12-22) | IoStream::streamReadBytes default "stream is not readable" | unreachable: every concrete stream overrides it; an output stream refuses earlier with "a write stream is not readable" (test file_readbytes_reads_raw_bytes_in_either_mode) |
 
 ## src/kirito/stdlib_serde.hpp
 
@@ -196,6 +205,8 @@ are the rows here that are not `test`.
 | 540-546 | bindEagerHelpers | test serialize_class_initializer_dependencies (fresh VM) |
 | 602-603 | class variable holding an instance of a class not built yet | test serialize_class_initializer_dependencies (fresh VM) |
 | 620-622 | cyclic class-definition dependency | test serialize_class_initializer_dependencies (edited blob) |
+| (2026-12-22) | a graph of more than 2^32 - 2 values | reachable but impractical (gigabytes) |
+| (2026-12-22) | a stored source that is not a function literal | test deserialized_function_source_must_be_a_function_literal |
 
 ## src/kirito/parser.hpp
 
@@ -270,6 +281,7 @@ are the rows here that are not `test`.
 | 623 | BitsVal::binary default (in/not in) | unreachable: in/not in go through contains |
 | 636 | Bits unary other than - | unreachable: UnOp is {Neg, Not}; applyUnaryOp answers `not` |
 | 790 | opener line of a lambda whose body ran | artifact: the body is executed (its lines are counted); gcov puts the lambda's unused function-pointer thunk on this line |
+| (2026-12-22) | BitsType::callKw without keywords | C++ API only: a Kirito call without keywords reaches call() directly |
 
 ## src/kirito/collections.hpp
 
@@ -320,6 +332,7 @@ are the rows here that are not `test`.
 | 334 | Value without a VM | C++ API only: a default-constructed Value used by an embedder |
 | 780 | closing brace or handler of an exception-only block (gcov `=====`) | artifact: exception-cleanup block; it runs only when an exception unwinds through after the local is built (a Kirito error thrown later in that function, otherwise only std::bad_alloc) |
 | 895 | Args::at past the arguments | unreachable: natives index only the arguments their signature guarantees (the signature check runs first) |
+| (2026-12-22) | a Value of another KiritoVM | C++ API only (test_api_value) |
 
 ## main.cpp
 
@@ -329,6 +342,7 @@ are the rows here that are not `test`.
 | 134-138,328-331 | closing brace or handler of an exception-only block (gcov `=====`) | artifact: exception-cleanup block; it runs only when an exception unwinds through after the local is built (a Kirito error thrown later in that function, otherwise only std::bad_alloc) |
 | 136-138,328-331 | a std::exception (not a Kirito error) escaping the REPL or the script | reachable but impractical: only through memory exhaustion (std::bad_alloc from a native); not provoked by a test, for machine safety |
 | 201 | --lib=DIR (joined form) | test cli_import_paths_hash_seed_and_warnings |
+| (2026-12-22) | a KIRITO_*/HOME variable that cannot be read as text ends ki with code 2 | platform: Windows only (an unpaired surrogate in a UTF-16 value); on POSIX ki reads its own variables as bytes |
 
 ## src/kirito/ast.hpp
 
@@ -347,6 +361,7 @@ are the rows here that are not `test`.
 | 233-237 | Ellipsis truthy, equals, hashable, hash | test builtin_objects_truth_text_identity_and_eager_iteration |
 | 249 | Slice truthy | test builtin_objects_truth_text_identity_and_eager_iteration |
 | 250-257 | SliceVal::equals | C++ API only: Kirito `==` compares two Slices in kiEquals itself; only Object::equals called from C++ (or a container's equals, itself C++-only) gets here |
+| (2026-12-22) | utf8Encode of a value above U+10FFFF or a surrogate | C++ API only (test_api_helpers): every Kirito caller passes a scalar value already validated |
 
 ## src/kirito/lexer.hpp
 
@@ -383,6 +398,7 @@ are the rows here that are not `test`.
 | 352 | setMaxCallDepth | C++ API only (the CLI does not expose it) |
 | 372 | libPaths() | test: its caller dispatcher.hpp:744 forwards lib paths to workers (ran in the second measurement) |
 | 515 | activeVM() | C++ API only: the null fallback when an instance has no owner VM (instances made by a VM always have one) |
+| (2026-12-22) | setGcThreshold range check, the scope-kind check of evalIn, AuxRoots slot bound | C++ API only (test_api_vm, test_api_roots) |
 
 ## src/kirito/arena.hpp
 
@@ -407,6 +423,7 @@ are the rows here that are not `test`.
 | 79-80,85-86,88 | binOpSymbol for ==, !=, in, not in and the fall-through | unreachable: the symbol is only used by Object::binary's "does not support" error, which ==, != (kiEquals) and in/not in (contains) never reach; the switch is exhaustive |
 | 158 | closing brace or handler of an exception-only block (gcov `=====`) | artifact: exception-cleanup block; it runs only when an exception unwinds through after the local is built (a Kirito error thrown later in that function, otherwise only std::bad_alloc) |
 | 259-260 | firstInvalidUtf8: 4-byte lead, stray or 0xF8+ lead byte | test bytes_decode_utf8_agrees_with_python |
+| (2026-12-22) | closing brace of readUtf8Chars (four instantiations) | artifact: exception-only cleanup blocks; the bodies ran |
 
 ## src/kirito/object.hpp
 
@@ -474,6 +491,7 @@ are the rows here that are not `test`.
 |---|---|---|
 | 64 | NativeFunction truthy | test builtin_objects_truth_text_identity_and_eager_iteration |
 | 167-168 | KiFunction truthy, str | test builtin_objects_truth_text_identity_and_eager_iteration |
+| (2026-12-22) | NativeFunction duplicate parameter; NativeFunction::callKw | C++ API only (test_api_native) |
 
 ## src/kirito/locals.hpp
 
@@ -502,6 +520,7 @@ are the rows here that are not `test`.
 |---|---|---|
 | 148,208-209 | closing brace or handler of an exception-only block (gcov `=====`) | artifact: exception-cleanup block; it runs only when an exception unwinds through after the local is built (a Kirito error thrown later in that function, otherwise only std::bad_alloc) |
 | 208-209 | a std::exception other than a Kirito error while loading a dump | unreachable: decode bounds every allocation by the input size and reports with KiritoError (rethrown at line 205); only std::bad_alloc remains |
+| (2026-12-22) | a length or count past 32 bits | reachable but impractical: needs a 4 GiB String or Bytes, or 2^32 elements |
 
 ## src/kirito/stdlib_json.hpp
 
@@ -516,6 +535,7 @@ are the rows here that are not `test`.
 |---|---|---|
 | 225,227-229 | fasttemp without /dev/shm | platform: Unix without /dev/shm (macOS, BSD) and Windows; Linux has it |
 | 239,256,271,294 | opener line of a lambda whose body ran | artifact: the body is executed (its lines are counted); gcov puts the lambda's unused function-pointer thunk on this line |
+| (2026-12-22) | closing brace of the locked block in tempDirectoryCandidates | artifact |
 
 ## src/kirito/stdlib_sys.hpp
 
@@ -589,3 +609,9 @@ are the rows here that are not `test`.
 | lines | what | status |
 |---|---|---|
 | 44 | tagLetter after the switch | unreachable: the switch covers every serde tag |
+
+## src/kirito/env_compat.hpp
+
+| lines | what | status |
+|---|---|---|
+| (2026-12-22) | closing brace of the environment listing | artifact |

@@ -1,0 +1,5 @@
+[b'\x00\xff'] [b''] [b'hi\xc3\xa9'] [b''] [b'']
+[b'\x00'] [b'\xffhi\xc3\xa9']
+[b'\x00\xffhi\xc3'] !! 'utf-8' codec can't decode file '<file>' at byte 5: invalid UTF-8 byte sequence
+!! a write stream is not readable !! a write stream is not readable
+[b'\x00\xffh'] [b'i\xc3\xa9']

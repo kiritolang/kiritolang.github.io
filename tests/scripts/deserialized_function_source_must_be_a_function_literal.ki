@@ -1,0 +1,15 @@
+# A serialized Function record holds source text that the loader evaluates; text that is valid Kirito but not a
+# function literal (an Integer, a List, a call) is refused by name instead of being cast to a Function. Text that
+# does not parse is refused with the parser's message. The records follow the documented layout of KSER2:
+# `U <length> <source> <name length> <name> <captures> <class>`.
+var io = import("io")
+var serialize = import("serialize")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "!! " + String(e)
+var record = Function(source: String) -> String: return "KSER2 1 U " + String(len(source)) + " " + source + " 0  0 0"
+for source in ["5", "[1, 2]", "len([1])", "Function(:", "(Function(x): return x + 1)"]:
+    var loaded = attempt(Function(): return serialize.loads(record(source)))
+    io.print(source, "->", loaded if type(loaded) == "String" else loaded(41))
