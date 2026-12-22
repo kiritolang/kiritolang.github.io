@@ -1,1 +1,2 @@
-data must be a Dict of columns or a List of rows
+cov_tab_df_baddata.ki", line 1, in <module>
+error: uncaught exception: DataFrame: data must be a Dict of columns or a List of rows

@@ -10,10 +10,12 @@ var random = import("random")
 var serialize = import("serialize")
 var dump = import("dump")
 
+# Prints the message, so the golden pins why each failure path failed.
 var threw = Function(fn):
     try:
         fn()
     catch as e:
+        io.print("threw: " + e)
         return True
     return False
 
@@ -124,42 +126,22 @@ assert rm.generator == "mersennetwister", "reseed does not switch engine kind"
 # ---------------------------------------------------------------------------
 var check_serde = Function(gen):
     var rng = random.Random(20260703, generator = gen)
-    # advance some
+    # advance some, through every kind of draw
     discard rng.randint(0, 1000)
     discard rng.random()
     discard rng.gauss(0.0, 1.0)
-    # capture next 10 values
-    var expected = []
-    var i2 = 0
-    while i2 < 10:
-        expected.append(rng.randint(0, 1000000000))
-        i2 = i2 + 1
-    # rebuild from the SAME checkpoint via serialize (text) and via dump (binary)
+    # checkpoint the SAME state three ways, then draw the next 10 values from the original
     var rng_ser = random.Random(0)
     rng_ser._setstate_(rng._getstate_())
-    assert rng_ser.generator == gen, gen + ": _setstate_ restores engine kind"
     var rng_dump = dump.loads(dump.dumps(rng))
-    assert rng_dump.generator == gen, gen + ": dump.loads restores engine kind"
     var rng_txt = serialize.loads(serialize.dumps(rng))
-    assert rng_txt.generator == gen, gen + ": serialize.loads restores engine kind"
-    # NOTE: we already exhausted `rng`; use a fresh checkpoint for a stream match
-    var src = random.Random(20260703, generator = gen)
-    discard src.randint(0, 1000)
-    discard src.random()
-    discard src.gauss(0.0, 1.0)
-    var snap = dump.dumps(src)
-    var got = []
-    var i3 = 0
-    while i3 < 10:
-        got.append(src.randint(0, 1000000000))
-        i3 = i3 + 1
-    var restored = dump.loads(snap)
-    var got2 = []
-    i3 = 0
-    while i3 < 10:
-        got2.append(restored.randint(0, 1000000000))
-        i3 = i3 + 1
-    assert got == got2, gen + ": restored generator resumes the exact stream"
+    var expected = List(map(Function(i): return rng.randint(0, 1000000000), range(10)))
+    for copy in [rng_ser, rng_dump, rng_txt]:
+        assert copy.generator == gen, gen + ": a restored generator keeps its engine kind"
+        var got = List(map(Function(i): return copy.randint(0, 1000000000), range(10)))
+        assert got == expected, gen + ": a restored generator resumes the exact stream"
+    # The copies are independent: drawing from one does not advance another.
+    assert rng_dump.random() == rng_txt.random(), gen + ": restored copies do not share state"
     return True
 
 assert check_serde("xoshiro"), "xoshiro serde"

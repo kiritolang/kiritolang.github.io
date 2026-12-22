@@ -26,12 +26,13 @@ struct Msg {
 
 // Convert an Msg to/from a Kirito Dict — the router hands the event to Kirito, receives back a
 // (possibly transformed) event Dict.
-static Handle eventToDict(KiritoVM& vm, const Msg& e) {
+// Returns the Dict wrapper, not d.handle(): the wrapper keeps the new Dict rooted for the caller.
+static Dict eventToDict(KiritoVM& vm, const Msg& e) {
     Dict d(vm);
     d.set("type",     Value(vm, e.type));
     d.set("payload",  Value(vm, e.payload));
     d.set("priority", Value(vm, e.priority));
-    return d.handle();
+    return d;
 }
 static Msg dictToEvent(Value d) {
     return { d.get("type").asStringRef("type"),
@@ -42,15 +43,13 @@ static Msg dictToEvent(Value d) {
 class Router {
 public:
     explicit Router(KiritoVM& vm) : vm_(vm) {}
-    void addRule(Handle fn) { rules_.push_back(fn); }
+    // A rule outlives the call that registers it, so it is pinned: a bare Handle in a std::vector is no GC root.
+    void addRule(const Value& fn) { rules_.emplace_back(fn); }
     void dispatch(const Msg& e) {
-        RootScope rs(vm_);
-        Handle evH = rs.add(eventToDict(vm_, e));
+        Value ev = eventToDict(vm_, e);
         Msg current = e;
-        for (Handle rH : rules_) {
-            std::array<Handle, 1> args{evH};
-            Handle rulesH = rs.add(vm_.arena().deref(rH).call(vm_, args));
-            Value result(vm_, rulesH);
+        for (const PinnedHandle& rule : rules_) {
+            Value result = rule.value().call({ev});   // roots its argument and its result
             // A rule MUST return a List (or the router iterates the wrong shape). Fail loudly.
             if (!result.isList())
                 throw KiritoError("router: rule must return a List, got '" + result.typeName() + "'");
@@ -68,8 +67,8 @@ public:
                     Msg transformed = dictToEvent(evtView);
                     topics_[topic].push_back(transformed);
                     current = transformed;
-                    // update evH so downstream rules see the transform
-                    evH = rs.add(eventToDict(vm_, current));
+                    // update ev so downstream rules see the transform
+                    ev = eventToDict(vm_, current);
                 } else {
                     throw KiritoError("router: rule must return a List of Strings or {topic,event} Dicts");
                 }
@@ -84,13 +83,15 @@ public:
 
 private:
     KiritoVM& vm_;
-    std::vector<Handle> rules_;
+    std::vector<PinnedHandle> rules_;
     std::unordered_map<std::string, std::vector<Msg>> topics_;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     Router r(vm);
     // Rule 1: everything with priority >= 10 routes to "high"; otherwise no opinion (empty list).
@@ -159,14 +160,41 @@ Function(ev) -> List:
     {
         Router r3(vm);
         r3.addRule(compile("Function(ev): return \"not-a-list\"\n"));
-        CHECK_THROWS(r3.dispatch({"x", "y", 0}));
+        CHECK_THROWS_MSG(r3.dispatch({"x", "y", 0}), "router: rule must return a List, got 'String'");
     }
 
     // ---- adversarial: transform emits a malformed Dict (missing "event") ----
     {
         Router r4(vm);
         r4.addRule(compile("Function(ev): return [{\"topic\": \"a\"}]\n"));
-        CHECK_THROWS(r4.dispatch({"x", "y", 0}));
+        CHECK_THROWS_MSG(r4.dispatch({"x", "y", 0}), "Dict has no key 'event'");
+        CHECK(r4.box("a").empty());   // nothing delivered by the failed transform
+    }
+
+    // ---- adversarial: a List element that is neither a topic nor a {topic,event} Dict ----
+    {
+        Router r4b(vm);
+        r4b.addRule(compile("Function(ev): return [\"ok\", 1000]\n"));
+        CHECK_THROWS_MSG(r4b.dispatch({"x", "y", 0}),
+                         "router: rule must return a List of Strings or {topic,event} Dicts");
+        CHECK(r4b.box("ok").size() == 1);   // the element before the bad one was already delivered
+    }
+
+    // ---- a transform is what later rules see: rule B routes by the payload rule A rewrote ----
+    {
+        Router r6(vm);
+        r6.addRule(compile(R"KI(
+Function(ev) -> List:
+    var mod = {"type": ev["type"], "payload": "rewritten-" + ev["payload"], "priority": ev["priority"] * 1000}
+    return [{"topic": "first", "event": mod}]
+)KI"));
+        r6.addRule(compile("Function(ev): return [ev[\"payload\"]]\n"));
+        r6.dispatch({"t", "orig", 7});
+        CHECK(r6.box("first").size() == 1);
+        CHECK(r6.box("first").at(0).payload == "rewritten-orig");
+        CHECK(r6.box("rewritten-orig").size() == 1);
+        CHECK(r6.box("rewritten-orig").at(0).priority == 7000);
+        CHECK(r6.box("orig").empty());
     }
 
     // ---- deterministic ordering: rules run in registration order, delivery goes into

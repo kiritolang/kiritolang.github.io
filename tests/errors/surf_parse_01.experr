@@ -1,1 +1,1 @@
-error: expected ':' after Function parameters
+surf_parse_01.ki:2:20: error: expected ':' after Function parameters

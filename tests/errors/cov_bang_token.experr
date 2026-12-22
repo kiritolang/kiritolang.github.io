@@ -1,1 +1,1 @@
-did you mean
+cov_bang_token.ki:1:9: error: unexpected '!' (did you mean '!=' or 'not'?)

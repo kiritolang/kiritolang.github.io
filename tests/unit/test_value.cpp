@@ -56,9 +56,11 @@ int main() {
     CHECK(d.has("score") && !d.has("missing"));
     CHECK(d.get("missing", Value(vm, -1)).asInt() == -1);   // default
     // pairs() round-trip
-    int seen = 0;
-    for (const auto& [k, v] : d.pairs()) { (void)v; if (k.asStringRef() == "name" || k.asStringRef() == "age" || k.asStringRef() == "score") seen++; }
-    CHECK(seen == 3);
+    // pairs() round-trip, in insertion order, each key with its own value
+    std::string seen;
+    for (const auto& [k, v] : d.pairs()) seen += k.asStringRef() + "=" + v.str() + ";";
+    CHECK(seen == "name=Ada;age=36;score=9.5;");
+    CHECK(d.pairs().size() == 3 && Dict(vm).pairs().empty());
 
     // --- Set construction ---
     Value s = Set(vm, {1, 2, 2, 3});
@@ -82,11 +84,9 @@ int main() {
     CHECK(vm.stringify(vm.runSource("demo(2, 3, 99, [7, 8])[\"items\"]")) == "[7, 8, 99]");
     CHECK(vm.stringify(vm.runSource("demo(2, 3, 0, [])[\"items\"]")) == "[0]");
     // missing required arg -> clear error
-    bool argErr = false;
-    try { vm.runSource("demo(1)"); } catch (const KiritoError& e) {
-        argErr = std::string(e.what()).find("missing argument") != std::string::npos;
-    }
-    CHECK(argErr);
+    CHECK_THROWS_MSG(vm.runSource("demo(1)"), "demo missing argument 2");
+    CHECK_THROWS_MSG(vm.runSource("demo()"), "demo missing argument 1");
+    CHECK_THROWS_MSG(vm.runSource("demo(1, \"b\", 0, [])"), "b expected Integer, got 'String'");
 
     // --- GC safety: a fresh List pins its own allocation across intermediate allocations ---
     vm.setGcThreshold(1);   // collect aggressively to expose any unrooted intermediate

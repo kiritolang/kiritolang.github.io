@@ -84,16 +84,16 @@ var fails = Function(args) -> String:
         return ""
     catch as e:
         return e
-assert "missing required argument" in fails([]) and "file" in fails([]), "missing positional names it"
-assert "unknown option" in fails(["f", "--nope"]) and "nope" in fails(["f", "--nope"]), "unknown long option"
-assert "unknown option" in fails(["f", "-z"]), "unknown short option"
-assert "expects an integer" in fails(["f", "--count", "abc"]), "bad Integer value"
-assert "expects an integer" in fails(["f", "--count", "3.5"]), "Float string rejected for Integer option"
-assert "expects a number" in fails(["f", "--ratio", "xyz"]), "bad Float value"
-assert "requires a value" in fails(["f", "--count"]), "trailing option with no value"
-assert "requires a value" in fails(["f", "-c"]), "trailing short option with no value"
-assert fails(["f", "--count="]) != "", "empty value for Integer option throws"
-
+# The whole message of each refusal (12-exceptions.md: arg).
+assert fails([]) == "missing required argument: <file>", "missing positional names it"
+assert fails(["f", "--nope"]) == "unknown option: --nope", "unknown long option"
+assert fails(["f", "-z"]) == "unknown option: -z", "unknown short option"
+assert fails(["f", "--count", "abc"]) == "option --count expects an integer, got 'abc'", "bad Integer value"
+assert fails(["f", "--count", "3.5"]) == "option --count expects an integer, got '3.5'", "Float string rejected for Integer option"
+assert fails(["f", "--ratio", "xyz"]) == "option --ratio expects a number, got 'xyz'", "bad Float value"
+assert fails(["f", "--count"]) == "option --count requires a value", "trailing option with no value"
+assert fails(["f", "-c"]) == "option -c requires a value", "trailing short option with no value"
+assert fails(["f", "--count="]) == "option --count expects an integer, got ''", "empty value for Integer option throws"
 # ============================================================ documented quirks (locked-in behavior)
 # an option's value is the very next token, even if it looks like an option
 var q1 = build().parse(["f", "--name", "--verbose"])

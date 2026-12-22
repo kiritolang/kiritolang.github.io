@@ -20,7 +20,7 @@ boom caught 2 ['c', 'f', 'r']
 499500 249500 Integer
 True False True True
 None + 1 !! type 'None' does not support the binary operator '+' with 'Integer'
-missing key !! key not found: missing
+missing key !! Dict has no key 'missing'
 List + Integer !! can only concatenate List to List, not 'Integer'
 1  <dir>/main.ki:1:1: error: invalid assignment target
 1  <dir>/main.ki:2:10: error: positional argument follows keyword argument

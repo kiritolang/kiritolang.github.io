@@ -18,7 +18,7 @@ var runtimecaught = Function():
         var x = 1 / 0
         return x
     catch as e:
-        return "caught"
+        return type(e) + ": " + e
 io.print(runtimecaught())
 
 # finally always runs (normal path)

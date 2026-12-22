@@ -1,1 +1,1 @@
-:2:19: error: type 'Complex' does not support the binary operator '%' with 'Complex'
+cov_complex_unsupported_op.ki:2:19: error: type 'Complex' does not support the binary operator '%' with 'Complex'

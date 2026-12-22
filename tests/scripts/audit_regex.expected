@@ -72,25 +72,25 @@ def
 None
 None
 word
-la:
-lb:
-lne:
-br:
-ntr:
-ubr:
-unb:
-clc:
-rng:
-trb:
-bnd:
+la: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+lb: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+lne: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+br: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+ntr: invalid regex: nothing to repeat
+ubr: invalid regex: missing ) in pattern
+unb: invalid regex: unbalanced ')' in pattern
+clc: invalid regex: unterminated character class
+rng: invalid regex: bad character range in class
+trb: invalid regex: trailing backslash in pattern
+bnd: invalid regex: bad repetition bounds {3,2}
 None
-trbk:
-gln:
-gnm:
-nstr:
-rtp:
-nsg:
-ngn:
+trbk: bad replacement: trailing backslash
+gln: bad replacement: no group named 'missing'
+gnm: bad replacement: expected '<' after \g
+nstr: sub replacement function must return a String
+rtp: sub replacement must be a String or a function
+nsg: no such group: 99
+ngn: no such group: 'nope'
 ['', '', '', '']
 ['', 'a', 'b', 'c', '']
 3

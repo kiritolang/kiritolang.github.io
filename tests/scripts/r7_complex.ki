@@ -17,11 +17,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var C = complex.Complex
@@ -249,3 +251,7 @@ ok(throws(Function(): return complex.Matrix([[C(1, 0), C(2, 0)], [C(3, 0), C(4, 
    "dot on a 2x2 (non-vector) throws")
 
 io.print("r7_complex: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

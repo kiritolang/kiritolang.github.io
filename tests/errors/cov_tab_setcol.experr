@@ -1,1 +1,2 @@
-new column length must match row count
+cov_tab_setcol.ki", line 2, in <module>
+error: uncaught exception: DataFrame: new column length must match row count

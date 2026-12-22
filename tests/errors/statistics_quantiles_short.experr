@@ -1,1 +1,2 @@
-at least two data points
+statistics_quantiles_short.ki", line 2, in <module>
+error: uncaught exception: quantiles requires at least two data points

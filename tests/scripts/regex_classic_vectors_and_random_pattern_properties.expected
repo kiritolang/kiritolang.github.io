@@ -1,0 +1,11 @@
+vectors: 107 checked, 0 failed
+['(a)\\1'] -> invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+['(?P<n>a)(?P=n)'] -> invalid regex: named backreferences are not supported
+['(?=abc)'] -> invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+['(?!abc)'] -> invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+['(?<=abc)'] -> invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+['(?<!abc)'] -> invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+['a**'] -> invalid regex: nothing to repeat
+['(?#comment)'] -> invalid regex: unsupported (?...) group
+random patterns: 5000 compiled, 3002 matched, 0 broken
+random patterns without anchors: 3000 compiled, 1842 matched, 0 broken

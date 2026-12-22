@@ -1,1 +1,1 @@
-createprocess: args must be a List of Strings
+proc_args_not_list.ki:3:26: error: createprocess: args must be a List of Strings (the program and its arguments)

@@ -408,3 +408,12 @@ var cases = [
 ]
 for x in cases:
     io.print(math.sqrt(x).repr())
+# Signed zero, the non-finite values and Integers (converted to the nearest Float first), as Python's math.sqrt.
+for x in [-0.0, 0.0, math.inf, math.nan, 0, 4, 2 ** 62, 9223372036854775807, 10 ** 18 + 1]:
+    io.print(math.sqrt(x).repr())
+# Below zero is a domain error, the smallest negative subnormal and -inf included; a non-number is a type error.
+for x in [-1.0, -5e-324, -math.inf, -1, True, "4", None]:
+    try:
+        io.print(math.sqrt(x))
+    catch as e:
+        io.print(e)

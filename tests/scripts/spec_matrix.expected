@@ -1,1 +1,8 @@
+refused: Matrix index out of range
+refused: Matrix index out of range
+refused: Matrix rows must have equal length
+refused: inverse requires a square Matrix
+refused: dot requires vectors of equal length
+refused: cross is only defined for two 3-element vectors
+refused: Matrix multiply: inner dimensions differ
 OK

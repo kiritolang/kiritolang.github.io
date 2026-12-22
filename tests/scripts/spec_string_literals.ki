@@ -1,9 +1,8 @@
 # Every way of writing a string, exercised from Kirito: plain / r / f / rf, in ', ", ''' and """
 # flavours — equivalence, quote nesting, cooked-vs-raw escapes, triple-quoted multiline, f-string
-# features in each flavour, and randomized fuzz against an oracle built in plain Kirito.
+# features in each flavour.
 # (Parse-error cases for each form live in tests/errors/, since a lex error aborts the whole script.)
 var io = import("io")
-var random = import("random")
 
 # --- equivalence: a plain body is identical across all forms ---
 assert "hello" == 'hello', "double == single"
@@ -92,23 +91,7 @@ assert '-'.join(['a', 'b', 'c']) == "a-b-c", "join"
 assert "  pad  ".strip() == 'pad', "strip across forms"
 assert 'racecar'[::-1] == "racecar", "slice reverse"
 
-# --- fuzz: a random brace/quote/backslash-free body reproduces through every form ---
-var rng = random.Random(20260602)
-var pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-_/=+:;()[]"
-var trial = 0
-while trial < 2000:
-    var body = ""
-    var k = rng.randint(0, 20)
-    var i = 0
-    while i < k:
-        body = body + pool[rng.randint(0, len(pool) - 1)]
-        i = i + 1
-    # build the same literal via concatenation and compare against each literal form by value
-    assert body == String(body), "identity"
-    # value-equality: a plain double-quoted run of the body equals raw/f/triple of the same source
-    # (we can't construct a literal from a runtime string, so check the operations instead)
-    assert len(body) == k, "fuzz length matches"
-    assert (body + body) == String(body) + body, "fuzz concat stable"
-    trial = trial + 1
+# (The seeded fuzz over every literal form, with an oracle not computed by the parser, is
+# string_literal_forms_agree_on_random_bodies.ki: it writes the literals into a program a child `ki` runs.)
 
 io.print("OK")

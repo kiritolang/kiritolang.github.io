@@ -6,11 +6,13 @@ var math = import("math")
 var time = import("time")
 var json = import("json")
 
+# Prints the message, so the golden pins why each failure path failed.
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 
 # --- A09-1: format(x) with NO spec must match String(x) — Floats no longer go 'g'-lossy ---

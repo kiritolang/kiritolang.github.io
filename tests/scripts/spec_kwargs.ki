@@ -86,7 +86,7 @@ var threw4 = False
 try:
     discard Integer(1, 2)
 catch as e:
-    threw4 = True
+    threw4 = e == "Integer() takes at most 1 positional argument(s) but 2 given"
 assert threw4, "too many positionals rejected"
 
 # --- adversarial: positional after keyword is a parse-time-ish binding error ---

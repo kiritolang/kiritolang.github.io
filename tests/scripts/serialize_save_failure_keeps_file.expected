@@ -1,4 +1,12 @@
-threw
+threw: cannot serialize type 'StdStream' (define _getstate_/_setstate_ to make it serializable)
 [1, 2, 3]
-threw
+threw: cannot serialize type 'StdStream' (define _getstate_/_setstate_ to make it serializable)
+[1, 2, 3]
+threw: no state today
+[1, 2, 3]
+threw: cannot dump type 'StdStream' (define _getstate_/_setstate_ to make it serializable)
+[1, 2, 3]
+threw: cannot dump type 'StdStream' (define _getstate_/_setstate_ to make it serializable)
+[1, 2, 3]
+threw: no state today
 [1, 2, 3]

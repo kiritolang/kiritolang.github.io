@@ -6,11 +6,13 @@ var io = import("io")
 var serialize = import("serialize")
 var dump = import("dump")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ====================================================================== (1) KEYWORD ARGUMENTS
@@ -108,3 +110,7 @@ assert throws(Function(): return serialize.dumps(T.Tensor([1.0], requiresgrad = 
 assert roundtrips(T.Tensor([1.0], requiresgrad = True).detach()), "detached grad tensor serializes"
 
 io.print("OK trio")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

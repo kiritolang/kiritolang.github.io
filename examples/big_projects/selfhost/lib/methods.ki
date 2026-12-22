@@ -439,10 +439,12 @@ var need = Function(v, kind, message):
 var at = Function(a, i, default = None): return a[i] if i < len(a) and type(a[i]) != "None" else default
 
 # ---- List ----
+# A snapshot, as the native one searches: an `_eq_` that changes the List does not move the search under it.
 var listIndex = Function(xs, a):
-    var window = _clampWindow(len(xs), at(a, 1), at(a, 2), "index")
+    var snap = xs.copy()
+    var window = _clampWindow(len(snap), at(a, 1), at(a, 2), "index")
     for i in range(window[0], window[1]):
-        if xs[i] == a[0]:
+        if snap[i] == a[0]:
             return i
     throw "index: value not in List"
 # `_eq_` may change the List, so the element found is looked up again before it goes.
@@ -719,7 +721,8 @@ var bytesApply = Function(b, a):
     var out = []
     for x in b:
         var r = callValue(a[0], [x], NO_KEYWORDS)
-        if type(r) != "Integer" or r < 0 or r > 255:
+        discard need(r, "Integer", "Bytes apply result expected Integer, got '" + typeName(r) + "'")
+        if r < 0 or r > 255:
             throw "Bytes apply: result must be a byte (0..255)"
         out.append(r)
     return Bytes(out)

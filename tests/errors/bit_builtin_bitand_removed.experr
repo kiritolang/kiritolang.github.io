@@ -1,1 +1,1 @@
-name 'bitand' is not defined
+bit_builtin_bitand_removed.ki:1:9: error: name 'bitand' is not defined

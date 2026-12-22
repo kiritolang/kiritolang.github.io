@@ -13,12 +13,12 @@ assert json.dumps({"z": 1, "a": 2}) == "{\"z\": 1, \"a\": 2}", "json preserves i
 assert json.loads("[1, 2.5, true, false, null, \"x\"]") == [1, 2.5, True, False, None, "x"], "json scalars"
 assert json.loads("\"\\u00e9\\u0041\"") == "éA", "json unicode escape"
 assert json.dumps([1, [2, [3, [4]]]]) == "[1, [2, [3, [4]]]]", "json nested"
-var jthrew = False
+var jthrew = ""
 try:
     discard json.loads("{bad}")
-catch:
-    jthrew = True
-assert jthrew, "json malformed input throws"
+catch as e:
+    jthrew = e
+assert jthrew == "JSON parse error: expected string key at byte 1", "json malformed input throws, naming the byte"
 
 # --- serialize (text): shared refs + cycles ---
 var shared = [1, 2]
@@ -35,7 +35,7 @@ assert serialize.loads(serialize.dumps([math.inf, 0.0 - math.inf])) == [math.inf
 assert type(dump.dumps([1, 2, 3])) == "Bytes", "dump.dumps returns Bytes"
 assert dump.loads(dump.dumps({"a": [1, 2], "b": Set()})) == {"a": [1, 2], "b": Set()}, "dump dict+set round-trip"
 var pair2 = dump.loads(dump.dumps([{"x": 1}, None]))
-assert pair2[0] == {"x": 1}, "dump nested dict round-trip"
+assert pair2[0] == {"x": 1} and pair2[1] == None and len(pair2) == 2, "dump nested dict round-trip"
 
 # --- the v1.16.0 ordered Set/Dict preserve insertion order through serde ---
 var os = Set()
@@ -56,6 +56,8 @@ class Point:
     var _eq_ = Function(self, o):
         return self.x == o.x and self.y == o.y
 var p2 = dump.loads(dump.dumps(Point(3, 4)))
-assert p2.x == 3 and p2.y == 4, "dump round-trips a user-class instance"
+assert p2.x == 3 and p2.y == 4 and type(p2) == "Point", "dump round-trips a user-class instance"
+assert p2 == Point(3, 4) and not (p2 == Point(3, 5)), "the loaded instance keeps its class's _eq_"
+assert serialize.loads(serialize.dumps(od)).keys() == ["q", "b", "z", "a"], "serialize preserves Dict insertion order"
 
 io.print("v1.16.1 serde: all passed")

@@ -1,1 +1,10 @@
 OK numbers
+threw: range() missing required argument 'stop'
+threw 2 times: range step cannot be zero
+threw: range() got multiple values for argument 'start'
+threw: range() takes at most 3 positional argument(s) but 4 given
+threw: range() got an unexpected keyword argument 'bad'
+threw 3 times: randrange: empty range
+threw: range too large
+threw: repeated String too large
+threw: repeated List too large

@@ -1,1 +1,6 @@
 OK trio
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)

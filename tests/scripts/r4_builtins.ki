@@ -5,11 +5,13 @@
 # (asserted to THROW via `throws`). Output: a deterministic "OK" plus an assertion count.
 var io = import("io")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # Named helpers (an inline Function as a non-final call arg would swallow the closing paren).
@@ -331,3 +333,7 @@ check(throws(Function(): return enumerate([1], nope = 1)), "unexpected keyword t
 
 io.print("OK")
 io.print(String(n) + " assertions passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

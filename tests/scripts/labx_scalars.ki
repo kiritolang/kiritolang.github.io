@@ -18,11 +18,13 @@ var overflows = Function(thunk, expression: String) -> Bool:
     return False
 var math = import("math")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -197,3 +199,7 @@ assert xs[0] == -math.inf and xs[1] == 0.0 and xs[2] == 1.0 and xs[3] == math.in
 assert xs[4] != xs[4], "NaN sorts last (still unequal to itself)"
 
 io.print("OK scalars")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

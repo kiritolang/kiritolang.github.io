@@ -1,2 +1,3 @@
-# Invalid UTF-8 is rejected in a comment too: the whole source file must be UTF-8, not only its literals.
+# Invalid UTF-8 is rejected in a comment too: the whole source file must be UTF-8, not only its literals. The bytes C0 80 are an
+# overlong encoding of NUL (source_invalid_utf8_in_comment.ki has a lone Latin-1 byte), reported at the C0.
 var x = 1   # À€

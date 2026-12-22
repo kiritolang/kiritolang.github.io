@@ -1,2 +1,1 @@
-string_literal_lone_continuation_byte.ki:2:
-invalid UTF-8
+string_literal_lone_continuation_byte.ki:2:11: error: invalid UTF-8 in source

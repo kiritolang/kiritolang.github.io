@@ -1,1 +1,1 @@
-cwd must not contain a NUL byte
+proc_cwd_nul.ki:4:26: error: createprocess/shell: cwd must not contain a NUL byte

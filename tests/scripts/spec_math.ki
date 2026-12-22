@@ -62,6 +62,7 @@ var throws = Function(thunk) -> Bool:
     try:
         discard thunk()
     catch as e:
+        io.print("throws: " + String(e))
         return True
     return False
 assert throws(Function(): return m.sqrt(-1.0)), "sqrt(-1) throws"

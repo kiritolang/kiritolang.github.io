@@ -1,1 +1,2 @@
-step for islice() must be a positive integer
+cov_it_islice_step0.ki", line 1, in <module>
+error: uncaught exception: step for islice() must be a positive integer

@@ -27,7 +27,7 @@ int main() {
     // broadcasting rules
     CHECK(tensor::broadcastShapes({2, 3}, {3}) == Shape({2, 3}));
     CHECK(tensor::broadcastShapes({2, 1}, {1, 3}) == Shape({2, 3}));
-    CHECK_THROWS(tensor::broadcastShapes({2, 3}, {4}));
+    CHECK_THROWS_MSG(tensor::broadcastShapes({2, 3}, {4}), "tensors are not broadcastable to a common shape");
 
     // construction + indexing
     Tensor<double> a({2, 3}, {1, 2, 3, 4, 5, 6});
@@ -38,7 +38,7 @@ int main() {
 
     // reshape / flatten / transpose / permute
     CHECK(tensor::reshape(a, {3, 2}).shape == Shape({3, 2}));
-    CHECK_THROWS(tensor::reshape(a, {4, 2}));
+    CHECK_THROWS_MSG(tensor::reshape(a, {4, 2}), "reshape: total number of elements must be unchanged");
     CHECK(tensor::flatten(a).shape == Shape({6}));
     auto at = tensor::transpose(a);       // 3x2
     CHECK(at.shape == Shape({3, 2}));
@@ -185,6 +185,7 @@ int main() {
         CHECK(tensor::slicePicks(5, 5, 1).empty() && tensor::slicePicks(5, 9, -1).empty());
         CHECK_THROWS_MSG(tensor::slicePicks(INT64_MIN, INT64_MAX, 1), "Tensor too large");
         CHECK_THROWS_MSG(tensor::slicePicks(0, 1, 0), "slice step cannot be zero");
+    }
     // The rest of the documented engine surface, each against an independent loop: the contiguous kernels (any lane
     // order for the elementwise ones, strict left-to-right folds for the order-sensitive ones, checked bit for bit on
     // values where the order changes the rounding), the strided gather, isScalar, mapUnary, negate, prodAll,

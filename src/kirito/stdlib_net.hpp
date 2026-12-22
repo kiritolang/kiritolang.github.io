@@ -1465,8 +1465,9 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "request")
         return makeMethod(vm, "request", {"method", "url", "options"},
             [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                return sessionDo(vm, self, Value(vm, a[0]).asStringRef("method"), Value(vm, a[1]).asStringRef("url"),
-                                 a.size() > 2 ? a[2] : vm.none());
+                // Sequenced: with both bad, `method` is the one named, whatever the compiler's argument order.
+                const std::string method = Value(vm, a[0]).asStringRef("method");
+                return sessionDo(vm, self, method, Value(vm, a[1]).asStringRef("url"), a.size() > 2 ? a[2] : vm.none());
             }, std::vector<Handle>{self}, 2);
     return Object::getAttr(vm, self, name);
 }
@@ -1948,7 +1949,8 @@ public:
         m.fn("request", {{"method", "String"}, {"url", "String"}, {"options", "", vm.none()}}, "Response",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                  Args args(vm, a, "request");
-                 return netRequest(vm, args[0].asStringRef("method"), args[1].asStringRef("url"), args[2]);
+                 const std::string method = args[0].asStringRef("method");   // sequenced: first bad argument named
+                 return netRequest(vm, method, args[1].asStringRef("url"), args[2]);
              });
         auto verb = [&m](const char* fnName, const char* method) {
             m.fn(fnName, {{"url", "String"}, {"options", "", m.vm().none()}}, "Response",

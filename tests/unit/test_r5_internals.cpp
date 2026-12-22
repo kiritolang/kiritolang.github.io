@@ -47,7 +47,7 @@ int main() {
 
         std::size_t before = vm.liveCount();
         vm.collectGarbage();
-        CHECK(vm.liveCount() <= before);                       // something reclaimed (or unchanged)
+        CHECK(vm.liveCount() < before);                        // at least the unrooted list was reclaimed
         CHECK(vm.arena().deref(kept).kind() == ValueKind::List);  // survivor still valid
         CHECK(static_cast<ListVal&>(vm.arena().deref(kept)).elems.size() == 3);
         CHECK_THROWS_MSG(vm.arena().deref(dropped), "dangling handle");               // its slot was swept (now dangles)
@@ -62,7 +62,7 @@ int main() {
             mark = vm.liveCount();
         }
         vm.collectGarbage();                                   // rs gone -> tmp collectable
-        CHECK(vm.liveCount() <= mark);
+        CHECK(vm.liveCount() < mark);                          // the list the scope rooted is gone
     }
     {
         // A reference CYCLE is reclaimed by the mark-sweep collector once nothing roots it (a refcount

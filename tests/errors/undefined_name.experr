@@ -1,1 +1,1 @@
-name 'y' is not defined
+undefined_name.ki:1:1: error: name 'y' is not defined

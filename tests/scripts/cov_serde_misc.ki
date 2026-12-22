@@ -5,19 +5,19 @@
 #   .audit/v1.16.1/coverage/findings_serde_misc.md.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var path = import("path")
 var dump = import("dump")
 var serialize = import("serialize")
 var semver = import("semver")
 var arg = import("arg")
 var math = import("math")
-
-var threw = Function(f):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return True
 
 var emsg = Function(f):
     try:
@@ -132,7 +132,7 @@ assert "loads expects a Bytes" in emsg(Function(): return dump.loads(42)), "load
 assert "bad dump header" in emsg(Function(): return dump.loads(Bytes([1, 2, 3, 4]))), "bad magic"
 # empty / truncated
 assert "truncated dump data" in emsg(Function(): return dump.loads(Bytes([]))), "empty blob"
-assert threw(Function(): return dump.loads(blob[0:6])), "truncated valid blob throws"
+io.print("truncated valid blob throws", "->", failswith(Function(): return dump.loads(blob[0:6])))
 # crafted: unsupported version (KDMP + ver=3; 1 and 2 are read)
 assert "unsupported dump version 3" in emsg(Function(): return dump.loads(Bytes([75, 68, 77, 80, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0]))), "unsupported version"
 # crafted: bad tag byte (99)
@@ -189,7 +189,7 @@ assert serialize.loads(serialize.dumps(Pt))(3).getx() == 3, "text class round-tr
 # --- HARDENING: malformed text MUST raise the correct diagnostic ----------------------------
 assert "bad serialization header" in emsg(Function(): return serialize.loads("NOPE 1 I 5 0")), "bad text header"
 assert "unexpected end" in emsg(Function(): return serialize.loads("")), "empty text"
-assert threw(Function(): return serialize.loads("KSER1 999999999999 0")), "huge object count rejected (platform-dependent message)"
+assert failswith(Function(): return serialize.loads("KSER1 999999999999 0")) != "no error", "huge object count rejected (platform-dependent message)"   # the OS / platform words the message
 assert "malformed number" in emsg(Function(): return serialize.loads("KSER1 1 I notanum 0")), "text bad number"
 assert "bad serialization tag" in emsg(Function(): return serialize.loads("KSER1 1 Z 0")), "text bad tag"
 assert "root id out of range" in emsg(Function(): return serialize.loads("KSER1 1 I 5 9")), "text root oob"
@@ -301,7 +301,7 @@ assert "need MAJOR.MINOR.PATCH" in emsg(Function(): return semver.parse("1.2.3.4
 assert "non-numeric core" in emsg(Function(): return semver.parse("a.b.c")), "non-numeric core"
 assert "empty prerelease identifier" in emsg(Function(): return semver.parse("1.2.3-")), "empty prerelease"
 assert "need MAJOR.MINOR.PATCH" in emsg(Function(): return semver.parse("")), "empty string"
-assert threw(Function(): return semver.parse("-1.2.3")), "leading dash rejected"
+io.print("leading dash rejected", "->", failswith(Function(): return semver.parse("-1.2.3")))
 
 # ============================================================================================
 # arg  -- command-line argument parser

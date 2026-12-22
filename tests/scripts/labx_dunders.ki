@@ -7,12 +7,17 @@
 
 var io = import("io")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -37,7 +42,7 @@ assert (Money(3) * 4).n == 12, "instance-on-left _mul_"
 # Number on the left, instance on the right -> NO reflected dunder -> throws
 assert raises_msg(Function(): return 3 + Money(5), "type 'Integer' does not support the binary operator '+' with 'Money'"), "3 + Money throws (no reflected _add_)"
 assert raises_msg(Function(): return 4 * Money(5), "type 'Integer' does not support the binary operator '*' with 'Money'"), "4 * Money throws (no reflected _mul_)"
-assert raises(Function(): return 3 < Money(5)), "3 < Money throws (no reflected _gt_ on the number)"
+assert raises(Function(): return 3 < Money(5), "type 'Integer' does not support the binary operator '<' with 'Money'"), "3 < Money throws (no reflected _gt_ on the number)"
 # ==/!= ARE symmetric: a bare number on the left consults the right instance's _eq_.
 class ReflEq:
     var _init_ = Function(self, n): self.n = n
@@ -143,7 +148,7 @@ assert cube[1, 2, 3] == 42 and cube[0, 0, 0] == -1, "3-key _getitem_/_setitem_"
 class One:
     var _init_ = Function(self): pass
     var _getitem_ = Function(self, i): return i
-assert raises(Function(): return One()[1, 2]), "1-key _getitem_ called m[i,j] raises (arity)"
+assert raises(Function(): return One()[1, 2], "_getitem_() takes at most 1 positional argument(s) but 2 given"), "1-key _getitem_ called m[i,j] raises (arity)"
 # Slice syntax reaches _getitem_ as a single Slice value (no separate slice protocol / _slice_).
 assert type(One()[0:2]) == "Slice", "slice on a _getitem_ class delivers a Slice value"
 
@@ -229,7 +234,7 @@ class Sibling:
 assert Vault().reveal() == 7, "private read from own method"
 assert SubVault().peek() == 7, "private read from a subclass method (per-chain privacy)"
 assert raises_msg(Function(): return Vault()._secret, "cannot access private member '_secret'"), "private read from outside raises the exact message"
-assert raises(Function(): Vault()._secret = 1), "private write from outside raises"
+assert raises(Function(): Vault()._secret = 1, "cannot access private member '_secret' of 'Vault' outside its class"), "private write from outside raises"
 assert raises_msg(Function(): return Sibling().pry(Vault()), "private"), "a sibling class cannot read another class's private member"
 # A dunder (double-underscore-bounded) is NOT private.
 class Disp:

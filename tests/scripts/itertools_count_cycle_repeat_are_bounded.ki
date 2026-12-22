@@ -42,3 +42,17 @@ attempt("cycle(iter([1, 2]), 3)", Function(): return itertools.cycle(iter([1, 2]
 attempt("repeat('x', 0)", Function(): return itertools.repeat("x", 0))
 # Near 1e16 adding 1.0 leaves a Float unchanged although the range holds only a few steps.
 attempt("count(1e16, 1.0, 1e16 + 4.0)", Function(): return itertools.count(1e16, 1.0, 1e16 + 4.0))
+# A NaN start, step or stop compares False with everything, so the count would end at once and give [] silently: each
+# throws, naming the argument (maintainer decision 2026-12-22). Infinities are ordinary bounds: an infinite step passes
+# stop after the first element, an infinite start is already past a finite stop, and a span from -inf is too large.
+var nan = Float("nan")
+var inf = Float("inf")
+attempt("count(nan, 1, 5)", Function(): return itertools.count(nan, 1, 5))
+attempt("count(0.0, nan, 5.0)", Function(): return itertools.count(0.0, nan, 5.0))
+attempt("count(0, 1, nan)", Function(): return itertools.count(0, 1, nan))
+attempt("count(0, -1, nan)", Function(): return itertools.count(0, -1, nan))
+attempt("count(nan, nan, nan)", Function(): return itertools.count(nan, nan, nan))
+attempt("count(0, inf, 5)", Function(): return itertools.count(0, inf, 5))
+attempt("count(inf, 1, 5)", Function(): return itertools.count(inf, 1, 5))
+attempt("count(-inf, 1, 5)", Function(): return itertools.count(-inf, 1, 5))
+attempt("count(5, -inf, 0)", Function(): return itertools.count(5, -inf, 0))

@@ -1,1 +1,2 @@
 does not support 'in'
+in_on_integer.ki:1:11: error: type 'Integer' does not support 'in'

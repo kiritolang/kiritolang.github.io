@@ -19,37 +19,31 @@
 
 using namespace kirito;
 
-// A tiny row store: a Dict per row.
-using Table = std::vector<Handle>;
+// A tiny row store: a Dict per row. A table outlives the call that built it, so each row is pinned: a bare
+// Handle in a std::vector is no GC root.
+using Table = std::vector<PinnedHandle>;
 
 class SqlEngine {
 public:
     explicit SqlEngine(KiritoVM& vm) : vm_(vm) {}
     void registerTable(const std::string& name, Table t) { tables_[name] = std::move(t); }
-    void registerUdf(const std::string& name, Handle fn) { udfs_[name] = fn; }
+    void registerUdf(const std::string& name, const Value& fn) { udfs_[name] = PinnedHandle(fn); }
 
-    // Run the query; returns a List of result rows (each is a List of column values).
-    std::vector<std::vector<Handle>> query(const std::string& src) {
+    // Run the query; returns the result rows, each a Kirito List of column values. The List wrapper roots its
+    // row (and so every column value, computed or read) for as long as the caller keeps it.
+    std::vector<List> query(const std::string& src) {
         Parser p(src);
         auto q = p.parseSelect();
         auto it = tables_.find(q.table);
         if (it == tables_.end()) throw std::runtime_error("sql: unknown table '" + q.table + "'");
-        std::vector<std::vector<Handle>> out;
-        RootScope rs(vm_);
-        for (Handle rowH : it->second) {
-            Handle rowR = rs.add(rowH);
-            if (!q.whereUdf.empty()) {
-                Handle predResult = callUdf(rs, q.whereUdf, rowR);
-                if (!Value(vm_, predResult).truthy()) continue;
-            }
-            std::vector<Handle> row;
+        std::vector<List> out;
+        for (const PinnedHandle& source : it->second) {
+            Value r = source.value();
+            if (!q.whereUdf.empty() && !callUdf(q.whereUdf, r).truthy()) continue;
+            List row(vm_);
             for (const auto& proj : q.projections) {
-                if (proj.udf.empty()) {
-                    Value r(vm_, rowR);
-                    row.push_back(r.get(proj.column).handle());
-                } else {
-                    row.push_back(callUdf(rs, proj.udf, rowR));
-                }
+                if (proj.udf.empty()) row.push(r.get(proj.column));
+                else                  row.push(callUdf(proj.udf, r));
             }
             out.push_back(std::move(row));
         }
@@ -144,20 +138,20 @@ private:
         std::string s_; std::size_t i_ = 0;
     };
 
-    Handle callUdf(RootScope& rs, const std::string& name, Handle rowH) {
+    Value callUdf(const std::string& name, const Value& row) const {
         auto it = udfs_.find(name);
         if (it == udfs_.end()) throw std::runtime_error("sql: unknown UDF '" + name + "'");
-        std::array<Handle, 1> args{rowH};
-        return rs.add(vm_.arena().deref(it->second).call(vm_, args));
+        return it->second.value().call({row});   // roots its argument and its result
     }
 
     KiritoVM& vm_;
     std::unordered_map<std::string, Table> tables_;
-    std::unordered_map<std::string, Handle> udfs_;
+    std::unordered_map<std::string, PinnedHandle> udfs_;
 };
 
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
     SqlEngine sql(vm);
 
     // Build a `people` table: three rows with name (String) + age (Integer) + city (String).
@@ -166,7 +160,7 @@ int main() {
         d.set("name", Value(vm, n));
         d.set("age",  Value(vm, a));
         d.set("city", Value(vm, c));
-        return d.handle();
+        return PinnedHandle(d);   // pinned before the next row allocates
     };
     sql.registerTable("people", {row("Ada", 36, "London"),
                                  row("Alan", 41, "Manchester"),
@@ -174,7 +168,8 @@ int main() {
                                  row("Linus", 54, "Portland")});
 
     // UDFs written in Kirito.
-    auto compile = [&](const char* s) { return vm.runSource(s); };
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* s) { return Value::adopting(vm, vm.runSource(s)); };
     sql.registerUdf("upper_name", compile("Function(r): return r[\"name\"].upper()\n"));
     sql.registerUdf("age_bucket", compile(R"KI(
 Function(r):
@@ -192,16 +187,18 @@ Function(r):
         auto rows = sql.query("SELECT name, age FROM people");
         CHECK(rows.size() == 4);
         CHECK(rows[0].size() == 2);
-        CHECK(Value(vm, rows[0][0]).asStringRef("") == "Ada");
-        CHECK(Value(vm, rows[0][1]).asInt("") == 36);
+        CHECK(rows[0][0].asStringRef("") == "Ada");
+        CHECK(rows[0][1].asInt("") == 36);
+        CHECK(rows[3][0].asStringRef("") == "Linus");   // table order is kept
+        CHECK(rows[3][1].asInt("") == 54);
     }
 
     // --- SELECT upper_name(*), age_bucket(*) FROM people WHERE is_senior(*)
     {
         auto rows = sql.query("SELECT upper_name(*), age_bucket(*) FROM people WHERE is_senior(*)");
         CHECK(rows.size() == 1);       // Grace only
-        CHECK(Value(vm, rows[0][0]).asStringRef("") == "GRACE");
-        CHECK(Value(vm, rows[0][1]).asStringRef("") == "senior");
+        CHECK(rows[0][0].asStringRef("") == "GRACE");
+        CHECK(rows[0][1].asStringRef("") == "senior");
     }
 
     // --- SELECT name FROM people WHERE from_UK(*)
@@ -209,7 +206,7 @@ Function(r):
         auto rows = sql.query("SELECT name FROM people WHERE from_UK(*)");
         CHECK(rows.size() == 2);
         std::vector<std::string> got;
-        for (auto& r : rows) got.push_back(Value(vm, r[0]).asStringRef(""));
+        for (auto& r : rows) got.push_back(r[0].asStringRef(""));
         std::vector<std::string> want{"Ada", "Alan"};
         CHECK(got == want);
     }
@@ -221,22 +218,51 @@ Function(r):
     }
 
     // --- adversarial: unknown table + unknown UDF + missing WHERE-udf + parse errors ----
-    CHECK_THROWS(sql.query("SELECT name FROM nobody"));
-    CHECK_THROWS(sql.query("SELECT bogus_udf(*) FROM people"));
-    CHECK_THROWS(sql.query("SELECT name FROM people WHERE unknown_pred(*)"));
-    CHECK_THROWS(sql.query("SELECT FROM people"));
-    CHECK_THROWS(sql.query("SELECT name FROM"));
+    CHECK_THROWS_MSG(sql.query("SELECT name FROM nobody"), "sql: unknown table 'nobody'");
+    CHECK_THROWS_MSG(sql.query("SELECT bogus_udf(*) FROM people"), "sql: unknown UDF 'bogus_udf'");
+    CHECK_THROWS_MSG(sql.query("SELECT name FROM people WHERE unknown_pred(*)"), "sql: unknown UDF 'unknown_pred'");
+    // "FROM" is read as a column name, so the keyword check then meets "people".
+    CHECK_THROWS_MSG(sql.query("SELECT FROM people"), "sql: expected keyword FROM at pos 18");
+    CHECK_THROWS_MSG(sql.query("SELECT name FROM"), "sql: expected identifier at pos 16");
+    CHECK_THROWS_MSG(sql.query("SELECT name FROM people extra"), "sql: trailing input at pos 24");
+    CHECK_THROWS_MSG(sql.query("SELECT name FROM people WHERE is_senior"), "sql: expected '('");
+    CHECK_THROWS_MSG(sql.query("SELECT upper_name(name) FROM people"), "sql: expected '*'");
+    // A projected column the rows lack fails in the Dict lookup.
+    CHECK_THROWS_MSG(sql.query("SELECT salary FROM people"), "Dict has no key 'salary'");
+
+    // --- a WHERE that matches nothing gives no rows ----
+    sql.registerUdf("never", compile("Function(r): return False\n"));
+    CHECK(sql.query("SELECT name FROM people WHERE never(*)").empty());
+
+    // --- an empty table gives no rows, and runs no UDF ----
+    sql.registerTable("empty", {});
+    CHECK(sql.query("SELECT bogus_udf(*) FROM empty").empty());
 
     // --- a UDF that throws surfaces the message ----
     sql.registerUdf("kaboom", compile("Function(r): throw \"bang\"\n"));
-    CHECK_THROWS(sql.query("SELECT kaboom(*) FROM people"));
+    // A Kirito `throw <value>` reaching C++ through Value::call is a KiritoThrow (not a KiritoError): its what() is a
+    // fixed label and the payload is t.value, rooted here before stringify allocates.
+    {
+        std::string payload = "<not thrown>";
+        try {
+            (void)sql.query("SELECT kaboom(*) FROM people");
+        } catch (const KiritoError& e) {
+            payload = std::string("KiritoError: ") + e.what();
+        } catch (const KiritoThrow& t) {
+            RootScope rs(vm);
+            rs.add(t.value);
+            payload = vm.stringify(t.value);
+        }
+        CHECK(payload == "bang");
+    }
 
     // --- register a NEW UDF and re-run — no restart needed ----
     sql.registerUdf("name_length", compile("Function(r): return len(r[\"name\"])\n"));
     {
         auto rows = sql.query("SELECT name_length(*) FROM people");
         CHECK(rows.size() == 4);
-        CHECK(Value(vm, rows[0][0]).asInt("") == 3);   // "Ada" == 3
+        CHECK(rows[0][0].asInt("") == 3);   // "Ada" == 3
+        CHECK(rows[2][0].asInt("") == 5);   // "Grace" == 5
     }
 
     return RUN_TESTS();

@@ -9,12 +9,17 @@
 var io = import("io")
 var path = import("path")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -123,17 +128,17 @@ assert b0.tell() == 0, "BytesIO.read(0) does not advance the cursor"
 # A NUL byte would truncate the path at the OS boundary, so it is rejected up front (not silently
 # opening a shorter path). Same guard on the filesystem-touching path.* entries.
 var nul = "a" + chr(0) + "b"
-assert raises(Function(): return io.open(nul, "r")), "io.open rejects a NUL in the path"
-assert raises(Function(): return path.exists(nul)), "path.exists rejects a NUL"
-assert raises(Function(): return path.getsize(nul)), "path.getsize rejects a NUL"
-assert raises(Function(): return path.splitext(nul)), "path.splitext rejects a NUL"
+assert raises(Function(): return io.open(nul, "r"), "open: embedded NUL byte in path"), "io.open rejects a NUL in the path"
+assert raises(Function(): return path.exists(nul), "path: embedded NUL byte in path"), "path.exists rejects a NUL"
+assert raises(Function(): return path.getsize(nul), "path: embedded NUL byte in path"), "path.getsize rejects a NUL"
+assert raises(Function(): return path.splitext(nul), "path: embedded NUL byte in path"), "path.splitext rejects a NUL"
 
 # ============================================================ open() of a missing file for read
 var ghost = P("does_not_exist_zzz.txt")
 discard path.remove(ghost, missingok = True)
 assert raises_msg(Function(): return io.open(ghost, "r"), "could not open file"), "open missing (r) raises"
 # r+ does NOT create a missing file (in|out without trunc) and leaves nothing behind.
-assert raises(Function(): return io.open(ghost, "r+")), "open missing (r+) raises"
+assert raises(Function(): return io.open(ghost, "r+"), "could not open file '"), "open missing (r+) raises"
 assert not path.exists(ghost), "a failed r+ open created nothing"
 
 # ============================================================ duck-typed streams (write / readline)
@@ -174,8 +179,8 @@ with io.open(wl, "w") as f:
 with io.open(wl, "r") as f:
     assert f.read() == "abc", "writelines over a String writes each character"
 with io.open(wl, "w") as f:
-    assert raises(Function(): return f.writelines(42)), "writelines rejects a non-iterable"
-    assert raises(Function(): return f.writelines([1, 2])), "writelines rejects non-String/Bytes items"
+    assert raises(Function(): return f.writelines(42), "writelines: argument must be iterable, got 'Integer'"), "writelines rejects a non-iterable"
+    assert raises(Function(): return f.writelines([1, 2]), "writelines expects a String or Bytes"), "writelines rejects non-String/Bytes items"
 
 # ============================================================ binary round-trip incl. NUL + high bytes
 var bin = P("blob.bin")
@@ -237,7 +242,7 @@ assert path.join("a", "") == "a/", "a trailing empty component still emits one s
 assert path.join("a", "", "b") == "a/b", "an empty middle component collapses"
 assert path.join("solo") == "solo", "a single component is itself"
 assert raises_msg(Function(): return path.join(), "at least one"), "join() with no parts throws"
-assert raises(Function(): return path.join("a", 5)), "join rejects a non-String part"
+assert raises(Function(): return path.join("a", 5), "join expected String, got 'Integer'"), "join rejects a non-String part"
 
 # ============================================================ splitext: dotfiles + trailing dot
 assert path.splitext("archive.tar.gz") == ["archive.tar", ".gz"], "splitext takes only the last ext"
@@ -260,7 +265,7 @@ assert path.exists(ghost) == False, "exists is tolerant (missing -> False)"
 assert path.isfile(ghost) == False, "isfile is tolerant"
 assert path.isdir(ghost) == False, "isdir is tolerant"
 assert raises_msg(Function(): return path.getsize(ghost), "getsize"), "getsize on a missing path throws"
-assert raises(Function(): return path.getsize(root)), "getsize on a directory throws (not a regular file)"
+assert raises(Function(): return path.getsize(root), "getsize: '"), "getsize on a directory throws (not a regular file)"
 # listdir / walk are tolerant on a missing dir AND on a plain file (a non-directory lists as []).
 assert path.listdir(ghost) == [], "listdir of a missing dir is []"
 assert path.listdir(qf) == [], "listdir of a file (not a dir) is [] (tolerant)"
@@ -278,7 +283,7 @@ assert path.isdir(P("deep/nested/leaf")), "the nested tree exists"
 # mkdir under a FILE parent throws (the parent isn't a directory).
 var afile = P("afile")
 io.open(afile, "w").close()
-assert raises(Function(): return path.mkdir(path.join(afile, "sub"))), "mkdir under a file parent throws"
+assert raises(Function(): return path.mkdir(path.join(afile, "sub")), "mkdir: '"), "mkdir under a file parent throws"
 
 # remove: strict by default, deletes a file OR an empty directory, returns the did-it Bool.
 var rmf = path.join(md, "gone.txt")
@@ -295,7 +300,7 @@ assert not path.exists(emptyd), "the empty directory is gone"
 var full = P("fulldir")
 discard path.mkdir(full)
 io.open(path.join(full, "x"), "w").close()
-assert raises(Function(): return path.remove(full)), "remove of a non-empty directory throws"
+assert raises(Function(): return path.remove(full), "remove: '"), "remove of a non-empty directory throws"
 
 # rmtree: recursive delete of a tree OR a single file; same strict/missingok/Bool contract.
 assert path.rmtree(full) == True, "rmtree a non-empty tree -> True"

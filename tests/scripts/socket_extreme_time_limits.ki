@@ -16,5 +16,5 @@ for seconds in [1e10, 1e30, Float("inf"), 2 ** 62]:
 pair[0].settimeout(1e-9)
 try:
     discard pair[0].recv()
-catch:
-    io.print("recv timed out")
+catch as e:
+    io.print(e)

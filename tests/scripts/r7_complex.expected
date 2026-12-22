@@ -1,1 +1,25 @@
 r7_complex: 126 checks passed
+threw: log: math domain error (logarithm of zero)
+threw: log10: math domain error (logarithm of zero)
+threw 2 times: atanh: math domain error (atanh of ±1)
+threw 3 times: complex pow: zero to a negative or complex power
+threw: type 'Integer' does not support the binary operator '+' with 'Complex'
+threw: type 'Float' does not support the binary operator '-' with 'Complex'
+threw: type 'Integer' does not support the binary operator '*' with 'Complex'
+threw: type 'Integer' does not support the binary operator '/' with 'Complex'
+threw 2 times: complex division by zero
+threw: determinant requires a square ComplexMatrix
+threw: inverse requires a square ComplexMatrix
+threw: trace requires a square ComplexMatrix
+threw: matrix is singular (no inverse)
+threw: ComplexMatrix +/- requires matrices of equal shape
+threw: ComplexMatrix multiply: inner dimensions differ
+threw: complex.zeros: dimensions must be non-negative
+threw: complex.ones: dimensions must be non-negative
+threw: complex.identity: dimension must be non-negative
+threw: Matrix rows must have equal length
+threw 3 times: ComplexMatrix index out of range
+threw: type 'Integer' does not support the binary operator '*' with 'ComplexMatrix'
+threw: dot requires vectors of equal length
+threw: cross is only defined for two 3-element vectors
+threw: dot requires vectors (a 1×n or n×1 ComplexMatrix)

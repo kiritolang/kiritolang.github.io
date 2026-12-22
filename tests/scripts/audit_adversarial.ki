@@ -4,6 +4,13 @@
 # Prints "OK adversarial-audit" if every probe passes; the assert prints the failed claim.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -11,14 +18,6 @@ var overflows = Function(thunk, expression: String) -> Bool:
         discard thunk()
     catch as e:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
-    return False
-
-# True iff calling `thunk` throws — for asserting domain/edge errors now throw instead of NaN/inf.
-var throws = Function(thunk) -> Bool:
-    try:
-        discard thunk()
-    catch as e:
-        return True
     return False
 
 # --- INTEGER + arithmetic edges -----------------------------------------------------------------
@@ -33,24 +32,9 @@ assert 1 / 2 == 0.5, "/ always yields Float"
 assert type(1 / 1) == "Float", "/ returns Float even when divisible"
 assert type(4 // 2) == "Integer", "// of two ints is Integer"
 # division by zero
-var threw = False
-try:
-    discard 1 / 0
-catch as e:
-    threw = "division" in e or "zero" in e
-assert threw, "1/0 throws with a clear message"
-threw = False
-try:
-    discard 1 // 0
-catch as e:
-    threw = True
-assert threw, "1//0 throws"
-threw = False
-try:
-    discard 5 % 0
-catch as e:
-    threw = True
-assert threw, "5%0 throws"
+io.print("1/0 throws with a clear message", "->", failswith(Function(): return 1 / 0))
+io.print("1//0 throws", "->", failswith(Function(): return 1 // 0))
+io.print("5%0 throws", "->", failswith(Function(): return 5 % 0))
 
 # --- FLOAT edges --------------------------------------------------------------------------------
 var inf = 1e308 * 10           # overflow -> inf
@@ -61,52 +45,25 @@ var bits = import("bits")
 assert math.isinf(inf) and math.isnan(inf - inf), "isinf/isnan classify edges"
 assert 0.0 == -0.0, "+0 == -0"
 assert 1.5e3 == 1500.0 and 2e-3 == 0.002, "scientific notation"
-threw = False
-try:
-    discard Integer(1e100)
-catch as e:
-    threw = "Float" in e or "range" in e or "convert" in e
-assert threw, "Integer(huge Float) throws"
-threw = False
-try:
-    discard Integer(0.0/0.0)
-catch as e:
-    threw = True
-assert threw, "Integer(NaN) throws"
+io.print("Integer(huge Float) throws", "->", failswith(Function(): return Integer(1e100)))
+# (0.0/0.0 would throw "division by zero" before Integer ran: the NaN has to come from math.nan)
+io.print("Integer(NaN) throws", "->", failswith(Function(): return Integer(math.nan)))
+io.print("Integer(inf) throws", "->", failswith(Function(): return Integer(math.inf)))
+io.print("Integer(-inf) throws", "->", failswith(Function(): return Integer(-math.inf)))
 
 # --- LIST: negative indices, slicing, mutation during iteration -------------------------------
 var xs = [10, 20, 30, 40, 50]
 assert xs[-1] == 50 and xs[-5] == 10, "negative indices"
-threw = False
-try:
-    discard xs[-6]
-catch as e:
-    threw = True
-assert threw, "out-of-range negative index"
-threw = False
-try:
-    discard xs[100]
-catch as e:
-    threw = True
-assert threw, "out-of-range positive index"
+io.print("out-of-range negative index", "->", failswith(Function(): return xs[-6]))
+io.print("out-of-range positive index", "->", failswith(Function(): return xs[100]))
 assert xs[1:4] == [20, 30, 40], "slice"
 assert xs[::-1] == [50, 40, 30, 20, 10], "reverse slice"
 assert xs[10:20] == [], "out-of-range slice is empty"
-threw = False
-try:
-    var bad = xs[::0]
-catch as e:
-    threw = "step" in e or "zero" in e
-assert threw, "slice step 0 throws"
+io.print("slice step 0 throws", "->", failswith(Function(): return xs[::0]))
 
 # list methods edge cases
 assert [].count(5) == 0, "count empty returns 0"
-threw = False
-try:
-    discard [].index(5)
-catch as e:
-    threw = True
-assert threw, "index on empty throws"
+io.print("index on empty throws", "->", failswith(Function(): return [].index(5)))
 var ys = [1, 2, 3]
 ys.insert(100, 99)            # past end -> append
 assert ys == [1, 2, 3, 99], "insert past end -> append"
@@ -121,12 +78,7 @@ v.pop(0)
 assert v == [2, 3], "pop(0) removes first"
 
 # huge repetition is guarded
-threw = False
-try:
-    discard [1] * 100000000000
-catch as e:
-    threw = "large" in e or "huge" in e or "Memory" in e or "too" in e or "size" in e
-assert threw, "huge list repeat throws (not OOM)"
+io.print("huge list repeat throws (not OOM)", "->", failswith(Function(): return [1] * 100000000000))
 
 # stable sort preserves equal-element order
 var pairs = [[3, "a"], [1, "b"], [3, "c"], [2, "d"]]
@@ -152,12 +104,7 @@ assert "**hi**".strip("*") == "hi", "strip(chars)"
 assert "  hi  ".lstrip() == "hi  " and "  hi  ".rstrip() == "  hi", "lstrip/rstrip"
 # split/join
 assert ",,,".split(",") == ["", "", "", ""], "split preserves empty fields"
-threw = False
-try:
-    var bad = "abc".split("")
-catch as e:
-    threw = "empty" in e or "separator" in e
-assert threw, "split empty sep throws"
+io.print("split empty sep throws", "->", failswith(Function(): return "abc".split("")))
 # replace count
 assert "aaaa".replace("a", "b") == "bbbb", "replace all"
 assert "aaaa".replace("a", "b", 2) == "bbaa", "replace count"
@@ -165,12 +112,7 @@ assert "aaaa".replace("a", "b", 2) == "bbaa", "replace count"
 assert "abcabc".find("bc") == 1, "find first"
 assert "abcabc".rfind("bc") == 4, "rfind last"
 assert "abc".find("xyz") == -1, "find absent -> -1"
-threw = False
-try:
-    discard "abc".index("xyz")
-catch as e:
-    threw = True
-assert threw, "index absent throws"
+io.print("index absent throws", "->", failswith(Function(): return "abc".index("xyz")))
 # format spec edges
 assert format(3.14159, ".2f") == "3.14", "float format"
 assert format(255, "08b") == "11111111", "binary format"
@@ -178,12 +120,7 @@ assert format(255, "#x") == "0xff", "alternate hex"
 assert format(-42, "+05d") == "-0042", "signed width"
 assert format(1234, ",") == "1,234", "thousands separator"
 # string repetition guard
-threw = False
-try:
-    discard "x" * 100000000000
-catch as e:
-    threw = True
-assert threw, "huge string repeat throws"
+io.print("huge string repeat throws", "->", failswith(Function(): return "x" * 100000000000))
 
 # --- DICT: ordering preservation, key types, iteration --------------------------------------
 var d = {"a": 1, "b": 2, "c": 3}
@@ -201,20 +138,10 @@ assert {"k": 5}.get("k") == 5, "get existing"
 assert {"k": 5}.get("missing", 99) == 99, "get default"
 assert {"k": 5}.get("missing") == None, "get None default"
 # pop default
-threw = False
-try:
-    discard {"k": 5}.pop("missing")
-catch as e:
-    threw = True
-assert threw, "pop missing without default throws"
+io.print("pop missing without default throws", "->", failswith(Function(): return {"k": 5}.pop("missing")))
 assert {"k": 5}.pop("missing", "fallback") == "fallback", "pop with default"
 # unhashable key
-threw = False
-try:
-    var bad = {[1, 2]: "x"}
-catch as e:
-    threw = "hashable" in e or "unhashable" in e or "key" in e
-assert threw, "List as Dict key throws"
+io.print("List as Dict key throws", "->", failswith(Function(): return {[1, 2]: "x"}))
 
 # --- SET: math operations + edge cases ----------------------------------------------------
 var a = Set([1, 2, 3])
@@ -230,86 +157,36 @@ assert Set([1]).isdisjoint(Set([2, 3])), "isdisjoint"
 var s2 = Set([1, 2, 3])
 s2.discard(99)              # no-op
 assert s2 == Set([1, 2, 3]), "discard missing is no-op"
-threw = False
-try:
-    Set([1]).remove(99)
-catch as e:
-    threw = True
-assert threw, "remove missing throws"
+io.print("remove missing throws", "->", failswith(Function(): return Set([1]).remove(99)))
 
 # --- BYTES adversarial -----------------------------------------------------------------------
 assert Bytes(0) == Bytes(), "0 zero bytes is empty"
-threw = False
-try:
-    discard Bytes([256])
-catch as e:
-    threw = True
-assert threw, "Bytes([256]) throws"
-threw = False
-try:
-    discard Bytes([-1])
-catch as e:
-    threw = True
-assert threw, "Bytes([-1]) throws"
-threw = False
-try:
-    discard Bytes([0.5])
-catch as e:
-    threw = True
-assert threw, "Bytes([Float]) throws"
-threw = False
-try:
-    discard Bytes("héllo".encode("latin-1"))
-catch as e:
-    threw = True or threw          # this might actually succeed; latin-1 ok
+io.print("Bytes([256]) throws", "->", failswith(Function(): return Bytes([256])))
+io.print("Bytes([-1]) throws", "->", failswith(Function(): return Bytes([-1])))
+io.print("Bytes([Float]) throws", "->", failswith(Function(): return Bytes([0.5])))
 assert "héllo".encode("latin-1") == Bytes([104, 233, 108, 108, 111]), "latin-1 of é"
-threw = False
-try:
-    discard "€".encode("latin-1")
-catch as e:
-    threw = True
-assert threw, "code-point > 255 in latin-1 throws"
-threw = False
-try:
-    discard Bytes([200]).decode("ascii")
-catch as e:
-    threw = True
-assert threw, "byte > 127 in ascii decode throws"
+io.print("code-point > 255 in latin-1 throws", "->", failswith(Function(): return "€".encode("latin-1")))
+io.print("byte > 127 in ascii decode throws", "->", failswith(Function(): return Bytes([200]).decode("ascii")))
 # hex round-trip
 assert fromhex(Bytes([0, 1, 254, 255]).hex()) == Bytes([0, 1, 254, 255]), "hex roundtrip"
-threw = False
-try:
-    discard fromhex("abc")
-catch as e:
-    threw = "odd" in e or "length" in e
-assert threw, "fromhex odd-length throws"
-threw = False
-try:
-    discard fromhex("xy")
-catch as e:
-    threw = True
-assert threw, "fromhex non-hex throws"
+io.print("fromhex odd-length throws", "->", failswith(Function(): return fromhex("abc")))
+io.print("fromhex non-hex throws", "->", failswith(Function(): return fromhex("xy")))
 # Bytes immutability
 var bm = Bytes([1, 2, 3])
-threw = False
-try:
-    bm[0] = 99
-catch as e:
-    threw = True
-assert threw, "Bytes is immutable (no item assignment)"
+io.print("Bytes is immutable (no item assignment)", "->", failswith(Function(): bm[0] = 99))
 
 # --- MATH module ----------------------------------------------------------------------------
 assert math.sqrt(0) == 0.0, "sqrt(0)"
 assert math.sqrt(4) == 2.0, "sqrt(4)"
 # sqrt of a negative THROWS a math domain error (use complex.sqrt for the principal root)
-assert throws(Function(): return math.sqrt(-1)), "sqrt(-1) throws"
+io.print("sqrt(-1) throws", "->", failswith(Function(): return math.sqrt(-1)))
 # transcendental edges
 assert math.exp(0) == 1.0, "exp(0)"
 assert math.log(1) == 0.0, "log(1)"
 assert math.log(math.e) == 1.0, "log(e)"
 # domain errors throw (no silent -inf/NaN): log of a non-positive argument
-assert throws(Function(): return math.log(0)), "log(0) throws"
-assert throws(Function(): return math.log(-1)), "log(-1) throws"
+io.print("log(0) throws", "->", failswith(Function(): return math.log(0)))
+io.print("log(-1) throws", "->", failswith(Function(): return math.log(-1)))
 # trig
 assert math.sin(0) == 0.0 and math.cos(0) == 1.0, "sin(0)=0, cos(0)=1"
 # floor / ceil / trunc
@@ -321,12 +198,7 @@ assert math.gcd(12, 18) == 6 and math.lcm(4, 6) == 12, "gcd/lcm"
 assert math.gcd(0, 5) == 5, "gcd(0, x) = x"
 # factorial
 assert math.factorial(0) == 1 and math.factorial(5) == 120, "factorial"
-threw = False
-try:
-    discard math.factorial(-1)
-catch as e:
-    threw = True
-assert threw, "factorial(-1) throws"
+io.print("factorial(-1) throws", "->", failswith(Function(): return math.factorial(-1)))
 
 # --- JSON --------------------------------------------------------------------------------
 var json = import("json")
@@ -342,12 +214,7 @@ assert json.loads("1.5e3") == 1500.0, "scientific notation in json"
 assert json.loads("-0") == -0, "negative zero"
 # malformed
 for bad in ["{", "[1, 2,", '"unterminated', "{\"k\":}", "tru"]:
-    threw = False
-    try:
-        discard json.loads(bad)
-    catch as e:
-        threw = "JSON" in e or "parse" in e or "expected" in e
-    assert threw, "malformed JSON throws: " + bad
+    io.print("malformed JSON throws: ", "->", failswith(Function(): return json.loads(bad)))
 # round-trip
 var doc = {"a": [1, 2, 3], "b": {"nested": True}, "c": None}
 assert json.loads(json.dumps(doc)) == doc, "json round-trip"
@@ -377,18 +244,9 @@ assert zlib.decompress(zlib.compress(bin)) == bin, "zlib bytes round-trip"
 assert gzip.decompress(gzip.compress(bin)) == bin, "gzip bytes round-trip"
 assert type(gzip.compress("x")) == "Bytes", "gzip String -> Bytes"
 assert type(gzip.compress(Bytes([1]))) == "Bytes", "gzip Bytes -> Bytes"
-threw = False
-try:
-    discard gzip.decompress(Bytes([0, 1, 2, 3]))
-catch as e:
-    threw = True
-assert threw, "gzip bad magic throws"
-threw = False
-try:
-    discard zlib.decompress("not zlib")
-catch as e:
-    threw = True
-assert threw, "zlib garbage throws"
+io.print("gzip too short throws", "->", failswith(Function(): return gzip.decompress(Bytes([0, 1, 2, 3]))))
+io.print("gzip bad magic throws", "->", failswith(Function(): return gzip.decompress(Bytes(List(range(20))))))
+io.print("zlib garbage throws", "->", failswith(Function(): return zlib.decompress("not zlib")))
 
 # --- REGEX --------------------------------------------------------------------------
 var regex = import("regex")
@@ -409,18 +267,8 @@ assert regex.sub("\\d", Function(m): return "*", "ab1c2d3") == "ab*c*d*", "sub w
 var mn = regex.search("(?P<name>\\w+)", "abc")
 assert mn.group("name") == "abc", "named group"
 # rejection: backreferences and lookarounds not allowed
-threw = False
-try:
-    discard regex.compile("(a)\\1")
-catch as e:
-    threw = "backref" in e or "support" in e
-assert threw, "backreference rejected"
-threw = False
-try:
-    discard regex.compile("(?=a)b")
-catch as e:
-    threw = "lookahead" in e or "lookaround" in e or "support" in e
-assert threw, "lookahead rejected"
+io.print("backreference rejected", "->", failswith(Function(): return regex.compile("(a)\\1")))
+io.print("lookahead rejected", "->", failswith(Function(): return regex.compile("(?=a)b")))
 
 # --- BUILTINS ---------------------------------------------------------------------------
 assert sum([1, 2, 3]) == 6, "sum"
@@ -442,19 +290,9 @@ assert List(zip([1, 2, 3], [4, 5])) == [[1, 4], [2, 5]], "zip stops at shortest"
 assert range(0) == [] and range(5) == [0, 1, 2, 3, 4], "range"
 assert range(1, 10, 2) == [1, 3, 5, 7, 9], "range step"
 assert range(10, 0, -2) == [10, 8, 6, 4, 2], "range negative step"
-threw = False
-try:
-    discard range(0, 10, 0)
-catch as e:
-    threw = True
-assert threw, "range step 0 throws"
+io.print("range step 0 throws", "->", failswith(Function(): return range(0, 10, 0)))
 # huge range guarded
-threw = False
-try:
-    discard range(0, 100000000000)
-catch as e:
-    threw = True
-assert threw, "huge range throws"
+io.print("huge range throws", "->", failswith(Function(): return range(0, 100000000000)))
 # divmod
 assert divmod(7, 2) == [3, 1] and divmod(-7, 2) == [-4, 1], "divmod with floor semantics"
 # pow with mod
@@ -469,12 +307,7 @@ assert bits.shr(-1, 1) == -1, "shr of -1 stays -1 (arithmetic shift)"
 # ord/chr
 assert ord("A") == 65 and chr(65) == "A", "ord/chr ASCII"
 assert ord("€") == 8364 and chr(8364) == "€", "ord/chr non-ASCII"
-threw = False
-try:
-    discard ord("ab")
-catch as e:
-    threw = True
-assert threw, "ord of multi-char throws"
+io.print("ord of multi-char throws", "->", failswith(Function(): return ord("ab")))
 # type
 assert type(1) == "Integer" and type(1.0) == "Float" and type("x") == "String", "type names"
 assert type(None) == "None" and type(True) == "Bool", "None/Bool types"
@@ -487,12 +320,7 @@ assert Integer("42") == 42 and Integer("0xFF") == 255, "Integer parses hex"
 assert Integer("0o17") == 15 and Integer("0b1010") == 10, "Integer parses oct/bin"
 assert Float("1.5e3") == 1500.0, "Float parses scientific"
 assert Float("inf") > 1e300 and Float("-inf") < -1e300, "Float parses inf"
-threw = False
-try:
-    discard Integer("not a number")
-catch as e:
-    threw = "convert" in e or "Integer" in e
-assert threw, "Integer parse fail throws"
+io.print("Integer parse fail throws", "->", failswith(Function(): return Integer("not a number")))
 assert Bool("") == False and Bool("x") == True, "Bool truthiness"
 assert Bool(0) == False and Bool(1) == True, "Bool Integer truthiness"
 assert Bool([]) == False and Bool([0]) == True, "Bool collection truthiness"
@@ -519,12 +347,7 @@ while i < 1000:
     i = i + 1
 assert allinrange, "randint stays in range"
 # choice on empty
-threw = False
-try:
-    discard random.Random().choice([])
-catch as e:
-    threw = "empty" in e or "choice" in e
-assert threw, "choice on empty throws"
+io.print("choice on empty throws", "->", failswith(Function(): return random.Random().choice([])))
 
 # --- TIME determinism + DateTime equality ---------------------------------------------
 var time = import("time")

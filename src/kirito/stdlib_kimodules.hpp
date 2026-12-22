@@ -16,6 +16,13 @@ var count = Function(start: [Integer, Float] = 0, step: [Integer, Float] = 1, st
     # Bounded count: requires stop (unbounded would never return a List). Returns [start, start+step, ...).
     if stop == None:
         throw "itertools.count needs a stop bound (no lazy generators)"
+    # NaN compares False with everything, so it would end the count at once, silently.
+    if start != start:
+        throw "itertools.count: start must not be NaN"
+    if step != step:
+        throw "itertools.count: step must not be NaN"
+    if stop != stop:
+        throw "itertools.count: stop must not be NaN"
     if step == 0:
         throw "itertools.count step must not be zero"
     # In Floats: `stop - start` of two Integers may itself leave the Integer range.
@@ -2678,8 +2685,8 @@ inline constexpr std::string_view xml = R"KI(
 # via an `Element` tree: `.tag`, `.attrib`, `.text`, `.children`, with `find`/`findall`/`get`.
 
 # --- entity (un)escaping ------------------------------------------------------------------------
-# Strict numeric-entity parsers: return -1 (not garbage, not an exception) on an empty or malformed
-# body, or one past the max code point — so a bad numeric entity can be kept verbatim (XML leniency).
+# Numeric-entity parsers: -1 for an empty or malformed body (kept verbatim: XML leniency); a value past
+# U+10FFFF stops at 1114112 (it is refused as a character XML forbids, below).
 var _parsehex = Function(s):
     if len(s) == 0:
         return -1
@@ -2694,13 +2701,7 @@ var _parsehex = Function(s):
             d = ord(c) - ord("A") + 10
         if d < 0:
             return -1
-        v = v * 16 + d
-        if v > 1114111:
-            return -1
-    # Surrogate code points (0xD800-0xDFFF) are not valid scalar values; chr() throws on them, which
-    # would break the lenient parser's never-crash contract. Reject -> the ref is kept verbatim.
-    if v >= 55296 and v <= 57343:
-        return -1
+        v = min(v * 16 + d, 1114112)
     return v
 
 var _parsedec = Function(s):
@@ -2710,13 +2711,18 @@ var _parsedec = Function(s):
     for c in s:
         if c < "0" or c > "9":
             return -1
-        v = v * 10 + (ord(c) - ord("0"))
-        if v > 1114111:
-            return -1
-    # Surrogate code points (0xD800-0xDFFF) would throw in chr(); reject so the ref is kept verbatim.
-    if v >= 55296 and v <= 57343:
-        return -1
+        v = min(v * 10 + (ord(c) - ord("0")), 1114112)
     return v
+
+# XML 1.0 (2.2) allows tab, LF, CR and U+0020-U+D7FF, U+E000-U+FFFD, U+10000-U+10FFFF; nothing else may be written
+# or referenced, so a document holding it could not be read by another XML parser.
+var _allowed = Function(code) -> Bool:
+    if code < 32:
+        return code == 9 or code == 10 or code == 13
+    return code <= 55295 or (code >= 57344 and code <= 65533) or (code >= 65536 and code <= 1114111)
+
+var _codename = Function(code) -> String:
+    return "a code point beyond U+10FFFF" if code > 1114111 else "U+" + format(code, "04X")
 
 var _ENTITIES = {"lt": "<", "gt": ">", "amp": "&", "quot": "\"", "apos": "'"}
 
@@ -2726,7 +2732,11 @@ var _entity = Function(ent):
         return _ENTITIES.get(ent)
     var hex = ent.startswith("#x") or ent.startswith("#X")
     var code = _parsehex(ent[2:]) if hex else _parsedec(ent[1:])
-    return chr(code) if code >= 0 else None
+    if code < 0:
+        return None
+    if not _allowed(code):
+        throw "xml: the character reference '&" + ent + ";' names " + _codename(code) + ", a character XML 1.0 forbids"
+    return chr(code)
 
 var _decode = Function(s):
     # &lt; &gt; &amp; &quot; &apos; and numeric &#dd; / &#xHH;
@@ -2744,6 +2754,15 @@ var _decode = Function(s):
             out.append(value)
             out.append(piece[semi + 1:])
     return "".join(out)
+
+# The characters of _allowed's complement a String can hold (it cannot hold a surrogate).
+var _FORBIDDEN = List(map(chr, filter(Function(c): return not _allowed(c), range(32)))) + [chr(65534), chr(65535)]
+
+# Writing refuses what XML 1.0 forbids, so that what tostring returns is always a well-formed document.
+var _checkwritable = Function(s, where):
+    for c in _FORBIDDEN:
+        if c in s:
+            throw "xml.tostring: " + where + " holds " + _codename(ord(c)) + ", a character XML 1.0 forbids"
 
 # A raw CR would reach other parsers as a newline (XML 1.0 2.11), so it is written as a reference.
 var _escape = Function(s):
@@ -2830,12 +2849,16 @@ class Element:
                 var e = item[1]
                 var head = "<" + e.tag
                 for k in e.attrib.keys():
-                    head = head + " " + k + "=\"" + _escape_attr(String(e.attrib[k])) + "\""
+                    var value = String(e.attrib[k])
+                    _checkwritable(value, "the value of attribute '" + k + "'")
+                    head = head + " " + k + "=\"" + _escape_attr(value) + "\""
                 if len(e.children) == 0 and e.text == "":
                     out.append(head + " />")
                 else:
+                    _checkwritable(e.text, "the text of <" + e.tag + ">")
                     var work = [["str", head + ">"], ["str", _escape(e.text)]]
                     for c in e.children:
+                        _checkwritable(c.tail, "the text after <" + c.tag + ">")
                         work.append(["open", c])
                         work.append(["str", _escape(c.tail)])
                     work.append(["str", "</" + e.tag + ">"])
@@ -2984,9 +3007,7 @@ var _isnum = Function(s) -> Bool:
         return False
     return s.isdigit()
 
-# A single identifier char is [0-9A-Za-z-] (strictly ASCII, per semver.org / node-semver). Leading
-# zeros in a numeric identifier are deliberately tolerated here (normalized by Integer()) — see the
-# non-bug note in .audit/README.md; only genuinely out-of-alphabet chars are rejected.
+# A single identifier char is [0-9A-Za-z-] (strictly ASCII, per semver.org / node-semver).
 var _isident = Function(s) -> Bool:
     if len(s) == 0:
         return False
@@ -3005,7 +3026,14 @@ var clean = Function(s: String) -> String:
 
 # A numeric identifier (all digits) of version `s` as an Integer; the spec sets no limit, but the parts of a
 # parsed version are Integers.
+# SemVer 2.0 (items 2 and 9): a numeric identifier - MAJOR, MINOR, PATCH or an all-digit prerelease identifier -
+# has no leading zero ("0" itself is fine; build metadata may have them, item 10).
+var _noLeadingZero = Function(digits, s):
+    if len(digits) > 1 and digits[0] == "0":
+        throw "invalid version '" + s + "': numeric identifier '" + digits + "' has a leading zero"
+
 var _number = Function(digits, s) -> Integer:
+    _noLeadingZero(digits, s)
     try:
         return Integer(digits)
     catch as e:
@@ -3030,6 +3058,8 @@ var _split = Function(s):
             throw "invalid version '" + s + "': empty prerelease identifier"
         if not _isident(p):
             throw "invalid version '" + s + "': invalid prerelease identifier '" + p + "'"
+        if _isnum(p):
+            _noLeadingZero(p, s)
     for b in build:
         if len(b) == 0:
             throw "invalid version '" + s + "': empty build identifier"

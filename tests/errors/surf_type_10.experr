@@ -1,1 +1,1 @@
-type 'Float' does not support 'in'
+surf_type_10.ki:2:11: error: type 'Float' does not support 'in'

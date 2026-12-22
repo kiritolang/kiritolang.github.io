@@ -1,1 +1,26 @@
 r7_types: 135 checks passed
+threw: zero cannot be raised to a negative power
+threw: integer overflow: shl(1, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+threw: compare() reltol and abstol must be non-negative, got -1.0 and 0.0
+threw: compare() reltol and abstol must be non-negative, got 1e-09 and -1.0
+threw 2 times: NaN cannot be used as a Dict or Set key (it is never equal to itself)
+threw: can only repeat String by an Integer
+threw: index must be Integer, not 'Bool'
+threw: format: argument 1 is not used
+threw: repeated Bytes too large
+threw: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw: type 'List' does not support the binary operator '<' with 'Set'
+threw: type 'Set' does not support the binary operator '<' with 'List'
+threw: type 'Dict' does not support the binary operator '<' with 'Dict'
+threw: type 'List' takes exactly one index
+threw: type 'Dict' takes exactly one index
+threw: type 'Set' is not indexable
+threw: index out of range
+threw 2 times: unhashable type 'List'
+threw: type 'Integer' does not support the binary operator '*' with 'V'
+threw: type 'Integer' does not support the binary operator '+' with 'V'
+threw: 'BadLen'._len_ must return an Integer, got 'Float'
+threw: 'Bare' has no operator '_sub_'
+threw: 'Bare' has no operator '_lt_'
+threw: 'Bare' has no length
+threw: 'Bare' object is not indexable

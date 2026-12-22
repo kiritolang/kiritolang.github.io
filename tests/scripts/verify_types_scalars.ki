@@ -68,8 +68,8 @@ assert True != 1 and False != 0, "Bool != Integer (strong typing)"
 assert not (True == 1) and not (1 == True) and not (1.0 == True), "Bool not equal to numbers"
 assert raises_msg(Function(): return True + 1, "type 'Bool' does not support the binary operator"), "True + 1 is a type error"
 assert raises_msg(Function(): return 1 + True, "type 'Integer' does not support the binary operator '+' with 'Bool'"), "1 + True is a type error"
-assert raises(Function(): return True * 2), "True * 2 raises"
-assert raises(Function(): return True < False), "Bool has no ordering"
+assert raises_msg(Function(): return True * 2, "type 'Bool' does not support the binary operator '*' with 'Integer'"), "True * 2 raises"
+assert raises_msg(Function(): return True < False, "type 'Bool' does not support the binary operator '<' with 'Bool'"), "Bool has no ordering"
 # convert explicitly to count/sum truth values
 assert Integer(True) == 1 and Integer(False) == 0, "Integer(Bool)"
 assert Float(True) == 1.0 and Float(False) == 0.0, "Float(Bool)"
@@ -207,14 +207,14 @@ assert raises_msg(Function(): return (5).compare(None), "compare() expects a num
 assert raises_msg(Function(): return (5).compare(3, reltol = "a"), "compare() reltol and abstol must be numbers"), "compare(reltol=str) raises"
 assert raises_msg(Function(): return (5).compare(3, abstol = []), "compare() reltol and abstol must be numbers"), "compare(abstol=list) raises"
 # mixing types in arithmetic is a hard error, not a coercion
-assert raises(Function(): return 1 + "x"), "Integer + String raises (no coercion)"
-assert raises(Function(): return 1.5 + None), "Float + None raises"
+assert raises_msg(Function(): return 1 + "x", "type 'Integer' does not support the binary operator '+' with 'String'"), "Integer + String raises (no coercion)"
+assert raises_msg(Function(): return 1.5 + None, "type 'Float' does not support the binary operator '+' with 'None'"), "Float + None raises"
 
 # ============================================================ SILENT-ERROR probes — these SHOULD raise
 # (a silent success on any of these would be a bug — confirm the interpreter refuses each)
 assert not raises(Function(): return 5 * 2), "control: a valid op does NOT raise"
-assert raises(Function(): return 0.0 ** (-1.0)), "0.0**-1 must not silently yield inf"
-assert raises(Function(): return (-2.0) ** 0.5), "(-2.0)**0.5 must not silently yield NaN"
-assert raises(Function(): return 1 // 0), "1 // 0 must not silently yield 0"
+assert raises_msg(Function(): return 0.0 ** (-1.0), "zero cannot be raised to a negative power"), "0.0**-1 must not silently yield inf"
+assert raises_msg(Function(): return (-2.0) ** 0.5, "a negative base cannot be raised to a fractional power"), "(-2.0)**0.5 must not silently yield NaN"
+assert raises_msg(Function(): return 1 // 0, "integer division by zero"), "1 // 0 must not silently yield 0"
 
 io.print("OK types_scalars")

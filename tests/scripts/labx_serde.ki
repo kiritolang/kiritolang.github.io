@@ -12,11 +12,13 @@ var json = import("json")
 var serialize = import("serialize")
 var dump = import("dump")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var raises_msg = Function(fn, needle) -> Bool:
@@ -269,3 +271,7 @@ assert raises_msg(Function(): return serialize.loads("KSER1 1 O 5 Ghost 0 0"), "
 assert raises_msg(Function(): return serialize.loads("KSER1 2 P 5 Ghost 1 N 0"), "no class or registered deserializer"), "unknown stateful type on load"
 
 io.print("OK serde")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

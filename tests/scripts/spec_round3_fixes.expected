@@ -2,31 +2,46 @@ True
 True
 True
 True
+throws: format: ',' not allowed with format type 'x'
+True
+throws: format: precision not allowed for integer type 'd'
 True
 True
 True
 True
+throws: count() missing required argument 'sub'
+throws: replace() missing required argument 'new'
+True
+throws: partition() missing required argument 'sep'
+throws: join() missing required argument 'iterable'
+True
+True
+throws: send() missing required argument 'data'
+True
+throws: datetime: timestamp out of representable range
+throws: datetime: cannot convert NaN to a timestamp
+True
+True
+True
+throws: complex pow: zero to a negative or complex power
+True
+True
+True
+throws: invalid base64: truncated or corrupted input
+True
+True
+throws: invalid group reference 5 in replacement template
 True
 True
 True
 True
+throws: read expected Integer, got 'Float'
+throws: seek: whence must be 0 (set), 1 (cur), or 2 (end)
 True
 True
 True
 True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
+throws: type 'Set' does not support the binary operator '-' with 'List'
 True
 True
 True

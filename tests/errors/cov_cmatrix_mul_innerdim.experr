@@ -1,1 +1,1 @@
-ComplexMatrix multiply: inner dimensions differ
+cov_cmatrix_mul_innerdim.ki:2:21: error: ComplexMatrix multiply: inner dimensions differ

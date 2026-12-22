@@ -1,1 +1,1 @@
-no module named 'nonexistent_module_xyz'
+surf_lib_01.ki:2:15: error: no module named 'nonexistent_module_xyz'

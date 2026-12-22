@@ -29,3 +29,20 @@ attempt(None)
 xs = [3, 1, 2]
 var copies = Function(x): return len(sorted(xs)) + x
 attempt(copies)
+# The other half of the contract (09-types.md): if the key or a comparison throws, the error propagates and the List
+# is left exactly as it was; and the key is called once per element, however many comparisons the sort makes.
+var boom = Function(x):
+    if x == 2:
+        throw "boom"
+    return x
+xs = [3, 1, 2]
+attempt(boom)
+xs = [3, "a", 1]
+attempt(None)
+var calls = [0]
+var counted = Function(x):
+    calls[0] = calls[0] + 1
+    return 0 - x
+xs = [5, 3, 9, 1, 7, 2, 8, 6, 4, 0]
+attempt(counted)
+io.print("key calls:", calls[0])

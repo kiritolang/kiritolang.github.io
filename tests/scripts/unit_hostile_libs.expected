@@ -61,7 +61,7 @@ survived
 survived
 survived
 survived
-threw
+threw: sqrt: math domain error (got -1.0)
 survived
 survived
 survived

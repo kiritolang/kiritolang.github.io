@@ -1,1 +1,2 @@
 cannot convert String to Integer
+integer_double_sign.ki:1:16: error: cannot convert String to Integer: '--5'

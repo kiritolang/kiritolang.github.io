@@ -1,1 +1,7 @@
+hash.hmac("k", "m", "sha3") -> hmac: unknown algorithm 'sha3' (use md5/sha1/sha256/sha384/sha512)
+gzip.decompress(Bytes(gfull[0:len(gfull) - 2])) -> gzip: truncated stream
+gzip.decompress(Bytes(gjunk)) -> gzip: trailing data after the last member
+zlib.decompress("garbage data here xxxx") -> zlib: unsupported zlib compression method
+zlib.inflate("garbage") -> zlib: invalid block type
+zlib.inflate(zlib.compress("hello world")) -> zlib: invalid stored block lengths
 cov hash/compress: all passed

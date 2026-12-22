@@ -2,3 +2,12 @@ var io = import("io")
 # No window exists when start lies past end or past the String, so not even "" is in it.
 io.print("abc".find("", 2, 1), "abc".rfind("", 2, 1), "abc".count("", 2, 1), "abc".startswith("", 2, 1), "abc".endswith("", 2, 1), "abc".find("", 4))
 io.print("abc".find("", 3), "abc".count("", 2, 2), "abc".startswith("", 3))
+# More windows, each line as CPython 3.12 prints it: start past the end, negative bounds, the empty String, and
+# multi-byte characters (positions count characters, not bytes).
+io.print("abc".startswith("", 4), "abc".endswith("", 4), "abc".count("", 4), "abc".rfind("", 4), "abc".count(""), "abc".find("", -1), "abc".rfind("", -10, -9), "abc".count("", -100, 100), "abc".index("", 3))
+io.print("".find(""), "".count(""), "".startswith(""), "".find("", 1), "żó".count(""), "żó".find("", 2), "żó".rfind(""))
+for f in [Function(): return "abc".index("", 4), Function(): return "abc".rindex("", 2, 1)]:
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)

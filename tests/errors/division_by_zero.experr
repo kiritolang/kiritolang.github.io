@@ -1,1 +1,2 @@
 integer division by zero
+division_by_zero.ki:1:11: error: integer division by zero

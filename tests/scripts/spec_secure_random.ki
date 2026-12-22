@@ -4,13 +4,6 @@
 var random = import("random")
 var io = import("io")
 
-var raises = Function(fn) -> Bool:
-    try:
-        discard fn()
-        return False
-    catch:
-        return True
-
 # --- hasentropy ---
 assert type(random.hasentropy()) == "Bool", "hasentropy is a Bool"
 assert random.hasentropy() == True, "OS CSPRNG is available on this system"
@@ -66,12 +59,39 @@ for i in range(2000):
     assert t not in seen, "randomhex tokens are distinct"
     seen[t] = True
 
-# --- adversarial / bad input ---
-assert raises(Function(): return random.randombytes(-1)), "randombytes(-1) throws"
-assert raises(Function(): return random.randomhex(-5)), "randomhex(-5) throws"
-assert raises(Function(): return random.randomurlsafe(-1)), "randomurlsafe(-1) throws"
-assert raises(Function(): return random.randombytes(999999999999)), "randombytes huge throws"
-assert raises(Function(): return random.randombelow(0)), "randombelow(0) throws"
-assert raises(Function(): return random.randombelow(-10)), "randombelow negative throws"
+# --- exact lengths: randomurlsafe is unpadded Base64url, so n bytes give ceil(4n/3) characters ---
+for n in [0, 1, 2, 3, 4, 5, 6, 32, 48]:
+    assert len(random.randomurlsafe(n)) == (4 * n + 2) // 3, "randomurlsafe length " + String(n)
+    assert len(random.randomhex(n)) == 2 * n and len(random.randombytes(n)) == n, "hex/bytes length " + String(n)
+assert len(random.randomurlsafe()) == 43, "randomurlsafe default is 32 bytes"
+# the cap is 256 Mi bytes (12-exceptions.md): exactly the cap is allowed
+assert len(random.randombytes(268435456)) == 268435456, "randombytes at the cap"
+# randombelow accepts the largest Integer
+var big = random.randombelow(9223372036854775807)
+assert big >= 0, "randombelow(int64 max) in range"
+
+# --- adversarial / bad input: each names the function and the reason ---
+var show = Function(tag, thunk):
+    try:
+        io.print(tag, thunk())
+    catch as e:
+        io.print(tag, "ERR", e)
+show("randombytes(-1)", Function(): return random.randombytes(-1))
+show("randomhex(-5)", Function(): return random.randomhex(-5))
+show("randomurlsafe(-1)", Function(): return random.randomurlsafe(-1))
+show("randombytes(cap + 1)", Function(): return random.randombytes(268435457))
+show("randomhex(cap + 1)", Function(): return random.randomhex(268435457))
+show("randomurlsafe(cap + 1)", Function(): return random.randomurlsafe(268435457))
+show("randombytes(huge)", Function(): return random.randombytes(999999999999))
+show("randombelow(0)", Function(): return random.randombelow(0))
+show("randombelow(-10)", Function(): return random.randombelow(-10))
+show("randombelow(int64 min)", Function(): return random.randombelow(-9223372036854775807 - 1))
+show("randombelow(2.0)", Function(): return random.randombelow(2.0))
+show("randombelow(None)", Function(): return random.randombelow(None))
+show("randombelow()", Function(): return random.randombelow())
+show("randombytes(2.0)", Function(): return random.randombytes(2.0))
+show("randomhex(\"3\")", Function(): return random.randomhex("3"))
+show("randomurlsafe(True)", Function(): return random.randomurlsafe(True))
+show("hasentropy(1)", Function(): return random.hasentropy(1))
 
 io.print("OK secure_random")

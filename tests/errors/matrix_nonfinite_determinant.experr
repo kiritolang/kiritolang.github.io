@@ -1,1 +1,1 @@
-matrix contains a non-finite value
+matrix_nonfinite_determinant.ki:4:56: error: matrix contains a non-finite value (inf or NaN)

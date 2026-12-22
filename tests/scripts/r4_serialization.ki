@@ -35,11 +35,13 @@ var ok = Function(cond, msg):
     assert cond, msg
 
 # True iff fn() thrown a catchable error (a clean diagnostic, never a crash).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ============================================================ JSON: parse — scalars & containers
@@ -184,7 +186,7 @@ var nest = Function(n, opn, close):
         s = s + close
         j = j + 1
     return s
-ok(json.parse(nest(900, "[", "]")) != None, "json 900-deep array parses")
+ok(json.dumps(json.parse(nest(900, "[", "]"))) == nest(900, "[", "]"), "json 900-deep array parses (and round-trips)")
 ok(throws(Function(): return json.parse(nest(2000, "[", "]"))), "json 2000-deep array throws")
 ok(throws(Function(): return json.parse(nest(2000, "{\"a\":", "}"))), "json 2000-deep object throws")
 var jcyc = [1]
@@ -568,3 +570,7 @@ ok(len(dump.dumps(value = [5])) > 0, "dump.dumps keyword arg")
 ok(dump.loads(data = dump.dumps([5]))[0] == 5, "dump.loads keyword arg")
 
 io.print("r4_serialization: all " + String(nassert) + " assertions passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

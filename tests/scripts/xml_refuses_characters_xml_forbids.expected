@@ -1,0 +1,60 @@
+&#9; [9] [9]
+&#10; [10] [10]
+&#13; [13] [13]
+&#32; [32] [32]
+&#x7F; [127] [127]
+&#xD7FF; [55295] [55295]
+&#xE000; [57344] [57344]
+&#xFFFD; [65533] [65533]
+&#x10000; [65536] [65536]
+&#x10FFFF; [1114111] [1114111]
+&#1114111; [1114111] [1114111]
+&#0; ERR xml: the character reference '&#0;' names U+0000, a character XML 1.0 forbids
+&#0; ERR xml: the character reference '&#0;' names U+0000, a character XML 1.0 forbids
+&#x0; ERR xml: the character reference '&#x0;' names U+0000, a character XML 1.0 forbids
+&#x0; ERR xml: the character reference '&#x0;' names U+0000, a character XML 1.0 forbids
+&#8; ERR xml: the character reference '&#8;' names U+0008, a character XML 1.0 forbids
+&#8; ERR xml: the character reference '&#8;' names U+0008, a character XML 1.0 forbids
+&#11; ERR xml: the character reference '&#11;' names U+000B, a character XML 1.0 forbids
+&#11; ERR xml: the character reference '&#11;' names U+000B, a character XML 1.0 forbids
+&#12; ERR xml: the character reference '&#12;' names U+000C, a character XML 1.0 forbids
+&#12; ERR xml: the character reference '&#12;' names U+000C, a character XML 1.0 forbids
+&#14; ERR xml: the character reference '&#14;' names U+000E, a character XML 1.0 forbids
+&#14; ERR xml: the character reference '&#14;' names U+000E, a character XML 1.0 forbids
+&#x1F; ERR xml: the character reference '&#x1F;' names U+001F, a character XML 1.0 forbids
+&#x1F; ERR xml: the character reference '&#x1F;' names U+001F, a character XML 1.0 forbids
+&#xD800; ERR xml: the character reference '&#xD800;' names U+D800, a character XML 1.0 forbids
+&#xD800; ERR xml: the character reference '&#xD800;' names U+D800, a character XML 1.0 forbids
+&#xDFFF; ERR xml: the character reference '&#xDFFF;' names U+DFFF, a character XML 1.0 forbids
+&#xDFFF; ERR xml: the character reference '&#xDFFF;' names U+DFFF, a character XML 1.0 forbids
+&#xFFFE; ERR xml: the character reference '&#xFFFE;' names U+FFFE, a character XML 1.0 forbids
+&#xFFFE; ERR xml: the character reference '&#xFFFE;' names U+FFFE, a character XML 1.0 forbids
+&#65535; ERR xml: the character reference '&#65535;' names U+FFFF, a character XML 1.0 forbids
+&#65535; ERR xml: the character reference '&#65535;' names U+FFFF, a character XML 1.0 forbids
+&#x110000; ERR xml: the character reference '&#x110000;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
+&#x110000; ERR xml: the character reference '&#x110000;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
+&#1114112; ERR xml: the character reference '&#1114112;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
+&#1114112; ERR xml: the character reference '&#1114112;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
+&#99999999999999999999999; ERR xml: the character reference '&#99999999999999999999999;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
+&#99999999999999999999999; ERR xml: the character reference '&#99999999999999999999999;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
+&#X0001; ERR xml: the character reference '&#X0001;' names U+0001, a character XML 1.0 forbids
+&#X0001; ERR xml: the character reference '&#X0001;' names U+0001, a character XML 1.0 forbids
+&#; ['&#;']
+&#x; ['&#x;']
+&#xZZ; ['&#xZZ;']
+&#12a; ['&#12a;']
+&#-1; ['&#-1;']
+True True
+0 ERR xml.tostring: the text of <r> holds U+0000, a character XML 1.0 forbids
+1 ERR xml.tostring: the text of <r> holds U+0001, a character XML 1.0 forbids
+8 ERR xml.tostring: the text of <r> holds U+0008, a character XML 1.0 forbids
+11 ERR xml.tostring: the text of <r> holds U+000B, a character XML 1.0 forbids
+12 ERR xml.tostring: the text of <r> holds U+000C, a character XML 1.0 forbids
+14 ERR xml.tostring: the text of <r> holds U+000E, a character XML 1.0 forbids
+31 ERR xml.tostring: the text of <r> holds U+001F, a character XML 1.0 forbids
+65534 ERR xml.tostring: the text of <r> holds U+FFFE, a character XML 1.0 forbids
+65535 ERR xml.tostring: the text of <r> holds U+FFFF, a character XML 1.0 forbids
+ERR xml.tostring: the value of attribute 'k' holds U+0000, a character XML 1.0 forbids
+ERR xml.tostring: the text after <c> holds U+001F, a character XML 1.0 forbids
+ERR xml.tostring: the text after <c> holds U+001F, a character XML 1.0 forbids
+<r n="5" />

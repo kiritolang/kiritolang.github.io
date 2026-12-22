@@ -350,7 +350,8 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.transpose() → ComplexMatrix` — the transpose.
 - `m.conjugate() → ComplexMatrix` — element-wise conjugate.
 - `m.hermitian() → ComplexMatrix` — the conjugate transpose (alias `m.conjugatetranspose()`).
-- `m.determinant() → Complex` — by Gaussian elimination, O(n³); `0` for a singular matrix.
+- `m.determinant() → Complex` — the product of the pivots of Gaussian elimination, O(n³); `0` only when a pivot
+  is exactly zero.
 - `m.inverse() → ComplexMatrix` — by Gaussian elimination, O(n³); throws if singular.
 - `m.trace() → Complex` — the sum of the diagonal.
 - `m.apply(fn) → ComplexMatrix` — a new matrix with `fn` applied to each element.
@@ -361,8 +362,8 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 
 Operators: `m + n`, `m - n`, and `m * n`, where `n` is a matrix (matrix product) or a scalar on the right.
 `==` is exact. Indices are not negative: `m[-1]` throws. `determinant`, `inverse` and `trace` throw on a
-non-square matrix. A vector is a matrix with one dimension equal to 1. Singularity is decided as for
-[`matrix`](#matrix).
+non-square matrix. A vector is a matrix with one dimension equal to 1. The determinant and singularity are decided
+as for [`matrix`](#matrix).
 
 ---
 
@@ -675,7 +676,8 @@ Console I/O, files and in-memory buffers. Path and filesystem operations live in
 
 ### Console
 
-A write that fails, for example because the disk is full, throws `write failed: …`. The functions act on
+A write that fails, for example because the disk is full, throws `write failed: <target>: <reason>`, the reason
+as the system gives it (`write failed: /dev/full: No space left on device`). The functions act on
 whatever `io.stdout`, `io.stderr` and `io.stdin` hold. `setstdout`, `setstderr` and `setstdin` replace them with
 a File, a BytesIO, or any object with the methods that are needed (`write` for output, `readline` and `read` for
 input); like every module member they cannot be assigned (`io.stdout = f` throws). The `stream =` keyword
@@ -766,7 +768,7 @@ newlines.
   open, so close a file before `path.remove` or `path.rmtree` reaches it.
 
 Written data is buffered, so a full disk may show only in a later `write`, in `flush`, or in `close`: each of
-them throws `write failed: <path>`. Data still buffered when the program ends is written then; if that fails,
+them throws `write failed: <path>: <reason>`. Data still buffered when the program ends is written then; if that fails,
 the error is printed to `stderr` and the exit code is `1`. A file the program never closed may instead be closed by
 the garbage collector, at a time nobody can predict; if writing its data fails then, nothing can throw, so one line
 goes to `stderr` — `kirito: warning: data written to '<path>' was lost when the unclosed file was collected:
@@ -807,7 +809,8 @@ argument is a single List, because Kirito has no argument spreading: `chain([[1,
 
 - `count(start = 0, step = 1, stop = None) → List` — `start`, `start + step`, ... up to but excluding `stop`,
   which is required in practice: leaving it out throws. Note that `step` comes before `stop`, unlike in
-  `range`. A `step` of 0 throws, and so does a Float `step` too small to change the running value.
+  `range`. A `step` of 0 throws, and so does a Float `step` too small to change the running value, and a NaN
+  `start`, `step` or `stop` (`itertools.count: step must not be NaN`).
 - `repeat(value, times: Integer) → List` — `value` repeated `times` times.
 - `cycle(iterable, times: Integer) → List` — the elements of the iterable, `times` times over. A pass that
   yields nothing ends it, so a one-shot source (an object whose `_iter_` returns itself) gives its elements once.
@@ -975,8 +978,9 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
   `(a * a.inverse()).compare(matrix.identity(2), abstol = 1e-9)`. A negative or NaN tolerance throws, also
   when the shapes differ.
 - `m.transpose() → Matrix` — the transpose.
-- `m.determinant() → Float` — by Gaussian elimination with partial pivoting, O(n³); `0.0` for a singular
-  matrix.
+- `m.determinant() → Float` — the product of the pivots of Gaussian elimination with partial pivoting, O(n³);
+  `0.0` only when a pivot is exactly zero, so an ill-conditioned matrix has its true small determinant
+  (`[[1e-200, 0], [0, 2]]` gives `2e-200`), as in NumPy.
 - `m.inverse() → Matrix` — by Gaussian elimination, O(n³); throws `matrix is singular (no inverse)` if
   singular.
 - `m.trace() → Float` — the sum of the diagonal.
@@ -993,8 +997,10 @@ dimensions must agree) or a number. The number must be on the right (`m * 2`, no
 NaN equals nothing. There is no division, power or unary minus. Indices are not negative: `m[-1]` throws.
 
 `determinant`, `inverse` and `trace` throw on a non-square matrix. A vector is a matrix with one dimension
-equal to 1. A matrix counts as singular if a pivot is smaller than 10⁻¹⁵ times its largest element. The first
-two throw on a matrix that contains NaN or an infinity.
+equal to 1. `inverse` counts a matrix as singular if a pivot is smaller than 10⁻¹⁵ times its largest element:
+its inverse would be mostly rounding noise. `determinant` has no such threshold, and as a product of Floats it
+can overflow to `inf` or underflow to `0.0` (the determinant of `[[1e-200, 0], [0, 1e-200]]` is `0.0`). Both
+throw on a matrix that contains NaN or an infinity.
 
 ---
 
@@ -1488,7 +1494,7 @@ Combine flags with `+`, each at most once: `regex.I + regex.M`. Any other number
 | Syntax | Meaning |
 |---|---|
 | `.` | any character except a newline (with `DOTALL`, any character) |
-| `[...]`, `[^...]`, `a-z` | character class, negated class, range |
+| `[...]`, `[^...]`, `a-z` | character class, negated class, range; a `-` first, last or right after a range is itself; a shorthand such as `\d` may be in a class but is no end of a range (`[\d-z]` and `[a-\d]` throw, `[\d-]` is a digit or `-`) |
 | `\d \D \w \W \s \S` | digit, word character, white space, and their opposites, **ASCII only**: `\w` does not match `é` |
 | `^ $` | start; end, or just before a final newline |
 | `\A`, `\z` or `\Z` | the very start, the very end |
@@ -1594,9 +1600,11 @@ Semantic versioning: parsing, comparing and range matching, after [semver.org](h
 range grammar of [node-semver](https://github.com/npm/node-semver). [`kpm`](packages.html) uses it to choose
 versions.
 
-A version is `MAJOR.MINOR.PATCH` with an optional `-prerelease` and `+build`. A leading `v`, `V` or `=`,
-surrounding spaces and leading zeros are tolerated. Each of the three numbers must fit an Integer. Unless
-noted, an invalid version throws. Every version and range is a String; any other value throws, also as an
+A version is `MAJOR.MINOR.PATCH` with an optional `-prerelease` and `+build`, as SemVer 2.0 defines it. A
+leading `v`, `V` or `=` and surrounding spaces are tolerated. A number has no leading zero: `01.2.3` and the
+numeric prerelease identifier in `1.2.3-01` are invalid (`0`, `1.2.3-0` and the alphanumeric `1.2.3-0a` are
+fine), while build metadata may have them (`1.2.3+001`). The same holds for the numbers of a range. Each of the
+three numbers must fit an Integer. Unless noted, an invalid version throws. Every version and range is a String; any other value throws, also as an
 element of the List given to `sort`, `rsort`, `maxsatisfying` and `minsatisfying`.
 
 - `clean(s: String) → String` — strip surrounding spaces and all leading `v`, `V`, `=` and spaces
@@ -2329,7 +2337,8 @@ the functions below `concatenate`, `stack`, `split`, `tensordot`, `contract`, `i
   one right-hand side per column. It factorizes `a` (LU with partial pivoting, O(n³)): faster than
   `inv(a).matmul(b)` and at least as accurate. Throws if `a` is singular.
 - `inv(t: Tensor) → Tensor` — the inverse; throws if singular.
-- `det(t: Tensor)` — the determinant, as a number; `0.0` for a singular matrix.
+- `det(t: Tensor)` — the determinant, as a number: the product of the LU pivots, `0.0` only when a pivot is
+  exactly zero.
 - `trace(t: Tensor)` — the sum of the diagonal, as a number.
 - `norm(t: Tensor, ord: Number = 2) → Float` — the vector norm of **all elements**; for a matrix and `ord = 2`
   the Frobenius norm. `0` counts the non-zero elements, `math.inf` gives the largest magnitude and
@@ -2351,9 +2360,11 @@ the functions below `concatenate`, `stack`, `split`, `tensordot`, `contract`, `i
   not be repeated in the output; spaces are ignored, `...` is not supported, and any other character throws.
 
 A result without dimensions is a tensor; `item()` gives the number. `solve`, `inv`, `det` and `trace` need a
-square matrix. A matrix counts as singular if a pivot is smaller than 10⁻¹⁵ times its largest element, and one
-that contains NaN or an infinity throws. `det` can underflow to `0.0` for a matrix of tiny numbers that
-`solve` and `inv` still handle.
+square matrix. `solve` and `inv` count a matrix as singular, and throw `matrix is singular (no inverse)`, if a pivot
+is smaller than 10⁻¹⁵ times its largest element: the answer would be mostly rounding noise. `det` has no such
+threshold (`det` of `[[1, 0], [0, 1e-16]]` is `1e-16`, though `inv` refuses it); as a product of Floats it can
+overflow to `inf` or underflow to `0.0`, and a singular matrix whose elimination rounds can give a tiny non-zero
+value (`det` of `[[1, 2, 3], [4, 5, 6], [7, 8, 9]]` is `6.66e-16`), as in NumPy. A matrix that contains NaN or an infinity throws.
 
 ### Automatic differentiation
 
@@ -2481,8 +2492,15 @@ custom entities.
 - `Element(tag: String, attrib: Dict = None) → Element` — a new element with the given attributes.
 
 The parser is **lenient**: it never throws on malformed markup but does its best, closing unclosed elements
-and ignoring the names in end tags. An unknown entity and a stray `&` are kept as text. Of several top-level
-elements the last is returned. Do not use it to check that a document is valid.
+and ignoring the names in end tags. An unknown entity, a malformed numeric one (`&#xZZ;`) and a stray `&` are kept
+as text. Of several top-level elements the last is returned. Do not use it to check that a document is valid.
+
+Characters XML 1.0 forbids are refused both ways, so a document read or written is one other XML software can
+read: the C0 controls but tab, newline and carriage return (U+0000–U+0008, U+000B, U+000C, U+000E–U+001F), the
+surrogates (U+D800–U+DFFF), U+FFFE and U+FFFF, and anything beyond U+10FFFF. A character reference naming one
+(`&#0;`, `&#xFFFE;`, `&#1114112;`) throws `xml: the character reference '&#0;' names U+0000, a character XML 1.0
+forbids`, and `tostring` throws `xml.tostring: <where> holds U+0001, a character XML 1.0 forbids` when an
+element's text, the text after it or an attribute value holds one.
 
 ### Element object
 

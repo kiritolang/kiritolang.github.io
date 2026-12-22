@@ -1,1 +1,3 @@
+strptime rejects bad text -> strptime: text does not match format
+strptime rejects unsupported directive -> strptime: text does not match format
 OK audit-time

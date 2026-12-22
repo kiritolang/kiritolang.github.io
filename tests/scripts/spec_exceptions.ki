@@ -89,21 +89,21 @@ var nativeCaught = False
 try:
     discard (1 / 0)
 catch as e:
-    nativeCaught = True
+    nativeCaught = e == "division by zero"
 assert nativeCaught, "bare catch catches a runtime error"
 # catch a type error
 var typeCaught = False
 try:
     discard (1 + "string")
 catch as e:
-    typeCaught = True
+    typeCaught = e == "type 'Integer' does not support the binary operator '+' with 'String'"
 assert typeCaught, "catch a type error"
 # catch index/key errors
 var idxCaught = False
 try:
     discard [1, 2][10]
 catch as e:
-    idxCaught = True
+    idxCaught = e == "index out of range"
 assert idxCaught, "catch index out of range"
 
 # --- nested try, inner handles, outer continues ---
@@ -142,7 +142,7 @@ try:
         res2.use()
         throw "fail"
 catch as e:
-    threw = True
+    threw = e == "fail"
 assert threw and wl2 == ["enter", "use", "exit"], "with: exit runs on exception"
 
 io.print("OK")

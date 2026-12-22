@@ -1,1 +1,2 @@
 got an unexpected keyword argument 'y'
+inlinefn_unknown_kwarg.ki:1:38: error: function got an unexpected keyword argument 'y'

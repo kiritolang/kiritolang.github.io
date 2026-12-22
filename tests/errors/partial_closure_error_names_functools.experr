@@ -1,2 +1,4 @@
 <functools>:
-is not iterable
+error: type 'Integer' is not iterable
+partial_closure_error_names_functools.ki", line 4, in <module>
+File "<functools>", line 

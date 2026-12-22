@@ -1,43 +1,86 @@
+throws: sqrt: math domain error (got -1.0)
+True
+throws: log: math domain error (argument must be > 0)
+throws: log: math domain error (argument must be > 0)
+True
+throws: asin: math domain error (got 2.0)
+throws: acos: math domain error (got 2.0)
+True
+throws: acosh: math domain error (got 0.0)
+throws: atanh: math domain error (got 1.0)
+True
+throws: log2: math domain error (got 0.0)
+throws: log10: math domain error (got 0.0)
+True
+throws: log1p: math domain error (got -1.0)
+throws: log: math domain error (base must be > 0 and != 1)
+True
+throws: gamma: math domain error (got 0.0)
+throws: gamma: math domain error (got -2.0)
+True
+throws: a negative base cannot be raised to a fractional power
+throws: zero cannot be raised to a negative power
+True
+throws: fmod: math domain error (divisor is zero)
+True
+True
+True
+throws: log: math domain error (logarithm of zero)
+throws: log10: math domain error (logarithm of zero)
+True
+throws: complex pow: zero to a negative or complex power
+throws: complex pow: zero to a negative or complex power
+True
+throws: atanh: math domain error (atanh of ±1)
+throws: atanh: math domain error (atanh of ±1)
 True
 True
 True
 True
+throws: tensor sqrt: math domain error (got -1.0)
+True
+throws: tensor log: math domain error (got 0.0)
+throws: tensor asin: math domain error (got 2.0)
+True
+throws: tensor atanh: math domain error (got 2.0)
+throws: tensor acosh: math domain error (got 0.5)
+True
+throws: tensor division by zero (reciprocal of 0)
+True
+throws: a negative base cannot be raised to a fractional power
+True
+throws: tensor clip: lower bound 5.0 is greater than upper bound 1.0
 True
 True
 True
 True
+throws: cannot convert String to Integer: '--5'
+throws: cannot convert String to Integer: '+ 5'
+True
+throws: cannot convert String to Integer: '0x-5'
+throws: cannot convert String to Integer: '0b -1'
 True
 True
+throws: cannot convert String to Float: '0x1p4'
 True
 True
+throws: pow modulus must be positive
 True
 True
+throws: quantiles: n must be at least 1
+throws: quantiles: n must be at least 1
 True
 True
+throws: Series: length mismatch (2 vs 3)
+True
+throws: Series: length mismatch (3 vs 2)
+True
+throws: readcsv: row 2 has 4 fields, expected 2
 True
 True
+throws: strptime: text does not match format
 True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
+throws: strptime: text does not match format
 True
 True
 True

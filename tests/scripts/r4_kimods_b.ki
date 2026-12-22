@@ -19,11 +19,13 @@ var ok = Function(cond, msg):
     checks[0] = checks[0] + 1
 
 # "this thunk throws" probe (a bare catch also catches a native std::exception / a thrown String).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk) -> Bool:
     try:
         discard thunk()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # float近-equality for the few Float results (group std / describe std).
@@ -738,3 +740,7 @@ ok(throws(Function(): return import("xml")._decode), "xml._decode is private")
 
 # ====================================================================== summary
 io.print("OK r4_kimods_b", checks[0], "checks")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

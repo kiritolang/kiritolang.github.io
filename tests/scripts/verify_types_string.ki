@@ -196,7 +196,7 @@ assert "Hi".encode().hex() == "4869", "encode utf-8 default"
 assert "é".encode("utf-8").hex() == "c3a9" and "é".encode("latin-1").hex() == "e9", "encode utf-8 vs latin-1"
 assert "café".encode().decode() == "café", "encode/decode round-trip"
 assert type("x".encode()) == "Bytes", "encode returns Bytes"
-assert raises(Function(): return "é".encode("ascii")), "encode ascii on non-ascii raises"
+assert raises_msg(Function(): return "é".encode("ascii"), "'ascii' codec can't encode code point U+00E9"), "encode ascii on non-ascii raises"
 
 # ============================================================ apply (flat-map over chars)
 assert "ab".apply(Function(c): return c + c) == "aabb", "apply expands"

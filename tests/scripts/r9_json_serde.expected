@@ -1,1 +1,7 @@
 r9_json_serde: 69 checks passed
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: unexpected end of input at byte 0
+threw: JSON parse error: unexpected character 'u' at byte 0
+threw: JSON parse error: expected string key at byte 1
+threw: truncated dump data
+threw: cannot serialize 'NotJsonable' to JSON

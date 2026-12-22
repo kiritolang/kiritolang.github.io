@@ -92,13 +92,12 @@ io.print(type(random.Random(1).normalvariate(0, 1)))   # Float
 io.print(random.Random(0).expovariate(1.0) > 0)        # always positive
 
 # ---- errors ---------------------------------------------------------------------------------
-var thrown = 0
+# each must throw its own error, printed in full (a count would let an unrelated error pass)
 for f in [Function(): return random.Random(1).choice([]), Function(): return random.Random(1).randrange(0), Function(): return random.Random(1).randrange(5, 5), Function(): return random.Random(1).randint(5, 3), Function(): return random.Random(1).sample([1, 2], 10), Function(): return random.Random(1).sample([1, 2], -1), Function(): return random.Random(1).shuffle("abc"), Function(): return random.Random(1).expovariate(0), Function(): return random.Random(1).expovariate(-1), Function(): return random.Random(1).randrange(0, 10, 0)]:
     try:
-        discard f()
+        io.print("no error:", f())
     catch as e:
-        thrown = thrown + 1
-io.print(thrown == 10)
+        io.print("error:", e)
 
 # ---- serialization restores the exact stream (reproducible checkpoint) --------------------
 var dump = import("dump")

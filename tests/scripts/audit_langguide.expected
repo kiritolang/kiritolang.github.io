@@ -1,1 +1,20 @@
+ambiguous tabs+spaces indentation is rejected -> inconsistent use of tabs and spaces in indentation
+return outside function is a parse-time error -> 'return' outside function
+break outside loop is a parse-time error -> 'break' outside loop
+continue outside loop is a parse-time error -> 'continue' outside loop
+assert with message uses it -> custom
+assert with no message: 'assertion failed' -> assertion failed
+wrong-type arg throws typed error -> argument 'a' must be AnimAudit, got Integer
+wrong-type return value throws -> function must return Integer, got String
+unpack count mismatch throws -> expected 3 values to unpack, got 2
+private '_id' inaccessible from outside class chain -> cannot access private member '_id' of 'DogA' outside its class
+_super_() with no base throws -> _super_() called in 'Alone', which does not inherit from any class
+operator call on the parent view throws (use ._call_) -> type 'Super' is not callable
+operator index on the parent view throws (use ._getitem_) -> type 'Super' is not indexable
+circular self-import: clear error -> circular import detected: <tmp>/audit_lg_circ -> <tmp>/audit_lg_circ
+deep recursion throws catchable error (call-depth guard) -> maximum recursion depth exceeded
+bad backslash escape rejected -> invalid escape '\q'
+unterminated string rejected -> unterminated string
+raw string ending in lone backslash rejected -> unterminated string
+second 'default' rejected -> a switch can have only one 'default'
 OK audit-langguide

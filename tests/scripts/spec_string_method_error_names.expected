@@ -7,3 +7,13 @@ index requires a String
 rindex requires a String
 partition requires a String
 rpartition requires a String
+count requires a String
+startswith requires a String
+endswith requires a String
+replace requires a String
+replace requires a String
+split requires a String
+join requires a String
+removeprefix requires a String
+removesuffix requires a String
+center requires a String

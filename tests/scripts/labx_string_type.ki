@@ -3,11 +3,13 @@
 # .format() mini-spec, f-strings. Goes beyond spec_strings / spec_fstrings / verify_types_string.
 var io = import("io")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -312,3 +314,7 @@ assert String(["a\nb\tc"]) == "['a\\nb\\tc']", "newline/tab escaped in container
 assert String(["\x00"]) == "['\\x00']", "control char shown as \\xNN in repr"
 
 io.print("OK string_type")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

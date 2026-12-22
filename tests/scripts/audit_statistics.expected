@@ -1,1 +1,10 @@
+mean of empty list throws 'at least one' -> mean requires at least one data point
+median of empty throws -> median requires at least one data point
+mode of empty -> throws -> no mode for empty data
+variance of single sample throws 'at least two' -> variance requires at least two data points
+variance of empty throws 'at least two' -> variance requires at least two data points
+pvariance of empty throws 'at least one' -> pvariance requires at least one data point
+stdev with n<2 throws (via variance) -> variance requires at least two data points
+quantiles of n<2 throws -> quantiles requires at least two data points
+mean of Strings throws (sum is the choke point) -> statistics: the data must be numbers, got a String
 OK audit-statistics

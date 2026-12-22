@@ -1,1 +1,1 @@
-has no length
+len_no_length.ki:1:12: error: type 'Integer' has no length

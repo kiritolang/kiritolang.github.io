@@ -19,11 +19,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---------------------------------------------------------------- NaN through the FULL unary set
@@ -244,3 +246,7 @@ ok(math.degrees(x = math.tau).compare(360.0, 1e-9), "degrees(x=tau)=360")
 ok(math.radians(x = 90).compare(math.pi / 2, 1e-12), "radians(x=90) kwarg")
 
 io.print("r8_math: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

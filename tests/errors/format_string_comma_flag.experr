@@ -1,1 +1,2 @@
 ',' not allowed
+format_string_comma_flag.ki:2:15: error: format: ',' not allowed in string format specifier

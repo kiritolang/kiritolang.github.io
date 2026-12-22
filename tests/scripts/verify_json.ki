@@ -105,7 +105,7 @@ assert raises_msg(Function(): return json.loads("{a: 1}"), "expected string key"
 assert raises_msg(Function(): return json.loads("1 2"), "trailing characters"), "trailing value raises"
 assert raises_msg(Function(): return json.loads("\"abc"), "unterminated string"), "unterminated string raises"
 assert raises_msg(Function(): return json.loads("\"\\q\""), "bad escape"), "bad escape raises"
-assert raises(Function(): return json.loads("[")), "lone open bracket raises"
+assert raises_msg(Function(): return json.loads("["), "JSON parse error: unexpected end of input at byte 1"), "lone open bracket raises"
 
 # --- HARDENING: dumps of a non-serializable value must raise (not silently drop) ---
 assert raises_msg(Function(): return json.dumps({1, 2}), "cannot serialize 'Set' to JSON"), "dumps Set raises"

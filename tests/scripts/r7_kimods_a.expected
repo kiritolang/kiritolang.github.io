@@ -1,1 +1,24 @@
 r7_kimods_a: 133 checks passed
+threw: step for islice() must be a positive integer
+threw: index out of range
+threw: function takes at most 1 positional argument(s) but 2 given
+threw: argument 'i' must be Integer, got Slice
+threw: 'Counter' object has no attribute 'update'
+threw: 'Counter' object has no attribute 'elements'
+threw: 'Counter' object has no attribute 'subtract'
+threw: 'defaultdict' has no length
+threw: 'defaultdict' object has no attribute 'get'
+threw: module 'statistics' has no member 'median_low'
+threw: module 'statistics' has no member 'median_high'
+threw: module 'statistics' has no member 'harmonic_mean'
+threw: module 'statistics' has no member 'geometric_mean'
+threw: module 'statistics' has no member 'fmean'
+threw: no mode for empty data
+threw: variance requires at least two data points
+threw: nlargest() got an unexpected keyword argument 'key'
+threw: nsmallest() got an unexpected keyword argument 'key'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: module 'bisect' has no member 'bisect_left'
+threw: module 'bisect' has no member 'bisect_right'
+threw: bisectleft() takes at most 2 positional argument(s) but 4 given
+threw: no such enum value: 99

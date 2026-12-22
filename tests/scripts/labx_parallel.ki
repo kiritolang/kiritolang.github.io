@@ -15,12 +15,17 @@
 var io = import("io")
 var parallel = import("parallel")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -117,7 +122,7 @@ if argmain:
     assert raises_msg(Function(): return parallel.spawn(w_ident, sock), "cannot dump"), "unserializable arg raises at spawn"
     sock.close()
     # a non-serializable RETURN value surfaces later, at join
-    assert raises(Function(): return parallel.spawn(w_ret_fn).join()), "unserializable worker return raises at join"
+    assert raises(Function(): return parallel.spawn(w_ret_fn).join(), "parallel: worker thrown: cannot dump type 'BytesIO' (define"), "unserializable worker return raises at join"
     # a closure over an enclosing-function local: spawn SUCCEEDS, join fails cleanly (closure does not cross)
     var cl = make_closure()
     assert raises_msg(Function(): return parallel.spawn(cl).join(), "not defined"), "captured-local closure fails at join"
@@ -263,9 +268,9 @@ if argmain:
     # abort() is permanent: even reset() does not revive it
     var ab = parallel.Barrier(1)
     ab.abort()
-    assert raises(Function(): return ab.wait(0.5)), "aborted Barrier wait throws"
+    assert raises(Function(): return ab.wait(0.5), "parallel: operation aborted (Barrier.abort() or the end of the program)"), "aborted Barrier wait throws"
     ab.reset()
-    assert raises(Function(): return ab.wait(0.5)), "abort is permanent (reset does not revive)"
+    assert raises(Function(): return ab.wait(0.5), "parallel: operation aborted (Barrier.abort() or the end of the program)"), "abort is permanent (reset does not revive)"
     # a full rendezvous across workers: each reports its ARRIVAL INDEX -> the set is exactly {0,1,2}
     var bar = parallel.Barrier(3)
     var brq = parallel.Queue()

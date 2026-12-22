@@ -1,0 +1,85 @@
+# Rejections of the standard library that docs/pages/12-exceptions.md lists and that no other test reached: each
+# throws the documented message (the socket ones are in r10_net.ki, which the self-hosted
+# interpreter does not run), and the valid call next to it still works (so the check is about the boundary,
+# not a call that fails for another reason).
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+var bits = import("bits")
+var b64 = import("base64")
+var complex = import("complex")
+var copy = import("copy")
+var csv = import("csv")
+var it = import("itertools")
+var matrix = import("matrix")
+var random = import("random")
+var re = import("regex")
+var semver = import("semver")
+var tb = import("tabular")
+var T = import("tensor")
+
+# itertools: a result of more than 10000000 tuples is refused before it is built.
+show("permutations of 11 (39916800)", Function(): return it.permutations(range(11)))
+show("permutations of 4, 2", Function(): return len(it.permutations(range(4), 2)))
+show("combinations of 60, 30", Function(): return it.combinations(range(60), 30))
+show("combinations of 5, 2", Function(): return len(it.combinations(range(5), 2)))
+
+# _setstate_ restores a value being built by a load; on an established one it is refused.
+show("Bits _setstate_", Function(): return bits.u8(1)._setstate_("junk"))
+show("BitsType _setstate_", Function(): return bits.u8._setstate_("junk"))
+var rng = random.Random(5)
+show("Random _setstate_ of an Integer", Function(): return rng._setstate_(5))
+show("Random _setstate_ without a kind", Function(): return rng._setstate_("abc"))
+show("Random _setstate_ short xoshiro", Function(): return rng._setstate_("xoshiro256:1 2"))
+show("Random _setstate_ short mt19937", Function(): return rng._setstate_("mt19937:1 2"))
+var saved = rng._getstate_()
+var first = [rng.random(), rng.random()]
+discard rng._setstate_(saved)
+show("Random _setstate_ of its own state replays", Function(): return [rng.random(), rng.random()] == first)
+show("Matrix _setstate_ short data", Function(): return matrix.identity(2)._setstate_([2, 2, [1, 2, 3]]))
+show("Matrix _setstate_ negative rows", Function(): return matrix.identity(2)._setstate_([-1, 2, []]))
+show("ComplexMatrix _setstate_ short data", Function(): return complex.identity(2)._setstate_([2, 2, [[1, 0]]]))
+show("ComplexMatrix _setstate_ negative rows", Function(): return complex.identity(2)._setstate_([-1, 2, []]))
+show("ComplexMatrix _setstate_ bare number", Function(): return complex.identity(1)._setstate_([1, 1, [[1]]]))
+show("Tensor _setstate_ bare complex number", Function(): return T.zeros([1])._setstate_(["Complex", [1], [[1]]]))
+show("Matrix state", Function(): return matrix.identity(2)._getstate_())
+show("ComplexMatrix state", Function(): return complex.identity(1)._getstate_())
+
+# Constructors and their arguments.
+show("BytesIO(bogus = 1)", Function(): return io.BytesIO(bogus = 1))
+show("Matrix(rows = 2)", Function(): return matrix.Matrix(rows = 2))
+show("Matrix(cols = 2)", Function(): return matrix.Matrix(cols = 2))
+show("Matrix(rows = 2, cols = 3)", Function(): return matrix.Matrix(rows = 2, cols = 3).shape())
+
+# tensor shapes.
+show("arange with 4 arguments", Function(): return T.arange(1, 2, 3, 4))
+show("split with a negative size", Function(): return T.split(T.arange(4), [-1, 5]))
+show("split into 1 and 3", Function(): return List(map(Function(t): return t.tolist(), T.split(T.arange(4), [1, 3]))))
+show("squeeze an axis of 2", Function(): return T.zeros([2, 3]).squeeze(0))
+show("squeeze an axis of 1", Function(): return T.zeros([1, 3]).squeeze(0).shape())
+show("broadcastto a smaller shape", Function(): return T.zeros([2, 3]).broadcastto([3]))
+show("broadcastto a larger shape", Function(): return T.ones([3]).broadcastto([2, 3]).shape())
+show("backward of a Complex tensor", Function(): return T.Tensor([[1, 2]], dtype = "Complex").backward())
+
+# Text modules.
+show("regex (?Px)", Function(): return re.compile(r"(?Px)"))
+show("regex (?P<x>a)", Function(): return re.search(r"(?P<x>a)", "ba").group("x"))
+show("base64.encode([256])", Function(): return b64.encode([256]))
+show("base64.encode([-1])", Function(): return b64.encode([-1]))
+show("base64.encode([0, 255])", Function(): return b64.encode([0, 255]))
+show("csv.format of a String", Function(): return csv.format("a,b"))
+show("csv.format of Bytes", Function(): return csv.format(Bytes([1])))
+show("csv.format of rows", Function(): return csv.format([["a", "b"]]))
+show("semver 1.2.3+", Function(): return semver.parse("1.2.3+"))
+show("semver 1.2.3+a$b", Function(): return semver.parse("1.2.3+a$b"))
+show("semver 1.2.3+a.b-1", Function(): return semver.parse("1.2.3+a.b-1")["build"])
+
+# Data.
+show("a Series as a condition", Function(): return "yes" if tb.Series([1]) else "no")
+var frame = tb.DataFrame({"k": ["a", "b", "a"], "v": [1, 2, 3]})
+show("agg of an unknown column", Function(): return frame.groupby("k").agg({"nope": "sum"}))
+show("agg of a column", Function(): return frame.groupby("k").agg({"v": "sum"})["v"].tolist())
+show("deepcopy of a BytesIO", Function(): return copy.deepcopy(io.BytesIO()))

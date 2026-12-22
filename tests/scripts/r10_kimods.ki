@@ -8,11 +8,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var near = Function(x, y) -> Bool:
     var d = x - y
@@ -531,7 +533,7 @@ ok(tb.readcsv("a,b\n1", infer=True).todict()["b"] == [None], "readcsv short row 
 
 # ============================================================ regex
 var re = import("regex")
-ok(re.match("\\d+", "123") != None, "match anchored at start")
+ok(re.match("\\d+", "123x").group() == "123", "match anchored at start")
 ok(re.match("\\d+", "abc123") == None, "match fails when not at start")
 ok(re.search("\\d+", "abc123").group() == "123", "search finds anywhere")
 ok(re.search("z", "abc") == None, "search no match is None")
@@ -580,7 +582,7 @@ ok(re.findall("a{2,3}", "a aa aaa aaaa") == ["aa", "aaa", "aaa"], "bounded repet
 ok(re.findall("[a-c]+", "abx cy z") == ["ab", "c"], "character class range")
 ok(re.findall("[^0-9]+", "a1b2") == ["a", "b"], "negated class")
 ok(re.findall("\\bword\\b", "a word here") == ["word"], "word boundary")
-ok(re.compile("^\\d+$").fullmatch("42") != None, "anchors ^ and $")
+ok(re.compile("^\\d+$").fullmatch("42").group() == "42" and re.compile("^\\d+$").fullmatch("42a") == None, "anchors ^ and $")
 # pos / endpos
 ok(re.compile("\\d+").search("ab12cd34", 4).group() == "34", "search with pos")
 ok(re.compile("\\d+").search("abcd1234", 0, 6).group() == "12", "endpos truncates subject")
@@ -600,3 +602,7 @@ ok(throws(Function(): return re.compile("(a")), "unbalanced group rejected")
 ok(throws(Function(): return re.compile("a{3,2}")), "bad repetition bounds rejected")
 
 io.print("r10_kimods: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

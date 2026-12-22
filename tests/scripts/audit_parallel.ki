@@ -3,6 +3,13 @@
 # cpucount. Kept fast: ~3 workers per primitive, no work loops that scale with cpucount.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var parallel = import("parallel")
 
 # Spawnable workers MUST live at module level — a worker re-evaluates this file with argmain False,
@@ -57,12 +64,7 @@ if argmain:
     bq.put("a")
     bq.put("b")
     assert bq.full() == True, "bounded queue full"
-    var thrown = False
-    try:
-        bq.putnowait("c")
-    catch as e:
-        thrown = True
-    assert thrown, "putnowait on full throws"
+    io.print("putnowait on full throws", "->", failswith(Function(): return bq.putnowait("c")))
     assert bq.get() == "a", "drain bounded"
     bq.put("c")
     assert bq.get() == "b" and bq.get() == "c", "bounded retains FIFO"
@@ -74,18 +76,8 @@ if argmain:
     cq.close()
     assert cq.get() == 1, "closed queue drains in order"
     assert cq.get() == 2, "closed queue drains second item"
-    thrown = False
-    try:
-        discard cq.get()
-    catch as e:
-        thrown = True
-    assert thrown, "closed and drained -> get throws"
-    thrown = False
-    try:
-        cq.put(3)
-    catch as e:
-        thrown = True
-    assert thrown, "put on closed throws"
+    io.print("closed and drained -> get throws", "->", failswith(Function(): return cq.get()))
+    io.print("put on closed throws", "->", failswith(Function(): return cq.put(3)))
 
     # --- Lock: timeout returns False, non-reentrant throws, release of unlocked throws ---
     var l = parallel.Lock()
@@ -94,20 +86,10 @@ if argmain:
     assert l.locked() == True, "now locked"
     # Non-reentrant: same worker trying to grab the lock again must NOT silently deadlock; the impl
     # throws (per doc, "throws rather than self-deadlocking").
-    thrown = False
-    try:
-        discard l.acquire(False)
-    catch as e:
-        thrown = True
-    assert thrown, "non-reentrant lock acquire throws"
+    io.print("non-reentrant lock acquire throws", "->", failswith(Function(): return l.acquire(False)))
     l.release()
     assert l.locked() == False, "released"
-    thrown = False
-    try:
-        l.release()
-    catch as e:
-        thrown = True
-    assert thrown, "release of unlocked lock throws"
+    io.print("release of unlocked lock throws", "->", failswith(Function(): return l.release()))
     # context manager
     with l:
         assert l.locked() == True, "context manager acquires"
@@ -200,26 +182,11 @@ if argmain:
 
     # broken-barrier: an under-filled 3-party wait times out -> throws
     var bbar = parallel.Barrier(3)
-    thrown = False
-    try:
-        discard bbar.wait(0.02)
-    catch as e:
-        thrown = True
-    assert thrown, "under-filled barrier wait throws on timeout"
+    io.print("under-filled barrier wait throws on timeout", "->", failswith(Function(): return bbar.wait(0.02)))
 
     # --- spawn argument validation ---
-    thrown = False
-    try:
-        discard parallel.spawn(len, [1, 2])     # a native fn isn't spawnable
-    catch as e:
-        thrown = True
-    assert thrown, "spawn rejects a native function"
-    thrown = False
-    try:
-        discard parallel.spawn(42)               # not a function
-    catch as e:
-        thrown = True
-    assert thrown, "spawn rejects a non-function"
+    io.print("spawn rejects a native function", "->", failswith(Function(): return parallel.spawn(len, [1, 2])))
+    io.print("spawn rejects a non-function", "->", failswith(Function(): return parallel.spawn(42)))
 
     # --- cross-VM Queue: a worker produces, main consumes; close ends the loop ---
     var pq = parallel.Queue()

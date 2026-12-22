@@ -9,13 +9,6 @@ var tn = import("tensor")
 var dmp = import("dump")
 var ser = import("serialize")
 
-var throws = Function(fn) -> Bool:
-    try:
-        discard fn()
-        return False
-    catch as e:
-        return True
-
 # A fresh native value of each kind whose _setstate_ we will feed garbage.
 var freshMatrix = Function(): return mat.identity(2)
 var freshCMatrix = Function(): return cpx.Matrix([[cpx.of(1.0, 1.0)]])
@@ -56,17 +49,68 @@ var bad = [
 ]
 var i = 0
 while i < len(bad):
-    assert throws(bad[i]), "malformed _setstate_ #" + String(i) + " must throw cleanly"
+    try:
+        discard bad[i]()
+        io.print(i, "NO ERROR")
+    catch as e:
+        io.print(i, e)
     i = i + 1
+
+# A Complex or DateTime is immutable once built, so the cases above stop at "cannot re-initialize"; the parsing of a
+# malformed state is reached only on the blank value a loader makes. Hand-crafted serialize blobs get there.
+var blobs = [
+    "KSER2 3 Q 7 Complex 1 L 1 2 F 1.0 0",                # one part
+    "KSER2 4 Q 7 Complex 1 L 2 2 3 F 1.0 S 1 b 0",        # a String part
+    "KSER2 2 Q 7 Complex 1 F 1.0 0",                      # not a list
+    "KSER2 2 Q 8 DateTime 1 S 3 abc 0",                   # String epoch
+    "KSER2 2 Q 8 DateTime 1 F 1.5 0",                     # Float epoch
+    "KSER2 4 Q 8 DateTime 1 L 2 2 3 I 1 I 2 0",           # List epoch
+    "KSER2 2 Q 8 DateTime 1 I 99999999999999999 0",       # epoch past year 9999
+    "KSER2 4 Q 7 Complex 1 L 2 2 3 F 1.0 F 2.0 0",        # well-formed: loads
+    "KSER2 2 Q 8 DateTime 1 I 946684800 0"                # well-formed: loads
+]
+for blob in blobs:
+    try:
+        io.print("blob", ser.loads(blob))
+    catch as e:
+        io.print("blob ERR", e)
+
+# A failed _setstate_ on a mutable value leaves it as it was (no half-applied state).
+var keep = mat.identity(2)
+for st in [[1, 1, ["x"]], [2, 2, [1.0]], [100000000, 100000000, []]]:
+    try:
+        discard keep._setstate_(st)
+    catch as e:
+        pass
+    assert keep == mat.identity(2), "a failed Matrix _setstate_ leaves the matrix unchanged"
+discard keep._setstate_([1, 1, [5.0]])
+assert keep == mat.Matrix([[5.0]]), "a well-formed Matrix _setstate_ replaces the matrix"
+var keepT = tn.Tensor([[1.0, 2.0]])
+try:
+    discard keepT._setstate_(["Float", [2, 2], [1.0]])
+catch as e:
+    pass
+assert keepT.tolist() == [[1.0, 2.0]], "a failed Tensor _setstate_ leaves the tensor unchanged"
+var r1 = rnd.Random(1)
+var firstDraw = r1.random()
+var r2 = rnd.Random(1)
+try:
+    discard r2._setstate_("garbage")
+catch as e:
+    pass
+assert r2.random() == firstDraw, "a failed Random _setstate_ leaves the generator's state unchanged"
 
 # After all that abuse the VM still works and the values still serialize correctly.
 assert ser.loads(ser.dumps(mat.identity(3))) == mat.identity(3), "VM healthy after abuse (matrix)"
 assert dmp.loads(dmp.dumps(cpx.of(3.0, 4.0))) == cpx.of(3.0, 4.0), "VM healthy after abuse (complex)"
 
 # --- feeding corrupt serialized blobs to the loaders throws cleanly too ---
-assert throws(Function(): return dmp.loads("not a real dump blob")), "dump.loads garbage"
-assert throws(Function(): return ser.loads("(((garbage")), "serialize.loads garbage"
-# a truncated/empty blob
-assert throws(Function(): return dmp.loads("")), "dump.loads empty"
+for loader in [Function(): return dmp.loads("not a real dump blob"), Function(): return ser.loads("(((garbage"),
+               Function(): return dmp.loads(""), Function(): return ser.loads("")]:
+    try:
+        discard loader()
+        io.print("loader NO ERROR")
+    catch as e:
+        io.print("loader ERR", e)
 
 io.print("OK serde-adversarial")

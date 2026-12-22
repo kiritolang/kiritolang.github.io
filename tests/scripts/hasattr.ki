@@ -21,12 +21,16 @@ var canGet = Function(thunk):
     catch:
         return False
 # Does `thunk()` throw? (for the error-hardening section)
-var throws = Function(thunk):
+# True iff thunk() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var throws = Function(thunk, needle: String) -> Bool:
     try:
         discard thunk()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
 
 # =========================================================== 1. instances: attributes (incl. None)
 class Box:
@@ -182,12 +186,12 @@ ok(hasattr(fn, "anything") == False, "a plain function exposes no attributes -> 
 ok(hasattr(fn, "call") == False, "function.<missing> -> False")
 
 # =========================================================== 11. error hardening
-ok(throws(Function(): return hasattr(fn)), "hasattr with one argument throws")
-ok(throws(Function(): return hasattr(fn, "a", "b")), "hasattr with three arguments throws")
-ok(throws(Function(): return hasattr(b, 5)), "hasattr with a non-String name (Integer) throws")
-ok(throws(Function(): return hasattr(b, None)), "hasattr with a None name throws")
-ok(throws(Function(): return hasattr(b, ["x"])), "hasattr with a List name throws")
-ok(throws(Function(): return hasattr()), "hasattr with no arguments throws")
+ok(throws(Function(): return hasattr(fn), "hasattr() missing required argument 'name'"), "hasattr with one argument throws")
+ok(throws(Function(): return hasattr(fn, "a", "b"), "hasattr() takes at most 2 positional argument(s) but 3 given"), "hasattr with three arguments throws")
+ok(throws(Function(): return hasattr(b, 5), "hasattr: name (2nd argument) must be a String"), "hasattr with a non-String name (Integer) throws")
+ok(throws(Function(): return hasattr(b, None), "hasattr: name (2nd argument) must be a String"), "hasattr with a None name throws")
+ok(throws(Function(): return hasattr(b, ["x"]), "hasattr: name (2nd argument) must be a String"), "hasattr with a List name throws")
+ok(throws(Function(): return hasattr(), "hasattr() missing required argument 'obj'"), "hasattr with no arguments throws")
 
 # =========================================================== 12. the headline guarantee, restated
 # hasattr distinguishes "exists but is None" from "does not exist" — the exact case the feature is for.

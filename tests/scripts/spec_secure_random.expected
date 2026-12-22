@@ -1,1 +1,18 @@
+randombytes(-1) ERR randombytes: count must be non-negative
+randomhex(-5) ERR randomhex: count must be non-negative
+randomurlsafe(-1) ERR randomurlsafe: count must be non-negative
+randombytes(cap + 1) ERR randombytes: count too large
+randomhex(cap + 1) ERR randomhex: count too large
+randomurlsafe(cap + 1) ERR randomurlsafe: count too large
+randombytes(huge) ERR randombytes: count too large
+randombelow(0) ERR randombelow: n must be positive
+randombelow(-10) ERR randombelow: n must be positive
+randombelow(int64 min) ERR randombelow: n must be positive
+randombelow(2.0) ERR randombelow n expected Integer, got 'Float'
+randombelow(None) ERR randombelow n expected Integer, got 'None'
+randombelow() ERR randombelow() missing required argument 'n'
+randombytes(2.0) ERR randombytes n expected Integer, got 'Float'
+randomhex("3") ERR randomhex n expected Integer, got 'String'
+randomurlsafe(True) ERR randomurlsafe n expected Integer, got 'Bool'
+hasentropy(1) ERR hasentropy() takes at most 0 positional argument(s) but 1 given
 OK secure_random

@@ -1,1 +1,7 @@
+throws: input expects a String or Bytes
+throws: input expects a String or Bytes
+throws: input expects a String or Bytes
+throws: createprocess argument expected String, got 'Integer'
+throws: binary expected Bool, got 'Integer'
+throws: binary expected Bool, got 'Integer'
 spec_proc_binary: 82 checks passed

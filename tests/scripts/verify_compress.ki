@@ -83,8 +83,8 @@ assert gzip.decompress(member + gzip.compress("bbb")).decode() == "aaabbb", "gzi
 # ============================================================ cross-format: zlib and gzip differ
 assert zlib.compress(s) != gzip.compress(s), "zlib stream != gzip container"
 # a gzip stream is not a valid zlib stream and vice versa -> each rejects the other
-assert raises(Function(): return zlib.decompress(gzip.compress(s))), "zlib rejects gzip stream"
-assert raises(Function(): return gzip.decompress(zlib.compress(s))), "gzip rejects zlib stream"
+assert raises_msg(Function(): return zlib.decompress(gzip.compress(s)), "zlib: unsupported zlib compression method"), "zlib rejects gzip stream"
+assert raises_msg(Function(): return gzip.decompress(zlib.compress(s)), "gzip: bad magic (not a gzip stream)"), "gzip rejects zlib stream"
 
 # ============================================================ HARDENING — garbage/truncated/corrupt
 # zlib.decompress / inflate of non-compressed garbage throws (prefixed "zlib:")

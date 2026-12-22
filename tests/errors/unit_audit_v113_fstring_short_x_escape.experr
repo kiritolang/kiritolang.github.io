@@ -1,1 +1,1 @@
-invalid \x escape
+unit_audit_v113_fstring_short_x_escape.ki:3:9: error: invalid \x escape (expected two hex digits)

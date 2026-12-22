@@ -152,7 +152,7 @@ try:
         io.print("before")
         throw "boom"
 catch as e:
-    threw = True
+    threw = e == "boom"
 io.print("after")            # must go to console2 (restored), NOT the Tee/log2
 discard io.setstdout(io.originalstdout)
 assert threw, "exception propagated out of the with block"
@@ -184,12 +184,12 @@ var partialThrew = False
 try:
     discard tee.Tee(primPartial, Broken()).write("x")
 catch as e:
-    partialThrew = True
+    partialThrew = e == "disk full"
 assert partialThrew and primPartial.getvalue() == "", "failing copy short-circuits before the primary"
 
 # --- a non-stream copy (no write method) throws ---
-assert raises(Function(): return tee.Tee(io.BytesIO(), 42).write("y")), "non-stream copy throws"
+assert raises_msg(Function(): return tee.Tee(io.BytesIO(), 42).write("y"), "type 'Integer' has no attribute 'write'"), "non-stream copy throws"
 # --- write() itself calls len(data): a data value with no length throws ---
-assert raises(Function(): return tee.Tee(io.BytesIO()).write(5)), "write of a non-sequence throws"
+assert raises_msg(Function(): return tee.Tee(io.BytesIO()).write(5), "BytesIO.write expects a String or Bytes"), "write of a non-sequence throws"
 
 io.print("OK tee")

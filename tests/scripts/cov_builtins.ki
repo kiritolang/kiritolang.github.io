@@ -3,6 +3,13 @@
 # Covers: normal use, edge/boundary cases, and hardening (bad input MUST raise the correct message).
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var bits = import("bits")
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
@@ -71,18 +78,18 @@ assert emsg(Function(): return Integer("0xFFFFFFFFFFFFFFFF")) == "cannot convert
 assert Integer("+5") == 5, "Integer single leading plus sign"
 # Regression: a DECIMAL string past the signed 64-bit range must THROW, not silently wrap to negative
 # (the whole [2^63, 2^64) window used to wrap). Hex/oct/bin strings are range-checked the same way.
-assert threw(Function(): return Integer("9223372036854775808")), "Integer decimal 2^63 overflows (no silent wrap)"
-assert threw(Function(): return Integer("18446744073709551615")), "Integer decimal 2^64-1 overflows"
-assert threw(Function(): return Integer("-9223372036854775809")), "Integer decimal below INT64_MIN overflows"
+io.print("Integer decimal 2^63 overflows (no silent wrap)", "->", failswith(Function(): return Integer("9223372036854775808")))
+io.print("Integer decimal 2^64-1 overflows", "->", failswith(Function(): return Integer("18446744073709551615")))
+io.print("Integer decimal below INT64_MIN overflows", "->", failswith(Function(): return Integer("-9223372036854775809")))
 # Hardening: unparseable / malformed strings throw with a descriptive message.
-assert threw(Function(): return Integer("abc")), "Integer('abc') throws"
+io.print("Integer('abc') throws", "->", failswith(Function(): return Integer("abc")))
 assert "cannot convert String to Integer" in emsg(Function(): return Integer("abc")), "Integer bad-string message"
 assert "'--5'" in emsg(Function(): return Integer("--5")), "Integer doubled sign rejected"
-assert threw(Function(): return Integer("+ 5")), "Integer space after sign rejected"
-assert threw(Function(): return Integer("0x-5")), "Integer sign after prefix rejected"
-assert threw(Function(): return Integer("42abc")), "Integer trailing garbage rejected"
-assert threw(Function(): return Integer("12.5")), "Integer non-integer string rejected"
-assert threw(Function(): return Integer("")), "Integer empty string rejected"
+io.print("Integer space after sign rejected", "->", failswith(Function(): return Integer("+ 5")))
+io.print("Integer sign after prefix rejected", "->", failswith(Function(): return Integer("0x-5")))
+io.print("Integer trailing garbage rejected", "->", failswith(Function(): return Integer("42abc")))
+io.print("Integer non-integer string rejected", "->", failswith(Function(): return Integer("12.5")))
+io.print("Integer empty string rejected", "->", failswith(Function(): return Integer("")))
 assert "NaN" in emsg(Function(): return Integer(nan)), "Integer(NaN) throws"
 assert "infinity" in emsg(Function(): return Integer(inf)), "Integer(inf) throws"
 assert "out of Integer range" in emsg(Function(): return Integer(1e300)), "Integer huge float out of range"
@@ -100,9 +107,9 @@ assert Float(2.5) == 2.5, "Float(Float) identity"
 assert Float("  1.5  ") == 1.5, "Float surrounding whitespace"
 # NaN is not == to itself; confirm parse produced a NaN by self-inequality.
 assert Float("nan") != Float("nan"), "Float('nan') parses to NaN (not self-equal)"
-assert threw(Function(): return Float("xyz")), "Float('xyz') throws"
+io.print("Float('xyz') throws", "->", failswith(Function(): return Float("xyz")))
 assert "cannot convert String to Float" in emsg(Function(): return Float("xyz")), "Float bad-string message"
-assert threw(Function(): return Float("0x1p4")), "Float rejects C99 hex-float literal"
+io.print("Float rejects C99 hex-float literal", "->", failswith(Function(): return Float("0x1p4")))
 assert "cannot convert 'List' to Float" in emsg(Function(): return Float([1])), "Float(List) throws"
 
 # ============================================================================
@@ -161,7 +168,7 @@ assert len([1, 2, 3]) == 3, "len(List)"
 assert len(range(10)) == 10, "len(range) O(1)"
 assert len(Bytes(3)) == 3, "len(Bytes)"
 assert "no length" in emsg(Function(): return len(5)), "len(Integer) throws no-length"
-assert threw(Function(): return len(None)), "len(None) throws"
+io.print("len(None) throws", "->", failswith(Function(): return len(None)))
 
 # ============================================================================
 # range(...)
@@ -278,7 +285,7 @@ assert abs(-2.5) == 2.5, "abs Float"
 assert abs(0) == 0 and abs(0.0) == 0.0, "abs zero"
 assert overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws"
 assert "abs expects a number" in emsg(Function(): return abs("x")), "abs non-number throws"
-assert threw(Function(): return abs([1])), "abs List throws"
+io.print("abs List throws", "->", failswith(Function(): return abs([1])))
 
 # ============================================================================
 # round
@@ -307,7 +314,7 @@ assert divmod(7, 3) == [2, 1], "divmod positive"
 assert divmod(-7, 3) == [-3, 2], "divmod floor semantics (negative dividend)"
 assert divmod(7, -3) == [-3, -2], "divmod negative divisor"
 assert divmod(7.5, 2) == [3.0, 1.5], "divmod floats"
-assert threw(Function(): return divmod(1, 0)), "divmod by zero throws"
+io.print("divmod by zero throws", "->", failswith(Function(): return divmod(1, 0)))
 
 # ============================================================================
 # pow

@@ -1,1 +1,1 @@
-randomprime: bits too large
+cov_int_randomprime_toobig.ki:1:34: error: randomprime: bits too large

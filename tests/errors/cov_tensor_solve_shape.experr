@@ -1,1 +1,2 @@
 solve: A and B shapes are incompatible
+cov_tensor_solve_shape.ki:2:16: error: solve: A and B shapes are incompatible

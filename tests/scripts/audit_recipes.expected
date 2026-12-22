@@ -1,1 +1,5 @@
+recipe6: empty pop throws -> pop from empty stack
+recipe6 edge: _items is private from outside -> cannot access private member '_items' of 'Stack' outside its class
+recipe8 edge: bad return type throws -> function must return Float, got String
+recipe8 edge: Integer rejected for Float param -> argument 'width' must be Float, got Integer
 OK audit-recipes

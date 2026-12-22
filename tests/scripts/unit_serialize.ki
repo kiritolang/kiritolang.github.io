@@ -2,6 +2,12 @@
 # run-a-script-check-a-value cases). Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 var s = import("serialize")
+# The reason the OS gives after "': " (or "failed: ") differs between systems, so it is printed as <reason>.
+var osless = Function(text):
+    for sep in ["': ", "failed: "]:
+        if sep in text:
+            return text.split(sep)[0] + sep + "<reason>"
+    return text
 
 # scalars
 io.print(s.loads(s.dumps(None)))
@@ -62,7 +68,7 @@ var dumpsfnthrows = Function():
         discard s.dumps(len)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(dumpsfnthrows())
 
 # Kirito functions/classes serialize by default through the text format too: a closure captures its
@@ -86,42 +92,42 @@ var badblob1 = Function():
         discard s.loads("not a blob")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(badblob1())
 var badblob2 = Function():
     try:
         discard s.loads("")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(badblob2())
 var badblob3 = Function():
     try:
         discard s.loads("KSER1")        # header, no count
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(badblob3())
 var badblob4 = Function():
     try:
         discard s.loads("KSER1 1 L 1 5 0")  # child id out of range
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(badblob4())
 var badblob5 = Function():
     try:
         discard s.loads("KSER1 1 N 9")  # root id out of range
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(badblob5())
 var badblob6 = Function():
     try:
         discard s.load("/nonexistent/path/xyz.dat")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(badblob6())
 
 # the shared core gives both modules identical graph semantics: a value's serialize and dump

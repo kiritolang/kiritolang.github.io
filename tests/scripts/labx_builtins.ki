@@ -21,12 +21,17 @@ var overflows = Function(thunk, expression: String) -> Bool:
 var math = import("math")
 var bits = import("bits")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -68,7 +73,7 @@ assert format(255, "#b") == "0b11111111", "format #b"
 assert format(0, "#x") == "0x0", "format #x on zero"
 assert format(-255, "#x") == "-0xff", "format #x negative: sign then 0x"
 # '#' only goes with b, o, x and X
-assert raises(Function(): return format(42, "#d")), "format #d throws"
+assert raises(Function(): return format(42, "#d"), "format: alternate form '#' needs type b, o, x or X, not 'd'"), "format #d throws"
 # '#' interacts with zero-pad: prefix precedes the zero fill
 assert format(255, "#08x") == "0x0000ff", "format #08x: prefix then zero-pad"
 assert format(255, "#010b") == "0b11111111", "format #010b: width already met"
@@ -89,8 +94,8 @@ assert format(0.25, ".1%") == "25.0%", "format .1%"
 assert format(0.5, "%") == "50.000000%", "format % default precision"
 assert format(0.0, ".2%") == "0.00%", "format .2% zero"
 assert format(42, ".2f") == "42.00", "format int coerces to float for .2f"
-assert raises(Function(): return format(True, "d")), "format Bool as d throws"
-assert raises(Function(): return format(False, "b")), "format Bool as b throws"
+assert raises(Function(): return format(True, "d"), "format type 'd' needs a number, not 'Bool'"), "format Bool as d throws"
+assert raises(Function(): return format(False, "b"), "format type 'b' needs a number, not 'Bool'"), "format Bool as b throws"
 # comma + float precision groups only the integer part
 assert format(1234567.891, ",.2f") == "1,234,567.89", "format ,.2f"
 assert format(1234.5, ",.1f") == "1,234.5", "format ,.1f"
@@ -121,17 +126,17 @@ assert format(-42, "=6d") == "-   42", "format '=' pads between sign and digits"
 assert format(42, "=+6d") == "+   42", "format '=+' sign then pad then digits"
 
 # --- format error cases (must raise) --------------------------------------
-assert raises(Function(): return format(42, ".2d")), "precision not allowed for integer type"
-assert raises(Function(): return format(255, ",x")), "',' not allowed with non-base-10"
-assert raises(Function(): return format(42, "z")), "unknown format type"
-assert raises(Function(): return format(3.14, "d")), "float rejected by integer type 'd'"
-assert raises(Function(): return format(3.14, "x")), "float rejected by integer type 'x'"
+assert raises(Function(): return format(42, ".2d"), "format: precision not allowed for integer type 'd'"), "precision not allowed for integer type"
+assert raises(Function(): return format(255, ",x"), "format: ',' not allowed with format type 'x'"), "',' not allowed with non-base-10"
+assert raises(Function(): return format(42, "z"), "unknown format type 'z'"), "unknown format type"
+assert raises(Function(): return format(3.14, "d"), "format type 'd' needs an Integer"), "float rejected by integer type 'd'"
+assert raises(Function(): return format(3.14, "x"), "format type 'x' needs an Integer"), "float rejected by integer type 'x'"
 assert raises_msg(Function(): return format("x", "+5"), "sign"), "sign rejected on string"
 assert raises_msg(Function(): return format("x", "#6"), "alternate"), "'#' rejected on string"
 assert raises_msg(Function(): return format("x", "=6"), "'='"), "'=' align rejected on string"
 assert raises_msg(Function(): return format("x", ","), "','"), "',' rejected on string"
 assert raises_msg(Function(): return format(42, 5), "String"), "non-String spec throws"
-assert raises(Function(): return format([1], "d")), "List can't take integer presentation"
+assert raises(Function(): return format([1], "d"), "format type 'd' needs an Integer"), "List can't take integer presentation"
 
 # ==========================================================================
 # round — half AWAY from zero (not banker's) + ndigits corners
@@ -183,8 +188,8 @@ assert divmod(7.5, 2) == [3.0, 1.5], "divmod float"
 assert divmod(-7.5, 2) == [-4.0, 0.5], "divmod float floor"
 assert type(divmod(7, 3)[0]) == "Integer", "divmod int quotient Integer"
 assert type(divmod(7.5, 2)[0]) == "Float", "divmod float quotient Float"
-assert raises(Function(): return divmod(5, 0)), "divmod by zero throws"
-assert raises(Function(): return divmod(5.0, 0.0)), "divmod float by zero throws"
+assert raises(Function(): return divmod(5, 0), "integer division by zero"), "divmod by zero throws"
+assert raises(Function(): return divmod(5.0, 0.0), "float division by zero"), "divmod float by zero throws"
 
 # ==========================================================================
 # pow — 2-arg and 3-arg modular edges
@@ -211,7 +216,7 @@ assert raises_msg(Function(): return pow(2, -3, 5), "non-negative"), "pow 3-arg 
 assert raises_msg(Function(): return pow(2, 3, 0), "non-zero"), "pow mod=0 throws"
 assert raises_msg(Function(): return pow(2, 3, -5), "positive"), "pow negative modulus throws"
 # 2-arg 0**negative is a division-by-zero style error
-assert raises(Function(): return pow(0, -1)), "pow(0,-1) throws (0 to negative power)"
+assert raises(Function(): return pow(0, -1), "zero cannot be raised to a negative power"), "pow(0,-1) throws (0 to negative power)"
 
 # ==========================================================================
 # bin / oct / hex — sign-aware, zero, round-trip
@@ -345,7 +350,7 @@ assert isinstance(d, Animal) == True, "isinstance subclass satisfies base"
 assert isinstance(d, "Animal") == True, "isinstance base by name"
 # a Class value is NOT an instance of itself
 assert isinstance(Dog, Dog) == False, "class value is not its own instance"
-assert raises(Function(): return isinstance(1, 42)), "isinstance bad type arg throws"
+assert raises(Function(): return isinstance(1, 42), "isinstance second argument must be a class, a built-in type, or a type-name"), "isinstance bad type arg throws"
 
 # ==========================================================================
 # hasattr — existence (not accessibility, not value)
@@ -380,15 +385,15 @@ assert raises_msg(Function(): return hasattr(w, 5), "String"), "hasattr non-Stri
 assert Integer("  -42  ") == -42, "Integer trims whitespace, sign ok"
 assert Integer("+0xFF") == 255, "Integer +hex"
 assert Integer("-0b1010") == -10, "Integer -binary"
-assert raises(Function(): return Integer("--5")), "Integer('--5') throws"
-assert raises(Function(): return Integer("+ 5")), "Integer('+ 5') space after sign throws"
-assert raises(Function(): return Integer("0x-5")), "Integer('0x-5') throws"
-assert raises(Function(): return Integer("0x0x5")), "Integer doubled prefix throws"
-assert raises(Function(): return Integer("0x")), "Integer('0x') empty magnitude throws"
-assert raises(Function(): return Integer("")), "Integer('') throws"
-assert raises(Function(): return Integer("12.5")), "Integer('12.5') rejects decimal"
-assert raises(Function(): return Integer("42abc")), "Integer trailing garbage throws"
-assert raises(Function(): return Integer("0b12")), "Integer bad binary digit throws"
+assert raises(Function(): return Integer("--5"), "cannot convert String to Integer: '--5'"), "Integer('--5') throws"
+assert raises(Function(): return Integer("+ 5"), "cannot convert String to Integer: '+ 5'"), "Integer('+ 5') space after sign throws"
+assert raises(Function(): return Integer("0x-5"), "cannot convert String to Integer: '0x-5'"), "Integer('0x-5') throws"
+assert raises(Function(): return Integer("0x0x5"), "cannot convert String to Integer: '0x0x5'"), "Integer doubled prefix throws"
+assert raises(Function(): return Integer("0x"), "cannot convert String to Integer: '0x'"), "Integer('0x') empty magnitude throws"
+assert raises(Function(): return Integer(""), "cannot convert String to Integer: ''"), "Integer('') throws"
+assert raises(Function(): return Integer("12.5"), "cannot convert String to Integer: '12.5'"), "Integer('12.5') rejects decimal"
+assert raises(Function(): return Integer("42abc"), "cannot convert String to Integer: '42abc'"), "Integer trailing garbage throws"
+assert raises(Function(): return Integer("0b12"), "cannot convert String to Integer: '0b12'"), "Integer bad binary digit throws"
 assert raises_msg(Function(): return Integer([1]), "convert"), "Integer(List) throws"
 assert raises_msg(Function(): return Integer(1e100), "range"), "Integer(huge Float) out of range"
 assert raises_msg(Function(): return Integer(math.nan), "NaN"), "Integer(NaN) throws"
@@ -401,23 +406,23 @@ assert Float("-inf") == -math.inf, "Float('-inf')"
 assert Float("INFINITY") == math.inf, "Float('INFINITY')"
 assert Float("+inf") == math.inf, "Float('+inf')"
 assert Float("1.5e-3") == 0.0015, "Float scientific"
-assert raises(Function(): return Float("abc")), "Float('abc') throws"
-assert raises(Function(): return Float("0x1p4")), "Float rejects C99 hex-float"
-assert raises(Function(): return Float("1.2.3")), "Float double-dot throws"
-assert raises(Function(): return Float([1])), "Float(List) throws"
+assert raises(Function(): return Float("abc"), "cannot convert String to Float: 'abc'"), "Float('abc') throws"
+assert raises(Function(): return Float("0x1p4"), "cannot convert String to Float: '0x1p4'"), "Float rejects C99 hex-float"
+assert raises(Function(): return Float("1.2.3"), "cannot convert String to Float: '1.2.3'"), "Float double-dot throws"
+assert raises(Function(): return Float([1]), "cannot convert 'List' to Float"), "Float(List) throws"
 # List/Set/Dict: None -> empty, non-iterable throws, bad pair shape throws
 assert List(None) == [], "List(None) empty"
 assert Set(None) == Set(), "Set(None) empty"
 assert Dict(None) == {}, "Dict(None) empty"
 assert List("abc") == ["a", "b", "c"], "List(String) splits code points"
 assert raises_msg(Function(): return List(42), "iterable"), "List(non-iterable) throws"
-assert raises(Function(): return Dict([[1, 2, 3]])), "Dict bad pair (3 elems) throws"
-assert raises(Function(): return Dict([[1]])), "Dict bad pair (1 elem) throws"
+assert raises(Function(): return Dict([[1, 2, 3]]), "Dict() items must be [key, value] pairs"), "Dict bad pair (3 elems) throws"
+assert raises(Function(): return Dict([[1]]), "Dict() items must be [key, value] pairs"), "Dict bad pair (1 elem) throws"
 # Bytes + fromhex hardening
 assert len(Bytes(5)) == 5, "Bytes(n) n zero bytes"
 assert Bytes("hi", encoding = "ascii") == Bytes([104, 105]), "Bytes ascii"
-assert raises(Function(): return Bytes([256])), "Bytes([256]) out of range"
-assert raises(Function(): return Bytes([-1])), "Bytes([-1]) out of range"
+assert raises(Function(): return Bytes([256]), "Bytes() element out of range (0..255)"), "Bytes([256]) out of range"
+assert raises(Function(): return Bytes([-1]), "Bytes() element out of range (0..255)"), "Bytes([-1]) out of range"
 assert fromhex("48 69").decode() == "Hi", "fromhex with spaces"
 assert fromhex("") == Bytes(), "fromhex('') empty"
 assert raises_msg(Function(): return fromhex("4"), "odd"), "fromhex odd length throws"
@@ -437,12 +442,12 @@ assert List(enumerate(["a", "b"], 10)) == [[10, "a"], [11, "b"]], "enumerate cus
 assert List(enumerate([])) == [], "enumerate empty"
 assert List(enumerate("ab")) == [[0, "a"], [1, "b"]], "enumerate over a String (code points)"
 assert List(enumerate(["x"], -3)) == [[-3, "x"]], "enumerate negative start"
-assert raises(Function(): return List(enumerate(5))), "enumerate over a non-iterable throws"
+assert raises(Function(): return List(enumerate(5)), "type 'Integer' is not iterable"), "enumerate over a non-iterable throws"
 assert List(zip([1, 2], ["a", "b"])) == [[1, "a"], [2, "b"]], "zip two equal-length"
 assert List(zip([1, 2, 3], ["a"])) == [[1, "a"]], "zip truncates to the shortest"
 assert List(zip([1, 2], ["a", "b"], [True, False])) == [[1, "a", True], [2, "b", False]], "zip three-way"
 assert List(zip([], [1, 2])) == [], "zip with an empty operand is empty"
 assert List(zip([1, 2])) == [[1], [2]], "zip of a single iterable wraps each element"
-assert raises(Function(): return List(zip([1], 5))), "zip over a non-iterable throws"
+assert raises(Function(): return List(zip([1], 5)), "type 'Integer' is not iterable"), "zip over a non-iterable throws"
 
 io.print("OK builtins")

@@ -1,1 +1,5 @@
 r9_net_parallel: 83 checks passed
+threw: parallel.Queue: get from an empty queue
+threw: parallel.Queue: put to a full queue
+threw: parallel.Queue.put: queue is closed
+threw: parallel.Lock.acquire: lock is not reentrant (already held by this worker)

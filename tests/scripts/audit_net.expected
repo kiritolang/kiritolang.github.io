@@ -1,1 +1,6 @@
+error: s expected String, got 'Integer'
+error: s expected String, got 'List'
+error: pairs expected Dict, got 'String'
+error: parseqs expected String, got 'Integer'
+error: urlsplit expected String, got 'Dict'
 OK audit-net

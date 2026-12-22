@@ -91,6 +91,7 @@ struct Vec2 : NativeClass<Vec2> {
 
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
 
     // register the module (one call) ...
     vm.install<StatsModule>();
@@ -115,19 +116,24 @@ int main() {
     CHECK(vm.stringify(vm.runSource("Vec2(x=3, y=4).length()")) == "5.0");  // constructor keyword args
 
     // bad arguments throw clean, catchable errors (never a crash)
-    CHECK_THROWS(vm.runSource("import(\"stats\").mean(5)"));        // not a list
-    CHECK_THROWS(vm.runSource("Vec2(1, 2).dot(42)"));              // dot wants a Vec2
-    CHECK_THROWS(vm.runSource("Vec2(1, 2).nope"));                 // unknown attribute
+    CHECK_THROWS_MSG(vm.runSource("import(\"stats\").mean(5)"), "type 'Integer' is not iterable");        // not a list
+    CHECK_THROWS_MSG(vm.runSource("import(\"stats\").mean([])"), "mean of empty list");
+    CHECK_THROWS_MSG(vm.runSource("Vec2(1, 2).dot(42)"), "dot expects a Vec2");
+    CHECK_THROWS_MSG(vm.runSource("Vec2(1, 2).nope"), "type 'Vec2' has no attribute 'nope'");                    // unknown attribute
+    CHECK_THROWS_MSG(vm.runSource("Vec2(\"a\", 2)"), "x expected a number, got 'String'");                   // constructor arg type
 
-    // the embedder reads a computed value back out
-    Handle r = vm.runSource("6 * 7");
-    CHECK(vm.arena().deref(r).kind() == ValueKind::Integer);
-    CHECK(static_cast<const IntVal&>(vm.arena().deref(r)).value() == 42);
+    // the embedder reads a computed value back out. runSource's result is a fresh, unrooted handle: adopt it
+    // so it survives the allocating call below (42000000 is a real allocation, unlike the interned -256..256).
+    Value r = Value::adopting(vm, vm.runSource("6 * 7000000"));
+    vm.runSource("List(range(1000))");
+    CHECK(r.isInt());
+    CHECK(r.asInt("r") == 42000000);
+    CHECK(static_cast<const IntVal&>(vm.arena().deref(r)).value() == 42000000);
 
     // a second VM is fully independent: it never saw the 'stats' module or the Vec2 global
     KiritoVM vm2;
-    CHECK_THROWS(vm2.runSource("import(\"stats\")"));
-    CHECK_THROWS(vm2.runSource("Vec2(1, 2)"));
+    CHECK_THROWS_MSG(vm2.runSource("import(\"stats\")"), "no module named 'stats'");
+    CHECK_THROWS_MSG(vm2.runSource("Vec2(1, 2)"), "name 'Vec2' is not defined");
 
     return RUN_TESTS();
 }

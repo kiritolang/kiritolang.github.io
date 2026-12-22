@@ -1,1 +1,2 @@
 unhashable type
+hash_unhashable_instance.ki:5:18: error: unhashable type 'NoHash'

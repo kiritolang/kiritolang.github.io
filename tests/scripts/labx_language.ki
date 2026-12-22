@@ -6,12 +6,17 @@
 # two stars) live in tools/tests/errors/ — they abort the whole script and can't be probed here.
 var io = import("io")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -385,7 +390,7 @@ class Dog(Animal):
 var describe = Function(a : Animal) -> Animal:
     return a
 assert describe(Dog()).kind == "dog", "subclass satisfies a base-class annotation (param+return)"
-assert raises(Function(): return describe(5)), "base annotation still rejects an unrelated type"
+assert raises(Function(): return describe(5), "argument 'a' must be Animal, got Integer"), "base annotation still rejects an unrelated type"
 # Any / no-annotation accept anything
 var anyf = Function(x):
     return x
@@ -412,7 +417,7 @@ assert (Function(a, b): return a - b)(9, 4) == 5, "immediately-invoked inline"
 # recursion depth guard throws a CATCHABLE error (not a native crash)
 var runaway = Function(n):
     return runaway(n + 1)
-assert raises(Function(): return runaway(0)), "unbounded recursion throws a catchable error"
+assert raises(Function(): return runaway(0), "maximum recursion depth exceeded"), "unbounded recursion throws a catchable error"
 # ... and the VM keeps working afterward (the guard unwinds cleanly)
 var fact = Function(n):
     if n <= 1:

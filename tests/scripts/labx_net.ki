@@ -5,12 +5,17 @@
 var net = import("net")
 var io = import("io")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -75,16 +80,16 @@ catch:
 # ============================== family / type validation (message text) ===============
 assert raises_msg(Function(): return net.socket("bogus", "stream"), "unknown address family"), "bad family message"
 assert raises_msg(Function(): return net.socket("inet", "raw"), "unknown socket type"), "bad type message"
-assert raises(Function(): return net.tcpsocket("ipv9")), "tcpsocket bad family throws"
-assert raises(Function(): return net.udpsocket("nope")), "udpsocket bad family throws"
-assert raises(Function(): return net.socketpair("bogus")), "socketpair bad type throws"
+assert raises(Function(): return net.tcpsocket("ipv9"), "unknown address family 'ipv9' (expected 'inet' or 'inet6')"), "tcpsocket bad family throws"
+assert raises(Function(): return net.udpsocket("nope"), "unknown address family 'nope' (expected 'inet' or 'inet6')"), "udpsocket bad family throws"
+assert raises(Function(): return net.socketpair("bogus"), "unknown socket type 'bogus' (expected 'stream' or 'dgram')"), "socketpair bad type throws"
 
 # ============================== port-range validation (0..65535, message text) ========
 # checkPort runs BEFORE any host resolution / connection, so these are network-free & deterministic.
 assert raises_msg(Function(): return net.tcpsocket().connect("127.0.0.1", 65536), "must be 0-65535"), "connect port 65536 rejected"
 assert raises_msg(Function(): return net.tcpsocket().connect("127.0.0.1", -1), "out of range"), "connect port -1 rejected"
-assert raises(Function(): return net.udpsocket().sendto("x", "127.0.0.1", 70000)), "sendto port out of range throws"
-assert raises(Function(): return net.tcpsocket().bind("127.0.0.1", 99999)), "bind port out of range throws"
+assert raises(Function(): return net.udpsocket().sendto("x", "127.0.0.1", 70000), "port out of range: 70000 (must be 0-65535)"), "sendto port out of range throws"
+assert raises(Function(): return net.tcpsocket().bind("127.0.0.1", 99999), "port out of range: 99999 (must be 0-65535)"), "bind port out of range throws"
 
 # ============================== setsockopt / getsockopt string keys ====================
 var so = net.tcpsocket()
@@ -98,9 +103,9 @@ so.close()
 assert raises_msg(Function(): return net.tcpsocket().setsockopt("nope", 1), "unknown option"), "setsockopt unknown option message"
 assert raises_msg(Function(): return net.tcpsocket().getsockopt("nope"), "unknown option"), "getsockopt unknown option message"
 # the getsockopt-ONLY options must not be settable (silent-error hunt)
-assert raises(Function(): return net.tcpsocket().setsockopt("error", 1)), "setsockopt('error') rejected (read-only)"
-assert raises(Function(): return net.tcpsocket().setsockopt("type", 1)), "setsockopt('type') rejected (read-only)"
-assert raises(Function(): return net.tcpsocket().setsockopt("acceptconn", 1)), "setsockopt('acceptconn') rejected (read-only)"
+assert raises(Function(): return net.tcpsocket().setsockopt("error", 1), "setsockopt: unknown option 'error'"), "setsockopt('error') rejected (read-only)"
+assert raises(Function(): return net.tcpsocket().setsockopt("type", 1), "setsockopt: unknown option 'type'"), "setsockopt('type') rejected (read-only)"
+assert raises(Function(): return net.tcpsocket().setsockopt("acceptconn", 1), "setsockopt: unknown option 'acceptconn'"), "setsockopt('acceptconn') rejected (read-only)"
 # stream vs dgram have distinct SO_TYPE
 assert net.udpsocket().getsockopt("type") != net.tcpsocket().getsockopt("type"), "getsockopt('type') distinguishes stream/dgram"
 
@@ -119,7 +124,7 @@ assert dead.fileno() == -1, "fileno() -> -1 after close (does NOT throw)"
 # close() is idempotent (no throw on a second close)
 dead.close()
 # getpeername on an unconnected (open) socket throws
-assert raises(Function(): return net.tcpsocket().getpeername()), "getpeername on an unconnected socket throws"
+assert raises(Function(): return net.tcpsocket().getpeername(), "getpeername failed: Transport endpoint is not connected"), "getpeername on an unconnected socket throws"
 
 # ============================== fileno / detach lifecycle ==============================
 var lf = net.tcpsocket()

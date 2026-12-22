@@ -1,1 +1,1 @@
-isprimeaks: maxdegree must be >= 2
+cov_int_isprimeaks_maxdeg_low.ki:1:33: error: isprimeaks: maxdegree must be >= 2

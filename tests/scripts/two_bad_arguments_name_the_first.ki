@@ -1,0 +1,21 @@
+# With two arguments (or two parts of a state) of the wrong type, the error names the FIRST, whatever order the
+# compiler evaluates a call's arguments in (it was `im`/`url` under g++, which evaluates them right to left, and
+# `re`/`method` under clang).
+var io = import("io")
+var complex = import("complex")
+var serialize = import("serialize")
+var tensor = import("tensor")
+var net = import("net")
+var cases = [
+    Function(): return complex.of("a", "b"),
+    Function(): return serialize.loads("KSER2 4 Q 7 Complex 1 L 2 2 3 S 1 a S 1 b 0"),
+    Function(): return complex.Matrix([[complex.of(1, 1)]])._setstate_([1, 1, [["a", "b"]]]),
+    Function(): return tensor.Tensor([1.0], dtype = "Complex")._setstate_(["Complex", [1], [["a", "b"]]]),
+    Function(): return net.request(1, 2),
+    Function(): return net.Session().request(1, 2)
+]
+for f in cases:
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)

@@ -1,1 +1,1 @@
-polar requires finite modulus and angle
+complex_polar_nonfinite.ki:4:17: error: math domain error (polar requires finite modulus and angle)

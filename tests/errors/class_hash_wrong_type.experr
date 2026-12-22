@@ -1,2 +1,1 @@
-_hash_
-must return an Integer
+class_hash_wrong_type.ki:4:9: error: 'Bad'._hash_ must return an Integer, got 'String'

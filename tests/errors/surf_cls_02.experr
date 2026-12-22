@@ -1,2 +1,1 @@
-cannot access private member
-_secret
+surf_cls_02.ki:6:18: error: cannot access private member '_secret' of 'C' outside its class

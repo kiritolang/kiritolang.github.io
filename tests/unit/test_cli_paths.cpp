@@ -50,6 +50,15 @@ int main() {
     auto idxExtra = std::find(paths.begin(), paths.end(), std::string("/extra"));
     auto idxPkgs = std::find(paths.begin(), paths.end(), pkgs.string());
     CHECK(idxExtra < idxPkgs);
+    // The whole list, in order: KIRITO_PATH as given, the root, then the packages sorted by name (a directory made
+    // later but sorting first comes first).
+    fs::create_directories(pkgs / "Aardvark");
+    CHECK(environmentLibPaths("/extra:/more", tmp.string(), ':') ==
+          (std::vector<std::string>{"/extra", "/more", pkgs.string(), (pkgs / "Aardvark").string(),
+                                    (pkgs / "alpha").string(), (pkgs / "beta").string()}));
+    // No home (HOME unset): only KIRITO_PATH, nothing derived from an empty home.
+    CHECK(environmentLibPaths("/extra", "", ':') == (std::vector<std::string>{"/extra"}));
+    CHECK(environmentLibPaths("", "", ':').empty());
 
     // --- a home with no packages dir yet still lists the (absent) root, no sub-dirs ---
     fs::path empty = fs::temp_directory_path() / fs::path("kirito_cli_paths_empty");

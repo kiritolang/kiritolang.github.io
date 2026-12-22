@@ -6,6 +6,13 @@
 # probe passes. The assert message names the failed claim.
 # ============================================================================
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var bits = import("bits")
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
@@ -66,56 +73,16 @@ assert Integer(x = True) == 1, "Integer keyword Bool"
 # Integer(Integer) is identity
 assert Integer(7) == 7, "Integer(Integer)"
 # Errors
-threw = False
-try:
-    discard Integer("abc")
-catch as e:
-    threw = "cannot convert" in e
-assert threw, "Integer('abc') throws 'cannot convert'"
-threw = False
-try:
-    discard Integer("12.5")
-catch as e:
-    threw = "cannot convert" in e
-assert threw, "Integer('12.5') rejects trailing decimal"
-threw = False
-try:
-    discard Integer("42abc")
-catch as e:
-    threw = True
-assert threw, "Integer('42abc') rejects trailing garbage"
-threw = False
-try:
-    discard Integer("")
-catch as e:
-    threw = True
-assert threw, "Integer('') throws"
-threw = False
-try:
-    discard Integer([1])
-catch as e:
-    threw = "cannot convert" in e
-assert threw, "Integer(List) throws"
-threw = False
-try:
-    discard Integer(1e100)
-catch as e:
-    threw = "range" in e or "Float" in e
-assert threw, "Integer(huge Float) throws"
+io.print("Integer('abc') throws 'cannot convert'", "->", failswith(Function(): return Integer("abc")))
+io.print("Integer('12.5') rejects trailing decimal", "->", failswith(Function(): return Integer("12.5")))
+io.print("Integer('42abc') rejects trailing garbage", "->", failswith(Function(): return Integer("42abc")))
+io.print("Integer('') throws", "->", failswith(Function(): return Integer("")))
+io.print("Integer(List) throws", "->", failswith(Function(): return Integer([1])))
+io.print("Integer(huge Float) throws", "->", failswith(Function(): return Integer(1e100)))
 var math = import("math")
-threw = False
-try:
-    discard Integer(math.nan)  # NaN
-catch as e:
-    threw = "NaN" in e
-assert threw, "Integer(NaN) throws"
+io.print("Integer(NaN) throws", "->", failswith(Function(): return Integer(math.nan)))
 var inf = math.inf
-threw = False
-try:
-    discard Integer(inf)
-catch as e:
-    threw = "infinity" in e or "range" in e
-assert threw, "Integer(inf) throws"
+io.print("Integer(inf) throws", "->", failswith(Function(): return Integer(inf)))
 
 # ==========================================================================
 # Float(x) — converters
@@ -129,18 +96,8 @@ assert Float("1e10") == 10000000000.0, "Float scientific"
 assert Float("1.5e-3") == 0.0015, "Float negative exponent"
 assert Float("-0.0") == 0.0, "Float negative zero"
 assert Float(x = "42") == 42.0, "Float keyword"
-threw = False
-try:
-    discard Float("abc")
-catch as e:
-    threw = "cannot convert" in e
-assert threw, "Float('abc') throws"
-threw = False
-try:
-    discard Float([1])
-catch as e:
-    threw = True
-assert threw, "Float([1]) throws"
+io.print("Float('abc') throws", "->", failswith(Function(): return Float("abc")))
+io.print("Float([1]) throws", "->", failswith(Function(): return Float([1])))
 
 # ==========================================================================
 # String(x) — universal stringify
@@ -184,18 +141,8 @@ assert Set(iterable = [1, 1, 2]) == {1, 2}, "Set keyword iterable"
 assert Dict() == {}, "Dict() empty"
 assert Dict([["a", 1], ["b", 2]]) == {"a": 1, "b": 2}, "Dict from pairs"
 assert Dict(iterable = [["k", 1]]) == {"k": 1}, "Dict keyword iterable"
-threw = False
-try:
-    discard List(42)
-catch as e:
-    threw = "iterable" in e or "iter" in e
-assert threw, "List(non-iterable) throws"
-threw = False
-try:
-    discard Dict([[1, 2, 3]])  # bad pair shape
-catch as e:
-    threw = True
-assert threw, "Dict bad pair shape throws"
+io.print("List(non-iterable) throws", "->", failswith(Function(): return List(42)))
+io.print("Dict bad pair shape throws", "->", failswith(Function(): return Dict([[1, 2, 3]])))
 
 # ==========================================================================
 # Bytes(x[, encoding]) and fromhex
@@ -212,30 +159,15 @@ assert Bytes("hi", encoding = "ascii") == Bytes([104, 105]), "Bytes keyword enco
 # Bytes(Bytes) clone
 assert Bytes(Bytes("xy")) == Bytes("xy"), "Bytes(Bytes) clone"
 # Errors
-threw = False
-try:
-    discard Bytes([256])
-catch as e:
-    threw = True
-assert threw, "Bytes([256]) throws"
-threw = False
-try:
-    discard Bytes([-1])
-catch as e:
-    threw = True
-assert threw, "Bytes([-1]) throws"
+io.print("Bytes([256]) throws", "->", failswith(Function(): return Bytes([256])))
+io.print("Bytes([-1]) throws", "->", failswith(Function(): return Bytes([-1])))
 # fromhex
 assert fromhex("") == Bytes(), "fromhex('') empty"
 assert fromhex("48") == Bytes([72]), "fromhex single byte"
 assert fromhex("48 69") == Bytes("Hi"), "fromhex with spaces"
 assert fromhex("4869").decode() == "Hi", "fromhex round trips through decode"
 assert fromhex(s = "48") == Bytes([72]), "fromhex keyword"
-threw = False
-try:
-    discard fromhex("xz")
-catch as e:
-    threw = True
-assert threw, "fromhex bad chars throws"
+io.print("fromhex bad chars throws", "->", failswith(Function(): return fromhex("xz")))
 
 # ==========================================================================
 # isinstance(value, type) — class value OR type-name String
@@ -263,12 +195,7 @@ assert isinstance(d, "Animal") == True, "isinstance with base-name String"
 # kw
 assert isinstance(value = 42, type = "Integer") == True, "isinstance keyword args"
 # Error: second arg neither class nor String
-threw = False
-try:
-    discard isinstance(42, 42)
-catch as e:
-    threw = "class" in e or "type-name" in e
-assert threw, "isinstance bad second arg throws"
+io.print("isinstance bad second arg throws", "->", failswith(Function(): return isinstance(42, 42)))
 
 # ==========================================================================
 # len(x)
@@ -283,12 +210,7 @@ assert len({1, 2, 3}) == 3, "len(set)"
 assert len({"a": 1}) == 1, "len(dict)"
 assert len(Bytes("hi")) == 2, "len(Bytes)"
 assert len(x = "abc") == 3, "len keyword"
-threw = False
-try:
-    discard len(42)
-catch as e:
-    threw = True
-assert threw, "len(Integer) throws"
+io.print("len(Integer) throws", "->", failswith(Function(): return len(42)))
 
 # ==========================================================================
 # range(stop) / range(start, stop[, step])
@@ -307,30 +229,10 @@ assert range(start = 1, stop = 4) == [1, 2, 3], "range start+stop kw"
 assert range(start = 0, stop = 10, step = 5) == [0, 5], "range all kw"
 assert range(end = 3) == [0, 1, 2], "range end= alias of stop="
 # Errors
-threw = False
-try:
-    discard range(0, 10, 0)
-catch as e:
-    threw = "step" in e or "zero" in e
-assert threw, "range step 0 throws"
-threw = False
-try:
-    discard range()
-catch as e:
-    threw = "stop" in e or "missing" in e or "argument" in e
-assert threw, "range() no args throws (missing stop)"
-threw = False
-try:
-    discard range("a")
-catch as e:
-    threw = "Integer" in e
-assert threw, "range non-Integer throws"
-threw = False
-try:
-    discard range(2, 5, start = 1)
-catch as e:
-    threw = "multiple" in e or "start" in e
-assert threw, "range positional+keyword clash throws"
+io.print("range step 0 throws", "->", failswith(Function(): return range(0, 10, 0)))
+io.print("range() no args throws (missing stop)", "->", failswith(Function(): return range()))
+io.print("range non-Integer throws", "->", failswith(Function(): return range("a")))
+io.print("range positional+keyword clash throws", "->", failswith(Function(): return range(2, 5, start = 1)))
 
 # ==========================================================================
 # enumerate
@@ -370,12 +272,7 @@ assert reversed([1, 2, 3]) == [3, 2, 1], "reversed list"
 assert reversed("abc") == ["c", "b", "a"], "reversed String -> List of chars"
 assert reversed([]) == [], "reversed empty"
 assert reversed(iterable = [1, 2]) == [2, 1], "reversed kw"
-threw = False
-try:
-    discard reversed(42)
-catch as e:
-    threw = "iterable" in e or "iter" in e
-assert threw, "reversed non-iter throws"
+io.print("reversed non-iter throws", "->", failswith(Function(): return reversed(42)))
 
 # ==========================================================================
 # sorted — stable, key, reverse
@@ -405,18 +302,8 @@ assert sum([], start = 5) == 5, "sum empty with start"
 assert sum([], 0.5) == 0.5, "sum empty with Float start"
 assert type(sum([1, 2])) == "Integer", "sum int->int"
 assert type(sum([1, 2], 1.0)) == "Float", "sum int with Float start -> Float"
-threw = False
-try:
-    discard sum([1, "x"])
-catch as e:
-    threw = "number" in e
-assert threw, "sum non-number throws"
-threw = False
-try:
-    discard sum([1, 2], "x")
-catch as e:
-    threw = "number" in e
-assert threw, "sum bad start throws"
+io.print("sum non-number throws", "->", failswith(Function(): return sum([1, "x"])))
+io.print("sum bad start throws", "->", failswith(Function(): return sum([1, 2], "x")))
 
 # ==========================================================================
 # min / max — variadic (iterable OR positional), key=, default=
@@ -426,12 +313,7 @@ assert max([1, 2, 3]) == 3, "max iterable"
 assert min(3, 1, 2) == 1, "min positional triple"
 assert max(3, 1, 2) == 3, "max positional triple"
 # A single non-iterable positional is rejected (docs say "iterable" for one-arg form)
-threw = False
-try:
-    discard min(7)
-catch as e:
-    threw = "iterable" in e
-assert threw, "min(single Integer) treats it as iterable -> throws"
+io.print("min(single Integer) treats it as iterable -> throws", "->", failswith(Function(): return min(7)))
 assert min([7]) == 7, "min single-element iterable"
 assert max([7]) == 7, "max single-element iterable"
 assert min(["abc", "ab", "abcd"], key = len) == "ab", "min key=len"
@@ -440,24 +322,9 @@ assert min([], default = 99) == 99, "min empty + default"
 assert max([], default = -1) == -1, "max empty + default"
 assert min([], key = len, default = "fallback") == "fallback", "min empty key+default"
 # Errors
-threw = False
-try:
-    discard min([])
-catch as e:
-    threw = "empty" in e
-assert threw, "min([]) without default throws"
-threw = False
-try:
-    discard max([])
-catch as e:
-    threw = "empty" in e
-assert threw, "max([]) without default throws"
-threw = False
-try:
-    discard min([1, 2], badkw = 1)
-catch as e:
-    threw = "unexpected" in e or "badkw" in e
-assert threw, "min unknown kw throws"
+io.print("min([]) without default throws", "->", failswith(Function(): return min([])))
+io.print("max([]) without default throws", "->", failswith(Function(): return max([])))
+io.print("min unknown kw throws", "->", failswith(Function(): return min([1, 2], badkw = 1)))
 
 # ==========================================================================
 # all / any
@@ -472,12 +339,7 @@ assert any([0, 1, 0]) == True, "any one True"
 assert any([False, None, ""]) == False, "any falsy values"
 assert all(iterable = [True, True]) == True, "all kw"
 assert any(iterable = [0, 1]) == True, "any kw"
-threw = False
-try:
-    discard all(42)
-catch as e:
-    threw = "iter" in e
-assert threw, "all non-iter throws"
+io.print("all non-iter throws", "->", failswith(Function(): return all(42)))
 
 # ==========================================================================
 # abs
@@ -490,12 +352,7 @@ assert abs(-3.14) == 3.14, "abs negative Float"
 # INT64_MIN has no positive counterpart, so abs throws
 assert overflows(Function(): return abs(-9223372036854775808), "abs(-9223372036854775808)"), "abs(INT64_MIN) throws"
 assert abs(x = -7) == 7, "abs keyword"
-threw = False
-try:
-    discard abs("x")
-catch as e:
-    threw = "number" in e
-assert threw, "abs(String) throws"
+io.print("abs(String) throws", "->", failswith(Function(): return abs("x")))
 
 # ==========================================================================
 # round — half away from zero, ndigits optional
@@ -512,24 +369,9 @@ assert round(3.14159, ndigits = 2) == 3.14, "round kw ndigits"
 assert round(x = 3.14159, ndigits = 2) == 3.14, "round both kw"
 assert type(round(3.5)) == "Integer", "round() -> Integer"
 assert type(round(3.5, 0)) == "Float", "round(x, ndigits) -> Float"
-threw = False
-try:
-    discard round(math.nan)
-catch as e:
-    threw = "NaN" in e
-assert threw, "round(NaN) throws"
-threw = False
-try:
-    discard round(inf)
-catch as e:
-    threw = "infinity" in e or "range" in e
-assert threw, "round(inf) throws"
-threw = False
-try:
-    discard round(1.5, "x")
-catch as e:
-    threw = "Integer" in e
-assert threw, "round bad ndigits throws"
+io.print("round(NaN) throws", "->", failswith(Function(): return round(math.nan)))
+io.print("round(inf) throws", "->", failswith(Function(): return round(inf)))
+io.print("round bad ndigits throws", "->", failswith(Function(): return round(1.5, "x")))
 
 # ==========================================================================
 # divmod — floor semantics
@@ -540,12 +382,7 @@ assert divmod(7, -3) == [-3, -2], "divmod(7,-3) — sign of divisor"
 assert divmod(-7, -3) == [2, -1], "divmod both negative"
 assert divmod(0, 5) == [0, 0], "divmod(0, 5)"
 assert divmod(a = 7, b = 3) == [2, 1], "divmod kw"
-threw = False
-try:
-    discard divmod(5, 0)
-catch as e:
-    threw = True
-assert threw, "divmod by 0 throws"
+io.print("divmod by 0 throws", "->", failswith(Function(): return divmod(5, 0)))
 
 # ==========================================================================
 # pow(base, exp[, mod])
@@ -562,24 +399,9 @@ assert pow(-2, 3, 5) == 2 or pow(-2, 3, 5) == -8 % 5, "pow negative base (3-arg)
 assert pow(2, 0, 7) == 1, "pow exp=0 modular"
 assert pow(2, 100, 1) == 0, "pow with mod=1 always 0"
 # 3-arg requires Integer args
-threw = False
-try:
-    discard pow(2.0, 3, 5)
-catch as e:
-    threw = "Integer" in e
-assert threw, "pow 3-arg with Float base throws"
-threw = False
-try:
-    discard pow(2, -3, 5)
-catch as e:
-    threw = "non-negative" in e
-assert threw, "pow 3-arg negative exp throws"
-threw = False
-try:
-    discard pow(2, 3, 0)
-catch as e:
-    threw = "non-zero" in e or "modulus" in e
-assert threw, "pow mod=0 throws"
+io.print("pow 3-arg with Float base throws", "->", failswith(Function(): return pow(2.0, 3, 5)))
+io.print("pow 3-arg negative exp throws", "->", failswith(Function(): return pow(2, -3, 5)))
+io.print("pow mod=0 throws", "->", failswith(Function(): return pow(2, 3, 0)))
 
 # ==========================================================================
 # bin / oct / hex — sign-aware Integer formatting
@@ -596,12 +418,7 @@ assert hex(-255) == "-0xff", "hex(-255) sign-aware"
 assert bin(n = 5) == "0b101", "bin kw"
 assert oct(n = 8) == "0o10", "oct kw"
 assert hex(n = 16) == "0x10", "hex kw"
-threw = False
-try:
-    discard hex(1.5)
-catch as e:
-    threw = "Integer" in e
-assert threw, "hex Float throws"
+io.print("hex Float throws", "->", failswith(Function(): return hex(1.5)))
 
 # ==========================================================================
 # bitand / bitor / bitxor / bitnot / shl / shr
@@ -620,12 +437,7 @@ assert bits.shl(1, 4) == 16, "shl by 4"
 assert bits.shl(bits.i64(1), 63) == -9223372036854775808, "shl on i64 wraps into the sign bit"
 assert bits.shl(bits.u64(1), 64) == 0, "shl of a u64 by >= 64 shifts every bit out"
 assert bits.shl(0, 64) == 0, "shl of Integer 0 by any count is 0"
-threw = False
-try:
-    discard bits.shl(1, 63)
-catch as e:
-    threw = "integer overflow: shl(1, 63)" in e
-assert threw, "shl on an Integer throws when the result leaves the Integer range"
+io.print("shl on an Integer throws when the result leaves the Integer range", "->", failswith(Function(): return bits.shl(1, 63)))
 assert bits.shr(16, 2) == 4, "shr positive"
 assert bits.shr(-8, 1) == -4, "shr negative arithmetic"
 assert bits.shr(-1, 63) == -1, "bits.shr(-1, 63) stays -1 (sign-fill)"
@@ -633,24 +445,9 @@ assert bits.shr(-1, 100) == -1, "bits.shr(-1, large) sign-fill"
 assert bits.shr(7, 100) == 0, "bits.shr(positive, large) = 0"
 assert bits.bitand(a = 0xFF, b = 0xF0) == 0xF0, "bitand kw"
 assert bits.shl(a = 1, n = 3) == 8, "shl kw"
-threw = False
-try:
-    discard bits.shl(1, -1)
-catch as e:
-    threw = "negative" in e
-assert threw, "shl negative count throws"
-threw = False
-try:
-    discard bits.shr(1, -1)
-catch as e:
-    threw = "negative" in e
-assert threw, "shr negative count throws"
-threw = False
-try:
-    discard bits.bitand(1, 2.0)
-catch as e:
-    threw = "Integer" in e
-assert threw, "bitand Float throws"
+io.print("shl negative count throws", "->", failswith(Function(): return bits.shl(1, -1)))
+io.print("shr negative count throws", "->", failswith(Function(): return bits.shr(1, -1)))
+io.print("bitand Float throws", "->", failswith(Function(): return bits.bitand(1, 2.0)))
 
 # ==========================================================================
 # ord / chr
@@ -665,30 +462,10 @@ assert chr(0) == "\0", "chr(0)"
 assert chr(0x10FFFF) != "", "chr max codepoint"
 assert ord(char = "A") == 65, "ord kw"
 assert chr(codepoint = 65) == "A", "chr kw"
-threw = False
-try:
-    discard ord("ab")
-catch as e:
-    threw = "single character" in e or "single" in e
-assert threw, "ord multi-char throws"
-threw = False
-try:
-    discard ord("")
-catch as e:
-    threw = "single" in e
-assert threw, "ord empty throws"
-threw = False
-try:
-    discard chr(-1)
-catch as e:
-    threw = "Unicode" in e or "range" in e
-assert threw, "chr negative throws"
-threw = False
-try:
-    discard chr(0x110000)
-catch as e:
-    threw = "Unicode" in e or "range" in e
-assert threw, "chr above max throws"
+io.print("ord multi-char throws", "->", failswith(Function(): return ord("ab")))
+io.print("ord empty throws", "->", failswith(Function(): return ord("")))
+io.print("chr negative throws", "->", failswith(Function(): return chr(-1)))
+io.print("chr above max throws", "->", failswith(Function(): return chr(0x110000)))
 
 # ==========================================================================
 # format — mini-format-spec
@@ -730,12 +507,7 @@ assert format(1234567.891, ",.2f") == "1,234,567.89", "format comma + .2f"
 # keyword
 assert format(value = 42, spec = "05d") == "00042", "format kw"
 # Bad spec
-threw = False
-try:
-    discard format(42, 5)
-catch as e:
-    threw = "String" in e
-assert threw, "format non-String spec throws"
+io.print("format non-String spec throws", "->", failswith(Function(): return format(42, 5)))
 
 # ==========================================================================
 # import — keyword, cached, error
@@ -744,18 +516,8 @@ var io2 = import("io")
 assert id(io2) == id(io), "import is cached (returns same module)"
 var io3 = import(name = "io")
 assert id(io3) == id(io), "import keyword"
-threw = False
-try:
-    discard import("no_such_module_xxx_yyy")
-catch as e:
-    threw = True
-assert threw, "import unknown throws"
-threw = False
-try:
-    discard import(42)
-catch as e:
-    threw = "String" in e
-assert threw, "import non-String throws"
+io.print("import unknown throws", "->", failswith(Function(): return import("no_such_module_xxx_yyy")))
+io.print("import non-String throws", "->", failswith(Function(): return import(42)))
 
 # ==========================================================================
 # inspect — humanly describes a value
@@ -792,18 +554,10 @@ assert type(id(xs)) == "Integer", "id returns Integer"
 assert True, "assert truthy passes"
 assert 1, "assert non-zero passes"
 assert "x", "assert non-empty String passes"
-threw = False
-try:
+var assertsFalse = Function():
     assert False, "expected failure"
-catch as e:
-    threw = "expected failure" in e
-assert threw, "assert False throws with message"
-threw = False
-try:
-    assert 0
-catch as e:
-    threw = True
-assert threw, "assert 0 throws"
+io.print("assert False throws with message", "->", failswith(assertsFalse))
+io.print("assert 0 throws", "->", failswith(Function(): assert 0))
 
 # discard accepts any expression and drops it
 discard 1 + 2

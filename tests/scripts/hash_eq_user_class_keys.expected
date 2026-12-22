@@ -57,6 +57,7 @@ ERR Dict changed size during a key comparison
 [1, 2, 3]
 0
 0
+ERR index: value not in List
 False
 ERR remove: value not in List
 False

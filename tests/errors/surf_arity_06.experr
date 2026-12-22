@@ -1,1 +1,1 @@
-function must return Dict, got List
+surf_arity_06.ki:4:10: error: function must return Dict, got List

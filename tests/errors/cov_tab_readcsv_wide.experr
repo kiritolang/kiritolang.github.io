@@ -1,1 +1,2 @@
-readcsv: row 2 has 3 fields, expected 2
+cov_tab_readcsv_wide.ki", line 1, in <module>
+error: uncaught exception: readcsv: row 2 has 3 fields, expected 2

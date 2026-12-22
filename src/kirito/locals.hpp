@@ -360,8 +360,9 @@ inline NameSet freeVariables(const ast::FunctionExpr& fn) {
 //   - it contains a nested function literal (a nested closure would capture the caller's scope, not the
 //     inlined body's rebound names), or
 //   - it has a name reference that is neither a PARAMETER, a genuine GLOBAL (builtinSlot >= 0, envIndex
-//     < 0), nor an env-indexed CAPTURE (envIndex >= 0, envDepth >= 1). A name-based/unresolved ref has
-//     no (depth,index) to relocate and is rejected.
+//     < 0), an env-indexed CAPTURE (envIndex >= 0, envDepth >= 1), nor a READ BY NAME (readByName: a name the
+//     run time looks up on the scope chain, which the call site in the defining frame reaches exactly as the
+//     call would). Any other unannotated ref (one in a parameter default) has nothing to relocate: rejected.
 // On success, every captured NameExpr (a variable read from an enclosing scope) is appended to `caps`
 // so the inliner can re-address it at the call site as LoadVar(envDepth-1, envIndex) — the call site is
 // exactly one scope shallower than the lambda body. Checking the per-NameExpr resolver annotation (not
@@ -374,6 +375,7 @@ inline bool inlineBodyScan(const ast::Expr& e, const NameSet& params,
         if (params.count(n->name)) return true;                    // a parameter (rebound to its argument)
         if (n->builtinSlot >= 0 && n->envIndex < 0) return true;   // a genuine global
         if (n->envIndex >= 0 && n->envDepth >= 1) { caps.push_back(n); return true; }  // a liftable capture
+        if (n->readByName) return true;                            // LoadName at the call site, as in the call
         return false;                                              // name-based / unresolvable: unsafe
     }
     if (const auto* u = dynamic_cast<const ast::UnaryExpr*>(&e)) return inlineBodyScan(*u->operand, params, caps);

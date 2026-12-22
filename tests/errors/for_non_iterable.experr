@@ -1,1 +1,2 @@
 is not iterable
+for_non_iterable.ki:1:1: error: type 'Integer' is not iterable

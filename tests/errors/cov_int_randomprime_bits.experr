@@ -1,1 +1,1 @@
-randomprime: bits must be >= 2
+cov_int_randomprime_bits.ki:1:34: error: randomprime: bits must be >= 2

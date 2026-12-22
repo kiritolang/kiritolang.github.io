@@ -1,1 +1,4 @@
+3 + int.big(2) -> type 'Integer' does not support the binary operator '+' with 'BigInt'
+2 + complex.Complex(1, 1) -> type 'Integer' does not support the binary operator '+' with 'Complex'
+0 + complex.i -> type 'Integer' does not support the binary operator '+' with 'Complex'
 cov int/complex: all passed

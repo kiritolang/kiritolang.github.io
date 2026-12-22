@@ -12,6 +12,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -34,7 +35,8 @@ struct FactHash {
 };
 
 // Build the "kb" (knowledge base) Dict a Kirito rule sees: {pred: List of [a, b] pairs}.
-static Handle buildKb(KiritoVM& vm, const std::vector<Fact>& facts) {
+// Returns the Dict wrapper, not d.handle(): the wrapper keeps the new Dict rooted for the caller.
+static Dict buildKb(KiritoVM& vm, const std::vector<Fact>& facts) {
     // Bucket facts by predicate for fast Kirito-side iteration.
     std::unordered_map<std::string, std::vector<const Fact*>> byPred;
     for (const auto& f : facts) byPred[f.pred].push_back(&f);
@@ -49,7 +51,7 @@ static Handle buildKb(KiritoVM& vm, const std::vector<Fact>& facts) {
         }
         d.set(pred, row);
     }
-    return d.handle();
+    return d;
 }
 
 // Iterate a Value known to be a List of Facts (each Fact is a 3-element list [pred, a, b])
@@ -71,30 +73,23 @@ static int64_t assertNew(std::vector<Fact>& facts, std::unordered_set<Fact, Fact
     return added;
 }
 
-// Drive rules to fixpoint. Returns the number of derivation rounds performed.
-static int64_t runToFixpoint(KiritoVM& vm, std::vector<Handle>& rules, std::vector<Fact>& facts) {
+// Drive rules to fixpoint. Returns the number of derivation rounds performed. The rules are Values (rooted),
+// not Handles: a bare Handle in a std::vector is no GC root and every rule call allocates.
+static int64_t runToFixpoint(KiritoVM& vm, const std::vector<Value>& rules, std::vector<Fact>& facts) {
     std::unordered_set<Fact, FactHash> seen(facts.begin(), facts.end());
     int64_t rounds = 0;
     while (true) {
         int64_t addedThisRound = 0;
-        for (Handle rH : rules) {
+        for (const Value& rule : rules) {
             // Rebuild the kb Dict BEFORE each rule so a rule fired earlier in the same round is
             // visible to a later rule (a forward-chainer that "iterates fastest wins" without
             // needing multiple fixpoint sweeps — classic RETE-lite).
-            Handle kbH = buildKb(vm, facts);
-            RootScope rs(vm);
-            Handle kbR = rs.add(kbH);
-            Value rV(vm, rH);
-            Value matchFn = rV.get("match");
-            Value fireFn  = rV.get("fire");
-            std::array<Handle, 1> matchArgs{kbR};
-            Handle bindingsH = rs.add(vm.arena().deref(matchFn).call(vm, matchArgs));
-            Value bindings(vm, bindingsH);
-            for (Value b : bindings.items()) {
-                std::array<Handle, 2> fireArgs{kbR, b.handle()};
-                Handle newFactsH = rs.add(vm.arena().deref(fireFn).call(vm, fireArgs));
-                addedThisRound += assertNew(facts, seen, Value(vm, newFactsH));
-            }
+            Value kb = buildKb(vm, facts);
+            Value matchFn = rule.get("match");   // views: the rooted rule Dict holds both
+            Value fireFn  = rule.get("fire");
+            Value bindings = matchFn.call({kb});   // call roots its arguments and its result
+            for (Value b : bindings.items())
+                addedThisRound += assertNew(facts, seen, fireFn.call({kb, b}));
         }
         ++rounds;
         if (addedThisRound == 0) break;
@@ -105,10 +100,12 @@ static int64_t runToFixpoint(KiritoVM& vm, std::vector<Handle>& rules, std::vect
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // Rule 1: has(X, "feathers") -> is(X, "bird")
-    Handle r_bird = compile(R"KI(
+    Value r_bird = compile(R"KI(
 var m = Function(kb) -> List:
     var out = []
     if "has" in kb:
@@ -122,7 +119,7 @@ var f = Function(kb, b) -> List:
 )KI");
 
     // Rule 2: is(X, "bird") AND swims(X) -> is(X, "penguin")
-    Handle r_penguin = compile(R"KI(
+    Value r_penguin = compile(R"KI(
 var m = Function(kb) -> List:
     var out = []
     if "is" not in kb:
@@ -141,7 +138,7 @@ var f = Function(kb, b) -> List:
 )KI");
 
     // Rule 3: is(X, "bird") -> can(X, "fly") — but is(X, "penguin") -> NOT can(X, "fly")
-    Handle r_canFly = compile(R"KI(
+    Value r_canFly = compile(R"KI(
 var m = Function(kb) -> List:
     var out = []
     if "is" not in kb:
@@ -160,7 +157,7 @@ var f = Function(kb, b) -> List:
 )KI");
 
     // Rule 4: is(X, "penguin") -> is(X, "waterfowl") (transitive classification)
-    Handle r_water = compile(R"KI(
+    Value r_water = compile(R"KI(
 var m = Function(kb) -> List:
     var out = []
     if "is" not in kb:
@@ -176,7 +173,7 @@ var f = Function(kb, b) -> List:
 
     // Order matters: bird-classify first (so is-facts exist), then penguin-classify (so the
     // canFly rule can see the penguin and skip it), then canFly, then waterfowl.
-    std::vector<Handle> rules{r_bird, r_penguin, r_canFly, r_water};
+    std::vector<Value> rules{r_bird, r_penguin, r_canFly, r_water};
     // Initial facts: pingu has feathers, wings, and swims; robin has feathers.
     std::vector<Fact> facts;
     facts.push_back({"has",   "pingu", "feathers"});
@@ -185,8 +182,10 @@ var f = Function(kb, b) -> List:
     facts.push_back({"has",   "robin", "feathers"});
 
     int64_t rounds = runToFixpoint(vm, rules, facts);
-    CHECK(rounds >= 2);
-    CHECK(rounds <= 6);
+    // Round 1 derives all five facts (the kb is rebuilt before each rule, so later rules see earlier
+    // derivations); round 2 derives nothing.
+    CHECK(rounds == 2);
+    CHECK(facts.size() == 9);
 
     auto hasFact = [&](Fact f) {
         for (const auto& x : facts) if (x == f) return true;
@@ -209,20 +208,21 @@ var f = Function(kb, b) -> List:
 
     // ---- adversarial: a rule whose `fire` returns a badly-shaped triple throws ----
     {
-        Handle badFire = compile(R"KI(
+        Value badFire = compile(R"KI(
 var m = Function(kb) -> List: return [{"x": "n/a"}]
 var f = Function(kb, b) -> List: return [["only-one-arg"]]
 {"match": m, "fire": f}
 )KI");
-        std::vector<Handle> r2{badFire};
+        std::vector<Value> r2{badFire};
         std::vector<Fact> f2;
-        CHECK_THROWS(runToFixpoint(vm, r2, f2));
+        CHECK_THROWS_MSG(runToFixpoint(vm, r2, f2), "rule fire must yield [pred, a] or [pred, a, b] triples");
+        CHECK(f2.empty());
     }
 
     // ---- infinite-rule detection: a rule that always finds a new binding is capped at 100
     //      rounds so a bad ruleset can't hang the engine ----
     {
-        Handle inf = compile(R"KI(
+        Value inf = compile(R"KI(
 var counter = [0]
 var m = Function(kb) -> List: return [{"n": counter[0]}]
 var f = Function(kb, b):
@@ -230,10 +230,18 @@ var f = Function(kb, b):
     return [["counted", String(counter[0] - 1), ""]]
 {"match": m, "fire": f}
 )KI");
-        std::vector<Handle> rInf{inf};
+        std::vector<Value> rInf{inf};
         std::vector<Fact> fInf;
-        CHECK_THROWS(runToFixpoint(vm, rInf, fInf));
-        CHECK(fInf.size() >= 100);   // it stopped just past the cap
+        CHECK_THROWS_MSG(runToFixpoint(vm, rInf, fInf), "rules: exceeded 100 rounds without fixpoint");
+        CHECK(fInf.size() == 101);   // one new fact per round; the 101st round trips the cap
+        CHECK(fInf.back() == (Fact{"counted", "100", ""}));
+    }
+
+    // ---- edge: no facts at all — no rule matches, the fixpoint is reached in one round ----
+    {
+        std::vector<Fact> none;
+        CHECK(runToFixpoint(vm, rules, none) == 1);
+        CHECK(none.empty());
     }
 
     return RUN_TESTS();

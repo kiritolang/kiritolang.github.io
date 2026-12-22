@@ -1,1 +1,2 @@
-start and stop for islice() must be non-negative
+cov_it_islice_neg.ki", line 1, in <module>
+error: uncaught exception: start and stop for islice() must be non-negative

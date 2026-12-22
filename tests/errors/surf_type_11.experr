@@ -1,1 +1,1 @@
-unhashable type 'Dict'
+surf_type_11.ki:2:10: error: unhashable type 'Dict'

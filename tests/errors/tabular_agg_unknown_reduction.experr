@@ -1,1 +1,2 @@
-agg: unknown reduction 'nonsense'
+tabular_agg_unknown_reduction.ki", line 4, in <module>
+error: uncaught exception: agg: unknown reduction 'nonsense' for column 'v' (expected sum/mean/min/max/std/count/median)

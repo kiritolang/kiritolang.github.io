@@ -1,1 +1,1 @@
-matrix.identity: dimension must be non-negative
+cov_matrix_identity_neg.ki:1:34: error: matrix.identity: dimension must be non-negative

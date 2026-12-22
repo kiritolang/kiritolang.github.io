@@ -4,3 +4,11 @@ gcd(IMIN,1024): 1024
 make(2024,14,1): 2025-02-01T00:00:00
 2024-07-04 %w/%j: 4 186
 OK r5_math_sys
+threw: comb/perm result too large for Integer
+threw 2 times: gcd result too large for Integer
+threw 2 times: lcm result too large for Integer
+threw: randrange: range too large to sample
+threw: DateTime: epoch 253436860799 is out of representable range (year 10001)
+threw: DateTime: epoch -377739676800 is out of representable range (year -10001)
+threw 2 times: DateTime arithmetic overflow
+threw: DateTime: epoch 253436860799 is out of representable range (year 10001)

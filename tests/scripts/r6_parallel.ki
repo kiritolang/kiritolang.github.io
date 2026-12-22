@@ -20,11 +20,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # Returns True iff the thunk throws (used to assert documented error cases).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- spawnable workers: MUST be file-defined (top level). A worker re-evaluates this file with
@@ -269,3 +271,7 @@ if argmain:
     ok(throws(Function(): return tb.join()), "worker throw re-thrown at join")
 
     io.print("r6_parallel: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

@@ -35,8 +35,8 @@ assert "must not contain a NUL byte" in emsg(Function():
 
 # --- setenv: the OS-refused names surface a failure, never a silent success --------------------
 # POSIX setenv() rejects an empty name and a name containing '=' (EINVAL); the binding reports it.
-assert "setenv failed" in emsg(Function(): return sys.setenv("", "v")), "setenv('') is rejected"
-assert "setenv failed" in emsg(Function(): return sys.setenv("a=b", "v")), "setenv name with '=' is rejected"
+assert emsg(Function(): return sys.setenv("", "v")) == "setenv failed for ''", "setenv('') is rejected"
+assert emsg(Function(): return sys.setenv("a=b", "v")) == "setenv failed for 'a=b'", "setenv name with '=' is rejected"
 # a well-formed setenv still works (guards against the rejection above being over-broad).
 sys.setenv("KIRITO_SPEC_COV_SYS", "present")
 assert sys.getenv("KIRITO_SPEC_COV_SYS") == "present", "a valid setenv round-trips"
@@ -52,15 +52,15 @@ var runExit = Function(body):
 var rf = runExit("sys.exit(3.9)")
 assert rf["code"] == 1, "exit(Float) exits 1, not the truncated value"
 assert rf["code"] != 3, "exit(3.9) is NOT truncated to status 3"
-assert "3.9" in rf["stderr"], "exit(3.9) stringifies the Float to stderr"
+assert rf["stderr"].strip() == "3.9" and rf["stdout"] == "", "exit(3.9) stringifies the Float to stderr"
 
 var rl = runExit("sys.exit([1, 2])")
 assert rl["code"] == 1, "exit(List) exits 1"
-assert "[1, 2]" in rl["stderr"], "exit(List) stringifies the List to stderr"
+assert rl["stderr"].strip() == "[1, 2]", "exit(List) stringifies the List to stderr"
 
 var rb = runExit("sys.exit(True)")
 assert rb["code"] == 1, "exit(Bool) exits 1"
-assert "True" in rb["stderr"], "exit(Bool) stringifies the Bool to stderr"
+assert rb["stderr"].strip() == "True", "exit(Bool) stringifies the Bool to stderr"
 
 path.remove(probe)
 

@@ -1,1 +1,1 @@
-isprimeaks: input too large for deterministic AKS
+cov_int_isprimeaks_maxdegree.ki:1:33: error: isprimeaks: input too large for deterministic AKS (ring degree r exceeds maxdegree)

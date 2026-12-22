@@ -1,9 +1,8 @@
 # The Bytes type (binary strings: encode/decode, indexing, slicing, ops), the gzip codec, binary
 # file I/O, and serialization. Bytes is the byte-exact counterpart to the (Unicode) String type, so
 # binary data — downloads, compressed streams, file contents — round-trips losslessly. Converted
-# from tests/unit/test_bytes.cpp (the pure run-a-script-check-a-value cases; the gzipfmt C++-interop
-# block that calls the codec directly, not through Kirito source, stays in the trimmed .cpp). All
-# error cases are runtime (bad constructor/encode/decode/fromhex arguments), so they are folded
+# from the former tests/unit/test_bytes.cpp (its last block, a gzip round trip and the magic bytes, is
+# deep_compress.ki). All error cases are runtime (bad constructor/encode/decode/fromhex arguments), so they are folded
 # inline via try/catch. Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 

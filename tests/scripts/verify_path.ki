@@ -143,7 +143,7 @@ assert path.chmod(path.join(base, "nope.txt"), 0o644) == False, "chmod missing -
 # getsize throws on a missing path (unlike the tolerant predicates).
 assert raises_msg(Function(): return path.getsize(path.join(base, "gone.txt")), "getsize"), "getsize missing raises"
 # getsize on a directory (non-regular) throws.
-assert raises(Function(): return path.getsize(base)), "getsize on dir raises"
+assert raises_msg(Function(): return path.getsize(base), "getsize: '"), "getsize on dir raises"
 # mkdir on an existing path without existok throws.
 assert raises_msg(Function(): return path.mkdir(base), "already exists"), "mkdir existing raises"
 # remove of a missing path without missingok throws.
@@ -151,7 +151,7 @@ assert raises_msg(Function(): return path.remove(path.join(base, "gone.txt")), "
 # rmtree of a missing path without missingok throws.
 assert raises_msg(Function(): return path.rmtree(path.join(base, "gone")), "does not exist"), "rmtree missing raises"
 # remove of a non-empty directory throws (must use rmtree).
-assert raises(Function(): return path.remove(base)), "remove non-empty dir raises"
+assert raises_msg(Function(): return path.remove(base), "remove: '"), "remove non-empty dir raises"
 # rename of a missing source throws.
 assert raises_msg(Function(): return path.rename(path.join(base, "gone.txt"), path.join(base, "x")), "rename: '"), "rename missing src raises"
 # join with zero args throws.

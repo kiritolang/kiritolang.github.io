@@ -131,13 +131,13 @@ assert raises_msg(Function(): return m.vector([1, 2]).cross(m.vector([3, 4])), "
 # ragged / bad ctor
 assert raises_msg(Function(): return m.Matrix([[1, 2], [3]]), "Matrix rows must have equal length"), "ragged nested-list ctor throws"
 assert raises_msg(Function(): return m.Matrix([["a"]]), "number"), "non-number cell throws"
-assert raises(Function(): return m.zeros(-1, 2)), "negative dimension throws"
+assert raises_msg(Function(): return m.zeros(-1, 2), "matrix.zeros: dimensions must be non-negative"), "negative dimension throws"
 # compare argument type
 assert raises_msg(Function(): return A.compare(5), "expects a Matrix"), "compare against non-Matrix throws"
 
 # ============================================================ SILENT-ERROR probes (documented constraints raise, not silent)
 # scalar must be the RIGHT operand: 2 * A must NOT silently work
-assert raises(Function(): return 2 * m.identity(2)), "scalar on left raises (not silent)"
+assert raises_msg(Function(): return 2 * m.identity(2), "type 'Integer' does not support the binary operator '*' with 'Matrix'"), "scalar on left raises (not silent)"
 # dot expects a Matrix, not a plain list
 assert raises_msg(Function(): return m.vector([1, 2]).dot([1, 2]), "expects a Matrix vector"), "dot on non-Matrix arg throws"
 

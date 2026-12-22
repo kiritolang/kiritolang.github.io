@@ -79,22 +79,26 @@ assert ser == "<r k=\"a&amp;b\">x &lt; y</r>", "tostring re-escapes text + attri
 assert xml.tostring(xml.parse("<a/>")) == "<a />", "empty element serializes self-closed"
 
 # --- ADVERSARIAL: a lenient parser must never crash, even on malformed input ---
-var safe = Function(fn) -> Bool:
-    try:
-        discard fn()
-        return True
-    catch as e:
-        return False
-assert safe(Function(): return xml.parse("<a><b></a>")), "unclosed nested tag does not crash"
-assert safe(Function(): return xml.parse("<a")), "truncated open tag does not crash"
-assert safe(Function(): return xml.parse("")), "empty input does not crash"
-assert safe(Function(): return xml.parse("plain text, no tags")), "text-only does not crash"
-assert safe(Function(): return xml.parse("<a>&#xZZ;</a>") or True), "bad numeric entity is contained"
+# (10-stdlib.md: unclosed elements are closed, end-tag names ignored, unknown entities kept as text, of several
+# top-level elements the last wins.) Each malformed input gives exactly this tree:
+var lenient = Function(text):
+    var r = xml.parse(text)
+    return "None" if r == None else xml.tostring(r)
+assert lenient("<a><b></a>") == "<a><b /></a>", "unclosed nested tag is closed"
+assert lenient("<a></b>") == "<a />", "an end tag's name is ignored"
+assert lenient("<a><b>") == "<a><b /></a>", "unclosed elements at the end are closed"
+assert lenient("<a") == "<a />", "truncated open tag"
+assert lenient("plain text, no tags") == "None", "text-only has no root"
+assert lenient("<a>x</a><b>y</b>") == "<b>y</b>", "of several top-level elements the last is returned"
+assert lenient("<a b=1/>") == "<a b=\"1\" />", "an unquoted attribute value is read"
+assert xml.parse("<a>&#xZZ;</a>").text == "&#xZZ;", "a malformed numeric entity is kept as text (xml_refuses_characters_xml_forbids.ki: forbidden ones throw)"
+assert xml.parse("<a>a & b</a>").text == "a & b", "a stray & is kept"
 assert xml.parse("") == None, "empty input -> None root"
 
 # ================================================================= FUZZ: build -> serialize -> reparse
 # A random tree, serialized to XML and parsed back, must reproduce the same tag/attribute/children
-# structure (text included). Tags/attr names/values are drawn from a safe alphabet.
+# structure (text included). Tags and attribute names are drawn from a safe alphabet; texts and attribute values
+# include & < > quotes CR LF TAB and multi-byte characters, which must survive escaping.
 var rng = random.Random(20260603)
 var letters = "abcdefghijklmnop"
 var randname = Function():
@@ -106,12 +110,19 @@ var randname = Function():
         i = i + 1
     return s
 
+# text and attribute values also hold the characters writing must escape, and multi-byte ones
+var special = ["&", "<", ">", "\"", "'", "\r", "\n", "\t", " ", "é", "€", "a", "b"]
+var randvalue = Function():
+    var s = ""
+    for i in range(rng.randint(1, 8)):
+        s = s + special[rng.randint(0, len(special) - 1)]
+    return s
 var build = Function(depth):
     var e = xml.Element(randname())
     var na = rng.randint(0, 3)
     var ai = 0
     while ai < na:
-        e.attrib[randname()] = randname()
+        e.attrib[randname()] = randvalue()
         ai = ai + 1
     if depth > 0 and rng.randint(0, 1) == 1:
         var nc = rng.randint(1, 3)
@@ -120,7 +131,7 @@ var build = Function(depth):
             e.children.append(build(depth - 1))
             ci = ci + 1
     elif rng.randint(0, 1) == 1:
-        e.text = randname()
+        e.text = randvalue()
     return e
 
 # structural equality of two Elements

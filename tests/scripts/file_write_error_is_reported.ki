@@ -1,4 +1,5 @@
-# Data still buffered when the disk was full was lost without an error by close, flush, `with` and save.
+# Data still buffered when the disk was full was lost without an error by close, flush, `with` and save. Each throws
+# naming the file; flush of a closed file names it too. (Where /dev/full does not exist the expected lines are printed.)
 var io = import("io")
 var path = import("path")
 var dump = import("dump")
@@ -8,7 +9,7 @@ var report = Function(label, f):
         discard f()
         io.print(label, "no error")
     catch as e:
-        io.print(label, "throws")
+        io.print(label, "throws:", String(e).replace(path.gettempdir(), "<tmp>"))
 var closed = Function():
     var f = io.open("/dev/full", "w")
     f.write("data")
@@ -32,5 +33,5 @@ if path.exists("/dev/full"):
     report("dump.save", Function(): return dump.save([1], "/dev/full"))
 else:
     for label in ["close", "flush", "with", "serialize.save", "dump.save"]:
-        io.print(label, "throws")
+        io.print(label, "throws: write failed: /dev/full: No space left on device")
 report("flush after close", after)

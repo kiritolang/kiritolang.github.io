@@ -1,1 +1,12 @@
+throws: type 'Integer' does not support the binary operator '+' with 'BigInt'
+throws: type 'Integer' does not support the binary operator '*' with 'BigInt'
+throws: toint: value does not fit in a native Integer
+throws: integer division by zero
+throws: integer modulo by zero
+throws: modinv: arguments are not coprime (no inverse exists)
+throws: int: invalid integer literal '12x'
+throws: fromstring: base must be between 2 and 36
+throws: int: invalid integer literal 'hello'
+throws: factorial: not defined for negatives
+throws: BigInt expects an Integer, a String, or a BigInt
 OK bigint

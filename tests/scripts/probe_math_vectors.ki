@@ -20,11 +20,13 @@ var vec = Function(name, fn, x, want, rt, at):
     var got = fn(x)
     assert close(got, want, rt, at), name + "(" + String(x) + ") ≈ " + String(want) + " (got " + String(got) + ")"
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- sqrt ---------------------------------------------------------------------
@@ -132,3 +134,7 @@ assert (0.1 + 0.2) != 0.3, "0.1+0.2 != 0.3 under exact IEEE-754"
 assert (0.1 + 0.2).compare(0.3, 1e-9, 0.0), "0.1+0.2 ≈ 0.3 under rel-tol"
 
 io.print("OK math_vectors")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

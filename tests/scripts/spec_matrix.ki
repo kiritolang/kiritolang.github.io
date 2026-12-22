@@ -47,13 +47,16 @@ var check = matrix.Matrix([[4, 7], [2, 6]]) * inv
 assert close(check[0, 0], 1.0) and close(check[1, 1], 1.0) and close(check[0, 1], 0.0), "A * A^-1 == I"
 
 # --- adversarial: out-of-range index and bad shapes throw, never crash ---
+# Each misuse prints its message, so the golden pins why it was refused.
 var thrown = 0
-for thunk in [Function(): return matrix.zeros(2, 2)[5, 5], Function(): return matrix.Matrix([[1, 2], [3]]), Function(): return matrix.Matrix([[1, 2]]).inverse()]:
+for thunk in [Function(): return matrix.zeros(2, 2)[5, 5], Function(): return matrix.zeros(2, 2)[0, -3],
+              Function(): return matrix.Matrix([[1, 2], [3]]), Function(): return matrix.Matrix([[1, 2]]).inverse()]:
     try:
         discard thunk()
     catch as e:
+        io.print("refused:", e)
         thrown = thrown + 1
-assert thrown == 3, "every matrix misuse (out-of-range index, ragged rows, non-square inverse) throws"
+assert thrown == 4, "every matrix misuse (out-of-range index, ragged rows, non-square inverse) throws"
 
 # --- vectors (a Matrix with one dimension == 1) ---
 var v1 = matrix.vector([1, 2, 3])
@@ -70,6 +73,7 @@ for thunk in [Function(): return matrix.vector([1, 2]).dot(matrix.vector([1, 2, 
     try:
         discard thunk()
     catch as e:
+        io.print("refused:", e)
         vraised = vraised + 1
 assert vraised == 3, "mismatched-length dot, non-3-element cross, and row*row (* is matrix multiply only) all throw"
 

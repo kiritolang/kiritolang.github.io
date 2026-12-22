@@ -1,1 +1,5 @@
+throws: remove: value not in List
+throws: product: result too large (> 10000000 combinations)
+throws: permutations: result too large (> 10000000 permutations)
+throws: combinations: result too large (> 10000000 combinations)
 OK audit_v113

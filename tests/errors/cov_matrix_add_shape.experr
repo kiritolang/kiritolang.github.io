@@ -1,1 +1,1 @@
-Matrix +/- requires Matrices of equal shape
+cov_matrix_add_shape.ki:2:22: error: Matrix +/- requires Matrices of equal shape

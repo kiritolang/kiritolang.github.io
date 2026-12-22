@@ -1,1 +1,1 @@
-type 'None' does not support the binary operator '<' with 'None'
+surf_type_02.ki:2:14: error: type 'None' does not support the binary operator '<' with 'None'

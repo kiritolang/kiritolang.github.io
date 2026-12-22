@@ -5,7 +5,7 @@
 86400
 2023-06-15T08:05:00
 2023-06-15T00:00:00
-threw
+threw: strptime: text does not match format
 a%20b%2Fc
 a b/c
 a b
@@ -36,4 +36,4 @@ hi    |
 hel
 42
 0xff
-threw
+threw: invalid format spec 'qq'

@@ -1,1 +1,2 @@
-DataFrame: index length 2 does not match row count 3
+tabular_dataframe_index_length.ki", line 4, in <module>
+error: uncaught exception: DataFrame: index length 2 does not match row count 3

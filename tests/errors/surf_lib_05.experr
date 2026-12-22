@@ -1,2 +1,1 @@
-invalid regex
-missing ) in pattern
+surf_lib_05.ki:3:18: error: invalid regex: missing ) in pattern

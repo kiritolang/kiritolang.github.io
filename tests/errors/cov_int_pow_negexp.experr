@@ -1,1 +1,1 @@
-int.pow: negative exponent
+cov_int_pow_negexp.ki:1:26: error: int.pow: negative exponent (use ** for a Float, or modpow for modular)

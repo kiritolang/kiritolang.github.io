@@ -136,7 +136,9 @@ class EqM:
     var _eq_ = Function(self, o):
         L3.clear()
         return False
-t(Function(): return L3.index(EqM()) if False else L3.count(EqM()))
+t(Function(): return L3.count(EqM()))
+L3 = [1, 2, 3]
+t(Function(): return L3.index(EqM()))
 L3 = [1, 2, 3]
 t(Function(): return EqM() in L3)
 L3 = [1, 2, 3]

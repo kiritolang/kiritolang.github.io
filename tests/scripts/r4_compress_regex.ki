@@ -145,8 +145,9 @@ assertEq(h.crc32(""), 0, "crc32('') == 0")
 assertEq(h.crc32("hello"), 907060870, "crc32('hello')")
 assertEq(h.crc64(""), 0, "crc64('') == 0")
 assertEq(h.crc64("123456789"), -7395533204333446662, "crc64('123456789') CRC-64/XZ check value (signed)")
-assertTrue(h.crc32("hello") >= 0, "crc32 is a non-negative Integer")
-assertTrue(h.adler32("test") >= 0, "adler32 is a non-negative Integer")
+# crc32 and adler32 are unsigned 32-bit values (Python zlib: crc32(b"\xff" * 4) = 4294967295 - 0xFFFFFFFF > int32 max).
+assertEq(h.crc32(Bytes([255, 255, 255, 255])), 4294967295, "crc32 is unsigned: 0xFFFFFFFF")
+assertEq(h.adler32("test"), 73204161, "adler32('test') (Python zlib.adler32)")
 
 # --- Bytes hash byte-identically to the same-byte String; high bytes hash too ---
 assertEq(h.md5(Bytes([97, 98, 99])), h.md5("abc"), "md5(Bytes) == md5(String) for the same bytes")

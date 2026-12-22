@@ -1,1 +1,2 @@
-Series slice-assignment needs a List of length 2
+cov_tab_series_slice.ki", line 2, in <module>
+error: uncaught exception: Series slice-assignment needs a List of length 2 (the selected positions); got 1 items

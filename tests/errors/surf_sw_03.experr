@@ -1,1 +1,1 @@
-expected 'case' or 'default' in switch body
+surf_sw_03.ki:3:5: error: expected 'case' or 'default' in switch body

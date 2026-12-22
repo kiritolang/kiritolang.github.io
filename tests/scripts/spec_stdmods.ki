@@ -59,7 +59,7 @@ assert close(st.mean([1, 2, 3, 4]), 2.5), "mean"
 assert close(st.median([1, 3, 2]), 2.0) and close(st.median([1, 2, 3, 4]), 2.5), "median"
 assert st.mode([1, 1, 2, 3]) == 1, "mode"
 assert close(st.variance([2, 4, 4, 4, 5, 5, 7, 9]), 4.571428571428571), "variance"
-assert st.stdev([2, 4, 4, 4, 5, 5, 7, 9]) > 0.0, "stdev"
+assert close(st.stdev([2, 4, 4, 4, 5, 5, 7, 9]), 2.138089935299395), "stdev (CPython statistics.stdev)"
 assert close(st.pvariance([1, 2, 3, 4, 5]), 2.0), "pvariance"
 
 # ===== string constants + capwords =====
@@ -140,8 +140,17 @@ var dn = 0
 while dn < 20000:
     deepN = [deepN]
     dn = dn + 1
-discard copy.deepcopy(deepN)         # 20000 deep: must not overflow the native stack
-assert True, "deepcopy of a very deep structure does not recurse"
+var deepCopy = copy.deepcopy(deepN)   # 20000 deep: must not overflow the native stack
+# walk both side by side: same depth, a fresh object at every level, the same leaf
+var wa = deepN
+var wb = deepCopy
+var levels = 0
+while type(wa) == "List":
+    assert type(wb) == "List" and len(wb) == 1 and id(wa) != id(wb), "deepcopy level " + String(levels)
+    wa = wa[0]
+    wb = wb[0]
+    levels = levels + 1
+assert levels == 20001 and wb == 0, "deepcopy of a very deep structure keeps every level"
 
 # ===== enum =====
 var enum = import("enum")

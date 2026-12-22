@@ -7,6 +7,13 @@
 # parameter of quantiles, and a randomized fuzz vs the long way.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var st = import("statistics")
 var math = import("math")
 var random = import("random")
@@ -26,12 +33,7 @@ assert st.mean([-5, 5]) == 0.0, "symmetric data mean is 0"
 assert st.mean([2, 4, 4, 4, 5, 5, 7, 9]) == 5.0, "standard 8-sample mean"
 assert type(st.mean([1, 2])) == "Float", "mean returns Float even from Integers"
 # throws on empty
-var threw = False
-try:
-    discard st.mean([])
-catch as e:
-    threw = "at least one" in e
-assert threw, "mean of empty list throws 'at least one'"
+io.print("mean of empty list throws 'at least one'", "->", failswith(Function(): return st.mean([])))
 
 # --- median -------------------------------------------------------------------------------------
 assert st.median([1, 2, 3]) == 2.0, "median of 3 (odd)"
@@ -39,12 +41,7 @@ assert st.median([1, 2, 3, 4]) == 2.5, "median of 4 (even)"
 assert st.median([1]) == 1.0, "median of single element"
 assert st.median([5, 3, 1, 4, 2]) == 3.0, "median sorts internally"
 assert st.median([1.0, 2.0, 3.0, 4.0]) == 2.5, "median of Floats"
-threw = False
-try:
-    discard st.median([])
-catch as e:
-    threw = "at least one" in e
-assert threw, "median of empty throws"
+io.print("median of empty throws", "->", failswith(Function(): return st.median([])))
 
 # --- mode ---------------------------------------------------------------------------------------
 assert st.mode([1, 2, 2, 3]) == 2, "single mode"
@@ -52,12 +49,7 @@ assert st.mode([1, 1, 2, 2]) == 1, "tied mode goes to the value that reaches max
 assert st.mode([1]) == 1, "mode of single element"
 assert st.mode([3, 3, 1, 1, 2]) == 3, "tied: 3 hits count=2 before 1 does"
 assert st.mode(["a", "b", "a", "c"]) == "a", "mode works on Strings"
-var modeEmptyRaised = False
-try:
-    discard st.mode([])
-catch as e:
-    modeEmptyRaised = True
-assert modeEmptyRaised, "mode of empty -> throws"
+io.print("mode of empty -> throws", "->", failswith(Function(): return st.mode([])))
 
 # --- multimode ----------------------------------------------------------------------------------
 assert st.multimode([1, 2, 2, 3]) == [2], "single-mode multimode returns one-element list"
@@ -104,32 +96,12 @@ assert st.pvariance([7]) == 0.0, "pvariance of single sample is 0"
 assert st.pstdev([7]) == 0.0, "pstdev of single sample is 0"
 
 # variance / stdev REQUIRE >= 2 samples
-threw = False
-try:
-    discard st.variance([5])
-catch as e:
-    threw = "at least two" in e
-assert threw, "variance of single sample throws 'at least two'"
-threw = False
-try:
-    discard st.variance([])
-catch as e:
-    threw = "at least two" in e
-assert threw, "variance of empty throws 'at least two'"
-threw = False
-try:
-    discard st.pvariance([])
-catch as e:
-    threw = "at least one" in e
-assert threw, "pvariance of empty throws 'at least one'"
+io.print("variance of single sample throws 'at least two'", "->", failswith(Function(): return st.variance([5])))
+io.print("variance of empty throws 'at least two'", "->", failswith(Function(): return st.variance([])))
+io.print("pvariance of empty throws 'at least one'", "->", failswith(Function(): return st.pvariance([])))
 
 # stdev passes through to sqrt(variance) so its throwing contract follows variance.
-threw = False
-try:
-    discard st.stdev([5])
-catch as e:
-    threw = True
-assert threw, "stdev with n<2 throws (via variance)"
+io.print("stdev with n<2 throws (via variance)", "->", failswith(Function(): return st.stdev([5])))
 
 # --- quantiles --------------------------------------------------------------------------------
 # n=4 (default) produces 3 cut points; n=10 produces 9.
@@ -147,12 +119,7 @@ assert st.quantiles([5, 1, 3, 4, 2]) == st.quantiles([1, 2, 3, 4, 5]), "quantile
 # n=2 single-cut should equal the median for many inputs (exclusive cut at the middle).
 # (For a 5-element odd-length list, n=2 cut at (5+1)/2 = 3 -> the middle value 3.0.)
 assert near(st.quantiles([1, 2, 3, 4, 5], 2)[0], 3.0), "quantiles(n=2) on odd list is the middle value"
-threw = False
-try:
-    discard st.quantiles([5])
-catch as e:
-    threw = "at least two" in e
-assert threw, "quantiles of n<2 throws"
+io.print("quantiles of n<2 throws", "->", failswith(Function(): return st.quantiles([5])))
 
 # --- Float vs Integer return types --------------------------------------------------------------
 assert type(st.mean([1, 2, 3])) == "Float", "mean returns Float"
@@ -161,12 +128,7 @@ assert type(st.variance([1, 2, 3])) == "Float", "variance returns Float"
 assert type(st.stdev([1, 2, 3])) == "Float", "stdev returns Float"
 
 # --- A non-numeric input fails (mean uses sum, sum requires numbers) ----------------------------
-threw = False
-try:
-    discard st.mean(["a", "b"])
-catch as e:
-    threw = True
-assert threw, "mean of Strings throws (sum is the choke point)"
+io.print("mean of Strings throws (sum is the choke point)", "->", failswith(Function(): return st.mean(["a", "b"])))
 
 # --- big fuzz: oracle the long way ------------------------------------------------------------
 trial = 0

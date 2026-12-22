@@ -23,6 +23,10 @@ True
 True
 True
 True
+error: type 'Integer' does not support the binary operator '+' with 'Complex'
+error: type 'Integer' does not support the binary operator '-' with 'Complex'
+error: type 'Integer' does not support the binary operator '*' with 'Complex'
+error: type 'Integer' does not support the binary operator '/' with 'Complex'
 True
 True
 True
@@ -74,14 +78,17 @@ True
 True
 True
 True
+error: determinant requires a square ComplexMatrix
+error: inverse requires a square ComplexMatrix
+error: trace requires a square ComplexMatrix
+error: matrix is singular (no inverse)
 True
 True
 True
 True
 True
-True
-True
-True
+error: cross is only defined for two 3-element vectors
+error: dot requires vectors of equal length
 True
 True
 OK audit-complex

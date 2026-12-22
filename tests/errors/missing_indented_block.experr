@@ -1,1 +1,1 @@
-expected an indented block
+missing_indented_block.ki:2:1: error: expected an indented block

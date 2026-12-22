@@ -55,8 +55,8 @@ public:
         d.set("traffic", Value(vm_, e.traffic));
 
         std::array<Handle, 1> args{d.handle()};
-        Handle rH = vm_.arena().deref(cost).call(vm_, args);
-        Value r(vm_, rH);
+        // A raw call returns a fresh, unrooted result: adopt it before anything else allocates.
+        Value r = Value::adopting(vm_, vm_.arena().deref(cost).call(vm_, args));
 
         // A cost model MUST yield a number — a String / None / List weight is meaningless.
         if (!r.isNumber())
@@ -115,7 +115,10 @@ private:
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource hands back a fresh, unrooted Handle; each model is used across many allocating calls,
+    // so the Value adopts (roots) it for as long as the model is in scope.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // A small hand-built graph. Two routes A -> D:
     //   via B: A->B (base 1, traffic 5), B->D (base 1, traffic 0)
@@ -127,12 +130,12 @@ int main() {
     g.addEdge("C", "D", 2.0, 0.0);
 
     // Cost model 1 — RAW distance: ignore traffic entirely.
-    Handle rawModel = compile(R"KI(
+    Value rawModel = compile(R"KI(
 Function(edge : Dict) -> Float:
     return edge["base"]
 )KI");
     // Cost model 2 — TRAFFIC-AWARE: penalize congested edges.
-    Handle trafficModel = compile(R"KI(
+    Value trafficModel = compile(R"KI(
 Function(edge : Dict) -> Float:
     return edge["base"] * (1.0 + edge["traffic"])
 )KI");
@@ -170,27 +173,27 @@ Function(edge : Dict) -> Float:
     // ---- adversarial: a cost model returning a NEGATIVE weight is rejected by C++ ----
     // (Dijkstra requires non-negative edge weights; C++ throws when it sees w < 0.)
     {
-        Handle negModel = compile(R"KI(
+        Value negModel = compile(R"KI(
 Function(edge : Dict) -> Float:
     return -edge["base"]
 )KI");
-        CHECK_THROWS(g.shortest("A", "D", negModel));
+        CHECK_THROWS_MSG(g.shortest("A", "D", negModel), "cost model returned a negative weight");
     }
 
     // ---- adversarial: a cost model returning a NON-NUMBER throws ----
     // (unannotated, so Kirito hands back a String and the C++ isNumber() guard fires.)
     {
-        Handle badModel = compile("Function(edge): return \"toll-booth\"\n");
-        CHECK_THROWS(g.shortest("A", "D", badModel));
+        Value badModel = compile("Function(edge): return \"toll-booth\"\n");
+        CHECK_THROWS_MSG(g.shortest("A", "D", badModel), "cost model must return a number, got 'String'");
     }
 
     // ---- adversarial: a cost model that indexes a MISSING key throws (bad key inside Kirito) ----
     {
-        Handle keyModel = compile(R"KI(
+        Value keyModel = compile(R"KI(
 Function(edge : Dict) -> Float:
     return edge["distance"]
 )KI");
-        CHECK_THROWS(g.shortest("A", "D", keyModel));
+        CHECK_THROWS_MSG(g.shortest("A", "D", keyModel), "key not found: distance");
     }
 
     return RUN_TESTS();

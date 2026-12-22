@@ -28,14 +28,14 @@ var copyfailsafe = Function():
         discard cp.copy(import("regex").compile("a"))
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(copyfailsafe())
 var deepcopyfailsafe = Function():
     try:
         discard cp.deepcopy(import("regex").compile("a"))
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(deepcopyfailsafe())
 
 io.print(import("statistics").mode([1.5, 2.5, 1.5]))

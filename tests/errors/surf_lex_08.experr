@@ -1,1 +1,1 @@
-error: invalid numeric literal '0x'
+surf_lex_08.ki:2:9: error: invalid numeric literal '0x'

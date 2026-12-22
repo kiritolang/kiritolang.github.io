@@ -1,1 +1,6 @@
-regex group cap: OK
+1000 groups: 1000 a 1000
+1001 groups: -> invalid regex: too many capture groups (max 1000)
+99000 groups: -> invalid regex: too many capture groups (max 1000)
+one-shot search, 1001 groups: -> invalid regex: too many capture groups (max 1000)
+1000 named + 1 more: -> invalid regex: too many capture groups (max 1000)
+non-capturing groups do not count: 1

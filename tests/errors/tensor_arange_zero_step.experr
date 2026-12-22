@@ -1,1 +1,1 @@
-arange step must be non-zero
+tensor_arange_zero_step.ki:3:18: error: arange step must be non-zero

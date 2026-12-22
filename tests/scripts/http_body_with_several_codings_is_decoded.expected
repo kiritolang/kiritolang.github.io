@@ -6,6 +6,8 @@ empty-items decoded: héllo, codings
 single decoded: héllo, codings
 unknown-last still gzip
 unknown-first decoded: héllo, codings
+gzip-crc-wrong throws HTTP response body: could not decode Content-Encoding 'gzip' (gzip: CRC-32 mismatch (corrupt stream))
+deflate-adler-wrong throws HTTP response body: could not decode Content-Encoding 'deflate' (zlib checksum mismatch (corrupt data))
 damaged-inner throws HTTP response body: could not decode Content-Encoding 'deflate' (invalid block type)
 transfer-gzip-chunked decoded: héllo, codings
 transfer-and-content decoded: héllo, codings

@@ -1,1 +1,17 @@
 r10_language: 244 checks passed
+threw: division by zero
+threw: integer division by zero
+threw: integer modulo by zero
+threw: custom message
+threw: argument 'd' must be Dict, got List
+threw: function must return Integer, got String
+threw: function must return Integer, got None
+threw: maximum recursion depth exceeded
+threw: expected 2 values to unpack, got 3
+threw: expected 3 values to unpack, got 2
+threw: cannot access private member '_id' of 'Dog' outside its class
+threw: _super_() called in 'Alone', which does not inherit from any class
+threw: 'SC' object has no attribute '_super_'
+threw: type 'Bag' has no attribute 'counter'
+threw: cannot convert String to Integer: 'not a number'
+threw: sqrt: math domain error (got -1.0)

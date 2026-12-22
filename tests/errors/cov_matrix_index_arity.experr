@@ -1,1 +1,1 @@
-Matrix index needs 1 (row) or 2 (element) indices
+cov_matrix_index_arity.ki:1:36: error: Matrix index needs 1 (row) or 2 (element) indices

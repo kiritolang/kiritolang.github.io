@@ -1,1 +1,1 @@
-expected 3 values to unpack, got 2
+unpack_too_few.ki:1:1: error: expected 3 values to unpack, got 2

@@ -11,12 +11,17 @@ var bs = import("bisect")
 var cp = import("copy")
 var en = import("enum")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -159,7 +164,7 @@ assert id(dn) != id(n1), "...as an independent copy"
 # ============================================================ enum: nameof out-of-range value throws
 var e = en.Enum(["X", "Y"])
 assert e.nameof(0) == "X" and e.nameof(1) == "Y", "enum nameof valid values"
-assert raises(Function(): return e.nameof(5)), "enum nameof unknown value throws (not silent)"
+assert raises(Function(): return e.nameof(5), "no such enum value: 5"), "enum nameof unknown value throws (not silent)"
 
 # ============================================================ itertools predicate/spread family
 var isodd = Function(x): return x % 2 == 1
@@ -196,6 +201,6 @@ var dqe = coll.deque([1, 2, 3])
 dqe.appendleft(0)
 assert dqe.popleft() == 0 and List(dqe) == [1, 2, 3], "deque appendleft/popleft at the front"
 assert dqe.pop() == 3 and List(dqe) == [1, 2], "deque pop at the back"
-assert raises(Function(): return coll.deque([]).popleft()), "popleft on an empty deque throws"
+assert raises(Function(): return coll.deque([]).popleft(), "pop from an empty deque"), "popleft on an empty deque throws"
 
 io.print("OK datatools")

@@ -1,1 +1,26 @@
+1 -> [[...]]
+2 -> {'k': {...}}
+3 -> True
+4 !! maximum comparison recursion depth exceeded (cyclic structure?)
+5 -> 1
+6 -> 1000000
+7 -> 499999500000
+8 !! index out of range
+9 !! index out of range
+10 !! index out of range
+11 !! can only concatenate String to String, not 'Integer'
+12 !! type 'Integer' is not callable
+13 !! type 'Integer' is not iterable
+14 !! unhashable type 'List'
+15 !! Dict has no key 'zzz'
+16 !! integer division by zero
+17 !! integer modulo by zero
+18 !! matrix is singular (no inverse)
+19 !! determinant requires a square Matrix
+20 !! Matrix multiply: inner dimensions differ
+21 !! Matrix index out of range
+22 !! slice step cannot be zero
+23 !! maximum recursion depth exceeded
+24 !! JSON parse error: expected string key at byte 1
+25 -> [[[[[[[[[[1]]]]]]]]]]
 25/25 survived

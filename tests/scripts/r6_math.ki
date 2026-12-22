@@ -12,11 +12,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # Returns True iff the thunk throws (used to assert documented domain errors).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---------------------------------------------------------------- constants
@@ -262,3 +264,7 @@ ok(throws(Function(): return math.factorial(-1)), "factorial(-1) throws")
 ok(throws(Function(): return math.factorial(100)), "factorial(100) overflow throws")
 
 io.print("r6_math: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

@@ -1,1 +1,5 @@
+throws: Set changed size during a value comparison
+throws: Set changed size during a value comparison
+throws: Dict changed size during a key comparison
+throws: Set changed size during a value comparison
 OK reentrant-clear

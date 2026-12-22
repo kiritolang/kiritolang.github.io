@@ -1,0 +1,83 @@
+# Checks of the native modules that no other test reached: each bad argument or corrupt state throws an error that
+# names the problem, and the nearest valid input still works. Expected values from docs/pages/10-stdlib.md and
+# from the formats the modules write themselves (serialize.dumps, Random._getstate_).
+var io = import("io")
+var time = import("time")
+var regex = import("regex")
+var matrix = import("matrix")
+var complex = import("complex")
+var dump = import("dump")
+var bigint = import("int")
+var serialize = import("serialize")
+var random = import("random")
+var show = Function(what, f):
+    try:
+        io.print(what, "=", f())
+    catch as e:
+        io.print(what, "->", e)
+
+# time: a timestamp beyond the int64 range, and a format whose output would be unbounded
+show("datetime(0).year", Function(): return time.datetime(0).year)
+show("datetime(1e19)", Function(): return time.datetime(1e19))
+show("datetime(-1e19)", Function(): return time.datetime(-1e19))
+show("datetime(9.3e18)", Function(): return time.datetime(9.3e18))
+show("format %Y x 3", Function(): return time.make(2024, 1, 2).format("%Y" * 3))
+
+# regex.sub: the replacement is a String or a function returning a String
+var r = regex.compile("b")
+show("sub String", Function(): return r.sub("X", "abc"))
+show("sub function", Function(): return r.sub(Function(m): return m.group(0).upper(), "abcb"))
+show("sub Integer", Function(): return r.sub(5, "abc"))
+show("sub None", Function(): return r.sub(None, "abc"))
+show("sub function returning Integer", Function(): return r.sub(Function(m): return 1, "abc"))
+show("sub function, no match", Function(): return r.sub(Function(m): return 1, "xyz"))
+
+# matrix
+show("Matrix(2, 3).shape", Function(): return matrix.Matrix(2, 3).shape())
+show("Matrix(2)", Function(): return matrix.Matrix(2))
+show("Matrix(cols = 2)", Function(): return matrix.Matrix(cols = 2))
+show("ones(0, 2).shape", Function(): return matrix.ones(0, 2).shape())
+show("ones(-1, 2)", Function(): return matrix.ones(-1, 2))
+show("ones(2, -1)", Function(): return matrix.ones(2, -1))
+var vec = matrix.Matrix([[1.0, 2.0]])
+show("dot Matrix", Function(): return vec.dot(matrix.Matrix([[3.0], [4.0]])))
+show("dot List", Function(): return vec.dot([3.0, 4.0]))
+
+# complex.Matrix dot needs two vectors
+var cv = complex.vector([1, 2])
+show("complex dot vectors", Function(): return cv.dot(complex.vector([3, 4])))
+show("complex dot square", Function(): return complex.identity(2).dot(cv))
+show("complex dot real Matrix", Function(): return cv.dot(vec))
+
+# dump.loads takes Bytes or a String
+show("dump round trip", Function(): return dump.loads(dump.dumps([1, "a"])))
+show("dump.loads(5)", Function(): return dump.loads(5))
+show("dump.loads(None)", Function(): return dump.loads(None))
+
+# int.fromstring base 2..36
+show("fromstring base 36", Function(): return bigint.fromstring("z", 36))
+show("fromstring base 2", Function(): return bigint.fromstring("101", 2))
+show("fromstring base 37", Function(): return bigint.fromstring("1", 37))
+show("fromstring base 1", Function(): return bigint.fromstring("1", 1))
+
+# serialize.loads refuses a corrupt record: a count beyond the text, junk glued to a number, a negative length
+show("loads valid", Function(): return serialize.loads("KSER2 1 S 2 ab 0"))
+show("loads count -1", Function(): return serialize.loads("KSER2 -1 S 2 ab 0"))
+show("loads count 99", Function(): return serialize.loads("KSER2 99 S 2 ab 0"))
+show("loads '1x' count", Function(): return serialize.loads("KSER2 1x S 2 ab 0"))
+show("loads length -2", Function(): return serialize.loads("KSER2 1 S -2 ab 0"))
+
+# Random._setstate_ takes the String _getstate_ wrote
+var g = random.Random(7)
+var state = g._getstate_()
+var first = g.randint(0, 1000000)
+var h = random.Random(1)
+var replay = Function():
+    h._setstate_(state)
+    return h.randint(0, 1000000) == first
+show("setstate replays", replay)
+show("setstate Integer", Function(): return h._setstate_(5))
+show("setstate no kind", Function(): return h._setstate_("12 34"))
+show("setstate bad xoshiro", Function(): return h._setstate_("xoshiro:1 2"))
+show("setstate bad mt19937", Function(): return h._setstate_("mt19937:abc"))
+show("still usable after refusals", Function(): return h.randint(5, 5))

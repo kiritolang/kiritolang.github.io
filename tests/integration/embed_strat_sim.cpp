@@ -47,8 +47,9 @@ static std::vector<Bar> makeSeries(int64_t n) {
     return out;
 }
 
-// Pack a bar into a Kirito Dict (freshly allocated per call — cheap enough for a backtest).
-static Handle barToDict(KiritoVM& vm, const Bar& b) {
+// Pack a bar into a Kirito Dict (freshly allocated per call — cheap enough for a backtest). Returned as the Dict
+// wrapper, which keeps it rooted: its bare handle would be unrooted the moment `d` is destroyed.
+static Dict barToDict(KiritoVM& vm, const Bar& b) {
     Dict d(vm);
     d.set("t",      Value(vm, b.t));
     d.set("open",   Value(vm, b.open));
@@ -56,7 +57,7 @@ static Handle barToDict(KiritoVM& vm, const Bar& b) {
     d.set("low",    Value(vm, b.low));
     d.set("close",  Value(vm, b.close));
     d.set("volume", Value(vm, b.volume));
-    return d.handle();
+    return d;
 }
 
 struct BacktestResult {
@@ -69,19 +70,53 @@ struct BacktestResult {
 
 // Drive one Kirito strategy closure across a bar series. The closure captures its own state (e.g.
 // the SMA window of past closes), so C++ only has to hand it one bar Dict per call.
-static BacktestResult run(KiritoVM& vm, Handle strategyH, const std::vector<Bar>& bars,
+// The strategy is a Value the caller holds, so it stays rooted for the whole run.
+static BacktestResult run(KiritoVM& vm, const Value& strategy, const std::vector<Bar>& bars,
                           double startingCash) {
     BacktestResult r{startingCash, 0, startingCash, 0, "hold"};
-    RootScope rs(vm);
-    Handle sH = rs.add(strategyH);
     for (const Bar& b : bars) {
-        Handle barH = rs.add(barToDict(vm, b));
-        std::array<Handle, 1> args{barH};
-        Handle resH = rs.add(vm.arena().deref(sH).call(vm, args));
-        Value res(vm, resH);
+        Dict bar = barToDict(vm, b);
+        Value res = strategy.call({bar});   // call() returns a rooted Value
         // The strategy MUST return a Dict — the {"action": ..., "qty"?: ...} contract.
         std::string action = res.get("action").asStringRef("strategy action");
         int64_t qty = res.has("qty") ? res.get("qty").asInt("strategy qty") : int64_t{1};
+        r.lastSignal = action;
+        if (action == "buy" && r.cash >= b.close * static_cast<double>(qty)) {
+            r.cash -= b.close * static_cast<double>(qty);
+            r.position += qty;
+            ++r.trades;
+        } else if (action == "sell" && r.position >= qty) {
+            r.cash += b.close * static_cast<double>(qty);
+            r.position -= qty;
+            ++r.trades;
+        }
+    }
+    r.equity = r.cash + static_cast<double>(r.position) * bars.back().close;
+    return r;
+}
+
+// An independent C++ implementation of the Kirito smaCross strategy below, run through the same bookkeeping, as the
+// oracle for its exact trade count and PnL.
+static BacktestResult referenceSmaCross(const std::vector<Bar>& bars, std::size_t shortW, std::size_t longW,
+                                        double startingCash) {
+    BacktestResult r{startingCash, 0, startingCash, 0, "hold"};
+    std::vector<double> closes;
+    int64_t held = 0;   // the strategy's own position[0]
+    auto sma = [&](std::size_t w) {
+        std::size_t take = std::min(closes.size(), w);
+        double sum = 0.0;
+        for (std::size_t i = closes.size() - take; i < closes.size(); ++i) sum += closes[i];
+        return sum / static_cast<double>(take);
+    };
+    for (const Bar& b : bars) {
+        closes.push_back(b.close);
+        std::string action = "hold";
+        int64_t qty = 1;
+        if (closes.size() >= longW) {
+            double s = sma(shortW), l = sma(longW);
+            if (s > l && held == 0) { held = 5; action = "buy"; qty = 5; }
+            else if (s < l && held > 0) { qty = held; held = 0; action = "sell"; }
+        }
         r.lastSignal = action;
         if (action == "buy" && r.cash >= b.close * static_cast<double>(qty)) {
             r.cash -= b.close * static_cast<double>(qty);
@@ -120,6 +155,7 @@ struct StratModule : NativeModule {
 
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
     vm.install<StratModule>();
 
     // Every strategy is a FACTORY that returns a closure holding its own state. The last
@@ -165,16 +201,16 @@ Function():
     auto series = makeSeries(40);
 
     // Helper: run source → returns factory → call factory with args → returns the strategy closure.
-    auto makeStrategy = [&](const char* src, std::vector<Handle> args) {
-        Handle factory = vm.runSource(src);
-        RootScope rs(vm);
-        Handle f = rs.add(factory);
-        return vm.arena().deref(f).call(vm, args);
+    // runSource's result is a fresh handle nothing else holds, so it is adopted; the factory's arguments are made
+    // inside call(), which roots each one (two raw vm.makeInt(...) handles in one expression would not be safe).
+    auto makeStrategy = [&](const char* src, std::initializer_list<detail::Anything> args) {
+        Value factory = Value::adopting(vm, vm.runSource(src));
+        return factory.call(args);
     };
 
     // 1) buy-and-hold: exactly one buy on the first bar, then hold; cash and position update once.
     {
-        Handle sH = makeStrategy(buyAndHold, {});
+        Value sH = makeStrategy(buyAndHold, {});
         BacktestResult r = run(vm, sH, series, 1000.0);
         CHECK(r.trades == 1);
         CHECK(r.position == 1);
@@ -185,18 +221,24 @@ Function():
 
     // 2) SMA crossover: at least one buy + one sell, ending finite and non-negative cash.
     {
-        Handle sH = makeStrategy(smaCross, {vm.makeInt(3), vm.makeInt(12)});
+        Value sH = makeStrategy(smaCross, {3, 12});
         BacktestResult r = run(vm, sH, series, 5000.0);
         CHECK(r.trades >= 2);
         CHECK(r.trades <= 10);
         CHECK(std::isfinite(r.equity));
         CHECK(r.cash >= 0.0);
+        BacktestResult want = referenceSmaCross(series, 3, 12, 5000.0);
+        CHECK(r.trades == want.trades);
+        CHECK(r.position == want.position);
+        CHECK(std::abs(r.cash - want.cash) < 1e-9);
+        CHECK(std::abs(r.equity - want.equity) < 1e-9);
+        CHECK(r.lastSignal == want.lastSignal);
     }
 
     // 3) always-sell against an empty portfolio: no trades, cash preserved, lastSignal reflects
     //    the strategy's actual choice even though the engine refused to execute.
     {
-        Handle sH = makeStrategy(alwaysSell, {});
+        Value sH = makeStrategy(alwaysSell, {});
         BacktestResult r = run(vm, sH, series, 500.0);
         CHECK(r.trades == 0);
         CHECK(r.position == 0);
@@ -208,9 +250,9 @@ Function():
     // 4) Deterministic replay: two independent factory invocations on the same series must yield
     //    the same trade count + PnL (no leaked state between strategy instances).
     {
-        Handle a = makeStrategy(smaCross, {vm.makeInt(3), vm.makeInt(12)});
+        Value a = makeStrategy(smaCross, {3, 12});
         BacktestResult r1 = run(vm, a, series, 5000.0);
-        Handle b = makeStrategy(smaCross, {vm.makeInt(3), vm.makeInt(12)});
+        Value b = makeStrategy(smaCross, {3, 12});
         BacktestResult r2 = run(vm, b, series, 5000.0);
         CHECK(r1.trades == r2.trades);
         CHECK(std::abs(r1.equity - r2.equity) < 1e-9);
@@ -219,17 +261,26 @@ Function():
     // 5) Hostile Kirito returns: the C++ engine must surface a clean throw (never crash), so the
     //    embedder can wrap the whole run() in a try/catch.
     {
-        // (a) returns a String — get("action") never even runs; asDictRef throws first.
-        Handle strS = makeStrategy(R"KI(Function(): return Function(bar): return "nope")KI", {});
-        CHECK_THROWS(run(vm, strS, series, 100.0));
+        // (a) returns a String — res.get("action") refuses a non-Dict receiver before any key lookup.
+        Value strS = makeStrategy(R"KI(Function(): return Function(bar): return "nope")KI", {});
+        CHECK_THROWS_MSG(run(vm, strS, series, 100.0), "get expected Dict, got 'String'");
         // (b) returns a Dict with a wrong-typed qty.
-        Handle strQty = makeStrategy(
+        Value strQty = makeStrategy(
             R"KI(Function(): return Function(bar): return {"action": "buy", "qty": "lots"})KI", {});
-        CHECK_THROWS(run(vm, strQty, series, 100.0));
+        CHECK_THROWS_MSG(run(vm, strQty, series, 100.0), "strategy qty expected Integer, got 'String'");
         // (c) returns a Dict missing the "action" key.
-        Handle strNoAct = makeStrategy(
+        Value strNoAct = makeStrategy(
             R"KI(Function(): return Function(bar): return {"qty": 1})KI", {});
-        CHECK_THROWS(run(vm, strNoAct, series, 100.0));
+        CHECK_THROWS_MSG(run(vm, strNoAct, series, 100.0), "Dict has no key 'action'");
+        // (d) a strategy that declares `-> Dict` but returns something else fails inside Kirito
+        Value strDecl = makeStrategy(R"KI(Function(): return Function(bar) -> Dict: return 7)KI", {});
+        CHECK_THROWS_MSG(run(vm, strDecl, series, 100.0), "function must return Dict, got Integer");
+        // (e) the native strat.sma rejects a non-positive window
+        Value strSma = makeStrategy(R"KI(
+var strat = import("strat")
+Function(): return Function(bar): return {"action": "hold", "qty": Integer(strat.sma([1.0], 0))}
+)KI", {});
+        CHECK_THROWS_MSG(run(vm, strSma, series, 100.0), "sma window must be > 0");
     }
 
     return RUN_TESTS();

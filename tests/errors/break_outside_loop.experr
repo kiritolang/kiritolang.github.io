@@ -1,1 +1,1 @@
-'break' outside loop
+break_outside_loop.ki:1:1: error: 'break' outside loop

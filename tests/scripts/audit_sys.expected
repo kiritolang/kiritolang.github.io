@@ -1,1 +1,5 @@
+path.join() with no args throws -> join expected at least one path component
+getenv rejects non-String name -> getenv expected String, got 'Integer'
+setenv rejects non-String value -> setenv expected String, got 'Integer'
+path.join rejects non-String parts -> join expected String, got 'Integer'
 OK audit-sys

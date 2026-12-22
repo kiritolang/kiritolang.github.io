@@ -1,1 +1,2 @@
 expected an index expression inside
+empty_subscript.ki:2:11: error: expected an index expression inside '[ ]'

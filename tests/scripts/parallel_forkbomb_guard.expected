@@ -1,1 +1,1 @@
-guard fired: True
+guard fired: True 8:16: parallel.spawn: cannot spawn from a module's top level (a worker re-loading the file would fork-bomb) — put your spawn calls behind `if argmain:` so they run only when the file is executed directly

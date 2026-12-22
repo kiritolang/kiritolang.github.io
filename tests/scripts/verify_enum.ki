@@ -47,7 +47,7 @@ assert mixed.get("alpha") == 1, "order-based indices"
 # ============================================================ hardening
 assert raises_msg(Function(): return color.get("NOPE"), "no such enum member"), "get unknown name throws"
 # nameof with an unknown value hits a missing Dict key -> throws (not silent)
-assert raises(Function(): return color.nameof(99)), "nameof unknown value throws"
+assert raises_msg(Function(): return color.nameof(99), "no such enum value: 99"), "nameof unknown value throws"
 
 # ============================================================ FIXED: duplicate names are now rejected
 # Enum() previously performed no uniqueness check, so a duplicated name silently overwrote its earlier

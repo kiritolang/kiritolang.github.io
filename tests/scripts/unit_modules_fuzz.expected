@@ -6,19 +6,19 @@ True
 {'k': [1, [2, [3]]]}
 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 d41d8cd98f00b204e9800998ecf8427e
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
+threw: md5 expects a String or Bytes
+threw: compress expects a String or Bytes
+threw: sqrt x expected a number, got 'String'
+threw: json.parse expected String, got 'Integer'
+threw: rows expected Integer, got 'String'
+threw: make component expected Integer, got 'String'
+threw: pairs expected Dict, got 'String'
+threw: Random seed expected Integer, got 'String'
+threw: zlib: unsupported zlib compression method
+threw: sha1() missing required argument 'data'
+threw: sha1() takes at most 1 positional argument(s) but 2 given
+threw: sqrt() got an unexpected keyword argument 'bogus'
+threw: identity() missing required argument 'n'
 3.0
 True
 7

@@ -1,1 +1,1 @@
-ComplexMatrix +/- requires matrices of equal shape
+cov_cmatrix_add_shape.ki:2:21: error: ComplexMatrix +/- requires matrices of equal shape

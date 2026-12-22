@@ -1,1 +1,3 @@
+json.stringify(json.parse) -> cannot serialize 'Function' to JSON
+base64.decode("!") -> invalid base64 character: '!'
 cov serde-text: all passed

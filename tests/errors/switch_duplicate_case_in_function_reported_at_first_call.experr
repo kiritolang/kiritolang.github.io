@@ -1,3 +1,2 @@
 line 11, in <module>
-duplicate switch case value 'x'
-:8:19:
+switch_duplicate_case_in_function_reported_at_first_call.ki:8:19: error: duplicate switch case value 'x'

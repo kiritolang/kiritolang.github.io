@@ -1,1 +1,1 @@
-switch_label_is_checked_before_any_arm_is_compiled.ki:7:12: error: a switch case label must be a constant scalar
+switch_label_is_checked_before_any_arm_is_compiled.ki:7:12: error: a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)

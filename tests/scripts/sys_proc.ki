@@ -10,12 +10,12 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
-var throws = Function(f):
+var refusal = Function(f):
     try:
         discard f()
-        return False
-    catch:
-        return True
+        return "NO ERROR"
+    catch as e:
+        return String(e)
 
 var DIR = path.gettempdir()
 var helper = path.join(DIR, "sysproc_helper_k.ki")
@@ -58,15 +58,21 @@ ok(sys.createprocess(kc.command + [helper, "echo"], input = "ping-123")["stdout"
 var defc = sys.createprocess(kc.command + [helper, "cwd"])["stdout"].strip()
 var setc = sys.createprocess(kc.command + [helper, "cwd"], cwd = DIR)["stdout"].strip()
 ok(len(setc) > 0 and setc != defc, "cwd argument changes the child working directory")
+ok(setc == DIR or sys.platform == "windows", "the child runs in exactly the cwd given")   # Windows may spell it otherwise
+ok(refusal(Function(): return sys.createprocess(kc.command + [helper, "cwd"], cwd = path.join(DIR, "no_such_dir_kirito"))).startswith("failed to change directory to '"), "a missing cwd throws")
 
 # --- a missing program throws a clean, catchable error (not a crash) ---
-ok(throws(Function(): return sys.createprocess(["no_such_program_zzz_kirito"])), "missing program throws")
+ok(refusal(Function(): return sys.createprocess(["no_such_program_zzz_kirito"])).startswith("failed to start 'no_such_program_zzz_kirito': "), "missing program throws, naming it and the OS reason")
 
 # --- empty argv throws ---
-ok(throws(Function(): return sys.createprocess([])), "empty args throws")
+ok(refusal(Function(): return sys.createprocess([])) == "createprocess: args must be a non-empty List (the program and its arguments)", "empty args throws")
+ok(refusal(Function(): return sys.createprocess("true")) == "createprocess: args must be a List of Strings (the program and its arguments)", "a String instead of a List throws")
+ok(refusal(Function(): return sys.createprocess([1])) == "createprocess argument expected String, got 'Integer'", "a non-String argument throws")
+ok(refusal(Function(): return sys.createprocess(kc.command + [helper, "echo"], input = 5)) == "input expects a String or Bytes", "a non-text input throws")
+ok(refusal(Function(): return sys.createprocess(kc.command + [helper, "echo"], timeout = -1)) == "createprocess/shell: timeout must not be negative (0 means no limit)", "a negative timeout throws")
 
 # --- timeout kills the child and throws ---
-ok(throws(Function(): return sys.createprocess(kc.command + [helper, "sleep"], timeout = 0.5)), "timeout throws")
+ok(refusal(Function(): return sys.createprocess(kc.command + [helper, "sleep"], timeout = 0.5)) == "process timed out", "timeout throws")
 
 # --- sys.shell: runs through the shell; `echo` exists in both /bin/sh and cmd.exe ---
 ok("kirito-shell-marker" in sys.shell("echo kirito-shell-marker")["stdout"], "shell echo output captured")

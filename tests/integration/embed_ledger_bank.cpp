@@ -7,6 +7,7 @@
 // Flow per transaction: C++ (build txn Dict) → Kirito (posting rule → legs) → C++ (check
 // sum-to-zero, apply deltas to the ledger, append to the journal).
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -35,7 +36,9 @@ public:
     explicit Ledger(KiritoVM& vm) : vm_(vm) {}
 
     // Register a named posting rule: a Kirito Function(txn: Dict) -> List of leg Dicts.
-    void addRule(const std::string& name, Handle fn) { rules_[name] = fn; }
+    // The ledger keeps the rule past this call, so it pins it (a bare Handle map value is invisible to
+    // the collector).
+    void addRule(const std::string& name, Handle fn) { rules_.insert_or_assign(name, PinnedHandle(vm_, fn)); }
 
     int64_t balance(const std::string& account) const {
         auto it = accounts_.find(account);
@@ -82,23 +85,26 @@ public:
 
 private:
     KiritoVM&                                     vm_;
-    std::unordered_map<std::string, Handle>       rules_;
+    std::unordered_map<std::string, PinnedHandle> rules_;
     std::unordered_map<std::string, int64_t>      accounts_;
     std::vector<JournalEntry>                     journal_;
 };
 
-// Build a transaction Dict the rules consume: from/to account names + an amount in cents.
-static Handle makeTxn(KiritoVM& vm, const std::string& from, const std::string& to, int64_t cents) {
+// Build a transaction Dict the rules consume: from/to account names + an amount in cents. Returns the
+// wrapper, which roots the Dict; its bare Handle would be unrooted once the wrapper is destroyed.
+static Dict makeTxn(KiritoVM& vm, const std::string& from, const std::string& to, int64_t cents) {
     Dict d(vm);
     d.set("from",   Value(vm, from));
     d.set("to",     Value(vm, to));
     d.set("amount", Value(vm, cents));
-    return d.handle();
+    return d;
 }
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted; addRule pins its own copy for as long as the ledger lives.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     Ledger ledger(vm);
 
@@ -163,7 +169,8 @@ Function(txn) -> List:
         {"account": txn["to"],   "delta":  txn["amount"] + 1},
     ]
 )KI"));
-        CHECK_THROWS(bad.post("lopsided", "unbalanced", makeTxn(vm, "x", "y", 100)));
+        CHECK_THROWS_MSG(bad.post("lopsided", "unbalanced", makeTxn(vm, "x", "y", 100)),
+                         "ledger: unbalanced posting for 'unbalanced' (legs sum to 1, not 0)");
         // A rejected posting leaves the ledger untouched.
         CHECK(bad.balance("x") == 0);
         CHECK(bad.balance("y") == 0);
@@ -174,20 +181,49 @@ Function(txn) -> List:
     {
         Ledger bad(vm);
         bad.addRule("scalar", compile("Function(txn): return txn[\"amount\"]\n"));
-        CHECK_THROWS(bad.post("scalar", "not-a-list", makeTxn(vm, "x", "y", 100)));
+        CHECK_THROWS_MSG(bad.post("scalar", "not-a-list", makeTxn(vm, "x", "y", 100)),
+                         "ledger: rule 'scalar' must return a List, got 'Integer'");
+        CHECK(bad.journalSize() == 0);
     }
 
     // ---- adversarial: a leg that isn't a Dict must throw ----
     {
         Ledger bad(vm);
         bad.addRule("badleg", compile("Function(txn): return [\"oops\"]\n"));
-        CHECK_THROWS(bad.post("badleg", "bad-leg", makeTxn(vm, "x", "y", 100)));
+        CHECK_THROWS_MSG(bad.post("badleg", "bad-leg", makeTxn(vm, "x", "y", 100)),
+                         "ledger: each leg must be a Dict, got 'String'");
+        CHECK(bad.journalSize() == 0);
+    }
+
+    // ---- adversarial: a balanced posting whose SECOND leg is malformed applies nothing ----
+    // (legs are validated in full before any balance moves, so the valid first leg must not land.)
+    {
+        Ledger bad(vm);
+        bad.addRule("halfleg", compile(R"KI(
+Function(txn) -> List:
+    return [{"account": txn["from"], "delta": -txn["amount"]}, {"account": txn["to"]}]
+)KI"));
+        CHECK_THROWS_MSG(bad.post("halfleg", "half", makeTxn(vm, "x", "y", 100000)), "Dict has no key 'delta'");
+        CHECK(bad.balance("x") == 0);
+        CHECK(bad.journalSize() == 0);
+    }
+
+    // ---- adversarial: a non-Integer delta (a Float amount of cents) is rejected ----
+    {
+        Ledger bad(vm);
+        bad.addRule("floaty", compile(R"KI(
+Function(txn) -> List:
+    return [{"account": txn["from"], "delta": -0.5}, {"account": txn["to"], "delta": 0.5}]
+)KI"));
+        CHECK_THROWS_MSG(bad.post("floaty", "float", makeTxn(vm, "x", "y", 100000)), "leg delta expected Integer, got 'Float'");
+        CHECK(bad.journalSize() == 0);
     }
 
     // ---- posting through an unregistered rule name throws ----
     {
         Ledger bare(vm);
-        CHECK_THROWS(bare.post("missing", "no-rule", makeTxn(vm, "x", "y", 100)));
+        CHECK_THROWS_MSG(bare.post("missing", "no-rule", makeTxn(vm, "x", "y", 100)),
+                         "ledger: no such rule 'missing'");
     }
 
     return RUN_TESTS();

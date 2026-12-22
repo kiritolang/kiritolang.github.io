@@ -1,0 +1,94 @@
+# The axis, shape and argument checks of tensor operations that no other test reached: each misuse throws an
+# error naming the operation, and the nearest valid call still works (so a check that fires too early shows).
+# Expected values from the tensor guide (docs/pages/30-bonus-05-tensors.md) and NumPy's rules for the same calls.
+var io = import("io")
+var T = import("tensor")
+var show = Function(what, f):
+    try:
+        io.print(what, "=", f())
+    catch as e:
+        io.print(what, "->", e)
+var a = T.Tensor([[1.0, 2.0], [3.0, 4.0]])
+var v3 = T.Tensor([1.0, 2.0, 3.0])
+
+# tensordot: axis lists of equal length, each axis in range, a non-negative count
+show("tensordot(a, a, 1)", Function(): return T.tensordot(a, a, 1))
+show("tensordot(a, a, 0) shape", Function(): return T.tensordot(a, a, 0).shape())
+show("tensordot(a, a, -1)", Function(): return T.tensordot(a, a, -1))
+show("tensordot axes [[1], [0]]", Function(): return T.tensordot(a, a, [[1], [0]]))
+show("tensordot axes [[-1], [0]]", Function(): return T.tensordot(a, a, [[-1], [0]]))
+show("tensordot axes [[1], [0, 1]]", Function(): return T.tensordot(a, a, [[1], [0, 1]]))
+show("tensordot axes [[2], [0]]", Function(): return T.tensordot(a, a, [[2], [0]]))
+show("tensordot axes [[-3], [0]]", Function(): return T.tensordot(a, a, [[-3], [0]]))
+
+# squeeze: a named axis must exist and have size 1
+var col = T.Tensor([[1.0], [2.0]])
+show("squeeze(1) shape", Function(): return col.squeeze(1).shape())
+show("squeeze(0)", Function(): return col.squeeze(0))
+show("squeeze(2)", Function(): return col.squeeze(2))
+show("squeeze() of [1, 1]", Function(): return T.zeros([1, 1]).squeeze().shape())
+
+# flip: the axis must exist
+show("flip(1)", Function(): return a.flip(1))
+show("flip()", Function(): return a.flip())
+show("flip(2)", Function(): return a.flip(2))
+
+# broadcastto: a larger source never "succeeds" with its own bigger shape
+show("broadcastto [2, 2] from [2]", Function(): return T.Tensor([1.0, 2.0]).broadcastto([2, 2]))
+show("broadcastto [3] from [2]", Function(): return T.Tensor([1.0, 2.0]).broadcastto([3]))
+show("broadcastto [2] from [2, 2]", Function(): return a.broadcastto([2]))
+show("broadcastto Complex [3] from [2]", Function(): return T.Tensor([1.0, 2.0], dtype = "Complex").broadcastto([3]))
+
+# concatenate / stack need at least one tensor
+show("concatenate([])", Function(): return T.concatenate([], 0))
+show("stack([])", Function(): return T.stack([], 0))
+show("concatenate([v3], 0)", Function(): return T.concatenate([v3], 0))
+
+# argmin/argmax with an axis
+show("argmax(1)", Function(): return a.argmax(1))
+show("argmin(0)", Function(): return a.argmin(0))
+show("argmax(2)", Function(): return a.argmax(2))
+
+# cross takes two 3-element vectors
+show("cross(v3, v3)", Function(): return T.cross(v3, v3))
+show("cross(2-vector)", Function(): return T.cross(T.Tensor([1.0, 0.0]), v3))
+show("cross(4-vector)", Function(): return T.cross(v3, T.Tensor([1.0, 2.0, 3.0, 4.0])))
+
+# a boolean mask must have the tensor's shape; element assignment needs one index per dimension
+show("mask", Function(): return a[a > 2.0])
+show("mask of another shape", Function(): return a[v3 > 1.0])
+var setRow = Function():
+    var c = T.Tensor(a.tolist())
+    c[0] = 9.0
+    return c
+show("c[0] = 9.0 on a 2-D tensor", setRow)
+var setOne = Function():
+    var c = T.Tensor(a.tolist())
+    c[0, 1] = 9.0
+    return c
+show("c[0, 1] = 9.0", setOne)
+
+# take: the axis must exist (negative counts from the end); a 0-D tensor has none
+show("take([1], 0)", Function(): return a.take([1], 0))
+show("take([1], -1)", Function(): return a.take([1], -1))
+show("take([0], 2)", Function(): return a.take([0], 2))
+show("take([0], -3)", Function(): return a.take([0], -3))
+show("take of a 0-D tensor", Function(): return T.Tensor(5.0).take([0], 0))
+
+# split: the axis must exist, section sizes must not be negative
+show("split(a, 2, 0)", Function(): return T.split(a, 2, 0))
+show("split(a, 2, -1)", Function(): return T.split(a, 2, -1))
+show("split(a, 2, 2)", Function(): return T.split(a, 2, 2))
+show("split(a, 2, -3)", Function(): return T.split(a, 2, -3))
+show("split(v3, [1, 2], 0)", Function(): return T.split(v3, [1, 2], 0))
+show("split(v3, [0, 3], 0)", Function(): return T.split(v3, [0, 3], 0))
+show("split(v3, [1, 1], 0)", Function(): return T.split(v3, [1, 1], 0))
+show("split(v3, [-1, 4], 0)", Function(): return T.split(v3, [-1, 4], 0))
+
+# a ragged nested list is refused, not padded or cut
+show("Tensor([[1, 2], [3]])", Function(): return T.Tensor([[1, 2], [3]]))
+show("Tensor([[1, 2], 3])", Function(): return T.Tensor([[1, 2], 3]))
+show("Tensor([1, [2]])", Function(): return T.Tensor([1, [2]]))
+
+# a Complex tensor never carries a gradient, so backward on one is refused
+show("backward of a Complex scalar", Function(): return T.Tensor(1.0, dtype = "Complex").backward())

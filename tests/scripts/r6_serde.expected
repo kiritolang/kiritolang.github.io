@@ -1,1 +1,18 @@
 r6_serde: 103 checks passed
+threw: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: bad serialization header
+threw: unexpected end of serialized data
+threw: serialized root id out of range
+threw: corrupt serialized data: bad object count
+threw: corrupt serialized data: malformed number
+threw: bad dump header
+threw: truncated dump data
+threw: unsupported dump version 99
+threw: loads expects a Bytes (or String) of dump data
+threw: truncated dump data
+threw: could not open file '/nonexistent_dir_r6/x.bin': No such file or directory
+threw: could not open file '<tmp>/r6_does_not_exist.kser': No such file or directory
+threw: structure too deeply nested to dump
+threw: structure too deeply nested to serialize

@@ -1,1 +1,3 @@
 r4_regressions: 7 checks passed
+threw 3 times: einsum: output label 'i' appears more than once
+threw: einsum: output label 'j' appears more than once

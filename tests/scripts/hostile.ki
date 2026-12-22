@@ -1,4 +1,6 @@
-# Adversarial probes: each should either work or throw a clean error — never crash the VM.
+# Adversarial probes: each should either work or throw a clean error — never crash the VM. Each probe prints its
+# result or its error, so the expected file pins WHICH outcome (a probe that wrongly succeeds, or throws the wrong
+# error, shows), and the last line counts that every probe ran.
 var io = import("io")
 var matrix = import("matrix")
 var json = import("json")
@@ -9,10 +11,10 @@ var total = 0
 var probe = Function(f):
     total = total + 1
     try:
-        f()
-        passed = passed + 1
+        io.print(total, "->", f())
     catch as e:
-        passed = passed + 1   # a clean Kirito error also counts as "survived"
+        io.print(total, "!!", e)
+    passed = passed + 1
 
 # --- self-referential containers ---
 var p_selflist = Function():

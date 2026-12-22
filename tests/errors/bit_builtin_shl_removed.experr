@@ -1,1 +1,1 @@
-name 'shl' is not defined
+bit_builtin_shl_removed.ki:1:9: error: name 'shl' is not defined

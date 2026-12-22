@@ -1,2 +1,23 @@
 checks passed: 165
 OK
+threw: NoInit() takes no arguments (no _init_ defined)
+threw: 'Bare' has no operator '_add_'
+threw: 'Bare' object is not callable
+threw: 'Bare' does not support 'in'
+threw: 'BadLen'._len_ must return an Integer, got 'String'
+threw: unhashable type 'Unhashable'
+threw: _super_() called in 'Solo', which does not inherit from any class
+threw 2 times: cannot access private member '_balance' of 'Account' outside its class
+threw: cannot access private member '_k' of 'Secret6' outside its class
+threw: division by zero
+threw: 'NoCtx' object has no attribute '_enter_'
+threw: enter failed
+threw: expected 2 values to unpack, got 3
+threw: expected 3 values to unpack, got 2
+threw: strictFn() got an unexpected keyword argument 'c'
+threw: strictFn() got multiple values for argument 'a'
+threw: strictFn() missing required argument 'b'
+threw: strictFn() takes at most 2 positional argument(s) but 3 given
+threw: argument 'd' must be Dict, got List
+threw: function must return Integer, got String
+threw: argument 'x' must be Float, got Integer

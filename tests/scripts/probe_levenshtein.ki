@@ -47,11 +47,13 @@ assert "cat".levenshtein(["cat", "bat", "cot", "dog"]) == [0, 1, 1, 3], "List fo
 assert "x".levenshtein([]) == [], "List form of empty list is empty"
 
 # --- ADVERSARIAL: wrong argument types throw cleanly ---
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 assert throws(Function(): return "abc".levenshtein(5)), "Integer arg throws"
 assert throws(Function(): return "abc".levenshtein(None)), "None arg throws"
@@ -78,3 +80,7 @@ var big2 = "a" * 250 + "b" * 50
 assert big1.levenshtein(big2) == 50, "300 vs 250a+50b = 50 substitutions"
 
 io.print("OK levenshtein")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

@@ -19,11 +19,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---- module-level workers (spawn re-reads this file with argmain False and defines these) ----
@@ -228,3 +230,7 @@ if argmain:
     ok(throws(Function(): return parallel.Barrier(0)), "Barrier(0) throws (parties must be >= 1)")
 
     io.print("r10_parallel: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

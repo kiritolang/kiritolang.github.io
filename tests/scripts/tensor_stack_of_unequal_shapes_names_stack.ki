@@ -1,0 +1,24 @@
+# tensor.stack of tensors whose shapes differ said "concatenate: shapes differ off the join axis" (or "concatenate:
+# tensors must have the same rank"): stack joins along a new axis by expanding each tensor and concatenating, and the
+# concatenate check spoke for it. stack checks the shapes itself and names both. Equal shapes stack at every axis,
+# negative axes included; a Float and a Complex tensor of one shape stack to Complex.
+var io = import("io")
+var T = import("tensor")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+show("2x2 with 3x3", Function(): return T.stack([T.zeros([2, 2]), T.zeros([3, 3])]))
+show("2x2 with 2x3, axis 2", Function(): return T.stack([T.zeros([2, 2]), T.zeros([2, 3])], 2))
+show("rank 1 with rank 2", Function(): return T.stack([T.zeros([2]), T.zeros([2, 1])]))
+show("third differs", Function(): return T.stack([T.ones([3]), T.ones([3]), T.ones([4])], -1))
+show("0-D with 1-D", Function(): return T.stack([T.full([], 1.0), T.ones([1])]))
+show("empty axis", Function(): return T.stack([T.zeros([0, 2]), T.zeros([2, 0])]))
+show("one tensor", Function(): return T.stack([T.arange(3)]).shape())
+show("axis 0", Function(): return T.stack([T.arange(3), T.arange(3, 6)]).tolist())
+show("axis 1", Function(): return T.stack([T.arange(3), T.arange(3, 6)], 1).tolist())
+show("axis -1", Function(): return T.stack([T.arange(2), T.arange(2, 4)], -1).tolist())
+show("0-D tensors", Function(): return T.stack([T.full([], 1.0), T.full([], 2.0)]).tolist())
+show("Float with Complex", Function(): return T.stack([T.ones([2]), T.ones([2], dtype = "Complex")]).dtype())
+show("concatenate keeps its words", Function(): return T.concatenate([T.zeros([2, 2]), T.zeros([2, 3])], 0))

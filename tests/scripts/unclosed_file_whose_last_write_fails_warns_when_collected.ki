@@ -16,5 +16,5 @@ if sys.platform == "linux":
     io.print(kc.run(dir, closed))
 else:
     io.print([0, "done", "kirito: warning: data written to '/dev/full' was lost when the unclosed file was collected: No space left on device"])
-    io.print([1, "done", "error: write failed: /dev/full"])
-    io.print([0, "write failed: /dev/full", ""])
+    io.print([1, "done", "error: write failed: /dev/full: No space left on device"])
+    io.print([0, "write failed: /dev/full: No space left on device", ""])

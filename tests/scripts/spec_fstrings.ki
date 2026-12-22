@@ -57,8 +57,8 @@ assert f"{name}\n{n}" == "Ada\n7", "newline between fields"
 
 # --- nested data ---
 assert f"{[1, [2, 3]]}" == "[1, [2, 3]]", "nested list interpolation"
-var set_fs = f"{Set([1, 2, 2])}"
-assert "1" in set_fs and "2" in set_fs and len(Set([1, 2, 2])) == 2, "set interpolation (deduped to 2 elements, both present)"
+assert f"{Set([2, 1, 2])}" == "{2, 1}", "set interpolation (deduped, insertion order)"
+assert f"{Set()}" == "Set()", "empty set interpolation"
 
 # --- quote-aware scanning: a `:` or `}`/`{` INSIDE a string literal is data, not structure ---
 # A colon inside a quoted string is not mistaken for the format-spec separator.

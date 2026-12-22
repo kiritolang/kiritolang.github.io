@@ -73,7 +73,7 @@ assert it.accumulate([7]) == [7], "accumulate single"
 # The leading element is taken verbatim (func is only applied from the 2nd element on).
 assert it.accumulate([None, None], Function(a, b): return b) == [None, None], "accumulate folds leading None as a real value"
 # ...so a numeric accumulate that begins with None tries None + Int and raises (None is a value, not "unset").
-assert raises(Function(): return it.accumulate([None, 1, 2])), "accumulate None+Int raises"
+assert raises_msg(Function(): return it.accumulate([None, 1, 2]), "type 'None' does not support the binary operator '+' with 'Integer'"), "accumulate None+Int raises"
 
 # ============================================================ product(lists)
 assert it.product([[1, 2], [3, 4]]) == [[1, 3], [1, 4], [2, 3], [2, 4]], "product"

@@ -1,1 +1,1 @@
-matrix.zeros: dimensions must be non-negative
+cov_matrix_zeros_neg.ki:1:31: error: matrix.zeros: dimensions must be non-negative

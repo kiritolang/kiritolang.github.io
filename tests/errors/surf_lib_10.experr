@@ -1,2 +1,1 @@
-invalid regex
-bad character range in class
+surf_lib_10.ki:3:18: error: invalid regex: bad character range in class

@@ -1,1 +1,2 @@
 invalid numeric literal '0b2'
+integer_literal_binary_prefix_with_nonbinary_digit.ki:2:9: error: invalid numeric literal '0b2'

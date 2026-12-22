@@ -1,0 +1,7 @@
+Bytes apply result expected Integer, got 'Bool'
+Bytes apply result expected Integer, got 'Float'
+Bytes apply result expected Integer, got 'String'
+Bytes apply result expected Integer, got 'None'
+Bytes apply: result must be a byte (0..255)
+Bytes apply: result must be a byte (0..255)
+b'\xff'

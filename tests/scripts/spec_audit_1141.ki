@@ -4,11 +4,13 @@
 var io = import("io")
 var tensor = import("tensor")
 
+# Prints the message, so the golden pins why each failure path failed.
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 
 # ---- A02-1: a block-bodied Function literal self-terminates at its dedent; a following line that
@@ -60,7 +62,8 @@ assert used == 1, "statement after a block-fn runs independently"
 # ---- A11-1: the tensor data ctor enforces the rank cap (kMaxRank=64), so reshape/flatten can't build
 # an over-rank tensor that would overflow the native stack on a recursive traversal. ----
 var base = tensor.zeros([4])
-assert raises(Function(): return base.reshape([1] * 65)), "reshape past rank 64 throws (A11-1)"
+assert raises(Function(): return base.reshape([1] * 64 + [4])), "reshape past rank 64 throws (A11-1)"
+assert raises(Function(): return tensor.zeros([1] * 65)), "a zeros of rank 65 throws (A11-1)"
 var wide = base.reshape([1] * 63 + [4])
 assert wide.ndim() == 64, "rank 64 reshape is allowed"
 

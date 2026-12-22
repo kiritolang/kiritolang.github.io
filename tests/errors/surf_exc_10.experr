@@ -1,1 +1,1 @@
-'C' object has no attribute '_exit_'
+surf_exc_10.ki:7:1: error: 'C' object has no attribute '_exit_'

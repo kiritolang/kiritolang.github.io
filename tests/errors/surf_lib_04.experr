@@ -1,2 +1,1 @@
-JSON parse error
-unexpected end of input at byte 0
+surf_lib_04.ki:3:16: error: JSON parse error: unexpected end of input at byte 0

@@ -1,1 +1,1 @@
-atanh of
+complex_atanh_one.ki:3:17: error: atanh: math domain error (atanh of ±1)

@@ -15,15 +15,15 @@
 # argmain False, defining the functions while skipping the `if argmain:` driver).
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var net = import("net")
 var par = import("parallel")
-
-var threw = Function(f):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return True
 
 var emsg = Function(f):
     try:
@@ -231,9 +231,9 @@ if argmain:
     # negative recv size rejected.
     assert "non-negative" in emsg(Function(): return net.Socket().recv(-1))
     # getpeername on an unconnected socket throws (OS-specific text, so only check it throws).
-    assert threw(Function(): return net.Socket().getpeername())
+    assert failswith(Function(): return net.Socket().getpeername()).startswith("getpeername failed: "), "net.Socket().getpeername()"   # the OS / platform words the message
     # a connect to a closed local port throws cleanly (loopback, no external network).
-    assert threw(Function(): return net.Socket().connect("127.0.0.1", 1))
+    assert failswith(Function(): return net.Socket().connect("127.0.0.1", 1)).startswith("connect failed: "), "net.Socket().connect(\"127.0.0.1\", 1)"   # the OS / platform words the message
 
     # ==========================================================================
     # parallel — cpucount + spawn/join over pure worker functions
@@ -266,7 +266,7 @@ if argmain:
 
     # a worker that throws surfaces a catchable error at join (no crash/hang).
     var tb = par.spawn(w_boom, 3)
-    assert threw(Function(): return tb.join())
+    io.print("tb.join()", "->", failswith(Function(): return tb.join()))
     assert "worker thrown" in emsg(Function(): return tb.join())
     assert "division by zero" in emsg(Function(): return tb.join())
 
@@ -317,7 +317,7 @@ if argmain:
     # close(): subsequent put throws; the consumer-loop idiom stops on drain.
     var qc = par.Queue()
     qc.close()
-    assert threw(Function(): return qc.put(1))
+    io.print("qc.put(1)", "->", failswith(Function(): return qc.put(1)))
 
     # a worker produces into a Queue; the caller drains it (aggregate, order-independent).
     var qp = par.Queue()
@@ -350,7 +350,7 @@ if argmain:
     assert not lk.locked()
     var lknr = par.Lock()
     lknr.acquire(False)
-    assert threw(Function(): return lknr.acquire(False))
+    io.print("lknr.acquire(False)", "->", failswith(Function(): return lknr.acquire(False)))
     lknr.release()
     with lk as _:
         assert lk.locked()
@@ -398,7 +398,7 @@ if argmain:
     assert brs == ["ok", "ok"]
     var bab = par.Barrier(2)
     bab.abort()
-    assert threw(Function(): return bab.wait(1.0))
+    io.print("bab.wait(1.0)", "->", failswith(Function(): return bab.wait(1.0)))
 
     # constructor validation.
     assert "maxsize must be >= 0" in emsg(Function(): return par.Queue(-1))
@@ -406,6 +406,6 @@ if argmain:
     assert "parties must be >= 1" in emsg(Function(): return par.Barrier(0))
 
     # a cross-VM primitive is unhashable (no value ==/hash).
-    assert threw(Function(): return {par.Lock(): 1})
+    io.print("{par.Lock(): 1}", "->", failswith(Function(): return {par.Lock(): 1}))
 
     io.print("cov net/parallel: all passed")

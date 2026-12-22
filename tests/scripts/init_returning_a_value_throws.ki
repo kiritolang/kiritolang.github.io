@@ -20,6 +20,10 @@ class OneLiner:
     var _init_ = Function(self, x): self.x = x
 class Native:
     var _init_ = len
+class NativeReturns:
+    var _init_ = id
+class NativeNone:
+    var _init_ = io.print
 class Plain:
     pass
 io.print(outcome(Function(): return Returns(5)))          # => throws: _init_() should return None, got 'Integer'
@@ -30,7 +34,9 @@ io.print(outcome(Function(): return Inherits(1.5)))       # => throws: _init_() 
 io.print(outcome(Function(): return ExplicitNone()))      # => ExplicitNone
 io.print(outcome(Function(): return FallsOff(1)))         # => FallsOff
 io.print(outcome(Function(): return OneLiner(1)))         # => OneLiner
-io.print(outcome(Function(): return Native()))
+io.print(outcome(Function(): return Native()))            # => throws: 'Native' has no length (len(self) fails first)
+io.print(outcome(Function(): return NativeReturns()))     # => throws: _init_() should return None, got 'Integer'
+io.print(outcome(Function(): return NativeNone()))        # prints the instance, returns None => NativeNone
 io.print(outcome(Function(): return Plain()))             # => Plain
 # Calling _init_ directly is an ordinary call: its value is returned.
 io.print(FallsOff(2)._init_(3), Returns(None)._init_(7))  # => None 7

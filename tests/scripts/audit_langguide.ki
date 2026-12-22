@@ -6,6 +6,13 @@ var TMPDIR = import("path").gettempdir()   # each test run gets its own (the run
 var TMPDIR_LITERAL = TMPDIR.replace("\\", "\\\\")
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -35,12 +42,7 @@ if True:
 var f = io.open(TMPDIR + "/audit_lg_badindent.ki", "w")
 f.write("if True:\n\tvar a = 1\n        var b = 2\n")
 f.close()
-var threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_badindent")
-catch as e:
-    threw = "indent" in e or "tabs" in e or "spaces" in e
-assert threw, "ambiguous tabs+spaces indentation is rejected"
+io.print("ambiguous tabs+spaces indentation is rejected", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_badindent")))
 path.remove(TMPDIR + "/audit_lg_badindent.ki", missingok = True)
 
 # ============================================================================
@@ -233,30 +235,15 @@ var writeFile = Function(path, body):
     fh.close()
 
 writeFile(TMPDIR + "/audit_lg_ret.ki", "return 5\n")
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_ret")
-catch as e:
-    threw = "return" in e
-assert threw, "return outside function is a parse-time error"
+io.print("return outside function is a parse-time error", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_ret")))
 path.remove(TMPDIR + "/audit_lg_ret.ki", missingok = True)
 
 writeFile(TMPDIR + "/audit_lg_brk.ki", "break\n")
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_brk")
-catch as e:
-    threw = "break" in e
-assert threw, "break outside loop is a parse-time error"
+io.print("break outside loop is a parse-time error", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_brk")))
 path.remove(TMPDIR + "/audit_lg_brk.ki", missingok = True)
 
 writeFile(TMPDIR + "/audit_lg_cont.ki", "continue\n")
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_cont")
-catch as e:
-    threw = "continue" in e
-assert threw, "continue outside loop is a parse-time error"
+io.print("continue outside loop is a parse-time error", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_cont")))
 path.remove(TMPDIR + "/audit_lg_cont.ki", missingok = True)
 
 # for iterates a snapshot: appending inside loop doesn't visit new elements.
@@ -364,19 +351,11 @@ assert swb == [0, 1, 2], "break inside switch propagates to enclosing for"
 # ============================================================================
 # Section: assert
 # ============================================================================
-threw = False
-try:
+var assertsWithMessage = Function():
     assert 1 == 2, "custom"
-catch as e:
-    threw = "custom" in e
-assert threw, "assert with message uses it"
+io.print("assert with message uses it", "->", failswith(assertsWithMessage))
 
-threw = False
-try:
-    assert False
-catch as e:
-    threw = "assertion" in e
-assert threw, "assert with no message: 'assertion failed'"
+io.print("assert with no message: 'assertion failed'", "->", failswith(Function(): assert False))
 
 # Truthy => no-op
 assert True, "assert(True) is fine"
@@ -413,21 +392,11 @@ var typedG = Function(a : AnimAudit) -> String:
     return a.n
 
 assert typedG(DogAudit("Rex")) == "Rex", "subclass satisfies base annotation"
-threw = False
-try:
-    discard typedG(42)
-catch as e:
-    threw = "must be" in e
-assert threw, "wrong-type arg throws typed error"
+io.print("wrong-type arg throws typed error", "->", failswith(Function(): return typedG(42)))
 
 var typedR = Function() -> Integer:
     return "not an int"
-threw = False
-try:
-    discard typedR()
-catch as e:
-    threw = "return" in e
-assert threw, "wrong-type return value throws"
+io.print("wrong-type return value throws", "->", failswith(Function(): return typedR()))
 
 # Closure captures lexical scope
 var mkCounter = Function():
@@ -463,12 +432,10 @@ arrU[0], arrU[1] = "x", "y"
 assert arrU == ["x", "y"], "unpack into indices"
 
 # Count-mismatch throws
-threw = False
-try:
+var unpacksTooFew = Function():
     var ua, ub, uc = [1, 2]
-catch as e:
-    threw = True
-assert threw, "unpack count mismatch throws"
+    discard [ua, ub, uc]
+io.print("unpack count mismatch throws", "->", failswith(unpacksTooFew))
 
 # for loop unpack
 var dItems = {"a": 1, "b": 2}
@@ -499,12 +466,7 @@ assert dogA.speak() == "Rex says woof", "method override"
 assert dogA.revealId() == 0, "inherited method reads private from superclass"
 
 # Private outside the class chain: rejected.
-threw = False
-try:
-    discard dogA._id
-catch as e:
-    threw = "private" in e
-assert threw, "private '_id' inaccessible from outside class chain"
+io.print("private '_id' inaccessible from outside class chain", "->", failswith(Function(): return dogA._id))
 
 # But accessible from subclass per doc claim ("or a subclass")
 class HasPriv:
@@ -572,12 +534,7 @@ class Alone:
         pass
     var doSup = Function(self):
         return self._super_()
-threw = False
-try:
-    discard Alone().doSup()
-catch as e:
-    threw = "does not inherit" in e
-assert threw, "_super_() with no base throws"
+io.print("_super_() with no base throws", "->", failswith(Function(): return Alone().doSup()))
 
 # Doc claims: the parent view resolves NAMED lookups, so an inherited special method is extended by
 # its dunder name, not by operator syntax on the view. Uniform across every operator (A09-6).
@@ -592,18 +549,8 @@ assert SupCallByName()[3] == 60, "_super_()._getitem_(i) extends the base's _get
 class SupCallByOperator(SupCallBase):
     var _call_ = Function(self, x): return self._super_()(x)
     var _getitem_ = Function(self, i): return self._super_()[i]
-threw = False
-try:
-    discard SupCallByOperator()(5)
-catch as e:
-    threw = "not callable" in e
-assert threw, "operator call on the parent view throws (use ._call_)"
-threw = False
-try:
-    discard SupCallByOperator()[3]
-catch as e:
-    threw = "not indexable" in e
-assert threw, "operator index on the parent view throws (use ._getitem_)"
+io.print("operator call on the parent view throws (use ._call_)", "->", failswith(Function(): return SupCallByOperator()(5)))
+io.print("operator index on the parent view throws (use ._getitem_)", "->", failswith(Function(): return SupCallByOperator()[3]))
 
 # Multi-level _super_ chain composes (one level per call)
 class CA:
@@ -738,12 +685,7 @@ path.remove(TMPDIR + "/audit_lg_argmod.ki", missingok = True)
 var fcirc = io.open(TMPDIR + "/audit_lg_circ.ki", "w")
 fcirc.write("var audit_lg_circ = import(\"" + TMPDIR_LITERAL + "/audit_lg_circ\")\n")
 fcirc.close()
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_circ")
-catch as e:
-    threw = "circular import detected" in e
-assert threw, "circular self-import: clear error"
+io.print("circular self-import: clear error", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_circ")).replace(TMPDIR, "<tmp>"))
 path.remove(TMPDIR + "/audit_lg_circ.ki", missingok = True)
 
 # Diamond (non-cyclic) is fine — `a` -> {`b`, `c`} -> `d` loads `d` once.
@@ -788,12 +730,7 @@ assert True, "pass is a no-op"
 # Deep recursion guard throws a catchable error (no stack overflow)
 var recF = Function(n):
     return recF(n + 1)
-threw = False
-try:
-    discard recF(0)
-catch as e:
-    threw = "recursion" in e or "depth" in e
-assert threw, "deep recursion throws catchable error (call-depth guard)"
+io.print("deep recursion throws catchable error (call-depth guard)", "->", failswith(Function(): return recF(0)))
 
 # Unicode strip / case
 assert " łódź ".strip() == "łódź", "strip handles Unicode"
@@ -803,46 +740,26 @@ assert len("héllo") == 5, "len in code points"
 var fbad = io.open(TMPDIR + "/audit_lg_badesc.ki", "w")
 fbad.write("var s = \"\\q\"\n")
 fbad.close()
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_badesc")
-catch as e:
-    threw = True
-assert threw, "bad backslash escape rejected"
+io.print("bad backslash escape rejected", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_badesc")))
 path.remove(TMPDIR + "/audit_lg_badesc.ki", missingok = True)
 
 var funt = io.open(TMPDIR + "/audit_lg_unterm.ki", "w")
 funt.write("var s = \"oops\n")
 funt.close()
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_unterm")
-catch as e:
-    threw = True
-assert threw, "unterminated string rejected"
+io.print("unterminated string rejected", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_unterm")))
 path.remove(TMPDIR + "/audit_lg_unterm.ki", missingok = True)
 
 var fraw = io.open(TMPDIR + "/audit_lg_rawbs.ki", "w")
 fraw.write("var s = r\"\\\"\n")
 fraw.close()
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_rawbs")
-catch as e:
-    threw = True
-assert threw, "raw string ending in lone backslash rejected"
+io.print("raw string ending in lone backslash rejected", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_rawbs")))
 path.remove(TMPDIR + "/audit_lg_rawbs.ki", missingok = True)
 
 # Negative literal-arity in switch arm — second `default` must be rejected
 var fsw = io.open(TMPDIR + "/audit_lg_sw.ki", "w")
 fsw.write("switch 1:\n    case 1:\n        var x = 1\n    default:\n        var y = 1\n    default:\n        var z = 1\n")
 fsw.close()
-threw = False
-try:
-    discard import(TMPDIR + "/audit_lg_sw")
-catch as e:
-    threw = "default" in e
-assert threw, "second 'default' rejected"
+io.print("second 'default' rejected", "->", failswith(Function(): return import(TMPDIR + "/audit_lg_sw")))
 path.remove(TMPDIR + "/audit_lg_sw.ki", missingok = True)
 
 io.print("OK audit-langguide")

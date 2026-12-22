@@ -93,28 +93,79 @@ assert threw, "exception propagated out of the with block"
 assert "before" in console2.getvalue() and "before" in log2.getvalue(), "data before the throw reached both"
 assert "after" in console2.getvalue() and not ("after" in log2.getvalue()), "stdout restored after the block"
 
-# --- adversarial: a copy stream that fails on write surfaces the error ---
+# --- writing order (10-stdlib.md): each copy first, then the primary; flush in the same order; a Tee used in
+#     `with` flushes on exit; write returns len(data), characters not bytes ---
+var order = []
+class Rec:
+    var _init_ = Function(self, name): self.name = name
+    var write = Function(self, data):
+        order.append(self.name)
+        return len(data)
+    var flush = Function(self):
+        order.append(self.name + ".flush")
+var rt = tee.Tee(Rec("primary"), [Rec("c1"), Rec("c2")])
+assert rt.write("é") == 1, "write returns len(data)"
+assert order == ["c1", "c2", "primary"], "copies are written before the primary"
+assert [rt.streams()[0].name, rt.streams()[2].name, rt.primary.name, len(rt.copies)] == ["c1", "primary", "primary", 2], "streams/primary/copies"
+order.clear()
+rt.flush()
+assert order == ["c1.flush", "c2.flush", "primary.flush"], "flush reaches every stream in writing order"
+order.clear()
+with rt as w:
+    discard w.write("x")
+assert order == ["c1", "c2", "primary", "c1.flush", "c2.flush", "primary.flush"], "a Tee in `with` flushes on exit"
+# close flushes but leaves the streams open
+var stillOpen = io.BytesIO()
+tee.Tee(stillOpen).close()
+discard stillOpen.write("still open")
+assert stillOpen.getvalue() == "still open", "close leaves the streams open"
+
+# --- tee.stderr is tee.stdout for io.stderr ---
+var errbuf = io.BytesIO()
+discard io.setstderr(errbuf)
+var elog = io.BytesIO()
+with tee.stderr(elog):
+    io.eprint("warn")
+discard io.setstderr(io.originalstderr)
+assert errbuf.getvalue() == "warn\n" and elog.getvalue() == "warn\n", "tee.stderr clones io.eprint"
+
+# --- adversarial: a copy stream that fails on write surfaces the error, and as copies go first the primary
+#     never received the data ---
 class Broken:
     var write = Function(self, data):
         throw "disk full"
 var okBuf = io.BytesIO()
 var bt = tee.Tee(okBuf, Broken())
-var failed = False
+var failed = ""
 try:
     discard bt.write("x")
 catch as e:
-    failed = True
-assert failed, "a failing copy stream throws a catchable error"
+    failed = e
+assert failed == "disk full" and okBuf.getvalue() == "", "a failing copy throws before the primary is written"
 
 # --- adversarial: a non-stream copy (no write method) throws ---
-var nbuf = io.BytesIO()
-var bad = tee.Tee(nbuf, 42)
-var failed2 = False
+var bad = tee.Tee(io.BytesIO(), 42)
+var failed2 = ""
 try:
     discard bad.write("y")
 catch as e:
-    failed2 = True
-assert failed2, "writing to a non-stream copy throws"
+    failed2 = e
+assert failed2 == "type 'Integer' has no attribute 'write'", "writing to a non-stream copy throws"
+
+# --- an error while tee.stdout flushes its copies reaches the caller ---
+class BadFlush:
+    var write = Function(self, d): return len(d)
+    var flush = Function(self): throw "flush failed"
+var console3 = io.BytesIO()
+discard io.setstdout(console3)
+var flushErr = ""
+try:
+    with tee.stdout(BadFlush()):
+        io.print("x")
+catch as e:
+    flushErr = e
+discard io.setstdout(io.originalstdout)
+assert flushErr == "flush failed" and console3.getvalue() == "x\n", "a flush error reaches the caller"
 
 # --- fuzz: 2000 random chunks; every copy and the primary stay byte-identical to the concatenation ---
 var rng = import("random").Random(0x7EE7EE)

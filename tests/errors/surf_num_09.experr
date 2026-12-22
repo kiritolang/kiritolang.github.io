@@ -1,1 +1,1 @@
-log: math domain error
+surf_num_09.ki:3:14: error: log: math domain error (argument must be > 0)

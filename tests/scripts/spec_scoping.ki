@@ -79,6 +79,44 @@ for k in range(3):
     fns.append(mk(k))
 assert fns[0]() == 0 and fns[1]() == 1 and fns[2]() == 2, "per-iteration captured value"
 
+# --- a closure reads the enclosing variable's CURRENT value, not a copy taken when it was made ---
+var live = Function():
+    var n = 1
+    var peek = Function(): return n
+    n = 2
+    var first = peek()
+    n = 3
+    return [first, peek()]
+assert live() == [2, 3], "closure sees later rebindings of the enclosing variable"
+
+# --- `var` in a nested block of a function rebinds the function's binding (the 02-language-guide example) ---
+var nestedVar = Function(n):
+    var x = n
+    if True:
+        var x = 12
+    return x
+assert nestedVar(5) == 12, "var in a nested block rebinds, it does not declare a block-local"
+
+# --- closures made directly in a loop body share the one loop variable (blocks are not scopes) ---
+var loopFns = []
+var makeInLoop = Function():
+    for k in range(3):
+        loopFns.append(Function(): return k)
+    return [loopFns[0](), loopFns[1](), loopFns[2]()]
+assert makeInLoop() == [2, 2, 2], "closures in a loop body all see the final value of the shared variable"
+
+# --- try and with blocks share the enclosing scope too ---
+try:
+    var inTry = 7
+catch as e:
+    pass
+class Ctx:
+    var _enter_ = Function(self): return "entered"
+    var _exit_ = Function(self): return None
+with Ctx() as entered:
+    var inWith = 8
+assert inTry == 7 and inWith == 8 and entered == "entered", "var inside try/with is visible after the block"
+
 # --- bare = on an undefined name is now a COMPILE-time error (name resolution runs before execution),
 # so it cannot be caught at run time; it is exercised by tools/tests/errors/undefined_name.ki. ---
 

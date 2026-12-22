@@ -1,1 +1,2 @@
-all columns must have the same length
+tabular_col_length.ki", line 2, in <module>
+error: uncaught exception: DataFrame: all columns must have the same length

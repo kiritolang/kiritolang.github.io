@@ -3,3 +3,4 @@ unique.txt: unique (rank 6)
 none.txt: none (rank 2)
 infinite.txt: infinite (rank 2)
   verified: True
+cleaned up: True

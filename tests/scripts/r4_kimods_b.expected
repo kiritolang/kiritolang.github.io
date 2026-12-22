@@ -1,1 +1,37 @@
 OK r4_kimods_b 413 checks
+threw: invalid base64: a lone trailing character (invalid length)
+threw: invalid base64: truncated or corrupted input
+threw: invalid base64 character: '!'
+threw: argument 'text' must be String, got Integer
+threw: unknown option: --oops
+threw: missing required argument: <name>
+threw: option --count expects an integer, got 'ten'
+threw: option --count requires a value
+threw: unknown option: -z
+threw: option --ratio expects a number, got 'abc'
+threw: invalid version '1.2': need MAJOR.MINOR.PATCH
+threw: invalid version 'a.b.c': non-numeric core
+threw: invalid version '1.2.3-': empty prerelease identifier
+threw: invalid version '1.2.3.4': need MAJOR.MINOR.PATCH
+threw: inc: release must be major/minor/patch, got 'bogus'
+threw: invalid version 'nope': need MAJOR.MINOR.PATCH
+threw: Series: index length does not match values length
+threw: Series: length mismatch (2 vs 3)
+threw: Series: length mismatch (3 vs 2)
+threw: DataFrame: all columns must have the same length
+threw 2 times: DataFrame: data must be a Dict of columns or a List of rows
+threw: Dict has no key 'nope'
+threw: Dict has no key 'missing'
+threw: 'DataFrame' object has no attribute '__setitem__'
+threw: 'DataFrame' object has no attribute 'median'
+threw: 'DataFrame' has no operator '_add_'
+threw: Dict has no key 'nope'
+threw: agg: unknown reduction 'BOGUS' for column 'v' (expected sum/mean/min/max/std/count/median)
+threw: merge: left frame has no join column 'missing'
+threw: merge: how must be one of inner/left/right/outer, got 'bogus'
+threw: readcsv: row 2 has 3 fields, expected 2
+threw: module 'tabular' has no member '_merge'
+threw: module 'semver' has no member '_expand'
+threw: module 'csv' has no member '_needsQuote'
+threw: module 'base64' has no member '_alphabet'
+threw: module 'xml' has no member '_decode'

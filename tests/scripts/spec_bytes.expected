@@ -1,1 +1,16 @@
+throws: Bytes() element out of range (0..255)
+throws: Bytes() element out of range (0..255)
+throws: Bytes() list elements must be Integers
+throws: negative count
+throws: unknown encoding: 'utf-99'
+throws: Bytes index out of range
+throws: Bytes index out of range
+throws: can only concatenate Bytes to Bytes, not 'String'
+throws: 'latin-1' codec can't encode code point U+20AC
+throws: 'ascii' codec can't encode code point U+00E9
+throws: 'ascii' codec can't decode byte 0xc8
+throws: fromhex: odd-length hex string
+throws: fromhex: non-hex digit
+throws: Bytes apply: result must be a byte (0..255)
+throws: Bytes apply: result must be a byte (0..255)
 OK bytes

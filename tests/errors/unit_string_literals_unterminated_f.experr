@@ -1,1 +1,1 @@
-unterminated f-string
+unit_string_literals_unterminated_f.ki:1:1: error: unterminated f-string

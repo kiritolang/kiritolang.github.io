@@ -13,12 +13,16 @@
 var io = import("io")
 
 # A reusable "this expression throws" probe.
-var throws = Function(thunk) -> Bool:
+# True iff thunk() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var throws = Function(thunk, needle: String) -> Bool:
     try:
         discard thunk()
-        return False
     catch as e:
-        return True
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
 
 # ====================================================================== itertools
 var it = import("itertools")
@@ -27,12 +31,12 @@ var it = import("itertools")
 assert it.count(0, 1, 0) == [], "count with stop==start is empty"
 assert it.count(0, 5, 1) == [0], "count step overshoots stop after first"
 assert it.count(2, 3, 12) == [2, 5, 8, 11], "count step 3 stops before 12"
-assert throws(Function(): return it.count(0, 1)), "count without stop throws (no lazy generators)"
+assert throws(Function(): return it.count(0, 1), "itertools.count needs a stop bound (no lazy generators)"), "count without stop throws (no lazy generators)"
 
 # --- repeat / cycle: times is REQUIRED (no optional/infinite count form). -------------------------
 # FINDING (doc): itertools.repeat(value) with no count is a TypeError here (no endless iterator).
 # Documented signature is repeat(value, times) so this is by-design.
-assert throws(Function(): return it.repeat("x")), "repeat requires times (no infinite form)"
+assert throws(Function(): return it.repeat("x"), "repeat() missing required argument 'times'"), "repeat requires times (no infinite form)"
 assert it.repeat("x", 0) == [], "repeat times=0 -> empty"
 assert it.repeat([1], 2) == [[1], [1]], "repeat repeats the SAME reference twice"
 var rr = it.repeat([0], 2)
@@ -116,7 +120,7 @@ assert ft.reduce(Function(a, b): return a + b, [7]) == 7, "reduce single element
 assert ft.reduce(Function(a, b): return a + b, [], 0) == 0, "reduce empty WITH initial -> initial"
 # An EXPLICIT initial=None is a real seed (identity sentinel, Python parity): it folds None with the
 # first element (None + 1 -> error here), and seeds an empty fold to None instead of throwing.
-assert throws(Function(): return ft.reduce(Function(a, b): return a + b, [1, 2, 3], None)), "explicit initial=None seeds the fold (None + 1 raises), not omitted"
+assert throws(Function(): return ft.reduce(Function(a, b): return a + b, [1, 2, 3], None), "type 'None' does not support the binary operator '+' with 'Integer'"), "explicit initial=None seeds the fold (None + 1 raises), not omitted"
 assert ft.reduce(Function(a, b): return a + b, [], None) == None, "reduce([], None) returns the None seed, does not throw"
 var emptymsg = ""
 try:
@@ -141,7 +145,7 @@ var slow = Function(x):
 var fast = ft.cache(slow)
 assert fast(6) == 36 and fast(6) == 36 and fast(7) == 49, "cache returns correct values"
 assert hits[0] == 2, "cache evaluates once per DISTINCT argument (6 and 7 -> 2 calls)"
-assert throws(Function(): return ft.cache(Function(x): return x)([1, 2])), "FINDING: cache of an unhashable (List) argument THROWS (dict-key requirement, undocumented)"
+assert throws(Function(): return ft.cache(Function(x): return x)([1, 2]), "unhashable type 'List'"), "FINDING: cache of an unhashable (List) argument THROWS (dict-key requirement, undocumented)"
 
 io.print("ok functools")
 
@@ -158,10 +162,10 @@ assert dq[-1] == 2, "deque negative index works (List _getitem_)"
 assert dq.pop() == 2 and dq.popleft() == 0, "deque pop/popleft return the ends"
 assert len(dq) == 1, "deque length after popping both ends"
 # Documented-as-absent (Kirito's deque does not have these) -> attribute errors.
-assert throws(Function(): return col.deque([1, 2]).rotate(1)), "FINDING: deque has NO rotate (undocumented gap)"
-assert throws(Function(): return col.deque([1, 2]).index(2)), "deque has NO index method"
-assert throws(Function(): return col.deque([1, 2]).clear()), "deque has NO clear method"
-assert throws(Function(): return col.deque([1, 2], 5)), "deque ctor takes NO maxlen argument (no eviction)"
+assert throws(Function(): return col.deque([1, 2]).rotate(1), "'deque' object has no attribute 'rotate'"), "FINDING: deque has NO rotate (undocumented gap)"
+assert throws(Function(): return col.deque([1, 2]).index(2), "'deque' object has no attribute 'index'"), "deque has NO index method"
+assert throws(Function(): return col.deque([1, 2]).clear(), "'deque' object has no attribute 'clear'"), "deque has NO clear method"
+assert throws(Function(): return col.deque([1, 2], 5), "deque() takes at most 1 positional argument(s) but 2 given"), "deque ctor takes NO maxlen argument (no eviction)"
 
 # --- Counter: counts, missing -> 0, items, mostcommon ordering, the NON-insertion-order tie-break. -
 var ctr = col.Counter(["a", "b", "a", "c", "a", "b"])
@@ -184,7 +188,7 @@ for p in tiedpairs:
     tiednames.append(p[0])
 assert sorted(tiednames) == ["apple", "mango", "zebra"], "FINDING: mostcommon tie order is NOT insertion order (doc 07-stdlib.md:986 wrong); only the SET of entries is stable"
 # Counter has NO +/-/update arithmetic.
-assert throws(Function(): return ctr.update(["a"])), "Counter has NO update method"
+assert throws(Function(): return ctr.update(["a"]), "'Counter' object has no attribute 'update'"), "Counter has NO update method"
 # mostcommon() with no arg returns ALL, sorted by count descending (counts themselves are correct)
 var allmc = col.Counter(["x", "x", "x", "y", "y", "z"]).mostcommon()
 assert allmc[0] == ["x", 3] and allmc[len(allmc) - 1][1] == 1, "mostcommon() full list: highest count first, lowest last"
@@ -212,7 +216,7 @@ assert dexp["set"] == 99, "explicit _setitem_ stores the value"
 assert ("ghost" in dexp) == False, "membership on an absent key is False"
 discard ("ghost" in dexp)
 assert sorted(dexp.keys()) == ["set"], "FINDING-NEGATIVE: membership did NOT insert the key (correct, unlike a naive [] access)"
-assert throws(Function(): return dexp.get("set", 0)), "defaultdict has NO get method (only _getitem_ which inserts)"
+assert throws(Function(): return dexp.get("set", 0), "'defaultdict' object has no attribute 'get'"), "defaultdict has NO get method (only _getitem_ which inserts)"
 
 io.print("ok collections")
 
@@ -267,11 +271,11 @@ for bs in [[], [0], [255], [0, 255, 128], [200, 150, 0, 255, 64]]:
 assert b64.decode(b64.encode("e")) == [101], "ASCII char encodes to its single byte"
 
 # --- invalid input throws; content after the first '=' is silently ignored (lenient). ------------
-assert throws(Function(): return b64.decode("@@@@")), "decode of a non-alphabet char THROWS"
-assert throws(Function(): return b64.decode("ab*d")), "decode rejects an embedded illegal char"
+assert throws(Function(): return b64.decode("@@@@"), "invalid base64 character: '@'"), "decode of a non-alphabet char THROWS"
+assert throws(Function(): return b64.decode("ab*d"), "invalid base64 character: '*'"), "decode rejects an embedded illegal char"
 # FINDING (lenient): everything from the first '=' onward is dropped, so trailing garbage after
 # padding is ignored rather than rejected.
-assert throws(Function(): return b64.decode("TQ==whatever")), "base64 rejects trailing junk after the = padding"
+assert throws(Function(): return b64.decode("TQ==whatever"), "invalid base64: data after padding"), "base64 rejects trailing junk after the = padding"
 
 # --- urlsafe: '+'->'-', '/'->'_'; round-trips the high-bit bytes that produce + and /. -----------
 assert b64.urlsafeencode([251, 255, 191]) == "-_-_", "urlsafe maps + and / to - and _"
@@ -340,21 +344,21 @@ assert sorted(Color.values()) == [0, 1, 2], "values() lists ordinals"
 assert ("RED" in Color) and (("PURPLE" in Color) == False), "membership test"
 
 # --- unknown name throws (documented); unknown value throws (NOT documented to throw). ------------
-assert throws(Function(): return Color.get("PURPLE")), "get of an unknown name throws"
+assert throws(Function(): return Color.get("PURPLE"), "no such enum member: PURPLE"), "get of an unknown name throws"
 var badname = ""
 try:
     discard Color.get("NOPE")
 catch as e:
     badname = e
 assert "no such enum member" in badname, "the unknown-name error carries the documented message"
-assert throws(Function(): return Color.nameof(99)), "FINDING: nameof of an unknown value THROWS (undocumented; doc lists no error)"
+assert throws(Function(): return Color.nameof(99), "no such enum value: 99"), "FINDING: nameof of an unknown value THROWS (undocumented; doc lists no error)"
 
 # --- empty enum; and the SILENT-CORRUPTION on duplicate names. ------------------------------------
 var Empty = en.Enum([])
 assert Empty.names() == [] and (("X" in Empty) == False), "empty enum has no members"
 # FIXED: duplicate names are now rejected at construction (previously they silently corrupted the
 # reverse map — get returned the last ordinal while both ordinals mapped back to the same name).
-assert throws(Function(): return en.Enum(["A", "A"])), "duplicate enum member is rejected"
+assert throws(Function(): return en.Enum(["A", "A"]), "duplicate enum member: A"), "duplicate enum member is rejected"
 
 io.print("ok enum")
 
@@ -388,7 +392,7 @@ assert h.nsmallest(100, data) == sorted(data), "nsmallest(>len) == fully sorted 
 assert h.nlargest(100, data) == sorted(data, None, True), "nlargest(>len) == fully sorted descending"
 
 # --- heapreplace on empty throws; on a singleton swaps the element. -------------------------------
-assert throws(Function(): return h.heapreplace([], 5)), "heapreplace on empty throws"
+assert throws(Function(): return h.heapreplace([], 5), "heapreplace on empty heap"), "heapreplace on empty throws"
 var one = h.heapify([5])
 assert h.heapreplace(one, 9) == 5 and one == [9], "heapreplace swaps the sole element"
 
@@ -455,11 +459,11 @@ assert st.multimode([1, 2, 3]) == [1, 2, 3], "all-distinct: every value is a mod
 
 # --- the throw boundaries: variance/quantiles need n>=2; pvariance needs n>=1; stdev follows variance.
 assert st.pvariance([7]) == 0.0 and st.pstdev([7]) == 0.0, "pvariance/pstdev of a single sample is 0"
-assert throws(Function(): return st.variance([5])), "variance needs >= 2 samples"
-assert throws(Function(): return st.pvariance([])), "pvariance needs >= 1 sample"
-assert throws(Function(): return st.stdev([5])), "stdev inherits variance's n>=2 requirement"
-assert throws(Function(): return st.mean([])), "mean of empty throws"
-assert throws(Function(): return st.median([])), "median of empty throws"
+assert throws(Function(): return st.variance([5]), "variance requires at least two data points"), "variance needs >= 2 samples"
+assert throws(Function(): return st.pvariance([]), "pvariance requires at least one data point"), "pvariance needs >= 1 sample"
+assert throws(Function(): return st.stdev([5]), "variance requires at least two data points"), "stdev inherits variance's n>=2 requirement"
+assert throws(Function(): return st.mean([]), "mean requires at least one data point"), "mean of empty throws"
+assert throws(Function(): return st.median([]), "median requires at least one data point"), "median of empty throws"
 
 # --- sample vs population variance relationship + the stdev = sqrt(variance) identity. ------------
 var sv = [2, 4, 4, 4, 5, 5, 7, 9]
@@ -473,7 +477,7 @@ assert st.quantiles([1, 2, 3], 1) == [], "quantiles n=1 -> no cut points"
 var qs = st.quantiles([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
 assert len(qs) == 3 and near(qs[0], 2.75) and near(qs[1], 5.5) and near(qs[2], 8.25), "default quartiles (exclusive method)"
 assert st.quantiles([5, 1, 3, 4, 2]) == st.quantiles([1, 2, 3, 4, 5]), "quantiles sorts internally"
-assert throws(Function(): return st.quantiles([5])), "quantiles needs >= 2 samples"
+assert throws(Function(): return st.quantiles([5]), "quantiles requires at least two data points"), "quantiles needs >= 2 samples"
 
 io.print("ok statistics")
 io.print("OK deep-kimods")

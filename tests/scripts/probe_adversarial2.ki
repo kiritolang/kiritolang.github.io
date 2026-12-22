@@ -14,11 +14,13 @@ var overflows = Function(thunk, expression: String) -> Bool:
 var random = import("random")
 var math = import("math")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- every wrong-type / bad-arg builtin call throws, and the VM survives each ---
@@ -163,3 +165,7 @@ assert ops == 1500, "1500 fuzz ops completed without crashing the VM"
 assert 3 * 7 == 21, "VM still alive after the fuzz storm"
 
 io.print("OK adversarial2")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

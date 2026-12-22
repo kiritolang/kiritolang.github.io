@@ -1,6 +1,6 @@
 # Round-3 audit regressions: every fix from the 18-agent re-audit, as in-VM assertions. Output: "OK".
-# (The deep-nesting / native-method-UB crash regressions live in the C++ test_audit_regressions.cpp;
-# this golden pins the behavioural fixes runnable through the `ki` binary.)
+# (The deep-nesting crash regressions are nested_blocks_parse_depth_guard.ki and the errors
+# unit_audit_regressions_deep_*.ki; this golden pins the behavioural fixes.)
 var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 var io = import("io")
 var path = import("path")
@@ -9,6 +9,7 @@ var throws = Function(f):
         discard f()
         return False
     catch as e:
+        io.print("throws: " + String(e).replace(TMPDIR, "<tmp>"))
         return True
 
 # --- String (islower/isupper ignore uncased; strip is code-point-wise; format width counts code points;

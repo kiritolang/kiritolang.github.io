@@ -1,1 +1,1 @@
-ord() missing required argument 'char'
+surf_arity_15.ki:2:12: error: ord() missing required argument 'char'

@@ -1,1 +1,2 @@
 an inline function cannot be comma-packed here
+inline_fn_pack.ki:3:9: error: an inline function cannot be comma-packed here (its trailing comma is ambiguous); use an indented block body, or wrap it in a List with [ ]

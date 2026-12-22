@@ -1,1 +1,1 @@
-complex.identity: dimension must be non-negative
+cov_complex_identity_neg.ki:1:35: error: complex.identity: dimension must be non-negative

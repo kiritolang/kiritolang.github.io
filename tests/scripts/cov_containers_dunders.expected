@@ -1,1 +1,3 @@
+exception propagates out of with -> boom
+a native error raised inside _next_ still throws -> index out of range
 cov containers/dunders: all passed

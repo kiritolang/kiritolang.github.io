@@ -148,8 +148,8 @@ int main() {
             {"throw \"hello\"\n",          "String",  "hello"},
             {"throw [1, 2, 3]\n",          "List",    "[1, 2, 3]"},
             {"throw {\"k\": 1}\n",         "Dict",    "{'k': 1}"},
-            {"throw {1, 2}\n",             "Set",     ""},         // Set stringify is unordered — we check kind only
-            {"throw Bytes([1,2,3])\n",     "Bytes",   ""},
+            {"throw {1, 2}\n",             "Set",     ""},         // Set order is unspecified: kind and size only
+            {"throw Bytes([1,2,3])\n",     "Bytes",   "b'\\x01\\x02\\x03'"},
         };
         for (const auto& c : cases) {
             Handle fn = vm.runSource(std::string("Function(): ") + c.src);
@@ -161,6 +161,7 @@ int main() {
                 Value v(vm, t.value);
                 CHECK(v.typeName() == c.wantKind);
                 if (c.wantStr[0]) CHECK(vm.stringify(t.value) == c.wantStr);
+                else CHECK(v.len() == 2);
             }
         }
     }
@@ -228,14 +229,17 @@ catch String as e:
         std::mt19937 rng(0xA55A);
         for (int i = 0; i < 200; ++i) {
             std::uniform_int_distribution<int> kind(0, 5);
-            std::string expr;
-            switch (kind(rng)) {
-                case 0: expr = std::to_string(rng()); break;                              // Integer
-                case 1: expr = std::to_string(static_cast<double>(rng()) / 1e9); break;    // Float
-                case 2: expr = "\"str-" + std::to_string(rng() & 0xFFFF) + "\""; break;    // String
-                case 3: expr = "[" + std::to_string(rng() & 0xFFF) + ", " + std::to_string(rng() & 0xFFF) + "]"; break;
-                case 4: expr = "{\"k\": " + std::to_string(rng() & 0xFF) + "}"; break;
-                case 5: expr = "True"; break;
+            // expr is the thrown literal; want is how stringify must show it (a top-level String bare, the others as
+            // the literal). A Float is compared by value: its shortest digits need not match the literal's.
+            std::string expr, want;
+            const int shape = kind(rng);
+            switch (shape) {
+                case 0: expr = want = std::to_string(rng()); break;                                       // Integer
+                case 1: expr = std::to_string(static_cast<double>(rng()) / 1e9); break;                   // Float
+                case 2: want = "str-" + std::to_string(rng() & 0xFFFF); expr = "\"" + want + "\""; break;  // String
+                case 3: expr = want = "[" + std::to_string(rng() & 0xFFF) + ", " + std::to_string(rng() & 0xFFF) + "]"; break;
+                case 4: want = "{'k': " + std::to_string(rng() & 0xFF) + "}"; expr = "{\"k\": " + want.substr(6); break;
+                case 5: expr = want = "True"; break;
             }
             Handle fn = vm.runSource("Function(): throw " + expr + "\n");
             try {
@@ -243,9 +247,9 @@ catch String as e:
                 vm.arena().deref(fn).call(vm, a);
                 CHECK(false && "expected throw");
             } catch (const KiritoThrow& t) {
-                // stringify must succeed (never crash on any value)
                 std::string s = vm.stringify(t.value);
-                CHECK(!s.empty());
+                if (shape == 1) CHECK(Value(vm, t.value).isFloat() && std::stod(s) == std::stod(expr));
+                else CHECK(s == want);
             }
         }
     }

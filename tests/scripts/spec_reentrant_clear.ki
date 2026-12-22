@@ -9,6 +9,7 @@ var raised = Function(fn):
     try:
         fn()
     catch as e:
+        io.print("throws: " + String(e))
         return True
     return False
 

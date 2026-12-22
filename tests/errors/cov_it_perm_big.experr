@@ -1,1 +1,2 @@
-permutations: result too large
+cov_it_perm_big.ki", line 2, in <module>
+error: uncaught exception: permutations: result too large (> 10000000 permutations)

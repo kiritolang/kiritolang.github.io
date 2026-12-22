@@ -1,0 +1,46 @@
+# SHA-384/512 (NIST vectors), HMAC (RFC 2202 for MD5 and SHA-1, RFC 4231 for SHA-256/384/512, a key longer than a
+# block), PBKDF2 (RFC 6070 for HMAC-SHA1, RFC 7914 for HMAC-SHA256), and the algorithm names hmac accepts. The
+# random differential is hmac_matches_rfc2104_and_pbkdf2_prefixes_for_random_inputs.ki. (Moved from the C++ test
+# test_hash_crypto.cpp, which called the same functions under the module.)
+var io = import("io")
+var h = import("hash")
+var check = Function(label, got, want):
+    io.print(label, "ok" if got == want else "WRONG: " + String(got))
+
+# ---- digests ----
+check("sha512 empty", h.sha512(""), "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e")
+check("sha512 abc", h.sha512("abc"), "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+check("sha384 empty", h.sha384(""), "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b")
+check("sha384 abc", h.sha384("abc"), "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7")
+# SHA-512 of the two-block message of FIPS 180-2, appendix C.2 (112 bytes: the padding needs a second block)
+check("sha512 two blocks", h.sha512("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"), "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909")
+check("sha512 200 bytes is 128 hex digits", len(h.sha512("a" * 200)), 128)
+check("sha512 112 and 113 bytes differ", h.sha512("x" * 112) != h.sha512("x" * 113), True)
+
+# ---- the algorithm names hmac and pbkdf2 accept ----
+for algo in ["md5", "sha1", "sha256", "sha384", "sha512", "sha3", "", "SHA256"]:
+    try:
+        io.print("hmac algo", [algo], len(h.hmac("k", "m", algo)) // 2, "bytes")
+    catch as e:
+        io.print("hmac algo", [algo], "->", e)
+
+# ---- HMAC known answers ----
+check("hmac md5 2202-1", h.hmac(Bytes([11]) * 16, "Hi There", "md5"), "9294727a3638bb1c13f48ef8158bfc9d")
+check("hmac md5 2202-2", h.hmac("Jefe", "what do ya want for nothing?", "md5"), "750c783e6ab0b503eaa86e310a5db738")
+check("hmac sha1 2202-1", h.hmac(Bytes([11]) * 20, "Hi There", "sha1"), "b617318655057264e28bc0b6fb378c8ef146be00")
+check("hmac sha256 4231-1", h.hmac(Bytes([11]) * 20, "Hi There"), "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+check("hmac sha256 4231-2", h.hmac("Jefe", "what do ya want for nothing?", "sha256"), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+check("hmac sha384 4231-1", h.hmac(Bytes([11]) * 20, "Hi There", "sha384"), "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6")
+check("hmac sha512 4231-1", h.hmac(Bytes([11]) * 20, "Hi There", "sha512"), "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
+check("hmac sha512 4231-2", h.hmac("Jefe", "what do ya want for nothing?", "sha512"), "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737")
+check("hmac sha256 4231-6 key over a block", h.hmac(Bytes([170]) * 131, "Test Using Larger Than Block-Size Key - Hash Key First"), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+
+# ---- PBKDF2 known answers ----
+check("pbkdf2 sha1 6070-1", h.pbkdf2("password", "salt", 1, 20, "sha1").hex(), "0c60c80f961f0e71f3a9b524af6012062fe037a6")
+check("pbkdf2 sha1 6070-2", h.pbkdf2("password", "salt", 2, 20, "sha1").hex(), "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957")
+check("pbkdf2 sha1 6070-3", h.pbkdf2("password", "salt", 4096, 20, "sha1").hex(), "4b007901b765489abead49d926f721d065a429c1")
+check("pbkdf2 sha256 7914", h.pbkdf2("passwd", "salt", 1, 64).hex(), "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783")
+var big = h.pbkdf2("pw", "salty", 100, 100)
+check("pbkdf2 30 bytes prefix of 100", h.pbkdf2("pw", "salty", 100, 30), big[0:30])
+check("pbkdf2 1 byte prefix of 100", h.pbkdf2("pw", "salty", 100, 1), big[0:1])
+check("pbkdf2 dklen 100 length", len(big), 100)

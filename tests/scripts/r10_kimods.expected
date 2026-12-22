@@ -1,1 +1,38 @@
 r10_kimods: 390 checks passed
+threw: itertools.count needs a stop bound (no lazy generators)
+threw: itertools.count step must not be zero
+threw: reduce of empty sequence with no initial value
+threw: mean requires at least one data point
+threw: median requires at least one data point
+threw: no mode for empty data
+threw: variance requires at least two data points
+threw: pvariance requires at least one data point
+threw: quantiles requires at least two data points
+threw: quantiles: n must be at least 1
+threw: invalid base64 character: '!'
+threw: invalid base64: a lone trailing character (invalid length)
+threw: invalid base64: truncated or corrupted input
+threw: heappop from empty heap
+threw: heapreplace on empty heap
+threw: module 'heapq' has no member 'heappushpop'
+threw: no such enum member: PURPLE
+threw: unknown option: --nope
+threw: missing required argument: <name>
+threw: option --num expects an integer, got 'notanint'
+threw: option --num requires a value
+threw: inc: release must be major/minor/patch, got 'bogus'
+threw: invalid version 'x': need MAJOR.MINOR.PATCH
+threw: invalid version '1.2': need MAJOR.MINOR.PATCH
+threw: invalid version '1.2.a': non-numeric core
+threw: merge: how must be one of inner/left/right/outer, got 'cross'
+threw: Series: length mismatch (2 vs 3)
+threw: boolean mask length does not match row count
+threw: readcsv: row 2 has 3 fields, expected 2
+threw: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+threw 2 times: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+threw 2 times: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+threw: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+threw: invalid regex: nothing to repeat
+threw: invalid regex: unterminated character class
+threw: invalid regex: missing ) in pattern
+threw: invalid regex: bad repetition bounds {3,2}

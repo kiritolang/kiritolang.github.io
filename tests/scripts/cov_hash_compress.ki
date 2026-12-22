@@ -5,17 +5,17 @@
 # material is generated but only used for round-trip/verify identities).
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var hash = import("hash")
 var gzip = import("gzip")
 var zlib = import("zlib")
 var crypto = import("crypto")
-
-var threw = Function(f):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return True
 
 var emsg = Function(f):
     try:
@@ -102,7 +102,7 @@ assert hash.hmac("k" * 200, "m") != hash.hmac("k", "m")
 assert hash.hmac(Bytes([107]), Bytes([109])) == hash.hmac("k", "m")
 
 # Unknown algo throws, listing the valid set.
-assert threw(Function(): hash.hmac("k", "m", "sha3"))
+io.print("hash.hmac(\"k\", \"m\", \"sha3\")", "->", failswith(Function(): hash.hmac("k", "m", "sha3")))
 assert "unknown algorithm 'sha3'" in emsg(Function(): hash.hmac("k", "m", "sha3"))
 assert "md5/sha1/sha256/sha384/sha512" in emsg(Function(): hash.hmac("k", "m", "sha3"))
 
@@ -220,7 +220,7 @@ assert "stream too short" in emsg(Function(): gzip.decompress("short"))
 assert "bad magic" in emsg(Function(): gzip.decompress("not a gzip stream at all, long enough"))
 # Truncated stream (drop the last trailer bytes).
 var gfull = tolist(gzip.compress(Bytes([104, 105, 106, 107, 108, 109])))
-assert threw(Function(): gzip.decompress(Bytes(gfull[0:len(gfull) - 2])))
+io.print("gzip.decompress(Bytes(gfull[0:len(gfull) - 2]))", "->", failswith(Function(): gzip.decompress(Bytes(gfull[0:len(gfull) - 2]))))
 assert "truncated" in emsg(Function(): gzip.decompress(Bytes(gfull[0:len(gfull) - 2])))
 # Corrupt body -> CRC-32 mismatch (not silent bad data).
 var gcorrupt = tolist(gzip.compress(Bytes([104, 105, 106, 107, 108, 109])))
@@ -231,7 +231,7 @@ var gjunk = tolist(gzip.compress(Bytes([1, 2, 3])))
 gjunk.append(0)
 gjunk.append(0)
 gjunk.append(0)
-assert threw(Function(): gzip.decompress(Bytes(gjunk)))
+io.print("gzip.decompress(Bytes(gjunk))", "->", failswith(Function(): gzip.decompress(Bytes(gjunk))))
 
 # ---------------------------------------------------------------------------
 # zlib: round-trip + raw deflate/inflate
@@ -260,15 +260,15 @@ assert zlib.compress("payload data here") != zlib.deflate("payload data here")
 # Too short.
 assert "zlib data too short" in emsg(Function(): zlib.decompress("ab"))
 # Not a valid zlib method / header.
-assert threw(Function(): zlib.decompress("garbage data here xxxx"))
+io.print("zlib.decompress(\"garbage data here xxxx\")", "->", failswith(Function(): zlib.decompress("garbage data here xxxx")))
 # Corrupt trailing Adler-32 -> checksum mismatch.
 var zc = tolist(zlib.compress(Bytes([104, 105, 106, 107, 108, 109, 110])))
 zc[len(zc) - 1] = (zc[len(zc) - 1] + 1) % 256
 assert "checksum mismatch" in emsg(Function(): zlib.decompress(Bytes(zc)))
 # Raw inflate of garbage throws (does not silently return partial data).
-assert threw(Function(): zlib.inflate("garbage"))
+io.print("zlib.inflate(\"garbage\")", "->", failswith(Function(): zlib.inflate("garbage")))
 # A zlib stream is NOT a valid raw deflate stream and vice-versa (header confusion is caught).
-assert threw(Function(): zlib.inflate(zlib.compress("hello world")))
+io.print("zlib.inflate(zlib.compress(\"hello world\"))", "->", failswith(Function(): zlib.inflate(zlib.compress("hello world"))))
 
 # ---------------------------------------------------------------------------
 # crypto: gated on KIRITO_ENABLE_TLS. If disabled, every op MUST throw

@@ -372,28 +372,23 @@ private:
                 ++pos_;
                 if (pos_ >= s_.size()) throw RegexError("trailing backslash in character class");
                 int32_t e = next();
-                if (e == 'd') { addRanges(cc, digitRanges()); continue; }
-                if (e == 'w') { addRanges(cc, wordRanges()); continue; }
-                if (e == 's') { addRanges(cc, spaceRanges()); continue; }
-                if (e == 'D') { addRanges(cc, complement(digitRanges())); continue; }
-                if (e == 'W') { addRanges(cc, complement(wordRanges())); continue; }
-                if (e == 'S') { addRanges(cc, complement(spaceRanges())); continue; }
+                if (isShorthand(e)) {
+                    if (startsRange()) throw RegexError(kShorthandEndpoint);
+                    addRanges(cc, shorthandRanges(e));
+                    continue;
+                }
                 c = classSingleEscape(e);
             } else {
                 ++pos_;
             }
-            // a range a-b (but a trailing '-' before ']' is a literal '-')
-            if (peek() == '-' && pos_ + 1 < s_.size() && s_[pos_ + 1] != ']') {
+            if (startsRange()) {
                 ++pos_;  // consume '-'
                 int32_t hi = peek();
                 if (hi == '\\') {
                     ++pos_;
                     if (pos_ >= s_.size()) throw RegexError("trailing backslash in character class");
                     int32_t esc = next();
-                    // a shorthand class (\d \w \s and negations) is a SET, not a scalar, so it cannot be
-                    // a range endpoint — Python raises "bad character range" rather than degrade \d to 'd'.
-                    if (esc == 'd' || esc == 'w' || esc == 's' || esc == 'D' || esc == 'W' || esc == 'S')
-                        throw RegexError("bad character range in class (a shorthand class cannot be a range endpoint)");
+                    if (isShorthand(esc)) throw RegexError(kShorthandEndpoint);
                     hi = classSingleEscape(esc);
                 }
                 else ++pos_;
@@ -407,6 +402,26 @@ private:
         classes_.push_back(std::move(cc));
         Node n; n.kind = Node::Class; n.klass = idx; return n;
     }
+    // A shorthand class (\d \w \s and their negations) is a SET, not a scalar, so it cannot be either endpoint of a
+    // range: Python raises "bad character range" for [\d-z] and [a-\d] alike rather than degrade \d to 'd' or read
+    // the '-' as a literal. A '-' first, last, or right after a range is still a literal ([\d-], [-\d]).
+    static constexpr const char* kShorthandEndpoint =
+        "bad character range in class (a shorthand class cannot be a range endpoint)";
+    static bool isShorthand(int32_t e) {
+        return e == 'd' || e == 'w' || e == 's' || e == 'D' || e == 'W' || e == 'S';
+    }
+    static std::vector<std::pair<int32_t, int32_t>> shorthandRanges(int32_t e) {
+        switch (e) {
+            case 'd': return digitRanges();
+            case 'w': return wordRanges();
+            case 's': return spaceRanges();
+            case 'D': return complement(digitRanges());
+            case 'W': return complement(wordRanges());
+            default:  return complement(spaceRanges());
+        }
+    }
+    // Whether the item just read is the low end of a range: a '-' follows that is not the class's closing "-]".
+    bool startsRange() const { return peek() == '-' && pos_ + 1 < s_.size() && s_[pos_ + 1] != ']'; }
     static void addRanges(CharClass& cc, const std::vector<std::pair<int32_t, int32_t>>& rs) {
         cc.ranges.insert(cc.ranges.end(), rs.begin(), rs.end());
     }

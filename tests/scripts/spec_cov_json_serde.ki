@@ -2,8 +2,8 @@
 #   * json.loads of an integer literal too big for Integer WIDENS to Float;
 #   * json.loads accepts a raw TAB and other raw control chars INSIDE a string (lenient);
 #   * base64.decode of all-padding ("====" or "=") yields an empty Bytes/List (padding accepted);
-#   * a class that defines `_getstate_` but NO `_setstate_` DUMPS fine (the throw is on LOAD, pinned
-#     in tests/errors/serde_getstate_no_setstate);
+#   * a class that defines `_getstate_` but NO `_setstate_` is refused by dumps, since such a value
+#     could never be loaded back (tests/errors/serde_getstate_no_setstate goes through loads(dumps(...)));
 #   * a Function literal written INSIDE an f-string DUMPS fine too — its inline body is paren-wrapped
 #     so the source is "()" (non-empty), so the flatten-time "source text was not captured" guard is
 #     NOT reached; the failure surfaces at LOAD instead (pinned in tests/errors/fstring_fn_deserialize).

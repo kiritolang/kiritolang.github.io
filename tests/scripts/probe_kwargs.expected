@@ -1,1 +1,6 @@
 OK kwargs
+threw: Point() got an unexpected keyword argument 'bogus'
+threw: round() got an unexpected keyword argument 'nope'
+threw: count() got an unexpected keyword argument 'wrong'
+threw: Point() got multiple values for argument 'x'
+threw: range() got multiple values for argument 'start'

@@ -1,1 +1,22 @@
 r7_parallel: 92 checks passed
+threw: parallel: worker thrown: w_noargs() takes at most 0 positional argument(s) but 1 given
+threw 3 times: parallel.Queue: get from an empty queue
+threw 2 times: parallel.Queue: put to a full queue
+threw 2 times: parallel: timeout must be a number or None
+threw: parallel.Queue: get from an empty queue
+threw: Queue.putnowait: missing item
+threw: parallel.Queue.put: queue is closed
+threw: parallel.Queue.get: queue is closed
+threw: parallel.Queue: maxsize must be >= 0
+threw: parallel.Semaphore: value must be >= 0
+threw 2 times: parallel.Barrier: parties must be >= 1
+threw: Queue maxsize expected Integer, got 'Float'
+threw: Barrier parties expected Integer, got 'String'
+threw: parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+threw: parallel.Lock: release of an unlocked lock
+threw: parallel: operation aborted (Barrier.abort() or the end of the program)
+threw: parallel: worker thrown: kaboom
+threw: parallel: worker thrown: argument 'd' must be Dict, got List
+threw: parallel: worker thrown: function must return Integer, got String
+threw 2 times: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw 2 times: parallel.spawn: first argument must be a Kirito function (defined in a .ki file)

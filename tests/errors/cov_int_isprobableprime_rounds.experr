@@ -1,1 +1,1 @@
-isprobableprime: rounds must be >= 1
+cov_int_isprobableprime_rounds.ki:1:38: error: isprobableprime: rounds must be >= 1

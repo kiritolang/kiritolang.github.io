@@ -1,1 +1,1 @@
-type 'Integer' is not callable
+surf_type_05.ki:3:10: error: type 'Integer' is not callable

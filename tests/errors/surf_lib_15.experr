@@ -1,1 +1,1 @@
-could not open file
+surf_lib_15.ki:3:16: error: could not open file '/nonexistent/path/file_xyz_abc.txt': No such file or directory

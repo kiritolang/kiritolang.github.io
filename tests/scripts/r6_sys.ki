@@ -36,10 +36,12 @@ var parts = sys.version.split(".")
 ok(len(parts) >= 2, "version has at least major.minor")
 ok(parts[0].isdigit(), "version major is numeric")
 ok(parts[1].isdigit(), "version minor is numeric")
+ok(len(parts) == 3 and parts[2].isdigit(), "version is MAJOR.MINOR.PATCH")
 
 # --- executable is a String (may be "" if undeterminable, but here it resolves) ---
 ok(type(path.executable) == "String", "executable is a String")
 ok(len(path.executable) > 0, "executable resolves to a path")
+ok(path.isfile(path.executable), "executable is the path of a file")
 
 # --- getenv default behavior ---
 var missing = "KIRITO_R6_SYS_DEFINITELY_UNSET_" + String(time.perfcounterns())
@@ -65,6 +67,7 @@ ok((key in sys.environ()) == False, "environ no longer lists the unset var")
 # --- gettempdir ---
 ok(type(path.gettempdir()) == "String", "gettempdir returns a String")
 ok(len(path.gettempdir()) > 0, "gettempdir is non-empty")
+ok(path.isdir(path.gettempdir()), "gettempdir names an existing directory")
 
 # --- path.join ---
 ok(path.join("a", "b", "c") == "a/b/c", "path.join joins with /")

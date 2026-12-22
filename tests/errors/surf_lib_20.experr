@@ -1,1 +1,2 @@
-mean requires at least one data point
+surf_lib_20.ki", line 3, in <module>
+error: uncaught exception: mean requires at least one data point

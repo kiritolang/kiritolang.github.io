@@ -10,3 +10,14 @@ error: setenv expected String, got 'Integer'
 ['']
 second
 False False
+error: setenv failed for 'A=B'
+error: setenv failed for ''
+error: setenv: the name must not contain a NUL byte
+error: setenv: the value must not contain a NUL byte
+error: unsetenv failed for 'A=B'
+error: unsetenv failed for ''
+[None]
+error: unsetenv expected String, got 'Integer'
+error: getenv: the name must not contain a NUL byte
+error: unsetenv: the name must not contain a NUL byte
+żółw 😀 never set

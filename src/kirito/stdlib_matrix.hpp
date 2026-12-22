@@ -32,7 +32,7 @@ public:
     static constexpr const char* kTypeName = "Matrix";
     tensor::Tensor<double> t;  // t.shape == {rows, cols}
 
-    MatrixVal() = default;
+    MatrixVal() : t(tensor::Shape{0, 0}) {}
     MatrixVal(std::size_t r, std::size_t c, double fill = 0.0) : t(tensor::Shape{r, c}, fill) {}
     explicit MatrixVal(tensor::Tensor<double> tt) : t(std::move(tt)) {}
 

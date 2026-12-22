@@ -1,1 +1,1 @@
-math domain error
+complex_log_zero.ki:1:30: error: log: math domain error (logarithm of zero)

@@ -1,1 +1,17 @@
 r8_math: 145 checks passed
+threw: gcd result too large for Integer
+threw: lcm result too large for Integer
+threw: comb() missing required argument 'k'
+threw 2 times: comb/perm result too large for Integer
+threw: comb/perm require non-negative Integers
+threw 2 times: factorial result too large for Integer
+threw: prod expects numbers
+threw: prod start must be a number
+threw: prod expects numbers
+threw: prod result too large for Integer
+threw: gamma: math domain error (got -3.0)
+threw: gamma: math domain error (got -4.0)
+threw: gamma: math domain error (got -10.0)
+threw: lgamma: math domain error (got -3.0)
+threw: floor: result out of Integer range
+threw: ceil: result out of Integer range

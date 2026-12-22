@@ -1,1 +1,1 @@
-Bits: width must be between 1 and 65536, got 65537
+bits_width_too_large.ki:2:18: error: Bits: width must be between 1 and 65536, got 65537

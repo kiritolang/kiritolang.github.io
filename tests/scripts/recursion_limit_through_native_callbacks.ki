@@ -18,4 +18,24 @@ for pair in [["map", Function(): return viaMap(0)], ["sorted", Function(): retur
         io.print(pair[0], "no error?!")
     catch as e:
         io.print(pair[0], e)
+# More native re-entry points: functools.reduce, a min key, _lt_ inside sorted, _eq_ on a Dict hash collision,
+# _iter_, any over a lazy map, Dict over a lazy map.
+var ft = import("functools")
+var viaReduce = Function(n): return ft.reduce(Function(a, b): return viaReduce(a + b), [n, 1])
+var viaMin = Function(n): return min([n, n], key = Function(x): return viaMin(x + 1))
+class LtRec:
+    var _lt_ = Function(self, o): return sorted([LtRec(), LtRec()])
+class EqRec:
+    var _hash_ = Function(self): return 1
+    var _eq_ = Function(self, o): return {EqRec(): 1, EqRec(): 2} != None
+class IterRec:
+    var _iter_ = Function(self): return iter(List(IterRec()))
+var viaAny = Function(n): return any(map(Function(x): return viaAny(x), [n]))
+var viaDict = Function(n): return Dict(map(Function(x): return [x, viaDict(x)], [n]))
+for pair in [["reduce", Function(): return viaReduce(0)], ["min key", Function(): return viaMin(0)], ["_lt_ in sorted", Function(): return sorted([LtRec(), LtRec()])], ["_eq_ in Dict", Function(): return {EqRec(): 1, EqRec(): 2}], ["_iter_", Function(): return List(IterRec())], ["any", Function(): return viaAny(0)], ["Dict(map)", Function(): return viaDict(0)]]:
+    try:
+        discard pair[1]()
+        io.print(pair[0], "no error?!")
+    catch as e:
+        io.print(pair[0], e)
 io.print("still alive")

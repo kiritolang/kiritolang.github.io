@@ -1,1 +1,2 @@
 unhashable type
+dict_remove_unhashable.ki:2:17: error: unhashable type 'List'

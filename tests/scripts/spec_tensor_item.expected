@@ -1,1 +1,3 @@
+item() requires a tensor with exactly one element, got 2
+item() requires a tensor with exactly one element, got 0
 OK tensor-item

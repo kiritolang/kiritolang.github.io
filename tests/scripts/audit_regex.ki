@@ -124,19 +124,19 @@ var caught = Function(fn):
     catch as e:
         return String(e)
 
-io.print("la:" if "lookahead" in caught(Function(): return re.compile("(?=a)")) else "BAD")
-io.print("lb:" if "lookbehind" in caught(Function(): return re.compile("(?<=a)b")) else "BAD")
-io.print("lne:" if "lookahead" in caught(Function(): return re.compile("(?!a)")) else "BAD")
-io.print("br:" if "backreferences" in caught(Function(): return re.compile("(a)\\1")) else "BAD")
+io.print("la:", caught(Function(): return re.compile("(?=a)")))
+io.print("lb:", caught(Function(): return re.compile("(?<=a)b")))
+io.print("lne:", caught(Function(): return re.compile("(?!a)")))
+io.print("br:", caught(Function(): return re.compile("(a)\\1")))
 
 # ---- ADVERSARIAL: malformed patterns -----------------------------------------------------------
-io.print("ntr:" if "nothing to repeat" in caught(Function(): return re.compile("*")) else "BAD")
-io.print("ubr:" if "missing )" in caught(Function(): return re.compile("(a")) else "BAD")
-io.print("unb:" if "unbalanced" in caught(Function(): return re.compile("a)")) else "BAD")
-io.print("clc:" if "character class" in caught(Function(): return re.compile("[abc")) else "BAD")
-io.print("rng:" if "character range" in caught(Function(): return re.compile("[z-a]")) else "BAD")
-io.print("trb:" if "trailing backslash" in caught(Function(): return re.compile("\\")) else "BAD")
-io.print("bnd:" if "repetition bounds" in caught(Function(): return re.compile("a{3,2}")) else "BAD")
+io.print("ntr:", caught(Function(): return re.compile("*")))
+io.print("ubr:", caught(Function(): return re.compile("(a")))
+io.print("unb:", caught(Function(): return re.compile("a)")))
+io.print("clc:", caught(Function(): return re.compile("[abc")))
+io.print("rng:", caught(Function(): return re.compile("[z-a]")))
+io.print("trb:", caught(Function(): return re.compile("\\")))
+io.print("bnd:", caught(Function(): return re.compile("a{3,2}")))
 
 # ---- ADVERSARIAL: linear-time guarantee (catastrophic in a backtracker, instant here) ----------
 # (a+)+b against a long all-'a' input with no 'b' must return None without exploding.
@@ -148,18 +148,18 @@ while k < 40:
 io.print(String(re.search("(a+)+b", bomb)))
 
 # ---- ADVERSARIAL: sub error paths --------------------------------------------------------------
-io.print("trbk:" if "trailing backslash" in caught(Function(): return re.compile("a").sub("\\", "a")) else "BAD")
-io.print("gln:" if "no group named" in caught(Function(): return re.compile("(a)").sub("\\g<missing>", "a")) else "BAD")
-io.print("gnm:" if "expected '<'" in caught(Function(): return re.compile("(a)").sub("\\gx", "a")) else "BAD")
+io.print("trbk:", caught(Function(): return re.compile("a").sub("\\", "a")))
+io.print("gln:", caught(Function(): return re.compile("(a)").sub("\\g<missing>", "a")))
+io.print("gnm:", caught(Function(): return re.compile("(a)").sub("\\gx", "a")))
 
 # function repl returning non-String must error
-io.print("nstr:" if "must return a String" in caught(Function(): return re.compile("a").sub(Function(m): return 1, "a")) else "BAD")
+io.print("nstr:", caught(Function(): return re.compile("a").sub(Function(m): return 1, "a")))
 # wrong repl type
-io.print("rtp:" if "String or a function" in caught(Function(): return re.compile("a").sub(42, "a")) else "BAD")
+io.print("rtp:", caught(Function(): return re.compile("a").sub(42, "a")))
 
 # Bad group key on Match
-io.print("nsg:" if "no such group" in caught(Function(): return m.group(99)) else "BAD")
-io.print("ngn:" if "no such group" in caught(Function(): return m.group("nope")) else "BAD")
+io.print("nsg:", caught(Function(): return m.group(99)))
+io.print("ngn:", caught(Function(): return m.group("nope")))
 
 # ---- empty pattern -----------------------------------------------------------------------------
 io.print(re.findall("", "abc"))                     # findall on empty pattern returns one empty per position

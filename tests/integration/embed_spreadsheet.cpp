@@ -19,13 +19,15 @@
 using namespace kirito;
 
 // A cell is either a literal number or a formula (a compiled Kirito function). C++ keeps the last
-// computed numeric value alongside so the snapshot Dict can be built cheaply.
+// computed numeric value alongside so the snapshot Dict can be built cheaply. The formula outlives the call
+// that made it, so it is a PinnedHandle (a bare Handle member is no GC root); `value` is a Value, which roots
+// what it holds.
 struct Cell {
     bool                hasFormula = false;
-    Handle              formula{};        // valid iff hasFormula
+    PinnedHandle        formula;          // pinned iff hasFormula
     Value               value;            // last computed value (literal seed, then result)
     explicit Cell(Value v) : value(v) {}
-    Cell(Handle fn, Value seed) : hasFormula(true), formula(fn), value(seed) {}
+    Cell(const Value& fn, Value seed) : hasFormula(true), formula(fn), value(seed) {}
 };
 
 class Sheet {
@@ -39,14 +41,13 @@ public:
         cells_.emplace(name, Cell(v));
     }
     // A formula cell: a Kirito Function(cells: Dict) -> number. `seed` is its pre-recalc placeholder.
-    void putFormula(const std::string& name, Handle fn) {
+    void putFormula(const std::string& name, const Value& fn) {
         cells_.emplace(name, Cell(fn, Value(vm_, 0)));
     }
 
     // Recompute every formula cell, visiting names in the given dependency (topological) order so a
     // formula only ever reads cells already evaluated this pass.
     void recalc(const std::vector<std::string>& order) {
-        RootScope rs(vm_);
         for (const std::string& name : order) {
             auto it = cells_.find(name);
             if (it == cells_.end())
@@ -59,9 +60,7 @@ public:
             for (const auto& [n, cell] : cells_)
                 snap.set(n, cell.value);
 
-            std::array<Handle, 1> args{snap.handle()};
-            Handle rH = rs.add(vm_.arena().deref(c.formula).call(vm_, args));
-            Value result(vm_, rH);
+            Value result = c.formula.value().call({snap});   // roots its argument and its result
             // The formula MUST hand back a number — anything else is a broken sheet. Detect in C++.
             if (!result.isNumber())
                 throw KiritoError("sheet: formula '" + name + "' returned non-numeric '" +
@@ -84,7 +83,9 @@ private:
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // ---- a real little sheet ----------------------------------------------------------------
     // Literals:  A = 3 (Integer), B = 4 (Integer), RATE = 1.5 (Float)
@@ -159,6 +160,27 @@ Function(cells):
         CHECK(s2.get("HALF").asFloat("HALF") == 5.0);
     }
 
+    // ---- allocated (non-interned) Integers flow through the snapshot and back ----------------
+    {
+        Sheet s3(vm);
+        s3.put("BIG", Value(vm, int64_t{1000000007}));
+        s3.putFormula("TRIPLE", compile("Function(cells):\n    return cells[\"BIG\"] * 3\n"));
+        s3.putFormula("PLUS", compile("Function(cells):\n    return cells[\"TRIPLE\"] + cells[\"BIG\"]\n"));
+        s3.recalc({"TRIPLE", "PLUS"});
+        CHECK(s3.get("TRIPLE").isInt());
+        CHECK(s3.get("TRIPLE").asInt("TRIPLE") == 3000000021);
+        CHECK(s3.get("PLUS").asInt("PLUS") == 4000000028);
+    }
+
+    // ---- C++-side contract checks: non-numeric literal, unknown cell, unknown recalc name ------
+    {
+        Sheet s4(vm);
+        CHECK_THROWS_MSG(s4.put("L", Value(vm, "text")), "sheet: literal 'L' must be numeric");
+        CHECK_THROWS_MSG(s4.get("Q"), "sheet: no cell 'Q'");
+        CHECK_THROWS_MSG(s4.recalc({"Q"}), "sheet: unknown cell 'Q' in recalc order");
+        s4.recalc({});   // an empty order is a no-op
+    }
+
     // ---- adversarial: a formula that references a MISSING cell key throws --------------------
     {
         Sheet bad(vm);
@@ -167,7 +189,8 @@ Function(cells):
 Function(cells):
     return cells["A"] + cells["NOPE"]
 )KI"));
-        CHECK_THROWS(bad.recalc({"Z"}));
+        CHECK_THROWS_MSG(bad.recalc({"Z"}), "key not found: NOPE");
+        CHECK(bad.get("Z").asInt("Z") == 0);   // the failed formula left its placeholder in place
     }
 
     // ---- adversarial: a formula returning a String is caught by C++ (isNumber() false) -------
@@ -178,7 +201,7 @@ Function(cells):
 Function(cells):
     return "not a number"
 )KI"));
-        CHECK_THROWS(bad.recalc({"S"}));
+        CHECK_THROWS_MSG(bad.recalc({"S"}), "sheet: formula 'S' returned non-numeric 'String'");
     }
 
     return RUN_TESTS();

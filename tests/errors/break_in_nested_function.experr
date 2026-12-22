@@ -1,1 +1,1 @@
-'break' outside loop
+break_in_nested_function.ki:3:9: error: 'break' outside loop

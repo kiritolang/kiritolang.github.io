@@ -1,1 +1,1 @@
-createprocess argument expected String
+proc_arg_not_string.ki:4:26: error: createprocess argument expected String, got 'Integer'

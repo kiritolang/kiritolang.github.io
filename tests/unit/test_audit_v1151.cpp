@@ -9,9 +9,16 @@
 
 using namespace kirito;
 
-// Run a program; true iff it completes without throwing (asserts inside throw on failure).
+// Run a program; true iff it completes without throwing (asserts inside throw on failure). A failure prints the error,
+// so a failing assert names itself.
 static bool ok(KiritoVM& vm, const std::string& src) {
-    try { vm.runSource(src); return true; } catch (...) { return false; }
+    try {
+        vm.runSource(src);
+        return true;
+    } catch (const std::exception& e) {
+        std::printf("  error: %s\n", e.what());
+        return false;
+    }
 }
 
 int main() {

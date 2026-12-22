@@ -14,3 +14,15 @@ io.print(int.pow(10, 400) == 1e308 * 10)
 # Equal keys must find each other in a Dict, so the hashes must agree too.
 io.print({1e20: "float"}.get(int.fromstring("100000000000000000000"), "missing"))
 io.print({int.pow(2, 64): "big"}.get(18446744073709551616.0, "missing"))
+# The IEEE specials: no BigInt equals inf or NaN (NaN equals nothing), and zero equals both signed zeros, so 0,
+# -0.0 and BigInt 0 are one Set member. Ordering and arithmetic with a Float operand are not offered (10-stdlib.md
+# "BigInt object": a Float on the right throws) — equality is the only Float operation.
+var math = import("math")
+var big = int.pow(2, 64)
+io.print(big == math.inf, -big == -math.inf, big == math.nan, big != math.nan, math.nan == big)
+io.print(int.big(0) == -0.0, -0.0 == int.big(0), int.big(0) == 0.0, len(Set([int.big(0), -0.0, 0, 0.0])))
+for f in [Function(): return big < 1e20, Function(): return big >= math.inf, Function(): return big + 1.5, Function(): return big // 2.0]:
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)

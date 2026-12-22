@@ -1,1 +1,1 @@
-pow modulus must be non-zero
+pow_zero_mod.ki:1:12: error: pow modulus must be non-zero

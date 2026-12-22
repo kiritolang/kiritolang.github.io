@@ -1,1 +1,2 @@
-invalid base64 character
+surf_lib_19.ki", line 3, in <module>
+error: uncaught exception: invalid base64 character: '#'

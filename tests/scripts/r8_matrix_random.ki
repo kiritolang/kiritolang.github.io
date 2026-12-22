@@ -25,11 +25,13 @@ var ok = Function(c, msg):
     assert c, msg
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ================================================================ matrix: fresh identities
@@ -291,3 +293,7 @@ ok(MK.compare(other = MK, reltol = 0.0, abstol = 0.0), "matrix compare(other=,re
 ok(MK.apply(fn = Function(x): return x * 2).compare(MK * 2), "matrix apply(fn=) kwarg")
 
 io.print("r8_matrix_random: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

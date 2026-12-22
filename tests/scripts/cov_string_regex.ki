@@ -3,16 +3,17 @@
 # Every assertion below was confirmed against ./build-release/ki actual behavior.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var string = import("string")
 var tw = import("textwrap")
 var re = import("regex")
 
-var threw = Function(f):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return True
 var emsg = Function(f):
     try:
         discard f()
@@ -123,8 +124,8 @@ assert tw.wrap("a b c d e") == ["a b c d e"]                      # default widt
 # a word longer than width is placed on its own line, NOT broken (delta: no error/break)
 assert tw.wrap("supercalifragilistic word", 5) == ["supercalifragilistic", "word"]
 # width 0 / negative: no line can be that short, so it throws (as CPython's textwrap does)
-assert threw(Function(): return tw.wrap("a b c", 0))
-assert threw(Function(): return tw.wrap("a b c", -5))
+io.print("tw.wrap(\"a b c\", 0)", "->", failswith(Function(): return tw.wrap("a b c", 0)))
+io.print("tw.wrap(\"a b c\", -5)", "->", failswith(Function(): return tw.wrap("a b c", -5)))
 # exact-fit boundary: "aa bb" width 5 fits on one line
 assert tw.wrap("aa bb", 5) == ["aa bb"]
 assert tw.wrap("aa bb", 4) == ["aa", "bb"]
@@ -363,8 +364,8 @@ assert "backreferences" in emsg(Function(): return re.compile("\\1"))   # bare \
 # lookaround unsupported
 assert "lookahead" in emsg(Function(): return re.compile("(?=a)"))
 assert "lookahead" in emsg(Function(): return re.compile("(?!a)"))
-assert threw(Function(): return re.compile("(?<=a)"))
-assert threw(Function(): return re.compile("(?<!a)"))
+io.print("re.compile(\"(?<=a)\")", "->", failswith(Function(): return re.compile("(?<=a)")))
+io.print("re.compile(\"(?<!a)\")", "->", failswith(Function(): return re.compile("(?<!a)")))
 # structural errors
 assert "invalid regex" in emsg(Function(): return re.compile("("))
 assert "missing )" in emsg(Function(): return re.compile("(abc"))
@@ -385,7 +386,7 @@ assert "no group named" in emsg(Function(): return re.sub("(a)", "\\g<>", "a"))
 assert "must be a String or a function" in emsg(Function(): return re.compile("a").sub(5, "a"))
 assert "must return a String" in emsg(Function(): return re.compile("a").sub(Function(mm): return 7, "a"))
 # these SHOULD error (guard against silent success)
-assert threw(Function(): return re.sub("(a)", "\\5", "a"))
-assert threw(Function(): return re.search("(a)", "a").group(9))
+io.print("re.sub(\"(a)\", \"\\\\5\", \"a\")", "->", failswith(Function(): return re.sub("(a)", "\\5", "a")))
+io.print("re.search(\"(a)\", \"a\").group(9)", "->", failswith(Function(): return re.search("(a)", "a").group(9)))
 
 io.print("cov string/regex: all passed")

@@ -1,1 +1,1 @@
-unknown type 'Integ' in annotation
+anno_unknown_type.ki:1:9: error: unknown type 'Integ' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')

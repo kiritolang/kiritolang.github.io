@@ -1,9 +1,6 @@
-# Pure-Kirito CLI-argv test (custom-add_test'd by CMakeLists; golden file is `.argv-expected`, not
-# `.expected`, so the auto-discovery runners — the CTest glob, test_release.sh, and the self-host —
-# skip it; only the custom add_test runs it with the right argv). Driven with the literal argv
-# `arg1 --foo bar -- last` AFTER the script path, so arglist is exactly that 5-token List —
-# argv-ownership semantics: every token after the script file (incl. option-shaped ones like
-# "--foo" and the bare "--") is the script's, NOT a ki option.
+# CLI argv ownership, driven by the `.args` sidecar (every runner passes it after the script path): the argv
+# `arg1 --foo bar -- last` reaches the script as exactly that 5-token List. Every token after the script file,
+# option-shaped ones like "--foo" and the bare "--" included, belongs to the script, not to ki.
 
 var io = import("io")
 io.print("argmain=", argmain)

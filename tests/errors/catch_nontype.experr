@@ -1,1 +1,1 @@
-catch type must be a class, a built-in type, or a type-name String
+catch_nontype.ki:5:1: error: catch type must be a class, a built-in type, or a type-name String

@@ -13,11 +13,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # throws(f) -> True iff calling f() throws a catchable error.
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # Float equality on derived values goes through .compare (Kirito `==` on Float is exact).
@@ -226,7 +228,13 @@ ok(xml.parse("<a>&#72;&#x69;</a>").text == "Hi", "xml numeric dec + hex entities
 ok(xml.parse("<a>5 &lt 6</a>").text == "5 &lt 6", "xml entity without semicolon kept verbatim")
 ok(xml.parse("<a>&nope;</a>").text == "&nope;", "xml unknown named entity kept verbatim")
 ok(xml.parse("<a>&#xGG;</a>").text == "&#xGG;", "xml bad hex digits kept verbatim")
-ok(xml.parse("<a>&#1234567;</a>").text == "&#1234567;", "xml out-of-range numeric entity kept verbatim")
+var xmlrefusal = Function(text):
+    try:
+        discard import("xml").parse(text)
+        return "parsed"
+    catch as e:
+        return e
+ok(xmlrefusal("<a>&#1234567;</a>").startswith("xml: the character reference '&#1234567;' names "), "xml out-of-range numeric entity refused (XML 1.0 forbids it)")
 
 # --- comments / CDATA / declaration / DOCTYPE (fresh) ---
 var cmt = xml.parse("<a><!-- has a-b dash --><b>kept</b></a>")
@@ -518,7 +526,8 @@ ok(pv["build"] == ["exp", "sha", "5114f"], "semver parse build list")
 ok(pv["raw"] == "3.4.5-rc.2+exp.sha.5114f", "semver parse raw is cleaned (no leading V)")
 ok(sv.parse("10.20.30")["prerelease"] == [], "semver parse no prerelease -> []")
 ok(sv.parse("10.20.30")["build"] == [], "semver parse no build -> []")
-ok(sv.parse("007.008.009")["minor"] == 8, "semver parse leading zeros normalized by Integer")
+ok(throws(Function(): return sv.parse("007.008.009")), "semver parse leading zeros throws (SemVer 2.0)")
+ok(sv.parse("7.8.9+007")["build"] == ["007"], "semver build metadata keeps its leading zeros")
 
 # --- parse failures throw (fresh) ---
 ok(throws(Function(): return sv.parse("1.0")), "semver parse missing patch throws")
@@ -683,3 +692,7 @@ ok(len(inspect(arg.Parser())) > 0, "inspect(Parser instance) is non-empty")
 ok(len(inspect(tee.Tee(io.BytesIO()))) > 0, "inspect(Tee instance) is non-empty")
 
 io.print("r8_kimods_b: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

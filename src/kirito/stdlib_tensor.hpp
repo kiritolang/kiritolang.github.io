@@ -64,7 +64,7 @@ public:
     std::optional<FT> grad;
     std::shared_ptr<TensorGradNode> node;
 
-    TensorVal() = default;
+    TensorVal() : store(FT(tensor::Shape{0})) {}   // the deserializer's empty shell; _setstate_ fills it in
     explicit TensorVal(FT t) : store(std::move(t)) {}
     explicit TensorVal(CT t) : store(std::move(t)) {}
 
@@ -205,6 +205,13 @@ inline void checkSize(const tensor::Shape& s) {
     try { (void)tensor::checkedNumel(s); } catch (const tensor::TensorError& e) { throw KiritoError(e.what()); }
 }
 
+// A shape as Kirito prints it (`[2, 3]`), for error messages.
+inline std::string shapeText(const tensor::Shape& s) {
+    std::string text = "[";
+    for (std::size_t i = 0; i < s.size(); ++i) text += (i ? ", " : "") + std::to_string(s[i]);
+    return text + "]";
+}
+
 // Promote a Float tensor to Complex (reals on the real axis).
 inline CT toComplex(const FT& t) {
     CT out(t.shape);
@@ -324,8 +331,8 @@ inline Handle g_binop(KiritoVM& vm, char op, Handle ah, Handle bh) {
     if (!wantsGrad(vm, {&A, &B})) return make(vm, std::move(out));
     bool ag = A.requiresGrad, bg = B.requiresGrad;
     tensor::Shape ashape = a.shape, bshape = b.shape;
-    FT acopy, bcopy;
-    if (op == '*' || op == '/') { acopy = a; bcopy = b; }
+    const bool keepOperands = op == '*' || op == '/';   // only their gradients read the operands
+    FT acopy = keepOperands ? a : FT(tensor::Shape{0}), bcopy = keepOperands ? b : FT(tensor::Shape{0});
     std::vector<Handle> parents;
     if (ag) parents.push_back(ah);
     if (bg) parents.push_back(bh);
@@ -707,14 +714,9 @@ inline void runBackward(KiritoVM& vm, Handle root, std::optional<FT> seed) {
     TensorVal& R = asT(vm, root);
     if (R.isComplex()) throw KiritoError("backward: gradients are Float-only");
     if (!R.requiresGrad) throw KiritoError("backward: this tensor does not require grad");
-    FT s;
-    if (seed) {
-        s = *seed;
-        if (s.shape != R.shape()) throw KiritoError("backward: the seed gradient shape must match the tensor");
-    } else {
-        if (R.size() != 1) throw KiritoError("backward: a seed gradient is required for a non-scalar tensor");
-        s = FT(R.shape(), 1.0);
-    }
+    if (seed && seed->shape != R.shape()) throw KiritoError("backward: the seed gradient shape must match the tensor");
+    if (!seed && R.size() != 1) throw KiritoError("backward: a seed gradient is required for a non-scalar tensor");
+    const FT s = seed ? *seed : FT(R.shape(), 1.0);
     // reverse-topological order via an ITERATIVE post-order DFS (parents first, node last). An
     // explicit work-stack — instead of native recursion — so a very deep graph (e.g. a long unrolled
     // sequence) can't overflow the C++ stack and segfault uncatchably; matches the parser/VM depth policy.
@@ -1164,6 +1166,13 @@ inline Handle g_stack(KiritoVM& vm, const std::vector<Handle>& hs, int64_t axis)
     std::ptrdiff_t nd = static_cast<std::ptrdiff_t>(asT(vm, hs[0]).ndim());
     if (axis < 0) axis += nd + 1;
     if (axis < 0 || axis > nd) throw KiritoError("stack axis out of range");
+    // Checked here, not left to the concatenate it delegates to, whose message would name the wrong operation.
+    const tensor::Shape first = asT(vm, hs[0]).shape();
+    for (Handle h : hs) {
+        const tensor::Shape& shape = asT(vm, h).shape();
+        if (shape != first)
+            throw KiritoError("stack: all tensors must have the same shape, got " + shapeText(first) + " and " + shapeText(shape));
+    }
     RootScope rs(vm);
     std::vector<Handle> expanded;
     for (Handle h : hs) expanded.push_back(rs.add(g_expandDims(vm, h, axis)));
@@ -2306,7 +2315,8 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             for (Value e : items[2].items()) {
                 auto p = e.items();   // guard: a corrupt/hand-crafted state could give a short pair
                 if (p.size() < 2) throw KiritoError("Tensor _setstate_: complex element must be [re, im]");
-                data.push_back(cdouble(p[0].asFloat("re"), p[1].asFloat("im")));
+                const double re = p[0].asFloat("re");   // sequenced: the first bad part is the one named
+                data.push_back(cdouble(re, p[1].asFloat("im")));
             }
             t.store = TensorVal::CT(shape, std::move(data));
         } else {

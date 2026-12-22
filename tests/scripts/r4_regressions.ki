@@ -9,11 +9,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- P0: einsum repeated output label now throws (was a heap-buffer-overflow / segfault) ---
@@ -27,3 +29,7 @@ ok(T.einsum("ij->ji", T.Tensor([[1, 2], [3, 4]])).tolist() == [[1.0, 3.0], [2.0,
 ok(T.einsum("ij->", T.Tensor([[1, 2], [3, 4]])).item() == 10.0, "einsum full sum still works")
 
 io.print("r4_regressions: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

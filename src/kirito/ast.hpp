@@ -92,6 +92,11 @@ struct NameExpr : Expr {
     // -1 => not an indexed env reference (a frame-slot local, or a name-based scope) — compile as before.
     mutable int envDepth = -1;
     mutable int envIndex = -1;
+    // Resolver annotation: the reference is read BY NAME from the scope chain at run time, because the scope that
+    // binds it has no slots the compiler owns: a top-level name of a non-indexed eval scope, a name of a scope above
+    // the run scope, or an embedder-registered global. Such a read means the same at any point of the frame that
+    // defines the function, so the inliner may splice it (outside parameter defaults, which are never marked).
+    mutable bool readByName = false;
     ExprKind exprKind() const override { return ExprKind::Name; }
     void accept(ExprVisitor& v) const override { v.visit(*this); }
 };

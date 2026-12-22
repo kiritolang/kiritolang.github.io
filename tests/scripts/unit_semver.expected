@@ -12,7 +12,7 @@ None
 5
 ['rc', '2']
 None
-threw
+threw: invalid version 'nope': need MAJOR.MINOR.PATCH
 0
 -1
 1
@@ -90,7 +90,7 @@ None
 1.3.0
 1.2.4
 1.2.4
-threw
+threw: inc: release must be major/minor/patch, got 'bogus'
 True
 True
 True
@@ -105,7 +105,7 @@ False
 False
 None
 []
-threw
+threw: invalid version 'garbage': need MAJOR.MINOR.PATCH
 False
 None
 fuzz-ok

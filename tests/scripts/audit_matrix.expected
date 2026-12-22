@@ -36,7 +36,17 @@ True
 True
 True
 True
-True
+error: determinant requires a square Matrix
+error: inverse requires a square Matrix
+error: trace requires a square Matrix
+error: matrix is singular (no inverse)
+error: Matrix rows must have equal length
+error: Matrix index out of range
+error: Matrix index out of range
+error: Matrix multiply: inner dimensions differ
+error: dot requires vectors of equal length
+error: cross is only defined for two 3-element vectors
+error: Matrix multiply: inner dimensions differ
 Matrix
 True
 True

@@ -1,1 +1,1 @@
-determinant requires a square ComplexMatrix
+cov_cmatrix_det_nonsquare.ki:1:49: error: determinant requires a square ComplexMatrix

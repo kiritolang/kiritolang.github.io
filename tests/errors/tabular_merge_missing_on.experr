@@ -1,1 +1,2 @@
-merge: right frame has no join column
+tabular_merge_missing_on.ki", line 5, in <module>
+error: uncaught exception: merge: right frame has no join column 'id'

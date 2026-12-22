@@ -1,6 +1,13 @@
 # Adversarial audit of the `sys` module: every documented function/constant, plus edge cases for
 # environment round-trips and path.join's absolute-resets-and-no-double-separator semantics.
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var path = import("path")
 var sys = import("sys")
 
@@ -70,37 +77,17 @@ assert path.join("a", "b", "/c", "d") == "/c/d", "absolute resets even after mul
 assert path.join("", "x") == "x", "empty first does not produce a leading slash"
 assert path.join("a", "") == "a/", "empty trailing keeps separator"
 # requires at least one component
-var thrown = False
-try:
-    discard path.join()
-catch as e:
-    thrown = True
-assert thrown, "path.join() with no args throws"
+io.print("path.join() with no args throws", "->", failswith(Function(): return path.join()))
 
 # Compose a usable temp path
 var tp = path.join(path.gettempdir(), "kirito_audit_scratch.txt")
 assert tp != "", "composed temp path"
 
 # --- type errors throw (path.join demands String parts; getenv demands String name) ---
-thrown = False
-try:
-    discard sys.getenv(42)
-catch as e:
-    thrown = True
-assert thrown, "getenv rejects non-String name"
+io.print("getenv rejects non-String name", "->", failswith(Function(): return sys.getenv(42)))
 
-thrown = False
-try:
-    discard sys.setenv("k", 42)
-catch as e:
-    thrown = True
-assert thrown, "setenv rejects non-String value"
+io.print("setenv rejects non-String value", "->", failswith(Function(): return sys.setenv("k", 42)))
 
-thrown = False
-try:
-    discard path.join("a", 5)
-catch as e:
-    thrown = True
-assert thrown, "path.join rejects non-String parts"
+io.print("path.join rejects non-String parts", "->", failswith(Function(): return path.join("a", 5)))
 
 io.print("OK audit-sys")

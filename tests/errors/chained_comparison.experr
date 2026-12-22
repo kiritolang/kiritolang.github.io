@@ -1,1 +1,1 @@
-chained comparison is not allowed
+chained_comparison.ki:1:15: error: chained comparison is not allowed; connect the conditions with 'and'/'or' (e.g. 'a < b and b < c')

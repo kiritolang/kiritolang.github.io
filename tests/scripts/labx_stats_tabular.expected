@@ -1,1 +1,8 @@
 OK stats_tabular
+threw: quantiles() takes at most 2 positional argument(s) but 3 given
+threw: index out of range
+threw: Series: length mismatch (3 vs 2)
+threw: index out of range
+threw: DataFrame.loc: no label 'Nobody'
+threw: Dict has no key 'nonexistent'
+threw: agg: unknown reduction 'bogus' for column 'salary' (expected sum/mean/min/max/std/count/median)

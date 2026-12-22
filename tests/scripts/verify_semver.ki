@@ -170,12 +170,12 @@ assert s.satisfies("1.0.0", "not a range at all!") == False, "unparseable range 
 assert raises_msg(Function(): return s.parse("abc"), "invalid version"), "parse garbage raises"
 assert raises_msg(Function(): return s.parse("1.2"), "MAJOR.MINOR.PATCH"), "parse partial raises with shape hint"
 assert raises_msg(Function(): return s.parse("1.2.x"), "non-numeric core"), "parse x-version raises non-numeric"
-assert raises(Function(): return s.parse("1.0.0-")), "parse empty prerelease id raises"
-assert raises(Function(): return s.parse("1.2.3.4")), "parse too-many-components raises"
+assert raises_msg(Function(): return s.parse("1.0.0-"), "invalid version '1.0.0-': empty prerelease identifier"), "parse empty prerelease id raises"
+assert raises_msg(Function(): return s.parse("1.2.3.4"), "invalid version '1.2.3.4': need MAJOR.MINOR.PATCH"), "parse too-many-components raises"
 # compare/inc go through parse, so bad input raises (a silent wrong answer would be a bug)
-assert raises(Function(): return s.compare("abc", "1.0.0")), "compare with invalid version raises (not silent)"
-assert raises(Function(): return s.major("nope")), "major of invalid raises"
+assert raises_msg(Function(): return s.compare("abc", "1.0.0"), "invalid version 'abc': need MAJOR.MINOR.PATCH"), "compare with invalid version raises (not silent)"
+assert raises_msg(Function(): return s.major("nope"), "invalid version 'nope': need MAJOR.MINOR.PATCH"), "major of invalid raises"
 assert raises_msg(Function(): return s.inc("1.0.0", "prerelease"), "major/minor/patch"), "inc unsupported release raises"
-assert raises(Function(): return s.inc("1.0.0", "zzz")), "inc bad release kind raises"
+assert raises_msg(Function(): return s.inc("1.0.0", "zzz"), "inc: release must be major/minor/patch, got 'zzz'"), "inc bad release kind raises"
 
 io.print("OK semver")

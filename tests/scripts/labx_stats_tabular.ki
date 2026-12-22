@@ -7,11 +7,13 @@ var io = import("io")
 var st = import("statistics")
 var tb = import("tabular")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -243,3 +245,7 @@ var mc = tb.readcsv(tb.DataFrame({"a": [1, 2], "b": [None, 5]}, columns=["a", "b
 assert mc["a"].tolist() == [1, 2] and mc["b"].tolist() == [None, 5], "PIN: None empty-field survives in a multi-col row"
 
 io.print("OK stats_tabular")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

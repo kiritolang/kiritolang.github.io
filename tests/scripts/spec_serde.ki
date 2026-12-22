@@ -18,16 +18,19 @@ assert json.loads("\"a\\nb\\tc\"") == "a\nb\tc", "json escapes"
 var rt = json.loads(json.dumps({"x": [1, 2, 3], "y": True, "z": None, "n": 3.5}))
 assert rt["x"] == [1, 2, 3] and rt["y"] == True and rt["z"] == None and rt["n"] == 3.5, "json round-trip"
 assert json.dumps([1, 2]) == "[1, 2]", "json dumps compact array"
-assert json.dumps([1, 2], indent=2) != json.dumps([1, 2]), "json indent differs"
+# indent pretty-prints exactly as Python's json.dumps(..., indent=N) does (the oracle for these strings)
+assert json.dumps([1, 2], indent=2) == "[\n  1,\n  2\n]", "json indent=2"
+assert json.dumps({"a": [1, {"b": None}], "c": "x"}, indent=1) == "{\n \"a\": [\n  1,\n  {\n   \"b\": null\n  }\n ],\n \"c\": \"x\"\n}", "json indent=1 nested"
+assert json.dumps([], indent=2) == "[]" and json.dumps({}, indent=2) == "{}", "json indent of empty containers"
 # loads/parse are the same
 assert json.parse("[1]") == json.loads("[1]"), "parse == loads"
 # adversarial: malformed JSON throws
-var jerr = False
+var jerr = ""
 try:
     discard json.loads("{not valid")
 catch as e:
-    jerr = True
-assert jerr, "malformed json throws"
+    jerr = String(e)
+assert jerr == "JSON parse error: expected string key at byte 1", "malformed json throws, naming the byte"
 
 # ===== hash (known vectors) =====
 var h = import("hash")
@@ -46,17 +49,17 @@ for p in payloads:
     assert z.decompress(z.compress(p)).decode() == p, "zlib compress/decompress round-trip"
     assert z.inflate(z.deflate(p)).decode() == p, "zlib deflate/inflate round-trip"
 assert h.adler32("") == 1, "adler32 empty == 1"
-assert h.adler32("abc") == h.adler32("abc"), "adler32 deterministic"
+assert h.adler32("abc") == 38600999, "adler32 abc (Python zlib.adler32 oracle)"
 # compression actually shrinks a repetitive payload
 var big = "x" * 10000
 assert len(z.compress(big)) < len(big), "zlib compresses repetitive data"
 # adversarial: garbage to decompress throws
-var zerr = False
+var zerr = ""
 try:
     discard z.decompress("not valid zlib data!!!")
 catch as e:
-    zerr = True
-assert zerr, "zlib decompress of garbage throws"
+    zerr = String(e)
+assert zerr == "zlib: unsupported zlib compression method", "zlib decompress of garbage throws"
 
 # ===== serialize (text, preserves shared refs + cycles) =====
 var ser = import("serialize")
@@ -71,7 +74,7 @@ assert restored[1] == [1, 2, 99], "serialize preserves shared references"
 var cyc = [1]
 cyc.append(cyc)
 var rcyc = ser.loads(ser.dumps(cyc))
-assert rcyc[1][1][0] == 1, "serialize preserves cycles"
+assert id(rcyc[1]) == id(rcyc) and len(rcyc) == 2, "serialize preserves cycles (the list contains itself)"
 
 # ===== dump (binary, preserves refs + cycles) =====
 var dump = import("dump")
@@ -81,6 +84,10 @@ var dg = [dshared, dshared]
 var dr = dump.loads(dump.dumps(dg))
 dr[0].append(8)
 assert dr[1] == [7, 8], "dump preserves shared references"
+var dcyc = [1]
+dcyc.append(dcyc)
+var drc = dump.loads(dump.dumps(dcyc))
+assert id(drc[1]) == id(drc) and len(drc) == 2, "dump preserves cycles"
 
 # ===== file save/load via temp file =====
 var p = path.join(path.gettempdir(), "kirito_spec_serde.dat")

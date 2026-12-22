@@ -1,1 +1,2 @@
 integer literal 0x10000000000000000 is out of the Integer range (largest 9223372036854775807)
+integer_literal_range_hex_wider_than_64_bits.ki:1:9: error: integer literal 0x10000000000000000 is out of the Integer range (largest 9223372036854775807)

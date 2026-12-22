@@ -1,1 +1,2 @@
-duplicate column name
+tabular_dup_column.ki", line 3, in <module>
+error: uncaught exception: DataFrame: duplicate column name a

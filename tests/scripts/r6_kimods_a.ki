@@ -9,11 +9,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # Returns True iff calling `thunk` throws.
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # Float closeness helper (computed floats; never exact ==).
@@ -341,3 +343,7 @@ nm.append("X")
 ok(Color.names() == ["RED", "GREEN", "BLUE"], "enum names() returns a copy")
 
 io.print("r6_kimods_a: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

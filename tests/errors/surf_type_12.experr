@@ -1,1 +1,1 @@
-unhashable type 'List'
+surf_type_12.ki:2:9: error: unhashable type 'List'

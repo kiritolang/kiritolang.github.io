@@ -17,11 +17,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # =========================================================== net URL utilities
@@ -255,3 +257,7 @@ ok(type(cpu) == "Integer", "cpucount() returns Integer")
 ok(cpu >= 1, "cpucount() >= 1")
 
 io.print("r9_net_parallel: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

@@ -1,1 +1,14 @@
 r6_kimods_a: 174 checks passed
+threw: itertools.count needs a stop bound (no lazy generators)
+threw: itertools.count step must not be zero
+threw: reduce of empty sequence with no initial value
+threw: mean requires at least one data point
+threw: median requires at least one data point
+threw: no mode for empty data
+threw: variance requires at least two data points
+threw: pvariance requires at least one data point
+threw: quantiles requires at least two data points
+threw: quantiles: n must be at least 1
+threw: heappop from empty heap
+threw: heapreplace on empty heap
+threw: no such enum member: PURPLE

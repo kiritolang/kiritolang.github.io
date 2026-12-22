@@ -43,8 +43,8 @@ var getaddrinfo = Function(host: String, port = None, family: String = "", type:
 # ---- HTTP ----
 var Session = Function() -> Session: return _net.Session()
 var request = Function(method: String, url: String, options = None) -> Response:
-    discard _args.string(url, "url")
-    return _net.request(_args.string(method, "method"), url, options)
+    var checkedMethod = _args.string(method, "method")   # the first bad argument is the one named
+    return _net.request(checkedMethod, _args.string(url, "url"), options)
 var get = Function(url: String, options = None) -> Response: return _net.request("GET", _args.string(url, "url"), options)
 var post = Function(url: String, options = None) -> Response: return _net.request("POST", _args.string(url, "url"), options)
 var put = Function(url: String, options = None) -> Response: return _net.request("PUT", _args.string(url, "url"), options)

@@ -1,11 +1,13 @@
 # ====================================================== INTERPRETER STABILITY: deep, huge, recursive
 var io = import("io")
 var random = import("random")
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- recursion guard: unbounded recursion throws a catchable error, never crashes ---
@@ -97,3 +99,7 @@ while f < 300:
     f = f + 1
 
 io.print("OK adversarial")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

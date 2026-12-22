@@ -21,6 +21,15 @@ Float
 True
 Float
 True
-True
+error: choice from empty sequence
+error: randrange: empty range
+error: randrange: empty range
+error: randint: empty range
+error: sample: k out of range
+error: sample: k out of range
+error: shuffle requires a List
+error: expovariate: lambda must be positive and finite
+error: expovariate: lambda must be positive and finite
+error: randrange: step must not be zero
 True
 OK audit-random

@@ -1,1 +1,4 @@
+name 'readBeforeInit' is not defined
+name 'len' is not defined
+name 'rebindBeforeInit' is not defined
 5 passed, 0 failed

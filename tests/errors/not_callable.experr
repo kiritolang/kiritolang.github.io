@@ -1,1 +1,1 @@
-type 'Integer' is not callable
+not_callable.ki:2:2: error: type 'Integer' is not callable

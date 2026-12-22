@@ -83,17 +83,16 @@ var u7 = net.urlsplit("file:///etc/hosts")
 assert u7["scheme"] == "file" and u7["host"] == "" and u7["path"] == "/etc/hosts", "urlsplit file:///"
 
 # --- type errors throw ---
-var thrown = 0
+# each must throw its own error, printed in full (a count would let an unrelated error pass)
 for thunk in [Function(): return net.quote(42),
               Function(): return net.unquote([1, 2]),
               Function(): return net.urlencode("not a dict"),
               Function(): return net.parseqs(42),
               Function(): return net.urlsplit({})]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        thrown = thrown + 1
-assert thrown == 5, "all URL helpers reject bad argument types"
+        io.print("error:", e)
 
 # --- Socket() factory works without touching the network (just allocates) ---
 var s = net.Socket()

@@ -67,21 +67,27 @@ struct IoStream {
 // A C++ stream reports a failed write only in its state bits; these turn it into an error. Old bits are
 // cleared first, so that one failure (or the end of a file) does not condemn every later write — but only
 // if there are any: workers write to std::cout at the same time.
+// Why a file operation failed, from the errno the C library left behind (an open, a write, a flush, a close).
+inline std::string systemFailureReason(int err) {
+    return err != 0 ? std::generic_category().message(err) : "the system gave no reason";
+}
+// errno is reset before the operation, so the reason is the failed operation's own, not one left from earlier.
+[[noreturn]] inline void throwWriteFailed(const std::string& target, int err) {
+    throw KiritoError("write failed: " + target + ": " + systemFailureReason(err));
+}
 inline void writeChecked(std::ostream& out, const std::string& data, const std::string& target) {
     if (!out.good()) out.clear();
-    if (!(out << data)) throw KiritoError("write failed: " + target);
+    errno = 0;
+    if (!(out << data)) throwWriteFailed(target, errno);
 }
 inline void flushChecked(std::ostream& out, const std::string& target) {
     if (!out.good()) out.clear();
-    if (!out.flush()) throw KiritoError("write failed: " + target);
+    errno = 0;
+    if (!out.flush()) throwWriteFailed(target, errno);
 }
 
 // A file/stream object. Holds an fstream (closed automatically when the value is collected) and
 // exposes read/readline/write/close plus enter/exit so it works as a `with` context manager.
-// Why a file could not be opened, from the errno the C library's open left behind.
-inline std::string openFailureReason(int err) {
-    return err != 0 ? std::generic_category().message(err) : "the system gave no reason";
-}
 
 class FileVal : public NativeClass<FileVal>, public IoStream {
 public:
@@ -113,7 +119,7 @@ public:
         stream.close();
         if (writable && stream.fail() && !failedBefore)
             std::cerr << "kirito: warning: data written to '" << path
-                      << "' was lost when the unclosed file was collected: " << openFailureReason(errno) << "\n";
+                      << "' was lost when the unclosed file was collected: " << systemFailureReason(errno) << "\n";
     }
     FileVal(const FileVal&) = delete;
     FileVal& operator=(const FileVal&) = delete;
@@ -211,8 +217,9 @@ public:
     void close() {
         if (!stream.is_open()) return;
         stream.clear();
+        errno = 0;
         stream.close();
-        if (stream.fail()) throw KiritoError("write failed: " + path);
+        if (stream.fail()) throwWriteFailed(path, errno);
     }
 
     // Iterating a file yields its remaining lines (so `for line in f:` works). Lazily — one line per
@@ -363,7 +370,7 @@ inline std::unique_ptr<FileVal> openFileOrThrow(const std::string& path, std::io
         throw KiritoError("could not open file '" + path + "': it is a directory");
     errno = 0;            // the C library's open sets it on failure
     auto f = std::make_unique<FileVal>(path, flags, binary);
-    if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "': " + openFailureReason(errno));
+    if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "': " + systemFailureReason(errno));
     return f;
 }
 

@@ -1,1 +1,78 @@
 r9_builtins_err: 320 checks passed
+threw: cannot convert String to Integer: '3.14'
+threw: cannot convert String to Integer: 'hello'
+threw: cannot convert 'None' to Integer
+threw: cannot convert 'List' to Integer
+threw: Integer() missing required argument 'x'
+threw: cannot convert String to Float: 'hello'
+threw: cannot convert 'None' to Float
+threw: cannot convert 'List' to Float
+threw: Float() missing required argument 'x'
+threw: String() missing required argument 'x'
+threw: List() argument must be iterable, got 'Integer'
+threw: unhashable type 'List'
+threw: Set() argument must be iterable, got 'Integer'
+threw: Dict() argument must be iterable of pairs, got 'Integer'
+threw 2 times: Dict() items must be [key, value] pairs
+threw: negative count
+threw 2 times: Bytes() element out of range (0..255)
+threw: fromhex: odd-length hex string
+threw 2 times: fromhex: non-hex digit
+threw: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
+threw: unknown type 'UNKNOWN_TYPE_ZZZ' in isinstance (name a built-in type or a class that exists)
+threw 2 times: isinstance second argument must be a class, a built-in type, or a type-name String
+threw: type 'Integer' has no length
+threw: type 'Float' has no length
+threw: type 'Bool' has no length
+threw: type 'None' has no length
+threw: type 'Function' has no length
+threw: range step cannot be zero
+threw 4 times: range expects Integers
+threw: type 'Integer' is not iterable
+threw: type 'None' is not iterable
+threw: type 'None' is not callable
+threw 2 times: type 'Integer' is not callable
+threw: type 'Integer' is not iterable
+threw: reversed expects an iterable, got 'Integer'
+threw: reversed expects an iterable, got 'None'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: sorted() argument is not iterable, got 'Integer'
+threw: sorted() argument is not iterable, got 'None'
+threw 2 times: sum expects numbers
+threw: sum() argument is not iterable, got 'Integer'
+threw: sum() argument is not iterable, got 'None'
+threw: min() arg is an empty sequence
+threw: max() arg is an empty sequence
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: min() argument is not iterable, got 'None'
+threw: all expects an iterable, got 'Integer'
+threw: any expects an iterable, got 'None'
+threw 3 times: abs expects a number
+threw: cannot round infinity to Integer
+threw: cannot round NaN to Integer
+threw 2 times: round expects a number
+threw: round ndigits must be an Integer
+threw: integer division by zero
+threw: float division by zero
+threw: type 'String' does not support the binary operator '//' with 'Integer'
+threw: type 'None' does not support the binary operator '//' with 'Integer'
+threw: pow exponent must be non-negative with a modulus
+threw: pow modulus must be non-zero
+threw: pow modulus must be positive
+threw: pow base must be Integer with 3 args
+threw: bin expects an Integer
+threw: oct expects an Integer
+threw: hex expects an Integer
+threw 2 times: ord expects a single character
+threw: ord expects a String
+threw 2 times: chr argument out of Unicode range
+threw: bitand: a must be an Integer or Bits
+threw: bitand: b must be an Integer or Bits
+threw 2 times: bitnot: a must be an Integer or Bits
+threw: shl: negative shift count
+threw: shr: negative shift count
+threw: shl: a must be an Integer or Bits
+threw: shl: n must be an Integer
+threw: unknown format type 'Q'
+threw: format: precision not allowed for integer type 'd'
+threw 2 times: format type 'd' needs an Integer

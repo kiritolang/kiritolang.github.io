@@ -174,7 +174,9 @@ public:
     Shape shape;
     std::vector<T> data;  // contiguous, row-major (a future device backend would own this buffer)
 
-    Tensor() = default;
+    // No default constructor: a shape {} with no element would break the size invariant (at({}) would read past
+    // the buffer). Say which tensor: Tensor<T>(Shape{}) is the scalar 0, Tensor<T>(Shape{0}) the empty one.
+    Tensor() = delete;
     explicit Tensor(Shape s, T fill = T{}) : shape(std::move(s)), data(checkedNumel(shape), fill) {}
     Tensor(Shape s, std::vector<T> d) : shape(std::move(s)), data(std::move(d)) {
         // checkedNumel (not plain numel) so the data ctor enforces the rank/size caps too — this is
@@ -295,6 +297,9 @@ template <class T> Tensor<T> div(const Tensor<T>& a, const Tensor<T>& b) {
     });
 }
 template <class T> Tensor<T> scalarOp(const Tensor<T>& a, T s, char op) {
+    // Checked up front, so an empty tensor refuses a bad operator too.
+    if (op != '+' && op != '-' && op != '*' && op != '/')
+        throw TensorError(std::string("scalarOp: unknown operator '") + op + "'");
     return mapUnary(a, [s, op](T x) -> T {
         switch (op) {
             case '+': { return x + s; } break;
@@ -449,9 +454,15 @@ double maxAbsElem(const Tensor<T>& t) {
     return m;
 }
 
+// How luFactor decides that a matrix is singular. `solve` and `inverse` need a usable factorization, so a pivot
+// below kSingularTolerance × the largest element magnitude counts as zero (dividing by it would only amplify
+// rounding noise). `determinant` is the product of the pivots, NumPy's rule: only an exactly zero pivot makes it 0.
+enum class Singularity { Tolerant, ExactZeroOnly };
+inline constexpr double kSingularTolerance = 1e-15;
+
 // PA = LU by Gaussian elimination with partial pivoting, packed into one row-major n×n buffer (L's unit
 // diagonal is implied). pivotRow[k] is the row swapped with row k at step k. When `singular`, elimination
-// stopped at the first pivot that is negligible next to the largest element, and the rest is unspecified.
+// stopped at the first pivot that counts as zero under `rule`, and the rest is unspecified.
 template <class T>
 struct LU {
     std::size_t n = 0;
@@ -462,7 +473,7 @@ struct LU {
 
 // O(n^3). Precondition: `t` is a square 2-D tensor.
 template <class T>
-LU<T> luFactor(const Tensor<T>& t) {
+LU<T> luFactor(const Tensor<T>& t, Singularity rule = Singularity::Tolerant) {
     const std::size_t n = t.shape[0];
     LU<T> f{n, t.data, std::vector<std::size_t>(n), false};
     std::vector<T>& a = f.a;
@@ -471,14 +482,15 @@ LU<T> luFactor(const Tensor<T>& t) {
     // satisfy `pmag < tol` and wrongly pass for singular before the non-finite pivot is ever reached. Reject
     // it up front (a NaN element is still caught later when it propagates into a pivot).
     if (!std::isfinite(scale)) throw TensorError("matrix contains a non-finite value (inf or NaN)");
-    const double tol = (scale > 0.0 ? scale : 1.0) * 1e-15;  // scale-relative singularity threshold
+    const double tol = rule == Singularity::ExactZeroOnly ? 0.0
+                                                         : (scale > 0.0 ? scale : 1.0) * kSingularTolerance;
     for (std::size_t k = 0; k < n; ++k) {
         std::size_t piv = k;
         for (std::size_t i = k + 1; i < n; ++i)
             if (std::abs(a[i * n + k]) > std::abs(a[piv * n + k])) piv = i;
         const double pmag = std::abs(a[piv * n + k]);   // |pivot| is real for both real and complex T
         if (!std::isfinite(pmag)) throw TensorError("matrix contains a non-finite value (inf or NaN)");
-        if (pmag < tol) { f.singular = true; return f; }
+        if (pmag < tol || pmag == 0.0) { f.singular = true; return f; }
         f.pivotRow[k] = piv;
         if (piv != k)
             for (std::size_t j = 0; j < n; ++j) std::swap(a[k * n + j], a[piv * n + j]);
@@ -514,7 +526,9 @@ Tensor<T> luSolve(const LU<T>& f, Tensor<T> b) {
 template <class T>
 T determinant(const Tensor<T>& t) {
     if (t.ndim() != 2 || t.shape[0] != t.shape[1]) throw TensorError("determinant requires a square 2-D tensor");
-    const LU<T> f = luFactor(t);
+    // The running product is a Float: pivots of extreme magnitude can overflow it to inf or underflow it to 0.0,
+    // as in NumPy (det(diag(1e200, 1e200)) is inf, det(diag(1e-200, 1e-200)) is 0.0).
+    const LU<T> f = luFactor(t, Singularity::ExactZeroOnly);
     if (f.singular) return T{};
     T det = T{1};
     for (std::size_t k = 0; k < f.n; ++k) {
@@ -648,7 +662,7 @@ Tensor<T> takeAxis0(const Tensor<T>& t, const std::vector<std::int64_t>& idx) {
     for (std::size_t i = 0; i < idx.size(); ++i) {
         std::int64_t r = idx[i];
         if (r < 0) r += dim;   // NumPy-style: negatives count from the end, like scalar/slice indexing
-        if (r < 0 || toSize(r) >= t.shape[0]) throw TensorError("index out of range");
+        if (r < 0 || static_cast<std::uint64_t>(r) >= t.shape[0]) throw TensorError("index out of range");
         std::copy(t.data.begin() + static_cast<std::ptrdiff_t>(r) * static_cast<std::ptrdiff_t>(block),
                   t.data.begin() + (static_cast<std::ptrdiff_t>(r) + 1) * static_cast<std::ptrdiff_t>(block),
                   out.data.begin() + static_cast<std::ptrdiff_t>(i) * static_cast<std::ptrdiff_t>(block));
@@ -702,7 +716,13 @@ template <class T>
 Tensor<T> kron(const Tensor<T>& a, const Tensor<T>& b) {
     if (a.ndim() != 2 || b.ndim() != 2) throw TensorError("kron requires two 2-D tensors");
     std::size_t ar = a.shape[0], ac = a.shape[1], br = b.shape[0], bc = b.shape[1];
-    Tensor<T> out(Shape{ar * br, ac * bc});
+    // Each extent is checked before it is multiplied: on a 32-bit size_t two zero-size inputs of 2**26 rows would
+    // wrap to an empty {0, 0} result instead of being refused like any other shape past kMaxElems.
+    const auto extent = [](std::size_t x, std::size_t y) {
+        if (y != 0 && x > kMaxElems / y) throw TensorError("Tensor too large");
+        return x * y;
+    };
+    Tensor<T> out(Shape{extent(ar, br), extent(ac, bc)});
     for (std::size_t i = 0; i < ar; ++i)
         for (std::size_t j = 0; j < ac; ++j)
             for (std::size_t k = 0; k < br; ++k)

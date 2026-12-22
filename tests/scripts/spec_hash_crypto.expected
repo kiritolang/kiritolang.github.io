@@ -1,1 +1,3 @@
+throws: hmac key expects a String or Bytes
+throws: comparedigest a expects a String or Bytes
 OK hash_crypto

@@ -1,1 +1,1 @@
-base must be between 2 and 36
+cov_int_fromstring_base.ki:1:33: error: fromstring: base must be between 2 and 36

@@ -5,3 +5,65 @@ seeded shuffle: [6, 4, 1, 7, 2, 8, 5, 3]
 seeded sample: [9, 5, 4, 7]
 checks: 224
 OK r4_math_sys
+threw: floor: cannot convert infinity to Integer
+threw: ceil: cannot convert NaN to Integer
+threw: sqrt: math domain error (got -1.0)
+threw 2 times: log: math domain error (argument must be > 0)
+threw: log2: math domain error (got 0.0)
+threw: log10: math domain error (got 0.0)
+threw: log1p: math domain error (got -1.0)
+threw: log1p: math domain error (got -2.0)
+threw 3 times: log: math domain error (base must be > 0 and != 1)
+threw: asin: math domain error (got 2.0)
+threw: asin: math domain error (got -2.0)
+threw: acos: math domain error (got 2.0)
+threw: acos: math domain error (got -2.0)
+threw: acosh: math domain error (got 0.0)
+threw: acosh: math domain error (got 0.5)
+threw: atanh: math domain error (got 1.0)
+threw: atanh: math domain error (got -1.0)
+threw: atanh: math domain error (got 2.0)
+threw: gamma: math domain error (got 0.0)
+threw: gamma: math domain error (got -2.0)
+threw: lgamma: math domain error (got 0.0)
+threw: lgamma: math domain error (got -1.0)
+threw: a negative base cannot be raised to a fractional power
+threw: zero cannot be raised to a negative power
+threw: fmod: math domain error (divisor is zero)
+threw: lcm result too large for Integer
+threw: factorial result too large for Integer
+threw: factorial is not defined for negatives
+threw: factorial expects an Integer
+threw 2 times: comb/perm require non-negative Integers
+threw: comb/perm result too large for Integer
+threw: comb/perm require non-negative Integers
+threw: prod result too large for Integer
+threw: prod expects numbers
+threw: sqrt x expected a number, got 'String'
+threw: sqrt x expected a number, got 'Bool'
+threw: gcd expects Integers
+threw: comb expects Integers
+threw: randint: empty range
+threw 2 times: randrange: empty range
+threw: randrange: step must not be zero
+threw: randrange() missing required argument 'stop'
+threw: choice from empty sequence
+threw: shuffle requires a List
+threw 2 times: sample: k out of range
+threw 2 times: expovariate: lambda must be positive and finite
+threw: randint a expected Integer, got 'String'
+threw: Random seed expected Integer, got 'Float'
+threw: sleep expected a number, got 'String'
+threw: DateTime: epoch 3093496444800 is out of representable range (year 99999)
+threw: make component expected Integer, got 'String'
+threw: format expects a String
+threw: diff expects a DateTime
+threw: add/sub expects a number of seconds
+threw 6 times: strptime: text does not match format
+threw: datetime: cannot convert NaN to a timestamp
+threw: DateTime: epoch 999999999999999 is out of representable range (year 31690708)
+threw: getenv expected String, got 'Integer'
+threw: setenv expected String, got 'Integer'
+threw: unsetenv expected String, got 'Integer'
+threw: join expected at least one path component
+threw: join expected String, got 'Integer'

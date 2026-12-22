@@ -42,7 +42,7 @@ discard io.setstdout(io.originalstdout)
 assert dcap.getvalue() == "default\n", "no stream= uses the current stdout"
 
 # --- stream= a real file round-trips ---
-var fp = path.join(path.getcwd(), "kirito_stream_kw.tmp")
+var fp = path.join(path.gettempdir(), "kirito_stream_kw.tmp")   # never the working directory (the checkout)
 var f = io.open(fp, "w")
 io.print("file line", stream=f)
 io.write("more", stream=f)
@@ -69,6 +69,7 @@ var threw = False
 try:
     io.print("x", bogus=1)
 catch as e:
+    io.print(e)
     threw = True
 assert threw, "unknown keyword to print is rejected"
 
@@ -77,6 +78,7 @@ var threw2 = False
 try:
     io.print("x", stream=42)
 catch as e:
+    io.print(e)
     threw2 = True
 assert threw2, "stream= to a non-stream object throws"
 

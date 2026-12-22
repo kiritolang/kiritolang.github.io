@@ -25,6 +25,32 @@ static std::string run1(bool inlining, const std::string& src) {
     catch (const std::exception& e) { return std::string("STD:") + e.what(); }
 }
 
+// The same source run by evalIn in a scope that is not a module (its top-level names are read by name), under a
+// parent scope that binds `base` and `fromparent` (read by name from the chain): the inliner splices bodies that read
+// such names, so these must agree on and off too. A body the module run also refuses to inline (the guarantee
+// error, which --no-inline turns into a call) is skipped as the module comparison skips it.
+static std::string runEval(bool inlining, const std::string& src) {
+    KiritoVM vm;
+    vm.setInliningEnabled(inlining);
+    RootScope rs(vm);
+    Handle parent = rs.add(vm.newScope(vm.global()));
+    static_cast<EnvValue&>(vm.arena().deref(parent)).define(vm.arena(), "base", vm.makeInt(3));
+    static_cast<EnvValue&>(vm.arena().deref(parent)).define(vm.arena(), "fromparent", vm.makeInt(41));
+    Handle scope = rs.add(vm.newScope(parent));
+    try { return vm.stringify(vm.evalIn(src, scope)); }
+    catch (const KiritoError& e) { return std::string("ERR:") + e.what(); }
+    catch (const std::exception& e) { return std::string("STD:") + e.what(); }
+}
+static int evalMismatches = 0, evalCompared = 0;
+static void evalAgrees(const std::string& src, const std::string& moduleInlined) {
+    const std::string on = runEval(true, src), off = runEval(false, src);
+    if (on.find("InlineFunction") != std::string::npos && moduleInlined.find("InlineFunction") != std::string::npos)
+        return;   // a guarantee error the module run gives as well: --no-inline makes it a call in both
+    ++evalCompared;
+    if (on != off && ++evalMismatches <= 3)
+        std::printf("eval-scope mismatch:\n%s\n-- on: %s\n-- off: %s\n", src.c_str(), on.c_str(), off.c_str());
+}
+
 int main() {
     // ---- property/fuzz: randomly assemble small programs mixing inlinable literals, const-bound-local
     //      helpers, map/filter fusion, captures, shadowing, and non-inlinable shapes; assert inline
@@ -35,7 +61,7 @@ int main() {
         auto pick = [&](std::initializer_list<const char*> xs) {
             auto it = xs.begin(); std::advance(it, rng() % xs.size()); return std::string(*it);
         };
-        int mismatches = 0;
+        int mismatches = 0, completed = 0;
         for (int iter = 0; iter < 400; ++iter) {
             // a random pure expression over the loop variable `e` and a captured `base`
             std::string expr = pick({"e", "e * e", "e + base", "e - 1", "e * 2 + base", "len(String(e))",
@@ -65,9 +91,14 @@ int main() {
                                    // read the capture per element (closure-by-reference), not once
                 src += "var out = []\nfor x in map(Function(e): return " + expr + ", range(5)):\n"
                        " base = base + 1\n out.append(x)\nout";
-            if (run1(true, src) != run1(false, src)) ++mismatches;
+            const std::string inlined = run1(true, src);
+            if (inlined != run1(false, src) && ++mismatches == 1) std::printf("first shape mismatch:\n%s\n", src.c_str());
+            if (inlined.rfind("ERR:", 0) != 0 && inlined.rfind("STD:", 0) != 0) ++completed;
+            evalAgrees(src, inlined);
+            evalAgrees(src.substr(src.find('\n') + 1), inlined);   // without its `var base`: the parent's, by name
         }
         CHECK(mismatches == 0);
+        CHECK(completed == 400);   // every generated shape is a valid program; one that throws compares nothing
     }
 
     // ---- name-collision fuzz: helpers, parameters, locals and loop variables all draw their names from
@@ -109,6 +140,7 @@ int main() {
             if (inlined != run1(false, src)) {
                 if (++mismatches == 1) std::printf("first collision mismatch:\n%s\n", src.c_str());
             }
+            evalAgrees(src, inlined);
             if (inlined.rfind("ERR:", 0) != 0) ++completed;
         }
         CHECK(mismatches == 0);
@@ -183,6 +215,7 @@ int main() {
             const std::string inlined = run1(true, src), called = run1(false, src);
             if ((inlined != called || called != run1(false, program(true))) && ++mismatches == 1)
                 std::printf("first control-flow mismatch:\n%s\n", src.c_str());
+            evalAgrees(src, inlined);
             if (inlined.rfind("ERR:", 0) != 0) ++completed;
         }
         CHECK(mismatches == 0);
@@ -293,6 +326,7 @@ int main() {
             for (const auto& n : pool) if (!declared.count(n)) src += "var " + n + " = 0\n";
             src += "log";
             const std::string inlined = run1(true, src), called = run1(false, src);
+            evalAgrees(src, inlined);
             if (inlined.find("InlineFunction") != std::string::npos) continue;   // the guarantee: an error, never a call
             if (called.rfind("ERR:", 0) != 0) ++completed;
             if (inlined != called && ++mismatches == 1)
@@ -302,6 +336,10 @@ int main() {
         CHECK(completed > 1000);
         std::printf("binding fuzz: %d mismatches, %d completed\n", mismatches, completed);
     }
+
+    CHECK(evalMismatches == 0);
+    CHECK(evalCompared > 3000);
+    std::printf("eval-scope differential: %d mismatches of %d compared\n", evalMismatches, evalCompared);
 
     // (GC soak — inlined bodies / fused loops / hidden $inl/$cmb slots keeping every intermediate handle
     // rooted — is exercised at the user-code layer by the `--gc-threshold 1` .ki soak tests

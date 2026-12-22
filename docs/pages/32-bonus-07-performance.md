@@ -103,7 +103,9 @@ An inlined call costs no frame and no scope. The compiler inlines a `Function` c
   times. An inlined operation is about one instruction, so ordinary helpers stay far below the limit.
 
 The body may read its parameters, globals, and variables it captures. A captured variable is read at the call, so a
-closure over a changing variable stays correct. The inlined body never sees the caller's other variables.
+closure over a changing variable stays correct. A name the run time looks up by name (one an embedder's `evalIn` scope
+or a scope above it binds, or a `registerGlobal` name) is read by name at the call, as the call would read it. The
+inlined body never sees the caller's other variables.
 
 Three kinds of built-in calls take a function that meets the same conditions into their own loop. It may be a literal, or
 a name that could be called inline at that point; its parameters after the first need defaults:

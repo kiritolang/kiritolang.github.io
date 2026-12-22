@@ -1,1 +1,23 @@
-r7_kimods_b: 351 checks passed
+r7_kimods_b: 352 checks passed
+threw: invalid base64: data after padding
+threw: invalid base64 character: '_'
+threw: invalid base64 character: '*'
+threw: invalid base64 character: '.'
+threw 2 times: invalid base64: a lone trailing character (invalid length)
+threw: invalid base64: truncated or corrupted input
+threw: unknown option: --bogus
+threw: missing required argument: <name>
+threw: option --count expects an integer, got 'notint'
+threw: option --rate expects a number, got 'notnum'
+threw: option --count requires a value
+threw: unknown option: -z
+threw: option -c requires a value
+threw: invalid version '01.02.03': numeric identifier '01' has a leading zero
+threw: invalid version '1.2': need MAJOR.MINOR.PATCH
+threw: invalid version '1.2.3.4': need MAJOR.MINOR.PATCH
+threw: invalid version '1.x.0': non-numeric core
+threw: invalid version 'garbage': need MAJOR.MINOR.PATCH
+threw: invalid version '-1.0.0': need MAJOR.MINOR.PATCH
+threw: invalid version '1.0.0-': empty prerelease identifier
+threw: inc: release must be major/minor/patch, got 'prerelease'
+threw: inc: release must be major/minor/patch, got 'bogus'

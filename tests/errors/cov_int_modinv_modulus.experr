@@ -1,1 +1,1 @@
-modulus must be >= 2
+cov_int_modinv_modulus.ki:1:29: error: modinv: modulus must be >= 2

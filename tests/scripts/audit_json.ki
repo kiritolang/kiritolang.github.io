@@ -64,27 +64,27 @@ var caught = Function(fn):
         return String(e)
 
 # trailing characters
-io.print("trailing:" if "trailing" in caught(Function(): return json.parse("1 2")) else "BAD")
+io.print("trailing:", caught(Function(): return json.parse("1 2")))
 # trailing comma in array
-io.print("trail-comma:" if "unexpected" in caught(Function(): return json.parse("[1,2,]")) else "BAD")
+io.print("trail-comma:", caught(Function(): return json.parse("[1,2,]")))
 # leading + sign
-io.print("plus:" if "unexpected" in caught(Function(): return json.parse("+1")) else "BAD")
+io.print("plus:", caught(Function(): return json.parse("+1")))
 # unterminated string
-io.print("unterm:" if "unterminated" in caught(Function(): return json.parse("\"abc")) else "BAD")
+io.print("unterm:", caught(Function(): return json.parse("\"abc")))
 # bad \ escape
-io.print("badesc:" if "bad escape" in caught(Function(): return json.parse("\"\\q\"")) else "BAD")
+io.print("badesc:", caught(Function(): return json.parse("\"\\q\"")))
 # bad \u escape (non-hex)
-io.print("badu:" if "invalid \\u" in caught(Function(): return json.parse("\"\\uZZZZ\"")) else "BAD")
+io.print("badu:", caught(Function(): return json.parse("\"\\uZZZZ\"")))
 # missing colon in object
-io.print("nocolon:" if "':'" in caught(Function(): return json.parse("{\"a\" 1}")) else "BAD")
+io.print("nocolon:", caught(Function(): return json.parse("{\"a\" 1}")))
 # non-string key (numeric)
-io.print("intkey:" if "expected string key" in caught(Function(): return json.parse("{1:2}")) else "BAD")
+io.print("intkey:", caught(Function(): return json.parse("{1:2}")))
 # high surrogate + non-low \u: the unpaired high surrogate -> U+FFFD, the following escape re-parses
 io.print("subhi:" if json.parse("\"\\uD83D\\u0041\"") == chr(65533) + "A" else "BAD")
 # all-whitespace
-io.print("ws:" if "unexpected" in caught(Function(): return json.parse("   ")) else "BAD")
+io.print("ws:", caught(Function(): return json.parse("   ")))
 # invalid literal
-io.print("inv:" if "invalid" in caught(Function(): return json.parse("tru")) else "BAD")
+io.print("inv:", caught(Function(): return json.parse("tru")))
 
 # ---- nesting too deep (doc'd impl guard) -------------------------------------------------------
 var deep = ""
@@ -92,16 +92,16 @@ var i = 0
 while i < 2000:
     deep = deep + "["
     i = i + 1
-io.print("deep:" if "deep" in caught(Function(): return json.parse(deep)) else "BAD")
+io.print("deep:", caught(Function(): return json.parse(deep)))
 
 # ---- stringify rejects cyclic structures -------------------------------------------------------
 var cyc = [1, 2]
 cyc.append(cyc)
-io.print("cyc:" if "cyclic" in caught(Function(): return json.stringify(cyc)) else "BAD")
+io.print("cyc:", caught(Function(): return json.stringify(cyc)))
 
 # ---- stringify rejects unserializable types ----------------------------------------------------
-io.print("set:" if "Set" in caught(Function(): return json.stringify({1, 2})) else "BAD")
-io.print("fn:" if "Function" in caught(Function(): return json.stringify(io.print)) else "BAD")
+io.print("set:", caught(Function(): return json.stringify({1, 2})))
+io.print("fn:", caught(Function(): return json.stringify(io.print)))
 
 # ---- large integer overflows into Float --------------------------------------------------------
 io.print(json.parse("999999999999999999999999"))   # too big for int64

@@ -1,1 +1,1 @@
-modpow: negative exponent
+cov_int_modpow_negexp.ki:1:29: error: modpow: negative exponent

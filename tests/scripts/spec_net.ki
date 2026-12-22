@@ -38,6 +38,7 @@ for thunk in [Function(): return net.urlencode("not a dict"), Function(): return
     try:
         discard thunk()
     catch as e:
+        io.print("refused:", e)
         thrown = thrown + 1
 assert thrown == 2, "net helpers reject bad argument types"
 

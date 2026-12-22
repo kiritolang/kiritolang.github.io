@@ -1,1 +1,1 @@
-gzip: bad magic
+surf_lib_13.ki:3:21: error: gzip: bad magic (not a gzip stream)

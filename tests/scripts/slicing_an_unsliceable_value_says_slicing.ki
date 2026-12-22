@@ -5,8 +5,7 @@ var io = import("io")
 class Plain:
     var x = 1
 var f = Function(): return 1
-var lazy = [enumerate("ab"), map(Function(x): return x, [1]), filter(Function(x): return x, [1]), zip([1], [2]),
-    reversed([1, 2])]
+var lazy = [enumerate("ab"), map(Function(x): return x, [1]), filter(Function(x): return x, [1]), zip([1], [2])]
 for v in lazy + [Plain, f, import("io"), io.stdout, 5, 2.5, True, None, {1, 2}, Plain()]:
     try:
         io.print(v[0:1])
@@ -16,3 +15,5 @@ for v in lazy + [Plain, f, import("io"), io.stdout, 5, 2.5, True, None, {1, 2}, 
         io.print(v[0])
     catch as e:
         io.print("index:", e)
+# reversed is not lazy: it returns a List (08-builtins.md), which slices and indexes.
+io.print(reversed([1, 2])[0:1], reversed([1, 2])[0])

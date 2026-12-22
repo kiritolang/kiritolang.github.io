@@ -1,1 +1,2 @@
 isinstance second argument must be a class
+isinstance_bad_type.ki:1:19: error: isinstance second argument must be a class, a built-in type, or a type-name String

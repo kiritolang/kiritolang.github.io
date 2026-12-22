@@ -1,1 +1,1 @@
-format expects a String
+time_format_type.ki:3:26: error: format expects a String

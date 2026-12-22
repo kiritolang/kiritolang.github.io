@@ -16,6 +16,13 @@ var check = Function(label, got, want):
         fails = fails + 1
         io.print("FAIL:", label, "got", got, "want", want)
 
+var rejection = Function(thunk):
+    try:
+        discard thunk()
+        return "NO ERROR"
+    catch as e:
+        return String(e)
+
 # roundtrip a value through BOTH codecs, returning [textResult, binResult]
 var both = Function(v):
     return [serialize.loads(serialize.dumps(v)), dump.loads(dump.dumps(v))]
@@ -32,6 +39,25 @@ var adder = Function(x): return x + base
 var ad = both(adder)
 check("text closure", ad[0](5), 105)
 check("dump closure", ad[1](5), 105)
+# by value means a snapshot taken at dumps: rebinding the captured name afterwards changes the live closure only
+var adderBlob = dump.dumps(adder)
+var adderText = serialize.dumps(adder)
+base = 200
+check("live closure sees the rebinding", adder(5), 205)
+check("dump closure keeps the snapshot", dump.loads(adderBlob)(5), 105)
+check("text closure keeps the snapshot", serialize.loads(adderText)(5), 105)
+# a captured container is copied, not shared: the loaded closure's list is a different object
+var makeBox = Function():
+    var box = [1]
+    return Function(): return box
+var boxGetter = makeBox()
+var boxCopy = dump.loads(dump.dumps(boxGetter))
+boxCopy().append(2)
+check("captured container is copied", [boxGetter(), boxCopy()], [[1], [1, 2]])
+# a '#' inside a string literal of the body is text, not a comment: it travels
+var hashy = Function(): return "a # b" + '#' + """c # d"""
+check("hash inside strings travels (dump)", dump.loads(dump.dumps(hashy))(), "a # b#c # d")
+check("hash inside strings travels (text)", serialize.loads(serialize.dumps(hashy))(), "a # b#c # d")
 
 # --- self-recursion (the function refers to itself) ---
 var fib = Function(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
@@ -98,6 +124,18 @@ class Pong:
     var go = Function(self, n): return n + 100 if n <= 0 else Ping().go(n - 1)
 check("mutual class recursion", dump.loads(dump.dumps(Ping))().go(5), 100)
 
+# --- a function bound with `var f = InlineFunction(...)` is an ordinary function value, so it travels too (it
+#     loads as a plain function: the inline guarantee is about the direct calls where it was defined) ---
+var inc = InlineFunction(x): return x + 1
+check("bound InlineFunction direct call", inc(1), 2)
+check("bound InlineFunction round-trips (dump)", dump.loads(dump.dumps(inc))(41), 42)
+check("bound InlineFunction round-trips (text)", serialize.loads(serialize.dumps(inc))(41), 42)
+var usesInc = Function(x): return inc(x) * 10
+check("a function calling a bound InlineFunction round-trips", dump.loads(dump.dumps(usesInc))(1), 20)
+var typedInc = InlineFunction(x: Integer) -> Integer: return x + 1
+check("its annotations still apply after loading", rejection(Function(): return dump.loads(dump.dumps(typedInc))("s")),
+      "argument 'x' must be Integer, got String")
+
 # --- a reconstructed function is itself re-serializable (round-trip of a round-trip) ---
 var once = dump.loads(dump.dumps(square))
 check("re-serializable", serialize.loads(serialize.dumps(once))(4), 16)
@@ -130,16 +168,12 @@ check("class source drops trailing comments", "stowaway comment" in cblob, False
 check("commented class still round-trips", dump.loads(dump.dumps(Tagged))().kind(), "tag")
 
 # --- native/built-in functions and live resources are NOT serializable (clear, catchable error) ---
-var rejected = 0
-try:
-    discard dump.dumps(len)
-catch as e:
-    rejected = rejected + 1
-try:
-    discard serialize.dumps(io.BytesIO())
-catch as e:
-    rejected = rejected + 1
-check("non-serializable rejected", rejected, 2)
+check("dump of a builtin", rejection(Function(): return dump.dumps(len)),
+      "cannot dump a native/built-in function 'len' (only Kirito-defined functions are serializable; a module reconnects by import)")
+check("serialize of a module function", rejection(Function(): return serialize.dumps(io.print)),
+      "cannot serialize a native/built-in function 'print' (only Kirito-defined functions are serializable; a module reconnects by import)")
+check("serialize of a live resource", rejection(Function(): return serialize.dumps(io.BytesIO())),
+      "cannot serialize type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)")
 
 if fails == 0:
     io.print("ALL SERIALIZE TESTS PASSED (" + String(checks) + " checks)")

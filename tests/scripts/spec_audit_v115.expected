@@ -1,1 +1,6 @@
+throws: math domain error (polar requires finite modulus and angle)
+throws: math domain error (polar requires finite modulus and angle)
+throws: zero-size reduction: cannot reduce over an empty axis
+throws: invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
+throws: invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)
 OK audit-v115

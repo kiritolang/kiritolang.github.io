@@ -1,1 +1,2 @@
 an InlineFunction literal cannot be used as a value
+inlinefn_value_pass.ki:2:15: error: an InlineFunction literal cannot be used as a value (it must be called directly, or bound with `var f = InlineFunction(...)` to a name that is never bound again) — use Function for a first-class function value

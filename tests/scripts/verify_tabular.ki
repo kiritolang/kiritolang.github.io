@@ -332,10 +332,10 @@ assert raises_msg(Function(): return tb.DataFrame([[1, 2], [3, 4]], columns = ["
                   "columns= has 3 names but the rows are 2 wide"), "too many column names throws"
 
 # ============================================================ HARDENING
-assert raises(Function(): return df["nonexistent"]), "missing column raises"
+assert raises_msg(Function(): return df["nonexistent"], "Dict has no key 'nonexistent'"), "missing column raises"
 assert raises_msg(Function(): return tb.merge(orders, products, on = "product_id", how = "bogus"), "how must be one of"), "bad merge how throws"
 assert raises_msg(Function(): return orders.merge(products, "product_id", "bogus"), "how must be one of"), "bad how via DataFrame.merge throws"
-assert raises(Function(): return gdf.groupby("dept").agg({"salary": "bogus"})), "unknown reducer in agg raises"
+assert raises_msg(Function(): return gdf.groupby("dept").agg({"salary": "bogus"}), "agg: unknown reduction 'bogus' for column 'salary' (expected sum/mean/min/max/std/count/median)"), "unknown reducer in agg raises"
 
 # ============================================================ Series.all()/any() (now implemented)
 # docs (10-stdlib.md) present s.all()/s.any() as the way to reduce a boolean Series to a scalar.
@@ -346,6 +346,6 @@ assert tb.Series([False, False]).any() == False, "Series.any() all-false"
 assert tb.Series([]).all() == True and tb.Series([]).any() == False, "Series all/any empty (vacuous)"
 assert (tb.Series([10, 30, 20]) > 25).any() == True and (tb.Series([10, 30, 20]) > 25).all() == False, "all/any on a comparison mask"
 # a DataFrame has no arithmetic operators (docs: 'operated on per-column'); df + 1 raises.
-assert raises(Function(): return df + 1), "DataFrame arithmetic operator not implemented"
+assert raises_msg(Function(): return df + 1, "'DataFrame' has no operator '_add_'"), "DataFrame arithmetic operator not implemented"
 
 io.print("OK tabular")

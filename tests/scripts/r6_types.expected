@@ -1,1 +1,57 @@
 r6_types: 361 checks passed
+threw: type 'Bool' does not support the binary operator '+' with 'Integer'
+threw: integer division by zero
+threw: integer modulo by zero
+threw: cannot convert String to Float: '1_000'
+threw: compare() expects a number, not 'String'
+threw: a negative base cannot be raised to a fractional power
+threw 2 times: index out of range
+threw: slice step cannot be zero
+threw: type 'Integer' does not support the binary operator '+' with 'String'
+threw: can only repeat String by an Integer
+threw: 'in <String>' requires a String, not 'Integer'
+threw: repeated String too large
+threw: empty separator
+threw 2 times: substring not found
+threw 2 times: format field must be an index
+threw: ljust fill must be a single character
+threw: empty separator
+threw: levenshtein expects a String or a List of Strings
+threw: type 'String' has no attribute 'capitalize'
+threw: type 'String' has no attribute 'title'
+threw: type 'String' has no attribute 'swapcase'
+threw: type 'String' has no attribute 'expandtabs'
+threw: Bytes index out of range
+threw: Bytes index must be Integer, not 'String'
+threw 2 times: Bytes() element out of range (0..255)
+threw: negative count
+threw: 'ascii' codec can't encode code point U+00E9
+threw: 'ascii' codec can't decode byte 0xff
+threw: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw: 'ascii' codec can't decode byte 0xc3
+threw: unknown encoding: 'bogus'
+threw: fromhex: odd-length hex string
+threw: fromhex: non-hex digit
+threw: Bytes apply: result must be a byte (0..255)
+threw: can only concatenate Bytes to Bytes, not 'String'
+threw: 'in <Bytes>' requires an Integer byte or a Bytes, not 'String'
+threw: repeated Bytes too large
+threw: index out of range
+threw: slice step cannot be zero
+threw: can only concatenate List to List, not 'Integer'
+threw: type 'List' does not support the binary operator '<' with 'Integer'
+threw: pop from empty List
+threw: pop index out of range
+threw: remove: value not in List
+threw: index: value not in List
+threw: unhashable type 'List'
+threw: remove: value not in Set
+threw: pop from an empty Set
+threw: Dict has no key 'z'
+threw: unhashable type 'List'
+threw: pop: key not found
+threw: key not found: z
+threw: popitem: dictionary is empty
+threw: update: each pair must have exactly 2 elements (key, value)
+threw: 'Bare' has no operator '_add_'
+threw: 'Bare' object is not indexable

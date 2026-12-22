@@ -1,1 +1,1 @@
-setenv failed
+setenv_bad_name.ki:4:11: error: setenv failed for 'bad=name'

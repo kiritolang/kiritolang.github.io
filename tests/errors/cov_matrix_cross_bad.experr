@@ -1,1 +1,1 @@
-cross expects a Matrix vector
+cov_matrix_cross_bad.ki:1:47: error: cross expects a Matrix vector

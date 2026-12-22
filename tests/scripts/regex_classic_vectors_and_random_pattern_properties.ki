@@ -1,0 +1,210 @@
+# The classic regular-expression vectors (Henry Spencer's suite -> PCRE -> CPython's re_tests, re-authored as
+# data, without the cases that need the excluded backreferences and lookaround), a few harder ones (empty-bodied
+# loops, deep nesting, pathological alternations) and everyday patterns: re.search must find a match exactly when
+# the vector says so, and its whole match must be the recorded text. CPython's re (with re.ASCII, since \w \d \s
+# are ASCII here) agrees with every vector but one: "(|a)*" on "aa", an empty-bodied repetition, where the docs
+# say Kirito matches "aa" and CPython "". Then the excluded constructs are refused with their messages, and 8000
+# random patterns over two small grammars must terminate, and each match must lie inside the subject, every group
+# inside the match, and the matched text must fullmatch the pattern again. (Moved from the C++ test
+# test_regex_corpus.cpp, which drove the internal engine; the regex module is the same engine.)
+var io = import("io")
+var re = import("regex")
+var cases = [
+    # --- literals & dot ---
+    ["abc", "abc", 0, True, "abc"],
+    ["abc", "xbc", 0, False, ""],
+    ["abc", "axc", 0, False, ""],
+    ["abc", "abx", 0, False, ""],
+    ["abc", "xabcy", 0, True, "abc"],
+    ["abc", "ababc", 0, True, "abc"],
+    ["", "", 0, True, ""],
+    ["", "abc", 0, True, ""],
+    ["a.c", "abc", 0, True, "abc"],
+    ["a.c", "axc", 0, True, "axc"],
+    ["a.b", "a\nb", 0, False, ""],   # . excludes newline
+    ["a.b", "a\nb", re.DOTALL, True, "a\nb"],   # ... unless DOTALL
+    # --- star ---
+    ["ab*c", "abc", 0, True, "abc"],
+    ["ab*bc", "abc", 0, True, "abc"],
+    ["ab*bc", "abbc", 0, True, "abbc"],
+    ["ab*bc", "abbbbc", 0, True, "abbbbc"],
+    ["a.*c", "axyzc", 0, True, "axyzc"],
+    ["a.*c", "axyzd", 0, False, ""],
+    [".*", "", 0, True, ""],
+    # --- plus ---
+    ["ab+bc", "abbc", 0, True, "abbc"],
+    ["ab+bc", "abc", 0, False, ""],
+    ["ab+bc", "abq", 0, False, ""],
+    ["ab+bc", "abbbbc", 0, True, "abbbbc"],
+    # --- question ---
+    ["ab?bc", "abbc", 0, True, "abbc"],
+    ["ab?bc", "abc", 0, True, "abc"],
+    ["ab?bc", "abbbbc", 0, False, ""],
+    ["ab?c", "abc", 0, True, "abc"],
+    ["colou?r", "color", 0, True, "color"],
+    ["colou?r", "colour", 0, True, "colour"],
+    # --- anchors ---
+    ["^abc$", "abc", 0, True, "abc"],
+    ["^abc$", "abcc", 0, False, ""],
+    ["^abc", "abcc", 0, True, "abc"],
+    ["^abc$", "aabc", 0, False, ""],
+    ["abc$", "aabc", 0, True, "abc"],
+    ["^", "abc", 0, True, ""],
+    ["$", "abc", 0, True, ""],
+    ["a$", "a\n", 0, True, "a"],   # $ matches before a final newline
+    # --- classes ---
+    ["a[bc]d", "abc", 0, False, ""],
+    ["a[bc]d", "abd", 0, True, "abd"],
+    ["a[b-d]e", "abd", 0, False, ""],
+    ["a[b-d]e", "ace", 0, True, "ace"],
+    ["a[b-d]", "aac", 0, True, "ac"],
+    ["a[-b]", "a-", 0, True, "a-"],   # '-' at end is literal
+    ["a[\\-b]", "a-", 0, True, "a-"],   # escaped '-'
+    ["a[]]b", "a]b", 0, True, "a]b"],   # ']' right after '[' is literal
+    ["a[^bc]d", "aed", 0, True, "aed"],
+    ["a[^bc]d", "abd", 0, False, ""],
+    ["a[^-b]c", "adc", 0, True, "adc"],
+    ["a[^-b]c", "a-c", 0, False, ""],
+    ["[a-zA-Z_][a-zA-Z0-9_]*", "_id9 = 1", 0, True, "_id9"],
+    ["[\\d]+", "ab12cd", 0, True, "12"],
+    ["[^\\d]+", "12ab34", 0, True, "ab"],
+    ["[\\w]+", "  hi_5!", 0, True, "hi_5"],
+    ["[\\s]+", "ab \t\ncd", 0, True, " \t\n"],
+    # --- alternation ---
+    ["a|b|c", "c", 0, True, "c"],
+    ["ab|cd", "abcd", 0, True, "ab"],
+    ["(cat|dog|bird)", "I have a dog", 0, True, "dog"],
+    ["a|ab", "abc", 0, True, "a"],   # leftmost-first
+    ["(a|b)*", "abba", 0, True, "abba"],
+    ["(a|b)+", "abab", 0, True, "abab"],
+    # --- bounded repeats ---
+    ["a{3}", "aaaa", 0, True, "aaa"],
+    ["a{2,4}", "aaaaa", 0, True, "aaaa"],
+    ["a{2,}", "aaaaa", 0, True, "aaaaa"],
+    ["a{0,2}", "aaa", 0, True, "aa"],
+    ["a{0}", "aaa", 0, True, ""],
+    ["a{2,3}?", "aaaa", 0, True, "aa"],   # lazy bounded
+    # --- greedy vs lazy ---
+    ["<.*>", "<a><b>", 0, True, "<a><b>"],
+    ["<.*?>", "<a><b>", 0, True, "<a>"],
+    ["a+?", "aaa", 0, True, "a"],
+    ["a*?b", "aaab", 0, True, "aaab"],
+    # --- word boundaries ---
+    ["\\bfoo\\b", "a foo b", 0, True, "foo"],
+    ["\\bfoo\\b", "afoob", 0, False, ""],
+    ["\\Bfoo\\B", "afoob", 0, True, "foo"],
+    ["\\bword", "a word", 0, True, "word"],
+    # --- escapes & metachars as literals ---
+    ["a\\.c", "a.c", 0, True, "a.c"],
+    ["a\\.c", "axc", 0, False, ""],
+    ["\\(\\d+\\)", "(42)", 0, True, "(42)"],
+    ["\\$\\d+", "$100", 0, True, "$100"],
+    ["\\\\", "a\\b", 0, True, "\\"],
+    ["\\x41+", "AAA", 0, True, "AAA"],   # \x41 == 'A'
+    ["a\\tb", "a\tb", 0, True, "a\tb"],
+    # --- case-insensitive ---
+    ["abc", "ABC", re.IGNORECASE, True, "ABC"],
+    ["[a-z]+", "Hello", re.IGNORECASE, True, "Hello"],
+    ["(?i)hello", "HeLLo", 0, True, "HeLLo"],
+    # --- multiline ---
+    ["(?m)^b", "a\nb\nc", 0, True, "b"],
+    ["(?m)c$", "a\nbc\nd", 0, True, "c"],
+    # --- groups don't change the whole match ---
+    ["(abc)+", "abcabc", 0, True, "abcabc"],
+    ["(?:abc)+", "abcabc", 0, True, "abcabc"],
+    ["(a)(b)(c)", "abc", 0, True, "abc"],
+    # --- difficult: empty-bodied loops must terminate AND match ---
+    ["(a*)*", "aaa", 0, True, "aaa"],
+    ["(a*)*", "", 0, True, ""],
+    ["(a?)*", "aaa", 0, True, "aaa"],
+    ["(a*)+", "aaa", 0, True, "aaa"],
+    ["(|a)*", "aa", 0, True, "aa"],
+    ["(a|)*", "aa", 0, True, "aa"],
+    ["(a*)(a*)", "aaa", 0, True, "aaa"],
+    # --- difficult: alternation that backtrackers choke on ---
+    ["(a+)+$", "aaaaaaaaaaaaaaaaX", 0, False, ""],
+    ["(x+x+)+y", "xxxxxxxxxxxxxxxx", 0, False, ""],
+    [".*.*.*.*.*=.*", "key=value", 0, True, "key=value"],
+    # --- realistic patterns ---
+    ["\\d{4}-\\d{2}-\\d{2}", "date 2024-06-07!", 0, True, "2024-06-07"],
+    ["\\d+\\.\\d+", "pi is 3.14159 ok", 0, True, "3.14159"],
+    ["https?://[\\w./]+", "see http://a.b/c here", 0, True, "http://a.b/c"],
+    ["[\\w.]+@[\\w.]+", "mail me ada@kirito.dev", 0, True, "ada@kirito.dev"],
+    ["-?\\d+", "x -42 y", 0, True, "-42"],
+    # --- unicode ---
+    ["café", "le café", 0, True, "café"],
+    [".", "λ", 0, True, "λ"],
+    ["\\w+", "naïve_x", 0, True, "na"],   # ï is not ASCII \w, so the run stops at "na"
+]
+var failed = 0
+for c in cases:
+    var m = re.search(c[0], c[1], c[2])
+    if (m != None) != c[3]:
+        failed = failed + 1
+        io.print("FAIL", [c[0], c[1]], "expected", "a match" if c[3] else "no match")
+    elif m != None and c[4] != None and m.group() != c[4]:
+        failed = failed + 1
+        io.print("FAIL", [c[0], c[1]], "matched", [m.group()], "expected", [c[4]])
+io.print("vectors:", len(cases), "checked,", failed, "failed")
+
+# The excluded constructs, a doubled quantifier and an unknown (?...) group are refused with an "invalid regex" error.
+for pattern in ["(a)\\1", "(?P<n>a)(?P=n)", "(?=abc)", "(?!abc)", "(?<=abc)", "(?<!abc)", "a**", "(?#comment)"]:
+    try:
+        io.print("compiled", [pattern], re.compile(pattern).pattern)
+    catch as e:
+        io.print([pattern], "->", e)
+
+# Random patterns from two small grammars (the second, without anchors, from the former C++ test test_regex.cpp):
+# a fixed LCG, so the run is the same everywhere.
+var seed = [0]
+var rnd = Function(n) -> Integer:
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return (seed[0] // 65536) % n
+var fuzz = Function(label, start, ATOMS, QUANTS, rounds, maxparts, maxlen, anchors):
+    seed[0] = start
+    var compiled = 0
+    var matched = 0
+    var broken = 0
+    for it in range(rounds):
+        var pattern = ""
+        for i in range(1 + rnd(maxparts)):
+            if i > 0 and rnd(5) == 0:
+                pattern = pattern + "|"
+            pattern = pattern + ATOMS[rnd(len(ATOMS))] + QUANTS[rnd(len(QUANTS))]
+        if anchors and rnd(3) == 0:
+            pattern = "^" + pattern
+        if anchors and rnd(3) == 0:
+            pattern = pattern + "$"
+        var flags = re.IGNORECASE if rnd(2) == 1 else 0
+        var subject = ""
+        for i in range(rnd(maxlen)):
+            subject = subject + "abcd"[rnd(4)]
+        var r = None
+        try:
+            r = re.compile(pattern, flags)
+        catch as e:
+            continue
+        compiled = compiled + 1
+        var m = r.search(subject)
+        if m == None:
+            continue
+        matched = matched + 1
+        var a = m.start()
+        var b = m.end()
+        var ok = 0 <= a and a <= b and b <= len(subject) and m.group() == subject[a:b]
+        for g in range(1, r.groups + 1):
+            var s = m.span(g)
+            if s[0] != -1:
+                ok = ok and a <= s[0] and s[0] <= s[1] and s[1] <= b
+            else:
+                ok = ok and s[1] == -1 and m.group(g) == None
+        ok = ok and r.fullmatch(subject[a:b]) != None
+        if not ok:
+            broken = broken + 1
+            io.print("BROKEN", [pattern], [subject], flags, m.span())
+    io.print(label + ":", compiled, "compiled,", matched, "matched,", broken, "broken")
+    assert compiled > rounds * 4 // 5 and matched > rounds // 5, "the generator must give mostly valid, matching patterns"
+fuzz("random patterns", 0xA11CE, ["a", "b", "c", ".", "\\d", "\\w", "[abc]", "[^a]", "(a|bc)", "(?:ab)"],
+     ["", "*", "+", "?", "*?", "+?", "{1,2}", "{0,3}", "{2}"], 5000, 5, 16, True)
+fuzz("random patterns without anchors", 0x9E3779B9 % 2147483648, ["a", "b", "c", ".", "\\d", "\\w", "[ab]", "[^a]", "(a|b)", "x"],
+     ["", "*", "+", "?", "*?", "+?", "{1,3}", "{2}"], 3000, 4, 12, False)

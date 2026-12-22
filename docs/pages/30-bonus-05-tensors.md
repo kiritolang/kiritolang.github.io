@@ -364,7 +364,9 @@ io.print(T.cross(T.Tensor([1, 0, 0]), T.Tensor([0, 1, 0])))   # => [0.0, 0.0, 1.
 ```
 
 `solve` factorizes `M` instead of inverting it, so prefer `T.solve(M, b)` to `T.inv(M).matmul(b)`: it is faster and more
-precise. A singular `M` throws.
+precise. A singular `M` throws, and so does a nearly singular one, whose smallest pivot is below 10⁻¹⁵ times its
+largest element: its solution would be mostly rounding noise. `det` has no such threshold; it is the product of the
+pivots, `0.0` only when one of them is exactly zero.
 
 Also available: `inner`, `kron` (the Kronecker product), and `einsum` (Section 5).
 

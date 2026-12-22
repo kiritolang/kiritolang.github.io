@@ -1,0 +1,8 @@
+# Bytes.apply takes only an Integer byte from its function: another type is refused naming the type (True and 2.0
+# too: a Bool or a Float is not an Integer), one out of 0..255 is refused as no byte, and 255 is the largest that fits.
+var io = import("io")
+for r in [True, 2.0, "s", None, -1, 256, 255]:
+    try:
+        io.print(Bytes([1]).apply(Function(x): return r))
+    catch as e:
+        io.print(e)

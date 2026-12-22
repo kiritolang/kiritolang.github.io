@@ -43,13 +43,12 @@ io.print(C.of(1, 1) - 1 == C.of(0, 1))
 io.print(C.of(2, 0) * 3 == C.of(6, 0))
 io.print(C.of(6, 0) / 2 == C.of(3, 0))
 
-var thrown = 0
+# each must throw its own error, printed in full (a count would let an unrelated error pass)
 for thunk in [Function(): return 2 + C.of(1, 0), Function(): return 2 - C.of(1, 0), Function(): return 2 * C.of(1, 0), Function(): return 2 / C.of(1, 0)]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        thrown = thrown + 1
-io.print(thrown == 4)
+        io.print("error:", e)
 
 # ---- division by zero throws -------------------------------------------------------------------
 var zeroraised = 0
@@ -155,13 +154,12 @@ io.print(C.identity(3)[2, 2] == C.one)
 io.print(C.identity(3)[0, 2] == C.zero)
 
 # ---- complex matrix errors --------------------------------------------------------------
-var mraised = 0
+# each must throw its own error, printed in full (a count would let an unrelated error pass)
 for thunk in [Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0), C.of(3, 0)]]).determinant(), Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0), C.of(3, 0)]]).inverse(), Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0), C.of(3, 0)]]).trace(), Function(): return C.Matrix([[C.one, C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).inverse()]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        mraised = mraised + 1
-io.print(mraised == 4)
+        io.print("error:", e)
 
 # ---- complex vectors ----------------------------------------------------------------------
 var cv1 = C.vector([C.of(1, 1), C.of(2, 0)])
@@ -180,13 +178,12 @@ var y_ax = C.vector([C.zero, C.of(0, 1), C.zero])
 io.print(x_ax.cross(y_ax) == C.vector([C.zero, C.zero, C.of(-1, 0)]))
 
 # cross on non-3-vectors throws
-var craised = 0
+# each must throw its own error, printed in full (a count would let an unrelated error pass)
 for thunk in [Function(): return C.vector([C.one, C.one]).cross(C.vector([C.one, C.one])), Function(): return cv1.dot(C.vector([C.one, C.one, C.one]))]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        craised = craised + 1
-io.print(craised == 2)
+        io.print("error:", e)
 
 # ---- serialization round-trip --------------------------------------------------------------
 var dump = import("dump")

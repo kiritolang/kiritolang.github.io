@@ -1,1 +1,8 @@
 r8_complex: 95 checks passed
+threw: log: math domain error (logarithm of zero)
+threw: log10: math domain error (logarithm of zero)
+threw 2 times: atanh: math domain error (atanh of ±1)
+threw 2 times: complex pow: zero to a negative or complex power
+threw: type 'Integer' does not support the binary operator '-' with 'Complex'
+threw: type 'Float' does not support the binary operator '/' with 'Complex'
+threw 2 times: complex division by zero

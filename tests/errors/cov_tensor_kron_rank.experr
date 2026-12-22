@@ -1,1 +1,1 @@
-kron requires two 2-D tensors
+cov_tensor_kron_rank.ki:2:15: error: kron requires two 2-D tensors

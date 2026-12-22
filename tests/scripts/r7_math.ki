@@ -14,11 +14,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # Returns True iff the thunk throws (used to assert documented domain/overflow errors).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---------------------------------------------------------------- NaN passthrough (2-arg fns)
@@ -182,3 +184,7 @@ ok(math.gamma(x = 5).compare(24.0, 1e-9), "gamma kwarg")
 ok(math.erf(x = 0).compare(0.0, 1e-12), "erf kwarg")
 
 io.print("r7_math: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

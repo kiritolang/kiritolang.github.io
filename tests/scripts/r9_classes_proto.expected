@@ -1,1 +1,6 @@
 r9_classes_proto: 81 checks passed
+threw: 'BadLen'._len_ must return an Integer, got 'String'
+threw: cannot access private member '_balance' of 'BankAccount' outside its class
+threw: argument 'x' must be Integer, got String
+threw: argument 'y' must be Integer, got Float
+threw: function must return String, got Integer

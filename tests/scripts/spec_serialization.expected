@@ -1,1 +1,12 @@
+json Set ERR cannot serialize 'Set' to JSON
+json Bytes ERR cannot serialize 'Bytes' to JSON
+json cycle ERR cannot serialize a cyclic structure to JSON
+json colliding keys ERR cannot serialize a Dict to JSON: two keys have the text '1'
+json instance ERR cannot serialize 'Point' to JSON
+serialize BytesIO ERR cannot serialize type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+dump BytesIO ERR cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+json malformed ERR JSON parse error: expected string key at byte 1
+serialize garbage ERR bad serialization header
+serialize HalfBaked ERR cannot serialize 'HalfBaked': it defines _getstate_ but no _setstate_
+dump HalfBaked ERR cannot serialize 'HalfBaked': it defines _getstate_ but no _setstate_
 OK

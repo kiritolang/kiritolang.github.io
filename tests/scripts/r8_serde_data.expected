@@ -1,1 +1,55 @@
 r8_serde_data: 223 checks passed
+threw: sha256 expects a String or Bytes
+threw: crc64 expects a String or Bytes
+threw 2 times: JSON parse error: nesting too deep at byte 5000
+threw: JSON parse error: invalid number at byte 0
+threw: JSON parse error: unexpected character '+' at byte 0
+threw: JSON parse error: trailing characters after JSON value at byte 4
+threw: JSON parse error: expected ',' or '}' at byte 7
+threw: JSON parse error: expected ',' or ']' at byte 3
+threw: JSON parse error: invalid literal at byte 0
+threw: bad dump header
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Match' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
+threw 4 times: truncated dump data
+threw: corrupt dump: object count exceeds data size
+threw: serialized root id out of range
+threw: serialized child id out of range
+threw: truncated dump data
+threw: bad dump tag
+threw: bad dump header
+threw: truncated dump data
+threw: unsupported dump version 99
+threw 2 times: corrupt serialized data: bad object count
+threw: corrupt serialized data: bad count
+threw: bad serialization tag 'Z'
+threw: corrupt serialized data: malformed number
+threw: unexpected end of serialized data
+threw: could not open file '<tmp>/r8_no_such.kdmp': No such file or directory
+threw: zlib: invalid stored block lengths
+threw 2 times: zlib: unsupported zlib compression method
+threw: zlib: zlib data too short
+threw: zlib: invalid block type
+threw: zlib: zlib checksum mismatch (corrupt data)
+threw: compress expects a String or Bytes
+threw: gzip: truncated header/stream
+threw: gzip: trailing data after the last member
+threw 3 times: gzip: stream too short
+threw: gzip: ISIZE mismatch (corrupt or truncated stream)
+threw: gzip: bad magic (not a gzip stream)
+threw: zlib: unsupported zlib compression method
+threw 2 times: make component expected Integer, got 'Float'
+threw: make() missing required argument 'day'
+threw: DateTime: epoch 253402300800 is out of representable range (year 10000)
+threw 6 times: strptime: text does not match format
+threw: DateTime arithmetic overflow
+threw: add/sub: result out of Integer range
+threw: add/sub: cannot convert infinity to Integer
+threw: add/sub: cannot convert NaN to Integer
+threw: diff expects a DateTime
+threw: add/sub expects a number of seconds
+threw: datetime: cannot convert NaN to a timestamp
+threw: datetime: cannot convert infinity to a timestamp

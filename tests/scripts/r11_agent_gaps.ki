@@ -381,11 +381,11 @@ assert s0 == "[hello]", "\\g<0> template = full match"
 
 # Inline flags
 var mi = re.search("(?i)hello", "HELLO WORLD")
-assert mi != None, "inline (?i) works"
+assert mi.group() == "HELLO", "inline (?i) works"
 var mm2 = re.search("(?m)^b", "a\nb\nc")
-assert mm2 != None, "inline (?m) multiline"
+assert mm2.span() == [2, 3], "inline (?m) multiline"
 var ms = re.search("(?s)a.b", "a\nb")
-assert ms != None, "inline (?s) dotall"
+assert ms.group() == "a\nb" and re.search("a.b", "a\nb") == None, "inline (?s) dotall"
 
 # split with maxsplit and interleaved captured groups
 var parts = re.split("(,)", "a,b,c")

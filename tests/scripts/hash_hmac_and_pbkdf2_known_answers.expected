@@ -1,0 +1,31 @@
+sha512 empty ok
+sha512 abc ok
+sha384 empty ok
+sha384 abc ok
+sha512 two blocks ok
+sha512 200 bytes is 128 hex digits ok
+sha512 112 and 113 bytes differ ok
+hmac algo ['md5'] 16 bytes
+hmac algo ['sha1'] 20 bytes
+hmac algo ['sha256'] 32 bytes
+hmac algo ['sha384'] 48 bytes
+hmac algo ['sha512'] 64 bytes
+hmac algo ['sha3'] -> hmac: unknown algorithm 'sha3' (use md5/sha1/sha256/sha384/sha512)
+hmac algo [''] -> hmac: unknown algorithm '' (use md5/sha1/sha256/sha384/sha512)
+hmac algo ['SHA256'] -> hmac: unknown algorithm 'SHA256' (use md5/sha1/sha256/sha384/sha512)
+hmac md5 2202-1 ok
+hmac md5 2202-2 ok
+hmac sha1 2202-1 ok
+hmac sha256 4231-1 ok
+hmac sha256 4231-2 ok
+hmac sha384 4231-1 ok
+hmac sha512 4231-1 ok
+hmac sha512 4231-2 ok
+hmac sha256 4231-6 key over a block ok
+pbkdf2 sha1 6070-1 ok
+pbkdf2 sha1 6070-2 ok
+pbkdf2 sha1 6070-3 ok
+pbkdf2 sha256 7914 ok
+pbkdf2 30 bytes prefix of 100 ok
+pbkdf2 1 byte prefix of 100 ok
+pbkdf2 dklen 100 length ok

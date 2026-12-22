@@ -1,1 +1,8 @@
+throws: itertools.count step must not be zero
+throws: reduce of empty sequence with no initial value
+throws: mean requires at least one data point
+throws: variance requires at least two data points
+throws: variance requires at least two data points
+throws: median requires at least one data point
+throws: quantiles requires at least two data points
 r9_stdlib_b: 121 checks passed

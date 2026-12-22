@@ -1,1 +1,2 @@
-Series: length mismatch (2 vs 3)
+cov_tab_series_binop.ki", line 2, in <module>
+error: uncaught exception: Series: length mismatch (2 vs 3)

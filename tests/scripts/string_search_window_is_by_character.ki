@@ -6,8 +6,8 @@ var naive = Function(s, sub, lo, hi):          # positions by brute force
         if s[i:i + len(sub)] == sub:
             out.append(i)
     return out
-for s in ["", "abcabc", "żaża€ża", "𝄞a𝄞"]:
-    for sub in ["", "a", "ża", "bc", "𝄞", "zzzzzzzzzzzz"]:
+for s in ["", "abcabc", "żaża€ża", "𝄞a𝄞", "ążążąż", "aaaaa"]:
+    for sub in ["", "a", "ża", "bc", "𝄞", "zzzzzzzzzzzz", "aa", "żą", "ążą"]:   # the last three overlap themselves
         for start in range(-9, 10):
             for end in [-20, -2, 0, 1, 3, 5, 20, None]:
                 var n = len(s)
@@ -17,7 +17,13 @@ for s in ["", "abcabc", "żaża€ża", "𝄞a𝄞"]:
                 var hits = naive(s, sub, lo, hi)
                 assert s.find(sub, start, end) == (hits[0] if hits else -1), [s, sub, start, end]
                 assert s.rfind(sub, start, end) == (hits[-1] if hits else -1), [s, sub, start, end]
-                assert (s.count(sub, start, end) > 0) == Bool(hits), [s, sub, start, end]
+                var nonoverlapping = 0                  # count takes matches left to right, without overlap
+                var free = lo
+                for h in hits:
+                    if h >= free:
+                        nonoverlapping = nonoverlapping + 1
+                        free = h + len(sub)
+                assert s.count(sub, start, end) == nonoverlapping, [s, sub, start, end]
                 assert s.startswith(sub, start, end) == (lo in hits), [s, sub, start, end]
                 assert s.endswith(sub, start, end) == (hi - len(sub) in hits), [s, sub, start, end]
 io.print("żaża€".count("", 1, 3), "aaaa".count("aa", 1), "żaża€".index("a", 2), "żaża€".rindex("ż", 0, 2))

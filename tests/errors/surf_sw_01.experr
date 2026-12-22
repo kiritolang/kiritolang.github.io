@@ -1,1 +1,1 @@
-duplicate switch case value
+surf_sw_01.ki:5:10: error: duplicate switch case value 'x'

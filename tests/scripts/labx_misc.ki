@@ -7,12 +7,17 @@ var s = import("semver")
 var arg = import("arg")
 var tee = import("tee")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -33,8 +38,14 @@ assert xml.parse("<a>&amp;amp;</a>").text == "&amp;", "double-escaped amp"
 assert xml.parse("<a>&#zz;</a>").text == "&#zz;", "bad numeric kept"
 assert xml.parse("<a>&#;</a>").text == "&#;", "empty numeric kept"
 # out-of-range / surrogate numeric refs kept verbatim (chr would throw otherwise)
-assert xml.parse("<a>&#x110000;</a>").text == "&#x110000;", "over max kept"
-assert xml.parse("<a>&#xD800;</a>").text == "&#xD800;", "surrogate kept"
+var xmlrefusal = Function(text):
+    try:
+        discard import("xml").parse(text)
+        return "parsed"
+    catch as e:
+        return e
+assert xmlrefusal("<a>&#x110000;</a>").startswith("xml: the character reference '&#x110000;' names "), "over max refused (XML 1.0 forbids it)"
+assert xmlrefusal("<a>&#xD800;</a>").startswith("xml: the character reference '&#xD800;' names "), "surrogate refused (XML 1.0 forbids it)"
 # unknown named entity kept verbatim
 assert xml.parse("<a>&foo;</a>").text == "&foo;", "unknown entity kept"
 # bare ampersand with no semicolon kept
@@ -107,7 +118,7 @@ assert xml.parse("") == None, "empty -> None"
 assert xml.parse("just text") == None, "text-only -> None"
 assert xml.parse("<!-- only -->") == None, "comment-only -> None"
 # type-enforced parameter: non-String argument raises
-assert raises(Function(): return xml.parse(123)), "parse rejects non-String"
+assert raises(Function(): return xml.parse(123), "argument 'text' must be String, got Integer"), "parse rejects non-String"
 
 # =============================================================== semver =========================
 # parse: full decomposition

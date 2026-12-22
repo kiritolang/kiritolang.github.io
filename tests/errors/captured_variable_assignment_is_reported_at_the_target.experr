@@ -1,1 +1,1 @@
-:6:16: error: cannot assign to 'count': it is captured from an enclosing function
+captured_variable_assignment_is_reported_at_the_target.ki:6:16: error: cannot assign to 'count': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)

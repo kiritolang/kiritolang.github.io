@@ -122,9 +122,11 @@ Function(src : String) -> Dict:
 )KI";
 
 // A tiny front end: compile the Kirito parser once, then parse+evaluate any expression String.
+// runSource returns a fresh, unrooted handle, so the member ADOPTS it: `Value(vm, h)` would only be a
+// view, and the parser Function would be collected by the first allocation of the first parse.
 class Calculator {
 public:
-    explicit Calculator(KiritoVM& vm) : vm_(vm), parser_(vm, vm.runSource(kParserSrc)) {}
+    explicit Calculator(KiritoVM& vm) : vm_(vm), parser_(Value::adopting(vm, vm.runSource(kParserSrc))) {}
 
     // Return the AST Dict for `expr` (Kirito owns this step entirely).
     Value parse(const std::string& expr) { return parser_.call({Value(vm_, expr)}); }
@@ -137,8 +139,25 @@ private:
     Value     parser_;
 };
 
+// The payload of the Kirito `throw <value>` that f() raises. A Kirito throw reaches C++ as a
+// KiritoThrow whose what() is a fixed label, so the thrown value is read from t.value (pinned
+// first, as the docs require before anything allocates).
+template <class F>
+static std::string thrownPayload(KiritoVM& vm, F&& f) {
+    try {
+        f();
+    } catch (const KiritoError& e) {
+        return std::string("KiritoError: ") + e.what();
+    } catch (const KiritoThrow& t) {
+        PinnedHandle payload(vm, t.value);
+        return payload.value().str();
+    }
+    return "<no throw>";
+}
+
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
     Calculator calc(vm);
 
     // ---- the AST really is nested Dicts/Lists that C++ can inspect ----
@@ -182,29 +201,42 @@ int main() {
         Dict rhs(vm); rhs.set("num", Value(vm, 3.0));
         Dict bad(vm);
         bad.set("op",    Value(vm, "^"));                 // no such operator in the walker
-        bad.set("left",  Value(vm, lhs.handle()));
-        bad.set("right", Value(vm, rhs.handle()));
-        CHECK_THROWS(evalNode(Value(vm, bad.handle())));
+        bad.set("left",  lhs);
+        bad.set("right", rhs);
+        CHECK_THROWS_MSG(evalNode(bad), "eval: unknown op '^'");
     }
 
     // ---- adversarial: a malformed node (neither "num" nor "op") throws ----
     {
         Dict empty(vm);
-        CHECK_THROWS(evalNode(Value(vm, empty.handle())));
+        CHECK_THROWS_MSG(evalNode(empty), "eval: malformed node (neither 'num' nor 'op')");
+    }
+
+    // ---- adversarial: a leaf whose "num" is not a number fails the typed read ----
+    {
+        Dict leaf(vm);
+        leaf.set("num", Value(vm, "seven"));
+        CHECK_THROWS_MSG(evalNode(leaf), "num leaf expected a number, got 'String'");
     }
 
     // ---- adversarial: a non-Dict node (a bare Integer) throws ----
-    CHECK_THROWS(evalNode(Value(vm, 42)));
+    CHECK_THROWS_MSG(evalNode(Value(vm, 42)), "eval: AST node must be a Dict, got 'Integer'");
 
     // ---- adversarial: division by zero surfaces from the walker ----
-    CHECK_THROWS(calc.eval("1 / 0"));
+    CHECK_THROWS_MSG(calc.eval("1 / 0"), "eval: division by zero");
+    CHECK_THROWS_MSG(calc.eval("2 / (3 - 3)"), "eval: division by zero");
 
     // ---- adversarial: the Kirito parser itself rejects garbage input ----
-    CHECK_THROWS(calc.parse("3 + "));                    // dangling operator
-    CHECK_THROWS(calc.parse("(1 + 2"));                  // unbalanced parenthesis
-    CHECK_THROWS(calc.parse("3 % 4"));                   // unknown character to the lexer
-    CHECK_THROWS(calc.parse(""));                        // empty expression
-    CHECK_THROWS(calc.parse("1 2"));                     // trailing token, no operator
+    //      (a Kirito `throw "..."` reaches C++ as a KiritoThrow carrying the String)
+    auto parseError = [&](const char* src) { return thrownPayload(vm, [&] { calc.parse(src); }); };
+    CHECK(parseError("3 + ") == "parse error: unexpected end of input");        // dangling operator
+    CHECK(parseError("(1 + 2") == "parse error: expected ')'");                // unbalanced parenthesis
+    CHECK(parseError("3 % 4") == "lex error: unexpected character '%'");       // unknown character
+    CHECK(parseError("") == "parse error: empty expression");                  // empty expression
+    CHECK(parseError("   ") == "parse error: empty expression");               // whitespace only
+    CHECK(parseError("1 2") == "parse error: trailing tokens after expression"); // no operator
+    CHECK(parseError("3 + )") == "parse error: unexpected token ')'");         // operator, then ')'
+    CHECK(parseError("1 + 2)") == "parse error: trailing tokens after expression");
 
     return RUN_TESTS();
 }

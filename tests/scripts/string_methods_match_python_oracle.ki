@@ -4,8 +4,9 @@
 # rjust/zfill, removeprefix/removesuffix, slices with any step, indexing, upper/lower, the is-methods, join, in, *,
 # ordering and len. The .expected file is what CPython gives, adjusted only for the documented differences (an upper
 # or lower case is one code point, so "ß" stays; a cased character is one with another case; center puts the odd
-# padding unit on the right; isdigit/isspace are ASCII-only and every code point from U+0080 is a letter). A case
-# Python rejects prints ERR.
+# padding unit on the right; isdigit/isspace are ASCII-only and every code point from U+0080 is a letter; a negative
+# width to ljust/rjust/center/zfill throws, where Python returns the String; split takes None for maxsplit, which Python
+# refuses). A case that throws prints ERR. (Re-checked against CPython 3.12: the 29 lines that differ are exactly these.)
 var io = import("io")
 var t = Function(i, f):
     try:

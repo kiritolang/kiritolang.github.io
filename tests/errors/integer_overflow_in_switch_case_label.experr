@@ -1,1 +1,2 @@
 integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+integer_overflow_in_switch_case_label.ki:2:30: error: integer overflow: 9223372036854775807 + 1 is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)

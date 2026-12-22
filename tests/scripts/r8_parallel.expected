@@ -1,1 +1,13 @@
 r8_parallel: 62 checks passed
+threw: parallel: worker thrown: w_sub() got multiple values for argument 'x'
+threw: parallel: worker thrown: w_noargs() got an unexpected keyword argument 'bogus'
+threw: parallel.Barrier.wait: barrier is broken
+threw 2 times: parallel: operation aborted (Barrier.abort() or the end of the program)
+threw: getnowait() got an unexpected keyword argument 'bogus'
+threw: Queue() got an unexpected keyword argument 'bogus'
+threw: get() takes at most 2 positional argument(s) but 3 given
+threw: empty() takes at most 0 positional argument(s) but 1 given
+threw: parallel.Queue.get: queue is closed
+threw: parallel.Queue.put: queue is closed
+threw: unhashable type 'Queue'
+threw: unhashable type 'Lock'

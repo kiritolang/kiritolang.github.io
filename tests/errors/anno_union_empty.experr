@@ -1,1 +1,1 @@
-a type annotation must name at least one type
+anno_union_empty.ki:1:21: error: a type annotation must name at least one type

@@ -32,11 +32,11 @@ assert random.Random(42, generator = "mt19937").generator == "mersennetwister", 
 assert type(random.Random()) == "Random", "Random() unseeded (OS-seeded)"
 assert random.Random(seed = 42).generator == "xoshiro", "seed keyword"
 # generator attribute is read-only
-assert raises(Function(): random.Random(42).generator = "mersennetwister"), "generator is read-only"
+assert raises_msg(Function(): random.Random(42).generator = "mersennetwister", "cannot assign to 'generator': it is read-only on type 'Random'"), "generator is read-only"
 # unknown generator throws with the right message
 assert raises_msg(Function(): return random.Random(42, generator = "foo"), "unknown generator"), "unknown generator throws"
 # a float seed is rejected (seeds are Integer)
-assert raises(Function(): return random.Random(1.5)), "float seed raises"
+assert raises_msg(Function(): return random.Random(1.5), "Random seed expected Integer, got 'Float'"), "float seed raises"
 
 # ============================================================ DETERMINISM / reproducibility
 # Two generators with the SAME seed produce the IDENTICAL stream.
@@ -66,7 +66,7 @@ gs.seed(1)
 var s2 = gs.randint(0, 1000)
 assert s1 == s2, "seed() reseeds to reproduce"
 assert gs.generator == "xoshiro", "seed() does not switch engine kind"
-assert raises(Function(): return random.Random(5).seed()), "seed() with no arg raises"
+assert raises_msg(Function(): return random.Random(5).seed(), "seed expects a value"), "seed() with no arg raises"
 
 # ============================================================ random() / uniform() ranges
 var r = random.Random(42)

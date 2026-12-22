@@ -35,7 +35,8 @@ var _flat = Function(rows):
     for row in rows:
         out.extend(row)
     return out
-# The smallest pivot that counts as non-zero, relative to the largest element.
+# The smallest pivot that counts as non-zero, relative to the largest element (what solve and inverse use; the
+# determinant is the product of the pivots, 0 only for an exactly zero one).
 var _tolerance = Function(a, size):
     var largest = 0.0
     for s in map(size, a):
@@ -45,7 +46,7 @@ var _tolerance = Function(a, size):
         throw _NON_FINITE
     return (largest if largest > 0.0 else 1.0) * 1e-15
 # Bring the row with the largest element of column k, from row k down, to row k. Returns the row it was, or -1
-# if that element is negligible.
+# if that element is negligible (below `least`) or zero.
 var _pivot = Function(rows, k, size, least):
     var best = k
     var largest = size(rows[k][k])
@@ -56,7 +57,7 @@ var _pivot = Function(rows, k, size, least):
             largest = s
     if not _libm.isfinite(largest):
         throw _NON_FINITE
-    if largest < least:
+    if largest < least or largest == 0.0:
         return -1
     _swap(rows, k, best)
     return best
@@ -69,8 +70,10 @@ var _subtract = Function(row, x, other, start):
     for j in range(start, len(row)):
         row[j] = row[j] - x * other[j]
 # PA = LU, packed into one matrix: [its rows, the row swapped with row k at step k], or None if singular.
-var _factor = Function(a, n, size):
+var _factor = Function(a, n, size, exactZeroOnly = False):
     var least = _tolerance(a, size)
+    if exactZeroOnly:
+        least = 0.0
     var rows = _rowsOf(a, n, n)
     var swaps = []
     for k in range(n):
@@ -83,7 +86,7 @@ var _factor = Function(a, n, size):
             _subtract(row, row[k], rows[k], k + 1)
     return [rows, swaps]
 var determinant = Function(a, n, size, zero, one):
-    var f = _factor(a, n, size)
+    var f = _factor(a, n, size, True)
     if f == None:
         return zero
     var det = one

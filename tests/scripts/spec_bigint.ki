@@ -9,11 +9,13 @@ var serialize = import("serialize")
 var dump = import("dump")
 var io = import("io")
 
+# Prints the message, so the golden pins why each failure path failed.
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 
 # --- known values ---

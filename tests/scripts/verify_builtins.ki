@@ -33,11 +33,11 @@ assert Integer("42") == 42 and Integer("  -7  ") == -7 and Integer("+5") == 5, "
 assert Integer("0xFF") == 255 and Integer("0o17") == 15 and Integer("0b1010") == 10, "Integer bases"
 assert Integer("0XfF") == 255 and Integer("0O17") == 15 and Integer("0B101") == 5, "Integer bases uppercase prefix"
 assert raises_msg(Function(): return Integer("abc"), "Integer"), "Integer bad string raises"
-assert raises(Function(): return Integer("--5")), "Integer doubled sign raises"
-assert raises(Function(): return Integer("+ 5")), "Integer space after sign raises"
-assert raises(Function(): return Integer("0x-5")), "Integer 0x-5 raises"
-assert raises(Function(): return Integer(1.0 / 0.0 - 1.0 / 0.0)), "Integer(NaN) raises"
-assert raises(Function(): return Integer([1])), "Integer(List) raises"
+assert raises_msg(Function(): return Integer("--5"), "cannot convert String to Integer: '--5'"), "Integer doubled sign raises"
+assert raises_msg(Function(): return Integer("+ 5"), "cannot convert String to Integer: '+ 5'"), "Integer space after sign raises"
+assert raises_msg(Function(): return Integer("0x-5"), "cannot convert String to Integer: '0x-5'"), "Integer 0x-5 raises"
+assert raises_msg(Function(): return Integer(Float("nan")), "Integer: cannot convert NaN to Integer"), "Integer(NaN) raises"
+assert raises_msg(Function(): return Integer([1]), "cannot convert 'List' to Integer"), "Integer(List) raises"
 
 # --- Float() ---
 assert Float(5) == 5.0 and Float(True) == 1.0, "Float(Integer/Bool)"
@@ -45,9 +45,9 @@ assert Float("2.5") == 2.5 and Float("1e3") == 1000.0 and Float("2e-3") == 0.002
 assert Float("inf") > 1e308 and Float("-INFINITY") < -1e308, "Float inf"
 var fnan = Float("nan")
 assert fnan != fnan, "Float(nan)"
-assert raises(Function(): return Float("abc")), "Float bad string raises"
-assert raises(Function(): return Float("0x1p4")), "Float rejects hex-float literal"
-assert raises(Function(): return Float([1])), "Float(List) raises"
+assert raises_msg(Function(): return Float("abc"), "cannot convert String to Float: 'abc'"), "Float bad string raises"
+assert raises_msg(Function(): return Float("0x1p4"), "cannot convert String to Float: '0x1p4'"), "Float rejects hex-float literal"
+assert raises_msg(Function(): return Float([1]), "cannot convert 'List' to Float"), "Float(List) raises"
 
 # --- String() / Bool() ---
 assert String(42) == "42" and String(True) == "True" and String(None) == "None", "String scalars"
@@ -59,7 +59,7 @@ assert Bool(1) == True and Bool("x") == True and Bool([0]) == True, "Bool truthy
 assert List() == [] and List("ab") == ["a", "b"] and List(range(3)) == [0, 1, 2], "List()"
 assert len(Set([1, 1, 2, 3, 3])) == 3, "Set() dedups"
 assert Dict([["a", 1], ["b", 2]])["a"] == 1, "Dict() from pairs"
-assert raises(Function(): return Dict([[1]])), "Dict() bad pair raises"
+assert raises_msg(Function(): return Dict([[1]]), "Dict() items must be [key, value] pairs"), "Dict() bad pair raises"
 
 # --- Bytes()/fromhex() ---
 assert Bytes([72, 73]).decode() == "HI", "Bytes(List)"
@@ -67,9 +67,9 @@ assert len(Bytes(3)) == 3 and Bytes(3) == Bytes([0, 0, 0]), "Bytes(n) zeros"
 assert Bytes("Hi").hex() == "4869", "Bytes(String) utf-8"
 assert Bytes() == Bytes([]) and Bytes(None) == Bytes([]), "Bytes() empty"
 assert fromhex("48 69").decode() == "Hi", "fromhex spaces"
-assert raises(Function(): return Bytes([256])), "Bytes out-of-range byte raises"
-assert raises(Function(): return Bytes([-1])), "Bytes negative byte raises"
-assert raises(Function(): return fromhex("xyz")), "fromhex bad raises"
+assert raises_msg(Function(): return Bytes([256]), "Bytes() element out of range (0..255)"), "Bytes out-of-range byte raises"
+assert raises_msg(Function(): return Bytes([-1]), "Bytes() element out of range (0..255)"), "Bytes negative byte raises"
+assert raises_msg(Function(): return fromhex("xyz"), "fromhex: non-hex digit"), "fromhex bad raises"
 
 # ============================================================ isinstance / hasattr / id
 assert isinstance(1, Integer) and isinstance("x", String) and isinstance([1], List), "isinstance ctor"
@@ -82,7 +82,7 @@ class Derived(Base):
     var _init_ = Function(self): self._super_()
 assert isinstance(Derived(), Base), "isinstance inheritance-aware"
 assert isinstance(io, "Module") and isinstance(type, "Function"), "isinstance Module/Function"
-assert raises(Function(): return isinstance(1, 5)), "isinstance bad type arg raises"
+assert raises_msg(Function(): return isinstance(1, 5), "isinstance second argument must be a class, a built-in type, or a type-name String"), "isinstance bad type arg raises"
 
 var inst = Widget()
 inst.attr = None
@@ -91,7 +91,7 @@ assert not hasattr(inst, "missing"), "hasattr missing"
 assert hasattr("x", "upper") and hasattr([1], "append") and hasattr(5, "compare"), "hasattr builtin methods"
 assert hasattr(io, "print"), "hasattr module member"
 assert not hasattr(Widget, "attr"), "hasattr on a class value is False"
-assert raises(Function(): return hasattr(inst, 5)), "hasattr non-String name raises"
+assert raises_msg(Function(): return hasattr(inst, 5), "hasattr: name (2nd argument) must be a String"), "hasattr non-String name raises"
 
 var a = [1, 2]
 var b = a
@@ -121,33 +121,33 @@ assert min([3, 1, 2]) == 1 and max([3, 1, 2]) == 3, "min/max iterable"
 assert min(3, 1, 2) == 1 and max(3, 1, 2) == 3, "min/max varargs"
 assert min(["bb", "a"], key = len) == "a" and max(["bb", "a"], key = len) == "bb", "min/max key"
 assert min([], default = 99) == 99 and max([], default = -1) == -1, "min/max default"
-assert raises(Function(): return min([])), "min empty raises"
+assert raises_msg(Function(): return min([]), "min() arg is an empty sequence"), "min empty raises"
 assert all([1, True, "x"]) and all([]) and not all([1, 0]), "all"
 assert any([0, "", 1]) and not any([]) and not any([0, ""]), "any"
 assert raises_msg(Function(): return len(5), "has no length"), "len non-iterable raises (clean message)"
 assert raises_msg(Function(): return List(map(Function(x): return x, 5)), "is not iterable"), "map non-iterable raises"
-assert raises(Function(): return sum([1, "x"])), "sum non-number raises"
+assert raises_msg(Function(): return sum([1, "x"]), "sum expects numbers"), "sum non-number raises"
 
 # ============================================================ numbers
 assert abs(-5) == 5 and abs(5) == 5 and abs(-2.5) == 2.5, "abs"
 assert round(0.5) == 1 and round(-1.5) == -2 and round(2.5) == 3, "round half away from zero"
 assert round(3.14159, 2) == 3.14 and type(round(3.14159, 2)) == "Float", "round ndigits"
 assert round(3.14159, ndigits = 2) == 3.14, "round keyword"
-assert raises(Function(): return round(Float("nan"))), "round(nan)->Integer raises"
+assert raises_msg(Function(): return round(Float("nan")), "cannot round NaN to Integer"), "round(nan)->Integer raises"
 var rnan = round(Float("nan"), 2)
 assert rnan != rnan, "round(nan, 2) passes through"
 assert divmod(7, 3) == [2, 1] and divmod(-7, 3) == [-3, 2], "divmod floor"
 assert pow(2, 10) == 1024 and pow(2, 10, 1000) == 24, "pow 2/3-arg"
 assert pow(2, 10, mod = 1000) == 24, "pow keyword mod"
-assert raises(Function(): return pow(2, 10, 0)), "pow mod<=0 raises"
-assert raises(Function(): return pow(2, -1, 5)), "pow negative exp mod raises"
+assert raises_msg(Function(): return pow(2, 10, 0), "pow modulus must be non-zero"), "pow mod<=0 raises"
+assert raises_msg(Function(): return pow(2, -1, 5), "pow exponent must be non-negative with a modulus"), "pow negative exp mod raises"
 assert bin(10) == "0b1010" and oct(8) == "0o10" and hex(255) == "0xff", "bin/oct/hex"
 assert bin(-2) == "-0b10" and hex(-255) == "-0xff", "bin/hex sign-aware"
 assert bits.bitand(12, 10) == 8 and bits.bitor(12, 10) == 14 and bits.bitxor(12, 10) == 6, "bitand/or/xor"
 assert bits.bitnot(5) == -6, "bitnot"
 assert bits.shl(1, 4) == 16 and bits.shr(-16, 2) == -4, "shl/shr arithmetic"
 assert ord("A") == 65 and ord("é") == 233 and chr(65) == "A" and chr(233) == "é", "ord/chr"
-assert raises(Function(): return ord("ab")), "ord multi-char raises"
+assert raises_msg(Function(): return ord("ab"), "ord expects a single character"), "ord multi-char raises"
 
 # ============================================================ format
 assert format(42, "05d") == "00042", "format 05d"
@@ -157,9 +157,9 @@ assert format(1234567, ",") == "1,234,567", "format thousands"
 assert format(0.25, ".1%") == "25.0%", "format percent"
 assert format("hi", "^6") == "  hi  " and format("x", "*^7") == "***x***", "format align/fill"
 assert format(-42, "+06d") == "-00042", "format sign+zero"
-assert raises(Function(): return format("x", "+5")), "format sign on String raises"
-assert raises(Function(): return format("x", "#6")), "format # on String raises"
-assert raises(Function(): return format("x", ",")), "format , on String raises"
+assert raises_msg(Function(): return format("x", "+5"), "format: sign not allowed in string format specifier"), "format sign on String raises"
+assert raises_msg(Function(): return format("x", "#6"), "format: alternate form '#' not allowed in string format specifier"), "format # on String raises"
+assert raises_msg(Function(): return format("x", ","), "format: ',' not allowed in string format specifier"), "format , on String raises"
 
 # ============================================================ introspection / import
 assert type(import("io")) == "Module", "import returns Module"

@@ -18,11 +18,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- Integer() full 64-bit two's-complement round-trip ---
@@ -61,3 +63,7 @@ ok(throws(Function(): return mx.identity(-1)), "matrix.identity negative n throw
 ok(not throws(Function(): return mx.zeros(0, 0)), "matrix.zeros(0,0) ok")
 
 io.print("r5_regressions: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

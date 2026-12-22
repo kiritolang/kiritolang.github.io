@@ -1,1 +1,2 @@
 gcd expects Integers
+gcd_non_integer.ki:1:27: error: gcd expects Integers

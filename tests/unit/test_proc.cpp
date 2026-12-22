@@ -72,11 +72,12 @@ int main() {
     }
 
     // --- a nonexistent cwd fails to start (chdir in the child) -> ProcError ---
-    CHECK_THROWS(run(sh("pwd"), "/no/such/dir/zzz_kirito", "", 0.0));
+    CHECK_THROWS_MSG(run(sh("pwd"), "/no/such/dir/zzz_kirito", "", 0.0),
+                     "failed to change directory to '/no/such/dir/zzz_kirito': ");
 
     // --- timeout kills the child and throws; a fast child under a generous timeout does not ---
     CHECK(run(sh("sleep 0.05"), "", "", 5.0).code == 0);
-    CHECK_THROWS(run(sh("sleep 5"), "", "", 0.3));
+    CHECK_THROWS_MSG(run(sh("sleep 5"), "", "", 0.3), "process timed out");
 
     // --- timeout kills the WHOLE process group: a backgrounded grandchild that outlives its parent
     //     shell must not keep the pipes open and hang the run. `sleep 30 & wait` keeps sh
@@ -84,7 +85,7 @@ int main() {
     //     would block ~30s. Assert it both throws AND returns promptly. ---
     {
         auto t0 = std::chrono::steady_clock::now();
-        CHECK_THROWS(run(sh("sleep 30 & wait"), "", "", 0.4));
+        CHECK_THROWS_MSG(run(sh("sleep 30 & wait"), "", "", 0.4), "process timed out");
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         CHECK(secs < 10.0);  // ~0.4s in practice; a regression would wedge until the grandchild exits
     }

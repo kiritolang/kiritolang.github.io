@@ -1,1 +1,1 @@
-unhashable type 'Complex'
+complex_unhashable_key.ki:4:2: error: unhashable type 'Complex'

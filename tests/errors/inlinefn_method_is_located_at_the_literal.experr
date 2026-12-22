@@ -1,1 +1,1 @@
-inlinefn_method_is_located_at_the_literal.ki:3:15: error: InlineFunction cannot be a class method
+inlinefn_method_is_located_at_the_literal.ki:3:15: error: InlineFunction cannot be a class method (dispatch is dynamic) — use Function

@@ -8,11 +8,13 @@ var io = import("io")
 var math = import("math")
 var T = import("tensor")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -291,3 +293,7 @@ assert raises_msg(Function(): return T.zeros([2]).backward(), "does not require 
 assert raises_msg(Function(): return T.zeros([2], requiresgrad = True).backward(), "seed"), "non-scalar backward no seed raises"
 
 io.print("OK tensor")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

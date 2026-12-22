@@ -1,9 +1,8 @@
-# Adversarial/edge coverage for zlib/gzip/hash (converted from tests/unit/test_compress_hash_deep.cpp
+# Adversarial/edge coverage for zlib/gzip/hash (converted from the former tests/unit/test_compress_hash_deep.cpp
 # — the pure run-a-script-check-a-value / throw checks). Malformed gzip headers & members, hash()
 # dispatch (incl. `_hash_`), checksum sign-safety, SHA-1 padding boundaries, large round-trips, and
 # String-or-Bytes in, Bytes out. All inputs/expected values are fixed, so this is fully
-# deterministic. The four raw-DEFLATE inflate() failure-message checks test kirito::deflate::inflate
-# directly (no Kirito-script path to that internal C++ API) and stay in the C++ TU.
+# deterministic. The raw-DEFLATE failure messages are inflate_corrupt_stream_messages.ki.
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 var h = import("hash")

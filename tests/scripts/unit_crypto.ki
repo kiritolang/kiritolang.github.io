@@ -62,7 +62,7 @@ var tamperThrows = Function(mutateKind):
         discard c.aesdecrypt(key, ct, nonce, tag, aad)
         return False
     catch as err:
-        return True
+        return String(err)
 io.print(tamperThrows("ct"))
 io.print(tamperThrows("tag"))
 io.print(tamperThrows("aad"))
@@ -128,6 +128,17 @@ try:
     discard c.aesencrypt(random.randombytes(32), "pt", Bytes(0))          # empty nonce
 catch as e:
     io.print(e)
+# aesdecrypt checks its iv and tag before decrypting: an empty iv, and a tag that is not the full 16 bytes (a
+# truncated tag would weaken forgery resistance); a wrong-sized key too. The genuine 16-byte tag still decrypts.
+var good = c.aesencrypt(fromhex(KEY), "pt", fromhex(IV))
+for args in [[fromhex(KEY), Bytes(0), good["tag"]], [fromhex(KEY), fromhex(IV), good["tag"][0:15]],
+             [fromhex(KEY), fromhex(IV), good["tag"] + Bytes([0])], [fromhex(KEY), fromhex(IV), Bytes(0)],
+             [fromhex("0011223344556677"), fromhex(IV), good["tag"]]]:
+    try:
+        io.print(c.aesdecrypt(args[0], good["ciphertext"], args[1], args[2]))
+    catch as e:
+        io.print(e)
+io.print(c.aesdecrypt(fromhex(KEY), good["ciphertext"], fromhex(IV), good["tag"]).decode())
 try:
     discard c.rsasign("not a valid pem", "m")
 catch as e:

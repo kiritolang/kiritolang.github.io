@@ -891,7 +891,7 @@ inline Handle ListVal::getAttr(KiritoVM& vm, Handle self, std::string_view name)
 inline Handle DictVal::getItem(KiritoVM& vm, std::span<const Handle> keys) {
     Handle key = singleKey(*this, keys);
     const Handle* v = find(vm.arena(), key);
-    if (!v) throw KiritoError("key not found: " + vm.stringify(key));
+    if (!v) throw dictMissingKey(vm.stringify(key));
     return *v;
 }
 inline void DictVal::setItem(KiritoVM& vm, std::span<const Handle> keys, Handle value) {
@@ -2945,7 +2945,7 @@ inline Handle KiritoVM::importModule(const std::string& name) {
         // Ctrl-Z byte. A file that exists but cannot be read is an error, not an empty module.
         errno = 0;
         std::ifstream in(path, std::ios::binary);
-        if (!in) throw KiritoError("cannot read module '" + name + "' (" + file + "): " + openFailureReason(errno));
+        if (!in) throw KiritoError("cannot read module '" + name + "' (" + file + "): " + systemFailureReason(errno));
         std::stringstream buf;
         buf << in.rdbuf();
         Handle scope = newModuleScope(/*isMain=*/false);  // imported -> argmain is False

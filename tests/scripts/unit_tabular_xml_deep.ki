@@ -35,7 +35,7 @@ var noThrow = Function(fn):
         discard fn()
         return "ok"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(noThrow(Function(): return xml.parse("<a>ok</a><!-- trailing")))
 io.print(noThrow(Function(): return xml.parse("<a>ok</a><![CDATA[ trailing")))
 io.print(noThrow(Function(): return xml.parse("<a>ok</a><?pi trailing")))

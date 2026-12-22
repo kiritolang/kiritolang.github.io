@@ -1,5 +1,5 @@
 # time.make carries a part outside its range into the larger ones, and a DateTime reports weekday (0 = Sunday)
-# and yearday. Expected values: an independent model on Python's datetime (generators/gen_time_carry.py),
+# and yearday. Expected values: an independent model on Python's datetime (tests/gen/time_make_carries.py),
 # including the instants around 2**31 and 2**32 seconds and seeded random out-of-range parts.
 var io = import("io")
 var time = import("time")

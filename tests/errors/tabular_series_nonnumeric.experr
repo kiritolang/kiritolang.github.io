@@ -1,1 +1,2 @@
-non-numeric value in a numeric aggregation
+tabular_series_nonnumeric.ki", line 3, in <module>
+error: uncaught exception: Series: non-numeric value in a numeric aggregation: a (type String)

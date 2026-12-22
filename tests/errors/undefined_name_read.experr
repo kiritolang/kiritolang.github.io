@@ -1,1 +1,1 @@
-name 'nope' is not defined
+undefined_name_read.ki:2:9: error: name 'nope' is not defined

@@ -29,3 +29,16 @@ sys.setenv("KIRITO_OVER", "first")
 sys.setenv("KIRITO_OVER", "second")
 io.print(sys.getenv("KIRITO_OVER"))
 io.print(hasattr(sys, "gettempdir"), hasattr(sys, "executable"))
+# Names the system refuses ("" or holding "="), NUL bytes, unsetting a name that is not set (no error), a
+# non-String name to unsetenv, and a value beyond ASCII.
+for thunk in [Function(): return sys.setenv("A=B", "1"), Function(): return sys.setenv("", "1"),
+              Function(): return sys.setenv("A\0B", "1"), Function(): return sys.setenv("KIRITO_NUL", "a\0b"),
+              Function(): return sys.unsetenv("A=B"), Function(): return sys.unsetenv(""),
+              Function(): return sys.unsetenv("KIRITO_NEVER_SET_ABC"), Function(): return sys.unsetenv(3),
+              Function(): return sys.getenv("A\0B", "d"), Function(): return sys.unsetenv("A\0B")]:
+    try:
+        io.print([thunk()])
+    catch as e:
+        io.print("error:", e)
+sys.setenv("KIRITO_UNI", "żółw 😀")
+io.print(sys.getenv("KIRITO_UNI"), sys.getenv("KIRITO_NUL", "never set"))

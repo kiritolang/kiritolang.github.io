@@ -1,1 +1,1 @@
-too many dimensions (max 64)
+tensor_self_containing_list.ki:5:22: error: Tensor: too many dimensions (max 64)

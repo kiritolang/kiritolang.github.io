@@ -1,1 +1,2 @@
-byte value out of range
+base64_encode_bad_byte.ki", line 3, in <module>
+error: uncaught exception: base64.encode: byte value out of range (0..255): 256

@@ -12,11 +12,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # Shorthands.
@@ -301,3 +303,7 @@ ok(throws(Function(): return u.dot(complex.vector([C(1, 0)]))), "dot length mism
 ok(throws(Function(): return u.cross(v)), "cross on non-3-vectors throws")
 
 io.print("r6_complex: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

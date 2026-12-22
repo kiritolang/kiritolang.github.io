@@ -1,1 +1,1 @@
-expected an expression
+bad_expression.ki:1:12: error: expected an expression

@@ -1,1 +1,1 @@
-floor: cannot convert infinity to Integer
+cov_math_floor_1e309.ki:1:29: error: floor: cannot convert infinity to Integer

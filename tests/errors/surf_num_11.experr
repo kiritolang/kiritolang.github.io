@@ -1,1 +1,1 @@
-acosh: math domain error
+surf_num_11.ki:3:16: error: acosh: math domain error (got 0.0)

@@ -1,1 +1,1 @@
-factorial: not defined for negatives
+cov_int_factorial_neg.ki:1:32: error: factorial: not defined for negatives

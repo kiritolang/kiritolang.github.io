@@ -5,6 +5,17 @@ repeat past the table end: zlib: bad dynamic lengths
 bits outside a one-code table: zlib: invalid Huffman code
 block type 3: zlib: invalid block type
 stored lengths not complements: zlib: invalid stored block lengths
+distance 1 before any output: zlib: distance too far back
+cut inside the first fixed code: zlib: unexpected end of deflate stream
+stored LEN/NLEN cut short: zlib: truncated stored block header
+stored LEN 5 with 1 byte: zlib: truncated stored block
+no bytes at all: zlib: unexpected end of deflate stream
+incomplete dynamic code lengths: zlib: incomplete Huffman code
+a non-final stored block, then nothing: zlib: unexpected end of deflate stream
+empty final stored block, then a byte: zlib: trailing data after the deflate stream
+final stored block of 5, then a byte: zlib: trailing data after the deflate stream
+final stored block of 5: b'ABCDE'
+empty final stored block: b''
 adler-32 off by one: zlib: zlib checksum mismatch (corrupt data)
 preset dictionary: zlib: zlib preset dictionary is not supported
 64 KiB window: zlib: invalid zlib window size

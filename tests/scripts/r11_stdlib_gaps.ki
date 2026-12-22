@@ -485,7 +485,7 @@ assert m.group() == "foo@bar", "group() whole"
 assert m.group(1) == "foo", "group(1)"
 assert m.group(2) == "bar", "group(2)"
 assert m.groups() == ["foo", "bar"], "groups()"
-assert m.start() >= 0, "start()"
+assert m.start() == 6 and m.end() == 13 and m.start(2) == 10, "start()/end()"
 # groupdict on named
 var mn = regex.search("(?P<user>\\w+)", "hi ada")
 assert mn.groupdict() == {"user": "hi"} or mn.groupdict()["user"] == "hi", "groupdict"

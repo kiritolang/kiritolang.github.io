@@ -1,9 +1,9 @@
+structure too deeply nested to serialize
+structure too deeply nested to dump
 True
-True
-True
-True
-True
-True
+cannot serialize a cyclic structure to JSON
+cannot serialize 'Set' to JSON
+cannot serialize 'Function' to JSON
 True
 True
 100000.0

@@ -96,7 +96,7 @@ assert u0.type == "dgram", "udpsocket() -> dgram"
 u0.close()
 # .family / .type are read-only attributes (assignment throws).
 var ro = net.tcpsocket()
-assert raises(Function(): ro.family = "inet6"), ".family is read-only"
+assert raises_msg(Function(): ro.family = "inet6", "cannot assign to 'family': it is read-only on type 'Socket'"), ".family is read-only"
 ro.close()
 # IPv6 is documented but not always available on the host; assert only when supported.
 var ipv6ok = Function() -> Bool:
@@ -293,11 +293,11 @@ var dd = net.tcpsocket()
 discard dd.detach()
 assert raises_msg(Function(): return dd.detach(), "socket is closed"), "second detach throws"
 # getpeername on an unconnected socket throws
-assert raises(Function(): return net.tcpsocket().getpeername()), "getpeername unconnected throws"
+assert raises_msg(Function(): return net.tcpsocket().getpeername(), "getpeername failed: "), "getpeername unconnected throws"
 # send requires String or Bytes
-assert raises(Function(): return net.socketpair()[0].send(123)), "send non-str/bytes throws"
+assert raises_msg(Function(): return net.socketpair()[0].send(123), "send expects a String or Bytes"), "send non-str/bytes throws"
 # missing required args on a socket method are a clean error (arity guard), not UB
-assert raises(Function(): return net.tcpsocket().connect("127.0.0.1")), "connect missing port throws"
-assert raises(Function(): return net.tcpsocket().send()), "send missing data throws"
+assert raises_msg(Function(): return net.tcpsocket().connect("127.0.0.1"), "connect() missing required argument 'port'"), "connect missing port throws"
+assert raises_msg(Function(): return net.tcpsocket().send(), "send() missing required argument 'data'"), "send missing data throws"
 
 io.print("OK net")

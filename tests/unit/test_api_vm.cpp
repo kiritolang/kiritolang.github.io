@@ -148,6 +148,17 @@ void evalInContract() {
     Handle child = rs.add(vm.newScope(vm.global()));
     CHECK(intOf(vm, vm.evalIn("var q = 3\nq * 3\n", child)) == 9);
     CHECK(envOf(vm, child).findLocal("q") != nullptr);
+    // moduleName qualifies the classes the source defines, as an imported module's are: the class registers as
+    // `geo:Point`, not as a bare `Point`; without it the bare name registers.
+    Handle geoScope = rs.add(vm.newModuleScope(false));
+    Handle geoPoint = rs.add(vm.evalIn("class Point:\n    var x = 1\nPoint\n", geoScope, "geo.ki", true, "geo"));
+    const Handle* qualified = vm.findClass("geo:Point");
+    CHECK(qualified && *qualified == geoPoint);
+    CHECK(vm.findClass("Point") == nullptr);
+    Handle bareScope = rs.add(vm.newModuleScope(false));
+    Handle barePoint = rs.add(vm.evalIn("class Point:\n    var x = 2\nPoint\n", bareScope, "bare.ki", true));
+    const Handle* bare = vm.findClass("Point");
+    CHECK(bare && *bare == barePoint && *vm.findClass("geo:Point") == geoPoint);
     // A stale scope handle is detected.
     Handle gone;
     {
@@ -171,6 +182,124 @@ void evalInRejectsANonScopeHandle() {
     // by every lookup through it.
     CHECK_THROWS_MSG(vm.newScope(notScope), "newScope: expected a scope (global(), newScope or newModuleScope), got 'Integer'");
     CHECK(intOf(vm, vm.evalIn("2\n", rs.add(vm.newScope(vm.global())))) == 2);
+}
+
+// evalIn resolves a name where the run time finds it: the scope it is given, then each parent of that scope up to
+// global (it used to resolve only the given scope's own names and global's, so a name bound in a newScope parent
+// was a compile-time "not defined"). A name found in a parent stays a by-name read, so a later rebinding of it, or a
+// name the parent gains after the code was compiled, is what the code sees; it shadows a builtin, and the slot-
+// addressed reads of the code's own nested scopes stay exact. Under a collection at every allocation.
+// (Why C++: newScope, evalIn and EnvValue::define are the embedding API; a Kirito program cannot build a scope chain.)
+void evalInSeesTheWholeParentChain() {
+    KiritoVM vm;
+    vm.setGcThreshold(1);
+    RootScope rs(vm);
+    auto define = [&vm](Handle scope, const std::string& name, Handle value) {
+        static_cast<EnvValue&>(vm.arena().deref(scope)).define(vm.arena(), name, value);
+    };
+    auto run = [&vm](std::string_view src, Handle scope, bool indexed = false) {
+        return vm.stringify(vm.evalIn(src, scope, "chain.ki", indexed));
+    };
+    // global <- far <- middle <- near <- scope: one, two and three levels above the scope evalIn runs in.
+    Handle far = rs.add(vm.newScope(vm.global()));
+    Handle middle = rs.add(vm.newScope(far));
+    Handle near = rs.add(vm.newScope(middle));
+    Handle scope = rs.add(vm.newScope(near));
+    define(far, "a", vm.makeString("far a"));
+    define(middle, "b", vm.makeString("middle b"));
+    define(near, "c", vm.makeString("near c"));
+    define(far, "s", vm.makeString("far s"));
+    define(near, "s", vm.makeString("near s"));          // the nearer binding wins
+    define(middle, "len", vm.makeString("middle len"));  // a parent's binding shadows the builtin
+    CHECK(run("[a, b, c, s, len]", scope) == "['far a', 'middle b', 'near c', 'near s', 'middle len']");
+    CHECK(run("len", rs.add(vm.newScope(vm.global()))) == "<function len>");   // elsewhere the builtin
+    // The scope's own binding shadows every parent; a `var` in the scope binds there, not in a parent.
+    Handle own = rs.add(vm.newScope(near));
+    CHECK(run("var s = \"own s\"\n[s, c]", own) == "['own s', 'near c']");
+    CHECK(static_cast<const EnvValue&>(vm.arena().deref(near)).findLocal("s") != nullptr &&
+          vm.stringify(*static_cast<const EnvValue&>(vm.arena().deref(near)).findLocal("s")) == "near s");
+
+    // Nested functions: their own captured names are slot reads at depth 1..3 (x, y, the module's top), next to
+    // by-name reads of the parents' names; indexed (a module scope) and not.
+    const std::string nested =
+        "var top = 10\n"
+        "var outer = Function(x):\n"
+        "    var mid = Function(y):\n"
+        "        var inner = Function(z):\n"
+        "            return [a, b, c, top, x, y, z, s]\n"
+        "        return inner\n"
+        "    return mid\n"
+        "outer(1)(2)(3)\n";
+    CHECK(run(nested, rs.add(vm.newScope(near)), true) == "['far a', 'middle b', 'near c', 10, 1, 2, 3, 'near s']");
+    CHECK(run(nested, rs.add(vm.newScope(near)), false) == "['far a', 'middle b', 'near c', 10, 1, 2, 3, 'near s']");
+    // A local of the code shadows a parent's name of the same name, at every depth.
+    CHECK(run("var f = Function(c):\n    var g = Function(): return c\n    return g()\nf(\"param c\")", scope) ==
+          "param c");
+    // An InlineFunction (and an inlined Function) reads a by-name binding as the call would, with inlining on and off
+    // alike: a parent's name, a name bound in a non-module eval scope itself, an embedder global. It used to be
+    // refused with inlining on ("cannot inline InlineFunction 'tag'"), and only with inlining on.
+    const std::string inlineTag = "var tag = InlineFunction(k):\n    var sep = \" \"\n    return k + sep + c\n"
+                                  "var plain = Function(k): return k + \"/\" + c\n"
+                                  "[tag(\"with\"), plain(\"p\"), List(map(Function(x): return x + c, [\"m\"]))]";
+    Handle withOwnC = rs.add(vm.newScope(vm.global()));
+    define(withOwnC, "c", vm.makeString("own c"));
+    vm.registerGlobal("embedderC", vm.makeString("global c"));
+    for (bool inlining : {true, false}) {
+        vm.setInliningEnabled(inlining);
+        CHECK(run(inlineTag, rs.add(vm.newScope(near))) == "['with near c', 'p/near c', ['mnear c']]");
+        CHECK(run(inlineTag, withOwnC) == "['with own c', 'p/own c', ['mown c']]");
+        CHECK(run(inlineTag, withOwnC, true) == "['with own c', 'p/own c', ['mown c']]");   // indexed: a capture
+        CHECK(run("var g = InlineFunction(): return embedderC\ng()", rs.add(vm.newScope(near))) == "global c");
+        // A rebinding between two inlined calls is seen by the second, as by a call.
+        CHECK(run("var get = InlineFunction(): return c\nvar first = get()\nc = \"changed\"\n[first, get()]",
+                  rs.add(vm.newScope(withOwnC))) == "['own c', 'changed']");
+        define(withOwnC, "c", vm.makeString("own c"));
+        // A name bound nowhere is the compile error; one not yet bound when the body runs, the run-time error, alike.
+        CHECK_THROWS_MSG(run("var get = InlineFunction(): return later\nget()", rs.add(vm.newScope(near))),
+                         "name 'later' is not defined");
+        CHECK(intOf(vm, vm.evalIn("var get = InlineFunction(): return early\nvar early = 5\nget()",
+                                  rs.add(vm.newScope(vm.global())))) == 5);
+        CHECK_THROWS_MSG(vm.evalIn("var get = InlineFunction(): return early\nvar r = get()\nvar early = 5\nr",
+                                   rs.add(vm.newScope(vm.global()))), "name 'early' is not defined");
+    }
+    vm.setInliningEnabled(true);
+
+    // A function compiled against the chain reads its parent names when it runs: a later rebinding of one in the
+    // parent is seen, also after the parents gained names (appended after the code was compiled).
+    Handle reader = rs.add(vm.evalIn("Function(): return [a, b, c]", scope));
+    define(middle, "b", vm.makeString("middle b2"));
+    define(far, "late1", vm.makeInt(1));
+    define(middle, "late2", vm.makeInt(2));
+    define(near, "late3", vm.makeInt(3));
+    CHECK(vm.stringify(Value(vm, reader).call({})) == "['far a', 'middle b2', 'near c']");
+    // A name the chain gains after compiling is seen by code compiled afterwards; before, it was an error.
+    CHECK_THROWS_MSG(run("later", scope), "name 'later' is not defined");
+    define(far, "later", vm.makeString("added"));
+    CHECK(run("[later, late1 + late2 + late3]", scope) == "['added', 6]");
+
+    // An assignment rebinds the parent's binding in place; it does not create one in the scope.
+    run("b = \"rebound\"\nc = 33", scope);
+    CHECK(vm.stringify(*static_cast<const EnvValue&>(vm.arena().deref(middle)).findLocal("b")) == "rebound");
+    CHECK(vm.stringify(*static_cast<const EnvValue&>(vm.arena().deref(near)).findLocal("c")) == "33");
+    CHECK(static_cast<const EnvValue&>(vm.arena().deref(scope)).findLocal("b") == nullptr);
+    CHECK(vm.stringify(Value(vm, reader).call({})) == "['far a', 'rebound', 33]");
+
+    // An annotation may name a class a parent binds; a parent name that is not a class is refused, as a global is.
+    Handle shapeClass = rs.add(vm.evalIn("class Shape:\n    var n = 1\nShape\n", rs.add(vm.newModuleScope(false))));
+    define(middle, "Shape", shapeClass);
+    CHECK(run("var area = Function(x: Shape) -> Integer: return x.n\narea(Shape())", scope) == "1");
+    CHECK_THROWS_MSG(run("var f = Function(x: b): return x\n1", scope), "unknown type 'b' in annotation");
+
+    // Nothing on the chain: still the compile-time error, naming the name and where.
+    try {
+        vm.evalIn("var ok = 1\nnowhere + ok", scope, "chain.ki");
+        CHECK(false);
+    } catch (const KiritoError& e) {
+        CHECK(std::string(e.what()) == "name 'nowhere' is not defined" && e.file == "chain.ki" && e.span.line == 2);
+    }
+    // The module and REPL scopes (children of global) resolve as before.
+    CHECK(intOf(vm, vm.runSource("var q = 4\nq * len([1, 2])\n")) == 8);
+    vm.setGcThreshold(100000);
 }
 
 void stringifyContract() {
@@ -444,7 +573,7 @@ void sourceModules() {
     Handle counter = vm.importModule("counter");
     CHECK(intOf(vm, vm.runSource("var c = import(\"counter\")\nc.bump()\nc.bump()\nc.n\n")) == 2);
     CHECK(intOf(vm, *static_cast<const ModuleValue&>(vm.arena().deref(counter)).member(vm, "n")) == 2);
-    CHECK_THROWS(vm.runSource("import(\"counter\").n = 5\n"));
+    CHECK_THROWS_MSG(vm.runSource("import(\"counter\").n = 5\n"), "cannot assign to 'n' of module 'counter' from outside it");
     // A frozen module runs as an imported module: argmain is False.
     vm.registerSourceModule("whoami", "var main = argmain\nvar n = len(arglist)\n");
     vm.setArgs({"x", "y"});
@@ -747,7 +876,7 @@ void diagnostics() {
     }
     // An error that escapes to C++ does not replace it.
     const std::size_t caughtSize = tb.size();
-    CHECK_THROWS(vm.runSource("1 // 0\n"));
+    CHECK_THROWS_MSG(vm.runSource("1 // 0\n"), "division by zero");
     CHECK(vm.lastTraceback().size() == caughtSize);
     // setLastTraceback replaces it; sys.traceback() shows it.
     vm.setLastTraceback({TraceFrame{"fn", "file.ki", 9}});
@@ -798,8 +927,8 @@ void severalVms() {
     CHECK(ly[0].asFloat() == 1000.5);
     // The same handle bits name different objects in different VMs: a handle is meaningful only in its VM.
     Handle hx = x.makeString("only in x");
-    (void)hx;
-    CHECK(x.liveCount() != 0 && y.liveCount() != 0);
+    CHECK(x.stringify(hx) == "only in x");
+    CHECK(!y.arena().holds(hx) || y.stringify(hx) != "only in x");
 }
 
 // ---- the dispatcher -------------------------------------------------------------------------------------
@@ -1087,6 +1216,7 @@ int main() {
     runReplContract();
     evalInContract();
     evalInRejectsANonScopeHandle();
+    evalInSeesTheWholeParentChain();
     stringifyContract();
     scalarConstruction();
     scopesAndArguments();

@@ -1,1 +1,1 @@
-dot requires vectors
+cov_matrix_dot_nonvec.ki:2:26: error: dot requires vectors (a 1×n or n×1 Matrix)

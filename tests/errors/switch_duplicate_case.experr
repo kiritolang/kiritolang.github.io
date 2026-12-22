@@ -1,1 +1,1 @@
-duplicate switch case value
+switch_duplicate_case.ki:4:10: error: duplicate switch case value 7

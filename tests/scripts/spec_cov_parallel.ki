@@ -5,7 +5,7 @@
 #     they appear together, in the documented order, so the message can never silently reformat).
 #   * a worker that RETURNS an unserializable value (a socket) fails at join with "cannot dump" — the
 #     return path, distinct from the synchronous rejection of an unserializable spawn ARGUMENT.
-# Bounded: 2 short-lived workers, both joined; nothing timing- or network-dependent (a socket is
+# Bounded: 3 short-lived workers, both joined; nothing timing- or network-dependent (a socket is
 # constructed but never connected). Spawns are behind `if argmain:` so a re-loading worker never
 # re-spawns (fork-bomb guard); the worker functions are defined at module top level so a worker can
 # resolve them by source location.
@@ -19,6 +19,8 @@ var w_throw = Function():
 var w_return_socket = Function():
     return net.Socket()                 # a live native handle — cannot cross the VM boundary
 
+var w_ok = Function(x):
+    return x * 2
 var emsg = Function(fn) -> String:
     try:
         discard fn()
@@ -28,10 +30,10 @@ var emsg = Function(fn) -> String:
 
 if argmain:
     var thrown = emsg(Function(): return par.spawn(w_throw).join())
-    assert "parallel: worker thrown: kaboom" in thrown, "exact documented worker-thrown message"
+    assert thrown == "parallel: worker thrown: kaboom", "exact documented worker-thrown message"
 
     var retfail = emsg(Function(): return par.spawn(w_return_socket).join())
-    assert "cannot dump" in retfail, "an unserializable RETURN value surfaces 'cannot dump' at join"
+    assert retfail == "parallel: worker thrown: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)", "an unserializable RETURN value surfaces 'cannot dump' at join"
 
-    assert 2 + 2 == 4, "the host VM keeps running after both worker faults"
+    assert par.spawn(w_ok, 21).join() == 42, "the dispatcher still runs a worker after both worker faults"
     io.print("spec_cov_parallel: ok")

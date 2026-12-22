@@ -40,6 +40,7 @@ for i in range(10):
 # logical: [9,7,5,3,1,0,2,4,6,8]
 assert d2.pop() == 8 and d2.popleft() == 9, "both-end access after mixed build"
 assert len(d2) == 8, "length after two pops"
+assert List(d2) == [7, 5, 3, 1, 0, 2, 4, 6], "the rest in logical order"
 
 # fully drain alternating from a constructor-filled deque; every element accounted for, in order
 var d3 = collections.deque([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14])
@@ -49,11 +50,13 @@ while len(d3) > 1:
     seq.append(d3.pop())
 if len(d3) == 1:
     seq.append(d3.pop())
-assert len(seq) == 15, "drained every element"
+assert seq == [0, 14, 1, 13, 2, 12, 3, 11, 4, 10, 5, 9, 6, 8, 7], "drained every element, ends inward"
 # popleft side then indexing consistency: rebuild and index after rebalances
 var d4 = collections.deque(range(12))
 discard d4.popleft()
 discard d4.pop()
 assert d4[0] == 1 and d4[len(d4) - 1] == 10, "indexing consistent after both-end pops"
+assert List(map(Function(i): return d4[i], range(len(d4)))) == List(range(1, 11)), "every index after rebalancing"
+assert d4[-1] == 10 and d4[-10] == 1, "negative indexes at both ends"
 
 io.print("OK deque halfsteal")

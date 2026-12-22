@@ -1,1 +1,1 @@
-uncaught exception: <MyError object>
+surf_exc_01.ki:5:1: error: uncaught exception: <MyError object>

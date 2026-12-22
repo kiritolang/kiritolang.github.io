@@ -6,6 +6,7 @@
 // Flow: C++ hands a JSON source string to Kirito's json.loads → gets a Dict record → runs every
 // rule Kirito-side → C++ collects and flattens all the returned error messages.
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -21,21 +22,26 @@ public:
     explicit JsonValidator(KiritoVM& vm) : vm_(vm) {
         // A compiled Kirito function value: json.loads over a source String argument. Making the
         // Function literal the trailing expression yields its handle from runSource.
-        parser_ = vm_.runSource(R"KI(
+        // runSource's result is fresh and unrooted, and the parser lives as long as the validator: pin it.
+        parser_ = PinnedHandle(vm_, vm_.runSource(R"KI(
 var __json = import("json")
 Function(src):
     return __json.loads(src)
-)KI");
+)KI"));
     }
 
     // Register a field rule: Function(record: Dict) -> List of String.
-    void addRule(Handle fn) { rules_.push_back(fn); }
+    // The validator stores the rule past this call, so it pins it (a bare Handle in a std::vector is
+    // invisible to the collector).
+    void addRule(Handle fn) { rules_.emplace_back(vm_, fn); }
 
     // Parse `json` and return the parsed Kirito value wrapped for C++ inspection.
     Value parse(const std::string& json) {
-        std::array<Handle, 1> args{Value(vm_, json).handle()};
-        Handle out = vm_.arena().deref(parser_).call(vm_, args);
-        return Value(vm_, out);
+        // The source String must stay rooted DURING the call (a `.handle()` taken out of a temporary
+        // Value would not be), and the raw call's fresh result must be adopted before anything allocates.
+        Value src(vm_, json);
+        std::array<Handle, 1> args{src.handle()};
+        return Value::adopting(vm_, vm_.arena().deref(parser_).call(vm_, args));
     }
 
     // Validate one parsed record against every rule, aggregating all error messages in rule order.
@@ -43,9 +49,9 @@ Function(src):
         std::vector<std::string> errors;
         RootScope rs(vm_);
         Handle recH = rs.add(record.handle());
-        for (Handle rH : rules_) {
+        for (const PinnedHandle& rule : rules_) {
             std::array<Handle, 1> args{recH};
-            Handle resH = rs.add(vm_.arena().deref(rH).call(vm_, args));
+            Handle resH = rs.add(vm_.arena().deref(rule).call(vm_, args));
             Value result(vm_, resH);
             // A rule MUST return a List of Strings; anything else is a schema bug — fail loudly.
             if (!result.isList())
@@ -62,13 +68,15 @@ Function(src):
 
 private:
     KiritoVM&           vm_;
-    Handle              parser_{};
-    std::vector<Handle> rules_;
+    PinnedHandle              parser_;
+    std::vector<PinnedHandle> rules_;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted; addRule pins its own copy for as long as the validator lives.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     JsonValidator v(vm);
 
@@ -184,7 +192,7 @@ Function(rec) -> List:
         JsonValidator bad(vm);
         bad.addRule(compile("Function(rec): return \"not-a-list\"\n"));
         Value rec = bad.parse(R"({"name": "ok", "age": 10})");
-        CHECK_THROWS(bad.validate(rec));
+        CHECK_THROWS_MSG(bad.validate(rec), "validator: rule must return a List, got 'String'");
     }
 
     // ---- adversarial: a rule that returns a List of non-Strings throws ----
@@ -192,7 +200,7 @@ Function(rec) -> List:
         JsonValidator bad(vm);
         bad.addRule(compile("Function(rec): return [1, 2, 3]\n"));
         Value rec = bad.parse(R"({"name": "ok", "age": 10})");
-        CHECK_THROWS(bad.validate(rec));
+        CHECK_THROWS_MSG(bad.validate(rec), "validator: rule error entry must be a String, got 'Integer'");
     }
 
     // ---- adversarial: a rule that itself throws — it indexes a key that may be missing WITHOUT a
@@ -207,12 +215,12 @@ Function(rec) -> List:
     return []
 )KI"));
         Value rec = bad.parse(R"({"name": "ok", "age": 10})");
-        CHECK_THROWS(bad.validate(rec));
+        CHECK_THROWS_MSG(bad.validate(rec), "key not found: missing");
     }
 
     // ---- adversarial: feeding json.loads a malformed document throws at parse time ----
     {
-        CHECK_THROWS(v.parse(R"({"name": )"));
+        CHECK_THROWS_MSG(v.parse(R"({"name": )"), "JSON parse error: unexpected end of input at byte 9");
     }
 
     return RUN_TESTS();

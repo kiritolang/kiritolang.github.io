@@ -1,2 +1,1 @@
-Float-only
-Complex
+tensor_complex_grad.ki:3:16: error: gradients are Float-only (a Complex tensor cannot require grad)

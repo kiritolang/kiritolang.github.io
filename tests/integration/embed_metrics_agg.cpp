@@ -25,18 +25,18 @@ struct Sample {
 // A metrics aggregator: C++ drives the loop, Kirito supplies reducer/summarizer/alert.
 class Aggregator {
 public:
+    // The policies are called long after construction, so they are pinned (bare Handle members are
+    // invisible to the collector). The state is kept as the Dict wrapper itself, which roots it; a
+    // view `Value(vm, Dict(vm).handle())` would not, and its temporary Dict dies with the statement.
     Aggregator(KiritoVM& vm, Handle reducer, Handle summarizer, Handle alert)
-        : vm_(vm), reducer_(reducer), summarizer_(summarizer), alert_(alert) {
-        state_ = Value(vm_, Dict(vm_).handle());
-    }
+        : vm_(vm), reducer_(vm, reducer), summarizer_(vm, summarizer), alert_(vm, alert), state_(Dict(vm)) {}
 
     // Fold one sample into the running state via the Kirito reducer.
     void ingest(const Sample& s) {
         Dict sample(vm_);
         sample.set("name",  Value(vm_, s.name));
         sample.set("value", Value(vm_, s.value));
-        Value fn(vm_, reducer_);
-        Value next = fn.call({ state_, Value(vm_, sample.handle()) });
+        Value next = reducer_.value().call({ state_, sample });
         // The reducer MUST return a Dict — the whole running state. Fail loudly otherwise.
         if (!next.isDict())
             throw KiritoError("aggregator: reducer must return a Dict, got '" + next.typeName() + "'");
@@ -45,8 +45,7 @@ public:
 
     // Summarize the folded state → a List of summary Dicts (one per metric).
     std::vector<Value> summaries() {
-        Value fn(vm_, summarizer_);
-        Value out = fn.call({ state_ });
+        Value out = summarizer_.value().call({ state_ });
         if (!out.isList())
             throw KiritoError("aggregator: summarizer must return a List, got '" + out.typeName() + "'");
         return out.items();
@@ -55,9 +54,8 @@ public:
     // Run the alert predicate over every summary; collect the flagged metric names in order.
     std::vector<std::string> flagged() {
         std::vector<std::string> names;
-        Value fn(vm_, alert_);
         for (Value summary : summaries()) {
-            Value hot = fn.call({ summary });
+            Value hot = alert_.value().call({ summary });
             if (!hot.isBool())
                 throw KiritoError("aggregator: alert must return a Bool, got '" + hot.typeName() + "'");
             if (hot.truthy())
@@ -69,20 +67,22 @@ public:
     Value state() const { return state_; }
 
 private:
-    KiritoVM& vm_;
-    Handle    reducer_;
-    Handle    summarizer_;
-    Handle    alert_;
-    Value     state_{Value::None(vm_)};
+    KiritoVM&    vm_;
+    PinnedHandle reducer_;
+    PinnedHandle summarizer_;
+    PinnedHandle alert_;
+    Value        state_;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted; each Aggregator pins its own copies of the policies.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // Reducer: fold a {name, value} sample into per-metric running state. Each metric maps to a
     // Dict {count, sum, min, max}. A metric seen for the first time is initialized.
-    Handle reducer = compile(R"KI(
+    Value reducer = compile(R"KI(
 Function(state : Dict, sample : Dict) -> Dict:
     var name = sample["name"]
     var v = sample["value"]
@@ -101,7 +101,7 @@ Function(state : Dict, sample : Dict) -> Dict:
     // Summarizer: state Dict → List of per-metric summary Dicts, computing the mean. Uses the
     // statistics module's mean over the reconstructed-ish values where possible; here mean is
     // sum/count directly (statistics is imported to prove module access works across the boundary).
-    Handle summarizer = compile(R"KI(
+    Value summarizer = compile(R"KI(
 Function(state : Dict) -> List:
     var stats = import("statistics")
     var out = []
@@ -118,7 +118,7 @@ Function(state : Dict) -> List:
 )KI");
 
     // Alert: flag a metric whose mean exceeds a threshold (80.0).
-    Handle alert = compile(R"KI(
+    Value alert = compile(R"KI(
 Function(summary : Dict) -> Bool:
     return summary["mean"] > 80.0
 )KI");
@@ -189,7 +189,7 @@ Function(summary : Dict) -> Bool:
     // ---- lowering the alert threshold flags more metrics; here a strict reducer whose alert
     //      returns non-Bool is the adversarial case (below). First a valid multi-flag run. ----
     {
-        Handle alertLow = compile(R"KI(
+        Value alertLow = compile(R"KI(
 Function(summary : Dict) -> Bool:
     return summary["mean"] >= 50.0
 )KI");
@@ -206,38 +206,51 @@ Function(summary : Dict) -> Bool:
         }
         CHECK(hasCpu);
         CHECK(hasLat);
+        // Summaries follow the state Dict's insertion order (cpu, mem, lat), so the flags do too.
+        CHECK(hot2 == (std::vector<std::string>{"cpu", "lat"}));
     }
 
     // ---- adversarial: a reducer that returns a non-Dict must throw ----
     {
-        Handle badReducer = compile(R"KI(
+        Value badReducer = compile(R"KI(
 Function(state : Dict, sample : Dict):
     return "not-a-dict"
 )KI");
         Aggregator broken(vm, badReducer, summarizer, alert);
-        CHECK_THROWS(broken.ingest({"cpu", 1.0}));
+        CHECK_THROWS_MSG(broken.ingest({"cpu", 1.0}), "aggregator: reducer must return a Dict, got 'String'");
+        CHECK(broken.state().isDict());   // the rejected result never replaced the state
+        CHECK(broken.state().len() == 0);
     }
 
     // ---- adversarial: a reducer indexing a missing sample key throws (bad key) ----
     {
-        Handle keyReducer = compile(R"KI(
+        Value keyReducer = compile(R"KI(
 Function(state : Dict, sample : Dict) -> Dict:
     var bogus = sample["missing"]
     return state
 )KI");
         Aggregator broken(vm, keyReducer, summarizer, alert);
-        CHECK_THROWS(broken.ingest({"cpu", 1.0}));
+        CHECK_THROWS_MSG(broken.ingest({"cpu", 1.0}), "key not found: missing");
     }
 
     // ---- adversarial: an alert predicate returning a non-Bool must throw ----
     {
-        Handle badAlert = compile(R"KI(
+        Value badAlert = compile(R"KI(
 Function(summary : Dict):
     return summary["mean"]
 )KI");
         Aggregator broken(vm, reducer, summarizer, badAlert);
         broken.ingest({"cpu", 90.0});
-        CHECK_THROWS(broken.flagged());
+        CHECK_THROWS_MSG(broken.flagged(), "aggregator: alert must return a Bool, got 'Float'");
+    }
+
+    // ---- adversarial: a summarizer returning a non-List must throw ----
+    {
+        Value badSummarizer = compile("Function(state): return None\n");
+        Aggregator broken(vm, reducer, badSummarizer, alert);
+        broken.ingest({"cpu", 90.0});
+        CHECK_THROWS_MSG(broken.summaries(), "aggregator: summarizer must return a List, got 'None'");
+        CHECK_THROWS_MSG(broken.flagged(), "aggregator: summarizer must return a List, got 'None'");
     }
 
     return RUN_TESTS();

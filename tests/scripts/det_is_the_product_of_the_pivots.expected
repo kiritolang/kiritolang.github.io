@@ -1,0 +1,12 @@
+2e-200 2e-200
+1e-16 ERR matrix is singular (no inverse)
+ERR matrix is singular (no inverse)
+ERR matrix is singular (no inverse)
+[[1.0, 0.0], [0.0, 100000000000000.0]]
+0.0 0.0 0.0
+0.0 6.66133814775094e-16
+inf 0.0 -inf
+4.94065645841247e-324 -0.0
+2e-200+2e-200i 2e-200+0.0i
+ERR matrix contains a non-finite value (inf or NaN) ERR matrix contains a non-finite value (inf or NaN)
+24 ill-conditioned matrices, wrong determinants: 0

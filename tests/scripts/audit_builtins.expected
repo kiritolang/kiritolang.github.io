@@ -1,1 +1,52 @@
+Integer('abc') throws 'cannot convert' -> cannot convert String to Integer: 'abc'
+Integer('12.5') rejects trailing decimal -> cannot convert String to Integer: '12.5'
+Integer('42abc') rejects trailing garbage -> cannot convert String to Integer: '42abc'
+Integer('') throws -> cannot convert String to Integer: ''
+Integer(List) throws -> cannot convert 'List' to Integer
+Integer(huge Float) throws -> Integer: result out of Integer range
+Integer(NaN) throws -> Integer: cannot convert NaN to Integer
+Integer(inf) throws -> Integer: cannot convert infinity to Integer
+Float('abc') throws -> cannot convert String to Float: 'abc'
+Float([1]) throws -> cannot convert 'List' to Float
+List(non-iterable) throws -> List() argument must be iterable, got 'Integer'
+Dict bad pair shape throws -> Dict() items must be [key, value] pairs
+Bytes([256]) throws -> Bytes() element out of range (0..255)
+Bytes([-1]) throws -> Bytes() element out of range (0..255)
+fromhex bad chars throws -> fromhex: non-hex digit
+isinstance bad second arg throws -> isinstance second argument must be a class, a built-in type, or a type-name String
+len(Integer) throws -> type 'Integer' has no length
+range step 0 throws -> range step cannot be zero
+range() no args throws (missing stop) -> range() missing required argument 'stop'
+range non-Integer throws -> range expects Integers
+range positional+keyword clash throws -> range() got multiple values for argument 'start'
+reversed non-iter throws -> reversed expects an iterable, got 'Integer'
+sum non-number throws -> sum expects numbers
+sum bad start throws -> sum start must be a number
+min(single Integer) treats it as iterable -> throws -> min() argument is not iterable, got 'Integer'
+min([]) without default throws -> min() arg is an empty sequence
+max([]) without default throws -> max() arg is an empty sequence
+min unknown kw throws -> min() got an unexpected keyword argument 'badkw'
+all non-iter throws -> all expects an iterable, got 'Integer'
+abs(String) throws -> abs expects a number
+round(NaN) throws -> cannot round NaN to Integer
+round(inf) throws -> cannot round infinity to Integer
+round bad ndigits throws -> round ndigits must be an Integer
+divmod by 0 throws -> integer division by zero
+pow 3-arg with Float base throws -> pow base must be Integer with 3 args
+pow 3-arg negative exp throws -> pow exponent must be non-negative with a modulus
+pow mod=0 throws -> pow modulus must be non-zero
+hex Float throws -> hex expects an Integer
+shl on an Integer throws when the result leaves the Integer range -> integer overflow: shl(1, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+shl negative count throws -> shl: negative shift count
+shr negative count throws -> shr: negative shift count
+bitand Float throws -> bitand: b must be an Integer or Bits
+ord multi-char throws -> ord expects a single character
+ord empty throws -> ord expects a single character
+chr negative throws -> chr argument out of Unicode range
+chr above max throws -> chr argument out of Unicode range
+format non-String spec throws -> format spec must be a String
+import unknown throws -> no module named 'no_such_module_xxx_yyy'
+import non-String throws -> import expects a String module name
+assert False throws with message -> expected failure
+assert 0 throws -> assertion failed
 OK audit-builtins

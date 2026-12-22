@@ -1,1 +1,1 @@
-Tensor shape dimensions must be non-negative
+tensor_reshape_no_negative_dim.ki:3:38: error: Tensor shape dimensions must be non-negative

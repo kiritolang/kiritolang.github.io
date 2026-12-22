@@ -1,1 +1,7 @@
 r5_regressions: 22 checks passed
+threw: cannot convert String to Integer: '999999999999999999999999'
+threw: cannot convert String to Integer: '42abc'
+threw 2 times: chr argument is a UTF-16 surrogate (not a valid scalar code point)
+threw 2 times: matrix.zeros: dimensions must be non-negative
+threw: matrix.ones: dimensions must be non-negative
+threw: matrix.identity: dimension must be non-negative

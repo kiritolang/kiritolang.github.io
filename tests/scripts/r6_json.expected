@@ -1,1 +1,27 @@
 r6_json: 98 checks passed
+threw: json.stringify: indent must be non-negative, got -1
+threw: cannot serialize 'Set' to JSON
+threw: cannot serialize 'Bytes' to JSON
+threw: cannot serialize a cyclic structure to JSON
+threw: JSON parse error: unexpected end of input at byte 0
+threw: JSON parse error: unexpected end of input at byte 3
+threw: JSON parse error: expected ',' or ']' at byte 5
+threw: JSON parse error: expected ',' or '}' at byte 7
+threw: JSON parse error: unterminated string at byte 0
+threw: JSON parse error: unexpected character ']' at byte 6
+threw: JSON parse error: expected string key at byte 8
+threw 2 times: JSON parse error: invalid literal at byte 0
+threw: JSON parse error: unexpected character ',' at byte 0
+threw: JSON parse error: trailing characters after JSON value at byte 2
+threw: JSON parse error: trailing characters after JSON value at byte 4
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: expected ':' at byte 5
+threw: JSON parse error: bad escape at byte 1
+threw: JSON parse error: invalid \u escape (expected hex digits) at byte 1
+threw: JSON parse error: bad \u escape at byte 1
+threw: JSON parse error: trailing characters after JSON value at byte 2
+threw: JSON parse error: trailing characters after JSON value at byte 3
+threw: JSON parse error: invalid literal at byte 0
+threw: JSON parse error: trailing characters after JSON value at byte 3
+threw: JSON parse error: unexpected character '@' at byte 0
+threw: JSON parse error: nesting too deep at byte 1000

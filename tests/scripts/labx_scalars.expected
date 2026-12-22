@@ -1,1 +1,14 @@
 OK scalars
+threw: type 'None' does not support the binary operator '<' with 'None'
+threw: type 'None' does not support the binary operator '+' with 'None'
+threw: type 'Bool' does not support the binary operator '+' with 'Bool'
+threw: type 'Bool' does not support the binary operator '*' with 'Integer'
+threw: type 'Bool' does not support the binary operator '-' with 'Bool'
+threw: type 'Bool' does not support the binary operator '<' with 'Bool'
+threw: compare() reltol and abstol must be non-negative, got -1.0 and 0.0
+threw: compare() reltol and abstol must be non-negative, got 1e-09 and -1.0
+threw: type 'Integer' does not support the binary operator '+' with 'String'
+threw: type 'Float' does not support the binary operator '+' with 'None'
+threw: a negative base cannot be raised to a fractional power
+threw: zero cannot be raised to a negative power
+threw: integer division by zero

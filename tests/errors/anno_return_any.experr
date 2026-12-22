@@ -1,1 +1,1 @@
-unknown type 'Any' in annotation
+anno_return_any.ki:1:9: error: unknown type 'Any' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')

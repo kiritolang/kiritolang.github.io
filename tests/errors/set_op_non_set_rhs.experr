@@ -1,2 +1,1 @@
-Set
-binary operator
+set_op_non_set_rhs.ki:3:11: error: type 'Set' does not support the binary operator '-' with 'List'

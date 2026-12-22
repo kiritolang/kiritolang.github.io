@@ -1,1 +1,1 @@
-gamma: math domain error
+cov_math_gamma_domain.ki:1:29: error: gamma: math domain error (got -1.0)

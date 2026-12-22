@@ -1,1 +1,1 @@
-invalid escape
+bad_escape.ki:1:14: error: invalid escape '\q'

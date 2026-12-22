@@ -8,6 +8,8 @@
 // Flow per item: C++ (source.next) → for each stage → Kirito (transform) → C++ (routing) →
 // Kirito (next stage) → C++ (sink.append) — repeated `n_items × n_stages` times.
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -18,49 +20,78 @@
 
 using namespace kirito;
 
+// Rooting: the stages and the sink outlive every call, so they are PinnedHandles (a bare Handle in a
+// std::vector is invisible to the collector). Items in flight are Values: a stage's fresh result is
+// adopted, and a fan-out's elements come from items(), whose snapshot Values root themselves.
 class Pipeline {
 public:
     explicit Pipeline(KiritoVM& vm) : vm_(vm) {}
-    void addStage(Handle fn) { stages_.push_back(fn); }
+    void addStage(Handle fn) { stages_.emplace_back(vm_, fn); }
     // Push every element of `src` through every stage, sinking whatever survives.
-    void run(const std::vector<Handle>& src) {
-        for (Handle x : src) drive({x});
+    void run(const std::vector<Value>& src) {
+        for (const Value& x : src) drive({x});
     }
-    const std::vector<Handle>& sink() const { return sink_; }
+    const std::vector<PinnedHandle>& sink() const { return sink_; }
 
 private:
-    void drive(std::vector<Handle> items) {
-        for (Handle stage : stages_) {
-            std::vector<Handle> next;
-            RootScope rs(vm_);
-            Handle sH = rs.add(stage);
-            for (Handle it : items) {
-                std::array<Handle, 1> args{rs.add(it)};
-                Handle outH = rs.add(vm_.arena().deref(sH).call(vm_, args));
-                Value out(vm_, outH);
+    void drive(std::vector<Value> items) {
+        for (const PinnedHandle& stage : stages_) {
+            std::vector<Value> next;
+            for (const Value& it : items) {
+                std::array<Handle, 1> args{it.handle()};
+                Value out = Value::adopting(vm_, vm_.arena().deref(stage).call(vm_, args));
                 if (out.isNone()) continue;                       // filter drops
                 if (out.isList()) {
-                    for (Value v : out.items()) next.push_back(v.handle());   // fan-out
+                    for (Value v : out.items()) next.push_back(v);   // fan-out
                 } else {
-                    next.push_back(outH);                          // transform
+                    next.push_back(out);                           // transform
                 }
             }
             items = std::move(next);
             if (items.empty()) return;
         }
-        for (Handle x : items) sink_.push_back(x);
+        for (const Value& x : items) sink_.emplace_back(x);
     }
     KiritoVM& vm_;
-    std::vector<Handle> stages_;
-    std::vector<Handle> sink_;
+    std::vector<PinnedHandle> stages_;
+    std::vector<PinnedHandle> sink_;
 };
+
+// What a call threw, as text. `throw <value>` arrives as a KiritoThrow whose what() is a generic label;
+// its payload is a raw Handle that nothing roots once the VM unwound, so it is pinned before anything
+// else can allocate.
+template <class F>
+static std::string thrownPayload(KiritoVM& vm, F&& f) {
+    try {
+        f();
+    } catch (const KiritoError& e) {
+        return std::string("KiritoError: ") + e.what();
+    } catch (const KiritoThrow& t) {
+        PinnedHandle payload(vm, t.value);
+        return payload.value().str();
+    }
+    return "(no exception)";
+}
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted; addStage pins its own copy for as long as the pipeline lives.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
+    // Integers from `base` up: values above 256 are allocated (not interned), so a missed root shows.
+    auto ints = [&](int64_t base, int64_t n) {
+        std::vector<Value> xs;
+        for (int64_t i = 0; i < n; ++i) xs.emplace_back(vm, base + i);
+        return xs;
+    };
+    auto sinkInts = [&](const Pipeline& pl) {
+        std::vector<int64_t> xs;
+        for (const PinnedHandle& h : pl.sink()) xs.push_back(h.value().asInt("sink item"));
+        return xs;
+    };
 
     // Stage 1: keep even Integers, drop odd (filter — returns None to signal "drop").
-    Handle sKeepEven = compile(R"KI(
+    Value sKeepEven = compile(R"KI(
 Function(x):
     if type(x) != "Integer":
         return None
@@ -69,11 +100,11 @@ Function(x):
     return x
 )KI");
     // Stage 2: double each survivor (transform).
-    Handle sDouble = compile("Function(x): return x * 2\n");
+    Value sDouble = compile("Function(x): return x * 2\n");
     // Stage 3: fan-out — emit both x AND x+1.
-    Handle sFanout = compile("Function(x): return [x, x + 1]\n");
+    Value sFanout = compile("Function(x): return [x, x + 1]\n");
     // Stage 4: format as a String (final projection).
-    Handle sFmt = compile("Function(x): return \"v=\" + String(x)\n");
+    Value sFmt = compile("Function(x): return \"v=\" + String(x)\n");
 
     Pipeline p(vm);
     p.addStage(sKeepEven);
@@ -81,17 +112,15 @@ Function(x):
     p.addStage(sFanout);
     p.addStage(sFmt);
 
-    std::vector<Handle> input;
-    for (int64_t i = 0; i < 8; ++i) input.push_back(Value(vm, i).handle());
-    p.run(input);
+    p.run(ints(1000, 8));
 
-    // 0,1,2,3,4,5,6,7 → keep even → 0,2,4,6 → double → 0,4,8,12 → fanout → 0,1,4,5,8,9,12,13
-    // → "v=0","v=1","v=4","v=5","v=8","v=9","v=12","v=13"
+    // 1000..1007 → keep even → 1000,1002,1004,1006 → double → 2000,2004,2008,2012
+    // → fanout → 2000,2001,2004,2005,2008,2009,2012,2013 → "v=2000", ...
     const auto& out = p.sink();
     CHECK(out.size() == 8);
     std::vector<std::string> got;
-    for (Handle h : out) got.push_back(Value(vm, h).asStringRef(""));
-    std::vector<std::string> want{"v=0","v=1","v=4","v=5","v=8","v=9","v=12","v=13"};
+    for (const PinnedHandle& h : out) got.push_back(h.value().asStringRef("sink item"));
+    std::vector<std::string> want{"v=2000","v=2001","v=2004","v=2005","v=2008","v=2009","v=2012","v=2013"};
     CHECK(got == want);
 
     // ---- empty input yields empty sink ----
@@ -106,8 +135,9 @@ Function(x):
     {
         Pipeline p3(vm);
         p3.addStage(compile("Function(x): return None\n"));
-        p3.addStage(compile("Function(x): return x + 1000\n"));   // never runs
-        p3.run({Value(vm, int64_t{1}).handle(), Value(vm, int64_t{2}).handle()});
+        // Never runs: had it run, its throw would escape run().
+        p3.addStage(compile("Function(x): throw \"a stage after a full filter must not run\"\n"));
+        CHECK(thrownPayload(vm, [&] { p3.run(ints(1000, 2)); }) == "(no exception)");
         CHECK(p3.sink().empty());
     }
 
@@ -120,30 +150,39 @@ Function(x):
         return None
     return x
 )KI"));
-        std::vector<Handle> in;
-        for (int64_t i = 0; i < 10; ++i) in.push_back(Value(vm, i).handle());
-        p4.run(in);
+        p4.run(ints(0, 10));
         CHECK(p4.sink().size() == 9);   // 0..9 minus 5
+        CHECK(sinkInts(p4) == (std::vector<int64_t>{0, 1, 2, 3, 4, 6, 7, 8, 9}));
     }
 
     // ---- adversarial: a stage that throws propagates cleanly ----
     {
         Pipeline p5(vm);
         p5.addStage(compile("Function(x): throw \"pipeline burst\"\n"));
-        CHECK_THROWS(p5.run({Value(vm, int64_t{1}).handle()}));
+        CHECK(thrownPayload(vm, [&] { p5.run(ints(1000, 1)); }) == "pipeline burst");
+        CHECK(p5.sink().empty());
+    }
+
+    // ---- a fan-out to an empty List drops the item, like a filter ----
+    {
+        Pipeline p7(vm);
+        p7.addStage(compile("Function(x): return [] if x % 2 == 0 else [x, x]\n"));
+        p7.run(ints(1000, 4));
+        CHECK(sinkInts(p7) == (std::vector<int64_t>{1001, 1001, 1003, 1003}));
     }
 
     // ---- deep pipeline (many stages, each identity): output should equal input untouched ----
     {
         Pipeline p6(vm);
-        Handle identity = compile("Function(x): return x\n");
+        Value identity = compile("Function(x): return x\n");
         for (int i = 0; i < 20; ++i) p6.addStage(identity);
-        std::vector<Handle> in;
-        for (int64_t i = 0; i < 5; ++i) in.push_back(Value(vm, i).handle());
+        std::vector<Value> in = ints(1000, 5);
         p6.run(in);
         CHECK(p6.sink().size() == 5);
+        CHECK(sinkInts(p6) == (std::vector<int64_t>{1000, 1001, 1002, 1003, 1004}));
+        // Identity hands back the very same objects: handle equality is identity.
         for (std::size_t i = 0; i < 5; ++i)
-            CHECK(Value(vm, p6.sink()[i]).asInt("") == static_cast<int64_t>(i));
+            CHECK(p6.sink()[i].handle() == in[i].handle());
     }
 
     return RUN_TESTS();

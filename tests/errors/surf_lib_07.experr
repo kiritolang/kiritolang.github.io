@@ -1,1 +1,1 @@
-backreferences are not supported
+surf_lib_07.ki:3:18: error: invalid regex: backreferences are not supported (they would break the linear-time guarantee)

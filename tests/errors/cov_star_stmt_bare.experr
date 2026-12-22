@@ -1,1 +1,1 @@
-starred expression is only valid as an assignment target
+cov_star_stmt_bare.ki:2:1: error: starred expression is only valid as an assignment target

@@ -1,1 +1,82 @@
 OK r4-numbers
+threw 2 times: division by zero
+threw: integer division by zero
+threw: float division by zero
+threw: integer modulo by zero
+threw: float modulo by zero
+threw: division by zero
+threw: integer division by zero
+threw: float division by zero
+threw 2 times: zero cannot be raised to a negative power
+threw: a negative base cannot be raised to a fractional power
+threw: type 'Integer' does not support the binary operator '<' with 'String'
+threw: type 'Integer' does not support the binary operator '<' with 'List'
+threw: type 'Integer' does not support the binary operator '<' with 'None'
+threw: type 'Float' does not support the binary operator '>' with 'Dict'
+threw: compare() expects a number, not 'String'
+threw: compare() reltol and abstol must be numbers
+threw: type 'Bool' does not support the binary operator '+' with 'Integer'
+threw: type 'Bool' does not support the binary operator '*' with 'Integer'
+threw: type 'Bool' does not support the binary operator '**' with 'Integer'
+threw: type 'Bool' does not support the unary operator '-'
+threw: abs expects a number
+threw: round expects a number
+threw: sum expects numbers
+threw 3 times: type 'Bool' does not support the binary operator '<' with 'Bool'
+threw: type 'Bool' does not support the binary operator '//' with 'Integer'
+threw: type 'Bool' does not support the binary operator '**' with 'Integer'
+threw: type 'None' does not support the binary operator '+' with 'Integer'
+threw: type 'None' does not support the binary operator '<' with 'Integer'
+threw 2 times: abs expects a number
+threw: cannot round infinity to Integer
+threw: cannot round NaN to Integer
+threw: round expects a number
+threw: round ndigits must be an Integer
+threw: type 'String' does not support the binary operator '//' with 'Integer'
+threw: type 'Integer' does not support the binary operator '//' with 'String'
+threw: type 'String' does not support the binary operator '**' with 'Integer'
+threw: type 'Integer' does not support the binary operator '**' with 'String'
+threw: pow modulus must be non-zero
+threw: pow modulus must be positive
+threw: pow exponent must be non-negative with a modulus
+threw: pow mod must be Integer with 3 args
+threw: pow base must be Integer with 3 args
+threw: hex expects an Integer
+threw: bin expects an Integer
+threw: oct expects an Integer
+threw: integer overflow: shl(1, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+threw: integer overflow: shl(1, 9223372036854775807) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+threw: shl: negative shift count
+threw: shr: negative shift count
+threw: bitand: a must be an Integer or Bits
+threw: shl: a must be an Integer or Bits
+threw 2 times: ord expects a single character
+threw: ord expects a String
+threw 2 times: chr argument out of Unicode range
+threw: chr expects an Integer
+threw: cannot convert String to Integer: '--5'
+threw: cannot convert String to Integer: '+ 5'
+threw: cannot convert String to Integer: '0x-5'
+threw: cannot convert String to Integer: '0b -1'
+threw: cannot convert String to Integer: '42abc'
+threw: cannot convert String to Integer: '12.5'
+threw: cannot convert String to Integer: ''
+threw: cannot convert String to Integer: '0x'
+threw: cannot convert String to Integer: '   '
+threw: cannot convert String to Integer: '99999999999999999999'
+threw: cannot convert 'None' to Integer
+threw: Integer: cannot convert infinity to Integer
+threw: Integer: cannot convert NaN to Integer
+threw: cannot convert 'List' to Integer
+threw: cannot convert String to Float: '0x1p4'
+threw: cannot convert String to Float: '1.2.3'
+threw: cannot convert String to Float: ''
+threw: cannot convert String to Float: 'abc'
+threw: cannot convert 'None' to Float
+threw: cannot convert 'List' to Float
+threw: format type 'd' needs an Integer
+threw: format: precision not allowed for integer type 'd'
+threw: format type 'd' needs an Integer
+threw: format: ',' not allowed with format type 'x'
+threw: unknown format type 'z'
+threw: invalid format spec 'qq'

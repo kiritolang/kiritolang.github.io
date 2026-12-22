@@ -14,11 +14,13 @@ var time = import("time")
 var serialize = import("serialize")
 var dump = import("dump")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -219,3 +221,7 @@ if sys.platform != "windows":  # subprocess block below uses POSIX-only tools (t
     assert raises(Function(): return sys.shell("sleep 5", timeout = 0.3)), "shell timeout kills + throws too"
 
 io.print("OK sys_time")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

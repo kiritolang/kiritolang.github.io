@@ -1,0 +1,38 @@
+count(0) without stop -> itertools.count needs a stop bound (no lazy generators)
+count(0, 1, 3) = [0, 1, 2]
+permutations(range(20), 20) -> permutations: result too large (> 10000000 permutations)
+permutations(range(20), 1) size = 20
+combinations(range(60), 30) -> combinations: result too large (> 10000000 combinations)
+combinations(range(60), 59) size = 60
+combinations(range(60), 1) size = 60
+encode([0, 255]) = AP8=
+encode([256]) -> base64.encode: byte value out of range (0..255): 256
+encode([-1]) -> base64.encode: byte value out of range (0..255): -1
+encode([1.0]) -> base64.encode: byte value out of range (0..255): 1.0
+decode('QUJD') = [65, 66, 67]
+decode('QUJDR') -> invalid base64: a lone trailing character (invalid length)
+decode('Q') -> invalid base64: a lone trailing character (invalid length)
+format('a,b') -> csv: rows must be a List of rows, got String
+format(Bytes) -> csv: rows must be a List of rows, got Bytes
+format([['a', 'b']]) = a,b
+deepcopy(socket) -> cannot copy an unserializable value: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+inc('1.2.3', 'minor') = 1.3.0
+inc('1.2.3', 'build') -> inc: release must be major/minor/patch, got 'build'
+inc('1.2.3', 'Major') -> inc: release must be major/minor/patch, got 'Major'
+bool(Series) -> the truth value of a Series is ambiguous — test it explicitly (len(s) > 0, a reduction, or a specific element), not the Series itself
+if on an empty Series -> the truth value of a Series is ambiguous — test it explicitly (len(s) > 0, a reduction, or a specific element), not the Series itself
+DataFrame(5) -> DataFrame: data must be a Dict of columns or a List of rows
+DataFrame('a,b') -> DataFrame: data must be a Dict of columns or a List of rows
+rows, columns= too short -> DataFrame: columns= has 2 names but the rows are 3 wide
+rows, columns= too long -> DataFrame: columns= has 2 names but the rows are 1 wide
+rows, columns= fits = {'a': [1], 'b': [2]}
+ragged row 1 short -> DataFrame: row 1 has 1 fields but the frame is 2 wide
+ragged row 2 long -> DataFrame: row 2 has 3 fields but the frame is 2 wide
+df[0:1] = ... -> DataFrame: row slice-assignment (df[a:b] = ...) is not supported; assign a column df[name] = ... or use a boolean mask
+frame unchanged = {'k': ['a', 'b'], 'v': [1, 2]}
+agg unknown column -> agg: unknown column 'w'
+agg known column = {'v': [1, 2]}
+merge how='cross' -> merge: how must be one of inner/left/right/outer, got 'cross'
+df.merge how='Inner' -> merge: how must be one of inner/left/right/outer, got 'Inner'
+merge left lacks 'w' -> merge: left frame has no join column 'w'
+merge left how = {'k': ['a', 'b'], 'v': [1, 2], 'w': [5, None]}

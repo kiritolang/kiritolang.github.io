@@ -15,11 +15,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # =========================================================== json.dumps
@@ -204,3 +206,7 @@ ok(throws(Function(): return json.dumps(NotJsonable())),
    "json.dumps user class throws (not JSON-serializable)")
 
 io.print("r9_json_serde: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

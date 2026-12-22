@@ -1,1 +1,1 @@
-not enough elements for the given ddof
+tensor_ddof_too_large.ki:3:34: error: std/var: not enough elements for the given ddof

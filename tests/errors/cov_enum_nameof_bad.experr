@@ -1,1 +1,2 @@
-no such enum value: 9
+cov_enum_nameof_bad.ki", line 1, in <module>
+error: uncaught exception: no such enum value: 9

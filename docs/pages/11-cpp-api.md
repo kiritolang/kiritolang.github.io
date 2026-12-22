@@ -470,7 +470,8 @@ public:
 
 `value()` gives a `Value` view, `handle()` (or the implicit conversion) the `Handle`, `pinned()` tells whether
 it holds anything, and `reset()` releases the pin early. On an empty `PinnedHandle` (default-constructed,
-reset or moved from), `value()` and `vm()` throw `empty PinnedHandle (no VM)`. **Destroy every `PinnedHandle`
+reset or moved from), `handle()` is the empty `Handle{}` (never the handle it released), and `value()` and `vm()`
+throw `empty PinnedHandle (no VM)`. **Destroy every `PinnedHandle`
 and every `Value` before the VM**: both call into it when they release their pin.
 
 `GcPauseScope` (vm.hpp) switches automatic collection off for its lifetime and then restores the previous
@@ -778,6 +779,27 @@ A constructor that merely VIEWS a handle (`Value(vm, h)`, `Dict(vm, h)`, `arg.as
 the object must be reachable some other way, as an argument, a container element or a global is. For a **new** handle
 from a raw function, such as `runSource` or `applyCall`, write `Value::adopting(vm, h)`.
 
+> **A typed view does not share the root of the Value it came from.** `v.asBytes()`, `v.asDict()`, `v.asList()`, …
+> are views: they keep nothing alive. While `v` lives, its own root covers them; once `v` is gone (a local that went
+> out of scope, a temporary), the view dangles at the next collection. Keep the owning `Value`, not the view:
+
+```cpp
+// WRONG: `r` roots the result; the returned Bytes is a view of it, and `r` dies at the closing brace.
+Bytes encode(const Value& encoder, const Value& msg) {
+    Value r = encoder.call({msg});
+    return r.asBytes("encode");
+}
+// RIGHT: return the owning Value; the caller takes the view while it holds it.
+Value encode(const Value& encoder, const Value& msg) { return encoder.call({msg}); }
+Value blob = encode(encoder, msg);
+Bytes b = blob.asBytes("encode");          // valid as long as `blob` lives
+// RIGHT, for a member that must outlive the call: pin it.
+PinnedHandle state_{blob};                 // state_.value().asBytes() each time you read it
+```
+
+The same goes for `ctx_ = next.asDict()` kept in a member: store a `PinnedHandle` (or the owning `Value`)
+instead, and take `asDict()` when you read it.
+
 ### Type reference
 
 Each wrapper **is-a `Value`**, so it carries the entire surface above; the declarations below show only
@@ -935,7 +957,8 @@ class Dict : public Value {
     Dict(KiritoVM& vm, Handle h);                             // wrap
 
     std::size_t size() const;   bool empty() const;
-    Value  operator[](const Value& k)      const; // read; throws if absent (also (std::string_view))
+    Value  operator[](const Value& k)      const; // read; throws `Dict has no key '<k>'` if absent, as every
+                                                  // read below and Kirito's d[k] (also (std::string_view))
     Value  at    (const Value& k)          const; // the same read as d[k]; at(i) is Value's (Integer key)
     Value  get   (const Value& k, Value dflt) const;          // also (std::string_view, dflt); get(sk) is Value's
     std::optional<Value> tryGet(const Value& k) const;        // also (std::string_view)
@@ -1500,7 +1523,9 @@ struct LazyIterator {                            // object.hpp
 };
 ```
 
-- **`roots(out)`** pushes every handle the iterator holds. The iterable itself (`self`) is rooted for you.
+- **`roots(out)`** pushes every handle the iterator holds. The iterable itself (`self`) is rooted for you when Kirito
+  code iterates it; a C++ caller of `streamIterate`, `rootedIterate` or `drainLazy` roots the iterable it passes, as it
+  roots any handle it holds.
   Override it if you keep a function, another iterator or buffered elements.
 - **`pushRoots(vm)`** registers the same handles for one pull. The default copies what `roots` reports, so
   override it only for an iterator with a large buffer: `vm.pushAuxRoots(&buffer)` registers the vector itself.
@@ -1931,7 +1956,8 @@ Built-in functions such as `isinstance` are values as well: `Value(vm, vm.runSou
 ```cpp
 class ClassValue : public Object {
 public:
-    std::string name;                            // "module:Class" for a class from an imported module
+    std::string name;                            // "module:Class" for a class from a module file; bare for one
+                                                 // from registerSourceModule or the bundled library
     fum::unordered_map<std::string, Handle> methods;
     Handle base{};
     bool   hasBase = false;
@@ -1989,8 +2015,13 @@ the chain. Lookup is linear in the size of a scope, because function scopes are 
 at compile time.
 
 The scope of `evalIn` and the parent of `newScope` must be `vm.global()` or a handle that `newScope` or
-`newModuleScope` returned; both throw `KiritoError` for a handle of any other kind. To run code in a scope that
-you control, and read its variables afterwards, combine `newModuleScope` with `evalIn`:
+`newModuleScope` returned; both throw `KiritoError` for a handle of any other kind. Code that `evalIn` runs sees
+the names of its scope and of every scope above it, up to `global()`, as the run time does: a name bound in a
+`newScope` parent resolves (the nearest binding wins, and shadows a built-in of the same name), and only a name bound
+nowhere on that chain is the compile-time `name '…' is not defined`. A name found in a parent is read by name when
+the code runs, so a later rebinding of it is seen; a name the chain gains after the code was compiled is seen by
+code compiled afterwards. To run code in a scope that you control, and read its variables afterwards, combine
+`newModuleScope` with `evalIn`:
 
 ```cpp
 RootScope rs(vm);
@@ -2524,6 +2555,7 @@ template <class T> class Tensor {
 public:
     Shape shape;
     std::vector<T> data;                         // contiguous, row-major
+    Tensor() = delete;                            // say which: Tensor(Shape{}) is the scalar 0, Tensor(Shape{0}) empty
     explicit Tensor(Shape s, T fill = T{});
     Tensor(Shape s, std::vector<T> d);           // throws if the sizes disagree
     std::size_t ndim() const;   std::size_t size() const;   Shape strides() const;   bool isScalar() const;
@@ -2534,7 +2566,7 @@ public:
 | Group | Functions |
 |---|---|
 | Shape | `reshape`, `flatten`, `permute`, `transpose`, `flip`, `sliceAxis`, `concatenate`, `takeAxis0`; `numel`, `checkedNumel`, `rowMajorStrides`, `broadcastShapes`, `unravel`, `slicePicks` |
-| Elementwise | `mapUnary(t, fn)`, `elementwise(a, b, op)` (broadcasting), `add`, `sub`, `mul`, `div`, `negate`, `scalarOp(a, s, '+')`; `nanpropMax(a, b)` / `nanpropMin(a, b)` (a NaN wins) |
+| Elementwise | `mapUnary(t, fn)`, `elementwise(a, b, op)` (broadcasting), `add`, `sub`, `mul`, `div`, `negate`, `scalarOp(a, s, op)` (`op` one of `+ - * /`, else `scalarOp: unknown operator '<c>'`); `nanpropMax(a, b)` / `nanpropMin(a, b)` (a NaN wins) |
 | Products | `matmul` (rank ≥ 2, batched), `dot`, `outer`, `kron` |
 | Reductions | `sumAll`, `prodAll`, `minAll`, `maxAll`, `reduceAxis(t, axis, comb, identity)`, `cumulative(t, axis, op)` |
 | Linear algebra | `solve`, `luFactor` / `luSolve`, `determinant`, `inverse`, `trace`, `maxAbsElem` |

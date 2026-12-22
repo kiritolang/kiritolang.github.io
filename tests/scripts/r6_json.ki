@@ -24,11 +24,13 @@ var ok = Function(cond, msg):
     assert cond, msg
 
 # True iff fn() thrown a catchable error (a clean diagnostic, never a crash).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ============================================================ ALIASES
@@ -192,3 +194,7 @@ ok(json.parse("-0") == 0, "'-0' parses to 0")
 ok(type(json.parse("99999999999999999999999999")) == "Float", "int beyond int64 widens to Float")
 
 io.print("r6_json: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

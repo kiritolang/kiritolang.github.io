@@ -22,10 +22,25 @@
 
 using namespace kirito;
 
+// What a call threw: a KiritoError's message, or the String form of a value a Kirito `throw` raised (KiritoThrow's
+// what() is the fixed label "Kirito value thrown", so CHECK_THROWS_MSG can't see the payload).
+template <class F>
+static std::string thrownPayload(KiritoVM& vm, F&& f) {
+    try {
+        f();
+    } catch (const KiritoError& e) {
+        return std::string("KiritoError: ") + e.what();
+    } catch (const KiritoThrow& t) {
+        PinnedHandle payload(vm, t.value);
+        return payload.value().str();
+    }
+    return "<no throw>";
+}
+
 class Ga {
 public:
     Ga(KiritoVM& vm, Handle fitnessFn, std::size_t popSize, std::size_t genomeLen, uint32_t seed)
-        : vm_(vm), fitness_(fitnessFn), rng_(seed), popSize_(popSize), genomeLen_(genomeLen) {
+        : vm_(vm), fitness_(vm, fitnessFn), rng_(seed), popSize_(popSize), genomeLen_(genomeLen) {
         pop_.reserve(popSize);
         for (std::size_t i = 0; i < popSize; ++i) pop_.push_back(randomGenome());
     }
@@ -38,13 +53,10 @@ public:
         for (std::size_t g = 0; g < maxGen; ++g) {
             std::vector<int64_t> fits;
             fits.reserve(pop_.size());
-            RootScope rs(vm_);
-            Handle fH = rs.add(fitness_);
             for (const auto& ind : pop_) {
-                Handle sH = rs.add(vm_.makeString(ind));
-                std::array<Handle, 1> args{sH};
-                Handle outH = rs.add(vm_.arena().deref(fH).call(vm_, args));
-                fits.push_back(Value(vm_, outH).asInt("fitness"));
+                // call() roots its String argument while it runs and returns a rooted Value.
+                Value out = fitness_.value().call({ind});
+                fits.push_back(out.asInt("fitness"));
             }
             for (std::size_t i = 0; i < pop_.size(); ++i) {
                 if (fits[i] > bestFit) { bestFit = fits[i]; best = pop_[i]; }
@@ -99,7 +111,7 @@ private:
     }
 
     KiritoVM& vm_;
-    Handle fitness_;
+    PinnedHandle fitness_;   // kept across every generation's allocations, so pinned (a bare Handle member is no root)
     std::mt19937 rng_;
     std::size_t popSize_;
     std::size_t genomeLen_;
@@ -108,10 +120,12 @@ private:
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* s) { return vm.runSource(s); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's result is a fresh handle nothing else holds: adopt it so it lives as long as the Value.
+    auto compile = [&](const char* s) { return Value::adopting(vm, vm.runSource(s)); };
 
     // Kirito fitness: count matching characters against a target set in the Kirito scope.
-    Handle fit = compile(R"KI(
+    Value fit = compile(R"KI(
 var target = "HELLO"
 Function(s):
     var n = 0
@@ -150,7 +164,7 @@ Function(s):
     }
 
     // --- swap the Kirito fitness at runtime: MAXIMIZE String length via a different rule ---
-    Handle fitLen = compile(R"KI(
+    Value fitLen = compile(R"KI(
 Function(s):
     var n = 0
     for c in s:
@@ -166,17 +180,17 @@ Function(s):
     }
 
     // --- adversarial: a fitness function that returns the WRONG type throws cleanly ---
-    Handle badFit = compile("Function(s): return \"not-an-integer\"\n");
+    Value badFit = compile("Function(s): return \"not-an-integer\"\n");
     {
         Ga ga(vm, badFit, 20, 5, 1);
-        CHECK_THROWS(ga.evolve(1));
+        CHECK_THROWS_MSG(ga.evolve(1), "fitness expected Integer, got 'String'");
     }
 
     // --- adversarial: a fitness function that THROWS inside Kirito propagates ---
-    Handle throwingFit = compile("Function(s): throw \"fit is angry\"\n");
+    Value throwingFit = compile("Function(s): throw \"fit is angry\"\n");
     {
         Ga ga(vm, throwingFit, 20, 5, 1);
-        CHECK_THROWS(ga.evolve(1));
+        CHECK(thrownPayload(vm, [&] { ga.evolve(1); }) == "fit is angry");
     }
 
     return RUN_TESTS();

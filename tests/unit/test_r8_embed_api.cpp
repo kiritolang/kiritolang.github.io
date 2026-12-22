@@ -125,9 +125,15 @@ int main() {
     {
         KiritoVM vm;
 
-        // A default-constructed Value holds no VM (the field initializer the facade declares).
+        // A default-constructed Value holds no VM: it says so, holds the empty Handle, and every accessor that needs
+        // the VM throws instead of dereferencing a null pointer.
         Value empty;
-        (void)empty;  // constructed without UB; we never deref it.
+        CHECK(!empty.bound() && empty.handle() == Handle{});
+        CHECK_THROWS_MSG(empty.vm(), "uninitialised Value (no VM)");
+        CHECK_THROWS_MSG(empty.str(), "uninitialised Value (no VM)");
+        CHECK_THROWS_MSG(empty.asInt(), "uninitialised Value (no VM)");
+        CHECK_THROWS_MSG(empty.isNone(), "uninitialised Value (no VM)");
+        CHECK(Value(vm, 1).bound());
 
         // handle()/vm() accessors round-trip a constructed Value.
         Value v = Value(vm, 5);
@@ -172,22 +178,29 @@ int main() {
     {
         KiritoVM vm;
         // scalar typed-read mismatches
-        CHECK_THROWS(Value(vm, std::string("x")).asInt("n"));
-        CHECK_THROWS(Value(vm, 1).asStringRef("s"));
-        CHECK_THROWS(Value(vm, std::string("x")).asBool("b"));
-        CHECK_THROWS(Value(vm, std::string("x")).asFloat("f"));
-        CHECK_THROWS(Value::None(vm).asInt("n"));
+        CHECK_THROWS_MSG(Value(vm, std::string("x")).asInt("n"), "n expected Integer, got 'String'");
+        CHECK_THROWS_MSG(Value(vm, 1).asStringRef("s"), "s expected String, got 'Integer'");
+        CHECK_THROWS_MSG(Value(vm, std::string("x")).asBool("b"), "b expected Bool, got 'String'");
+        CHECK_THROWS_MSG(Value(vm, std::string("x")).asFloat("f"), "f expected a number, got 'String'");
+        CHECK_THROWS_MSG(Value::None(vm).asInt("n"), "n expected Integer, got 'None'");
+        // Bool and Integer are distinct for the typed reads: neither stands in for the other, and asFloat (which takes
+        // an Integer) refuses a Bool. Without a `who`, the error names "value".
+        CHECK_THROWS_MSG(Value(vm, true).asInt("n"), "n expected Integer, got 'Bool'");
+        CHECK_THROWS_MSG(Value(vm, 1).asBool("b"), "b expected Bool, got 'Integer'");
+        CHECK_THROWS_MSG(Value(vm, false).asFloat("f"), "f expected a number, got 'Bool'");
+        CHECK_THROWS_MSG(Value(vm, 1.5).asInt(), "value expected Integer, got 'Float'");
         // collection accessors on a non-collection
         CHECK_THROWS_MSG(Value(vm, 5).len(), "has no length");                 // Integer has no length
         CHECK_THROWS_MSG(Value(vm, 5).items(), "is not iterable");               // Integer not iterable
         CHECK_THROWS_MSG(Value(vm, 5).at(0), "type 'Integer' is not indexable");                 // Integer not indexable
         // Dict accessors on a non-Dict
-        CHECK_THROWS(Value(vm, 5).has("k"));
-        CHECK_THROWS(Value(vm, 5).get("k"));
-        CHECK_THROWS(Value(vm, 5).pairs());
+        CHECK_THROWS_MSG(Value(vm, 5).has("k"), "has expected Dict, got 'Integer'");
+        CHECK_THROWS_MSG(Value(vm, 5).get("k"), "get expected Dict, got 'Integer'");
+        CHECK_THROWS_MSG(Value(vm, 5).get("k", Value(vm, 0)), "get expected Dict, got 'Integer'");
+        CHECK_THROWS_MSG(Value(vm, 5).pairs(), "pairs expected Dict, got 'Integer'");
         // get on a real Dict with an absent key (no default) throws; with a default does not.
         Value d = Dict(vm, {{"a", 1}});
-        CHECK_THROWS(d.get("absent"));
+        CHECK_THROWS_MSG(d.get("absent"), "Dict has no key 'absent'");
         CHECK(d.get("absent", Value(vm, -1)).asInt() == -1);
         // The error message is actionable (names the expected type), not a generic crash.
         bool informative = false;
@@ -298,21 +311,15 @@ int main() {
     }
 
     // ============================================================================================
-    // 6) evalIn / Resolver contract for a custom-built parent scope chain.
-    //
-    // FINDING (characterized, not a regression assertion): the compile-time Resolver
-    // (resolver.hpp::resolve) predeclares only the names found in the SINGLE scope handle passed to
-    // evalIn (`env.locals()` of that scope) and otherwise resolves via the VM's GLOBAL chain
-    // (isGlobal -> envLookup from vm.global()). It does NOT walk a custom, non-global parent chain.
-    // So a name reachable only through a hand-built parent EnvValue is a COMPILE-TIME
-    // `name '...' is not defined`, even though it WOULD resolve at run time (envLookup walks the chain).
-    // The supported ways to inject a name an evalIn body can see are: (a) bind it directly in the passed
-    // scope (this is exactly how runRepl's persistent scope works), or (b) registerGlobal it.
+    // 6) evalIn / Resolver contract for a custom-built parent scope chain: a name resolves at compile time
+    //    exactly where the run time's envLookup finds it — the passed scope, then each of its parents up to
+    //    global. (The full contract, with nesting, shadowing and rebinding, is evalInSeesTheWholeParentChain in
+    //    test_api_vm.cpp.)
     // ============================================================================================
     {
         KiritoVM vm;
 
-        // (a) A name bound DIRECTLY in the passed scope resolves — the supported pattern.
+        // (a) A name bound DIRECTLY in the passed scope resolves.
         Handle direct = vm.newScope(vm.global());
         vm.pushTemp(direct);
         static_cast<EnvValue&>(vm.arena().deref(direct)).define(vm.arena(), "injected", vm.makeInt(7));
@@ -324,21 +331,17 @@ int main() {
         vm.pushTemp(childOfGlobalName);
         CHECK(vm.stringify(vm.evalIn("g", childOfGlobalName)) == "99");
 
-        // The FINDING: a name reachable only via a NON-global parent EnvValue is rejected at COMPILE time.
+        // (c) A name reachable only through a NON-global parent resolves too (it used to be a compile-time
+        //     "name 'fromParent' is not defined", although the run-time chain had it).
         Handle parent = vm.newScope(vm.global());
         vm.pushTemp(parent);
         static_cast<EnvValue&>(vm.arena().deref(parent)).define(vm.arena(), "fromParent", vm.makeInt(123));
         Handle child = vm.newScope(parent);
         vm.pushTemp(child);
-        // The runtime chain DOES contain the name (the value graph is correct)...
         CHECK(envLookup(vm.arena(), child, "fromParent").has_value());
-        // ...yet evalIn rejects it at compile-time resolution with a clear NameError (not a crash).
-        bool nameErr = false;
-        try { vm.evalIn("fromParent", child); }
-        catch (const KiritoError& e) {
-            nameErr = std::string(e.what()).find("not defined") != std::string::npos;
-        }
-        CHECK(nameErr);
+        CHECK(vm.stringify(vm.evalIn("fromParent + 1", child)) == "124");
+        // A name bound nowhere on the chain is still the compile-time error.
+        CHECK_THROWS_MSG(vm.evalIn("fromNowhere", child), "name 'fromNowhere' is not defined");
     }
 
     // ============================================================================================
@@ -350,7 +353,7 @@ int main() {
         CHECK(vm.stringify(vm.runRepl("counter = counter + 5\ncounter\n")) == "15");
         CHECK(vm.stringify(vm.runRepl("counter * 2\n")) == "30");  // still visible on a later line
         // A fresh runSource gets a NEW module scope -> it does NOT see the REPL's binding.
-        CHECK_THROWS(vm.runSource("counter\n"));
+        CHECK_THROWS_MSG(vm.runSource("counter\n"), "name 'counter' is not defined");
     }
     {
         KiritoVM vm;
@@ -410,16 +413,20 @@ int main() {
         // registerSourceModule: `a`'s frozen module is importable in `a`, absent in `b`.
         a.registerSourceModule("priv", "var token = 42\n");
         CHECK(a.stringify(a.runSource("import(\"priv\").token\n")) == "42");
-        CHECK_THROWS(b.runSource("import(\"priv\").token\n"));
+        CHECK_THROWS_MSG(b.runSource("import(\"priv\").token\n"), "no module named 'priv'");
 
         // import cache is per-VM: importing math in `a` doesn't make it resolved-and-shared with `b`,
         // and each VM resolves its own (both work, independently).
-        CHECK(!a.stringify(a.runSource("type(import(\"math\"))\n")).empty());
-        CHECK(!b.stringify(b.runSource("type(import(\"math\"))\n")).empty());
+        // A member set on a's math module from C++ is not on b's.
+        Handle aMath = a.importModule("math");
+        static_cast<ModuleValue&>(a.arena().deref(aMath)).setMember(a.arena(), "marker", a.makeInt(1));
+        CHECK(a.stringify(a.runSource("import(\"math\").marker\n")) == "1");
+        CHECK_THROWS_MSG(b.runSource("import(\"math\").marker\n"), "module 'math' has no member 'marker'");
+        CHECK(b.stringify(b.runSource("import(\"math\").floor(2.5)\n")) == "2");
 
         // A registered global in one VM is invisible in the other (re-confirm share-nothing).
         a.registerGlobal("only_a", a.makeInt(1));
-        CHECK_THROWS(b.runSource("only_a\n"));
+        CHECK_THROWS_MSG(b.runSource("only_a\n"), "name 'only_a' is not defined");
     }
 
     return RUN_TESTS();

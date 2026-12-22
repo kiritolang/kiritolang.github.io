@@ -1,1 +1,1 @@
-does not inherit from any class
+super_no_base.ki:3:28: error: _super_() called in 'Lonely', which does not inherit from any class

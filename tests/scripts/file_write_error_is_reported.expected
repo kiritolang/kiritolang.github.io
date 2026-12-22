@@ -1,6 +1,6 @@
-close throws
-flush throws
-with throws
-serialize.save throws
-dump.save throws
-flush after close throws
+close throws: write failed: /dev/full: No space left on device
+flush throws: write failed: /dev/full: No space left on device
+with throws: write failed: /dev/full: No space left on device
+serialize.save throws: write failed: /dev/full: No space left on device
+dump.save throws: write failed: /dev/full: No space left on device
+flush after close throws: I/O operation on closed file: <tmp>/kirito_flush_closed

@@ -1,0 +1,29 @@
+# Every binary arithmetic operator on every pair of edge values where at least one is a Float (signed zeros, the
+# smallest subnormal, +-1e308, +-inf, NaN, and Integers up to the int64 limits), then Integer ** Integer at the
+# overflow boundary. Oracle: CPython's operators and float repr, cell by cell. The cells that differ from CPython are
+# the documented ones (09-types.md): a zero divisor throws Kirito's messages, a finite negative base with a
+# fractional exponent throws instead of giving a Complex, and a Float ** that overflows gives +-inf (09-types.md
+# "Float": a result too large for a double is inf) where CPython raises OverflowError.
+var io = import("io")
+var math = import("math")
+var vals = [0.0, -0.0, 1.0, -1.0, 2.5, -2.5, 0.1, 1e308, -1e308, 5e-324, math.inf, -math.inf, math.nan, 0, 3, -3, 9223372036854775807, -9223372036854775807 - 1]
+var ops = [["+", Function(a, b): return a + b], ["-", Function(a, b): return a - b], ["*", Function(a, b): return a * b], ["/", Function(a, b): return a / b], ["//", Function(a, b): return a // b], ["%", Function(a, b): return a % b], ["**", Function(a, b): return a ** b]]
+var show = Function(v):
+    return v.repr() if type(v) == "Float" else String(v)
+for a in vals:
+    for b in vals:
+        if type(a) == "Integer" and type(b) == "Integer":
+            continue
+        var row = []
+        for op in ops:
+            try:
+                row.append(show(op[1](a, b)))
+            catch as e:
+                row.append("ERR " + String(e))
+        io.print(show(a), show(b), " | ".join(row))
+for pair in [[0, -1], [0, 0], [-2, -1], [2, 62], [2, 63], [-2, 63], [-2, 64], [1, 9223372036854775807], [-1, 9223372036854775807], [-1, -9223372036854775807 - 1], [3, -2], [-9223372036854775807 - 1, 1], [7, 0], [-3, 39], [-3, 40]]:
+    try:
+        var r = pair[0] ** pair[1]
+        io.print(pair, show(r))
+    catch as e:
+        io.print(pair, "ERR", e)

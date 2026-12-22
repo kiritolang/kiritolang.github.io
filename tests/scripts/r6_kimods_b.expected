@@ -1,1 +1,21 @@
 r6_kimods_b: 315 checks passed
+threw: invalid base64 character: '#'
+threw: invalid base64 character: '@'
+threw: invalid base64: a lone trailing character (invalid length)
+threw: invalid version '1.2': need MAJOR.MINOR.PATCH
+threw: invalid version 'notaversion': need MAJOR.MINOR.PATCH
+threw: invalid version '1.x.0': non-numeric core
+threw: inc: release must be major/minor/patch, got 'bogus'
+threw: unknown option: --bad
+threw: missing required argument: <name>
+threw: option --count expects an integer, got 'abc'
+threw: option --rate expects a number, got 'xx'
+threw: option --count requires a value
+threw: Series: length mismatch (2 vs 3)
+threw: Series: length mismatch (3 vs 2)
+threw: Series: index length does not match values length
+threw: DataFrame: new column length must match row count
+threw: readcsv: row 2 has 3 fields, expected 2
+threw: boolean mask length does not match row count
+threw: DataFrame: all columns must have the same length
+threw: merge: how must be one of inner/left/right/outer, got 'cross'

@@ -1,1 +1,57 @@
 r10_datasys: 362 checks passed
+threw 3 times: I/O operation on closed file: <tmp>/r10_datasys_work/io_text.txt
+threw: file not open for writing: <tmp>/r10_datasys_work/io_text.txt
+threw: seek: resulting position is negative
+threw: seek: whence must be 0 (set), 1 (cur), or 2 (end)
+threw: file not open for reading: <tmp>/r10_datasys_work/io_text.txt
+threw: unsupported file mode 'q'
+threw: could not open file '<tmp>/r10_datasys_work/no_such_dir/x': No such file or directory
+threw: print() got an unexpected keyword argument 'bogus'
+threw: join expected at least one path component
+threw: path expected String, got 'Integer'
+threw: getsize: '<tmp>/r10_datasys_work/ghost': No such file or directory
+threw: getsize: '<tmp>/r10_datasys_work': Is a directory
+threw: mkdir: '<tmp>/r10_datasys_work/mkdir_target' already exists (pass existok = True to ignore)
+threw: remove: '<tmp>/r10_datasys_work/mkdir_target/victim.txt' does not exist (pass missingok = True to ignore)
+threw: remove: '<tmp>/r10_datasys_work/nonempty': <os error>
+threw: rmtree: '<tmp>/r10_datasys_work/nonempty' does not exist (pass missingok = True to ignore)
+threw: rename: '<tmp>/r10_datasys_work/ghost1' -> '<tmp>/r10_datasys_work/ghost2': <os error>
+threw: JSON parse error: unexpected end of input at byte 0
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: expected ',' or ']' at byte 5
+threw: JSON parse error: trailing characters after JSON value at byte 2
+threw: JSON parse error: invalid literal at byte 0
+threw: cannot serialize a cyclic structure to JSON
+threw: cannot serialize 'Set' to JSON
+threw: cannot serialize 'BytesIO' to JSON
+threw: JSON parse error: nesting too deep at byte 1000
+threw: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
+threw: cannot serialize a native/built-in function 'len' (only Kirito-defined functions are serializable; a module reconnects by import)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: bad serialization header
+threw: corrupt serialized data: bad object count
+threw: bad dump header
+threw: unsupported dump version 9
+threw: loads expects a Bytes (or String) of dump data
+threw: zlib: unsupported zlib compression method
+threw: gzip: stream too short
+threw: zlib: invalid stored block lengths
+threw: zlib: zlib data too short
+threw: gzip: stream too short
+threw: gzip: bad magic (not a gzip stream)
+threw: zlib: unsupported zlib compression method
+threw 2 times: compress expects a String or Bytes
+threw: md5 expects a String or Bytes
+threw: crc32 expects a String or Bytes
+threw: make component expected Integer, got 'Float'
+threw: make component expected Integer, got 'String'
+threw: datetime: cannot convert NaN to a timestamp
+threw: datetime: cannot convert infinity to a timestamp
+threw: datetime: timestamp out of representable range
+threw: DateTime: epoch 99999999999999999 is out of representable range (year 3168875820)
+threw 4 times: strptime: text does not match format
+threw: failed to start '/no/such/prog_xyz': <os error>
+threw: createprocess: args must be a non-empty List (the program and its arguments)

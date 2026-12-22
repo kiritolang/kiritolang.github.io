@@ -1,1 +1,31 @@
-r10_net: 145 checks passed
+r10_net: 149 checks passed
+threw 2 times: s expected String, got 'Integer'
+threw: pairs expected Dict, got 'String'
+threw: parseqs expected String, got 'Integer'
+threw: urlsplit expected String, got 'Integer'
+threw: settimeout: seconds must be >= 0
+threw: recv failed: <os error>
+threw: recvall failed: <os error>
+threw 2 times: send failed: <os error>
+threw: send expects a String or Bytes
+threw: recv size must be non-negative
+threw: connect() missing required argument 'port'
+threw: port out of range: 99999 (must be 0-65535)
+threw: port out of range: -1 (must be 0-65535)
+threw: bind() missing required argument 'port'
+threw: port out of range: 70000 (must be 0-65535)
+threw: settimeout() missing required argument 'seconds'
+threw: settimeout expected a number, got 'String'
+threw: connect failed: <os error>
+threw: fromfd expected Integer, got 'String'
+threw 4 times: URL must start with http:// or https://
+threw: port out of range in URL 'http://127.0.0.1:99999/': 99999
+threw: invalid port in URL 'http://127.0.0.1:abc/': 'abc'
+threw 3 times: could not connect to 127.0.0.1: <os error>
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: setsockopt: unknown option 'bogus' (valid: reuseaddr, broadcast, keepalive, rcvbuf, sndbuf, nodelay, reuseport)
+threw: getsockopt: unknown option 'bogus' (valid: reuseaddr, broadcast, keepalive, rcvbuf, sndbuf, nodelay, reuseport, error, type, acceptconn)
+threw: sendto: datagram too large

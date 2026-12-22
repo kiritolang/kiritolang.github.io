@@ -1,2 +1,1 @@
-cannot access private member
-_hidden
+surf_cls_10.ki:8:13: error: cannot access private member '_balance' of 'Account' outside its class

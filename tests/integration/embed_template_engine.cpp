@@ -22,11 +22,10 @@ using namespace kirito;
 // is replaced by whatever the resolver returns for that name against the context Dict.
 class TemplateEngine {
 public:
-    TemplateEngine(KiritoVM& vm, Handle resolver) : vm_(vm), resolver_(resolver) {}
+    // The resolver outlives the call that made it, so it is pinned: a bare Handle member is no GC root.
+    explicit TemplateEngine(const Value& resolver) : resolver_(resolver) {}
 
     std::string render(const std::string& tmpl, const Dict& ctx) {
-        RootScope rs(vm_);
-        Handle ctxH = rs.add(ctx.handle());
         std::string out;
         std::size_t i = 0;
         while (i < tmpl.size()) {
@@ -41,11 +40,9 @@ public:
                 throw KiritoError("template: unterminated placeholder (missing '}}')");
             std::string name = trim(tmpl.substr(open + 2, close - (open + 2)));
 
-            // Hand (name, ctx) to the Kirito resolver; it must return a String.
-            Handle nameH = rs.add(Value(vm_, name).handle());
-            std::array<Handle, 2> args{nameH, ctxH};
-            Handle rH = rs.add(vm_.arena().deref(resolver_).call(vm_, args));
-            Value result(vm_, rH);
+            // Hand (name, ctx) to the Kirito resolver; it must return a String. Value::call roots the String it
+            // makes from `name` and the result.
+            Value result = resolver_.value().call({name, ctx});
             if (!result.isString())
                 throw KiritoError("template: resolver must return a String, got '" +
                                   result.typeName() + "'");
@@ -63,18 +60,19 @@ private:
         return s.substr(a, b - a + 1);
     }
 
-    KiritoVM& vm_;
-    Handle    resolver_;
+    PinnedHandle resolver_;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // The resolver: look the name up in ctx. Missing keys fall back to a default; the "price" name is
     // COMPUTED (formatted from a numeric field); "user" is upper-cased. Exercises String
     // concatenation, .upper(), .format()/f-strings, and a default-when-absent branch.
-    Handle resolver = compile(R"KI(
+    Value resolver = compile(R"KI(
 Function(name, ctx) -> String:
     if name == "price":
         var cents = ctx.get("price_cents", 0)
@@ -90,7 +88,7 @@ Function(name, ctx) -> String:
     return "<missing:" + name + ">"
 )KI");
 
-    TemplateEngine engine(vm, resolver);
+    TemplateEngine engine(resolver);
 
     Dict ctx(vm);
     ctx.set("user", Value(vm, "alice"));
@@ -135,27 +133,32 @@ Function(name, ctx) -> String:
     // ---- empty template renders empty ----
     CHECK(engine.render("", ctx).empty());
 
+    // ---- an empty placeholder resolves the empty name; a stray "}}" is literal text ----
+    CHECK(engine.render("a}}b{{ }}c", ctx) == "a}}b<missing:>c");
+    // An unterminated placeholder after a good one still fails the whole render.
+    CHECK_THROWS_MSG(engine.render("{{item}}{{", ctx), "template: unterminated placeholder (missing '}}')");
+
     // ---- adversarial: a resolver that returns a non-String must throw ----
     {
-        Handle badResolver = compile(R"KI(
+        Value badResolver = compile(R"KI(
 Function(name, ctx):
-    return 42
+    return 4200
 )KI");
-        TemplateEngine bad(vm, badResolver);
-        CHECK_THROWS(bad.render("{{x}}", ctx));
+        TemplateEngine bad(badResolver);
+        CHECK_THROWS_MSG(bad.render("{{x}}", ctx), "template: resolver must return a String, got 'Integer'");
     }
 
     // ---- adversarial: unterminated placeholder throws cleanly ----
-    CHECK_THROWS(engine.render("broken {{user", ctx));
+    CHECK_THROWS_MSG(engine.render("broken {{user", ctx), "template: unterminated placeholder (missing '}}')");
 
     // ---- adversarial: a resolver that throws inside Kirito (bad key access) propagates ----
     {
-        Handle throwing = compile(R"KI(
+        Value throwing = compile(R"KI(
 Function(name, ctx) -> String:
     return ctx["definitely_missing_key"]
 )KI");
-        TemplateEngine te(vm, throwing);
-        CHECK_THROWS(te.render("{{anything}}", ctx));
+        TemplateEngine te(throwing);
+        CHECK_THROWS_MSG(te.render("{{anything}}", ctx), "key not found: definitely_missing_key");
     }
 
     return RUN_TESTS();

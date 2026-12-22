@@ -1,1 +1,1 @@
-slice step cannot be zero
+surf_cont_04.ki:3:10: error: slice step cannot be zero

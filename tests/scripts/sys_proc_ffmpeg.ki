@@ -32,13 +32,16 @@ if hasFFmpeg():
     var dec = sys.createprocess(["ffmpeg", "-v", "error", "-i", mp4, "-f", "null", "-"])
     assert dec["code"] == 0, "ffmpeg decode exits 0"
 
-    # pipe raw RGB frames out through stdout — a large BINARY capture
+    # pipe raw RGB frames out through stdout — a large BINARY capture (binary=True: pixel bytes are not UTF-8 text,
+    # which a text capture refuses)
     var raw = sys.createprocess(["ffmpeg", "-v", "error", "-i", mp4,
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], binary = True)
     assert raw["code"] == 0, "ffmpeg rawvideo pipe exits 0"
     # a large binary payload captured intact on stdout (exact frame count varies by ffmpeg version,
     # so assert "large" rather than an exact size)
     assert len(raw["stdout"]) > 100000, "ffmpeg streamed a large binary payload on stdout"
+    # whole frames only: a torn capture would leave a partial 160x120 RGB frame at the end
+    assert len(raw["stdout"]) % (160 * 120 * 3) == 0, "the capture holds whole rgb24 frames"
 
     # a missing input file: ffmpeg exits non-zero with a diagnostic on stderr (not a crash)
     var bad = sys.createprocess(["ffmpeg", "-v", "error", "-i",
@@ -54,7 +57,7 @@ if hasFFmpeg():
         discard sys.createprocess(["ffmpeg", "-y", "-f", "lavfi",
             "-i", "testsrc=duration=600:size=320x240:rate=30", slow], timeout = 0.8)
     catch as e:
-        timedOut = True
+        timedOut = String(e) == "process timed out"
     assert timedOut, "a long ffmpeg encode is killed by timeout"
 
     discard path.remove(mp4, missingok = True)

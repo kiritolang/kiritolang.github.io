@@ -10,6 +10,13 @@
 # =============================================================================
 var TMPDIR = import("path").gettempdir()   # each test run gets its own (the runner sets TMPDIR)
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var path = import("path")
 
 # =============================================================================
@@ -211,23 +218,13 @@ assert s.pop() == 2, "recipe6: LIFO pop returns top"
 assert len(s) == 1, "recipe6: len reflects size after pop"
 
 # Empty-stack throw fires.
-var threw = False
 discard s.pop()  # drops to 0
-try:
-    discard s.pop()
-catch as e:
-    threw = True
-assert threw, "recipe6: empty pop throws"
+io.print("recipe6: empty pop throws", "->", failswith(Function(): return s.pop()))
 
 # Adversarial: privacy. Doc says `_items` is private; external access throws.
 var stk2 = Stack()
 stk2.push("x")
-var privThrew = False
-try:
-    discard stk2._items
-catch as e:
-    privThrew = True
-assert privThrew, "recipe6 edge: _items is private from outside"
+io.print("recipe6 edge: _items is private from outside", "->", failswith(Function(): return stk2._items))
 
 # Adversarial: many pushes preserve order.
 var bigS = Stack()
@@ -284,38 +281,17 @@ var area = Function(width : Float, height : Float) -> Float:
 assert area(2.0, 3.0) == 6.0, "recipe8: area(2.0,3.0)=6.0"
 
 # Doc comment: # area("a", 2) -> error: argument 'width' must be Float, got String
-var aThrew = False
-var aMsg = ""
-try:
-    discard area("a", 2.0)
-catch as e:
-    aThrew = True
-    aMsg = e
-assert aThrew, "recipe8: typed function rejects String for Float param"
-# Doc claims the specific message. Verify it.
-assert aMsg.find("width") >= 0,   "recipe8: error names the bad parameter"
-assert aMsg.find("Float") >= 0,   "recipe8: error names the expected type"
-assert aMsg.find("String") >= 0,  "recipe8: error names the actual type"
+assert failswith(Function(): return area("a", 2.0)) == "argument 'width' must be Float, got String", "recipe8: the documented message"
 
 # Adversarial: bad return-type also fires (doc claims "the function must
 # return that type").
 var badRet = Function() -> Float:
     return "not a float"
-var retThrew = False
-try:
-    discard badRet()
-catch as e:
-    retThrew = True
-assert retThrew, "recipe8 edge: bad return type throws"
+io.print("recipe8 edge: bad return type throws", "->", failswith(Function(): return badRet()))
 
 # Adversarial: Integer rejected for Float (annotations are inheritance-aware
 # but Integer is not a Float).
-var intThrew = False
-try:
-    discard area(2, 3.0)
-catch as e:
-    intThrew = True
-assert intThrew, "recipe8 edge: Integer rejected for Float param"
+io.print("recipe8 edge: Integer rejected for Float param", "->", failswith(Function(): return area(2, 3.0)))
 
 # =============================================================================
 # Recipe 9: "JSON round-trip"

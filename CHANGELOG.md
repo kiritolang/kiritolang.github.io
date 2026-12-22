@@ -6,10 +6,32 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Breaking
 
+- A shorthand class is no end of a range in a regex class, at either end: `[\d-z]` throws `bad character range in
+  class (a shorthand class cannot be a range endpoint)` as `[a-\d]` did (Python rejects both); it was read as a
+  digit, `-` or `z`. A `-` first or last stays literal: `[\d-]`, `[-\d]`.
+- `semver` follows SemVer 2.0 on leading zeros: `01.2.3`, `1.02.3` and the numeric prerelease identifier of
+  `1.2.3-01` throw `invalid version '<s>': numeric identifier '<digits>' has a leading zero`, also in a range
+  (which is then invalid). `0`, `1.2.3-0`, `1.2.3-0a` and build metadata such as `1.2.3+001` stay valid.
+- `tensor.det`, `Matrix.determinant` and `ComplexMatrix.determinant` are the product of the LU pivots, `0.0`
+  only for an exactly zero pivot, as in NumPy: `det([[1e-200, 0], [0, 2]])` is `2e-200` and `det` of
+  `diag(1, 1e-16)` is `1e-16` (both were `0.0`, as a pivot below 10⁻¹⁵ times the largest element counted as
+  zero). `solve` and `inverse` keep that threshold and still refuse such a matrix as singular.
+- `xml.parse` throws on a character reference to a character XML 1.0 forbids (a C0 control but tab, newline
+  and carriage return, a surrogate, U+FFFE, U+FFFF or one beyond U+10FFFF): `&#0;` became a NUL, which
+  `tostring` wrote out raw, and the others were kept as text. `tostring` throws when text or an attribute
+  value holds such a character, so what it writes is always well-formed.
+- C++ API: `tensor::Tensor<T>` has no default constructor; it made a shape `{}` (a scalar) with no element, so
+  `at({})` read past the buffer. Name the shape: `Tensor<T>(Shape{})` is the scalar 0, `Tensor<T>(Shape{0})` empty.
+  `tensor::scalarOp` with an operator other than `+ - * /` throws `scalarOp: unknown operator '<c>'`; it returned
+  an unchanged copy.
 - A starred target needs another target beside it: `var *a = x`, `*a = x` and `for *a in xs:` (also with a trailing
   comma) are rejected before the program runs with `a starred target needs at least one other target beside it`.
   `var *a = x` and `for *a in xs:` used to copy the iterable; `*a = x` was an invalid assignment target, only when
   it ran. Copy an iterable with `List(x)`.
+- A missing Dict key read with `d[k]` throws `Dict has no key '<k>'` (was `key not found: <k>`), the message
+  the C++ `Dict::at`, `Dict::operator[]`, `Value::at` and `Value::get` give too: one message for every way of
+  reading it, from one place (`Dict::at(1)` said `key not found: 1` while `Dict::at(Value(vm, 1))` said `Dict
+  has no key '1'`). `d.remove(k)` and `d.pop(k)` keep their messages.
 - `parallel`: `Lock.acquire`, `Semaphore.acquire` and `Queue.put`/`get` with `block = False` and a `timeout`
   throw `<op>: a timeout needs block = True`; the timeout was ignored.
 - C++ API: `createSemaphore` with a negative count and `createBarrier` (or `Barrier`) with fewer than 1 party
@@ -110,6 +132,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   returning `None` and `False`. A `semver` number beyond the Integer range says `invalid version`.
 - `itertools.count`, `repeat` and `cycle` throw past 10,000,000 elements, and `count` throws on a Float step
   too small to advance; they grew until memory ran out. `combinations` with a Float `r` throws.
+- `itertools.count` with a NaN `start`, `step` or `stop` throws (`itertools.count: step must not be NaN`); it
+  returned `[]`.
+- A failed write, `flush` or `close` names the system's reason: `write failed: /dev/full: No space left on device`
+  (it said only `write failed: /dev/full`).
 - `textwrap.wrap` with a width below 1 throws (`argument 'width' must be at least 1, got 0`); it put one word
   per line.
 - `json.stringify` throws on a `Dict` with two keys of the same text, such as `1` and `"1"`, and on a negative
@@ -314,6 +340,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - The self-hosted `fromhex`, `Bytes.hex()`, `Bytes(x, encoding)`, `String.encode` and the `bits` functions on
   plain Integers are Kirito; they called the host's. Its `math.sqrt` is correctly rounded
   (`math.sqrt(0.9999999999999999)` gave `1.0`).
+- The self-hosted `List.index` searches a snapshot, as `ki` does: an `_eq_` that empties the List gave
+  `index out of range` instead of `index: value not in List`.
+- The self-hosted `Bytes.apply` refuses a result that is not an Integer as `ki` does (`Bytes apply result expected
+  Integer, got 'String'`; it said the result must be a byte), and a stream object without `write`, `read` or
+  `readline` is reported as `ki` reports it (`'NoWrite' object has no attribute 'write'`).
 - The self-hosted interpreter locates errors as `ki` does: a name that is not defined, an unknown annotation
   type and an assignment to a captured variable at their own line and column (it said line 0), a name read
   before its `var` ran at the name, a failing index, attribute or built-in method call at its `[`, `.` or `(`,
@@ -405,6 +436,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `tensor.stack` of tensors of different shapes reported a `concatenate` error (`concatenate: shapes differ off
+  the join axis`, or `… must have the same rank`), the operation it uses inside. It throws `stack: all tensors
+  must have the same shape, got [2, 2] and [3, 3]`.
+- A function bound with `var f = InlineFunction(...)` could be written by `dump` and `serialize` but never
+  read back: `loads` threw `cannot deserialize function: an InlineFunction literal cannot be used as a
+  value`. It loads as a plain function (the inline guarantee is about the direct calls where it was defined).
+- With two arguments of the wrong type, `complex.of`, `net.request` and `Session.request` (and a Complex,
+  ComplexMatrix or complex Tensor state with two bad parts) named the second under g++ and the first under
+  clang; they name the first everywhere (`complex.of("a", "b")`: `of re expected a number, got 'String'`).
+- C++ API: `kirito/tensor.hpp` compiles on its own, as the C++ API page says it does; `takeAxis0` used `toSize`
+  from `common.hpp`, which it does not include. `tensor::kron` refuses a result shape past the element cap with
+  `Tensor too large` on a 32-bit build too, where two zero-size inputs of 2**26 rows wrapped to an empty `{0, 0}`.
+- The `embed_*` integration programs run with a collection at every allocation and hold their handles the way the
+  C++ API page says (`PinnedHandle`, `Value::adopting`); 27 of the 31 kept unrooted handles and passed only because
+  no collection happened to run.
 - `format` and f-strings name the 0 flag when they refuse it: `format("ab", "05")` (any value but a number)
   throws `format: the 0 flag needs a number, got 'String'`, a number shown with type `s` `format: the 0 flag is
   not allowed with type 's'`; both said `'=' alignment not allowed`, though no `=` was written. With an alignment
@@ -679,6 +725,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   both throw `expected a scope (global(), newScope or newModuleScope), got '<type>'`.
 - C++ API: `value()` and `vm()` of an empty `PinnedHandle` used a null VM pointer; they throw
   `empty PinnedHandle (no VM)`.
+- C++ API: code run with `evalIn` in a `newScope` whose parent is not `global()` could not use a name bound only in
+  that parent (or a scope above it): the compile-time check said `name 'x' is not defined`, although the run time
+  finds it on the scope chain. A name resolves wherever the chain binds it, up to `global()`. And an
+  `InlineFunction` that read a name looked up by name when it runs (one bound in such a parent, in a non-module
+  `evalIn` scope itself, or by `registerGlobal`) was refused with inlining on (`cannot inline InlineFunction`), though
+  it ran with `--no-inline`: it inlines, reading the name as the call does.
+- C++ API: a `PinnedHandle` emptied by `reset()` or a move still gave the handle it had released through
+  `handle()` and its conversion to `Handle`, which a use could reach while nothing pinned it any more; an empty
+  one gives `Handle{}`.
 - C++ API: a `Value` of one VM used with a `Value` of another (an operator, `equals`, `contains`, `setAttr`,
   `call`, `Value(vm, value)`, a `List`/`Dict`/`Set` constructor, insertion or lookup) read an unrelated
   object; it throws `<operation>: the Value belongs to another KiritoVM`. An empty right operand reports

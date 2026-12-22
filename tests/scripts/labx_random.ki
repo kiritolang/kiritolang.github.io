@@ -10,12 +10,17 @@ var math = import("math")
 var serialize = import("serialize")
 var dump = import("dump")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -102,7 +107,7 @@ for i in range(1000):
 assert seen == Set([0, 1, 2, 3]), "randint hits every inclusive value incl endpoints"
 assert rb.randint(9, 9) == 9, "randint singleton"
 assert raises_msg(Function(): return rb.randint(5, 1), "empty range"), "randint a>b empty range"
-assert raises(Function(): return rb.randint(1.5, 3)), "randint rejects float bound"
+assert raises(Function(): return rb.randint(1.5, 3), "randint a expected Integer, got 'Float'"), "randint rejects float bound"
 
 # ============================================================ randrange bounds / step (exclusive stop)
 var rr = random.Random(3)
@@ -135,7 +140,7 @@ assert raises_msg(Function(): return rr.randrange(-3), "empty range"), "randrang
 assert raises_msg(Function(): return rr.randrange(5, 5), "empty range"), "randrange(5,5) empty"
 assert raises_msg(Function(): return rr.randrange(5, 10, -1), "empty range"), "randrange down-step on ascending empty"
 assert raises_msg(Function(): return rr.randrange(0, 10, 0), "step must not be zero"), "randrange step 0"
-assert raises(Function(): return rr.randrange(5.5)), "randrange rejects float"
+assert raises(Function(): return rr.randrange(5.5), "randrange stop expected Integer, got 'Float'"), "randrange rejects float"
 
 # ============================================================ choice / choices (with replacement)
 var cpop = [10, 20, 30, 40, 50]
@@ -164,7 +169,7 @@ assert raises_msg(Function(): return r.choices([], 3), "empty population"), "cho
 assert raises_msg(Function(): return r.choices([1], 300000000), "too large"), "choices enormous k raises"
 assert raises_msg(Function(): return r.choice([]), "empty sequence"), "choice empty raises"
 # choices does NOT support weighting (unlike Python) — a weights= kwarg is unknown and raises.
-assert raises(Function(): return r.choices(cpop, k = 2, weights = [1, 1, 1, 1, 1])), "choices has no weights kwarg"
+assert raises(Function(): return r.choices(cpop, k = 2, weights = [1, 1, 1, 1, 1]), "choices() got an unexpected keyword argument 'weights'"), "choices has no weights kwarg"
 
 # ============================================================ sample (without replacement)
 var okdistinct = True
@@ -215,10 +220,10 @@ assert random.Random(0, generator = "xoshiro256").generator == "xoshiro", "xoshi
 assert random.Random(0, generator = "mt19937").generator == "mersennetwister", "mt19937 alias"
 assert type(random.Random()) == "Random", "unseeded Random constructs"
 assert raises_msg(Function(): return random.Random(0, generator = "bogus"), "unknown generator"), "unknown generator raises"
-assert raises(Function(): return random.Random(0, generator = "XOSHIRO")), "generator name is case-sensitive"
-assert raises(Function(): return random.Random(1.5)), "float seed rejected"
+assert raises(Function(): return random.Random(0, generator = "XOSHIRO"), "Random: unknown generator 'XOSHIRO' (expected 'xoshiro' or 'mersennetwister')"), "generator name is case-sensitive"
+assert raises(Function(): return random.Random(1.5), "Random seed expected Integer, got 'Float'"), "float seed rejected"
 # generator attribute is read-only.
-assert raises(Function(): random.Random(0).generator = "mersennetwister"), "generator is read-only"
+assert raises(Function(): random.Random(0).generator = "mersennetwister", "cannot assign to 'generator': it is read-only on type 'Random'"), "generator is read-only"
 # .seed(a) reseeds the CURRENT engine (does not switch kind) and reproduces the stream.
 var gs = random.Random(1, generator = "mersennetwister")
 gs.seed(123)
@@ -226,8 +231,8 @@ var d1 = gs.randint(0, 1000000000)
 gs.seed(123)
 assert gs.randint(0, 1000000000) == d1, "seed() reseeds to reproduce"
 assert gs.generator == "mersennetwister", "seed() keeps engine kind"
-assert raises(Function(): return random.Random(0).seed()), "seed() no-arg raises"
-assert raises(Function(): return random.Random(0).seed(1.5)), "seed() float rejected"
+assert raises(Function(): return random.Random(0).seed(), "seed expects a value"), "seed() no-arg raises"
+assert raises(Function(): return random.Random(0).seed(1.5), "seed a expected Integer, got 'Float'"), "seed() float rejected"
 
 # ============================================================ serialize / dump: EXACT mid-stream continuation
 # Advance a generator mid-stream, snapshot it, then assert the RESTORED copy yields the identical

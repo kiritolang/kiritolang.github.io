@@ -3,20 +3,21 @@
 var io = import("io")
 var T = import("tensor")
 
-var throws = Function(fn) -> Bool:
+var refusal = Function(fn):
     try:
         discard fn()
-        return False
+        return "NO ERROR"
     catch as e:
-        return True
+        return e
 
 # --- item(): one-element tensor -> a plain Float ----------------------------------------------
 assert T.Tensor([42.0]).item() == 42.0, "1-element vector -> Float"
 assert type(T.Tensor([42.0]).item()) == "Float", "item is a Float"
 assert T.Tensor([[7.0]]).item() == 7.0, "1x1 matrix -> Float"
 assert T.zeros([1, 1, 1]).item() == 0.0, "1x1x1 -> Float"
-assert throws(Function(): return T.Tensor([1.0, 2.0]).item()), "multi-element item() rejected"
-assert throws(Function(): return T.zeros([0]).item()), "empty item() rejected"
+io.print(refusal(Function(): return T.Tensor([1.0, 2.0]).item()))
+io.print(refusal(Function(): return T.zeros([0]).item()))
+assert T.Tensor(5.0).item() == 5.0, "0-d tensor -> Float"
 # item() on a grad-tracked scalar result (sum/mean return a scalar TENSOR under grad)
 var g = T.Tensor([3.0, 4.0], requiresgrad = True)
 var s = (g * g).sum()                            # scalar tensor (grad-tracked)

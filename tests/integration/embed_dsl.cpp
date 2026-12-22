@@ -8,6 +8,7 @@
 // Flow: C++ (tokenise) -> C++ (Pratt-parse to AST) -> C++ (walk AST) -> Kirito (function body) ->
 // C++ (aggregate) -> Kirito (next function) -> C++ (final value).
 
+#include <array>
 #include <cctype>
 #include <memory>
 #include <span>
@@ -150,50 +151,71 @@ private:
     Tok cur_;
 };
 
+// The function table outlives every evaluation, so it PINS each Kirito Function (a bare Handle in a
+// map is not a GC root). eval() returns a Value, which roots the result: a Handle returned raw would
+// be unrooted while the caller evaluates the next operand.
 class Env {
 public:
     explicit Env(KiritoVM& vm) : vm_(vm) {}
-    void define(const std::string& name, Handle fn) { fns_[name] = fn; }
-    // Evaluate to a Handle (whichever Kirito value the last function returned, or an Integer for
+    void define(const std::string& name, Handle fn) { fns_.insert_or_assign(name, PinnedHandle(vm_, fn)); }
+    // Evaluate to a Value (whichever Kirito value the last function returned, or an Integer for
     // constants). Delegates arithmetic operators to Kirito too — so `+` on user-defined types
     // would just work (if we ever added them).
-    Handle eval(const Ast* a) {
+    Value eval(const Ast* a) {
         switch (a->k) {
-            case Ast::N: return Value(vm_, a->n).handle();
+            case Ast::N: return Value(vm_, a->n);
             case Ast::Bin: {
-                Handle l = eval(a->lhs.get());
-                Handle r = eval(a->rhs.get());
+                Value l = eval(a->lhs.get());
+                Value r = eval(a->rhs.get());
                 std::string name = std::string("__op") + a->op;
                 auto it = fns_.find(name);
                 if (it == fns_.end()) throw std::runtime_error(std::string("dsl: no operator ") + a->op);
-                RootScope rs(vm_);
-                Handle f = rs.add(it->second);
                 List L(vm_); L.push(l); L.push(r);
-                std::array<Handle, 1> args{rs.add(L.handle())};
-                return vm_.arena().deref(f).call(vm_, args);
+                return callFn(it->second, L);
             }
             case Ast::Call: {
                 auto it = fns_.find(a->fn);
                 if (it == fns_.end()) throw std::runtime_error("dsl: unknown '" + a->fn + "'");
-                RootScope rs(vm_);
-                Handle f = rs.add(it->second);
                 List L(vm_);
-                for (const auto& c : a->args) L.push(rs.add(eval(c.get())));
-                std::array<Handle, 1> args{rs.add(L.handle())};
-                return vm_.arena().deref(f).call(vm_, args);
+                for (const auto& c : a->args) L.push(eval(c.get()));
+                return callFn(it->second, L);
             }
         }
         throw std::runtime_error("dsl: unreachable");
     }
 private:
+    // A raw call returns a fresh, unrooted handle: adopt (pin) it before anything allocates.
+    Value callFn(Handle fn, const List& args) {
+        std::array<Handle, 1> raw{args.handle()};
+        return Value::adopting(vm_, vm_.arena().deref(fn).call(vm_, raw));
+    }
+
     KiritoVM& vm_;
-    std::unordered_map<std::string, Handle> fns_;
+    std::unordered_map<std::string, PinnedHandle> fns_;
 };
+
+// The payload of the Kirito `throw <value>` that f() raises. A Kirito throw reaches C++ as a
+// KiritoThrow whose what() is a fixed label, so the thrown value is read from t.value (pinned
+// first, as the docs require before anything allocates).
+template <class F>
+static std::string thrownPayload(KiritoVM& vm, F&& f) {
+    try {
+        f();
+    } catch (const KiritoError& e) {
+        return std::string("KiritoError: ") + e.what();
+    } catch (const KiritoThrow& t) {
+        PinnedHandle payload(vm, t.value);
+        return payload.value().str();
+    }
+    return "<no throw>";
+}
 
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
     Env env(vm);
-    auto compile = [&](const char* s) { return vm.runSource(s); };
+    // runSource hands back a fresh, unrooted handle; adopt it so it survives until define() pins it.
+    auto compile = [&](const char* s) { return Value::adopting(vm, vm.runSource(s)); };
 
     // Operators — all four fold a 2-element list.
     env.define("__op+", compile("Function(a): return a[0] + a[1]\n"));
@@ -235,7 +257,7 @@ Function(a):
         DslLexer l(src);
         DslParser p(l);
         auto ast = p.parseExpr();
-        return Value(vm, env.eval(ast.get()));
+        return env.eval(ast.get());
     };
 
     CHECK(eval("1 + 2 * 3").asInt("") == 7);
@@ -251,19 +273,31 @@ Function(a):
     CHECK(eval("clamp(-50, 0, 100)").asInt("") == 0);
     CHECK(eval("clamp(42, 0, 100)").asInt("") == 42);
     CHECK(eval("max(1, min(10, 5))").asInt("") == 5);   // nested call
+    // Operands above 256 are boxed Integers, not interned ones: each intermediate must stay rooted
+    // while the next operand is evaluated.
+    CHECK(eval("1000000 * 3000 + max(70000, 80000)").asInt("") == 3000080000);
+    CHECK(eval("clamp(123456, 1000, 99999) - (500 + 500)").asInt("") == 98999);
+    CHECK(eval("-(1000 - 3000) * 2").asInt("") == 4000);
 
     // ---- adversarial ----
     // unknown identifier
-    CHECK_THROWS(eval("nope()"));
+    CHECK_THROWS_MSG(eval("nope()"), "dsl: unknown 'nope'");
+    CHECK_THROWS_MSG(eval("1 + nope"), "dsl: unknown 'nope'");
     // trailing input
-    CHECK_THROWS(eval("1 + 2 3"));
-    // unmatched paren
-    CHECK_THROWS(eval("(1 + 2"));
-    // Kirito UDF that throws propagates
+    CHECK_THROWS_MSG(eval("1 + 2 3"), "dsl: trailing input");
+    // unmatched paren, in a group and in a call
+    CHECK_THROWS_MSG(eval("(1 + 2"), "dsl: expected ')'");
+    CHECK_THROWS_MSG(eval("max(1, 2"), "dsl: expected ')' in call");
+    // a missing operand, a character outside the language, empty input
+    CHECK_THROWS_MSG(eval("1 +"), "dsl: expected expression");
+    CHECK_THROWS_MSG(eval("1 $ 2"), "dsl: unexpected char '$'");
+    CHECK_THROWS_MSG(eval(""), "dsl: expected expression");
+    // Kirito UDF that throws propagates as a KiritoThrow carrying the thrown value
     env.define("kaboom", compile("Function(a): throw \"kaboom!\"\n"));
-    CHECK_THROWS(eval("1 + kaboom()"));
+    CHECK(thrownPayload(vm, [&] { eval("1 + kaboom()"); }) == "kaboom!");
     // Integer division by zero throws from the Kirito // operator
-    CHECK_THROWS(eval("10 / 0"));
+    CHECK_THROWS_MSG(eval("10 / 0"), "integer division by zero");
+    CHECK_THROWS_MSG(eval("10 / (5 - 5)"), "integer division by zero");
 
     return RUN_TESTS();
 }

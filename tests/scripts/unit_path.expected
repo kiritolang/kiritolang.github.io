@@ -7,9 +7,9 @@ a/b
 a/
 
 a/\b
-threw
-threw
-threw
+threw: join expected at least one path component
+threw: join expected String, got 'Integer'
+threw: join expected String, got 'None'
 a/b
 
 
@@ -31,10 +31,10 @@ b
 ['..', '']
 ['file', '.']
 ['dir.x/file', '']
-threw
-threw
-threw
-threw
+threw: path expected String, got 'Integer'
+threw: path expected String, got 'None'
+threw: path expected String, got 'List'
+threw: path expected String, got 'Integer'
 True
 True
 True
@@ -43,13 +43,13 @@ True
 True
 True
 True
-threw
-threw
-threw
-threw
-threw
-threw
-threw
+threw: module 'io' has no member 'dirname'
+threw: module 'io' has no member 'exists'
+threw: module 'io' has no member 'mkdir'
+threw: module 'io' has no member 'remove'
+threw: module 'io' has no member 'getcwd'
+threw: module 'io' has no member 'listdir'
+threw: module 'sys' has no member 'joinpath'
 String
 True
 True

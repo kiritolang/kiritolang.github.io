@@ -67,16 +67,19 @@ private:
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted, so a force law stays rooted while main holds it (each
+    // Integrator pins its own copy besides).
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // ---- Force 1: constant gravity. a = -g, independent of state. ----
-    Handle gravity = compile(R"KI(
+    Value gravity = compile(R"KI(
 Function(state) -> Float:
     return -9.8
 )KI");
 
     // ---- Force 2: a damped spring. a = -k*pos - c*vel (Hooke's law + linear drag). ----
-    Handle spring = compile(R"KI(
+    Value spring = compile(R"KI(
 Function(state) -> Float:
     var k = 4.0
     var c = 0.5
@@ -157,7 +160,7 @@ Function(state) -> Float:
     // ==== Scenario C: state visibility — a time-dependent force sees state["t"] advance. ====
     // a = t makes velocity grow as ~0.5*t^2; confirms the engine really feeds the clock through.
     {
-        Handle ramp = compile(R"KI(
+        Value ramp = compile(R"KI(
 Function(state) -> Float:
     return state["t"]
 )KI");
@@ -171,25 +174,25 @@ Function(state) -> Float:
     // ---- adversarial: a force law that returns a non-number is rejected loudly. ----
     {
         Integrator bad(vm, compile("Function(state): return \"a lot of force\"\n"));
-        CHECK_THROWS(bad.accel({0.0, 0.0}, 0.0));
+        CHECK_THROWS_MSG(bad.accel({0.0, 0.0}, 0.0), "force law must return a Float, got 'String'");
     }
 
     // ---- adversarial: a force law that trips a math domain error (sqrt of a negative) throws,
     //      and the exception crosses the C++ boundary. ----
     {
-        Handle boom = compile(R"KI(
+        Value boom = compile(R"KI(
 Function(state):
     var math = import("math")
     return math.sqrt(-1.0)
 )KI");
         Integrator explode(vm, boom);
-        CHECK_THROWS(explode.accel({0.0, 0.0}, 0.0));
+        CHECK_THROWS_MSG(explode.accel({0.0, 0.0}, 0.0), "sqrt: math domain error (got -1.0)");
     }
 
     // ---- adversarial: a force law that indexes a missing key throws. ----
     {
         Integrator missing(vm, compile("Function(state) -> Float: return state[\"mass\"]\n"));
-        CHECK_THROWS(missing.accel({0.0, 0.0}, 0.0));
+        CHECK_THROWS_MSG(missing.accel({0.0, 0.0}, 0.0), "key not found: mass");
     }
 
     return RUN_TESTS();

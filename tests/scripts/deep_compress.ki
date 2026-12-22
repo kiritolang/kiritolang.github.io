@@ -12,12 +12,16 @@ var b64 = import("base64")
 var random = import("random")
 var bits = import("bits")
 
-var throws = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var throws = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
     catch as e:
-        return True
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
 
 # Helpers (named so any multi-line body is hoisted out of a call site).
 var allBytes = Function() -> Bytes:
@@ -70,28 +74,28 @@ assert type(zlib.deflate(Bytes([9, 9]))) == "Bytes", "deflate Bytes in -> Bytes 
 
 # zlib stream and raw deflate are DIFFERENT framings: a raw deflate body is not a valid zlib stream
 # (no 2-byte header / Adler trailer) -> decompress must reject it.
-assert throws(Function(): return zlib.decompress(zlib.deflate("payload payload payload"))), "raw deflate != zlib stream"
+assert throws(Function(): return zlib.decompress(zlib.deflate("payload payload payload")), "zlib: unsupported zlib compression method"), "raw deflate != zlib stream"
 
 # =============================================================================================
 # 2. zlib — adversarial corruption / garbage (must RAISE, never crash or hang)
 # =============================================================================================
-assert throws(Function(): return zlib.decompress("garbage zlib data")), "zlib garbage throws"
-assert throws(Function(): return zlib.decompress(Bytes([1, 2, 3, 4, 5, 6]))), "zlib short garbage throws"
-assert throws(Function(): return zlib.decompress("")), "zlib empty-stream decompress throws"
-assert throws(Function(): return zlib.inflate(Bytes([255, 255, 255]))), "inflate garbage throws"
-assert throws(Function(): return zlib.compress(42)), "zlib compress rejects Integer"
-assert throws(Function(): return zlib.compress([1, 2, 3])), "zlib compress rejects List"
+assert throws(Function(): return zlib.decompress("garbage zlib data"), "zlib: unsupported zlib compression method"), "zlib garbage throws"
+assert throws(Function(): return zlib.decompress(Bytes([1, 2, 3, 4, 5, 6])), "zlib: unsupported zlib compression method"), "zlib short garbage throws"
+assert throws(Function(): return zlib.decompress(""), "zlib: zlib data too short"), "zlib empty-stream decompress throws"
+assert throws(Function(): return zlib.inflate(Bytes([255, 255, 255])), "zlib: invalid block type"), "inflate garbage throws"
+assert throws(Function(): return zlib.compress(42), "compress expects a String or Bytes"), "zlib compress rejects Integer"
+assert throws(Function(): return zlib.compress([1, 2, 3]), "compress expects a String or Bytes"), "zlib compress rejects List"
 
 # flip a byte in a valid zlib body -> detected (bad Huffman / Adler mismatch)
 var zb = zlib.compress(Bytes("important payload to corrupt".encode()))
 var zn = len(zb)
 var zflip = zb[0:5] + Bytes([bits.bitxor(zb[5], 255)]) + zb[6:zn]
-assert throws(Function(): return zlib.decompress(zflip)), "zlib body byte-flip detected"
+assert throws(Function(): return zlib.decompress(zflip), "zlib: zlib checksum mismatch (corrupt data)"), "zlib body byte-flip detected"
 # tamper the trailing Adler-32 checksum -> detected
 var zadler = zb[0:zn-1] + Bytes([bits.bitxor(zb[zn-1], 255)])
-assert throws(Function(): return zlib.decompress(zadler)), "zlib Adler-32 tamper detected"
+assert throws(Function(): return zlib.decompress(zadler), "zlib: zlib checksum mismatch (corrupt data)"), "zlib Adler-32 tamper detected"
 # truncated stream -> throws
-assert throws(Function(): return zlib.decompress(zb[0:zn//2])), "zlib truncated throws"
+assert throws(Function(): return zlib.decompress(zb[0:zn//2]), "zlib: unexpected end of deflate stream"), "zlib truncated throws"
 
 # =============================================================================================
 # 3. gzip — round-trips, gunzip alias, Bytes out, magic header
@@ -113,24 +117,24 @@ assert len(gzip.compress(Bytes())) == 20, "gzip empty stream is 20 bytes"
 # =============================================================================================
 # 4. gzip — adversarial corruption (must RAISE)
 # =============================================================================================
-assert throws(Function(): return gzip.decompress("not a gzip stream at all")), "gzip bad magic throws"
-assert throws(Function(): return gzip.decompress(Bytes([0, 1, 2, 3]))), "gzip bad magic bytes throw"
-assert throws(Function(): return gzip.decompress(Bytes([31, 139, 8, 0, 0]))), "gzip truncated header throws"
-assert throws(Function(): return gzip.compress(3.14)), "gzip rejects Float"
+assert throws(Function(): return gzip.decompress("not a gzip stream at all"), "gzip: bad magic (not a gzip stream)"), "gzip bad magic throws"
+assert throws(Function(): return gzip.decompress(Bytes([0, 1, 2, 3])), "gzip: stream too short"), "gzip bad magic bytes throw"
+assert throws(Function(): return gzip.decompress(Bytes([31, 139, 8, 0, 0])), "gzip: stream too short"), "gzip truncated header throws"
+assert throws(Function(): return gzip.compress(3.14), "compress expects a String or Bytes"), "gzip rejects Float"
 # byte-flip in the gzip DEFLATE body -> CRC-32 mismatch detected
 var gg = gzip.compress(Bytes("data that will be corrupted in its body".encode()))
 var gn = len(gg)
 var gflip = gg[0:15] + Bytes([bits.bitxor(gg[15], 255)]) + gg[16:gn]
-assert throws(Function(): return gzip.decompress(gflip)), "gzip body flip detected (CRC)"
+assert throws(Function(): return gzip.decompress(gflip), "gzip: CRC-32 mismatch (corrupt stream)"), "gzip body flip detected (CRC)"
 # tamper the CRC-32 trailer (4 bytes at [gn-8 .. gn-5]) -> detected
 var gcrc = gg[0:gn-8] + Bytes([bits.bitxor(gg[gn-8], 255)]) + gg[gn-7:gn]
-assert throws(Function(): return gzip.decompress(gcrc)), "gzip CRC-32 trailer tamper detected"
+assert throws(Function(): return gzip.decompress(gcrc), "gzip: CRC-32 mismatch (corrupt stream)"), "gzip CRC-32 trailer tamper detected"
 
 # Containers do NOT cross: a gzip stream is not a zlib stream and vice-versa.
-assert throws(Function(): return zlib.decompress(gzip.compress(Bytes([1, 2, 3])))), "zlib.decompress rejects gzip"
-assert throws(Function(): return gzip.decompress(zlib.compress(Bytes([1, 2, 3])))), "gzip.decompress rejects zlib"
+assert throws(Function(): return zlib.decompress(gzip.compress(Bytes([1, 2, 3]))), "zlib: unsupported zlib compression method"), "zlib.decompress rejects gzip"
+assert throws(Function(): return gzip.decompress(zlib.compress(Bytes([1, 2, 3]))), "gzip: stream too short"), "gzip.decompress rejects zlib"
 # inflate (raw) cannot read a zlib stream (the 2-byte header derails it)
-assert throws(Function(): return zlib.inflate(zlib.compress("abc"))), "inflate rejects zlib stream"
+assert throws(Function(): return zlib.inflate(zlib.compress("abc")), "zlib: invalid stored block lengths"), "inflate rejects zlib stream"
 
 # --- gzip ISIZE (uncompressed-length) trailer IS validated, like a strict gunzip(1). ---
 # gzip.decompress verifies both the CRC-32 and the final 4-byte ISIZE field, so a stream with a
@@ -189,10 +193,10 @@ assert hash.sha256("hello") != hash.sha256("hellp"), "sha256 avalanche"
 assert hash.crc32("hello") != hash.crc32("hellp"), "crc32 avalanche"
 
 # wrong-type inputs throw cleanly, never crash
-assert throws(Function(): return hash.md5(42)), "md5 rejects Integer"
-assert throws(Function(): return hash.sha256([1, 2, 3])), "sha256 rejects List"
-assert throws(Function(): return hash.crc32(None)), "crc32 rejects None"
-assert throws(Function(): return hash.crc64(3.14)), "crc64 rejects Float"
+assert throws(Function(): return hash.md5(42), "md5 expects a String or Bytes"), "md5 rejects Integer"
+assert throws(Function(): return hash.sha256([1, 2, 3]), "sha256 expects a String or Bytes"), "sha256 rejects List"
+assert throws(Function(): return hash.crc32(None), "crc32 expects a String or Bytes"), "crc32 rejects None"
+assert throws(Function(): return hash.crc64(3.14), "crc64 expects a String or Bytes"), "crc64 rejects Float"
 
 # =============================================================================================
 # 6. base64 — round-trip, padding edges (lengths 0..8), all-256, urlsafe alphabet
@@ -225,7 +229,7 @@ assert b64.encode(trio) == "+/+/", "standard alphabet uses +/"
 assert b64.urlsafeencode(trio) == "-_-_", "urlsafe alphabet uses -_"
 # Cross-alphabet decoding is ASYMMETRIC. Standard decode of a urlsafe string (with - _) throws,
 # because - and _ are not in the standard alphabet.
-assert throws(Function(): return b64.decode("-_-_")), "standard decode rejects urlsafe chars"
+assert throws(Function(): return b64.decode("-_-_"), "invalid base64 character: '-'"), "standard decode rejects urlsafe chars"
 # --- DOCUMENTED-VS-ACTUAL: urlsafedecode is LENIENT and also accepts the standard + / chars. It
 # only translates -_ -> +/ and then runs the standard decoder, which still recognizes + and /, so a
 # standard-alphabet string round-trips through urlsafedecode too (no rejection of the "wrong" alphabet).
@@ -234,14 +238,14 @@ assert Bytes(b64.urlsafedecode("-_-_")) == trio, "urlsafedecode accepts urlsafe 
 
 # --- DOCUMENTED-VS-ACTUAL base64 decode behaviors (the docs only describe the happy path) ---
 # (a) An invalid character BEFORE the padding throws (Dict key-lookup error, catchable — not a crash).
-assert throws(Function(): return b64.decode("####")), "base64 invalid char throws"
-assert throws(Function(): return b64.decode("SG!o")), "base64 embedded invalid char throws"
+assert throws(Function(): return b64.decode("####"), "invalid base64 character: '#'"), "base64 invalid char throws"
+assert throws(Function(): return b64.decode("SG!o"), "invalid base64 character: '!'"), "base64 embedded invalid char throws"
 # (b) ASCII whitespace/newlines ARE skipped, so MIME/PEM-style line-wrapped base64 round-trips.
 assert b64.decode("SGVs\nbG8=") == b64.decode("SGVsbG8="), "base64 skips an embedded newline (MIME/PEM)"
 # (c) Anything AFTER the first '=' is SILENTLY DROPPED (the decode loop breaks at '='): trailing
 # garbage past the padding is ignored rather than rejected.
-assert throws(Function(): return b64.decode("SGk=trailing-garbage")), "base64 rejects data after the = padding"
-assert throws(Function(): return b64.decode("SGk=!!!@@@")), "base64 rejects any character after the = padding"
+assert throws(Function(): return b64.decode("SGk=trailing-garbage"), "invalid base64: data after padding"), "base64 rejects data after the = padding"
+assert throws(Function(): return b64.decode("SGk=!!!@@@"), "invalid base64: data after padding"), "base64 rejects any character after the = padding"
 
 # =============================================================================================
 # 7. fuzz: random garbage into every decoder must terminate (no hang / no crash). The CHECKSUMMED
@@ -255,17 +259,17 @@ var gzipAllRaised = True
 while t < 120:
     var g = randBytes(fz, fz.randint(1, 48))
     # raw inflate of pure garbage: must not crash/hang (return value irrelevant — no checksum).
-    discard throws(Function(): return zlib.inflate(g))
+    discard throws(Function(): return zlib.inflate(g), "zlib:")
     # zlib decompress of a valid 2-byte header + garbage body + zero Adler -> checksum must reject all.
     var withHdr = Bytes([120, 156]) + g + Bytes([0, 0, 0, 0])
-    if not throws(Function(): return zlib.decompress(withHdr)):
+    if not throws(Function(): return zlib.decompress(withHdr), "zlib:"):
         decompAllRaised = False
     # gzip decompress of a valid magic + garbage + a NON-zero CRC trailer. A non-zero CRC can't be
     # matched by the empty-string CRC (0), so even a garbage body that inflates to "" is rejected;
     # this makes the CRC the decisive guard rather than a coincidence. (Termination is the invariant
     # regardless.)
     var withMagic = Bytes([31, 139, 8, 0, 0, 0, 0, 0, 0, 255]) + g + Bytes([1, 2, 3, 4, 0, 0, 0, 0])
-    if not throws(Function(): return gzip.decompress(withMagic)):
+    if not throws(Function(): return gzip.decompress(withMagic), "gzip:"):
         gzipAllRaised = False
     t = t + 1
 assert decompAllRaised, "every checksummed zlib stream of garbage was rejected (no hang/crash)"

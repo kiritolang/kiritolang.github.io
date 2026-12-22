@@ -43,63 +43,63 @@ var wrongtype1 = Function():
         discard import("hash").md5(123)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype1())
 var wrongtype2 = Function():
     try:
         discard import("zlib").compress([1, 2, 3])
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype2())
 var wrongtype3 = Function():
     try:
         discard import("math").sqrt("x")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype3())
 var wrongtype4 = Function():
     try:
         discard import("json").parse(42)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype4())
 var wrongtype5 = Function():
     try:
         discard import("matrix").zeros("a", 2)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype5())
 var wrongtype6 = Function():
     try:
         discard import("time").make("y", 1, 1)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype6())
 var wrongtype7 = Function():
     try:
         discard import("net").urlencode("not a dict")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype7())
 var wrongtype8 = Function():
     try:
         discard import("random").Random("seed")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype8())
 var wrongtype9 = Function():
     try:
         discard import("zlib").decompress("not valid deflate data!!!")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(wrongtype9())
 
 # ===== wrong arity / unknown keyword (the signature layer) =====
@@ -108,28 +108,28 @@ var arity1 = Function():
         discard import("hash").sha1()  # missing arg
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(arity1())
 var arity2 = Function():
     try:
         discard import("hash").sha1("a", "b")  # too many
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(arity2())
 var arity3 = Function():
     try:
         discard import("math").sqrt(x=1, bogus=2)  # unknown keyword
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(arity3())
 var arity4 = Function():
     try:
         discard import("matrix").identity()  # missing required
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(arity4())
 
 # keyword args still work on the rewritten modules

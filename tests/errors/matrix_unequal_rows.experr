@@ -1,1 +1,1 @@
-rows must have equal length
+matrix_unequal_rows.ki:1:32: error: Matrix rows must have equal length

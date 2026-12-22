@@ -1,1 +1,1 @@
-must not contain a NUL byte
+proc_nul_argv.ki:4:26: error: createprocess/shell: an argument must not contain a NUL byte

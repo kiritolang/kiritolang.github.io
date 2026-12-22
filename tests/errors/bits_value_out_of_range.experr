@@ -1,1 +1,1 @@
-bits: 256 is out of the range of u8 (0 to 255); use u8.wrap(256)
+bits_value_out_of_range.ki:2:16: error: bits: 256 is out of the range of u8 (0 to 255); use u8.wrap(256)

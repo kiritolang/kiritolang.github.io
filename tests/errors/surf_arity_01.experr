@@ -1,1 +1,1 @@
-f() takes at most 1 positional argument(s) but 2 given
+surf_arity_01.ki:4:10: error: f() takes at most 1 positional argument(s) but 2 given

@@ -1,14 +1,20 @@
-# serialize.save emptied the existing file before it found out that the value cannot be serialized.
+# serialize.save emptied the existing file before it found out that the value cannot be serialized. Neither an
+# unserializable value deep in a container nor a _getstate_ that throws half-way may touch the old file.
 var io = import("io")
 var path = import("path")
 var dump = import("dump")
 var serialize = import("serialize")
+class Exploding:
+    var _getstate_ = Function(self): throw "no state today"
+    var _setstate_ = Function(self, s): pass
 var p = path.join(path.gettempdir(), "kirito_save_keeps_file")
 for m in [serialize, dump]:
     m.save([1, 2, 3], p)
-    try:
-        m.save(io.stdout, p)
-    catch as e:
-        io.print("threw")
-    io.print(m.load(p))
+    for bad in [io.stdout, ["x" * 1000, {"k": [io.stdout]}], [1, Exploding()]]:
+        try:
+            m.save(bad, p)
+            io.print("saved?!")
+        catch as e:
+            io.print("threw:", e)
+        io.print(m.load(p))
 discard path.remove(p)

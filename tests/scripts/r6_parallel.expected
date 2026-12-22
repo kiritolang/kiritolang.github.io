@@ -1,1 +1,12 @@
 r6_parallel: 57 checks passed
+threw: parallel.Queue: get from an empty queue
+threw: parallel.Queue: put to a full queue
+threw: parallel.Queue.get: queue is closed
+threw: parallel.Queue.put: queue is closed
+threw: parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+threw: parallel.Lock: release of an unlocked lock
+threw: parallel.Barrier.wait: barrier is broken
+threw 2 times: parallel.spawn: first argument must be a Kirito function (defined in a .ki file)
+threw: parallel: worker thrown: name 'captured' is not defined
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: parallel: worker thrown: worker kaboom

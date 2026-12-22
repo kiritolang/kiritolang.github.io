@@ -1,5 +1,5 @@
-... !! True
-...-> !! True
-i-j !! True
-digits !! True
+... !! einsum: '...' is not supported
+...-> !! einsum: '...' is not supported
+i-j !! einsum: invalid subscript character '-'
+digits !! einsum: invalid subscript character '1'
 letters still work -> [[2.0]]

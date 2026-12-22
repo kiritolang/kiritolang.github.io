@@ -1,1 +1,2 @@
 duplicate parameter name
+duplicate_param.ki:1:24: error: duplicate parameter name 'a'

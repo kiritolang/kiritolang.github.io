@@ -1,1 +1,2 @@
 String or Bytes
+hash_non_string.ki:1:30: error: sha256 expects a String or Bytes

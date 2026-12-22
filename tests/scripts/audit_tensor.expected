@@ -12,15 +12,21 @@ True
 True
 True
 True
+error: Tensor: nested list is ragged (rows differ in length)
+error: Tensor: nested list is ragged (rows differ in length)
 True
 True
 True
 True
 True
+error: Tensor index out of range
+error: too many indices for tensor
 True
 True
 True
 True
+error: tensors are not broadcastable to a common shape
+error: tensors are not broadcastable to a common shape
 True
 True
 True
@@ -32,9 +38,12 @@ True
 True
 True
 True
+error: Tensor dtype must be "Float" or "Complex"
 True
 True
 True
+error: matmul requires tensors of rank >= 2
+error: matmul: inner dimensions differ
 True
 True
 True
@@ -47,6 +56,8 @@ True
 True
 True
 True
+error: einsum: inconsistent dimension for an index
+error: einsum: the number of operands does not match the subscripts
 True
 True
 True
@@ -64,11 +75,15 @@ True
 True
 True
 True
+error: min/max: Float tensors only (this op is not defined for Complex)
+error: min/max: Float tensors only (this op is not defined for Complex)
 True
 True
 True
 True
 True
+error: comparison: Float tensors only (this op is not defined for Complex)
+error: comparison: Float tensors only (this op is not defined for Complex)
 True
 True
 True
@@ -77,6 +92,7 @@ True
 True
 True
 True
+error: boolean mask must match the tensor shape
 True
 True
 True
@@ -91,6 +107,9 @@ True
 True
 True
 True
+error: concatenate: shapes differ off the join axis
+error: stack: all tensors must have the same shape, got [2, 2] and [3, 3]
+error: reshape: total number of elements must be unchanged
 True
 True
 True
@@ -101,6 +120,11 @@ True
 True
 True
 True
+error: matrix is singular (no inverse)
+error: matrix is singular (no inverse)
+error: determinant requires a square 2-D tensor
+error: inverse requires a square 2-D tensor
+error: cross requires two 3-element vectors
 True
 True
 True
@@ -135,21 +159,11 @@ True
 True
 True
 True
+error: gradients are Float-only (a Complex tensor cannot require grad)
+error: gradients are Float-only (a Complex tensor cannot require grad)
+error: backward: this tensor does not require grad
+error: backward: a seed gradient is required for a non-scalar tensor
 True
 True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
-True
+error: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
 OK audit-tensor

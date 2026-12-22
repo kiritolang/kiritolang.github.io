@@ -64,6 +64,7 @@ var throws = Function(fn) -> Bool:
         discard fn()
         return False
     catch as e:
+        io.print("throws: " + String(e))
         return True
 assert throws(Function(): return "abc".levenshtein(5)), "non-String/List argument throws"
 assert throws(Function(): return "abc".levenshtein(["ok", 7])), "a non-String in the List throws"

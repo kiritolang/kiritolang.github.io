@@ -80,14 +80,20 @@ assert xml.parse("<a>x & y</a>").text == "x & y", "bare ampersand kept literal"
 # CDATA is raw: entities inside are NOT decoded
 assert xml.parse("<a><![CDATA[<raw> & stuff]]></a>").text == "<raw> & stuff", "CDATA raw, no decoding"
 
-# ============================================================ HARDENING: surrogate numeric entity kept verbatim (recent fix)
-assert xml.parse("<a>&#xD800;</a>").text == "&#xD800;", "hex surrogate entity kept verbatim (no crash)"
-assert xml.parse("<a>&#55296;</a>").text == "&#55296;", "decimal surrogate entity kept verbatim"
-assert xml.parse("<a>&#xDFFF;</a>").text == "&#xDFFF;", "top-of-surrogate-range kept verbatim"
+# ============================================================ HARDENING: a reference to a character XML forbids is refused
+var xmlrefusal = Function(text):
+    try:
+        discard import("xml").parse(text)
+        return "parsed"
+    catch as e:
+        return e
+assert xmlrefusal("<a>&#xD800;</a>").startswith("xml: the character reference '&#xD800;' names "), "hex surrogate entity refused, no crash"
+assert xmlrefusal("<a>&#55296;</a>").startswith("xml: the character reference '&#55296;' names "), "decimal surrogate entity refused (XML 1.0 forbids it)"
+assert xmlrefusal("<a>&#xDFFF;</a>").startswith("xml: the character reference '&#xDFFF;' names "), "top-of-surrogate-range refused (XML 1.0 forbids it)"
 # out-of-range / malformed numeric entities kept verbatim, never crash
 assert xml.parse("<a>&#zz;</a>").text == "&#zz;", "non-numeric decimal body kept verbatim"
 assert xml.parse("<a>&#xGG;</a>").text == "&#xGG;", "non-hex body kept verbatim"
-assert xml.parse("<a>&#1114112;</a>").text == "&#1114112;", "beyond max code point kept verbatim"
+assert xmlrefusal("<a>&#1114112;</a>").startswith("xml: the character reference '&#1114112;' names "), "beyond max code point refused (XML 1.0 forbids it)"
 assert xml.parse("<a>&#;</a>").text == "&#;", "empty numeric body kept verbatim"
 
 # ============================================================ comments, XML declaration, DOCTYPE
@@ -139,10 +145,27 @@ assert xml.parse("<a x=1 y>t</a>").attrib == {"x": "1", "y": ""}, "unquoted attr
 assert not raises(Function(): return xml.parse("<!-- unterminated comment")), "unterminated comment: no crash"
 assert not raises(Function(): return xml.parse("<![CDATA[ unterminated")), "unterminated CDATA: no crash"
 assert not raises(Function(): return xml.parse("<?xml unterminated")), "unterminated declaration: no crash"
-assert not raises(Function(): return xml.parse("<a>&#xD800; &#zz; &nope; text")), "mixed bad entities + no close: no crash"
+assert not raises(Function(): return xml.parse("<a>&#xZZ; &#zz; &nope; text")), "mixed bad entities + no close: no crash"
+
+# what the lenient parser makes of it (docs: unclosed elements are closed, end-tag names ignored, unknown entities
+# kept as text, no element gives None)
+var shape = Function(el):
+    if el == None:
+        return None
+    var kids = []
+    for c in el.children:
+        kids.append(shape(c))
+    return [el.tag, el.attrib, el.text, el.tail, kids]
+assert shape(xml.parse("<a><b>")) == ["a", {}, "", "", [["b", {}, "", "", []]]], "unclosed tags are closed at the end"
+assert shape(xml.parse("<a><b>t</a>u")) == ["a", {}, "", "", [["b", {}, "t", "u", []]]], "a mismatched end tag closes the innermost"
+assert shape(xml.parse("</x><a/>")) == ["a", {}, "", "", []], "a stray end tag before the root is ignored"
+assert xml.parse("<!-- unterminated comment") == None, "an unterminated comment holds no element"
+assert xml.parse("<![CDATA[ unterminated") == None, "an unterminated CDATA outside an element holds no element"
+assert xml.parse("<?xml unterminated") == None, "an unterminated declaration holds no element"
+assert shape(xml.parse("<a>&#xZZ; &#zz; &nope; text")) == ["a", {}, "&#xZZ; &#zz; &nope; text", "", []], "malformed entities kept as text"
 
 # ============================================================ SILENT-ERROR probes: tostring needs a real Element
-assert raises(Function(): return xml.tostring(5)), "tostring on a non-Element raises (not a silent no-op)"
-assert raises(Function(): return xml.tostring("<a/>")), "tostring on a String raises"
+assert raises_msg(Function(): return xml.tostring(5), "argument 'element' must be Element, got Integer"), "tostring on a non-Element raises (not a silent no-op)"
+assert raises_msg(Function(): return xml.tostring("<a/>"), "argument 'element' must be Element, got String"), "tostring on a String raises"
 
 io.print("OK xml")

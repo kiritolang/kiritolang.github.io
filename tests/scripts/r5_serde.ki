@@ -36,11 +36,13 @@ var ok = Function(cond, msg):
     assert cond, msg
 
 # True iff fn() thrown a catchable error (a clean diagnostic, never a crash).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ============================================================ STATEFUL: _getstate_/_setstate_ THROW
@@ -232,3 +234,7 @@ discard path.remove(dpath, missingok = True)
 ok(path.exists(dpath) == False, "scratch file cleaned up")
 
 io.print("r5_serde: all " + String(n) + " assertions passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

@@ -64,11 +64,13 @@ assert json.loads(json.dumps({"x": [1, 2], "y": "z", "n": None, "b": True})) == 
 assert "\n" in json.dumps({"a": 1}, indent = 2), "json indent pretty-prints"
 
 # --- json ADVERSARIAL: rejects Set + instances + malformed input cleanly ---
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 assert throws(Function(): return json.dumps(Set([1]))), "json rejects Set"
 assert throws(Function(): return json.dumps(p)), "json rejects instance"
@@ -104,3 +106,7 @@ while t < 300:
     t = t + 1
 
 io.print("OK serde")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

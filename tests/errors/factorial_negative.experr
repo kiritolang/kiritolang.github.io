@@ -1,1 +1,2 @@
 factorial is not defined for negatives
+factorial_negative.ki:1:33: error: factorial is not defined for negatives

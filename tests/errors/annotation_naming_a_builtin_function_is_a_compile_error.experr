@@ -1,1 +1,1 @@
-unknown type 'len' in annotation
+annotation_naming_a_builtin_function_is_a_compile_error.ki:5:9: error: unknown type 'len' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')

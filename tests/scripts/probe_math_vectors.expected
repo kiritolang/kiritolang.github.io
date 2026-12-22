@@ -1,1 +1,11 @@
 OK math_vectors
+threw: sqrt: math domain error (got -1.0)
+threw 2 times: log: math domain error (argument must be > 0)
+threw: a negative base cannot be raised to a fractional power
+threw: asin: math domain error (got 2.0)
+threw: acos: math domain error (got 2.0)
+threw: atanh: math domain error (got 1.0)
+threw: atanh: math domain error (got -1.0)
+threw: acosh: math domain error (got 0.0)
+threw: gamma: math domain error (got 0.0)
+threw: log: math domain error (argument must be > 0)

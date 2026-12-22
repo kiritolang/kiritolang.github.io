@@ -153,8 +153,8 @@ int main() {
         CHECK(Value::None(vm).isNone());
 
         // a typed-read mismatch is a clear, catchable KiritoError (not a crash).
-        CHECK_THROWS(Value(vm, "x").asInt("n"));
-        CHECK_THROWS(Value(vm, 1).asStringRef("s"));
+        CHECK_THROWS_MSG(Value(vm, "x").asInt("n"), "n expected Integer, got 'String'");
+        CHECK_THROWS_MSG(Value(vm, 1).asStringRef("s"), "s expected String, got 'Integer'");
 
         // construction + facade reads (List/Dict/Set), and stringify of a nested String (repr form).
         Value lst = List(vm, {1, 2, "three"});
@@ -240,11 +240,11 @@ int main() {
 
         // error paths: unknown keyword, duplicate, too many positionals, missing required.
         std::array<NamedArg, 1> bad{NamedArg{"zzz", vm.makeInt(0)}};
-        CHECK_THROWS(nf.bindArgs(pos, bad));
+        CHECK_THROWS_MSG(nf.bindArgs(pos, bad), "f() got an unexpected keyword argument 'zzz'");
         std::array<NamedArg, 1> dupA{NamedArg{"a", vm.makeInt(0)}};
         CHECK_THROWS_MSG(nf.bindArgs(pos, dupA), "multiple values");    // 'a' given positionally and by keyword
         std::array<Handle, 3> tooMany{vm.makeInt(1), vm.makeInt(2), vm.makeInt(3)};
-        CHECK_THROWS(nf.bindArgs(tooMany, {}));
+        CHECK_THROWS_MSG(nf.bindArgs(tooMany, {}), "f() takes at most 2 positional argument(s) but 3 given");
         CHECK_THROWS_MSG(nf.bindArgs({}, {}), "f() missing required argument 'a'");       // missing required 'a' (no default)
     }
 
@@ -264,7 +264,7 @@ int main() {
         CHECK(ev(vm, "Pair(5, 6)[0]") == "5");
         CHECK(ev(vm, "Pair(5, 6)[1]") == "6");
         CHECK(ev(vm, "var q = Pair(1, 1)\nq[1] = 8\nq[1]") == "8");
-        CHECK_THROWS(vm.runSource("Pair(1, 2)[5]"));
+        CHECK_THROWS_MSG(vm.runSource("Pair(1, 2)[5]"), "Pair index out of range");
         // length / iterate (for-loop) / contains (`in`)
         CHECK(ev(vm, "len(Pair(7, 8))") == "2");
         CHECK(ev(vm, "var s = 0\nfor x in Pair(10, 20):\n    s = s + x\ns") == "30");
@@ -288,7 +288,8 @@ int main() {
 
         // unsupported slots fall back to the base "unsupported" error.
         CHECK_THROWS_MSG(vm.runSource("Pair(1, 2).nope"), "has no attribute 'nope'");        // no such attribute
-        CHECK_THROWS_MSG(vm.runSource("Pair(1, 2) - Pair(3, 4)"), "binary operator");// Sub not overridden
+        CHECK_THROWS_MSG(vm.runSource("Pair(1, 2) - Pair(3, 4)"),
+                         "type 'Pair' does not support the binary operator '-' with 'Pair'");   // Sub not overridden
 
         // ---- exercise the same slots directly from C++ (the embedder contract) ----
         Handle ph = vm.alloc(std::make_unique<Pair>(vm.makeInt(11), vm.makeInt(22)));
@@ -327,7 +328,7 @@ int main() {
     {
         KiritoVM vm;
         // a fabricated handle names no live slot -> rejected, not silently dereferenced.
-        CHECK_THROWS(vm.arena().deref(Handle{123456, 0}));
+        CHECK_THROWS_MSG(vm.arena().deref(Handle{123456, 0}), "dangling handle (slot out of range)");
 
         // GC: a globally-rooted Pair survives an explicit collection; an unrooted one is reclaimed.
         vm.setGcEnabled(false);  // drive collection manually
@@ -339,26 +340,29 @@ int main() {
         std::size_t before = vm.liveCount();
         vm.collectGarbage();
         std::size_t after = vm.liveCount();
-        CHECK(after <= before);                 // something was reclaimed (or at least nothing grew)
+        CHECK(after < before);                  // the dropped Pair (and its two boxed ints) were reclaimed
         // 'kept' (and its two boxed ints, kept alive via children()) is still usable.
         Object& keptObj = vm.arena().deref(kept);
         CHECK(keptObj.typeName() == "Pair");
         auto klen = keptObj.length(vm);
         CHECK(klen.has_value() && *klen == 2);
         // the dropped handle now dangles (its slot was swept / generation bumped).
-        CHECK_THROWS(vm.arena().deref(dropped));
+        CHECK(!vm.arena().holds(dropped) && vm.arena().holds(kept));
+        CHECK_THROWS_MSG(vm.arena().deref(dropped), "dangling handle (stale generation)");
 
         // a RootScope keeps an intermediate alive across a collection, then releases it.
         std::size_t markLive;
+        Handle tmp;
         {
             RootScope rs(vm);
-            Handle tmp = rs.add(vm.alloc(std::make_unique<Pair>(vm.makeInt(7), vm.makeInt(8))));
+            tmp = rs.add(vm.alloc(std::make_unique<Pair>(vm.makeInt(7), vm.makeInt(8))));
             vm.collectGarbage();
             CHECK(vm.arena().deref(tmp).typeName() == "Pair");  // survived while rooted
             markLive = vm.liveCount();
         }
         vm.collectGarbage();  // rs is gone -> tmp now collectable
-        CHECK(vm.liveCount() <= markLive);
+        CHECK(!vm.arena().holds(tmp));
+        CHECK(vm.liveCount() < markLive);
     }
 
     // ============================================================================================
@@ -371,14 +375,12 @@ int main() {
         // a sees its module + global; b saw neither.
         CHECK(a.stringify(a.runSource("import(\"mathy\").power(2, 4)")) == "16");
         CHECK(a.stringify(a.runSource("Pair(1, 2).a")) == "1");
-        CHECK_THROWS(b.runSource("import(\"mathy\").power(2, 4)"));
-        CHECK_THROWS(b.runSource("Pair(1, 2)"));
+        CHECK_THROWS_MSG(b.runSource("import(\"mathy\").power(2, 4)"), "no module named 'mathy'");
+        CHECK_THROWS_MSG(b.runSource("Pair(1, 2)"), "name 'Pair' is not defined");
         // b has its own clean state; a global in one VM never leaks to the other.
         b.registerGlobal("only_b", b.makeInt(42));
         CHECK(b.stringify(b.runSource("only_b")) == "42");
-        CHECK_THROWS(a.runSource("only_b"));
-        // handles from one VM's arena are meaningless in the other (their arenas are separate).
-        CHECK(a.liveCount() != 0 && b.liveCount() != 0);
+        CHECK_THROWS_MSG(a.runSource("only_b"), "name 'only_b' is not defined");
     }
 
     return RUN_TESTS();

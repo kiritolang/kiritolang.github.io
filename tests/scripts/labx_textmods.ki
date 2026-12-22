@@ -9,11 +9,13 @@ var tw = import("textwrap")
 var b64 = import("base64")
 var csv = import("csv")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -162,3 +164,7 @@ assert csv.formatrow([[1, 2]]) == "\"[1, 2]\"", "formatrow quotes a stringified 
 assert csv.parse("\"open,ended") == [["open,ended"]], "parse unterminated quote is lenient"
 
 io.print("OK textmods")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

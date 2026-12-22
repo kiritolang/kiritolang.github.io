@@ -1,1 +1,3 @@
+cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
+cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
 OK serialize-native

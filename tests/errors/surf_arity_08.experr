@@ -1,1 +1,1 @@
-sorted() got an unexpected keyword argument 'bad'
+surf_arity_08.ki:2:15: error: sorted() got an unexpected keyword argument 'bad'

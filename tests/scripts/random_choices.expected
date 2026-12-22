@@ -1,1 +1,8 @@
+throws: sample: k out of range
+throws: choices from empty population
+throws: choices: k must be non-negative
+throws: choices: k too large
+throws: choices expects an iterable population, got 'Integer'
+throws: choices expects a population
+throws: choice from empty sequence
 random_choices: 27 checks passed

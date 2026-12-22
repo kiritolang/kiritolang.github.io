@@ -9,6 +9,7 @@ var throws = Function(fn) -> Bool:
         discard fn()
         return False
     catch as e:
+        io.print("throws: " + String(e))
         return True
 
 # --- construction -----------------------------------------------------------------------------

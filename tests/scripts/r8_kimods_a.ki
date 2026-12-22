@@ -35,11 +35,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # True iff calling `f` throws.
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # Float closeness (computed floats are never compared with ==).
@@ -446,3 +448,7 @@ ok("mostcommon" in inspect(co.Counter([1])), "inspect Counter instance lists mos
 ok("nameof" in inspect(en.Enum(["A"])), "inspect Enum instance lists nameof")
 
 io.print("r8_kimods_a: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

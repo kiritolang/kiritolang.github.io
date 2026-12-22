@@ -321,8 +321,8 @@ class Session:
     var options = Function(self, url = MISSING, options = None): return verb(self, "options", "OPTIONS", url, options)
     var request = Function(self, method = MISSING, url = MISSING, options = None):
         need("request", ["method", "url"], [method, url])
-        discard _args.string(url, "url")
-        return sessionRequest(self, _args.string(method, "method"), url, options)
+        var checkedMethod = _args.string(method, "method")   # the first bad argument is the one named
+        return sessionRequest(self, checkedMethod, _args.string(url, "url"), options)
     var _str_ = Function(self): return "<Session>"
     var _inspectmembers_ = Function(self):
         var verbs = ["get", "post", "put", "delete", "patch", "head", "options"]

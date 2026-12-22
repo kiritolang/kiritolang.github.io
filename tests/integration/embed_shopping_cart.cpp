@@ -7,7 +7,6 @@
 // Flow per checkout: C++ (build cart Dicts + subtotal) → for each promotion → Kirito (discount
 // decision) → C++ (accumulate + clamp) → final total in cents.
 
-#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -23,23 +22,25 @@ struct LineItem {
     int64_t     unit_price_cents;
 };
 
-// A cart is a List of {"sku","qty","unit_price_cents"} Dicts — the shape every promotion receives.
-static Handle cartToList(KiritoVM& vm, const std::vector<LineItem>& cart) {
+// A cart is a List of {"sku","qty","unit_price_cents"} Dicts — the shape every promotion receives. Returns the
+// List wrapper, not xs.handle(): the wrapper keeps the new List rooted for the caller.
+static List cartToList(KiritoVM& vm, const std::vector<LineItem>& cart) {
     List xs(vm);
     for (const LineItem& li : cart) {
         Dict d(vm);
         d.set("sku",              Value(vm, li.sku));
         d.set("qty",              Value(vm, li.qty));
         d.set("unit_price_cents", Value(vm, li.unit_price_cents));
-        xs.push(Value(vm, d.handle()));
+        xs.push(d);
     }
-    return xs.handle();
+    return xs;
 }
 
 class PricingEngine {
 public:
     explicit PricingEngine(KiritoVM& vm) : vm_(vm) {}
-    void addPromotion(Handle fn) { promotions_.push_back(fn); }
+    // A promotion outlives the call that registers it, so it is pinned: a bare Handle in a std::vector is no GC root.
+    void addPromotion(const Value& fn) { promotions_.emplace_back(fn); }
 
     static int64_t subtotalOf(const std::vector<LineItem>& cart) {
         int64_t sub = 0;
@@ -50,16 +51,13 @@ public:
     // Compute the final total: subtotal minus every promotion's discount, accumulated in order,
     // never letting the running total drop below zero.
     int64_t checkout(const std::vector<LineItem>& cart) {
-        RootScope rs(vm_);
-        Handle cartH = rs.add(cartToList(vm_, cart));
+        Value cartV = cartToList(vm_, cart);
         int64_t subtotal = subtotalOf(cart);
         Value subtotalV(vm_, subtotal);
 
         int64_t total = subtotal;
-        for (Handle pH : promotions_) {
-            std::array<Handle, 2> args{cartH, subtotalV.handle()};
-            Handle discH = rs.add(vm_.arena().deref(pH).call(vm_, args));
-            Value disc(vm_, discH);
+        for (const PinnedHandle& promo : promotions_) {
+            Value disc = promo.value().call({cartV, subtotalV});   // roots its arguments and its result
             // A promotion MUST return an Integer number of cents. Anything else is a bug in the
             // rule — surface it loudly rather than silently coercing.
             if (!disc.isInt())
@@ -72,13 +70,15 @@ public:
     }
 
 private:
-    KiritoVM&           vm_;
-    std::vector<Handle> promotions_;
+    KiritoVM&                 vm_;
+    std::vector<PinnedHandle> promotions_;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // A representative cart: 2 widgets @ $12.50, 4 gizmos @ $3.00, 1 gadget @ $40.00.
     //   subtotal = 2*1250 + 4*300 + 1*4000 = 2500 + 1200 + 4000 = 7700 cents ($77.00)
@@ -92,12 +92,14 @@ int main() {
     // Sanity-check the C++→Kirito cart marshalling: round-trip the Dict list and read the fields
     // back with items()/get() — the exact shape every promotion will iterate.
     {
-        Value cartV(vm, cartToList(vm, cart));
+        Value cartV = cartToList(vm, cart);
         std::vector<Value> lines = cartV.items();
         CHECK(lines.size() == 3);
         CHECK(lines.at(0).get("sku").asStringRef("sku") == "widget");
         CHECK(lines.at(0).get("qty").asInt("qty") == 2);
+        CHECK(lines.at(1).get("sku").asStringRef("sku") == "gizmo");
         CHECK(lines.at(2).get("unit_price_cents").asInt("price") == 4000);
+        CHECK(lines.at(2).len() == 3);
     }
 
     // Promotion A: 10% off orders over $50 (5000 cents). Uses floordiv for integer percentage.
@@ -203,14 +205,14 @@ Function(cart, subtotal) -> Integer:
 Function(cart, subtotal) -> Integer:
     return subtotal / 10
 )KI"));                                                  // true division → Float, not Integer
-        CHECK_THROWS(eng.checkout(cart));
+        CHECK_THROWS_MSG(eng.checkout(cart), "function must return Integer, got Float");
     }
 
     // ---- adversarial: a promotion returning a String must throw ----
     {
         PricingEngine eng(vm);
         eng.addPromotion(compile("Function(cart, subtotal): return \"free!\"\n"));
-        CHECK_THROWS(eng.checkout(cart));
+        CHECK_THROWS_MSG(eng.checkout(cart), "pricing: promotion must return an Integer discount, got 'String'");
     }
 
     // ---- adversarial: a promotion that indexes a missing cart key throws out of Kirito ----
@@ -220,7 +222,7 @@ Function(cart, subtotal) -> Integer:
 Function(cart, subtotal) -> Integer:
     return cart[0]["nonexistent"]
 )KI"));
-        CHECK_THROWS(eng.checkout(cart));
+        CHECK_THROWS_MSG(eng.checkout(cart), "key not found: nonexistent");
     }
 
     // ---- determinism: the same cart + promotion set yields the same total every time ----

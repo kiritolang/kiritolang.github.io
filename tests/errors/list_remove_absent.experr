@@ -1,1 +1,1 @@
-value not in List
+list_remove_absent.ki:1:22: error: remove: value not in List

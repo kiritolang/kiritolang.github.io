@@ -746,7 +746,7 @@ public:
     using Value::get;
     Value at(const Value& k) const {
         const Handle* v = raw().find(vm_->arena(), handleIn(k, "Dict::at"));
-        if (!v) throw KiritoError("Dict has no key '" + k.str() + "'");
+        if (!v) throw dictMissingKey(k.str());
         return Value(*vm_, *v);
     }
 
@@ -985,15 +985,17 @@ public:
         return *this;
     }
     // Move: steal the pin, leave the source empty.
-    PinnedHandle(PinnedHandle&& o) noexcept : vm_(o.vm_), h_(o.h_) { o.vm_ = nullptr; }
+    PinnedHandle(PinnedHandle&& o) noexcept : vm_(o.vm_), h_(o.h_) { o.vm_ = nullptr; o.h_ = Handle{}; }
     PinnedHandle& operator=(PinnedHandle&& o) noexcept {
-        if (this != &o) { reset(); vm_ = o.vm_; h_ = o.h_; o.vm_ = nullptr; }
+        if (this != &o) { reset(); vm_ = o.vm_; h_ = o.h_; o.vm_ = nullptr; o.h_ = Handle{}; }
         return *this;
     }
 
-    // Release the pin now (idempotent); leaves the PinnedHandle empty.
+    // Release the pin now (idempotent); leaves the PinnedHandle empty. An empty one's handle() is Handle{}, never the
+    // released handle: that one names an object nothing pins any more, which a use could reach while it is still alive.
     void reset() {
         if (vm_) { vm_->unpinHandle(h_); vm_ = nullptr; }
+        h_ = Handle{};
     }
 
     bool pinned() const { return vm_ != nullptr; }

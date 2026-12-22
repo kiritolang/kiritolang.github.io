@@ -93,6 +93,10 @@ assert "name" not in means.index, "df.mean excludes non-numeric"
 var desc = df.describe()
 assert desc["age"].tolist()[0] == 4, "describe count"        # count is first stat
 assert desc.index == ["count", "mean", "std", "min", "median", "max"], "describe stat rows"
+assert desc.columns == ["age", "senior"], "describe covers the numeric columns (Bools count as numbers: 10-stdlib.md)"
+# CPython statistics: mean 55.5, stdev 22.218610817660647, median 50.5
+var dstats = desc["age"].tolist()
+assert dstats[1] == 55.5 and abs(dstats[2] - 22.218610817660647) < 0.000000001 and dstats[3] == 36 and dstats[4] == 50.5 and dstats[5] == 85, "describe values"
 
 # ----------------------------------------------------------------- sorting
 assert df.sortvalues("age")["name"].tolist() == ["Ada", "Alan", "Edsger", "Grace"], "sortvalues asc"
@@ -119,6 +123,8 @@ var lmerge = pd.merge(left, right, on="id", how="left")
 assert lmerge.shape() == [3, 3] and lmerge["dept"].tolist() == ["math", "cs", None], "left merge fills None"
 var omerge = pd.merge(left, right, on="id", how="outer")
 assert omerge.shape() == [4, 3], "outer merge keeps unmatched both sides"
+assert omerge["id"].tolist() == [1, 2, 3, 4] and omerge["name"].tolist() == ["Ada", "Alan", "Grace", None], "outer merge ids/left side"
+assert omerge["dept"].tolist() == ["math", "cs", None, "navy"], "outer merge right side, None where unmatched"
 
 # ----------------------------------------------------------------- concat
 var ca = pd.DataFrame([[1, 2]], columns=["x", "y"])
@@ -156,6 +162,12 @@ while trial < 300:
         oracle[keys[i]] = oracle.get(keys[i], 0) + vals[i]
         ocount[keys[i]] = ocount.get(keys[i], 0) + 1
         i = i + 1
+    assert len(gsum.index) == len(oracle), "fuzz groupby has one row per distinct key"
+    var firstseen = []
+    for key in keys:
+        if key not in firstseen:
+            firstseen.append(key)
+    assert gsum.index == firstseen, "fuzz groupby keys in first-seen order"
     var ki = 0
     while ki < len(gsum.index):
         var key = gsum.index[ki]
@@ -252,20 +264,22 @@ var stab = pd.DataFrame([[1, "a"], [1, "b"], [1, "c"]], columns=["k", "tag"])
 assert stab.sortvalues("k")["tag"].tolist() == ["a", "b", "c"], "sortvalues is stable on ties"
 
 # ================================================================= ADVERSARIAL (must throw)
-var throws = Function(fn) -> Bool:
+var show = Function(label, fn):
     try:
-        discard fn()
-        return False
+        io.print(label, "NO ERROR", fn())
     catch as e:
-        return True
-assert throws(Function(): return pd.DataFrame({"a": [1]}, columns=["a"])["nope"]), "missing column throws"
-assert throws(Function(): return pd.Series([1, 2, 3]) + pd.Series([1, 2])), "Series length mismatch throws"
-assert throws(Function(): return pd.DataFrame({"a": [1]}, columns=["a"]).iloc[5]), "iloc out of range throws"
-assert throws(Function(): return pd.DataFrame({"a": [1]}, columns=["a"]).groupby("nope")), "groupby on missing column throws"
-assert throws(Function(): return pd.DataFrame({"k": ["x"], "v": [1]}, columns=["k", "v"]).groupby("k").agg({"v": "bogus"})), "agg with unknown reduction throws"
-assert throws(Function(): return pd.merge(lm, rm, on="missing")), "merge on a missing key throws"
-assert throws(Function(): return pd.DataFrame({"a": [1, 2], "b": [1]}, columns=["a", "b"])), "ragged columns throw"
-assert throws(Function(): return pd.Series([1, 2], index=["only_one"])), "index length mismatch throws"
+        io.print(label, "->", e)
+show("missing column", Function(): return pd.DataFrame({"a": [1]}, columns=["a"])["nope"])
+show("Series length mismatch", Function(): return pd.Series([1, 2, 3]) + pd.Series([1, 2]))
+show("iloc past the end", Function(): return pd.DataFrame({"a": [1]}, columns=["a"]).iloc[5])
+show("iloc before the start", Function(): return pd.DataFrame({"a": [1]}, columns=["a"]).iloc[-2])
+show("groupby on a missing column", Function(): return pd.DataFrame({"a": [1]}, columns=["a"]).groupby("nope"))
+show("agg with an unknown reduction", Function(): return pd.DataFrame({"k": ["x"], "v": [1]}, columns=["k", "v"]).groupby("k").agg({"v": "bogus"}))
+show("merge on a missing key", Function(): return pd.merge(lm, rm, on="missing"))
+show("merge with an unknown how", Function(): return pd.merge(lm, rm, on="id", how="sideways"))
+show("ragged columns", Function(): return pd.DataFrame({"a": [1, 2], "b": [1]}, columns=["a", "b"]))
+show("index length mismatch", Function(): return pd.Series([1, 2], index=["only_one"]))
+assert pd.DataFrame({"a": [1, 2]}, columns=["a"]).iloc[-1]["a"] == 2, "iloc[-1] is the last row"
 
 # ================================================================= FUZZ #4: merge vs a manual oracle
 var trial4 = 0
@@ -288,7 +302,7 @@ while trial4 < 200:
         i4 = i4 + 1
     var lf = pd.DataFrame({"id": lids, "lv": lval}, columns=["id", "lv"])
     var rf = pd.DataFrame({"id": rids, "rv": rval}, columns=["id", "rv"])
-    var inner = pd.merge(lf, rf, on="id")
+    var innerF = pd.merge(lf, rf, on="id")
     # oracle: the inner join row count is sum over left rows of (count of right rows with same id)
     var rcount = {}
     var k4 = 0
@@ -300,7 +314,17 @@ while trial4 < 200:
     while k4 < nL:
         expect = expect + rcount.get(lids[k4], 0)
         k4 = k4 + 1
-    assert len(inner) == expect, "fuzz inner-merge row count matches oracle"
+    assert len(innerF) == expect, "fuzz inner-merge row count matches oracle"
+    # the rows themselves: every (left row, right row) pair with equal ids, compared as sorted triples
+    var want = []
+    for a in range(nL):
+        for b in range(nR):
+            if lids[a] == rids[b]:
+                want.append([lids[a], lval[a], rval[b]])
+    var got = []
+    for r in range(len(innerF)):
+        got.append([innerF["id"][r], innerF["lv"][r], innerF["rv"][r]])
+    assert sorted(got) == sorted(want), "fuzz inner-merge rows match oracle"
     trial4 = trial4 + 1
 
 io.print("OK")

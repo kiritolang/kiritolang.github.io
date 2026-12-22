@@ -1,0 +1,72 @@
+# det is the product of the LU pivots, 0.0 only for an exactly zero pivot (NumPy's rule): an ill-conditioned but
+# invertible matrix has its true small determinant, where solve and inv refuse it (a pivot below 1e-15 times the
+# largest element). The same engine serves tensor.det, Matrix.determinant and ComplexMatrix.determinant.
+# Expected determinants: exact Fraction elimination in CPython over the same Floats (generator at the end).
+var io = import("io")
+var tensor = import("tensor")
+var matrix = import("matrix")
+var complex = import("complex")
+var refusal = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "ERR " + String(e)
+# the documented examples, and a row scaled by 1e-16: invertible, but singular for inv
+io.print(tensor.det(tensor.Tensor([[1e-200, 0.0], [0.0, 2.0]])), matrix.Matrix([[1e-200, 0.0], [0.0, 2.0]]).determinant())
+io.print(tensor.det(tensor.Tensor([[1.0, 0.0], [0.0, 1e-16]])), refusal(Function(): return tensor.inv(tensor.Tensor([[1.0, 0.0], [0.0, 1e-16]]))))
+io.print(refusal(Function(): return tensor.solve(tensor.Tensor([[1.0, 0.0], [0.0, 1e-16]]), tensor.Tensor([1.0, 1.0]))))
+io.print(refusal(Function(): return matrix.Matrix([[1.0, 0.0], [0.0, 1e-16]]).inverse()))
+# just above the threshold inv works: a pivot of 1e-14 against a largest element of 1
+io.print(tensor.inv(tensor.Tensor([[1.0, 0.0], [0.0, 1e-14]])).tolist())
+# exactly singular: an exactly zero pivot, however the rows are scaled
+io.print(tensor.det(tensor.Tensor([[1.0, 2.0], [2.0, 4.0]])), tensor.det(tensor.Tensor([[1e-300, 2e-300], [2e-300, 4e-300]])), tensor.det(tensor.zeros([3, 3])))
+io.print(matrix.Matrix([[0.0, 0.0], [0.0, 5.0]]).determinant(), tensor.det(tensor.Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])))
+# overflow and underflow of the product of finite pivots (documented: as a product of Floats)
+io.print(tensor.det(tensor.Tensor([[1e200, 0.0], [0.0, 1e200]])), tensor.det(tensor.Tensor([[1e-200, 0.0], [0.0, 1e-200]])), tensor.det(tensor.Tensor([[-1e200, 0.0], [0.0, 1e200]])))
+io.print(tensor.det(tensor.Tensor([[5e-324]])), tensor.det(tensor.Tensor([[0.0, 1e-300], [1e-300, 0.0]])))
+# complex: a tiny but non-zero pivot keeps its value
+var c = complex.Matrix([[complex.of(1e-200, 1e-200), complex.of(0, 0)], [complex.of(0, 0), complex.of(2, 0)]])
+io.print(c.determinant(), tensor.det(tensor.Tensor([[1e-200, 0.0], [0.0, 2.0]], dtype = "Complex")))
+# non-finite input still throws
+io.print(refusal(Function(): return tensor.det(tensor.Tensor([[0.0 * 1e999, 1.0], [1.0, 1.0]]))), refusal(Function(): return matrix.Matrix([[1e999]]).determinant()))
+# random ill-conditioned matrices against the exact determinant
+var cases = [
+    [[[-3.0, -7.0, 7.0, -3.0, 6.0], [7.0, 8.0, -5.0, 3.0, -6.0], [-4e-20, 1e-20, -4e-20, 5.999999999999999e-20, -2e-20], [-7.0, -8.0, 4.0, -6.0, -2.0], [-4.0, -6.0, -4.0, 6.0, 1.0]], 9.875999999999999e-17],
+    [[[-8.999999999999999e-20, 8.999999999999999e-20], [-9.0, -8.0]], 1.5299999999999998e-18],
+    [[[-7.0, 8.0], [7e-100, 6e-100]], -9.8e-99],
+    [[[-3.0, 4.0, 9.0, 8.0, -8.0], [-7.0, -8.0, -4.0, -9.0, -8.0], [7.0, 7.0, 0.0, -4.0, 7.0], [6e-250, 5e-250, -6e-250, -7e-250, -8e-250], [7.0, -9.0, 6.0, -9.0, 5.0]], 2.44027e-245],
+    [[[-7.0, 3.0, 5.0], [3.0, -7.0, -3.0], [-9e-50, 4e-50, -7e-50]], -5.3799999999999997e-48],
+    [[[-3.0, -9.0, 1.0, -5.0, -1.0], [-3.0, 7.0, -4.0, -5.0, -2.0], [-3.0, 3.0, 1.0, -7.0, -2.0], [1e-290, -1e-290, 6.000000000000001e-290, 5e-290, 2e-290], [-2.0, -1.0, 7.0, -1.0, -7.0]], 8.046000000000001e-287],
+    [[[4.0, -2.0, 2.0, -5.0], [-1.0, -7.0, -7.0, 1.0], [-7.0, 4.0, -8.0, -7.0], [9e-100, -5e-100, -3e-100, 8e-100]], 6.194e-97],
+    [[[-3.0, 1.0, 7.0], [-3.0, 8.0, 9.0], [-5e-290, 9e-290, 2e-290]], 2.47e-288],
+    [[[-1.0, -1.0, -7.0], [-3.0, 4.0, -4.0], [-7e-50, 1e-50, 1e-50]], -2.14e-48],
+    [[[-6e-16, -4e-16], [2.0, 6.0]], -2.7999999999999997e-15],
+    [[[9e-50, -7e-50, 8e-50], [-9.0, 9.0, 6.0], [6.0, 9.0, 0.0]], -1.818e-47],
+    [[[-1e-16, 4e-16, 5e-16], [3.0, 5.0, -9.0], [3.0, 0.0, 9.0]], -3.36e-14],
+    [[[2.0, -1.0, 6.0, 2.0], [6.0, -5.0, 7.0, 6.0], [3e-50, 5e-50, 6e-50, 1e-50], [9.0, -7.0, -1.0, 1.0]], -1.126e-47],
+    [[[5.0, 3.0, 4.0, 1.0], [-4.0, -7.0, 4.0, 4.0], [6e-100, 6e-100, -1e-100, 3e-100], [4.0, 0.0, 7.0, 7.0]], 1.78e-98],
+    [[[8.0, -8.0, 9.0, 0.0, 9.0], [-1e-100, 1e-100, 0.0, 6e-100, 8e-100], [4.0, -7.0, -8.0, 1.0, 5.0], [2.0, -9.0, -8.0, -2.0, 8.0], [4.0, 1.0, -9.0, 2.0, -3.0]], -2.1566e-96],
+    [[[9.0, 0.0, 7.0, -2.0], [6.0, -7.0, 0.0, -2.0], [-7e-100, 1e-100, 9e-100, -4e-100], [8.0, 1.0, 4.0, -6.0]], 4.776e-97],
+    [[[-7.0, -1.0, 6.0, 8.0], [-4e-150, -1e-150, 5e-150, -8e-150], [-6.0, 6.0, -4.0, -6.0], [1.0, 2.0, -7.0, 2.0]], -2.036e-147],
+    [[[7.0, -8.0, -6.0], [3.0, -1.0, -9.0], [-1e-100, -7e-100, -4e-100]], -4.4900000000000004e-98],
+    [[[0.0, 8.0, -7.0, -2.0, -2.0], [6e-150, 4e-150, -1e-150, -3e-150, -5e-150], [-2.0, -8.0, -1.0, -3.0, 1.0], [4.0, 5.0, 5.0, 4.0, 1.0], [6.0, -2.0, 8.0, -3.0, -3.0]], 3.576e-147],
+    [[[-2.0, -4.0, -6.0, -3.0, -9.0], [8e-50, 6e-50, 6e-50, -1e-50, 5e-50], [0.0, -4.0, 1.0, -5.0, 6.0], [-3.0, 9.0, 6.0, -5.0, -1.0], [6.0, -1.0, 0.0, 0.0, 0.0]], 5.187999999999999e-47],
+    [[[3.0, -8.0, -8.0], [0.0, 7.0, -8.0], [-6e-16, 2e-16, -4e-16]], -7.56e-14],
+    [[[4e-250, 2e-250, 0.0], [-3.0, -9.0, 0.0], [5.0, -5.0, -1.0]], 3e-249],
+    [[[-6.0, 3.0, 2.0, 7.0, -8.0], [-1.0, -7.0, -9.0, 5.0, -6.0], [9.0, -3.0, -1.0, 9.0, 2.0], [1.0, 9.0, -9.0, 4.0, 5.0], [-5e-20, -8.999999999999999e-20, -8.999999999999999e-20, -5e-20, -8e-20]], -4.9028e-16],
+    [[[-2.9999999999999997e-20, 2e-20], [4.0, -1.0]], -5e-20]
+]
+var wrong = 0
+for case in cases:
+    var got = tensor.det(tensor.Tensor(case[0]))
+    var viaMatrix = matrix.Matrix(case[0]).determinant()
+    if not got.compare(case[1], reltol = 1e-12) or got != viaMatrix:
+        wrong = wrong + 1
+        io.print("wrong", case, got, viaMatrix)
+io.print(len(cases), "ill-conditioned matrices, wrong determinants:", wrong)
+# Generator (CPython 3):
+#   import random; from fractions import Fraction
+#   def det(M): exact elimination over Fraction(x) of each Float, with row swaps negating the result
+#   rng = random.Random(20261222); for k in range(24): n = rng.randint(2, 5); an n x n matrix of
+#   float(rng.randint(-9, 9)), skipped if singular; one random row scaled by 10.0 ** -choice([16, 20, 50, 100,
+#   150, 200, 250, 290]); each case is [matrix, float(det(matrix))].

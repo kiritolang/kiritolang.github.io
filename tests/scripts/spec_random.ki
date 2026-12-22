@@ -98,7 +98,7 @@ var thrown = False
 try:
     discard rr.choice([])
 catch as e:
-    thrown = True
+    thrown = e == "choice from empty sequence"
 assert thrown, "choice on empty sequence throws"
 
 io.print("OK")

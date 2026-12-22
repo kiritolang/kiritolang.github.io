@@ -1,1 +1,1 @@
-fmod: math domain error
+surf_num_14.ki:3:15: error: fmod: math domain error (divisor is zero)

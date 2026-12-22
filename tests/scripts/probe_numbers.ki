@@ -28,11 +28,13 @@ assert range(2, stop = 6) == [2, 3, 4, 5], "lone positional is start when stop n
 assert range(start = 0, stop = 0) == [], "empty keyword range"
 
 # --- range adversarial ---
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 assert throws(Function(): return range()), "range() no args throws"
 assert throws(Function(): return range(0, 10, 0)), "range zero step throws"
@@ -80,3 +82,7 @@ assert throws(Function(): return "x" * 10000000000000), "huge string repeat guar
 assert throws(Function(): return [0] * 10000000000000), "huge list repeat guarded"
 
 io.print("OK numbers")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

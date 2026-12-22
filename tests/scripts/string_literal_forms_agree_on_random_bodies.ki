@@ -1,7 +1,8 @@
 # Seeded fuzz over string-literal spellings, checked against an oracle computed here, not by the parser:
-#  1. a random body without quotes, backslashes or braces reads back unchanged in all eight plain and raw forms
-#     ("", '', """ """, ''' ''', each with and without r) and in f"..." and rf'''...''';
-#  2. a random mix of escapes (\n \t \r \\ \x41 \x7e \0) and plain characters decodes to the same value in
+#  1. a random body (some characters multi-byte) without quotes, backslashes or braces reads back unchanged in all
+#     eight plain and raw forms ("", '', """ """, ''' ''', each with and without r) and in f"..." and rf'''...''';
+#  2. a random mix of escapes (\n \t \r \\ \x41 \x7e \x80 \xe9 \xFF \x00 \0) and plain characters (some of them
+#     multi-byte) decodes to the same value in
 #     "...", '...' and """...""", while r"..." keeps the source characters (when there is no \0).
 # All literals go into one generated program run by a child `ki`, which prints each value's UTF-8 bytes in hex.
 var io = import("io")
@@ -16,6 +17,7 @@ for code in range(32, 127):
     var ch = chr(code)
     if not (ch in "\"'\\{}"):
         alphabet = alphabet + ch
+alphabet = alphabet + chr(233) + chr(19990) + chr(127881)   # multi-byte characters too
 var plain = [["", "\"", "\""], ["", "'", "'"], ["", "\"\"\"", "\"\"\""], ["", "'''", "'''"],
              ["r", "\"", "\""], ["r", "'", "'"], ["r", "\"\"\"", "\"\"\""], ["r", "'''", "'''"],
              ["f", "\"", "\""], ["rf", "'''", "'''"]]
@@ -29,8 +31,11 @@ for iteration in range(1500):
         source.append("io.print((" + form[0] + form[1] + body + form[2] + ").encode().hex())")
         expected.append(body.encode().hex())
 
-var escapes = [["\\n", "\n"], ["\\t", "\t"], ["\\r", "\r"], ["\\\\", "\\"], ["\\x41", "A"], ["\\x7e", "~"], ["\\0", "\0"]]
-var literal = "abcXYZ0189 .,-_/=+:;"
+# \xHH is the code point U+00HH (02-language-guide.md), so the oracle for the high ones is chr(), not another escape.
+var escapes = [["\\n", "\n"], ["\\t", "\t"], ["\\r", "\r"], ["\\\\", "\\"], ["\\x41", "A"], ["\\x7e", "~"], ["\\0", "\0"],
+               ["\\x80", chr(128)], ["\\xe9", chr(233)], ["\\xFF", chr(255)], ["\\x00", chr(0)]]
+# plain characters include multi-byte ones: 2-byte é, 3-byte U+4E16, 4-byte U+1F389
+var literal = "abcXYZ0189 .,-_/=+:;" + chr(233) + chr(19990) + chr(127881)
 var r2 = random.Random(782199)
 for iteration in range(1500):
     var body = ""

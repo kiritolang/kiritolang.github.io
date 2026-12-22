@@ -208,24 +208,24 @@ assert m.isinf(m.pow(10.0, 400.0)), "pow(10, 400) -> inf"
 
 # ============================================================ HARDENING: Integer overflow / negatives throw
 assert raises_msg(Function(): return m.factorial(21), "too large for Integer"), "factorial(21) overflow"
-assert raises(Function(): return m.factorial(-1)), "factorial negative raises"
+assert raises_msg(Function(): return m.factorial(-1), "factorial is not defined for negatives"), "factorial negative raises"
 assert raises_msg(Function(): return m.comb(100, 50), "too large for Integer"), "comb overflow"
 assert raises_msg(Function(): return m.perm(30, 20), "too large for Integer"), "perm overflow"
 assert raises_msg(Function(): return m.perm(25), "too large for Integer"), "perm(25)==25! overflow"
 assert raises_msg(Function(): return m.prod([1000000000000, 1000000000000, 1000000000000]), "too large for Integer"), "prod overflow"
 assert raises_msg(Function(): return m.lcm(1000000000000, 999999999997), "too large for Integer"), "lcm overflow"
-assert raises(Function(): return m.comb(-1, 2)), "comb negative raises"
-assert raises(Function(): return m.perm(5, -1)), "perm negative k raises"
+assert raises_msg(Function(): return m.comb(-1, 2), "comb/perm require non-negative Integers"), "comb negative raises"
+assert raises_msg(Function(): return m.perm(5, -1), "comb/perm require non-negative Integers"), "perm negative k raises"
 # a Float in the product removes the overflow concept (result is Float inf/large, no throw)
 assert not raises(Function(): return m.prod([1e200, 1e200])), "prod float never overflow-throws"
 
 # ============================================================ HARDENING: type / arity errors
-assert raises(Function(): return m.sqrt("x")), "sqrt non-number raises"
-assert raises(Function(): return m.factorial(2.5)), "factorial non-Integer raises"
-assert raises(Function(): return m.gcd(1.5, 2)), "gcd non-Integer raises"
-assert raises(Function(): return m.lcm(1.5, 2)), "lcm non-Integer raises"
-assert raises(Function(): return m.comb(5.0, 2)), "comb non-Integer raises"
-assert raises(Function(): return m.prod(5)), "prod non-iterable raises"
-assert raises(Function(): return m.prod([1, "x"])), "prod non-number element raises"
+assert raises_msg(Function(): return m.sqrt("x"), "sqrt x expected a number, got 'String'"), "sqrt non-number raises"
+assert raises_msg(Function(): return m.factorial(2.5), "factorial expects an Integer"), "factorial non-Integer raises"
+assert raises_msg(Function(): return m.gcd(1.5, 2), "gcd expects Integers"), "gcd non-Integer raises"
+assert raises_msg(Function(): return m.lcm(1.5, 2), "lcm expects Integers"), "lcm non-Integer raises"
+assert raises_msg(Function(): return m.comb(5.0, 2), "comb expects Integers"), "comb non-Integer raises"
+assert raises_msg(Function(): return m.prod(5), "prod expects an iterable, got 'Integer'"), "prod non-iterable raises"
+assert raises_msg(Function(): return m.prod([1, "x"]), "prod expects numbers"), "prod non-number element raises"
 
 io.print("OK math")

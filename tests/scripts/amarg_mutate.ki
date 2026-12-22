@@ -1,0 +1,8 @@
+# Helper for argmain_arglist.ki: an imported module's arglist is its OWN fresh List. It records what it saw on
+# import, then mutates its own arglist and argmain; neither change may reach the entry script or another module.
+var seenArgs = arglist.copy()
+var seenMain = argmain
+arglist.append("from-module")
+argmain = "rebound"
+var after = arglist.copy()
+var mainAfter = argmain

@@ -17,11 +17,13 @@ var dump = import("dump")
 var serialize = import("serialize")
 
 # Did calling a zero-arg thunk throw? (Anonymous functions are single-line only.)
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk) -> Bool:
     try:
         discard thunk()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var checks = 0
@@ -714,3 +716,7 @@ note()
 # =====================================================================================
 io.print("checks:", checks)
 io.print("OK r4_math_sys")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

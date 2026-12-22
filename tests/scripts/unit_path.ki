@@ -25,7 +25,7 @@ var thrown = Function(fn):
         discard fn()
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(thrown(Function(): return path.join()))            # needs >= 1 part
 io.print(thrown(Function(): return path.join("a", 5)))       # non-String part
 io.print(thrown(Function(): return path.join(None)))

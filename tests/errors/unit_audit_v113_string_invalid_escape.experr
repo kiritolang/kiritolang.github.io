@@ -1,1 +1,1 @@
-invalid escape
+unit_audit_v113_string_invalid_escape.ki:3:11: error: invalid escape '\q'

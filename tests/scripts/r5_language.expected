@@ -1,2 +1,7 @@
 checks passed: 24
 OK
+threw: 'Super' object has no attribute '_super_'
+threw: 'Super' object has no attribute 'x'
+threw: type 'HasStuff' has no attribute 'classVar'
+threw: type 'HasStuff' has no attribute 'method'
+threw: cannot assign to 'classVar' of class 'HasStuff' from outside it: a class's variables are changed by its own methods

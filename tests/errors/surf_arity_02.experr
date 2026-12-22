@@ -1,1 +1,1 @@
-f() missing required argument 'b'
+surf_arity_02.ki:4:10: error: f() missing required argument 'b'

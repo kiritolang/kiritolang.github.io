@@ -1,1 +1,1 @@
-Bytes() element out of range (0..255)
+surf_cont_10.ki:2:14: error: Bytes() element out of range (0..255)

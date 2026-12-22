@@ -18,4 +18,16 @@ assert ((a // 3.0) * 3.0 + (a % 3.0)).tolist() == a.tolist(), "tensor divmod ide
 # a positive-only case still correct (no regression)
 assert (t.Tensor([7.0, 8.0, 9.0]) % 3.0).tolist() == [1.0, 2.0, 0.0], "tensor % positive unchanged"
 
+# signed zeros, infinities and NaN, in the dividend and the divisor: each line is exactly what CPython 3 prints for
+# [x % d for x in xs] and [x // d for x in xs]
+var math = import("math")
+var xs = [-7.5, -3.0, -0.0, 0.0, 2.5, 7.0, math.inf, -math.inf, math.nan]
+for d in [3.0, -3.0, 0.5, math.inf, -math.inf, math.nan]:
+    io.print(d, (t.Tensor(xs) % d).tolist(), (t.Tensor(xs) // d).tolist())
+for f in [Function(): return t.Tensor([1.0]) % 0.0, Function(): return t.Tensor([1.0]) // t.Tensor([0.0])]:
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)
+
 io.print("spec_tensor_floormod: ok")

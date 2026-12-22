@@ -13,11 +13,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ============================== module surface (hasattr) ===============================
@@ -227,5 +229,18 @@ ok(throws(Function(): return serialize.dumps(net.Socket())), "serialize.dumps(So
 ok(throws(Function(): return dump.dumps(net.Session())), "dump.dumps(Session) throws")
 ok(throws(Function(): return serialize.dumps(net.Session())), "serialize.dumps(Session) throws")
 
+# ============================== socket options and datagram size =======================
+# An unknown option name is refused naming the valid ones; one sendto takes at most 16 MiB (checked before sending).
+var udp = net.socket(family = "inet", type = "dgram")
+ok(throws(Function(): return udp.setsockopt("bogus", 1)), "setsockopt of an unknown option throws")
+ok(throws(Function(): return udp.getsockopt("bogus")), "getsockopt of an unknown option throws")
+ok(udp.getsockopt("type") == 2, "getsockopt type of a datagram socket is SOCK_DGRAM (2 on Linux and Windows)")
+ok(throws(Function(): return udp.sendto("x" * (16 * 1024 * 1024 + 1), "127.0.0.1", 9)), "sendto of 16 MiB + 1 throws")
+udp.close()
+
 # ============================== report =================================================
 io.print("r10_net: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

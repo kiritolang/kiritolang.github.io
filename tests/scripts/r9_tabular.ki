@@ -19,11 +19,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+# Every failure path prints its message, so the golden pins WHY it failed, not just that it did.
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + e)
         return True
 
 # =========================================================== Series creation
@@ -78,7 +80,7 @@ var smethods = tab.Series([10, 20, 30, 20, 10], ["a", "b", "c", "d", "e"])
 ok(smethods.nunique() == 3, "Series.nunique()")
 var uniq = smethods.unique()
 ok(type(uniq) == "List", "Series.unique() returns List")
-ok(len(uniq) == 3, "Series.unique() has 3 distinct values")
+ok(uniq == [10, 20, 30], "Series.unique() keeps first-seen order")
 
 # head / tail
 ok(smethods.head(2).values == [10, 20], "Series.head(2)")
@@ -106,6 +108,7 @@ ok(sm.values == [11, 21, 31, 21, 11], "Series.map() element-wise map")
 # valuecounts
 var vc = smethods.valuecounts()
 ok(type(vc) == "Series", "Series.valuecounts() returns Series")
+ok(vc.index == [10, 20, 30] and vc.values == [2, 2, 1], "Series.valuecounts() counts each value")
 
 # dropna
 var s_na = tab.Series([1, None, 3, None, 5])
@@ -134,7 +137,9 @@ ok(id(sc) != id(s), "Series.copy() different object")
 
 # std/variance
 var svar = tab.Series([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0])
-ok(svar.std() > 0, "Series.std() returns positive Float")
+# Sample statistics (n - 1): the squared deviations from the mean 5 sum to 32, so variance = 32/7.
+ok(svar.variance() == 32.0 / 7.0, "Series.variance() is the sample variance 32/7")
+ok(svar.std() == (32.0 / 7.0) ** 0.5, "Series.std() is the square root of the sample variance")
 ok(type(svar.std()) == "Float", "Series.std() type is Float")
 ok(svar.variance() > 0, "Series.variance() returns positive Float")
 ok(type(svar.variance()) == "Float", "Series.variance() type is Float")
@@ -271,18 +276,22 @@ ok(type(gb) == "GroupBy", "groupby type")
 # size
 var gb_size = gb.size()
 ok(type(gb_size) == "Series", "groupby.size() returns Series")
+ok(gb_size.index == ["HR", "Eng"] and gb_size.values == [3, 2], "groupby.size() counts rows per group, first-seen order")
 
 # sum
 var gb_sum = gb.sum()
 ok(type(gb_sum) == "DataFrame", "groupby.sum() returns DataFrame")
+ok(gb_sum["salary"].values == [165.0, 170.0], "groupby.sum() values (HR 50+60+55, Eng 80+90)")
 
 # mean
 var gb_mean = gb.mean()
 ok(type(gb_mean) == "DataFrame", "groupby.mean() returns DataFrame")
+ok(gb_mean["salary"].values == [55.0, 85.0], "groupby.mean() values")
 
 # agg with dict spec
 var gb_agg = gb.agg({"salary": "mean"})
 ok(type(gb_agg) == "DataFrame", "groupby.agg() returns DataFrame")
+ok(gb_agg["salary"].values == [55.0, 85.0], "groupby.agg({col: mean}) equals groupby.mean()")
 
 # =========================================================== readcsv / tocsv
 var csv_out = df.tocsv()
@@ -303,6 +312,9 @@ ok("city" in city_df.columns, "readcsv plain string columns")
 # =========================================================== describe
 var desc = dfg.describe()
 ok(type(desc) == "DataFrame", "describe() returns DataFrame")
+ok(desc.index == ["count", "mean", "std", "min", "median", "max"], "describe() row labels")
+# salary 50,80,60,90,55: mean 67, squared deviations 289+169+49+529+144 = 1180, sample std sqrt(1180/4).
+ok(desc["salary"].values == [5, 67.0, (1180.0 / 4.0) ** 0.5, 50.0, 60.0, 90.0], "describe() numeric column values")
 
 # =========================================================== dropna / fillna on DataFrame
 var df_na = tab.DataFrame({"a": [1, None, 3], "b": [4, 5, None]})
@@ -324,5 +336,31 @@ ok(len(df_file) == 2, "readcsv(filename) reads rows from a real file")
 ok(df_file.columns == ["city", "pop"], "readcsv(filename) parses the header")
 ok("NYC" in df_file["city"].values, "readcsv(filename) parses cell values")
 discard path.remove(csvfile, missingok = True)
+
+# =========================================================== failure paths and edge cases
+var tf = tab.DataFrame({"name": ["Alice", "Bob", "Carol"], "age": [30, 25, 35]})
+ok(throws(Function(): return s["z"]), "Series[missing label] throws")
+ok(throws(Function(): return tab.Series([1, 2], ["a"])), "Series index/values length mismatch throws")
+ok(throws(Function(): return tab.DataFrame({"a": [1, 2], "b": [1]})), "ragged DataFrame columns throw")
+ok(throws(Function(): return tf["nope"]), "DataFrame[missing column] throws")
+ok(throws(Function(): return tf.iloc[3]), "iloc one past the last row throws")
+ok(throws(Function(): return tf.iat(0, 2)), "iat column one past the last throws")
+ok(throws(Function(): return tf.at(9, "name")), "at with a missing row label throws")
+ok(throws(Function(): return tf.sortvalues("nope")), "sortvalues on a missing column throws")
+ok(throws(Function(): return tf.merge(tf, on="nope")), "merge on a missing column throws")
+ok(throws(Function(): return tf.merge(tf, on="name", how="weird")), "merge with an unknown how throws")
+ok(throws(Function(): return tf.groupby("nope")), "groupby on a missing column throws")
+ok(throws(Function(): return tf.groupby("name").agg({"age": "bogus"})), "agg with an unknown reduction throws")
+ok(throws(Function(): return s + tab.Series([1, 2])), "Series + Series of another length throws")
+ok(throws(Function(): return s.astype("Weird")), "astype with an unknown dtype throws")
+ok(throws(Function(): return tf.setindex("nope")), "setindex on a missing column throws")
+ok(throws(Function(): return tf[tab.Series([True])]), "a mask shorter than the table throws")
+ok(throws(Function(): return tab.readcsv("a,b\n1,2,3\n")), "readcsv: a row with too many cells throws")
+# The documented edges: an empty Series has no mean (None); variance needs two values; head(-n) drops the tail.
+ok(tab.Series([]).mean() == None, "mean of an empty Series is None")
+ok(tab.Series([1]).variance() == None, "variance of one value is None")
+ok(tf.head(-1)["name"].values == ["Alice", "Bob"], "head(-1) is all but the last row")
+ok(tf.tail(-1)["name"].values == ["Bob", "Carol"], "tail(-1) is all but the first row")
+ok(tf.head(0).nrows() == 0 and tf.head(99).nrows() == 3, "head(0) is empty; head past the end is everything")
 
 io.print("r9_tabular: " + String(n) + " checks passed")

@@ -1,1 +1,1 @@
-more than 256 MiB of output
+proc_output_cap.ki:19:26: error: process produced more than 256 MiB of output (capture limit exceeded)

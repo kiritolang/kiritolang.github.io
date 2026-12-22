@@ -11,4 +11,14 @@ assert s.min() == 1 and s.max() == 5, "Series min/max correct"
 var df = tab.DataFrame({"a": [3, 1, 2], "b": [9, 8, 7]})
 var df2 = ser.loads(ser.dumps(df))
 assert df2.shape() == df.shape() and df2.min().tolist() == [1, 7], "DataFrame serialize round-trip + min"
+# the index, the column names and order, a missing value and the dtype of every cell survive too
+for codec in [ser, dump]:
+    var s2 = codec.loads(codec.dumps(s))
+    assert s2.index == ["a", "b", "c", "d", "e"] and s2["d"] == 5, "Series index round-trips"
+    var mixed = tab.DataFrame({"name": ["x", None], "v": [1.5, 2.0], "n": [1, 2]}, columns = ["name", "v", "n"])
+    var m2 = codec.loads(codec.dumps(mixed))
+    assert m2.columns == ["name", "v", "n"] and m2.todict() == mixed.todict(), "DataFrame columns + cells round-trip"
+    assert type(m2["v"][1]) == "Float" and type(m2["n"][1]) == "Integer" and m2["name"][1] == None, "cell types kept"
+    var g2 = codec.loads(codec.dumps(m2.groupby("n").sum()))
+    assert g2.index == [1, 2] and g2["v"].tolist() == [1.5, 2.0], "a group-by result round-trips"
 io.print("OK tabular serialize")

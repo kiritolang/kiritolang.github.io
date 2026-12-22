@@ -29,11 +29,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # A private scratch dir so the suite can't collide with other tests sharing gettempdir().
@@ -454,3 +456,7 @@ discard path.remove(HELPER, missingok = True)
 discard path.remove(DIR, missingok = True)
 
 io.print("r8_io_sys: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

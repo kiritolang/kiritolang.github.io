@@ -7,6 +7,8 @@
 // Verifies a battery of expressions plus adversarial cases (unknown operator, stack underflow,
 // operator that throws, wrong-typed operand).
 
+#include <array>
+#include <cmath>
 #include <memory>
 #include <span>
 #include <string>
@@ -38,39 +40,33 @@ class Calc {
 public:
     explicit Calc(KiritoVM& vm) : vm_(vm) {}
 
-    // Register a Kirito operator: name -> Function(stack : List) (returning any type).
-    void registerOp(const std::string& name, Handle fn) { ops_[name] = fn; }
+    // Register a Kirito operator: name -> Function(stack : List) (returning any type). The table
+    // outlives every call, so it PINS each Function (a bare Handle in a map is not a GC root).
+    void registerOp(const std::string& name, Handle fn) { ops_.insert_or_assign(name, PinnedHandle(vm_, fn)); }
 
     // Run one RPN expression. Returns the final top-of-stack.
     Value run(const std::string& src) {
         // The "stack" is a Kirito List — operators can push and pop with the built-in list methods.
-        List stackB(vm_);
-        Handle stackH = stackB.handle();
-        RootScope rs(vm_);
-        Handle stackR = rs.add(stackH);
+        // The List wrapper made it, so the wrapper roots it for the whole run.
+        List stack(vm_);
         for (const auto& tok : tokenize(src)) {
             if (isNumber(tok)) {
-                // Push onto the stack. `Value::at()` reads; there is no in-place setter, so push
-                // through the low-level ListVal::elems vector (the arena hands us a mutable ref).
-                auto& lst = static_cast<ListVal&>(vm_.arena().deref(stackR));
-                Handle vH = std::string(".").compare(&tok[tok.find_first_of(".eE")]) == 0
-                                ? Value(vm_, std::stod(tok)).handle()
-                                : (isFloatToken(tok) ? Value(vm_, std::stod(tok)).handle()
-                                                     : Value(vm_, static_cast<int64_t>(std::stoll(tok))).handle());
-                lst.elems.push_back(vH);
+                // List::push records the store for the GC (the write barrier) — appending to the raw
+                // ListVal::elems would not, and an old stack would then lose its young numbers.
+                if (isFloatToken(tok)) stack.push(Value(vm_, std::stod(tok)));
+                else                   stack.push(Value(vm_, static_cast<int64_t>(std::stoll(tok))));
                 continue;
             }
             auto it = ops_.find(tok);
             if (it == ops_.end())
                 throw KiritoError("calc: unknown operator '" + tok + "'");
-            std::array<Handle, 1> args{stackR};
+            std::array<Handle, 1> args{stack.handle()};
+            // The operator mutates the stack in place; its (fresh, unrooted) return value is unused.
             (void)vm_.arena().deref(it->second).call(vm_, args);
-            // The operator mutated the stack in place; we discard its return value.
         }
-        Value stackV(vm_, stackR);
-        if (stackV.len() == 0)
+        if (stack.len() == 0)
             throw KiritoError("calc: empty stack at end of expression");
-        return stackV.at(-1);
+        return stack.at(-1);   // Value::at roots its result: it outlives `stack`
     }
 
 private:
@@ -95,7 +91,7 @@ private:
     }
 
     KiritoVM& vm_;
-    std::unordered_map<std::string, Handle> ops_;
+    std::unordered_map<std::string, PinnedHandle> ops_;
 };
 
 // A tiny native module the Kirito operators can call for numeric helpers. Shows the round-trip
@@ -112,12 +108,30 @@ struct CalcModule : NativeModule {
     }
 };
 
+// The payload of the Kirito `throw <value>` that f() raises. A Kirito throw reaches C++ as a
+// KiritoThrow whose what() is a fixed label, so the thrown value is read from t.value (pinned
+// first, as the docs require before anything allocates).
+template <class F>
+static std::string thrownPayload(KiritoVM& vm, F&& f) {
+    try {
+        f();
+    } catch (const KiritoError& e) {
+        return std::string("KiritoError: ") + e.what();
+    } catch (const KiritoThrow& t) {
+        PinnedHandle payload(vm, t.value);
+        return payload.value().str();
+    }
+    return "<no throw>";
+}
+
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
     vm.install<CalcModule>();
     Calc c(vm);
 
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    // runSource hands back a fresh, unrooted handle; adopt it so it survives until registerOp pins it.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
     // A helper for the arithmetic ops: pops b then a, pushes a OP b. Kirito has no `;` — split
     // multi-statement bodies over multiple lines.
     auto mkArith = [&](const char* op) {
@@ -167,6 +181,14 @@ Function(s):
     CHECK(c.run("5 dup +").asInt("") == 10);
     CHECK(c.run("1 2 swap -").asInt("") == 1);
     CHECK(c.run("7 neg").asInt("") == -7);
+    // ---- operands outside -256..256 are boxed (not interned): the stack must keep them alive ----
+    CHECK(c.run("1000000 2000000 + 3 *").asInt("") == 9000000);
+    CHECK(c.run("123456789 dup -").asInt("") == 0);
+    {
+        Value r = c.run("1e3 2.5 *");             // exponent literal → Float
+        CHECK(r.isFloat());
+        CHECK(r.asFloat("") == 2500.0);
+    }
 
     // ---- register a NEW operator at runtime + use it: `sq` = a * a
     c.registerOp("sq", compile("Function(s):\n    var x = s.pop()\n    s.append(x * x)\n"));
@@ -174,17 +196,24 @@ Function(s):
     CHECK(c.run("3 sq 4 sq +").asInt("") == 25);   // 3² + 4² = 25
 
     // ---- adversarial: unknown operator + stack underflow + operator that throws ----
-    CHECK_THROWS(c.run("3 4 bogus"));                 // unknown operator
-    CHECK_THROWS(c.run("+"));                          // stack underflow
-    CHECK_THROWS(c.run("1 2 /").asStringRef(""));        // asString on a Float throws (not a semantic bug)
-    CHECK_THROWS(c.run(""));                           // empty stack at end
-    // An operator that throws inside its Kirito body surfaces cleanly.
+    CHECK_THROWS_MSG(c.run("3 4 bogus"), "calc: unknown operator 'bogus'");
+    CHECK_THROWS_MSG(c.run("3 4 3x"), "calc: unknown operator '3x'");   // not a number, so an operator name
+    CHECK_THROWS_MSG(c.run("+"), "pop from empty List");               // stack underflow: no operand
+    CHECK_THROWS_MSG(c.run("5 +"), "pop from empty List");             // ... and one operand short
+    CHECK_THROWS_MSG(c.run("1 2 /").asStringRef("result"), "result expected String, got 'Float'");
+    CHECK_THROWS_MSG(c.run(""), "calc: empty stack at end of expression");
+    CHECK_THROWS_MSG(c.run("   "), "calc: empty stack at end of expression");
+    // An operator that throws inside its Kirito body surfaces as a KiritoThrow carrying the value.
     c.registerOp("boom", compile("Function(s): throw \"kaboom\"\n"));
-    CHECK_THROWS(c.run("1 2 boom"));
+    CHECK(thrownPayload(vm, [&] { c.run("1 2 boom"); }) == "kaboom");
 
     // ---- wrong-typed operand: adding a String to an Integer ----
     c.registerOp("push_hi", compile("Function(s): s.append(\"hi\")\n"));
-    CHECK_THROWS(c.run("1 push_hi +"));
+    CHECK_THROWS_MSG(c.run("1 push_hi +"), "type 'Integer' does not support the binary operator '+' with 'String'");
+
+    // ---- re-registering a name replaces the operator (and releases the old pin) ----
+    c.registerOp("sq", compile("Function(s):\n    var x = s.pop()\n    s.append(x * x * x)\n"));
+    CHECK(c.run("1000 sq").asInt("") == 1000000000);
 
     return RUN_TESTS();
 }

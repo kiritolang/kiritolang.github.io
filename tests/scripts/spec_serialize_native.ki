@@ -50,6 +50,29 @@ assert byday[tm.make(2000, 1, 1)] == "newyear", "DateTime usable as a Dict key"
 # --- Tensor (gradient-free) ---
 rt("Tensor", tn.Tensor([[1.0, 2.0], [3.0, 4.0]]))
 rt("Tensor 1-D", tn.arange(6.0))
+rt("Tensor empty", tn.zeros([0]))
+rt("Tensor 0-d", tn.Tensor(5.0))
+var ct = tn.Tensor([1.0, 2.0], dtype = "Complex")
+rt("Tensor Complex", ct)
+assert dmp.loads(dmp.dumps(ct)).dtype() == "Complex" and ser.loads(ser.dumps(ct)).dtype() == "Complex", "Tensor dtype preserved"
+rt("Matrix empty", mat.Matrix([]))
+
+# --- -0.0 and the non-finite values survive inside native values (== cannot tell -0.0 from 0.0, and NaN is
+#     unequal to itself, so the printed text is compared) ---
+var math = import("math")
+var edgeM = mat.Matrix([[math.nan, -0.0], [math.inf, 5e-324]])
+var edgeT = tn.Tensor([math.nan, -0.0, -math.inf])
+for v in [edgeM, edgeT]:
+    assert String(ser.loads(ser.dumps(v))) == String(v) and String(dmp.loads(dmp.dumps(v))) == String(v), "edge Floats preserved: " + String(v)
+assert String(edgeT) == "[nan, -0.0, -inf]", "the text compared above shows the sign and the non-finite values"
+
+# --- a Tensor that requires grad is refused by both formats (its graph cannot travel) ---
+for codec in [ser, dmp]:
+    try:
+        discard codec.dumps(tn.Tensor([1.0], requiresgrad = True))
+        io.print("requiresgrad NO ERROR")
+    catch as e:
+        io.print(e)
 
 # --- Random: a restored generator continues the EXACT same stream (reproducible checkpoint) ---
 var r = rnd.Random(2024)
@@ -61,8 +84,9 @@ var rB = dmp.loads(checkpoint)
 var streamB = [rB.random(), rB.randint(0, 1000000), rB.gauss(0.0, 1.0)]
 assert streamA == streamB, "Random restores the exact stream"
 # the text format works too
+var rFresh = rnd.Random(7)
 var rC = ser.loads(ser.dumps(rnd.Random(7)))
-assert rC.randint(0, 1000) >= 0, "Random survives text serialize"
+assert [rC.random(), rC.randint(0, 1000), rC.gauss(0.0, 1.0)] == [rFresh.random(), rFresh.randint(0, 1000), rFresh.gauss(0.0, 1.0)], "Random restores the exact stream through text serialize too"
 
 # --- native values nested inside ordinary containers and user classes ---
 class Snapshot:

@@ -1,1 +1,3 @@
-maximum recursion depth
+max_recursion.ki", line 3, in <module>
+max_recursion.ki", line 2, in f
+error: maximum recursion depth exceeded

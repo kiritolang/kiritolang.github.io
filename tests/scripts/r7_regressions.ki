@@ -24,11 +24,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 var BIG = 9223372036854775807
 
@@ -104,3 +106,7 @@ ok(throws(Function(): return rows.take([0 - 4])), "take negative index past the 
 ok("conjugate(" in inspect(T.zeros([2])), "inspect lists the conjugate() alias")
 
 io.print("r7_regressions: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

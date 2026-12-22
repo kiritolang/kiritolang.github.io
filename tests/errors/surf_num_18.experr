@@ -1,1 +1,1 @@
-complex numbers are not ordered
+surf_num_18.ki:3:20: error: complex numbers are not ordered (no <, <=, >, >=)

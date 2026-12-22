@@ -339,9 +339,9 @@ var LACKS = {"_call_": ["object is not callable", "is not callable"], "_getitem_
     "_len_": ["has no length", "has no length"], "_contains_": ["does not support 'in'", "does not support 'in'"],
     "_neg_": ["has no operator '_neg_'", "does not support the unary operator '-'"],
     "_enter_": ["object has no attribute '_enter_'", "has no attribute '_enter_'"],
-    "write": ["object has no 'write' method", "has no attribute 'write'"],
-    "read": ["object has no 'read' method", "has no attribute 'read'"],
-    "readline": ["object has no 'readline' method", "has no attribute 'readline'"]}
+    "write": ["object has no attribute 'write'", "has no attribute 'write'"],
+    "read": ["object has no attribute 'read'", "has no attribute 'read'"],
+    "readline": ["object has no attribute 'readline'", "has no attribute 'readline'"]}
 
 # What `self._super_()` returns: the instance, seen from the base of the class whose method is running.
 class Super(Box):

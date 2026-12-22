@@ -12,11 +12,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+# Every failure path prints its message, so the golden pins why it failed.
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + e)
         return True
 
 # =========================================================== shape and membership

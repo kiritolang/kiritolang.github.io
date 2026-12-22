@@ -1,1 +1,1 @@
-list slice assignment size mismatch
+slice_list_assign_mismatch.ki:2:2: error: list slice assignment size mismatch: 3 target(s) but 2 value(s)

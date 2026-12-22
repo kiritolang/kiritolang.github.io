@@ -1,1 +1,2 @@
 positional argument follows keyword argument
+inlinefn_positional_after_keyword.ki:3:22: error: positional argument follows keyword argument

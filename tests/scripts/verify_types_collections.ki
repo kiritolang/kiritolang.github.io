@@ -208,8 +208,8 @@ assert 1 not in d, "dict in is keys not values"
 assert len({}) == 0, "empty dict len"
 assert {} == {} and {"a": 1} != {}, "dict eq empty"
 assert {"a": 1, "b": 2} == {"b": 2, "a": 1}, "dict eq order-independent"
-assert raises_msg(Function(): return {"a": 1}["z"], "key not found"), "dict missing key raises"
-assert raises_msg(Function(): return {}["x"], "key not found"), "dict empty index raises"
+assert raises_msg(Function(): return {"a": 1}["z"], "Dict has no key 'z'"), "dict missing key raises"
+assert raises_msg(Function(): return {}["x"], "Dict has no key 'x'"), "dict empty index raises"
 
 # ============================================================ DICT — keys / values / items (unordered)
 var dk = {"x": 1, "y": 2, "z": 3}

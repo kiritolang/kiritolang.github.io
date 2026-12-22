@@ -19,3 +19,10 @@
 101: json.stringify: indent too large (maximum 100)
 [1]
 json.stringify: indent must be non-negative, got -2
+[True] json.stringify indent expected Integer, got 'Bool'
+[False] json.stringify indent expected Integer, got 'Bool'
+[1.0] json.stringify indent expected Integer, got 'Float'
+['2'] json.stringify indent expected Integer, got 'String'
+[None] json.stringify indent expected Integer, got 'None'
+[[2]] json.stringify indent expected Integer, got 'List'
+json.stringify indent expected Integer, got 'Float'

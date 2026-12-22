@@ -308,7 +308,7 @@ ok(r == "assertion failed", "a message-less assert throws 'assertion failed'")
 
 ok(raises_msg(Function(): return math.sqrt(-1), "math domain error"), "sqrt(-1) domain error")
 ok(raises_msg(Function(): return [1, 2, 3][10], "index out of range"), "list index out of range")
-ok(raises_msg(Function(): return {"a": 1}["z"], "key not found"), "dict missing key")
+ok(raises_msg(Function(): return {"a": 1}["z"], "Dict has no key 'z'"), "dict missing key")
 ok(raises_msg(Function(): return Integer("x"), "cannot convert String to Integer"), "Integer('x')")
 ok(raises_msg(Function(): return Float("nope"), "cannot convert String to Float"), "Float('nope')")
 ok(raises_msg(Function(): return 5 % 0, "integer modulo by zero"), "modulo by zero")

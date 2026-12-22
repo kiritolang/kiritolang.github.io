@@ -1,1 +1,1 @@
-abs expects a number
+abs_non_number.ki:1:12: error: abs expects a number

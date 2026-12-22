@@ -1,1 +1,1 @@
-trailing backslash in character class
+cov_regex_class_trailing_backslash.ki:1:32: error: invalid regex: trailing backslash in character class

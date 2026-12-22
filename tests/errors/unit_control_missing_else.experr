@@ -1,1 +1,1 @@
-expected 'else' in a conditional expression
+unit_control_missing_else.ki:1:10: error: expected 'else' in a conditional expression

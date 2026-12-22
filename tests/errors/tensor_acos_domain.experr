@@ -1,2 +1,1 @@
-tensor acos
-math domain error
+tensor_acos_domain.ki:2:29: error: tensor acos: math domain error (got 2.0)

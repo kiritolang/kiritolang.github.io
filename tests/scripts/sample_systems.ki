@@ -82,3 +82,5 @@ writeSystem(dir + "/infinite.txt", 3, sysInf)
 solveFile(dir + "/unique.txt")
 solveFile(dir + "/none.txt")
 solveFile(dir + "/infinite.txt")
+# The directory is this test's own; leave nothing behind.
+io.print("cleaned up:", path.rmtree(dir))

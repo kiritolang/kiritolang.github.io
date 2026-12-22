@@ -34,11 +34,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 # True iff f() thrown a catchable error (a clean diagnostic, never a crash).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # =====================================================================================  hash
@@ -553,3 +555,7 @@ while si < 20:
 ok(fuzzStruct, "fuzz: nested struct round-trip (both formats)")
 
 io.print("r7_serde_data: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

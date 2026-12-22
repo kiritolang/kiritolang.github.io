@@ -1,2 +1,1 @@
-strptime
-does not match
+strptime_trailing.ki:2:22: error: strptime: text does not match format

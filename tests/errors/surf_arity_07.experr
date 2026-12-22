@@ -1,1 +1,1 @@
-range() got an unexpected keyword argument 'nope'
+surf_arity_07.ki:2:14: error: range() got an unexpected keyword argument 'nope'

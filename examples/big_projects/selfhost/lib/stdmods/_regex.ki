@@ -291,10 +291,13 @@ class Parser:
                 break
             first = False
             var low = self.member(ranges)
+            var isRange = self.peek() == "-" and self.pattern[self.at + 1:self.at + 2] not in ["", "]"]
             if low < 0:
+                if isRange:   # a shorthand is a set: it is neither end of a range, as natively (and in Python)
+                    fail("bad character range in class (a shorthand class cannot be a range endpoint)")
                 continue
             var high = low
-            if self.peek() == "-" and self.pattern[self.at + 1:self.at + 2] not in ["", "]"]:
+            if isRange:
                 self.at = self.at + 1
                 var sets = []
                 high = self.member(sets)

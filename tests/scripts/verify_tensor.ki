@@ -64,7 +64,7 @@ assert ct.astype("Float").tolist() == [1.0, 3.0], "astype Complex->Float keeps r
 assert raises_msg(Function(): return T.Tensor([[1.0, 2.0], [3.0]]), "ragged"), "ragged nested list raises"
 assert raises_msg(Function(): return T.Tensor([1.0], dtype = "Weird"), "Float"), "bad dtype raises"
 assert raises_msg(Function(): return T.eye(-1), "non-negative"), "eye negative raises"
-assert raises(Function(): return T.zeros([-1])), "zeros negative dim raises"
+assert raises_msg(Function(): return T.zeros([-1]), "Tensor shape dimensions must be non-negative"), "zeros negative dim raises"
 
 # ================================================================ indexing / assignment
 var g = T.Tensor([[10.0, 20.0], [30.0, 40.0]])

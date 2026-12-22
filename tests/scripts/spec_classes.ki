@@ -122,7 +122,7 @@ var privErr = False
 try:
     discard acct._balance
 catch as e:
-    privErr = True
+    privErr = e == "cannot access private member '_balance' of 'Account' outside its class"
 assert privErr, "private rejected from outside"
 
 # --- default equality is by identity when no _eq_ is defined ---

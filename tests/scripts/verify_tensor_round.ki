@@ -17,4 +17,17 @@ assert t.Tensor([-0.5]).round().tolist() == [-1.0], "round(-0.5) == -1"
 # non-half values are unaffected
 assert t.Tensor([1.4, 1.6, -1.4, -1.6]).round().tolist() == [1.0, 2.0, -1.0, -2.0], "round of non-halves"
 
+# the classic floor(x + 0.5) traps: the largest double below 0.5 rounds to 0 (x + 0.5 rounds up to 1.0), and odd
+# integers above 2**52 stay themselves (x + 0.5 is not representable); a sign survives on a zero result; inf passes
+# through and NaN stays NaN. Expected values are C's round() (half away from zero), checked with Python.
+var m = import("math")
+var edge = t.Tensor([0.49999999999999994, -0.49999999999999994, 4503599627370497.0, -4503599627370497.0, 1e300,
+                     m.inf, -m.inf, -0.0, -0.4, 2.5000000000000004, 1.4999999999999998]).round().tolist()
+assert edge == [0.0, 0.0, 4503599627370497.0, -4503599627370497.0, 1e300, m.inf, -m.inf, 0.0, 0.0, 3.0, 1.0], "round edges"
+var signs = []
+for v in edge:
+    signs.append(m.copysign(1.0, v))
+assert signs == [1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, -1.0, -1.0, 1.0, 1.0], "round keeps the sign, also of a zero"
+assert m.isnan(t.Tensor([m.nan]).round().tolist()[0]), "round(NaN) is NaN"
+assert t.zeros([0]).round().tolist() == [] and t.Tensor([[0.5, -2.5]]).round().tolist() == [[1.0, -3.0]], "empty and 2-D"
 io.print("verify_tensor_round: ok")

@@ -4,7 +4,8 @@
 // Compile-time, scope-aware name resolution. Runs once over a parsed Program (before compilation),
 // and THROWS a KiritoError for any name reference that does not resolve to a binding — a parameter,
 // a `var`/`for`/`class`/`catch`/`with` name in the current or an enclosing lexical scope, the
-// per-file `arglist`/`argmain`, or a global/builtin installed on the VM. Resolution is by scope
+// per-file `arglist`/`argmain`, a name bound in a scope that encloses the run scope (an embedder's newScope
+// parent chain), or a global/builtin installed on the VM. Resolution is by scope
 // MEMBERSHIP, not textual order: a name declared anywhere in a scope is visible throughout it, so
 // recursion, mutual recursion, and forward references all resolve. Only a name bound nowhere
 // reachable is an error — caught here, at compile time, instead of as a runtime NameError.
@@ -39,11 +40,16 @@ public:
     // eval. When set, every top-level binding is given a fixed slot in the live module EnvValue up
     // front (predeclareModuleSlots) and every reference that resolves to one is annotated with its
     // (depth, index) so the compiler emits a direct LoadVar/AssignVar with no run-time name walk.
+    //
+    // A name bound in a scope ABOVE runScope (the parents of an embedder's newScope chain, below global) resolves
+    // too, as the run time's envLookup finds it: such a reference stays name-based (LoadName walks the same chain),
+    // since the resolver owns none of those scopes' slots, and it shadows a builtin of the same name.
     void resolve(const ast::Program& program, Handle runScope, bool indexTopLevel = false) {
         indexTopLevel_ = indexTopLevel;
+        const auto& runEnv = static_cast<const EnvValue&>(vm_.arena().deref(runScope));
+        enclosing_ = runEnv.hasParent() ? runEnv.parent() : Handle{};
         scopes_.emplace_back();
-        const auto& env = static_cast<const EnvValue&>(vm_.arena().deref(runScope));
-        for (const auto& [name, h] : env.locals()) declare(name);  // arglist/argmain, prior REPL, embedder
+        for (const auto& [name, h] : runEnv.locals()) declare(name);  // arglist/argmain, prior REPL, embedder
         collectDecls(program.stmts);
         if (indexTopLevel_) predeclareModuleSlots(runScope);
         checkBlock(program.stmts);
@@ -68,6 +74,7 @@ private:
     int depth_ = 0;  // checkExpr recursion bound (anti stack-overflow)
     bool indexTopLevel_ = false;                        // module-scope names get fixed slots + LoadVar
     int inDefault_ = 0;                                 // >0 while checking a parameter default (its own frame)
+    Handle enclosing_{};                                // the run scope's parent ({} if none): its chain is searched
 
     void declare(const std::string& name) { scopes_.back().names.insert(name); }
     // Index of the innermost scope (0 == module) that declares `name`, or -1 if none — so the caller
@@ -76,6 +83,21 @@ private:
         for (std::size_t j = scopes_.size(); j-- > 0;)
             if (scopes_[j].names.count(name)) return static_cast<int>(j);
         return -1;
+    }
+    // The value bound to `name` in a scope enclosing the run scope, below global (global's names are isGlobal's), or
+    // nullptr. Linear in the names of those scopes, as the run time's lookup is.
+    const Handle* enclosingBinding(const std::string& name) const {
+        for (Handle s = enclosing_; s.generation != 0 && s != vm_.global();) {
+            const auto& env = static_cast<const EnvValue&>(vm_.arena().deref(s));
+            if (const Handle* h = env.findLocal(name)) return h;
+            if (!env.hasParent()) break;
+            s = env.parent();
+        }
+        return nullptr;
+    }
+    bool isEnclosingClass(const std::string& name) const {
+        const Handle* h = enclosingBinding(name);
+        return h && vm_.arena().deref(*h).kind() == ValueKind::Class;
     }
     bool isGlobal(const std::string& name) const {
         return envLookup(vm_.arena(), vm_.global(), name).has_value();  // builtins + registered globals
@@ -213,6 +235,7 @@ private:
     }
 
     void checkName(const ast::NameExpr& n) {
+        n.readByName = false;
         int j = lexicalScopeIndexOf(n.name);
         if (j >= 0) {                          // a lexical binding shadows any builtin
             // Resolve to a direct env slot when the owning scope indexes this name: a function scope
@@ -232,6 +255,11 @@ private:
                     n.envIndex = static_cast<int>(it->second);
                 }
             }
+            n.readByName = sj.kind == Scope::Module && !indexTopLevel_ && inDefault_ == 0;
+            return;
+        }
+        if (enclosingBinding(n.name)) {   // name-based: LoadName finds it on the same chain at run time
+            n.readByName = inDefault_ == 0;
             return;
         }
         if (!isGlobal(n.name))
@@ -239,6 +267,7 @@ private:
         // A genuine builtin/global reference: annotate its fixed global slot so the compiler emits a
         // direct LoadGlobal. builtinSlot() is -1 for an embedder-added global (still resolves via LoadName).
         n.builtinSlot = vm_.builtinSlot(n.name);
+        n.readByName = n.builtinSlot < 0 && inDefault_ == 0;   // an embedder global: LoadName walks to it
     }
 
     // Validate a type annotation's names against the CURRENT (definition-site) scope, with the type names isinstance
@@ -249,7 +278,7 @@ private:
     // omit the annotation.
     void checkAnnotation(const ast::AnnList& ann, const SourceSpan& span) {
         for (const auto& t : ann) {
-            if (isBuiltinTypeName(t) || lexicalScopeIndexOf(t) >= 0 || isGlobalClass(t)) continue;
+            if (isBuiltinTypeName(t) || lexicalScopeIndexOf(t) >= 0 || isEnclosingClass(t) || isGlobalClass(t)) continue;
             throw KiritoError("unknown type '" + t + "' in annotation (name a real type or class, or "
                               "omit the annotation to accept any value — there is no 'Any')", span);
         }

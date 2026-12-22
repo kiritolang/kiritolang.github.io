@@ -44,7 +44,7 @@ int main() {
                 return v.makeInt(Value(v, a[0]).asInt("x") + Value(v, a[1]).asInt("y"));
             }));
         Value fn(vm, fnH);
-        CHECK_THROWS(fn.call({5}));
+        CHECK_THROWS_MSG(fn.call({5}), "addy() missing required argument 'y'");
     }
     // the bundled stdlib was a real victim: int.isprimeaks(n) has a defaulted `maxdegree`. Fetch it
     // and call it under-supplied through exactly the documented public Value API.

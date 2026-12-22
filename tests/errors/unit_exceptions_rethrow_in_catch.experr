@@ -1,1 +1,1 @@
-uncaught exception: b
+unit_exceptions_rethrow_in_catch.ki:4:5: error: uncaught exception: b

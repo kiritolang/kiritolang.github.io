@@ -1,2 +1,1 @@
-invalid regex
-unterminated character class
+surf_lib_11.ki:3:18: error: invalid regex: unterminated character class

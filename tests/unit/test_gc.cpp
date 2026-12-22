@@ -35,7 +35,7 @@ while i < 200000:
         vm.collectGarbage();
         // 'a' and 'b' live in throwaway module scopes (unreachable after runSource) so they are
         // reclaimed; only VM-level roots remain, leaving fewer live objects than at the peak.
-        CHECK(vm.liveCount() <= before);
+        CHECK(vm.liveCount() < before);
     }
 
     // Two VMs on ONE thread: each write barrier must consult the arena that owns the container, not

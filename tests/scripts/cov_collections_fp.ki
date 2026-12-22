@@ -2,6 +2,13 @@
 #   collections (deque, Counter, defaultdict), itertools, functools, enum, copy, tee.
 # Every assertion below was confirmed against the real interpreter (build-release/ki).
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var it = import("itertools")
 var ft = import("functools")
 var col = import("collections")
@@ -306,7 +313,7 @@ assert e1.get("ONLY") == 0, "single-member enum"
 # hardening
 assert "no such enum member" in emsg(Function(): return e.get("NOPE")), "enum get unknown throws"
 assert "duplicate enum member" in emsg(Function(): return en.Enum(["A", "B", "A"])), "enum duplicate throws"
-assert threw(Function(): return e.nameof(99)) == True, "enum nameof unknown value throws"
+io.print("enum nameof unknown value throws", "->", failswith(Function(): return e.nameof(99)))
 
 # ============================================================================
 # copy — shallow vs deep, aliasing, cycles

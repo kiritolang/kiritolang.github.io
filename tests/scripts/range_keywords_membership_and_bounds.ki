@@ -46,3 +46,20 @@ show("range(3).index(2)", Function(): return range(3).index(2))
 show("type(range(3))", Function(): return type(range(3)))
 show("range(3)[1:]", Function(): return range(3)[1:])
 show("type(range(3)[1:])", Function(): return type(range(3)[1:]))
+# Bounds and steps at the Integer limits: no overflow while counting, stepping or indexing (values from CPython).
+var MAX = 9223372036854775807
+var MIN = 0 - MAX - 1
+show("range(MAX - 2, MAX)", Function(): return range(MAX - 2, MAX))
+show("range(MIN, MIN + 2)", Function(): return range(MIN, MIN + 2))
+show("MAX in range(MAX - 1, MAX)", Function(): return MAX in range(MAX - 1, MAX))
+show("MAX - 1 in range(MAX - 1, MAX)", Function(): return MAX - 1 in range(MAX - 1, MAX))
+show("range(MIN, MAX, 2 ** 62)", Function(): return range(MIN, MAX, 2 ** 62))
+show("len(range(MIN, MAX, 2 ** 62))", Function(): return len(range(MIN, MAX, 2 ** 62)))
+show("range(MAX, MIN, MIN)", Function(): return range(MAX, MIN, MIN))
+show("range(MAX, MIN, -MAX)", Function(): return range(MAX, MIN, 0 - MAX))
+show("range(MIN, MAX, MAX)", Function(): return range(MIN, MAX, MAX))
+show("range(MIN, MAX, MAX)[-1]", Function(): return range(MIN, MAX, MAX)[-1])
+show("range(MAX - 5, MAX, 2)[::-1]", Function(): return range(MAX - 5, MAX, 2)[::-1])
+show("range(5, 0, -1)[-2]", Function(): return range(5, 0, -1)[-2])
+# A range is built whole, so the cap applies even to a membership test on a huge range.
+show("0 in range(MIN, MAX, 3)", Function(): return 0 in range(MIN, MAX, 3))

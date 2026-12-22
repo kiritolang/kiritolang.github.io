@@ -1,0 +1,30 @@
+['0.0.0'] -> 0 0 0 [] []
+['0.1.0'] -> 0 1 0 [] []
+['10.20.30'] -> 10 20 30 [] []
+['00.0.0'] !! invalid version '00.0.0': numeric identifier '00' has a leading zero
+['01.2.3'] !! invalid version '01.2.3': numeric identifier '01' has a leading zero
+['1.02.3'] !! invalid version '1.02.3': numeric identifier '02' has a leading zero
+['1.2.03'] !! invalid version '1.2.03': numeric identifier '03' has a leading zero
+['1.2.00'] !! invalid version '1.2.00': numeric identifier '00' has a leading zero
+['v01.2.3'] !! invalid version 'v01.2.3': numeric identifier '01' has a leading zero
+['1.2.3-0'] -> 1 2 3 ['0'] []
+['1.2.3-00'] !! invalid version '1.2.3-00': numeric identifier '00' has a leading zero
+['1.2.3-01'] !! invalid version '1.2.3-01': numeric identifier '01' has a leading zero
+['1.2.3-0a'] -> 1 2 3 ['0a'] []
+['1.2.3-00-x'] -> 1 2 3 ['00-x'] []
+['1.2.3-alpha.0'] -> 1 2 3 ['alpha', '0'] []
+['1.2.3-alpha.01'] !! invalid version '1.2.3-alpha.01': numeric identifier '01' has a leading zero
+['1.2.3-0.1.2'] -> 1 2 3 ['0', '1', '2'] []
+['1.2.3+001'] -> 1 2 3 [] ['001']
+['1.2.3+0'] -> 1 2 3 [] ['0']
+['1.2.3-0+00'] -> 1 2 3 ['0'] ['00']
+['1.2.3-x.010+010'] !! invalid version '1.2.3-x.010+010': numeric identifier '010' has a leading zero
+['1.0.0-alpha.1'] -> 1 0 0 ['alpha', '1'] []
+valid None None 1.2.3+01
+validrange ^01.2.3 False False
+validrange >=1.02 False False
+validrange 1.2.x True True
+validrange 0.x True False
+validrange ~0.0.1 True False
+validrange 1.2.3-01 - 2.0.0 False False
+['1.2.0-0', '1.2.0-alpha', '1.2.0', '1.10.0']

@@ -1,1 +1,3 @@
 OK tabular
+threw: Dict has no key 'nonexistent'
+threw: index out of range

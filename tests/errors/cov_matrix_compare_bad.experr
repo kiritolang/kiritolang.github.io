@@ -1,1 +1,1 @@
-compare expects a Matrix
+cov_matrix_compare_bad.ki:1:44: error: compare expects a Matrix

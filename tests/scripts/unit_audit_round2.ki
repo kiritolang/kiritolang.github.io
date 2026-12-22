@@ -191,10 +191,13 @@ var base64ErrorMsg = Function():
     return msg.find("base64") >= 0
 io.print(base64ErrorMsg())
 
-# --- xml: malformed numeric entities are tolerated verbatim (lenient); valid ones decode ------
+# --- xml: malformed numeric entities are tolerated verbatim (lenient), forbidden ones throw; valid ones decode
 io.print(import("xml").fromstring("<a>&#xZZ;</a>").text)
 io.print(import("xml").fromstring("<a>&#;</a>").text)
-io.print(import("xml").fromstring("<a>&#999999999;</a>").text)
+try:
+    io.print(import("xml").fromstring("<a>&#999999999;</a>").text)
+catch as e:
+    io.print(e)
 io.print(import("xml").fromstring("<a>&#65;&#x42;</a>").text)
 
 # --- ALL native numeric types: `==` is EXACT, tolerance only via `.compare` -------------------

@@ -68,7 +68,7 @@ assert path.isdir(subdir), "mkdir created a directory"
 var nested = path.join(subdir, "f.txt")
 with io.open(nested, "w") as nf:
     discard nf.write("x")
-assert nested.replace("\\", "/") in path.walk(subdir)[0].replace("\\", "/") or len(path.walk(subdir)) >= 1, "walk finds files"
+assert path.walk(subdir) == [nested], "walk finds the one file, as a path that starts with the directory"
 var entries = path.listdir(subdir)
 assert "f.txt" in entries, "listdir"
 # rename + remove

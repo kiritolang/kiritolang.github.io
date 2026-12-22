@@ -22,11 +22,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- small integers still equal their float form, both directions, and share one hash slot ---
@@ -134,3 +136,7 @@ ok("invalid group reference" in gerr(), "regex \\g<huge> gives a clear error (no
 ok(re.sub("(a)(b)", "\\g<2>\\g<1>", "ab") == "ba", "regex \\g<N> (valid) still works")
 
 io.print("r6_regressions: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

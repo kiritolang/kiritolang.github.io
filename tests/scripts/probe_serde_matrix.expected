@@ -1,1 +1,17 @@
 OK serde-matrix
+threw: cannot serialize 'Set' to JSON
+threw: cannot serialize 'Node' to JSON
+threw: JSON parse error: expected string key at byte 1
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Match' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Match' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: bad dump header
+threw: truncated dump data
+threw: bad serialization header

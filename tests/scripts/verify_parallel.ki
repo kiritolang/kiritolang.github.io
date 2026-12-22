@@ -270,7 +270,7 @@ if argmain:
     # abort() is permanent: every later wait throws
     var b3 = parallel.Barrier(2)
     b3.abort()
-    assert raises(Function(): return b3.wait(0.02)), "aborted Barrier: wait throws forever"
+    assert raises_msg(Function(): return b3.wait(0.02), "parallel: operation aborted (Barrier.abort() or the end of the program)"), "aborted Barrier: wait throws forever"
     # full rendezvous across workers -> every worker proceeds (aggregate)
     var bar = parallel.Barrier(3)
     var brq = parallel.Queue()

@@ -1,1 +1,1 @@
-tensor division by zero
+tensor_reciprocal_zero.ki:1:50: error: tensor division by zero (reciprocal of 0)

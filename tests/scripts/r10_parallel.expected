@@ -1,1 +1,17 @@
 r10_parallel: 77 checks passed
+threw 2 times: parallel.spawn: first argument must be a Kirito function (defined in a .ki file)
+threw: cannot dump a native/built-in function 'len' (only Kirito-defined functions are serializable; a module reconnects by import)
+threw: parallel: worker thrown: name 'captured' is not defined
+threw: parallel: worker thrown: argument 'x' must be Integer, got String
+threw: parallel: worker thrown: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw 2 times: parallel.Queue: get from an empty queue
+threw 2 times: parallel.Queue: put to a full queue
+threw: parallel.Queue.get: queue is closed
+threw: parallel.Queue.put: queue is closed
+threw: unhashable type 'Queue'
+threw: parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+threw: parallel.Lock: release of an unlocked lock
+threw: parallel.Semaphore: value must be >= 0
+threw: parallel.Barrier.wait: barrier is broken
+threw 2 times: parallel: operation aborted (Barrier.abort() or the end of the program)
+threw: parallel.Barrier: parties must be >= 1

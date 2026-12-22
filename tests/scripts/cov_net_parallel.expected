@@ -1,1 +1,6 @@
+tb.join() -> parallel: worker thrown: division by zero
+qc.put(1) -> parallel.Queue.put: queue is closed
+lknr.acquire(False) -> parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+bab.wait(1.0) -> parallel: operation aborted (Barrier.abort() or the end of the program)
+{par.Lock(): 1} -> unhashable type 'Lock'
 cov net/parallel: all passed

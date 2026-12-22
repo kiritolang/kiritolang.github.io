@@ -114,11 +114,13 @@ var d2c = copy.deepcopy(d2)
 assert d2c.a == 1 and d2c.b == 2 and indep(d2, d2c), "inheritance"
 
 # ---------- unserializable -> THROW ----------
+# Prints the message, so the golden pins why each failure path failed.
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 assert raises(Function(): return copy.deepcopy(re.compile("x"))), "deepcopy Regex throws"
 assert raises(Function(): return copy.copy(re.compile("x"))), "copy Regex throws"

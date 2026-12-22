@@ -10,7 +10,9 @@
 // Covers: verify=False with a self-signed certificate; verify=True refusing an untrusted chain and a wrong host
 // name, and succeeding with the certificate in SSL_CERT_FILE; chunked, gzip and large bodies; starttls before and
 // after plaintext; byte-exact binary and many records; seeded random payloads; peers that abort, answer in
-// plaintext or stay silent (the timeout message); bad input; net.tlsenabled.
+// plaintext or stay silent (the timeout message); net.tlsenabled. The refusals that need no server (starttls on UDP,
+// on a closed socket, a non-String host name; istls and cipher() of a plain socket) are the golden
+// socket_error_paths_on_loopback.ki.
 #include "kirito.hpp"
 
 #ifndef KIRITO_ENABLE_TLS
@@ -316,6 +318,37 @@ int main() {
         ::remove(wrongPem.c_str());
     }
 
+    // --- host NAME verification through starttls (the IP-SAN path is the net.get cases above): a trusted certificate
+    //     for localhost passes under verify=True for serverhostname "localhost" and is refused for another name, the
+    //     socket staying plain after the refusal. ---
+    for (const bool matching : {true, false}) {
+        int port = 0;
+        const socket_t srv = makeListener(port);
+        CHECK(netcompat::isValid(srv));
+        SSL_CTX* ctx = makeServerCtx(good);
+        setEnv("SSL_CERT_FILE", goodPem);
+        std::thread server(serveEchoN, srv, ctx, std::size_t(4));
+        const std::string host = matching ? "localhost" : "otherhost.example";
+        std::string prog =
+            "var net = import(\"net\")\n"
+            "var s = net.Socket()\ns.settimeout(5)\n"
+            "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
+            "var out = []\n"
+            "try:\n"
+            "    s.starttls(serverhostname = \"" + host + "\", verify = True)\n"
+            "    discard s.send(\"ping\")\n"
+            "    out = [s.istls, s.recvall().decode()]\n"
+            "catch as e:\n"
+            "    out = [s.istls, String(e)]\n"
+            "s.close()\n"
+            "out\n";
+        CHECK(evalStr(vm, prog) == (matching ? "[True, 'ping']"
+                                             : "[False, 'TLS handshake with otherhost.example failed: hostname mismatch']"));
+        server.join();
+        SSL_CTX_free(ctx);
+        unsetEnv("SSL_CERT_FILE");
+    }
+
     // --- chunked transfer-encoding over TLS: the client de-chunks transparently. ---
     {
         int port = 0;
@@ -413,14 +446,16 @@ int main() {
             "var s = net.Socket()\n"
             "s.settimeout(5)\n"
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
-            "var threw = False\n"
+            "var why = \"no error\"\n"
             "try:\n"
             "    s.starttls(serverhostname = \"127.0.0.1\", verify = True)\n"
-            "catch:\n"
-            "    threw = True\n"
+            "catch as e:\n"
+            "    why = String(e)\n"
+            "var plain = s.istls\n"
             "s.close()\n"
-            "threw\n";
-        CHECK(evalStr(vm, prog) == "True");
+            "[why.startswith(\"TLS handshake with 127.0.0.1 failed: \"), \"(no trusted CA found;\" in why, plain]\n";
+        // The refusal names the chain, and the failed upgrade leaves the socket plain.
+        CHECK(evalStr(vm, prog) == "[True, True, False]");
         server.join();
         SSL_CTX_free(ctx);
     }
@@ -464,16 +499,16 @@ int main() {
             "var s = net.Socket()\ns.settimeout(5)\n"
             "s.connect(\"127.0.0.1\", " + std::to_string(port) + ")\n"
             "s.starttls(verify = False)\n"               // no serverhostname arg -> uses peerHost 127.0.0.1
-            "var reTLS = False\n"
+            "var reTLS = \"no error\"\n"
             "try:\n"
             "    s.starttls(verify = False)\n"            // already TLS -> must throw
-            "catch:\n"
-            "    reTLS = True\n"
+            "catch as e:\n"
+            "    reTLS = String(e)\n"
             "discard s.send(\"hi\")\n"
             "var got = s.recvall().decode()\n"
             "s.close()\n"
             "[got, reTLS]\n";
-        CHECK(evalStr(vm, prog) == "['hi', True]");
+        CHECK(evalStr(vm, prog) == "['hi', 'starttls: this socket is already using TLS']");
         server.join();
         SSL_CTX_free(ctx);
     }
@@ -671,27 +706,6 @@ int main() {
         server.join();
         SSL_CTX_free(ctx);
     }
-
-    // --- BAD INPUT (no server needed): a UDP socket can't upgrade; starttls on a closed socket throws;
-    //     istls is False and cipher() is None on a plain socket; a non-String hostname is rejected. ---
-    CHECK_THROWS_MSG(vm.runSource(
-        "var net = import(\"net\")\n"
-        "var u = net.udpsocket()\n"
-        "u.starttls(verify = False)\n"), "starttls: only a stream (TCP) socket can use TLS");
-    CHECK_THROWS_MSG(vm.runSource(
-        "var net = import(\"net\")\n"
-        "var s = net.Socket()\ns.close()\n"
-        "s.starttls(verify = False)\n"), "starttls: socket is closed");
-    // Pinned: the socket is not connected either, so without the message a missing type check would still "throw".
-    CHECK_THROWS_MSG(vm.runSource(
-        "var net = import(\"net\")\n"
-        "var s = net.Socket()\n"
-        "s.starttls(serverhostname = 123, verify = False)\n"),
-        "starttls serverhostname expected String, got 'Integer'");
-    CHECK(evalStr(vm,
-        "var net = import(\"net\")\n"
-        "var s = net.Socket()\n"
-        "[s.istls, s.cipher()]\n") == "[False, None]");
 
     X509_free(good.cert);
     EVP_PKEY_free(good.key);

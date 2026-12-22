@@ -5,9 +5,9 @@ True
 True
 True
 body
-True
-True
-True
+aesdecrypt: authentication failed (wrong key/iv/tag or tampered data)
+aesdecrypt: authentication failed (wrong key/iv/tag or tampered data)
+aesdecrypt: authentication failed (wrong key/iv/tag or tampered data)
 True,False,False,top secret
 True,False
 String
@@ -20,6 +20,12 @@ True
 String
 aes: key must be 16, 24 or 32 bytes (AES-128/192/256)
 aesencrypt: iv must be non-empty
+aesdecrypt: iv must be non-empty
+aesdecrypt: tag must be 16 bytes
+aesdecrypt: tag must be 16 bytes
+aesdecrypt: tag must be 16 bytes
+aes: key must be 16, 24 or 32 bytes (AES-128/192/256)
+pt
 invalid private key PEM: error:1E08010C:DECODER routines::unsupported
 rsagenerate: bits must be in [512, 16384]
 x509parse: invalid certificate PEM: error:04800064:PEM routines::bad base64 decode

@@ -8,6 +8,7 @@
 // Flow: C++ (layer stack) → fold each layer → Kirito merge (deep) → effective Dict → Kirito
 // validate → List of error Strings → C++ (assert).
 
+#include <array>
 #include <memory>
 #include <span>
 #include <string>
@@ -20,26 +21,26 @@ using namespace kirito;
 
 // A resolver owns an ordered layer stack and the two Kirito policy functions. resolve() folds the
 // layers left-to-right through the Kirito merge; validate() runs the Kirito validator on a config.
+// Everything it stores outlives the calls that use it, so it is PINNED: a bare Handle member or a
+// std::vector<Handle> is not a GC root, and the caller's wrappers may be gone by resolve().
 class ConfigResolver {
 public:
     ConfigResolver(KiritoVM& vm, Handle merge, Handle validate)
-        : vm_(vm), merge_(merge), validate_(validate) {}
+        : vm_(vm), merge_(vm, merge), validate_(vm, validate) {}
 
-    void addLayer(Handle layer) { layers_.push_back(layer); }
+    void addLayer(Handle layer) { layers_.emplace_back(vm_, layer); }
 
     // Fold all layers through the Kirito merge. Start from an empty Dict so a single layer, or no
-    // layer at all, is well-defined. Returns the effective config Dict handle.
-    Handle resolve() {
-        RootScope rs(vm_);
-        Handle acc = rs.add(Dict(vm_).handle());
-        for (Handle layer : layers_) {
+    // layer at all, is well-defined. Returns the effective config, rooted by the returned Value.
+    Value resolve() {
+        Value acc = Dict(vm_);
+        for (const PinnedHandle& layer : layers_) {
             std::array<Handle, 2> args{acc, layer};
-            Handle merged = vm_.arena().deref(merge_).call(vm_, args);
-            acc = rs.add(merged);
-            Value mv(vm_, acc);
+            // A raw call returns a fresh, unrooted handle: adopt (pin) it before anything allocates.
+            acc = Value::adopting(vm_, vm_.arena().deref(merge_).call(vm_, args));
             // The merge policy MUST return a Dict, or the fold is meaningless. Fail loudly.
-            if (!mv.isDict())
-                throw KiritoError("config: merge must return a Dict, got '" + mv.typeName() + "'");
+            if (!acc.isDict())
+                throw KiritoError("config: merge must return a Dict, got '" + acc.typeName() + "'");
         }
         return acc;
     }
@@ -48,8 +49,7 @@ public:
     // list means the config is valid.
     std::vector<std::string> validate(Value cfg) {
         std::array<Handle, 1> args{cfg.handle()};
-        Handle rH = vm_.arena().deref(validate_).call(vm_, args);
-        Value result(vm_, rH);
+        Value result = Value::adopting(vm_, vm_.arena().deref(validate_).call(vm_, args));
         if (!result.isList())
             throw KiritoError("config: validate must return a List, got '" + result.typeName() + "'");
         std::vector<std::string> errs;
@@ -59,31 +59,24 @@ public:
     }
 
 private:
-    KiritoVM&           vm_;
-    Handle              merge_;
-    Handle              validate_;
-    std::vector<Handle> layers_;
+    KiritoVM&                 vm_;
+    PinnedHandle              merge_;
+    PinnedHandle              validate_;
+    std::vector<PinnedHandle> layers_;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource hands back a fresh, unrooted handle; adopt it so the next runSource cannot collect it.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // The merge policy: deep-merge two config layers. overlay wins; where BOTH sides hold a Dict for
     // the same key, recurse. Otherwise overlay's value replaces base's outright — that is the
     // type-conflict rule (a scalar overlay silently overrides a Dict base and vice versa).
-    Handle merge = compile(R"KI(
-Function(base : Dict, overlay : Dict) -> Dict:
-    var out = {}
-    for k in base.keys():
-        out[k] = base[k]
-    for k in overlay.keys():
-        if k in base and isinstance(base[k], Dict) and isinstance(overlay[k], Dict):
-            out[k] = merge(base[k], overlay[k])
-        else:
-            out[k] = overlay[k]
-    return out
-
+    // The Function names itself (`var merge`) so it can recurse; the trailing `merge` is the value
+    // runSource returns.
+    Value merge = compile(R"KI(
 var merge = Function(base : Dict, overlay : Dict) -> Dict:
     var out = {}
     for k in base.keys():
@@ -99,7 +92,7 @@ merge
 
     // The validator: return a List of error Strings. Required top-level keys must be present; the
     // "server" section's "port" must be in range; "log"."level" must be one of the allowed set.
-    Handle validate = compile(R"KI(
+    Value validate = compile(R"KI(
 Function(cfg : Dict) -> List:
     var errs = []
     for req in ["server", "log"]:
@@ -129,11 +122,11 @@ Function(cfg : Dict) -> List:
         server.set("host", Value(vm, "0.0.0.0"));
         server.set("port", Value(vm, (int64_t)8080));
         server.set("workers", Value(vm, (int64_t)4));
-        defaults.set("server", Value(vm, server.handle()));
+        defaults.set("server", server);
         Dict log(vm);
         log.set("level", Value(vm, "info"));
         log.set("format", Value(vm, "text"));
-        defaults.set("log", Value(vm, log.handle()));
+        defaults.set("log", log);
         defaults.set("debug", Value(vm, false));
         resolver.addLayer(defaults.handle());
     }
@@ -142,10 +135,10 @@ Function(cfg : Dict) -> List:
         Dict env(vm);
         Dict server(vm);
         server.set("port", Value(vm, (int64_t)9090));   // deep override of the default 8080
-        env.set("server", Value(vm, server.handle()));
+        env.set("server", server);
         Dict cache(vm);
         cache.set("ttl", Value(vm, (int64_t)300));
-        env.set("cache", Value(vm, cache.handle()));
+        env.set("cache", cache);
         resolver.addLayer(env.handle());
     }
     // Layer 3 — OVERRIDES: flip debug, deepen log.level.
@@ -154,12 +147,11 @@ Function(cfg : Dict) -> List:
         over.set("debug", Value(vm, true));
         Dict log(vm);
         log.set("level", Value(vm, "debug"));
-        over.set("log", Value(vm, log.handle()));
+        over.set("log", log);
         resolver.addLayer(over.handle());
     }
 
-    RootScope rs(vm);
-    Value cfg(vm, rs.add(resolver.resolve()));
+    Value cfg = resolver.resolve();
 
     // ---- resolved-value assertions ----
     Value server = cfg.get("server");
@@ -186,8 +178,8 @@ Function(cfg : Dict) -> List:
         Dict bad(vm);
         Dict server2(vm);
         server2.set("port", Value(vm, (int64_t)70000));   // out of range
-        bad.set("server", Value(vm, server2.handle()));
-        std::vector<std::string> errs = resolver.validate(Value(vm, bad.handle()));
+        bad.set("server", server2);
+        std::vector<std::string> errs = resolver.validate(bad);
         // exactly two problems: missing "log" section and the port range
         CHECK(errs.size() == 2);
         bool sawMissingLog = false, sawPort = false;
@@ -206,13 +198,12 @@ Function(cfg : Dict) -> List:
         Dict base(vm);
         Dict inner(vm);
         inner.set("port", Value(vm, (int64_t)80));
-        base.set("server", Value(vm, inner.handle()));
+        base.set("server", inner);
         conflict.addLayer(base.handle());
         Dict overlay(vm);
         overlay.set("server", Value(vm, "disabled"));   // scalar clobbers the Dict
         conflict.addLayer(overlay.handle());
-        RootScope rs2(vm);
-        Value merged(vm, rs2.add(conflict.resolve()));
+        Value merged = conflict.resolve();
         CHECK(merged.get("server").isString());
         CHECK(merged.get("server").asStringRef("server") == "disabled");
     }
@@ -226,10 +217,9 @@ Function(cfg : Dict) -> List:
         Dict overlay(vm);
         Dict inner(vm);
         inner.set("port", Value(vm, (int64_t)443));
-        overlay.set("server", Value(vm, inner.handle()));
+        overlay.set("server", inner);
         conflict.addLayer(overlay.handle());
-        RootScope rs2(vm);
-        Value merged(vm, rs2.add(conflict.resolve()));
+        Value merged = conflict.resolve();
         CHECK(merged.get("server").isDict());
         CHECK(merged.get("server").get("port").asInt("port") == 443);
     }
@@ -237,7 +227,7 @@ Function(cfg : Dict) -> List:
     // ---- adversarial: a validation rule that reaches a missing nested key UNGUARDED must throw.
     //      This validator indexes cfg["log"]["level"] with no has()-guard on "log". ----
     {
-        Handle unguarded = compile(R"KI(
+        Value unguarded = compile(R"KI(
 Function(cfg : Dict) -> List:
     var lvl = cfg["log"]["level"]
     return []
@@ -246,8 +236,53 @@ Function(cfg : Dict) -> List:
         Dict noLog(vm);
         Dict srv(vm);
         srv.set("port", Value(vm, (int64_t)8080));
-        noLog.set("server", Value(vm, srv.handle()));
-        CHECK_THROWS(bad.validate(Value(vm, noLog.handle())));
+        noLog.set("server", srv);
+        CHECK_THROWS_MSG(bad.validate(noLog), "key not found: log");
+    }
+
+    // ---- edge: no layers at all resolves to the empty Dict (the fold's seed), which the validator
+    //      then reports as missing both required sections ----
+    {
+        ConfigResolver none(vm, merge, validate);
+        Value empty = none.resolve();
+        CHECK(empty.isDict());
+        CHECK(empty.len() == 0);
+        std::vector<std::string> errs = none.validate(empty);
+        CHECK(errs.size() == 2);
+        CHECK(errs.size() == 2 && errs[0] == "missing required section: server");
+        CHECK(errs.size() == 2 && errs[1] == "missing required section: log");
+    }
+
+    // ---- validation FAILS on the two remaining rules: a server without a port, an unknown log level ----
+    {
+        Dict cfg2(vm);
+        Dict server2(vm);
+        server2.set("host", Value(vm, "example.org"));
+        cfg2.set("server", server2);
+        Dict log2(vm);
+        log2.set("level", Value(vm, "loud"));
+        cfg2.set("log", log2);
+        std::vector<std::string> errs = resolver.validate(cfg2);
+        CHECK(errs.size() == 2);
+        CHECK(errs.size() == 2 && errs[0] == "missing server.port");
+        CHECK(errs.size() == 2 && errs[1] == "bad log.level: loud");
+    }
+
+    // ---- adversarial: a merge policy that breaks its Dict contract is caught by the C++ fold ----
+    {
+        Value broken = compile("Function(base, overlay): return [base, overlay]\n");
+        ConfigResolver bad(vm, broken, validate);
+        Dict layer(vm);
+        layer.set("k", Value(vm, "v"));
+        bad.addLayer(layer.handle());
+        CHECK_THROWS_MSG(bad.resolve(), "config: merge must return a Dict, got 'List'");
+    }
+
+    // ---- adversarial: a validator that does not return a List is caught by the C++ check ----
+    {
+        Value notList = compile("Function(cfg): return \"all good\"\n");
+        ConfigResolver bad(vm, merge, notList);
+        CHECK_THROWS_MSG(bad.validate(cfg), "config: validate must return a List, got 'String'");
     }
 
     return RUN_TESTS();

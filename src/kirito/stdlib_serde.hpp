@@ -453,8 +453,22 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
         declareFreeVars(static_cast<EnvValue&>(vm.arena().deref(S)), nd, /*eagerReal=*/false);
         // The source alone, as the program's last expression: no binding names the function (it keeps the
         // name saved with it) or shifts the columns of its errors.
+        // A function bound as `var f = InlineFunction(...)` is an ordinary function value (02-language-guide.md),
+        // so it serializes; its source is the InlineFunction literal, which compiled alone is a value the
+        // inline guarantee forbids. The guarantee is about the direct calls in the defining scope, which the
+        // loader has none of, so the literal is compiled demoted, as --no-inline does (inlining changes speed,
+        // never results).
+        struct InliningDemoted {
+            KiritoVM& vm;
+            const bool was;
+            explicit InliningDemoted(KiritoVM& v) : vm(v), was(v.inliningEnabled()) { vm.setInliningEnabled(false); }
+            ~InliningDemoted() { vm.setInliningEnabled(was); }
+            InliningDemoted(const InliningDemoted&) = delete;
+            InliningDemoted& operator=(const InliningDemoted&) = delete;
+        };
         Handle f;
         try {
+            const InliningDemoted demoted(vm);
             f = roots.add(vm.evalIn(nd.s, S, "<deserialized function>", /*indexTopLevel=*/true));
         } catch (const KiritoError& e) {
             throw KiritoError(std::string("cannot deserialize function: ") + e.message());

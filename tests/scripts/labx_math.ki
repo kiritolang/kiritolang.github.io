@@ -4,12 +4,17 @@
 var io = import("io")
 var math = import("math")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -60,12 +65,12 @@ assert raises_msg(Function(): return math.fmod(math.inf, 3), "math domain error"
 # ------------------------------------------------ exact domain BOUNDARIES (inside ok, just-outside throws)
 assert math.asin(1).compare(math.pi / 2), "asin(1) ok"
 assert math.asin(-1).compare(-math.pi / 2), "asin(-1) ok"
-assert raises(Function(): return math.asin(1.0000001)), "asin just>1 throws"
-assert raises(Function(): return math.asin(-1.0000001)), "asin just<-1 throws"
+assert raises(Function(): return math.asin(1.0000001), "asin: math domain error (got 1.0000001)"), "asin just>1 throws"
+assert raises(Function(): return math.asin(-1.0000001), "asin: math domain error (got -1.0000001)"), "asin just<-1 throws"
 assert math.acos(1) == 0.0, "acos(1) ok"
 assert math.acos(-1).compare(math.pi), "acos(-1) ok"
 assert math.acosh(1) == 0.0, "acosh(1) ok (boundary)"
-assert raises(Function(): return math.acosh(0.9999999)), "acosh just<1 throws"
+assert raises(Function(): return math.acosh(0.9999999), "acosh: math domain error (got 0.9999999)"), "acosh just<1 throws"
 assert math.isfinite(math.atanh(0.9999999)), "atanh near 1 ok"
 assert math.isfinite(math.atanh(-0.9999999)), "atanh near -1 ok"
 assert math.isfinite(math.log1p(-0.9999999)), "log1p near -1 ok"
@@ -247,7 +252,7 @@ assert math.pow(0, 0) == 1.0, "pow(0,0)=1"
 assert math.pow(-2, 3) == -8.0, "pow neg base integer exp ok"
 assert math.pow(-8, 2) == 64.0, "pow neg base even exp ok"
 assert math.pow(4, 0.5) == 2.0, "pow fractional exp positive base ok"
-assert raises(Function(): return math.pow(-8, 0.5)), "pow neg base fractional exp throws"
+assert raises(Function(): return math.pow(-8, 0.5), "a negative base cannot be raised to a fractional power"), "pow neg base fractional exp throws"
 
 # ------------------------------------------------ keyword arguments work uniformly
 assert math.log(x=8, base=2).compare(3.0), "log kwargs"

@@ -14,12 +14,16 @@ var NAN = math.nan
 var close = Function(a, b) -> Bool:
     return abs(a - b) < 0.0000001
 
-var throws = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var throws = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
     catch as e:
-        return True
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
 
 # A multiset-equality helper so tie-order-dependent results (valuecounts) can be checked
 # deterministically without depending on Dict iteration order.
@@ -34,11 +38,11 @@ var bag = Function(xs):
 # both `short OP long` and `long OP short` throw a clear "length mismatch" error, in both directions.
 var shortS = pd.Series([1, 2])
 var longS = pd.Series([10, 20, 30, 40])
-assert throws(Function(): return shortS + longS), "short+long throws a length-mismatch error (no silent truncation)"
-assert throws(Function(): return longS + shortS), "long+short throws a length-mismatch error too (now symmetric)"
+assert throws(Function(): return shortS + longS, "Series: length mismatch (2 vs 4)"), "short+long throws a length-mismatch error (no silent truncation)"
+assert throws(Function(): return longS + shortS, "Series: length mismatch (4 vs 2)"), "long+short throws a length-mismatch error too (now symmetric)"
 # the multiply/divide/comparison paths share _binop, so they throw the same way
-assert throws(Function(): return shortS * longS), "short*long throws (shared _binop)"
-assert throws(Function(): return shortS > longS), "comparison throws the same way"
+assert throws(Function(): return shortS * longS, "Series: length mismatch (2 vs 4)"), "short*long throws (shared _binop)"
+assert throws(Function(): return shortS > longS, "Series: length mismatch (2 vs 4)"), "comparison throws the same way"
 # equal-length Series-Series arithmetic still works
 assert (pd.Series([1, 2]) + pd.Series([10, 20])).tolist() == [11, 22], "equal-length Series + Series aligns"
 
@@ -84,9 +88,9 @@ assert hs.tail(-1).tolist() == [2, 3, 4, 5], "Series.tail(-1) drops the first el
 # =================================================================== DUPLICATE COLUMNS: corruption + 2 crash paths
 # (1) Direct construction with a duplicate column name is REJECTED (was silent corruption: the backing
 #     Dict collapsed the two names to one key, losing the first column and fabricating rows).
-assert throws(Function(): return pd.DataFrame([[1, 2], [3, 4]], columns=["a", "a"])), "duplicate column name throws at construction"
+assert throws(Function(): return pd.DataFrame([[1, 2], [3, 4]], columns=["a", "a"]), "DataFrame: duplicate column name a"), "duplicate column name throws at construction"
 # (2) readcsv with a duplicated header column is likewise REJECTED with a clear duplicate-name error.
-assert throws(Function(): return pd.readcsv("a,a,b\n1,2,3")), "readcsv with a duplicate header column throws"
+assert throws(Function(): return pd.readcsv("a,a,b\n1,2,3"), "DataFrame: duplicate column name a"), "readcsv with a duplicate header column throws"
 # (3) merge with a colliding NON-key column suffixes them _x / _y (pandas-style).
 var mL = pd.DataFrame({"id": [1, 2], "v": [10, 20]}, columns=["id", "v"])
 var mR = pd.DataFrame({"id": [1, 2], "v": [100, 200]}, columns=["id", "v"])
@@ -107,12 +111,12 @@ assert resetted.columns == ["v"], "resetindex does NOT restore 'k' as a column (
 # / prod are Series-only and DO NOT exist on a DataFrame (pin this so a future change is noticed).
 var fr = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}, columns=["a", "b"])
 assert fr.sum().tolist() == [6, 15] and fr.count().tolist() == [3, 3], "frame sum/count exist"
-assert throws(Function(): return fr.median()), "DataFrame.median() does NOT exist (Series-only)"
-assert throws(Function(): return fr.variance()), "DataFrame.variance() does NOT exist (Series-only)"
-assert throws(Function(): return fr.prod()), "DataFrame.prod() does NOT exist (Series-only)"
+assert throws(Function(): return fr.median(), "'DataFrame' object has no attribute 'median'"), "DataFrame.median() does NOT exist (Series-only)"
+assert throws(Function(): return fr.variance(), "'DataFrame' object has no attribute 'variance'"), "DataFrame.variance() does NOT exist (Series-only)"
+assert throws(Function(): return fr.prod(), "'DataFrame' object has no attribute 'prod'"), "DataFrame.prod() does NOT exist (Series-only)"
 # DataFrame has NO element-wise arithmetic operators (only Series does) despite the prose 'element-wise'
-assert throws(Function(): return fr + 1), "DataFrame + scalar throws (no frame-level _add_)"
-assert throws(Function(): return fr + fr), "DataFrame + DataFrame throws (no frame-level _add_)"
+assert throws(Function(): return fr + 1, "'DataFrame' has no operator '_add_'"), "DataFrame + scalar throws (no frame-level _add_)"
+assert throws(Function(): return fr + fr, "'DataFrame' has no operator '_add_'"), "DataFrame + DataFrame throws (no frame-level _add_)"
 
 # =================================================================== frame/group reductions: numeric filtering inconsistency
 # sum/mean/min/max/std and apply only touch fully-numeric columns; count touches EVERY column. So the
@@ -149,7 +153,7 @@ assert bag(vcA.index) == bag(["a", "b", "c"]), "valuecounts index covers every v
 var ragShort = pd.readcsv("a,b,c\n1,2\n3,4,5")
 assert ragShort["c"].tolist() == [None, 5], "short CSV row: missing trailing cell -> None"
 # Long row -> extra cells beyond the header now THROW (no silent data loss, like pandas' ParserError).
-assert throws(Function(): return pd.readcsv("a,b\n1,2,3,4\n5,6")), "long CSV row (more fields than the header) throws"
+assert throws(Function(): return pd.readcsv("a,b\n1,2,3,4\n5,6"), "readcsv: row 2 has 4 fields, expected 2"), "long CSV row (more fields than the header) throws"
 # Quoted field with an embedded newline stays one cell / one row.
 var emb = pd.readcsv("a,b\n\"x\ny\",z\np,q")
 assert emb.nrows() == 2, "quoted embedded newline keeps the row intact"
@@ -172,7 +176,7 @@ assert pd.DataFrame().shape() == [0, 0], "bare DataFrame() is [0,0]"
 assert pd.DataFrame().describe().shape() == [0, 0], "describe of an empty frame is [0,0]"
 assert pd.DataFrame().tocsv() == "", "tocsv of an empty frame is empty"
 assert pd.DataFrame([], columns=["a", "b"]).tocsv() == "a,b", "header-only frame tocsv is just the header"
-assert throws(Function(): return pd.DataFrame().rowat(0)), "rowat on an empty frame throws"
+assert throws(Function(): return pd.DataFrame().rowat(0), "index out of range"), "rowat on an empty frame throws"
 # single-cell frame describe: std None, the rest equal to the value
 var one = pd.DataFrame({"v": [5]}, columns=["v"]).describe()
 assert one["v"].tolist()[2] == None, "describe std is None for a single-row frame"
@@ -188,7 +192,7 @@ assert pd.merge(mLeft, mRight, on="id").index == [0, 1], "merge result index is 
 var cc = pd.concat([pd.DataFrame({"a": [1]}, columns=["a"], index=["z"]), pd.DataFrame({"a": [2]}, columns=["a"], index=["z"])])
 assert cc.index == [0, 1], "concat result index is reset to 0..n"
 # merge on a column missing from one side throws cleanly (not a crash)
-assert throws(Function(): return pd.merge(mLeft, pd.DataFrame({"key": [1], "y": [1]}, columns=["key", "y"]), on="id")), "merge on a column absent from the right throws"
+assert throws(Function(): return pd.merge(mLeft, pd.DataFrame({"key": [1], "y": [1]}, columns=["key", "y"]), on="id"), "merge: right frame has no join column 'id'"), "merge on a column absent from the right throws"
 # outer/left/right fill the absent side with None
 var oj = pd.merge(pd.DataFrame([[1, "a"], [3, "c"]], columns=["id", "x"]), pd.DataFrame([[1, "p"], [2, "q"]], columns=["id", "y"]), on="id", how="outer")
 assert oj.nrows() == 3, "outer merge keeps unmatched rows from both sides"

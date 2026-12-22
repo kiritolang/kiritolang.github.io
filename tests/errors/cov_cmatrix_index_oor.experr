@@ -1,1 +1,1 @@
-ComplexMatrix index out of range
+cov_cmatrix_index_oor.ki:1:37: error: ComplexMatrix index out of range

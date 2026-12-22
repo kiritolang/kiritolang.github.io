@@ -1,22 +1,19 @@
 # Regression: a pattern with an enormous number of capture groups (e.g. `"()" * 99000`) turned the
 # Pike VM's per-thread capture-copy into an O(input * program * numGroups) blow-up that hung even on
-# a one-byte subject. The group count is now capped at compile time (before the VM ever runs), so the
-# pathological pattern is rejected instantly instead of hanging.
+# a one-byte subject. The group count is capped at compile time (12-exceptions.md: max 1000), so the
+# pathological pattern is rejected instantly instead of hanging. Boundary: 1000 groups compile and capture,
+# 1001 are refused; a named group counts like any capturing group, a non-capturing one does not.
 var io = import("io")
 var re = import("regex")
-
-# A pattern well under the cap still compiles and captures normally.
-var p = re.compile("()" * 500)
-assert re.search("x", "x") != None, "sanity: search works"
-
-# Over the cap: rejected at COMPILE time with a clear message (and fast — no hang).
-var err = ""
-try:
-    discard re.compile("()" * 2000)
-    err = "NO THROW"
-catch as e:
-    err = String(e)
-assert err != "NO THROW", "over-cap pattern must be rejected"
-assert "too many capture groups" in err, "clear diagnostic"
-
-io.print("regex group cap: OK")
+var attempt = Function(label, f):
+    try:
+        io.print(label, f())
+    catch as e:
+        io.print(label, "->", e)
+var at1000 = re.compile("(a)" * 1000)
+io.print("1000 groups:", at1000.groups, at1000.match("a" * 1000).group(1000), len(at1000.match("a" * 1000).groups()))
+attempt("1001 groups:", Function(): return re.compile("()" * 1001))
+attempt("99000 groups:", Function(): return re.compile("()" * 99000))
+attempt("one-shot search, 1001 groups:", Function(): return re.search("()" * 1001, "x"))
+attempt("1000 named + 1 more:", Function(): return re.compile("(?P<g>x)" + "()" * 1000))
+io.print("non-capturing groups do not count:", re.compile("(?:x)" * 1500 + "(y)").groups)

@@ -1,1 +1,2 @@
-astype: unknown dtype 'int'
+tabular_astype_unknown_dtype.ki", line 4, in <module>
+error: uncaught exception: astype: unknown dtype 'int' (expected 'Integer', 'Float', 'Bool', or 'String')

@@ -5,4 +5,11 @@ str maximum recursion depth exceeded
 hash maximum recursion depth exceeded
 apply maximum recursion depth exceeded
 format maximum recursion depth exceeded
+reduce maximum recursion depth exceeded
+min key maximum recursion depth exceeded
+_lt_ in sorted maximum recursion depth exceeded
+_eq_ in Dict maximum recursion depth exceeded
+_iter_ maximum recursion depth exceeded
+any maximum recursion depth exceeded
+Dict(map) maximum recursion depth exceeded
 still alive

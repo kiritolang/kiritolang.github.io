@@ -19,7 +19,7 @@ int main() {
     CHECK(vm.stringify(n) == "None");
 
     // A handle that names no live slot is rejected, not silently dereferenced.
-    CHECK_THROWS(vm.arena().deref(Handle{999, 0}));
+    CHECK_THROWS_MSG(vm.arena().deref(Handle{999, 0}), "dangling handle");
 
     // Two VMs are fully independent — each owns its own arena.
     KiritoVM vm2;

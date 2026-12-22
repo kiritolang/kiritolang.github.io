@@ -74,7 +74,7 @@ var dseen = []
 for k in d3.keys():
     dseen.append(k)
     discard d3.pop(k)
-assert len(dseen) == 3, "pop during dict iteration visits all original keys"
+assert dseen == ["a", "b", "c"], "pop during dict iteration visits all original keys, in order"
 assert len(d3) == 0, "...the dict ends empty"
 
 # --- SET: add during iteration; the snapshot is fixed ---

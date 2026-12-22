@@ -2,11 +2,13 @@
 # (The HIGH heap-UAF fixes are also pinned under ASan by running this script under the asan ki.)
 var io = import("io")
 
+# Prints the message, so the golden pins why each failure path failed.
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:
@@ -115,14 +117,14 @@ var dd = {}
 assert raises_msg(Function(): return dd.get([9]), "unhashable type 'List'"), "Dict.get names the type"
 
 # --- semver.valid must reject out-of-alphabet prerelease/build identifiers and an empty build
-#     component (a `+` with nothing after it) — these used to silently VALIDATE. Leading zeros in
-#     the numeric core stay tolerated (normalized by Integer()), a deliberate leniency. ---
+#     component (a `+` with nothing after it) — these used to silently VALIDATE. A leading zero in a
+#     number or a numeric prerelease identifier is invalid too (SemVer 2.0); build metadata may have one. ---
 var sv = import("semver")
 assert sv.valid("1.2.3-bet@") == None, "semver rejects '@' in a prerelease identifier"
 assert sv.valid("1.2.3+") == None, "semver rejects an empty build identifier"
 assert sv.valid("1.2.3+bu*ild") == None, "semver rejects '*' in a build identifier"
-assert sv.valid("01.2.3") == "01.2.3", "semver still tolerates a leading-zero core (by design)"
-assert sv.valid("1.2.3-01") == "1.2.3-01", "semver still tolerates a leading-zero numeric prerelease"
+assert sv.valid("01.2.3") == None, "semver rejects a leading-zero core (SemVer 2.0)"
+assert sv.valid("1.2.3-01") == None, "semver rejects a leading-zero numeric prerelease (SemVer 2.0)"
 assert sv.valid("1.0.0-alpha+001") == "1.0.0-alpha+001", "semver tolerates a leading-zero build id"
 
 # --- repr of a String containing the DEL control byte (U+007F) must be \x-escaped, not emitted raw.

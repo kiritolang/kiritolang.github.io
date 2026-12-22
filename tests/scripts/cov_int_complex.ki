@@ -7,13 +7,13 @@ var int = import("int")
 var complex = import("complex")
 var math = import("math")
 var io = import("io")
-
-var threw = Function(f):
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
     try:
-        discard f()
-        return False
+        discard thunk()
     catch as e:
-        return True
+        return String(e)
+    return "no error"
 
 var emsg = Function(f):
     try:
@@ -211,7 +211,7 @@ assert ser.loads(ser.dumps(int.pow(2, 100))) == int.pow(2, 100)
 # ========================================================================================
 
 # reflected-operator rule: Integer + BigInt throws (BigInt must be the left operand)
-assert threw(Function(): return 3 + int.big(2))
+io.print("3 + int.big(2)", "->", failswith(Function(): return 3 + int.big(2)))
 assert "'BigInt'" in emsg(Function(): return 3 + int.big(2))
 # parse errors
 assert "invalid integer literal" in emsg(Function(): return int.big("xyz"))
@@ -337,26 +337,23 @@ assert complex.log10(100).compare(complex.real(2))
 assert complex.sin(0).compare(complex.zero)
 assert complex.cos(0).compare(complex.one)
 assert complex.tan(0).compare(complex.zero)
-# domain-boundary inputs that are VALID and must not throw
-assert threw(Function(): return complex.asin(2)) == False
-assert threw(Function(): return complex.acosh(0)) == False
-assert threw(Function(): return complex.sinh(0)) == False
-assert threw(Function(): return complex.cosh(0)) == False
-assert threw(Function(): return complex.tanh(0)) == False
-assert threw(Function(): return complex.asinh(0)) == False
-assert threw(Function(): return complex.acos(0)) == False
-assert threw(Function(): return complex.atan(0)) == False
-assert threw(Function(): return complex.atanh(0)) == False
-assert threw(Function(): return complex.pow(0, 0)) == False   # 0**0 == 1
+# domain-boundary inputs that are VALID: they return the principal value (expected: CPython's cmath, exactly)
+var H = 1.5707963267948966
+var A = 1.3169578969248166
+for c in [[complex.asin(2), H, A], [complex.acosh(0), 0.0, H], [complex.sinh(0), 0.0, 0.0], [complex.cosh(0), 1.0, 0.0],
+          [complex.tanh(0), 0.0, 0.0], [complex.asinh(0), 0.0, 0.0], [complex.acos(0), H, 0.0], [complex.atan(0), 0.0, 0.0],
+          [complex.atanh(0), 0.0, 0.0], [complex.pow(0, 0), 1.0, 0.0], [complex.asin(-2), -H, A], [complex.acos(2), 0.0, -A],
+          [complex.acosh(-2), A, 3.141592653589793], [complex.atanh(2), 0.5493061443340549, H]]:
+    assert c[0] == complex.of(c[1], c[2]), "principal value " + String(c[0]) + " != " + String(complex.of(c[1], c[2]))
 
 # ========================================================================================
 # complex module — HARDENING (must raise the correct error)
 # ========================================================================================
 
 # reflected-operator rule: a Complex must be the LEFT operand when mixing with a number
-assert threw(Function(): return 2 + complex.Complex(1, 1))
+io.print("2 + complex.Complex(1, 1)", "->", failswith(Function(): return 2 + complex.Complex(1, 1)))
 assert "'Complex'" in emsg(Function(): return 2 + complex.Complex(1, 1))
-assert threw(Function(): return 0 + complex.i)             # even Integer(0) + Complex throws
+io.print("0 + complex.i", "->", failswith(Function(): return 0 + complex.i))
 # unordered: <, <=, >, >= throw
 assert "not ordered" in emsg(Function(): return complex.Complex(1, 0) < complex.Complex(2, 0))
 assert "not ordered" in emsg(Function(): return complex.Complex(1, 0) <= complex.Complex(2, 0))

@@ -1,1 +1,1 @@
-duplicate switch case value
+unit_audit_v113_switch_dup_case_neg_int.ki:7:10: error: duplicate switch case value -1

@@ -1,2 +1,3 @@
 its body cannot be inlined in this version
 it uses a class, a nested function
+inlinefn_class_body.ki:5:10: error: cannot inline InlineFunction 'f': its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture) — use Function

@@ -15,11 +15,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---- P2: join of a non-iterable throws a CLEAN, catchable error (not bad_optional_access) ----
@@ -112,3 +114,7 @@ srf.close()
 discard path.remove(sp, missingok = True)
 
 io.print("r8_regressions: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

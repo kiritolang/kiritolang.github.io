@@ -1,1 +1,3 @@
 r6_hash: 43 checks passed
+threw: md5 expects a String or Bytes
+threw: crc32 expects a String or Bytes

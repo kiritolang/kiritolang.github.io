@@ -1,1 +1,1 @@
-bits: cannot combine u8 and i8; convert one with cast
+bits_kinds_do_not_mix.ki:2:20: error: bits: cannot combine u8 and i8; convert one with cast

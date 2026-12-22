@@ -1,0 +1,3 @@
+# An f-string opened with """ and never closed is reported at its start, as the triple-quoted f-string it is.
+var name = "x"
+var s = f"""value {name}

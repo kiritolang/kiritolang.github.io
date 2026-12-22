@@ -109,16 +109,19 @@ assert re.sub("\\d+", "#", "a1b22c333") == "a#b#c#", "sub with literal"
 assert re.split(",", "a,b,,c") == ["a", "b", "", "c"], "split preserves empty parts"
 
 # --- IGNORECASE / MULTILINE / DOTALL -----------------------------------------
-assert re.search("hello", "Hello World", re.IGNORECASE) != None, "IGNORECASE"
+assert re.search("hello", "Hello World", re.IGNORECASE).group() == "Hello", "IGNORECASE"
+assert re.search("hello", "Hello World") == None, "case matters without IGNORECASE"
 assert re.findall("^\\d+", "1\n2\n3", re.MULTILINE) == ["1", "2", "3"], "MULTILINE"
 assert re.match(".+", "line1\nline2", re.DOTALL).group(0) == "line1\nline2", "DOTALL"
 
 # --- Rejection of unsupported features (backreference, lookaround) -----------
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var threw = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 assert threw(Function(): return re.compile("(a)\\1")), "backreference deliberately rejected"
 assert threw(Function(): return re.compile("(?=x)")), "lookahead deliberately rejected"
@@ -138,3 +141,7 @@ assert re.search("(a*)+", "").groups() == [""], "(a*)+ on empty matches Python"
 assert re.fullmatch("(a)*", "aaa").groups() == ["a"], "(a)* keeps the last iteration, as Python does"
 
 io.print("OK regex_conformance")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

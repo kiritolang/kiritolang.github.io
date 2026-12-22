@@ -16,6 +16,9 @@ int main() {
         vm.runRepl("var counter = 41");
         vm.runRepl("counter = counter + 1");   // references counter from the prior line
         CHECK(vm.stringify(vm.runRepl("counter")) == "42");
+        // An unknown name on a later line is a compile error of that line alone; the earlier bindings stay.
+        CHECK_THROWS_MSG(vm.runRepl("counter + missing"), "name 'missing' is not defined");
+        CHECK(vm.stringify(vm.runRepl("counter")) == "42");
     }
 
     // === embedder-registered globals resolve ===
@@ -31,7 +34,7 @@ int main() {
         try { vm.runSource("var a = 1\nvar b = bad_name\n"); CHECK(false); }
         catch (const KiritoError& e) {
             CHECK(std::string(e.what()).find("bad_name") != std::string::npos);
-            CHECK(e.span.line == 2);
+            CHECK(e.span.line == 2 && e.span.col == 9 && e.file == "<main>");
         }
     }
 

@@ -291,7 +291,7 @@ var sqrtnegfloatthrows = Function():
         discard import("math").sqrt(-1.0)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(sqrtnegfloatthrows())
 
 # ---------------- Random ----------------

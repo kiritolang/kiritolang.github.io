@@ -1,1 +1,1 @@
-circular import detected
+circular_self_import.ki:1:16: error: circular import detected: circular_self_import -> circular_self_import

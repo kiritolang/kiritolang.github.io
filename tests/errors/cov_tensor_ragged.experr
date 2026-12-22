@@ -1,1 +1,1 @@
-nested list is ragged
+cov_tensor_ragged.ki:1:32: error: Tensor: nested list is ragged (rows differ in length)

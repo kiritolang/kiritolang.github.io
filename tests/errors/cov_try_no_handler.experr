@@ -1,1 +1,2 @@
 needs at least one 'catch' or a 'finally'
+cov_try_no_handler.ki:1:1: error: 'try' needs at least one 'catch' or a 'finally'

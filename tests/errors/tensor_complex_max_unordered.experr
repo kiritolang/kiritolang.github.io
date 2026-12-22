@@ -1,1 +1,1 @@
-Float tensors only
+tensor_complex_max_unordered.ki:3:53: error: min/max: Float tensors only (this op is not defined for Complex)

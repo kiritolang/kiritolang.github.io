@@ -50,4 +50,16 @@ try:
 catch as e:
     io.print("any-isinstance:", e)
 
+# --- the failure paths: a return union, an optional, a bad default (checked when the call uses it), three members ---
+var r = Function(x) -> [Integer, None]: return x
+var opt2 = Function(x: [Integer, None]): return x
+var badDefault = Function(x: [Integer, Float] = "s"): return x
+var three = Function(x: [String, List, Dict]): return type(x)
+for thunk in [Function(): return r("s"), Function(): return r(None), Function(): return opt2("s"), Function(): return badDefault(),
+              Function(): return badDefault(1), Function(): return [three("a"), three([]), three({})], Function(): return three(Set())]:
+    try:
+        io.print("ok:", thunk())
+    catch as e:
+        io.print("refused:", e)
+
 io.print("OK spec_union_annotations")

@@ -4,9 +4,16 @@ var io = import("io")
 var regex = import("regex")
 var pat = "(a?)" * 500 + "b"
 var text = "a" * 10000
-for scan in [Function(): return regex.findall(pat, text), Function(): return regex.sub(pat, "", text)]:
+var compiled = regex.compile(pat)
+# fullmatch makes one attempt, at position 0, which stays within the budget and finds no match (None, as in
+# Python); the scans try every position. Every scanning entry point, module-level and on a compiled Regex, and with a callable replacement.
+for scan in [Function(): return regex.findall(pat, text), Function(): return regex.sub(pat, "", text),
+             Function(): return regex.finditer(pat, text), Function(): return regex.split(pat, text),
+             Function(): return regex.fullmatch(pat, text), Function(): return compiled.findall(text),
+             Function(): return compiled.sub(Function(m): return "", text), Function(): return compiled.split(text, 1)]:
     try:
-        discard scan()
-        io.print("no error")
+        io.print("no error:", scan())
     catch as e:
         io.print(e)
+# The budget is per match: the next, cheap pattern still works.
+io.print(regex.findall("a+", "baab"))

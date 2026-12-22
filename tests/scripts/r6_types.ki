@@ -20,11 +20,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # throws(thunk) -> True iff calling thunk() throws (a bare `catch` traps any error).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---------------------------------------------------------------------------------------------
@@ -637,3 +639,7 @@ ok(throws(Function(): return Bare() + Bare()), "missing _add_ throws")
 ok(throws(Function(): return Bare()[0]), "missing _getitem_ throws")
 
 io.print("r6_types: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

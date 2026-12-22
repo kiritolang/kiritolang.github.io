@@ -1,1 +1,1 @@
-unterminated triple-quoted string
+unterminated_triple.ki:1:9: error: unterminated triple-quoted string

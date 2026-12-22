@@ -1,1 +1,3 @@
+print() got an unexpected keyword argument 'bogus'
+type 'Integer' has no attribute 'write'
 OK

@@ -1,1 +1,1 @@
-Tensor index must be Integer
+cov_tensor_index_nonint.ki:1:35: error: Tensor index must be Integer

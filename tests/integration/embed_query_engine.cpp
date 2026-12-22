@@ -1,5 +1,5 @@
 // embed_query_engine.cpp — an in-memory query engine over a table of row Dicts. C++ owns the table
-// (a vector<Handle> of GC-rooted row Dicts) and the filter→project→reduce control loop; Kirito owns
+// (a vector<PinnedHandle> of GC-rooted row Dicts) and the filter→project→reduce control loop; Kirito owns
 // the query LOGIC: a WHERE predicate Function(row: Dict) -> Bool, a projection
 // Function(row: Dict) -> Dict, and an aggregation reducer Function(acc, row: Dict) -> <acc> with a
 // C++-supplied seed.
@@ -27,40 +27,39 @@ class QueryEngine {
 public:
     explicit QueryEngine(KiritoVM& vm) : vm_(vm) {}
 
-    // Build a row Dict and keep its Handle rooted for the engine's lifetime (the table outlives any
-    // single query call, so a bare RootScope per-load would sweep it).
+    // Build a row Dict and pin it for the engine's lifetime: the table outlives any single query call,
+    // and a bare Handle member is not a GC root (nor can a RootScope be a member).
     void load(const Person& p) {
         Dict d(vm_);
         d.set("name", Value(vm_, p.name));
         d.set("age",  Value(vm_, p.age));
         d.set("dept", Value(vm_, p.dept));
-        rows_.push_back(roots_.add(d.handle()));
+        rows_.emplace_back(d);
     }
 
     std::size_t size() const { return rows_.size(); }
 
     // WHERE: run the predicate over every row, return the rows for which it is truthy. A predicate
     // that returns a non-Bool is a programming error in the query — reject it loudly.
-    std::vector<Value> filter(Handle predicate) const {
+    // Value::call roots its arguments and its result, so no raw Handle is held across an allocation.
+    std::vector<Value> filter(const Value& predicate) const {
         std::vector<Value> kept;
-        for (Handle rowH : rows_) {
-            std::array<Handle, 1> args{rowH};
-            Value verdict(vm_, vm_.arena().deref(predicate).call(vm_, args));
+        for (const PinnedHandle& row : rows_) {
+            Value verdict = predicate.call({row.value()});
             if (!verdict.isBool())
                 throw KiritoError("query: WHERE predicate must return a Bool, got '" +
                                   verdict.typeName() + "'");
             if (verdict.asBool("predicate"))
-                kept.push_back(Value(vm_, rowH));
+                kept.push_back(row.value());
         }
         return kept;
     }
 
     // PROJECT: map each row through a projection returning a new Dict (a subset/rename of columns).
-    std::vector<Value> project(const std::vector<Value>& rowsIn, Handle projection) const {
+    std::vector<Value> project(const std::vector<Value>& rowsIn, const Value& projection) const {
         std::vector<Value> out;
         for (const Value& row : rowsIn) {
-            std::array<Handle, 1> args{row.handle()};
-            Value projected(vm_, vm_.arena().deref(projection).call(vm_, args));
+            Value projected = projection.call({row});
             if (!projected.isDict())
                 throw KiritoError("query: projection must return a Dict, got '" +
                                   projected.typeName() + "'");
@@ -70,24 +69,22 @@ public:
     }
 
     // REDUCE: fold the rows with Function(acc, row) -> acc, threading the accumulator from `seed`.
-    Value reduce(const std::vector<Value>& rowsIn, Value seed, Handle reducer) const {
+    Value reduce(const std::vector<Value>& rowsIn, Value seed, const Value& reducer) const {
         Value acc = seed;
-        for (const Value& row : rowsIn) {
-            std::array<Handle, 2> args{acc.handle(), row.handle()};
-            acc = Value(vm_, vm_.arena().deref(reducer).call(vm_, args));
-        }
+        for (const Value& row : rowsIn) acc = reducer.call({acc, row});
         return acc;
     }
 
 private:
-    KiritoVM&           vm_;
-    RootScope           roots_{vm_};   // keeps every loaded row Dict alive for the engine's life
-    std::vector<Handle> rows_;
+    KiritoVM&                 vm_;
+    std::vector<PinnedHandle> rows_;   // every loaded row Dict, alive for the engine's life
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     QueryEngine eng(vm);
     eng.load({"Alice",   34, "eng"});
@@ -99,7 +96,7 @@ int main() {
     CHECK(eng.size() == 6);
 
     // ---- (a) WHERE age >= 30, then COUNT ----
-    Handle adults = compile(R"KI(
+    Value adults = compile(R"KI(
 Function(row) -> Bool:
     return row["age"] >= 30
 )KI");
@@ -108,7 +105,7 @@ Function(row) -> Bool:
     CHECK(grown.size() == 4);
 
     // ---- (b) PROJECT name + dept off the filtered rows ----
-    Handle nameDept = compile(R"KI(
+    Value nameDept = compile(R"KI(
 Function(row) -> Dict:
     return {"name": row["name"], "dept": row["dept"]}
 )KI");
@@ -127,7 +124,7 @@ Function(row) -> Dict:
     CHECK(cards.front().get("dept").asStringRef("dept") == "eng");
 
     // ---- (c) REDUCE: sum of ages over the adults via a Kirito reducer + C++ seed ----
-    Handle sumAges = compile(R"KI(
+    Value sumAges = compile(R"KI(
 Function(acc, row) -> Integer:
     return acc + row["age"]
 )KI");
@@ -140,7 +137,7 @@ Function(acc, row) -> Integer:
     std::vector<Value> everyone;
     {
         // A pass-through predicate to materialize the full table as a row vector.
-        Handle keepAll = compile("Function(row) -> Bool:\n    return True\n");
+        Value keepAll = compile("Function(row) -> Bool:\n    return True\n");
         everyone = eng.filter(keepAll);
     }
     CHECK(everyone.size() == 6);
@@ -149,40 +146,61 @@ Function(acc, row) -> Integer:
 
     // A reducer that builds a per-dept count Dict proves the accumulator can be any value, not just a
     // scalar — Kirito owns the shape of the fold.
-    Handle deptCounts = compile(R"KI(
+    Value deptCounts = compile(R"KI(
 Function(acc, row) -> Dict:
     var d = row["dept"]
     acc[d] = acc.get(d, 0) + 1
     return acc
 )KI");
-    Value counts = eng.reduce(everyone, Value(vm, Dict(vm).handle()), deptCounts);
+    // The seed is the Dict wrapper itself: Value(vm, Dict(vm).handle()) would view a temporary whose root
+    // ends with the full expression.
+    Value counts = eng.reduce(everyone, Dict(vm), deptCounts);
     CHECK(counts.isDict());
     CHECK(counts.get("eng").asInt("eng") == 3);
     CHECK(counts.get("sales").asInt("sales") == 2);
     CHECK(counts.get("ops").asInt("ops") == 1);
+    CHECK(counts.len() == 3);
+
+    // ---- edge: a WHERE that matches nothing gives an empty result, and folding it returns the seed ----
+    {
+        Value nobody = compile("Function(row) -> Bool:\n    return row[\"age\"] > 1000\n");
+        std::vector<Value> none = eng.filter(nobody);
+        CHECK(none.empty());
+        CHECK(eng.project(none, nameDept).empty());
+        Value seed(vm, "seed-not-interned");
+        Value folded = eng.reduce(none, seed, sumAges);
+        CHECK(folded.isString());
+        CHECK(folded.asStringRef("folded") == "seed-not-interned");
+    }
+
+    // ---- an allocated (non-interned) accumulator survives every collection of the fold ----
+    {
+        Value bigSum = eng.reduce(everyone, Value(vm, int64_t{1000000000}), sumAges);
+        CHECK(bigSum.asInt("bigSum") == 1000000212);
+    }
 
     // ---- adversarial: a WHERE predicate that returns a non-Bool must throw ----
     {
-        Handle badPred = compile(R"KI(
+        Value badPred = compile(R"KI(
 Function(row):
     return row["age"]
 )KI");
-        CHECK_THROWS(eng.filter(badPred));
+        CHECK_THROWS_MSG(eng.filter(badPred), "query: WHERE predicate must return a Bool, got 'Integer'");
     }
 
     // ---- adversarial: a projection that returns a non-Dict must throw ----
     {
-        Handle badProj = compile("Function(row):\n    return row[\"name\"]\n");
-        CHECK_THROWS(eng.project(everyone, badProj));
+        Value badProj = compile("Function(row):\n    return row[\"name\"]\n");
+        CHECK_THROWS_MSG(eng.project(everyone, badProj), "query: projection must return a Dict, got 'String'");
     }
 
     // ---- adversarial: a predicate that reads a missing column throws a KeyError from Kirito ----
     {
-        Handle missing = compile(R"KI(
+        Value missing = compile(R"KI(
 Function(row) -> Bool:
     return row["salary"] > 0
 )KI");
-        CHECK_THROWS(eng.filter(missing));
+        CHECK_THROWS_MSG(eng.filter(missing), "key not found: salary");
     }
 
     return RUN_TESTS();

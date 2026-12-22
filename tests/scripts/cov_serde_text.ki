@@ -3,6 +3,13 @@
 # Deltas/silent-errors observed are recorded in .audit/v1.16.1/coverage/findings_serde_text.md.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var json = import("json")
 var csv = import("csv")
 var base64 = import("base64")
@@ -124,7 +131,7 @@ assert "nesting too deep" in emsg(Function(): return json.parse(_deep))
 
 # --- hardening: unserializable values throw -------------------------------------------------
 assert "cannot serialize 'Set' to JSON" in emsg(Function(): return json.stringify(Set([1, 2])))
-assert threw(Function(): return json.stringify(json.parse))     # a Function has no JSON form
+io.print("json.stringify(json.parse)", "->", failswith(Function(): return json.stringify(json.parse)))
 var cyc = [1]
 cyc.append(cyc)
 # NOTE: doc says the cycle message is `cannot serialize '<Type>' to JSON`, but the impl throws
@@ -220,7 +227,7 @@ assert "invalid base64 character" in emsg(Function(): return base64.decode("****
 assert base64.decode("TW Fu") == [77, 97, 110]   # ASCII whitespace is skipped (MIME/PEM)
 assert "lone trailing character" in emsg(Function(): return base64.decode("A"))
 assert "truncated or corrupted" in emsg(Function(): return base64.decode("TW"))
-assert threw(Function(): return base64.decode("!"))
+io.print("base64.decode(\"!\")", "->", failswith(Function(): return base64.decode("!")))
 
 # --- trailing garbage after padding is REJECTED (was a silent error: everything after the first '='
 #     used to be dropped without validation). Now a real character following '=' throws. -----
@@ -262,7 +269,13 @@ assert xml.parse("<a>&lt;&gt;&amp;&quot;&apos;&#65;&#x42;</a>").text == "<>&\"'A
 assert xml.parse("<a>&#x263A;</a>").text == "☺"
 # unknown / malformed / out-of-range entities are kept verbatim (lenient)
 assert xml.parse("<a>&unknown;</a>").text == "&unknown;"
-assert xml.parse("<a>&#9999999;</a>").text == "&#9999999;"
+var xmlrefusal = Function(text):
+    try:
+        discard import("xml").parse(text)
+        return "parsed"
+    catch as e:
+        return e
+assert xmlrefusal("<a>&#9999999;</a>").startswith("xml: the character reference '&#9999999;' names ")
 assert xml.parse("<a>&#xZZ;</a>").text == "&#xZZ;"
 assert xml.parse("<a>bare & amp</a>").text == "bare & amp"   # a bare '&' with no ';' is kept
 

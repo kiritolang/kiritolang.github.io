@@ -13,11 +13,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+# Every failure path prints its message, so the golden pins WHY it failed, not just that it did.
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + e)
         return True
 
 # =========================================================== tensor creation
@@ -90,8 +92,10 @@ ok(throws(Function(): return a + c), "shape mismatch + throws")
 ok(throws(Function(): return a * c), "shape mismatch * throws")
 
 # Division by zero throws
-var zero = tensor.Tensor([0.0, 1.0])
+# The divisor has a's shape, so the throw is the zero divisor, not a broadcasting mismatch.
+var zero = tensor.Tensor([1.0, 0.0, 2.0])
 ok(throws(Function(): return a / zero), "div by zero in element-wise / throws")
+ok(throws(Function(): return a / 0.0), "div by a scalar zero throws")
 ok(throws(Function(): return b // tensor.zeros([3])), "floor-div by zero throws")
 ok(throws(Function(): return b % tensor.zeros([3])), "modulo by zero throws")
 

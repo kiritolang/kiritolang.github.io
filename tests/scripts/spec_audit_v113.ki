@@ -3,11 +3,13 @@
 # under `--gc-threshold 1` (per-alloc GC soak) with ASan; here we pin their observable behaviour too.)
 var io = import("io")
 
+# Prints the message, so the golden pins why each failure path failed.
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 
 # --- A03-1: a nested function's parameter default captures the ENCLOSING function's local ---
@@ -100,7 +102,13 @@ assert pd.merge(ml, mr, "k", "left").nrows() == 2, "A25-2: NaN merge key non-mat
 
 # --- A26-1: an XML surrogate numeric entity is kept verbatim, never crashes the lenient parser ---
 var xml = import("xml")
-assert xml.fromstring("<x>&#xD800;</x>").text == "&#xD800;", "A26-1: surrogate entity kept verbatim"
+var xmlrefusal = Function(text):
+    try:
+        discard import("xml").parse(text)
+        return "parsed"
+    catch as e:
+        return e
+assert xmlrefusal("<x>&#xD800;</x>").startswith("xml: the character reference '&#xD800;' names "), "A26-1: surrogate entity refused (XML 1.0 forbids it)"
 
 # --- A26-2: partial `>`/`<=` comparators round up per node-semver (>1 -> >=2.0.0, <=1 -> <2.0.0) ---
 var sv = import("semver")

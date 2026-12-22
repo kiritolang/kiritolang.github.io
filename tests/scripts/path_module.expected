@@ -1,1 +1,25 @@
 path_module: 127 checks passed
+threw: join expected at least one path component
+threw: join expected String, got 'Integer'
+threw: join expected String, got 'None'
+threw: join expected String, got 'List'
+threw: path expected String, got 'Integer'
+threw: path expected String, got 'None'
+threw: path expected String, got 'List'
+threw: getsize: '<tmp>/kirito_path_module_scratch/does_not_exist_zzz.txt': No such file or directory
+threw: getsize: '<tmp>/kirito_path_module_scratch': Is a directory
+threw: path expected String, got 'Integer'
+threw: path expected String, got 'None'
+threw: mkdir: '<tmp>/kirito_path_module_scratch/mk' already exists (pass existok = True to ignore)
+threw: path expected String, got 'Integer'
+threw: remove: '<tmp>/kirito_path_module_scratch/mk/file.txt' does not exist (pass missingok = True to ignore)
+threw: remove: '<tmp>/kirito_path_module_scratch/mk': <os error>
+threw: rmtree: '<tmp>/kirito_path_module_scratch/mk' does not exist (pass missingok = True to ignore)
+threw: rename: '<tmp>/kirito_path_module_scratch/no_such_zzz' -> '<tmp>/kirito_path_module_scratch/rb.txt': <os error>
+threw: module 'io' has no member 'dirname'
+threw: module 'io' has no member 'exists'
+threw: module 'io' has no member 'mkdir'
+threw: module 'io' has no member 'remove'
+threw: module 'io' has no member 'getcwd'
+threw: module 'io' has no member 'listdir'
+threw: module 'sys' has no member 'joinpath'

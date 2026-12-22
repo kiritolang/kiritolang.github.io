@@ -3,11 +3,13 @@
 # enumerate are opaque one-pass-per-iteration iterators (type() is their name, not List; not indexable).
 var io = import("io")
 
+# Every failure path prints its message, so the golden pins why it failed.
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + e)
         return True
 
 # --- range: lazy but backward-compatible ---

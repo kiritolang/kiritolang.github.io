@@ -47,12 +47,11 @@ assert String([Named("a"), Named("b")]) == "[Named(a), Named(b)]", "_str_ used w
 class Bare:
     var _init_ = Function(self): pass
 assert String(Bare()) == "<Bare object>", "default str is <ClassName object>"
-# DISCREPANCY-PIN: docs say _str_ "Returns a String", but a non-String return does NOT throw —
-# the returned value is recursively stringified instead. Pin the ACTUAL (silent) behaviour.
+# A _str_ that returns a non-String: the value is stringified in turn (09-types.md, special-method table).
 class StrInt:
     var _init_ = Function(self): pass
     var _str_ = Function(self): return 42
-assert String(StrInt()) == "42", "PIN: non-String _str_ return is stringified, not rejected"
+assert String(StrInt()) == "42", "a non-String _str_ return is stringified in turn"
 
 # ============================================================ arithmetic dunders
 class Num:
@@ -348,7 +347,7 @@ class SubSecret(Secret):
 assert SubSecret().peek() == 42, "private member readable from subclass method"
 # From OUTSIDE any method -> access raises
 assert raises_msg(Function(): return Secret()._token, "cannot access private member '_token'"), "private read outside raises"
-assert raises(Function(): Secret()._token = 1), "private write outside raises"
+assert raises_msg(Function(): Secret()._token = 1, "cannot access private member '_token' of 'Secret' outside its class"), "private write outside raises"
 # A dunder (_name_) is NOT private
 assert String(Named("q")) == "Named(q)", "dunder (double underscore-bounded) is not private"
 

@@ -1,0 +1,35 @@
+# Not a golden (it has no .expected): goldens whose boolean throws()-helper records each error it caught print the
+# record through report(), so the .expected pins WHICH error every throws()-check got, not only that one was thrown.
+# The text is made the same on every run and platform: this run's temporary directory reads <tmp>, and the reason
+# the operating system gives for a failed system call, where it differs between Linux and Windows ("Directory not
+# empty" and "Access denied"), reads <os error>. The operation and the names it was given stay pinned.
+var io = import("io")
+var path = import("path")
+var regex = import("regex")
+
+# The operating-system reasons the throws()-checks meet whose wording is not the same on every platform, and the
+# operations whose reason differs although the cause is the same (a missing source of rename: "Input/output error"
+# under Wine; a missing program: "File not found" on Windows): their whole reason reads <os error>.
+var osReasons = ["Directory not empty", "Access denied", "Transport endpoint is not connected", "Broken pipe",
+                 "Connection refused"]
+var osReasonOf = ["rename: ", "failed to start "]
+
+var portable = Function(message, tempdir):
+    var text = message.replace(tempdir, "<tmp>")
+    for operation in osReasonOf:
+        if text.startswith(operation):
+            return text[0:text.rfind("': ") + 2] + " <os error>"
+    for reason in osReasons:
+        text = text.replace(reason, "<os error>")
+    return regex.sub(r"winsock error [0-9]+", "<os error>", text)
+
+# A run of the same message (a check repeated in a loop) prints once, with its count.
+var report = Function(messages):
+    var tempdir = path.gettempdir()
+    var i = 0
+    while i < len(messages):
+        var j = i + 1
+        while j < len(messages) and messages[j] == messages[i]:
+            j = j + 1
+        io.print("threw:" if j == i + 1 else f"threw {j - i} times:", portable(messages[i], tempdir))
+        i = j

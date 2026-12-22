@@ -16,7 +16,8 @@ var threw = False
 try:
     discard readBeforeInit          # declared below, read here
     var readBeforeInit = 1
-catch:
+catch as e:
+    io.print(e)
     threw = True
 check("module read-before-init", threw)
 
@@ -25,7 +26,8 @@ var threw2 = False
 try:
     discard len                      # 'len' is a module var (below), shadows builtin; unassigned here
     var len = 5
-catch:
+catch as e:
+    io.print(e)
     threw2 = True
 check("shadow-builtin read-before-init", threw2)
 
@@ -34,7 +36,8 @@ var threw3 = False
 try:
     rebindBeforeInit = 9             # rebind of a not-yet-declared module var
     var rebindBeforeInit = 1
-catch:
+catch as e:
+    io.print(e)
     threw3 = True
 check("module rebind-before-init", threw3)
 

@@ -43,6 +43,8 @@ int main() {
         vm.collectGarbage();
         CHECK(vm.stringify(h) == "raw");                             // survived while pinned
         vm.unpinHandle(h);
+        vm.collectGarbage();
+        CHECK(!vm.arena().holds(h));                                 // and goes once unpinned
     }
 
     // ===== RootScope protects intermediates for its lifetime =====
@@ -100,6 +102,8 @@ while i < 100000:
         vm.collectGarbage();
         CHECK(vm.stringify(h) == "multi");                          // still pinned once
         vm.unpinHandle(h);
+        vm.collectGarbage();
+        CHECK(!vm.arena().holds(h));                                // the matching unpin released it
     }
 
     // ===== GENERATIONAL: a minor promotes survivors; an old object outlives a minor but not a major =====
@@ -115,7 +119,7 @@ while i < 100000:
         vm.minorCollect();                      // a minor never touches the old generation
         CHECK(vm.stringify(h) == "survivor");
         vm.collectGarbage();                    // a major reclaims it
-        CHECK_THROWS(vm.arena().deref(h));
+        CHECK_THROWS_MSG(vm.arena().deref(h), "dangling handle (stale generation)");
     }
 
     // ===== GENERATIONAL: a cycle spanning both generations is reclaimed by a major, not leaked =====

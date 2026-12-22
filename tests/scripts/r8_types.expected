@@ -1,1 +1,38 @@
 r8_types: 237 checks passed
+threw 3 times: empty separator
+threw: format: sign not allowed in string format specifier
+threw: format: precision not allowed for integer type 'd'
+threw: format: ',' not allowed with format type 'x'
+threw 2 times: format type 'd' needs an Integer
+threw: unknown format type 'Q'
+threw: rjust: width must be non-negative, got -5
+threw: center fill must be a single character
+threw: ljust fill must be a single character
+threw: rjust expects an Integer width
+threw: ljust expects an Integer width
+threw: String apply: result must be a String
+threw: join requires a String
+threw: join expects an iterable, got 'Integer'
+threw: type 'String' has no attribute 'rsplit'
+threw: type 'String' has no attribute 'casefold'
+threw: type 'String' has no attribute 'format_map'
+threw: Bytes(): an encoding applies only to a String, got List
+threw: Bytes(): an encoding applies only to a String, got Integer
+threw: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
+threw: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Bool'
+threw: Bytes() list elements must be Integers
+threw 2 times: fromhex: non-hex digit
+threw 6 times: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw: 'in <Bytes>' requires an Integer byte or a Bytes, not 'String'
+threw: type 'Bytes' does not support the binary operator '<' with 'List'
+threw: type 'Set' does not support the binary operator '-' with 'List'
+threw: type 'Set' does not support the binary operator '<' with 'List'
+threw: type 'Set' does not support the binary operator '<=' with 'List'
+threw 5 times: unhashable type 'List'
+threw: boom
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: type 'Integer' does not support the binary operator '<' with 'Bool'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: popitem: dictionary is empty
+threw 2 times: update: each pair must have exactly 2 elements (key, value)
+threw: split() got an unexpected keyword argument 'seperator'

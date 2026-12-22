@@ -1,1 +1,2 @@
+True + 1 is a type error -> type 'Bool' does not support the binary operator '+' with 'Integer'
 cov scalars/str/bytes: all passed

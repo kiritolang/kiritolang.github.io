@@ -1,1 +1,67 @@
 r10_types: 416 checks passed
+threw: type 'None' has no attribute 'foo'
+threw: type 'Bool' does not support the binary operator '+' with 'Integer'
+threw: type 'Integer' does not support the binary operator '+' with 'Bool'
+threw: type 'Bool' does not support the binary operator '*' with 'Integer'
+threw: division by zero
+threw: integer division by zero
+threw: integer modulo by zero
+threw: zero cannot be raised to a negative power
+threw: compare() expects a number, not 'String'
+threw: type 'Integer' has no attribute 'foo'
+threw 2 times: a negative base cannot be raised to a fractional power
+threw 2 times: substring not found
+threw: type 'String' does not support item assignment
+threw: can only concatenate String to String, not 'Integer'
+threw: can only repeat String by an Integer
+threw: index out of range
+threw: 'in <String>' requires a String, not 'Integer'
+threw: format field must be an index
+threw: format index out of range
+threw: empty separator
+threw: type 'String' has no attribute 'rsplit'
+threw 2 times: Bytes() element out of range (0..255)
+threw: Bytes index out of range
+threw: can only concatenate Bytes to Bytes, not 'String'
+threw: type 'Bytes' does not support item assignment
+threw: 'ascii' codec can't decode byte 0xc8
+threw: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+threw: fromhex: odd-length hex string
+threw: fromhex: non-hex digit
+threw: pop from empty List
+threw: remove: value not in List
+threw: index: value not in List
+threw: index out of range
+threw: can only concatenate List to List, not 'Integer'
+threw: type 'List' does not support the binary operator '<' with 'Integer'
+threw: type 'List' takes exactly one index
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw 2 times: unhashable type 'List'
+threw: type 'Set' does not support the binary operator '-' with 'List'
+threw: type 'Set' does not support the binary operator '<' with 'List'
+threw: remove: value not in Set
+threw: pop from an empty Set
+threw: unhashable type 'List'
+threw: Dict has no key 'z'
+threw: pop: key not found
+threw: key not found: z
+threw: popitem: dictionary is empty
+threw 2 times: unhashable type 'List'
+threw: update: each pair must have exactly 2 elements (key, value)
+threw: boom
+threw: cannot access private member '_balance' of 'Account' outside its class
+threw: 'Plain' has no operator '_add_'
+threw: 'Plain' has no operator '_sub_'
+threw: 'Plain' has no operator '_mul_'
+threw: 'Plain' has no operator '_div_'
+threw: 'Plain' has no operator '_neg_'
+threw: 'Plain' has no operator '_lt_'
+threw: 'Plain' object is not indexable
+threw: 'Plain' does not support item assignment
+threw: 'Plain' has no length
+threw: 'Plain' object is not callable
+threw: 'Plain' does not support 'in'
+threw: type 'Plain' is not iterable
+threw: type 'Integer' does not support the binary operator '*' with 'Scale'
+threw: type 'Slice' does not support the binary operator '*' with 'Integer'
+threw 2 times: unhashable type 'Keyish'

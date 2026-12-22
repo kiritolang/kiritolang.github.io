@@ -1,1 +1,1 @@
-does not exist
+path_remove_missing.ki:2:12: error: remove: '/no/such/kirito/file/zzz.txt' does not exist (pass missingok = True to ignore)

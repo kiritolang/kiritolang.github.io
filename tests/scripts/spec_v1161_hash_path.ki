@@ -25,11 +25,11 @@ assert path.join("a", "/abs", "c") == "/abs/c", "path join absolute reset"
 assert path.basename("/a/b/c.ki") == "c.ki" and path.dirname("/a/b/c.ki") == "/a/b", "path base/dirname"
 assert path.splitext("f.tar.gz") == ["f.tar", ".gz"], "path splitext"
 assert path.splitext("noext") == ["noext", ""], "path splitext no ext"
-var pjthrew = False
+var pjthrew = ""
 try:
     discard path.join()
-catch:
-    pjthrew = True
-assert pjthrew, "path.join() with zero args throws"
+catch as e:
+    pjthrew = e
+assert pjthrew == "join expected at least one path component", "path.join() with zero args throws"
 
 io.print("v1.16.1 hash/path: all passed")

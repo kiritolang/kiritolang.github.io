@@ -1,1 +1,1 @@
-'C' object has no attribute '_enter_'
+surf_exc_09.ki:5:1: error: 'C' object has no attribute '_enter_'

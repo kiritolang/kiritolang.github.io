@@ -1,1 +1,4 @@
 OK string_type
+threw: join requires a String
+threw: levenshtein: the List must contain only Strings
+threw: levenshtein expects a String or a List of Strings

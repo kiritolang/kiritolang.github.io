@@ -32,10 +32,10 @@ assert String([]) == "[]" and String([1]) == "[1]" and String([1, 2, 3]) == "[1,
 assert String([[1, 2], [3]]) == "[[1, 2], [3]]", "nested list repr"
 assert String({"a": 1}) == "{'a': 1}", "single-key dict repr (key quoted)"
 assert String({}) == "{}", "empty dict repr"
-# set repr is unordered; check shape rather than exact order
-assert String(Set()) == "Set()" or String(Set()) == "{}", "empty set repr"
-var sr = String({1, 2, 3})
-assert sr[0] == "{" and sr[len(sr) - 1] == "}" and "1" in sr and "2" in sr and "3" in sr, "set repr shape"
+# A Set is insertion-ordered (09-types.md), so its repr is exact; the empty one is Set(), as {} is a Dict.
+assert String(Set()) == "Set()", "empty set repr"
+assert String({3, 1, 2}) == "{3, 1, 2}", "set repr in insertion order"
+assert String({"b", "a"}) == "{'b', 'a'}", "set of Strings quotes its elements"
 
 # --- print joins with spaces, ends with newline (captured) ---
 var cap = io.BytesIO()

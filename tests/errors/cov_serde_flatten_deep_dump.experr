@@ -1,1 +1,1 @@
-too deeply nested to dump
+cov_serde_flatten_deep_dump.ki:5:16: error: structure too deeply nested to dump

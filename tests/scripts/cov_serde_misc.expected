@@ -1,3 +1,5 @@
+truncated valid blob throws -> truncated dump data
+leading dash rejected -> invalid version '-1.2.3': need MAJOR.MINOR.PATCH
 usage: <name> [--count VALUE] [--rate VALUE] [--mode VALUE] [--out VALUE] [--loud]
 
 greeter

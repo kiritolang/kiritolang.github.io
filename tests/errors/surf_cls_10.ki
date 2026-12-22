@@ -1,9 +1,9 @@
-# privacy is per class-chain: a sibling class cannot read another's _hidden
-class Base:
+# a plain function defined outside every class has no access to a private member, even when it is called from a method
+class Account:
     var _init_ = Function(self):
-        self._hidden = 1
-class Derived:
-    var _init_ = Function(self):
-        self._hidden = 2
-var d = Derived()
-discard d._hidden
+        self._balance = 1
+    var audit = Function(self):
+        return peek(self)
+var peek = Function(o):
+    return o._balance
+discard Account().audit()

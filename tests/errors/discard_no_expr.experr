@@ -1,1 +1,2 @@
 expected an expression
+discard_no_expr.ki:1:8: error: expected an expression

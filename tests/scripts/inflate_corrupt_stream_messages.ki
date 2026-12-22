@@ -1,5 +1,6 @@
 # Each corrupt stream reaches one decoder check that no other golden reaches by its message. CPython's zlib
-# rejects every one of them too (its verdict is in the comment); the text is Kirito's own.
+# rejects every one of them too (its verdict is in the comment); the text is Kirito's own. The last two
+# streams are good ones, for contrast.
 var io = import("io")
 var zlib = import("zlib")
 var gzip = import("gzip")
@@ -15,7 +16,20 @@ var streams = [
     ["repeat past the table end", "05c001090000000090ffff01"],         # invalid bit length repeat
     ["bits outside a one-code table", "05c001090000000090ffaf150000"], # invalid literal/length code
     ["block type 3", "07"],                                            # invalid block type
-    ["stored lengths not complements", "010500fafe68656c6c6f"]]        # invalid stored block lengths
+    ["stored lengths not complements", "010500fafe68656c6c6f"],        # invalid stored block lengths
+    # the first byte holds BFINAL (bit 0) and BTYPE (bits 1-2); the next four moved from the C++ test
+    # test_compress_hash_deep.cpp, which called the same inflate directly
+    ["distance 1 before any output", "0302"],                         # invalid distance too far back
+    ["cut inside the first fixed code", "03"],                         # cut short (eof stays False)
+    ["stored LEN/NLEN cut short", "0105"],                             # cut short
+    ["stored LEN 5 with 1 byte", "010500faff41"],                      # cut short, b'A' so far
+    ["no bytes at all", ""],                                           # cut short
+    ["incomplete dynamic code lengths", "0500faff41"],                 # invalid code lengths set
+    ["a non-final stored block, then nothing", "000500faff4142434445"],  # cut short after b'ABCDE'
+    ["empty final stored block, then a byte", "010000ffff00"],         # unused data b'\x00'
+    ["final stored block of 5, then a byte", "010500faff4142434445ff"],  # unused data b'\xff'
+    ["final stored block of 5", "010500faff4142434445"],               # b'ABCDE'
+    ["empty final stored block", "010000ffff"]]                        # b''
 for s in streams:
     attempt(s[0], Function(): return zlib.inflate(fromhex(s[1])))
 var z = zlib.compress(Bytes("hello"))

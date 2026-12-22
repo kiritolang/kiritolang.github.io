@@ -7,7 +7,7 @@ var show = Function(label, f):
     try:
         io.print(label, "->", f())
     catch as e:
-        io.print(label, "!!", String(e).startswith("einsum"))
+        io.print(label, "!!", e)
 show("...", Function(): return T.einsum("...", T.ones([2, 2, 2])))
 show("...->", Function(): return T.einsum("...->", T.ones([2, 2, 2])))
 show("i-j", Function(): return T.einsum("i-j", T.ones([2, 2, 2])))

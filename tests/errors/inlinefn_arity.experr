@@ -1,1 +1,2 @@
 function takes at most 1 positional argument(s) but 2 given
+inlinefn_arity.ki:1:38: error: function takes at most 1 positional argument(s) but 2 given

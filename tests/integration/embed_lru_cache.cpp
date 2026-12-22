@@ -8,6 +8,7 @@
 // Flow on insert: C++ (store) → if over capacity → Kirito (pick victim index) → C++ (validate index,
 // erase entry).
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -27,8 +28,10 @@ struct Entry {
 
 class Cache {
 public:
+    // The cache calls the policy long after construction, so it pins it (a bare Handle member is
+    // invisible to the collector).
     Cache(KiritoVM& vm, std::size_t capacity, Handle policy)
-        : vm_(vm), capacity_(capacity), policy_(policy) {}
+        : vm_(vm), capacity_(capacity), policy_(vm, policy) {}
 
     // Insert or update. On a fresh insert that overflows capacity, ask the Kirito policy which
     // existing entry to evict.
@@ -79,7 +82,7 @@ private:
             d.set("value", Value(vm_, e.value));
             d.set("hits",  Value(vm_, e.hits));
             d.set("age",   Value(vm_, e.age));
-            es.push(Value(vm_, d.handle()));
+            es.push(d);
         }
         std::array<Handle, 1> args{rs.add(es.handle())};
         Value idxV(vm_, rs.add(vm_.arena().deref(policy_).call(vm_, args)));
@@ -96,18 +99,20 @@ private:
 
     KiritoVM&          vm_;
     std::size_t        capacity_;
-    Handle             policy_;
+    PinnedHandle       policy_;
     std::vector<Entry> entries_;
     int64_t            clock_ = 0;
 };
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted; each Cache pins its own copy of the policy.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // ---- Policy: LRU — the least-recently-used entry has the SMALLEST "age" (age is a logical
     //      clock bumped on every insert/use). Return the index of the smallest "age".
-    Handle lru = compile(R"KI(
+    Value lru = compile(R"KI(
 Function(entries):
     var victim = 0
     var best = entries[0]["age"]
@@ -122,7 +127,7 @@ Function(entries):
 
     // ---- Policy: LFU — evict the entry with the SMALLEST "hits" (least frequently used). Ties are
     //      broken toward the earlier index (first seen), matching a first-wins scan.
-    Handle lfu = compile(R"KI(
+    Value lfu = compile(R"KI(
 Function(entries):
     var victim = 0
     var best = entries[0]["hits"]
@@ -191,50 +196,50 @@ Function(entries):
 
     // ================= Adversarial: out-of-range index rejected by C++ =================
     {
-        Handle badIdx = compile(R"KI(
+        Value badIdx = compile(R"KI(
 Function(entries):
     return 999
 )KI");
         Cache c(vm, 2, badIdx);
         c.put("a", 1);
         c.put("b", 2);
-        CHECK_THROWS(c.put("c", 3));          // overflow triggers eviction -> bad index throws
+        CHECK_THROWS_MSG(c.put("c", 3), "cache: eviction index 999 out of range");
     }
 
     // ================= Adversarial: negative index rejected =================
     {
-        Handle negIdx = compile(R"KI(
+        Value negIdx = compile(R"KI(
 Function(entries):
     return -1
 )KI");
         Cache c(vm, 2, negIdx);
         c.put("a", 1);
         c.put("b", 2);
-        CHECK_THROWS(c.put("c", 3));
+        CHECK_THROWS_MSG(c.put("c", 3), "cache: eviction index -1 out of range");
     }
 
     // ================= Adversarial: non-Integer return rejected =================
     {
-        Handle notInt = compile(R"KI(
+        Value notInt = compile(R"KI(
 Function(entries):
     return "evict-me-please"
 )KI");
         Cache c(vm, 2, notInt);
         c.put("a", 1);
         c.put("b", 2);
-        CHECK_THROWS(c.put("c", 3));          // String, not Integer -> throws
+        CHECK_THROWS_MSG(c.put("c", 3), "cache: eviction policy must return an Integer, got 'String'");
     }
 
     // ================= Adversarial: Float return rejected (must be Integer) =================
     {
-        Handle floatIdx = compile(R"KI(
+        Value floatIdx = compile(R"KI(
 Function(entries):
     return 0.0
 )KI");
         Cache c(vm, 2, floatIdx);
         c.put("a", 1);
         c.put("b", 2);
-        CHECK_THROWS(c.put("c", 3));          // Float is not an Integer index
+        CHECK_THROWS_MSG(c.put("c", 3), "cache: eviction policy must return an Integer, got 'Float'");
     }
 
     return RUN_TESTS();

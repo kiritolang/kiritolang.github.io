@@ -4,11 +4,13 @@
 var hash = import("hash")
 var io = import("io")
 
+# Prints the message, so the golden pins why each failure path failed.
 var raises = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 var raises_msg = Function(fn, needle) -> Bool:
     try:

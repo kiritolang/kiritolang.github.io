@@ -33,11 +33,16 @@ assert permsorted == pop, "sample(k == n) is a permutation of the population"
 
 # --- randrange with a negative step: descending, and every draw is a member of range(10,0,-2) ---
 var descmembers = Set([10, 8, 6, 4, 2])
+var descseen = Set()
 var i = 0
 while i < 400:
     var d = r.randrange(10, 0, -2)
     assert d in descmembers, "randrange(10,0,-2) yields a descending member"
+    descseen.add(d)
     i = i + 1
+assert descseen == descmembers, "randrange(10,0,-2) reaches every member, 0 never"
+assert r.randrange(10, 9, -5) == 10 and r.randrange(5, 6) == 5, "a one-member range gives that member"
+assert r.randint(7, 7) == 7, "randint over one value"
 
 # --- uniform with reversed bounds still returns a value within [lo, hi] ---
 var j = 0

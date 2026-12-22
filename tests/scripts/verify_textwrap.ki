@@ -73,13 +73,13 @@ assert tw.dedent("  \n  ") == "\n", "dedent normalizes whitespace-only lines wit
 
 # ============================================================ HARDENING / silent probes
 # non-String input has no .split -> raises
-assert raises(Function(): return tw.wrap(123, 10)), "wrap non-String raises"
-assert raises(Function(): return tw.fill(123, 10)), "fill non-String raises"
-assert raises(Function(): return tw.dedent(123)), "dedent non-String raises"
-assert raises(Function(): return tw.indent(123, "> ")), "indent non-String text raises"
+assert raises_msg(Function(): return tw.wrap(123, 10), "argument 'text' must be String, got Integer"), "wrap non-String raises"
+assert raises_msg(Function(): return tw.fill(123, 10), "argument 'text' must be String, got Integer"), "fill non-String raises"
+assert raises_msg(Function(): return tw.dedent(123), "argument 'text' must be String, got Integer"), "dedent non-String raises"
+assert raises_msg(Function(): return tw.indent(123, "> "), "argument 'text' must be String, got Integer"), "indent non-String text raises"
 # indent concatenates prefix + line, so a non-String prefix raises (String + Integer unsupported)
-assert raises(Function(): return tw.indent("a", 5)), "indent non-String prefix raises"
+assert raises_msg(Function(): return tw.indent("a", 5), "argument 'prefix' must be String, got Integer"), "indent non-String prefix raises"
 # indent requires a prefix argument (no default)
-assert raises(Function(): return tw.indent("a")), "indent missing prefix raises"
+assert raises_msg(Function(): return tw.indent("a"), "indent() missing required argument 'prefix'"), "indent missing prefix raises"
 
 io.print("OK textwrap")

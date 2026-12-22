@@ -1,1 +1,2 @@
 swapaxes axis out of range
+cov_tensor_swapaxes_oor.ki:1:47: error: swapaxes axis out of range

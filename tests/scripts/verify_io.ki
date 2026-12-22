@@ -256,7 +256,7 @@ assert raises_msg(Function(): return io.originalstdout.write(65), "write expects
 assert raises_msg(Function(): return io.BytesIO([1, 2]), "initial must be a String or Bytes, got 'List'"), "BytesIO bad initial raises"
 # BytesIO.read of a non-Integer, non-None size throws (not a silent read-all).
 var bh = io.BytesIO("abc")
-assert raises(Function(): return bh.read("x")), "BytesIO.read non-Integer size raises"
+assert raises_msg(Function(): return bh.read("x"), "read expected Integer, got 'String'"), "BytesIO.read non-Integer size raises"
 
 # ============================================================ SILENT-error probes (should NOT raise)
 # read(negative n) is treated as read-all (documented: only n>=0 caps), not an error.

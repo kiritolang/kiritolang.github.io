@@ -1,1 +1,23 @@
 r8_kimods_a: 458 checks passed
+threw: r for permutations() must be non-negative
+threw: type 'None' does not support the binary operator '+' with 'Integer'
+threw: unhashable type 'List'
+threw: 'deque' does not support 'in'
+threw 2 times: pop from an empty deque
+threw: 'Counter' object has no attribute 'pop'
+threw: 'Counter' object has no attribute 'keys'
+threw: 'Counter' object has no attribute 'values'
+threw: mean requires at least one data point
+threw: variance requires at least two data points
+threw: quantiles requires at least two data points
+threw: quantiles: n must be at least 1
+threw: module 'statistics' has no member 'fmean'
+threw: module 'statistics' has no member 'geometric_mean'
+threw: module 'statistics' has no member 'median_grouped'
+threw: statistics: the data must be numbers, got a String
+threw: nlargest() got an unexpected keyword argument 'key'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: module 'bisect' has no member 'bisect_left'
+threw: bisectleft() takes at most 2 positional argument(s) but 4 given
+threw: no such enum member: ZZ
+threw: no such enum value: 99

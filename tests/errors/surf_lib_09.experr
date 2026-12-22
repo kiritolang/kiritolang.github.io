@@ -1,1 +1,1 @@
-lookbehind
+surf_lib_09.ki:3:18: error: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)

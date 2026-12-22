@@ -1,1 +1,1 @@
-constant scalar
+unit_switch_nonscalar_label.ki:2:10: error: a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)

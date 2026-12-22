@@ -1,1 +1,2 @@
 r9_io_err: 54 checks passed
+threw: could not open file '<tmp>/r9_io_test/__no_such__.txt': No such file or directory

@@ -1,1 +1,1 @@
-matmul: inner dimensions differ
+cov_tensor_matmul_innerdim.ki:2:30: error: matmul: inner dimensions differ

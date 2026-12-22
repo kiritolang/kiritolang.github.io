@@ -1,1 +1,16 @@
+index/values length mismatch throws -> Series: index length does not match values length
+iat out of range throws -> index out of range
+ragged columns throw -> DataFrame: all columns must have the same length
+Integer data throws -> DataFrame: data must be a Dict of columns or a List of rows
+String data throws -> DataFrame: data must be a Dict of columns or a List of rows
+missing column throws -> Dict has no key 'nope'
+missing column in subset throws -> Dict has no key 'missing'
+new column wrong length throws -> DataFrame: new column length must match row count
+unknown reducer throws -> agg: unknown reduction 'BOGUS' for column 'v' (expected sum/mean/min/max/std/count/median)
+groupby missing column throws -> Dict has no key 'nope'
+merge on a missing key throws -> merge: left frame has no join column 'missing'
+astype rejects an unknown dtype -> astype: unknown dtype 'int' (expected 'Integer', 'Float', 'Bool', or 'String')
+DataFrame bad index len throws -> DataFrame: index length 2 does not match row count 3
+agg rejects an unknown reduction -> agg: unknown reduction 'nonsense' for column 'v' (expected sum/mean/min/max/std/count/median)
+agg rejects an unknown column -> agg: unknown column 'nosuch'
 OK audit-tabular

@@ -8,6 +8,16 @@ try:
     io.print("accepted 256 MiB + 1")
 catch as e:
     io.print("256 MiB + 1:", e)
+# Exactly the cap is accepted, and is then full: one more byte by write is refused and leaves it as it was.
+var atCap = io.BytesIO(full)
+io.print("256 MiB:", atCap.size() == 256 * 1024 * 1024, atCap.tell())
+atCap.seek(0, 2)
+try:
+    discard atCap.write("a")
+    io.print("wrote past the cap")
+catch as e:
+    io.print("write past the cap:", e, atCap.size() == 256 * 1024 * 1024)
+atCap = None
 full = None
 var b = io.BytesIO("é")
 io.print(len(b), b.tell(), b.getvalue())

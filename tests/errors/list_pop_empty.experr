@@ -1,1 +1,1 @@
-pop from empty List
+list_pop_empty.ki:1:15: error: pop from empty List

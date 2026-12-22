@@ -1,1 +1,1 @@
-Matrix dimensions must be non-negative
+cov_matrix_ctor_negdim.ki:1:32: error: Matrix dimensions must be non-negative

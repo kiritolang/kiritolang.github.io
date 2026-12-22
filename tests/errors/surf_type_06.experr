@@ -1,1 +1,1 @@
-type 'String' is not callable
+surf_type_06.ki:3:10: error: type 'String' is not callable

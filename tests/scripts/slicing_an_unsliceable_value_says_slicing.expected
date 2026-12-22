@@ -6,8 +6,6 @@ slice: type 'filter' does not support slicing
 index: type 'filter' is not indexable
 slice: type 'zip' does not support slicing
 index: type 'zip' is not indexable
-[2]
-2
 slice: type 'Plain' does not support slicing
 index: type 'Plain' is not indexable
 slice: type 'Function' does not support slicing
@@ -28,3 +26,4 @@ slice: type 'Set' does not support slicing
 index: type 'Set' is not indexable
 slice: 'Plain' object is not indexable
 index: 'Plain' object is not indexable
+[2] 2

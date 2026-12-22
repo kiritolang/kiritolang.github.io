@@ -1,1 +1,1 @@
-chained comparison is not allowed
+unit_audit_v1161_chained_notin_eq.ki:2:21: error: chained comparison is not allowed; connect the conditions with 'and'/'or' (e.g. 'a < b and b < c')

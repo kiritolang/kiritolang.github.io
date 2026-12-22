@@ -1,1 +1,1 @@
-asin: math domain error
+math_domain_asin.ki:1:28: error: asin: math domain error (got 2.0)

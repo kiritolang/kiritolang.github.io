@@ -1,2 +1,51 @@
 OK
 203 assertions passed
+threw: type 'Integer' has no length
+threw: type 'None' has no length
+threw: type 'Bool' has no length
+threw: type 'Function' has no length
+threw: len() missing required argument 'x'
+threw: len() got multiple values for argument 'x'
+threw 2 times: range() missing required argument 'stop'
+threw: range step cannot be zero
+threw: range() got multiple values for argument 'start'
+threw: range() takes at most 3 positional argument(s) but 4 given
+threw 2 times: range expects Integers
+threw: range too large
+threw: sum expects numbers
+threw: sum start must be a number
+threw: sum() argument is not iterable, got 'Integer'
+threw: sum start must be a number
+threw: sum expects numbers
+threw: min() takes at least 1 positional argument(s) but 0 given
+threw: max() arg is an empty sequence
+threw: min() arg is an empty sequence
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: type 'Bool' does not support the binary operator '<' with 'Bool'
+threw: type 'Integer' is not callable
+threw: min() got an unexpected keyword argument 'bogus'
+threw: sorted() argument is not iterable, got 'Integer'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: type 'Integer' is not callable
+threw: sorted() got an unexpected keyword argument 'bogus'
+threw: type 'Integer' is not iterable
+threw: enumerate() start must be an Integer, got Float
+threw 2 times: type 'Integer' is not iterable
+threw: type 'Integer' is not callable
+threw: type 'Integer' is not iterable
+threw: map() takes at most 2 positional argument(s) but 3 given
+threw: type 'Integer' is not callable
+threw: type 'Integer' is not iterable
+threw: reversed expects an iterable, got 'Integer'
+threw: reversed() missing required argument 'iterable'
+threw: all expects an iterable, got 'Integer'
+threw: any expects an iterable, got 'Integer'
+threw: type() missing required argument 'x'
+threw 3 times: isinstance second argument must be a class, a built-in type, or a type-name String
+threw: isinstance() missing required argument 'type'
+threw: no module named 'nonexistent_module_xyz'
+threw: import expects a String module name
+threw: import() missing required argument 'name'
+threw: inspect() missing required argument 'x'
+threw: sorted() got an unexpected keyword argument 'nope'
+threw: enumerate() got an unexpected keyword argument 'nope'

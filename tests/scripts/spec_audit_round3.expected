@@ -1,1 +1,25 @@
+throws: sum() argument is not iterable, got 'NoIter'
+throws: sorted() argument is not iterable, got 'NoIter'
+throws: type 'NoIter' is not iterable
+throws: CNoInit() takes no arguments (no _init_ defined)
+throws: index() missing required argument 'value'
+throws: extend() missing required argument 'iterable'
+throws: remove() missing required argument 'value'
+throws: union() missing required argument 'other'
+throws: issubset() missing required argument 'other'
+throws: get() missing required argument 'key'
+throws: remove() missing required argument 'key'
+throws: randrange: range too large to sample
+throws: median of an empty axis
+throws: einsum expects a Tensor
+throws: broadcastto: cannot broadcast to the requested shape
+throws: Tensor too large
+throws: DateTime: epoch 9007199254740993 is out of representable range (year 285428751)
+throws: corrupt serialized data: bad count
+throws: corrupt serialized data: bad count
+throws: remove: '<tmp>/ki_round3_missing' does not exist (pass missingok = True to ignore)
+throws: port out of range: 70000 (must be 0-65535)
+throws: recv size must be non-negative
+throws: boolean mask length does not match row count
+throws: merge: how must be one of inner/left/right/outer, got 'outter'
 OK

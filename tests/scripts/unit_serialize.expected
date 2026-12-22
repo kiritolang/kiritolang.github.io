@@ -15,13 +15,13 @@ True
 True
 True
 Kirito:30
-threw
+threw: cannot serialize a native/built-in function 'len' (only Kirito-defined functions are serializable; a module reconnects by import)
 42
 99
-threw
-threw
-threw
-threw
-threw
-threw
+threw: bad serialization header
+threw: unexpected end of serialized data
+threw: unexpected end of serialized data
+threw: serialized child id out of range
+threw: serialized root id out of range
+threw: could not open file '/nonexistent/path/xyz.dat': <reason>
 True

@@ -5,12 +5,17 @@
 # fromhex case/whitespace variants, None-encoding defaults, and exact codec/construction error text.
 var io = import("io")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -23,12 +28,12 @@ var raises_msg = Function(fn, needle) -> Bool:
 assert Bytes(range(4)) == Bytes([0, 1, 2, 3]), "Bytes(range) builds from an iterable of Integers"
 assert len(Bytes(range(256))) == 256, "Bytes(range(256)) has 256 bytes"
 # the encoding argument applies only to a String source; anything else throws
-assert raises(Function(): return Bytes([70, 71], "ascii")), "encoding with a List source throws"
-assert raises(Function(): return Bytes(Bytes([200]), "ascii")), "encoding when copying a Bytes throws"
-assert raises(Function(): return Bytes(5, "utf-8")), "encoding with an Integer-count source throws"
+assert raises(Function(): return Bytes([70, 71], "ascii"), "Bytes(): an encoding applies only to a String, got List"), "encoding with a List source throws"
+assert raises(Function(): return Bytes(Bytes([200]), "ascii"), "Bytes(): an encoding applies only to a String, got Bytes"), "encoding when copying a Bytes throws"
+assert raises(Function(): return Bytes(5, "utf-8"), "Bytes(): an encoding applies only to a String, got Integer"), "encoding with an Integer-count source throws"
 # non-iterable / wrong-kind sources must raise, not silently produce something
-assert raises(Function(): return Bytes(True)), "Bytes(Bool) raises (Bool is not an Integer/iterable)"
-assert raises(Function(): return Bytes(1.5)), "Bytes(Float) raises"
+assert raises(Function(): return Bytes(True), "Bytes() expects an iterable of Integers (0..255), an Integer, a String, or"), "Bytes(Bool) raises (Bool is not an Integer/iterable)"
+assert raises(Function(): return Bytes(1.5), "Bytes() expects an iterable of Integers (0..255), an Integer, a String, or"), "Bytes(Float) raises"
 assert raises_msg(Function(): return Bytes([1.5]), "list elements must be Integers"), "float element raises"
 assert raises_msg(Function(): return Bytes([256]), "element out of range (0..255)"), "256 raises with range msg"
 assert raises_msg(Function(): return Bytes([-1]), "element out of range (0..255)"), "-1 raises with range msg"
@@ -42,16 +47,16 @@ assert Bytes([65]) != "A", "Bytes != String -> !="
 assert not (Bytes([65]) == 65), "Bytes != Integer"
 assert Bytes([65]) != 65, "Bytes != Integer -> !="
 # ordering operators against a non-Bytes MUST raise (they are not comparable) — not silently return.
-assert raises(Function(): return Bytes([65]) < "A"), "Bytes < String raises"
-assert raises(Function(): return Bytes([65]) > "A"), "Bytes > String raises"
-assert raises(Function(): return Bytes([65]) <= 5), "Bytes <= Integer raises"
-assert raises(Function(): return Bytes([65]) >= 5), "Bytes >= Integer raises"
+assert raises(Function(): return Bytes([65]) < "A", "type 'Bytes' does not support the binary operator '<' with 'String'"), "Bytes < String raises"
+assert raises(Function(): return Bytes([65]) > "A", "type 'Bytes' does not support the binary operator '>' with 'String'"), "Bytes > String raises"
+assert raises(Function(): return Bytes([65]) <= 5, "type 'Bytes' does not support the binary operator '<=' with 'Integer'"), "Bytes <= Integer raises"
+assert raises(Function(): return Bytes([65]) >= 5, "type 'Bytes' does not support the binary operator '>=' with 'Integer'"), "Bytes >= Integer raises"
 # unsupported arithmetic operators must raise (only + concat and * repeat exist)
-assert raises(Function(): return Bytes([1]) - Bytes([1])), "Bytes - Bytes raises (no difference op)"
-assert raises(Function(): return Bytes([1]) / Bytes([1])), "Bytes / Bytes raises"
-assert raises(Function(): return Bytes([1]) % 2), "Bytes % raises"
-assert raises(Function(): return Bytes([1]) ** 2), "Bytes ** raises"
-assert raises(Function(): return -Bytes([1])), "unary -Bytes raises"
+assert raises(Function(): return Bytes([1]) - Bytes([1]), "type 'Bytes' does not support the binary operator '-' with 'Bytes'"), "Bytes - Bytes raises (no difference op)"
+assert raises(Function(): return Bytes([1]) / Bytes([1]), "type 'Bytes' does not support the binary operator"), "Bytes / Bytes raises"
+assert raises(Function(): return Bytes([1]) % 2, "type 'Bytes' does not support the binary operator '%' with 'Integer'"), "Bytes % raises"
+assert raises(Function(): return Bytes([1]) ** 2, "type 'Bytes' does not support the binary operator '**' with 'Integer'"), "Bytes ** raises"
+assert raises(Function(): return -Bytes([1]), "type 'Bytes' does not support the unary operator '-'"), "unary -Bytes raises"
 
 # ============================================================ deep slicing corners
 var q = Bytes([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
@@ -63,7 +68,7 @@ assert q[4:0:-1] == Bytes([4, 3, 2, 1]), "explicit reversed range"
 assert q[::100] == Bytes([0]), "step larger than length keeps just the first"
 assert q[100:] == Bytes([]) and q[:-100] == Bytes([]), "over-far bounds clamp to empty"
 assert type(q[0:0]) == "Bytes", "empty slice is still Bytes"
-assert raises(Function(): return q[0:3:0]), "slice step 0 raises"
+assert raises(Function(): return q[0:3:0], "slice step cannot be zero"), "slice step 0 raises"
 assert Bytes([])[::-1] == Bytes([]), "reversed empty slice is empty"
 
 # ============================================================ membership corners
@@ -83,7 +88,7 @@ assert "é".encode("Latin_1") == Bytes([233]), "underscore/case-insensitive enco
 assert Bytes([72]).decode("UTF-8") == "H" and "H".encode("utf8") == Bytes([72]), "utf8 name variants"
 assert Bytes([127]).decode("ascii") == chr(127), "ascii accepts exactly 0x7f"
 assert raises_msg(Function(): return Bytes([128]).decode("ascii"), "codec can't decode byte 0x80"), "0x80 is the first ascii-illegal byte"
-assert raises(Function(): return Bytes([65]).decode(5)), "non-String encoding argument raises"
+assert raises(Function(): return Bytes([65]).decode(5), "decode encoding expected String, got 'Integer'"), "non-String encoding argument raises"
 # exact codec error text (the U+ label is 4-digit uppercase hex)
 assert raises_msg(Function(): return chr(8364).encode("latin-1"), "codec can't encode code point U+20AC"), "latin-1 >255 exact msg"
 assert raises_msg(Function(): return chr(256).encode("latin-1"), "code point U+0100"), "latin-1 boundary 256 rejected"
@@ -123,7 +128,8 @@ assert Bytes([254, 255]).apply(Function(x): return (x + 1) % 256) == Bytes([255,
 assert Bytes([0]).apply(Function(x): return 255) == Bytes([255]), "apply result 255 is valid"
 assert Bytes([255]).apply(Function(x): return 0) == Bytes([0]), "apply result 0 is valid"
 assert raises_msg(Function(): return Bytes([1]).apply(Function(x): return 256), "must be a byte (0..255)"), "apply 256 raises"
-assert raises(Function(): return Bytes([1]).apply(Function(x): return 1.5)), "apply non-Integer result raises"
+assert raises(Function(): return Bytes([1]).apply(Function(x): return 1.5), "Bytes apply result expected Integer, got 'Float'"), "apply non-Integer result raises"
+assert raises(Function(): return Bytes([1]).apply(Function(x): return True), "Bytes apply result expected Integer, got 'Bool'"), "apply Bool result raises (a Bool is not a byte)"
 
 # ============================================================ * repeat boundary/guard
 assert Bytes([1, 2]) * 0 == Bytes([]) and Bytes([1, 2]) * -5 == Bytes([]), "repeat <= 0 is empty"

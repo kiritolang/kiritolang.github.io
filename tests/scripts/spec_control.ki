@@ -148,8 +148,8 @@ var caught = False
 try:
     assert 1 == 2, "deliberate"
 catch as e:
-    caught = True
-assert caught, "assert throws catchable error"
+    caught = e == "deliberate"
+assert caught, "assert throws catchable error carrying its message"
 
 # --- conditional expression: then if cond else orelse ---
 assert ("yes" if 1 < 2 else "no") == "yes", "conditional picks the then-branch"

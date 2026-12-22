@@ -1,1 +1,1 @@
-join expected at least one path component
+path_join_empty.ki:2:18: error: join expected at least one path component

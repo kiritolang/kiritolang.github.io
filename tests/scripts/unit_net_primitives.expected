@@ -5,19 +5,21 @@ inet/dgram
 inet/stream
 stream
 True
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
-threw
+threw: unknown address family 'bogus' (expected 'inet' or 'inet6')
+threw: unknown socket type 'raw' (expected 'stream' or 'dgram')
+threw: unknown address family 'ipv7' (expected 'inet' or 'inet6')
+threw: setsockopt: unknown option 'nope' (valid: reuseaddr, broadcast, keepalive, rcvbuf, sndbuf, nodelay, reuseport)
+threw: getsockopt: unknown option 'nope' (valid: reuseaddr, broadcast, keepalive, rcvbuf, sndbuf, nodelay, reuseport, error, type, acceptconn)
+threw: port out of range: 99999 (must be 0-65535)
+threw: port out of range: -1 (must be 0-65535)
+threw: port out of range: 70000 (must be 0-65535)
+threw: recvfrom size must be non-negative
+threw: shutdown: how must be 'read', 'write', or 'both' (got 'sideways')
+threw: sendto expects a String or Bytes
+threw: recv: socket is closed
+threw: send: socket is closed
+threw: getsockname: socket is closed
+threw: recv: socket is closed
+threw: getpeername failed: <reason>
+threw: unknown address family 'x' (expected 'inet' or 'inet6')
+threw: sendto: datagram too large

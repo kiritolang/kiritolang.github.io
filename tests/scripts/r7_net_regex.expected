@@ -1,1 +1,47 @@
 r7_net_regex: 294 checks passed
+threw: sub: count must be >= 0 (0 replaces every match), got -1
+threw 2 times: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+threw 2 times: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+threw 2 times: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+threw: invalid regex: named backreferences are not supported
+threw: invalid regex: missing ) in pattern
+threw: invalid regex: unbalanced ')' in pattern
+threw: invalid regex: unterminated character class
+threw: invalid regex: nothing to repeat
+threw: invalid regex: incomplete \x escape (2 hex digits expected)
+threw: invalid regex: bad character range in class
+threw: invalid regex: trailing backslash in pattern
+threw: invalid regex: bad repetition bounds {3,2}
+threw: invalid regex: repetition count too large (max 1000)
+threw: invalid regex: pattern nested too deeply
+threw: no such group: 5
+threw: no such group: -1
+threw: no such group: 'nope'
+threw: invalid group reference 5 in replacement template
+threw: bad replacement: no group named 'missing'
+threw: sub replacement must be a String or a function
+threw: sub replacement function must return a String
+threw: cannot dump type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Match' (define _getstate_/_setstate_ to make it serializable)
+threw: s expected String, got 'Integer'
+threw: s expected String, got 'List'
+threw: urlencode() missing required argument 'params'
+threw: pairs expected Dict, got 'String'
+threw: pairs expected Dict, got 'List'
+threw: parseqs expected String, got 'Integer'
+threw: urlsplit expected String, got 'Dict'
+threw: port out of range: 99999 (must be 0-65535)
+threw 2 times: port out of range: -1 (must be 0-65535)
+threw: connect() missing required argument 'port'
+threw: send() missing required argument 'data'
+threw: settimeout() missing required argument 'seconds'
+threw: recv size must be non-negative
+threw: send expects a String or Bytes
+threw: recv failed: <os error>
+threw: send: socket is closed
+threw: connect failed: <os error>
+threw 3 times: URL must start with http:// or https://
+threw: could not connect to 127.0.0.1: <os error>
+threw: URL must start with http:// or https://
+threw: Response has no field 'nope'
+threw: HTTP 404 Not Found for http://127.0.0.1:50200/

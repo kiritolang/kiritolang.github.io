@@ -1,8 +1,8 @@
-<dir>/main.ki:2:5: error: key not found: 1
-<dir>/main.ki:2:15: error: key not found: 1
-<dir>/main.ki:3:6: error: key not found: 1
-<dir>/main.ki:2:18: error: key not found: 1
-<dir>/main.ki:2:16: error: key not found: 1
+<dir>/main.ki:2:5: error: Dict has no key '1'
+<dir>/main.ki:2:15: error: Dict has no key '1'
+<dir>/main.ki:3:6: error: Dict has no key '1'
+<dir>/main.ki:2:18: error: Dict has no key '1'
+<dir>/main.ki:2:16: error: Dict has no key '1'
 <dir>/main.ki:4:6: error: division by zero
 <dir>/main.ki:3:4: error: name 'undefined_name_here' is not defined
 <dir>/main.ki:4:11: error: division by zero

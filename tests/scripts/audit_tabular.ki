@@ -14,19 +14,18 @@
 #   * fuzz: groupby sums and boolean masking against hand-computed oracles
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var tb = import("tabular")
 var math = import("math")
 var random = import("random")
 
 var rng = random.Random(20260615)
-
-# Helper used a lot for "this must throw" assertions.
-var throws = Function(fn) -> Bool:
-    try:
-        discard fn()
-        return False
-    catch as e:
-        return True
 
 # Float NaN for missing-data probes.
 var NAN = math.nan
@@ -55,7 +54,7 @@ assert s.index == ["a", "b", "c"], "index preserved"
 assert s.name == "col", "name preserved"
 
 # Index length mismatch throws
-assert throws(Function(): return tb.Series([1, 2, 3], index=["x", "y"])), "index/values length mismatch throws"
+io.print("index/values length mismatch throws", "->", failswith(Function(): return tb.Series([1, 2, 3], index=["x", "y"])))
 
 # ================================================================ Series indexing
 # Label first, position fallback
@@ -70,7 +69,7 @@ assert sk[0] == "A", "fallback to position 0 when 0 is not a label"
 assert sl.iat(0) == 100 and sl.iat(2) == 300, "iat by position"
 assert sl.iat(-1) == 300, "iat with negative index uses List's negative indexing"
 # out-of-range iat throws
-assert throws(Function(): return sl.iat(5)), "iat out of range throws"
+io.print("iat out of range throws", "->", failswith(Function(): return sl.iat(5)))
 
 # ================================================================ Series arithmetic & comparisons
 var a = tb.Series([1, 2, 3, 4])
@@ -187,23 +186,23 @@ assert dfe["a"].tolist() == [], "empty rows -> empty columns"
 # DataFrame() -- no data -- yields a [0, 0] frame
 assert tb.DataFrame().shape() == [0, 0], "DataFrame() bare"
 # Ragged columns throw
-assert throws(Function(): return tb.DataFrame({"a": [1, 2], "b": [3]}, columns=["a", "b"])), "ragged columns throw"
+io.print("ragged columns throw", "->", failswith(Function(): return tb.DataFrame({"a": [1, 2], "b": [3]}, columns=["a", "b"])))
 # Non-Dict / non-List data throws
-assert throws(Function(): return tb.DataFrame(42)), "Integer data throws"
-assert throws(Function(): return tb.DataFrame("not a dict")), "String data throws"
+io.print("Integer data throws", "->", failswith(Function(): return tb.DataFrame(42)))
+io.print("String data throws", "->", failswith(Function(): return tb.DataFrame("not a dict")))
 
 # ================================================================ DataFrame selection
 var dfs = tb.DataFrame({"a": [1, 2, 3, 4], "b": [10, 20, 30, 40], "c": ["w", "x", "y", "z"]}, columns=["a", "b", "c"])
 # column -> Series
 assert dfs["a"].tolist() == [1, 2, 3, 4], "column -> Series"
 # missing column throws
-assert throws(Function(): return dfs["nope"]), "missing column throws"
+io.print("missing column throws", "->", failswith(Function(): return dfs["nope"]))
 # column subset -> DataFrame
 var sub = dfs[["a", "c"]]
 assert sub.columns == ["a", "c"], "column subset order preserved"
 assert sub.shape() == [4, 2], "column subset shape"
 # missing column in subset throws
-assert throws(Function(): return dfs[["a", "missing"]]), "missing column in subset throws"
+io.print("missing column in subset throws", "->", failswith(Function(): return dfs[["a", "missing"]]))
 # boolean Series mask
 assert dfs[dfs["a"] > 2]["a"].tolist() == [3, 4], "Boolean Series mask"
 # boolean List mask
@@ -228,7 +227,11 @@ assert dm["b"].tolist() == [10, 20, 30], "new column values"
 dm["c"] = 99
 assert dm["c"].tolist() == [99, 99, 99], "scalar broadcast to a column"
 # Wrong length throws
-assert throws(Function(): return dm.__setitem__("d", [1, 2])), "new column wrong length throws"
+var setsShortColumn = Function():
+    dm["d"] = [1, 2]
+# (it called dm.__setitem__, a Python name Kirito does not have, so it threw "no attribute" and tested nothing)
+io.print("new column wrong length throws", "->", failswith(setsShortColumn))
+assert dm.columns == ["a", "b", "c"] and len(dm) == 3, "a refused column leaves the frame unchanged"
 # assign returns a new copy (original unchanged)
 var orig = tb.DataFrame({"a": [1, 2]}, columns=["a"])
 var dnew = orig.assign("b", [9, 8])
@@ -316,9 +319,9 @@ assert g.agg({"v": "median"})["v"].tolist() == [20, 30, 50], "agg median"
 var as_ = g.agg({"v": "std"})["v"].tolist()
 assert (as_[0] - (200.0) ** 0.5) ** 2 < 1e-12, "agg std"
 # Unknown reducer throws
-assert throws(Function(): return dg.groupby("k").agg({"v": "BOGUS"})), "unknown reducer throws"
+io.print("unknown reducer throws", "->", failswith(Function(): return dg.groupby("k").agg({"v": "BOGUS"})))
 # groupby on a missing column throws
-assert throws(Function(): return dg.groupby("nope")), "groupby missing column throws"
+io.print("groupby missing column throws", "->", failswith(Function(): return dg.groupby("nope")))
 # group apply
 var gaps = dg.groupby("k").apply(Function(sub): return len(sub))
 assert gaps.tolist() == [2, 2, 1], "group apply returns Series indexed by key"
@@ -356,7 +359,7 @@ var omleft = tb.DataFrame([[1, "a"], [2, "b"]], columns=["id", "x"])
 var omright = tb.DataFrame([[1, "p"], [1, "q"], [2, "r"]], columns=["id", "y"])
 assert len(tb.merge(omleft, omright, on="id")) == 3, "one-to-many expands rows"
 # merge on a missing key column throws
-assert throws(Function(): return tb.merge(L, R, on="missing")), "merge on a missing key throws"
+io.print("merge on a missing key throws", "->", failswith(Function(): return tb.merge(L, R, on="missing")))
 # merge via instance method
 assert L.merge(R, on="id", how="inner").shape() == [2, 3], "df.merge instance method"
 
@@ -515,10 +518,10 @@ assert tb.Series([1, 2, 3]).astype("Integer").tolist() == [1, 2, 3], "astype Int
 assert tb.Series([1.9, 2.1]).astype("Integer").tolist() == [1, 2], "astype Integer truncates"
 assert tb.Series([0, 1, 2]).astype("Bool").tolist() == [False, True, True], "astype Bool"
 assert tb.Series([1, 2]).astype("String").tolist() == ["1", "2"], "astype String"
-assert throws(Function(): return tb.Series([1]).astype("int")), "astype rejects an unknown dtype"
+io.print("astype rejects an unknown dtype", "->", failswith(Function(): return tb.Series([1]).astype("int")))
 
 # --- DataFrame index length is validated; describe() of a non-numeric frame is a consistent empty ---
-assert throws(Function(): return tb.DataFrame({"a": [1, 2, 3]}, None, [10, 20])), "DataFrame bad index len throws"
+io.print("DataFrame bad index len throws", "->", failswith(Function(): return tb.DataFrame({"a": [1, 2, 3]}, None, [10, 20])))
 var _descNone = tb.DataFrame({"name": ["a", "b"], "city": ["x", "y"]}).describe()
 assert _descNone.shape() == [0, 0] and len(_descNone) == 0, "describe of no-numeric-columns is a consistent empty frame"
 var _descNum = tb.DataFrame({"n": [1, 2, 3, 4]}).describe()
@@ -526,7 +529,7 @@ assert _descNum.shape() == [6, 1], "describe of a numeric frame has 6 stat rows"
 
 # --- agg reports a diagnostic (not a bare Dict 'key not found') for a bad reduction or column ---
 var _gb = tb.DataFrame({"k": ["a", "a"], "v": [1, 2]}).groupby("k")
-assert throws(Function(): return _gb.agg({"v": "nonsense"})), "agg rejects an unknown reduction"
-assert throws(Function(): return _gb.agg({"nosuch": "sum"})), "agg rejects an unknown column"
+io.print("agg rejects an unknown reduction", "->", failswith(Function(): return _gb.agg({"v": "nonsense"})))
+io.print("agg rejects an unknown column", "->", failswith(Function(): return _gb.agg({"nosuch": "sum"})))
 
 io.print("OK audit-tabular")

@@ -18,11 +18,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+# Prints the message, so the golden pins why each failure path failed.
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + String(e))
         return True
 
 var KI = path.executable

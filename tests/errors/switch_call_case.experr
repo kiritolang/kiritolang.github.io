@@ -1,1 +1,1 @@
-switch case label must be a constant scalar
+switch_call_case.ki:3:11: error: a switch case label must be a constant scalar — a literal or an expression over literals (a variable or a call is not allowed)

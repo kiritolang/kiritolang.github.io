@@ -3,18 +3,14 @@
 # rejection path, the cyclic guard, and randomized cross-checks against direct iteration.
 var io = import("io")
 
-var threw = Function(f):
+var threwmsg = Function(f, want):
     try:
         discard f()
         return False
     catch as e:
-        return True
-var threwmsg = Function(f, needle):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return needle in e
+        if e != want:
+            io.print("unexpected message:", e)
+        return e == want
 
 # --- iter() over every iterable kind produces the same elements as iterating the source directly ---
 assert List(iter([1, 2, 3])) == [1, 2, 3], "iter(List)"
@@ -65,13 +61,13 @@ assert first3 == [0, 1, 2], "iter(range(1e6)) streams lazily"
 # --- the protocol: _iter_ MUST return an iterator. A bare List / scalar / self is rejected. ---
 class BareList:
     var _iter_ = Function(self): return [1, 2, 3]
-assert threwmsg(Function(): return List(BareList()), "must return an iterator"), "_iter_ returning a bare List is rejected"
+assert threwmsg(Function(): return List(BareList()), "'BareList'._iter_ must return an iterator, got 'List' — call iter(...) on a collection, or return an object with a _next_ method"), "_iter_ returning a bare List is rejected"
 class Scalar:
     var _iter_ = Function(self): return 42
-assert threwmsg(Function(): return List(Scalar()), "must return an iterator"), "_iter_ returning a scalar is rejected"
+assert threwmsg(Function(): return List(Scalar()), "'Scalar'._iter_ must return an iterator, got 'Integer' — call iter(...) on a collection, or return an object with a _next_ method"), "_iter_ returning a scalar is rejected"
 class Selfish:
     var _iter_ = Function(self): return self
-assert threwmsg(Function(): return List(Selfish()), "must return an iterator"), "_iter_ returning bare self is rejected"
+assert threwmsg(Function(): return List(Selfish()), "'Selfish'._iter_ must return an iterator, got 'Selfish' — call iter(...) on a collection, or return an object with a _next_ method"), "_iter_ returning bare self is rejected"
 
 # --- valid protocol forms: iter(collection), a native iterator (range/map), a _next_ iterator ---
 class WrapList:
@@ -94,10 +90,11 @@ assert List(Gen()) == [1, 2, 3], "_iter_/_next_ generator still works"
 # --- a genuinely cyclic iterator is depth-guarded, not a crash ---
 class Cyclic:
     var _iter_ = Function(self): return iter(self)
-assert threwmsg(Function(): return List(Cyclic()), "recurses too deeply"), "cyclic iter(self) is depth-guarded"
+assert threwmsg(Function(): return List(Cyclic()), "iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)"), "cyclic iter(self) is depth-guarded"
 
 # --- iter() of a non-iterable surfaces a clean error when consumed ---
-assert threw(Function(): return List(iter(42))), "iter(non-iterable) throws on consumption"
+var lazyBad = iter(42)   # 08-builtins.md: iter of a non-iterable throws when it is consumed, not before
+assert threwmsg(Function(): return List(lazyBad), "type 'Integer' is not iterable"), "iter(non-iterable) throws on consumption"
 
 # --- randomized cross-check: iter() over a random list matches the list itself, across consumers ---
 var random = import("random")

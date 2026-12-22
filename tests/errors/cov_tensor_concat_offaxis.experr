@@ -1,1 +1,1 @@
-concatenate: shapes differ off the join axis
+cov_tensor_concat_offaxis.ki:2:22: error: concatenate: shapes differ off the join axis

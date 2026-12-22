@@ -1,1 +1,1 @@
-uncaught exception: kaboom
+uncaught_throw.ki:1:1: error: uncaught exception: kaboom

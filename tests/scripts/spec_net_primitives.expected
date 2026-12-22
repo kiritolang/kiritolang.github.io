@@ -1,1 +1,11 @@
+throws: unknown address family 'bogus' (expected 'inet' or 'inet6')
+throws: unknown socket type 'raw' (expected 'stream' or 'dgram')
+throws: setsockopt: unknown option 'nope'
+throws: port out of range: 99999 (must be 0-65535)
+throws: recvfrom size must be non-negative
+throws: shutdown: how must be 'read', 'write', or 'both' (got 'sideways')
+throws: settimeout: seconds must be >= 0
+throws: getpeername failed: <reason>
+throws: recv: socket is closed
+throws: getsockname: socket is closed
 OK net_primitives

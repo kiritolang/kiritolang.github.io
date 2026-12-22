@@ -1,1 +1,1 @@
-missing required argument 'b'
+surf_cls_11.ki:8:13: error: go() missing required argument 'b'

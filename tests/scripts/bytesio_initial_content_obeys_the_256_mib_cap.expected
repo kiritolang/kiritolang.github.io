@@ -1,4 +1,6 @@
 256 MiB + 1: BytesIO too large
+256 MiB: True 0
+write past the cap: BytesIO too large True
 2 0 é
 4 0 b'\x00\xff'  h
 1 5 0

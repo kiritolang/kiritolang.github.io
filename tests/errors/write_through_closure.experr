@@ -1,1 +1,1 @@
-cannot assign to 'n': it is captured from an enclosing function
+write_through_closure.ki:7:9: error: cannot assign to 'n': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)

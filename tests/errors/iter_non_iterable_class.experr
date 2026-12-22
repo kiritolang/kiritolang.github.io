@@ -1,1 +1,2 @@
 'C' is not iterable
+iter_non_iterable_class.ki:4:1: error: type 'C' is not iterable

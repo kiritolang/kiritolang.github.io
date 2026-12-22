@@ -1,1 +1,18 @@
+tb.Series([1, 2]) + tb.Series([1, 2, 3]) -> Series: length mismatch (2 vs 3)
+tb.Series([1, 2, 3]) + tb.Series([1, 2]) -> Series: length mismatch (3 vs 2)
+Bool(empty Series) throws too -> the truth value of a Series is ambiguous — test it explicitly (len(s) > 0, a reduction, or a specific element), not the Series itself
+tb.DataFrame([[1, 2], [3, 4, 5]], columns=["a", "b"]) -> DataFrame: row 1 has 3 fields but the frame is 2 wide
+d["zzz"] -> Dict has no key 'zzz'
+tb.readcsv("a,b\n1,2,3") -> readcsv: row 2 has 3 fields, expected 2
+2 * matrix.Matrix([[1, 2], [3, 4]]) -> type 'Integer' does not support the binary operator '*' with 'Matrix'
+T.Tensor([1, 2, 3]) + T.Tensor([1, 2]) -> tensors are not broadcastable to a common shape
+T.Tensor([1, 2]) // T.Tensor([0, 1]) -> tensor floor-division by zero
+T.Tensor([1, 2]) % T.Tensor([0, 1]) -> tensor modulo by zero
+T.Tensor([[1, 2]]).matmul(T.Tensor([[1, 2]])) -> matmul: inner dimensions differ
+t.reshape([5]) -> reshape: total number of elements must be unchanged
+tr.sum(axis=5) -> axis out of range
+T.zeros([3, 0]).mean(axis=1) -> zero-size reduction: cannot reduce over an empty axis
+T.Tensor([]).max() -> max of an empty tensor
+tc.min() -> min/max: Float tensors only (this op is not defined for Complex)
+T.Tensor([1, 2], dtype="Complex", requiresgrad=True) -> gradients are Float-only (a Complex tensor cannot require grad)
 cov arrays: all passed

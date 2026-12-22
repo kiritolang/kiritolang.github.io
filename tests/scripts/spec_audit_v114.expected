@@ -1,1 +1,16 @@
+throws: 'N' _str_ recurses too deeply (does _str_ return self or a cycle of objects?)
+throws: sleep: seconds must be a finite number
+throws: sleep: seconds must be a finite number
+throws: sleep: seconds too large (maximum 1e9)
+throws: json.stringify: indent too large (maximum 100)
+throws: open: embedded NUL byte in path
+throws: path: embedded NUL byte in path
+throws: BytesIO too large
+throws: maximum comparison recursion depth exceeded (cyclic structure?)
+throws: atan: math domain error (atan of ±i)
+throws: Matrix _setstate_: negative dimension
+throws: regex match failed: regex match exceeded its complexity budget (the pattern is too expensive for this input; simplify it or reduce capture groups)
+throws: gauss: mu and sigma must be finite numbers
+throws: uniform: a and b must be finite numbers
+throws: expovariate: lambda must be positive and finite
 OK audit-v114

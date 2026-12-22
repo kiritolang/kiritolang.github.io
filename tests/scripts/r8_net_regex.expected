@@ -1,1 +1,13 @@
 r8_net_regex: 131 checks passed
+threw 3 times: invalid regex: nothing to repeat
+threw: invalid regex: escape value out of range (above U+10FFFF)
+threw 2 times: invalid regex: incomplete \u escape (4 hex digits expected)
+threw: invalid regex: duplicate group name 'a'
+threw: invalid regex: empty group name
+threw: invalid regex: bad group name '1a'
+threw: invalid regex: bad group name 'a-b'
+threw: invalid regex: malformed group name
+threw: invalid regex: duplicate group name 'a'
+threw: bad replacement: invalid group reference '99999999999999999999'
+threw: bad replacement: no group named ''
+threw: bad replacement: expected '<' after \g

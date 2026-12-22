@@ -6,12 +6,17 @@ var m = import("matrix")
 var C = import("complex")
 var math = import("math")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -59,14 +64,14 @@ assert raises_msg(Function(): return m.Matrix([[1, 2]]) * m.Matrix([[1, 2]]), "i
 assert raises_msg(Function(): return A[5, 0], "out of range"), "row index OOR"
 assert raises_msg(Function(): return A[0, 5], "out of range"), "col index OOR"
 assert raises_msg(Function(): return A[-1, 0], "out of range"), "negative index OOR"
-assert raises(Function(): return m.Matrix([[1, 2], [3]])), "ragged rows reject"
+assert raises(Function(): return m.Matrix([[1, 2], [3]]), "Matrix rows must have equal length"), "ragged rows reject"
 assert raises_msg(Function(): return m.Matrix([[1, 2, 3]]).determinant(), "square"), "non-square det"
 assert raises_msg(Function(): return m.Matrix([[1, 2, 3]]).inverse(), "square"), "non-square inverse"
 assert raises_msg(Function(): return m.Matrix([[1, 2, 3]]).trace(), "square"), "non-square trace"
-assert raises(Function(): return -A), "unary neg unsupported"
-assert raises(Function(): return A / 2), "matrix / unsupported"
-assert raises(Function(): return A ** 2), "matrix ** unsupported"
-assert raises(Function(): return 2 * A), "scalar must be right operand"
+assert raises(Function(): return -A, "type 'Matrix' does not support the unary operator '-'"), "unary neg unsupported"
+assert raises(Function(): return A / 2, "type 'Matrix' does not support the binary operator"), "matrix / unsupported"
+assert raises(Function(): return A ** 2, "type 'Matrix' does not support the binary operator '**' with 'Integer'"), "matrix ** unsupported"
+assert raises(Function(): return 2 * A, "type 'Integer' does not support the binary operator '*' with 'Matrix'"), "scalar must be right operand"
 
 # =============================================================== vectors
 var u = m.vector([1, 2, 3])
@@ -96,8 +101,8 @@ assert C.log(C.of(-1, 0)).compare(C.of(0, math.pi)), "log(-1)==i*pi (valid, no t
 assert C.exp(C.of(0, math.pi)).compare(C.of(-1, 0), abstol = 1e-9), "euler"
 
 # valid-but-extreme analytic inputs must NOT throw (only true singularities do)
-assert raises(Function(): return C.asin(C.of(2, 0))) == False, "asin(2) is valid"
-assert raises(Function(): return C.acosh(C.of(0, 0))) == False, "acosh(0) is valid"
+assert type(C.asin(C.of(2, 0))) == "Complex", "asin(2) is valid (no error, a Complex result)"
+assert type(C.acosh(C.of(0, 0))) == "Complex", "acosh(0) is valid (no error, a Complex result)"
 
 # ------- cross-type real equality (both directions), and Complex is unhashable
 assert C.of(2, 0) == 2 and C.of(2, 0) == 2.0, "Complex(2,0)==real"
@@ -133,7 +138,7 @@ assert raises_msg(Function(): return C.pow(C.zero, C.i), "negative or complex po
 assert raises_msg(Function(): return C.zero ** C.of(-1, 0), "negative or complex power"), "0**-1 operator throws"
 assert C.pow(C.zero, C.zero).compare(C.one), "0**0 == 1 (not a domain error)"
 assert raises_msg(Function(): return C.i / C.zero, "division by zero"), "complex /0 throws"
-assert raises(Function(): return 2 + C.i), "number-left arithmetic unsupported"
+assert raises(Function(): return 2 + C.i, "type 'Integer' does not support the binary operator '+' with 'Complex'"), "number-left arithmetic unsupported"
 
 # =============================================================== complex matrices
 var M = C.Matrix([[C.of(1, 1), C.of(2, 0)], [C.of(0, 1), C.of(1, -1)]])
@@ -167,7 +172,7 @@ assert raises_msg(Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0)]]) * C.Ma
 assert raises_msg(Function(): return C.identity(2)[5, 0], "out of range"), "cm index OOR"
 assert raises_msg(Function(): return C.vector([C.of(1, 0)]).cross(C.vector([C.of(1, 0)])), "3-element"), "cm cross needs 3-vectors"
 # singular complex matrix inverse throws
-assert raises(Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).inverse()), "cm singular inverse throws"
+assert raises(Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).inverse(), "matrix is singular (no inverse)"), "cm singular inverse throws"
 assert C.Matrix([[C.of(1, 0), C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).determinant().compare(C.zero, abstol = 1e-12), "cm singular det ~0"
 
 io.print("OK linalg")

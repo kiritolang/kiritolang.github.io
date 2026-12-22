@@ -13,11 +13,13 @@ var n = 0
 var ok = Function(c, m):
     assert c, m
     n = n + 1
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 # Float-tolerant compare for inexact scalar results.
 var close = Function(a, b):
@@ -690,3 +692,7 @@ var seededBw = Function():
 ok(seededBw() == tensor.Tensor([2, 4, 6]), "seeded backward on non-scalar: grad = 2a")
 
 io.print("r10_numeric: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

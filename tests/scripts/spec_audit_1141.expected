@@ -1,1 +1,3 @@
+throws: Tensor has too many dimensions (max 64)
+throws: Tensor has too many dimensions (max 64)
 OK audit_1141

@@ -1,0 +1,19 @@
+# The integer methods of Random (randint, randrange, shuffle, sample, choice) against values computed by an
+# independent Python model of xoshiro256++ (splitmix64 seeding), MT19937-64 (std::mt19937_64 seeding) and Lemire's
+# unbiased bounded draw. Seeds at the Integer limits and -1 (which is 2**64-1 as an engine seed), the full 64-bit
+# range, a range of 2**63-1 members, and seed(a) restarting the same stream as Random(a).
+var io = import("io")
+var random = import("random")
+var MAX = 9223372036854775807
+var MIN = 0 - MAX - 1
+for generator in ["xoshiro", "mersennetwister"]:
+    for seed in [0, 1, 0 - 1, MAX, MIN, 12345]:
+        var r = random.Random(seed, generator = generator)
+        var ints = List(map(Function(i): return r.randint(0, 9), range(6)))
+        io.print(generator, seed, ints, r.randint(MIN, MAX), r.randrange(MAX), r.randrange(MIN, MAX, 2 ** 62))
+        var xs = List(range(7))
+        r.shuffle(xs)
+        io.print("  ", xs, r.sample(range(1000), 4), r.choice("xyz"))
+        var again = random.Random(7, generator = generator)
+        again.seed(seed)
+        io.print("  seed() restarts the stream:", List(map(Function(i): return again.randint(0, 9), range(6))) == ints)

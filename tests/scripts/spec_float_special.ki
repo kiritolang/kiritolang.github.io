@@ -1,6 +1,6 @@
-# Float equality semantics for the special IEEE values inf / -inf / NaN. Kirito's float `==` is
-# epsilon-based for finite values, but must still get the non-finite cases right: NaN is never equal
-# to anything (including itself) and an infinity equals only an identical infinity.
+# Float equality semantics for the special IEEE values inf / -inf / NaN. Kirito's float `==` is exact
+# IEEE-754 equality (tolerance only through .compare()): NaN is never equal to anything (including
+# itself) and an infinity equals only an identical infinity.
 var io = import("io")
 var math = import("math")
 

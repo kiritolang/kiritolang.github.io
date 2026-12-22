@@ -1,1 +1,1 @@
-inline function cannot be comma-packed
+unit_audit_v113_inline_fn_comma_pack_return.ki:5:9: error: an inline function cannot be comma-packed here (its trailing comma is ambiguous); use an indented block body, or wrap it in a List with [ ]

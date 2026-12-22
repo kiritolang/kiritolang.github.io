@@ -1,1 +1,1 @@
-invalid integer literal
+cov_int_bigint_empty.ki:1:29: error: int: invalid integer literal ''

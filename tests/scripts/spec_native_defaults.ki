@@ -14,7 +14,8 @@ assert int.big(97).isprobableprime(), "BigInt.isprobableprime default rounds"
 var threw = False
 try:
     discard int.modpow(2, 3)
-catch:
+catch as e:
+    io.print(e)
     threw = True
 assert threw, "missing required arg throws"
 io.print("OK native defaults")

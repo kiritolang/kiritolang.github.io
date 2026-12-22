@@ -1,1 +1,1 @@
-value does not fit in a native Integer
+cov_int_toint_overflow.ki:1:62: error: toint: value does not fit in a native Integer

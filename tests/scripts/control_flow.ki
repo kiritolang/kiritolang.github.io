@@ -14,6 +14,8 @@ var grade = Function(score):
 io.print(grade(95))
 io.print(grade(83))
 io.print(grade(60))
+# each threshold and the value just below it
+io.print([grade(90), grade(89), grade(80), grade(79), grade(70), grade(69)])
 
 var total = 0
 var i = 1
@@ -30,3 +32,15 @@ for n in [1, 2, 3, 4, 5, 6, 7, 8]:
         break
     evens.append(n)
 io.print(evens)              # [2, 4, 6]
+
+# a while whose condition is false at once runs no iteration; break leaves only the innermost loop
+var ran = 0
+while False:
+    ran = ran + 1
+var pairs = []
+for a in [1, 2, 3]:
+    for b in [1, 2, 3]:
+        if b > a:
+            break
+        pairs.append([a, b])
+io.print(ran, pairs)         # 0 [[1, 1], [2, 1], [2, 2], [3, 1], [3, 2], [3, 3]]

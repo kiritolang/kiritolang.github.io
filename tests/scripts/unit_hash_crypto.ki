@@ -1,9 +1,7 @@
-# hash module SHA-384/512, HMAC, PBKDF2, comparedigest — the Kirito-visible module-surface checks
-# converted from tests/unit/test_hash_crypto.cpp (only the run-a-script-check-a-value part: the file
-# also exercises kirito::hashing internals directly in C++ — findAlgo/hmacRaw/pbkdf2Raw and two
-# randomized fuzz loops over them — which have no Kirito-script equivalent and stay in the C++ TU).
-# All values are RFC known-answer vectors, fully deterministic. Runs identically with `ki` and
-# `ki --no-inline`.
+# hash module SHA-384/512, HMAC, PBKDF2, comparedigest: the module surface, keyword arguments, String and Bytes
+# inputs, and the refusals of bad input. The known-answer vectors and the random RFC 2104 differential are
+# hash_hmac_and_pbkdf2_known_answers.ki and
+# hmac_matches_rfc2104_and_pbkdf2_prefixes_for_random_inputs.ki.
 var io = import("io")
 var h = import("hash")
 

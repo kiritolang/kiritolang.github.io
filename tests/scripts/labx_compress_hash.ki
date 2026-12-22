@@ -15,12 +15,17 @@ var gzip = import("gzip")
 var hash = import("hash")
 var bits = import("bits")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -110,10 +115,10 @@ assert hash.hash(Email("a@b")) == hash.hash("a@b"), "hash composes user _hash_"
 assert raises_msg(Function(): return hash.hash([1, 2]), "unhashable type 'List'"), "hash(List) throws unhashable"
 assert raises_msg(Function(): return hash.hash({"a": 1}), "unhashable type 'Dict'"), "hash(Dict) throws unhashable"
 assert raises_msg(Function(): return hash.hash({1, 2}), "unhashable type 'Set'"), "hash(Set) throws unhashable"
-assert raises(Function(): return hash.md5(123)), "md5(Integer) rejected"
-assert raises(Function(): return hash.crc32([1])), "crc32(List) rejected"
-assert raises(Function(): return hash.sha256(None)), "sha256(None) rejected"
-assert raises(Function(): return hash.crc64(3.14)), "crc64(Float) rejected"
+assert raises(Function(): return hash.md5(123), "md5 expects a String or Bytes"), "md5(Integer) rejected"
+assert raises(Function(): return hash.crc32([1]), "crc32 expects a String or Bytes"), "crc32(List) rejected"
+assert raises(Function(): return hash.sha256(None), "sha256 expects a String or Bytes"), "sha256(None) rejected"
+assert raises(Function(): return hash.crc64(3.14), "crc64 expects a String or Bytes"), "crc64(Float) rejected"
 
 # ============================================================ zlib: header magic + trailer cross-check
 # The zlib stream (RFC 1950) begins 0x78 0x9c (CM=deflate/32K window, default level) — NOT asserted by
@@ -165,8 +170,8 @@ assert raises_msg(Function(): return zlib.decompress(Bytes([120, 32, 0, 0, 0, 0]
 assert raises_msg(Function(): return zlib.decompress("not compressed at all really"), "zlib:"), "zlib garbage throws"
 assert raises_msg(Function(): return zlib.decompress(""), "zlib:"), "zlib empty-stream throws"
 assert raises_msg(Function(): return zlib.decompress(zc[0:n - 2]), "zlib:"), "zlib truncated throws"
-assert raises(Function(): return zlib.inflate(zlib.compress("abc"))), "raw inflate rejects a zlib stream"
-assert raises(Function(): return zlib.compress(42)), "zlib.compress rejects Integer"
+assert raises(Function(): return zlib.inflate(zlib.compress("abc")), "zlib: invalid stored block lengths"), "raw inflate rejects a zlib stream"
+assert raises(Function(): return zlib.compress(42), "compress expects a String or Bytes"), "zlib.compress rejects Integer"
 
 # ============================================================ gzip: header layout + trailer cross-check
 # The gzip container (RFC 1952): magic 1f 8b, CM=08, FLG=0, MTIME=0 (4 bytes), then body, then a
@@ -239,12 +244,12 @@ assert raises_msg(Function(): return gzip.decompress(badisize), "ISIZE"), "gzip 
 assert raises_msg(Function(): return gzip.decompress(gc[0:gn - 1]), "truncated"), "gzip truncated stream throws"
 # trailing junk after a complete member -> rejected (not silently ignored)
 assert raises_msg(Function(): return gzip.decompress(gc + Bytes([0, 1, 2])), "trailing"), "gzip trailing junk after member rejected"
-assert raises(Function(): return gzip.compress(3.14)), "gzip.compress rejects Float"
+assert raises(Function(): return gzip.compress(3.14), "compress expects a String or Bytes"), "gzip.compress rejects Float"
 
 # ============================================================ cross-format: the two containers differ
 assert zlib.compress("payload") != gzip.compress("payload"), "zlib stream != gzip container"
-assert raises(Function(): return zlib.decompress(gzip.compress("payload"))), "zlib.decompress rejects a gzip stream"
-assert raises(Function(): return gzip.decompress(zlib.compress("payload"))), "gzip.decompress rejects a zlib stream"
+assert raises(Function(): return zlib.decompress(gzip.compress("payload")), "zlib: unsupported zlib compression method"), "zlib.decompress rejects a gzip stream"
+assert raises(Function(): return gzip.decompress(zlib.compress("payload")), "gzip: stream too short"), "gzip.decompress rejects a zlib stream"
 
 # full pipeline sanity: text -> gzip -> hash the packed bytes -> gunzip -> equal
 var text = "the pipeline payload " * 50

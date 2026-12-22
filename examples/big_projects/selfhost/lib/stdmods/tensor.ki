@@ -1210,6 +1210,9 @@ var concat = concatenate
 var stack = Function(tensors : List, axis : Integer = 0) -> Tensor:
     var parts = _tensorList(tensors)
     var at = _wrapped(_args.integer(axis, "axis"), len(parts[0]._array.shape) + 1, "stack axis out of range")
+    for t in parts:
+        if t._array.shape != parts[0]._array.shape:
+            throw "stack: all tensors must have the same shape, got " + String(parts[0]._array.shape) + " and " + String(t._array.shape)
     return _joined(List(map(Function(t): return _expanded(t, at), parts)), at)
 var split = Function(t : Tensor, sections : [Integer, List], axis : Integer = 0) -> List:
     if type(t) != "Tensor":

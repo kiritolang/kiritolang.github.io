@@ -1,1 +1,17 @@
 r7_tabular: 119 checks passed
+threw: merge: right frame has no join column 'id'
+threw: merge: how must be one of inner/left/right/outer, got 'cross'
+threw: merge: how must be one of inner/left/right/outer, got 'diagonal'
+threw: index out of range
+threw: Series: length mismatch (3 vs 2)
+threw: Series: length mismatch (2 vs 3)
+threw 2 times: Series: length mismatch (3 vs 2)
+threw: type 'Integer' does not support the binary operator '+' with 'Series'
+threw: type 'Integer' does not support the binary operator '*' with 'Series'
+threw 2 times: unhashable type 'List'
+threw 4 times: Series: non-numeric value in a numeric aggregation: a (type String)
+threw: cannot convert String to Integer: '1.5'
+threw: cannot convert String to Float: 'abc'
+threw: astype: unknown dtype 'Mystery' (expected 'Integer', 'Float', 'Bool', or 'String')
+threw: DataFrame: new column length must match row count
+threw: readcsv: row 2 has 3 fields, expected 2

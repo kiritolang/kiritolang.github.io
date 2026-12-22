@@ -51,7 +51,7 @@ max([]) !! max() arg is an empty sequence
 sum([]) -> 0
 [][0] !! index out of range
 [][-1] !! index out of range
-{}[missing] !! key not found: missing
+{}[missing] !! Dict has no key 'missing'
 ''[0] !! index out of range
 ab * 0 -> 
 ab * -5 -> 

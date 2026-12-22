@@ -490,7 +490,7 @@ void lazyIteration() {
     CHECK(show(vm, vm.runSource("List(pairs)\n")) == "[[0, 10.5], [1, 20.5], [2, 30.5], [3, 40.5]]");
     CHECK(plain == 4);
     // A part count that does not match falls back to next(), which reports the mismatch.
-    CHECK_THROWS(vm.runSource("for a, b, c in pairs:\n    pass\n"));
+    CHECK_THROWS_MSG(vm.runSource("for a, b, c in pairs:\n    pass\n"), "expected 3 values to unpack, got 2");
     // Value::items() uses iterate(), which drains a cursor with drainLazy.
     std::vector<Value> items = Value(vm, p).items();
     CHECK(items.size() == 4 && items[3].str() == "[3, 40.5]");
@@ -634,8 +634,12 @@ void nativeSerialization() {
     Handle back = rr.add(dumpfmt::read(reader, blob));
     CHECK(reader.stringify(Value(reader, back).get("n")) == "[1, 2.5, 'x']");
     CHECK(Value(reader, back).get("t").getAttr("total").asInt() == 9);
-    CHECK_THROWS(dumpfmt::read(reader, std::string("not a dump blob")));
-    CHECK_THROWS(dumpfmt::read(reader, blob.substr(0, blob.size() / 2)));
+    CHECK_THROWS_MSG(dumpfmt::read(reader, std::string("not a dump blob")), "bad dump header");
+    CHECK_THROWS_MSG(dumpfmt::read(reader, std::string()), "truncated dump data");
+    CHECK_THROWS_MSG(dumpfmt::read(reader, blob.substr(0, blob.size() / 2)), "truncated dump data");
+    CHECK_THROWS_MSG(dumpfmt::read(reader, blob + "x"), "trailing data after dump root");
+    // The reader is usable after every refusal.
+    CHECK(Value(reader, dumpfmt::read(reader, blob)).get("t").getAttr("total").asInt() == 9);
 }
 
 // len() and Value::len() read a native type's length(): nullopt is "no length" (len() used to throw the C++ text
@@ -699,7 +703,7 @@ void moduleState() {
     CHECK(show(vm, vm.runSource("inspect(import(\"counting\"))\n")).find("calls") == std::string::npos);
     CHECK_THROWS_MSG(nativeModuleState<OtherState>(vm, "counting"), "internal error: module 'counting' has no native state");
     CHECK_THROWS_MSG(nativeModuleState<CounterState>(vm, "math"), "internal error: module 'math' has no native state");
-    CHECK_THROWS(nativeModuleState<CounterState>(vm, "no_such_module_here"));
+    CHECK_THROWS_MSG(nativeModuleState<CounterState>(vm, "no_such_module_here"), "no module named 'no_such_module_here'");
     // Each VM has its own.
     KiritoVM other;
     other.install<CountingModule>();
@@ -770,8 +774,11 @@ void stopIterationTest() {
     CHECK(isStopIteration(vm, l[0]) && isStopIteration(vm, l[1]) && isStopIteration(vm, l[2]));
     CHECK(!isStopIteration(vm, l[4]) && !isStopIteration(vm, l[5]) && !isStopIteration(vm, l[6]));
     CHECK(!isStopIteration(vm, Handle{}));
+    Handle stale = vm.makeString("collected");
+    vm.collectGarbage();
+    CHECK_THROWS_MSG(isStopIteration(vm, stale), "dangling handle (stale generation)");
     CHECK(vm.stopIterationClass() == l[0].handle());
-    (void)isStopIteration(vm, l[3]);                       // a subclass VALUE: defined either way, must not throw
+    CHECK(!isStopIteration(vm, l[3]));                     // a subclass itself is not: only the class, by identity
 }
 
 // bindKeywordSlots (section 8): the binding makeMethod uses, for a type whose own callKw takes keywords.
@@ -900,7 +907,7 @@ void runtimeHelpers() {
     CHECK(kiEquals(vm, inst, vm.makeInt(5)) && !kiEquals(vm, inst, vm.makeInt(6)));
     CHECK(kiEquals(vm, vm.makeInt(1), vm.makeFloat(1.0)) && !kiEquals(vm, vm.makeInt(1), vm.makeString("1")));
     CHECK(kiLessThan(vm, inst, vm.makeInt(6)) && !kiLessThan(vm, vm.makeInt(2), vm.makeInt(1)));
-    CHECK_THROWS(kiLessThan(vm, vm.makeInt(1), vm.makeString("a")));
+    CHECK_THROWS_MSG(kiLessThan(vm, vm.makeInt(1), vm.makeString("a")), "type 'Integer' does not support the binary operator '<' with 'String'");
     // isInstanceOf / typeMatches: classes with inheritance, built-in type names, "Number", native type names.
     CHECK(isInstanceOf(vm, inst, derived) && isInstanceOf(vm, inst, base));
     Handle baseInst = rs.add(applyCall(vm, base, std::vector<Handle>{vm.makeInt(1)}, {}));

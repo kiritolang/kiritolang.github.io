@@ -143,7 +143,7 @@ re-run.
 | `expected a member name after '.'` | `.` not followed by a name | Write an attribute name after the dot |
 | `expected an index expression inside '[ ]'` / `expected an index or slice inside '[ ]'` | An empty subscript (`x[]`), or an empty element in one (`x[1,]`) | Put an index/slice inside the brackets |
 | `chained comparison is not allowed; connect the conditions with 'and'/'or' (e.g. 'a < b and b < c')` | A second comparison operator at one level (`a < b < c`, `1 == 1 == 1`, `x in y in z`) — Kirito comparisons do not chain | Join the conditions with `and`/`or`, or parenthesize an inner comparison you really mean (`(a == b) == c`) |
-| `expression nested too deeply` | Expressions, blocks and operator chains nest more than 2000 levels deep | Flatten or split the expression |
+| `expression nested too deeply` | Nesting reaches the parser's budget of 2000 levels, of which the statement itself takes one: 1999 nested brackets or blocks parse and 2000 do not. Every link of an operator chain counts as a level too (`1 + 1 + …` with 2000 `+`; `.f()` is two links, a member and a call) | Flatten or split the expression |
 
 ### Parser — statement-context rules
 
@@ -332,7 +332,8 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 
 | Message | Cause | Fix |
 |---|---|---|
-| `key not found: <key>` | Dict indexing/`remove` on an absent key | Check with `in` or use `.get(k, default)` |
+| `Dict has no key '<key>'` | `d[key]` on an absent key (`<key>` is `String(key)`); the C++ `Dict::at`, `Dict::operator[]`, `Value::at` and `Value::get` say the same | Check with `in` or use `.get(k, default)` |
+| `key not found: <key>` | `d.remove(key)` on an absent key | Check with `in` first |
 | `unhashable type '<T>'` | An unhashable value as a Dict/Set key, a Set membership/`add`/`remove`/`discard`/`contains` probe, or in `hash()` (a Set read throws rather than silently returning `False`) | Use a hashable (immutable) key |
 | `NaN cannot be used as a Dict or Set key (it is never equal to itself)` | A `NaN` Float as a Dict key / Set element | A `NaN` key could never be looked up — use a sentinel or `None` |
 | `pop from an empty Set` | `set.pop()` when empty | Pop only from a non-empty set |
@@ -578,7 +579,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 |---|---|---|
 | `I/O operation on closed file: <path>` | read/write/seek/flush after `close()` | Reopen or keep the handle open |
 | `file not open for writing: <path>` / `file not open for reading: <path>` | Read/write against the wrong mode | Open with a matching mode |
-| `write failed: <path>` / `write failed: <stdout>` / `write failed: <stderr>` | Data could not be written (disk full, closed pipe, etc.); raised by a write, `flush`, `close`, the end of a `with` block, or `save`, and printed to `stderr` at the end of the program | Check the device/permissions |
+| `write failed: <path>: <reason>` / `write failed: <stdout>: <reason>` / `write failed: <stderr>: <reason>` | Data could not be written (disk full, closed pipe, etc.; the reason is the system's text, e.g. `No space left on device`); raised by a write, `flush`, `close`, the end of a `with` block, or `save`, and printed to `stderr` at the end of the program | Check the device/permissions |
 | `stream is not writable` / `stream is not readable` | Read/write on a one-way stream | Use a stream of the right direction |
 | `stdin is not writable` / `a write stream is not readable` | Writing to stdin / reading from stdout/stderr | Direct I/O to the correct std stream |
 | `'utf-8' codec can't decode file '<path>' at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode stdin at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode BytesIO at byte <n>: invalid UTF-8 byte sequence` | A text read (`read`, `readline`, `readlines`, iteration, `io.read`, `io.input`, a BytesIO's `getvalue`) met bytes that are not UTF-8; `<n>` counts from the start of the file or buffer, or every byte taken from standard input. A text read after a `seek` into the middle of a character lands here too. A file that cannot tell its position (a pipe) says `at byte <n> of the text read` | Open the file in binary mode (`"rb"`) and `decode` with the right encoding; read binary standard input and BytesIO content with `readbytes` |
@@ -841,6 +842,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `einsum needs a subscripts string and at least one tensor` / `einsum: the number of operands does not match the subscripts` / `einsum: a subscript length does not match its operand rank` / `einsum: inconsistent dimension for an index` / `einsum: output label '<c>' does not appear in any input` / `einsum: output label '<c>' appears more than once` / `einsum: contraction size overflows` / `einsum: '...' is not supported` / `einsum: invalid subscript character '<c>'` | Malformed `einsum` call | One subscript per operand, one ASCII letter per axis |
 | `Tensor too large` | More than 64 Mi elements | Reduce the size |
 | `slice bounds out of range: start <s>, stop <e>, step <k> on an axis of length <n>` | C++ API only: `tensor::sliceAxis` given bounds that are not resolved ones (Kirito slicing clamps first, so it never sees this) | Clamp the bounds as Kirito slicing does |
+| `scalarOp: unknown operator '<c>'` | C++ API only: `tensor::scalarOp` given an operator other than `+`, `-`, `*`, `/` | Pass one of the four |
 | `Tensor shape dimensions must be non-negative` / `Tensor: nested list is ragged (rows differ in length)` / `Tensor: nested list is ragged or irregular` / `Tensor: too many dimensions (max 64)` / `Tensor has too many dimensions (max 64)` | Bad construction input | Use a rectangular nested list, ≤64 dims |
 | `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange: the element count is not a number (a NaN argument, or start and stop the same infinity)` / `arange() takes at most 3 positional argument(s) but <n> given` / `arange() got multiple values for argument '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
 | `split: axis length is not divisible into that many sections` / `split: section sizes must be non-negative` / `split: section sizes must sum to the axis length` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D` / `take: tensor has no axes` | Bad structural-op args | Match the op's requirements |
@@ -850,6 +852,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `Tensor _setstate_: malformed state` / `Tensor _setstate_: complex element must be [re, im]` / `tensor data size does not match its shape` | A corrupt/hostile serialized tensor blob | Deserialize only trusted data |
 | `cannot squeeze an axis whose size is not 1` | `squeeze` of an axis whose length is not 1 | Squeeze only size-1 axes |
 | `concatenate: tensors must have the same rank` / `concatenate: shapes differ off the join axis` | Mismatched inputs to `concatenate` | Match rank and the non-join dimensions |
+| `stack: all tensors must have the same shape, got <shape> and <shape>` | Tensors of different shapes (or ranks) given to `stack` | Stack tensors of one shape |
 | `broadcastto: cannot broadcast to the requested shape` | `broadcastto` a shape smaller than the tensor's own | Use a broadcast-compatible shape |
 | `dot requires two 1-D tensors` / `dot requires vectors of equal length` | Bad operands to tensor `dot` | Pass two equal-length 1-D tensors |
 
@@ -908,7 +911,7 @@ Compile rejections are thrown as **RegexError** inside the engine and re-wrapped
 | `invalid regex: unbalanced ')' in pattern` / `invalid regex: missing ) in pattern` / `invalid regex: unterminated character class` | Unbalanced grouping/class in the pattern | Balance the parentheses/brackets |
 | `invalid regex: nothing to repeat` / `invalid regex: bad repetition bounds {<lo>,<hi>}` / `invalid regex: repetition count too large (max 1000)` | A misplaced/oversized quantifier | Fix the quantifier |
 | `invalid regex: pattern nested too deeply` / `invalid regex: compiled pattern too large` | A pathological pattern | Simplify the pattern |
-| `invalid regex: bad character range in class` / `invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)` / `invalid regex: trailing backslash in pattern` / `invalid regex: trailing backslash in character class` / `invalid regex: incomplete \<x, u or U> escape (<2, 4 or 8> hex digits expected)` / `invalid regex: escape value out of range (above U+10FFFF)` / `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | Malformed class/escape | Fix the class/escape |
+| `invalid regex: bad character range in class` / `invalid regex: bad character range in class (a shorthand class cannot be a range endpoint)` / `invalid regex: trailing backslash in pattern` / `invalid regex: trailing backslash in character class` / `invalid regex: incomplete \<x, u or U> escape (<2, 4 or 8> hex digits expected)` / `invalid regex: escape value out of range (above U+10FFFF)` / `invalid regex: escape is a UTF-16 surrogate (not a scalar code point)` | Malformed class/escape; a shorthand (`\d \w \s` and their opposites) at either end of a range (`[\d-z]`, `[a-\d]`) | Fix the class/escape; put a literal `-` first or last (`[\d-]`) |
 | `unknown regex flags <n>` | `flags` is not a sum of `IGNORECASE`, `MULTILINE` and `DOTALL` | Combine only those, each at most once |
 | `invalid regex: too many capture groups (max 1000)` | A pattern with more than 1000 capturing groups | Reduce the group count / use non-capturing `(?:…)` |
 | `invalid regex: duplicate group name '<name>'` / `invalid regex: empty group name` / `invalid regex: bad group name '<name>'` / `invalid regex: malformed group name` / `invalid regex: malformed named group (expected '<')` / `invalid regex: unsupported (?...) group` | A malformed group construct | Use a supported group form |
@@ -999,6 +1002,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 |---|---|---|
 | `itertools.count needs a stop bound (no lazy generators)` | `count()`/`count(start)` with no stop (Kirito has no lazy generators) | Pass a stop bound |
 | `itertools.count step must not be zero` | `count(start, 0)` | Use a non-zero step |
+| `itertools.count: start must not be NaN` / `itertools.count: step must not be NaN` / `itertools.count: stop must not be NaN` | `count(0.0, math.nan, 5.0)`: a NaN compares False with everything, so the count would end at once | Pass ordinary numbers |
 | `step for islice() must be a positive integer` / `start and stop for islice() must be non-negative` | A bad `islice(xs, start, stop, step)` bound | Use a positive step and bounds ≥ 0 |
 | `pop from an empty deque` / `deque index out of range` | `pop`/`popleft` of, or indexing past, a `collections.deque` | Check its length first |
 | `r for permutations() must be non-negative` / `r for combinations() must be non-negative` | `permutations(xs, r)`/`combinations(xs, r)` with `r < 0` | Use `r ≥ 0` (an `r` larger than the input still yields `[]`) |
@@ -1043,9 +1047,10 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `concat: every element must be a DataFrame, got <type>` | `tabular.concat` given a List holding something other than a DataFrame | Pass a List of DataFrames |
 | `merge: left frame has no join column '<on>'` / `merge: right frame has no join column '<on>'` | The join column is missing from one frame | Join on a column both have |
 | `readcsv: row <r> has <n> fields, expected <k>` | A CSV row with more fields than the header (no silent data loss) | Fix the row / header |
-| `invalid version '<s>': need MAJOR.MINOR.PATCH` / `invalid version '<s>': non-numeric core` / `invalid version '<s>': empty prerelease identifier` / `invalid version '<s>': invalid prerelease identifier '<p>'` / `invalid version '<s>': empty build identifier` / `invalid version '<s>': invalid build identifier '<b>'` / `invalid version '<s>': <digits> does not fit an Integer` | A malformed version given to `semver` — a prerelease/build identifier must be non-empty and drawn from `[0-9A-Za-z-]`, and each of the three numbers must fit an Integer | Pass a valid semver, or probe with `valid()` first |
+| `invalid version '<s>': need MAJOR.MINOR.PATCH` / `invalid version '<s>': non-numeric core` / `invalid version '<s>': empty prerelease identifier` / `invalid version '<s>': invalid prerelease identifier '<p>'` / `invalid version '<s>': empty build identifier` / `invalid version '<s>': invalid build identifier '<b>'` / `invalid version '<s>': <digits> does not fit an Integer` / `invalid version '<s>': numeric identifier '<digits>' has a leading zero` | A malformed version given to `semver` — a prerelease/build identifier must be non-empty and drawn from `[0-9A-Za-z-]`, each of the three numbers must fit an Integer, and a number or an all-digit prerelease identifier has no leading zero (SemVer 2.0) | Pass a valid semver, or probe with `valid()` first |
 | `inc: release must be major/minor/patch, got '<release>'` | `semver.inc` with an unknown release part | Use major/minor/patch |
 | `cannot copy an unserializable value: <serialize error>` | `copy.copy`/`copy.deepcopy` of a value — or a graph containing one — that can't be serialized (a live socket/file/regex handle or a native function). There is no independent copy, so it fails loudly rather than return the original aliased as a "copy" | Exclude the resource from the graph, or give the type `_getstate_`/`_setstate_` |
+| `xml: the character reference '&<ref>;' names <U+XXXX>, a character XML 1.0 forbids` / `xml.tostring: <where> holds <U+XXXX>, a character XML 1.0 forbids` | `xml.parse` of a character reference to a C0 control other than tab/LF/CR, a surrogate, U+FFFE/U+FFFF or a code point beyond U+10FFFF (shown as `a code point beyond U+10FFFF`); `tostring` of an element whose text, following text or an attribute value (`<where>`) holds such a character | Leave the character out, or carry binary data encoded (base64) |
 
 ## Concurrency — the `parallel` module
 
@@ -1149,7 +1154,7 @@ so a native that peeks-then-wraps fails loudly instead of reading garbage.
 | `uninitialised Value (no VM)` | calling a method on a default-constructed `Value{}` (no bound VM) | Construct values as `Value(vm, …)`; never operate on a `Value{}` |
 | `empty PinnedHandle (no VM)` | `value()` or `vm()` of a `PinnedHandle` that holds nothing: default-constructed, `reset()` or moved from | Check `pinned()` first |
 | `<who>: expected a scope (global(), newScope or newModuleScope), got '<T>'` | `evalIn(src, scope)` or `newScope(parent)` given a handle of another kind (`who` is `evalIn` or `newScope`) | Pass `vm.global()` or a handle that `newScope` / `newModuleScope` returned |
-| `Dict has no key '<k>'` / `List index out of range` / `String index out of range` / `pop from empty list` | `Dict::at(k)`, `List::at(i)`, `String::at(i)`, `List::pop()` (the C++ throwing accessors) with nothing there | Check with `.contains(k)` / `.size()` first |
+| `Dict has no key '<k>'` / `List index out of range` / `String index out of range` / `pop from empty list` | `Dict::at(k)` (every overload, as Kirito's `d[k]`), `List::at(i)`, `String::at(i)`, `List::pop()` (the C++ throwing accessors) with nothing there | Check with `.contains(k)` / `.size()` first |
 | `<operation>: the Value belongs to another KiritoVM` | a `Value` of one VM combined with a `Value` of another: an operator, `equals`, `contains`, `setAttr`, `call({...})`, `Value(vm, value)`, or a `List` / `Dict` / `Set` constructor, insertion or lookup (`operation` names it, e.g. `Value::operator+`, `Dict::set`) | Keep each VM's values to that VM; move data between VMs as plain C++ data or `dumpfmt` bytes |
 | `AuxRoots: slot <i> is out of range for <N> slots` | `roots[i]` of an `AuxRoots<N>` with `i >= N` | Declare as many slots as you index |
 | `<operation>: the Handle is empty or stale` | a C++ API call that stores or passes on a `Handle` given a `Handle{}` or one whose object was collected: `List::push` / `List::set`, `Dict::set`, `Set::add`, `Value::setAttr`, a `List` / `Dict` / `Set` constructor, `Value::call({...})`, `registerGlobal`, `registerClass`, `ModuleBuilder::value` (`operation` names it) | Root the handle across every allocation until it is stored ([the rooting rule](cpp-api.html#the-rooting-rule)); never store `Handle{}` |
@@ -1220,6 +1225,6 @@ cross-VM errors arrive on the main VM as values, not live throws.
 | CLI usage problem | `ki: unknown option '<arg>'` / `ki: --lib needs a directory` (also for an empty one) / `ki: --gc-threshold needs a positive number, got '<text>'` / `ki: KIRITO_GC_THRESHOLD needs a positive number, got '<text>'` / `ki: --gc-threshold is at most <max>, got '<text>'` / `ki: KIRITO_GC_THRESHOLD is at most <max>, got '<text>'` / `ki: KIRITO_HASH_SEED needs a decimal or 0x hex number from 0 to 18446744073709551615, got '<text>'` | `2` |
 | An argument for the script is not UTF-8 | `ki: 'utf-8' codec can't decode command-line argument <n> at byte <b>: invalid UTF-8 byte sequence` | `2` |
 | Script file cannot be opened, or is a directory | `ki: cannot open '<file>'` | `1` |
-| Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>` to stderr | `1` |
+| Data still buffered at the end of the program, or at `sys.exit`, cannot be written | `error: write failed: <path>: <reason>` to stderr | `1` |
 | Successful run | — | `0` |
 

@@ -287,13 +287,18 @@ void universalReads() {
     std::vector<Value> chars = Value(vm, "xyz").items();
     for (int k = 0; k < 10; ++k) Value(vm, 0.5 + k);
     CHECK(strs(chars) == "x,y,z,");
+    // Bytes iterate to fresh Integers (above the interned range here), rooted the same way.
+    std::vector<Value> octets = Value(vm, Bytes(vm, std::string("\xc8\xc9\xff", 3))).items();
+    for (int k = 0; k < 10; ++k) Value(vm, std::string(64, 'x'));
+    CHECK(octets.size() == 3 && octets[0].asInt() == 200 && octets[2].asInt() == 255);
     vm.setGcThreshold(100000);
     // at: any indexable value, negatives from the end.
     Value list(vm, rs.add(vm.runSource("[10, 20, 30]\n")));
     CHECK(list.at(0).asInt() == 10 && list.at(-1).asInt() == 30);
     CHECK(Value(vm, "abc").at(-1).asStringRef() == "c");
-    CHECK_THROWS(list.at(3));
-    CHECK_THROWS(list.at(-4));
+    CHECK_THROWS_MSG(list.at(3), "index out of range");
+    CHECK_THROWS_MSG(list.at(-4), "index out of range");
+    CHECK_THROWS_MSG(Value(vm, "abc").at(3), "index out of range");
     CHECK_THROWS_MSG(Value(vm, 5).at(0), "type 'Integer' is not indexable");
     // Dict shortcuts on the base, and their errors on another kind.
     Value d(vm, rs.add(vm.runSource("{\"k\": 1}\n")));
@@ -344,13 +349,83 @@ void operatorsAtTheLimits() {
     CHECK(!(Value(vm, 1) == Value(vm, "1")) && Value(vm, 1) != Value(vm, "1"));
     CHECK(!(Value(vm, true) == Value(vm, 1)));                        // Bool is not an Integer
     CHECK(Value(vm, 1) < Value(vm, 1.5) && Value(vm, 2) >= Value(vm, 2) && Value(vm, "a") < Value(vm, "b"));
-    CHECK_THROWS(Value(vm, 1) < Value(vm, "a"));
+    CHECK_THROWS_MSG(Value(vm, 1) < Value(vm, "a"),
+                     "type 'Integer' does not support the binary operator '<' with 'String'");
     // Operator results are rooted: they survive a collection at every allocation.
     vm.setGcThreshold(1);
     Value sum = Value(vm, "abc") + Value(vm, "def");
     Value neg = -Value(vm, 1.25);
     for (int k = 0; k < 10; ++k) Value(vm, 0.5 + k);
     CHECK(sum.asStringRef() == "abcdef" && neg.asFloat() == -1.25);
+}
+
+// The C++ operators promise the result of the same expression written in Kirito: each is checked against
+// runSource of that spelling (the stringified results must be identical, errors included). Moved here from the
+// former test_value_ops.cpp, whose other checks this file already made (emptyValue, scalarWrappers, stringAndBytes,
+// universalReads, kindTestsAndReads, argsView).
+void operatorsMatchTheirKiritoSpelling() {
+    KiritoVM vm;
+    const auto same = [&](const char* expr, const Value& got) {
+        return vm.stringify(got) == vm.stringify(vm.runSource(expr));
+    };
+    CHECK(same("2 + 3", Value(vm, 2) + Value(vm, 3)));
+    CHECK(same("10 - 4", Value(vm, 10) - Value(vm, 4)));
+    CHECK(same("6 * 7", Value(vm, 6) * Value(vm, 7)));
+    CHECK(same("1 / 2", Value(vm, 1) / Value(vm, 2)));
+    CHECK(same("7 // 2", Value(vm, 7).floordiv(Value(vm, 2))));
+    CHECK(same("-7 // 2", Value(vm, -7).floordiv(Value(vm, 2))));
+    CHECK(same("7 % 3", Value(vm, 7) % Value(vm, 3)));
+    CHECK(same("-7 % 3", Value(vm, -7) % Value(vm, 3)));
+    CHECK(same("7 % -3", Value(vm, 7) % Value(vm, -3)));
+    CHECK(same("-7.5 % 2", Value(vm, -7.5) % Value(vm, 2)));
+    CHECK(same("2 ** 10", Value(vm, 2).pow(Value(vm, 10))));
+    CHECK(same("2 ** -1", Value(vm, 2).pow(Value(vm, -1))));
+    CHECK(same("0 ** 0", Value(vm, 0).pow(Value(vm, 0))));
+    CHECK(same("-5", -Value(vm, 5)));
+    CHECK(same("-(-0.0)", -Value(vm, -0.0)));
+    CHECK(same("1.5 + 2.5", Value(vm, 1.5) + Value(vm, 2.5)));
+    CHECK(same("1 + 0.5", Value(vm, 1) + Value(vm, 0.5)));
+    CHECK(same("1.0 / 3.0", Value(vm, 1.0) / Value(vm, 3.0)));
+    CHECK(same("\"a\" + \"b\"", Value(vm, "a") + Value(vm, "b")));
+    CHECK(same("\"ab\" * 3", Value(vm, "ab") * Value(vm, 3)));
+    CHECK(same("\"ab\" * 0", Value(vm, "ab") * Value(vm, 0)));
+    CHECK(same("[1, 2] + [3]", List(vm, {1, 2}) + List(vm, {3})));
+    CHECK(same("[0] * 3", List(vm, {0}) * Value(vm, 3)));
+    CHECK(same("Set([1, 2, 3]) - Set([2])", Set(vm, {1, 2, 3}) - Set(vm, {2})));
+    // A failing operator throws the message the Kirito spelling throws.
+    const auto errorOf = [](const auto& fn) -> std::string {
+        try { fn(); } catch (const KiritoError& e) { return e.what(); }
+        return "no error";
+    };
+    const auto sameError = [&](const char* expr, const auto& fn) {
+        const std::string cpp = errorOf(fn);
+        return cpp != "no error" && cpp == errorOf([&] { (void)vm.runSource(expr); });
+    };
+    CHECK(sameError("9223372036854775807 + 1", [&] { (void)(Value(vm, kMax) + Value(vm, 1)); }));
+    CHECK(sameError("var z = 0\n1 / z", [&] { (void)(Value(vm, 1) / Value(vm, 0)); }));
+    CHECK(sameError("var z = 0\n1 % z", [&] { (void)(Value(vm, 1) % Value(vm, 0)); }));
+    CHECK(sameError("var z = 0\n1 // z", [&] { (void)Value(vm, 1).floordiv(Value(vm, 0)); }));
+    CHECK(sameError("1 - \"a\"", [&] { (void)(Value(vm, 1) - Value(vm, "a")); }));
+    CHECK(sameError("-\"a\"", [&] { (void)(-Value(vm, "a")); }));
+    CHECK(sameError("1 < \"a\"", [&] { (void)(Value(vm, 1) < Value(vm, "a")); }));
+    // The comparisons not checked in operatorsAtTheLimits, and `==` across kinds never throwing.
+    CHECK(Value(vm, 3) > Value(vm, 2) && !(Value(vm, 2) > Value(vm, 2)));
+    CHECK(Value(vm, 2) <= Value(vm, 2) && !(Value(vm, 3) <= Value(vm, 2)));
+    CHECK(!(Value(vm, 1) < Value(vm, 1)) && !(Value(vm, 1) >= Value(vm, 2)));
+    CHECK(Value(vm, 2) != Value(vm, 3) && !(Value(vm, 2) != Value(vm, 2)));
+    CHECK(Value(vm, 1) == Value(vm, 1.0));                            // Integer 1 equals Float 1.0, as in Kirito
+    // equals / hash of containers.
+    CHECK(List(vm, {1, 2}).equals(List(vm, {1, 2})) && !List(vm, {1, 2}).equals(List(vm, {2, 1})));
+    CHECK(Value(vm, 1).equals(Value(vm, 1)) && !Value(vm, 1).equals(Value(vm, 2)));
+    CHECK_THROWS_MSG(Set(vm, {1, 2}).hash(), "unhashable type 'Set'");
+    // Integer::compare's int64_t and Value overloads; a module's attributes through getAttr.
+    Integer five(vm, 5);
+    CHECK(five.compare(static_cast<int64_t>(5)) && !five.compare(static_cast<int64_t>(6)));
+    CHECK(five.compare(Value(vm, 5.0)) && five.compare(5.0 + 1e-12) && !five.compare(6.0));
+    CHECK(five.compare(6.0, 1.0, 2.0));                              // abstol swallows the gap
+    Value math = Value::adopting(vm, vm.runSource("import(\"math\")"));
+    CHECK(math.getAttr("pi").asFloat() == 3.141592653589793);
+    CHECK_THROWS_MSG(math.getAttr("nosuch"), "nosuch");
 }
 
 void callAndAttributes() {
@@ -360,7 +435,7 @@ void callAndAttributes() {
     CHECK(add.call({1, 2}).asInt() == 3);
     CHECK(add.call({1}).asInt() == 11);                               // the default fills in
     CHECK_THROWS_MSG(add.call({}), "missing required argument 'a'");
-    CHECK_THROWS(add.call({1, 2, 3}));
+    CHECK_THROWS_MSG(add.call({1, 2, 3}), "takes at most 2 positional argument(s) but 3 given");
     std::vector<Handle> raw{vm.makeInt(4), vm.makeInt(5)};
     CHECK(add.call(std::span<const Handle>(raw)).asInt() == 9);
     // call() initializer list: mixed C++ values, materialised and rooted inside.
@@ -586,6 +661,29 @@ void setWrapper() {
     CHECK(Set(vm, {1}) < Set(vm, {1, 2}) && !(Set(vm, {1, 2}) < Set(vm, {1, 2})));
 }
 
+// What the former test_value_containers.cpp and test_cppref_deep.cpp checked beyond listWrapper, dictWrapper,
+// setWrapper, kindTestsAndReads, scalarWrappers and wrappersUnderGcPressure: the string_view subscript of a Dict, a
+// Set initializer with duplicates, Dict::at with a String key, set(Handle, Handle), and equals on cyclic lists.
+void containerOverloadsAndCycles() {
+    KiritoVM vm;
+    Dict d(vm, {{"a", 1}, {"b", 2}});
+    CHECK(d[std::string_view("b")].asInt() == 2 && d.at(Value(vm, "a")).asInt() == 1);
+    CHECK_THROWS_MSG(d[std::string_view("zz")], "Dict has no key 'zz'");
+    CHECK_THROWS_MSG(d.at(Value(vm, "missing")), "Dict has no key 'missing'");
+    d.set(vm.makeInt(7), vm.makeString("x")).set(vm.makeInt(8), Value(vm, "y"));
+    CHECK(d.at(Value(vm, 7)).asStringRef() == "x" && d.at(Value(vm, 8)).asStringRef() == "y");
+    CHECK(d.tryGet(Value(vm, 7)).has_value() && !d.tryGet(Value(vm, 99)).has_value());
+    Set s(vm, {1, 2, 2, 3, 1});                                     // duplicates collapse, first order kept
+    CHECK(s.size() == 3 && s.str() == "{1, 2, 3}");
+    s.add(1);
+    CHECK(s.size() == 3);
+    // equals on a cyclic list terminates: itself by identity, another cycle by the comparison depth guard.
+    Value a = Value::adopting(vm, vm.runSource("var a = []\na.append(a)\na"));
+    Value b = Value::adopting(vm, vm.runSource("var b = []\nb.append(b)\nb"));
+    CHECK(a.equals(a) && a == a);
+    CHECK_THROWS_MSG(a.equals(b), "maximum comparison recursion depth exceeded");
+}
+
 void argsView() {
     KiritoVM vm;
     std::vector<Handle> raw{vm.makeInt(1), vm.makeString("two")};
@@ -603,6 +701,20 @@ void argsView() {
     CHECK_THROWS_MSG(noArgs.at(0), "function missing argument 1");     // the default label
     CHECK_THROWS_MSG(noArgs.require(1), "function() takes at least 1 positional argument(s) but 0 given");
     CHECK_THROWS_MSG(a.at(1).asInt("count"), "count expected Integer, got 'String'");
+    // The view over a real call's arguments, as a native function sees them from Kirito (moved from the former
+    // test_value_extra.cpp, whose other checks kindTestsAndReads and universalReads make).
+    vm.registerGlobal("probe", vm.alloc(std::make_unique<NativeFunction>(
+        "probe", [](KiritoVM& kv, std::span<const Handle> given) -> Handle {
+            Args args(kv, given, "probe");
+            std::string out = "size=" + std::to_string(args.size()) + " empty=" + (args.empty() ? "1" : "0");
+            if (!args.empty()) out += " first=" + std::to_string(args.at(0).asInt("first"));
+            out += " opt=" + std::to_string(args.opt(1, Value(kv, 99)).asInt("opt"));
+            return kv.makeString(out);
+        })));
+    CHECK(vm.stringify(vm.runSource("probe()")) == "size=0 empty=1 opt=99");
+    CHECK(vm.stringify(vm.runSource("probe(7)")) == "size=1 empty=0 first=7 opt=99");
+    CHECK(vm.stringify(vm.runSource("probe(7, 8)")) == "size=2 empty=0 first=7 opt=8");
+    CHECK_THROWS_MSG(vm.runSource("probe(\"x\")"), "first expected Integer, got 'String'");
 }
 
 // Containers built and filled one element at a time while every allocation collects: the wrappers' own pins
@@ -689,7 +801,22 @@ void wrappersKeepTheValueSurface() {
     CHECK_THROWS_MSG(d.get("z"), "Dict has no key 'z'");
     CHECK(d.at(0).asStringRef() == "zero");                          // the Integer key 0
     CHECK(d.at(Value(vm, "k")).asInt() == 1);                         // Dict's own at(key)
-    CHECK_THROWS(d.at(1));
+    CHECK_THROWS_MSG(d.at(1), "Dict has no key '1'");                // the one message of a missing key
+    // Every way of reading an absent key says the same thing, from the one place that words it.
+    const auto errorText = [](const auto& fn) -> std::string {
+        try { fn(); } catch (const KiritoError& e) { return e.what(); }
+        return "no error";
+    };
+    const Value asValue = d;
+    vm.registerGlobal("d", d);
+    const std::string want = "Dict has no key '1'";
+    CHECK(errorText([&] { (void)d.at(1); }) == want);
+    CHECK(errorText([&] { (void)d.at(Value(vm, 1)); }) == want);
+    CHECK(errorText([&] { (void)d[Value(vm, 1)]; }) == want);
+    CHECK(errorText([&] { (void)asValue.at(1); }) == want);
+    CHECK(errorText([&] { (void)vm.runSource("d[1]\n"); }) == want);
+    CHECK(errorText([&] { (void)d["k2"]; }) == "Dict has no key 'k2'");
+    CHECK(errorText([&] { (void)vm.runSource("d[\"k2\"]\n"); }) == "Dict has no key 'k2'");
     String s(vm, "kirito");
     CHECK(s.contains(Value(vm, "rit")) && !s.contains(Value(vm, "x")) && s.contains("ito"));
     CHECK(s.contains(String(vm, "kir")));
@@ -995,12 +1122,14 @@ int main() {
     kindTestsAndReads();
     universalReads();
     operatorsAtTheLimits();
+    operatorsMatchTheirKiritoSpelling();
     callAndAttributes();
     scalarWrappers();
     stringAndBytes();
     listWrapper();
     dictWrapper();
     setWrapper();
+    containerOverloadsAndCycles();
     argsView();
     stringsMustBeUtf8();
     wrappersUnderGcPressure();

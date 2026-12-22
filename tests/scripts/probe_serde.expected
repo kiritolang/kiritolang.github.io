@@ -1,1 +1,7 @@
 OK serde
+threw: cannot serialize 'Set' to JSON
+threw: cannot serialize 'Point' to JSON
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: unexpected end of input at byte 0
+threw: bad dump header
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)

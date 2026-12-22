@@ -1,1 +1,1 @@
-cannot reduce over an empty axis
+tensor_empty_axis_reduction.ki:3:29: error: zero-size reduction: cannot reduce over an empty axis

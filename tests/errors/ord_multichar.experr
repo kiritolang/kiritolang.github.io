@@ -1,1 +1,1 @@
-ord expects a single character
+ord_multichar.ki:1:12: error: ord expects a single character

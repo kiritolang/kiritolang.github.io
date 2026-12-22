@@ -1,8 +1,14 @@
 # A captured-variable name that points to a List gave "dangling handle", and an error message was cut at a NUL
-# byte in it (here: in the name of a class).
+# byte in it (here: in the name of a class). A name that is an Integer is refused the same way, for a captured
+# variable and for an attribute of an instance (these two moved from the C++ test test_serde.cpp). The text
+# format is `KSER1 <count> <records> <root id>`: U is a function (source, then name/value id pairs), O an
+# instance (class name, then attribute name/value id pairs), I an Integer, L a List, N None.
 var io = import("io")
 var serialize = import("serialize")
-for blob in ["KSER1 3 U 20 Function(): return z 1 1 2 L 0 I 2 0", "KSER1 1 C 18 class A1:\n    pass 3 A\0b 0 0 0"]:
+class C:
+    var n = 5
+for blob in ["KSER1 3 U 20 Function(): return z 1 1 2 L 0 I 2 0", "KSER1 1 C 18 class A1:\n    pass 3 A\0b 0 0 0",
+             "KSER1 3 U 1 x 1 1 2 I 7 N 0", "KSER1 3 O 1 C 1 1 2 I 7 N 0"]:
     try:
         discard serialize.loads(blob)
     catch as e:

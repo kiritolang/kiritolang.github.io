@@ -13,7 +13,7 @@ var deepguardtext = Function():
         discard import("serialize").dumps(x)
         return False
     catch as e:
-        return True
+        return String(e)
 io.print(deepguardtext())
 var deepguardbin = Function():
     var x = 0
@@ -25,7 +25,7 @@ var deepguardbin = Function():
         discard import("dump").dumps(x)
         return False
     catch as e:
-        return True
+        return String(e)
 io.print(deepguardbin())
 # a modestly nested structure round-trips fine
 var modestnest = Function():
@@ -47,21 +47,21 @@ var jsonindentcyc = Function():
         discard json.dumps(a, indent=2)
         return False
     catch as e:
-        return True
+        return String(e)
 io.print(jsonindentcyc())
 var jsonindentset = Function():
     try:
         discard import("json").dumps({1, 2}, indent=2)
         return False
     catch as e:
-        return True
+        return String(e)
 io.print(jsonindentset())
 var jsonindentfn = Function():
     try:
         discard import("json").dumps(Function(x): return x, indent=2)
         return False
     catch as e:
-        return True
+        return String(e)
 io.print(jsonindentfn())
 
 # ---- json number overflow parses to ±Infinity ----

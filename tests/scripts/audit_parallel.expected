@@ -1,1 +1,9 @@
+putnowait on full throws -> parallel.Queue: put to a full queue
+closed and drained -> get throws -> parallel.Queue.get: queue is closed
+put on closed throws -> parallel.Queue.put: queue is closed
+non-reentrant lock acquire throws -> parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+release of unlocked lock throws -> parallel.Lock: release of an unlocked lock
+under-filled barrier wait throws on timeout -> parallel.Barrier.wait: barrier is broken
+spawn rejects a native function -> parallel.spawn: first argument must be a Kirito function (defined in a .ki file)
+spawn rejects a non-function -> parallel.spawn: first argument must be a Kirito function (defined in a .ki file)
 OK audit-parallel

@@ -9,6 +9,13 @@
 # raise the correct message substring; should-error cases DO error — silent errors flagged).
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -17,13 +24,6 @@ var overflows = Function(thunk, expression: String) -> Bool:
     catch as e:
         return String(e) == "integer overflow: " + expression + " is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)"
     return False
-
-var threw = Function(f):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return True
 
 var emsg = Function(f):
     try:
@@ -71,7 +71,7 @@ assert Bool(None) == False, "Bool of None"
 assert not (True == 1), "True != 1 (strong typing)"
 assert not (False == 0), "False != 0"
 assert not (True == 1.0), "True != 1.0"
-assert threw(Function(): return True + 1), "True + 1 is a type error"
+io.print("True + 1 is a type error", "->", failswith(Function(): return True + 1))
 assert "does not support the binary operator" in emsg(Function(): return True + 1), "Bool arithmetic message"
 assert Integer(True) == 1 and Integer(False) == 0, "explicit Integer(flag) counts truth"
 assert Float(True) == 1.0, "Float of Bool"

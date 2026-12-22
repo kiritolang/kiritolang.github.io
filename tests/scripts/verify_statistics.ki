@@ -83,7 +83,7 @@ assert st.multimode([]) == [], "PIN: multimode([]) returns [] (no raise)"
 # quantiles checks the data-size guard BEFORE the n guard: quantiles([1], 0) reports 'two data points'.
 assert raises_msg(Function(): return st.quantiles([1], 0), "at least two data points"), "PIN: size guard precedes n guard"
 # Bool is NOT numeric in Kirito arithmetic, so a Bool dataset raises rather than treating True/False as 1/0.
-assert raises(Function(): return st.mean([True, False])), "PIN: mean of Bool data raises (Bool not numeric)"
-assert raises(Function(): return st.median([True, False])), "PIN: median of Bool data raises (Bool unorderable)"
+assert raises_msg(Function(): return st.mean([True, False]), "statistics: the data must be numbers, got a Bool"), "PIN: mean of Bool data raises (Bool not numeric)"
+assert raises_msg(Function(): return st.median([True, False]), "type 'Bool' does not support the binary operator '<' with 'Bool'"), "PIN: median of Bool data raises (Bool unorderable)"
 
 io.print("OK statistics")

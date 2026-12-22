@@ -12,6 +12,7 @@ var throws = Function(thunk) -> Bool:
     try:
         discard thunk()
     catch as e:
+        io.print("throws: " + String(e))
         return True
     return False
 

@@ -1,1 +1,31 @@
 r6_math: 193 checks passed
+threw: sqrt: math domain error (got -1.0)
+threw 2 times: log: math domain error (argument must be > 0)
+threw: asin: math domain error (got 2.0)
+threw: asin: math domain error (got -2.0)
+threw: acos: math domain error (got 2.0)
+threw: acosh: math domain error (got 0.0)
+threw: acosh: math domain error (got 0.5)
+threw: atanh: math domain error (got 1.0)
+threw: atanh: math domain error (got -1.0)
+threw: atanh: math domain error (got 2.0)
+threw: log2: math domain error (got 0.0)
+threw: log2: math domain error (got -1.0)
+threw: log10: math domain error (got 0.0)
+threw: log1p: math domain error (got -1.0)
+threw: log1p: math domain error (got -2.0)
+threw: gamma: math domain error (got 0.0)
+threw: gamma: math domain error (got -1.0)
+threw: gamma: math domain error (got -2.0)
+threw: lgamma: math domain error (got 0.0)
+threw: lgamma: math domain error (got -1.0)
+threw: a negative base cannot be raised to a fractional power
+threw: zero cannot be raised to a negative power
+threw: fmod: math domain error (divisor is zero)
+threw 3 times: log: math domain error (base must be > 0 and != 1)
+threw: floor: cannot convert NaN to Integer
+threw: floor: cannot convert infinity to Integer
+threw: ceil: cannot convert infinity to Integer
+threw: factorial result too large for Integer
+threw: factorial is not defined for negatives
+threw: factorial result too large for Integer

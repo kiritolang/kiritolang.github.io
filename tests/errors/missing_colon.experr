@@ -1,1 +1,1 @@
-expected ':'
+missing_colon.ki:1:9: error: expected ':'

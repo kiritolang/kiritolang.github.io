@@ -1,1 +1,3 @@
+throws: cannot copy an unserializable value: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+throws: cannot copy an unserializable value: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
 OK copy-all-types

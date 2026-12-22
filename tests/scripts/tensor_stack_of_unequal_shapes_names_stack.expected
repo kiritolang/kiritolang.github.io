@@ -1,0 +1,13 @@
+2x2 with 3x3 !! stack: all tensors must have the same shape, got [2, 2] and [3, 3]
+2x2 with 2x3, axis 2 !! stack: all tensors must have the same shape, got [2, 2] and [2, 3]
+rank 1 with rank 2 !! stack: all tensors must have the same shape, got [2] and [2, 1]
+third differs !! stack: all tensors must have the same shape, got [3] and [4]
+0-D with 1-D !! stack: all tensors must have the same shape, got [] and [1]
+empty axis !! stack: all tensors must have the same shape, got [0, 2] and [2, 0]
+one tensor -> [1, 3]
+axis 0 -> [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]]
+axis 1 -> [[0.0, 3.0], [1.0, 4.0], [2.0, 5.0]]
+axis -1 -> [[0.0, 2.0], [1.0, 3.0]]
+0-D tensors -> [1.0, 2.0]
+Float with Complex -> Complex
+concatenate keeps its words !! concatenate: shapes differ off the join axis

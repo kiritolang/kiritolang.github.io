@@ -59,8 +59,8 @@ assert sys.environ()[K] == "envval", "environ() carries the set value"
 sys.unsetenv(K)
 assert not (K in sys.environ()), "environ() drops an unset var"
 # hardening: getenv requires a String name
-assert raises(Function(): return sys.getenv(5)), "getenv non-String name raises"
-assert raises(Function(): return sys.setenv(1, "v")), "setenv non-String name raises"
+assert raises_msg(Function(): return sys.getenv(5), "getenv expected String, got 'Integer'"), "getenv non-String name raises"
+assert raises_msg(Function(): return sys.setenv(1, "v"), "setenv expected String, got 'Integer'"), "setenv non-String name raises"
 
 # ============================================================ traceback()
 assert type(sys.traceback()) == "String", "traceback() returns a String"
@@ -88,7 +88,7 @@ if sys.platform != "windows":  # shell/createprocess block uses POSIX-only tools
     assert sys.shell("cat", input = "piped")["stdout"] == "piped", "shell feeds stdin via input"
     assert sys.shell("pwd", cwd = "/")["stdout"].strip() == "/", "shell honors cwd"
     # hardening: command must be a String
-    assert raises(Function(): return sys.shell(5)), "shell non-String command raises"
+    assert raises_msg(Function(): return sys.shell(5), "shell expected String, got 'Integer'"), "shell non-String command raises"
 
     # ============================================================ createprocess(args, ...)
     var cp = sys.createprocess(["echo", "hey"])
@@ -105,12 +105,12 @@ if sys.platform != "windows":  # shell/createprocess block uses POSIX-only tools
     assert raises_msg(Function(): return sys.createprocess("notalist"), "must be a List of Strings"), "createprocess non-List args raises"
     assert raises_msg(Function(): return sys.createprocess([1, 2]), "createprocess argument expected String"), "createprocess non-String element raises"
     # hardening: a positive timeout kills a long child and throws (kept fast: <2s wall)
-    assert raises(Function(): return sys.createprocess(["sleep", "3"], timeout = 0.2)), "createprocess timeout kills+throws"
-    assert raises(Function(): return sys.shell("sleep 3", timeout = 0.2)), "shell timeout kills+throws"
+    assert raises_msg(Function(): return sys.createprocess(["sleep", "3"], timeout = 0.2), "process timed out"), "createprocess timeout kills+throws"
+    assert raises_msg(Function(): return sys.shell("sleep 3", timeout = 0.2), "process timed out"), "shell timeout kills+throws"
 
     # ============================================================ SILENT-error probes (should raise)
     # A malformed createprocess must never silently succeed with an empty/garbage result.
-    assert raises(Function(): return sys.createprocess([None])), "createprocess None element raises (not silent)"
-    assert raises(Function(): return sys.createprocess([["nested"]])), "createprocess nested-List element raises"
+    assert raises_msg(Function(): return sys.createprocess([None]), "createprocess argument expected String, got 'None'"), "createprocess None element raises (not silent)"
+    assert raises_msg(Function(): return sys.createprocess([["nested"]]), "createprocess argument expected String, got 'List'"), "createprocess nested-List element raises"
 
 io.print("OK sys")

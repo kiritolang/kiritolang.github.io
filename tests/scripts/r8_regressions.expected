@@ -1,1 +1,5 @@
 r8_regressions: 31 checks passed
+threw 2 times: Tensor too large
+threw 3 times: matrix contains a non-finite value (inf or NaN)
+threw 2 times: make: date component out of range
+threw 2 times: seek: resulting position is out of range

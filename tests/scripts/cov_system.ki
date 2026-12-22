@@ -6,18 +6,18 @@
 # .audit/v1.16.1/coverage/findings_system.md.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var path = import("path")
 var sys = import("sys")
 var time = import("time")
 var math = import("math")
 var kc = import("kichild")   # children run as this program runs (--no-inline)
-
-var threw = Function(f):
-    try:
-        discard f()
-        return False
-    catch as e:
-        return True
 
 var emsg = Function(f):
     try:
@@ -160,7 +160,7 @@ trf.close()
 
 # --- HARDENING: open ---------------------------------------------------------
 assert "could not open file" in emsg(Function(): return io.open(tmpfile("nope_missing.txt"), "r"))
-assert threw(Function(): return io.open(tmpfile("nope_missing.txt"), "r"))
+assert failswith(Function(): return io.open(tmpfile("nope_missing.txt"), "r")).startswith("could not open file '"), "io.open(tmpfile(\"nope_missing.txt\"), \"r\")"   # the OS / platform words the message
 assert "unsupported file mode" in emsg(Function(): return io.open(p, "q"))
 assert "unsupported file mode" in emsg(Function(): return io.open(p, "rw"))
 assert "embedded NUL byte in path" in emsg(Function(): return io.open("a\x00b", "r"))
@@ -349,7 +349,7 @@ var nope = tmpfile("does_not_exist_zzz")
 assert not path.exists(nope)
 assert not path.isfile(nope)
 assert not path.isdir(nope)
-assert threw(Function(): return path.getsize(nope))
+assert failswith(Function(): return path.getsize(nope)).startswith("getsize: '"), "path.getsize(nope)"   # the OS / platform words the message
 assert "getsize" in emsg(Function(): return path.getsize(nope))
 
 # gettempdir / fasttemp / getcwd / executable: check invariants, not literals
@@ -406,7 +406,7 @@ assert "does not exist" in emsg(Function(): return path.remove(rmf))
 assert path.remove(rmf, missingok = True) == False
 
 # remove refuses a non-empty directory
-assert threw(Function(): return path.remove(md)), "remove refuses a non-empty directory (OS message varies)"
+assert failswith(Function(): return path.remove(md)).startswith("remove: '"), "remove refuses a non-empty directory (OS message varies)"   # the OS / platform words the message
 
 # rename / move
 var src_f = path.join(md, "src.txt")
@@ -416,7 +416,7 @@ with io.open(src_f, "w") as f:
 assert path.rename(src_f, dst_f) == None
 assert not path.exists(src_f)
 assert path.exists(dst_f)
-assert threw(Function(): return path.rename(path.join(md, "no_src"), dst_f))
+assert failswith(Function(): return path.rename(path.join(md, "no_src"), dst_f)).startswith("rename: '"), "path.rename(path.join(md, \"no_src\"), dst_f)"   # the OS / platform words the message
 
 # chmod: lenient (missing -> False), success -> True
 assert path.chmod(dst_f, 0o644) == True
@@ -541,14 +541,14 @@ assert dt.format("%H:%M:%S") == "07:08:09"
 # make normalizes out-of-range components (C mktime style)
 assert time.make(2024, 13, 1).iso() == "2025-01-01T00:00:00"   # month 13 -> next Jan
 assert time.make(2024, 1, 32).iso() == "2024-02-01T00:00:00"   # day 32 -> next month
-assert threw(Function(): return time.make(9999999999, 1, 1))   # component out of range
+io.print("time.make(9999999999, 1, 1)", "->", failswith(Function(): return time.make(9999999999, 1, 1)))
 
 # datetime(epoch) and now()
 assert time.datetime(0).iso() == "1970-01-01T00:00:00"
 assert type(time.now()) == "DateTime"
 assert type(time.datetime()) == "DateTime"          # current time if omitted
-assert threw(Function(): return time.datetime(math.nan))
-assert threw(Function(): return time.datetime(math.inf))
+io.print("time.datetime(math.nan)", "->", failswith(Function(): return time.datetime(math.nan)))
+io.print("time.datetime(math.inf)", "->", failswith(Function(): return time.datetime(math.inf)))
 
 # add / sub / diff
 var d0 = time.make(2024, 1, 1, 0, 0, 0)
@@ -557,8 +557,8 @@ assert d1.iso() == "2024-01-01T01:00:00"
 assert d1.diff(d0) == 3600
 assert d0.diff(d1) == -3600
 assert d1.sub(3600).iso() == d0.iso()
-assert threw(Function(): return d0.add("nope"))
-assert threw(Function(): return d0.diff(5))
+io.print("d0.add(\"nope\")", "->", failswith(Function(): return d0.add("nope")))
+io.print("d0.diff(5)", "->", failswith(Function(): return d0.diff(5)))
 
 # value equality & hashing by instant (usable as Dict key / Set member)
 assert time.datetime(100) == time.datetime(100)

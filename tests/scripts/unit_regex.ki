@@ -1,10 +1,8 @@
-# The `regex` module + its linear-time engine (converted from tests/unit/test_regex.cpp): the public API
-# (compile/match/search/fullmatch/findall/finditer/sub/split/escape, Match accessors, flags), and
+# The `regex` module + its linear-time engine (converted from the former tests/unit/test_regex.cpp): the public
+# API (compile/match/search/fullmatch/findall/finditer/sub/split/escape, Match accessors, flags), and
 # adversarial/error cases (the constructs we deliberately reject). All error cases are runtime, folded
-# inline via try/catch. Two C++-only blocks from the source file are KEPT IN C++ (see
-# test_regex.cpp): a linear-time timing stress (asserts wall-clock ms, inherently nondeterministic/
-# machine-speed-dependent) and a property-based fuzz that drives the internal reng:: engine API
-# directly (raw Program/MatchResult/compile/run/toCodepoints -- not reachable from Kirito script).
+# inline via try/catch. The linear-time stress is regex_linear_time_and_escape_range.ki, the random-pattern
+# properties regex_classic_vectors_and_random_pattern_properties.ki.
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 var re = import("regex")

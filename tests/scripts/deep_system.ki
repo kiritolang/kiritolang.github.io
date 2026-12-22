@@ -14,12 +14,16 @@ var tmp = path.gettempdir()
 var P = Function(name): return path.join(tmp, name)
 
 # Helper: did calling a zero-arg function throw? (Anonymous functions are single-line only.)
-var throws = Function(thunk):
+# True iff thunk() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var throws = Function(thunk, needle: String) -> Bool:
     try:
         discard thunk()
-        return False
     catch as e:
-        return True
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
 
 # ============================ io — files, modes, error paths ============================
 
@@ -31,19 +35,19 @@ f.close()
 # double close is a harmless no-op
 f.close()
 # every op on a closed file throws (no silent data loss)
-assert throws(Function(): return f.write("x")), "write on closed file throws"
-assert throws(Function(): return f.read()), "read on closed file throws"
-assert throws(Function(): return f.seek(0)), "seek on closed file throws"
-assert throws(Function(): return f.tell()), "tell on closed file throws"
+assert throws(Function(): return f.write("x"), "I/O operation on closed file:"), "write on closed file throws"
+assert throws(Function(): return f.read(), "I/O operation on closed file:"), "read on closed file throws"
+assert throws(Function(): return f.seek(0), "I/O operation on closed file:"), "seek on closed file throws"
+assert throws(Function(): return f.tell(), "I/O operation on closed file:"), "tell on closed file throws"
 
 # read-only rejects writes; write-only rejects reads (both directions enforced)
 var ro = io.open(fp, "r")
-assert throws(Function(): return ro.write("nope")), "write to read-only file throws"
+assert throws(Function(): return ro.write("nope"), "file not open for writing:"), "write to read-only file throws"
 ro.close()
 var wo = io.open(fp, "w")
 discard wo.write("0123456789")
-assert throws(Function(): return wo.read()), "read from write-only file throws"
-assert throws(Function(): return wo.readline()), "readline from write-only file throws"
+assert throws(Function(): return wo.read(), "file not open for reading:"), "read from write-only file throws"
+assert throws(Function(): return wo.readline(), "file not open for reading:"), "readline from write-only file throws"
 wo.close()
 
 # r+ reads AND writes in place (overwrite at the cursor)
@@ -107,8 +111,8 @@ assert len(biter) >= 1 and biter[0] == "Bytes", "binary iteration yields Bytes"
 discard path.remove(bp, missingok = True)
 
 # --- open of a missing file / an unsupported mode throws ---
-assert throws(Function(): return io.open(P("kds_no_such_file.zzz"), "r")), "open missing (r) throws"
-assert throws(Function(): return io.open(fp, "x")), "unsupported mode throws"
+assert throws(Function(): return io.open(P("kds_no_such_file.zzz"), "r"), "could not open file '"), "open missing (r) throws"
+assert throws(Function(): return io.open(fp, "x"), "unsupported file mode 'x'"), "unsupported mode throws"
 
 # --- writelines + iterate ---
 var fw = io.open(fp, "w")
@@ -209,11 +213,11 @@ assert io.read(3, stream=feed) == "two", "read(n) from stream="
 # print to a CLOSED file throws (caught), not silently dropped
 var cf = io.open(fp, "w")
 cf.close()
-assert throws(Function(): return io.print("x", stream=cf)), "print to a closed-file stream throws"
+assert throws(Function(): return io.print("x", stream=cf), "I/O operation on closed file:"), "print to a closed-file stream throws"
 discard path.remove(fp, missingok = True)
 
 # an unknown keyword and a non-stream stream= both throw
-assert throws(Function(): return io.print("x", stream=42)), "stream= to a non-stream throws"
+assert throws(Function(): return io.print("x", stream=42), "type 'Integer' has no attribute 'write'"), "stream= to a non-stream throws"
 
 # ============================ io — filesystem + path helpers ============================
 
@@ -236,8 +240,8 @@ assert path.remove(moved) and not path.exists(moved), "remove deletes the file"
 discard path.remove(ddir, missingok = True)
 
 # missing-path operations: rename/getsize THROW; remove of a missing path does NOT throw
-assert throws(Function(): return path.rename(P("kds_missing_a"), P("kds_missing_b"))), "rename of a missing path throws"
-assert throws(Function(): return path.getsize(P("kds_missing_a"))), "getsize of a missing path throws"
+assert throws(Function(): return path.rename(P("kds_missing_a"), P("kds_missing_b")), "rename: '"), "rename of a missing path throws"
+assert throws(Function(): return path.getsize(P("kds_missing_a")), "getsize: '"), "getsize of a missing path throws"
 discard path.remove(P("kds_missing_a"), missingok = True)   # tolerant: removing a missing path is a no-op, not an error
 
 # exists/isfile/isdir on a missing path are all False; listdir/walk of a missing dir are empty
@@ -290,12 +294,12 @@ assert path.join("a/", "b") == "a/b", "path.join: trailing slash does not double
 assert path.join("a", "/b", "c") == "/b/c", "path.join: a later absolute component resets"
 assert path.join("", "x") == "x", "path.join: empty first stays relative"
 assert path.join("/only") == "/only", "path.join: a single absolute part"
-assert throws(Function(): return path.join()), "path.join() with no parts throws"
+assert throws(Function(): return path.join(), "join expected at least one path component"), "path.join() with no parts throws"
 
 # type errors throw across sys entry points
-assert throws(Function(): return sys.getenv(1)), "getenv rejects a non-String name"
-assert throws(Function(): return sys.setenv("k", 1)), "setenv rejects a non-String value"
-assert throws(Function(): return path.join("a", 5)), "path.join rejects a non-String part"
+assert throws(Function(): return sys.getenv(1), "getenv expected String, got 'Integer'"), "getenv rejects a non-String name"
+assert throws(Function(): return sys.setenv("k", 1), "setenv expected String, got 'Integer'"), "setenv rejects a non-String value"
+assert throws(Function(): return path.join("a", 5), "join expected String, got 'Integer'"), "path.join rejects a non-String part"
 
 assert path.gettempdir() != "", "gettempdir is non-empty"
 
@@ -382,7 +386,7 @@ assert base.add(86400).day == 2, "add(86400) advances one day"
 assert base.add(86400).diff(base) == 86400, "diff is +86400 s"
 assert base.sub(60).diff(base) == -60, "sub(60) leaves a -60 s diff"
 assert base.add(3600.5).hour == 1, "Float seconds truncate toward the second"
-assert throws(Function(): return dt.diff(5)), "diff with a non-DateTime throws"
+assert throws(Function(): return dt.diff(5), "diff expects a DateTime"), "diff with a non-DateTime throws"
 
 # strptime: supported codes, defaults, literal matching, %% , and an unsupported code throwing
 var sp = time.strptime("2024-06-01 13:30:45", "%Y-%m-%d %H:%M:%S")
@@ -390,9 +394,9 @@ assert sp.year == 2024 and sp.month == 6 and sp.day == 1 and sp.hour == 13, "str
 assert time.strptime("2030", "%Y").month == 1, "strptime fills sensible date defaults"
 assert time.strptime("2024%06", "%Y%%%m").month == 6, "strptime %% matches a literal percent"
 assert time.strptime(dt.iso(), "%Y-%m-%dT%H:%M:%S").timestamp == dt.timestamp, "iso -> strptime round-trip"
-assert throws(Function(): return time.strptime("nope", "%Y-%m-%d")), "strptime rejects non-matching text"
-assert throws(Function(): return time.strptime("2024/01", "%Y-%m")), "strptime rejects a literal mismatch"
-assert throws(Function(): return time.strptime("2024", "%Z")), "strptime rejects an unsupported directive"
+assert throws(Function(): return time.strptime("nope", "%Y-%m-%d"), "strptime: text does not match format"), "strptime rejects non-matching text"
+assert throws(Function(): return time.strptime("2024/01", "%Y-%m"), "strptime: text does not match format"), "strptime rejects a literal mismatch"
+assert throws(Function(): return time.strptime("2024", "%Z"), "strptime: text does not match format"), "strptime rejects an unsupported directive"
 
 # equality + hashing by instant (Dict/Set keys)
 var dEq1 = time.make(2024, 1, 1, 0, 0, 0)
@@ -487,11 +491,11 @@ var v6np = net.urlsplit("http://[2001:db8::1]/p")
 assert v6np["host"] == "[2001:db8::1]" and v6np["port"] == "", "urlsplit IPv6 with no port"
 
 # every URL helper rejects a wrong argument type
-assert throws(Function(): return net.quote(1)), "quote rejects a non-String"
-assert throws(Function(): return net.unquote([1])), "unquote rejects a non-String"
-assert throws(Function(): return net.urlencode("nope")), "urlencode rejects a non-Dict"
-assert throws(Function(): return net.parseqs(1)), "parseqs rejects a non-String"
-assert throws(Function(): return net.urlsplit({})), "urlsplit rejects a non-String"
+assert throws(Function(): return net.quote(1), "s expected String, got 'Integer'"), "quote rejects a non-String"
+assert throws(Function(): return net.unquote([1]), "s expected String, got 'List'"), "unquote rejects a non-String"
+assert throws(Function(): return net.urlencode("nope"), "pairs expected Dict, got 'String'"), "urlencode rejects a non-Dict"
+assert throws(Function(): return net.parseqs(1), "parseqs expected String, got 'Integer'"), "parseqs rejects a non-String"
+assert throws(Function(): return net.urlsplit({}), "urlsplit expected String, got 'Dict'"), "urlsplit rejects a non-String"
 
 # a Socket allocates without touching the network, and closes cleanly
 var sock = net.Socket()

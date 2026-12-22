@@ -1,1 +1,1 @@
-Matrix index must be Integer
+cov_matrix_index_nonint.ki:1:36: error: Matrix index must be Integer

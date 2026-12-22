@@ -1,1 +1,1 @@
-tensor sqrt: math domain error
+tensor_sqrt_negative.ki:1:48: error: tensor sqrt: math domain error (got -1.0)

@@ -1,6 +1,13 @@
 # Adversarial audit of the `time` module: clocks, DateTime fields/methods, normalization, arithmetic,
 # strptime parsing, equality+hashing, and serialization round-trip.
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var time = import("time")
 
 # --- clocks: types + ordering + relation between time/timens and monotonic/perfcounterns ---
@@ -95,18 +102,8 @@ assert p.year == 2024 and p.month == 6 and p.day == 1 and p.hour == 13, "strptim
 var rt = time.strptime(dt.iso(), "%Y-%m-%dT%H:%M:%S")
 assert rt.timestamp == dt.timestamp, "iso() -> strptime round-trip"
 # bad text/format throws
-var thrown = False
-try:
-    discard time.strptime("not-a-date", "%Y-%m-%d")
-catch as e:
-    thrown = True
-assert thrown, "strptime rejects bad text"
-thrown = False
-try:
-    discard time.strptime("2024", "%Z")    # unsupported directive
-catch as e:
-    thrown = True
-assert thrown, "strptime rejects unsupported directive"
+io.print("strptime rejects bad text", "->", failswith(Function(): return time.strptime("not-a-date", "%Y-%m-%d")))
+io.print("strptime rejects unsupported directive", "->", failswith(Function(): return time.strptime("2024", "%Z")))
 
 # --- equality + hashability by instant ---
 var d1 = time.make(2024, 1, 1, 0, 0, 0)

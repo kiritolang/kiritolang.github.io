@@ -1,1 +1,50 @@
 OK binary-adversarial (35 hostile cases handled)
+threw: repeated Bytes too large
+threw: Bytes too large
+threw: Bytes() element out of range (0..255)
+threw: Bytes() list elements must be Integers
+threw: Bytes index must be Integer, not 'Float'
+threw: slice step cannot be zero
+threw 2 times: unknown encoding: 'rot13'
+threw: fromhex: odd-length hex string
+threw: fromhex: non-hex digit
+threw: boom
+threw: Bytes apply: result must be a byte (0..255)
+threw: Bytes apply result expected Integer, got 'String'
+threw 2 times: gzip: bad magic (not a gzip stream)
+threw: gzip: stream too short
+threw: gzip: invalid block type
+threw: zlib: truncated stored block header
+threw: zlib: unsupported zlib compression method
+threw: compress expects a String or Bytes
+threw: crc32 expects a String or Bytes
+threw: gzip: trailing data after the last member
+threw: bad dump header
+threw: truncated dump data
+threw: bad dump header
+threw 2 times: truncated dump data
+threw: cannot dump a native/built-in function 'len' (only Kirito-defined functions are serializable; a module reconnects by import)
+threw: x
+threw: type 'Integer' is not callable
+threw: unhashable type 'List'
+threw: y
+threw: String apply: result must be a String
+threw: item() requires a tensor with exactly one element, got 3
+threw: item() requires a tensor with exactly one element, got 0
+threw: gzip: stream too short
+threw 8 times: gzip: unexpected end of deflate stream
+threw 2 times: gzip: stream too short
+threw 6 times: gzip: unexpected end of deflate stream
+threw 2 times: gzip: stream too short
+threw 6 times: gzip: unexpected end of deflate stream
+threw: gzip: stream too short
+threw 8 times: gzip: unexpected end of deflate stream
+threw: gzip: stream too short
+threw: gzip: unexpected end of deflate stream
+threw: gzip: stream too short
+threw 10 times: gzip: unexpected end of deflate stream
+threw: gzip: stream too short
+threw 7 times: gzip: unexpected end of deflate stream
+threw: gzip: stream too short
+threw: gzip: unexpected end of deflate stream
+threw: gzip: stream too short

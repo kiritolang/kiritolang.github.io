@@ -1,1 +1,1 @@
-acos: math domain error
+surf_num_10.ki:3:15: error: acos: math domain error (got 2.0)

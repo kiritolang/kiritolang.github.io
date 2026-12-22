@@ -1,1 +1,1 @@
-ceil: cannot convert NaN to Integer
+cov_math_ceil_nan.ki:1:28: error: ceil: cannot convert NaN to Integer

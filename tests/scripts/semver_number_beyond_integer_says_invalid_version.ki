@@ -11,6 +11,7 @@ attempt("major too big", Function(): return semver.parse("99999999999999999999.0
 attempt("minor too big", Function(): return semver.parse("v1.99999999999999999999.0"))
 attempt("patch 2^63", Function(): return semver.parse("1.0.9223372036854775808"))
 attempt("patch 2^63-1", Function(): return semver.patch("1.0.9223372036854775807"))
+# A leading zero makes the version invalid (SemVer 2.0), however many digits follow it.
 attempt("leading zeros", Function(): return semver.major("000000000000000000000001.0.0"))
 attempt("valid", Function(): return semver.valid("1.0.99999999999999999999"))
 attempt("compare", Function(): return semver.compare("1.0.0", "1.0.99999999999999999999"))

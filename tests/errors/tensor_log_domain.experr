@@ -1,2 +1,1 @@
-tensor log
-math domain error
+tensor_log_domain.ki:3:38: error: tensor log: math domain error (got 0.0)

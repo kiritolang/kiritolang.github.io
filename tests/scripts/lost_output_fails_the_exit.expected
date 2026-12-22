@@ -1,7 +1,7 @@
-1  write failed: <stdout>
-1  write failed: <stdout>
-1  write failed: <stdout>
-1  write failed: /dev/full
-1 end write failed: /dev/full
-0  write failed: <stdout>
+1  write failed: <stdout>: No space left on device
+1  write failed: <stdout>: No space left on device
+1  write failed: <stdout>: No space left on device
+1  write failed: /dev/full: No space left on device
+1 end write failed: /dev/full: No space left on device
+0  write failed: <stdout>: No space left on device
 3 1 

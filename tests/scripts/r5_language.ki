@@ -17,11 +17,13 @@ var ok = Function(cond, msg):
     assert cond, msg
     passed = passed + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # =====================================================================================
@@ -229,3 +231,7 @@ ok((1 < 2 and 2 < 3) == True, "a range test uses an explicit `and`")
 # =====================================================================================
 io.print("checks passed:", passed)
 io.print("OK")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

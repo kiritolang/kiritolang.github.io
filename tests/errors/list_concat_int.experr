@@ -1,1 +1,1 @@
-can only concatenate List to List
+list_concat_int.ki:1:13: error: can only concatenate List to List, not 'Integer'

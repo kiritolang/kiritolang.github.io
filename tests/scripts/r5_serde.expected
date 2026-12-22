@@ -1,1 +1,15 @@
 r5_serde: all 74 assertions passed
+threw 2 times: boom in getstate
+threw 2 times: boom in setstate
+threw: JSON parse error: trailing characters after JSON value at byte 2
+threw 2 times: JSON parse error: trailing characters after JSON value at byte 3
+threw: JSON parse error: trailing characters after JSON value at byte 1
+threw: JSON parse error: unexpected character '.' at byte 0
+threw: JSON parse error: invalid number at byte 0
+threw: JSON parse error: invalid literal at byte 0
+threw 2 times: JSON parse error: invalid number at byte 0
+threw: JSON parse error: trailing characters after JSON value at byte 8
+threw: JSON parse error: trailing characters after JSON value at byte 9
+threw: JSON parse error: trailing characters after JSON value at byte 3
+threw: structure too deeply nested to dump
+threw: structure too deeply nested to serialize

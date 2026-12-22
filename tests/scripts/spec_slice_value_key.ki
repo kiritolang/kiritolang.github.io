@@ -11,3 +11,14 @@ var message = Function(f):
 io.print(message(Function(): return "hello"[slice(0, 2, 0)]))
 io.print(message(Function(): return "hello"[slice("a", 2)]))
 io.print(message(Function(): return range(5)[s]), message(Function(): return range(5)[1.5]))
+# The same Slice value works as an assignment target: plain (resizing) and extended, on a List and on a Tensor.
+var xs = [0, 1, 2, 3, 4, 5]
+xs[slice(1, 3)] = ["a", "b", "c"]
+io.print(xs)
+xs[slice(None, None, 2)] = [9, 9, 9, 9]
+io.print(xs)
+io.print(message(Function(): xs[slice(0, 4, 2)] = [1]), message(Function(): xs[slice(0, 4, 0)] = [1]))
+io.print(xs)
+var t = import("tensor").Tensor([1.0, 2.0, 3.0])
+t[slice(0, 2)] = 5.0
+io.print(t, t[slice(1, None)], t[slice(None, None, -1)])

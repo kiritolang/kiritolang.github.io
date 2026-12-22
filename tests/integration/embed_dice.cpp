@@ -26,21 +26,24 @@ struct Combatant {
     int64_t     power;   // max damage die
 };
 
-// Hand a combatant to Kirito as a Dict the resolver can read.
-static Handle combatantToDict(KiritoVM& vm, const Combatant& c) {
+// Hand a combatant to Kirito as a Dict the resolver can read. Returns the Dict wrapper, which roots
+// the new Dict (its bare handle would be unrooted the moment the wrapper died).
+static Dict combatantToDict(KiritoVM& vm, const Combatant& c) {
     Dict d(vm);
     d.set("name",    Value(vm, c.name));
     d.set("hp",      Value(vm, c.hp));
     d.set("attack",  Value(vm, c.attack));
     d.set("defense", Value(vm, c.defense));
     d.set("power",   Value(vm, c.power));
-    return d.handle();
+    return d;
 }
 
+// The arena keeps the resolver and the persistent rng across every round of every fight, so it PINS
+// them: a bare Handle member is not a GC root.
 class DiceArena {
 public:
     DiceArena(KiritoVM& vm, Handle resolver, Handle rng)
-        : vm_(vm), resolver_(resolver), rng_(rng) {}
+        : vm_(vm), resolver_(vm, resolver), rng_(vm, rng) {}
 
     struct Outcome {
         std::string winner;
@@ -53,10 +56,6 @@ public:
 
     // Run the fight to the death. `a` strikes first each of its turns.
     Outcome fight(Combatant a, Combatant b, int maxRounds) {
-        RootScope rs(vm_);
-        Handle rngRoot = rs.add(rng_);   // keep the persistent rng alive across every call
-        (void)rngRoot;
-
         Combatant* atk = &a;
         Combatant* def = &b;
         Outcome out;
@@ -64,7 +63,7 @@ public:
 
         while (a.hp > 0 && b.hp > 0 && out.rounds < maxRounds) {
             ++out.rounds;
-            auto [hit, dmg] = resolve(rs, *atk, *def);
+            auto [hit, dmg] = resolve(*atk, *def);
             if (hit && dmg > 0) {
                 def->hp -= dmg;
                 if (def->hp < 0) def->hp = 0;   // hp floors at zero, never negative
@@ -86,12 +85,12 @@ public:
 
 private:
     // Call the Kirito resolver; validate the returned Dict shape strictly.
-    std::pair<bool, int64_t> resolve(RootScope& rs, const Combatant& atk, const Combatant& def) {
-        Handle aH = rs.add(combatantToDict(vm_, atk));
-        Handle dH = rs.add(combatantToDict(vm_, def));
-        std::array<Handle, 3> args{aH, dH, rng_};
-        Handle rH = rs.add(vm_.arena().deref(resolver_).call(vm_, args));
-        Value r(vm_, rH);
+    std::pair<bool, int64_t> resolve(const Combatant& atk, const Combatant& def) {
+        Dict a = combatantToDict(vm_, atk);
+        Dict d = combatantToDict(vm_, def);
+        std::array<Handle, 3> args{a, d, rng_};
+        // A raw call returns a fresh, unrooted handle: adopt (pin) it before anything allocates.
+        Value r = Value::adopting(vm_, vm_.arena().deref(resolver_).call(vm_, args));
 
         if (!r.isDict())
             throw KiritoError("resolver must return a Dict, got '" + r.typeName() + "'");
@@ -104,22 +103,25 @@ private:
         return {hit, dmg};
     }
 
-    KiritoVM& vm_;
-    Handle    resolver_;
-    Handle    rng_;
+    KiritoVM&    vm_;
+    PinnedHandle resolver_;
+    PinnedHandle rng_;
 };
 
-// A freshly-seeded rng: the trailing `rng` expression is what runSource returns.
-static Handle freshRng(KiritoVM& vm) {
-    return vm.runSource("var random = import(\"random\")\nvar rng = random.Random(42)\nrng\n");
+// A freshly-seeded rng: the trailing `rng` expression is what runSource returns (a fresh, unrooted
+// handle, so it is adopted at once).
+static Value freshRng(KiritoVM& vm) {
+    return Value::adopting(vm, vm.runSource("var random = import(\"random\")\nvar rng = random.Random(42)\nrng\n"));
 }
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource hands back a fresh, unrooted handle; adopt it so the next runSource cannot collect it.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     // The real dice policy: d20-to-hit against defense, then a power-sided damage die.
-    Handle resolver = compile(R"KI(
+    Value resolver = compile(R"KI(
 Function(attacker: Dict, defender: Dict, rng) -> Dict:
     var roll = rng.randint(1, 20)
     var hit = (roll + attacker["attack"]) >= defender["defense"]
@@ -132,8 +134,7 @@ Function(attacker: Dict, defender: Dict, rng) -> Dict:
     const Combatant knight{"Knight", 30, 6, 13, 6};
     const Combatant goblin{"Goblin", 24, 4, 11, 5};
 
-    RootScope keep(vm);
-    Handle rngH = keep.add(freshRng(vm));
+    Value rngH = freshRng(vm);
 
     DiceArena arena(vm, resolver, rngH);
     auto first = arena.fight(knight, goblin, 1000);
@@ -150,8 +151,7 @@ Function(attacker: Dict, defender: Dict, rng) -> Dict:
 
     // ---- determinism: a fresh Random(42) replays the same fight byte-for-byte ----
     {
-        RootScope keep2(vm);
-        Handle rng2 = keep2.add(freshRng(vm));
+        Value rng2 = freshRng(vm);
         DiceArena arena2(vm, resolver, rng2);
         auto replay = arena2.fight(knight, goblin, 1000);
         CHECK(replay.winner   == first.winner);
@@ -174,26 +174,32 @@ Function(attacker: Dict, defender: Dict, rng) -> Dict:
 
     // ---- adversarial: resolver returns a Dict missing "damage" → strict validation throws ----
     {
-        Handle bad = compile(R"KI(
+        Value bad = compile(R"KI(
 Function(attacker: Dict, defender: Dict, rng) -> Dict:
     return {"hit": True}
 )KI");
-        RootScope k(vm);
-        Handle rng3 = k.add(freshRng(vm));
-        DiceArena badArena(vm, bad, rng3);
-        CHECK_THROWS(badArena.fight(knight, goblin, 1000));
+        DiceArena badArena(vm, bad, freshRng(vm));
+        CHECK_THROWS_MSG(badArena.fight(knight, goblin, 1000), "resolver Dict must carry both 'hit' and 'damage'");
     }
 
     // ---- adversarial: resolver returns a non-Dict entirely → throws ----
     {
-        Handle wrong = compile(R"KI(
+        Value wrong = compile(R"KI(
 Function(attacker: Dict, defender: Dict, rng):
     return rng.randint(1, 6)
 )KI");
-        RootScope k(vm);
-        Handle rng4 = k.add(freshRng(vm));
-        DiceArena wrongArena(vm, wrong, rng4);
-        CHECK_THROWS(wrongArena.fight(knight, goblin, 1000));
+        DiceArena wrongArena(vm, wrong, freshRng(vm));
+        CHECK_THROWS_MSG(wrongArena.fight(knight, goblin, 1000), "resolver must return a Dict, got 'Integer'");
+    }
+
+    // ---- adversarial: resolver returns the right keys with the wrong kind → the typed read throws ----
+    {
+        Value mistyped = compile(R"KI(
+Function(attacker: Dict, defender: Dict, rng) -> Dict:
+    return {"hit": 1, "damage": 2}
+)KI");
+        DiceArena mistypedArena(vm, mistyped, freshRng(vm));
+        CHECK_THROWS_MSG(mistypedArena.fight(knight, goblin, 1000), "hit expected Bool, got 'Integer'");
     }
 
     return RUN_TESTS();

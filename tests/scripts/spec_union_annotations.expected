@@ -7,4 +7,11 @@ default: 10 1.5
 inspect-union: True
 inspect-single: True
 any-isinstance: unknown type 'Any' in isinstance (name a built-in type or a class that exists)
+refused: function must return one of [Integer, None], got String
+ok: None
+refused: argument 'x' must be one of [Integer, None], got String
+refused: argument 'x' must be one of [Integer, Float], got String
+ok: 1
+ok: ['String', 'List', 'Dict']
+refused: argument 'x' must be one of [String, List, Dict], got Set
 OK spec_union_annotations

@@ -1,1 +1,1 @@
-diff expects a DateTime
+time_diff_type.ki:3:24: error: diff expects a DateTime

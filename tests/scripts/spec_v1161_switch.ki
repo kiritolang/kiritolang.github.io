@@ -3,9 +3,6 @@
 # compile error (see tests/errors/switch_*). This file verifies the folding is exact.
 var io = import("io")
 
-var hit = Function(subject, arms):
-    return arms                              # (unused helper placeholder; kept for readability)
-
 # --- integer arithmetic folds and matches by exact value ---
 var r = "?"
 switch 7:
@@ -75,5 +72,42 @@ switch subj:
     case 3 * 4 + 1:
         r = "runtime-agrees"
 assert r == "runtime-agrees", "a folded label matches the same expression evaluated at run time"
+
+# --- matching is exact by type and value (02-language-guide.md): 1, True and 1.0 are three keys; -0.0 equals 0.0;
+#     a NaN, a non-scalar subject and a type with no label reach `default`, which may stand first ---
+var math = import("math")
+var pick = Function(v):
+    switch v:
+        default:
+            return "default"
+        case 1:
+            return "one"
+        case True:
+            return "true"
+        case 0.0:
+            return "zero"
+        case "1":
+            return "string"
+        case None:
+            return "none"
+var picks = []
+for v in [1, True, 1.0, False, 0, 0.0, -0.0, math.nan, [1], "1", None, Bytes([1])]:
+    picks.append(pick(v))
+assert picks == ["one", "true", "default", "default", "default", "zero", "zero", "default", "default", "string", "none", "default"], "exact matching"
+# --- break/continue in an arm act on the enclosing loop; no match and no default runs nothing ---
+var out = []
+for i in range(5):
+    switch i:
+        case 1:
+            continue
+        case 3:
+            break
+    out.append(i)
+assert out == [0, 2], "continue/break inside an arm act on the loop"
+var ran = False
+switch 99:
+    case 1:
+        ran = True
+assert not ran, "no matching case and no default does nothing"
 
 io.print("v1.16.1 switch: all passed")

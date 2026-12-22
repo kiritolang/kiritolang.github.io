@@ -24,11 +24,13 @@ var math = import("math")
 var bits = import("bits")
 
 # Returns True iff calling f() throws (any error). Used for every must-throw probe.
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f) -> Bool:
     try:
         f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # Non-finite values from the math module (the language has no inf/nan literals).
@@ -460,3 +462,7 @@ assert "Integer" in inspect(Integer) and "Float" in inspect(Float), "inspect(Int
 assert "Integer" in inspect(bits.bitand) and "Integer" in inspect(bits.shl), "inspect(bitwise) signatures"
 
 io.print("OK r4-numbers")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

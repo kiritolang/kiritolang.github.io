@@ -1,1 +1,1 @@
-chr argument out of Unicode range
+chr_out_of_range.ki:1:12: error: chr argument out of Unicode range

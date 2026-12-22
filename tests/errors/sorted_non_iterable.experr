@@ -1,1 +1,1 @@
-is not iterable
+sorted_non_iterable.ki:1:15: error: sorted() argument is not iterable, got 'Integer'

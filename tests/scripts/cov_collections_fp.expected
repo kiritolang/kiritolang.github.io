@@ -1,2 +1,3 @@
+enum nameof unknown value throws -> no such enum value: 99
 mirrored
 cov collections/fp: all passed

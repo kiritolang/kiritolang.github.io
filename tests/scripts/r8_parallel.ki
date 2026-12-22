@@ -40,11 +40,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # True iff the thunk throws (asserts documented error cases catchably).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # A bounded cross-thread pause: wait up to `seconds` on a never-set Event (a regression cannot turn
@@ -338,3 +340,7 @@ if argmain:
     ok(type(parallel.cpucount()) == "Integer" and parallel.cpucount() >= 1, "cpucount is a positive Integer")
 
     io.print("r8_parallel: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

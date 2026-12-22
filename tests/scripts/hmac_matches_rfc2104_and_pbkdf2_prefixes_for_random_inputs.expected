@@ -1,0 +1,7 @@
+md5 edge cases: 20
+sha1 edge cases: 20
+sha256 edge cases: 20
+sha384 edge cases: 20
+sha512 edge cases: 20
+hmac differential: 0 wrong, True flips, True keys longer than a block
+pbkdf2 prefix and iteration: 0 wrong

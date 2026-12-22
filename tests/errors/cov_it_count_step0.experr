@@ -1,1 +1,2 @@
-itertools.count step must not be zero
+cov_it_count_step0.ki", line 1, in <module>
+error: uncaught exception: itertools.count step must not be zero

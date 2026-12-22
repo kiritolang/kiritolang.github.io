@@ -1,1 +1,3 @@
 nested too deeply
+deep_source.ki:1:
+error: expression nested too deeply

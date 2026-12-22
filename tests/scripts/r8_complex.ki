@@ -22,11 +22,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var C = complex.Complex
@@ -212,3 +214,7 @@ ok(A.compare(other = A, reltol = 0.0, abstol = 0.0), "cmatrix compare(other=,rel
 ok(C(1, 2).compare(other = C(1, 2), reltol = 1e-6), "Complex compare(other=,reltol=) kwargs")
 
 io.print("r8_complex: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

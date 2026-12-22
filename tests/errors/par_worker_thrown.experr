@@ -1,1 +1,1 @@
-worker thrown: kaboom
+par_worker_thrown.ki:8:35: error: parallel: worker thrown: kaboom

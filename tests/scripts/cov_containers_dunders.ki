@@ -5,6 +5,13 @@
 # the test asserts ACTUAL behavior and the delta is recorded in
 # .audit/v1.16.1/coverage/findings_containers_dunders.md.
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 var math = import("math")
 
 var threw = Function(f):
@@ -376,7 +383,7 @@ assert not threw(dmutrun), "iterating a dict without mutation is fine"
 assert "pop: key not found" in emsg(Function(): return {"a": 1}.pop("z")), "pop missing no-default message"
 assert "popitem: dictionary is empty" in emsg(Function(): return {}.popitem()), "popitem empty message"
 assert "key not found: z" in emsg(Function(): return {"a": 1}.remove("z")), "remove missing message"
-assert "key not found: z" in emsg(Function(): return {"a": 1}["z"]), "getitem missing message"
+assert "Dict has no key 'z'" in emsg(Function(): return {"a": 1}["z"]), "getitem missing message"
 assert "unhashable type 'List'" in emsg(Function(): return {}[[1]]), "unhashable list key lookup"
 assert "unhashable type 'Set'" in emsg(Function(): return {Set(): 1}), "unhashable set key literal"
 assert "update expects a Dict or an iterable of [key, value] pairs, got 'Integer'" in emsg(Function(): return {}.update(5)), "update from non-iterable message"
@@ -592,7 +599,7 @@ var ctx2 = Ctx()
 var ctxthrow = Function():
     with ctx2 as cc2:
         throw "boom"
-assert threw(ctxthrow), "exception propagates out of with"
+io.print("exception propagates out of with", "->", failswith(ctxthrow))
 assert ctx2.log == ["enter", "exit"], "_exit_ runs on exception (no body append)"
 
 # --- _getitem_ / _setitem_ (scalar and variadic) ----------------------------
@@ -772,6 +779,6 @@ var nativeerrrun = Function():
     for x in NativeErrInNext():
         discard x
     return 0
-assert threw(nativeerrrun), "a native error raised inside _next_ still throws"
+io.print("a native error raised inside _next_ still throws", "->", failswith(nativeerrrun))
 
 io.print("cov containers/dunders: all passed")

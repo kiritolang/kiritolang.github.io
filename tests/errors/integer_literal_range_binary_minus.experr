@@ -1,1 +1,2 @@
 integer literal 9223372036854775808 is out of the Integer range (largest 9223372036854775807)
+integer_literal_range_binary_minus.ki:1:13: error: integer literal 9223372036854775808 is out of the Integer range (largest 9223372036854775807)

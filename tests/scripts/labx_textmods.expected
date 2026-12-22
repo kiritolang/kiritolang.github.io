@@ -1,1 +1,3 @@
 OK textmods
+threw: capwords() takes at most 1 positional argument(s) but 2 given
+threw: indent() takes at most 2 positional argument(s) but 3 given

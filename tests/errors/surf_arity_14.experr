@@ -1,1 +1,1 @@
-len() takes at most 1 positional argument(s) but 2 given
+surf_arity_14.ki:2:12: error: len() takes at most 1 positional argument(s) but 2 given

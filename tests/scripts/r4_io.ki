@@ -22,11 +22,13 @@ var P = Function(name): return path.join(root, name)
 
 # Did calling a zero-arg thunk throw? (anonymous functions are single-line only, so multi-statement
 # thunks are named functions defined just above their use).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var n = 0   # assertion counter, for a deterministic final summary
@@ -753,3 +755,8 @@ assert not path.exists(root), "scratch dir leaves no trace"
 n = n + 1
 
 io.print("r4_io: all", n, "assertions passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+# The files are under this run's own directory (its name differs per run): it reads <root>.
+if argmain:
+    import("caught_errors").report(List(map(Function(m): return m.replace(root, "<root>"), thrown)))

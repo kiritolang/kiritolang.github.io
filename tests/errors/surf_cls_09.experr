@@ -1,1 +1,1 @@
-name 'self' is not defined
+surf_cls_09.ki:3:12: error: name 'self' is not defined

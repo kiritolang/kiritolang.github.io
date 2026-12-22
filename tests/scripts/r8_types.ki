@@ -30,11 +30,13 @@ var ok = Function(c, m):
 
 # throws(thunk) -> True iff calling thunk() throws (a bare `catch` traps any error,
 # including a C++ std::exception surfaced across the native boundary).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var inf = math.inf
@@ -483,3 +485,7 @@ ok(String([[]]) == "[[]]" and String([""]) == "['']", "an empty nested List vs a
 ok(String(["😀"]) == "['😀']", "a nested emoji shows literally inside its quotes")
 
 io.print("r8_types: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

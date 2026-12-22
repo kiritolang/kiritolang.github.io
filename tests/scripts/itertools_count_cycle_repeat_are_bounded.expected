@@ -17,3 +17,12 @@ cycle(Once([1, 2]), 10 ** 18): [1, 2]
 cycle(iter([1, 2]), 3): [1, 2, 1, 2, 1, 2]
 repeat('x', 0): []
 count(1e16, 1.0, 1e16 + 4.0): itertools.count step 1.0 is too small to advance from 1e+16
+count(nan, 1, 5): itertools.count: start must not be NaN
+count(0.0, nan, 5.0): itertools.count: step must not be NaN
+count(0, 1, nan): itertools.count: stop must not be NaN
+count(0, -1, nan): itertools.count: stop must not be NaN
+count(nan, nan, nan): itertools.count: start must not be NaN
+count(0, inf, 5): [0]
+count(inf, 1, 5): []
+count(-inf, 1, 5): count: result too large (> 10000000 elements)
+count(5, -inf, 0): [5]

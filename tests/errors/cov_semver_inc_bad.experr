@@ -1,1 +1,2 @@
-inc: release must be major/minor/patch
+cov_semver_inc_bad.ki", line 1, in <module>
+error: uncaught exception: inc: release must be major/minor/patch, got 'huge'

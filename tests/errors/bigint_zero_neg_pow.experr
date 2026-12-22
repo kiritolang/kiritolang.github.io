@@ -1,1 +1,1 @@
-zero cannot be raised to a negative power
+bigint_zero_neg_pow.ki:1:33: error: zero cannot be raised to a negative power

@@ -8,3 +8,9 @@ True
 False
 float
 big
+False False False True False
+True True True 1
+type 'BigInt' does not support the binary operator '<' with 'Float'
+type 'BigInt' does not support the binary operator '>=' with 'Float'
+type 'BigInt' does not support the binary operator '+' with 'Float'
+type 'BigInt' does not support the binary operator '//' with 'Float'

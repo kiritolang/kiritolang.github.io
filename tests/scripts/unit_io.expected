@@ -5,5 +5,5 @@ one|two|
 rest
 y
 
-threw
-threw
+threw: print() got an unexpected keyword argument 'bogus'
+threw: type 'Integer' has no attribute 'write'

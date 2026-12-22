@@ -1,1 +1,1 @@
-unterminated f-string
+unterminated_raw_fstring.ki:1:9: error: unterminated f-string

@@ -1,1 +1,1 @@
-exponent must be non-negative
+pow_negative_exp_mod.ki:1:12: error: pow exponent must be non-negative with a modulus

@@ -308,6 +308,8 @@ then `\d+` and an optional decimal part `(\.\d{2})?`. With a group in the patter
 
 - `re.search`/`match`/`fullmatch` return a Match or `None`; prefer raw strings (`r"..."`) so backslashes stay literal.
 - Literals, `.`, classes `[...]`, shorthands `\d \w \s`, quantifiers (greedy and lazy), anchors `^ $ \b`.
+  A shorthand inside a class is a set, never the end of a range: `[\d-z]` is an error, as in Python; write
+  `[\dz-]` for a digit, `z` or `-`.
 - Capturing and named groups; `.group()/.groups()/.groupdict()/.span()`.
 - `findall`/`finditer`, `sub` (template and callable), `split`, flags, `compile`, and `escape`.
 - The engine is linear-time — no catastrophic backtracking — at the cost of backreferences and

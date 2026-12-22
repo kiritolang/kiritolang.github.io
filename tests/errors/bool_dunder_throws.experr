@@ -1,1 +1,1 @@
-kaboom in _bool_
+bool_dunder_throws.ki:5:9: error: uncaught exception: kaboom in _bool_

@@ -79,11 +79,11 @@ assert fm[0][1] >= fm[1][1], "fuzzymatch sorted by score descending"
 
 # ============================================================ HARDENING / silent probes
 # similarity/closest/fuzzymatch call String.levenshtein — a non-String query has no such method.
-assert raises(Function(): return s.similarity(5, "abc")), "similarity non-String query raises"
-assert raises(Function(): return s.closest(5, ["a"])), "closest non-String query raises"
-assert raises(Function(): return s.fuzzymatch(5, ["a"])), "fuzzymatch non-String query raises"
-assert raises(Function(): return s.capwords(123)), "capwords non-String raises"
+assert raises_msg(Function(): return s.similarity(5, "abc"), "argument 'a' must be String, got Integer"), "similarity non-String query raises"
+assert raises_msg(Function(): return s.closest(5, ["a"]), "argument 'query' must be String, got Integer"), "closest non-String query raises"
+assert raises_msg(Function(): return s.fuzzymatch(5, ["a"]), "argument 'query' must be String, got Integer"), "fuzzymatch non-String query raises"
+assert raises_msg(Function(): return s.capwords(123), "argument 's' must be String, got Integer"), "capwords non-String raises"
 # capwords needs a String argument; missing arg raises
-assert raises(Function(): return s.capwords()), "capwords missing arg raises"
+assert raises_msg(Function(): return s.capwords(), "capwords() missing required argument 's'"), "capwords missing arg raises"
 
 io.print("OK string")

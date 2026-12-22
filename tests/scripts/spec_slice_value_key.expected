@@ -3,3 +3,8 @@ olleh b'lo'  b''
 slice step cannot be zero
 slice indices must be Integer or None
 [1, 2, 3] range indices must be Integers or a Slice
+[0, 'a', 'b', 'c', 3, 4, 5]
+[9, 'a', 9, 'c', 9, 4, 9]
+list slice assignment size mismatch: 2 target(s) but 1 value(s) slice step cannot be zero
+[9, 'a', 9, 'c', 9, 4, 9]
+[5.0, 5.0, 3.0] [5.0, 3.0] [3.0, 5.0, 5.0]

@@ -20,8 +20,8 @@ var cases = [
     ["try:\n    io.print(1)\ncatch as e:\n    io.eprint(e)", "> /dev/full"],     # an ordinary error, so it can be caught
     ["io.write(1)\nsys.exit(3)", ""]]
 var expected = [
-    "1  write failed: <stdout>", "1  write failed: <stdout>", "1  write failed: <stdout>", "1  write failed: /dev/full",
-    "1 end write failed: /dev/full", "0  write failed: <stdout>", "3 1 "]
+    "1  write failed: <stdout>: No space left on device", "1  write failed: <stdout>: No space left on device", "1  write failed: <stdout>: No space left on device", "1  write failed: /dev/full: No space left on device",
+    "1 end write failed: /dev/full: No space left on device", "0  write failed: <stdout>: No space left on device", "3 1 "]
 if path.exists("/dev/full"):
     for c in cases:
         run(c[0], c[1])

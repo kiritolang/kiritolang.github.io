@@ -1,1 +1,1 @@
-lookahead
+surf_lib_08.ki:3:18: error: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)

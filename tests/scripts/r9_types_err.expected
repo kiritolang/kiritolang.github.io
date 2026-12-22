@@ -1,1 +1,95 @@
+throws: replace requires a String
+throws: replace requires a String
+throws: replace requires a String
+throws: split requires a String
+throws: split requires a String
+throws: find requires a String
+throws: find requires a String
+throws: index requires a String
+throws: rfind requires a String
+throws: rindex requires a String
+throws: count requires a String
+throws: startswith requires a String
+throws: endswith requires a String
+throws: removeprefix requires a String
+throws: removesuffix requires a String
+throws: join expects an iterable, got 'Integer'
+throws: join requires a String
+throws: join requires a String
+throws: partition requires a String
+throws: rpartition requires a String
+throws: empty separator
+throws: empty separator
+throws: encode requires a String
+throws: unknown encoding: 'utf-99'
+throws: 'ascii' codec can't encode code point U+00E9
+throws: zfill expects an Integer width
+throws: ljust expects an Integer width
+throws: rjust expects an Integer width
+throws: center expects an Integer width
+throws: levenshtein expects a String or a List of Strings
+throws: type 'Integer' is not callable
+throws: String apply: result must be a String
+throws: empty separator
+throws: substring not found
+throws: substring not found
+throws: format index out of range
+throws: format() got an unexpected keyword argument 'name'
+throws: format field must be an index
+throws: format field must be an index
+throws: levenshtein expects a String or a List of Strings
+throws: levenshtein expects a String or a List of Strings
+throws: levenshtein: the List must contain only Strings
+throws: String apply: result must be a String
+throws: type 'Integer' is not callable
+throws: pop from empty List
+throws: pop index out of range
+throws: pop index out of range
+throws: index: value not in List
+throws: remove: value not in List
+throws: extend expects an iterable, got 'Integer'
+throws: insert expects an Integer
+throws: insert expects an Integer
+throws: type 'String' does not support the binary operator '<' with 'Integer'
+throws: append() missing required argument 'item'
+throws: index: value not in List
+throws: remove: value not in Set
+throws: unhashable type 'List'
+throws: unhashable type 'List'
+throws: pop from an empty Set
+throws: type 'Set' does not support the binary operator '-' with 'List'
+throws: type 'Set' does not support the binary operator '<' with 'List'
+throws: type 'Set' does not support the binary operator '<=' with 'List'
+throws: type 'Set' does not support the binary operator '>' with 'List'
+throws: type 'Set' does not support the binary operator '>=' with 'List'
+throws: union expects an iterable, got 'Integer'
+throws: intersection expects an iterable, got 'Integer'
+throws: difference expects an iterable, got 'Integer'
+throws: issubset expects an iterable, got 'Integer'
+throws: unhashable type 'List'
+throws: unhashable type 'List'
+throws: unhashable type 'List'
+throws: pop: key not found
+throws: popitem: dictionary is empty
+throws: unhashable type 'List'
+throws: unhashable type 'List'
+throws: negative count
+throws: Bytes() element out of range (0..255)
+throws: Bytes() element out of range (0..255)
+throws: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
+throws: fromhex: odd-length hex string
+throws: fromhex: non-hex digit
+throws: Bytes index out of range
+throws: Bytes index out of range
+throws: 'ascii' codec can't decode byte 0xff
+throws: 'utf-8' codec can't decode: invalid UTF-8 byte sequence
+throws: unknown encoding: 'utf-99'
+throws: can only concatenate Bytes to Bytes, not 'List'
+throws: can only repeat Bytes by an Integer
+throws: type 'Bytes' does not support the binary operator '<' with 'List'
+throws: type 'Integer' is not callable
+throws: Bytes apply result expected Integer, got 'String'
+throws: Bytes apply: result must be a byte (0..255)
+throws: Bytes apply: result must be a byte (0..255)
+throws: compare() expects a number, not 'String'
 r9_types_err: 278 checks passed

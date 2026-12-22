@@ -41,7 +41,7 @@ assert time.monotonic() >= before, "monotonic advanced across a sleep"
 assert time.sleep(0) == None, "sleep(0) is a no-op"
 assert time.sleep(-1) == None, "sleep(negative) is a no-op"
 # hardening: sleep needs a number
-assert raises(Function(): return time.sleep("x")), "sleep non-number raises"
+assert raises_msg(Function(): return time.sleep("x"), "sleep expected a number, got 'String'"), "sleep non-number raises"
 
 # ============================================================ datetime() / now() types
 assert type(time.now()) == "DateTime", "now() -> DateTime"

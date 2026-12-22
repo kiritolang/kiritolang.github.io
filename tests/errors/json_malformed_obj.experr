@@ -1,2 +1,3 @@
 JSON parse error
 expected string key at byte 1
+json_malformed_obj.ki:1:29: error: JSON parse error: expected string key at byte 1

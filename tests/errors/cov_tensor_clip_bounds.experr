@@ -1,1 +1,1 @@
-tensor clip: lower bound
+cov_tensor_clip_bounds.ki:1:42: error: tensor clip: lower bound 5.0 is greater than upper bound 1.0

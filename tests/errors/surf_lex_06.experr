@@ -1,1 +1,1 @@
-error: invalid \x escape (expected hex digit)
+surf_lex_06.ki:2:15: error: invalid \x escape (expected hex digit)

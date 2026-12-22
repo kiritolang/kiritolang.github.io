@@ -1,1 +1,2 @@
 cannot inline InlineFunction 'fac': it is recursive
+inlinefn_recursive.ki:2:12: error: cannot inline InlineFunction 'fac': it is recursive (an InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)

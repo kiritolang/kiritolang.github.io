@@ -1,1 +1,4 @@
 OK serde
+threw 3 times: JSON parse error: unexpected character '+' at byte 0
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: truncated dump data

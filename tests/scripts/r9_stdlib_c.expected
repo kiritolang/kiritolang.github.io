@@ -1,1 +1,4 @@
+throws: capwords() takes at most 1 positional argument(s) but 2 given
+throws: no such enum member: UNKNOWN
+throws: failed to start '__nonexistent_r9_binary__': No such file or directory
 r9_stdlib_c: 134 checks passed

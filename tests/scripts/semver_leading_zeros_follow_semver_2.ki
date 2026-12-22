@@ -1,0 +1,21 @@
+# SemVer 2.0 on leading zeros: MAJOR, MINOR and PATCH (item 2) and a numeric prerelease identifier (item 9) have
+# none, "0" itself being fine; an alphanumeric identifier ("0a", "00-x") and build metadata (item 10: "+001") may
+# start with 0. The numbers of a range follow the same rule: a range with "01" is invalid and contains nothing.
+# Expected: the official SemVer 2.0 regular expression of semver.org accepts exactly the versions parsed here.
+var io = import("io")
+var semver = import("semver")
+var show = Function(text):
+    try:
+        var v = semver.parse(text)
+        io.print([text], "->", v["major"], v["minor"], v["patch"], v["prerelease"], v["build"])
+    catch as e:
+        io.print([text], "!!", e)
+for text in ["0.0.0", "0.1.0", "10.20.30", "00.0.0", "01.2.3", "1.02.3", "1.2.03", "1.2.00", "v01.2.3",
+             "1.2.3-0", "1.2.3-00", "1.2.3-01", "1.2.3-0a", "1.2.3-00-x", "1.2.3-alpha.0", "1.2.3-alpha.01",
+             "1.2.3-0.1.2", "1.2.3+001", "1.2.3+0", "1.2.3-0+00", "1.2.3-x.010+010", "1.0.0-alpha.1"]:
+    show(text)
+io.print("valid", semver.valid("01.2.3"), semver.valid("1.2.3-01"), semver.valid("1.2.3+01"))
+for rng in ["^01.2.3", ">=1.02", "1.2.x", "0.x", "~0.0.1", "1.2.3-01 - 2.0.0"]:
+    io.print("validrange", rng, semver.validrange(rng), semver.satisfies("1.2.3", rng))
+# A leading zero is invalid, so sort drops it; numbers compare as numbers otherwise.
+io.print(semver.sort(["1.10.0", "01.0.0", "1.2.0", "1.2.0-0", "1.2.0-alpha", "1.2.0-01"]))

@@ -1,1 +1,4 @@
+threw: Random: unknown generator 'no_such_engine' (expected 'xoshiro' or 'mersennetwister')
+threw: Random: unknown generator 'XOSHIRO' (expected 'xoshiro' or 'mersennetwister')
+threw: cannot assign to 'generator': it is read-only on type 'Random'
 OK random-generators

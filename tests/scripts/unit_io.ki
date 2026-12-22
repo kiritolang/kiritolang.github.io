@@ -26,12 +26,12 @@ var bogus = Function():
         import("io").print("x", bogus=1)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(bogus())
 var badstream = Function():
     try:
         import("io").print("x", stream=42)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(badstream())

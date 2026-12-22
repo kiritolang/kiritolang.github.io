@@ -83,13 +83,12 @@ io.print((matrix.Matrix([[1.0]]) == matrix.Matrix([[1.0000000001]])) == False an
 io.print(matrix.zeros(2, 3) != matrix.zeros(3, 2))
 
 # ---- errors (square-only ops, ragged, OOB, inv-of-singular, bad shapes) -----------------------
-var thrown = 0
+# each must throw its own error, printed in full (a count would let an unrelated error pass)
 for thunk in [Function(): return matrix.Matrix([[1, 2, 3], [4, 5, 6]]).determinant(), Function(): return matrix.Matrix([[1, 2, 3], [4, 5, 6]]).inverse(), Function(): return matrix.Matrix([[1, 2, 3], [4, 5, 6]]).trace(), Function(): return matrix.Matrix([[1, 2], [2, 4]]).inverse(), Function(): return matrix.Matrix([[1, 2], [3]]), Function(): return matrix.zeros(2, 2)[5, 5], Function(): return matrix.zeros(2, 2).get(5, 5), Function(): return matrix.Matrix([[1, 2]]) * matrix.Matrix([[1, 2]]), Function(): return matrix.vector([1, 2]).dot(matrix.vector([1, 2, 3])), Function(): return matrix.vector([1, 2]).cross(matrix.vector([3, 4])), Function(): return v1 * v2]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        thrown = thrown + 1
-io.print(thrown == 11)
+        io.print("error:", e)
 
 # Apply on a matrix gives a Matrix back (not a List)
 var ap = matrix.Matrix([[1, 2], [3, 4]]).apply(Function(x): return x + 1)

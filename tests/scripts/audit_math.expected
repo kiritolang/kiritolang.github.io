@@ -1,9 +1,24 @@
+3.141592653589793 2.718281828459045 6.283185307179586 True
 True
 True
-True
-True
-True
-True
+sqrt: math domain error (got -1.0)
+log: math domain error (argument must be > 0)
+log: math domain error (argument must be > 0)
+acos: math domain error (got 2.0)
+asin: math domain error (got 2.0)
+atanh: math domain error (got 2.0)
+acosh: math domain error (got 0.0)
+log2: math domain error (got 0.0)
+log10: math domain error (got 0.0)
+log1p: math domain error (got -1.0)
+gamma: math domain error (got 0.0)
+gamma: math domain error (got -1.0)
+lgamma: math domain error (got 0.0)
+a negative base cannot be raised to a fractional power
+zero cannot be raised to a negative power
+fmod: math domain error (divisor is zero)
+log: math domain error (base must be > 0 and != 1)
+log: math domain error (base must be > 0 and != 1)
 True
 True
 True
@@ -22,7 +37,10 @@ Float
 -1
 -1.0
 1.0
-True
+floor: cannot convert NaN to Integer
+ceil: cannot convert infinity to Integer
+floor: result out of Integer range
+-9223372036854775808 ceil: result out of Integer range
 1.0
 -1.0
 1.0
@@ -45,7 +63,8 @@ True
 1
 1
 2432902008176640000
-True
+factorial is not defined for negatives
+factorial result too large for Integer
 10
 0
 1
@@ -54,7 +73,9 @@ True
 1
 0
 30240
-True
+comb/perm require non-negative Integers
+comb/perm require non-negative Integers
+comb/perm require non-negative Integers
 24
 6.0
 1

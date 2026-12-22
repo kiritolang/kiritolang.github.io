@@ -1,0 +1,1 @@
+fstring_triple_quoted_without_its_closing_quotes.ki:3:9: error: unterminated triple-quoted f-string

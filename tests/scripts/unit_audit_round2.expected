@@ -74,7 +74,7 @@ no mode for empty data
 True
 &#xZZ;
 &#;
-&#999999999;
+xml: the character reference '&#999999999;' names a code point beyond U+10FFFF, a character XML 1.0 forbids
 AB
 False
 True

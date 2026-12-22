@@ -49,7 +49,7 @@ int main() {
         vm.minorCollect();                      // a minor does NOT touch the old generation
         CHECK(vm.stringify(h) == "old");        // still alive (floating old garbage)
         vm.collectGarbage();                    // a MAJOR reclaims it
-        CHECK_THROWS(vm.arena().deref(h));
+        CHECK_THROWS_MSG(vm.arena().deref(h), "dangling handle");
     }
 
     // ===== WRITE BARRIER, one focused test per mutable container type: an OLD container gains a YOUNG

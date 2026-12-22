@@ -1,1 +1,52 @@
 r7_serde_data: 262 checks passed
+threw: md5 expects a String or Bytes
+threw: json.stringify: indent must be non-negative, got -3
+threw: JSON parse error: unexpected end of input at byte 0
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: expected ',' or ']' at byte 4
+threw: JSON parse error: unexpected character '}' at byte 5
+threw: JSON parse error: unexpected character ']' at byte 5
+threw: JSON parse error: invalid literal at byte 0
+threw: JSON parse error: unterminated string at byte 0
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: trailing characters after JSON value at byte 1
+threw: JSON parse error: unexpected character '+' at byte 0
+threw: JSON parse error: unexpected character '.' at byte 0
+threw: JSON parse error: nesting too deep at byte 1000
+threw: cannot serialize a cyclic structure to JSON
+threw: cannot serialize 'Bytes' to JSON
+threw: cannot serialize 'Set' to JSON
+threw: bad dump header
+threw: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: bad dump header
+threw 2 times: truncated dump data
+threw: corrupt dump: object count exceeds data size
+threw: bad serialization header
+threw: unexpected end of serialized data
+threw: corrupt serialized data: bad object count
+threw: corrupt serialized data: malformed number
+threw: truncated dump data
+threw: could not open file '<tmp>/r7_does_not_exist.kser': No such file or directory
+threw: could not open file '<tmp>/r7_does_not_exist.kdmp': No such file or directory
+threw: zlib: invalid stored block lengths
+threw 2 times: zlib: unsupported zlib compression method
+threw: zlib: invalid block type
+threw: zlib: zlib data too short
+threw: zlib: zlib checksum mismatch (corrupt data)
+threw: compress expects a String or Bytes
+threw 3 times: gzip: stream too short
+threw: gzip: ISIZE mismatch (corrupt or truncated stream)
+threw: gzip: bad magic (not a gzip stream)
+threw: zlib: unsupported zlib compression method
+threw 5 times: strptime: text does not match format
+threw: diff expects a DateTime
+threw: add/sub expects a number of seconds
+threw: datetime: cannot convert NaN to a timestamp
+threw: datetime: cannot convert infinity to a timestamp

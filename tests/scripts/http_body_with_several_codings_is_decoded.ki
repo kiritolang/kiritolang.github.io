@@ -1,7 +1,8 @@
 # A Content-Encoding (or Transfer-Encoding) that lists several codings, `deflate, gzip`, was not decoded at all:
 # the client compared the whole value with `gzip` and handed back the compressed bytes as the body. Each coding is
 # undone, the last applied first; `identity` changes nothing; an unknown coding (`br`) stays, with those applied
-# before it, and a damaged layer throws naming its coding.
+# before it, and a damaged layer throws naming its coding. A body that inflates but whose gzip CRC-32 or zlib Adler-32
+# trailer is wrong is damaged too (moved from the C++ test test_audit_regressions.cpp, which called the decoder).
 var io = import("io")
 var net = import("net")
 var parallel = import("parallel")
@@ -23,6 +24,11 @@ var serve = Function(fd, replies):
         discard c.send(replies.get(target[1 :], "HTTP/1.1 200 OK\r\n\r\n".encode()))
         c.close()
 
+var flipbit = Function(data, at) -> Bytes:
+    var octets = List(data)
+    octets[at] = octets[at] + 1 if octets[at] % 2 == 0 else octets[at] - 1
+    return Bytes(octets)
+
 var reply = Function(headers, body):
     return ("HTTP/1.1 200 OK\r\n" + headers + "Content-Length: " + String(len(body)) + "\r\n\r\n").encode() + body
 
@@ -38,6 +44,8 @@ if argmain:
         "single": reply("Content-Encoding: gzip\r\n", gzip.compress(text)),
         "unknown-last": reply("Content-Encoding: gzip, br\r\n", gzip.compress(text)),
         "unknown-first": reply("Content-Encoding: br, gzip\r\n", gzip.compress(text)),
+        "gzip-crc-wrong": reply("Content-Encoding: gzip\r\n", flipbit(gzip.compress(text), len(gzip.compress(text)) - 6)),
+        "deflate-adler-wrong": reply("Content-Encoding: deflate\r\n", flipbit(zlib.compress(text), len(zlib.compress(text)) - 2)),
         "damaged-inner": reply("Content-Encoding: deflate, gzip\r\n", gzip.compress("not zlib".encode())),
         "transfer-gzip-chunked": ("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n").encode() + chunk(gzip.compress(text)),
         "transfer-and-content": ("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nContent-Encoding: deflate\r\n\r\n").encode() + chunk(gzip.compress(zlib.compress(text))),

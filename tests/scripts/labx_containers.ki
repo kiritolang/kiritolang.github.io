@@ -6,12 +6,17 @@
 var io = import("io")
 var math = import("math")
 
-var raises = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var raises = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
-    catch:
-        return True
+    catch as e:
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 var raises_msg = Function(fn, needle) -> Bool:
     try:
         discard fn()
@@ -26,8 +31,8 @@ assert xs[1:3] == [20, 30], "slice"
 assert xs[::-1] == [50, 40, 30, 20, 10], "reversed slice"
 assert xs[::2] == [10, 30, 50], "step slice"
 assert xs[10:20] == [], "out-of-range slice is empty, not an error"
-assert raises(Function(): return [1, 2, 3][5]), "scalar index out of range raises"
-assert raises(Function(): return [1, 2, 3][-4]), "negative index out of range raises"
+assert raises(Function(): return [1, 2, 3][5], "index out of range"), "scalar index out of range raises"
+assert raises(Function(): return [1, 2, 3][-4], "index out of range"), "negative index out of range raises"
 
 # lexicographic ordering: element-by-element, then by length
 assert [1, 2] < [1, 2, 3], "prefix is less"
@@ -87,7 +92,7 @@ var ex = [1]
 ex.extend([2, 3])
 ex.extend("ab")            # any iterable
 assert ex == [1, 2, 3, "a", "b"], "extend an iterable (List, then String chars)"
-assert raises(Function(): return [1].extend(5)), "extend a non-iterable raises"
+assert raises(Function(): return [1].extend(5), "extend expects an iterable, got 'Integer'"), "extend a non-iterable raises"
 
 # copy is SHALLOW: element handles are shared, so a nested mutation shows through
 var innerL = [1]
@@ -112,7 +117,7 @@ assert pairs == [[0, "c"], [1, "a"], [1, "b"], [1, "d"]], "stable sort preserves
 # a throwing key aborts the sort and leaves the list UNCHANGED (result written back only after all
 # user code runs)
 var st = [1, 2, 3]
-assert raises(Function(): return st.sort(key = Function(x): return x + "!")), "throwing key raises"
+assert raises(Function(): return st.sort(key = Function(x): return x + "!"), "type 'Integer' does not support the binary operator '+' with 'String'"), "throwing key raises"
 assert st == [1, 2, 3], "list is unchanged after a sort whose key threw"
 # multi-key sort via a list-returning key (lexicographic list ordering)
 var mk = [[2, 1], [1, 2], [1, 1], [2, 0]]
@@ -128,7 +133,7 @@ assert base == [1, 2, 3], "apply does not mutate the source"
 var d = {"a": 1, "b": 2}
 d["c"] = 3
 assert d["a"] == 1 and len(d) == 3, "index get + set + len"
-assert raises_msg(Function(): return {"a": 1}["z"], "key not found"), "missing-key index raises"
+assert raises_msg(Function(): return {"a": 1}["z"], "Dict has no key 'z'"), "missing-key index raises"
 assert d.get("z") == None, "get missing without default -> None"
 assert d.get("z", -1) == -1 and d.get("a", -1) == 1, "get with default"
 

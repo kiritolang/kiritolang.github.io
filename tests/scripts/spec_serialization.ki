@@ -11,10 +11,35 @@ var dump = import("dump")
 var random = import("random")
 
 # --- helpers: a value round-trips unchanged through serialize and dump (the two graph formats) ---
+# `==` is not strict enough to be the oracle: 1 == 1.0 and 0.0 == -0.0 hold and NaN equals nothing. `same` also
+# requires equal types at every level, tells -0.0 from 0.0 and takes NaN as equal to NaN.
+var same = Function(a, b) -> Bool:
+    if type(a) != type(b):
+        return False
+    if type(a) == "Float":
+        if a != a:
+            return b != b
+        return a == b and String(a) == String(b)
+    if type(a) == "List":
+        if len(a) != len(b):
+            return False
+        for i in range(len(a)):
+            if not same(a[i], b[i]):
+                return False
+        return True
+    if type(a) == "Dict":
+        if a.keys() != b.keys():
+            return False
+        for k in a.keys():
+            if not same(a[k], b[k]):
+                return False
+        return True
+    return a == b
 var graphrt = Function(v) -> Bool:
-    return serialize.loads(serialize.dumps(v)) == v and dump.loads(dump.dumps(v)) == v
+    return same(serialize.loads(serialize.dumps(v)), v) and same(dump.loads(dump.dumps(v)), v)
 var jsonrt = Function(v) -> Bool:
-    return json.loads(json.dumps(v)) == v
+    return same(json.loads(json.dumps(v)), v)
+assert not same(1, 1.0) and not same(0.0, -0.0) and same(0.0 / 1.0 * 0.0, 0.0) and not same([1], [True]), "same is strict"
 
 # ================================================================= TYPICAL: every core type
 # serialize + dump handle every built-in value type
@@ -36,6 +61,16 @@ assert jsonrt({}) and jsonrt([]) and jsonrt(""), "json empties"
 # ================================================================= EDGE: boundary values
 assert graphrt(9223372036854775807), "Integer max round-trips"
 assert graphrt(-9223372036854775808), "Integer min round-trips"
+# Floats round-trip exactly, -0.0 and the non-finite ones included (json writes those as NaN/Infinity: 10-stdlib.md)
+var math = import("math")
+for f in [1.0, -0.0, math.nan, math.inf, -math.inf, 5e-324, 2.2250738585072014e-308, 1.7976931348623157e308, 0.1,
+          9007199254740993.0, 123456789.12345679, -1e-300]:
+    assert graphrt(f), "Float " + String(f) + " graph round-trip"
+    assert jsonrt(f), "Float " + String(f) + " json round-trip"
+    assert graphrt([f, {"k": f}]), "Float " + String(f) + " inside containers"
+assert json.dumps([math.nan, math.inf, -math.inf]) == "[NaN, Infinity, -Infinity]", "json non-finite spelling"
+# Bytes are graph values too (json has no Bytes)
+assert graphrt(Bytes([])) and graphrt(Bytes([0, 127, 128, 255])), "Bytes graph round-trip"
 assert graphrt(["\n\t\"\\", "tab\there", ""]), "strings with escapes round-trip"
 # deeply nested (lists 40 deep)
 var deep = 0
@@ -71,26 +106,31 @@ var dc = dump.loads(dump.dumps(cyc))
 assert len(dc) == 1 and dc[0] == dc, "dump: a self-referential cycle round-trips"
 
 # ================================================================= ADVERSARIAL: documented limits
-var throws = Function(fn) -> Bool:
+var show = Function(tag, thunk):
     try:
-        discard fn()
-        return False
+        io.print(tag, thunk())
     catch as e:
-        return True
-# json cannot represent a Set
-assert throws(Function(): return json.dumps({1, 2, 3})), "json.dumps rejects a Set"
+        io.print(tag, "ERR", e)
+# json cannot represent a Set, Bytes, an instance or a cycle (10-stdlib.md json); a Dict whose keys collide as text
+show("json Set", Function(): return json.dumps({1, 2, 3}))
+show("json Bytes", Function(): return json.dumps(Bytes([1])))
+var jcyc = [1]
+jcyc.append(jcyc)
+show("json cycle", Function(): return json.dumps(jcyc))
+show("json colliding keys", Function(): return json.dumps({1: "a", "1": "b"}))
 # the graph formats DO serialize user class instances (json still can't — no object notion)
 class Point:
     var _init_ = Function(self, x):
         self.x = x
 assert serialize.loads(serialize.dumps(Point(1))).x == 1, "serialize round-trips a class instance"
 assert dump.loads(dump.dumps(Point(1))).x == 1, "dump round-trips a class instance"
-assert throws(Function(): return json.dumps(Point(1))), "json still rejects a class instance"
-# a native object with no _getstate_ is not serializable
-assert throws(Function(): return serialize.dumps(import("io").BytesIO())), "native object without _getstate_ is rejected"
+show("json instance", Function(): return json.dumps(Point(1)))
+# a native object with no _getstate_ is not serializable, by either graph format
+show("serialize BytesIO", Function(): return serialize.dumps(import("io").BytesIO()))
+show("dump BytesIO", Function(): return dump.dumps(import("io").BytesIO()))
 # malformed input throws on load
-assert throws(Function(): return json.loads("{not valid")), "json.loads rejects malformed text"
-assert throws(Function(): return serialize.loads("@@@garbage@@@")), "serialize.loads rejects garbage"
+show("json malformed", Function(): return json.loads("{not valid"))
+show("serialize garbage", Function(): return serialize.loads("@@@garbage@@@"))
 
 # ================================================================= CLASS INSTANCES (graph formats)
 # auto-by-attributes: type, attributes, and nested containers all survive a round-trip
@@ -167,15 +207,14 @@ class Span:
 var spr = serialize.loads(serialize.dumps(Span(2, 8)))
 assert spr.lo == 2 and spr.hi == 8, "_getstate_ returning a List round-trips"
 
-# adversarial: deserializing in a VM that never defined the class would throw (a clean diagnostic) —
-# here the class IS defined, so it succeeds; we just assert the error path exists in spirit via a
-# missing _setstate_ when _getstate_ is present.
+# a class with _getstate_ but no _setstate_ could never be loaded, so both formats refuse to WRITE it
 class HalfBaked:
     var _init_ = Function(self):
         self.n = 1
     var _getstate_ = Function(self):
         return self.n
-assert throws(Function(): return serialize.loads(serialize.dumps(HalfBaked()))), "_getstate_ without _setstate_ fails to load"
+show("serialize HalfBaked", Function(): return serialize.dumps(HalfBaked()))
+show("dump HalfBaked", Function(): return dump.dumps(HalfBaked()))
 
 # ================================================================= FUZZ: random structures round-trip
 var rng = random.Random(20260603)
@@ -191,6 +230,10 @@ var randvalue = Function(depth):
         if s == 2:
             return rng.randint(0, 1) == 1
         if s == 3:
+            # mostly ordinary Floats, sometimes the edge ones (an Integer-valued Float must stay a Float)
+            var e = rng.randint(0, 9)
+            if e == 0:
+                return [-0.0, math.nan, math.inf, -math.inf, 5e-324, 1.0, -9007199254740993.0][rng.randint(0, 6)]
             return rng.uniform(-100.0, 100.0)
         if s == 4:
             return "s" + String(rng.randint(0, 99))
@@ -238,11 +281,11 @@ var hasset = Function(v) -> Bool:
 var trial = 0
 while trial < 1000:
     var v = randvalue(4)
-    assert serialize.loads(serialize.dumps(v)) == v, "fuzz: serialize round-trip"
-    assert dump.loads(dump.dumps(v)) == v, "fuzz: dump round-trip"
+    assert same(serialize.loads(serialize.dumps(v)), v), "fuzz: serialize round-trip"
+    assert same(dump.loads(dump.dumps(v)), v), "fuzz: dump round-trip"
     # json only for Set-free structures (Set isn't JSON-representable)
     if not hasset(v):
-        assert json.loads(json.dumps(v)) == v, "fuzz: json round-trip (Set-free)"
+        assert same(json.loads(json.dumps(v)), v), "fuzz: json round-trip (Set-free)"
     trial = trial + 1
 
 io.print("OK")

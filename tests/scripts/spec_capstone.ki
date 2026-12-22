@@ -95,7 +95,7 @@ for task in inbox.ordered():
     io.print(f"  {task}")                       # uses Task._str_
 
 # Persist to disk and reload into a brand-new list.
-var store = path.join(path.getcwd(), "tasks.json")
+var store = path.join(path.gettempdir(), "tasks.json")   # not the working directory (the checkout)
 inbox.save(store)
 
 var reloaded = TaskList()

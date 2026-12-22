@@ -400,3 +400,19 @@
 1.512480275362822e+67
 1.5124802753628222e+67
 1.512480275362822e+67
+-0.0
+0.0
+inf
+nan
+0.0
+2.0
+2147483648.0
+3037000499.97605
+1000000000.0
+sqrt: math domain error (got -1.0)
+sqrt: math domain error (got -4.94065645841247e-324)
+sqrt: math domain error (got -inf)
+sqrt: math domain error (got -1.0)
+sqrt x expected a number, got 'Bool'
+sqrt x expected a number, got 'String'
+sqrt x expected a number, got 'None'

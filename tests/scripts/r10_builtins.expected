@@ -1,1 +1,105 @@
 r10_builtins: 438 checks passed
+threw: cannot convert String to Integer: '--5'
+threw: cannot convert String to Integer: '+ 5'
+threw: cannot convert String to Integer: '0x-5'
+threw: cannot convert String to Integer: '42abc'
+threw: cannot convert String to Integer: ''
+threw: cannot convert String to Integer: '  '
+threw: cannot convert String to Integer: '0x'
+threw: cannot convert String to Integer: '12.5'
+threw: Integer: cannot convert NaN to Integer
+threw: Integer: cannot convert infinity to Integer
+threw: Integer: result out of Integer range
+threw: cannot convert 'None' to Integer
+threw: cannot convert 'List' to Integer
+threw: Integer() missing required argument 'x'
+threw: Integer() takes at most 1 positional argument(s) but 2 given
+threw: cannot convert String to Float: '0x1p4'
+threw: cannot convert String to Float: 'abc'
+threw: cannot convert String to Float: ''
+threw: cannot convert 'None' to Float
+threw: List() argument must be iterable, got 'Integer'
+threw: Dict() items must be [key, value] pairs
+threw: Dict() argument must be iterable of pairs, got 'Integer'
+threw 2 times: Bytes() element out of range (0..255)
+threw: Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
+threw: unknown encoding: 'bogus'
+threw: fromhex: non-hex digit
+threw: fromhex: odd-length hex string
+threw: fromhex expected String, got 'Integer'
+threw: unknown type 'Bogus' in isinstance (name a built-in type or a class that exists)
+threw 2 times: isinstance second argument must be a class, a built-in type, or a type-name String
+threw: isinstance() missing required argument 'type'
+threw: hasattr: name (2nd argument) must be a String
+threw: type 'Integer' has no length
+threw: type 'None' has no length
+threw: type 'Bool' has no length
+threw: range step cannot be zero
+threw: range expects Integers
+threw: range() missing required argument 'stop'
+threw: range() got multiple values for argument 'start'
+threw: range too large
+threw: type 'Integer' is not iterable
+threw: enumerate() start must be an Integer, got Float
+threw 2 times: type 'Integer' is not iterable
+threw: reversed expects an iterable, got 'Integer'
+threw: sorted() argument is not iterable, got 'Integer'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw 2 times: sum expects numbers
+threw: sum() argument is not iterable, got 'Integer'
+threw: sum start must be a number
+threw: min() default applies only to a single iterable, not to 3 arguments
+threw: min() arg is an empty sequence
+threw: max() arg is an empty sequence
+threw: min() argument is not iterable, got 'Integer'
+threw: type 'String' does not support the binary operator '<' with 'Integer'
+threw: all expects an iterable, got 'Integer'
+threw: any expects an iterable, got 'Integer'
+threw 2 times: abs expects a number
+threw: abs() missing required argument 'x'
+threw: cannot round NaN to Integer
+threw: cannot round infinity to Integer
+threw 2 times: round expects a number
+threw: round ndigits must be an Integer
+threw: integer division by zero
+threw: float division by zero
+threw: type 'String' does not support the binary operator '//' with 'String'
+threw: pow exponent must be non-negative with a modulus
+threw: pow modulus must be non-zero
+threw: pow modulus must be positive
+threw: pow base must be Integer with 3 args
+threw: type 'String' does not support the binary operator '**' with 'Integer'
+threw: hex expects an Integer
+threw: bin expects an Integer
+threw: oct expects an Integer
+threw: bitand: b must be an Integer or Bits
+threw: bitor: a must be an Integer or Bits
+threw: integer overflow: shl(1, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)
+threw: shl: negative shift count
+threw: shr: negative shift count
+threw: shl: a must be an Integer or Bits
+threw 2 times: ord expects a single character
+threw: ord expects a String
+threw 2 times: chr argument out of Unicode range
+threw: chr argument is a UTF-16 surrogate (not a valid scalar code point)
+threw: chr expects an Integer
+threw: format type 'd' needs a number, not 'Bool'
+threw: format type 'd' needs an Integer
+threw: format: precision not allowed for integer type 'd'
+threw: format: ',' not allowed with format type 'x'
+threw: format type 'd' needs an Integer
+threw: unknown format type 'q'
+threw: unknown format type 'E'
+threw: unknown format type 'G'
+threw: format spec must be a String
+threw 3 times: format: sign not allowed in string format specifier
+threw: format: alternate form '#' not allowed in string format specifier
+threw: format: '=' alignment not allowed in string format specifier
+threw: format: the 0 flag needs a number, got 'String'
+threw: format: ',' not allowed in string format specifier
+threw: format: sign not allowed in string format specifier
+threw: no module named 'nonexistent_xyz_module'
+threw: import expects a String module name
+threw: abs() got an unexpected keyword argument 'nope'
+threw: abs() got an unexpected keyword argument 'extra'
+threw: Integer() got multiple values for argument 'x'

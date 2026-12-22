@@ -1,1 +1,7 @@
+throws: invalid regex: backreferences are not supported (they would break the linear-time guarantee)
+throws: invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)
+throws: invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)
+throws: invalid regex: missing ) in pattern
+throws: invalid regex: bad character range in class
+throws: invalid regex: repetition count too large (max 1000)
 OK

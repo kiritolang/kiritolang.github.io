@@ -1,1 +1,2 @@
-pop from an empty deque
+cov_deque_pop_empty.ki", line 1, in <module>
+error: uncaught exception: pop from an empty deque

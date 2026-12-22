@@ -1,1 +1,2 @@
-how must be one of inner/left/right/outer
+cov_tab_merge_how.ki", line 3, in <module>
+error: uncaught exception: merge: how must be one of inner/left/right/outer, got 'cross'

@@ -17,10 +17,10 @@ if sys.platform != "windows":
         # Without the group kill, sleep survives, holds the pipe, and this call hangs for ~30s (the
         # CTest timeout would then fail the test). With it, the whole tree dies and we return at ~0.5s.
         discard sys.shell("sleep 30 & wait", timeout = 0.5)
-    catch:
-        threw = True
+    catch as e:
+        threw = String(e) == "process timed out"
     var elapsed = t.monotonic() - start
-    assert threw, "a past-timeout child must throw"
+    assert threw, "a past-timeout child must throw the timeout error"
     assert elapsed < 10.0, "must return promptly after the timeout, not wait out the grandchild"
 
 io.print("sys_proc_grandchild_kill: OK")

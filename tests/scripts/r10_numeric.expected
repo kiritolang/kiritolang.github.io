@@ -1,1 +1,86 @@
 r10_numeric: 459 checks passed
+threw: sqrt: math domain error (got -1.0)
+threw 2 times: log: math domain error (argument must be > 0)
+threw: log2: math domain error (got 0.0)
+threw: log10: math domain error (got 0.0)
+threw: log1p: math domain error (got -1.0)
+threw: log1p: math domain error (got -2.0)
+threw 3 times: log: math domain error (base must be > 0 and != 1)
+threw: asin: math domain error (got 2.0)
+threw: asin: math domain error (got -2.0)
+threw: acos: math domain error (got 2.0)
+threw: acosh: math domain error (got 0.0)
+threw: atanh: math domain error (got 1.0)
+threw: atanh: math domain error (got -1.0)
+threw: gamma: math domain error (got 0.0)
+threw: gamma: math domain error (got -1.0)
+threw: lgamma: math domain error (got 0.0)
+threw: a negative base cannot be raised to a fractional power
+threw: zero cannot be raised to a negative power
+threw: fmod: math domain error (divisor is zero)
+threw: factorial is not defined for negatives
+threw: factorial result too large for Integer
+threw: prod result too large for Integer
+threw: factorial expects an Integer
+threw: choice from empty sequence
+threw: choices from empty population
+threw: choices: k must be non-negative
+threw: choices: k too large
+threw 2 times: sample: k out of range
+threw 2 times: expovariate: lambda must be positive and finite
+threw: randint: empty range
+threw: randrange: empty range
+threw: randrange: step must not be zero
+threw: shuffle requires a List
+threw: Matrix rows must have equal length
+threw 2 times: Matrix index out of range
+threw: type 'Integer' does not support the binary operator '*' with 'Matrix'
+threw: Matrix +/- requires Matrices of equal shape
+threw: Matrix multiply: inner dimensions differ
+threw: matrix is singular (no inverse)
+threw: determinant requires a square Matrix
+threw: inverse requires a square Matrix
+threw: trace requires a square Matrix
+threw: cross is only defined for two 3-element vectors
+threw: type 'Integer' does not support the binary operator '+' with 'Complex'
+threw: complex division by zero
+threw 4 times: complex numbers are not ordered (no <, <=, >, >=)
+threw: log: math domain error (logarithm of zero)
+threw: log10: math domain error (logarithm of zero)
+threw 2 times: atanh: math domain error (atanh of ±1)
+threw: complex pow: zero to a negative or complex power
+threw: determinant requires a square ComplexMatrix
+threw: trace requires a square ComplexMatrix
+threw: Tensor index out of range
+threw: too many indices for tensor
+threw: tensor division by zero
+threw: tensor modulo by zero
+threw: tensors are not broadcastable to a common shape
+threw: einsum: output label 'i' appears more than once
+threw: tensor log: math domain error (got -1.0)
+threw: tensor log: math domain error (got 0.0)
+threw: tensor sqrt: math domain error (got -1.0)
+threw: tensor asin: math domain error (got 2.0)
+threw: tensor acosh: math domain error (got 0.0)
+threw: tensor atanh: math domain error (got 1.0)
+threw: tensor division by zero (reciprocal of 0)
+threw: a negative base cannot be raised to a fractional power
+threw: Tensor dtype must be "Float" or "Complex"
+threw 2 times: min/max: Float tensors only (this op is not defined for Complex)
+threw: sort: Float tensors only (this op is not defined for Complex)
+threw: std/var: Float tensors only (this op is not defined for Complex)
+threw: comparison: Float tensors only (this op is not defined for Complex)
+threw: this math op is Float-only on tensors (use the complex module for complex math)
+threw: ** is Float-only on tensors (use the complex module for complex powers)
+threw: % and // are Float-only on tensors
+threw: ordering comparisons are not defined for Complex tensors (complex is unordered)
+threw: axis out of range
+threw: reshape: total number of elements must be unchanged
+threw: matmul: inner dimensions differ
+threw: determinant requires a square 2-D tensor
+threw: solve requires a square 2-D A
+threw: item() requires a tensor with exactly one element, got 2
+threw: Tensor: nested list is ragged (rows differ in length)
+threw: Tensor too large
+threw: gradients are Float-only (a Complex tensor cannot require grad)
+threw: backward: a seed gradient is required for a non-scalar tensor

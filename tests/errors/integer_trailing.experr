@@ -1,1 +1,2 @@
 cannot convert String to Integer: '12.5'
+integer_trailing.ki:1:16: error: cannot convert String to Integer: '12.5'

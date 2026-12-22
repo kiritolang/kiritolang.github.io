@@ -77,7 +77,7 @@ var annErr = False
 try:
     discard typed([1, 2, 3])
 catch as e:
-    annErr = True
+    annErr = e == "argument 'd' must be Dict, got List"
 assert annErr, "param annotation rejects wrong type"
 var retErr = False
 try:
@@ -85,7 +85,7 @@ try:
         return "nope"
     bad()
 catch as e:
-    retErr = True
+    retErr = e == "function must return Integer, got String"
 assert retErr, "return annotation enforced"
 # Any / no annotation accept everything
 var anyf = Function(x):

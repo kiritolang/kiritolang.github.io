@@ -1,1 +1,1 @@
-modpow: modulus is zero
+cov_int_modpow_mod0.ki:1:29: error: modpow: modulus is zero

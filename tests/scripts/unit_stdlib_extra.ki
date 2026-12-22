@@ -19,7 +19,7 @@ var strptimebad = Function():
         discard import("time").strptime("nope", "%Y-%m-%d")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(strptimebad())
 
 # --- net ---
@@ -60,5 +60,5 @@ var formatbad = Function():
         discard format(5, "qq")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(formatbad())

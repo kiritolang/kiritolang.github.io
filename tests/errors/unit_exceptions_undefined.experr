@@ -1,1 +1,1 @@
-name 'undefined_var' is not defined
+unit_exceptions_undefined.ki:2:13: error: name 'undefined_var' is not defined

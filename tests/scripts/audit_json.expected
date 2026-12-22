@@ -36,21 +36,21 @@ false
     "a": 1
 }
 {"1": "v"}
-trailing:
-trail-comma:
-plus:
-unterm:
-badesc:
-badu:
-nocolon:
-intkey:
+trailing: JSON parse error: trailing characters after JSON value at byte 2
+trail-comma: JSON parse error: unexpected character ']' at byte 5
+plus: JSON parse error: unexpected character '+' at byte 0
+unterm: JSON parse error: unterminated string at byte 0
+badesc: JSON parse error: bad escape at byte 1
+badu: JSON parse error: invalid \u escape (expected hex digits) at byte 1
+nocolon: JSON parse error: expected ':' at byte 5
+intkey: JSON parse error: expected string key at byte 1
 subhi:
-ws:
-inv:
-deep:
-cyc:
-set:
-fn:
+ws: JSON parse error: unexpected end of input at byte 3
+inv: JSON parse error: invalid literal at byte 0
+deep: JSON parse error: nesting too deep at byte 1000
+cyc: cannot serialize a cyclic structure to JSON
+set: cannot serialize 'Set' to JSON
+fn: cannot serialize 'Function' to JSON
 1e+24
 True
 OK audit-json

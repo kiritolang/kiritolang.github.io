@@ -3,11 +3,13 @@ var io = import("io")
 var serialize = import("serialize")
 var dump = import("dump")
 var json = import("json")
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- (1) every builtin value kind round-trips identically through serialize AND dump ---
@@ -142,3 +144,7 @@ assert throws(Function(): return dump.loads("")), "dump.loads rejects empty"
 assert throws(Function(): return serialize.loads("garbage")), "serialize.loads rejects garbage"
 
 io.print("OK serde-matrix")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

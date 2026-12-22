@@ -1,1 +1,40 @@
 r8_tensor: 450 checks passed
+threw 9 times: Tensor too large
+threw 2 times: matrix is singular (no inverse)
+threw 2 times: matrix contains a non-finite value (inf or NaN)
+threw: kron requires two 2-D tensors
+threw: cross requires two 3-element vectors
+threw: tensordot: the two axis lists must have equal length
+threw: tensordot: contracted dimensions do not match
+threw: tensordot: the axis count must be non-negative
+threw: tensordot: axis out of range
+threw: einsum: output label 'i' appears more than once
+threw: einsum: output label 'k' does not appear in any input
+threw: einsum: inconsistent dimension for an index
+threw 2 times: einsum: the number of operands does not match the subscripts
+threw: einsum: a subscript length does not match its operand rank
+threw: too many indices for tensor
+threw: axis out of range
+threw: slice step cannot be zero
+threw: tensor log: math domain error (got -1.0)
+threw: item() requires a tensor with exactly one element, got 2
+threw: Tensor element assignment needs a full index (one per dimension)
+threw: Tensor element expected a number, got 'Tensor'
+threw: Tensor: nested list is ragged (rows differ in length)
+threw: Tensor: nested list is ragged or irregular
+threw: Tensor shape dimensions must be non-negative
+threw: Tensor dtype must be "Float" or "Complex"
+threw: tensors are not broadcastable to a common shape
+threw: matmul requires tensors of rank >= 2
+threw: tensors are not broadcastable to a common shape
+threw: boolean mask must match the tensor shape
+threw: too many indices for tensor
+threw: Tensor index out of range
+threw: split: axis length is not divisible into that many sections
+threw: split: section sizes must sum to the axis length
+threw 2 times: gradients are Float-only (a Complex tensor cannot require grad)
+threw: this math op is Float-only on tensors (use the complex module for complex math)
+threw: min/max: Float tensors only (this op is not defined for Complex)
+threw: ordering comparisons are not defined for Complex tensors (complex is unordered)
+threw: comparison: Float tensors only (this op is not defined for Complex)
+threw: sort: Float tensors only (this op is not defined for Complex)

@@ -1,1 +1,1 @@
-not coprime
+cov_int_modinv_coprime.ki:1:29: error: modinv: arguments are not coprime (no inverse exists)

@@ -1,1 +1,1 @@
-invalid \x escape
+unit_string_literals_bad_hex_escape.ki:1:2: error: invalid \x escape (expected hex digit)

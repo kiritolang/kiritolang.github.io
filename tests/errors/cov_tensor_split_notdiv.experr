@@ -1,1 +1,2 @@
 split: axis length is not divisible
+cov_tensor_split_notdiv.ki:2:16: error: split: axis length is not divisible into that many sections

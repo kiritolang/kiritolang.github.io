@@ -23,6 +23,12 @@ int main() {
         CHECK(vm.stringify(o.binary(vm, BinOp::Mul, a, b)) == "15");
         CHECK(vm.stringify(o.binary(vm, BinOp::Mod, a, b)) == "2");
         CHECK(vm.stringify(o.unary(vm, UnOp::Neg, a)) == "-5");
+        // the failures of the slots, with the messages Kirito's operators give
+        CHECK_THROWS_MSG(o.binary(vm, BinOp::Add, a, vm.makeString("s")),
+                         "type 'Integer' does not support the binary operator '+' with 'String'");
+        CHECK_THROWS_MSG(o.binary(vm, BinOp::Mod, a, vm.makeInt(0)), "integer modulo by zero");
+        Handle text = vm.makeString("ab");
+        CHECK_THROWS_MSG(arena.deref(text).unary(vm, UnOp::Neg, text), "type 'String' does not support the unary operator '-'");
     }
 
     // ---- List: getItem / setItem / iterate / length / contains / slice / children ----
@@ -43,7 +49,14 @@ int main() {
         CHECK(vm.stringify(sl) == "[10, 99]");
         std::vector<Handle> kids;
         lo.children(kids);
-        CHECK(kids.size() == 3);  // the GC/serialization contract: enumerates contained handles
+        // the GC/serialization contract: enumerates exactly the contained handles, in order
+        CHECK(kids.size() == 3 && kids[0] == static_cast<ListVal&>(lo).elems[0] && kids[1] == static_cast<ListVal&>(lo).elems[1]);
+        std::array<Handle, 1> k5{vm.makeInt(5)};
+        CHECK_THROWS_MSG(lo.getItem(vm, k5), "index out of range");
+        CHECK_THROWS_MSG(lo.setItem(vm, k5, vm.none()), "index out of range");
+        std::array<Handle, 1> kneg{vm.makeInt(-1)};
+        CHECK(vm.stringify(lo.getItem(vm, kneg)) == "30");
+        CHECK(vm.stringify(lo.slice(vm, vm.none(), vm.none(), vm.makeInt(-1))) == "[30, 99, 10]");
     }
 
     // ---- Dict: getItem / length / contains / children ----
@@ -59,7 +72,13 @@ int main() {
         CHECK(dobj.contains(vm, vm.makeString("y")) == true);
         std::vector<Handle> dkids;
         dobj.children(dkids);
-        CHECK(dkids.size() >= 2);  // keys + values are reachable children
+        CHECK(dkids.size() == 4);  // key, value, key, value
+        std::array<Handle, 1> kz{vm.makeString("z")};
+        CHECK_THROWS_MSG(dobj.getItem(vm, kz), "Dict has no key 'z'");
+        CHECK(d.remove("x"));
+        dkids.clear();
+        dobj.children(dkids);
+        CHECK(dkids.size() == 2 && vm.stringify(dkids[0]) == "y");   // a removed entry reports no handles
     }
 
     // ---- String: getItem (code-point), length, contains, iterate ----

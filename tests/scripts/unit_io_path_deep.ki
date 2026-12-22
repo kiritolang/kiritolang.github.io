@@ -6,6 +6,12 @@
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 var path = import("path")
+# The reason the OS gives after "': " (or "failed: ") differs between systems, so it is printed as <reason>.
+var osless = Function(text):
+    for sep in ["': ", "failed: "]:
+        if sep in text:
+            return text.split(sep)[0] + sep + "<reason>"
+    return text
 
 # --- path.listdir / path.walk are tolerant on an outright-missing path (-> []) ---
 io.print(len(path.listdir("nonexistent_dir_kirito_deep_listdir_zzz")))
@@ -47,7 +53,7 @@ var seekbad = Function():
         b.seek("x")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(seekbad())
 # BytesIO clamps a negative absolute target to 0 (no throw)
 var b4 = io.BytesIO("abc")
@@ -61,7 +67,7 @@ var opens = Function(mode):
         discard io.open("nonexistent_dir_kirito_deep_zzz/f.txt", mode)
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(opens("w+"))
 io.print(opens("a+"))
 io.print(opens("z"))
@@ -74,7 +80,7 @@ var readmissing = Function():
         discard io.open("definitely_missing_kirito_deep_file.txt", "r")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(readmissing())
 
 # --- open with >2 positional args must throw ---
@@ -83,5 +89,5 @@ var extraarg = Function():
         discard io.open("nonexistent_dir_kirito_deep_zzz/x.txt", "w", "extra")
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + osless(String(e))
 io.print(extraarg())

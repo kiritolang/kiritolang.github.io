@@ -10,7 +10,7 @@ det 8 237524296.0
 det complex 984.0+197.0i
 det swaps -1.0 1.0
 det singular 0.0 0.0
-det tiny 0.0 1.0
+det tiny 2e-200 1.0
 residual small: True
 permuted diagonal [[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]]
 complex [0.0-1.0i, 2.25+0.25i]

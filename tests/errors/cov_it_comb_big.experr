@@ -1,1 +1,2 @@
-combinations: result too large
+cov_it_comb_big.ki", line 2, in <module>
+error: uncaught exception: combinations: result too large (> 10000000 combinations)

@@ -1,1 +1,1 @@
-comma_packed_inline_function_is_located_at_the_function.ki:4:9: error: an inline function cannot be comma-packed here
+comma_packed_inline_function_is_located_at_the_function.ki:4:9: error: an inline function cannot be comma-packed here (its trailing comma is ambiguous); use an indented block body, or wrap it in a List with [ ]

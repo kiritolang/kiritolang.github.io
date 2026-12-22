@@ -1,1 +1,1 @@
-:2:20: error: bitand: a must be an Integer or Bits
+bitwise_type.ki:2:20: error: bitand: a must be an Integer or Bits

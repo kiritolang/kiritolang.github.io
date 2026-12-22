@@ -1,1 +1,2 @@
 NaN cannot be used as a Dict or Set key
+dict_nan_key.ki:5:2: error: NaN cannot be used as a Dict or Set key (it is never equal to itself)

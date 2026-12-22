@@ -5,11 +5,13 @@ var io = import("io")
 var path = import("path")
 var re = import("regex")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var tmp = path.gettempdir()
@@ -91,3 +93,7 @@ assert b2.read() == "HELLO world", "BytesIO: overwrite in place"
 discard path.remove(p, missingok = True)
 
 io.print("OK state_machines")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

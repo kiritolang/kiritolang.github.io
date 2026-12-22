@@ -46,12 +46,12 @@ assert len(b) == 2 and b[0] == 104 and b.hex() == "6869", "bytes encode / index 
 assert "héllo".encode("utf-8").decode("utf-8") == "héllo", "utf-8 round-trip"
 assert "héllo".encode("latin-1").decode("latin-1") == "héllo", "latin-1 round-trip"
 assert Bytes([104, 105]).decode() == "hi", "Bytes from a List of Integers"
-var encThrew = False
+var encThrew = ""
 try:
     discard "€".encode("ascii")
-catch:
-    encThrew = True
-assert encThrew, "ascii encode of a non-ascii code point throws"
+catch as e:
+    encThrew = e
+assert encThrew == "'ascii' codec can't encode code point U+20AC", "ascii encode of a non-ascii code point throws"
 
 # --- str vs repr in containers ---
 assert String(["a", "b"]) == "['a', 'b']" and String("a") == "a" and String([""]) == "['']", "repr-quoting inside containers, bare outside"

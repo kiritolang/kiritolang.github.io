@@ -1,1 +1,1 @@
-expected an index or slice inside '[ ]'
+cov_slice_trailing_comma.ki:3:10: error: expected an index or slice inside '[ ]'

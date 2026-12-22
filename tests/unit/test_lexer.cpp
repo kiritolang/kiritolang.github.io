@@ -42,7 +42,19 @@ int main() {
     {
         // unexpected character reports a location
         Lexer lex("1 $ 2");
-        CHECK_THROWS(lex.tokenize());
+        CHECK_THROWS_MSG(lex.tokenize(), "unexpected character '$'");
+        int line = 0, col = 0;
+        try { (void)Lexer("x = 1\ny = 2 $ 3\n").tokenize(); }
+        catch (const KiritoError& e) { line = e.span.line; col = e.span.col; }
+        CHECK(line == 2 && col == 7);                     // the character itself, 1-based
+        // a character that is not ASCII is shown whole and located at its first byte
+        line = col = 0;
+        try { (void)Lexer("var \xc3\xa9 = 1\n").tokenize(); }
+        catch (const KiritoError& e) {
+            CHECK(std::string(e.what()) == "unexpected character '\xc3\xa9'");
+            line = e.span.line; col = e.span.col;
+        }
+        CHECK(line == 1 && col == 5);
     }
     {
         // Universal newlines: CRLF (Windows / Windows->WSL copies) lexes identically to LF. A blank
@@ -83,7 +95,7 @@ int main() {
         CHECK(bom[0].type == TokenType::KwVar);
         CHECK(bom[0].span.col == 1);  // and the BOM does not shift the first token's column
         // ...only at the START. A BOM in the middle of a file is still a stray character.
-        CHECK_THROWS(Lexer("var x = 1\n\xEF\xBB\xBFvar y = 2\n").tokenize());
+        CHECK_THROWS_MSG(Lexer("var x = 1\n\xEF\xBB\xBFvar y = 2\n").tokenize(), "unexpected character '\xEF\xBB\xBF'");
     }
     {
         // `1.e5` is a float, as in every C-family language. It used to lex as `1` `.` `e5` — member

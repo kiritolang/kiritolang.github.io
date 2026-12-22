@@ -1,1 +1,1 @@
-repeat count must be non-negative
+cov_tensor_repeat_neg.ki:1:42: error: repeat count must be non-negative

@@ -4,8 +4,8 @@ True
 True
 True
 1
-threw
-threw
+threw: cannot copy an unserializable value: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot copy an unserializable value: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
 1.5
 [6, 15]
 [1, 2, 6, 24]

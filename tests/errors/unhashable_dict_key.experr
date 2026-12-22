@@ -1,1 +1,1 @@
-unhashable type 'List'
+unhashable_dict_key.ki:2:2: error: unhashable type 'List'

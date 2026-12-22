@@ -28,13 +28,11 @@ io.print(T.full([], 5).shape() == [])              # 0-D scalar tensor
 io.print(T.Tensor([1, 2]).dtype() == "Float")
 
 # ---- ragged-list rejection ----------------------------------------------------------------------
-var ragged_raised = 0
 for thunk in [Function(): return T.Tensor([[1, 2], [3]]), Function(): return T.Tensor([[1, 2, 3], [4, 5]])]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        ragged_raised = ragged_raised + 1
-io.print(ragged_raised == 2)
+        io.print("error:", e)
 
 # ---- indexing: full -> scalar, partial -> sub-tensor; element assignment ------------------------
 var cube = T.Tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
@@ -46,13 +44,11 @@ cube[0, 0, 0] = 99
 io.print(cube[0, 0, 0] == 99.0)
 
 # index OOB throws
-var ioob = 0
 for thunk in [Function(): return T.zeros([3, 4])[10, 0], Function(): return T.zeros([3])[1, 2, 3]]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        ioob = ioob + 1
-io.print(ioob == 2)
+        io.print("error:", e)
 
 # ---- broadcasting --------------------------------------------------------------------------------
 # (2,3) + (3,) broadcast as a row
@@ -64,13 +60,11 @@ io.print((T.Tensor([[1], [2], [3]]) + T.Tensor([10, 20, 30])).shape() == [3, 3])
 # scalar broadcast
 io.print(a + 10 == T.Tensor([[11, 12, 13], [14, 15, 16]]))
 # incompatible shape throws
-var braised = 0
 for thunk in [Function(): return T.zeros([3]) + T.zeros([5]), Function(): return T.zeros([2, 3]) + T.zeros([3, 2])]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        braised = braised + 1
-io.print(braised == 2)
+        io.print("error:", e)
 
 # ---- arithmetic: pure, never mutates ------------------------------------------------------------
 var orig = T.Tensor([1, 2, 3])
@@ -91,12 +85,10 @@ io.print((T.Tensor([1, 1], dtype = "Complex") + T.Tensor([1, 2])).dtype() == "Co
 io.print(T.Tensor([1.5, 2.5], dtype = "Complex").astype("Float") == T.Tensor([1.5, 2.5]))
 io.print(T.Tensor([1, 2]).astype("Complex").dtype() == "Complex")
 # bad dtype throws
-var dtraised = 0
 try:
-    discard T.zeros([2], dtype = "Garbage")
+    io.print("no error:", T.zeros([2], dtype = "Garbage"))
 catch as e:
-    dtraised = dtraised + 1
-io.print(dtraised == 1)
+    io.print("error:", e)
 
 # ---- matmul: 2D and batched --------------------------------------------------------------------
 io.print(T.Tensor([[1, 2], [3, 4]]).matmul(T.Tensor([[5, 6], [7, 8]])) == T.Tensor([[19, 22], [43, 50]]))
@@ -104,13 +96,11 @@ io.print(T.Tensor([1, 2, 3]).dot(T.Tensor([4, 5, 6])) == 32.0)
 # Batched: leading dims broadcast
 io.print(cube.matmul(cube).shape() == [2, 2, 2])
 # matmul shape error
-var mmraised = 0
 for thunk in [Function(): return T.zeros([2]).matmul(T.zeros([3])), Function(): return T.zeros([2, 3]).matmul(T.zeros([4, 2]))]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        mmraised = mmraised + 1
-io.print(mmraised == 2)
+        io.print("error:", e)
 
 # `*` on tensors is element-wise, NOT matmul
 io.print(T.Tensor([[1, 2], [3, 4]]) * T.Tensor([[2, 2], [2, 2]]) == T.Tensor([[2, 4], [6, 8]]))
@@ -136,13 +126,11 @@ io.print(T.einsum("ij->i", p) == T.Tensor([3, 7]))             # row sum
 io.print(T.einsum("i,i->", T.Tensor([1, 2, 3]), T.Tensor([4, 5, 6])) == T.full([], 32))
 
 # einsum errors
-var eraised = 0
 for thunk in [Function(): return T.einsum("ij,jk->ik", T.Tensor([[1, 2]]), T.Tensor([[1, 2, 3]])), Function(): return T.einsum("ij,jk->ik", T.Tensor([[1, 2]]))]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        eraised = eraised + 1
-io.print(eraised == 2)
+        io.print("error:", e)
 
 # ---- reductions / axis ---------------------------------------------------------------------
 io.print(a.sum() == 21.0)
@@ -164,13 +152,11 @@ io.print(a.argmin() == 0)
 io.print(a.var(0) == T.Tensor([2.25, 2.25, 2.25]))
 
 # Complex min/max throws (unordered)
-var cmraised = 0
 for thunk in [Function(): return T.Tensor([1, 2], dtype = "Complex").min(), Function(): return T.Tensor([1, 2], dtype = "Complex").max()]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        cmraised = cmraised + 1
-io.print(cmraised == 2)
+        io.print("error:", e)
 
 # ---- comparison operators (Float-only) -> 0/1 mask ----------------------------------------
 io.print(a.gt(3) == T.Tensor([[0, 0, 0], [1, 1, 1]]))
@@ -180,13 +166,11 @@ io.print(a.gt(2).logicaland(a.lt(5)) == T.Tensor([[0, 0, 1], [1, 0, 0]]))
 io.print(a.lt(3).logicalnot() == T.Tensor([[0, 0, 1], [1, 1, 1]]))
 
 # Complex tensor comparison throws (Float-only)
-var cgraised = 0
 for thunk in [Function(): return T.Tensor([1, 2], dtype = "Complex").gt(0), Function(): return T.Tensor([1, 2], dtype = "Complex").eq(T.zeros([2], dtype = "Complex"))]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        cgraised = cgraised + 1
-io.print(cgraised == 2)
+        io.print("error:", e)
 
 # ---- slicing edges ------------------------------------------------------------------------
 var v = T.Tensor([10, 20, 30, 40, 50])
@@ -203,12 +187,10 @@ io.print(a[[1, 0]] == T.Tensor([[4, 5, 6], [1, 2, 3]]))
 # boolean mask
 io.print(a[a.gt(3)] == T.Tensor([4, 5, 6]))
 # boolean mask wrong shape throws
-var bmraised = 0
 try:
-    discard a[T.Tensor([1, 0, 1]).gt(0)]
+    io.print("no error:", a[T.Tensor([1, 0, 1]).gt(0)])
 catch as e:
-    bmraised = bmraised + 1
-io.print(bmraised == 1)
+    io.print("error:", e)
 
 # ---- structural ops -----------------------------------------------------------------------
 io.print(a.transpose() == T.Tensor([[1, 4], [2, 5], [3, 6]]))
@@ -227,21 +209,17 @@ io.print(T.stack([T.Tensor([1, 2]), T.Tensor([3, 4])], 0) == T.Tensor([[1, 2], [
 io.print(len(T.split(a, 3, 1)) == 3)
 
 # concat/stack shape mismatch throws
-var csraised = 0
 for thunk in [Function(): return T.concatenate([T.zeros([2, 2]), T.zeros([2, 3])], 0), Function(): return T.stack([T.zeros([2, 2]), T.zeros([3, 3])], 0)]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        csraised = csraised + 1
-io.print(csraised == 2)
+        io.print("error:", e)
 
 # Bad reshape throws
-var rsraised = 0
 try:
-    discard T.Tensor([1, 2, 3]).reshape([2, 2])
+    io.print("no error:", T.Tensor([1, 2, 3]).reshape([2, 2]))
 catch as e:
-    rsraised = rsraised + 1
-io.print(rsraised == 1)
+    io.print("error:", e)
 
 # ---- linear algebra -----------------------------------------------------------------------
 var M = T.Tensor([[4, 3], [6, 3]])
@@ -257,13 +235,11 @@ io.print(T.kron(T.eye(2), T.eye(2)) == T.eye(4))
 
 # det == 0 for singular; inv/solve on singular throw
 io.print(T.det(T.Tensor([[1, 2], [2, 4]])) == 0.0)
-var slraised = 0
 for thunk in [Function(): return T.inv(T.Tensor([[1, 2], [2, 4]])), Function(): return T.solve(T.Tensor([[1, 2], [2, 4]]), T.Tensor([[1], [2]])), Function(): return T.det(T.Tensor([[1, 2, 3]])), Function(): return T.inv(T.Tensor([[1, 2, 3]])), Function(): return T.cross(T.Tensor([1, 2]), T.Tensor([3, 4]))]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        slraised = slraised + 1
-io.print(slraised == 5)
+        io.print("error:", e)
 
 # Norm ord
 io.print(T.norm(T.Tensor([1, 2, 3]), 1) == 6.0)        # l1
@@ -353,16 +329,13 @@ io.print((w * 2).requiresgrad() == True)   # resumes after the with-block
 io.print(w.detach().requiresgrad() == False)
 
 # Complex cannot require grad (Float-only)
-var craised = 0
 for thunk in [Function(): return T.Tensor([1, 2], dtype = "Complex", requiresgrad = True), Function(): return T.zeros([2], dtype = "Complex").requiresgrad(True)]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        craised = craised + 1
-io.print(craised == 2)
+        io.print("error:", e)
 
 # backward on a non-grad tensor throws; non-scalar without seed throws
-var bwraised = 0
 var bwt1 = Function():
     return T.zeros([2]).backward()
 var bwt2 = Function():
@@ -370,10 +343,9 @@ var bwt2 = Function():
     return (z * z).backward()
 for thunk in [bwt1, bwt2]:
     try:
-        discard thunk()
+        io.print("no error:", thunk())
     catch as e:
-        bwraised = bwraised + 1
-io.print(bwraised == 2)
+        io.print("error:", e)
 
 # ---- serialization round-trip ----------------------------------------------------------
 var dmp = import("dump")
@@ -382,11 +354,9 @@ io.print(dmp.loads(dmp.dumps(st)) == st)
 io.print(dmp.loads(dmp.dumps(T.Tensor([[1, 2]], dtype = "Complex"))) == T.Tensor([[1, 2]], dtype = "Complex"))
 
 # Grad-tracking tensor refuses to serialize (must detach first)
-var draised = 0
 try:
-    discard dmp.dumps(T.Tensor([1.0, 2.0], requiresgrad = True))
+    io.print("no error:", dmp.dumps(T.Tensor([1.0, 2.0], requiresgrad = True)))
 catch as e:
-    draised = draised + 1
-io.print(draised == 1)
+    io.print("error:", e)
 
 io.print("OK audit-tensor")

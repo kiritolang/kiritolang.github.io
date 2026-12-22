@@ -1,0 +1,44 @@
+# XML 1.0 (2.2) allows tab, LF, CR, U+0020-U+D7FF, U+E000-U+FFFD and U+10000-U+10FFFF. A character reference to
+# anything else made parse return a document no other XML reader accepts (&#0; became a NUL that tostring wrote out
+# raw). Now such a reference throws, naming it and the code point, and tostring refuses those characters in text, in
+# the text after an element and in attribute values; the allowed boundaries on both sides still work.
+var io = import("io")
+var xml = import("xml")
+var attempt = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "ERR " + String(e)
+var codes = Function(s): return List(map(ord, s))
+# allowed references, at every boundary, in text and in an attribute
+for ref in ["&#9;", "&#10;", "&#13;", "&#32;", "&#x7F;", "&#xD7FF;", "&#xE000;", "&#xFFFD;", "&#x10000;", "&#x10FFFF;", "&#1114111;"]:
+    io.print(ref, codes(xml.parse("<a b='" + ref + "'>" + ref + "</a>").text), codes(xml.parse("<a b='" + ref + "'/>").get("b")))
+# forbidden ones: each C0 class, the surrogate ends, U+FFFE/U+FFFF, past U+10FFFF (also a huge decimal), in text
+# and in attributes, decimal and hex
+for ref in ["&#0;", "&#x0;", "&#8;", "&#11;", "&#12;", "&#14;", "&#x1F;", "&#xD800;", "&#xDFFF;", "&#xFFFE;", "&#65535;",
+            "&#x110000;", "&#1114112;", "&#99999999999999999999999;", "&#X0001;"]:
+    io.print(ref, attempt(Function(): return xml.parse("<a>x" + ref + "y</a>")))
+    io.print(ref, attempt(Function(): return xml.parse("<a b=\"" + ref + "\"/>")))
+# malformed numeric references are not character references: still kept as text
+for ref in ["&#;", "&#x;", "&#xZZ;", "&#12a;", "&#-1;"]:
+    io.print(ref, [xml.parse("<a>" + ref + "</a>").text])
+# writing: text, the text after a child and an attribute value are checked; the allowed boundaries are written
+var e = xml.Element("r")
+e.text = "t" + chr(9) + chr(10) + chr(127) + chr(65533) + chr(65536) + chr(1114111)
+e.attrib["k"] = "v" + chr(9) + chr(55295) + chr(57344)
+var back = xml.parse(xml.tostring(e))
+io.print(codes(back.text) == codes(e.text), codes(back.get("k")) == codes(e.attrib["k"]))
+for bad in [0, 1, 8, 11, 12, 14, 31, 65534, 65535]:
+    var t = xml.Element("r")
+    t.text = "a" + chr(bad)
+    io.print(bad, attempt(Function(): return xml.tostring(t)))
+var withAttr = xml.Element("r", {"k": "x" + chr(0)})
+io.print(attempt(Function(): return xml.tostring(withAttr)))
+var parent = xml.Element("p")
+var child = xml.Element("c")
+child.tail = chr(31)
+parent.children.append(child)
+io.print(attempt(Function(): return xml.tostring(parent)))
+io.print(attempt(Function(): return String(parent)))
+# a non-String attribute value is written as its text, and checked the same way
+io.print(xml.tostring(xml.Element("r", {"n": 5})))

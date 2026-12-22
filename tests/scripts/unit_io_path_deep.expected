@@ -5,12 +5,12 @@ True
 hello world
 abc
 payload
-threw
+threw: seek expected Integer, got 'String'
 0
-threw
-threw
-threw
-threw
-threw
-threw
-threw
+threw: unsupported file mode 'w+'
+threw: unsupported file mode 'a+'
+threw: unsupported file mode 'z'
+threw: could not open file 'nonexistent_dir_kirito_deep_zzz/f.txt': <reason>
+threw: could not open file 'nonexistent_dir_kirito_deep_zzz/f.txt': <reason>
+threw: could not open file 'definitely_missing_kirito_deep_file.txt': <reason>
+threw: open() takes at most 2 positional argument(s) but 3 given

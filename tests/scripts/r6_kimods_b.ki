@@ -11,11 +11,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # throws(fn) -> True iff calling fn() throws (catchable error).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn):
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ============================================================ base64
@@ -564,3 +566,7 @@ ok(dfromfile["pop"].sum() == 300, "tabular readcsv from file values")
 discard path.remove(tmp, missingok = True)
 
 io.print("r6_kimods_b: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

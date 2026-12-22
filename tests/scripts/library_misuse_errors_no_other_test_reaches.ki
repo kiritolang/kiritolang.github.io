@@ -1,0 +1,76 @@
+# The misuse errors of the bundled Kirito-written modules that no other test reached, each with the input that
+# triggers it and its whole message (expected from the code's documented contract: name the call and the problem),
+# plus the nearest input that is fine, so a check that fires too early shows too.
+var io = import("io")
+var it = import("itertools")
+var b64 = import("base64")
+var csv = import("csv")
+var copy = import("copy")
+var semver = import("semver")
+var tb = import("tabular")
+var net = import("net")
+var show = Function(what, f):
+    try:
+        io.print(what, "=", f())
+    catch as e:
+        io.print(what, "->", e)
+
+# itertools: count is bounded; permutations/combinations refuse a result over the cap instead of filling memory
+show("count(0) without stop", Function(): return it.count(0))
+show("count(0, 1, 3)", Function(): return it.count(0, 1, 3))
+show("permutations(range(20), 20)", Function(): return it.permutations(range(20), 20))
+show("permutations(range(20), 1) size", Function(): return len(it.permutations(range(20), 1)))
+show("combinations(range(60), 30)", Function(): return it.combinations(range(60), 30))
+show("combinations(range(60), 59) size", Function(): return len(it.combinations(range(60), 59)))
+show("combinations(range(60), 1) size", Function(): return len(it.combinations(range(60), 1)))
+
+# base64: a List element that is not a byte, and a stream with one character left over
+show("encode([0, 255])", Function(): return b64.encode([0, 255]))
+show("encode([256])", Function(): return b64.encode([256]))
+show("encode([-1])", Function(): return b64.encode([-1]))
+show("encode([1.0])", Function(): return b64.encode([1.0]))
+show("decode('QUJD')", Function(): return b64.decode("QUJD"))
+show("decode('QUJDR')", Function(): return b64.decode("QUJDR"))
+show("decode('Q')", Function(): return b64.decode("Q"))
+
+# csv.format takes rows, not text
+show("format('a,b')", Function(): return csv.format("a,b"))
+show("format(Bytes)", Function(): return csv.format(Bytes([97])))
+show("format([['a', 'b']])", Function(): return csv.format([["a", "b"]]))
+
+# copy.deepcopy of a value with a live handle names it instead of handing back a shared reference
+var sock = net.socket()
+show("deepcopy(socket)", Function(): return copy.deepcopy([sock]))
+sock.close()
+
+# semver.inc names the bad release kind
+show("inc('1.2.3', 'minor')", Function(): return semver.inc("1.2.3", "minor"))
+show("inc('1.2.3', 'build')", Function(): return semver.inc("1.2.3", "build"))
+show("inc('1.2.3', 'Major')", Function(): return semver.inc("1.2.3", "Major"))
+
+# tabular
+show("bool(Series)", Function(): return Bool(tb.Series([1])))
+var branch = Function():
+    if tb.Series([]):
+        return "taken"
+    return "not taken"
+show("if on an empty Series", branch)
+show("DataFrame(5)", Function(): return tb.DataFrame(5))
+show("DataFrame('a,b')", Function(): return tb.DataFrame("a,b"))
+show("rows, columns= too short", Function(): return tb.DataFrame([[1, 2, 3]], ["a", "b"]))
+show("rows, columns= too long", Function(): return tb.DataFrame([[1]], ["a", "b"]))
+show("rows, columns= fits", Function(): return tb.DataFrame([[1, 2]], ["a", "b"]).todict())
+show("ragged row 1 short", Function(): return tb.DataFrame([[1, 2], [3]], ["a", "b"]))
+show("ragged row 2 long", Function(): return tb.DataFrame([[1, 2], [3, 4], [5, 6, 7]]))
+var df = tb.DataFrame({"k": ["a", "b"], "v": [1, 2]})
+var sliceset = Function():
+    df[0:1] = [9]
+show("df[0:1] = ...", sliceset)
+show("frame unchanged", Function(): return df.todict())
+show("agg unknown column", Function(): return df.groupby("k").agg({"w": "sum"}))
+show("agg known column", Function(): return df.groupby("k").agg({"v": "sum"}).todict())
+var other = tb.DataFrame({"k": ["a"], "w": [5]})
+show("merge how='cross'", Function(): return tb.merge(df, other, "k", "cross"))
+show("df.merge how='Inner'", Function(): return df.merge(other, "k", "Inner"))
+show("merge left lacks 'w'", Function(): return tb.merge(df, other, "w"))
+show("merge left how", Function(): return tb.merge(df, other, "k", "left").todict())

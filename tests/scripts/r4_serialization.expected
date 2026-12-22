@@ -1,1 +1,71 @@
 r4_serialization: all 455 assertions passed
+threw: json.stringify: indent must be non-negative, got -3
+threw: JSON parse error: unexpected end of input at byte 0
+threw: JSON parse error: unexpected end of input at byte 3
+threw 2 times: JSON parse error: invalid literal at byte 0
+threw: JSON parse error: trailing characters after JSON value at byte 2
+threw: JSON parse error: unexpected character '+' at byte 0
+threw: JSON parse error: unexpected character '.' at byte 0
+threw: JSON parse error: invalid number at byte 0
+threw: JSON parse error: trailing characters after JSON value at byte 1
+threw: JSON parse error: unexpected character ''' at byte 0
+threw: JSON parse error: expected ',' or ']' at byte 5
+threw: JSON parse error: expected ',' or '}' at byte 7
+threw: JSON parse error: trailing characters after JSON value at byte 3
+threw: JSON parse error: unexpected character ']' at byte 5
+threw: JSON parse error: expected string key at byte 7
+threw: JSON parse error: expected ':' at byte 5
+threw: JSON parse error: expected string key at byte 1
+threw: JSON parse error: unterminated string at byte 0
+threw: JSON parse error: bad escape at byte 1
+threw: JSON parse error: invalid \u escape (expected hex digits) at byte 1
+threw: JSON parse error: trailing characters after JSON value at byte 4
+threw: JSON parse error: unexpected character '/' at byte 0
+threw: JSON parse error: unexpected character '﻿' at byte 0
+threw: json.parse expected String, got 'Integer'
+threw: JSON parse error: nesting too deep at byte 1000
+threw: JSON parse error: nesting too deep at byte 5000
+threw: cannot serialize a cyclic structure to JSON
+threw: cannot serialize 'Set' to JSON
+threw: cannot serialize 'Function' to JSON
+threw: cannot serialize 'Bytes' to JSON
+threw 2 times: cannot serialize 'OnlyGet': it defines _getstate_ but no _setstate_
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw 2 times: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
+threw: cannot serialize type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Socket' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Session' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Regex' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'Match' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'Match' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'BytesIO' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot serialize type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)
+threw: cannot dump a native/built-in function 'print' (only Kirito-defined functions are serializable; a module reconnects by import)
+threw: cannot serialize a native/built-in function 'print' (only Kirito-defined functions are serializable; a module reconnects by import)
+threw: truncated dump data
+threw 2 times: bad dump header
+threw: unsupported dump version 99
+threw: unexpected end of serialized data
+threw 2 times: bad serialization header
+threw 2 times: corrupt serialized data: bad object count
+threw: bad serialization tag 'Z'
+threw: serialized root id out of range
+threw: serialized child id out of range
+threw: corrupt serialized data: parseDouble: no conversion
+threw: corrupt serialized data: malformed number
+threw 4 times: bad serialization header
+threw 2 times: unexpected end of serialized data
+threw 2 times: corrupt serialized data: bad object count
+threw 14 times: unexpected end of serialized data
+threw 2 times: truncated string
+threw 32 times: unexpected end of serialized data
+threw 2 times: truncated string
+threw 4 times: unexpected end of serialized data
+threw 100 times: truncated dump data
+threw: could not open file '<tmp>/nonexistent_r4.dat': No such file or directory
+threw: could not open file '<tmp>/nonexistent_r4.bin': No such file or directory

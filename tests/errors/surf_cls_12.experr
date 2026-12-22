@@ -1,2 +1,1 @@
-positional argument
-C() takes at most 0 positional argument(s) but 2 given
+surf_cls_12.ki:5:10: error: C() takes at most 0 positional argument(s) but 2 given

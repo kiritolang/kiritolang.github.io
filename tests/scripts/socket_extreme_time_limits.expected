@@ -2,4 +2,4 @@
 1e+30 b'x'
 inf b'x'
 4611686018427387904 b'x'
-recv timed out
+recv timed out after 1e-09 s

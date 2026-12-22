@@ -15,11 +15,13 @@ if sys.platform == "windows":
     io.print("OK http_client_abuse")
     sys.exit(0)
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # --- launch the abuse server as a subprocess ---------------------------------
@@ -119,3 +121,7 @@ catch:
 discard path.remove(pidHolder, missingok = True)
 
 io.print("OK http_client_abuse")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

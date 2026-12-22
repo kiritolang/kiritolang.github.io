@@ -1,1 +1,1 @@
-can only repeat String by an Integer
+string_repeat_string.ki:1:13: error: can only repeat String by an Integer

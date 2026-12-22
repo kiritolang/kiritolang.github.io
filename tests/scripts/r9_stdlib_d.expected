@@ -8,5 +8,9 @@ usage: <x>
 arguments:
   <x>  
   -h, --help  show this help and stop
+throws: unknown option: --unknown
+throws: missing required argument: <name>
 captured
+throws: inc: release must be major/minor/patch, got 'premajor'
+throws: invalid version 'not-semver': need MAJOR.MINOR.PATCH
 r9_stdlib_d: 119 checks passed

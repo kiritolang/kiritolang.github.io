@@ -59,6 +59,6 @@ assert lcyc[1][1][1][0] == 1, "cyclic list is navigable"
 var io2 = import("io")
 assert io2 == io, "import returns the same module object"
 var math = import("math")
-assert math.pi > 3.14 and math.pi < 3.15, "module member access"
+assert math.pi == 3.141592653589793, "module member access (the double nearest pi)"
 
 io.print("OK")

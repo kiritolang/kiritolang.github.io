@@ -1,1 +1,1 @@
-unexpected character '\x01'
+lexer_nonascii_byte.ki:2:1: error: unexpected character '\x01'

@@ -1,1 +1,1 @@
-gcd result too large for Integer
+cov_int_gcd_overflow.ki:1:27: error: gcd result too large for Integer

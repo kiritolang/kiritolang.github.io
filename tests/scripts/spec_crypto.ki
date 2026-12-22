@@ -1,6 +1,6 @@
 # crypto module: AES-GCM, RSA/EC sign+verify+encrypt, X.509. OpenSSL-gated, so this branches on
-# crypto.enabled: under a TLS build (debug/release) it exercises the real primitives; under a non-TLS
-# build (asan/tsan) it asserts every function fails LOUDLY with a "requires KIRITO_ENABLE_TLS" error
+# crypto.enabled: under a TLS build (release, asan, tsan, ...) it exercises the real primitives; under the
+# non-TLS build (asan-notls) it asserts every function fails LOUDLY with a "requires KIRITO_ENABLE_TLS" error
 # rather than silently doing nothing. Runs under every preset (mirrors spec_socket_tls.ki).
 var crypto = import("crypto")
 var random = import("random")

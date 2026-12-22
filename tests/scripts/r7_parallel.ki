@@ -31,11 +31,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # True iff the thunk throws (asserts documented error cases catchably).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ---- module-level workers (a worker re-evaluates this file with argmain False, so it defines these
@@ -289,3 +291,7 @@ if argmain:
     ok(throws(Function(): return parallel.spawn(len, [1])), "spawn rejects a native (builtin) function")
 
     io.print("r7_parallel: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

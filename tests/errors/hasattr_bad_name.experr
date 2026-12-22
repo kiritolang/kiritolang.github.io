@@ -1,1 +1,2 @@
 must be a String
+hasattr_bad_name.ki:2:8: error: hasattr: name (2nd argument) must be a String

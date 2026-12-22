@@ -1,1 +1,2 @@
-invalid build identifier 'bu!ild'
+cov_semver_build_bad.ki", line 1, in <module>
+error: uncaught exception: invalid version '1.2.3+bu!ild': invalid build identifier 'bu!ild'

@@ -18,12 +18,17 @@ var regex = import("regex")
 var sys = import("sys")
 
 # True iff fn() thrown a catchable error (a clean diagnostic, never a crash).
-var throws = Function(fn) -> Bool:
+# True iff fn() throws an error whose message contains `needle`, the text that names that error. Another error
+# is not the one asked for: it fails the test with both messages.
+var throws = Function(fn, needle: String) -> Bool:
     try:
         discard fn()
-        return False
     catch as e:
-        return True
+        if needle in String(e):
+            return True
+        throw "expected an error containing '" + needle + "', got: " + String(e)
+    return False
+
 # True iff fn() completed WITHOUT crashing (returned normally OR thrown a catchable error).
 var clean = Function(fn) -> Bool:
     try:
@@ -51,14 +56,14 @@ assert json.parse("5.") == 5.0, "json accepts a trailing dot (lenient)"
 assert json.parse("1e") == 1.0, "json accepts an empty exponent (lenient)"
 assert json.parse("1e+5") == 100000.0, "json signed exponent"
 assert json.parse("1.5e3") == 1500.0, "json scientific notation"
-assert throws(Function(): return json.parse("+1")), "json rejects a leading +"
-assert throws(Function(): return json.parse(".5")), "json rejects a leading dot"
-assert throws(Function(): return json.parse("--1")), "json rejects a double minus"
+assert throws(Function(): return json.parse("+1"), "JSON parse error: unexpected character '+' at byte 0"), "json rejects a leading +"
+assert throws(Function(): return json.parse(".5"), "JSON parse error: unexpected character '.' at byte 0"), "json rejects a leading dot"
+assert throws(Function(): return json.parse("--1"), "JSON parse error: invalid number at byte 0"), "json rejects a double minus"
 # Non-finite floats use the bareword JSON spelling and parse back (round-trippable, see below).
 assert json.parse("Infinity") == math.inf, "json accepts bareword Infinity"
 assert json.parse("-Infinity") == -math.inf, "json accepts bareword -Infinity"
 assert math.isnan(json.parse("NaN")), "json accepts bareword NaN"
-assert throws(Function(): return json.parse("0x10")), "json rejects hex"
+assert throws(Function(): return json.parse("0x10"), "JSON parse error: trailing characters after JSON value at byte 1"), "json rejects hex"
 # an Integer too large for int64 widens to Float instead of failing (documented dynamic-language rule)
 assert isinstance(json.parse("999999999999999999999999"), "Float"), "json huge int -> Float"
 
@@ -86,18 +91,18 @@ var ctrl = "a" + chr(1) + "b" + chr(31) + "c"
 assert json.loads(json.dumps(ctrl)) == ctrl, "json control chars escape + round-trip"
 
 # ================================================================= JSON: structural malformed inputs
-assert throws(Function(): return json.parse("'single'")), "json rejects single quotes"
-assert throws(Function(): return json.parse("[1] // c")), "json rejects line comments"
-assert throws(Function(): return json.parse("/* c */[1]")), "json rejects block comments"
-assert throws(Function(): return json.parse("[1] # c")), "json rejects hash comments"
-assert throws(Function(): return json.parse(Bytes([239, 187, 191]).decode("utf-8") + "[1]")), "json rejects a UTF-8 BOM"
-assert throws(Function(): return json.parse("[1,2,]")), "json rejects a trailing array comma"
-assert throws(Function(): return json.parse("{\"a\":1,}")), "json rejects a trailing object comma"
-assert throws(Function(): return json.parse("{\"a\" 1}")), "json rejects a missing colon"
-assert throws(Function(): return json.parse("{1:2}")), "json rejects a non-string key"
-assert throws(Function(): return json.parse("\"abc")), "json rejects an unterminated string"
-assert throws(Function(): return json.parse("\"\\q\"")), "json rejects a bad escape"
-assert throws(Function(): return json.parse("   ")), "json rejects all-whitespace"
+assert throws(Function(): return json.parse("'single'"), "JSON parse error: unexpected character ''' at byte 0"), "json rejects single quotes"
+assert throws(Function(): return json.parse("[1] // c"), "JSON parse error: trailing characters after JSON value at byte 4"), "json rejects line comments"
+assert throws(Function(): return json.parse("/* c */[1]"), "JSON parse error: unexpected character"), "json rejects block comments"
+assert throws(Function(): return json.parse("[1] # c"), "JSON parse error: trailing characters after JSON value at byte 4"), "json rejects hash comments"
+assert throws(Function(): return json.parse(Bytes([239, 187, 191]).decode("utf-8") + "[1]"), "JSON parse error: unexpected character '﻿' at byte 0"), "json rejects a UTF-8 BOM"
+assert throws(Function(): return json.parse("[1,2,]"), "JSON parse error: unexpected character ']' at byte 5"), "json rejects a trailing array comma"
+assert throws(Function(): return json.parse("{\"a\":1,}"), "JSON parse error: expected string key at byte 7"), "json rejects a trailing object comma"
+assert throws(Function(): return json.parse("{\"a\" 1}"), "JSON parse error: expected ':' at byte 5"), "json rejects a missing colon"
+assert throws(Function(): return json.parse("{1:2}"), "JSON parse error: expected string key at byte 1"), "json rejects a non-string key"
+assert throws(Function(): return json.parse("\"abc"), "JSON parse error: unterminated string at byte 0"), "json rejects an unterminated string"
+assert throws(Function(): return json.parse("\"\\q\""), "JSON parse error: bad escape at byte 1"), "json rejects a bad escape"
+assert throws(Function(): return json.parse("   "), "JSON parse error: unexpected end of input at byte 3"), "json rejects all-whitespace"
 # duplicate keys: last value wins
 assert json.parse("{\"a\":1,\"a\":2}") == {"a": 2}, "json duplicate keys: last wins"
 # every truncation of a valid document throws cleanly (never crashes)
@@ -121,21 +126,21 @@ var nest = Function(n, opn, close):
         j = j + 1
     return s
 assert json.parse(nest(900, "[", "]")) != None, "json 900-deep array parses"
-assert throws(Function(): return json.parse(nest(2000, "[", "]"))), "json 2000-deep array -> nesting too deep"
-assert throws(Function(): return json.parse(nest(2000, "{\"a\":", "}"))), "json 2000-deep object -> nesting too deep"
+assert throws(Function(): return json.parse(nest(2000, "[", "]")), "JSON parse error: nesting too deep at byte 1000"), "json 2000-deep array -> nesting too deep"
+assert throws(Function(): return json.parse(nest(2000, "{\"a\":", "}")), "JSON parse error: nesting too deep at byte 5000"), "json 2000-deep object -> nesting too deep"
 # stringify guards depth too (build a 1500-deep nested list and re-stringify)
 var deeplist = [0]
 var dd = 0
 while dd < 1500:
     deeplist = [deeplist]
     dd = dd + 1
-assert throws(Function(): return json.dumps(deeplist)), "json.dumps guards against deep nesting"
+assert throws(Function(): return json.dumps(deeplist), "structure too deeply nested to serialize to JSON"), "json.dumps guards against deep nesting"
 # stringify rejects cyclic + Set + Function (no aliasing / object notion)
 var jcyc = [1]
 jcyc.append(jcyc)
-assert throws(Function(): return json.dumps(jcyc)), "json.dumps rejects a cycle"
-assert throws(Function(): return json.dumps({1, 2})), "json.dumps rejects a Set"
-assert throws(Function(): return json.dumps(io.print)), "json.dumps rejects a Function"
+assert throws(Function(): return json.dumps(jcyc), "cannot serialize a cyclic structure to JSON"), "json.dumps rejects a cycle"
+assert throws(Function(): return json.dumps({1, 2}), "cannot serialize 'Set' to JSON"), "json.dumps rejects a Set"
+assert throws(Function(): return json.dumps(io.print), "cannot serialize 'Function' to JSON"), "json.dumps rejects a Function"
 
 # ================================================================= JSON: indent pretty-print round-trips
 var jv = {"a": [1, 2, {"b": 3}], "c": "héllo", "d": None, "e": True, "f": -2.5}
@@ -159,36 +164,36 @@ assert serialize.loads(serialize.dumps(big)) == big, "serialize round-trips a 50
 # this up.
 assert dump.dumps([1, 2, 3]).hex() != "", "a valid blob has a hex form"
 # bad magic / version
-assert throws(Function(): return dump.loads(Bytes([88, 88, 88, 88, 1, 0, 0, 0, 0]))), "dump bad magic"
-assert throws(Function(): return dump.loads(Bytes([75, 68, 77, 80, 99]) + u32(0) + u32(0))), "dump bad version"
+assert throws(Function(): return dump.loads(Bytes([88, 88, 88, 88, 1, 0, 0, 0, 0])), "bad dump header"), "dump bad magic"
+assert throws(Function(): return dump.loads(Bytes([75, 68, 77, 80, 99]) + u32(0) + u32(0)), "unsupported dump version 99"), "dump bad version"
 # a u32 object count larger than the data -> rejected before allocating
-assert throws(Function(): return dump.loads(kdmp(4000000000) + Bytes([0]))), "dump rejects an impossible object count"
+assert throws(Function(): return dump.loads(kdmp(4000000000) + Bytes([0])), "corrupt dump: object count exceeds data size"), "dump rejects an impossible object count"
 # a List/String claiming more ids/bytes than remain -> truncated dump data
-assert throws(Function(): return dump.loads(kdmp(1) + Bytes([5]) + u32(1000000) + u32(0))), "dump truncated List ids"
-assert throws(Function(): return dump.loads(kdmp(1) + Bytes([4]) + u32(4000000000) + u32(0))), "dump truncated String"
+assert throws(Function(): return dump.loads(kdmp(1) + Bytes([5]) + u32(1000000) + u32(0)), "truncated dump data"), "dump truncated List ids"
+assert throws(Function(): return dump.loads(kdmp(1) + Bytes([4]) + u32(4000000000) + u32(0)), "truncated dump data"), "dump truncated String"
 # root id / child id out of range (count=1)
-assert throws(Function(): return dump.loads(kdmp(1) + Bytes([0]) + u32(99))), "dump root id out of range"
-assert throws(Function(): return dump.loads(kdmp(1) + Bytes([5]) + u32(1) + u32(50) + u32(0))), "dump child id out of range"
+assert throws(Function(): return dump.loads(kdmp(1) + Bytes([0]) + u32(99)), "serialized root id out of range"), "dump root id out of range"
+assert throws(Function(): return dump.loads(kdmp(1) + Bytes([5]) + u32(1) + u32(50) + u32(0)), "serialized child id out of range"), "dump child id out of range"
 # an unknown class name for Object (8) / Stateful (9) nodes -> clean 'not defined' / 'no deserializer'
 var objBlob = kdmp(1) + Bytes([8]) + u32(3) + ascii("Bar") + u32(0) + u32(0)
-assert throws(Function(): return dump.loads(objBlob)), "dump unknown-class Object node"
+assert throws(Function(): return dump.loads(objBlob), "cannot deserialize: class 'Bar' is not defined in this VM"), "dump unknown-class Object node"
 var stBlob = kdmp(2) + Bytes([9]) + u32(3) + ascii("Foo") + u32(1) + Bytes([0]) + u32(0)
-assert throws(Function(): return dump.loads(stBlob)), "dump unknown-class Stateful node"
+assert throws(Function(): return dump.loads(stBlob), "cannot deserialize 'Foo': no class or registered deserializer in this VM"), "dump unknown-class Stateful node"
 # a Dict whose count*2 overflows u32 (count = 0x80000001) -> the wrapped count still yields a clean
 # error (a Dict ends up used as its own key -> 'unhashable'), never a crash.
 var ovf = kdmp(1) + Bytes([6]) + u32(2147483649) + u32(0) + u32(0) + u32(0)
 assert clean(Function(): return dump.loads(ovf)), "dump count*2 overflow is handled cleanly"
 # an unknown tag byte
-assert throws(Function(): return dump.loads(kdmp(1) + Bytes([200]) + u32(0))), "dump unknown tag byte"
+assert throws(Function(): return dump.loads(kdmp(1) + Bytes([200]) + u32(0)), "bad dump tag"), "dump unknown tag byte"
 # every truncation of a real blob throws cleanly
 var realblob = dump.dumps({"k": [1, 2, Set([3, 4])], "n": None})
 var dti = 0
 while dti < len(realblob):
-    assert throws(Function(): return dump.loads(realblob[0:dti])), "dump truncation @" + String(dti) + " throws"
+    assert throws(Function(): return dump.loads(realblob[0:dti]), "dump"), "dump truncation @" + String(dti) + " throws"
     dti = dti + 1
 # garbage / empty / fuzzed random bytes never crash the loader
-assert throws(Function(): return dump.loads("")), "dump empty"
-assert throws(Function(): return dump.loads("not a real dump blob here")), "dump garbage string"
+assert throws(Function(): return dump.loads(""), "truncated dump data"), "dump empty"
+assert throws(Function(): return dump.loads("not a real dump blob here"), "bad dump header"), "dump garbage string"
 var rng = import("random").Random(424242)
 var fz = 0
 while fz < 200:
@@ -210,15 +215,15 @@ while fb < len(realblob):
 # ================================================================= SERIALIZE (text): crafted corruption
 var sblob = serialize.dumps([1, 2, 3])
 assert serialize.loads(sblob) == [1, 2, 3], "serialize text blob round-trips"
-assert throws(Function(): return serialize.loads("KXXXX 1 N 0")), "serialize bad header"
-assert throws(Function(): return serialize.loads("")), "serialize empty"
-assert throws(Function(): return serialize.loads("KSER1 -5 0")), "serialize negative count"
-assert throws(Function(): return serialize.loads("KSER1 999999999 0")), "serialize impossible count"
-assert throws(Function(): return serialize.loads("KSER1 1 Z 0")), "serialize unknown tag"
-assert throws(Function(): return serialize.loads("KSER1 1 N 99")), "serialize root id out of range"
-assert throws(Function(): return serialize.loads("KSER1 1 F notafloat 0")), "serialize bad float token (caught, not crash)"
-assert throws(Function(): return serialize.loads("KSER1 1 I notanint 0")), "serialize bad int token (caught, not crash)"
-assert throws(Function(): return serialize.loads("KSER1 1 L 1 50 0")), "serialize list child id out of range"
+assert throws(Function(): return serialize.loads("KXXXX 1 N 0"), "bad serialization header"), "serialize bad header"
+assert throws(Function(): return serialize.loads(""), "unexpected end of serialized data"), "serialize empty"
+assert throws(Function(): return serialize.loads("KSER1 -5 0"), "corrupt serialized data: bad object count"), "serialize negative count"
+assert throws(Function(): return serialize.loads("KSER1 999999999 0"), "corrupt serialized data: bad object count"), "serialize impossible count"
+assert throws(Function(): return serialize.loads("KSER1 1 Z 0"), "bad serialization tag 'Z'"), "serialize unknown tag"
+assert throws(Function(): return serialize.loads("KSER1 1 N 99"), "serialized root id out of range"), "serialize root id out of range"
+assert throws(Function(): return serialize.loads("KSER1 1 F notafloat 0"), "corrupt serialized data: parseDouble: no conversion"), "serialize bad float token (caught, not crash)"
+assert throws(Function(): return serialize.loads("KSER1 1 I notanint 0"), "corrupt serialized data: malformed number"), "serialize bad int token (caught, not crash)"
+assert throws(Function(): return serialize.loads("KSER1 1 L 1 50 0"), "serialized child id out of range"), "serialize list child id out of range"
 # a String payload containing the format's own tokens/separators must survive (length-prefixed)
 var nasty = "KSER1 5 L 3 fake tokens  \n\t with spaces and 123 I F S P 9 here"
 assert serialize.loads(serialize.dumps(nasty)) == nasty, "serialize survives a self-referential-looking String"
@@ -267,15 +272,15 @@ var resources = [
 ]
 var ri = 0
 while ri < len(resources):
-    assert throws(Function(): return serialize.dumps(resources[ri]())), "serialize rejects resource #" + String(ri)
-    assert throws(Function(): return dump.dumps(resources[ri]())), "dump rejects resource #" + String(ri)
-    assert throws(Function(): return json.dumps(resources[ri]())), "json rejects resource #" + String(ri)
+    assert throws(Function(): return serialize.dumps(resources[ri]()), "cannot serialize type '"), "serialize rejects resource #" + String(ri)
+    assert throws(Function(): return dump.dumps(resources[ri]()), "cannot dump type '"), "dump rejects resource #" + String(ri)
+    assert throws(Function(): return json.dumps(resources[ri]()), "cannot serialize '"), "json rejects resource #" + String(ri)
     ri = ri + 1
 # an open file rejects too
 var fp = path.join(path.gettempdir(), "kirito_deepser_probe.txt")
 var fh = io.open(fp, "w")
-assert throws(Function(): return serialize.dumps(fh)), "serialize rejects an open File"
-assert throws(Function(): return dump.dumps(fh)), "dump rejects an open File"
+assert throws(Function(): return serialize.dumps(fh), "cannot serialize type 'File' (define _getstate_/_setstate_ to make it"), "serialize rejects an open File"
+assert throws(Function(): return dump.dumps(fh), "cannot dump type 'File' (define _getstate_/_setstate_ to make it serializable)"), "dump rejects an open File"
 fh.close()
 discard path.remove(fp, missingok = True)
 
@@ -313,7 +318,7 @@ for e in empties:
 var bv = Bytes([0, 1, 2, 255, 128, 10, 13])
 assert dump.loads(dump.dumps(bv)) == bv, "dump round-trips Bytes"
 assert serialize.loads(serialize.dumps(bv)) == bv, "serialize round-trips Bytes"
-assert throws(Function(): return json.dumps(bv)), "json rejects Bytes (no Bytes notion)"
+assert throws(Function(): return json.dumps(bv), "cannot serialize 'Bytes' to JSON"), "json rejects Bytes (no Bytes notion)"
 # Bytes nested + shared
 var sharedb = Bytes([9, 9])
 var bnest = {"a": [bv, sharedb], "b": sharedb}

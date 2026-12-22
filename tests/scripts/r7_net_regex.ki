@@ -24,11 +24,13 @@ var ok = Function(c, m):
     n = n + 1
 
 # throws(f) -> Bool: True iff calling f() throws a catchable error.
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ===================================================================== loopback server workers
@@ -762,3 +764,7 @@ if argmain:
     discard mt.join()
 
     io.print("r7_net_regex: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

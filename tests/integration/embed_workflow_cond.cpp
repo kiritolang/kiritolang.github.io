@@ -5,7 +5,7 @@
 // branch is "main") flow.
 //
 // Flow per step: C++ (hand ctx to gate) → Kirito (Bool) → if true: C++ (hand ctx to action) →
-// Kirito (new ctx Dict) → C++ (adopt it, record the step).
+// Kirito (new ctx Dict) → C++ (keep it, record the step).
 
 #include <memory>
 #include <span>
@@ -17,32 +17,29 @@
 
 using namespace kirito;
 
-// A pipeline step: a name plus two Kirito function values — a gate and an action.
+// A pipeline step: a name plus two Kirito function values — a gate and an action. A step outlives the call that
+// registered it, so both are pinned: a bare Handle member is no GC root.
 struct Step {
-    std::string name;
-    Handle      gate;    // Function(ctx: Dict) -> Bool
-    Handle      action;  // Function(ctx: Dict) -> Dict
+    std::string  name;
+    PinnedHandle gate;    // Function(ctx: Dict) -> Bool
+    PinnedHandle action;  // Function(ctx: Dict) -> Dict
 };
 
 class Pipeline {
 public:
-    explicit Pipeline(KiritoVM& vm) : vm_(vm) {}
-
-    void addStep(const std::string& name, Handle gate, Handle action) {
-        steps_.push_back({name, gate, action});
+    void addStep(const std::string& name, const Value& gate, const Value& action) {
+        steps_.push_back({name, PinnedHandle(gate), PinnedHandle(action)});
     }
 
-    // Run the whole flow over a starting context. Returns the final context Dict handle; the list of
-    // executed step names is available via executed().
-    Handle run(Handle startCtx) {
-        RootScope rs(vm_);
-        Handle ctxH = rs.add(startCtx);
+    // Run the whole flow over a starting context. Returns the final context Dict (a rooted Value, so it outlives
+    // this call); the list of executed step names is available via executed(). Value::call roots its argument
+    // and its result, so no raw Handle is held across an allocation.
+    Value run(const Value& startCtx) {
+        Value ctx = startCtx;
         executed_.clear();
         for (const Step& s : steps_) {
             // --- gate: decide whether to run this step ---
-            std::array<Handle, 1> gateArgs{ctxH};
-            Handle gH = rs.add(vm_.arena().deref(s.gate).call(vm_, gateArgs));
-            Value gate(vm_, gH);
+            Value gate = s.gate.value().call({ctx});
             if (!gate.isBool())
                 throw KiritoError("pipeline: gate for '" + s.name + "' must return a Bool, got '" +
                                   gate.typeName() + "'");
@@ -50,34 +47,33 @@ public:
                 continue;  // gate said no — skip, context unchanged
 
             // --- action: produce the next context ---
-            std::array<Handle, 1> actArgs{ctxH};
-            Handle aH = rs.add(vm_.arena().deref(s.action).call(vm_, actArgs));
-            Value next(vm_, aH);
+            Value next = s.action.value().call({ctx});
             if (!next.isDict())
                 throw KiritoError("pipeline: action for '" + s.name + "' must return a Dict, got '" +
                                   next.typeName() + "'");
-            ctxH = rs.add(aH);          // adopt the new context for the following steps
+            ctx = next;                 // the new context for the following steps
             executed_.push_back(s.name);
         }
-        // Hand the final context back out, rooted by the caller's own scope afterwards.
-        return ctxH;
+        return ctx;
     }
 
     const std::vector<std::string>& executed() const { return executed_; }
 
 private:
-    KiritoVM&                vm_;
     std::vector<Step>        steps_;
     std::vector<std::string> executed_;
 };
 
 // Build a fresh pipeline modelling build → test → deploy. The gates/actions are pure Kirito.
+// runSource returns a fresh, unrooted Handle: adopt it so it survives the next allocation.
+static Value compileIn(KiritoVM& vm, const char* src) { return Value::adopting(vm, vm.runSource(src)); }
+
 static void wireBuildTestDeploy(KiritoVM& vm, Pipeline& p) {
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    auto compile = [&](const char* src) { return compileIn(vm, src); };
 
     // build: always runs; marks the context built and records an artifact count.
-    Handle buildGate = compile("Function(ctx) -> Bool:\n    return True\n");
-    Handle buildAction = compile(R"KI(
+    Value buildGate = compile("Function(ctx) -> Bool:\n    return True\n");
+    Value buildAction = compile(R"KI(
 Function(ctx) -> Dict:
     ctx["built"] = True
     ctx["artifacts"] = 3
@@ -85,11 +81,11 @@ Function(ctx) -> Dict:
 )KI");
 
     // test: runs only if the build succeeded; passes when there are artifacts to test.
-    Handle testGate = compile(R"KI(
+    Value testGate = compile(R"KI(
 Function(ctx) -> Bool:
     return ctx.get("built", False)
 )KI");
-    Handle testAction = compile(R"KI(
+    Value testAction = compile(R"KI(
 Function(ctx) -> Dict:
     ctx["tested"] = True
     ctx["tests_passed"] = ctx.get("artifacts", 0) > 0
@@ -97,11 +93,11 @@ Function(ctx) -> Dict:
 )KI");
 
     // deploy: runs ONLY if tests passed AND the branch is "main".
-    Handle deployGate = compile(R"KI(
+    Value deployGate = compile(R"KI(
 Function(ctx) -> Bool:
     return ctx.get("tests_passed", False) and ctx.get("branch", "") == "main"
 )KI");
-    Handle deployAction = compile(R"KI(
+    Value deployAction = compile(R"KI(
 Function(ctx) -> Dict:
     ctx["deployed"] = True
     ctx["url"] = "https://" + ctx.get("branch", "") + ".example.com"
@@ -113,27 +109,26 @@ Function(ctx) -> Dict:
     p.addStep("deploy", deployGate, deployAction);
 }
 
-// A starting context for a given branch.
-static Handle startContext(KiritoVM& vm, const std::string& branch) {
+// A starting context for a given branch. Returns the Dict wrapper, which keeps the new Dict rooted.
+static Dict startContext(KiritoVM& vm, const std::string& branch) {
     Dict d(vm);
     d.set("branch", Value(vm, branch));
     d.set("built", Value(vm, false));
     d.set("tested", Value(vm, false));
     d.set("deployed", Value(vm, false));
-    return d.handle();
+    return d;
 }
 
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
 
     // ---- scenario 1: branch == "main" — build, test, AND deploy all run ----
     {
-        Pipeline p(vm);
+        Pipeline p;
         wireBuildTestDeploy(vm, p);
 
-        RootScope rs(vm);
-        Handle finalH = rs.add(p.run(startContext(vm, "main")));
-        Value ctx(vm, finalH);
+        Value ctx = p.run(startContext(vm, "main"));
 
         // every step executed, in order
         const auto& ran = p.executed();
@@ -153,12 +148,10 @@ int main() {
 
     // ---- scenario 2: branch == "feature" — build + test run, deploy is gated out ----
     {
-        Pipeline p(vm);
+        Pipeline p;
         wireBuildTestDeploy(vm, p);
 
-        RootScope rs(vm);
-        Handle finalH = rs.add(p.run(startContext(vm, "feature")));
-        Value ctx(vm, finalH);
+        Value ctx = p.run(startContext(vm, "feature"));
 
         const auto& ran = p.executed();
         CHECK(ran.size() == 2);
@@ -176,40 +169,60 @@ int main() {
     // ---- scenario 3: a failing gate short-circuits the rest ----
     // If the build gate is False, test's gate (which reads "built") stays False too, so NOTHING runs.
     {
-        Pipeline p(vm);
-        auto compile = [&](const char* src) { return vm.runSource(src); };
-        Handle noGate = compile("Function(ctx) -> Bool:\n    return False\n");
-        Handle idAction = compile("Function(ctx) -> Dict:\n    return ctx\n");
+        Pipeline p;
+        auto compile = [&](const char* src) { return compileIn(vm, src); };
+        Value noGate = compile("Function(ctx) -> Bool:\n    return False\n");
+        Value idAction = compile("Function(ctx) -> Dict:\n    return ctx\n");
         p.addStep("build", noGate, idAction);
-        Handle gate = compile("Function(ctx) -> Bool:\n    return ctx.get(\"built\", False)\n");
+        Value gate = compile("Function(ctx) -> Bool:\n    return ctx.get(\"built\", False)\n");
         p.addStep("test", gate, idAction);
 
-        RootScope rs(vm);
-        Handle finalH = rs.add(p.run(startContext(vm, "main")));
-        Value ctx(vm, finalH);
+        Value ctx = p.run(startContext(vm, "main"));
         CHECK(p.executed().empty());
         CHECK(ctx.get("built").asBool("built") == false);
     }
 
     // ---- adversarial: an action returning a non-Dict must throw ----
     {
-        Pipeline p(vm);
-        auto compile = [&](const char* src) { return vm.runSource(src); };
-        Handle yes = compile("Function(ctx) -> Bool:\n    return True\n");
+        Pipeline p;
+        auto compile = [&](const char* src) { return compileIn(vm, src); };
+        Value yes = compile("Function(ctx) -> Bool:\n    return True\n");
         // action returns an Integer instead of a Dict — the runner must reject it loudly.
-        Handle badAction = compile("Function(ctx):\n    return 42\n");
+        Value badAction = compile("Function(ctx):\n    return 42\n");
         p.addStep("bad", yes, badAction);
-        CHECK_THROWS(p.run(startContext(vm, "main")));
+        CHECK_THROWS_MSG(p.run(startContext(vm, "main")), "pipeline: action for 'bad' must return a Dict, got 'Integer'");
+        CHECK(p.executed().empty());   // the failed step is not recorded
     }
 
     // ---- adversarial: a gate returning a non-Bool must throw ----
     {
-        Pipeline p(vm);
-        auto compile = [&](const char* src) { return vm.runSource(src); };
-        Handle badGate = compile("Function(ctx):\n    return \"maybe\"\n");
-        Handle idAction = compile("Function(ctx) -> Dict:\n    return ctx\n");
+        Pipeline p;
+        auto compile = [&](const char* src) { return compileIn(vm, src); };
+        Value badGate = compile("Function(ctx):\n    return \"maybe\"\n");
+        Value idAction = compile("Function(ctx) -> Dict:\n    return ctx\n");
         p.addStep("weird", badGate, idAction);
-        CHECK_THROWS(p.run(startContext(vm, "main")));
+        CHECK_THROWS_MSG(p.run(startContext(vm, "main")), "pipeline: gate for 'weird' must return a Bool, got 'String'");
+        CHECK(p.executed().empty());
+    }
+
+    // ---- edge: an empty pipeline hands back the very context it was given ----
+    {
+        Pipeline p;
+        Value start = startContext(vm, "main");
+        Value out = p.run(start);
+        CHECK(out.handle() == start.handle());
+        CHECK(p.executed().empty());
+    }
+
+    // ---- a pipeline is reusable: a second run starts its record afresh ----
+    {
+        Pipeline p;
+        wireBuildTestDeploy(vm, p);
+        CHECK(p.run(startContext(vm, "main")).get("deployed").asBool("deployed") == true);
+        CHECK(p.executed().size() == 3);
+        Value ctx = p.run(startContext(vm, "feature"));
+        CHECK(p.executed().size() == 2);
+        CHECK(ctx.get("deployed").asBool("deployed") == false);
     }
 
     return RUN_TESTS();

@@ -345,4 +345,20 @@ ok(cn[2] == "007", "a numeric-looking argv token stays a String (no coercion, le
 discard path.remove(runner, missingok = True)
 ok(path.exists(runner) == False, "the generated runner is cleaned up")
 
+# ============================================================================================
+# Part 4 — each file's arglist is its own List: mutating the entry's arglist reaches no import, an import's
+# mutation of its arglist (or rebinding of argmain) reaches neither the entry nor a later import.
+# ============================================================================================
+arglist.append("added-by-entry")
+ok(len(arglist) == 5, "the entry's arglist is an ordinary mutable List")
+var modMut = import("amarg_mutate")
+ok(modMut.seenArgs == [], "an import made after the entry mutated its arglist still gets an empty arglist")
+ok(modMut.seenMain == False, "amarg_mutate: argmain False")
+ok(modMut.after == ["from-module"], "an import's own arglist is mutable")
+ok(modMut.mainAfter == "rebound", "argmain is an ordinary binding the module may rebind")
+ok(arglist == EXPECTED + ["added-by-entry"], "an import's arglist mutation does not reach the entry's arglist")
+ok(argmain == True, "an import rebinding its argmain does not change the entry's")
+ok(basic.args == [], "an earlier import's captured arglist is untouched by later mutations")
+ok(modFn.getArgs() == [], "an earlier import's own arglist is still empty after another module mutated its own")
+
 io.print("argmain_arglist: " + String(n) + " checks passed")

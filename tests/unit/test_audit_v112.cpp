@@ -37,6 +37,20 @@ int main() {
         // http -> https upgrade, same host -> keep both (as requests does)
         auto s5 = scope("http://api.example.com/a", "https://api.example.com/b");
         CHECK(!s5.dropAuth); CHECK(!s5.dropCookies);
+        // host names compare without case -> same origin, keep both
+        auto s6 = scope("https://API.Example.com/a", "https://api.example.COM/b");
+        CHECK(!s6.dropAuth); CHECK(!s6.dropCookies);
+        // an explicit default port is the default port -> keep both
+        auto s7 = scope("http://api.example.com:80/a", "http://api.example.com/b");
+        CHECK(!s7.dropAuth); CHECK(!s7.dropCookies);
+        // an upgrade keeps the credentials only between the standard ports
+        auto s8 = scope("http://api.example.com:8080/a", "https://api.example.com/b");
+        CHECK(s8.dropAuth); CHECK(!s8.dropCookies);
+        auto s9 = scope("http://api.example.com/a", "https://api.example.com:8443/b");
+        CHECK(s9.dropAuth); CHECK(!s9.dropCookies);
+        // a different host that only shares a suffix is another host
+        auto s10 = scope("https://example.com/a", "https://notexample.com/b");
+        CHECK(s10.dropAuth); CHECK(s10.dropCookies);
     }
 
     return RUN_TESTS();

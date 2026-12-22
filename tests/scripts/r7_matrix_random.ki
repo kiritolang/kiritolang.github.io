@@ -22,11 +22,13 @@ var ok = Function(c, msg):
     assert c, msg
     n = n + 1
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk):
     try:
         discard thunk()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ================================================================ matrix: harder edges
@@ -318,3 +320,7 @@ ok(throws(Function(): return r.Random(1).expovariate(-2.0)), "expovariate lambda
 ok(throws(Function(): return r.Random(1).uniform(1.0)), "uniform with one argument throws")
 
 io.print("r7_matrix_random: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

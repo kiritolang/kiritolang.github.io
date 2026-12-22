@@ -11,11 +11,13 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 
+# Every failure path prints its message, so the golden pins WHY it failed, not just that it did.
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as e:
+        io.print("throws: " + e)
         return True
 
 # =========================================================== hash
@@ -35,6 +37,10 @@ ok(type(hash.adler32("hello")) == "Integer", "adler32 returns Integer")
 ok(type(hash.crc64("hello")) == "Integer", "crc64 returns Integer")
 ok(hash.crc32("") == 0, "crc32 of empty is 0")
 ok(hash.adler32("") == 1, "adler32 of empty is 1 (RFC2315 initial value)")
+# The catalogue check values over "123456789" (CRC-32 0xCBF43926; CRC-64/XZ 0x995DC9BBDF1939FA as a signed Integer: -(2**64 - it)).
+ok(hash.crc32("123456789") == 0xCBF43926, "crc32 check value")
+ok(hash.crc64("123456789") == -0x66A2364420E6C606, "crc64 check value (signed)")
+ok(hash.adler32("hello") == 0x062C0215, "adler32 of hello (Python zlib.adler32 oracle)")
 
 # Checksums are Bytes-compatible
 ok(hash.crc32(Bytes([104,101,108,108,111])) == hash.crc32("hello"), "crc32 Bytes == crc32 String")

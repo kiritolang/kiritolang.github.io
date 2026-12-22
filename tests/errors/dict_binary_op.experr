@@ -1,1 +1,2 @@
 does not support the binary operator '+' with 'Dict'
+dict_binary_op.ki:1:18: error: type 'Dict' does not support the binary operator '+' with 'Dict'

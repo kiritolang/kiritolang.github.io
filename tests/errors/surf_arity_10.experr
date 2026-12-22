@@ -1,1 +1,1 @@
-Box() takes at most 1 positional argument(s) but 3 given
+surf_arity_10.ki:5:12: error: Box() takes at most 1 positional argument(s) but 3 given

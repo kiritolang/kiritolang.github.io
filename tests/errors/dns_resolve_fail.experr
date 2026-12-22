@@ -1,1 +1,2 @@
 cannot resolve
+gethostbyname: cannot resolve 'nonexistent-host.invalid'

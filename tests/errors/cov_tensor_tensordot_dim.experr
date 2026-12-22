@@ -1,1 +1,2 @@
 tensordot: contracted dimensions do not match
+cov_tensor_tensordot_dim.ki:2:20: error: tensordot: contracted dimensions do not match

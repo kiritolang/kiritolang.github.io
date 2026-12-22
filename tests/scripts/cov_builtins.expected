@@ -1,1 +1,15 @@
+Integer decimal 2^63 overflows (no silent wrap) -> cannot convert String to Integer: '9223372036854775808'
+Integer decimal 2^64-1 overflows -> cannot convert String to Integer: '18446744073709551615'
+Integer decimal below INT64_MIN overflows -> cannot convert String to Integer: '-9223372036854775809'
+Integer('abc') throws -> cannot convert String to Integer: 'abc'
+Integer space after sign rejected -> cannot convert String to Integer: '+ 5'
+Integer sign after prefix rejected -> cannot convert String to Integer: '0x-5'
+Integer trailing garbage rejected -> cannot convert String to Integer: '42abc'
+Integer non-integer string rejected -> cannot convert String to Integer: '12.5'
+Integer empty string rejected -> cannot convert String to Integer: ''
+Float('xyz') throws -> cannot convert String to Float: 'xyz'
+Float rejects C99 hex-float literal -> cannot convert String to Float: '0x1p4'
+len(None) throws -> type 'None' has no length
+abs List throws -> abs expects a number
+divmod by zero throws -> integer division by zero
 cov builtins: all passed

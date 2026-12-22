@@ -119,12 +119,12 @@ int main() {
         CHECK(fresh.slot == oldSlot);              // slot really was recycled (ABA setup)
         CHECK(fresh.generation != oldGen);         // ...but at a new generation
         // The OLD handle (same slot, stale generation) is STILL rejected — not silently the new value.
-        CHECK_THROWS(vm.arena().deref(old));
+        CHECK_THROWS_MSG(vm.arena().deref(old), "dangling handle (stale generation)");
         // The NEW handle works and names the new object.
         CHECK(vm.arena().deref(fresh).kind() == ValueKind::String);
         CHECK(static_cast<const StrVal&>(vm.arena().deref(fresh)).value() == "reused");
         // A fabricated handle at the right slot but a wrong (too-low) generation is rejected too.
-        CHECK_THROWS(vm.arena().deref(Handle{oldSlot, oldGen}));
+        CHECK_THROWS_MSG(vm.arena().deref(Handle{oldSlot, oldGen}), "dangling handle (stale generation)");
         // markIfUnmarked on a stale handle is a no-op (returns false), never marks the live object.
         CHECK(vm.arena().markIfUnmarked(old) == false);
     }
@@ -142,7 +142,7 @@ int main() {
         CHECK(first.generation != 0);           // ...but its generation is NOT 0, so first != Handle{}
         CHECK(!(first == Handle{}));            // an actual object is never equal to the sentinel
         // The sentinel itself dangles (slot 0 IS occupied, but at the reserved generation 0 -> mismatch).
-        CHECK_THROWS(arena.deref(Handle{}));
+        CHECK_THROWS_MSG(arena.deref(Handle{}), "dangling handle (stale generation)");
         CHECK(arena.markIfUnmarked(Handle{}) == false);
     }
 
@@ -168,7 +168,7 @@ int main() {
         Handle sl = go.slice(vm, vm.makeInt(1), vm.makeInt(3), vm.none());
         CHECK(vm.stringify(sl) == "[2, 3]");
         // a zero step throws (sliceIndices contract), surfaced cleanly.
-        CHECK_THROWS(go.slice(vm, vm.none(), vm.none(), vm.makeInt(0)));
+        CHECK_THROWS_MSG(go.slice(vm, vm.none(), vm.none(), vm.makeInt(0)), "slice step cannot be zero");
     }
 
     // ============================================================================================
@@ -245,7 +245,12 @@ int main() {
             CHECK(threw);
         }
         // A native-thrown error escaping an uncaught call also reaches C++ as KiritoError.
-        CHECK_THROWS(vm.runSource("import(\"math\").sqrt(-1)"));
+        {
+            bool asKiritoError = false;
+            try { vm.runSource("import(\"math\").sqrt(-1)"); }
+            catch (const KiritoError& e) { asKiritoError = std::string(e.what()) == "sqrt: math domain error (got -1.0)"; }
+            CHECK(asKiritoError);
+        }
     }
 
     // ============================================================================================
@@ -288,11 +293,11 @@ int main() {
             CHECK(static_cast<const StrVal&>(vm.arena().deref(outer)).value() == "outer");
         }
         vm.collectGarbage();                                   // inner's RootScope gone -> inner freed
-        CHECK_THROWS(vm.arena().deref(inner));
+        CHECK_THROWS_MSG(vm.arena().deref(inner), "dangling handle (stale generation)");
         CHECK(static_cast<const StrVal&>(vm.arena().deref(outer)).value() == "outer");  // outer survives
         vm.popTempTo(outerMark);                               // release outer
         vm.collectGarbage();
-        CHECK_THROWS(vm.arena().deref(outer));
+        CHECK_THROWS_MSG(vm.arena().deref(outer), "dangling handle (stale generation)");
     }
 
     // ============================================================================================
@@ -330,7 +335,7 @@ int main() {
         // And b's handle is meaningless in a's arena (separate slot spaces) — guarded, not UB.
         // (Use a slot index a's arena certainly lacks would be flaky; instead confirm independence by
         // value: a never saw `kept`.)
-        CHECK_THROWS(a.runSource("kept"));
+        CHECK_THROWS_MSG(a.runSource("kept"), "name 'kept' is not defined");
     }
 
     // ============================================================================================
@@ -342,11 +347,11 @@ int main() {
         KiritoDispatcher disp;
         KiritoVM& vm = disp.mainVM();
         CHECK(ev(vm, "var x = 6 * 7\nx") == "42");
-        CHECK(!ev(vm, "type(import(\"parallel\"))").empty());  // parallel present (no throw)
+        CHECK(ev(vm, "type(import(\"parallel\"))") == "Module");  // parallel present
         // A bare VM has NO parallel — the documented difference.
         {
             KiritoVM bare;
-            CHECK_THROWS(bare.runSource("import(\"parallel\")"));
+            CHECK_THROWS_MSG(bare.runSource("import(\"parallel\")"), "no module named 'parallel'");
         }
     }
     {

@@ -1,1 +1,2 @@
 invalid format spec
+format_bad_spec.ki:1:15: error: invalid format spec 'zzz'

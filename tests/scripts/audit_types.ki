@@ -3,6 +3,13 @@
 # Prints "OK audit-types" iff everything matches; a failing assert names the broken claim.
 
 var io = import("io")
+# The full text of the error a thunk throws ("no error" if it returns): printed, so the golden pins each message.
+var failswith = Function(thunk) -> String:
+    try:
+        discard thunk()
+    catch as e:
+        return String(e)
+    return "no error"
 
 # True iff thunk throws the Integer-overflow error naming `expression` (docs/pages/12-exceptions.md).
 var overflows = Function(thunk, expression: String) -> Bool:
@@ -35,18 +42,8 @@ assert not (None == False), "None != False"
 assert not (None == ""), "None != empty String"
 
 # No arithmetic, no ordering
-var threw = False
-try:
-    discard None + 1
-catch as e:
-    threw = True
-assert threw, "None + 1 throws"
-threw = False
-try:
-    discard None < 0
-catch as e:
-    threw = True
-assert threw, "None < 0 throws"
+io.print("None + 1 throws", "->", failswith(Function(): return None + 1))
+io.print("None < 0 throws", "->", failswith(Function(): return None < 0))
 
 # ============================================================================
 # Bool
@@ -66,30 +63,10 @@ assert not isinstance(True, "Integer"), "Bool not an Integer subtype"
 assert isinstance(True, "Bool"), "Bool is Bool"
 
 # Doc claim: True + 1 is a type error
-threw = False
-try:
-    discard True + 1
-catch as e:
-    threw = "Bool" in e or "binary" in e or "operator" in e
-assert threw, "True + 1 throws (Bool not numeric)"
-threw = False
-try:
-    discard True * 3
-catch as e:
-    threw = True
-assert threw, "True * 3 throws"
-threw = False
-try:
-    discard True < False
-catch as e:
-    threw = True
-assert threw, "True < False throws (no ordering)"
-threw = False
-try:
-    discard -True
-catch as e:
-    threw = True
-assert threw, "-True throws"
+io.print("True + 1 throws (Bool not numeric)", "->", failswith(Function(): return True + 1))
+io.print("True * 3 throws", "->", failswith(Function(): return True * 3))
+io.print("True < False throws (no ordering)", "->", failswith(Function(): return True < False))
+io.print("-True throws", "->", failswith(Function(): return -True))
 
 # Explicit conversion to count
 assert Integer(True) == 1 and Integer(False) == 0, "Integer(Bool) explicit conversion"
@@ -133,24 +110,9 @@ assert overflows(Function(): return -9223372036854775808 - 1, "-9223372036854775
 assert overflows(Function(): return 2 ** 63, "2 ** 63"), "2**63 throws"
 
 # Division by zero throws
-threw = False
-try:
-    discard 1 / 0
-catch as e:
-    threw = "zero" in e
-assert threw, "1/0 throws"
-threw = False
-try:
-    discard 1 // 0
-catch as e:
-    threw = True
-assert threw, "1//0 throws"
-threw = False
-try:
-    discard 5 % 0
-catch as e:
-    threw = True
-assert threw, "5%0 throws"
+io.print("1/0 throws", "->", failswith(Function(): return 1 / 0))
+io.print("1//0 throws", "->", failswith(Function(): return 1 // 0))
+io.print("5%0 throws", "->", failswith(Function(): return 5 % 0))
 
 # bin/oct/hex
 assert hex(255) == "0xff", "hex(255) == '0xff'"
@@ -229,18 +191,8 @@ assert type(round(3.5)) == "Integer", "round(x) -> Integer"
 assert 1.0 + 2.0 == 3.0 and 1.0 / 2.0 == 0.5, "Float arithmetic"
 
 # Float to Integer conversion
-threw = False
-try:
-    discard Integer(math.nan)
-catch as e:
-    threw = True
-assert threw, "Integer(NaN) throws"
-threw = False
-try:
-    discard Integer(math.inf)
-catch as e:
-    threw = True
-assert threw, "Integer(inf) throws"
+io.print("Integer(NaN) throws", "->", failswith(Function(): return Integer(math.nan)))
+io.print("Integer(inf) throws", "->", failswith(Function(): return Integer(math.inf)))
 
 # ============================================================================
 # String
@@ -262,12 +214,7 @@ assert "ab" * 0 == "", "* by 0 is empty"
 assert "ab" * -1 == "", "* by negative is empty"
 
 # Doc claim: + only with String
-threw = False
-try:
-    discard "a" + 1
-catch as e:
-    threw = "String" in e
-assert threw, "'a' + 1 throws (strong typing)"
+io.print("'a' + 1 throws (strong typing)", "->", failswith(Function(): return "a" + 1))
 
 # Comparison (lex)
 assert "abc" < "abd", "lex ordering"
@@ -275,12 +222,7 @@ assert "" < "a", "empty < non-empty"
 
 # `in` substring
 assert "ab" in "cabd" and "z" not in "abc", "substring `in`"
-threw = False
-try:
-    discard 1 in "abc"
-catch as e:
-    threw = True
-assert threw, "Integer in String throws"
+io.print("Integer in String throws", "->", failswith(Function(): return 1 in "abc"))
 
 # Iteration yields characters (Strings)
 var chars = []
@@ -335,18 +277,8 @@ assert "abc".startswith(prefix="ab"), "startswith kwarg"
 assert "hello".find("l") == 2 and "hello".rfind("l") == 3, "find/rfind"
 assert "hello".find("z") == -1, "find missing -> -1"
 assert "hello".index("l") == 2, "index"
-threw = False
-try:
-    discard "hello".index("z")
-catch as e:
-    threw = "not found" in e or "substring" in e
-assert threw, "index missing throws"
-threw = False
-try:
-    discard "hello".rindex("z")
-catch as e:
-    threw = True
-assert threw, "rindex missing throws"
+io.print("index missing throws", "->", failswith(Function(): return "hello".index("z")))
+io.print("rindex missing throws", "->", failswith(Function(): return "hello".rindex("z")))
 assert "abcabc".find("b", 2) == 4, "find with start"
 assert "abcabc".find("b", 0, 1) == -1, "find with [start, end] excludes pos 1"
 assert "abcabc".index(sub="c", start=4) == 5, "index kwargs"
@@ -360,12 +292,7 @@ assert "abcabc".count(sub="b") == 2, "count kwarg"
 # format (positional + indexed)
 assert "{}-{}".format(1, 2) == "1-2", "{} sequential"
 assert "{0}-{1}-{0}".format("a", "b") == "a-b-a", "{0} indexed"
-threw = False
-try:
-    discard "{x}".format(1)
-catch as e:
-    threw = True
-assert threw, "named field throws (only f-strings allow {name})"
+io.print("named field throws (only f-strings allow {name})", "->", failswith(Function(): return "{x}".format(1)))
 
 # Predicates: empty -> False for all
 assert not "".isdigit() and not "".isalpha() and not "".isalnum(), "empty string predicates -> False"
@@ -407,12 +334,7 @@ assert "abc".apply(Function(c): return c.upper()) == "ABC", "String.apply"
 assert "hi".encode() == Bytes([104, 105]), "encode default utf-8"
 assert "café".encode("utf-8").decode("utf-8") == "café", "utf-8 round trip"
 assert "hi".encode("ascii") == Bytes([104, 105]), "encode ascii"
-threw = False
-try:
-    discard "café".encode("ascii")
-catch as e:
-    threw = "ascii" in e or "encode" in e
-assert threw, "encode non-ASCII as ascii throws"
+io.print("encode non-ASCII as ascii throws", "->", failswith(Function(): return "café".encode("ascii")))
 
 # ============================================================================
 # Bytes
@@ -438,12 +360,7 @@ assert Bytes("hi") in sBy, "Bytes usable as Set element"
 assert Bytes([72, 105])[0] == 72, "b[i] is Integer"
 assert type(Bytes("hi")[0]) == "Integer", "b[i] is Integer"
 assert Bytes([1, 2, 3])[-1] == 3, "negative index"
-threw = False
-try:
-    discard Bytes([1, 2])[10]
-catch as e:
-    threw = "Bytes" in e or "range" in e
-assert threw, "Bytes OOB throws"
+io.print("Bytes OOB throws", "->", failswith(Function(): return Bytes([1, 2])[10]))
 
 # Slicing -> Bytes (doc claim)
 assert Bytes([1, 2, 3, 4])[1:3] == Bytes([2, 3]), "slice -> Bytes"
@@ -461,12 +378,7 @@ assert bSum == 6, "iteration yields Integers"
 assert 72 in Bytes([72, 105]), "Integer in Bytes"
 assert not (200 in Bytes([72, 105])), "missing Integer in Bytes"
 assert Bytes([105]) in Bytes([72, 105, 108]), "Bytes subseq in Bytes"
-threw = False
-try:
-    discard "x" in Bytes([72])
-catch as e:
-    threw = True
-assert threw, "String in Bytes throws"
+io.print("String in Bytes throws", "->", failswith(Function(): return "x" in Bytes([72])))
 
 # Out-of-range byte value
 assert not (-1 in Bytes([72])), "negative byte value in Bytes -> False"
@@ -476,12 +388,7 @@ assert not (256 in Bytes([72])), "byte > 255 in Bytes -> False"
 assert Bytes([1, 2]) + Bytes([3]) == Bytes([1, 2, 3]), "Bytes + Bytes"
 assert Bytes([1, 2]) * 3 == Bytes([1, 2, 1, 2, 1, 2]), "Bytes * Integer"
 assert Bytes([1]) * 0 == Bytes(), "Bytes * 0 empty"
-threw = False
-try:
-    discard Bytes([1]) + "abc"
-catch as e:
-    threw = True
-assert threw, "Bytes + String throws"
+io.print("Bytes + String throws", "->", failswith(Function(): return Bytes([1]) + "abc"))
 
 # Ordering (lex)
 assert Bytes([1, 2]) < Bytes([1, 3]), "Bytes lex <"
@@ -495,39 +402,19 @@ assert Bytes([0xc3, 0xa9]).decode("utf-8") == "é", "decode UTF-8 multibyte"
 # Doc note: latin-1 is lossless byte<->code-point bridge
 var bAll = Bytes([0, 127, 200, 255])
 assert bAll.decode("latin-1").encode("latin-1") == bAll, "latin-1 byte/codepoint round trip"
-threw = False
-try:
-    discard Bytes([200]).decode("ascii")
-catch as e:
-    threw = "ascii" in e or "decode" in e
-assert threw, "non-ASCII byte decoded as ascii throws"
+io.print("non-ASCII byte decoded as ascii throws", "->", failswith(Function(): return Bytes([200]).decode("ascii")))
 
 # hex / fromhex
 assert Bytes([72, 105]).hex() == "4869", "hex"
 assert fromhex("4869") == Bytes([72, 105]), "fromhex"
 assert fromhex("48 69") == Bytes([72, 105]), "fromhex whitespace ignored"
 assert Bytes([72, 105]).hex().lower() == Bytes([72, 105]).hex(), "hex is lowercase"
-threw = False
-try:
-    discard fromhex("XY")
-catch as e:
-    threw = "hex" in e
-assert threw, "fromhex non-hex throws"
-threw = False
-try:
-    discard fromhex("abc")
-catch as e:
-    threw = "odd" in e or "hex" in e
-assert threw, "fromhex odd-length throws"
+io.print("fromhex non-hex throws", "->", failswith(Function(): return fromhex("XY")))
+io.print("fromhex odd-length throws", "->", failswith(Function(): return fromhex("abc")))
 
 # apply
 assert Bytes([1, 2, 3]).apply(Function(b): return b + 1) == Bytes([2, 3, 4]), "Bytes.apply"
-threw = False
-try:
-    discard Bytes([1]).apply(Function(b): return 300)
-catch as e:
-    threw = True
-assert threw, "apply out-of-range result throws"
+io.print("apply out-of-range result throws", "->", failswith(Function(): return Bytes([1]).apply(Function(b): return 300)))
 
 # ============================================================================
 # List
@@ -538,44 +425,24 @@ assert len([1, 2, 3]) == 3, "len(List)"
 # Indexing
 var xs = [10, 20, 30, 40]
 assert xs[0] == 10 and xs[-1] == 40, "indexing + negative"
-threw = False
-try:
-    discard xs[100]
-catch as e:
-    threw = "range" in e
-assert threw, "OOB throws"
+io.print("OOB throws", "->", failswith(Function(): return xs[100]))
 
 # Slicing
 assert xs[1:3] == [20, 30], "slice"
 assert xs[::-1] == [40, 30, 20, 10], "reverse"
 assert xs[::2] == [10, 30], "step"
 assert xs[-2:] == [30, 40], "neg start"
-threw = False
-try:
-    discard xs[::0]
-catch as e:
-    threw = True
-assert threw, "slice step 0 throws"
+io.print("slice step 0 throws", "->", failswith(Function(): return xs[::0]))
 
 # + concat (doc claim: only List)
 assert [1, 2] + [3, 4] == [1, 2, 3, 4], "+ concat"
-threw = False
-try:
-    discard [1] + 5
-catch as e:
-    threw = "List" in e or "concatenate" in e
-assert threw, "List + non-List throws"
+io.print("List + non-List throws", "->", failswith(Function(): return [1] + 5))
 
 # * repeat (Integer)
 assert [1, 2] * 3 == [1, 2, 1, 2, 1, 2], "* repeat"
 assert [1] * 0 == [], "* by 0 empty"
 assert 2 * [1, 2] == [1, 2, 1, 2], "Integer * List works (commuted)"
-threw = False
-try:
-    discard [1] * "x"
-catch as e:
-    threw = True
-assert threw, "List * non-Integer throws"
+io.print("List * non-Integer throws", "->", failswith(Function(): return [1] * "x"))
 
 # Lex ordering
 assert [1, 2] < [1, 3], "lex <"
@@ -591,26 +458,11 @@ for x in [1, 2, 3]:
 assert iterAcc == [10, 20, 30], "for-iter"
 
 # Lists are unhashable
-threw = False
-try:
-    discard {[1, 2]: 5}
-catch as e:
-    threw = "unhashable" in e
-assert threw, "List unhashable as Dict key"
-threw = False
-try:
-    discard {[1, 2]}
-catch as e:
-    threw = "unhashable" in e
-assert threw, "List unhashable as Set element"
+io.print("List unhashable as Dict key", "->", failswith(Function(): return {[1, 2]: 5}))
+io.print("List unhashable as Set element", "->", failswith(Function(): return {[1, 2]}))
 
 # Multi-index indexing throws (doc claim: only types that define it)
-threw = False
-try:
-    xs[0, 1] = 5
-catch as e:
-    threw = "List" in e or "one index" in e
-assert threw, "List m[i, j] = v throws"
+io.print("List m[i, j] = v throws", "->", failswith(Function(): xs[0, 1] = 5))
 
 # All methods (with kwarg names)
 var ys = [3, 1, 2]
@@ -621,18 +473,8 @@ assert ys == [3, 1, 2, 4, 5], "append kwarg item"
 assert ys.pop() == 5 and ys == [3, 1, 2, 4], "pop default last"
 assert ys.pop(0) == 3 and ys == [1, 2, 4], "pop at index"
 assert ys.pop(index=-1) == 4 and ys == [1, 2], "pop kwarg index"
-threw = False
-try:
-    discard [].pop()
-catch as e:
-    threw = "empty" in e
-assert threw, "pop empty throws"
-threw = False
-try:
-    discard [1].pop(10)
-catch as e:
-    threw = "range" in e
-assert threw, "pop OOB throws"
+io.print("pop empty throws", "->", failswith(Function(): return [].pop()))
+io.print("pop OOB throws", "->", failswith(Function(): return [1].pop(10)))
 
 ys = [1, 2, 3]
 ys.insert(0, 99)
@@ -649,23 +491,13 @@ ys.remove(2)
 assert ys == [1, 3, 2, 1], "remove first match"
 ys.remove(value=1)
 assert ys == [3, 2, 1], "remove kwarg value"
-threw = False
-try:
-    [1, 2].remove(99)
-catch as e:
-    threw = "remove" in e or "not in" in e
-assert threw, "remove missing throws"
+io.print("remove missing throws", "->", failswith(Function(): return [1, 2].remove(99)))
 
 assert [1, 2, 3, 2, 1].index(2) == 1, "index first match"
 assert [1, 2, 3, 2, 1].index(2, 2) == 3, "index with start"
 assert [1, 2, 3, 2, 1].index(2, 0, 3) == 1, "index with [start, end]"
 assert [1, 2, 3, 2, 1].index(value=2, start=2) == 3, "index kwargs"
-threw = False
-try:
-    discard [1, 2].index(99)
-catch as e:
-    threw = "index" in e or "not in" in e
-assert threw, "index missing throws"
+io.print("index missing throws", "->", failswith(Function(): return [1, 2].index(99)))
 
 assert [1, 2, 3, 2, 1].count(2) == 2, "count"
 assert [].count(99) == 0, "count empty"
@@ -727,12 +559,7 @@ for x in {1, 2}:
 assert sorted(seen) == [1, 2], "Set iteration"
 
 # Hashable elements only
-threw = False
-try:
-    discard {[1, 2]}
-catch as e:
-    threw = "unhashable" in e
-assert threw, "Set: unhashable elements throw"
+io.print("Set: unhashable elements throw", "->", failswith(Function(): return {[1, 2]}))
 
 # Set algebra
 var a = {1, 2, 3}
@@ -762,12 +589,7 @@ s.discard(1)
 assert not (1 in s), "discard removes if present"
 s.discard(value=99)
 assert not (99 in s), "discard kwarg"
-threw = False
-try:
-    s.remove(999)
-catch as e:
-    threw = "remove" in e or "not in" in e
-assert threw, "remove missing throws (unlike discard)"
+io.print("remove missing throws (unlike discard)", "->", failswith(Function(): return s.remove(999)))
 s.add(7)
 s.remove(value=7)
 assert not (7 in s), "remove kwarg"
@@ -777,12 +599,7 @@ var sP = {1, 2, 3}
 var popped = sP.pop()
 assert popped == 1 or popped == 2 or popped == 3, "pop returns one element"
 assert len(sP) == 2, "pop shrinks"
-threw = False
-try:
-    discard Set().pop()
-catch as e:
-    threw = "empty" in e
-assert threw, "Set pop empty throws"
+io.print("Set pop empty throws", "->", failswith(Function(): return Set().pop()))
 
 # copy + clear
 var sC = {1, 2, 3}
@@ -801,18 +618,8 @@ assert ({1} < {1, 2}) and ({1, 2} <= {1, 2}) and ({1, 2, 3} > {1, 2}) and not ({
 assert ({1, 2, 3} - {2}) == {1, 3}, "Set - is difference"
 
 # Sets are unhashable
-threw = False
-try:
-    discard {{1, 2}}
-catch as e:
-    threw = "unhashable" in e
-assert threw, "Set unhashable as Set element"
-threw = False
-try:
-    discard {{1, 2}: 1}
-catch as e:
-    threw = "unhashable" in e
-assert threw, "Set unhashable as Dict key"
+io.print("Set unhashable as Set element", "->", failswith(Function(): return {{1, 2}}))
+io.print("Set unhashable as Dict key", "->", failswith(Function(): return {{1, 2}: 1}))
 
 # ============================================================================
 # Dict
@@ -826,12 +633,7 @@ assert len({"a": 1, "b": 2}) == 2, "len(Dict)"
 var d = {"a": 1, "b": 2}
 d["c"] = 3
 assert d["c"] == 3, "d[k] = v"
-threw = False
-try:
-    discard d["zz"]
-catch as e:
-    threw = "key" in e or "not found" in e
-assert threw, "missing key throws"
+io.print("missing key throws", "->", failswith(Function(): return d["zz"]))
 
 # `in` is over keys (doc claim)
 assert "a" in d and not ("zz" in d), "in is over keys"
@@ -844,20 +646,10 @@ for k in d:
 assert sorted(ks) == ["a", "b", "c"], "for-iter yields keys"
 
 # Keys must be hashable
-threw = False
-try:
-    discard {[1]: 2}
-catch as e:
-    threw = "unhashable" in e
-assert threw, "List key throws"
+io.print("List key throws", "->", failswith(Function(): return {[1]: 2}))
 
 # Multi-index not supported on Dict
-threw = False
-try:
-    discard d[1, 2]
-catch as e:
-    threw = "Dict" in e or "one index" in e
-assert threw, "Dict m[i, j] throws (per doc: types that define it)"
+io.print("Dict m[i, j] throws (per doc: types that define it)", "->", failswith(Function(): return d[1, 2]))
 
 # keys / values / items
 var d2 = {"x": 10, "y": 20}
@@ -880,12 +672,7 @@ assert d2.get(key="z", default=99) == 99, "get kwargs"
 var d3 = {"a": 1, "b": 2}
 assert d3.pop("a") == 1 and not ("a" in d3), "pop removes + returns"
 assert d3.pop("zz", "DFLT") == "DFLT", "pop default"
-threw = False
-try:
-    discard d3.pop("zz")
-catch as e:
-    threw = "key" in e or "not" in e
-assert threw, "pop missing without default throws"
+io.print("pop missing without default throws", "->", failswith(Function(): return d3.pop("zz")))
 assert d3.pop(key="b") == 2, "pop kwarg"
 
 # remove: returns None and deletes the key; throws "key not found" if absent (matches the doc:
@@ -894,12 +681,7 @@ var d4 = {"a": 1}
 var rmRes = d4.remove("a")
 assert rmRes == None and not ("a" in d4), "remove returns None, deletes key"
 var d4silent = {"a": 1}
-threw = False
-try:
-    d4silent.remove("zz")
-catch as e:
-    threw = "key" in e or "not" in e
-assert threw, "Dict.remove on a missing key throws (matches the doc)"
+io.print("Dict.remove on a missing key throws (matches the doc)", "->", failswith(Function(): return d4silent.remove("zz")))
 assert d4silent == {"a": 1}, "Dict unchanged after the throw"
 var d4b = {"x": 5}
 d4b.remove(key="x")
@@ -910,12 +692,7 @@ var d5 = {"k": 1}
 var item = d5.popitem()
 assert len(item) == 2 and item[0] == "k" and item[1] == 1, "popitem [k, v]"
 assert len(d5) == 0, "popitem removes"
-threw = False
-try:
-    discard {}.popitem()
-catch as e:
-    threw = "empty" in e
-assert threw, "popitem empty throws"
+io.print("popitem empty throws", "->", failswith(Function(): return {}.popitem()))
 
 # setdefault
 var d6 = {"a": 1}
@@ -935,12 +712,7 @@ d7.update([["d", 4], ["e", 5]])
 assert d7["d"] == 4 and d7["e"] == 5, "update with [[k,v]]"
 d7.update(other={"f": 6})
 assert d7["f"] == 6, "update kwarg"
-threw = False
-try:
-    d7.update([["bad"]])  # single-element pair
-catch as e:
-    threw = "pair" in e or "elements" in e
-assert threw, "update bad pair throws"
+io.print("update bad pair throws", "->", failswith(Function(): return d7.update([["bad"]])))
 
 # apply (like tensor.apply: keys unchanged, fn over values)
 var d8 = {"a": 1, "b": 2}
@@ -967,11 +739,6 @@ assert len(hashKeys) == 6, "all hashable types as Dict keys"
 
 # Unhashable: List, Set, Dict
 for unhashed in [[1], {1, 2}, {"a": 1}]:
-    threw = False
-    try:
-        discard {unhashed: 1}
-    catch as e:
-        threw = "unhashable" in e
-    assert threw, "List/Set/Dict unhashable"
+    io.print("List/Set/Dict unhashable", "->", failswith(Function(): return {unhashed: 1}))
 
 io.print("OK audit-types")

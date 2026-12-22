@@ -31,12 +31,14 @@ public:
 
     void add(const Job& j) { jobs_.push_back(j); }
 
-    static Handle jobToDict(KiritoVM& vm, const Job& j) {
+    // Returns the Dict wrapper, not its Handle: the wrapper roots the new Dict for as long as the
+    // caller keeps it, whereas a bare Handle would be unrooted the moment the wrapper is destroyed.
+    static Dict jobToDict(KiritoVM& vm, const Job& j) {
         Dict d(vm);
         d.set("name",     Value(vm, j.name));
         d.set("deadline", Value(vm, j.deadline));
         d.set("weight",   Value(vm, j.weight));
-        return d.handle();
+        return d;
     }
 
     // Score every job through the Kirito policy, sort by descending score (stable, so ties keep
@@ -47,8 +49,8 @@ public:
         std::vector<Scored> scored;
         scored.reserve(jobs_.size());
         for (std::size_t i = 0; i < jobs_.size(); ++i) {
-            Handle jobH = rs.add(jobToDict(vm_, jobs_[i]));
-            std::array<Handle, 1> args{jobH};
+            Dict job = jobToDict(vm_, jobs_[i]);
+            std::array<Handle, 1> args{job.handle()};
             Handle sH = rs.add(vm_.arena().deref(scorer).call(vm_, args));
             Value s(vm_, sH);
             // The policy MUST hand back a number. Anything else (None, String, ...) is a bug in
@@ -72,7 +74,10 @@ private:
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource hands back a fresh, unrooted Handle; each policy is used across many allocating calls,
+    // so the Value adopts (roots) it for as long as the policy is in scope.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     Scheduler sched(vm);
     sched.add({"backup",  100, 1.0});
@@ -82,14 +87,14 @@ int main() {
 
     // Policy A — earliest-deadline-first: urgency is the negated deadline, so the soonest deadline
     // scores highest. Pure Integer arithmetic → Kirito unary minus.
-    Handle edf = compile(R"KI(
+    Value edf = compile(R"KI(
 Function(job) -> Integer:
     return -job["deadline"]
 )KI");
 
     // Policy B — weight/deadline ratio: value per unit of time. Float division and comparison in
     // Kirito; a distant-but-valuable job can outrank an urgent-but-cheap one.
-    Handle ratio = compile(R"KI(
+    Value ratio = compile(R"KI(
 Function(job) -> Float:
     var d = job["deadline"] / 1.0
     if d <= 0.0:
@@ -122,11 +127,8 @@ Function(job) -> Float:
 
     // ---- a scorer we can reason about numerically: deploy's ratio really is highest ----
     {
-        Value fn(vm, ratio);
-        Value deployScore = fn.call({ Value(vm, Scheduler::jobToDict(vm,
-                                        Job{"deploy", 40, 6.0})) });
-        Value backupScore = fn.call({ Value(vm, Scheduler::jobToDict(vm,
-                                        Job{"backup", 100, 1.0})) });
+        Value deployScore = ratio.call({ Scheduler::jobToDict(vm, Job{"deploy", 40, 6.0}) });
+        Value backupScore = ratio.call({ Scheduler::jobToDict(vm, Job{"backup", 100, 1.0}) });
         CHECK(deployScore.isFloat());
         CHECK(deployScore > backupScore);
         // 6/40 == 0.15 exactly at IEEE-754 for these operands.
@@ -152,22 +154,29 @@ Function(job) -> Float:
         CHECK(ord.at(0) == "solo");
     }
 
+    // ---- empty scheduler: nothing to score, an empty run order (the policy is never called) ----
+    {
+        Scheduler none(vm);
+        Value raising = compile("Function(job): throw \"must not be called\"\n");
+        CHECK(none.run(raising).empty());
+    }
+
     // ---- adversarial: a policy returning None must throw (isNumber rejects it) ----
     {
-        Handle bad = compile("Function(job): return None\n");
-        CHECK_THROWS(sched.run(bad));
+        Value bad = compile("Function(job): return None\n");
+        CHECK_THROWS_MSG(sched.run(bad), "scheduler: score must be a number, got 'None'");
     }
 
     // ---- adversarial: a policy returning a String must throw ----
     {
-        Handle bad = compile("Function(job): return job[\"name\"]\n");
-        CHECK_THROWS(sched.run(bad));
+        Value bad = compile("Function(job): return job[\"name\"]\n");
+        CHECK_THROWS_MSG(sched.run(bad), "scheduler: score must be a number, got 'String'");
     }
 
     // ---- adversarial: a policy indexing a missing key throws out of Kirito ----
     {
-        Handle bad = compile("Function(job): return job[\"missing\"]\n");
-        CHECK_THROWS(sched.run(bad));
+        Value bad = compile("Function(job): return job[\"missing\"]\n");
+        CHECK_THROWS_MSG(sched.run(bad), "key not found: missing");
     }
 
     return RUN_TESTS();

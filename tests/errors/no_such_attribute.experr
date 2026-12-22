@@ -1,1 +1,1 @@
-type 'Integer' has no attribute 'foo'
+no_such_attribute.ki:2:2: error: type 'Integer' has no attribute 'foo'

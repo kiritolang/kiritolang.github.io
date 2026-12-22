@@ -1,1 +1,18 @@
-r9_tabular: 119 checks passed
+throws: Series: no label 'z'
+throws: Series: index length does not match values length
+throws: DataFrame: all columns must have the same length
+throws: Dict has no key 'nope'
+throws: index out of range
+throws: index out of range
+throws: DataFrame.at: no label 9
+throws: Dict has no key 'nope'
+throws: merge: left frame has no join column 'nope'
+throws: merge: how must be one of inner/left/right/outer, got 'weird'
+throws: Dict has no key 'nope'
+throws: agg: unknown reduction 'bogus' for column 'age' (expected sum/mean/min/max/std/count/median)
+throws: Series: length mismatch (3 vs 2)
+throws: astype: unknown dtype 'Weird' (expected 'Integer', 'Float', 'Bool', or 'String')
+throws: Dict has no key 'nope'
+throws: boolean mask length does not match row count
+throws: readcsv: row 2 has 3 fields, expected 2
+r9_tabular: 149 checks passed

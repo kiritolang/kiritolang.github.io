@@ -1,1 +1,19 @@
 r6_complex: 178 checks passed
+threw: type 'Integer' does not support the binary operator '+' with 'Complex'
+threw: type 'Float' does not support the binary operator '*' with 'Complex'
+threw: type 'Integer' does not support the binary operator '-' with 'Complex'
+threw 4 times: complex numbers are not ordered (no <, <=, >, >=)
+threw 2 times: complex division by zero
+threw 2 times: log: math domain error (logarithm of zero)
+threw: log10: math domain error (logarithm of zero)
+threw 3 times: atanh: math domain error (atanh of ±1)
+threw 4 times: complex pow: zero to a negative or complex power
+threw: ComplexMatrix +/- requires matrices of equal shape
+threw: ComplexMatrix multiply: inner dimensions differ
+threw: determinant requires a square ComplexMatrix
+threw: inverse requires a square ComplexMatrix
+threw: trace requires a square ComplexMatrix
+threw: matrix is singular (no inverse)
+threw 2 times: ComplexMatrix index out of range
+threw: dot requires vectors of equal length
+threw: cross is only defined for two 3-element vectors

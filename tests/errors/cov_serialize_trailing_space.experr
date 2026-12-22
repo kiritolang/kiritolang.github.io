@@ -1,1 +1,1 @@
-trailing data after serialized root
+cov_serialize_trailing_space.ki:2:16: error: trailing data after serialized root (corrupt or concatenated blob)

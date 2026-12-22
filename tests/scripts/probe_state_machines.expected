@@ -1,1 +1,4 @@
 OK state_machines
+threw 5 times: I/O operation on closed file: <tmp>/kirito_smtest.txt
+threw: could not open file '/definitely/does/not/exist/xxx.txt': No such file or directory
+threw: unsupported file mode 'invalid-mode'

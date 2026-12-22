@@ -13,3 +13,14 @@ try:
     discard json.dumps([1], -2)
 catch as e:
     io.print(e)
+# An indent that is not an Integer throws, naming its type: a Bool is not a number, a Float is not truncated, and None
+# is not the default (the docs: `indent: Integer = 0`).
+for indent in [True, False, 1.0, "2", None, [2]]:
+    try:
+        io.print([indent], json.stringify([1], indent))
+    catch as e:
+        io.print([indent], e)
+try:
+    io.print(json.dumps([1], indent = 2.5))
+catch as e:
+    io.print(e)

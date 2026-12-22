@@ -40,10 +40,10 @@ None
 [3, 3]
 0
 ['a', 'b', 'c']
-threw
-threw
-threw
-threw
-threw
-threw
-threw
+threw: DataFrame: all columns must have the same length
+threw: Series: index length does not match values length
+threw: Dict has no key 'nope'
+threw: Series: length mismatch (3 vs 2)
+threw: index out of range
+threw: Dict has no key 'nope'
+threw: agg: unknown reduction 'bogus' for column 'v' (expected sum/mean/min/max/std/count/median)

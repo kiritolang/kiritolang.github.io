@@ -77,7 +77,7 @@ var bad = Function(fn):
         discard fn()
         return "no-throw"
     catch as e:
-        return "threw"
+        return "threw: " + String(e)
 io.print(bad(Function(): return pd.DataFrame({"a": [1, 2], "b": [1]}, columns=["a", "b"])))
 io.print(bad(Function(): return pd.Series([1, 2, 3], index=["a"])))
 io.print(bad(Function(): return pd.DataFrame({"a": [1]}, columns=["a"])["nope"]))

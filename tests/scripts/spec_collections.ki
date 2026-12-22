@@ -1,5 +1,5 @@
 # Exhaustive + adversarial checks for List / Set / Dict and packing/unpacking.
-# Dict iteration order is UNSPECIFIED, so dict contents are checked via lookup or sorted().
+# A Dict and a Set are insertion-ordered (09-types.md), so their keys, values and items are checked in order.
 var io = import("io")
 
 # ===== List =====
@@ -50,7 +50,7 @@ var a = {1, 2, 3}
 var b = {3, 4, 5}
 assert len(a) == 3 and 2 in a and 9 not in a, "set len/membership"
 assert {1, 1, 2, 2, 3} == {1, 2, 3}, "set dedup"
-assert sorted(a.union(b)) == [1, 2, 3, 4, 5], "union"
+assert a.union(b) == {1, 2, 3, 4, 5} and List(a.union(b)) == [1, 2, 3, 4, 5], "union (left then new right elements)"
 assert sorted(a.intersection(b)) == [3], "intersection"
 assert sorted(a.difference(b)) == [1, 2], "difference"
 assert sorted(a.symmetricdifference(b)) == [1, 2, 4, 5], "symmetricdifference"
@@ -58,19 +58,19 @@ assert {1, 2}.issubset({1, 2, 3}) and {1, 2, 3}.issuperset({1, 2}), "subset/supe
 assert {1, 2}.isdisjoint({3, 4}) and not {1, 2}.isdisjoint({2, 3}), "isdisjoint"
 var sm = {1, 2}
 sm.add(3)
-assert sorted(sm) == [1, 2, 3], "add"
+assert List(sm) == [1, 2, 3], "add"
 sm.discard(1)
 sm.discard(99)
-assert sorted(sm) == [2, 3], "discard (no error if absent)"
+assert List(sm) == [2, 3], "discard (no error if absent)"
 
-# ===== Dict (UNORDERED) =====
+# ===== Dict (insertion-ordered) =====
 var d = {"a": 1, "b": 2, "c": 3}
 assert d["a"] == 1 and len(d) == 3, "dict get/len"
 assert "a" in d and "z" not in d, "dict key membership"
 d["d"] = 4
 assert d["d"] == 4 and len(d) == 4, "dict set"
-assert sorted(d.keys()) == ["a", "b", "c", "d"], "keys (order-independent)"
-assert sorted(d.values()) == [1, 2, 3, 4], "values"
+assert d.keys() == ["a", "b", "c", "d"], "keys in insertion order"
+assert d.values() == [1, 2, 3, 4], "values in insertion order"
 assert d.get("a") == 1 and d.get("z", -1) == -1 and d.get("z") == None, "get + default"
 assert d.pop("d") == 4 and "d" not in d, "pop"
 d.setdefault("e", 5)
@@ -78,11 +78,11 @@ d.setdefault("a", 99)
 assert d["e"] == 5 and d["a"] == 1, "setdefault only inserts if absent"
 d.update({"f": 6, "a": 10})
 assert d["f"] == 6 and d["a"] == 10, "update merges/overwrites"
+assert d.keys() == ["a", "b", "c", "e", "f"], "an overwritten key keeps its place; new keys go last"
 # items() round-trips (sorted for determinism)
 var d2 = {1: "x", 2: "y"}
-var items = d2.items()
-items.sort()
-assert items == [[1, "x"], [2, "y"]], "items"
+assert d2.items() == [[1, "x"], [2, "y"]], "items in insertion order"
+assert {2: "y", 1: "x"}.items() == [[2, "y"], [1, "x"]], "items follow insertion, not key order"
 # dict equality is order-independent
 assert {"a": 1, "b": 2} == {"b": 2, "a": 1}, "dict equality order-independent"
 

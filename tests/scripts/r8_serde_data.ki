@@ -49,12 +49,20 @@ var ok = Function(c, m):
     assert c, m
     n = n + 1
 # True iff f() thrown a catchable error (a clean diagnostic, never a crash).
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(f):
     try:
         discard f()
         return False
-    catch:
+    catch as caught:
+        thrown.append(String(caught))
         return True
+# A fuzz case may throw or succeed (only a crash fails it): survives(f) runs f and does not record what it threw.
+var survives = Function(f):
+    try:
+        discard f()
+    catch:
+        pass
 # Bytes -> List of Integers (for byte-level mutation).
 var bytesToList = Function(b):
     var l = []
@@ -269,7 +277,7 @@ while pos < len(fuzzBase):
             discard mut.append(fuzzBase[k])
             k = k + 1
         mut[pos] = v
-        discard throws(Function(): return dump.loads(Bytes(mut)))   # throw-or-succeed; must not crash
+        discard survives(Function(): return dump.loads(Bytes(mut)))   # throw-or-succeed; must not crash
         sweepCount = sweepCount + 1
         v = v + 37
     pos = pos + 1
@@ -277,7 +285,7 @@ ok(sweepCount > 0, "dump single-byte sweep ran (no crash)")
 # Every truncation of the valid blob: decode must not crash.
 var trunc = 0
 while trunc <= len(fuzzBase):
-    discard throws(Function(): return dump.loads(fuzzBlob[0:trunc]))
+    discard survives(Function(): return dump.loads(fuzzBlob[0:trunc]))
     trunc = trunc + 1
 ok(trunc == len(fuzzBase) + 1, "dump truncation sweep ran (no crash)")
 # Random multi-byte flips + random extensions (fixed seed).
@@ -300,7 +308,7 @@ while fz < 2500:
         while ee < ext:
             discard m2.append(frng.randint(0, 255))
             ee = ee + 1
-    discard throws(Function(): return dump.loads(Bytes(m2)))
+    discard survives(Function(): return dump.loads(Bytes(m2)))
     fz = fz + 1
 ok(fz == 2500, "dump random multi-flip+extend fuzz ran (no crash)")
 # Random blobs, half prefixed with the valid magic to drive the record loop.
@@ -314,7 +322,7 @@ while rb < 2500:
     while rr < rl:
         discard bb.append(frng.randint(0, 255))
         rr = rr + 1
-    discard throws(Function(): return dump.loads(Bytes(bb)))
+    discard survives(Function(): return dump.loads(Bytes(bb)))
     rb = rb + 1
 ok(rb == 2500, "dump random/magic-prefixed blob fuzz ran (no crash)")
 # Text codec: random KSER1-prefixed token streams.
@@ -343,7 +351,7 @@ while ts < 2000:
             text = text + " "
         text = text + parts[jj]
         jj = jj + 1
-    discard throws(Function(): return serialize.loads(text))
+    discard survives(Function(): return serialize.loads(text))
     ts = ts + 1
 ok(ts == 2000, "serialize random token-stream fuzz ran (no crash)")
 # After all that abuse the codecs still work correctly.
@@ -611,3 +619,7 @@ ok(okStruct, "fuzz: nested struct round-trip (both serde formats)")
 ok(okJson, "fuzz: nested struct round-trip (json)")
 
 io.print("r8_serde_data: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

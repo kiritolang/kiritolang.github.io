@@ -1,1 +1,1 @@
-integer overflow: shl(1, 63) is out of the Integer range
+bits_integer_shl_overflows.ki:2:17: error: integer overflow: shl(1, 63) is out of the Integer range (use int.BigInt for exact, bits for wrapping arithmetic)

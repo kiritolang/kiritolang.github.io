@@ -1,1 +1,2 @@
 key not found
+dict_remove_absent.ki:2:9: error: key not found: z

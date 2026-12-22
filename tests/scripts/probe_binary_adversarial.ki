@@ -10,11 +10,13 @@ var serialize = import("serialize")
 var random = import("random")
 var T = import("tensor")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var nthrow = 0
@@ -131,3 +133,7 @@ while f < 60:
     f = f + 1
 
 io.print("OK binary-adversarial (" + String(nthrow) + " hostile cases handled)")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

@@ -22,11 +22,13 @@ var ok = Function(cond, msg):
     n = n + 1
     assert cond, msg
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # ============================================================ MD5 KNOWN-ANSWER (RFC 1321)
@@ -116,3 +118,7 @@ ok(throws(Function(): return h.md5(42)), "md5 of an Integer throws")
 ok(throws(Function(): return h.crc32([1, 2, 3])), "crc32 of a List throws")
 
 io.print("r6_hash: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

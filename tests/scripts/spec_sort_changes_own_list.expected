@@ -2,3 +2,7 @@ sort: the List was changed while it was being sorted [3, 1, 2, 300, 100, 200]
 sort: the List was changed while it was being sorted []
 sort: the List was changed while it was being sorted ['changed', S1]
 sorted [1, 2, 3]
+boom [3, 1, 2]
+type 'String' does not support the binary operator '<' with 'Integer' [3, 'a', 1]
+sorted [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+key calls: 10

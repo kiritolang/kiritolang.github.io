@@ -1,2 +1,1 @@
-strptime
-does not match format
+strptime_leap_second.ki:2:22: error: strptime: text does not match format

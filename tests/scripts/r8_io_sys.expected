@@ -1,1 +1,25 @@
 r8_io_sys: 221 checks passed
+threw: join expected at least one path component
+threw: getsize: '<tmp>/r8iosys_scratch': Is a directory
+threw: getsize: '<tmp>/r8iosys_scratch/ghost_r8.bin': No such file or directory
+threw 2 times: BytesIO too large
+threw 2 times: 'NoWrite' object has no attribute 'write'
+threw: 'NoWrite' object has no attribute 'readline'
+threw: 'NoWrite' object has no attribute 'read'
+threw: print() got an unexpected keyword argument 'flush'
+threw: read() got an unexpected keyword argument 'size'
+threw: input() got an unexpected keyword argument 'prompt'
+threw: stdin is not writable
+threw 2 times: a write stream is not readable
+threw: setenv failed for 'BAD=NAME'
+threw: setenv failed for ''
+threw 2 times: input expects a String or Bytes
+threw: cwd expected String, got 'Integer'
+threw: timeout expected a number, got 'String'
+threw: createprocess argument expected String, got 'List'
+threw: createprocess argument expected String, got 'None'
+threw: input expects a String or Bytes
+threw: createprocess/shell: timeout must not be negative (0 means no limit)
+threw: shell expected String, got 'Integer'
+threw: input expects a String or Bytes
+threw: failed to change directory to '<tmp>/r8iosys_scratch/no_such_cwd_r8': No such file or directory

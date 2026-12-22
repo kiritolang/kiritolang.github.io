@@ -11,6 +11,7 @@ var throws = Function(thunk) -> Bool:
     try:
         discard thunk()
     catch as e:
+        io.print("throws: " + String(e))
         return True
     return False
 
@@ -34,7 +35,7 @@ io.print("abc".count("b") == 1 and "a,b".split() == ["a,b"])   # valid (incl. 0-
 io.print(throws(Function(): return net.Socket().send()))       # socket send() no longer transmits garbage
 
 # --- time.datetime(float) guards against the out-of-range cast (was UB) ---
-io.print(throws(Function(): return tm.datetime(1e30)) and throws(Function(): return tm.datetime(0.0 / 0.0)))
+io.print(throws(Function(): return tm.datetime(1e30)) and throws(Function(): return tm.datetime(Float("nan"))))
 io.print(tm.datetime(1700000000.5).year == 2023)
 
 # --- complex 0 ** 0 == 1 (consistent with scalar); negatives still throw ---

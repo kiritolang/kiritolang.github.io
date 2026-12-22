@@ -17,4 +17,11 @@ assert p.maximum(q).tolist() == [inf, 0.0, 0.0], "maximum with +/-inf"
 assert p.minimum(q).tolist() == [0.0, 0.0 - inf, 0.0], "minimum with +/-inf"
 # reduction max/min NaN-propagating and position-independent
 assert math.isnan(T.Tensor([nan, 1.0, 2.0]).max()) and math.isnan(T.Tensor([1.0, 2.0, nan]).max()), "reduction max NaN pos-independent"
+assert math.isnan(T.Tensor([nan, 1.0, 2.0]).min()) and math.isnan(T.Tensor([1.0, 2.0, nan]).min()), "reduction min NaN pos-independent"
+# along an axis: only the lanes holding a NaN become NaN
+var grid = T.Tensor([[1.0, nan], [3.0, 4.0]])
+var colmax = grid.max(0).tolist()
+var rowmin = grid.min(1).tolist()
+assert colmax[0] == 3.0 and math.isnan(colmax[1]) and math.isnan(rowmin[0]) and rowmin[1] == 3.0, "axis max/min propagate NaN per lane"
+assert T.Tensor([0.0 - inf, inf]).max() == inf and T.Tensor([0.0 - inf, inf]).min() == 0.0 - inf, "reductions over infinities"
 io.print("OK tensor maxmin hard")

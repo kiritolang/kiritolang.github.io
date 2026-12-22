@@ -31,7 +31,8 @@ for t in range(60):
 var threw = False
 try:
     discard int.isprimeaks(100003, 3)
-catch:
+catch as e:
+    io.print(e)
     threw = True
 assert threw, "isprimeaks maxdegree guard fires"
 io.print("OK isprime differential")

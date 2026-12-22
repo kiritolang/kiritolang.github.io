@@ -32,11 +32,13 @@ var ok = Function(cond, msg):
     n = n + 1
     assert cond, msg
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 # A round-trip through a given format (loadfn . dumpfn). Used to run every check against both formats.
@@ -271,3 +273,7 @@ ok(throws(Function(): return dump.dumps(bad)), "dump: 20000-deep list throws (de
 ok(throws(Function(): return serialize.dumps(bad)), "serialize: 20000-deep list throws (depth guard)")
 
 io.print("r6_serde: " + String(n) + " checks passed")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

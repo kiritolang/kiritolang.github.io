@@ -1,1 +1,12 @@
 OK adversarial
+threw: maximum recursion depth exceeded
+threw: structure too deeply nested to stringify
+threw: repeated List too large
+threw: repeated String too large
+threw: range too large
+threw: division by zero
+threw: integer division by zero
+threw: integer modulo by zero
+threw: index out of range
+threw: Dict has no key 'z'
+threw: index out of range

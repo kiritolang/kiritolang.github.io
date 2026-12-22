@@ -15,11 +15,13 @@ var random = import("random")
 var time = import("time")
 var sys = import("sys")
 
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(thunk) -> Bool:
     try:
         discard thunk()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 
 var IMIN = -9223372036854775808
@@ -172,3 +174,7 @@ io.print("gcd(IMIN,1024):", math.gcd(IMIN, 1024))
 io.print("make(2024,14,1):", time.make(2024, 14, 1).iso())
 io.print("2024-07-04 %w/%j:", thu.format("%w"), thu.format("%j"))
 io.print("OK r5_math_sys")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

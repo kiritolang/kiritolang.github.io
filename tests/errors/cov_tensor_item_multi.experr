@@ -1,1 +1,1 @@
-item() requires a tensor with exactly one element
+cov_tensor_item_multi.ki:1:40: error: item() requires a tensor with exactly one element, got 4

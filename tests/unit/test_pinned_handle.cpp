@@ -60,6 +60,7 @@ int main() {
         b.reset();                                   // last pin gone
         vm.collectGarbage();
         CHECK(vm.liveCount() < before);              // now reclaimed
+        CHECK(!vm.arena().holds(h));
     }
 
     // ---- move transfers the pin and leaves the source empty (and reset-safe) ----
@@ -68,7 +69,7 @@ int main() {
         vm.setGcEnabled(false);
         PinnedHandle a(vm, vm.makeString("moveme"));
         PinnedHandle b = std::move(a);
-        CHECK(!a.pinned() && b.pinned());
+        CHECK(!a.pinned() && b.pinned() && a.handle() == Handle{});   // NOLINT(bugprone-use-after-move)
         a.reset();                                   // safe on a moved-from empty
         PinnedHandle c;
         c = std::move(a);                            // move-assign from empty
@@ -83,12 +84,14 @@ int main() {
         vm.setGcEnabled(false);
         PinnedHandle a(vm, vm.makeString("AAA"));
         PinnedHandle b(vm, vm.makeString("BBB"));
+        const Handle aaa = a.handle();
         std::size_t before = vm.liveCount();
         a = b;                                       // a drops AAA, takes BBB
         CHECK(a.value().asStringRef() == "BBB");
         CHECK(b.value().asStringRef() == "BBB");     // b unaffected
         vm.collectGarbage();
         CHECK(vm.liveCount() < before);              // AAA reclaimed (only a had pinned it)
+        CHECK(!vm.arena().holds(aaa) && vm.arena().holds(b.handle()) && a.handle() == b.handle());
     }
 
     // ---- assigning an EMPTY over a pinned one releases the pin ----
@@ -96,12 +99,14 @@ int main() {
         KiritoVM vm;
         vm.setGcEnabled(false);
         PinnedHandle p(vm, vm.makeString("droptome"));
+        const Handle dropped = p.handle();
         std::size_t before = vm.liveCount();
         PinnedHandle e;
         p = e;                                       // p releases its handle, becomes empty
-        CHECK(!p.pinned());
+        CHECK(!p.pinned() && p.handle() == Handle{});
         vm.collectGarbage();
         CHECK(vm.liveCount() < before);
+        CHECK(!vm.arena().holds(dropped));
     }
 
     // ---- self copy-assignment and self move-assignment are safe (no double-unpin, stays pinned) ----
@@ -125,10 +130,13 @@ int main() {
         Handle h = vm.makeString("twice");
         PinnedHandle a(vm, h), b(vm, h);
         a.reset();
+        vm.collectGarbage();
+        CHECK(vm.arena().holds(h) && b.value().asStringRef() == "twice");   // b's pin alone keeps it
         b.reset();
         std::size_t before = vm.liveCount();
         vm.collectGarbage();
         CHECK(vm.liveCount() < before);              // both pins gone -> reclaimed
+        CHECK(!vm.arena().holds(h));
     }
 
     // ---- pinning interned singletons (small int / Bool / None) is harmless ----
@@ -165,6 +173,35 @@ int main() {
         CHECK(r.asInt() == 42);                      // fn survived thousands of collections
     }
 
+    // ---- an emptied PinnedHandle gives the empty Handle, never the one it released ----
+    // reset() and a move used to leave the released handle in handle() / operator Handle: still valid while something
+    // else kept the object alive, so a use went through without the pin the caller thought it had.
+    {
+        KiritoVM vm;
+        vm.setGcEnabled(false);
+        Handle h = vm.makeString("released");
+        PinnedHandle keep(vm, h);                    // keeps the object alive, so a stale use would still "work"
+        PinnedHandle p(vm, h);
+        p.reset();
+        CHECK(!p.pinned() && p.handle() == Handle{} && static_cast<Handle>(p) == Handle{});
+        CHECK_THROWS_MSG(vm.stringify(p), "dangling handle (stale generation)");
+        CHECK_THROWS_MSG(p.value(), "empty PinnedHandle (no VM)");
+        PinnedHandle m(vm, h);
+        PinnedHandle n = std::move(m);               // move construction
+        CHECK(m.handle() == Handle{} && n.handle() == h && n.pinned());   // NOLINT(bugprone-use-after-move)
+        PinnedHandle o(vm, h), q;
+        q = std::move(o);                            // move assignment
+        CHECK(o.handle() == Handle{} && q.handle() == h && q.pinned());   // NOLINT(bugprone-use-after-move)
+        // Three pins remain (keep, n, q); released one by one, the object goes with the last.
+        keep.reset();
+        n.reset();
+        vm.collectGarbage();
+        CHECK(vm.arena().holds(h));
+        q.reset();
+        vm.collectGarbage();
+        CHECK(!vm.arena().holds(h));
+    }
+
     // ---- PinnedHandle in a std::vector: element moves during growth stay balanced ----
     {
         KiritoVM vm;
@@ -175,10 +212,15 @@ int main() {
         vm.collectGarbage();
         CHECK(pins.front().value().asStringRef() == "v0");
         CHECK(pins.back().value().asStringRef() == "v99");
+        std::vector<Handle> handles;
+        for (const PinnedHandle& p : pins) handles.push_back(p.handle());
         std::size_t before = vm.liveCount();
         pins.clear();                                // every element's dtor unpins
         vm.collectGarbage();
-        CHECK(vm.liveCount() < before);              // the 100 strings reclaimed
+        CHECK(vm.liveCount() + 100 <= before);       // the 100 strings reclaimed
+        std::size_t stillHeld = 0;
+        for (Handle h : handles) stillHeld += vm.arena().holds(h) ? 1 : 0;
+        CHECK(stillHeld == 0);
     }
 
     return RUN_TESTS();

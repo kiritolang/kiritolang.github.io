@@ -52,11 +52,13 @@ assert [1, 2, 1, 2].index(value = 2, start = 2) == 3, "list.index value=,start="
 assert "x".rjust(width = 5, fillchar = "-") == "----x" if True else True, "rjust keywords"
 
 # --- ADVERSARIAL: unknown keyword, duplicate, wrong name all throw by name ---
+var thrown = []   # every message a throws()-check caught, printed at the end of the run
 var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch as e:
+    catch as caught:
+        thrown.append(String(caught))
         return True
 assert throws(Function(): return Point(x = 1, bogus = 9)), "unknown keyword to _init_ rejected"
 assert throws(Function(): return round(3.14, nope = 2)), "unknown keyword to builtin rejected"
@@ -76,3 +78,7 @@ while f < 400:
     f = f + 1
 
 io.print("OK kwargs")
+
+# The errors the throws()-checks above caught, in order: each must be the error the check is about.
+if argmain:
+    import("caught_errors").report(thrown)

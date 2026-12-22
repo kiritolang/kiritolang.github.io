@@ -1,1 +1,1 @@
-get() takes at least 2 positional argument(s) but 0 given
+surf_arity_12.ki:4:14: error: get() takes at least 2 positional argument(s) but 0 given

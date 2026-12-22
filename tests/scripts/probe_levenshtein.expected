@@ -1,1 +1,4 @@
 OK levenshtein
+threw 2 times: levenshtein expects a String or a List of Strings
+threw: levenshtein: the List must contain only Strings
+threw: levenshtein expects a String or a List of Strings

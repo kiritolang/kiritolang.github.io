@@ -78,6 +78,7 @@ var rejected = Function(pattern):
         discard re.compile(pattern)
         return False
     catch as e:
+        io.print("throws: " + String(e))
         return True
 assert rejected("(a)\\1"), "backreferences rejected"
 assert rejected("(?=a)"), "lookahead rejected"

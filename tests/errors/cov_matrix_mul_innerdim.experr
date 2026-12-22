@@ -1,1 +1,1 @@
-Matrix multiply: inner dimensions differ
+cov_matrix_mul_innerdim.ki:2:22: error: Matrix multiply: inner dimensions differ

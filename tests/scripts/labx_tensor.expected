@@ -1,1 +1,7 @@
 OK tensor
+threw: Tensor: nested list is ragged (rows differ in length)
+threw: Tensor shape dimensions must be non-negative
+threw: eye: n must be non-negative
+threw: index out of range
+threw: split: axis length is not divisible into that many sections
+threw: concatenate: shapes differ off the join axis

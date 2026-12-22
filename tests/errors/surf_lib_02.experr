@@ -1,3 +1,1 @@
-JSON parse error
-expected ',' or ']'
-expected ',' or ']' at byte 8
+surf_lib_02.ki:3:16: error: JSON parse error: expected ',' or ']' at byte 8

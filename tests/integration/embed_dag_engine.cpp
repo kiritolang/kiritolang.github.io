@@ -6,12 +6,14 @@
 // The C++ side registers a native `dag` module that exposes a `print` helper the transforms use
 // for their own status output (unused in this test, kept as a sanity check that a Kirito node
 // can call BACK into C++). The graph exercised: read → parse → double → sum → format.
-//   A =         42                        (constant node in C++'s value table before .run)
-//   B = parse(A) = "42"                   (Kirito casts to a String)
-//   C = double(A) = 84                    (Kirito integer arithmetic)
-//   D = double(C) = 168                   (chain of two doublings)
-//   E = sum(A, B, C, D)                   (Kirito reduces a mixed-type list of dep values)
-//   F = format(E)                         (Kirito formats the final result)
+//   A =         4200                      (constant node in C++'s value table before .run)
+//   B = parse(A) = "4200"                 (Kirito casts to a String)
+//   C = double(A) = 8400                  (Kirito integer arithmetic)
+//   D = double(C) = 16800                 (chain of two doublings)
+//   E = sum(A, B, C, D) = 29400           (Kirito reduces a mixed-type list of dep values)
+//   F = format(E) = "29,400"              (Kirito formats the final result with a thousands separator)
+// The values are above 256 on purpose: smaller Integers are interned and never collected, so they
+// would not show a missing root.
 
 #include <algorithm>
 #include <memory>
@@ -26,11 +28,13 @@
 
 using namespace kirito;
 
+// A node outlives every call that touches it, so its Kirito values are PINNED (a bare Handle in a
+// std::vector is not a GC root). Copying a Node pins again; the copy owns its own pins.
 struct Node {
     std::string name;
     std::vector<std::string> deps;    // names of predecessor nodes
-    Handle fn = Handle{};             // Kirito Function; empty means "input constant"
-    Handle value = Handle{};          // set once after this node runs; used by successors
+    PinnedHandle fn;                  // Kirito Function; empty means "input constant"
+    PinnedHandle value;               // set once after this node runs; used by successors
 };
 
 // Topological sort by Kahn's algorithm. Throws on a cycle so the embedder can wrap it.
@@ -73,18 +77,17 @@ static void runGraph(KiritoVM& vm, std::vector<Node>& nodes) {
     std::unordered_map<std::string, std::size_t> idx;
     for (std::size_t i = 0; i < nodes.size(); ++i) idx[nodes[i].name] = i;
 
-    RootScope rs(vm);
     for (const auto& name : order) {
         Node& n = nodes[idx[name]];
-        if (n.fn.slot == 0 && n.fn.generation == 0) continue;   // input node — value is already set
-        List depL(vm);
+        if (!n.fn.pinned()) continue;   // input node — value is already set
+        List depL(vm);                  // the List wrapper roots the argument list it made
         for (const auto& dName : n.deps) {
             const Node& dNode = nodes[idx[dName]];
             depL.push(dNode.value);
         }
-        Handle depsH = rs.add(depL.handle());
-        std::array<Handle, 1> args{depsH};
-        n.value = rs.add(vm.arena().deref(n.fn).call(vm, args));
+        std::array<Handle, 1> args{depL.handle()};
+        // The raw call's result is fresh and unrooted: pin it straight away, before anything allocates.
+        n.value = PinnedHandle(vm, vm.arena().deref(n.fn).call(vm, args));
     }
 }
 
@@ -105,17 +108,20 @@ struct DagModule : NativeModule {
 
 int main() {
     KiritoVM vm;
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
     vm.install<DagModule>();
 
     // Kirito transforms — each takes a List of dep values, returns any value.
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    // runSource hands back a fresh, unrooted handle; adopt it so the next runSource cannot collect it.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
+    auto input = [&](int64_t x) { return PinnedHandle(Value(vm, x)); };
 
     // parse: cast the sole dep to a String
-    Handle fParse   = compile("Function(deps): return String(deps[0])");
+    Value fParse   = compile("Function(deps): return String(deps[0])");
     // double: multiply the sole dep by two (works on Integer)
-    Handle fDouble  = compile("Function(deps): return deps[0] * 2");
+    Value fDouble  = compile("Function(deps): return deps[0] * 2");
     // sum: fold the deps with a running Integer accumulator (String deps are ignored)
-    Handle fSum     = compile(R"KI(
+    Value fSum     = compile(R"KI(
 Function(deps):
     var acc = 0
     for d in deps:
@@ -124,7 +130,7 @@ Function(deps):
     return acc
 )KI");
     // format: format(n, ",") — the final rendered String, calling BACK into a Kirito builtin
-    Handle fFormat  = compile(R"KI(
+    Value fFormat  = compile(R"KI(
 var dag = import("dag")
 Function(deps):
     var r = format(deps[0], ",")
@@ -134,79 +140,92 @@ Function(deps):
 
     // Build the graph. A is a constant input; B/C/D/E/F are Kirito-computed.
     std::vector<Node> nodes;
-    nodes.push_back({"A", {},              Handle{}, Value(vm, int64_t{42}).handle()});
-    nodes.push_back({"B", {"A"},           fParse,  Handle{}});
-    nodes.push_back({"C", {"A"},           fDouble, Handle{}});
-    nodes.push_back({"D", {"C"},           fDouble, Handle{}});
-    nodes.push_back({"E", {"A","B","C","D"}, fSum,  Handle{}});
-    nodes.push_back({"F", {"E"},           fFormat, Handle{}});
+    nodes.push_back({"A", {},                {},                    input(4200)});
+    nodes.push_back({"B", {"A"},             PinnedHandle(fParse),  {}});
+    nodes.push_back({"C", {"A"},             PinnedHandle(fDouble), {}});
+    nodes.push_back({"D", {"C"},             PinnedHandle(fDouble), {}});
+    nodes.push_back({"E", {"A","B","C","D"}, PinnedHandle(fSum),    {}});
+    nodes.push_back({"F", {"E"},             PinnedHandle(fFormat), {}});
 
     runGraph(vm, nodes);
     // Read back and verify each stage.
     auto by = [&](const char* name) {
-        for (auto& n : nodes) if (n.name == name) return Value(vm, n.value);
+        for (auto& n : nodes) if (n.name == name) return n.value.value();
         throw std::runtime_error("node not found");
     };
-    CHECK(by("A").asInt("A") == 42);
-    CHECK(by("B").asStringRef("B") == "42");
-    CHECK(by("C").asInt("C") == 84);
-    CHECK(by("D").asInt("D") == 168);
-    CHECK(by("E").asInt("E") == 42 + 84 + 168);    // "42" is skipped by the type check
-    CHECK(by("F").asStringRef("F") == "294");
+    CHECK(by("A").asInt("A") == 4200);
+    CHECK(by("B").asStringRef("B") == "4200");
+    CHECK(by("C").asInt("C") == 8400);
+    CHECK(by("D").asInt("D") == 16800);
+    CHECK(by("E").asInt("E") == 4200 + 8400 + 16800);    // "4200" is skipped by the type check
+    CHECK(by("F").asStringRef("F") == "29,400");
 
     // ---- adversarial: a cycle throws cleanly before any node runs ----
     {
         std::vector<Node> cyc;
-        cyc.push_back({"X", {"Y"}, fDouble, Handle{}});
-        cyc.push_back({"Y", {"X"}, fDouble, Handle{}});
-        CHECK_THROWS(runGraph(vm, cyc));
+        cyc.push_back({"X", {"Y"}, PinnedHandle(fDouble), {}});
+        cyc.push_back({"Y", {"X"}, PinnedHandle(fDouble), {}});
+        CHECK_THROWS_MSG(runGraph(vm, cyc), "dag: cycle detected (only 0/2 nodes ordered)");
+        CHECK(!cyc[0].value.pinned() && !cyc[1].value.pinned());   // nothing ran
+    }
+    // ---- a cycle downstream of a valid prefix: the prefix is ordered, the cycle is not ----
+    {
+        std::vector<Node> cyc;
+        cyc.push_back({"S", {},         {},                    input(1000)});
+        cyc.push_back({"X", {"S", "Y"}, PinnedHandle(fDouble), {}});
+        cyc.push_back({"Y", {"X"},      PinnedHandle(fDouble), {}});
+        CHECK_THROWS_MSG(runGraph(vm, cyc), "dag: cycle detected (only 1/3 nodes ordered)");
     }
     // ---- adversarial: an unknown dep throws with the offending pair named ----
     {
         std::vector<Node> bad;
-        bad.push_back({"P", {"Q"}, fDouble, Handle{}});
-        CHECK_THROWS(runGraph(vm, bad));
+        bad.push_back({"P", {"Q"}, PinnedHandle(fDouble), {}});
+        CHECK_THROWS_MSG(runGraph(vm, bad), "dag: unknown dep 'Q' for node 'P'");
     }
     // ---- adversarial: a Kirito transform that throws propagates cleanly across the boundary ----
     // Kirito's `throw <value>` unwinds as a KiritoThrow (a plain struct, not std::exception —
     // the embedder that wants a payload can `catch (KiritoThrow& t)` and stringify t.value). We
-    // just verify SOME exception escapes and the graph didn't corrupt its `value` slots.
+    // verify the payload and that the graph didn't corrupt its `value` slots.
     {
-        Handle boom = compile("Function(deps): throw \"boom\"\n");
+        Value boom = compile("Function(deps): throw \"boom\"\n");
         std::vector<Node> g;
-        g.push_back({"S", {}, Handle{}, Value(vm, int64_t{1}).handle()});
-        g.push_back({"T", {"S"}, boom, Handle{}});
-        CHECK_THROWS(runGraph(vm, g));
-        // Typed catch: peek at the value that was thrown.
+        g.push_back({"S", {},    {},                 input(1000)});
+        g.push_back({"T", {"S"}, PinnedHandle(boom), {}});
         try {
             runGraph(vm, g);
             CHECK(false && "expected a throw");
+        } catch (const KiritoError&) {
+            CHECK(false && "expected the thrown value (KiritoThrow), got a KiritoError");
         } catch (const KiritoThrow& t) {
-            CHECK(vm.stringify(t.value) == "boom");
+            PinnedHandle payload(vm, t.value);   // root the thrown value before anything allocates
+            CHECK(payload.value().str() == "boom");
         } catch (...) {
             CHECK(false && "expected KiritoThrow, got something else");
         }
+        CHECK(g[0].value.value().asInt("S") == 1000);   // the input slot is untouched
+        CHECK(!g[1].value.pinned());                      // the failed node stored no value
     }
 
     // ---- multi-source topology: two independent inputs feeding a common node ----
     {
-        Handle add = compile("Function(deps): return deps[0] + deps[1]");
+        Value add = compile("Function(deps): return deps[0] + deps[1]");
         std::vector<Node> g;
-        g.push_back({"X", {},      Handle{}, Value(vm, int64_t{10}).handle()});
-        g.push_back({"Y", {},      Handle{}, Value(vm, int64_t{20}).handle()});
-        g.push_back({"Z", {"X","Y"}, add,   Handle{}});
+        g.push_back({"X", {},        {},                input(1000)});
+        g.push_back({"Y", {},        {},                input(2000)});
+        g.push_back({"Z", {"X","Y"}, PinnedHandle(add), {}});
         runGraph(vm, g);
-        for (auto& n : g) if (n.name == "Z") { CHECK(Value(vm, n.value).asInt("Z") == 30); }
+        CHECK(g[2].value.value().asInt("Z") == 3000);
     }
 
     // ---- deterministic replay: running the same graph twice yields the same values ----
     {
         std::vector<Node> a = nodes;    // reuse the outer nodes (values may already be set —
-        for (auto& n : a) if (!n.deps.empty()) n.value = Handle{};   // clear derived values
+        for (auto& n : a) if (!n.deps.empty()) n.value.reset();   // clear derived values
         runGraph(vm, a);
         for (auto& n : a)
             if (n.name == "F")
-                CHECK(Value(vm, n.value).asStringRef("replay F") == "294");
+                CHECK(n.value.value().asStringRef("replay F") == "29,400");
+        CHECK(by("F").asStringRef("F") == "29,400");   // the original graph's pins are independent
     }
     return RUN_TESTS();
 }

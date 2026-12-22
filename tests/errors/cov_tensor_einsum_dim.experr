@@ -1,1 +1,1 @@
-einsum: inconsistent dimension for an index
+cov_tensor_einsum_dim.ki:2:17: error: einsum: inconsistent dimension for an index

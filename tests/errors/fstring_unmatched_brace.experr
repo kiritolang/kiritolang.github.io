@@ -1,1 +1,2 @@
 unmatched '{' in f-string
+fstring_unmatched_brace.ki:1:9: error: unmatched '{' in f-string

@@ -88,8 +88,8 @@ assert raises_msg(Function(): return hash.hash([1, 2, 3]), "unhashable type 'Lis
 assert raises_msg(Function(): return hash.hash({"a": 1}), "unhashable type 'Dict'"), "hash(Dict) throws unhashable"
 assert raises_msg(Function(): return hash.hash({1, 2}), "unhashable type 'Set'"), "hash(Set) throws unhashable"
 # digests reject non String/Bytes input (silent-bug probe)
-assert raises(Function(): return hash.md5(123)), "md5(Integer) throws"
-assert raises(Function(): return hash.crc32([1])), "crc32(List) throws"
-assert raises(Function(): return hash.sha256(None)), "sha256(None) throws"
+assert raises_msg(Function(): return hash.md5(123), "md5 expects a String or Bytes"), "md5(Integer) throws"
+assert raises_msg(Function(): return hash.crc32([1]), "crc32 expects a String or Bytes"), "crc32(List) throws"
+assert raises_msg(Function(): return hash.sha256(None), "sha256 expects a String or Bytes"), "sha256(None) throws"
 
 io.print("OK hash")

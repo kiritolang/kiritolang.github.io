@@ -46,13 +46,13 @@ int main() {
     {
         // a dedent that matches no enclosing level is an error
         Lexer lex("if x:\n    y\n  z\n");
-        CHECK_THROWS(lex.tokenize());
+        CHECK_THROWS_MSG(lex.tokenize(), "inconsistent dedent");
     }
     {
         // ambiguous tabs-vs-spaces between sibling lines is an error: a tab (8 wide, 1 narrow)
         // and 8 spaces (8 wide, 8 narrow) look the same only under tab=8 -> rejected.
         Lexer lex("if x:\n\ty\n        z\n");
-        CHECK_THROWS(lex.tokenize());
+        CHECK_THROWS_MSG(lex.tokenize(), "inconsistent use of tabs and spaces in indentation");
     }
     {
         // consistent indentation with tabs only is fine

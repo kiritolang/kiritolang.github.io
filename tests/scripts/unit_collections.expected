@@ -10,7 +10,7 @@ index out of range
 5
 2
 3
-key not found: z
+Dict has no key 'z'
 unhashable type 'List'
 3
 True

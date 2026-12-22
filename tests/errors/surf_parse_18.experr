@@ -1,1 +1,1 @@
-error: non-default parameter 'b' follows a default parameter
+surf_parse_18.ki:2:26: error: non-default parameter 'b' follows a default parameter

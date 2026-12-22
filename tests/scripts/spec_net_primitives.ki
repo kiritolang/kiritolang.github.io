@@ -9,7 +9,11 @@ var throws = Function(fn) -> Bool:
     try:
         discard fn()
         return False
-    catch:
+    catch as e:
+        # The OS's reason after "failed: " differs between systems, and so does the list of valid socket
+        # options (reuseport only where the system has it); the rest is Kirito's.
+        var text = String(e).split(" (valid: ")[0]
+        io.print("throws: " + (text.split(" failed: ")[0] + " failed: <reason>" if " failed: " in text else text))
         return True
 
 # --- UDP loopback: sendto / recvfrom carry the datagram + the sender address ---

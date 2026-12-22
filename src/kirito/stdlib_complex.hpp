@@ -205,7 +205,11 @@ inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
                                   "built)");
             auto items = Value(vm, a[0]).items();
             if (items.size() != 2) throw KiritoError("Complex _setstate_: malformed state");
-            const cdouble z = cdouble(items[0].asFloat("re"), items[1].asFloat("im"));
+            // Named locals sequence the checks: a function's arguments are evaluated in an unspecified order, so
+            // with both parts bad the error would name `im` under one compiler and `re` under another.
+            const double re = items[0].asFloat("re");
+            const double im = items[1].asFloat("im");
+            const cdouble z = cdouble(re, im);
             static_cast<ComplexVal&>(vm.arena().deref(self)).z = z;
             static_cast<ComplexVal&>(vm.arena().deref(self)).initialized_ = true;
             return vm.none();
@@ -221,7 +225,7 @@ public:
     static constexpr const char* kTypeName = "ComplexMatrix";
     tensor::Tensor<cdouble> t;  // t.shape == {rows, cols}
 
-    ComplexMatrixVal() = default;
+    ComplexMatrixVal() : t(tensor::Shape{0, 0}) {}
     ComplexMatrixVal(std::size_t r, std::size_t c, cdouble fill = cdouble(0.0, 0.0))
         : t(tensor::Shape{r, c}, fill) {}
     explicit ComplexMatrixVal(tensor::Tensor<cdouble> tt) : t(std::move(tt)) {}
@@ -524,7 +528,8 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
         for (Value e : items[2].items()) {
             auto p = e.items();   // guard: a corrupt/hand-crafted state could give a short pair
             if (p.size() < 2) throw KiritoError("ComplexMatrix _setstate_: element must be [re, im]");
-            data.push_back(cdouble(p[0].asFloat("re"), p[1].asFloat("im")));
+            const double re = p[0].asFloat("re");   // sequenced: the first bad part is the one named
+            data.push_back(cdouble(re, p[1].asFloat("im")));
         }
         if (data.size() != r * c) throw KiritoError("ComplexMatrix _setstate_: data size does not match shape");
         m.t = tensor::Tensor<cdouble>(tensor::Shape{r, c}, std::move(data));
@@ -558,7 +563,9 @@ public:
         });
         m.fn("of", {{"re", "Number"}, {"im", "Number"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "of");
-            return vm.alloc(std::make_unique<ComplexVal>(args[0].asFloat("of re"), args[1].asFloat("of im")));
+            const double re = args[0].asFloat("of re");   // sequenced: the first bad argument is the one named
+            const double im = args[1].asFloat("of im");
+            return vm.alloc(std::make_unique<ComplexVal>(re, im));
         });
         m.fn("real", {{"re", "Number"}}, "Complex", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             return vm.alloc(std::make_unique<ComplexVal>(Args(vm, a, "real")[0].asFloat("real"), 0.0));

@@ -3,6 +3,8 @@
 // linter rules to gather findings. Each rule is a Kirito Function(cfg: Dict) -> List of
 // {severity, path, msg}; the C++ engine aggregates + counts by severity + verifies.
 
+#include <array>
+#include <cctype>
 #include <memory>
 #include <span>
 #include <string>
@@ -23,7 +25,9 @@ struct Finding {
 //   # comment
 //   [section]
 //   key = value
-static Handle parseIni(KiritoVM& vm, const std::string& src) {
+// Returns a Value that adopts the root Dict: the RootScope below ends with the function, so its bare
+// Handle would be unrooted by the time the caller used it.
+static Value parseIni(KiritoVM& vm, const std::string& src) {
     // Root Dict allocated via arena so we can mutate its DictVal in place across many lines
     // without dragging non-movable RAII builders into a container. Section Dicts are done the
     // same way: a fresh DictVal per section, referenced from the root and later mutated in place.
@@ -68,16 +72,16 @@ static Handle parseIni(KiritoVM& vm, const std::string& src) {
             static_cast<DictVal&>(vm.arena().deref(curSectionH)).set(vm.arena(), keyH, valH);
         }
     }
-    return rootH;
+    return Value::adopting(vm, rootH);
 }
 
-static std::vector<Finding> lint(KiritoVM& vm, const std::vector<Handle>& rules, Handle cfgH) {
+static std::vector<Finding> lint(KiritoVM& vm, const std::vector<Value>& rules, Handle cfgH) {
     std::vector<Finding> out;
     RootScope rs(vm);
     Handle cfgR = rs.add(cfgH);
-    for (Handle rH : rules) {
+    for (const Value& rule : rules) {
         std::array<Handle, 1> args{cfgR};
-        Handle resH = rs.add(vm.arena().deref(rH).call(vm, args));
+        Handle resH = rs.add(vm.arena().deref(rule).call(vm, args));
         Value res(vm, resH);
         if (!res.isList())
             throw KiritoError("lint: rule must return a List, got '" + res.typeName() + "'");
@@ -92,10 +96,19 @@ static std::vector<Finding> lint(KiritoVM& vm, const std::vector<Handle>& rules,
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource's fresh Handle is adopted: each rule is a Value kept (and rooted) for the whole program.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
+    auto same = [](const std::vector<Finding>& got, const std::vector<Finding>& want) {
+        if (got.size() != want.size()) return false;
+        for (std::size_t k = 0; k < got.size(); ++k)
+            if (got[k].severity != want[k].severity || got[k].path != want[k].path || got[k].msg != want[k].msg)
+                return false;
+        return true;
+    };
 
     // Rule 1: [server] section must exist and have a port; port must parse to 1..65535.
-    Handle r_port = compile(R"KI(
+    Value r_port = compile(R"KI(
 Function(cfg) -> List:
     var out = []
     if "server" not in cfg:
@@ -115,7 +128,7 @@ Function(cfg) -> List:
 )KI");
 
     // Rule 2: warn if [logging] level is unknown; error if [logging] is missing entirely.
-    Handle r_log = compile(R"KI(
+    Value r_log = compile(R"KI(
 Function(cfg) -> List:
     var out = []
     if "logging" not in cfg:
@@ -132,7 +145,7 @@ Function(cfg) -> List:
 )KI");
 
     // Rule 3: info if a deprecated key is present.
-    Handle r_dep = compile(R"KI(
+    Value r_dep = compile(R"KI(
 Function(cfg) -> List:
     var out = []
     if "server" in cfg and "workers" in cfg["server"]:
@@ -140,7 +153,7 @@ Function(cfg) -> List:
     return out
 )KI");
 
-    std::vector<Handle> rules{r_port, r_log, r_dep};
+    std::vector<Value> rules{r_port, r_log, r_dep};
 
     // ---- a healthy config: no errors, one info from the default-level rule (level omitted) ----
     {
@@ -150,7 +163,7 @@ port = 8080
 
 [logging]
 )INI";
-        Handle cfg = parseIni(vm, ok);
+        Value cfg = parseIni(vm, ok);
         auto f = lint(vm, rules, cfg);
         int errs = 0, warns = 0, infos = 0;
         for (const auto& x : f) {
@@ -161,6 +174,7 @@ port = 8080
         CHECK(errs == 0);
         CHECK(warns == 0);
         CHECK(infos == 1);
+        CHECK(same(f, {{"info", "logging.level", "using default level=info"}}));
     }
 
     // ---- a broken config: bad port + unknown log level + deprecated workers ----
@@ -173,7 +187,7 @@ workers = 8
 [logging]
 level = shout
 )INI";
-        Handle cfg = parseIni(vm, bad);
+        Value cfg = parseIni(vm, bad);
         auto f = lint(vm, rules, cfg);
         bool hasPortErr = false, hasLvlWarn = false, hasDepInfo = false;
         for (const auto& x : f) {
@@ -184,6 +198,10 @@ level = shout
         CHECK(hasPortErr);
         CHECK(hasLvlWarn);
         CHECK(hasDepInfo);
+        // In rule order: port, logging, deprecation.
+        CHECK(same(f, {{"error", "server.port", "out of range: 99999"},
+                       {"warning", "logging.level", "unknown level: shout"},
+                       {"info", "server.workers", "'workers' is deprecated; use 'concurrency'"}}));
     }
 
     // ---- non-integer port ----
@@ -195,38 +213,57 @@ port = eighty
 [logging]
 level = info
 )INI";
-        Handle cfg = parseIni(vm, s);
+        Value cfg = parseIni(vm, s);
         auto f = lint(vm, rules, cfg);
         bool caught = false;
         for (const auto& x : f)
             if (x.severity == "error" && x.msg.find("not an integer") != std::string::npos) caught = true;
         CHECK(caught);
+        CHECK(same(f, {{"error", "server.port", "not an integer: eighty"}}));
     }
 
     // ---- both required sections missing ----
     {
         std::string s = "[other]\nx = 1\n";
-        Handle cfg = parseIni(vm, s);
+        Value cfg = parseIni(vm, s);
         auto f = lint(vm, rules, cfg);
         int missing = 0;
         for (const auto& x : f)
             if (x.severity == "error" && x.msg.find("missing") != std::string::npos) ++missing;
         CHECK(missing == 2);   // server + logging
+        CHECK(same(f, {{"error", "server", "missing [server] section"},
+                       {"error", "logging", "missing [logging] section"}}));
     }
 
     // ---- runtime rule registration + adversarial rule (returns None) ----
     {
-        std::vector<Handle> extra = rules;
+        std::vector<Value> extra = rules;
         extra.push_back(compile("Function(cfg): return None\n"));
         std::string ok = "[server]\nport=1\n[logging]\n";
-        Handle cfg = parseIni(vm, ok);
-        CHECK_THROWS(lint(vm, extra, cfg));   // None fails the isList guard
+        Value cfg = parseIni(vm, ok);
+        CHECK_THROWS_MSG(lint(vm, extra, cfg), "lint: rule must return a List, got 'None'");
     }
 
     // ---- parser error: key outside a section ----
     {
         std::string s = "orphan = 1\n";
-        CHECK_THROWS(parseIni(vm, s));
+        CHECK_THROWS_MSG(parseIni(vm, s), "lint: key/value outside of a section");
+    }
+
+    // ---- parser error: a line that is neither a section, a comment nor key=value ----
+    {
+        std::string s = "[server]\nport 8080\n";
+        CHECK_THROWS_MSG(parseIni(vm, s), "lint: bad line 'port 8080' (expected key=value)");
+    }
+
+    // ---- comments, blank lines and surrounding spaces are ignored; values keep inner text ----
+    {
+        std::string s = "# top\n; also a comment\n  [server]  \n  port   =   443  \n[logging]\nlevel=debug\n";
+        Value cfg = parseIni(vm, s);
+        CHECK(cfg.len() == 2);
+        CHECK(cfg.get("server").get("port").asStringRef("port") == "443");
+        CHECK(cfg.get("logging").get("level").asStringRef("level") == "debug");
+        CHECK(lint(vm, rules, cfg).empty());
     }
 
     return RUN_TESTS();

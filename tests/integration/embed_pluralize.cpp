@@ -19,12 +19,13 @@
 using namespace kirito;
 
 // A locale bundles its two Kirito policy functions with its catalog. The catalog maps a message key
-// (e.g. "files") to a Kirito Dict of {category -> template}, where the template holds a "{n}"
-// placeholder that the formatter fills in.
+// (e.g. "files") to a Kirito Dict of {category -> template}, where the template holds a "{}"
+// placeholder that the formatter fills in. Every Kirito value a Locale keeps outlives the call that made it, so
+// it is a PinnedHandle: a bare Handle member is not a GC root.
 struct Locale {
-    Handle pluralRule;   // Function(n: Integer) -> String
-    Handle formatter;    // Function(template: String, n: Integer) -> String
-    std::unordered_map<std::string, Handle> catalog;  // key -> Dict{category: template}
+    PinnedHandle pluralRule;   // Function(n: Integer) -> String
+    PinnedHandle formatter;    // Function(template: String, n: Integer) -> String
+    std::unordered_map<std::string, PinnedHandle> catalog;  // key -> Dict{category: template}
 };
 
 class Formatter {
@@ -32,7 +33,7 @@ public:
     explicit Formatter(KiritoVM& vm) : vm_(vm) {}
 
     void addLocale(const std::string& name, Handle rule, Handle fmt) {
-        locales_[name] = Locale{rule, fmt, {}};
+        locales_[name] = Locale{PinnedHandle(vm_, rule), PinnedHandle(vm_, fmt), {}};
     }
     // Register a catalog entry from a C++ table of {category, template} pairs.
     void addMessage(const std::string& locale, const std::string& key,
@@ -40,35 +41,30 @@ public:
         Dict d(vm_);
         for (const auto& [cat, tmpl] : variants)
             d.set(cat, Value(vm_, tmpl));
-        locales_.at(locale).catalog[key] = d.handle();
+        locales_.at(locale).catalog[key] = PinnedHandle(d);
     }
 
     // The full pipeline for one message. Throws if the plural rule picks a category the catalog
     // has no variant for — the adversarial path.
     std::string format(const std::string& locale, const std::string& key, int64_t n) {
-        RootScope rs(vm_);
         const Locale& loc = locales_.at(locale);
 
-        // 1) Kirito plural rule → category String.
-        std::array<Handle, 1> ruleArgs{vm_.makeInt(n)};
-        Handle catH = rs.add(vm_.arena().deref(loc.pluralRule).call(vm_, ruleArgs));
-        Value category(vm_, catH);
+        // 1) Kirito plural rule → category String. Value::call roots its arguments and its result.
+        Value category = loc.pluralRule.value().call({n});
         if (!category.isString())
             throw KiritoError("pluralize: plural rule must return a String category, got '" +
                               category.typeName() + "'");
         std::string cat = category.asStringRef("category");
 
         // 2) C++ selects the matching template variant. Missing variant → throw.
-        Value variants(vm_, loc.catalog.at(key));
+        Value variants = loc.catalog.at(key).value();
         if (!variants.has(cat))
             throw KiritoError("pluralize: no message variant for category '" + cat +
                               "' (key '" + key + "', locale '" + locale + "')");
         std::string tmpl = variants.get(cat).asStringRef("template");
 
         // 3) Kirito formatter renders template + count → final String.
-        std::array<Handle, 2> fmtArgs{Value(vm_, tmpl).handle(), vm_.makeInt(n)};
-        Handle outH = rs.add(vm_.arena().deref(loc.formatter).call(vm_, fmtArgs));
-        Value out(vm_, outH);
+        Value out = loc.formatter.value().call({tmpl, n});
         if (!out.isString())
             throw KiritoError("pluralize: formatter must return a String, got '" +
                               out.typeName() + "'");
@@ -82,19 +78,21 @@ private:
 
 int main() {
     KiritoVM vm;
-    auto compile = [&](const char* src) { return vm.runSource(src); };
+    vm.setGcThreshold(1);   // collect at every allocation: a Handle this program forgot to root fails here
+    // runSource returns a fresh, unrooted Handle: adopt it so it survives the next compile.
+    auto compile = [&](const char* src) { return Value::adopting(vm, vm.runSource(src)); };
 
     Formatter fmt(vm);
 
     // --- English: two categories, "one" (n == 1) and "other" (everything else). ---
-    Handle enRule = compile(R"KI(
+    Value enRule = compile(R"KI(
 Function(n) -> String:
     if n == 1:
         return "one"
     return "other"
 )KI");
     // Shared English formatter: fill the "{n}" placeholder with the count via .format().
-    Handle enFmt = compile(R"KI(
+    Value enFmt = compile(R"KI(
 Function(tmpl, n) -> String:
     return tmpl.format(n)
 )KI");
@@ -107,7 +105,7 @@ Function(tmpl, n) -> String:
     // --- Slavic (e.g. Russian/Polish-style): "one"/"few"/"many"/"other" by the last-digit /
     //     last-two-digits rule. n%10==1 & n%100!=11 → one; n%10 in 2..4 & n%100 not in 12..14 →
     //     few; the rest (including 0 and the teens) → many. ---
-    Handle slRule = compile(R"KI(
+    Value slRule = compile(R"KI(
 Function(n) -> String:
     var d = n % 10
     var t = n % 100
@@ -117,8 +115,8 @@ Function(n) -> String:
         return "few"
     return "many"
 )KI");
-    // Slavic formatter built with an f-string instead of .format(), to exercise both paths.
-    Handle slFmt = compile(R"KI(
+    // Slavic formatter built with .replace() instead of .format(), to exercise both paths.
+    Value slFmt = compile(R"KI(
 Function(tmpl, n) -> String:
     return tmpl.replace("{}", String(n))
 )KI");
@@ -135,8 +133,10 @@ Function(tmpl, n) -> String:
     CHECK(fmt.format("en", "files", 5) == "5 files");
     CHECK(fmt.format("en", "files", 42) == "42 files");
     // A count that arrives as a Kirito-computed Integer crosses back via asInt.
-    Value computed(vm, vm.runSource("2 + 3\n"));
+    Value computed = compile("2 + 3\n");
     CHECK(fmt.format("en", "files", computed.asInt("count")) == "5 files");
+    // Counts outside the interned -256..256 range are allocated Integers: they must survive the call too.
+    CHECK(fmt.format("en", "files", 1000000) == "1000000 files");
 
     // ---- Slavic assertions: the classic 1 / 2 / 5 / 21 spread plus the teens exception ----
     CHECK(fmt.format("sl", "files", 1)  == "1 файл");     // one
@@ -147,27 +147,42 @@ Function(tmpl, n) -> String:
     CHECK(fmt.format("sl", "files", 11) == "11 файлов");  // many (teen exception)
     CHECK(fmt.format("sl", "files", 12) == "12 файлов");  // many (teen exception, not few)
     CHECK(fmt.format("sl", "files", 0)  == "0 файлов");   // many
+    CHECK(fmt.format("sl", "files", 111) == "111 файлов");         // many (last two digits 11)
+    CHECK(fmt.format("sl", "files", 1000001) == "1000001 файл");   // one (allocated Integer)
+    CHECK(fmt.format("sl", "files", 1000013) == "1000013 файлов"); // many (teen exception, ends 13)
 
     // ---- adversarial: a plural rule that yields a category the catalog lacks must throw. English
     //      has no "few" variant, so a rule that returns "few" fails the has/get selection. ----
     {
         Formatter bad(vm);
-        Handle brokenRule = compile("Function(n): return \"few\"\n");
+        Value brokenRule = compile("Function(n): return \"few\"\n");
         bad.addLocale("xx", brokenRule, enFmt);
         bad.addMessage("xx", "files", {
             {"one",   "{} file"},
             {"other", "{} files"},
         });
-        CHECK_THROWS(bad.format("xx", "files", 3));
+        CHECK_THROWS_MSG(bad.format("xx", "files", 3),
+                         "pluralize: no message variant for category 'few' (key 'files', locale 'xx')");
     }
 
     // ---- adversarial: a plural rule returning a non-String category throws cleanly ----
     {
         Formatter bad(vm);
-        Handle numRule = compile("Function(n): return n\n");
+        Value numRule = compile("Function(n): return n\n");
         bad.addLocale("yy", numRule, enFmt);
         bad.addMessage("yy", "files", {{"other", "{} files"}});
-        CHECK_THROWS(bad.format("yy", "files", 2));
+        CHECK_THROWS_MSG(bad.format("yy", "files", 2),
+                         "pluralize: plural rule must return a String category, got 'Integer'");
+    }
+
+    // ---- adversarial: a formatter returning a non-String throws cleanly ----
+    {
+        Formatter bad(vm);
+        Value doubleFmt = compile("Function(tmpl, n): return n * 2\n");
+        bad.addLocale("ww", enRule, doubleFmt);
+        bad.addMessage("ww", "files", {{"one", "{} file"}, {"other", "{} files"}});
+        CHECK_THROWS_MSG(bad.format("ww", "files", 1000),
+                         "pluralize: formatter must return a String, got 'Integer'");
     }
 
     return RUN_TESTS();

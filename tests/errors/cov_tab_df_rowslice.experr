@@ -1,1 +1,2 @@
-row slice-assignment (df[a:b] = ...) is not supported
+cov_tab_df_rowslice.ki", line 2, in <module>
+error: uncaught exception: DataFrame: row slice-assignment (df[a:b] = ...) is not supported; assign a column df[name] = ... or use a boolean mask

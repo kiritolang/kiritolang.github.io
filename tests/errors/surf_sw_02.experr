@@ -1,1 +1,1 @@
-a switch can have only one 'default'
+surf_sw_02.ki:7:5: error: a switch can have only one 'default'

@@ -1,1 +1,1 @@
-_bool_ must return a Bool
+bool_dunder_return_string.ki:7:1: error: 'BadBool'._bool_ must return a Bool, got 'String'

@@ -2,9 +2,7 @@ var io = import("io")
 var math = import("math")
 
 # ---- constants ---------------------------------------------------------------------------------
-io.print(math.pi > 3.14 and math.pi < 3.15)
-io.print(math.e > 2.71 and math.e < 2.72)
-io.print(math.tau > 6.28 and math.tau < 6.29)
+io.print(math.pi.repr(), math.e.repr(), math.tau.repr(), math.tau == 2 * math.pi)   # CPython's repr of each
 io.print(math.isinf(math.inf))
 io.print(math.isnan(math.nan))
 
@@ -18,13 +16,14 @@ var domain_thunks = [Function(): return math.sqrt(-1), Function(): return math.l
                      Function(): return math.lgamma(0), Function(): return math.pow(-2, 0.5),
                      Function(): return math.pow(0, -1), Function(): return math.fmod(1, 0),
                      Function(): return math.log(8, 1), Function(): return math.log(8, -2)]
-var draised = 0
-for thunk in domain_thunks:
+# each must throw its own domain error (docs/pages/12-exceptions.md), not some other error
+var raisedwith = Function(thunk):
     try:
-        discard thunk()
+        return "no error: " + String(thunk())
     catch as e:
-        draised = draised + 1
-io.print(draised == 18)                                  # every domain error thrown
+        return String(e)
+for thunk in domain_thunks:
+    io.print(raisedwith(thunk))
 # NaN passes through unchanged, and overflow-to-inf is a range (not domain) condition: neither throws.
 io.print(math.isnan(math.sqrt(math.nan)))
 io.print(math.isnan(math.log(math.nan)))
@@ -52,13 +51,10 @@ io.print(math.trunc(-1.7))         # -1.0 (toward zero)
 io.print(math.trunc(1.7))          # 1.0
 
 # floor/ceil of NaN/inf must throw (cannot fit in Integer)
-var thrown = 0
 for thunk in [Function(): return math.floor(math.nan), Function(): return math.ceil(math.inf), Function(): return math.floor(1e30)]:
-    try:
-        discard thunk()
-    catch as e:
-        thrown = thrown + 1
-io.print(thrown == 3)
+    io.print(raisedwith(thunk))
+# the Integer range ends exactly: -2**63 is a Float that fits, 2**63 is not
+io.print(math.floor(-9223372036854775808.0), raisedwith(Function(): return math.ceil(9223372036854775808.0)))
 
 # ---- fmod sign (sign of dividend) ---------------------------------------------------------------
 io.print(math.fmod(7, 3))       # 1
@@ -94,13 +90,8 @@ io.print(math.factorial(0))      # 1
 io.print(math.factorial(1))      # 1
 io.print(math.factorial(20))      # 2432902008176640000 (largest fitting)
 
-var fraised = 0
 for f in [Function(): return math.factorial(-1), Function(): return math.factorial(21)]:
-    try:
-        discard f()
-    catch as e:
-        fraised = fraised + 1
-io.print(fraised == 2)
+    io.print(raisedwith(f))
 
 # ---- comb / perm ----------------------------------------------------------------------------
 io.print(math.comb(5, 2))        # 10
@@ -113,13 +104,8 @@ io.print(math.perm(5, 10))       # 0
 io.print(math.perm(10, 5))       # 30240
 
 # negatives throw
-var craised = 0
 for f in [Function(): return math.comb(-1, 2), Function(): return math.perm(-1, 2), Function(): return math.comb(5, -1)]:
-    try:
-        discard f()
-    catch as e:
-        craised = craised + 1
-io.print(craised == 3)
+    io.print(raisedwith(f))
 
 # ---- prod ------------------------------------------------------------------------------------
 io.print(math.prod([1, 2, 3, 4]))           # 24 (Integer)

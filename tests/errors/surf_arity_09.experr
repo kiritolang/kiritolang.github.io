@@ -1,1 +1,1 @@
-Point() missing required argument 'y'
+surf_arity_09.ki:6:14: error: Point() missing required argument 'y'

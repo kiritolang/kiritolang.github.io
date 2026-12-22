@@ -1,1 +1,3 @@
+refused: pairs expected Dict, got 'String'
+refused: s expected String, got 'Integer'
 OK

@@ -14,6 +14,7 @@ while spin < 100000:
 var t1 = time.monotonic()
 assert t1 >= t0, "monotonic never goes backwards"
 assert time.perfcounterns() >= 0, "perfcounterns non-negative"
+assert abs(time.timens() / 1000000000 - time.time()) < 5.0, "timens and time read the same clock"
 
 # --- DateTime construction + fields ---
 var dt = time.make(2024, 6, 1, 13, 30, 45)
@@ -26,16 +27,17 @@ assert time.make(2020, 1, 1, 0, 0, 0).timestamp == 1577836800, "timestamp = epoc
 # --- formatting / iso ---
 var s = dt.format("%Y-%m-%d")
 assert s == "2024-06-01", "DateTime.format"
-assert dt.iso() != "", "DateTime.iso is non-empty"
+assert dt.iso() == "2024-06-01T13:30:45" and String(dt) == "DateTime(2024-06-01T13:30:45)", "DateTime.iso / String"
+assert dt.weekday == 6 and dt.yearday == 153, "2024-06-01 is a Saturday (0 = Sunday), day 153 of a leap year"
 
 # --- strptime round-trips with format ---
 var parsed = time.strptime("2024-06-01 13:30:45", "%Y-%m-%d %H:%M:%S")
-assert parsed.year == 2024 and parsed.month == 6 and parsed.day == 1 and parsed.hour == 13, "strptime parses fields"
+assert parsed == dt and parsed.minute == 30 and parsed.second == 45, "strptime parses every field"
 
 # --- arithmetic: add/sub/diff (in seconds) ---
 var a = time.make(2024, 1, 1, 0, 0, 0)
 var b = time.make(2024, 1, 2, 0, 0, 0)
-assert b.diff(a) == 86400.0 or abs(b.diff(a) - 86400.0) < 1.0, "diff is one day in seconds"
+assert b.diff(a) == 86400 and a.diff(b) == -86400 and type(b.diff(a)) == "Integer", "diff is an Integer of seconds, signed"
 
 # --- now() returns a DateTime with a plausible year ---
 var n = time.now()

@@ -1,1 +1,1 @@
-unsupported zlib compression method
+zlib_bad_data.ki:1:34: error: zlib: unsupported zlib compression method
