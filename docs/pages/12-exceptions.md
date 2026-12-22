@@ -282,7 +282,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `type '<T>' is not callable` / `'<Class>' object is not callable` | Calling a non-callable value, or an instance whose class lacks `_call_` | Call a function/class/callable object, or define `_call_` |
-| `type '<T>' is not iterable` / `'<Class>' is not iterable` | A `for` loop over a non-iterable (a call that asks for the elements names itself instead: see [Iteration](#iteration--join--apply)) | Iterate a collection/string/iterator, or define `_iter_` |
+| `type '<T>' is not iterable` / `'<Class>' is not iterable` | A `for` loop over a non-iterable (a call that asks for the elements names itself instead: see [Iteration](#iteration-join-apply)) | Iterate a collection/string/iterator, or define `_iter_` |
 | `'<Class>'._iter_ must return an iterator, got '<T>' — call iter(...) on a collection, or return an object with a _next_ method` | A user `_iter_` returned a bare List/collection instead of an iterator | Return `iter(collection)`, a native iterator (`range`/`map`/…), or a `_next_`-style iterator object |
 | `type '<T>' is not indexable` / `'<Class>' object is not indexable` | `x[i]` on a non-subscriptable value | Index a List/Dict/String/etc., or define `_getitem_` |
 | `type '<T>' does not support item assignment` / `'<Class>' does not support item assignment` | `x[i] = v` on a value that can't be changed by index (a String, a Bytes, a range) | Use a List/Dict, or define `_setitem_` |
