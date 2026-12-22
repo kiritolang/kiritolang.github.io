@@ -20,38 +20,38 @@ All times in milliseconds (mean ± stddev, 10 runs).
 
 | category | workload | Kirito 2.0.0 | Kirito 1.17.1 | Lua 5.1 | Python 3 |
 |---|---|---|---|---|---|
-| recursion | `fib(30)` | 331.5 ± 11.72 | 421.0 ± 6.73 | 45.53 ± 0.60 | 62.74 ± 0.60 |
-| recursion | `ackermann(3,6)` | 37.17 ± 1.65 | 47.17 ± 1.33 | 3.37 ± 0.10 | 18.97 ± 0.60 |
-| loops | `sum_loop` | 180.6 ± 84.37 | 193.8 ± 1.70 | 13.33 ± 0.26 | 46.34 ± 0.66 |
-| loops | `float_loop` | 266.7 ± 10.31 | 342.3 ± 4.43 | 16.48 ± 0.13 | 61.73 ± 0.39 |
-| loops | `nested_loop` | 51.69 ± 1.13 | 70.03 ± 1.88 | 4.40 ± 0.28 | 17.16 ± 1.19 |
-| loops | `collatz` | 310.5 ± 2.61 | 479.8 ± 3.69 | 78.34 ± 0.67 | 105.2 ± 0.77 |
-| loops | `gcd_loop` | 137.5 ± 0.72 | 194.5 ± 3.42 | 22.52 ± 0.07 | 39.55 ± 0.40 |
-| algorithms | `sieve` | 659.2 ± 6.29 | 710.3 ± 9.04 | 58.57 ± 1.12 | 114.1 ± 6.38 |
-| algorithms | `quicksort` | 1329 ± 15.78 | 1353 ± 21.01 | 418.9 ± 2.85 | 193.6 ± 2.98 |
-| algorithms | `matmul_manual` | 337.5 ± 4.55 | 386.0 ± 1.38 | 42.98 ± 0.29 | 84.15 ± 1.52 |
-| lists | `list_build` | 473.1 ± 6.78 | 475.2 ± 1.82 | 52.14 ± 1.21 | 40.20 ± 0.29 |
-| lists | `list_sum` | 803.4 ± 28.30 | 962.1 ± 38.02 | 139.0 ± 0.60 | 290.9 ± 9.91 |
-| lists | `list_sort` | 888.6 ± 29.73 | 945.8 ± 21.57 | 219.4 ± 1.90 | 263.8 ± 3.93 |
-| dicts/sets | `dict_build` | 208.6 ± 3.43 | 241.2 ± 9.20 | 54.84 ± 0.15 | 73.86 ± 0.81 |
-| dicts/sets | `dict_lookup_int` | 155.4 ± 1.14 | 188.0 ± 1.46 | 15.86 ± 0.02 | 57.90 ± 0.62 |
-| dicts/sets | `dict_lookup_str` | 364.3 ± 6.54 | 375.3 ± 3.54 | 212.5 ± 1.49 | 148.1 ± 6.36 |
-| dicts/sets | `set_ops` | 413.6 ± 11.45 | 440.5 ± 4.73 | 34.29 ± 0.23 | 76.07 ± 0.35 |
-| strings | `str_concat` | 146.4 ± 2.07 | 154.2 ± 3.94 | 34.15 ± 0.43 | 21.79 ± 0.11 |
-| strings | `str_split_join` | 100.1 ± 3.49 | 97.11 ± 1.01 | 100.1 ± 0.38 | 18.19 ± 0.15 |
-| strings | `str_search` | 62.97 ± 0.50 | 62.81 ± 0.80 | 84.73 ± 1.00 | 6.29 ± 0.10 |
-| OO | `method_call` | 139.1 ± 2.03 | 206.0 ± 4.66 | 21.21 ± 0.52 | 29.20 ± 0.50 |
-| OO | `attr_rw` | 96.77 ± 1.74 | 102.6 ± 2.07 | 13.61 ± 0.11 | 23.96 ± 0.79 |
-| OO | `object_create` | 177.3 ± 2.40 | 190.8 ± 1.31 | 32.17 ± 1.06 | 34.74 ± 1.00 |
-| OO | `poly_dispatch` | 76.21 ± 0.73 | 117.3 ± 2.52 | 11.03 ± 0.16 | 15.97 ± 0.16 |
-| functional | `map_filter` | 49.11 ± 1.11 | 743.8 ± 9.71 | 5.94 ± 0.18 | 13.10 ± 1.64 |
-| functional | `zip_loop` | 23.55 ± 0.15 | 995.5 ± 14.97 | 4.07 ± 0.05 | 9.99 ± 0.52 |
-| functional | `enumerate_loop` | 24.75 ± 0.39 | 299.2 ± 1.16 | 5.06 ± 0.09 | 11.10 ± 0.92 |
-| functional | `min_key` | 16.65 ± 1.49 | 44.15 ± 1.55 | 6.57 ± 0.30 | 9.20 ± 1.59 |
+| recursion | `fib(30)` | 352.5 ± 9.63 | 415.3 ± 9.08 | 48.00 ± 3.57 | 62.68 ± 0.61 |
+| recursion | `ackermann(3,6)` | 37.25 ± 0.29 | 46.73 ± 0.52 | 3.21 ± 0.05 | 18.58 ± 0.24 |
+| loops | `sum_loop` | 167.8 ± 4.90 | 189.1 ± 4.10 | 13.32 ± 0.29 | 47.00 ± 3.26 |
+| loops | `float_loop` | 258.6 ± 11.22 | 338.2 ± 4.37 | 16.52 ± 0.09 | 64.69 ± 0.53 |
+| loops | `nested_loop` | 63.09 ± 1.42 | 72.24 ± 0.72 | 4.26 ± 0.07 | 17.75 ± 0.24 |
+| loops | `collatz` | 323.2 ± 5.01 | 492.9 ± 18.52 | 78.58 ± 0.77 | 104.8 ± 1.01 |
+| loops | `gcd_loop` | 145.8 ± 1.16 | 194.8 ± 1.11 | 22.91 ± 0.57 | 39.83 ± 0.29 |
+| algorithms | `sieve` | 659.9 ± 4.29 | 715.5 ± 2.73 | 58.34 ± 0.46 | 109.2 ± 1.05 |
+| algorithms | `quicksort` | 1345 ± 9.19 | 1321 ± 14.15 | 417.7 ± 2.91 | 194.1 ± 4.15 |
+| algorithms | `matmul_manual` | 345.2 ± 8.28 | 384.5 ± 2.11 | 43.09 ± 0.24 | 83.37 ± 0.88 |
+| lists | `list_build` | 498.6 ± 94.82 | 473.9 ± 3.95 | 52.45 ± 0.88 | 40.37 ± 1.21 |
+| lists | `list_sum` | 853.4 ± 34.27 | 917.0 ± 5.42 | 139.9 ± 1.78 | 336.9 ± 163.84 |
+| lists | `list_sort` | 846.4 ± 3.51 | 930.3 ± 7.37 | 220.7 ± 3.40 | 252.5 ± 1.71 |
+| dicts/sets | `dict_build` | 213.5 ± 1.88 | 258.7 ± 2.19 | 55.24 ± 0.27 | 73.94 ± 0.90 |
+| dicts/sets | `dict_lookup_int` | 161.2 ± 1.40 | 188.6 ± 0.90 | 15.98 ± 0.19 | 59.05 ± 0.68 |
+| dicts/sets | `dict_lookup_str` | 370.7 ± 5.64 | 382.3 ± 5.50 | 211.4 ± 3.79 | 150.9 ± 18.91 |
+| dicts/sets | `set_ops` | 421.0 ± 3.54 | 450.6 ± 34.94 | 34.39 ± 0.59 | 82.54 ± 17.50 |
+| strings | `str_concat` | 147.3 ± 1.83 | 151.9 ± 0.79 | 33.97 ± 0.24 | 21.66 ± 0.25 |
+| strings | `str_split_join` | 93.41 ± 0.68 | 97.30 ± 1.31 | 99.70 ± 0.49 | 17.89 ± 0.12 |
+| strings | `str_search` | 61.31 ± 0.41 | 64.47 ± 3.70 | 83.94 ± 0.39 | 6.27 ± 0.06 |
+| OO | `method_call` | 142.9 ± 4.31 | 202.9 ± 2.74 | 21.52 ± 1.41 | 29.44 ± 0.16 |
+| OO | `attr_rw` | 104.3 ± 3.40 | 102.9 ± 1.18 | 13.93 ± 0.31 | 23.61 ± 0.20 |
+| OO | `object_create` | 179.7 ± 3.03 | 189.9 ± 1.18 | 31.67 ± 0.19 | 36.13 ± 2.81 |
+| OO | `poly_dispatch` | 76.32 ± 2.43 | 114.5 ± 2.73 | 11.01 ± 0.12 | 16.26 ± 0.26 |
+| functional | `map_filter` | 51.07 ± 1.73 | 733.9 ± 6.26 | 5.95 ± 0.13 | 12.28 ± 0.11 |
+| functional | `zip_loop` | 22.39 ± 0.32 | 961.9 ± 6.91 | 4.14 ± 0.12 | 9.59 ± 0.40 |
+| functional | `enumerate_loop` | 23.83 ± 0.79 | 293.1 ± 8.04 | 5.22 ± 0.46 | 10.64 ± 0.21 |
+| functional | `min_key` | 16.18 ± 0.33 | 42.43 ± 1.00 | 6.69 ± 0.11 | 8.61 ± 0.44 |
 
 `map_filter`, `zip_loop` and `enumerate_loop` improved most because iterating lazily over a container took
 time quadratic in its length in 1.17.1; it is linear now. Their ratio therefore grows with the size of the
-input (here 1000 to 2000 items). Across all 32 workloads of this and the next table, 2.0.0 is 1.60 times
+input (here 1000 to 2000 items). Across all 32 workloads of this and the next table, 2.0.0 is 1.57 times
 faster than 1.17.1 (geometric mean).
 
 ## Class scaling (fixed attribute/method access, N members)
@@ -60,10 +60,10 @@ Access cost is O(1) in every runtime — flat from 1000 to 10000 members.
 
 | workload | N | Kirito 2.0.0 | Kirito 1.17.1 | Lua 5.1 | Python 3 |
 |---|---|---|---|---|---|
-| `class_attr` (400k reads) | 1000 | 57.75 ± 8.88 | 69.46 ± 0.14 | 8.53 ± 0.07 | 31.38 ± 1.82 |
-| `class_attr` (400k reads) | 10000 | 57.13 ± 1.24 | 73.16 ± 2.27 | 12.14 ± 0.68 | 33.10 ± 1.26 |
-| `class_method` (400k calls) | 1000 | 137.3 ± 8.30 | 208.1 ± 1.18 | 18.25 ± 0.19 | 47.37 ± 2.22 |
-| `class_method` (400k calls) | 10000 | 137.9 ± 2.55 | 219.8 ± 7.58 | 19.66 ± 0.16 | 48.52 ± 1.16 |
+| `class_attr` (400k reads) | 1000 | 52.01 ± 0.28 | 67.72 ± 0.66 | 8.52 ± 0.09 | 31.08 ± 0.90 |
+| `class_attr` (400k reads) | 10000 | 55.35 ± 1.36 | 73.23 ± 8.57 | 12.02 ± 1.15 | 34.14 ± 2.22 |
+| `class_method` (400k calls) | 1000 | 137.7 ± 3.90 | 203.8 ± 1.91 | 18.41 ± 0.22 | 45.50 ± 1.07 |
+| `class_method` (400k calls) | 10000 | 142.9 ± 2.44 | 217.3 ± 15.80 | 19.85 ± 0.55 | 49.32 ± 2.17 |
 
 ## Numeric / stdlib workloads (Kirito only)
 

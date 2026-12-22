@@ -37,7 +37,7 @@ Options come before the script name; everything after it belongs to the script.
 | `-w`, `--no-warn` | do not print static-analysis warnings |
 | `--no-inline` | do not inline function calls, to compare step by step; results and tracebacks are the same (an inlined call shows its frame too) |
 | `--gc-stats` | print garbage-collection statistics to stderr at exit |
-| `--gc-threshold N`, `--gc-threshold=N` | collect garbage every `N` allocations instead of adaptively; `1` is a stress test of native code |
+| `--gc-threshold N`, `--gc-threshold=N` | collect garbage every `N` allocations instead of adaptively; `1` is a stress test of native code. The memory values own still triggers collections (every 32 MB), so a huge `N` does not turn collection off |
 | `-v`, `--version` | print the version and exit |
 | `-h`, `--help` | print a summary of the options and exit |
 
