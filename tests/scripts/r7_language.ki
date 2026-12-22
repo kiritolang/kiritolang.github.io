@@ -500,7 +500,7 @@ var warnStderr = Function(src):
     var fh = io.open(TMPDIR + "/r7_warn.ki", "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess(kc.command + [TMPDIR + "/r7_warn.ki"], "", "", 10.0)
+    var res = sys.createprocess(kc.command + [TMPDIR + "/r7_warn.ki"], None, "", 10.0)
     path.remove(TMPDIR + "/r7_warn.ki", missingok = True)
     return res["stderr"]
 
@@ -509,7 +509,7 @@ var warnStderrNoWarn = Function(src):
     var fh = io.open(TMPDIR + "/r7_warn.ki", "w")
     fh.write(src)
     fh.close()
-    var res = sys.createprocess(kc.command + ["-w", TMPDIR + "/r7_warn.ki"], "", "", 10.0)
+    var res = sys.createprocess(kc.command + ["-w", TMPDIR + "/r7_warn.ki"], None, "", 10.0)
     path.remove(TMPDIR + "/r7_warn.ki", missingok = True)
     return res["stderr"]
 

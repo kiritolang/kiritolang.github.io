@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <string>
 
+#include "wide_compat.hpp"   // the system's text for an error code (Windows)
+
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
@@ -49,7 +51,7 @@ inline int lastErrorCode() { return ::WSAGetLastError(); }
 inline void setLastErrorCode(int code) { ::WSASetLastError(code); }
 inline constexpr int kConnectPending = WSAEWOULDBLOCK;
 inline constexpr int kTimedOut = WSAETIMEDOUT;
-inline std::string lastError() { return "winsock error " + std::to_string(::WSAGetLastError()); }
+inline std::string lastError() { return widecompat::systemErrorText(static_cast<DWORD>(::WSAGetLastError())); }
 // True when the last socket call stalled: a send, recv or accept that SO_RCVTIMEO/SO_SNDTIMEO stopped
 // (Windows reports WSAETIMEDOUT) or that a non-blocking socket could not finish at once.
 inline bool lastErrorIsStall() {
@@ -105,9 +107,19 @@ inline long long sendBytes(socket_t s, const char* buf, std::size_t n) {
     if (n > kIoChunk) n = kIoChunk;
     return static_cast<long long>(::send(s, buf, static_cast<int>(n), MSG_NOSIGNAL));
 }
+// A datagram longer than the buffer: Winsock fills the buffer, drops the rest and fails with WSAEMSGSIZE, where POSIX
+// returns the cut datagram. Report it the POSIX way, so that on every system what does not fit is lost.
+inline long long cutDatagram(long long got, std::size_t n) {
+#if defined(_WIN32)
+    if (got == SOCKET_ERROR && ::WSAGetLastError() == WSAEMSGSIZE) return static_cast<long long>(n);
+#else
+    (void)n;
+#endif
+    return got;
+}
 inline long long recvBytes(socket_t s, char* buf, std::size_t n) {
     if (n > kIoChunk) n = kIoChunk;
-    return static_cast<long long>(::recv(s, buf, static_cast<int>(n), 0));
+    return cutDatagram(static_cast<long long>(::recv(s, buf, static_cast<int>(n), 0)), n);
 }
 
 // Datagram send/recv. Same int/size_t normalization as sendBytes/recvBytes; a datagram never
@@ -118,7 +130,7 @@ inline long long sendTo(socket_t s, const char* buf, std::size_t n, const sockad
 }
 inline long long recvFrom(socket_t s, char* buf, std::size_t n, sockaddr* from, socklen_t* fromlen) {
     if (n > kIoChunk) n = kIoChunk;
-    return static_cast<long long>(::recvfrom(s, buf, static_cast<int>(n), 0, from, fromlen));
+    return cutDatagram(static_cast<long long>(::recvfrom(s, buf, static_cast<int>(n), 0, from, fromlen)), n);
 }
 
 // Whether the socket has a peer: getpeername succeeds only on a connected socket.
@@ -260,7 +272,7 @@ inline constexpr int kSocketPairFamily = AF_UNIX;
 #endif
 #if defined(_WIN32)
 inline bool socketPair(int type, socket_t out[2]) {
-    if (type != SOCK_STREAM) return false;
+    if (type != SOCK_STREAM) { setLastErrorCode(WSAESOCKTNOSUPPORT); return false; }
     startup();
     socket_t listener = ::socket(AF_INET, SOCK_STREAM, 0);
     if (!isValid(listener)) return false;

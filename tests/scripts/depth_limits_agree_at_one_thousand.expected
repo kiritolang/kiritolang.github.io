@@ -9,5 +9,5 @@
 1001 levels
   == maximum comparison recursion depth exceeded (cyclic structure?) / < maximum comparison recursion depth exceeded (cyclic structure?) / in maximum comparison recursion depth exceeded (cyclic structure?)
   String structure too deeply nested to stringify
-  json.dumps structure too deeply nested to serialize to JSON / json.parse JSON parse error: nesting too deep
+  json.dumps structure too deeply nested to serialize to JSON / json.parse JSON parse error: nesting too deep at byte 1000
 round trip at 1000: True 2001

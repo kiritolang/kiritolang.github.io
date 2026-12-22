@@ -23,6 +23,6 @@ café
 "\u0001\u001f"
 "a\u0000b"
 3
-JSON parse error: expected string key
-JSON parse error: unexpected end of input
+JSON parse error: expected string key at byte 1
+JSON parse error: unexpected end of input at byte 6
 cannot serialize a cyclic structure to JSON

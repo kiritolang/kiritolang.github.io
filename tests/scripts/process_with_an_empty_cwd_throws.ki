@@ -1,0 +1,19 @@
+# createprocess and shell with cwd = "" ran the program in this process's directory, as if no cwd were given: an
+# empty name is no directory, and it throws as a missing one does. None still means this process's directory.
+var io = import("io")
+var sys = import("sys")
+var path = import("path")
+var program = [path.executable, "--version"]
+for run in [Function(cwd): return sys.createprocess(program, cwd = cwd), Function(cwd): return sys.shell("\"" + path.executable + "\" --version", cwd = cwd)]:
+    try:
+        discard run("")
+        io.print("ran with cwd \"\"")
+    catch as e:
+        io.print(e)
+    io.print(run(None)["code"], run(path.getcwd())["code"])
+# The other checks of cwd come first: its type, then a NUL.
+for bad in [5, "a\0b"]:
+    try:
+        discard sys.createprocess(program, cwd = bad)
+    catch as e:
+        io.print(e)

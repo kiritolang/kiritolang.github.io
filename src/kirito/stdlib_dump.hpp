@@ -103,7 +103,9 @@ public:
     bool atEnd() const { return pos_ == s_.size(); }   // all input consumed?
 
 private:
-    void need(std::size_t n) { if (pos_ + n > s_.size()) throw KiritoError("truncated dump data"); }
+    // `pos_ <= s_.size()` always, so the subtraction cannot wrap; `pos_ + n` could, on 32 bits, for a length
+    // field of up to 2^32 - 1 (it then passed, and the read moved the position back).
+    void need(std::size_t n) { if (n > s_.size() - pos_) throw KiritoError("truncated dump data"); }
     const std::string& s_;
     std::size_t pos_ = 0;
 };

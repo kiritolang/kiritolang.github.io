@@ -85,9 +85,9 @@ writelines [None, '\x00BCxAc']
 writelines-int ERR writelines: argument must be iterable, got 'Integer'
 writelines-bad ERR writelines expects a String or Bytes
 write-int ERR BytesIO.write expects a String or Bytes
-init-bytes ERR BytesIO expects a byte String
-init-int ERR BytesIO expects a byte String
-init-none ERR BytesIO expects a byte String
+init-bytes BytesIO(2 bytes)
+init-int ERR BytesIO initial must be a String or Bytes, got 'Integer'
+init-none ERR BytesIO initial must be a String or Bytes, got 'None'
 init-2 ERR BytesIO() takes at most 1 positional argument(s) but 2 given
 init-kw zz
 iter ERR List() argument must be iterable, got 'BytesIO'

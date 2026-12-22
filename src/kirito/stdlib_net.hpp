@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <sstream>
+#include <tuple>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -401,6 +402,22 @@ inline std::size_t schemeLength(const std::string& url) {
 }
 
 // An http://host[:port]/path?query URL, taken apart for a request; `path` includes the query.
+// Split an authority's `host[:port]` (no user name). An IPv6 literal is bracketed (`[::1]:8080`) and keeps its
+// brackets here; the optional `:port` follows the `]`. A bare host splits on its first colon. (Without the
+// bracket case the first ':' of an IPv6 address would be taken for the port separator.) A `[` without its `]`,
+// or anything but `:port` after the `]`, throws naming `url`: dropping it would change the address.
+inline std::pair<std::string, std::string> splitHostPort(const std::string& hostport, const std::string& url) {
+    if (hostport.empty() || hostport.front() != '[') {
+        const std::size_t colon = hostport.find(':');
+        return {hostport.substr(0, colon), colon == std::string::npos ? "" : hostport.substr(colon + 1)};
+    }
+    const std::size_t rb = hostport.find(']');
+    if (rb == std::string::npos) throw KiritoError("malformed IPv6 URL (missing ']'): " + url);
+    if (rb + 1 < hostport.size() && hostport[rb + 1] != ':')
+        throw KiritoError("malformed IPv6 URL (junk after ']'): " + url);
+    return {hostport.substr(0, rb + 1), rb + 1 < hostport.size() ? hostport.substr(rb + 2) : ""};
+}
+
 struct Url {
     std::string host, path;
     int port = 80;
@@ -427,23 +444,8 @@ inline Url parseUrl(const std::string& url) {
         throw KiritoError("URL contains a user name: pass it in the 'auth' option instead");
     u.path = rest.substr(authorityEnd);
     if (u.path.empty() || u.path[0] == '?') u.path.insert(0, "/");
-    std::string portStr;
-    // An IPv6 literal is bracketed (http://[::1]:8080/path); the optional :port follows the ']'. A
-    // bare host:port splits on the single colon. (Without the bracket case, the first ':' of an IPv6
-    // address would be mistaken for the port separator.)
-    if (!hostport.empty() && hostport.front() == '[') {
-        std::size_t rb = hostport.find(']');
-        if (rb == std::string::npos) throw KiritoError("malformed IPv6 URL (missing ']'): " + url);
-        u.host = hostport.substr(1, rb - 1);
-        if (rb + 1 < hostport.size()) {
-            if (hostport[rb + 1] != ':') throw KiritoError("malformed IPv6 URL (junk after ']'): " + url);
-            portStr = hostport.substr(rb + 2);
-        }
-    } else {
-        std::size_t colon = hostport.find(':');
-        u.host = hostport.substr(0, colon);
-        if (colon != std::string::npos) portStr = hostport.substr(colon + 1);
-    }
+    auto [host, portStr] = splitHostPort(hostport, url);
+    u.host = host.empty() || host.front() != '[' ? host : host.substr(1, host.size() - 2);
     if (!portStr.empty()) {
         // Validate explicitly so a non-numeric/out-of-range port gives a clear error rather than a raw
         // std::stoi exception ("stoi") or silent truncation.
@@ -525,20 +527,7 @@ inline UrlParts splitUrl(const std::string& url) {
     // userinfo from hostname/port). The authority host is everything after the LAST '@'.
     std::size_t at = hostport.rfind('@');
     if (at != std::string::npos) hostport = hostport.substr(at + 1);
-    // IPv6 literals are bracketed: `[::1]:8080`. Keep the brackets in `host`; the port (if any)
-    // is the `:NNNN` after `]`. Without this the plain `find(':')` would split the address itself.
-    if (!hostport.empty() && hostport[0] == '[') {
-        std::size_t rb = hostport.find(']');
-        if (rb != std::string::npos) {
-            p.host = hostport.substr(0, rb + 1);
-            if (rb + 1 < hostport.size() && hostport[rb + 1] == ':')
-                p.port = hostport.substr(rb + 2);
-            return p;
-        }
-    }
-    std::size_t colon = hostport.find(':');
-    if (colon == std::string::npos) { p.host = hostport; }
-    else { p.host = hostport.substr(0, colon); p.port = hostport.substr(colon + 1); }
+    std::tie(p.host, p.port) = splitHostPort(hostport, url);
     return p;
 }
 
@@ -674,6 +663,38 @@ inline std::string decodeBody(const std::string& body, const std::string& enc) {
     return body;
 }
 
+inline std::string trimmed(const std::string& s) {
+    const std::size_t first = s.find_first_not_of(" \t");
+    return first == std::string::npos ? "" : s.substr(first, s.find_last_not_of(" \t") + 1 - first);
+}
+
+// Undo the codings a Transfer-Encoding or Content-Encoding value lists (`gzip, deflate`), the last applied first.
+// `chunked` is the framing (frameBody) and `identity` changes nothing. A coding we recognise but cannot decode
+// (corrupt / truncated compressed data) is a real failure: it throws rather than hand back still-compressed
+// bytes as if they were the body. A coding we do not know at all is not a failure: the body is returned as that
+// coding left it, and the codings applied before it stay too.
+inline std::string undoCodings(std::string body, const std::string& codings, const char* header) {
+    std::vector<std::string> list;
+    for (std::size_t at = 0; at <= codings.size();) {
+        const std::size_t comma = std::min(codings.find(',', at), codings.size());
+        std::string coding = asciiLower(trimmed(codings.substr(at, comma - at)));
+        if (!coding.empty()) list.push_back(std::move(coding));
+        at = comma + 1;
+    }
+    for (auto coding = list.rbegin(); coding != list.rend(); ++coding) {
+        if (*coding == "chunked" || *coding == "identity") continue;
+        if (*coding != "gzip" && *coding != "x-gzip" && *coding != "deflate") break;
+        if (body.empty()) continue;
+        try {
+            body = decodeBody(body, *coding);
+        } catch (const std::exception& e) {
+            throw KiritoError(std::string("HTTP response body: could not decode ") + header + " '" + *coding + "' (" +
+                              e.what() + ")");
+        }
+    }
+    return body;
+}
+
 // A parsed HTTP response.
 struct HttpResult {
     int status = 0;
@@ -695,11 +716,6 @@ struct RawResponse {
     std::string bytes;
     bool properlyClosed = true;
 };
-
-inline std::string trimmed(const std::string& s) {
-    const std::size_t first = s.find_first_not_of(" \t");
-    return first == std::string::npos ? "" : s.substr(first, s.find_last_not_of(" \t") + 1 - first);
-}
 
 // Parse a status line and the header lines after it. Both are text a String will hold, so they must be UTF-8, which
 // is checked before any of it reaches a message: `url` names the server in that error.
@@ -775,21 +791,8 @@ inline HttpResult parseRaw(const RawResponse& raw, bool head, const std::string&
     if (head || r.status == 101 || r.status == 204 || r.status == 304) return r;
     std::string body = raw.bytes.substr(at);
     body = frameBody(r, std::move(body), raw.properlyClosed);
-    std::string enc = asciiLower(r.header("content-encoding"));
-    if (!enc.empty() && !body.empty()) {
-        // A Content-Encoding we recognise but cannot decode (corrupt / truncated compressed data) is a
-        // real failure: surface it as a clear, catchable error rather than silently handing back the
-        // still-compressed bytes as if they were the decoded body — a caller processing that garbage as
-        // valid data is the exact silent-degradation footgun to avoid. (An encoding we don't handle at
-        // all is not a failure: decodeBody returns the body unchanged for it.)
-        try {
-            body = decodeBody(body, enc);
-        } catch (const std::exception& e) {
-            throw KiritoError("HTTP response body: could not decode Content-Encoding '" + enc + "' (" +
-                              e.what() + ")");
-        }
-    }
-    r.body = std::move(body);
+    body = undoCodings(std::move(body), r.header("transfer-encoding"), "Transfer-Encoding");
+    r.body = undoCodings(std::move(body), r.header("content-encoding"), "Content-Encoding");
     return r;
 }
 

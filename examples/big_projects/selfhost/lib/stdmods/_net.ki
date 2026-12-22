@@ -178,6 +178,19 @@ var withQuery = Function(url, query):
     var base = url.split("#", 1)[0]
     return base + ("&" if "?" in base else "?") + query + url[len(base):]
 
+# [host, port] of an authority without its user name. An IPv6 address keeps its brackets, and its colons do not
+# start a port; a `[` without `]`, or anything but `:port` after the `]`, throws naming `url`.
+var splitHostPort = Function(authority, url):
+    if authority[:1] != "[":
+        var host = authority.split(":", 1)[0]
+        return [host, authority[len(host) + 1:]]
+    var end = authority.find("]")
+    if end < 0:
+        throw "malformed IPv6 URL (missing ']'): " + url
+    if authority[end + 1:end + 2] not in ["", ":"]:
+        throw "malformed IPv6 URL (junk after ']'): " + url
+    return [authority[:end + 1], authority[end + 2:]]
+
 # Throws unless `url` is a well-formed http:// or https:// URL; returns [whether it is https, the host].
 var checkUrl = Function(url):
     if any(map(Function(c): return ord(c) <= 32 or ord(c) == 127, url)):
@@ -190,16 +203,9 @@ var checkUrl = Function(url):
         authority = authority.split(end, 1)[0]
     if "@" in authority:
         throw "URL contains a user name: pass it in the 'auth' option instead"
-    var host = authority.split(":", 1)[0]
-    var port = authority[len(host) + 1:]
-    if authority[:1] == "[":              # an IPv6 address
-        var end = authority.find("]")
-        if end < 0:
-            throw "malformed IPv6 URL (missing ']'): " + url
-        host = authority[1:end]
-        if authority[end + 1:end + 2] not in ["", ":"]:
-            throw "malformed IPv6 URL (junk after ']'): " + url
-        port = authority[end + 2:]
+    var host, port = splitHostPort(authority, url)
+    if host[:1] == "[":
+        host = host[1:-1]
     if port != "":
         if not all(map(Function(c): return c >= "0" and c <= "9", port)):
             throw "invalid port in URL '" + url + "': '" + port + "'"

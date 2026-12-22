@@ -257,7 +257,7 @@ with io.BytesIO("ctx") as bcm:
     assert bcm.read() == "ctx"
 
 # BytesIO constructor arg must be a byte String
-assert "BytesIO expects a byte String" in emsg(Function(): return io.BytesIO(123))
+assert "BytesIO initial must be a String or Bytes, got 'Integer'" in emsg(Function(): return io.BytesIO(123))
 
 # ============================================================================
 # io — console streams with a stream= redirect (no real stdout side effects)

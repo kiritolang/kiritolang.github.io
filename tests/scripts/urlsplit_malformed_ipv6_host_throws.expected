@@ -1,0 +1,25 @@
+http://[::1]junk:1/x -> malformed IPv6 URL (junk after ']'): http://[::1]junk:1/x
+   request: malformed IPv6 URL (junk after ']'): http://[::1]junk:1/x
+http://[::1]x -> malformed IPv6 URL (junk after ']'): http://[::1]x
+   request: malformed IPv6 URL (junk after ']'): http://[::1]x
+[::1]]:5 -> malformed IPv6 URL (junk after ']'): [::1]]:5
+   request: URL must start with http:// or https://
+http://[::1/x -> malformed IPv6 URL (missing ']'): http://[::1/x
+   request: malformed IPv6 URL (missing ']'): http://[::1/x
+http://[ -> malformed IPv6 URL (missing ']'): http://[
+   request: malformed IPv6 URL (missing ']'): http://[
+//[fe80::1%25eth0 ->    //[fe80::1%25eth0  
+   request: URL must start with http:// or https://
+http://u@[::1]?q -> http [::1]   q 
+   request: URL contains a user name: pass it in the 'auth' option instead
+http://[::1]:8080/p?q#f -> http [::1] 8080 /p q f
+http://[::1] -> http [::1]    
+http://[::1]: -> http [::1]    
+https://user:pw@[fe80::1%25eth0]:1/ -> https [fe80::1%25eth0] 1 /  
+http://[]:5 -> http [] 5   
+http://h:1junk/x -> http h 1junk /x  
+http://h: -> http h    
+ftp://[::1]:21 -> ftp [::1] 21   
+[::1]:5/p ->  [::1] 5 /p  
+example.com:80/p ->  example.com 80 /p  
+http://h/[x] -> http h  /[x]  

@@ -1,0 +1,27 @@
+# BytesIO holds up to 256 MiB, also when the content comes from the initial String: one byte over the
+# cap throws, as a write past it does (an oversized initial String used to be taken whole). The initial content is
+# a String's UTF-8 bytes or a Bytes as it is (a Bytes used to be refused); anything else names its type.
+var io = import("io")
+var full = "a" * (256 * 1024 * 1024)
+try:
+    discard io.BytesIO(full + "a")
+    io.print("accepted 256 MiB + 1")
+catch as e:
+    io.print("256 MiB + 1:", e)
+full = None
+var b = io.BytesIO("é")
+io.print(len(b), b.tell(), b.getvalue())
+var raw = io.BytesIO(Bytes([0, 255, 10, 104]))
+io.print(len(raw), raw.tell(), raw.readbytes(2), raw.readline(), raw.read())
+raw.seek(0, 2)
+io.print(raw.write(Bytes([33])), raw.size(), io.BytesIO(initial = Bytes([])).size())
+io.print(io.BytesIO(Bytes([195, 169])).getvalue(), io.BytesIO("é".encode()).read(1))
+try:
+    discard io.BytesIO(Bytes([255])).getvalue()
+catch as e:
+    io.print(e)
+for bad in [5, None, ["a"], 1.5]:
+    try:
+        discard io.BytesIO(bad)
+    catch as e:
+        io.print(e)

@@ -1,0 +1,10 @@
+256 MiB + 1: BytesIO too large
+2 0 é
+4 0 b'\x00\xff'  h
+1 5 0
+é é
+'utf-8' codec can't decode BytesIO at byte 0: invalid UTF-8 byte sequence
+BytesIO initial must be a String or Bytes, got 'Integer'
+BytesIO initial must be a String or Bytes, got 'None'
+BytesIO initial must be a String or Bytes, got 'List'
+BytesIO initial must be a String or Bytes, got 'Float'

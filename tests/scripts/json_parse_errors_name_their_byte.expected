@@ -1,0 +1,37 @@
+JSON parse error: unexpected end of input at byte 0
+JSON parse error: unexpected end of input at byte 3
+JSON parse error: unexpected end of input at byte 3
+JSON parse error: unexpected character 'x' at byte 0
+JSON parse error: unexpected character 'é' at byte 0
+JSON parse error: unexpected character '😀' at byte 0
+JSON parse error: expected ',' or ']' at byte 3
+JSON parse error: expected ':' at byte 5
+JSON parse error: expected string key at byte 1
+JSON parse error: expected string key at byte 8
+JSON parse error: expected ',' or '}' at byte 8
+JSON parse error: invalid literal at byte 0
+JSON parse error: invalid literal at byte 0
+JSON parse error: invalid literal at byte 0
+JSON parse error: invalid literal at byte 0
+JSON parse error: unterminated string at byte 0
+JSON parse error: unterminated string at byte 7
+JSON parse error: bad escape at byte 2
+JSON parse error: bad escape at byte 1
+JSON parse error: bad \u escape at byte 1
+JSON parse error: invalid \u escape (expected hex digits) at byte 1
+JSON parse error: bad \u escape at byte 9
+JSON parse error: invalid number at byte 0
+JSON parse error: trailing characters after JSON value at byte 3
+JSON parse error: trailing characters after JSON value at byte 4
+JSON parse error: unexpected end of input at byte 1
+JSON parse error: unexpected character U+0001 at byte 0
+JSON parse error: unexpected character U+007F at byte 1
+JSON parse error: unexpected character '+' at byte 0
+JSON parse error: invalid literal at byte 11
+JSON parse error: bad escape at byte 3
+JSON parse error: trailing characters after JSON value at byte 7
+JSON parse error: invalid number at byte 0
+JSON parse error: invalid number at byte 1
+JSON parse error: nesting too deep at byte 1000
+JSON parse error: nesting too deep at byte 1000
+JSON parse error: unexpected character ']' at byte 6

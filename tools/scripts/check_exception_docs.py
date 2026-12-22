@@ -44,7 +44,7 @@ ERROR_TYPES = {
 
 # Helpers that throw a message they are given: name -> (index of the message argument, how it is thrown).
 CARRIERS = {
-    "fail": (0, "JSON parse error: {}"),
+    "fail": (0, "JSON parse error: {} at byte " + WILD),
     "sslError": (0, "{}" + WILD),
     "invokeOp": (4, "{}"),
     "rootedIterate": (3, "{}, got '" + WILD + "'"),

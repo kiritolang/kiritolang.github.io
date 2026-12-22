@@ -1,0 +1,62 @@
+# A Content-Encoding (or Transfer-Encoding) that lists several codings, `deflate, gzip`, was not decoded at all:
+# the client compared the whole value with `gzip` and handed back the compressed bytes as the body. Each coding is
+# undone, the last applied first; `identity` changes nothing; an unknown coding (`br`) stays, with those applied
+# before it, and a damaged layer throws naming its coding.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+var gzip = import("gzip")
+var zlib = import("zlib")
+
+# Answers each connection with the reply of that name, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            request = request + c.recv().decode()
+        target = request.split(" ")[1]
+        discard c.send(replies.get(target[1 :], "HTTP/1.1 200 OK\r\n\r\n".encode()))
+        c.close()
+
+var reply = Function(headers, body):
+    return ("HTTP/1.1 200 OK\r\n" + headers + "Content-Length: " + String(len(body)) + "\r\n\r\n").encode() + body
+
+if argmain:
+    var text = "héllo, codings".encode()
+    var chunk = Function(body): return (hex(len(body))[2:] + "\r\n").encode() + body + "\r\n0\r\n\r\n".encode()
+    var replies = {
+        "gzip-gzip": reply("Content-Encoding: gzip, gzip\r\n", gzip.compress(gzip.compress(text))),
+        "deflate-gzip": reply("Content-Encoding: deflate,gzip\r\n", gzip.compress(zlib.compress(text))),
+        "gzip-deflate-raw": reply("Content-Encoding: GZIP , Deflate\r\n", zlib.deflate(gzip.compress(text))),
+        "identity-gzip": reply("Content-Encoding: identity, gzip, identity\r\n", gzip.compress(text)),
+        "empty-items": reply("Content-Encoding: , gzip,,\r\n", gzip.compress(text)),
+        "single": reply("Content-Encoding: gzip\r\n", gzip.compress(text)),
+        "unknown-last": reply("Content-Encoding: gzip, br\r\n", gzip.compress(text)),
+        "unknown-first": reply("Content-Encoding: br, gzip\r\n", gzip.compress(text)),
+        "damaged-inner": reply("Content-Encoding: deflate, gzip\r\n", gzip.compress("not zlib".encode())),
+        "transfer-gzip-chunked": ("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n").encode() + chunk(gzip.compress(text)),
+        "transfer-and-content": ("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nContent-Encoding: deflate\r\n\r\n").encode() + chunk(gzip.compress(zlib.compress(text))),
+        "transfer-damaged": ("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n").encode() + chunk("plain".encode())}
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1]) + "/"
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    for name in replies:
+        try:
+            var body = net.get(base + name).content
+            if body == text:
+                io.print(name, "decoded:", body.decode())
+            elif body == gzip.compress(text):
+                io.print(name, "still gzip")
+            else:
+                io.print(name, "other", body)
+        catch as e:
+            io.print(name, "throws", e)
+    discard net.get(base + "quit")
+    server.join()

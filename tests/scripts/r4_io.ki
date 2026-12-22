@@ -432,7 +432,7 @@ assert bx.read() == "bc", "BytesIO read works again after seeking back in range"
 n = n + 1
 assert throws(Function(): return io.BytesIO(123)), "BytesIO(non-String) throws"
 n = n + 1
-assert throws(Function(): return io.BytesIO(Bytes([1, 2]))), "BytesIO(Bytes) throws (initial must be a String)"
+assert io.BytesIO(Bytes([1, 2])).readbytes() == Bytes([1, 2]), "BytesIO(Bytes) holds the bytes as they are"
 var bWrite = io.BytesIO()
 n = n + 1
 assert throws(Function(): return bWrite.write(42)), "BytesIO.write(non-String/Bytes) throws"

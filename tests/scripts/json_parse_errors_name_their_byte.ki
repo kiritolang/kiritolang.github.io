@@ -1,0 +1,21 @@
+# Every json.parse error ends with `at byte <n>`: <n> counts the bytes of the UTF-8 text from 0, so a character
+# outside ASCII before the error counts its 2 to 4 bytes. An unexpected character is shown, a control character as
+# U+00XX. A string error points at its opening quote or at its escape's backslash, nesting at the bracket too deep.
+var io = import("io")
+var json = import("json")
+var cases = [
+    "", "   ", "[1,", "x", "é", "😀", "[1 2]", "{\"a\" 1}", "{1: 2}", "{\"a\": 1,}", "{\"a\": 1 \"b\": 2}",
+    "tru", "nul", "NaX", "Inf", "\"abc", "[\"é\", \"x", "\"a\\q\"", "\"\\", "\"\\u12\"", "\"\\u12zz\"", "\"é\\uD800\\u12\"",
+    "-.5", "[1]x", "[1] ]", "\t", chr(1), "[" + chr(127) + "]", "+1", "{\"é😀\": nul}", "\"é\\x\"", "[\"é\"] é", "-", "[-]",
+    "[" * 1001, "[" * 1000 + "{"]
+for text in cases:
+    try:
+        discard json.parse(text)
+        io.print("parsed", text)
+    catch as e:
+        io.print(String(e))
+# r.json() of an HTTP response and json.loads use the same parser: the alias says the same.
+try:
+    discard json.loads("[1, 2,]")
+catch as e:
+    io.print(String(e))

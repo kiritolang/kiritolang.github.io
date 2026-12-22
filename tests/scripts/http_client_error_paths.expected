@@ -11,7 +11,7 @@ unknown attribute throws: type 'Response' has no attribute 'nope'
 repeated header, line without colon [{'X-A': '1', 'x-a': '2', 'Content-Length': '0'}, '1', '1', None, 7]
 header() without a name throws: header() missing required argument 'name'
 json {'a': [1, 2]}
-bad json throws: JSON parse error: expected string key
+bad json throws: JSON parse error: expected string key at byte 1
 -- framing
 two Content-Lengths throws: HTTP response: invalid Content-Length '4'
 the same Content-Length twice abc

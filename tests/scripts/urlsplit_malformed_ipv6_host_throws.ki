@@ -1,0 +1,21 @@
+# urlsplit dropped what followed an IPv6 host's `]` unless it was `:port` (`http://[::1]junk:1/x` gave the host
+# `[::1]` and no port), and split a `[` without its `]` at its first colon. Both throw now, with the message a
+# request gives for the same URL: urlsplit and the HTTP client split an authority in one place.
+var io = import("io")
+var net = import("net")
+var show = Function(url):
+    try:
+        var d = net.urlsplit(url)
+        io.print(url, "->", d["scheme"], d["host"], d["port"], d["path"], d["query"], d["fragment"])
+    catch as e:
+        io.print(url, "->", e)
+for url in ["http://[::1]junk:1/x", "http://[::1]x", "[::1]]:5", "http://[::1/x", "http://[", "//[fe80::1%25eth0", "http://u@[::1]?q"]:
+    show(url)
+    try:
+        discard net.get(url, {"timeout": 1})
+    catch as e:
+        io.print("   request:", e)
+# Well-formed hosts are unchanged: brackets kept, the port as written (empty, or text that is no number).
+for url in ["http://[::1]:8080/p?q#f", "http://[::1]", "http://[::1]:", "https://user:pw@[fe80::1%25eth0]:1/", "http://[]:5",
+            "http://h:1junk/x", "http://h:", "ftp://[::1]:21", "[::1]:5/p", "example.com:80/p", "http://h/[x]"]:
+    show(url)

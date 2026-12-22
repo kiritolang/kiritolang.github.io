@@ -1,0 +1,30 @@
+['\\g<1', '---'] bad replacement: unterminated \g<...>
+['\\g<1', 'ab-c'] bad replacement: unterminated \g<...>
+['\\g<1>', '---', '---']
+['\\g<1>', 'ab-c', 'ab-c']
+['\\2', '---'] invalid group reference 2 in replacement template
+['\\2', 'ab-c'] invalid group reference 2 in replacement template
+['\\g<nope>', '---'] bad replacement: no group named 'nope'
+['\\g<nope>', 'ab-c'] bad replacement: no group named 'nope'
+['\\g', '---'] bad replacement: expected '<' after \g
+['\\g', 'ab-c'] bad replacement: expected '<' after \g
+['\\g<>', '---'] bad replacement: no group named ''
+['\\g<>', 'ab-c'] bad replacement: no group named ''
+['\\g<99999999999999999999>', '---'] bad replacement: invalid group reference '99999999999999999999'
+['\\g<99999999999999999999>', 'ab-c'] bad replacement: invalid group reference '99999999999999999999'
+['x\\', '---'] bad replacement: trailing backslash
+['x\\', 'ab-c'] bad replacement: trailing backslash
+['\\g<-1>', '---'] bad replacement: no group named '-1'
+['\\g<-1>', 'ab-c'] bad replacement: no group named '-1'
+['\\g<0>', '---', '---']
+['\\g<0>', 'ab-c', 'ab-c']
+['[\\1]', '---', '---']
+['[\\1]', 'ab-c', '[a][b]-[c]']
+['\\g<word>|\\\\|\\n|\\.', '---', '---']
+['\\g<word>|\\\\|\\n|\\.', 'ab-c', 'a|\\|\n|.b|\\|\n|.-c|\\|\n|.']
+['\\00', '---', '---']
+['\\00', 'ab-c', 'ab-c']
+compiled [''] invalid group reference 3 in replacement template
+compiled ['abc'] invalid group reference 3 in replacement template
+abc
+sub string expected String, got 'Integer'

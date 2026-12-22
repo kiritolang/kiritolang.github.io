@@ -278,7 +278,7 @@ var _NATIVE_SIGS = {"Integer": "Integer(x) -> Integer", "Float": "Float(x) -> Fl
     "ord": "ord(char: String) -> Integer", "chr": "chr(codepoint: Integer) -> String",
     "bin": "bin(n: Integer) -> String", "oct": "oct(n: Integer) -> String", "hex": "hex(n: Integer) -> String",
     "id": "id(x) -> Integer", "Bytes": "Bytes(x = None, encoding = None) -> Bytes", "fromhex": "fromhex(s: String) -> Bytes",
-    "open": "open(path: String, mode: String = \"r\") -> File", "BytesIO": "BytesIO(initial: String = \"\") -> BytesIO",
+    "open": "open(path: String, mode: String = \"r\") -> File", "BytesIO": "BytesIO(initial: String | Bytes = \"\") -> BytesIO",
     "createprocess": "createprocess(args: List, cwd = None, input = \"\", timeout = None) -> Dict",
     "shell": "shell(command: String, cwd = None, input = \"\", timeout = None) -> Dict",
     "getenv": "getenv(name: String, default = None) -> String",

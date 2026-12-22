@@ -1,0 +1,27 @@
+# A datagram longer than the size given to recvfrom or recv is cut to that size, and the rest of it is lost: the
+# next call returns the next datagram. Windows reports such a datagram as an error (WSAEMSGSIZE), which threw
+# `recvfrom failed: winsock error 10040` there; every system now returns the cut datagram.
+var io = import("io")
+var net = import("net")
+var receiver = net.udpsocket()
+receiver.bind("127.0.0.1", 0)
+receiver.settimeout(5)
+var port = receiver.getsockname()[1]
+var sender = net.udpsocket()
+for text in ["hello", "world!", "xy", "z"]:
+    discard sender.sendto(text, "127.0.0.1", port)
+for size in [2, 1, 2, 8]:
+    var got = receiver.recvfrom(size)
+    io.print(size, got[0], got[1][0])
+# The same through recv on a connected datagram socket.
+sender.connect("127.0.0.1", port)
+receiver.connect("127.0.0.1", sender.getsockname()[1])
+for text in ["abcdef", "ghij"]:
+    discard sender.send(text)
+io.print(receiver.recv(3), receiver.recv(100))
+# recvfrom(0) takes a datagram and keeps none of it; recv(0) returns at once and takes nothing.
+discard sender.send("gone")
+discard sender.send("kept")
+io.print(receiver.recv(0), receiver.recvfrom(0)[0], receiver.recv())
+sender.close()
+receiver.close()

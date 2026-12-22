@@ -37,12 +37,27 @@ public:
         skipWs();
         Handle v = value();
         skipWs();
-        if (pos_ != s_.size()) fail("trailing characters after JSON value");
+        if (pos_ != s_.size()) fail("trailing characters after JSON value", pos_);
         return v;
     }
 
 private:
-    [[noreturn]] void fail(const std::string& msg) { throw KiritoError("JSON parse error: " + msg); }
+    // Every parse error names where it is, counting bytes of the UTF-8 text from 0: `JSON parse error: <what> at
+    // byte <n>`.
+    [[noreturn]] void fail(const std::string& what, std::size_t at) const {
+        throw KiritoError("JSON parse error: " + what + " at byte " + std::to_string(at));
+    }
+    // The character that starts at `at`, quoted; a control character, which would not show, as U+XXXX.
+    std::string characterAt(std::size_t at) const {
+        const unsigned char c = static_cast<unsigned char>(s_[at]);
+        if (c < 0x20 || c == 0x7F) {
+            static const char* hex = "0123456789ABCDEF";
+            return std::string("U+00") + hex[c >> 4] + hex[c & 0xF];
+        }
+        std::size_t end = at + 1;
+        while (end < s_.size() && (static_cast<unsigned char>(s_[end]) & 0xC0) == 0x80) ++end;   // the whole UTF-8 character
+        return "'" + s_.substr(at, end - at) + "'";
+    }
     void skipWs() { while (pos_ < s_.size() && (s_[pos_] == ' ' || s_[pos_] == '\t' || s_[pos_] == '\n' || s_[pos_] == '\r')) ++pos_; }
     char peek() { return pos_ < s_.size() ? s_[pos_] : '\0'; }
     bool match(const char* lit) {
@@ -54,8 +69,8 @@ private:
     // Recursion-depth guard: deeply-nested JSON ([[[[...]]]]) must throw, not overflow the C++ stack.
     struct DepthGuard {
         int& d;
-        explicit DepthGuard(int& depth) : d(depth) {
-            if (++d > kMaxValueNesting) throw KiritoError("JSON parse error: nesting too deep");
+        DepthGuard(int& depth, const Parser& p) : d(depth) {
+            if (++d > kMaxValueNesting) { --d; p.fail("nesting too deep", p.pos_); }
         }
         ~DepthGuard() { --d; }
     };
@@ -66,20 +81,20 @@ private:
         if (c == '{') return object();
         if (c == '[') return array();
         if (c == '"') return roots_.add(vm_.makeString(string()));
-        if (c == 't') { if (match("true")) return vm_.makeBool(true); fail("invalid literal"); }
-        if (c == 'f') { if (match("false")) return vm_.makeBool(false); fail("invalid literal"); }
-        if (c == 'n') { if (match("null")) return vm_.none(); fail("invalid literal"); }
+        if (c == 't') { if (match("true")) return vm_.makeBool(true); fail("invalid literal", pos_); }
+        if (c == 'f') { if (match("false")) return vm_.makeBool(false); fail("invalid literal", pos_); }
+        if (c == 'n') { if (match("null")) return vm_.none(); fail("invalid literal", pos_); }
         // Non-finite floats (and what dumps emits): NaN / Infinity / -Infinity.
-        if (c == 'N') { if (match("NaN")) return roots_.add(vm_.makeFloat(std::nan(""))); fail("invalid literal"); }
-        if (c == 'I') { if (match("Infinity")) return roots_.add(vm_.makeFloat(HUGE_VAL)); fail("invalid literal"); }
+        if (c == 'N') { if (match("NaN")) return roots_.add(vm_.makeFloat(std::nan(""))); fail("invalid literal", pos_); }
+        if (c == 'I') { if (match("Infinity")) return roots_.add(vm_.makeFloat(HUGE_VAL)); fail("invalid literal", pos_); }
         if (c == '-' && s_.compare(pos_, 9, "-Infinity") == 0) { pos_ += 9; return roots_.add(vm_.makeFloat(-HUGE_VAL)); }
         if (c == '-' || (c >= '0' && c <= '9')) return number();
-        if (pos_ >= s_.size()) fail("unexpected end of input");
-        fail("unexpected character");
+        if (pos_ >= s_.size()) fail("unexpected end of input", pos_);
+        fail("unexpected character " + characterAt(pos_), pos_);
     }
 
     Handle object() {
-        DepthGuard g(depth_);
+        DepthGuard g(depth_, *this);
         ++pos_;  // {
         auto dict = std::make_unique<DictVal>();
         Handle h = roots_.add(vm_.alloc(std::move(dict)));
@@ -88,23 +103,23 @@ private:
         if (peek() == '}') { ++pos_; return h; }
         while (true) {
             skipWs();
-            if (peek() != '"') fail("expected string key");
+            if (peek() != '"') fail("expected string key", pos_);
             Handle key = roots_.add(vm_.makeString(string()));
             skipWs();
-            if (peek() != ':') fail("expected ':'");
+            if (peek() != ':') fail("expected ':'", pos_);
             ++pos_;
             Handle val = value();
             d.set(vm_.arena(), key, val);
             skipWs();
             if (peek() == ',') { ++pos_; continue; }
             if (peek() == '}') { ++pos_; break; }
-            fail("expected ',' or '}'");
+            fail("expected ',' or '}'", pos_);
         }
         return h;
     }
 
     Handle array() {
-        DepthGuard g(depth_);
+        DepthGuard g(depth_, *this);
         ++pos_;  // [
         auto list = std::make_unique<ListVal>();
         Handle h = roots_.add(vm_.alloc(std::move(list)));
@@ -121,18 +136,20 @@ private:
             skipWs();
             if (peek() == ',') { ++pos_; continue; }
             if (peek() == ']') { ++pos_; break; }
-            fail("expected ',' or ']'");
+            fail("expected ',' or ']'", pos_);
         }
         return h;
     }
 
     std::string string() {
+        const std::size_t opening = pos_;
         ++pos_;  // opening quote
         std::string out;
         while (pos_ < s_.size() && s_[pos_] != '"') {
             char c = s_[pos_++];
             if (c == '\\') {
-                if (pos_ >= s_.size()) fail("bad escape");
+                const std::size_t escape = pos_ - 1;
+                if (pos_ >= s_.size()) fail("bad escape", escape);
                 char e = s_[pos_++];
                 switch (e) {
                     case '"': { out += '"'; } break;
@@ -144,12 +161,12 @@ private:
                     case 'b': { out += '\b'; } break;
                     case 'f': { out += '\f'; } break;
                     case 'u': {
-                        unsigned cp = readHex4();
+                        unsigned cp = readHex4(escape);
                         // Combine a UTF-16 surrogate pair (😀) into one astral code point.
                         if (cp >= 0xD800 && cp <= 0xDBFF && pos_ + 1 < s_.size() &&
                             s_[pos_] == '\\' && s_[pos_ + 1] == 'u') {
                             pos_ += 2;
-                            unsigned lo = readHex4();
+                            unsigned lo = readHex4(pos_ - 2);
                             if (lo >= 0xDC00 && lo <= 0xDFFF)
                                 cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                             else pos_ -= 6;   // not a low surrogate: rewind the speculatively-read \uXXXX so
@@ -163,25 +180,26 @@ private:
                         if (cp >= 0xD800 && cp <= 0xDFFF) cp = 0xFFFD;
                         utf8Encode(cp, out);  // shared encoder (builtins.hpp), 4-byte-capable
                     } break;
-                    default: { fail("bad escape"); } break;
+                    default: { fail("bad escape", escape); } break;
                 }
             } else {
                 out += c;
             }
         }
-        if (pos_ >= s_.size()) fail("unterminated string");
+        if (pos_ >= s_.size()) fail("unterminated string", opening);
         ++pos_;  // closing quote
         return out;
     }
 
-    // Read exactly four hex digits at pos_ (advancing past them) into a code-point value.
-    unsigned readHex4() {
-        if (pos_ + 4 > s_.size()) fail("bad \\u escape");
+    // Read exactly four hex digits at pos_ (advancing past them) into a code-point value. `escape` is where its
+    // backslash is, for the error.
+    unsigned readHex4(std::size_t escape) {
+        if (pos_ + 4 > s_.size()) fail("bad \\u escape", escape);
         unsigned cp = 0;
         for (int k = 0; k < 4; ++k) {
             char d = s_[pos_ + k];
             int v = hexDigitValue(d);
-            if (v < 0) fail("invalid \\u escape (expected hex digits)");
+            if (v < 0) fail("invalid \\u escape (expected hex digits)", escape);
             cp = cp * 16 + static_cast<unsigned>(v);
         }
         pos_ += 4;
@@ -192,6 +210,8 @@ private:
         std::size_t start = pos_;
         bool isFloat = false;
         if (peek() == '-') ++pos_;
+        // Leniency stops at the integer part: `.5` is no number, so neither is `-.5`.
+        if (!std::isdigit(static_cast<unsigned char>(peek()))) fail("invalid number", start);
         // The number scan is intentionally LENIENT vs strict RFC 8259 (a leading zero, a trailing
         // dot, an empty exponent all parse) — a deliberate, regression-guarded design choice pinned
         // by deep_serialization.ki. Do NOT tighten this to the strict grammar without updating that
@@ -200,7 +220,7 @@ private:
         if (peek() == '.') { isFloat = true; ++pos_; while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_; }
         if (peek() == 'e' || peek() == 'E') { isFloat = true; ++pos_; if (peek() == '+' || peek() == '-') ++pos_; while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_; }
         std::string tok = s_.substr(start, pos_ - start);
-        if (tok.empty() || tok == "-") fail("invalid number");
+        if (tok.empty() || tok == "-") fail("invalid number", start);
         try {
             if (isFloat) return roots_.add(vm_.makeFloat(parseDouble(tok)));
             return vm_.makeInt(static_cast<int64_t>(std::stoll(tok)));
@@ -209,7 +229,7 @@ private:
             // overflow is infinity.
             return roots_.add(vm_.makeFloat(parseDouble(tok)));
         } catch (const std::invalid_argument&) {
-            fail("invalid number");
+            fail("invalid number", start);
         }
     }
 

@@ -584,8 +584,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 |---|---|---|
 | `seek: whence must be 0 (set), 1 (cur), or 2 (end)` | Out-of-range `whence` | Use 0, 1, or 2 |
 | `seek: resulting position is out of range` / `seek: resulting position is negative` | The target position does not fit the file system, or lies before the start of a file (a `BytesIO` goes to 0 instead) | Seek to a valid non-negative position |
-| `BytesIO too large` | The in-memory buffer grew past the 256 MiB cap (via `write` or a `truncate` that extends after a large `seek`) | Stream to a file instead |
-| `BytesIO expects a byte String` / `BytesIO() got an unexpected keyword argument '<k>'` | A bad argument to `BytesIO(...)` | Pass a Bytes or a byte-transparent String |
+| `BytesIO too large` | The in-memory buffer would pass the 256 MiB cap (the initial content, a `write`, or a `truncate` that extends after a large `seek`) | Stream to a file instead |
+| `BytesIO initial must be a String or Bytes, got '<type>'` / `BytesIO() got an unexpected keyword argument '<k>'` | A bad argument to `BytesIO(...)` | Pass a String or a Bytes |
 
 ### path — pure paths & queries
 
@@ -674,7 +674,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `fromfd: not a descriptor: <n>` | A negative or too large number to `fromfd` | Pass what `detach()` returned |
 | `a host or service name must not contain a NUL byte` | A `\0` in a host name given to `connect`, `bind`, `sendto`, `gethostbyname` or `getaddrinfo` | Check where the name comes from |
 | `<op> failed: <err>` / `setsockopt(<opt>) failed: <err>` / `getsockopt(<opt>) failed: <err>` | Another OS socket call failed (`shutdown`, `setblocking`, the named convenience setters) | Check the socket state / the option value |
-| `socketpair(<type>) failed: <err>` | The OS could not create the connected pair | Retry; check resource limits |
+| `socketpair(<type>) failed: <err>` | The OS could not create the connected pair; on Windows also `"dgram"`, which it does not support (`<err>` says so) | Retry; check resource limits; on Windows use `"stream"` |
 | `gethostbyname: cannot resolve '<host>': <err>` | DNS lookup returned no address | Check the hostname/DNS |
 | `getaddrinfo('<host>') failed: <err>` | Address resolution failed | Check the host/service arguments |
 
@@ -683,7 +683,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | Message | Cause | Fix |
 |---|---|---|
 | `URL must start with http:// or https://` | Unsupported scheme | Prefix with `http://`/`https://` |
-| `malformed IPv6 URL (missing ']'): <url>` / `malformed IPv6 URL (junk after ']'): <url>` | Malformed `[…]` host | Use `[host]:port` |
+| `malformed IPv6 URL (missing ']'): <url>` / `malformed IPv6 URL (junk after ']'): <url>` | Malformed `[…]` host, in a request or `urlsplit` | Use `[host]:port` |
 | `invalid port in URL '<url>': '<portStr>'` / `port out of range in URL '<url>': <port>` | Non-numeric / out-of-range URL port | Use a numeric port 1–65535 |
 | `URL contains a user name: pass it in the 'auth' option instead` | `http://user@host/…` | `net.get(url, {"auth": [user, password]})` |
 | `URL contains a space or a control character` | A raw space, CR, LF or similar in the URL or in a redirect (a request-splitting guard) | Percent-encode it (`net.quote` for a part of the URL) |
@@ -705,7 +705,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `HTTP response body: malformed chunk` | Chunked encoding that cannot be read | A server defect |
 | `'utf-8' codec can't decode the HTTP header '<name>' from <url> at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode an HTTP header name from <url> at byte <n>: invalid UTF-8 byte sequence` / `'utf-8' codec can't decode the HTTP status line from <url> at byte <n>: invalid UTF-8 byte sequence` | The response's status line or a header holds bytes that are not UTF-8 (they become Strings: `reason`, `headers`, cookies, a redirect's `Location`); `<n>` counts from the start of the value, name or line | A server defect; nothing of the response is returned |
 | `HTTP response body: chunk size '<hex>' is beyond the 256 MiB response limit` | A chunk larger than a whole response may be | A server defect, or a body too large for the client |
-| `HTTP response body: could not decode Content-Encoding '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged; `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
+| `HTTP response body: could not decode <header> '<encoding>' (<reason>)` | The server's gzip/deflate body is damaged (`<header>` is `Content-Encoding` or `Transfer-Encoding`); `<reason>` is a [gzip/zlib message](#zlib-gzip) | Retry the request |
 | `HTTP <status> for <url>` / `HTTP <status> <reason> for <url>` | `raiseforstatus()` on a ≥400 response | Handle the status yourself |
 | `Response indexing takes a single string key` / `Response index must be a String key` / `Response has no field '<name>'` | Bad `resp[...]`/attribute access | Use `"status"`/`"body"` or a documented field |
 | `header() missing required argument 'name'` | `header()` with no name | Pass the header name |
@@ -847,12 +847,13 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 
 | Message | Cause | Fix |
 |---|---|---|
-| `JSON parse error: unexpected character` / `JSON parse error: invalid literal` / `JSON parse error: invalid number` | `json.parse` hit a malformed token | Give well-formed JSON |
-| `JSON parse error: unexpected end of input` | The text ends where a value should start (`""`, `"  "`, `"[1,"`) | Give the whole value |
-| `JSON parse error: trailing characters after JSON value` | Extra non-whitespace after the top-level value | Parse one value; strip trailing junk |
-| `JSON parse error: nesting too deep` | Arrays/objects nested past 1000 | Flatten the structure |
-| `JSON parse error: expected string key` / `JSON parse error: expected ':'` / `JSON parse error: expected ',' or '}'` / `JSON parse error: expected ',' or ']'` | Malformed object/array structure | Fix the separators/keys |
-| `JSON parse error: unterminated string` / `JSON parse error: bad escape` / `JSON parse error: bad \u escape` / `JSON parse error: invalid \u escape (expected hex digits)` | Malformed string/escape | Fix the string escaping (a lone/unpaired `\u` surrogate is not an error — it decodes to U+FFFD) |
+| `JSON parse error: <what> at byte <n>` | Every `json.parse` error ends with where it is: `<n>` counts the bytes of the UTF-8 text from 0 | Look at that byte of the text |
+| `JSON parse error: unexpected character '<c>' at byte <n>` / `JSON parse error: invalid literal at byte <n>` / `JSON parse error: invalid number at byte <n>` | `json.parse` hit a malformed token; a control character is shown as `U+00XX` | Give well-formed JSON |
+| `JSON parse error: unexpected end of input at byte <n>` | The text ends where a value should start (`""`, `"  "`, `"[1,"`) | Give the whole value |
+| `JSON parse error: trailing characters after JSON value at byte <n>` | Extra non-whitespace after the top-level value | Parse one value; strip trailing junk |
+| `JSON parse error: nesting too deep at byte <n>` | Arrays/objects nested past 1000; `<n>` is the bracket that goes too deep | Flatten the structure |
+| `JSON parse error: expected string key at byte <n>` / `JSON parse error: expected ':' at byte <n>` / `JSON parse error: expected ',' or '}' at byte <n>` / `JSON parse error: expected ',' or ']' at byte <n>` | Malformed object/array structure | Fix the separators/keys |
+| `JSON parse error: unterminated string at byte <n>` / `JSON parse error: bad escape at byte <n>` / `JSON parse error: bad \u escape at byte <n>` / `JSON parse error: invalid \u escape (expected hex digits) at byte <n>` | Malformed string/escape; `<n>` is the string's opening quote, or the escape's backslash | Fix the string escaping (a lone/unpaired `\u` surrogate is not an error — it decodes to U+FFFD) |
 | `cannot serialize a cyclic structure to JSON` / `structure too deeply nested to serialize to JSON` | `json.stringify` hit a cycle / >1000 depth | Break the cycle / flatten |
 | `cannot serialize '<T>' to JSON` | A Set/Function/native in the graph | Convert to JSON-native types (List/Dict/scalars) |
 | `cannot serialize a Dict to JSON: two keys have the text '<key>'` | A Dict whose keys differ only in type, like `{1: "a", "1": "b"}` | Use keys with distinct text |
@@ -904,7 +905,7 @@ Compile rejections are thrown as **RegexError** inside the engine and re-wrapped
 | `invalid regex: backreferences are not supported (they would break the linear-time guarantee)` / `invalid regex: named backreferences are not supported` / `invalid regex: lookahead (?= / ?!) is not supported (it would break the linear-time guarantee)` / `invalid regex: lookbehind (?<= / ?<!) is not supported (it would break the linear-time guarantee)` | Backrefs/lookaround (rejected by design for linear time) | Restructure without them |
 | `regex match failed: regex match exceeded its complexity budget (the pattern is too expensive for this input; simplify it or reduce capture groups)` | A many-capture-group pattern over a long input (cost is O(text × program × groups)) | Simplify the pattern or reduce capture groups |
 | `no such group: <n>` / `no such group: '<name>'` / `group key must be an Integer index or a String name` | Bad group access on a Match | Use a valid group number/name |
-| `invalid group reference <n> in replacement template` / `bad replacement: trailing backslash` / `bad replacement: expected '<' after \g` / `bad replacement: unterminated \g<...>` / `bad replacement: invalid group reference '<text>'` / `bad replacement: no group named '<name>'` | Malformed `sub` template | Reference an existing group; fix the `\g<…>` |
+| `invalid group reference <n> in replacement template` / `bad replacement: trailing backslash` / `bad replacement: expected '<' after \g` / `bad replacement: unterminated \g<...>` / `bad replacement: invalid group reference '<text>'` / `bad replacement: no group named '<name>'` | Malformed `sub` template, found before the search, whether or not anything matches | Reference an existing group; fix the `\g<…>` |
 | `sub replacement must be a String or a function` / `sub replacement function must return a String` | Bad `sub` replacement | Pass a String template / return a String |
 
 ### zlib / gzip

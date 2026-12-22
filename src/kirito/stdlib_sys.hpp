@@ -1,6 +1,7 @@
 #ifndef KIRITO_STDLIB_SYS_HPP
 #define KIRITO_STDLIB_SYS_HPP
 
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -8,6 +9,7 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <system_error>
 
 #include "builtins.hpp"
 #include "bytes.hpp"      // argStringOrBytes / Bytes — binary stdin/stdout for createprocess/shell
@@ -39,6 +41,10 @@ inline Handle runExternalProcess(KiritoVM& vm, const proccompat::Invocation& inv
     std::string cwd = cwdV.isNone() ? std::string() : cwdV.asStringRef("cwd");
     // `input` is delivered by length, so it may hold NULs.
     rejectNul(cwd, "createprocess/shell: cwd");
+    // None is this process's directory; "" names no directory at all, on every system (proccompat::run reads an
+    // empty cwd as "none given", so it would otherwise run in this process's directory unnoticed).
+    if (!cwdV.isNone() && cwd.empty())
+        throw KiritoError("failed to change directory to '': " + std::generic_category().message(ENOENT));
     // `input` accepts a String OR Bytes. A String is fed as its UTF-8 encoding (unchanged); a Bytes
     // is fed VERBATIM — the only way to hand a subprocess arbitrary binary (a String built from
     // Bytes.decode() would re-encode high bytes into multi-byte UTF-8 and corrupt a binary consumer

@@ -4,7 +4,10 @@ var _args = import("_args")
 var _MAX_DEPTH = 1000
 
 # ---- parsing ----
-var _fail = Function(message): throw "JSON parse error: " + message
+# Every parse error names where it is: the byte of the UTF-8 text, from 0, of the character at `at`.
+var _fail = Function(message, text, at): throw "JSON parse error: " + message + " at byte " + String(len(text[:at].encode()))
+# The character at `at`, quoted; a control character, which would not show, as U+XXXX.
+var _shown = Function(c): return "U+00" + format(ord(c), "02X") if ord(c) < 32 or ord(c) == 127 else "'" + c + "'"
 var _SPACE = Set([" ", "\n", "\t", "\r"])
 var _DIGITS = Set("0123456789")
 var _ESCAPES = {"\"": "\"", "\\": "\\", "/": "/", "n": "\n", "t": "\t", "r": "\r", "b": chr(8), "f": chr(12)}
@@ -13,14 +16,15 @@ var _HEX = Dict(List(map(Function(i): return [ord("0123456789abcdefABCDEF"[i]), 
 
 # The functions below take the text, its characters and a position, and return [the value, the position after
 # it]. Two characters follow those of the text: the end, equal to nothing, and a quote that stops any search.
+# The four hex digits at `at`, of the escape whose backslash is at `at - 2`.
 var _hex4 = Function(text, at):
     var digits = text[at:at + 4].encode()
     if len(digits) < 4:
-        _fail("bad \\u escape")
+        _fail("bad \\u escape", text, at - 2)
     var code = 0
     for byte in digits[:4]:
         if byte not in _HEX:
-            _fail("invalid \\u escape (expected hex digits)")
+            _fail("invalid \\u escape (expected hex digits)", text, at - 2)
         code = code * 16 + _HEX[byte]
     return code
 # After the backslash.
@@ -28,7 +32,7 @@ var _escape = Function(text, chars, at):
     if chars[at] in _ESCAPES:
         return [_ESCAPES[chars[at]], at + 1]
     if chars[at] != "u":
-        _fail("bad escape")
+        _fail("bad escape", text, at - 1)
     var code = _hex4(text, at + 1)
     if code >= 0xD800 and code <= 0xDBFF and chars[at + 5] == "\\" and chars[at + 6] == "u":
         var low = _hex4(text, at + 7)
@@ -37,6 +41,7 @@ var _escape = Function(text, chars, at):
     return [chr(0xFFFD if code >= 0xD800 and code <= 0xDFFF else code), at + 5]       # an unpaired surrogate
 # From the opening quote on.
 var _string = Function(text, chars, at):
+    var opening = at
     at = at + 1
     var end = chars.index("\"", at)
     var out = []
@@ -49,25 +54,24 @@ var _string = Function(text, chars, at):
         if at > end:                      # the quote was escaped
             end = chars.index("\"", at)
     if end == len(chars) - 1:
-        _fail("unterminated string")
+        _fail("unterminated string", text, opening)
     out.append(text[at:end])
     return [out[0] if len(out) == 1 else "".join(out), end + 1]
-# Lenient on purpose: a leading zero, a trailing dot and an empty exponent are accepted.
+# Lenient on purpose: a leading zero, a trailing dot and an empty exponent are accepted (not a missing integer part).
 var _number = Function(text, chars, at):
     var start = at
     var isFloat = False
     if chars[at] == "-":
         at = at + 1
-    var first = at
+    if not (chars[at] in _DIGITS):        # `.5` is no number, so neither is `-.5`
+        _fail("invalid number", text, start)
     while chars[at] in _DIGITS:
         at = at + 1
-    var digits = at - first
     if chars[at] == ".":
         isFloat = True
         at = at + 1
         while chars[at] in _DIGITS:
             at = at + 1
-            digits = digits + 1
     var mantissa = text[start:at]
     var exponent = "0"
     if chars[at] == "e" or chars[at] == "E":
@@ -80,8 +84,6 @@ var _number = Function(text, chars, at):
         while chars[at] in _DIGITS:
             at = at + 1
         exponent = text[sign:at] if at > power else "0"
-    if digits == 0:
-        _fail("invalid number")
     if not isFloat:
         try:
             return [Integer(mantissa), at]
@@ -100,24 +102,24 @@ var _scalar = Function(text, chars, at):
     if c in _WORDS:
         var word, value = _WORDS[c]
         if text[at:at + len(word)] != word:
-            _fail("invalid literal")
+            _fail("invalid literal", text, at)
         return [value, at + len(word)]
     if c == "-":
         return [-1e999, at + 9] if text[at:at + 9] == "-Infinity" else _number(text, chars, at)
     if at >= len(chars) - 2:
-        _fail("unexpected end of input")
-    _fail("unexpected character")
+        _fail("unexpected end of input", text, at)
+    _fail("unexpected character " + _shown(c), text, at)
 # The key and the colon of an object's next member.
 var _memberName = Function(text, chars, at):
     while chars[at] in _SPACE:
         at = at + 1
     if chars[at] != "\"":
-        _fail("expected string key")
+        _fail("expected string key", text, at)
     var key, after = _string(text, chars, at)
     while chars[after] in _SPACE:
         after = after + 1
     if chars[after] != ":":
-        _fail("expected ':'")
+        _fail("expected ':'", text, after)
     return [key, after + 1]
 
 var parse = Function(text : String):
@@ -133,7 +135,7 @@ var parse = Function(text : String):
         var c = chars[at]
         if c == "[" or c == "{":
             if len(open) >= _MAX_DEPTH:
-                _fail("nesting too deep")
+                _fail("nesting too deep", text, at)
             at = at + 1
             while chars[at] in _SPACE:
                 at = at + 1
@@ -153,7 +155,7 @@ var parse = Function(text : String):
                 at = at + 1
             if len(open) == 0:
                 if at < len(text):
-                    _fail("trailing characters after JSON value")
+                    _fail("trailing characters after JSON value", text, at)
                 return value
             var container = open[-1]
             var isDict = type(container) == "Dict"
@@ -167,7 +169,7 @@ var parse = Function(text : String):
                     keys[-1], at = _memberName(text, chars, at)
                 break
             if chars[at - 1] != ("}" if isDict else "]"):
-                _fail("expected ',' or '" + ("}" if isDict else "]") + "'")
+                _fail("expected ',' or '" + ("}" if isDict else "]") + "'", text, at - 1)
             value = open.pop()
             discard keys.pop()
 

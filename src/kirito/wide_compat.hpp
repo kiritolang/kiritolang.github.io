@@ -77,6 +77,19 @@ inline std::string toUtf8(std::wstring_view wide, std::string_view source) {
     return utf8;
 }
 
+// The system's text for a Win32 or Winsock error code, like strerror's: no trailing period or line break.
+inline std::string systemErrorText(DWORD code) {
+    wchar_t* text = nullptr;
+    const DWORD n = ::FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                                         FORMAT_MESSAGE_IGNORE_INSERTS,
+                                     nullptr, code, 0, reinterpret_cast<wchar_t*>(&text), 0, nullptr);
+    std::string out = n > 0 ? toUtf8(std::wstring_view(text, n), "a system error message") : std::string();
+    if (text) ::LocalFree(text);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ' || out.back() == '.'))
+        out.pop_back();
+    return out.empty() ? "system error " + std::to_string(code) : out;
+}
+
 #endif
 
 // The file-system path that UTF-8 text names.

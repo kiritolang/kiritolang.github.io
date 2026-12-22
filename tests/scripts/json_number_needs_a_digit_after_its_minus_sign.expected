@@ -1,0 +1,19 @@
+.5 -> JSON parse error: unexpected character '.' at byte 0
+-.5 -> JSON parse error: invalid number at byte 0
+-. -> JSON parse error: invalid number at byte 0
+-.e5 -> JSON parse error: invalid number at byte 0
+-e5 -> JSON parse error: invalid number at byte 0
+- -> JSON parse error: invalid number at byte 0
+-+1 -> JSON parse error: invalid number at byte 0
+[-.0] -> JSON parse error: invalid number at byte 1
+{"a": -.25} -> JSON parse error: invalid number at byte 6
+--1 -> JSON parse error: invalid number at byte 0
+- 1 -> JSON parse error: invalid number at byte 0
+-0.5 -> -0.5
+-0 -> 0
+-1. -> -1.0
+-1e -> -1.0
+-01.5 -> -1.5
+-0.e1 -> -0.0
+-Infinity -> -inf
+[-1.5, -.5e0] -> JSON parse error: invalid number at byte 7

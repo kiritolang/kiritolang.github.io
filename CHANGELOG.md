@@ -221,6 +221,15 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Library and C++ API
 
+- Every `json.parse` (and `r.json()`) error ends with where it is, `JSON parse error: <what> at byte <n>`,
+  counting the bytes of the UTF-8 text from 0; an unexpected character is shown (`unexpected character 'x' at
+  byte 3`, a control character as `U+00XX`).
+- `io.BytesIO(initial)` also takes a Bytes, whose bytes it holds as they are; a String still gives its UTF-8.
+- `sys.createprocess` and `sys.shell` with `cwd = ""` throw `failed to change directory to '': …`; it ran the
+  program in this process's directory, as `None` does.
+- `regex.sub` and `Regex.sub` check a replacement template before the search: a malformed one throws whether
+  or not the text has a match (it was read only at the first match, so `re.sub("a", "\\g<1", "xyz")` returned
+  `"xyz"`).
 - New: `int.isprimeaks`, `BytesIO.writelines`, `csv.parse(text, skipblank = False)`. `tabular` `Series` and
   `DataFrame` can be serialized and copied.
 - Binary standard streams: `io.stdin.readbytes([n])` returns Bytes, and `write` of `io.stdout`/`io.stderr`
@@ -341,6 +350,25 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   (`int.comb(2 ** 64, 2)`); they take any size, as the other `int` functions do.
 - `int.factorial`, `comb` and `perm` of a result far past the size limit (`int.factorial(10 ** 9)`) multiplied
   for minutes before throwing; they throw `<name>: result too large (exceeds size limit)` at once.
+- On Windows a datagram longer than the size given to `recvfrom` or `recv` threw `winsock error 10040`; it is
+  cut to that size, as on POSIX. Socket errors on Windows give the system's text instead of `winsock error
+  <n>`, and `socketpair("dgram")` says that the type is not supported (it said `winsock error 0`).
+- On 32-bit builds `dump.loads` checked a length field by adding it to the position, which wrapped for a
+  length near 2³²: the check passed and the read moved back, so a corrupt blob failed later or loaded. It
+  throws `truncated dump data`.
+- `net.urlsplit` dropped what followed an IPv6 host's `]` unless it was `:port` (`http://[::1]junk/` gave the
+  host `[::1]`), and split a `[` without its `]` at its first colon; both throw `malformed IPv6 URL …`, as a
+  request does. The two share one host and port splitter.
+- An HTTP response whose `Content-Encoding` listed several codings (`deflate, gzip`) was not decoded at all,
+  and a `Transfer-Encoding` coding before `chunked` (`gzip, chunked`) was left in place: `content` held the
+  compressed bytes. Each known coding is undone, the last applied first; an unknown one stays, as before.
+- `io.BytesIO(initial)` took an initial String of any size, past the 256 MiB a BytesIO holds; it throws
+  `BytesIO too large`. Any other initial says `BytesIO initial must be a String or Bytes, got '<type>'` (it
+  said `expects a byte String`).
+- A regex `pos` past `endpos` (`r.search("abc", 2, 1)`) was moved back to `endpos`, so a match could start
+  before `pos`; there is no match, and `findall` and `finditer` give `[]`, as in Python.
+- `json.parse("-.5")` returned `-0.5`, while `.5` throws: a number needs a digit before its point, also after
+  a minus sign, which now throws `JSON parse error: invalid number at byte …`.
 - On Windows, `Socket.accept()` ignored the socket's timeout and waited forever (Windows applies `SO_RCVTIMEO`
   to receives only); it now waits for a pending connection up to the limit on every system and throws
   `accept timed out after <seconds> s`.

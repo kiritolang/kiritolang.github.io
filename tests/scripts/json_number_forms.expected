@@ -11,9 +11,9 @@
 9223372036854775807 -> 9223372036854775807 Integer
 [1, 2.5, -3] -> [1, 2.5, -3] List
 9223372036854775808 -> 9.22337203685478e+18 Float
-+1 -> error: JSON parse error: unexpected character
-- -> error: JSON parse error: invalid number
-1.2.3 -> error: JSON parse error: trailing characters after JSON value
-.5 -> error: JSON parse error: unexpected character
++1 -> error: JSON parse error: unexpected character '+' at byte 0
+- -> error: JSON parse error: invalid number at byte 0
+1.2.3 -> error: JSON parse error: trailing characters after JSON value at byte 3
+.5 -> error: JSON parse error: unexpected character '.' at byte 0
 1e999 -> inf Float
---1 -> error: JSON parse error: invalid number
+--1 -> error: JSON parse error: invalid number at byte 0

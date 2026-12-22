@@ -21,12 +21,12 @@
 ['1E-'] -> 1.0 Float 1.0
 ['  7  '] -> 7 Integer 
 ['[-0, -0.0, 1e2, 1E2]'] -> [0, -0.0, 100.0, 100.0] List 
-['-NaN'] -> error: JSON parse error: invalid number
-['nan'] -> error: JSON parse error: invalid literal
-['infinity'] -> error: JSON parse error: unexpected character
-['0x10'] -> error: JSON parse error: trailing characters after JSON value
-['1_000'] -> error: JSON parse error: trailing characters after JSON value
-['-'] -> error: JSON parse error: invalid number
-['- 1'] -> error: JSON parse error: invalid number
-['1 2'] -> error: JSON parse error: trailing characters after JSON value
-[''] -> error: JSON parse error: unexpected end of input
+['-NaN'] -> error: JSON parse error: invalid number at byte 0
+['nan'] -> error: JSON parse error: invalid literal at byte 0
+['infinity'] -> error: JSON parse error: unexpected character 'i' at byte 0
+['0x10'] -> error: JSON parse error: trailing characters after JSON value at byte 1
+['1_000'] -> error: JSON parse error: trailing characters after JSON value at byte 1
+['-'] -> error: JSON parse error: invalid number at byte 0
+['- 1'] -> error: JSON parse error: invalid number at byte 0
+['1 2'] -> error: JSON parse error: trailing characters after JSON value at byte 2
+[''] -> error: JSON parse error: unexpected end of input at byte 0

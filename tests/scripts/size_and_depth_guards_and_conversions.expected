@@ -23,7 +23,7 @@ json.dumps(deep) !! structure too deeply nested to serialize to JSON
 serialize.dumps(deep) !! structure too deeply nested to serialize
 dump.dumps(deep) !! structure too deeply nested to dump
 deep == deep -> True
-json.parse(deep text) !! JSON parse error: nesting too deep
+json.parse(deep text) !! JSON parse error: nesting too deep at byte 1000
 String nested -> [[1, [2, [3]]]]
 json nested -> 3
 parentheses 1  expression nested too deeply

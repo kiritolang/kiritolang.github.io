@@ -1,0 +1,19 @@
+# A length field of a dump blob near 2^32 is longer than any blob: `truncated dump data`. On 32-bit builds the
+# bounds check added the length to the position and wrapped, so it passed and the read moved the position back:
+# the blob then failed later with another message, or, crafted, loaded. Each case is a valid one-String blob
+# (KDMP, format 2, one value, tag 4 = String, its length, its bytes, root 0) with the length replaced.
+var io = import("io")
+var dump = import("dump")
+io.print(dump.loads(fromhex("4b444d50 02 01000000 04 02000000 6162 00000000")))
+for length in ["ffffffff", "fbffffff", "fcffffff", "f6ffffff", "f2ffffff", "00000080", "07000000", "06000000"]:
+    try:
+        io.print(length, dump.loads(fromhex("4b444d50 02 01000000 04 " + length + " 6162 00000000")))
+    catch as e:
+        io.print(length, e)
+# The same for a List's count, a Dict's pair count and a Bytes length.
+for blob in ["4b444d50 02 01000000 05 ffffffff 00000000", "4b444d50 02 01000000 06 ffffffff 00000000",
+             "4b444d50 02 01000000 0e ffffffff 6162 00000000", "4b444d50 02 ffffffff 00 00000000"]:
+    try:
+        io.print(dump.loads(fromhex(blob)))
+    catch as e:
+        io.print(e)

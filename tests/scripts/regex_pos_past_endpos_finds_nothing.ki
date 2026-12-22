@@ -1,0 +1,26 @@
+# A start `pos` past `endpos` leaves no text to search: match/search/fullmatch give None and findall/finditer
+# an empty List, as in Python. The start used to be pulled back to `endpos`, which found a match before `pos`.
+# Expected values from Python's re (pos and endpos are each first clamped to [0, len]).
+var io = import("io")
+var re = import("regex")
+var spanOf = Function(m):
+    return None if m == None else m.span()
+var r = re.compile("a*")
+for bounds in [[2, 1], [3, 0], [5, 2], [1, 1], [3, 3], [5, 9], [-4, 0], [9, -1], [2, None], [None, 0]]:
+    var p = bounds[0]
+    var e = bounds[1]
+    io.print(bounds, spanOf(r.search("abc", p, e)), spanOf(r.match("abc", p, e)), spanOf(r.fullmatch("abc", p, e)),
+             r.findall("abc", p, e), len(r.finditer("abc", p, e)))
+# A non-empty pattern: no match can start before pos either.
+var w = re.compile("\\w")
+io.print(spanOf(w.search("xyz", 2, 1)), w.findall("xyz", 2, 1), w.findall("xyz", 1, 2), w.findall("xyz", pos = 2, endpos = 3))
+# Keyword forms, and a bad endpos is still reported before the empty range is noticed.
+io.print(spanOf(r.search("abc", endpos = 1, pos = 2)), r.findall(string = "abc", pos = 3, endpos = 2))
+try:
+    discard r.search("abc", 2, "1")
+catch as e:
+    io.print(e)
+try:
+    discard r.findall("abc", "2", 1)
+catch as e:
+    io.print(e)

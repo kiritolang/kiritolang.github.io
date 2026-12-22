@@ -97,12 +97,7 @@ var urlsplit = Function(url: String) -> Dict:
     var authority = rest.split("/", 1)[0]
     out["path"] = rest[len(authority):]
     authority = authority[authority.rfind("@") + 1:]        # without the user and password
-    # The colons of a bracketed IPv6 address do not start a port.
-    var end = authority.find("]") + 1 if authority[:1] == "[" else 0
-    if end > 0:
-        out["host"] = authority[:end]
-        out["port"] = authority[end + 1:] if authority[end:end + 1] == ":" else ""
-    else:
-        out["host"] = authority.split(":", 1)[0]
-        out["port"] = authority[len(out["host"]) + 1:]
+    var host, port = _net.splitHostPort(authority, url)
+    out["host"] = host
+    out["port"] = port
     return out

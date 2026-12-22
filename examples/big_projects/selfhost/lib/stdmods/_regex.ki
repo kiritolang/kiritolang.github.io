@@ -652,10 +652,8 @@ var parseTemplate = Function(program, template):
 # What replaces each match: Function(slots) -> String.
 var replacer = Function(program, replacement, text):
     if type(replacement) == "String":
-        var parts = []                    # parsed at the first match: a bad template is no error without one
+        var parts = parseTemplate(program, replacement)       # before any search: a bad template throws anyway
         return Function(slots):
-            if len(parts) == 0:
-                parts.extend(parseTemplate(program, replacement))
             return "".join(map(Function(part): return part if type(part) == "String" else textOf(text, slots, part, ""), parts))
     if type(replacement) in NOT_CALLABLE or isinstance(replacement, "Class"):
         throw "sub replacement must be a String or a function"
@@ -666,16 +664,19 @@ var replacer = Function(program, replacement, text):
         return result
 var NOT_CALLABLE = Set(["None", "Integer", "Float", "Bool", "List", "Dict", "Set", "Module", "range", "Slice", "iterator", type(...)])
 
-# The text to search, cut at `endpos`, and the position to start from. Either bound may be None.
+# The text to search, cut at `endpos`, and the position to start from. Either bound may be None. None when
+# `pos` is past `endpos`: there is nothing to search.
 var searched = Function(method, text, pos, endpos):
     discard string(given(text, method, 1), method)
-    var end = len(text)
-    if type(endpos) != "None":
-        end = max(0, min(integer(endpos, "endpos"), end))
-    var start = 0 if type(pos) == "None" else max(0, min(integer(pos, "pos"), end))
+    var end = len(text) if type(endpos) == "None" else max(0, min(integer(endpos, "endpos"), len(text)))
+    var start = 0 if type(pos) == "None" else max(0, min(integer(pos, "pos"), len(text)))
+    if start > end:
+        return None
     return [text if end == len(text) else text[:end], start]
 var matchOnce = Function(program, method, mode, text, pos, endpos):
     var where = searched(method, text, pos, endpos)
+    if type(where) == "None":
+        return None
     var slots = run(program, where[0], where[1], mode)
     return None if type(slots) == "None" else Match(program, text, slots)
 
@@ -714,9 +715,13 @@ class Regex:
     var fullmatch = Function(self, string = MISSING, pos = None, endpos = None): return matchOnce(self._program, "fullmatch", WHOLE, string, pos, endpos)
     var finditer = Function(self, string = MISSING, pos = None, endpos = None):
         var where = searched("finditer", string, pos, endpos)
+        if type(where) == "None":
+            return []
         return List(map(Function(slots): return Match(self._program, string, slots), allMatches(self._program, where[0], where[1])))
     var findall = Function(self, string = MISSING, pos = None, endpos = None):
         var where = searched("findall", string, pos, endpos)
+        if type(where) == "None":
+            return []
         var found = allMatches(self._program, where[0], where[1])
         if self.groups < 2:
             return List(map(Function(slots): return textOf(string, slots, self.groups, ""), found))

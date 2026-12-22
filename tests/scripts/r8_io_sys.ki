@@ -193,7 +193,7 @@ ok(io.read(4, stream = fi) == "RRRR", "a class with read(n) can be a read stream
 var INS_IO = inspect(io)
 ok("module io:" in INS_IO, "inspect(io) labels the io module")
 ok("open(path: String, mode: String = \"r\") -> File" in INS_IO, "inspect(io) shows open's full signature")
-ok("BytesIO(initial: String = \"\") -> BytesIO" in INS_IO, "inspect(io) shows BytesIO's signature")
+ok("BytesIO(initial: String | Bytes = \"\") -> BytesIO" in INS_IO, "inspect(io) shows BytesIO's signature")
 ok(not ("chmod" in INS_IO), "inspect(io) no longer shows chmod (moved to the path module)")
 ok("print(...)" in INS_IO and "write(...)" in INS_IO, "inspect(io) shows variadic console fns as (...)")
 ok("stdout: StdStream" in INS_IO and "originalstdout: StdStream" in INS_IO, "inspect(io) lists the stream slots")

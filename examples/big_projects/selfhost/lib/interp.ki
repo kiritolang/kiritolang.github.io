@@ -352,7 +352,12 @@ var ioRead = Function(St, args, kwargs):
     return readFrom(chosenStream(St, kwargs, "stdin", "read"), "read", args)
 var ioBytesIO = Function(St, a, k):
     var s = Stream(St, "BytesIO", BYTESIO)
-    s.data = need(a[0] if len(a) > 0 else "", "String", "BytesIO expects a byte String").encode()
+    var initial = a[0] if len(a) > 0 else ""
+    if type(initial) != "String" and type(initial) != "Bytes":
+        throw "BytesIO initial must be a String or Bytes, got '" + type(initial) + "'"
+    s.data = initial.encode() if type(initial) == "String" else initial
+    if len(s.data) > MAX_BYTES:
+        throw "BytesIO too large"
     s.position = 0
     return s
 var ioOpen = Function(St, a, k):
@@ -433,8 +438,8 @@ var OS = [["getenv", ["name", "default"], 1, Function(a): return hostSys.getenv(
     ["unsetenv", ["name"], 1, Function(a): return hostSys.unsetenv(a[0])],
     ["environ", [], 0, Function(a): return hostSys.environ()],
     ["exit", ["code"], 0, Function(a): throw values.Exit(at(a, 0, 0))],
-    ["createprocess", ["args", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.createprocess(a[0], a[1], a[2], a[3], a[4])],
-    ["shell", ["command", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.shell(a[0], a[1], a[2], a[3], a[4])],
+    ["createprocess", ["args", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.createprocess(a[0], None if a[1] == "" else a[1], a[2], a[3], a[4])],
+    ["shell", ["command", "cwd", "input", "timeout", "binary"], 5, Function(a): return hostSys.shell(a[0], None if a[1] == "" else a[1], a[2], a[3], a[4])],
     ["getcwd", [], 0, Function(a): return hostPath.getcwd()], ["gettempdir", [], 0, Function(a): return hostPath.gettempdir()],
     ["time", [], 0, Function(a): return hostTime.time()], ["timens", [], 0, Function(a): return hostTime.timens()],
     ["monotonic", [], 0, Function(a): return hostTime.monotonic()],

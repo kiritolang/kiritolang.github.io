@@ -142,18 +142,7 @@ inline Invocation shellInvocation(const std::string& command) {
     return Invocation{"cmd.exe", L"cmd.exe /d /s /c \"" + widecompat::toWide(command, "the shell command") + L"\""};
 }
 
-// The system's text for a Win32 error code, like strerror's: no trailing period or line break.
-inline std::string systemErrorText(DWORD code) {
-    wchar_t* text = nullptr;
-    const DWORD n = ::FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
-                                         FORMAT_MESSAGE_IGNORE_INSERTS,
-                                     nullptr, code, 0, reinterpret_cast<wchar_t*>(&text), 0, nullptr);
-    std::string out = n > 0 ? widecompat::toUtf8(std::wstring_view(text, n), "a system error message") : std::string();
-    if (text) ::LocalFree(text);
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ' || out.back() == '.'))
-        out.pop_back();
-    return out.empty() ? "system error " + std::to_string(code) : out;
-}
+using widecompat::systemErrorText;
 
 inline void drainHandle(HANDLE h, std::string& out, std::atomic<bool>& truncated) {
     char buf[65536];

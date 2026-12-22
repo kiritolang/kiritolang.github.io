@@ -47,7 +47,8 @@ var EXCLUDED = {"errors/dns_resolve_fail": SOCKETS, "scripts/labx_net": SOCKETS,
     "scripts/exceptions_deep": DEPTH, "scripts/recursion_limit_recovery_and_closures": DEPTH,
     "scripts/import_nesting_depth_and_paths": DEPTH, "scripts/http_headers_refuse_invalid_utf8": SOCKETS,
     "scripts/socket_timeouts_say_timed_out_after_the_limit": SOCKETS, "scripts/tls_handshake_with_a_silent_peer_times_out": TLS,
-    "scripts/tls_client_against_python_server": TLS}
+    "scripts/tls_client_against_python_server": TLS,
+    "scripts/udp_datagram_longer_than_the_buffer_is_cut": SOCKETS}
 # What a program needs that the self-host cannot provide, or "".
 var missing = Function(name) -> String:
     if name in EXCLUDED:

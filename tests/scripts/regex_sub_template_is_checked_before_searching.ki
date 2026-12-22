@@ -1,0 +1,27 @@
+# A malformed replacement template throws before the search, whether or not the text has a match, as in Python:
+# it used to be read only at the first match, so re.sub("a", "\\g<1", "xyz") returned "xyz" unchanged. Each case
+# runs on a text without a match and on one with a match; both give the same error. Valid templates are unchanged.
+var io = import("io")
+var re = import("regex")
+var templates = ["\\g<1", "\\g<1>", "\\2", "\\g<nope>", "\\g", "\\g<>", "\\g<99999999999999999999>", "x\\", "\\g<-1>",
+                 "\\g<0>", "[\\1]", "\\g<word>|\\\\|\\n|\\.", "\\00"]
+for tmpl in templates:
+    for text in ["---", "ab-c"]:
+        try:
+            io.print([tmpl, text, re.sub("(?P<word>[a-z])", tmpl, text)])
+        catch as e:
+            io.print([tmpl, text], e)
+# The same through a compiled pattern, with a count, and when count stops before any match could be replaced.
+var r = re.compile("(b)")
+for text in ["", "abc"]:
+    try:
+        discard r.sub("\\3", text, 1)
+    catch as e:
+        io.print("compiled", [text], e)
+# A function replacement is not a template: nothing to check before a match.
+io.print(re.sub("z", Function(m): return "\\g<1", "abc"))
+# The type checks of the arguments still come first.
+try:
+    discard re.sub("a", "\\g<1", 5)
+catch as e:
+    io.print(e)

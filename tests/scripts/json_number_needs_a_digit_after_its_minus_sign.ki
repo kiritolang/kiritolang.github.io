@@ -1,0 +1,14 @@
+# A JSON number needs an integer part, with or without a minus sign: `.5` and `-.5` both throw (only the
+# documented leniencies -- a leading zero, a missing fraction or exponent -- are accepted).
+var io = import("io")
+var json = import("json")
+for text in [".5", "-.5", "-.", "-.e5", "-e5", "-", "-+1", "[-.0]", "{\"a\": -.25}", "--1", "- 1"]:
+    try:
+        io.print(text, "parsed as", json.parse(text))
+    catch as e:
+        io.print(text, "->", e)
+for text in ["-0.5", "-0", "-1.", "-1e", "-01.5", "-0.e1", "-Infinity", "[-1.5, -.5e0]"]:
+    try:
+        io.print(text, "->", json.parse(text))
+    catch as e:
+        io.print(text, "->", e)

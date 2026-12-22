@@ -27,6 +27,8 @@ var _run = Function(argv, cwd, input, timeout, binary):
     for argument in argv:
         discard _noNul(argument, "createprocess/shell: an argument")
     discard _noNul(where, "createprocess/shell: cwd")
+    if type(cwd) != "None" and where == "":           # None is this directory; "" names none
+        throw "failed to change directory to '': No such file or directory"
     if type(input) != "None" and type(input) != "String" and type(input) != "Bytes":
         throw "input expects a String or Bytes"
     var limit = _optional(timeout, 0.0, _args.number, "timeout")

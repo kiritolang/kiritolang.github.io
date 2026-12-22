@@ -1,0 +1,12 @@
+gzip-gzip decoded: héllo, codings
+deflate-gzip decoded: héllo, codings
+gzip-deflate-raw decoded: héllo, codings
+identity-gzip decoded: héllo, codings
+empty-items decoded: héllo, codings
+single decoded: héllo, codings
+unknown-last still gzip
+unknown-first decoded: héllo, codings
+damaged-inner throws HTTP response body: could not decode Content-Encoding 'deflate' (invalid block type)
+transfer-gzip-chunked decoded: héllo, codings
+transfer-and-content decoded: héllo, codings
+transfer-damaged throws HTTP response body: could not decode Transfer-Encoding 'gzip' (gzip: stream too short)

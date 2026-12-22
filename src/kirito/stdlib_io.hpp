@@ -738,12 +738,16 @@ public:
         };
 
         // BytesIO([initial]) -> an in-memory binary buffer.
-        m.fn("BytesIO", {{"initial", "String", vm.makeString("")}}, "BytesIO",
+        // The initial content is a String's UTF-8 bytes or a Bytes as it is, as for write().
+        m.fn("BytesIO", {{"initial", "String | Bytes", vm.makeString("")}}, "BytesIO",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (a.empty()) return vm.alloc(std::make_unique<BytesIO>());
-            const Object& o = vm.arena().deref(a[0]);
-            if (o.kind() != ValueKind::String) throw KiritoError("BytesIO expects a byte String");
-            return vm.alloc(std::make_unique<BytesIO>(static_cast<const StrVal&>(o).value()));
+            Object& o = vm.arena().deref(a[0]);
+            if (o.kind() != ValueKind::String && !dynamic_cast<BytesVal*>(&o))
+                throw KiritoError(std::string("BytesIO initial must be a String or Bytes, got '") + o.typeName() + "'");
+            const std::string& initial = ioRawBytes(vm, a[0], "BytesIO");
+            if (initial.size() > BytesIO::kMaxBuf) throw KiritoError("BytesIO too large");  // the cap holds from the start
+            return vm.alloc(std::make_unique<BytesIO>(initial));
         });
         // print(*args, stream=io.stdout): space-separated, newline-terminated, flushed. `stream=`
         // sends the output to any File/BytesIO/stream instead of the current stdout.

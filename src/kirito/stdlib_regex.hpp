@@ -180,27 +180,37 @@ inline std::vector<reng::MatchResult> allMatches(const reng::Program& p, const s
     return out;
 }
 
-// Expand a replacement template: \1..\99, \g<n>, \g<name>, \g<0>/\0 (whole match), \\ and \n \t \r.
-inline std::string expandTemplate(KiritoVM& vm, const std::string& tmpl, const MatchVal& m,
-                                  const std::string& subj, const std::vector<std::size_t>& starts) {
-    auto groupText = [&](int g) -> std::string {
-        // An out-of-range group number is a template error (an invalid group reference),
-        // not a silent empty string; a group that exists but did not participate expands to "".
-        if (g < 0 || g > m.numGroups)
-            throw KiritoError("invalid group reference " + std::to_string(g) + " in replacement template");
-        if (m.slots[2 * g] < 0) return "";
-        return cpSlice(subj, starts, m.slots[2 * g], m.slots[2 * g + 1]);
+// One piece of a parsed replacement template: literal text, or a group (0 is the whole match).
+struct TemplatePiece {
+    std::string text;
+    int group = -1;   // -1: the piece is `text`
+};
+
+// Parse a replacement template: \1..\99, \g<n>, \g<name>, \g<0>/\0 (whole match), \\ and \n \t \r; a backslash
+// before any other character gives that character. Every group it names must exist in the pattern, so a malformed
+// template throws before any search, whether or not the text has a match.
+inline std::vector<TemplatePiece> parseTemplate(const std::string& tmpl, const reng::Program& prog) {
+    std::vector<TemplatePiece> pieces;
+    auto literal = [&](char c) {
+        if (pieces.empty() || pieces.back().group >= 0) pieces.push_back({});
+        pieces.back().text += c;
     };
-    std::string out;
+    auto group = [&](int g) {
+        // An out-of-range group number is a template error (an invalid group reference), not a silent empty
+        // string; a group that exists but takes no part in a match expands to "".
+        if (g < 0 || g > prog.numGroups)
+            throw KiritoError("invalid group reference " + std::to_string(g) + " in replacement template");
+        pieces.push_back({"", g});
+    };
     for (std::size_t i = 0; i < tmpl.size();) {
         char c = tmpl[i];
-        if (c != '\\') { out += c; ++i; continue; }
+        if (c != '\\') { literal(c); ++i; continue; }
         if (i + 1 >= tmpl.size()) throw KiritoError("bad replacement: trailing backslash");
         char d = tmpl[i + 1];
         if (d >= '0' && d <= '9') {                       // \1, \12 (up to two digits)
             int g = d - '0'; i += 2;
             if (i < tmpl.size() && tmpl[i] >= '0' && tmpl[i] <= '9') { g = g * 10 + (tmpl[i] - '0'); ++i; }
-            out += groupText(g);
+            group(g);
         } else if (d == 'g') {                            // \g<name> or \g<number>
             std::size_t j = i + 2;
             if (j >= tmpl.size() || tmpl[j] != '<') throw KiritoError("bad replacement: expected '<' after \\g");
@@ -211,45 +221,57 @@ inline std::string expandTemplate(KiritoVM& vm, const std::string& tmpl, const M
             i = j + 1;
             bool numeric = !key.empty();
             for (char k : key) if (k < '0' || k > '9') numeric = false;
-            int g;
             if (numeric) {
+                int g;
                 try { g = std::stoi(key); }                   // a huge \g<NNN> would leak an opaque "stoi"
                 catch (const std::exception&) { throw KiritoError("bad replacement: invalid group reference '" + key + "'"); }
+                group(g);
             } else {
-                auto it = m.nameToGroup.find(key);
-                if (it == m.nameToGroup.end()) throw KiritoError("bad replacement: no group named '" + key + "'");
-                g = it->second;
+                auto it = prog.nameToGroup.find(key);
+                if (it == prog.nameToGroup.end()) throw KiritoError("bad replacement: no group named '" + key + "'");
+                group(it->second);
             }
-            out += groupText(g);
-        } else if (d == 'n') { out += '\n'; i += 2; }
-        else if (d == 't') { out += '\t'; i += 2; }
-        else if (d == 'r') { out += '\r'; i += 2; }
-        else if (d == '\\') { out += '\\'; i += 2; }
-        else { out += d; i += 2; }                        // \. etc. -> the literal char
+        } else if (d == 'n') { literal('\n'); i += 2; }
+        else if (d == 't') { literal('\t'); i += 2; }
+        else if (d == 'r') { literal('\r'); i += 2; }
+        else { literal(d); i += 2; }                      // \\ and \. etc. -> the literal char
     }
-    (void)vm;
+    return pieces;
+}
+
+// The replacement for one match: the template's pieces with the text of each group put in.
+inline std::string expandTemplate(const std::vector<TemplatePiece>& pieces, const std::vector<int>& slots,
+                                  const std::string& subj, const std::vector<std::size_t>& starts) {
+    std::string out;
+    for (const TemplatePiece& p : pieces) {
+        if (p.group < 0) out += p.text;
+        else if (slots[2 * p.group] >= 0) out += cpSlice(subj, starts, slots[2 * p.group], slots[2 * p.group + 1]);
+    }
     return out;
 }
 
 // Resolve the optional pos / endpos slots (arg indices 1 and 2 of match/search/finditer/findall).
 // Two hazards handled here: (a) makeMethod fills a SKIPPED leading optional with None when a LATER
 // arg is passed by keyword (e.g. `re.match(string=s, endpos=2)` leaves pos = None) — a None slot means
-// "use the default", not a type error; (b) the int64 value is clamped to [0, len] BEFORE narrowing to
+// "use the default", not a type error; (b) the int64 values are clamped to [0, len] BEFORE narrowing to
 // int, so a huge pos/endpos can't misbehave. `endpos` truncates `text` in place (so `$`/`\b` anchor
-// there); the returned start position is clamped to the post-truncation length.
-inline int resolvePosEndpos(KiritoVM& vm, Args& args, std::span<const Handle> a,
-                            std::vector<int32_t>& text) {
+// there). A `pos` past `endpos` leaves no text to search: nullopt, as in Python (it used to be pulled
+// back to `endpos`, which found a match before `pos`).
+inline std::optional<int> resolvePosEndpos(KiritoVM& vm, Args& args, std::span<const Handle> a,
+                                           std::vector<int32_t>& text) {
     auto slotVal = [&](std::size_t i, const char* nm) -> std::optional<int64_t> {
         if (i >= a.size() || vm.arena().deref(a[i]).kind() == ValueKind::None) return std::nullopt;
         return args[i].asInt(nm);
     };
     int64_t n = static_cast<int64_t>(text.size());
-    if (auto e = slotVal(2, "endpos")) {
-        int64_t endpos = std::clamp<int64_t>(*e, 0, n);
-        if (endpos < n) { text.resize(static_cast<std::size_t>(endpos)); n = endpos; }
-    }
+    std::optional<int64_t> endArg = slotVal(2, "endpos");
     int64_t pos = 0;
     if (auto p = slotVal(1, "pos")) pos = std::clamp<int64_t>(*p, 0, n);
+    if (endArg) {
+        int64_t endpos = std::clamp<int64_t>(*endArg, 0, n);
+        if (pos > endpos) return std::nullopt;
+        text.resize(static_cast<std::size_t>(endpos));
+    }
     return static_cast<int>(pos);
 }
 
@@ -289,10 +311,11 @@ public:
                 Args args(vm, a, name.c_str());
                 std::string s = args.at(0).asStringRef(name.c_str());
                 auto text = reng::toCodepoints(s);
-                int pos = redetail::resolvePosEndpos(vm, args, a, text);  // None-safe, clamped, applies endpos
+                std::optional<int> pos = redetail::resolvePosEndpos(vm, args, a, text);  // None-safe, clamped, applies endpos
+                if (!pos) return vm.none();
                 bool anchored = (name != "search");
                 bool requireEnd = (name == "fullmatch");
-                reng::MatchResult r = redetail::runGuarded(R.prog, text, pos, anchored, requireEnd);
+                reng::MatchResult r = redetail::runGuarded(R.prog, text, *pos, anchored, requireEnd);
                 if (!r.matched) return vm.none();
                 return redetail::makeMatch(vm, args[0].handle(), r, R.prog);
             });
@@ -302,10 +325,11 @@ public:
                 Args args(vm, a, "finditer");
                 std::string s = args.at(0).asStringRef("finditer");
                 auto text = reng::toCodepoints(s);
-                int pos = redetail::resolvePosEndpos(vm, args, a, text);
+                std::optional<int> pos = redetail::resolvePosEndpos(vm, args, a, text);
                 RootScope rs(vm);
                 List out(vm);
-                for (auto& r : redetail::allMatches(R.prog, text, 0, pos))
+                if (!pos) return out.handle();
+                for (auto& r : redetail::allMatches(R.prog, text, 0, *pos))
                     out.push(rs.add(redetail::makeMatch(vm, args[0].handle(), r, R.prog)));
                 return out.handle();
             });
@@ -316,9 +340,10 @@ public:
                 std::string s = args.at(0).asStringRef("findall");
                 auto text = reng::toCodepoints(s);
                 auto starts = utf8Starts(s);
-                int pos = redetail::resolvePosEndpos(vm, args, a, text);
+                std::optional<int> pos = redetail::resolvePosEndpos(vm, args, a, text);
                 List out(vm);
-                for (auto& r : redetail::allMatches(R.prog, text, 0, pos)) {
+                if (!pos) return out.handle();
+                for (auto& r : redetail::allMatches(R.prog, text, 0, *pos)) {
                     auto gtext = [&](int g) { return r.slots[2 * g] < 0 ? std::string("")
                                               : cpSlice(s, starts, r.slots[2 * g], r.slots[2 * g + 1]); };
                     if (R.prog.numGroups == 0) {
@@ -347,6 +372,9 @@ public:
                                 || ro.kind() == ValueKind::Instance;
                 bool isStr = ro.kind() == ValueKind::String;
                 if (!callable && !isStr) throw KiritoError("sub replacement must be a String or a function");
+                const std::vector<redetail::TemplatePiece> pieces =
+                    isStr ? redetail::parseTemplate(static_cast<const StrVal&>(ro).value(), R.prog)
+                          : std::vector<redetail::TemplatePiece>{};
                 RootScope rs(vm);
                 std::string out;
                 int lastEnd = 0;
@@ -354,8 +382,7 @@ public:
                     int aPos = r.slots[0], bPos = r.slots[1];
                     out += cpSlice(s, starts, lastEnd, aPos);
                     if (isStr) {
-                        MatchVal mv(args[1].handle(), r.slots, R.prog.numGroups, R.prog.groupNames, R.prog.nameToGroup);
-                        out += redetail::expandTemplate(vm, static_cast<const StrVal&>(ro).value(), mv, s, starts);
+                        out += redetail::expandTemplate(pieces, r.slots, s, starts);
                     } else {
                         Handle mh = rs.add(redetail::makeMatch(vm, args[1].handle(), r, R.prog));
                         std::array<Handle, 1> ca{mh};

@@ -710,7 +710,8 @@ so far; the line is consumed, and the next read goes on after it.
 
 - `open(path: String, mode: String = "r") → File` — open a file; throws with the system's reason if that fails, also for a directory. Best used as a context
   manager, which closes the file: `with io.open(p) as f:`.
-- `BytesIO(initial: String = "") → BytesIO` — an in-memory buffer, usable wherever a stream is expected.
+- `BytesIO(initial: String | Bytes = "") → BytesIO` — an in-memory buffer, usable wherever a stream is expected,
+  holding the UTF-8 bytes of a String or the bytes of a Bytes as they are.
 
 | Mode | Meaning |
 |---|---|
@@ -828,8 +829,8 @@ counting, and it throws when the 10,000,000th element is reached.
 
 ## json
 
-- `parse(text: String)` — parse JSON text: objects become Dicts, arrays Lists. Throws `JSON parse error: …` on
-  malformed input (alias `loads`).
+- `parse(text: String)` — parse JSON text: objects become Dicts, arrays Lists. Throws `JSON parse error: … at
+  byte <n>` on malformed input, `<n>` counting the bytes of the UTF-8 text from 0 (alias `loads`).
 - `stringify(value, indent: Integer = 0) → String` — serialize a value. Compact by default and with an
   `indent` of 0; an `indent` of 1 to 100 spaces pretty-prints, and a negative one throws (alias `dumps`).
 
@@ -843,7 +844,8 @@ Floats round-trip exactly. Non-finite Floats are written as `NaN`, `Infinity` an
 reads them back; this is an extension that other JSON readers may reject.
 
 `parse` is lenient in a few places: a leading zero (`012` → `12`), a missing fraction or exponent (`1.` and
-`1e` → `1.0`) and raw control characters in a String are accepted. The last of duplicate keys wins. An
+`1e` → `1.0`) and raw control characters in a String are accepted. A missing integer part is not: `.5` and
+`-.5` throw (`unexpected character '.' at byte 0`, `invalid number at byte 0`). The last of duplicate keys wins. An
 unpaired `\u` surrogate becomes `U+FFFD`. An integer beyond 64 bits becomes a Float. Both functions throw on
 nesting deeper than 1000 levels.
 
@@ -1067,7 +1069,9 @@ follows come from headers, so they are covered too.
 - `r.text → String` — the body (alias `r.body`). It must be UTF-8: other bytes throw `'utf-8' codec can't
   decode the HTTP response from <url> at byte <n>` when it is read, so read `content` for anything else.
 - `r.content → Bytes` — the body as raw bytes. Chunked, gzip and deflate encoding of the transfer is already
-  undone; a `.gz` file served as such still needs `gzip.decompress`.
+  undone, also several listed in one header (`Content-Encoding: deflate, gzip`), from the last applied to the
+  first; an encoding the client does not know (`br`) stays, with those applied before it. A `.gz` file served
+  as such still needs `gzip.decompress`.
 - `r.headers → Dict` — the response headers, spelled as received. Of repeated headers only the last is kept.
 - `r.cookies → Dict` — the cookies of the request and those the server set.
 - `r.header(name[, default])` — look up a header, ignoring case; `default` or `None` if absent.
@@ -1086,8 +1090,9 @@ follows come from headers, so they are covered too.
   `unquote`; bytes that are not UTF-8 throw, naming `parseqs('<query>')`.
 - `urlsplit(url: String) → Dict` — split into `scheme`, `host`, `port`, `path`, `query` and `fragment`, all
   Strings and empty if absent (`port` too, use `Integer(d["port"])`). Only a leading `name://` is a scheme. A user name
-  and password are dropped, and an IPv6 host keeps its brackets. The text before the first `/` is taken as the
-  host even without a scheme: `urlsplit("example.com/p")` has the host `"example.com"`, while `"/p"` and `"//host/p"` have only a
+  and password are dropped, and an IPv6 host keeps its brackets; a `[` without its `]`, or anything but `:port`
+  after it, throws `malformed IPv6 URL …`. The text before the first `/` is taken as the host even without a
+  scheme: `urlsplit("example.com/p")` has the host `"example.com"`, while `"/p"` and `"//host/p"` have only a
   path.
 
 ### Socket constructors
@@ -1125,7 +1130,7 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
 - `s.recvall() → Bytes` — receive until the peer closes, at most 256 MiB.
 - `s.sendto(data: String | Bytes, host: String, port: Integer) → Integer` — send one datagram.
 - `s.recvfrom(n: Integer = 65536) → List` — receive one datagram as `[data, [host, port]]`; what does not fit
-  in `n` bytes is lost.
+  in `n` bytes is lost, on every system (also by `recv` on a connected datagram socket).
 - `s.getsockname() → List` — the local `[host, port]`.
 - `s.getpeername() → List` — the remote `[host, port]`.
 - `s.settimeout(seconds: Number) → None` — bound each later `connect`, `accept`, send and receive, and the
@@ -1508,7 +1513,8 @@ They work like the methods below. Compiled patterns are cached, so calling them 
 ### Regex object
 
 `match`, `search`, `fullmatch`, `findall` and `finditer` take an optional start `pos` and end `endpos`. The
-string ends at `endpos` as far as `$` and `\b` are concerned, but `^` still means the real start, not `pos`.
+string ends at `endpos` as far as `$` and `\b` are concerned, but `^` still means the real start, not `pos`. A
+`pos` past `endpos` leaves nothing to search: no match, and an empty List.
 
 - `r.match(string[, pos[, endpos]]) → Match` — match exactly at `pos`, or `None`.
 - `r.search(string[, pos[, endpos]]) → Match` — the first match at or after `pos`, or `None`.
@@ -1520,9 +1526,10 @@ string ends at `endpos` as far as `$` and `\b` are concerned, but `^` still mean
 - `r.sub(repl, string, count = 0) → String` — replace the first `count` matches, or all for `0`. `repl` is a
   function from a Match to a String, or a template in which `\1`, `\g<1>` and `\g<name>` stand for groups,
   `\g<0>` (or `\0`) for the whole match, `\\` for a backslash, and `\n`, `\t`, `\r` for a newline, a tab and a
-  carriage return; a backslash before any other character gives that character (`\.` is `.`).
+  carriage return; a backslash before any other character gives that character (`\.` is `.`). A malformed
+  template throws before the search, whether or not anything matches.
 - `r.split(string, maxsplit = 0) → List` — split around the first `maxsplit` matches, or all for `0`. The
-  texts of the groups are included in the result.
+  texts of the groups are included in the result, `None` for a group that took no part.
 - `r.pattern → String` — the source pattern.
 - `r.groups → Integer` — the number of capturing groups.
 - `r.groupindex → Dict` — the number of each named group.
@@ -1813,7 +1820,8 @@ unit <n>: unpaired surrogate`.
 Both return `{"code": Integer, "stdout": String, "stderr": String}`. A failing program does not throw: check
 `code`. On POSIX a program killed by a signal reports `128 + signal`.
 
-- The working directory is `cwd`, by default that of this process.
+- The working directory is `cwd`, by default (`None`) that of this process. An empty `cwd` names no directory
+  and throws `failed to change directory to '': …`.
 - Its standard input is `input`, a String or a Bytes.
 - It inherits no open file or socket of this process but its three standard streams.
 - The call returns when the program has ended and its output is closed. A program it left running in the
