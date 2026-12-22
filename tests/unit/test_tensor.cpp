@@ -122,14 +122,14 @@ int main() {
         std::mt19937_64 rng(1222);
         std::uniform_real_distribution<double> u(-1e3, 1e3);
         for (std::size_t m : {1u, 3u}) for (std::size_t k : {0u, 1u, 4u, 7u, 9u}) for (std::size_t n : {1u, 5u}) {
-            std::vector<double> A(m * k), B(k * n), O(m * n), want(m * n);
-            for (auto& x : A) x = u(rng);
-            for (auto& x : B) x = u(rng);
+            std::vector<double> lhs(m * k), rhs(k * n), O(m * n), want(m * n);
+            for (auto& x : lhs) x = u(rng);
+            for (auto& x : rhs) x = u(rng);
             for (std::size_t i = 0; i < m * n; ++i) O[i] = want[i] = u(rng);   // O is added to, not overwritten
-            tensor::kernels::matmulIKJ(A.data(), B.data(), O.data(), m, k, n);
+            tensor::kernels::matmulIKJ(lhs.data(), rhs.data(), O.data(), m, k, n);
             for (std::size_t i = 0; i < m; ++i)
                 for (std::size_t j = 0; j < n; ++j)
-                    for (std::size_t p = 0; p < k; ++p) want[i * n + j] = want[i * n + j] + A[i * k + p] * B[p * n + j];
+                    for (std::size_t s = 0; s < k; ++s) want[i * n + j] = want[i * n + j] + lhs[i * k + s] * rhs[s * n + j];
             CHECK(O == want);
         }
     }
