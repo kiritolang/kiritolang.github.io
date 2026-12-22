@@ -156,7 +156,7 @@ var builtinHasattr = Function(St, a, k):
     if kind == INSTANCE:
         return not obj.hides(name) and (name == "_super_" or name in obj.attrs or obj.cls.has(name) or obj.cls.native and obj.cls.has("_get_" + name + "_"))
     if kind == values.MODULE:
-        return name in obj.members
+        return name in obj.current()
     if kind in PLAIN:
         return name in methods.METHODS.get(kind, {}) or (kind == "Slice" and name in methods.SLICE_FIELDS)
     return kind == values.SUPER and obj.start.has(name)
@@ -360,9 +360,10 @@ var visibleMethods = Function(cls):
     var out = {}
     var c = cls
     while c != None:
-        for name in c.methods:
+        var own = c.own()
+        for name in own:
             if name not in out:
-                out[name] = c.methods[name]
+                out[name] = own[name]
         c = c.base
     return out
 var methodLines = Function(cls):
@@ -380,7 +381,8 @@ var builtinInspect = Function(St, a, k):
     if kind == values.BOUND or kind == methods.HOST_METHOD:
         return v.name + "(...)  [native]"
     if kind == values.MODULE:
-        return listing("module " + v.name, List(map(Function(name): return memberLine(name, v.members[name], True), publicNames(v.members))))
+        var members = v.current()
+        return listing("module " + v.name, List(map(Function(name): return memberLine(name, members[name], True), publicNames(members))))
     if kind == values.CLASS and v.native:
         return constructorSignature(v)
     if kind == values.CLASS:

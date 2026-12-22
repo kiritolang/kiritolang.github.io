@@ -40,8 +40,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 command -v "$KI" >/dev/null 2>&1 || { echo "ki not found: $KI" >&2; exit 2; }
-# absolute path so the python harnesses (which cd into their own dir) find it.
-KI="$(command -v "$KI")"
+command -v realpath >/dev/null 2>&1 || { echo "'realpath' (coreutils) is required" >&2; exit 2; }
+# absolute path so the python harnesses (which cd into their own dir) find it: `command -v` keeps a relative
+# path such as ./ki-release relative.
+KI="$(realpath "$(command -v "$KI")")"
 command -v python3 >/dev/null 2>&1 || { echo "python3 required for sqldb / webserver harnesses" >&2; exit 2; }
 KI_TIMEOUT="${KI_TIMEOUT:-300}"
 [[ "$KI_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { echo "KI_TIMEOUT must be a positive integer, got '$KI_TIMEOUT'" >&2; exit 2; }
@@ -100,7 +102,9 @@ done
 #     gets fast, deterministic .ki coverage of its pure library layer) ------------------------------
 for proj in sqldb sqldb_kwargs webserver webserver_kwargs; do
     d="examples/big_projects/$proj"
-    [ -f "$d/test_$proj.ki" ] && run_golden "$d/test_$proj.ki" --lib "$d/lib"
+    [ -f "$d/test_$proj.ki" ] || continue
+    if [ -d "$d/lib" ]; then run_golden "$d/test_$proj.ki" --lib "$d/lib"   # ki refuses a --lib that does not exist
+    else run_golden "$d/test_$proj.ki"; fi
 done
 
 # --- self-asserting Kirito tests ------------------------------------------------------------

@@ -1,0 +1,26 @@
+# Inside brackets a comma after an inline function body belongs to the brackets — the next argument or element —
+# also after an inline `assert`, which used to take it as its message: `apply(Function(x): assert x > 0, -5)`
+# called apply with one argument and the assert checked apply's default instead of -5. Outside brackets an inline
+# `assert` still takes a message.
+var io = import("io")
+var apply = Function(f, v = 7): return f(v)
+var outcome = Function(run):
+    try:
+        return run()
+    catch String as e:
+        return "throws: " + e
+io.print(outcome(Function(): return apply(Function(x): assert x > 0, -5)))   # => throws: assertion failed
+io.print(apply(Function(x): assert x > 0, 5))                                  # => None
+io.print(List(map(Function(x): assert x > 0, [1, 2])))                         # => [None, None]
+io.print(len([Function(x): assert x, 3]))                                      # => 2
+io.print(len({1: Function(x): assert x, 2: 3}))                                # => 2
+var d = {"k": Function(x): assert x, "j": 1}
+io.print(sorted(d.keys()))                                                     # => ['j', 'k']
+io.print((Function(x): assert x)(1))                                           # => None
+var g = Function(a, b): return [a, b]
+io.print(len(g(Function(x): assert x, Function(y): assert y)))                 # => 2
+var nested = Function(x): assert g(x, 1) == [x, 1], "nested message"
+io.print(nested(4))                                                            # => None
+var bare = Function(x): assert x > 0, "must be positive"
+io.print(outcome(Function(): return bare(-1)))                                 # => throws: must be positive
+io.print({"r": Function(): return}["r"]())                                     # => None

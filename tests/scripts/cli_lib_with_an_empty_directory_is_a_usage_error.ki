@@ -1,6 +1,8 @@
 # "--lib=" and --lib "" named no directory but were accepted, silently adding "" to the import path; they are the
 # usage error that --lib without a value is (exit 2, "ki: --lib needs a directory", the script not run). A real
-# directory after them still works, and "--lib=" with a value is unchanged.
+# directory after them still works, and "--lib=" with a value is unchanged. A FILE given as the directory (`ki --lib
+# main.ki`, which took the script as the directory and started the REPL) and a directory that does not exist are
+# usage errors too.
 var io = import("io")
 var path = import("path")
 var sys = import("sys")
@@ -12,10 +14,13 @@ with io.open(program, "w") as f:
     f.write("var io = import(\"io\")\nio.print(\"ran\")\n")
 var run = Function(options):
     var r = sys.createprocess(kc.command + options + [program])
-    io.print(options, r["code"], [r["stdout"].strip()], [r["stderr"].strip()])
+    io.print(kc.portable(String([options, r["code"], [r["stdout"].strip()], [r["stderr"].strip()]]), dir))
 run(["--lib="])
 run(["--lib", ""])
 run(["--lib=."])
 run(["--lib", "."])
 run(["--lib=.", "--lib="])
+run(["--lib", program])
+run(["--lib=" + program])
+run(["--lib", path.join(dir, "missing")])
 discard path.rmtree(dir)

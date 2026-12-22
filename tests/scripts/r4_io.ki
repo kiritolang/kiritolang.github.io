@@ -442,70 +442,70 @@ assert throws(Function(): return bWrite.write(42)), "BytesIO.write(non-String/By
 # rebind io.stdout to a BytesIO, then restore from originalstdout (print = space-sep + newline + flush;
 # write = raw, no separator, no newline).
 var cap = io.BytesIO()
-io.stdout = cap
+discard io.setstdout(cap)
 io.print("redir", 7)
 io.write("raw")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 n = n + 1
 assert cap.getvalue() == "redir 7\nraw", "stdout rebinding captures print + write"
 
 # print()/write() with no args: an empty line / nothing.
 var capE = io.BytesIO()
-io.stdout = capE
+discard io.setstdout(capE)
 io.print()
 io.write()
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 n = n + 1
 assert capE.getvalue() == "\n", "print() writes just a newline; write() writes nothing"
 
 # print/write argument spacing.
 var capS = io.BytesIO()
-io.stdout = capS
+discard io.setstdout(capS)
 io.print(1, 2, 3)
 io.write("a", "b", "c")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 n = n + 1
 assert capS.getvalue() == "1 2 3\nabc", "print is space-separated; write is not"
 
 # stderr is independently rebindable; eprint targets it and restores from originalstderr.
 var ecap = io.BytesIO()
-io.stderr = ecap
+discard io.setstderr(ecap)
 io.eprint("oops", 1)
-io.stderr = io.originalstderr
+discard io.setstderr(io.originalstderr)
 n = n + 1
 assert ecap.getvalue() == "oops 1\n", "stderr rebinding captures eprint"
 
 # stdin is rebindable; input() reads one line (newline stripped), read()/read(n) consume chars.
-io.stdin = io.BytesIO("alpha\nbeta\nrest of it")
+discard io.setstdin(io.BytesIO("alpha\nbeta\nrest of it"))
 var a1 = io.input()
 var a2 = io.input()
 var a3 = io.read()
-io.stdin = io.originalstdin
+discard io.setstdin(io.originalstdin)
 n = n + 1
 assert a1 == "alpha" and a2 == "beta" and a3 == "rest of it", "stdin rebinding feeds input + read"
-io.stdin = io.BytesIO("0123456789")
+discard io.setstdin(io.BytesIO("0123456789"))
 var r1 = io.read(4)
 var r2 = io.read(3)
-io.stdin = io.originalstdin
+discard io.setstdin(io.originalstdin)
 n = n + 1
 assert r1 == "0123" and r2 == "456", "read(n) reads exactly n from a redirected stdin"
 
 # input() writes its prompt to the CURRENT stdout (honoring a rebinding), then reads the line.
 var promptCap = io.BytesIO()
-io.stdout = promptCap
-io.stdin = io.BytesIO("Alice\n")
+discard io.setstdout(promptCap)
+discard io.setstdin(io.BytesIO("Alice\n"))
 var nm = io.input("Name? ")
-io.stdout = io.originalstdout
-io.stdin = io.originalstdin
+discard io.setstdout(io.originalstdout)
+discard io.setstdin(io.originalstdin)
 n = n + 1
 assert promptCap.getvalue() == "Name? " and nm == "Alice", "input writes the prompt to the current stdout"
 
 # a real File serves as stdout, interchangeably with the std streams.
 var streamFile = P("stream_out.txt")
 var sfo = io.open(streamFile, "w")
-io.stdout = sfo
+discard io.setstdout(sfo)
 io.print("into the file")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 sfo.close()
 with io.open(streamFile, "r") as sfr:
     n = n + 1
@@ -517,10 +517,10 @@ discard path.remove(streamFile, missingok = True)
 # per-call stream= overrides without touching the std slots.
 var sink = io.BytesIO()
 var untouched = io.BytesIO()
-io.stdout = untouched
+discard io.setstdout(untouched)
 io.print("to-sink", stream=sink)
 io.write("more", stream=sink)
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 n = n + 1
 assert sink.getvalue() == "to-sink\nmore", "stream= directs that one call"
 n = n + 1
@@ -578,10 +578,10 @@ class CaptureOut:
     var write = Function(self, s):
         self.parts.append(s)
 var duckOut = CaptureOut()
-io.stdout = duckOut
+discard io.setstdout(duckOut)
 io.print("a", 1)
 io.write("b")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 n = n + 1
 assert "".join(duckOut.parts) == "a 1\nb", "a duck object with write() serves as stdout"
 
@@ -606,9 +606,9 @@ assert io.read(stream=duckIn) == "\nl3l4", "read() from a duck object's read"
 # an object missing write() cannot serve as stdout (print throws).
 class NoWrite:
     var noop = Function(self): return 1
-io.stdout = NoWrite()
+discard io.setstdout(NoWrite())
 var printToBad = throws(Function(): return io.print("x"))
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 n = n + 1
 assert printToBad, "print to a stdout object lacking write() throws"
 

@@ -2,6 +2,9 @@
 #define KIRITO_MODULE_HPP
 
 #include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 #include <string>
 #include <string_view>
 
@@ -19,12 +22,16 @@ struct NativeModuleState {
 };
 
 // A module value: a namespace of named members (functions, values, types) reached by member
-// access, e.g. io.print. Built by a NativeModule's setup() or by importing a .ki file.
+// access, e.g. io.print. Built by a NativeModule's setup() (its members live in `members`, which only C++
+// changes: setMember, or a function of the module such as io.setstdout) or by running Kirito source (a .ki
+// file or a frozen module, see makeLive): then its members ARE the module's top-level variables, read live
+// from its scope, so a module function that rebinds one is seen through `m.x`. Either way Kirito code changes a
+// module only through its functions: `m.x = v` throws.
 class ModuleValue : public Object {
 public:
     explicit ModuleValue(std::string name) : name_(std::move(name)) {}
 
-    fum::unordered_map<std::string, Handle> members;
+    fum::unordered_map<std::string, Handle> members;   // a native module's members (empty for a live one)
 
     ValueKind kind() const override { return ValueKind::Module; }
     std::string typeName() const override { return "Module"; }
@@ -33,16 +40,23 @@ public:
     bool equals(const ObjectArena&, const Object& other) const override { return this == &other; }
     void children(std::vector<Handle>& out) const override {
         for (const auto& [k, h] : members) out.push_back(h);
+        if (isLive()) out.push_back(scope_);
     }
-    Handle getAttr(KiritoVM&, Handle, std::string_view name) override {
-        auto it = members.find(std::string(name));
-        if (it == members.end())
-            throw KiritoError("module '" + name_ + "' has no member '" + std::string(name) + "'");
-        return it->second;
+    // Make this the module of Kirito source whose top-level variables are `scope` (an EnvValue); `slots` maps
+    // each exported name to its fixed index there (module slots are pre-declared, so indices never move).
+    void makeLive(Handle scope, fum::unordered_map<std::string, uint32_t> slots) {
+        scope_ = scope;
+        slots_ = std::move(slots);
     }
-    // Rebinding a module member is allowed, so e.g. `io.stdout = io.open(...)`
-    // redirects every subsequent io.print. The module is a per-VM singleton, so this is global.
-    void setAttr(KiritoVM& vm, std::string_view name, Handle value) override;  // runtime.hpp (barriered)
+    bool isLive() const { return scope_.generation != 0; }
+    // The member `name`, or nullptr when there is none (a live module's variable whose `var` never ran has
+    // none either).
+    std::optional<Handle> member(KiritoVM& vm, const std::string& name) const;   // runtime.hpp
+    // Every member, as name -> value.
+    std::vector<std::pair<std::string, Handle>> memberList(KiritoVM& vm) const;  // runtime.hpp
+    Handle getAttr(KiritoVM& vm, Handle, std::string_view name) override;                    // runtime.hpp
+    // Assigning a member from Kirito throws, for every module.
+    void setAttr(KiritoVM& vm, std::string_view name, Handle value) override;  // runtime.hpp
     // Barriered member install (the native ModuleBuilder path). A module is a per-VM singleton that
     // outlives every value bound into it, so once promoted it is a permanent old->young store site.
     void setMember(ObjectArena& arena, const std::string& name, Handle h) {
@@ -54,6 +68,8 @@ public:
 
 private:
     std::string name_;
+    Handle scope_{};                                    // a live module's scope, else none
+    fum::unordered_map<std::string, uint32_t> slots_;   // a live module's exported names -> scope index
 };
 
 }  // namespace kirito

@@ -39,10 +39,10 @@ assert sr[0] == "{" and sr[len(sr) - 1] == "}" and "1" in sr and "2" in sr and "
 
 # --- print joins with spaces, ends with newline (captured) ---
 var cap = io.BytesIO()
-io.stdout = cap
+discard io.setstdout(cap)
 io.print("a", 1, True, [2, 3])
 io.print()
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert cap.getvalue() == "a 1 True [2, 3]\n\n", "print spacing + trailing newline"
 
 # --- f-string interpolation uses the same repr ---

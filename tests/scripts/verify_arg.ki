@@ -78,16 +78,16 @@ assert "-h, --help" in usage, "usage() documents -h/--help"
 # ============================================================ -h / --help returns None (captured)
 # parse() prints usage() to io.stdout then returns None; capture so this file's stdout stays clean.
 var buf = io.BytesIO()
-io.stdout = buf
+discard io.setstdout(buf)
 var hr = p.parse(["-h"])
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert hr == None, "-h returns None"
 assert "usage:" in buf.getvalue(), "-h printed the usage text"
 
 var buf2 = io.BytesIO()
-io.stdout = buf2
+discard io.setstdout(buf2)
 var hr2 = p.parse(["--help", "ignored"])   # --help short-circuits before the missing positional
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert hr2 == None, "--help returns None"
 assert "usage:" in buf2.getvalue(), "--help printed the usage text"
 

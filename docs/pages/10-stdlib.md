@@ -671,9 +671,10 @@ Console I/O, files and in-memory buffers. Path and filesystem operations live in
 ### Console
 
 A write that fails, for example because the disk is full, throws `write failed: …`. The functions act on
-whatever `io.stdout`, `io.stderr` and `io.stdin` hold. These are module attributes you can rebind to a File, a
-BytesIO, or any object with the methods that are needed (`write` for output, `readline` and `read` for input).
-The `stream =` keyword redirects a single call.
+whatever `io.stdout`, `io.stderr` and `io.stdin` hold. `setstdout`, `setstderr` and `setstdin` replace them with
+a File, a BytesIO, or any object with the methods that are needed (`write` for output, `readline` and `read` for
+input); like every module member they cannot be assigned (`io.stdout = f` throws). The `stream =` keyword
+redirects a single call.
 
 - `print(*args, stream = io.stdout) → None` — write `String(x)` of each argument, separated by spaces, then a
   newline, and flush. A Bytes argument is written as its text (`b'…'`); raw bytes go through a stream's
@@ -690,6 +691,10 @@ The `stream =` keyword redirects a single call.
 - `stderr` — the current error stream.
 - `stdin` — the current input stream.
 - `originalstdout`, `originalstderr`, `originalstdin` — the original streams, for restoring them.
+- `setstdout(stream) → stream`, `setstderr(stream) → stream`, `setstdin(stream) → stream` — make `stream` the
+  current stream of that name and return the one it replaces, so `var old = io.setstdout(f)` … `discard
+  io.setstdout(old)` restores it. A stream without the methods that are needed fails where it is used, as with
+  `stream =`.
 
 The original streams have the methods `write(data)`, `read([size])`, `readbytes([size])`, `readline()`,
 `flush()` and `close()`, which does nothing. Writing to `stdin` or reading from an output stream throws.
@@ -754,8 +759,10 @@ Reading from a file not opened for reading, writing to one not opened for writin
 
 Written data is buffered, so a full disk may show only in a later `write`, in `flush`, or in `close`: each of
 them throws `write failed: <path>`. Data still buffered when the program ends is written then; if that fails,
-the error is printed to `stderr` and the exit code is `1`. An error while garbage collection closes a file is
-**not** reported, so use `with`.
+the error is printed to `stderr` and the exit code is `1`. A file the program never closed may instead be closed by
+the garbage collector, at a time nobody can predict; if writing its data fails then, nothing can throw, so one line
+goes to `stderr` — `kirito: warning: data written to '<path>' was lost when the unclosed file was collected:
+<reason>` — and the program goes on. Close files yourself, best with `with`.
 
 ### BytesIO object
 
@@ -2038,7 +2045,8 @@ Copy output to several streams, for example everything printed into a log file a
 
 ### Tee object
 
-A Tee can be assigned to `io.stdout` or `io.stderr`. As a context manager it flushes on exit.
+A Tee can be made the standard output or error stream with `io.setstdout` / `io.setstderr`. As a context manager it
+flushes on exit.
 
 - `t.write(data) → Integer` — write to every stream; returns `len(data)`.
 - `t.writelines(lines) → None` — write each element of an iterable.

@@ -67,18 +67,18 @@ assert leaf1.getvalue() == "nested" and leaf2.getvalue() == "nested" and outerCo
 
 # --- as io.stdout via tee.stdout: console + logfile both get the prints ---
 var console = io.BytesIO()
-io.stdout = console
+discard io.setstdout(console)
 var logbuf = io.BytesIO()
 with tee.stdout(logbuf):
     io.print("one")
     io.write("two")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert console.getvalue() == "one\ntwo", "console saw print + write"
 assert logbuf.getvalue() == "one\ntwo", "logfile cloned print + write"
 
 # --- tee.stdout restores stdout even when the block throws ---
 var console2 = io.BytesIO()
-io.stdout = console2
+discard io.setstdout(console2)
 var log2 = io.BytesIO()
 var threw = False
 try:
@@ -88,7 +88,7 @@ try:
 catch as e:
     threw = True
 io.print("after")               # stdout must be restored to console2 (not the Tee)
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert threw, "exception propagated out of the with block"
 assert "before" in console2.getvalue() and "before" in log2.getvalue(), "data before the throw reached both"
 assert "after" in console2.getvalue() and not ("after" in log2.getvalue()), "stdout restored after the block"

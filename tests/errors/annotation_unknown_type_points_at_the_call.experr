@@ -1,0 +1,2 @@
+", line 7, in <module>
+annotation_unknown_type_points_at_the_call.ki:7:10: error: unknown type 'K' in annotation (name a built-in type or a class that exists)

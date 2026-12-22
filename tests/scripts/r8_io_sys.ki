@@ -250,11 +250,11 @@ ok(throws(Function(): return io.input(prompt = "p")), "input rejects an unexpect
 
 # ============================================================ stream rebinding via originalstdin too
 var savedin = io.stdin
-io.stdin = io.BytesIO("line-A\nline-B\nrest")
+discard io.setstdin(io.BytesIO("line-A\nline-B\nrest"))
 ok(io.input() == "line-A", "rebound io.stdin feeds io.input")
 ok(io.input() == "line-B", "io.input advances on the rebound stdin")
 ok(io.read(4) == "rest", "io.read consumes from the rebound stdin")
-io.stdin = io.originalstdin                                 # restore from the kept original
+discard io.setstdin(io.originalstdin)   # restore from the kept original
 ok(io.stdin == savedin, "io.stdin restored equals the saved original")
 ok(io.stdin == io.originalstdin, "io.originalstdin is the original stdin")
 # the std slots are three distinct objects

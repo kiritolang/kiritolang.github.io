@@ -25,19 +25,19 @@ io.print(enteredErr)
 
 # --- io.read(-1) / io.read(negative) => read-all branch, via a rebound BytesIO stdin ---
 var b1 = io.BytesIO("hello world")
-io.stdin = b1
+discard io.setstdin(b1)
 var r1 = io.read(-1)
-io.stdin = io.originalstdin
+discard io.setstdin(io.originalstdin)
 io.print(r1)
 var b2 = io.BytesIO("abcdef")
-io.stdin = b2
+discard io.setstdin(b2)
 var r2 = io.read(3)
-io.stdin = io.originalstdin
+discard io.setstdin(io.originalstdin)
 io.print(r2)
 var b3 = io.BytesIO("payload")
-io.stdin = b3
+discard io.setstdin(b3)
 var r3 = io.read()
-io.stdin = io.originalstdin
+discard io.setstdin(io.originalstdin)
 io.print(r3)
 
 # --- seek with a non-Integer offset must throw (BytesIO) ---

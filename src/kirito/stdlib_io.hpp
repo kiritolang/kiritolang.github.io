@@ -102,6 +102,22 @@ public:
         if (stream.is_open() && appending) stream.seekp(0, std::ios::end);
     }
 
+    // Collected while still open: the last buffered data is written now. A destructor cannot throw, so a failure is
+    // reported on stderr (closing the file, or leaving a `with`, throws instead). A stream that already failed has
+    // had its failure thrown by that write or flush, and is not reported twice.
+    ~FileVal() override {
+        if (!stream.is_open()) return;
+        const bool failedBefore = stream.bad();
+        stream.clear();
+        errno = 0;   // the C library's write sets it on failure
+        stream.close();
+        if (writable && stream.fail() && !failedBefore)
+            std::cerr << "kirito: warning: data written to '" << path
+                      << "' was lost when the unclosed file was collected: " << openFailureReason(errno) << "\n";
+    }
+    FileVal(const FileVal&) = delete;
+    FileVal& operator=(const FileVal&) = delete;
+
     // I/O on a closed or wrong-mode file throws (a silent no-op would lose data invisibly).
     void requireOpen() const {
         if (!stream.is_open()) throw KiritoError("I/O operation on closed file: " + path);
@@ -704,11 +720,10 @@ public:
 
     void setup(ModuleBuilder& m) override {
         KiritoVM& vm = m.vm();
-        // The three standard streams, as rebindable module members. io.print / write / input / read
-        // act on whatever io.stdout / io.stdin currently hold, so `io.stdout = io.open("log","w")`
-        // redirects output to a file (and rebinding back, or to io.stderr, restores it).
-        // originalstdout/originalstderr/originalstdin keep the originals so you can always rebind
-        // back to the terminal: `io.stdout = io.originalstdout`.
+        // The three standard streams, as module members that io.setstdout / setstderr / setstdin replace.
+        // io.print / write / input / read act on whatever io.stdout / io.stdin currently hold, so
+        // `io.setstdout(io.open("log","w"))` redirects output to a file, and the stream it returns restores it.
+        // originalstdout/originalstderr/originalstdin keep the originals.
         // Root all three across the allocations: vm.alloc collects before creating each object, so an
         // unrooted `out`/`err` held in a C++ local would be swept by the next alloc and stored dangling.
         RootScope rs(vm);
@@ -736,6 +751,21 @@ public:
             }
             return have ? chosen : slot(vm, dflt);
         };
+
+        // setstdout(stream) / setstderr(stream) / setstdin(stream): make `stream` the standard stream of that name
+        // (any value the `stream=` keyword takes: a File, a BytesIO, a standard stream, an object with
+        // write/flush or readline) and return the one it replaces, so `var old = io.setstdout(f)` ... then
+        // `discard io.setstdout(old)` restores it. A stream that lacks what is needed fails where it is used,
+        // as with `stream=`.
+        for (const char* stream : {"stdout", "stderr", "stdin"}) {
+            const std::string name = stream;
+            m.fn("set" + name, {{"stream"}}, "", [modH, name](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+                auto& mod = static_cast<ModuleValue&>(vm.arena().deref(modH));
+                const Handle replaced = mod.members.at(name);
+                mod.setMember(vm.arena(), name, a[0]);
+                return replaced;
+            });
+        }
 
         // BytesIO([initial]) -> an in-memory binary buffer.
         // The initial content is a String's UTF-8 bytes or a Bytes as it is, as for write().

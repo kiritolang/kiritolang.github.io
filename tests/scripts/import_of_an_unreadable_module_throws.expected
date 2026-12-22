@@ -1,0 +1,2 @@
+cannot read module 'locked' (<dir>/locked.ki): Permission denied
+[0, 'module read whole\nscript read whole', '']

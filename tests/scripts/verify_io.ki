@@ -55,25 +55,25 @@ assert String(io.originalstdout) == "<stdout>", "originalstdout repr"
 assert String(io.originalstderr) == "<stderr>", "originalstderr repr"
 assert String(io.originalstdin) == "<stdin>", "originalstdin repr"
 var cap = io.BytesIO()
-io.stdout = cap
+discard io.setstdout(cap)
 io.print("redirected")
 io.write("more")
-io.stdout = io.originalstdout               # restore before anything prints for real
+discard io.setstdout(io.originalstdout)   # restore before anything prints for real
 assert cap.getvalue() == "redirected\nmore", "rebound stdout captured"
 # stderr rebinding likewise.
 var caperr = io.BytesIO()
-io.stderr = caperr
+discard io.setstderr(caperr)
 io.eprint("errline")
-io.stderr = io.originalstderr
+discard io.setstderr(io.originalstderr)
 assert caperr.getvalue() == "errline\n", "rebound stderr captured"
 
 # ============================================================ input / read via redirected stdin
 # input() reads one line (newline stripped) from the current stdin; read([n]) reads n chars.
-io.stdin = io.BytesIO("hello\nworld\n")
+discard io.setstdin(io.BytesIO("hello\nworld\n"))
 assert io.input() == "hello", "input first line"
 assert io.input() == "world", "input second line"
 assert io.input() == "", "input past EOF -> empty"
-io.stdin = io.originalstdin
+discard io.setstdin(io.originalstdin)
 # stream= keyword redirects a single call without rebinding.
 var src = io.BytesIO("abcdef")
 assert io.read(3, stream = src) == "abc", "read n via stream="

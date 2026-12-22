@@ -309,10 +309,10 @@ discard path.remove(fpath, missingok = True)
 
 # ---- Lesson 13: stdout redirect is just an assignment ----
 var redir = io.BytesIO()
-io.stdout = redir
+discard io.setstdout(redir)
 io.print("this is captured")
 io.print("so is this")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 ok(redir.getvalue() == "this is captured\nso is this\n", "io.stdout rebind captures output")
 
 # ---- Lesson 14: json dumps/loads + indent; collections.Counter ----
@@ -464,9 +464,9 @@ var helpcap = io.BytesIO()
 var ph = arg.Parser("greet")
 discard ph.positional("name")
 discard ph.option("count", 1)
-io.stdout = helpcap
+discard io.setstdout(helpcap)
 var hopts = ph.parse(["--help"])
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 ok(hopts == None, "--help returns None")
 ok(helpcap.getvalue().startswith("usage:"), "--help prints usage")
 

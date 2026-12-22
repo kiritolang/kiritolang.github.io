@@ -1,0 +1,38 @@
+# io.setstdout / setstderr / setstdin replace a standard stream and return the one they replace, so a redirect is
+# undone by passing that back; io.stdout & co. read the current one. Assigning io.stdout throws, like any module
+# member. A value without the methods a stream needs is accepted and fails where it is used, as with `stream=`.
+var io = import("io")
+var outcome = Function(run):
+    try:
+        return run()
+    catch String as e:
+        return "throws: " + e
+var screen = io.stdout
+var first = io.BytesIO()
+var second = io.BytesIO()
+var replaced = io.setstdout(first)
+io.print("to first")
+var inner = io.setstdout(second)                 # nesting: returns `first`
+io.print("to second")
+discard io.setstdout(inner)
+io.print("first again")
+var back = io.setstdout(replaced)
+io.print(replaced == screen, inner == first, back == first, io.stdout == screen)   # => True True True True
+io.print([String(first.getvalue())], [String(second.getvalue())])
+var err = io.BytesIO()
+var olderr = io.setstderr(stream = err)
+io.eprint("an error line")
+discard io.setstderr(olderr)
+io.print([String(err.getvalue())])               # => ['an error line\n']
+var oldin = io.setstdin(io.BytesIO("typed\nrest"))
+io.print(io.input(), io.read())                  # => typed rest
+discard io.setstdin(oldin)
+io.print(io.stdin == io.originalstdin)           # => True
+var assign = Function():
+    io.stdout = first
+io.print(outcome(assign))
+io.print(outcome(Function(): return io.setstdout()))
+var junk = io.setstdout(42)
+var refused = outcome(Function(): return io.print("lost"))
+discard io.setstdout(junk)
+io.print(refused)                                # => throws: type 'Integer' has no attribute 'write'

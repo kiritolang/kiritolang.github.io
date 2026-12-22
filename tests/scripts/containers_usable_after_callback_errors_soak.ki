@@ -107,12 +107,12 @@ var screen = io.stdout
 var screenErr = io.stderr
 var outBuffer = io.BytesIO()
 var errBuffer = io.BytesIO()
-io.stdout = outBuffer
-io.stderr = errBuffer
+discard io.setstdout(outBuffer)
+discard io.setstderr(errBuffer)
 io.print("to out", 1000 + 1)
 io.write("x")
 io.eprint("to err", 2000 + 2)
-io.stdout = screen
-io.stderr = screenErr
+discard io.setstdout(screen)
+discard io.setstderr(screenErr)
 io.print("captured out:", outBuffer.getvalue())
 io.print("captured err:", errBuffer.getvalue())

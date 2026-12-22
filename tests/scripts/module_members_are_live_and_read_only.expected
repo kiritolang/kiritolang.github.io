@@ -1,0 +1,19 @@
+0 start
+1 2 2
+renamed
+2
+throws: cannot assign to 'count' of module 'live_module_helper' from outside it: a module's variables are changed by its own functions
+throws: cannot assign to 'fresh' of module 'live_module_helper' from outside it: a module's variables are changed by its own functions
+2
+throws: module 'live_module_helper' has no member 'later'
+throws: module 'live_module_helper' has no member '_secret'
+True False False
+module live_module_helper:
+  bump()
+  count: Integer
+  label: String
+  rename(name)
+  stop()
+throws: cannot assign to 'chain' of module 'itertools' from outside it: a module's variables are changed by its own functions
+throws: cannot assign to 'stdout' of module 'io' from outside it: a module's variables are changed by its own functions
+captured

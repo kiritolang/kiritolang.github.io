@@ -94,10 +94,10 @@ io.print(List(map(Function(n): return n + 1000, filter(Function(n): return n % 2
 # hash.hmac with its default algorithm, a seeded random.Random (moved from tests/unit/test_audit_1141.cpp)
 var screen = io.stdout
 var buffer = io.BytesIO()
-io.stdout = buffer
+discard io.setstdout(buffer)
 io.print("hi")
 io.write("x")
-io.stdout = screen
+discard io.setstdout(screen)
 io.print("captured:", buffer.getvalue())
 var hash = import("hash")
 io.print(hash.hmac("key", "msg") == hash.hmac("key", "msg", "sha256"), len(hash.hmac("key", "msg")), type(hash.hmac("key", "msg")))

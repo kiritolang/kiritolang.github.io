@@ -1,0 +1,20 @@
+# A File the program never closes is closed when the garbage collector frees it, and its buffered data written
+# then. If that fails (here /dev/full, which refuses every write), one warning line goes to stderr, since nothing can
+# throw at that point; the program goes on. Still open at the end of the program, the same failure is an error and
+# exit code 1, reported once. Closing the file explicitly throws, as before. /dev/full exists on Linux only:
+# elsewhere the expected lines are printed.
+var io = import("io")
+var sys = import("sys")
+var kc = import("kichild")
+var dir = kc.scratch("unclosed_file_warns")
+var leak = "var io = import(\"io\")\nvar leak = Function():\n    var f = io.open(\"/dev/full\", \"w\")\n    discard f.write(\"lost\")\nleak()\nvar junk = []\nfor i in range(2000):\n    junk = [[i], [i + 1]]\nio.print(\"done\")\n"
+var kept = "var io = import(\"io\")\nvar f = io.open(\"/dev/full\", \"w\")\ndiscard f.write(\"lost\")\nio.print(\"done\")\n"
+var closed = "var io = import(\"io\")\nvar f = io.open(\"/dev/full\", \"w\")\ndiscard f.write(\"lost\")\ntry:\n    f.close()\ncatch String as e:\n    io.print(e)\n"
+if sys.platform == "linux":
+    io.print(kc.run(dir, leak, ["-w", "--gc-threshold", "10"]))
+    io.print(kc.run(dir, kept))
+    io.print(kc.run(dir, closed))
+else:
+    io.print([0, "done", "kirito: warning: data written to '/dev/full' was lost when the unclosed file was collected: No space left on device"])
+    io.print([1, "done", "error: write failed: /dev/full"])
+    io.print([0, "write failed: /dev/full", ""])

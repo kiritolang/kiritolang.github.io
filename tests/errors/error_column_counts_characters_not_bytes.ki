@@ -1,0 +1,2 @@
+# The column of an error counts characters, not UTF-8 bytes: each é is one column, so // is at 18 (not 20).
+var s = "éé" + 1 // 0

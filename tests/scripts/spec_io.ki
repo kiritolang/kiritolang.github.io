@@ -87,9 +87,9 @@ assert path.join("a", "b", "c").replace("\\", "/") == "a/b/c", "path.join"
 
 # --- stream redirection: io.stdout reassignable to a BytesIO ---
 var cap = io.BytesIO()
-io.stdout = cap
+discard io.setstdout(cap)
 io.print("captured")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert cap.getvalue() == "captured\n", "redirect stdout to BytesIO"
 
 # --- cleanup ---

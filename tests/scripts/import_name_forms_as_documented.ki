@@ -1,0 +1,23 @@
+# The forms of an import name the language guide documents: a subpath with '/', a relative path with '.' or '..',
+# an absolute path, and the '.ki' extension written out — which is never a standard module, so import("json.ki")
+# loads a local json.ki that import("json") never does. One file is one module whatever it is called, and its
+# classes are named after the first name it was imported by. Runs in a child, with the modules beside the program.
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+var dir = kc.scratch("import_name_forms")
+discard path.mkdir(path.join(dir, "sub"), existok = True)
+kc.write(path.join(dir, "sub", "mod.ki"), "var where = \"sub\"\nclass K:\n    pass\n")
+kc.write(path.join(dir, "json.ki"), "var where = \"local json\"\n")
+var absolute = path.join(dir, "sub", "mod").replace("\\", "/")
+var program = ("var io = import(\"io\")\n" +
+    "io.print(import(\"sub/mod\").where, type(import(\"sub/mod\").K()), import(\"sub/mod.ki\") == import(\"sub/mod\"))\n" +
+    "io.print(import(\"json.ki\").where, type(import(\"json\").dumps))\n" +
+    "io.print(import(\"./sub/mod\") == import(\"sub/mod\"), import(\"sub/../sub/mod\").where)\n" +
+    "io.print(import(\"" + absolute + "\") == import(\"sub/mod\"))\n" +
+    "try:\n    discard import(\"math.ki\")\ncatch String as e:\n    io.print(e)\n")
+var r = kc.run(dir, program)
+io.print(r[0])
+io.print(r[1])
+io.print(r[2])
+discard path.rmtree(dir)

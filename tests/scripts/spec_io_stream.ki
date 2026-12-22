@@ -7,11 +7,11 @@ var sys = import("sys")
 
 # --- print / write to a BytesIO via stream= (stdout untouched) ---
 var cap = io.BytesIO()
-io.stdout = cap                         # capture stdout to prove it stays empty
+discard io.setstdout(cap)   # capture stdout to prove it stays empty
 var buf = io.BytesIO()
 io.print("hello", 42, stream=buf)
 io.write("raw", stream=buf)
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert buf.getvalue() == "hello 42\nraw", "print + write honor stream="
 assert cap.getvalue() == "", "stdout is untouched when stream= is given"
 
@@ -28,17 +28,17 @@ assert io.read(stream=src) == "\nremaining data", "read all from stream="
 
 # --- input prompt goes to stdout; the line comes from stream= ---
 var pcap = io.BytesIO()
-io.stdout = pcap
+discard io.setstdout(pcap)
 var src2 = io.BytesIO("yes\n")
 var ans = io.input("Continue? ", stream=src2)
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert ans == "yes" and pcap.getvalue() == "Continue? ", "prompt to stdout, answer from stream"
 
 # --- no stream= falls back to the current stdout/stdin (unchanged behaviour) ---
 var dcap = io.BytesIO()
-io.stdout = dcap
+discard io.setstdout(dcap)
 io.print("default")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert dcap.getvalue() == "default\n", "no stream= uses the current stdout"
 
 # --- stream= a real file round-trips ---

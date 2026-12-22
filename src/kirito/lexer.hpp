@@ -48,11 +48,19 @@ public:
     // The line and column of a byte offset into the source, counted like the tokens' positions.
     SourceSpan spanOfOffset(std::size_t offset) const {
         uint32_t line = line_, col = col_;
-        for (std::size_t i = 0; i < offset; ++i) {
-            if (src_[i] == '\n') { ++line; col = 1; } else { ++col; }
-        }
+        for (std::size_t i = 0; i < offset; ++i) stepPosition(src_[i], line, col);
         return SourceSpan{line, col, 1};
     }
+
+    // A column counts characters (code points), as an editor shows them, not bytes: the byte after `c` is one
+    // column further only when `c` starts a character, so a UTF-8 continuation byte adds nothing. A tab is one
+    // character. The one place positions advance — the tokens', spanOfOffset's and the parser's (columnAfter)
+    // all count this way.
+    static void stepPosition(char c, uint32_t& line, uint32_t& col) {
+        if (c == '\n') { ++line; col = 1; }
+        else if (!isUtf8Continuation(c)) ++col;
+    }
+    static bool isUtf8Continuation(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
 
     // Universal newlines: collapse CRLF and lone CR to a single LF up front, so a file authored on
     // Windows (or copied through a CRLF filesystem, e.g. Windows -> WSL) lexes identically to Unix
@@ -142,7 +150,7 @@ public:
 
 private:
     void advance() {
-        if (src_[pos_] == '\n') { ++line_; col_ = 1; } else { ++col_; }
+        stepPosition(src_[pos_], line_, col_);
         ++pos_;
     }
     char peek(size_t ahead = 0) const {
@@ -264,8 +272,13 @@ private:
     // `0x1p3`, `0b102`), not a number followed by a name: report the whole run as the literal.
     void rejectGlued(const std::string& literal, uint32_t line, uint32_t col) const {
         std::string glued = literal;
-        for (std::size_t k = 0; std::isalnum(static_cast<unsigned char>(peek(k))) || peek(k) == '_'; ++k)
-            glued += peek(k);
+        auto isWordChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+        std::size_t k = 0;
+        for (; isWordChar(peek(k)); ++k) glued += peek(k);
+        // An exponent without digits (`1e+`, `2E-x`): its sign belongs to the bad literal too.
+        if (glued.size() > literal.size() && (glued.back() == 'e' || glued.back() == 'E') &&
+            (peek(k) == '+' || peek(k) == '-'))
+            for (glued += peek(k++); isWordChar(peek(k)); ++k) glued += peek(k);
         if (glued.size() > literal.size())
             throw KiritoError("invalid numeric literal '" + glued + "'",
                               SourceSpan{line, col, static_cast<uint32_t>(glued.size())});

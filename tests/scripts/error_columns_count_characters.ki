@@ -1,0 +1,23 @@
+# The column of an error, a warning and a traceback position counts characters (code points), as an editor shows
+# them, not UTF-8 bytes: 2-, 3- and 4-byte characters before the error each count once, in strings, comments,
+# f-strings and multi-line strings, and a tab counts once too. Each case runs in its own child process; its last
+# stderr line is printed, `<dir>/main.ki:LINE:COL: ...`.
+var io = import("io")
+var kc = import("kichild")
+var dir = kc.scratch("error_columns_count_characters")
+var cases = [
+    "var s = \"éé\" + nope\n",                                  # compile error: nope at 16 (2-byte é)
+    "var s = \"日本\" + nope\n",                                 # 3-byte characters: 16
+    "var s = \"😀😀😀\" + nope\n",                              # 4-byte characters: 17
+    "var s = \"ÿ€😀\" + 1 // 0\n",                              # runtime error: // at 19
+    "var s = \"é\" + f\"{'ü' + nope}\"\n",                      # inside an f-string field: 24
+    "var s = \"\"\"é\nüü\"\"\" + f\"\"\"\näö{1 // 0}\"\"\"\n",  # multi-line strings: line 3, col 6
+    "var t = 1 # ééé\nvar u = \"ä\" + (1 +\n  \"ö\" + oops)\n",   # a comment before, a continued line: 3:9
+    "var s = \"\té\t\" + nope\n",                                # tabs count once: 17
+    "var s = \"€\" * 2 +\n",                                     # a syntax error at the end of the line: 1:18
+]
+for source in cases:
+    io.print(kc.lastline(kc.run(dir, source)))
+# A warning's column counts characters too.
+io.print(kc.run(dir, "discard [\"é\", 1 / 0]\n", [])[2].split("\n")[0])                 # / at 17
+io.print(kc.run(dir, "var s = \"ééé\"\ndiscard s + \"😀\" + 1 / 0\n", [])[2].split("\n")[0])   # / at 21

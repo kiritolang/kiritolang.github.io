@@ -137,17 +137,18 @@ io.print(buffer.getvalue())        # => part one; part two
 ## Streams are interchangeable
 
 Here's the unifying idea: `io.print`/`write`/`input`/`read` act on whatever is bound to `io.stdout` /
-`io.stdin`, and those are **rebindable**. Point `io.stdout` at a file or a `BytesIO` and every
-`io.print` flows there instead of the screen — instant output redirection:
+`io.stdin`, and those can be **replaced**. Point the standard output at a file or a `BytesIO` with `io.setstdout`
+and every `io.print` flows there instead of the screen — instant output redirection. `setstdout` returns the stream
+it replaced, so putting it back is one more call:
 
 ```kirito
 var io = import("io")
 var capture = io.BytesIO()
 
-io.stdout = capture                # redirect stdout
+var screen = io.setstdout(capture)    # redirect stdout, keep the screen
 io.print("this is captured")
 io.print("so is this")
-io.stdout = io.originalstdout          # restore the original (kept safe here)
+discard io.setstdout(screen)          # restore it
 
 io.print("back to the screen")     # => back to the screen
 io.print("captured was:", capture.getvalue())   # => captured was: this is captured / so is this

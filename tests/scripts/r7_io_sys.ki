@@ -289,9 +289,9 @@ ok(io.read(stream = rdsrc) == "def", "read(stream=) with no n reads the rest")
 # input writes its prompt to stdout (not to the read stream)
 var promptcap = io.BytesIO()
 var savedout = io.stdout
-io.stdout = promptcap
+discard io.setstdout(promptcap)
 var ans = io.input("Prompt> ", stream = io.BytesIO("typed\n"))
-io.stdout = savedout
+discard io.setstdout(savedout)
 ok(ans == "typed", "input returns the line read from its stream")
 ok(promptcap.getvalue() == "Prompt> ", "input writes the prompt to stdout, not the read stream")
 
@@ -310,18 +310,18 @@ ok(throws(Function(): return io.print("x", stream = io.stdin)), "printing to std
 # ============================================================ stream rebinding + restoration
 var cap = io.BytesIO()
 var orig = io.stdout
-io.stdout = cap
+discard io.setstdout(cap)
 io.print("captured line")
 io.write("more")
-io.stdout = io.originalstdout                              # restore via the kept original
+discard io.setstdout(io.originalstdout)   # restore via the kept original
 ok(cap.getvalue() == "captured line\nmore", "rebinding io.stdout redirects print/write")
 ok(orig == io.originalstdout, "io.stdout originally was io.originalstdout")
 # rebind to a File, then back
 var LOGP = path.join(DIR, "log.txt")
-io.stdout = io.open(LOGP, "w")
+discard io.setstdout(io.open(LOGP, "w"))
 io.print("to file")
 io.stdout.close()
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 var logr = io.open(LOGP, "r")
 ok(logr.read() == "to file\n", "io.stdout can be rebound to a File")
 logr.close()

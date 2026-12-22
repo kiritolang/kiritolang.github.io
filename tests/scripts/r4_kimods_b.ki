@@ -36,9 +36,9 @@ var near = Function(x, y) -> Bool:
 # the "single final summary line" contract; this swallows that incidental output deterministically.
 var quietly = Function(thunk):
     var saved = io.stdout
-    io.stdout = io.BytesIO()
+    discard io.setstdout(io.BytesIO())
     var result = thunk()
-    io.stdout = saved
+    discard io.setstdout(saved)
     return result
 
 # ====================================================================== string
@@ -285,24 +285,24 @@ ok(tee.Tee(io.BytesIO()).close() == None, "Tee.close() returns None")
 # stdout is first parked on a buffer so the mirrored line never reaches the console (the Tee primary
 # becomes that buffer); this still exercises the mirror-to-copy + restore behavior.
 var realStdout = io.stdout
-io.stdout = io.BytesIO()
+discard io.setstdout(io.BytesIO())
 var primaryStdout = io.stdout
 var logBuf = io.BytesIO()
 with tee.stdout(logBuf):
     io.print("captured-line")
 ok(logBuf.getvalue() == "captured-line\n", "tee.stdout mirrors io.print into the copy stream")
 ok(id(io.stdout) == id(primaryStdout) and primaryStdout.getvalue() == "captured-line\n", "tee.stdout restores io.stdout (which also received the line as the primary)")
-io.stdout = realStdout
+discard io.setstdout(realStdout)
 # tee.stderr mirrors stderr similarly; park stderr on a buffer too so nothing reaches the real stderr.
 var realStderr = io.stderr
-io.stderr = io.BytesIO()
+discard io.setstderr(io.BytesIO())
 var primaryStderr = io.stderr
 var errBuf = io.BytesIO()
 with tee.stderr(errBuf):
     discard io.stderr.write("e")
 ok(errBuf.getvalue() == "e", "tee.stderr mirrors writes into the copy stream")
 ok(id(io.stderr) == id(primaryStderr) and primaryStderr.getvalue() == "e", "tee.stderr restores io.stderr (the primary received the write)")
-io.stderr = realStderr
+discard io.setstderr(realStderr)
 
 # ====================================================================== arg
 var arg = import("arg")

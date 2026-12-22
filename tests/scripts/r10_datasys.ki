@@ -158,10 +158,10 @@ ok(io.input(stream = src) == "firstline", "input stream= reads a line")
 ok(io.read(6, stream = src) == "second", "read n stream=")
 # rebind stdout to a buffer, restore
 var savedOut = io.stdout
-io.stdout = io.BytesIO()
+discard io.setstdout(io.BytesIO())
 discard io.print("redirected")
 var captured = io.stdout.getvalue()
-io.stdout = savedOut
+discard io.setstdout(savedOut)
 ok(captured == "redirected\n", "rebound stdout captures print")
 ok(io.stdout == io.originalstdout, "stdout restored equals originalstdout")
 ok(io.stderr == io.originalstderr, "stderr equals originalstderr originally")

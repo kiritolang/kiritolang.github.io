@@ -250,10 +250,10 @@ assert "usage:" in u and "<name>" in u and "--count" in u and "--loud" in u and 
 # -h / --help print usage and return None (capture stdout so it doesn't pollute the sentinel)
 var savedout = io.stdout
 var capbuf = io.BytesIO()
-io.stdout = capbuf
+discard io.setstdout(capbuf)
 var h1 = p.parse(["-h"])
 var h2 = p.parse(["--help"])
-io.stdout = savedout
+discard io.setstdout(savedout)
 assert h1 == None and h2 == None, "-h/--help return None"
 assert "usage:" in capbuf.getvalue(), "help printed usage"
 
@@ -294,10 +294,10 @@ sink.close()
 var capOut = io.BytesIO()
 var logBuf = io.BytesIO()
 var saved2 = io.stdout
-io.stdout = capOut
+discard io.setstdout(capOut)
 with tee.stdout(logBuf):
     io.print("teed")
-io.stdout = saved2
+discard io.setstdout(saved2)
 assert capOut.getvalue() == "teed\n", "tee.stdout reached primary"
 assert logBuf.getvalue() == "teed\n", "tee.stdout reached copy"
 

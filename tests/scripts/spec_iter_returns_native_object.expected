@@ -1,4 +1,4 @@
-'AsBytes' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-'AsBytes' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-'AsSuper' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-'AsSuper' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+'AsBytes'._iter_ must return an iterator, got 'Bytes' — call iter(...) on a collection, or return an object with a _next_ method
+'AsBytes'._iter_ must return an iterator, got 'Bytes' — call iter(...) on a collection, or return an object with a _next_ method
+'AsSuper'._iter_ must return an iterator, got 'Super' — call iter(...) on a collection, or return an object with a _next_ method
+'AsSuper'._iter_ must return an iterator, got 'Super' — call iter(...) on a collection, or return an object with a _next_ method

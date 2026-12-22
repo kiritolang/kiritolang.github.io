@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -1891,10 +1892,12 @@ inline Handle ClassValue::callFull(KiritoVM& vm, std::span<const Handle> args,
         Object& initObj = vm.arena().deref(initH);
         // A Kirito `_init_` binds keyword args; a native `_init_` (rare) takes positional only.
         // hiddenLeading=1: the prepended `self` is subtracted from arity-error counts (A09-3).
-        if (initObj.kind() == ValueKind::Function)
-            static_cast<KiFunction&>(initObj).callFull(vm, full, named, /*hiddenLeading=*/1, name);
-        else
-            initObj.call(vm, full);
+        const Handle result = initObj.kind() == ValueKind::Function
+            ? static_cast<KiFunction&>(initObj).callFull(vm, full, named, /*hiddenLeading=*/1, name)
+            : initObj.call(vm, full);
+        // The call makes the instance; a value _init_ returns would be dropped unseen.
+        if (const Object& r = vm.arena().deref(result); r.kind() != ValueKind::None)
+            throw KiritoError("_init_() should return None, got '" + r.typeName() + "'");
     } else if (!named.empty() || !args.empty()) {
         throw KiritoError(name + "() takes no arguments (no _init_ defined)");
     }
@@ -1950,9 +1953,33 @@ inline void InstanceValue::setAttr(KiritoVM& vm, std::string_view name, Handle v
     gcWriteBarrier(vm.arena(), this, value);
     attrs[std::string(name)] = value;
 }
-inline void ModuleValue::setAttr(KiritoVM& vm, std::string_view name, Handle value) {
-    gcWriteBarrier(vm.arena(), this, value);
-    members[std::string(name)] = value;
+inline void ModuleValue::setAttr(KiritoVM&, std::string_view name, Handle) {
+    throw KiritoError("cannot assign to '" + std::string(name) + "' of module '" + name_ +
+                      "' from outside it: a module's variables are changed by its own functions");
+}
+inline std::optional<Handle> ModuleValue::member(KiritoVM& vm, const std::string& name) const {
+    if (!isLive()) {
+        auto it = members.find(name);
+        return it == members.end() ? std::nullopt : std::optional<Handle>(it->second);
+    }
+    auto it = slots_.find(name);
+    if (it == slots_.end()) return std::nullopt;
+    const Handle h = static_cast<const EnvValue&>(vm.arena().deref(scope_)).at(it->second);
+    return h == vm.undefined() ? std::nullopt : std::optional<Handle>(h);   // its `var` has not run
+}
+inline std::vector<std::pair<std::string, Handle>> ModuleValue::memberList(KiritoVM& vm) const {
+    std::vector<std::pair<std::string, Handle>> out;
+    if (!isLive()) {
+        for (const auto& [k, h] : members) out.emplace_back(k, h);
+        return out;
+    }
+    for (const auto& [k, i] : slots_)
+        if (auto h = member(vm, k)) out.emplace_back(k, *h);
+    return out;
+}
+inline Handle ModuleValue::getAttr(KiritoVM& vm, Handle, std::string_view name) {
+    if (auto h = member(vm, std::string(name))) return *h;
+    throw KiritoError("module '" + name_ + "' has no member '" + std::string(name) + "'");
 }
 
 inline Handle SuperValue::getAttr(KiritoVM& vm, Handle, std::string_view name) {
@@ -2120,9 +2147,11 @@ inline void InstanceValue::setItem(KiritoVM& vm, std::span<const Handle> keys, H
 inline std::optional<int64_t> InstanceValue::length(KiritoVM& vm) {
     Handle r = invokeOp(vm, *this, "_len_", {}, "'" + className + "' has no length");
     const Object& o = vm.arena().deref(r);
-    if (o.kind() != ValueKind::Integer) throw KiritoError("_len_ must return an Integer");
+    if (o.kind() != ValueKind::Integer)
+        throw KiritoError("'" + className + "'._len_ must return an Integer, got '" + o.typeName() + "'");
     int64_t v = static_cast<const IntVal&>(o).value();
-    if (v < 0) throw KiritoError("_len_ must return a non-negative Integer");  // a native consumer may cast to size_t
+    if (v < 0)   // a native consumer may cast to size_t
+        throw KiritoError("'" + className + "'._len_ must return a non-negative Integer, got " + std::to_string(v));
     return v;
 }
 inline bool InstanceValue::contains(KiritoVM& vm, Handle value) {
@@ -2181,8 +2210,8 @@ inline std::unique_ptr<LazyIterator> InstanceValue::lazyIterate(KiritoVM& vm, Ha
     if (hasNext(itObj)) return std::make_unique<UserLazyIterator>(r);
     if (itObj.kind() == ValueKind::Iterator)
         return itObj.lazyIterate(vm, r);  // a native iterator: iter(...) / range / map / filter / …
-    throw KiritoError("'" + className + "' _iter_ must return an iterator — call iter(...) on a collection, "
-                      "or return an object with a _next_ method");
+    throw KiritoError("'" + className + "'._iter_ must return an iterator, got '" + itObj.typeName() +
+                      "' — call iter(...) on a collection, or return an object with a _next_ method");
 }
 
 // The whole sequence at once, for a consumer that needs it.
@@ -2440,10 +2469,10 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
     };
 
     // Compile (once) and execute the body on the bytecode engine — the sole execution path.
+    const std::string frameLabel = name().empty() ? "<function>" : name();
     auto runBody = [&](Handle bodyScope, std::span<const Handle> paramValues) -> Handle {
         return runBytecodeBody(vm, bodyScope, def_->body, hasOwner ? ownerClass : Handle{}, hasOwner,
-                               /*isFunction=*/true, name().empty() ? "<function>" : name(), def_,
-                               paramValues);
+                               /*isFunction=*/true, frameLabel, def_, paramValues);
     };
 
     if (named.empty() && positional.size() == params.size() && *def_->fastBindable) {
@@ -2485,7 +2514,10 @@ inline Handle KiFunction::callFull(KiritoVM& vm, std::span<const Handle> positio
         if (!bound[i]) {
             if (params[i].defaultValue) {
                 // defaults evaluate in the call scope (closure-visible), once per call
-                values[i] = rs.add(attributed([&] { return runBytecodeExpr(vm, scope, *params[i].defaultValue); }));
+                values[i] = rs.add(attributed([&] {
+                    return runBytecodeExpr(vm, scope, *params[i].defaultValue, hasOwner ? ownerClass : Handle{},
+                                           hasOwner, frameLabel);
+                }));
             } else {
                 throw missingArgumentError(calledAs, params[i].name);
             }
@@ -2788,6 +2820,14 @@ inline bool moduleExportBase(const std::string& k) {
     return true;
 }
 
+// The exported names of a module scope -> their slot: one rule for both source loaders (A02-2).
+inline fum::unordered_map<std::string, uint32_t> moduleExportSlots(const EnvValue& scope) {
+    fum::unordered_map<std::string, uint32_t> slots;
+    for (std::size_t i = 0; i < scope.size(); ++i)
+        if (moduleExportBase(scope.nameAt(i))) slots.emplace(scope.nameAt(i), static_cast<uint32_t>(i));
+    return slots;
+}
+
 inline void KiritoVM::registerSourceModule(std::string name, std::string_view source) {
     // A frozen module: the Kirito `source` is compiled and run in a fresh module scope on first
     // import, and its top-level bindings become the module's members. Cached like any module.
@@ -2807,10 +2847,7 @@ inline void KiritoVM::registerSourceModule(std::string name, std::string_view so
             Resolver(vm).resolve(program, scope, /*indexTopLevel=*/true);  // compile-time name resolution
             runBytecodeBody(vm, scope, program.stmts, Handle{}, /*hasOwner=*/false, /*isFunction=*/false);
             auto mod = std::make_unique<ModuleValue>(modName);
-            for (const auto& [k, v] : static_cast<EnvValue&>(vm.arena().deref(scope)).locals())
-                // moduleExportBase now hides private (`_`) names too — one rule for both loaders (A02-2).
-                if (moduleExportBase(k) && v != vm.undefined())
-                    mod->members[k] = v;
+            mod->makeLive(scope, moduleExportSlots(static_cast<EnvValue&>(vm.arena().deref(scope))));
             return vm.alloc(std::move(mod));
         } catch (KiritoError& e) {
             // Attribute diagnostics to the frozen module, not the importing script (whose line
@@ -2895,7 +2932,11 @@ inline Handle KiritoVM::importModule(const std::string& name) {
         if (importing_.count(key)) throw cycleError(key);
         loadGuard.mark(key);
         requireStackForSource();
-        std::ifstream in(path);
+        // Binary: the lexer handles line endings itself, and a text stream on Windows would end the source at a
+        // Ctrl-Z byte. A file that exists but cannot be read is an error, not an empty module.
+        errno = 0;
+        std::ifstream in(path, std::ios::binary);
+        if (!in) throw KiritoError("cannot read module '" + name + "' (" + file + "): " + openFailureReason(errno));
         std::stringstream buf;
         buf << in.rdbuf();
         Handle scope = newModuleScope(/*isMain=*/false);  // imported -> argmain is False
@@ -2915,9 +2956,7 @@ inline Handle KiritoVM::importModule(const std::string& name) {
             Resolver(*this).resolve(program, scope, /*indexTopLevel=*/true);  // compile-time name resolution
             runBytecodeBody(*this, scope, program.stmts, Handle{}, /*hasOwner=*/false, /*isFunction=*/false);
             auto mod = std::make_unique<ModuleValue>(name);
-            for (const auto& [k, v] : static_cast<EnvValue&>(arena_.deref(scope)).locals())
-                if (moduleExportBase(k) && v != undefined())  // drop $-hidden temporaries + injected env + unwritten slots
-                    mod->members[k] = v;
+            mod->makeLive(scope, moduleExportSlots(static_cast<EnvValue&>(arena_.deref(scope))));
             Handle h = alloc(std::move(mod));
             moduleCache_[name] = h;
             pathCache_[key] = h;
@@ -3006,7 +3045,7 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
             const ClassValue* cur = &c;
             fum::unordered_map<std::string, Handle> seen;
             while (true) {
-                for (const auto& [k, v] : cur->methods)
+                for (const auto& [k, v] : cur->ownMembers(vm.arena()))
                     if (!isPrivateName(k) && seen.find(k) == seen.end()) seen[k] = v;
                 if (!cur->hasBase) break;
                 cur = &static_cast<const ClassValue&>(vm.arena().deref(cur->base));
@@ -3041,7 +3080,7 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
             fum::unordered_map<std::string, Handle> seen;
             const ClassValue* cur = &c;
             while (true) {
-                for (const auto& [k, v] : cur->methods)
+                for (const auto& [k, v] : cur->ownMembers(vm.arena()))
                     if (!isPrivateName(k) && seen.find(k) == seen.end()) seen[k] = v;
                 if (!cur->hasBase) break;
                 cur = &static_cast<const ClassValue&>(vm.arena().deref(cur->base));
@@ -3056,11 +3095,13 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
             const auto& mod = static_cast<const ModuleValue&>(o);
             std::string out = "module " + mod.name() + ":\n";
             std::string body;
-            for (const std::string& k : sortedKeys(mod.members))
+            fum::unordered_map<std::string, Handle> members;
+            for (auto& [k, h] : mod.memberList(vm)) members.emplace(std::move(k), h);
+            for (const std::string& k : sortedKeys(members))
                 // hide private members (single leading underscore, no trailing one — e.g. `m._x = 1` of a
                 // program); a name that also ends in one stays visible
                 if (!(k.size() >= 1 && k.front() == '_' && k.back() != '_'))
-                    body += describe(k, mod.members.at(k), "  ");
+                    body += describe(k, members.at(k), "  ");
             if (body.empty()) return out + "  (empty)";
             return out + body.substr(0, body.size() - 1);
         } break;

@@ -11,7 +11,7 @@ comb -> comb/perm result too large for Integer
 perm -> comb/perm result too large for Integer
 ljust -> ljust result too large
 center -> center result too large
-native _init_ Typed
+native _init_ -> _init_() should return None, got 'String'
 native _call_ -> 'Counted' has no length
 native _call_ keyword -> len() got multiple values for argument 'x'
 class Child(Base):

@@ -1,0 +1,8 @@
+True True True True
+['to first\nfirst again\n'] ['to second\n']
+['an error line\n']
+typed rest
+True
+throws: cannot assign to 'stdout' of module 'io' from outside it: a module's variables are changed by its own functions
+throws: setstdout() missing required argument 'stream'
+throws: type 'Integer' has no attribute 'write'

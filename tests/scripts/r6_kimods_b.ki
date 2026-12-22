@@ -244,10 +244,10 @@ ok("usage" in p.usage() and "name" in p.usage(), "arg usage text mentions usage+
 var _io = import("io")
 var _sink = _io.BytesIO()
 var _saved_out = _io.stdout
-_io.stdout = _sink
+discard _io.setstdout(_sink)
 var _help_h = p.parse(["-h"])
 var _help_long = p.parse(["--help"])
-_io.stdout = _saved_out
+discard _io.setstdout(_saved_out)
 ok(_help_h == None, "arg -h returns None")
 ok(_help_long == None, "arg --help returns None")
 
@@ -366,12 +366,12 @@ ok(True, "tee flush/close no error")
 var log = io2.BytesIO()
 var teesink = io2.BytesIO()
 var _out_before = io2.stdout
-io2.stdout = teesink
+discard io2.setstdout(teesink)
 var _out_inside_was_tee = False
 with tee.stdout(log):
     io2.print("teed line")
     _out_inside_was_tee = isinstance(io2.stdout, "Tee")
-io2.stdout = _out_before
+discard io2.setstdout(_out_before)
 discard log.seek(0)
 ok(log.read().rstrip() == "teed line", "tee.stdout duplicates print into copy")
 discard teesink.seek(0)

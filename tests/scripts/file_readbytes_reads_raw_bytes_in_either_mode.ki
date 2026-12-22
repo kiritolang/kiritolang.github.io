@@ -21,7 +21,7 @@ with io.open(file, "r") as f:
     io.print([f.readbytes(5)], attempt(Function(): return f.read()).replace(file, "<file>"))
 io.print(attempt(Function(): return io.stdout.readbytes()), attempt(Function(): return io.stderr.readbytes(1)))
 var saved = io.stdin
-io.stdin = io.open(file, "rb")
+discard io.setstdin(io.open(file, "rb"))
 io.print([io.stdin.readbytes(3)], [io.stdin.readbytes()])
 io.stdin.close()
-io.stdin = saved
+discard io.setstdin(saved)

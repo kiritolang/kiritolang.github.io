@@ -19,6 +19,16 @@ namespace kirito {
 // and 2**3**2 == 512.
 class Parser {
 public:
+    // Recursive-descent nesting bound: throw a clean "nested too deeply" error before the native
+    // stack overflows. Sanitizer builds have far larger frames, so the parser would overflow long
+    // before 2000 — cap much shallower there (this still admits any non-pathological program). It also
+    // bounds the depth of any one function body, which the compiler relies on when it splices a body into
+    // a caller (Compiler::inlineBlocked).
+#if defined(KIRITO_SANITIZER_BUILD)
+    static constexpr int kMaxParseDepth = 250;
+#else
+    static constexpr int kMaxParseDepth = 2000;
+#endif
     explicit Parser(std::vector<Token> tokens) : toks_(std::move(tokens)) {}
     // With the newline-normalized source (from Lexer::source()): the parser then captures the verbatim
     // source text of every Function/class literal into its AST node (FunctionExpr/ClassStmt::source),
@@ -188,7 +198,11 @@ private:
                 advance();
                 ast::CaseClause clause;
                 clause.values.push_back(parseExpr());
-                while (at(TokenType::Comma)) { advance(); clause.values.push_back(parseExpr()); }
+                while (at(TokenType::Comma)) {
+                    advance();
+                    if (at(TokenType::Colon)) break;   // one trailing comma, as in every comma list
+                    clause.values.push_back(parseExpr());
+                }
                 clause.body = parseBlock();
                 node->cases.push_back(std::move(clause));
             } else if (atWord("default")) {
@@ -201,9 +215,7 @@ private:
             }
         }
         expect(TokenType::Dedent, "a dedent to close the switch body");
-        blockJustClosed_ = true;
-        if (node->cases.empty() && !node->hasDefault)
-            throw KiritoError("'switch' needs at least one 'case' or a 'default'", node->span);
+        blockJustClosed_ = true;   // the body is never empty: its first token is a `case` or `default`, or an error
         return node;
     }
 
@@ -445,14 +457,6 @@ private:
         }
         ~ChainDepth() { d -= n; }
     };
-    // Recursive-descent nesting bound: throw a clean "nested too deeply" error before the native
-    // stack overflows. Sanitizer builds have far larger frames, so the parser would overflow long
-    // before 2000 — cap much shallower there (this still admits any non-pathological program).
-#if defined(KIRITO_SANITIZER_BUILD)
-    static constexpr int kMaxParseDepth = 250;
-#else
-    static constexpr int kMaxParseDepth = 2000;
-#endif
 
     ast::ExprPtr parseExpr() {
         DepthGuard g(exprDepth_, peek().span);
@@ -639,10 +643,12 @@ private:
                 auto call = std::make_unique<ast::CallExpr>();
                 call->span = span;
                 call->callee = std::move(expr);
+                Bracketed inCall(bracketDepth_);
                 if (!at(TokenType::RParen)) {
                     call->args.push_back(parseArg());
                     while (at(TokenType::Comma)) {
                         advance();
+                        if (at(TokenType::RParen)) break;   // one trailing comma
                         call->args.push_back(parseArg());
                         // Which parameter a positional argument after a keyword binds is ambiguous: an error before
                         // anything runs, for every call (an InlineFunction call already was one).
@@ -654,6 +660,7 @@ private:
                 expr = std::move(call);
             } else if (at(TokenType::LBracket)) {
                 SourceSpan span = advance().span;
+                Bracketed inIndex(bracketDepth_);
                 if (at(TokenType::RBracket))   // an empty subscript `obj[]` has no index
                     throw KiritoError("expected an index expression inside '[ ]'", span);
                 // Parse ONE comma-separated subscript element: an index expression, OR a slice
@@ -687,7 +694,11 @@ private:
                 };
                 std::vector<ast::ExprPtr> elems;
                 elems.push_back(parseElem());
-                while (at(TokenType::Comma)) { advance(); elems.push_back(parseElem()); }
+                while (at(TokenType::Comma)) {
+                    advance();
+                    if (at(TokenType::RBracket)) break;   // one trailing comma: `x[i,]` is `x[i]`
+                    elems.push_back(parseElem());
+                }
                 expect(TokenType::RBracket, "']' to close the index");
                 if (elems.size() == 1 && elems[0]->exprKind() == ast::ExprKind::Slice
                     && static_cast<ast::SliceExpr&>(*elems[0]).object == nullptr) {
@@ -777,6 +788,7 @@ private:
                 ann.push_back(std::move(t));
                 if (!at(TokenType::Comma)) break;
                 advance();
+                if (at(TokenType::RBracket)) break;   // one trailing comma
             }
             expect(TokenType::RBracket, "']' to close the union annotation");
         } else {
@@ -823,6 +835,7 @@ private:
                 node->params.push_back(std::move(p));
                 if (!at(TokenType::Comma)) break;
                 advance();
+                if (at(TokenType::RParen)) break;   // one trailing comma
             }
         }
         expect(TokenType::RParen, "')' after parameters");
@@ -867,8 +880,8 @@ private:
             case TokenType::KwReturn: {
                 auto node = std::make_unique<ast::ReturnStmt>();
                 node->span = advance().span;
-                if (!at(TokenType::Newline) && !at(TokenType::EndOfFile) &&
-                    !at(TokenType::Comma) && !at(TokenType::RParen) && !at(TokenType::RBracket))
+                if (!at(TokenType::Newline) && !at(TokenType::EndOfFile) && !at(TokenType::Comma) &&
+                    !at(TokenType::RParen) && !at(TokenType::RBracket) && !at(TokenType::RBrace))
                     node->value = parseExpr();
                 return node;
             } break;
@@ -899,7 +912,7 @@ private:
                 auto node = std::make_unique<ast::AssertStmt>();
                 node->span = advance().span;
                 node->cond = parseExpr();
-                if (at(TokenType::Comma)) { advance(); node->message = parseExpr(); }
+                if (at(TokenType::Comma) && bracketDepth_ == 0) { advance(); node->message = parseExpr(); }
                 return node;
             } break;
             default: {
@@ -956,6 +969,7 @@ private:
             } break;
             case TokenType::LParen: {
                 advance();
+                Bracketed inParens(bracketDepth_);
                 auto e = parseExpr();
                 expect(TokenType::RParen, "')'");
                 return e;
@@ -971,6 +985,7 @@ private:
     ast::ExprPtr parseListLiteral() {
         auto node = std::make_unique<ast::ListLiteral>();
         node->span = advance().span;  // '['
+        Bracketed inList(bracketDepth_);
         while (!at(TokenType::RBracket)) {
             node->elems.push_back(parseExpr());
             if (!at(TokenType::Comma)) break;
@@ -983,6 +998,7 @@ private:
     // `{}` and `{k: v, ...}` are Dicts; `{a, b, ...}` is a Set.
     ast::ExprPtr parseBraceLiteral() {
         SourceSpan span = advance().span;  // '{'
+        Bracketed inBraces(bracketDepth_);
         if (at(TokenType::RBrace)) {
             advance();
             auto dict = std::make_unique<ast::DictLiteral>();
@@ -1224,9 +1240,9 @@ private:
 
     // Source-capture support (empty when the parser was constructed without source): the verbatim
     // newline-normalized source plus the byte offset of each line start, so a token's absolute
-    // (line, col) maps to a byte offset. col counts BYTES (the lexer advances one column per byte), so
-    // byteOf({line,col}) is the offset of that position, counted from origin_. Used to slice a Function/class construct's exact
-    // source text between the byte offset of its first token and the token that follows it.
+    // (line, col) maps to a byte offset. col counts CHARACTERS (Lexer::stepPosition), so byteOf walks the line's
+    // UTF-8 to the col-th character. Used to slice a Function/class construct's exact source text between the
+    // byte offset of its first token and the token that follows it.
     std::string source_;
     SourceSpan origin_{1, 1, 0};   // the file position of source_[0]
     std::vector<std::size_t> lineStart_;
@@ -1240,8 +1256,11 @@ private:
         const std::size_t li = s.line - origin_.line;
         if (li >= lineStart_.size()) return source_.size();
         const std::size_t firstCol = li == 0 ? origin_.col : 1;
-        const std::size_t off = lineStart_[li] + (s.col < firstCol ? 0 : s.col - firstCol);
-        return off > source_.size() ? source_.size() : off;
+        std::size_t off = lineStart_[li];
+        for (std::size_t chars = s.col < firstCol ? 0 : s.col - firstCol; off < source_.size(); ++off) {
+            if (!Lexer::isUtf8Continuation(source_[off]) && chars-- == 0) break;
+        }
+        return off;
     }
     // The reverse of byteOf: a byte offset in source_ -> its 1-based (line, col). Used to seed the
     // f-string sub-lexer at the TRUE source location of an embedded placeholder (A01-2) — accounting
@@ -1254,7 +1273,8 @@ private:
         auto it = std::upper_bound(lineStart_.begin(), lineStart_.end(), off);
         std::size_t li = static_cast<std::size_t>(it - lineStart_.begin()) - 1;
         s.line = static_cast<uint32_t>(li) + origin_.line;
-        s.col = static_cast<uint32_t>(off - lineStart_[li]) + (li == 0 ? origin_.col : 1);
+        s.col = li == 0 ? origin_.col : 1;
+        for (std::size_t i = lineStart_[li]; i < off; ++i) Lexer::stepPosition(source_[i], s.line, s.col);
         return s;
     }
     // Byte offset just past the last content token consumed — the end of a construct whose first token
@@ -1291,6 +1311,16 @@ private:
     bool blockJustClosed_ = false;
     int loopDepth_ = 0;   // > 0 inside a while/for body (for break/continue validity)
     int funcDepth_ = 0;   // > 0 inside a function body (for return validity)
+    // > 0 inside ( ), [ ] or { }: there a comma after an inline function body belongs to the brackets (the
+    // next argument or element), so an inline `assert` takes no message.
+    int bracketDepth_ = 0;
+    struct Bracketed {
+        int& d;
+        explicit Bracketed(int& depth) : d(depth) { ++d; }
+        ~Bracketed() { --d; }
+        Bracketed(const Bracketed&) = delete;
+        Bracketed& operator=(const Bracketed&) = delete;
+    };
     int exprDepth_ = 0;   // current expression nesting (bounded by DepthGuard, anti-stack-overflow)
 };
 

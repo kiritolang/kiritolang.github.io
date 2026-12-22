@@ -1274,8 +1274,8 @@ var double = Function(x):
 vm.registerSourceModule("mymod", mymod);
 ```
 
-The source is copied, compiled on the first `import("mymod")` of each VM, and its top-level names become the
-module's members (names with a leading and no trailing `_` stay private). Errors inside it are reported in the file
+The source is copied, compiled on the first `import("mymod")` of each VM, and its top-level variables are the
+module's members, read live (names with a leading and no trailing `_` stay private). Errors inside it are reported in the file
 `<mymod>`. The bundled `itertools`, `collections`, `statistics`, `tabular`, `xml`, and others are built this way —
 see `stdlib_kimodules.hpp`.
 
@@ -1992,15 +1992,22 @@ std::printf("%s\n", height ? vm.stringify(*height).c_str() : "missing");   // 32
 class ModuleValue : public Object {
 public:
     explicit ModuleValue(std::string name);
-    fum::unordered_map<std::string, Handle> members;                       // read freely
+    fum::unordered_map<std::string, Handle> members;                       // a native module's: read freely
     void setMember(ObjectArena&, const std::string& name, Handle h);       // write through this
+    bool isLive() const;                                                   // made from Kirito source
+    std::optional<Handle> member(KiritoVM&, const std::string& name) const;   // any module; nullopt: none
+    std::vector<std::pair<std::string, Handle>> memberList(KiritoVM&) const;  // every member
     const std::string& name() const;
 };
 ```
 
-The value of `import(...)`: a namespace reached by `.` access. Kirito code may rebind a member
-(`io.stdout = io.open(...)`). `vm.importModule("math")` returns one from C++, and `Value(vm, module).getAttr("sqrt")`
-reads a member.
+The value of `import(...)`: a namespace reached by `.` access. A native module keeps its members in `members`, which
+C++ sets through `setMember` (while building it, or from one of its functions, as `io.setstdout` does). A module made
+from Kirito source (a `.ki` file, `registerSourceModule`) is *live*: its members are its top-level variables, read at
+each access, so a module function that rebinds one is seen from outside; its `members` stays empty. Kirito code
+cannot assign a member of either kind: `m.x = v` throws.
+`member` and `memberList` read either kind. `vm.importModule("math")` returns one from C++, and
+`Value(vm, module).getAttr("sqrt")` reads a member.
 
 ---
 
@@ -2425,8 +2432,8 @@ Free functions and types that this page does not name (`binaryText`, `decodeCook
 ```cpp
 struct SourceSpan {
     uint32_t line = 0;                            // 1-based; 0 means "no position"
-    uint32_t col = 0;
-    uint32_t length = 0;
+    uint32_t col = 0;                             // 1-based, in characters (code points), not UTF-8 bytes
+    uint32_t length = 0;                          // a token's extent, in bytes
 };
 
 struct TraceFrame {

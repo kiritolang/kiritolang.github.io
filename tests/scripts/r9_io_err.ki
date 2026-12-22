@@ -265,9 +265,9 @@ ok(path.exists(chmodfile), "file still exists after chmod")
 # =========================================================== stdout redirect
 var savedOut = io.stdout
 var capbuf = io.BytesIO()
-io.stdout = capbuf
+discard io.setstdout(capbuf)
 io.print("captured")
-io.stdout = savedOut
+discard io.setstdout(savedOut)
 capbuf.seek(0)
 ok(capbuf.read() == "captured\n", "stdout redirect captures print output")
 

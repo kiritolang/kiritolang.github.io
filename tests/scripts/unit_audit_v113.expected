@@ -19,8 +19,8 @@ False
 2
 TrueFalse
 3
-'C' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-'A' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+'C'._iter_ must return an iterator, got 'C' — call iter(...) on a collection, or return an object with a _next_ method
+'A'._iter_ must return an iterator, got 'A' — call iter(...) on a collection, or return an object with a _next_ method
 iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)
 6
 header contains a control character (CR/LF): 'X'

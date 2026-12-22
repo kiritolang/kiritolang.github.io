@@ -1,0 +1,11 @@
+# The REPL opens a block when a line ends in ':' outside a comment. A string ending in an escaped backslash ("\\")
+# was taken to stay open, so the '#' after it was not seen as a comment and the line not as opening a block.
+var io = import("io")
+var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var lines = ["var s = \"\\\\\"", "if s == \"\\\\\":   # a backslash", "    io.print(\"one backslash\")", "",
+             "if s != 'x\\'':   # an escaped quote", "    io.print(\"quote kept\")", "", "var io = 0", ""]
+var r = sys.createprocess(kc.command, input = "var io = import(\"io\")\n" + "\n".join(lines) + "\n")
+io.print(r["code"])
+io.print(r["stdout"].replace(">>> ", "").replace("... ", "").strip().split("\n")[1:])
+io.print(r["stderr"].strip())

@@ -1,0 +1,30 @@
+# One trailing comma is accepted in every comma-separated list, as in List/Set/Dict literals: call arguments,
+# parameter lists (Function, InlineFunction, methods), subscripts, union annotations, switch case labels and
+# unpacking targets. A comma with nothing before it, or two in a row, stays a syntax error.
+var io = import("io")
+var f = Function(a, b = 2,): return [a, b]
+io.print(f(1,), f(1, b = 3,), f(
+    5,
+    6,
+))
+var xs = [10, 20, 30]
+io.print(xs[1,], xs[0:2,])
+var g = Function(x : [Integer, String,],) -> [List, None,]: return [x]
+io.print(g(1))
+switch 2:
+    case 1, 2,:
+        io.print("two")
+class K:
+    var m = Function(self, a,): return a
+io.print(K().m(4,))
+var p, q, = 1, 2
+io.print(p, q)
+for u, v, in [[1, 2]]:
+    io.print(u, v)
+var h = InlineFunction(a, b,): return a + b
+io.print(h(1, 2,))
+io.print(len("ab",), max(1, 2,), sorted([3, 1], reverse = True,))
+var kc = import("kichild")
+var dir = kc.scratch("trailing_comma")
+for bad in ["f(,)", "f(1,,)", "xs[,]", "Function(,): return 1", "Function(a,,): return 1", "[1,,]"]:
+    io.print(bad, "->", kc.lastline(kc.run(dir, "var f = len\nvar xs = [1]\ndiscard " + bad + "\n")))

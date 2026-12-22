@@ -112,11 +112,11 @@ var importModule = Function(St, a, k):
                 throw e
             finally:
                 discard St["importing"].pop()
-            var members = {}
+            var slots = {}
             for i, variable in enumerate(scope[0][2:]):
-                if type(scope[1][i + 4]) != values.UNSET_TYPE and not values.isPrivate(variable):
-                    members[variable] = scope[1][i + 4]
-            St["modules"][name] = Module(name, members)
+                if not values.isPrivate(variable):
+                    slots[variable] = i + 4
+            St["modules"][name] = Module(name, slots, scope[1])
             St["files"][file] = St["modules"][name]
     return St["modules"][name]
 
@@ -374,11 +374,18 @@ var ioOpen = Function(St, a, k):
     var s = Stream(St, "File", FILE)
     s.handle = hostIo.open(need(a[0], "String", "open path must be a String"), need(at(a, 1, "r"), "String", "open mode must be a String"))
     return s
+# io.setstdout and its siblings: make the argument the stream `name` and return the one it replaces.
+var streamSetter = Function(table, name):
+    return Function(St, args, kwargs):
+        var replaced = table[name]
+        table[name] = args[0]
+        return replaced
 var ioModule = Function(St):
     var out = {}
     for name in ["stdout", "stderr", "stdin"]:
         out[name] = standardStream(St, name)
         out["original" + name] = out[name]
+        out["set" + name] = Native(St, "set" + name, streamSetter(out, name), ["stream"], 1)
     out["print"] = Native(St, "print", printer("print", "stdout", " ", "\n"))
     out["eprint"] = Native(St, "eprint", printer("eprint", "stderr", " ", "\n"))
     out["write"] = Native(St, "write", printer("write", "stdout", "", ""))
@@ -595,7 +602,7 @@ var runProgram = Function(source, inputText, importdirs, arglist, file):
               "trace": [], "line": 0, "col": 0, "thrown": None, "origin": None, "importing": [],
               "stopiteration": values.Cls("StopIteration", None, {}),
               "compile": compiler.compileBody}
-    St["compileexpression"] = Function(node, file): return compiler.compileExpression(St, node, file)
+    St["compileexpression"] = Function(node, name, file): return compiler.compileExpression(St, node, name, file)
     St["builtins"] = builtins.globals(St, importModule)
     try:
         discard evaluate(St, source, {"arglist": arglist, "argmain": True}, None, "", file)

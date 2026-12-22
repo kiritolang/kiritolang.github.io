@@ -1,8 +1,8 @@
 1 3
-2 ERR _len_ must return a non-negative Integer
-3 ERR _len_ must return an Integer
-4 ERR _len_ must return an Integer
-5 ERR _len_ must return an Integer
+2 ERR 'L'._len_ must return a non-negative Integer, got -1
+3 ERR 'L'._len_ must return an Integer, got 'String'
+4 ERR 'L'._len_ must return an Integer, got 'Float'
+5 ERR 'L'._len_ must return an Integer, got 'Bool'
 6 5
 7 None
 8 [a, deep]
@@ -23,7 +23,7 @@ set 1 2
 set slice(1, 3, None) [9]
 26 [1, 5]
 27 ERR _call_() missing required argument 'a'
-29 ERR 'BadIter' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+29 ERR 'BadIter'._iter_ must return an iterator, got 'List' — call iter(...) on a collection, or return an object with a _next_ method
 30 ERR <StopIteration object>
 in 1
 31 ERR 'NoExit' object has no attribute '_exit_'

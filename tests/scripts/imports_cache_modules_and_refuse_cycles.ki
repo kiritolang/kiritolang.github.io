@@ -1,5 +1,6 @@
 # import() of .ki modules: top-level names become members; a module is loaded once per run, so every import is the
-# same object and a change to one of its globals is seen by later imports; "name.ki" is the same module; a missing
+# same object, and its globals cannot be assigned from outside (they are changed by its own functions); "name.ki" is
+# the same module; a missing
 # module and a module with a parse error throw, the latter naming the module's own file; native modules work beside
 # them; an imported module (directly or through another) is not main and sees no arguments; a diamond shares its
 # leaf; a module that imports itself, a pair and a ring of three are refused as circular, also when retried, and
@@ -40,8 +41,10 @@ var attempt = Function(label, f):
 var m = import("mymod")
 io.print(m.answer, m.add(3, 4), m.Greeter("Kirito").hello())
 io.print("cached:", id(import("mymod")) == id(m), "with .ki:", id(import("mymod.ki")) == id(m), import("mymod.ki").answer)
-m.answer = 100
-io.print("shared:", import("mymod").answer)
+var setanswer = Function():
+    m.answer = 100
+attempt("assign from outside", setanswer)
+io.print("unchanged:", import("mymod").answer)
 attempt("missing", Function(): return import("does_not_exist"))
 attempt("broken", Function(): return import("broken"))
 io.print(import("math").sqrt(49))

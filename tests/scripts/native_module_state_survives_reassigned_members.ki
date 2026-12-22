@@ -1,9 +1,9 @@
 # regex kept its pattern cache, and tensor its grad mode, in ordinary module members (`regex._cache`,
 # `tensor._grad`) that C++ read back with an unchecked cast. Rebinding one from Kirito crashed the interpreter
 # (`re._cache = 5` then `re.match` was a segmentation fault), or left gradient tracking off for good
-# (`T._grad = 1000001`). The state now lives outside the members: assigning such a name only adds an unrelated
-# member, and the module keeps working. The io module's streams are members by design (io.stdout can be
-# redirected); junk in them is reported, not cast.
+# (`T._grad = 1000001`). The state lives outside the members, and assigning a member of any module from Kirito now
+# throws, so the module keeps working. The io module's streams are replaced through io.setstdout and its siblings;
+# junk put there is reported where it is used, not cast.
 var io = import("io")
 var re = import("regex")
 var T = import("tensor")
@@ -24,15 +24,17 @@ var trackedInAndAfterNograd = Function():
         inside = (T.ones([1], requiresgrad = True) * 2).requiresgrad()
     return [inside, (T.ones([1], requiresgrad = True) * 2).requiresgrad()]
 
+var assign = Function(module, value):
+    module._cache = value
 for junk in [5, "a string value here", None, [1, 2], 1000001]:
-    re._cache = junk
-    T._grad = junk
-    show("regex after _cache = " + String(junk), Function(): return [re.match("a(b)", "abc").group(1), re.sub("b+", "-", "abbc")])
-    show("compiled after _cache = " + String(junk), Function(): return re.compile("x+").findall("axxbx"))
-    show("grad after _grad = " + String(junk), gradient)
-    show("nograd after _grad = " + String(junk), trackedInAndAfterNograd)
-    show("detaching sort after _grad = " + String(junk), Function(): return T.ones([3], requiresgrad = True).sort().tolist())
-show("the assigned names are plain members", Function(): return [re._cache, T._grad])
+    show("assigning regex._cache = " + String(junk), Function(): return assign(re, junk))
+    show("assigning tensor._cache = " + String(junk), Function(): return assign(T, junk))
+    show("regex after a refused _cache = " + String(junk), Function(): return [re.match("a(b)", "abc").group(1), re.sub("b+", "-", "abbc")])
+    show("compiled after a refused _cache = " + String(junk), Function(): return re.compile("x+").findall("axxbx"))
+    show("grad after a refused _cache = " + String(junk), gradient)
+    show("nograd after a refused _cache = " + String(junk), trackedInAndAfterNograd)
+    show("detaching sort after a refused _cache = " + String(junk), Function(): return T.ones([3], requiresgrad = True).sort().tolist())
+show("no member was added", Function(): return re._cache)
 
 # Many distinct patterns: the cache empties itself when full and goes on working.
 var hits = 0
@@ -41,17 +43,16 @@ for i in range(600):
         hits = hits + 1
 io.print("patterns matched", hits)
 
-io.originalstdout = 5
-io.originalstdin = "junk"
-io.print("print after io.originalstdout = 5")
-var original = io.stdout
-io.stdout = io.originalstdout
+var setOriginal = Function():
+    io.originalstdout = 5
+show("assigning io.originalstdout", setOriginal)
+var original = io.setstdout(5)
 var refused = None
 try:
     io.print("lost")
 catch as e:
     refused = e
-io.stdout = original
+discard io.setstdout(original)
 io.print("print to a stdout of 5 => ERR", refused)
-io.stdin = None
+discard io.setstdin(None)
 show("input from a stdin of None", Function(): return io.input())

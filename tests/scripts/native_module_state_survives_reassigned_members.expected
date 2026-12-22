@@ -1,30 +1,40 @@
-regex after _cache = 5 => ['b', 'a-c']
-compiled after _cache = 5 => ['xx', 'x']
-grad after _grad = 5 => [True, [2.0, 4.0]]
-nograd after _grad = 5 => [False, True]
-detaching sort after _grad = 5 => [1.0, 1.0, 1.0]
-regex after _cache = a string value here => ['b', 'a-c']
-compiled after _cache = a string value here => ['xx', 'x']
-grad after _grad = a string value here => [True, [2.0, 4.0]]
-nograd after _grad = a string value here => [False, True]
-detaching sort after _grad = a string value here => [1.0, 1.0, 1.0]
-regex after _cache = None => ['b', 'a-c']
-compiled after _cache = None => ['xx', 'x']
-grad after _grad = None => [True, [2.0, 4.0]]
-nograd after _grad = None => [False, True]
-detaching sort after _grad = None => [1.0, 1.0, 1.0]
-regex after _cache = [1, 2] => ['b', 'a-c']
-compiled after _cache = [1, 2] => ['xx', 'x']
-grad after _grad = [1, 2] => [True, [2.0, 4.0]]
-nograd after _grad = [1, 2] => [False, True]
-detaching sort after _grad = [1, 2] => [1.0, 1.0, 1.0]
-regex after _cache = 1000001 => ['b', 'a-c']
-compiled after _cache = 1000001 => ['xx', 'x']
-grad after _grad = 1000001 => [True, [2.0, 4.0]]
-nograd after _grad = 1000001 => [False, True]
-detaching sort after _grad = 1000001 => [1.0, 1.0, 1.0]
-the assigned names are plain members => [1000001, 1000001]
+assigning regex._cache = 5 => ERR cannot assign to '_cache' of module 'regex' from outside it: a module's variables are changed by its own functions
+assigning tensor._cache = 5 => ERR cannot assign to '_cache' of module 'tensor' from outside it: a module's variables are changed by its own functions
+regex after a refused _cache = 5 => ['b', 'a-c']
+compiled after a refused _cache = 5 => ['xx', 'x']
+grad after a refused _cache = 5 => [True, [2.0, 4.0]]
+nograd after a refused _cache = 5 => [False, True]
+detaching sort after a refused _cache = 5 => [1.0, 1.0, 1.0]
+assigning regex._cache = a string value here => ERR cannot assign to '_cache' of module 'regex' from outside it: a module's variables are changed by its own functions
+assigning tensor._cache = a string value here => ERR cannot assign to '_cache' of module 'tensor' from outside it: a module's variables are changed by its own functions
+regex after a refused _cache = a string value here => ['b', 'a-c']
+compiled after a refused _cache = a string value here => ['xx', 'x']
+grad after a refused _cache = a string value here => [True, [2.0, 4.0]]
+nograd after a refused _cache = a string value here => [False, True]
+detaching sort after a refused _cache = a string value here => [1.0, 1.0, 1.0]
+assigning regex._cache = None => ERR cannot assign to '_cache' of module 'regex' from outside it: a module's variables are changed by its own functions
+assigning tensor._cache = None => ERR cannot assign to '_cache' of module 'tensor' from outside it: a module's variables are changed by its own functions
+regex after a refused _cache = None => ['b', 'a-c']
+compiled after a refused _cache = None => ['xx', 'x']
+grad after a refused _cache = None => [True, [2.0, 4.0]]
+nograd after a refused _cache = None => [False, True]
+detaching sort after a refused _cache = None => [1.0, 1.0, 1.0]
+assigning regex._cache = [1, 2] => ERR cannot assign to '_cache' of module 'regex' from outside it: a module's variables are changed by its own functions
+assigning tensor._cache = [1, 2] => ERR cannot assign to '_cache' of module 'tensor' from outside it: a module's variables are changed by its own functions
+regex after a refused _cache = [1, 2] => ['b', 'a-c']
+compiled after a refused _cache = [1, 2] => ['xx', 'x']
+grad after a refused _cache = [1, 2] => [True, [2.0, 4.0]]
+nograd after a refused _cache = [1, 2] => [False, True]
+detaching sort after a refused _cache = [1, 2] => [1.0, 1.0, 1.0]
+assigning regex._cache = 1000001 => ERR cannot assign to '_cache' of module 'regex' from outside it: a module's variables are changed by its own functions
+assigning tensor._cache = 1000001 => ERR cannot assign to '_cache' of module 'tensor' from outside it: a module's variables are changed by its own functions
+regex after a refused _cache = 1000001 => ['b', 'a-c']
+compiled after a refused _cache = 1000001 => ['xx', 'x']
+grad after a refused _cache = 1000001 => [True, [2.0, 4.0]]
+nograd after a refused _cache = 1000001 => [False, True]
+detaching sort after a refused _cache = 1000001 => [1.0, 1.0, 1.0]
+no member was added => ERR module 'regex' has no member '_cache'
 patterns matched 600
-print after io.originalstdout = 5
+assigning io.originalstdout => ERR cannot assign to 'originalstdout' of module 'io' from outside it: a module's variables are changed by its own functions
 print to a stdout of 5 => ERR type 'Integer' has no attribute 'write'
 input from a stdin of None => ERR type 'None' has no attribute 'readline'

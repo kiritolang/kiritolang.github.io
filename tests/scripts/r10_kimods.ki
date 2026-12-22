@@ -328,20 +328,20 @@ ok(True, "Tee flush/close are no-throw")
 # tee.stdout: redirect the real stdout to a buffer first so nothing leaks to the console.
 var realout = io.stdout
 var console = io.BytesIO()
-io.stdout = console
+discard io.setstdout(console)
 var teelog = io.BytesIO()
 with tee.stdout(teelog):
     io.print("teed")
-io.stdout = realout
+discard io.setstdout(realout)
 ok(teelog.getvalue().strip() == "teed", "tee.stdout copies output to the log")
 ok(console.getvalue().strip() == "teed", "tee.stdout still writes to the original stdout")
 var realerr = io.stderr
 var econsole = io.BytesIO()
-io.stderr = econsole
+discard io.setstderr(econsole)
 var elog = io.BytesIO()
 with tee.stderr(elog):
     io.eprint("errline")
-io.stderr = realerr
+discard io.setstderr(realerr)
 ok(elog.getvalue().strip() == "errline", "tee.stderr copies stderr to the log")
 
 # ============================================================ arg
@@ -379,9 +379,9 @@ ok(throws(Function(): return ip.parse(["a", "--num"])), "arg option missing valu
 # -h/--help prints usage and returns None; redirect stdout so nothing leaks.
 var ro = io.stdout
 var hsink = io.BytesIO()
-io.stdout = hsink
+discard io.setstdout(hsink)
 var hres = parser.parse(["-h"])
-io.stdout = ro
+discard io.setstdout(ro)
 ok(hres == None, "arg -h returns None")
 ok(hsink.getvalue().startswith("usage:"), "arg -h prints usage")
 

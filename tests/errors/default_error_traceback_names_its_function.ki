@@ -1,0 +1,7 @@
+# An error in a parameter default is raised in the frame of the function the default belongs to, named for it, with
+# its caller's frame above it — as with --no-inline, whether the call is inlined or not.
+var g = Function(a, b = 1 // a): return b
+var f = Function(x = g(0)):
+    var y = x
+    return y
+discard f()

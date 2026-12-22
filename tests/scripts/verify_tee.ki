@@ -133,18 +133,18 @@ assert pcm.getvalue() == "ctx" and ccm.getvalue() == "ctx", "Tee usable as a wit
 # The arg/tee modules share this VM's single io module, so io.stdout is the hooked slot.
 # --- tee.stdout: console + logfile both get the prints; original restored on exit ---
 var console = io.BytesIO()
-io.stdout = console
+discard io.setstdout(console)
 var logbuf = io.BytesIO()
 with tee.stdout(logbuf):
     io.print("one")
     io.write("two")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert console.getvalue() == "one\ntwo", "console saw print + write"
 assert logbuf.getvalue() == "one\ntwo", "logfile cloned print + write"
 
 # --- tee.stdout restores stdout even when the block throws ---
 var console2 = io.BytesIO()
-io.stdout = console2
+discard io.setstdout(console2)
 var log2 = io.BytesIO()
 var threw = False
 try:
@@ -154,18 +154,18 @@ try:
 catch as e:
     threw = True
 io.print("after")            # must go to console2 (restored), NOT the Tee/log2
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 assert threw, "exception propagated out of the with block"
 assert "before" in console2.getvalue() and "before" in log2.getvalue(), "pre-throw data reached both"
 assert "after" in console2.getvalue() and not ("after" in log2.getvalue()), "stdout restored after block"
 
 # --- tee.stderr: mirror stderr into a capture buffer ---
 var err0 = io.BytesIO()
-io.stderr = err0
+discard io.setstderr(err0)
 var errlog = io.BytesIO()
 with tee.stderr(errlog):
     io.eprint("problem")
-io.stderr = io.originalstderr
+discard io.setstderr(io.originalstderr)
 assert err0.getvalue() == "problem\n", "stderr saw eprint"
 assert errlog.getvalue() == "problem\n", "stderr log cloned eprint"
 

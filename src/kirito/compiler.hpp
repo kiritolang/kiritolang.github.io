@@ -16,6 +16,7 @@
 #include "ast.hpp"
 #include "bytecode.hpp"
 #include "builtins.hpp"   // the core value types (Int/Float/Str/…) the emitted constants use
+#include "parser.hpp"     // Parser::kMaxParseDepth bounds a spliced body
 #include "locals.hpp"     // collectBlockDecls + capturedLocals for slot-addressed locals, nameBindings for inlining
 #include "vm.hpp"
 
@@ -293,6 +294,9 @@ private:
 
     bool inlineBlocked(const ast::FunctionExpr* fn) const {
         if (inlineStack_.size() >= kMaxInlineDepth) return true;
+        // A body is at most as deep as the parser allows; a Function spliced deeper than that below the compiler's
+        // own nesting bound could exceed it, so there it stays a call (an InlineFunction then fails loudly).
+        if (!fn->mustInline && depth_ + Parser::kMaxParseDepth > kMaxDepth) return true;
         if (inlinedCodeExceeds(fn->mustInline ? kMaxInlineCode : kMaxAutoInlineCode)) return true;
         for (const ast::FunctionExpr* f : inlineStack_) if (f == fn) return true;  // already inlining it -> cycle
         return false;
@@ -596,7 +600,9 @@ private:
         for (std::size_t i = 0; i < slots.size(); ++i) {
             const ast::Param& p = fn.params[i];
             if (slots[i].empty()) {
+                enterInlined(fn, span);     // a default runs in the callee's frame, as in a call
                 compileExpr(*p.defaultValue);
+                leaveInlined();
                 slots[i] = hiddenParameter(n, fn, i);
                 emitStore(slots[i], span);
                 binds.push_back(InlineBind{p.name, slots[i], false, 0, 0});

@@ -1,0 +1,14 @@
+# A Function whose body is nested deeply, called where the expression is already nested deeply, used to be spliced
+# in and to fail to compile ("expression too deeply nested to evaluate") although the same program runs under
+# --no-inline; past the depth a body may have, it stays a call. A sanitizer build parses far shallower and rejects
+# the program itself: then the expected line is printed.
+var io = import("io")
+var kc = import("kichild")
+var dir = kc.scratch("function_inlined_deep")
+var chain = " + 1" * 1900
+var source = ("var io = import(\"io\")\nvar h = Function(x): return x" + chain + "\nio.print(h(1)" + chain + ")\n" +
+              "io.print(min([5, 1], key = Function(x): return x" + chain + ")" + chain + ")\n")
+var r = kc.run(dir, source)
+var parsedShallower = "expression nested too deeply" in r[2]
+io.print("3801\n1901" if parsedShallower else r[1])
+io.print(r[0] if not parsedShallower else 0)

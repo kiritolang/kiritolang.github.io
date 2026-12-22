@@ -66,6 +66,7 @@ public:
     // debug-only slot-name assertion and the compiler's env-index read-back; `setAt` is the O(1)
     // StoreVar/AssignVar write.
     Handle at(std::size_t i) const { return vars_[i].second; }
+    const Handle& refAt(std::size_t i) const { return vars_[i].second; }
     const std::string& nameAt(std::size_t i) const { return vars_[i].first; }
     void setAt(ObjectArena& arena, std::size_t i, Handle h) {
         gcWriteBarrier(arena, this, h);

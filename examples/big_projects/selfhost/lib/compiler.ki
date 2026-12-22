@@ -799,17 +799,17 @@ var buildClass = Function(St, node, frame, base, body):
     var cls = values.Cls(node["qualified"], base, {}, native)
     cls.node = node
     cls.frame = frame
+    cls.scope = inner
     for i, name in enumerate(node["names"]):
         var v = inner[i + 2]
         if type(v) == FUNCTION:
-            cls.methods[name] = values.Func(v.code, v.frame, cls)
-            inner[i + 2] = cls.methods[name]      # also where a sibling method refers to it by its bare name
-        elif type(v) != UNSET_TYPE:
-            cls.methods[name] = v
+            inner[i + 2] = values.Func(v.code, v.frame, cls)   # owned; a sibling method refers to it by its bare name
+        if type(v) != UNSET_TYPE:
+            cls.slots[name] = i + 2
     # `var` is a keyword, so a Kirito class cannot declare a method of that name; the standard modules,
     # standing in for native types that have one, spell it `varr`.
-    if native and "varr" in cls.methods:
-        cls.methods["var"] = cls.methods.pop("varr")
+    if native and "varr" in cls.slots:
+        cls.slots["var"] = cls.slots.pop("varr")
     # A program's own class may share a native type's name: the two are registered apart (see graph.ki).
     if native:
         St["natives"][values.serialName(cls)] = cls
@@ -925,18 +925,19 @@ var compileBody = Function(code):
         code.run = run
     else:
         code.run = c.sequence(body)
-# A parameter default, evaluated in the frame of the call. It belongs to the file of the function.
-var compileExpression = Function(St, node, file):
-    var c = Compiler(St, "function", "<function>", file, [], Set())
+# A parameter default of the function `name`, evaluated in the frame of the call: an error in it leaves that
+# function's frame. It belongs to the file of the function.
+var compileExpression = Function(St, node, name, file):
+    var c = Compiler(St, "function", name, file, [], Set())
     var run = c.expression(node)
     var note = c.note(node)
     return Function(f):
         try:
             return run(f)
         catch as error:
-            throw outOfDefault(St, note(error), file)
-var outOfDefault = Function(St, error, file):
-    values.traced(St, "<module>", 0, file)
+            throw outOfDefault(St, note(error), name, file)
+var outOfDefault = Function(St, error, name, file):
+    values.traced(St, name, 0, file)
     return error
 # A module body; its first `seeded` slots are already filled.
 var compileModule = Function(St, program, seeded, file): return Compiler(St, "module", "<module>", file, program, Set(range(2, 2 + seeded))).sequence(program)

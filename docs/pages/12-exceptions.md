@@ -30,7 +30,8 @@ both accumulate a **traceback** (the call chain) as they cross frames.
 ### What a message looks like
 
 `ki` prints an uncaught error on stderr as `file:line:col: error: message`, after a traceback when the
-error happened at run time:
+error happened at run time. Lines and columns count from 1, and a column counts characters (code points), as an
+editor shows them, not UTF-8 bytes; a tab is one character. Warnings use the same positions.
 
 ```
 prog.ki:3:11: error: name 'foo' is not defined
@@ -138,7 +139,7 @@ re-run.
 |---|---|---|
 | `expected <what>` | A required token is missing (e.g. `')' after parameters`, `':' after Function parameters`, `a parameter name`, `a newline before an indented block`, `an indented block`, `'else' in a conditional expression`) | Add the missing token the message names |
 | `expected end of statement` | Extra tokens after a complete statement (`var a = b = 1`, `import io`) | Split into separate statements or remove the trailing tokens |
-| `expected an expression` | An expression was required but another token appeared — also after a trailing comma in a call (`f(1,)`), for `x += 1`, a unary `+`, and a bare `throw` | Provide a valid expression |
+| `expected an expression` | An expression was required but another token appeared — also for a comma with nothing before it in a call (`f(,)`, `f(1,,)`), for `x += 1`, a unary `+`, and a bare `throw` | Provide a valid expression |
 | `expected a member name after '.'` | `.` not followed by a name | Write an attribute name after the dot |
 | `expected an index expression inside '[ ]'` / `expected an index or slice inside '[ ]'` | An empty subscript (`x[]`), or an empty element in one (`x[1,]`) | Put an index/slice inside the brackets |
 | `chained comparison is not allowed; connect the conditions with 'and'/'or' (e.g. 'a < b and b < c')` | A second comparison operator at one level (`a < b < c`, `1 == 1 == 1`, `x in y in z`) — Kirito comparisons do not chain | Join the conditions with `and`/`or`, or parenthesize an inner comparison you really mean (`(a == b) == c`) |
@@ -164,7 +165,6 @@ re-run.
 |---|---|---|
 | `a switch can have only one 'default'` | A second `default:` arm in a switch | Keep a single `default:` arm |
 | `expected 'case' or 'default' in switch body` | A switch-body statement that isn't a `case`/`default` arm | Only put `case`/`default` arms in a switch body |
-| `'switch' needs at least one 'case' or a 'default'` | An empty switch body | Add at least one `case` or a `default` |
 | `'try' needs at least one 'catch' or a 'finally'` | A `try` with no handler and no finally | Add a `catch` or `finally` clause |
 
 ### Parser — f-strings
@@ -282,8 +282,8 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | Message | Cause | Fix |
 |---|---|---|
 | `type '<T>' is not callable` / `'<Class>' object is not callable` | Calling a non-callable value, or an instance whose class lacks `_call_` | Call a function/class/callable object, or define `_call_` |
-| `type '<T>' is not iterable` / `'<Class>' is not iterable` | A `for` loop over a non-iterable (a call that asks for the elements names itself instead: see [Iteration](#iteration-join-apply)) | Iterate a collection/string/iterator, or define `_iter_` |
-| `'<Class>' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method` | A user `_iter_` returned a bare List/collection instead of an iterator | Return `iter(collection)`, a native iterator (`range`/`map`/…), or a `_next_`-style iterator object |
+| `type '<T>' is not iterable` / `'<Class>' is not iterable` | A `for` loop over a non-iterable (a call that asks for the elements names itself instead: see [Iteration](#iteration--join--apply)) | Iterate a collection/string/iterator, or define `_iter_` |
+| `'<Class>'._iter_ must return an iterator, got '<T>' — call iter(...) on a collection, or return an object with a _next_ method` | A user `_iter_` returned a bare List/collection instead of an iterator | Return `iter(collection)`, a native iterator (`range`/`map`/…), or a `_next_`-style iterator object |
 | `type '<T>' is not indexable` / `'<Class>' object is not indexable` | `x[i]` on a non-subscriptable value | Index a List/Dict/String/etc., or define `_getitem_` |
 | `type '<T>' does not support item assignment` / `'<Class>' does not support item assignment` | `x[i] = v` on a value that can't be changed by index (a String, a Bytes, a range) | Use a List/Dict, or define `_setitem_` |
 | `type '<T>' takes exactly one index` | Multi-key `x[i, j]` on a type accepting one index | Pass a single index |
@@ -300,6 +300,9 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 |---|---|---|
 | `'<class>' object has no attribute '<name>'` | Missing attribute/method on an instance | Reference an existing member |
 | `module '<name>' has no member '<member>'` | `m.member` for a name the module does not export | Check the spelling with `inspect(m)` |
+| `cannot assign to '<member>' of module '<name>' from outside it: a module's variables are changed by its own functions` | `m.member = v` on any module | Call a function of the module that sets it (`io.setstdout` for the standard streams) |
+| `_init_() should return None, got '<T>'` | A class's `_init_` returned a value; the call returns the instance, so the value would be lost | Return nothing from `_init_` |
+| `cannot assign to '<member>' of class '<name>' from outside it: a class's variables are changed by its own methods` | `Class.member = v` | Call a method that sets it, or set an attribute on an instance |
 | `'Super' object has no attribute '<name>'` | `self._super_().<name>` not found on the parent chain | Reference a member the parent defines |
 | `cannot access private member '<_name>' of '<T>' outside its class` | Touching a `_private` member from outside the class chain | Access it only from a method of the class/subclass |
 
@@ -485,6 +488,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 |---|---|---|
 | `import expects a String module name` | A non-String argument to `import` | Pass the module name as a String |
 | `no module named '<name>'` | Import target not found on the path | Check the name / add its dir with `--lib`/`KIRITO_PATH` |
+| `cannot read module '<name>' (<path>): <reason>` | The module's file exists but could not be opened, e.g. without read permission | Make the file readable |
 | `circular import detected: <a> -> <b> -> <a>` | Re-entrant import of an in-progress module | Break the import cycle |
 | `maximum import nesting depth exceeded (deeply chained imports)` | More than 500 imports in progress at once | Shorten the chain |
 
@@ -507,7 +511,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 
 | Message | Cause | Fix |
 |---|---|---|
-| `'<class>'._bool_ must return a Bool, got '<T>'` / `'<class>'._hash_ must return an Integer, got '<T>'` / `_len_ must return an Integer` / `_len_ must return a non-negative Integer` | A special method returns the wrong type | Return the required type |
+| `'<class>'._bool_ must return a Bool, got '<T>'` / `'<class>'._hash_ must return an Integer, got '<T>'` / `'<class>'._len_ must return an Integer, got '<T>'` / `'<class>'._len_ must return a non-negative Integer, got <n>` | A special method returns the wrong type | Return the required type |
 | `unhashable type '<class>'` | Hashing an instance whose class has no `_hash_` | Define `_hash_` |
 | `_super_() called in '<class>', which does not inherit from any class` | `self._super_()` where the class has no base | Only call `_super_` from a subclass |
 | `base class must be a class, got <T>` | `class D(x):` where the base `x` is not a class value | Inherit from a class |

@@ -85,6 +85,11 @@ var _rejectGlued = Function(src, n, start, i, line, col):
     var end = i
     while end < n and _isAlnum(src[end]):
         end = end + 1
+    # An exponent without digits (`1e+`, `2E-x`): its sign belongs to the bad literal too.
+    if end > i and src[end - 1] in "eE" and end < n and src[end] in "+-":
+        end = end + 1
+        while end < n and _isAlnum(src[end]):
+            end = end + 1
     if end > i:
         lexError(line, col, "invalid numeric literal '" + src[start:end] + "'")
 

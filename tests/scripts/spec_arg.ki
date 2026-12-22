@@ -55,9 +55,9 @@ assert inter["file"] == "the.txt" and inter["count"] == 7 and inter["verbose"] =
 # ============================================================ automatic help
 var capture = Function(args):
     var buf = io.BytesIO()
-    io.stdout = buf
+    discard io.setstdout(buf)
     var r = build().parse(args)
-    io.stdout = io.originalstdout
+    discard io.setstdout(io.originalstdout)
     return [r, buf.getvalue()]
 
 var hres = capture(["--help"])

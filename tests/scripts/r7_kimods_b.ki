@@ -417,13 +417,13 @@ ok(nouter.read() == "nest", "tee nested outer received")
 var log = io.BytesIO()
 var sink = io.BytesIO()
 var savedOut = io.stdout
-io.stdout = sink
+discard io.setstdout(sink)
 var insideWasTee = False
 with tee.stdout(log):
     io.print("teed")
     insideWasTee = isinstance(io.stdout, "Tee")
 var restored = (io.stdout == sink)
-io.stdout = savedOut
+discard io.setstdout(savedOut)
 ok(insideWasTee, "tee.stdout installs a Tee inside the block")
 ok(restored, "tee.stdout restores previous stdout on exit")
 discard log.seek(0)
@@ -435,11 +435,11 @@ ok(sink.read().rstrip() == "teed", "tee.stdout still wrote through to primary")
 var elog = io.BytesIO()
 var esink = io.BytesIO()
 var savedErr = io.stderr
-io.stderr = esink
+discard io.setstderr(esink)
 with tee.stderr(elog):
     io.eprint("errline")
 var errRestored = (io.stderr == esink)
-io.stderr = savedErr
+discard io.setstderr(savedErr)
 ok(errRestored, "tee.stderr restores previous stderr on exit")
 discard elog.seek(0)
 ok(elog.read().rstrip() == "errline", "tee.stderr copied eprint to the log")
@@ -507,10 +507,10 @@ ok("description" not in pk.usage() and "d" in pk.usage(), "arg usage includes th
 # --- -h / --help short-circuit to None (suppress the usage print into a sink) ---
 var hsink = io.BytesIO()
 var hsaved = io.stdout
-io.stdout = hsink
+discard io.setstdout(hsink)
 var hShort = p.parse(["-h"])
 var hLong = p.parse(["--help"])
-io.stdout = hsaved
+discard io.setstdout(hsaved)
 ok(hShort == None, "arg -h returns None")
 ok(hLong == None, "arg --help returns None")
 

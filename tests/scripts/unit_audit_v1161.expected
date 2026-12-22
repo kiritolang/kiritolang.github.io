@@ -10,8 +10,8 @@ expected 1 value to unpack, got 2
 expected 1 value to unpack, got 2
 9
 iter-ok
-'B1' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-'B2' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-'B3' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+'B1'._iter_ must return an iterator, got 'List' — call iter(...) on a collection, or return an object with a _next_ method
+'B2'._iter_ must return an iterator, got 'Integer' — call iter(...) on a collection, or return an object with a _next_ method
+'B3'._iter_ must return an iterator, got 'B3' — call iter(...) on a collection, or return an object with a _next_ method
 iterator recurses too deeply (does _iter_ return iter(self) or form a cycle?)
 type 'Integer' is not iterable

@@ -1,0 +1,24 @@
+# A module file that exists but cannot be read is an import error naming the module, its path and the reason; it
+# was imported as an empty module. A script or module holding a Ctrl-Z byte (0x1A) is read whole on every system
+# (a text stream on Windows ends the file there). Windows has no permission bits to take away, and a superuser
+# reads the file anyway: then the expected lines are printed.
+var io = import("io")
+var path = import("path")
+var sys = import("sys")
+var kc = import("kichild")
+var dir = kc.scratch("import_unreadable")
+kc.write(path.join(dir, "locked.ki"), "var v = 1\n")
+discard path.chmod(path.join(dir, "locked.ki"), 0)
+var expected = "cannot read module 'locked' (<dir>/locked.ki): Permission denied"
+var readable = True
+try:
+    discard io.open(path.join(dir, "locked.ki"), "r").close()
+catch String:
+    readable = False
+var r = kc.run(dir, "var io = import(\"io\")\ntry:\n    discard import(\"locked\")\ncatch String as e:\n    io.print(e)\n")
+io.print(r[1] if not readable and sys.platform != "windows" else expected)
+discard path.chmod(path.join(dir, "locked.ki"), 0o600)
+# The Ctrl-Z byte sits in a comment of both files; the code after it runs.
+kc.write(path.join(dir, "zmod.ki"), "# a \x1a byte\nvar after = \"module read whole\"\n")
+io.print(kc.run(dir, "var io = import(\"io\")\n# \x1a\nio.print(import(\"zmod\").after)\nio.print(\"script read whole\")\n"))
+discard path.rmtree(dir)

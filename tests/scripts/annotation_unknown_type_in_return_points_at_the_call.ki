@@ -1,0 +1,16 @@
+# An unknown type in a return annotation is reported at the call, inlined or not; the same for a union.
+var io = import("io")
+var n = 5
+var r = Function(x) -> n: return x
+var u = Function(x : [Integer, n]): return x
+io.print(u(3))                       # => 3  (Integer matches before the unknown name is looked at)
+try:
+    discard r(1)
+catch String as e:
+    io.print(e)
+try:
+    discard u("s")
+catch String as e:
+    io.print(e)
+var sys = import("sys")
+io.print(sys.traceback().count("line") == 1)   # => True  (only the caller's frame: the check precedes the body)

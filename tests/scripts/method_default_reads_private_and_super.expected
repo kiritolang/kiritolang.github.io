@@ -1,0 +1,10 @@
+7
+1
+7
+base
+[3, 10]
+[3, 0]
+cannot access private member '_secret' of 'Base' outside its class
+cannot access private member '_secret' of 'Base' outside its class
+integer division by zero
+True

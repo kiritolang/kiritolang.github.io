@@ -1,0 +1,2 @@
+# An exponent without digits is reported as the whole bad literal, its sign included (it said only '1e').
+var x = 1e+

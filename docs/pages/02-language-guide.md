@@ -15,7 +15,9 @@ if x > 0:
 ```
 
 A statement ends at the end of its line. Inside `( )`, `[ ]` and `{ }` line breaks and comments are ignored, so
-wrap a long expression in parentheses to continue it; there is no backslash continuation and no `;`.
+wrap a long expression in parentheses to continue it; there is no backslash continuation and no `;`. Every
+comma-separated list — call arguments, parameters, literals, subscripts, union annotations, `case` labels and
+unpacking targets — may end in one trailing comma (`f(a, b,)`), which helps a list written one item per line.
 
 Source files are UTF-8 (a leading byte-order mark and Windows line endings are accepted). Names consist of
 ASCII letters, digits and `_`, and do not start with a digit. These words are reserved:
@@ -354,9 +356,12 @@ loop/function; a `switch` with no matching case and no `default` does nothing.
 First-class values created with `Function`. Parameters take **keyword arguments**, **default
 values**, and **enforced type annotations**; the return type can be annotated too. A parameter with a default
 cannot precede one without. A default is evaluated at each call that needs it, so `xs = []` is a new List every
-time, and it may use the parameters before it (`Function(xs, n = len(xs))`). In a call, keyword arguments
-follow the positional ones. There are no variadic parameters (`*args`): take a List. At most 1000 calls may be
+time, and it may use the parameters before it (`Function(xs, n = len(xs))`). It runs as part of its function:
+a method's default may use the instance's private members and `_super_()`, and an error in it is reported from
+the function's frame. In a call, keyword arguments follow the positional ones. There are no variadic parameters (`*args`): take a List. At most 1000 calls may be
 nested (350 in a sanitizer build); one more throws `maximum recursion depth exceeded`, which a `catch` can handle.
+A call the compiler [inlines](#inlinefunction-a-guaranteed-inline) has no frame, so it does not count: a recursion
+that passes through one reaches the limit later than under `--no-inline`.
 
 ```kirito
 var power = Function(base, exp = 2) -> Integer:
@@ -381,7 +386,8 @@ type — `None`, `Bool`, `Integer`, `Float`, `Number` (Integer or Float), `Strin
 `Slice`, `Ellipsis`, `Function`, `Module`, `Class`, `Super`, the iterators `range`, `map`, `filter`, `zip`,
 `enumerate` and `iterator`, or a native type (`Matrix`) — or a class, which its subclasses satisfy too: exactly
 the type names [`isinstance`](builtins.html#sym-isinstance) accepts. A class annotation matches **by name**, so to
-annotate with a class of another module, bind it to a name of its own first (`var deque = collections.deque`). A
+annotate with a class of another module, first bind it to the name it was declared with (`var deque =
+collections.deque`); under any other name (`var Q = collections.deque`, then `x: Q`) it names no type. A
 name bound nowhere, or a global that is not a class (`x: len`), is a compile error. The value of a `var` or a
 parameter is known only when the program runs, so `var n = 5` then `x: n` throws `unknown type 'n' in
 annotation` at the first call it refuses.
@@ -395,7 +401,9 @@ an expression, or an assignment — `Function(x): return x * x`. Anything else n
 > bare packing position, though — `var f = Function(): return a, b` — the comma reads ambiguously and
 > is **rejected** with a clear error (rather than silently binding `f` to `[<function>, b]`). To return
 > several values from an inline function, wrap them: `Function(): return [a, b]`; or use an indented
-> block body, where `return a, b` packs into a list as usual.
+> block body, where `return a, b` packs into a list as usual. The same holds for an inline `assert`: inside
+> brackets, `apply(Function(x): assert x > 0, v)` passes `v` to `apply`; only outside them does the comma
+> introduce the assert's message (`var check = Function(x): assert x > 0, "must be positive"`).
 
 #### `InlineFunction` — a guaranteed inline
 
@@ -514,8 +522,12 @@ class Dog(Animal):            # inheritance
 `class Name:` or `class Name(Base):` — a class has at most one base. The body runs once, when the class statement
 does; every name it binds becomes an attribute shared by the instances: a `Function` is a method, whose first
 parameter receives the instance, and any other value a default that `self.x = …` overrides for one instance. A
-class without an `_init_` (its own or inherited) is called without arguments. Instances accept new attributes
-at any time; a class itself cannot be read or changed through `Name.member`.
+class without an `_init_` (its own or inherited) is called without arguments. `_init_` returns nothing: a value
+it returns throws `_init_() should return None, got '<T>'`, as the call returns the instance. Instances accept new attributes
+at any time; a class itself cannot be read or changed through `Name.member` (assigning one throws `cannot assign
+to 'x' of class 'Name' from outside it: …`). The class's variables are read when they are used, so a method that
+rebinds one (`count = count + 1`) is seen through every instance and every subclass instance, unless an instance
+has an attribute of that name of its own.
 
 **Privacy.** A name with one leading underscore and no trailing one (`_id`) can only be used inside the methods of
 the instance's class, its bases and its subclasses; anything else throws `cannot access private member '_id' of
@@ -524,6 +536,14 @@ the instance's class, its bases and its subclasses; anything else throws `cannot
 Special methods use names wrapped in a **single** leading and trailing underscore: `_init_`, `_str_`,
 `_add_`, `_eq_`, `_getitem_`, `_iter_`, `_call_`, … They let instances take part in operators, indexing, iteration,
 calls, truth tests, `with` and hashing; [Types](types.html#special-methods-operator-overloading) lists them all.
+
+**No finalizers.** Kirito has no `del` statement and no finalizer method: memory is reclaimed by a tracing garbage
+collector, at a time nobody can predict and possibly not before the program ends, so code that must run at a known
+moment cannot hang on it. A method named `_del_` is an ordinary method that the runtime never calls (and `del` is an
+ordinary name). Release a resource where it stops being used: with [`with`](#context-managers) and a class's
+`_enter_`/`_exit_`, or with `try`/`finally`. A file or socket that is collected unclosed does close its
+operating-system handle then (a file writes what it buffered, and a write error at that point is only a warning on
+stderr), but that may happen late or never, so close it yourself.
 
 ### `_super_()` — the parent view
 
@@ -629,6 +649,24 @@ at the top of the file. Modules are resolved from the bundled stdlib first — a
 then from `.ki` files on the import path, in this order: the directory of the program, the current directory, the
 `--lib` directories, `KIRITO_PATH`, and the installed packages. Each module loads once
 per VM. Every top-level name of a file is a member of its module, except the private ones (`_name`).
+
+The name is looked up as written, then as a file. Only a bare name can be a standard module; otherwise
+`import(NAME)` loads `NAME.ki` from the first directory of the import path that has it, and the name may be:
+
+- a path below a directory of the import path, with `/`: `import("extra/util")` loads `extra/util.ki`;
+- a relative path that leaves it, with `..` or `.`: `import("../shared/util")`;
+- an absolute path: `import("/opt/lib/util")` loads `/opt/lib/util.ki` whatever the import path is;
+- any of these with the `.ki` extension written out: `import("util.ki")` is `import("util")`. A name with `.ki` is
+  never a standard module, so `import("json.ki")` loads a `json.ki` of the import path, which `import("json")`
+  never does (and fails if there is none).
+
+One file is one module, however it is named: `import("util")` and `import("./util.ki")` give the same module.
+A class of a file module is named after the name the file was first imported by (`extra/util:Shape`).
+
+A module's members are its variables, read when they are used: a function of the module that rebinds one
+(`count = count + 1`) is seen through `m.count` too. They are changed only by the module's own code: assigning a
+member from outside (`m.count = 0`) throws `cannot assign to 'count' of module 'm' from outside it: …`. The same
+holds for the native modules of the standard library: what may change has a function for it, as `io.setstdout`.
 
 ```kirito
 var math = import("math")

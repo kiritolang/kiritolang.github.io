@@ -10,6 +10,21 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   throw `<op>: a timeout needs block = True`; the timeout was ignored.
 - C++ API: `createSemaphore` with a negative count and `createBarrier` (or `Barrier`) with fewer than 1 party
   throw, as the Kirito constructors do; a negative count was accepted and too few parties were taken as 1.
+- An `_init_` that returns anything but `None` throws `_init_() should return None, got '<T>'` when the class is
+  called; the value was dropped unseen.
+- A module made from Kirito source (a `.ki` file, a bundled module written in Kirito, `registerSourceModule`) is
+  live: `m.x` reads the module's variable as it is now, so a module function that rebinds it is seen from outside
+  (`m.x` was a copy taken when the module finished loading). Assigning a member from outside throws `cannot assign
+  to 'x' of module 'm' from outside it: …`; it changed only the copy, never what the module's code read. C++: such a
+  module's `ModuleValue::members` is empty; read it with `member(vm, name)` / `memberList(vm)` or `getAttr`.
+- No module can have a member assigned from Kirito, native ones included: `io.stdout = f` throws the same error.
+  The standard streams are replaced with the new `io.setstdout(stream)`, `io.setstderr(stream)` and
+  `io.setstdin(stream)`, which return the stream they replace (`var old = io.setstdout(f)` …
+  `discard io.setstdout(old)`). `tee.stdout`/`tee.stderr` use them. A C++ embedder still sets a native module's
+  members with `setMember`.
+- A class's variables are read live the same way: a method that rebinds one (`count = count + 1`) is seen through
+  every instance (they read a copy taken when the class was built). `Class.x = v` throws `cannot assign to 'x' of
+  class 'Class' from outside it: …` (it said `type 'Class' has no attribute 'x'`).
 - C++ API: `installStandardLibrary()` and `installBuiltins()` are private; the constructor installs both. A
   second call replaced every module an embedder had registered under a standard name, such as a disabled
   `sys`, or every builtin replaced with `registerGlobal`.
@@ -25,6 +40,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   one counts as unset. Workers read it while another could run `sys.setenv`; `ki` now reads it once and gives
   it to every worker, and the library reads no environment (`KiritoVM(seed)`, `KiritoDispatcher(seed)`).
 - `--lib=` and `--lib ""` added an empty import directory; they are a usage error, as `--lib` alone is.
+  `ki --lib FILE`, a file where the directory goes, took the file as a directory (`ki --lib main.ki` started the
+  REPL), and a directory that does not exist was accepted silently; both are usage errors too. A `KIRITO_PATH`
+  entry that does not exist is still skipped.
 - **Integer overflow throws.** `+ - * // **`, unary `-`, `abs`, `sum`, `divmod` and the index of `enumerate`
   throw `integer overflow: … is out of the Integer range` instead of wrapping at 64 bits. Use `int.BigInt` for
   exact results of any size and the new `bits` module for arithmetic that wraps on purpose.
@@ -203,6 +221,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Language
 
+- One trailing comma is accepted in every comma-separated list, as it was in List, Set and Dict literals: call
+  arguments `f(a, b,)`, parameter lists, subscripts `x[i,]`, union annotations `[Integer, None,]` and `case`
+  labels. `f(,)` and `f(1,,)` stay errors.
 - Union annotations: `x: [Integer, Float]` and `-> [Integer, None]`, checked at run time.
 - `InlineFunction(...)`: a function whose calls are inlined, or the program does not compile.
   The body may hold any statement except a class or a nested function.
@@ -381,6 +402,35 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   before `pos`; there is no match, and `findall` and `finditer` give `[]`, as in Python.
 - `json.parse("-.5")` returned `-0.5`, while `.5` throws: a number needs a digit before its point, also after
   a minus sign, which now throws `JSON parse error: invalid number at byte …`.
+- A file the program never closed, freed by the garbage collector, lost its buffered data silently when writing it
+  failed (a full disk); it now prints `kirito: warning: data written to '<path>' was lost when the unclosed file was
+  collected: <reason>` to stderr. A file still open at the end of the program is reported as before, once.
+- The parser's `'switch' needs at least one 'case' or a 'default'` could never be raised (a switch body always
+  starts with `case`/`default`, or is already an error); it is removed, with its row on the exceptions page.
+- `1e+` and `2e-x` are reported whole as the invalid literal (`'1e+'`; it said `'1e'`).
+- The column of an error, a warning and `KiritoError::span` counts characters (code points), as an editor and the
+  self-host do, not UTF-8 bytes: in `var s = "éé" + nope` the error is at column 16 (it said 18). A tab is one
+  column. `SourceSpan::length` stays a byte count.
+- Inside brackets, an inline `assert` took the comma after it as its message: `apply(Function(x): assert x > 0,
+  -5)` called `apply` with one argument, and `[Function(x): assert x, 3]` had one element. As for `return`, the
+  comma there is the next argument or element; outside brackets `assert x, message` is unchanged. An inline
+  `return` with no value may stand before `}`.
+- A deeply nested `Function` body called inside an already deeply nested expression was inlined and failed to
+  compile (`expression too deeply nested to evaluate`), though the program ran under `--no-inline`; where its
+  body could exceed the compiler's nesting bound, a `Function` call is no longer inlined.
+- The REPL did not open a block after a line like `if s == "\\":   # note`: a string ending in an escaped
+  backslash was taken to stay open, hiding the comment and the `:`.
+- A module file that exists but cannot be read (no permission) was imported as an empty module; `import` throws
+  `cannot read module '<name>' (<path>): <reason>`. Scripts and modules are read as bytes, so on Windows a Ctrl-Z
+  byte no longer ends the source early.
+- An unknown type in an annotation, checked at an inlined call, was reported at `0:0`; it points at the call.
+- A `_len_` or `_iter_` that returns the wrong kind of value is reported like `_bool_` and `_hash_`, with the
+  class and what it returned: `'L'._len_ must return an Integer, got 'String'`, `'L'._len_ must return a
+  non-negative Integer, got -1`, `'L'._iter_ must return an iterator, got 'List' — …`.
+- A parameter default runs as part of its function: a method's default can read the instance's private
+  members and call `_super_()` (both threw), and an error in a default is reported in a frame named for its
+  function (it said `<module>`), below the caller's frame also when the call is inlined (that frame was
+  missing).
 - On Windows, `Socket.accept()` ignored the socket's timeout and waited forever (Windows applies `SO_RCVTIMEO`
   to receives only); it now waits for a pending connection up to the limit on every system and throws
   `accept timed out after <seconds> s`.

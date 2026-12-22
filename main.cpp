@@ -127,7 +127,8 @@ int repl(kirito::KiritoVM& vm) {
             std::size_t comment = std::string::npos;
             for (std::size_t i = 0; i < s.size(); ++i) {  // find an unquoted '#'
                 char c = s[i];
-                if (inStr) { if (c == q && s[i - 1] != '\\') inStr = false; }
+                // A backslash in a string shields the next character, as in the lexer (raw strings too).
+                if (inStr) { if (c == '\\') ++i; else if (c == q) inStr = false; }
                 else if (c == '"' || c == '\'') { inStr = true; q = c; }
                 else if (c == '#') { comment = i; break; }
             }
@@ -240,6 +241,18 @@ int main(int argc, char** argv) {
             if (separate && ++i >= argc) { std::cerr << "ki: --lib needs a directory\n"; return 2; }
             std::string dir = separate ? std::string(argv[i]) : arg.substr(6);
             if (dir.empty()) { std::cerr << "ki: --lib needs a directory\n"; return 2; }
+            // A file or a missing directory there would be searched and never found anything: a typo, reported.
+            // (KIRITO_PATH, a list kept in the environment, skips a missing entry instead.)
+            std::error_code ec;
+            const std::filesystem::path libPath = kirito::widecompat::pathOf(dir);
+            if (!std::filesystem::exists(libPath, ec)) {
+                std::cerr << "ki: --lib needs a directory, got '" << dir << "', which does not exist\n";
+                return 2;
+            }
+            if (!std::filesystem::is_directory(libPath, ec)) {
+                std::cerr << "ki: --lib needs a directory, got '" << dir << "', which is not one\n";
+                return 2;
+            }
             libs.push_back(std::move(dir));
         } else if (arg == "--no-warn" || arg == "-w") {
             warnings = false;
@@ -350,7 +363,7 @@ int main(int argc, char** argv) {
     std::error_code ec;
     const std::filesystem::path scriptPath = kirito::widecompat::pathOf(file);
 
-    std::ifstream in(scriptPath);
+    std::ifstream in(scriptPath, std::ios::binary);   // the lexer handles line endings (see importModule)
     if (!in || std::filesystem::is_directory(scriptPath, ec)) {   // a directory opens, but reads as empty
         std::cerr << "ki: cannot open '" << file << "'\n";
         return 1;

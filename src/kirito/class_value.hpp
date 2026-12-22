@@ -10,6 +10,7 @@
 
 #include "fum/unordered_map.hpp"
 #include "arena.hpp"
+#include "environment.hpp"
 #include "object.hpp"
 
 namespace kirito {
@@ -61,10 +62,14 @@ inline bool isPrivateName(std::string_view n) {
 // A user-defined class: a bag of methods (Functions whose first param is the receiver) plus an
 // optional base class. Calling it constructs an instance and runs its `_init_` method. A class is
 // a first-class value living in the same model as built-ins — the unified-object goal.
+// A class's members are the variables of its body, read live from the class scope (`closure`, at the indices in
+// `slots`): a method that rebinds a class variable (`count = count + 1`) is seen through every instance. A class
+// built in C++ with no body keeps its members in `methods` instead.
 class ClassValue : public Object {
 public:
     std::string name;
     fum::unordered_map<std::string, Handle> methods;
+    fum::unordered_map<std::string, uint32_t> slots;   // body-defined member -> index in the `closure` scope
     Handle base{};
     bool hasBase = false;
     Handle selfHandle{};  // the class's own arena handle (set by the evaluator after allocation)
@@ -94,11 +99,27 @@ public:
     }
 
     // Method resolution walks the base chain.
+    // The member `n` of this class or its bases, or nullptr. The pointer is valid until the class scope gains a
+    // binding, which never happens once the class is built (its slots are pre-declared).
     const Handle* findMethod(const ObjectArena& arena, const std::string& n) const {
+        if (auto s = slots.find(n); s != slots.end())
+            return &static_cast<const EnvValue&>(arena.deref(closure)).refAt(s->second);
         auto it = methods.find(n);
         if (it != methods.end()) return &it->second;
         if (hasBase) return static_cast<const ClassValue&>(arena.deref(base)).findMethod(arena, n);
         return nullptr;
+    }
+
+    // A class's variables are changed by its methods (or set on an instance, which shadows them for that instance).
+    void setAttr(KiritoVM&, std::string_view attr, Handle) override {
+        throw KiritoError("cannot assign to '" + std::string(attr) + "' of class '" + name +
+                          "' from outside it: a class's variables are changed by its own methods");
+    }
+    // This class's own members (not its bases'), as name -> value.
+    std::vector<std::pair<std::string, Handle>> ownMembers(const ObjectArena& arena) const {
+        std::vector<std::pair<std::string, Handle>> out(methods.begin(), methods.end());
+        for (const auto& [k, i] : slots) out.emplace_back(k, static_cast<const EnvValue&>(arena.deref(closure)).at(i));
+        return out;
     }
 
     Handle call(KiritoVM&, std::span<const Handle> args) override;  // instantiate (runtime.hpp)

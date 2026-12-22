@@ -7,28 +7,28 @@ var path = import("path")
 
 # print/write go to a redirected stdout (BytesIO); restoring via originalstdout stops capture.
 var buf1 = io.BytesIO()
-io.stdout = buf1
+discard io.setstdout(buf1)
 io.print("hello", 42)
 io.write("raw", "-bits")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 io.print(buf1.getvalue())
 
 # stderr is independently rebindable; eprint targets it.
 var e2 = io.BytesIO()
-io.stderr = e2
+discard io.setstderr(e2)
 io.eprint("oops")
-io.stderr = io.originalstderr
+discard io.setstderr(io.originalstderr)
 io.print(e2.getvalue())
 
 # input()/read() consume from a redirected stdin.
-io.stdin = io.BytesIO("alpha\nbeta\nrest of it")
+discard io.setstdin(io.BytesIO("alpha\nbeta\nrest of it"))
 var a3 = io.input()
 var b3 = io.input()
 var c3 = io.read()
 io.print(a3 + "|" + b3 + "|" + c3)
 
 # read(n) reads exactly n characters.
-io.stdin = io.BytesIO("0123456789")
+discard io.setstdin(io.BytesIO("0123456789"))
 var first4 = io.read(4)
 var second4 = io.read(3)
 io.print(first4 + "|" + second4)
@@ -36,10 +36,10 @@ io.print(first4 + "|" + second4)
 # a real file works as stdout, interchangeably with the std streams.
 var path5 = path.gettempdir() + "/kirito_stream_test.txt"
 var f5 = io.open(path5, "w")
-io.stdout = f5
+discard io.setstdout(f5)
 io.print("into the file")
 f5.close()
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 var g5 = io.open(path5, "r")
 var content5 = g5.read()
 g5.close()
@@ -53,18 +53,18 @@ class Capture6:
     var write = Function(self, s):
         self.parts.append(s)
 var cap6 = Capture6()
-io.stdout = cap6
+discard io.setstdout(cap6)
 io.print("a")
 io.print("b")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 io.print("".join(cap6.parts))
 
 # input() with a prompt writes the prompt to stdout, then reads stdin.
 var out7 = io.BytesIO()
-io.stdout = out7
-io.stdin = io.BytesIO("Alice")
+discard io.setstdout(out7)
+discard io.setstdin(io.BytesIO("Alice"))
 var name7 = io.input("Name? ")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 io.print(out7.getvalue() + "->" + name7)
 
 # A10-5: `for line in file` iterates LAZILY (one line per step), not by buffering to EOF first.

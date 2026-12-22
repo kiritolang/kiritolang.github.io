@@ -266,7 +266,8 @@ public:
                     // SAME predicate + wording KiFunction::callFull uses for a normal call (SSOT).
                     const AnnotationCheck& chk = proto.annotationChecks[in.a];
                     Handle v = peek(0);   // the value under test stays on the stack (bound param / result)
-                    if (!annotationSatisfied(vm_, v, chk.ann)) {
+                    // located: an unknown type name throws from inside the predicate, at this call site
+                    if (!located(in.span, [&] { return annotationSatisfied(vm_, v, chk.ann); })) {
                         std::string mustBe = chk.ann.size() == 1 ? chk.ann[0] : "one of " + renderAnnotation(chk.ann);
                         std::string got = vm_.arena().deref(v).typeName();
                         if (chk.isReturn)
@@ -346,9 +347,12 @@ public:
                     cls->hasBase = hasBase;
                     cls->def = &cs;               // the AST (verbatim source + body) for serialization
                     cls->closure = classScope;    // the scope its free variables resolve against
-                    for (const auto& [k, v] : static_cast<EnvValue&>(vm_.arena().deref(classScope)).locals())
-                        if (v != vm_.undefined())                       // skip a pre-declared slot never assigned
-                            cls->defineMethod(vm_.arena(), k, v);                    // the names the body defined are the methods
+                    {   // the names the body defined are the members, read live from the class scope
+                        const auto& classEnv = static_cast<const EnvValue&>(vm_.arena().deref(classScope));
+                        for (std::size_t i = 0; i < classEnv.size(); ++i)
+                            if (classEnv.at(i) != vm_.undefined())     // skip a pre-declared slot never assigned
+                                cls->slots.emplace(classEnv.nameAt(i), static_cast<uint32_t>(i));
+                    }
                     Handle clsHandle = rs.add(vm_.alloc(std::move(cls)));
                     auto& klass = static_cast<ClassValue&>(vm_.arena().deref(clsHandle));
                     klass.selfHandle = clsHandle;
@@ -358,14 +362,13 @@ public:
                     // adopted as a method, or one function assigned as a method of two classes — would
                     // otherwise have its single `ownerClass` field overwritten by the LAST class to
                     // reference it (corrupting `_super_`, and both falsely-denying AND letting an
-                    // external call bypass privacy). So install an OWNED CLONE and leave the original
-                    // untouched. Rebind the class-scope local too, so a method that calls a sibling as a
-                    // free variable (through the captured class scope) also reaches the owned clone.
+                    // external call bypass privacy). So install an OWNED CLONE in the class scope and leave the
+                    // original untouched; a method that calls a sibling as a free variable reaches it there too.
                     {
                         auto& classEnv = static_cast<EnvValue&>(vm_.arena().deref(classScope));
-                        std::vector<std::pair<std::string, Handle>> owned;
-                        for (const auto& [mname, mh] : klass.methods) {
-                            Object& mo = vm_.arena().deref(mh);
+                        std::vector<std::pair<uint32_t, Handle>> owned;
+                        for (const auto& [mname, slot] : klass.slots) {
+                            Object& mo = vm_.arena().deref(classEnv.at(slot));
                             if (mo.kind() != ValueKind::Function) continue;
                             auto& fn = static_cast<KiFunction&>(mo);
                             auto clone = std::make_unique<KiFunction>(&fn.def(), fn.closure());
@@ -374,9 +377,9 @@ public:
                             clone->savedName = fn.savedName;
                             clone->ownerClass = clsHandle;
                             clone->hasOwner = true;
-                            owned.emplace_back(mname, rs.add(vm_.alloc(std::move(clone))));
+                            owned.emplace_back(slot, rs.add(vm_.alloc(std::move(clone))));
                         }
-                        for (auto& [mname, ch] : owned) { klass.defineMethod(vm_.arena(), mname, ch); classEnv.define(vm_.arena(), mname, ch); }
+                        for (auto& [slot, ch] : owned) classEnv.setAt(vm_.arena(), slot, ch);
                     }
                     vm_.registerClass(klass.name, clsHandle);  // qualified name key -> reconstruct to the right module's class
                     // Leave the class on the operand stack; the compiler binds cs.name right after via
@@ -773,11 +776,13 @@ inline Handle runBytecodeBody(KiritoVM& vm, Handle scope, const ast::Block& body
     return bc.run(*proto, paramValues);
 }
 
-inline Handle runBytecodeExpr(KiritoVM& vm, Handle scope, const ast::Expr& e) {
+inline Handle runBytecodeExpr(KiritoVM& vm, Handle scope, const ast::Expr& e, Handle ownerClass, bool hasOwner,
+                              std::string frameLabel) {
     RootScope rs(vm);
     rs.add(scope);
+    if (hasOwner) rs.add(ownerClass);
     const Proto* proto = protoForExpr(vm, e);
-    BytecodeVM bc(vm, scope, vm.none(), false);
+    BytecodeVM bc(vm, scope, ownerClass, hasOwner, std::move(frameLabel));
     return bc.run(*proto);
 }
 

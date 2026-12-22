@@ -210,13 +210,13 @@ with io.BytesIO() as wb2:
 
 # --- console-stream redirection: rebind io.stdout to a BytesIO, capture, restore ---
 var saved = io.stdout
-io.stdout = io.BytesIO()
+discard io.setstdout(io.BytesIO())
 io.print("captured line")
 io.write("no-newline")
 var capbuf = io.stdout
-io.stdout = saved
+discard io.setstdout(saved)
 ok(capbuf.getvalue() == "captured line\nno-newline", "stdout redirection captures print + write")
-io.stdout = io.originalstdout
+discard io.setstdout(io.originalstdout)
 ok(True, "stdout restored from originalstdout")
 
 # stream= keyword directs one call without rebinding

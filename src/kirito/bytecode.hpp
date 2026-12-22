@@ -209,8 +209,11 @@ Handle runBytecodeBody(KiritoVM& vm, Handle scope, const ast::Block& body, Handl
                        bool hasOwner, bool isFunction, std::string frameLabel = "<module>",
                        const ast::FunctionExpr* fnDef = nullptr,
                        std::span<const Handle> paramValues = {});
-// Compile and evaluate a single expression against `scope` (a parameter's default value).
-Handle runBytecodeExpr(KiritoVM& vm, Handle scope, const ast::Expr& e);
+// Compile and evaluate a single expression against `scope`: a parameter's default value, which is part of its
+// function, so it runs in that function's frame (`frameLabel`) and, for a method, as its class (`ownerClass`:
+// private members and `_super_()` work as in the body).
+Handle runBytecodeExpr(KiritoVM& vm, Handle scope, const ast::Expr& e, Handle ownerClass, bool hasOwner,
+                       std::string frameLabel);
 
 }  // namespace kirito
 

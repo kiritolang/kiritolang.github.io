@@ -1,5 +1,5 @@
-ERR 'NoNext' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
-ERR 'RetList' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method
+ERR 'NoNext'._iter_ must return an iterator, got 'NoNext' — call iter(...) on a collection, or return an object with a _next_ method
+ERR 'RetList'._iter_ must return an iterator, got 'List' — call iter(...) on a collection, or return an object with a _next_ method
 [2, 1, 0]
 ERR <StopIteration object>
 []

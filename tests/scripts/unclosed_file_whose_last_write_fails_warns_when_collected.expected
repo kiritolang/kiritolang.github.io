@@ -1,0 +1,3 @@
+[0, 'done', "kirito: warning: data written to '/dev/full' was lost when the unclosed file was collected: No space left on device"]
+[1, 'done', 'error: write failed: /dev/full']
+[0, 'write failed: /dev/full', '']

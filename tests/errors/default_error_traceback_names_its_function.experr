@@ -1,0 +1,4 @@
+", line 7, in <module>
+", line 4, in f
+", line 3, in g
+:3:27: error: integer division by zero

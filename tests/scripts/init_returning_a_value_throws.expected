@@ -1,0 +1,11 @@
+throws: _init_() should return None, got 'Integer'
+throws: _init_() should return None, got 'String'
+throws: _init_() should return None, got 'List'
+Returns
+throws: _init_() should return None, got 'Float'
+ExplicitNone
+FallsOff
+OneLiner
+throws: 'Native' has no length
+Plain
+None 7

@@ -431,10 +431,19 @@ void sourceModules() {
     }
     CHECK(intOf(vm, vm.runSource("import(\"mymod\").double(21)\n")) == 42);
     Handle mod = vm.importModule("mymod");
-    const auto& members = static_cast<const ModuleValue&>(vm.arena().deref(mod)).members;
-    CHECK(members.count("double") == 1 && members.count("plain") == 1 && members.count("_shown_") == 1);
-    CHECK(members.count("_hidden") == 0);                    // private: one leading underscore, no trailing one
-    CHECK(members.count("arglist") == 0 && members.count("argmain") == 0);
+    const auto& mv = static_cast<const ModuleValue&>(vm.arena().deref(mod));
+    CHECK(mv.isLive() && mv.members.empty());                // a source module reads its scope live
+    CHECK(mv.member(vm, "double") && mv.member(vm, "plain") && mv.member(vm, "_shown_"));
+    CHECK(!mv.member(vm, "_hidden"));                        // private: one leading underscore, no trailing one
+    CHECK(!mv.member(vm, "arglist") && !mv.member(vm, "argmain"));
+    CHECK(mv.memberList(vm).size() == 3);
+    // Live: a module function that rebinds a variable is seen through the module; an assignment from outside
+    // throws (Why C++: member/memberList are C++ accessors; the Kirito side is tested by the module goldens).
+    vm.registerSourceModule("counter", "var n = 0\nvar bump = Function():\n    n = n + 1\n");
+    Handle counter = vm.importModule("counter");
+    CHECK(intOf(vm, vm.runSource("var c = import(\"counter\")\nc.bump()\nc.bump()\nc.n\n")) == 2);
+    CHECK(intOf(vm, *static_cast<const ModuleValue&>(vm.arena().deref(counter)).member(vm, "n")) == 2);
+    CHECK_THROWS(vm.runSource("import(\"counter\").n = 5\n"));
     // A frozen module runs as an imported module: argmain is False.
     vm.registerSourceModule("whoami", "var main = argmain\nvar n = len(arglist)\n");
     vm.setArgs({"x", "y"});
@@ -465,7 +474,7 @@ void sourceModules() {
     }
     // An empty module imports with no members.
     vm.registerSourceModule("empty", "");
-    CHECK(static_cast<const ModuleValue&>(vm.arena().deref(vm.importModule("empty"))).members.empty());
+    CHECK(static_cast<const ModuleValue&>(vm.arena().deref(vm.importModule("empty"))).memberList(vm).empty());
 }
 
 void libraryPaths() {
@@ -945,7 +954,8 @@ void dispatcherTasks() {
     CHECK(d.taskDone(123456789));                                // an id it never issued
     CHECK_THROWS_MSG(d.joinTask(123456789, hasError, errorText), "parallel: invalid task handle");
     // The other primitives are found by id, and only by their own kind's lookup.
-    auto barrier = d.createBarrier(0);
+    CHECK_THROWS_MSG(d.createBarrier(0), "parallel.Barrier: parties must be >= 1");
+    auto barrier = d.createBarrier(1);
     CHECK(barrier->parties() == 1 && d.barrierById(barrier->id()) == barrier && d.queueById(barrier->id()) == nullptr);
     int64_t index = 99;
     CHECK(barrier->wait(std::nullopt, index) == WaitResult::Ok && index == 0);   // one party: never blocks
@@ -956,6 +966,27 @@ void dispatcherTasks() {
     CHECK_THROWS_MSG(d.spawnTask(file, mulLine, mulCol, packArgs(vm, std::vector<Handle>{vm.makeInt(1)}, {})),
                      "parallel: the dispatcher is shutting down");
     fs::remove_all(dir);
+}
+
+// KiritoError::span.col counts characters (code points), not UTF-8 bytes, for a compile error, a runtime error, an
+// error inside an f-string field and the invalid-UTF-8 diagnostic; length stays the token's extent in bytes. (Why C++:
+// the span is a C++ field; the .ki goldens error_columns_count_characters check the printed form.)
+void errorColumnsCountCharacters() {
+    KiritoVM vm;
+    auto spanOf = [&](const std::string& source) {
+        try { vm.runSource(source); } catch (const KiritoError& e) { return e.span; }
+        return SourceSpan{};
+    };
+    SourceSpan compileError = spanOf("var s = \"\u00e9\u00e9\" + nope\n");             // two 2-byte characters
+    CHECK(compileError.line == 1 && compileError.col == 16);
+    SourceSpan runtimeError = spanOf("var s = \"\u65e5\U0001F600\" + 1 // 0\n");      // a 3- and a 4-byte character
+    CHECK(runtimeError.line == 1 && runtimeError.col == 18);
+    SourceSpan inField = spanOf("var s = f\"\u00fc{'\u00e4' + nope}\"\n");
+    CHECK(inField.line == 1 && inField.col == 19);
+    SourceSpan invalid = spanOf("var s = \"\u00e9\xff\"\n");                          // the bad byte is the 11th character
+    CHECK(invalid.line == 1 && invalid.col == 11);
+    auto toks = Lexer("\"\u00e9\u00e9\" + x\n").tokenize();
+    CHECK(toks[0].span.col == 1 && toks[0].span.length == 6 && toks[1].span.col == 6 && toks[2].span.col == 8);
 }
 
 }  // namespace
@@ -980,5 +1011,6 @@ int main() {
     severalVms();
     dispatcherSettings();
     dispatcherTasks();
+    errorColumnsCountCharacters();
     return RUN_TESTS();
 }

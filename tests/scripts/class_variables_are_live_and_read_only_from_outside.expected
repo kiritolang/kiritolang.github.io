@@ -1,0 +1,12 @@
+1 2 2 2 2
+12 12
+99 12 12
+hi, step 10 hi, step 10
+cannot assign to 'count' of class 'Counter' from outside it: a class's variables are changed by its own methods
+cannot assign to 'bump' of class 'Sub' from outside it: a class's variables are changed by its own methods
+Counter instance:
+  bump(self)
+  count: Integer
+  greet(me)
+  regreet(self)
+  stepby(self, n)

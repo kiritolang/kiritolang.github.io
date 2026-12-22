@@ -1,7 +1,8 @@
 exit 0
 42 7 hi Kirito
 cached: True with .ki: True 42
-shared: 100
+assign from outside !! cannot assign to 'answer' of module 'mymod' from outside it: a module's variables are changed by its own functions
+unchanged: 42
 missing !! no module named 'does_not_exist'
 broken !! expected a parameter name
 7.0
@@ -11,7 +12,7 @@ mid: False [] leaf: False []
 self !! circular import detected: selfimp -> selfimp
 pair !! circular import detected: cyca -> cycb -> cyca
 ring !! circular import detected: c3a -> c3b -> c3c -> c3a
-after cycles: 9.0 100
+after cycles: 9.0 42
 pair again !! circular import detected: cyca -> cycb -> cyca
 diamond: 99 True True
 stderr: 

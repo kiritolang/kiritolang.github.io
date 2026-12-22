@@ -1,0 +1,36 @@
+# A class's variables are read live: a method that rebinds one (`count = count + 1`) is seen through every
+# instance and every subclass instance (they used to read a copy taken when the class was built). An instance's own
+# attribute shadows the class variable for that instance only. Assigning through the class from outside throws,
+# naming the class and the member; a method may even rebind another method, and instances then call the new one.
+var io = import("io")
+class Counter:
+    var count = 0
+    var _step = 1
+    var bump = Function(self):
+        count = count + _step
+        return count
+    var stepby = Function(self, n):
+        _step = n
+    var greet = Function(self): return "hello"
+    var regreet = Function(self):
+        greet = Function(me): return "hi, step " + String(me._step)
+class Sub(Counter):
+    pass
+var a = Counter()
+var b = Counter()
+io.print(a.bump(), b.bump(), a.count, b.count, Sub().count)   # => 1 2 2 2 2
+a.stepby(10)
+io.print(Sub().bump(), b.count)                               # => 12 12
+a.count = 99
+io.print(a.count, b.count, Counter().count)                  # => 99 12 12  (a's own attribute shadows)
+b.regreet()
+io.print(a.greet(), Sub().greet())                            # => hi, step 10 hi, step 10
+try:
+    Counter.count = 5
+catch String as e:
+    io.print(e)
+try:
+    Sub.bump = None
+catch String as e:
+    io.print(e)
+io.print(inspect(Counter()))

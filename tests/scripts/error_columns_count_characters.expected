@@ -1,0 +1,11 @@
+<dir>/main.ki:1:16: error: name 'nope' is not defined
+<dir>/main.ki:1:16: error: name 'nope' is not defined
+<dir>/main.ki:1:17: error: name 'nope' is not defined
+<dir>/main.ki:1:19: error: integer division by zero
+<dir>/main.ki:1:24: error: name 'nope' is not defined
+<dir>/main.ki:3:6: error: integer division by zero
+<dir>/main.ki:3:9: error: name 'oops' is not defined
+<dir>/main.ki:1:17: error: name 'nope' is not defined
+<dir>/main.ki:1:18: error: expected an expression
+<dir>/main.ki:1:17: warning: this division always fails (the divisor is zero)
+<dir>/main.ki:2:21: warning: this division always fails (the divisor is zero)

@@ -1,0 +1,13 @@
+# Not a golden (no .expected): module_members_are_live_and_read_only imports it. Its variables are changed by its own
+# functions; `later` is declared but its `var` never runs.
+var count = 0
+var label = "start"
+var _secret = 1
+var bump = Function():
+    count = count + 1
+    return count
+var rename = Function(name):
+    label = name
+var stop = Function(): throw "stop"
+if count > 0:
+    var later = 1

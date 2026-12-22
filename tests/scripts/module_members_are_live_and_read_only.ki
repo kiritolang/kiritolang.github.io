@@ -1,0 +1,42 @@
+# A module made from Kirito source is live: `m.x` reads the module's variable as it is now, so a module function
+# that rebinds one is seen from outside (it used to read a copy taken when the module finished loading). Its
+# variables are changed only by its own code: assigning a member from outside throws, naming the module and the
+# member. A native module is read-only the same way; io's standard streams are replaced with io.setstdout and its
+# siblings, which return the stream they replace.
+var io = import("io")
+var m = import("live_module_helper")
+var outcome = Function(run):
+    try:
+        return run()
+    catch String as e:
+        return "throws: " + e
+io.print(m.count, m.label)                          # => 0 start
+io.print(m.bump(), m.bump(), m.count)               # => 1 2 2
+m.rename("renamed")
+io.print(m.label)                                   # => renamed
+io.print(import("live_module_helper").count)        # => 2  (the same module, live)
+var assign = Function():
+    m.count = 100
+io.print(outcome(assign))
+var addNew = Function():
+    m.fresh = 1
+io.print(outcome(addNew))
+io.print(m.count)                                   # => 2
+io.print(outcome(Function(): return m.later))       # its `var` never ran: no such member
+io.print(outcome(Function(): return m._secret))     # private
+io.print(hasattr(m, "count"), hasattr(m, "later"), hasattr(m, "_secret"))   # => True False False
+io.print(inspect(m))
+# A frozen standard-library module written in Kirito is live and read-only too.
+var itertools = import("itertools")
+var replace = Function():
+    itertools.chain = None
+io.print(outcome(replace))
+# A native module is read-only too; io.setstdout redirects the standard output and returns the stream it replaced.
+var replaceNative = Function():
+    io.stdout = io.BytesIO()
+io.print(outcome(replaceNative))
+var saved = io.setstdout(io.BytesIO())
+io.print("captured")
+var captured = io.stdout.getvalue()
+discard io.setstdout(saved)
+io.print(String(captured).strip())                  # => captured

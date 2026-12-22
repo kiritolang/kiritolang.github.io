@@ -1295,13 +1295,11 @@ class stdout:
         self._saved = []                 # a stack: the same object may be entered again inside its own block
 
     var _enter_ = Function(self):
-        self._saved.append(_io.stdout)
-        _io.stdout = Tee(_io.stdout, self._copies)
+        self._saved.append(_io.setstdout(Tee(_io.stdout, self._copies)))
         return _io.stdout
 
     var _exit_ = Function(self):
-        var hooked = _io.stdout
-        _io.stdout = self._saved.pop()         # first, so that a failing flush cannot leave the hook in place
+        var hooked = _io.setstdout(self._saved.pop())   # first, so that a failing flush cannot leave the hook in place
         hooked.flush()
         return None
 
@@ -1312,13 +1310,11 @@ class stderr:
         self._saved = []                 # a stack: the same object may be entered again inside its own block
 
     var _enter_ = Function(self):
-        self._saved.append(_io.stderr)
-        _io.stderr = Tee(_io.stderr, self._copies)
+        self._saved.append(_io.setstderr(Tee(_io.stderr, self._copies)))
         return _io.stderr
 
     var _exit_ = Function(self):
-        var hooked = _io.stderr
-        _io.stderr = self._saved.pop()
+        var hooked = _io.setstderr(self._saved.pop())   # first, so that a failing flush cannot leave the hook in place
         hooked.flush()
         return None
 )KI";

@@ -1,0 +1,38 @@
+# A parameter default belongs to its method: it may read the instance's private members and call _super_(),
+# exactly like the body, and it still cannot see a private member from outside the class chain.
+var io = import("io")
+class Base:
+    var _secret = 7
+    var name = Function(self): return "base"
+    var peek = Function(self, x = self._secret): return x
+class Child(Base):
+    var _own = 3
+    var name = Function(self): return "child"
+    var parentname = Function(self, n = self._super_().name()): return n
+    var both = Function(self, a = self._own, b = self._secret + a): return [a, b]
+class Stranger:
+    var poke = Function(self, other, x = other._secret): return x
+io.print(Base().peek())             # => 7
+io.print(Base().peek(1))            # => 1
+io.print(Child().peek())            # => 7
+io.print(Child().parentname())      # => base
+io.print(Child().both())            # => [3, 10]
+io.print(Child().both(b = 0))       # => [3, 0]
+try:
+    discard Stranger().poke(Base())
+catch String as e:
+    io.print(e)                     # => cannot access private member '_secret' of 'Base' outside its class
+# A default of a plain function still runs without a class: a private name there is refused.
+var outside = Function(o, x = o._secret): return x
+try:
+    discard outside(Base())
+catch String as e:
+    io.print(e)
+# An error in a default is reported from inside the function it belongs to.
+var sys = import("sys")
+var fails = Function(i, x = 1 // i): return x
+try:
+    discard fails(0)
+catch String as e:
+    io.print(e)
+    io.print("in fails" in sys.traceback())   # => True

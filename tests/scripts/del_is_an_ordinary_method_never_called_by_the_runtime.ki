@@ -1,0 +1,15 @@
+# Kirito has no finalizer: a method named `_del_` is an ordinary method, never called when an instance becomes garbage
+# or is collected (here thousands are), only when the program calls it; `del` is an ordinary name, not a statement.
+var io = import("io")
+var calls = [0]
+class Resource:
+    var _del_ = Function(self):
+        calls[0] = calls[0] + 1
+        return "explicit"
+for i in range(20000):
+    var r = Resource()
+io.print(calls[0])                  # => 0
+io.print(Resource()._del_())        # => explicit
+io.print(calls[0])                  # => 1
+var del = "a name"
+io.print(del)                       # => a name

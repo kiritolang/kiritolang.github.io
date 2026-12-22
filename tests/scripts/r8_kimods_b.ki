@@ -368,13 +368,13 @@ ok(nout.read() == "nest", "tee nested outer leaf received")
 var logBuf = io.BytesIO()
 var sinkBuf = io.BytesIO()
 var savedOut = io.stdout
-io.stdout = sinkBuf
+discard io.setstdout(sinkBuf)
 var insideTee = False
 with tee.stdout(logBuf):
     io.print("captured")
     insideTee = isinstance(io.stdout, "Tee")
 var outRestored = (io.stdout == sinkBuf)
-io.stdout = savedOut
+discard io.setstdout(savedOut)
 ok(insideTee, "tee.stdout installs a Tee inside the block")
 ok(outRestored, "tee.stdout restores the previous stdout on exit")
 discard logBuf.seek(0)
@@ -386,11 +386,11 @@ ok(sinkBuf.read().rstrip() == "captured", "tee.stdout still wrote through to the
 var elogBuf = io.BytesIO()
 var esinkBuf = io.BytesIO()
 var savedErr = io.stderr
-io.stderr = esinkBuf
+discard io.setstderr(esinkBuf)
 with tee.stderr(elogBuf):
     io.eprint("errmsg")
 var errRestored = (io.stderr == esinkBuf)
-io.stderr = savedErr
+discard io.setstderr(savedErr)
 ok(errRestored, "tee.stderr restores the previous stderr on exit")
 discard elogBuf.seek(0)
 ok(elogBuf.read().rstrip() == "errmsg", "tee.stderr copied the eprint into the log")
@@ -477,10 +477,10 @@ ok("tool desc" in pk.usage(), "arg usage includes the description text")
 # --- -h / --help short-circuit to None (suppress the usage print into a sink) ---
 var hsink = io.BytesIO()
 var hsaved = io.stdout
-io.stdout = hsink
+discard io.setstdout(hsink)
 var rh = pc.parse(["-h"])
 var rhl = pc.parse(["--help"])
-io.stdout = hsaved
+discard io.setstdout(hsaved)
 ok(rh == None, "arg -h returns None")
 ok(rhl == None, "arg --help returns None")
 

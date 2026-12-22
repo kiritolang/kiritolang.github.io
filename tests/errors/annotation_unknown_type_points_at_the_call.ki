@@ -1,0 +1,7 @@
+# An annotation naming a variable that holds a class (not a class name) is an unknown type when the call checks
+# it; the error points at the call, also when the call is inlined (it said 0:0).
+class Foo:
+    pass
+var K = Foo
+var f = Function(x : K): return x
+discard f(Foo())

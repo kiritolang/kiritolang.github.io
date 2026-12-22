@@ -1,0 +1,1 @@
+number_literal_exponent_sign_without_digits_reported_whole.ki:2:9: error: invalid numeric literal '1e+'

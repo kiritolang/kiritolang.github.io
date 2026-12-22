@@ -153,17 +153,31 @@ class Bound(Box):
 class Cls(Box):
     # `name` is qualified (module:Class) for a class of an imported program module. `native`: the class
     # stands in for a native type, whose error messages differ from those of a user class.
+    # A class built from a body reads its members live from the body's frame (`scope`, at the indices in `slots`),
+    # so a method that rebinds a class variable is seen through every instance; `methods` holds the rest.
     var _init_ = Function(self, name, base, methods, native = False):
         self.name = name
         self.native = native
         self.base = base
         self.methods = methods
+        self.scope = None
+        self.slots = {}
+    var setMember = Function(self, name, value, owner):
+        throw "cannot assign to '" + name + "' of class '" + self.name + "' from outside it: a class's variables are changed by its own methods"
+    # name -> value of this class's own members (not its bases').
+    var own = Function(self):
+        var out = self.methods.copy() if len(self.slots) > 0 else self.methods
+        for name, slot in self.slots.items():
+            out[name] = self.scope[slot]
+        return out
     # The constructor of a native type is a function.
     var typename = Function(self): return "Function" if self.native else self.name
     var _str_ = Function(self): return ("<function " if self.native else "<class ") + self.name + ">"
     var find = Function(self, name):
         var c = self
         while c != None:
+            if name in c.slots:
+                return c.scope[c.slots[name]]
             if name in c.methods:
                 return c.methods[name]
             c = c.base
@@ -171,7 +185,7 @@ class Cls(Box):
     var has = Function(self, name):       # also for a class attribute whose value is None
         var c = self
         while c != None:
-            if name in c.methods:
+            if name in c.slots or name in c.methods:
                 return True
             c = c.base
         return False
@@ -185,12 +199,15 @@ class Cls(Box):
     var call = Function(self, args, kwargs, hidden):
         var made = Instance(self)
         var init = self.find("_init_")
+        var result = None
         if init != None and isinstance(init, Func):
-            init.call([made] + args, kwargs, 1, self.name)
+            result = init.call([made] + args, kwargs, 1, self.name)
         elif init != None:
-            init.call([made] + args, kwargs, 1)
+            result = init.call([made] + args, kwargs, 1)
         elif len(args) > 0 or len(kwargs) > 0:
             throw self.name + "() takes no arguments (no _init_ defined)"
+        if result != None:
+            throw "_init_() should return None, got '" + typeName(result) + "'"
         return made
 
 # The name a value of a native type is serialized and registered under: its type name, unless the type says
@@ -267,9 +284,9 @@ class Instance(Box):
     var length = Function(self):
         var n = self.special("_len_", [])
         if type(n) != "Integer":
-            throw "_len_ must return an Integer"
+            throw "'" + self.cls.name + "'._len_ must return an Integer, got '" + typeName(n) + "'"
         if n < 0:
-            throw "_len_ must return a non-negative Integer"
+            throw "'" + self.cls.name + "'._len_ must return a non-negative Integer, got " + String(n)
         return n
     var iterates = Function(self): return self.cls.find("_iter_") != None
     var _iter_ = Function(self):
@@ -281,7 +298,7 @@ class Instance(Box):
             return GuestIterator(it)
         if kind == LAZY or kind == "range":
             return iter(it)
-        throw "'" + self.cls.name + "' _iter_ must return an iterator — call iter(...) on a collection, or return an object with a _next_ method"
+        throw "'" + self.cls.name + "'._iter_ must return an iterator, got '" + typeName(it) + "' — call iter(...) on a collection, or return an object with a _next_ method"
     var call = Function(self, args, kwargs, hidden):
         var method = self.cls.find("_call_")
         if method == None:
@@ -338,17 +355,32 @@ class Super(Box):
             throw "'Super' object has no attribute '" + name + "'"
         return bindMember(self.instance, self.start.find(name), name)
 
+# A native module's members are values in `members` (its own functions may change them, as io.setstdout does). A
+# module run from Kirito source is live: `members` maps each exported name to its slot in the module's `frame`, read
+# at each access. No member of either kind can be assigned from outside: the module's own functions change it.
 class Module(Box):
-    var _init_ = Function(self, name, members):
+    var _init_ = Function(self, name, members, frame = None):
         self.name = name
         self.members = members
+        self.frame = frame
     var typename = Function(self): return "Module"
     var _str_ = Function(self): return "<module " + self.name + ">"
+    # name -> value of every member.
+    var current = Function(self):
+        if self.frame == None:
+            return self.members
+        var out = {}
+        for name, slot in self.members.items():
+            if type(self.frame[slot]) != UNSET_TYPE:
+                out[name] = self.frame[slot]
+        return out
     var member = Function(self, name, owner):
-        if name not in self.members:
+        var members = self.current()
+        if name not in members:
             throw "module '" + self.name + "' has no member '" + name + "'"
-        return self.members[name]
-    var setMember = Function(self, name, value, owner): self.members[name] = value
+        return members[name]
+    var setMember = Function(self, name, value, owner):
+        throw "cannot assign to '" + name + "' of module '" + self.name + "' from outside it: a module's variables are changed by its own functions"
 
 # map, filter, zip, enumerate or iter over guest values: `source` is the host's lazy iterator, so elements
 # are pulled, and callbacks run, one at a time and only on demand.
@@ -557,7 +589,7 @@ var bindArguments = Function(code, args, kwargs, hidden, frame, callee):
             value = named[i]
         elif param["default"] != None:
             if "compiled" not in param:
-                param["compiled"] = code.St["compileexpression"](param["default"], code.node["file"])
+                param["compiled"] = code.St["compileexpression"](param["default"], code.name, code.node["file"])
             value = param["compiled"](frame)        # sees the parameters already bound
         else:
             throw calleeLabel(callee) + " missing required argument '" + param["name"] + "'"

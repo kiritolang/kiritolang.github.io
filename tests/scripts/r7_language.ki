@@ -417,13 +417,17 @@ ok(assertMsgCalls == [1] and assertCaught == "failmsg", "assert message IS evalu
 # ============================================================================
 # Functions — _init_ return, parameter-ordering & default-scoping rules
 # ============================================================================
-# A value returned from _init_ is ignored; the constructed instance is returned.
+# A value returned from _init_ would be dropped unseen: constructing the instance throws.
 class InitReturns:
     var _init_ = Function(self):
         self.x = 1
         return 42
-var ir = InitReturns()
-ok(ir.x == 1 and type(ir) == "InitReturns", "a value returned from _init_ is ignored")
+var initErr = ""
+try:
+    discard InitReturns()
+catch String as e:
+    initErr = e
+ok(initErr == "_init_() should return None, got 'Integer'", "a value returned from _init_ throws")
 
 # A non-default parameter after a default parameter is a parse error.
 ok(importErr("var f = Function(a = 1, b): return a + b\n", "non-default"), "required param after a default param is rejected")

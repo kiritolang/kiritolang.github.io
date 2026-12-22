@@ -450,7 +450,7 @@ back to identity, `_ne_` to `not _eq_`, `_str_` to `<Vec object>`, and `_bool_` 
 
 | Method | Invoked by | Returns |
 |--------|-----------|---------|
-| `_init_(self, ...)` | `ClassName(...)` (instance creation) | nothing (initializes `self`) |
+| `_init_(self, ...)` | `ClassName(...)` (instance creation) | nothing (initializes `self`); any value but `None` throws `_init_() should return None, got '<T>'` |
 | `_str_(self)` | `String(x)`, `io.print(x)`, f-strings, nested in a collection's text | a `String` (any other value is stringified in turn) |
 
 ### Arithmetic operators
