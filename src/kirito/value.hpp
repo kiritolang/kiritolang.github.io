@@ -388,8 +388,8 @@ public:
 };
 
 // ================================================================================================
-// Integer — 64-bit signed integer. Includes `.compare(other, rel_tol, abs_tol)` (same predicate as
-// Kirito's `n.compare(m, rel_tol, abs_tol)`), so tolerance-aware comparisons work directly on the
+// Integer — 64-bit signed integer. Includes `.compare(other, reltol, abstol)` (same predicate as
+// Kirito's `n.compare(m, reltol, abstol)`), so tolerance-aware comparisons work directly on the
 // wrapper without going through the object protocol.
 // ================================================================================================
 class Integer : public Value {
@@ -412,24 +412,24 @@ public:
     int64_t value() const { return static_cast<const IntVal&>(ref()).value(); }
     operator int64_t() const { return value(); }
 
-    // Kirito's `.compare(other, rel_tol=1e-9, abs_tol=0)`: True iff |a - b| <= max(rel_tol*max(|a|,|b|), abs_tol).
+    // Kirito's `.compare(other, reltol=1e-9, abstol=0)`: True iff |a - b| <= max(reltol*max(|a|,|b|), abstol).
     // Accepts any Integer or Float wrapper for `other`. Numeric `.compare` is intentionally tolerant —
     // `==` stays bit-exact IEEE-754 (see CLAUDE.md, "The boundary rule").
-    bool compare(const Value& other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
+    bool compare(const Value& other, double reltol = 1e-9, double abstol = 0.0) const {
         return floatClose(static_cast<double>(value()), other.asFloat("compare"),
-                          rel_tol, abs_tol);
+                          reltol, abstol);
     }
-    bool compare(double other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
-        return floatClose(static_cast<double>(value()), other, rel_tol, abs_tol);
+    bool compare(double other, double reltol = 1e-9, double abstol = 0.0) const {
+        return floatClose(static_cast<double>(value()), other, reltol, abstol);
     }
-    template <std::integral I> bool compare(I other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
+    template <std::integral I> bool compare(I other, double reltol = 1e-9, double abstol = 0.0) const {
         return floatClose(static_cast<double>(value()), static_cast<double>(other),
-                          rel_tol, abs_tol);
+                          reltol, abstol);
     }
 };
 
 // ================================================================================================
-// Float — IEEE-754 double. Same `.compare(other, rel_tol, abs_tol)` as Integer.
+// Float — IEEE-754 double. Same `.compare(other, reltol, abstol)` as Integer.
 // ================================================================================================
 class Float : public Value {
 public:
@@ -444,15 +444,15 @@ public:
     double value() const { return static_cast<const FloatVal&>(ref()).value(); }
     operator double() const { return value(); }
 
-    // Kirito's `.compare(other, rel_tol=1e-9, abs_tol=0)`.
-    bool compare(const Value& other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
-        return floatClose(value(), other.asFloat("compare"), rel_tol, abs_tol);
+    // Kirito's `.compare(other, reltol=1e-9, abstol=0)`.
+    bool compare(const Value& other, double reltol = 1e-9, double abstol = 0.0) const {
+        return floatClose(value(), other.asFloat("compare"), reltol, abstol);
     }
-    bool compare(double other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
-        return floatClose(value(), other, rel_tol, abs_tol);
+    bool compare(double other, double reltol = 1e-9, double abstol = 0.0) const {
+        return floatClose(value(), other, reltol, abstol);
     }
-    template <std::integral I> bool compare(I other, double rel_tol = 1e-9, double abs_tol = 0.0) const {
-        return floatClose(value(), static_cast<double>(other), rel_tol, abs_tol);
+    template <std::integral I> bool compare(I other, double reltol = 1e-9, double abstol = 0.0) const {
+        return floatClose(value(), static_cast<double>(other), reltol, abstol);
     }
 };
 

@@ -8,7 +8,7 @@ error: cannot serialize or dump a Tensor that requires grad; call detach() first
 error: cannot serialize or dump a Tensor that requires grad; call detach() first (only gradient-free tensors are serializable)
 detached copy [1.0, 2.0]
 xoshiro True True True True
-mersenne_twister True True True True
+mersennetwister True True True True
 never used True True
 DateTime(2021-12-31T23:59:59) True True 1
 DateTime(2021-12-31T23:59:59) True True 1

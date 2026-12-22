@@ -64,8 +64,8 @@ assert close(st.pvariance([1, 2, 3, 4, 5]), 2.0), "pvariance"
 
 # ===== string constants + capwords =====
 var strmod = import("string")
-assert strmod.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz", "ascii_lowercase"
-assert strmod.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ascii_uppercase"
+assert strmod.lowercase == "abcdefghijklmnopqrstuvwxyz", "lowercase"
+assert strmod.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "uppercase"
 assert strmod.digits == "0123456789", "digits"
 assert strmod.capwords("hello world foo") == "Hello World Foo", "capwords"
 

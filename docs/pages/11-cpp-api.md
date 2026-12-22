@@ -804,7 +804,7 @@ class Integer : public Value {
     Integer(KiritoVM& vm, Handle h);              // wrap; throws if not an Integer
     int64_t value() const;
     operator int64_t() const;                     // implicit -> int64_t
-    bool compare(const Value& other, double rel_tol = 1e-9, double abs_tol = 0.0) const;
+    bool compare(const Value& other, double reltol = 1e-9, double abstol = 0.0) const;
 };                                                // other may also be a plain double or int64_t
 ```
 ```cpp
@@ -823,7 +823,7 @@ class Float : public Value {
     Float(KiritoVM& vm, Handle h);
     double value() const;
     operator double() const;
-    bool compare(const Value& other, double rel_tol = 1e-9, double abs_tol = 0.0) const;
+    bool compare(const Value& other, double reltol = 1e-9, double abstol = 0.0) const;
 };
 ```
 ```cpp
@@ -1538,7 +1538,7 @@ inline std::vector<int64_t> sliceIndices(KiritoVM& vm, int64_t len,
   slicing use it.
 - **`argStringOrBytes`** (`bytes.hpp`) — read the raw bytes of a String (its UTF-8) or a Bytes.
   **`requireNoNulPath`** rejects a path with an embedded NUL byte.
-- **`toleranceSig(vm, rs)`** — the `(other, rel_tol = 1e-9, abs_tol = 0.0)` signature shared by every `compare`
+- **`toleranceSig(vm, rs)`** — the `(other, reltol = 1e-9, abstol = 0.0)` signature shared by every `compare`
   method; pair it with `floatClose`.
 
 ### Serialization support for a native type

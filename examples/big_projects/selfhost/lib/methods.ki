@@ -733,7 +733,7 @@ var BYTES = {"hex": [[], 0, "", Function(b, a): return b.hex()],
     "_setstate_": [["state"], 1, "_setstate_() missing required argument 'state'",
                    Function(b, a): throw "Bytes _setstate_: cannot re-initialize an established Bytes (it is immutable once built)"]}
 var isNumber = Function(v): return type(v) == "Integer" or type(v) == "Float"
-# Close when |x - y| <= max(rel_tol * max(|x|, |y|), abs_tol).
+# Close when |x - y| <= max(reltol * max(|x|, |y|), abstol).
 var compare = Function(x, a):
     var y = a[0]
     if not isNumber(y):
@@ -741,9 +741,9 @@ var compare = Function(x, a):
     var relTol = at(a, 1, 1e-9)
     var absTol = at(a, 2, 0.0)
     if not isNumber(relTol) or not isNumber(absTol):
-        throw "compare() rel_tol and abs_tol must be numbers"
+        throw "compare() reltol and abstol must be numbers"
     if not (relTol >= 0 and absTol >= 0):          # NaN included
-        throw "compare() rel_tol and abs_tol must be non-negative, got " + String(relTol) + " and " + String(absTol)
+        throw "compare() reltol and abstol must be non-negative, got " + String(relTol) + " and " + String(absTol)
     if x == y:
         return True
     if x - x != 0 or y - y != 0:          # NaN or infinite
@@ -753,7 +753,7 @@ var compare = Function(x, a):
     if type(x) == "Integer" and type(y) == "Integer" and bound < 1:
         return False
     return abs(Float(x) - y if abs(Float(x) - y) > 1e18 else x - y) <= bound
-var COMPARE = [["other", "rel_tol", "abs_tol"], 1, "compare() missing required argument 'other'", compare]
+var COMPARE = [["other", "reltol", "abstol"], 1, "compare() missing required argument 'other'", compare]
 
 var sliceIndices = Function(s, a):
     var n = need(a[0], "Integer", "slice.indices length expected Integer, got '" + typeName(a[0]) + "'")

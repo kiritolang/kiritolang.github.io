@@ -290,15 +290,15 @@ assert len(sink.streams()) == 2, "None primary omitted from streams"
 sink.flush()
 sink.close()
 
-# tee_stdout context manager mirrors io.stdout into a log buffer AND the (redirected) primary.
+# tee.stdout context manager mirrors io.stdout into a log buffer AND the (redirected) primary.
 var capOut = io.BytesIO()
 var logBuf = io.BytesIO()
 var saved2 = io.stdout
 io.stdout = capOut
-with tee.tee_stdout(logBuf):
+with tee.stdout(logBuf):
     io.print("teed")
 io.stdout = saved2
-assert capOut.getvalue() == "teed\n", "tee_stdout reached primary"
-assert logBuf.getvalue() == "teed\n", "tee_stdout reached copy"
+assert capOut.getvalue() == "teed\n", "tee.stdout reached primary"
+assert logBuf.getvalue() == "teed\n", "tee.stdout reached copy"
 
 io.print("OK misc")

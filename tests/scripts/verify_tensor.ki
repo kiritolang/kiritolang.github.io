@@ -145,9 +145,9 @@ assert T.Tensor([1.0, 2.0, 3.0]).eq(T.Tensor([1.0, 9.0, 3.0])).tolist() == [1.0,
 assert type(T.Tensor([1.0]).eq(T.Tensor([1.0]))) == "Tensor", ".eq returns a Tensor mask"
 # .compare tolerant whole-tensor
 assert T.Tensor([1.0, 2.0]).compare(T.Tensor([1.0, 2.0])), ".compare exact match"
-assert T.Tensor([1.0]).compare(T.Tensor([1.0000000001])), ".compare within rel_tol"
+assert T.Tensor([1.0]).compare(T.Tensor([1.0000000001])), ".compare within reltol"
 assert not T.Tensor([1.0]).compare(T.Tensor([1.1])), ".compare beyond tol"
-assert T.Tensor([0.0]).compare(T.Tensor([0.0000000001]), abs_tol = 1e-6), ".compare abs_tol for near-zero"
+assert T.Tensor([0.0]).compare(T.Tensor([0.0000000001]), abstol = 1e-6), ".compare abstol for near-zero"
 
 # ================================================================ comparisons / logic / selection
 var v = T.Tensor([1.0, 2.0, 3.0])

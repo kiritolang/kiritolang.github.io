@@ -267,7 +267,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `can only concatenate List to List, not '<T>'` | `[...] + <non-List>` | Concatenate only Lists |
 | `can only repeat String by an Integer` / `can only repeat List by an Integer` | `"x" * "y"` / `[1] * 2.0` | Repeat by an Integer count |
 | `compare() expects a number, not '<T>'` | `n.compare(other)` with non-numeric `other` | Pass a number |
-| `compare() rel_tol and abs_tol must be numbers` / `compare() rel_tol and abs_tol must be non-negative, got <r> and <a>` | A non-numeric, negative or NaN tolerance to `.compare` of an Integer, Float, Complex, Matrix, ComplexMatrix or Tensor | Pass numbers ≥ 0 |
+| `compare() reltol and abstol must be numbers` / `compare() reltol and abstol must be non-negative, got <r> and <a>` | A non-numeric, negative or NaN tolerance to `.compare` of an Integer, Float, Complex, Matrix, ComplexMatrix or Tensor | Pass numbers ≥ 0 |
 
 ### Type errors — arguments of built-ins and methods
 
@@ -734,7 +734,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Random: unknown generator '<name>' (expected 'xoshiro' or 'mersenne_twister')` | Bad `generator=` kwarg | Use one of the two |
+| `Random: unknown generator '<name>' (expected 'xoshiro' or 'mersennetwister')` | Bad `generator=` kwarg | Use one of the two |
 | `uniform expects (a, b)` / `randint expects (a, b)` / `randrange() missing required argument 'stop'` / `expected a number` | Wrong number of arguments, or a non-number, to a distribution | Pass the expected numeric args |
 | `expovariate: lambda must be positive and finite` | λ ≤ 0 or a non-finite λ (a NaN slips past `≤`) | Pass a finite λ > 0 |
 | `gauss: sigma must be non-negative` / `gauss: mu and sigma must be finite numbers` | A negative or non-finite param to `gauss`/`normalvariate` | Pass a finite `sigma ≥ 0` |
@@ -746,7 +746,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `shuffle requires a List` | Non-List to `shuffle` | Pass a List |
 | `sample expects (population, k)` / `sample: k out of range` | Bad `sample` args | Use an iterable + 0 ≤ k ≤ len |
 | `seed expects a value` | `Random.seed()` called with no argument | Pass a seed value |
-| `Random _setstate_: expected the engine-state String` / `Random _setstate_: malformed engine state (missing kind prefix)` / `Random _setstate_: malformed xoshiro state` / `Random _setstate_: malformed mt19937_64 state` / `Random _setstate_: unknown generator '<kind>'` | Deserializing a corrupt/foreign Random blob | Deserialize only trusted `dump`/`serialize` output |
+| `Random _setstate_: expected the engine-state String` / `Random _setstate_: malformed engine state (missing kind prefix)` / `Random _setstate_: malformed xoshiro state` / `Random _setstate_: malformed mt19937 state` / `Random _setstate_: unknown generator '<kind>'` | Deserializing a corrupt/foreign Random blob | Deserialize only trusted `dump`/`serialize` output |
 | `choice expects a sequence` / `choices expects a population` | Called without an argument | Pass a sequence |
 | `choice expects an iterable, got '<T>'` / `choices expects an iterable population, got '<T>'` / `sample expects an iterable population, got '<T>'` | A value that is not iterable | Pass a sequence/iterable population |
 | `<fn>: count must be non-negative` / `<fn>: count too large` | A negative or over-cap count to `randombytes`, `randomhex` or `randomurlsafe` | Pass `0 ≤ n ≤` 256 Mi |

@@ -73,10 +73,10 @@ ok(A.sum().compare(10.0), "sum of all elements")
 # determinant of a SINGULAR matrix is 0.0 (documented: not a throw)
 ok(m.Matrix([[1, 2], [2, 4]]).determinant() == 0.0, "singular determinant is 0.0")
 
-# --- inverse: A * inv(A) ~ identity (use .compare with abs_tol for the exact zeros) ---
+# --- inverse: A * inv(A) ~ identity (use .compare with abstol for the exact zeros) ---
 var I2 = m.identity(2)
-ok((A * A.inverse()).compare(I2, abs_tol = 1e-9), "A * A.inverse() ~ identity")
-ok((A.inverse() * A).compare(I2, abs_tol = 1e-9), "A.inverse() * A ~ identity")
+ok((A * A.inverse()).compare(I2, abstol = 1e-9), "A * A.inverse() ~ identity")
+ok((A.inverse() * A).compare(I2, abstol = 1e-9), "A.inverse() * A ~ identity")
 # exact `==` after inversion is False due to roundoff (documented)
 ok((A * A.inverse() == I2) == False, "== is exact: inverse roundoff != identity")
 
@@ -87,7 +87,7 @@ ok((A == m.Matrix([[1, 2, 0], [3, 4, 0]])) == False, "exact equality (different 
 
 # --- compare (tolerant) ---
 ok(A.compare(m.Matrix([[1, 2], [3, 4]])), "compare equal")
-ok(A.compare(m.Matrix([[1.0, 2.0], [3.0, 4.0000000001]]), rel_tol = 1e-9), "compare within rel_tol")
+ok(A.compare(m.Matrix([[1.0, 2.0], [3.0, 4.0000000001]]), reltol = 1e-9), "compare within reltol")
 ok(A.compare(m.Matrix([[1, 2]])) == False, "compare different shape is False")
 ok(A.compare(m.Matrix([[1, 2], [3, 9]])) == False, "compare beyond tolerance is False")
 

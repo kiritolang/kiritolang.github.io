@@ -79,7 +79,7 @@ The arithmetic operators are `+`, `-`, `*`, the three division forms below, and 
   `shl` / `shr` of the [`bits`](stdlib.html#bits) module provide bitwise and/or/xor/not and left/right
   shifts on Integers (`bits.bitand(0xFF, 0x0F) == 15`, `bits.shl(1, 8) == 256`) and on its fixed-width
   types, which wrap.
-- `n.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — an approximate-equality test (the
+- `n.compare(other, reltol = 1e-9, abstol = 0.0) → Bool` — an approximate-equality test (the
   same relative/absolute tolerance shared with [Float](#float)); handy when comparing against a Float result.
   A negative (or NaN) tolerance throws.
 
@@ -114,14 +114,14 @@ equal to an integer value hashes like that integer (`1.0` and `1` share one key)
 be used as a `Dict`/`Set` key (it throws): being unequal to itself, it could never be looked up,
 removed, or updated, so a stored `NaN` key would silently break the container's key-uniqueness rule.
 
-For *approximate* comparison, call `.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` on either
+For *approximate* comparison, call `.compare(other, reltol = 1e-9, abstol = 0.0) → Bool` on either
 number — `True` when `|x - other|` is within the relative tolerance (scaled to the larger magnitude)
 **or** the absolute one. Defined on both `Integer` and `Float`:
 
 ```kirito
 io.print((0.1 + 0.2).compare(0.3))            # => True   (close enough)
 io.print((1.0).compare(1.5))                  # => False  (too far apart)
-io.print((1.0).compare(1.5, abs_tol = 1.0))   # => True   (widened absolute tolerance)
+io.print((1.0).compare(1.5, abstol = 1.0))   # => True   (widened absolute tolerance)
 ```
 
 `String(x)` renders a Float for **display** (up to 15 significant digits, so it is not always

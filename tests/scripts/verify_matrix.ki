@@ -71,11 +71,11 @@ assert m.identity(3).determinant() == 1.0, "identity determinant"
 # singular: determinant reported as 0.0 (conservative), while inverse throws
 assert m.Matrix([[1, 2], [2, 4]]).determinant() == 0.0, "singular determinant is 0.0"
 
-# ============================================================ inverse (tolerant compare; abs_tol for exact zeros)
+# ============================================================ inverse (tolerant compare; abstol for exact zeros)
 var C = m.Matrix([[4, 7], [2, 6]])
-assert C.inverse().compare(m.Matrix([[0.6, -0.7], [-0.2, 0.4]]), abs_tol = 1e-12), "inverse 2x2 value"
-assert (C * C.inverse()).compare(m.identity(2), abs_tol = 1e-9), "A * A^-1 ~ I (abs_tol for exact zeros)"
-assert m.Matrix([[5]]).inverse().compare(m.Matrix([[0.2]]), abs_tol = 1e-12), "inverse 1x1"
+assert C.inverse().compare(m.Matrix([[0.6, -0.7], [-0.2, 0.4]]), abstol = 1e-12), "inverse 2x2 value"
+assert (C * C.inverse()).compare(m.identity(2), abstol = 1e-9), "A * A^-1 ~ I (abstol for exact zeros)"
+assert m.Matrix([[5]]).inverse().compare(m.Matrix([[0.2]]), abstol = 1e-12), "inverse 1x1"
 
 # ============================================================ apply
 assert A.apply(Function(x): return x * 2) == m.Matrix([[2, 4], [6, 8]]), "apply doubling"
@@ -86,10 +86,10 @@ assert m.identity(2) == m.identity(2), "== identical matrices"
 assert not (A == m.Matrix([[1, 2], [3, 5]])), "== differs on one element"
 assert not (A == m.Matrix([[1, 2, 0], [3, 4, 0]])), "== differs on shape"
 assert not (A == m.Matrix([[1, 2]])), "== differs on shape (rows)"
-# compare is tolerant; a tiny perturbation is equal under rel_tol but not under ==
+# compare is tolerant; a tiny perturbation is equal under reltol but not under ==
 var near = m.Matrix([[1.0 + 1e-12, 2], [3, 4]])
 assert not (A == near), "== is exact (tiny perturbation not equal)"
-assert A.compare(near), "compare tolerant (default rel_tol)"
+assert A.compare(near), "compare tolerant (default reltol)"
 assert not A.compare(m.Matrix([[1, 2], [3, 5]])), "compare distinguishes real difference"
 assert not A.compare(m.identity(3)), "compare shape mismatch -> False"
 

@@ -404,7 +404,7 @@ private:
 };
 
 // Double-precision floating point. Equality is EXACT IEEE-754 (see floatEqual in runtime.hpp); use
-// the .compare(other, rel_tol=, abs_tol=) method for approximate comparison.
+// the .compare(other, reltol=, abstol=) method for approximate comparison.
 class FloatVal : public Object {
 public:
     explicit FloatVal(double v) : value_(v) {}

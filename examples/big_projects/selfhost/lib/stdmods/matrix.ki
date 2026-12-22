@@ -22,7 +22,7 @@ class Matrix(_dense.Dense):
     var norm = Function(self): return _libm.sqrt(_dense.dot(self._data, self._data, 0.0))
     var _inspectmembers_ = Function(self):
         return ["rows() -> Integer", "cols() -> Integer", "shape() -> List",
-            "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "get(row, col) -> Float", "set(row, col, value)",
+            "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool", "get(row, col) -> Float", "set(row, col, value)",
             "row(i) -> List", "transpose() -> Matrix", "determinant() -> Float", "inverse() -> Matrix",
             "trace() -> Float", "sum() -> Float", "apply(fn) -> Matrix", "dot(other) -> Float",
             "cross(other) -> Matrix", "norm() -> Float"]

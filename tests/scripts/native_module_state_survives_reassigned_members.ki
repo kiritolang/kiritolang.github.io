@@ -41,11 +41,11 @@ for i in range(600):
         hits = hits + 1
 io.print("patterns matched", hits)
 
-io.__stdout__ = 5
-io.__stdin__ = "junk"
-io.print("print after io.__stdout__ = 5")
+io.originalstdout = 5
+io.originalstdin = "junk"
+io.print("print after io.originalstdout = 5")
 var original = io.stdout
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 var refused = None
 try:
     io.print("lost")

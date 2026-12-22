@@ -44,12 +44,12 @@ inline std::string secureRandomBytes(int64_t n, const char* who) {
 // A random generator object. There is no global RNG: you create a Random (default seed from the
 // system, or an explicit seed for reproducibility) and call methods on it. Two engines are
 // supported behind one uniform surface, chosen at construction time via `generator="xoshiro"` /
-// `generator="mersenne_twister"`:
+// `generator="mersennetwister"`:
 //
 //   * "xoshiro"          — fum::xoshiro256++ (Blackman-Vigna, 2019). 256-bit state, period 2^256-1,
 //                          ~1.5-1.75x faster than Mersenne Twister on raw operator() and every
 //                          <random> distribution. The DEFAULT.
-//   * "mersenne_twister" — std::mt19937_64. 19937-bit state, period 2^19937-1. Slower, longer
+//   * "mersennetwister" — std::mt19937_64. 19937-bit state, period 2^19937-1. Slower, longer
 //                          period; kept for anyone who wants the historical `std` engine.
 //
 // Both satisfy `UniformRandomBitGenerator`, so every std::*_distribution accepts either engine
@@ -72,7 +72,7 @@ public:
 
     // The label reported by `.generator` and used as the serialization prefix.
     const char* generatorName() const {
-        return engine.index() == 0 ? "xoshiro" : "mersenne_twister";
+        return engine.index() == 0 ? "xoshiro" : "mersennetwister";
     }
 
     static uint64_t systemSeed() {
@@ -81,13 +81,13 @@ public:
     }
 
     // Parse a `generator=` kwarg into a boolean (true = xoshiro). Accepts the canonical spellings
-    // "xoshiro" / "mersenne_twister" plus the underlying-engine names "xoshiro256" / "mt19937_64",
+    // "xoshiro" / "mersennetwister" plus the underlying-engine names "xoshiro256" / "mt19937",
     // so callers who know the specific engine can name it. Anything else throws.
     static bool parseGenerator(const std::string& name) {
         if (name == "xoshiro" || name == "xoshiro256") return true;
-        if (name == "mersenne_twister" || name == "mt19937_64") return false;
+        if (name == "mersennetwister" || name == "mt19937") return false;
         throw KiritoError("Random: unknown generator '" + name +
-                          "' (expected 'xoshiro' or 'mersenne_twister')");
+                          "' (expected 'xoshiro' or 'mersennetwister')");
     }
 
     static int64_t asInt(KiritoVM& vm, Handle h) { return Value(vm, h).asInt("argument"); }
@@ -305,7 +305,7 @@ public:
         // kind, so a restored generator continues the exact same stream on the same engine
         // (reproducible checkpoints). The standard/xoshiro engine's stream operators emit/parse
         // its complete internal state. Format: "<kind>:<engine-stream>" (e.g. "xoshiro:...",
-        // "mersenne_twister:..."). ---
+        // "mersennetwister:..."). ---
         if (name == "_getstate_")
             return bind("_getstate_", {}, [self, rng](KiritoVM& vm, std::span<const Handle>) -> Handle {
                 RandomState& st = rng(vm, self);
@@ -331,9 +331,9 @@ public:
                     fum::xoshiro256 e;
                     if (!(is >> e)) throw KiritoError("Random _setstate_: malformed xoshiro state");
                     st.engine = e;
-                } else if (kind == "mersenne_twister" || kind == "mt19937_64") {
+                } else if (kind == "mersennetwister" || kind == "mt19937") {
                     std::mt19937_64 e;
-                    if (!(is >> e)) throw KiritoError("Random _setstate_: malformed mt19937_64 state");
+                    if (!(is >> e)) throw KiritoError("Random _setstate_: malformed mt19937 state");
                     st.engine = e;
                 } else {
                     throw KiritoError("Random _setstate_: unknown generator '" + kind + "'");

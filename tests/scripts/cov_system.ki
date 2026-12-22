@@ -284,9 +284,9 @@ assert io.read(stream = src2) == "def"            # rest until EOF
 
 # the standard streams exist and are rebindable objects
 assert sys.platform in ["linux", "darwin", "windows"]
-assert io.__stdout__ != None
-assert io.__stderr__ != None
-assert io.__stdin__ != None
+assert io.originalstdout != None
+assert io.originalstderr != None
+assert io.originalstdin != None
 
 # ============================================================================
 # path — string operations

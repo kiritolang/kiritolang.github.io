@@ -20,15 +20,15 @@ var throws = Function(f):
 
 # small float-equality helper (Kirito `==` on Float is exact; use .compare for derived values)
 var approx = Function(a, b):
-    return a.compare(b, rel_tol = 1e-9, abs_tol = 1e-12)
+    return a.compare(b, reltol = 1e-9, abstol = 1e-12)
 
 # =====================================================================================  string
 var st = import("string")
 
 # --- exact constant values (every documented constant) ---
-ok(st.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz", "string ascii_lowercase exact")
-ok(st.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "string ascii_uppercase exact")
-ok(st.ascii_letters == "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "string ascii_letters exact")
+ok(st.lowercase == "abcdefghijklmnopqrstuvwxyz", "string lowercase exact")
+ok(st.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "string uppercase exact")
+ok(st.letters == "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "string letters exact")
 ok(st.digits == "0123456789", "string digits exact")
 ok(st.hexdigits == "0123456789abcdefABCDEF", "string hexdigits exact")
 ok(st.octdigits == "01234567", "string octdigits exact")
@@ -412,37 +412,37 @@ ok(ninner.read() == "nest", "tee nested inner received")
 discard nouter.seek(0)
 ok(nouter.read() == "nest", "tee nested outer received")
 
-# --- tee_stdout context manager mirrors prints into the copy; restores stdout on exit ---
+# --- tee.stdout context manager mirrors prints into the copy; restores stdout on exit ---
 # Redirect the real stdout to a sink first so nothing reaches the test's own output.
 var log = io.BytesIO()
 var sink = io.BytesIO()
 var savedOut = io.stdout
 io.stdout = sink
 var insideWasTee = False
-with tee.tee_stdout(log):
+with tee.stdout(log):
     io.print("teed")
     insideWasTee = isinstance(io.stdout, "Tee")
 var restored = (io.stdout == sink)
 io.stdout = savedOut
-ok(insideWasTee, "tee_stdout installs a Tee inside the block")
-ok(restored, "tee_stdout restores previous stdout on exit")
+ok(insideWasTee, "tee.stdout installs a Tee inside the block")
+ok(restored, "tee.stdout restores previous stdout on exit")
 discard log.seek(0)
-ok(log.read().rstrip() == "teed", "tee_stdout copied print to the log")
+ok(log.read().rstrip() == "teed", "tee.stdout copied print to the log")
 discard sink.seek(0)
-ok(sink.read().rstrip() == "teed", "tee_stdout still wrote through to primary")
+ok(sink.read().rstrip() == "teed", "tee.stdout still wrote through to primary")
 
-# --- tee_stderr context manager: same, for stderr (capture into a sink, no real stderr noise) ---
+# --- tee.stderr context manager: same, for stderr (capture into a sink, no real stderr noise) ---
 var elog = io.BytesIO()
 var esink = io.BytesIO()
 var savedErr = io.stderr
 io.stderr = esink
-with tee.tee_stderr(elog):
+with tee.stderr(elog):
     io.eprint("errline")
 var errRestored = (io.stderr == esink)
 io.stderr = savedErr
-ok(errRestored, "tee_stderr restores previous stderr on exit")
+ok(errRestored, "tee.stderr restores previous stderr on exit")
 discard elog.seek(0)
-ok(elog.read().rstrip() == "errline", "tee_stderr copied eprint to the log")
+ok(elog.read().rstrip() == "errline", "tee.stderr copied eprint to the log")
 
 # =====================================================================================  arg
 var arg = import("arg")
@@ -695,7 +695,7 @@ var insSv = inspect(import("semver"))
 ok("satisfies" in insSv and "maxsatisfying" in insSv and "validrange" in insSv and "compare" in insSv, "inspect(semver) lists range API")
 ok("_expand" not in insSv and "_parserange" not in insSv, "inspect(semver) hides private helpers")
 var insTee = inspect(import("tee"))
-ok("Tee" in insTee and "tee_stdout" in insTee and "tee_stderr" in insTee, "inspect(tee) lists Tee + context managers")
+ok("Tee" in insTee and "stdout" in insTee and "stderr" in insTee, "inspect(tee) lists Tee + context managers")
 var insArg = inspect(import("arg"))
 ok("Parser" in insArg, "inspect(arg) lists Parser")
 # instance-level inspect is non-empty for the module classes

@@ -13,7 +13,7 @@ var close = Function(got, want, tol) -> Bool:
         if type(got) != "Tensor":
             return False
         var w = T.Tensor(want[1]).reshape(want[0]) if len(want[1]) > 0 else T.zeros(want[0])
-        return got.shape() == want[0] and got.compare(w, rel_tol = tol, abs_tol = tol)
+        return got.shape() == want[0] and got.compare(w, reltol = tol, abstol = tol)
     if type(want) == "Bool" or type(want) == "Integer":
         return got == want and type(got) == type(want)
     if type(got) == "Tensor":
@@ -21,7 +21,7 @@ var close = Function(got, want, tol) -> Bool:
         if got.ndim() != 0:
             return False
         got = got.item()
-    return Float(got).compare(want, rel_tol = tol, abs_tol = tol)
+    return Float(got).compare(want, reltol = tol, abstol = tol)
 var check = Function(name, got, want, tol):
     if close(got, want, tol):
         io.print("ok", name)

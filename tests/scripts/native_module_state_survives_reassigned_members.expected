@@ -25,6 +25,6 @@ nograd after _grad = 1000001 => [False, True]
 detaching sort after _grad = 1000001 => [1.0, 1.0, 1.0]
 the assigned names are plain members => [1000001, 1000001]
 patterns matched 600
-print after io.__stdout__ = 5
+print after io.originalstdout = 5
 print to a stdout of 5 => ERR type 'Integer' has no attribute 'write'
 input from a stdin of None => ERR type 'None' has no attribute 'readline'

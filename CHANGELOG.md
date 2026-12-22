@@ -114,6 +114,14 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `serverhostname`, `path.mkdir(exist_ok = …)` is `existok`, `path.remove`/`rmtree(missing_ok = …)` are
   `missingok`, and the `crypto.x509parse` keys `not_before`/`not_after` are `notbefore`/`notafter`. The old
   names are gone.
+- More names follow the lowercase rule; the old names are gone. The `.compare` keywords `rel_tol`/`abs_tol`
+  are `reltol`/`abstol` (Integer, Float, Complex, ComplexMatrix, Matrix, Tensor and C++ `toleranceSig`); the
+  `crypto` keywords `private_pem`/`public_pem` are `privatepem`/`publicpem`; `string.ascii_lowercase`/
+  `ascii_uppercase`/`ascii_letters` are `string.lowercase`/`uppercase`/`letters`; `tee.tee_stdout`/
+  `tee_stderr` are `tee.stdout`/`tee.stderr`; the `random` generator names `"mersenne_twister"` and
+  `"mt19937_64"` are `"mersennetwister"` and `"mt19937"` (also `r.generator` and saved Random states);
+  `io.__stdout__`/`__stderr__`/`__stdin__` are `io.originalstdout`/`originalstderr`/`originalstdin`; the
+  keyword `opts` of the `net.Session` methods is `options`, as in the module functions.
 - Bool parameters take only a Bool: `binary` of `sys.createprocess`/`shell`, `Socket.setblocking`, the flag
   setters (`setreuseaddr`, ...), `starttls(verify = …)` and `reverse` of `sorted` and `List.sort`
   (`sorted reverse expected Bool, got 'String'`). `binary = "no"` returned Bytes; `reverse = "yes"` sorted

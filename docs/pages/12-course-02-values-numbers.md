@@ -183,11 +183,11 @@ floating point works everywhere. When you want to compare Floats *up to a small 
 var io = import("io")
 io.print((0.1 + 0.2).compare(0.3))                 # => True   (close enough)
 io.print((1.0).compare(1.5))                       # => False  (too far apart)
-io.print((1.0).compare(1.5, abs_tol = 1.0))        # => True   (widened tolerance)
+io.print((1.0).compare(1.5, abstol = 1.0))        # => True   (widened tolerance)
 ```
 
-`x.compare(other, rel_tol = 1e-9, abs_tol = 0.0)` is `True` when `x` and `other` are within either a
-relative tolerance (`rel_tol`, scaled to the larger magnitude) or an absolute one (`abs_tol`, useful
+`x.compare(other, reltol = 1e-9, abstol = 0.0)` is `True` when `x` and `other` are within either a
+relative tolerance (`reltol`, scaled to the larger magnitude) or an absolute one (`abstol`, useful
 near zero); it also works between an Integer and a Float.
 
 ## Rounding, absolute value, and the `math` module
@@ -272,6 +272,6 @@ Integer("not a number")         # error: cannot convert String to Integer: 'not 
 - Assignment binds names to values — mutable values are shared, not copied; truthiness rules.
 - `Integer` vs `Float`, why `/` is always a Float while `//` floors, floor `//`/`%` semantics,
   right-associative `**`; hex/octal/binary/scientific literals; integer overflow throws (`bits` wraps).
-- Float `==` is **exact** (so `0.1 + 0.2 == 0.3` is `False`); use `x.compare(other, rel_tol, abs_tol)`
+- Float `==` is **exact** (so `0.1 + 0.2 == 0.3` is `False`); use `x.compare(other, reltol, abstol)`
   for tolerant comparison.
 - `abs`/`round`/`divmod`, the `math` module, the `bits` module's bitwise functions, and the type-name converters.

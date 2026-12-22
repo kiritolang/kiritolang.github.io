@@ -1,6 +1,6 @@
 # Numeric conformance: known-good test vectors for the `math` module. Vectors are grouped by
 # function; each is a (input, expected, tolerance) tuple. The tolerance is a rel/abs pair — this
-# matches Kirito's `.compare(other, rel_tol, abs_tol)` contract, not `==`. IEEE test vectors from
+# matches Kirito's `.compare(other, reltol, abstol)` contract, not `==`. IEEE test vectors from
 # fdlibm / CEPHES were adapted; boundary/domain rules from docs/pages/10-stdlib.md.
 var io = import("io")
 

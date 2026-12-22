@@ -312,7 +312,7 @@ assert approx(matrix.Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 10]]).determinant(), -
 var inv = mm.inverse()
 assert approxl(inv.row(0), [-2.0, 1.0])
 assert approxl(inv.row(1), [1.5, -0.5])
-assert (mm * inv).compare(matrix.identity(2), abs_tol=1e-9) == True
+assert (mm * inv).compare(matrix.identity(2), abstol=1e-9) == True
 # exact equality operator.
 assert (matrix.Matrix([[1, 2]]) == matrix.Matrix([[1, 2]])) == True
 assert (matrix.Matrix([[1, 2]]) == matrix.Matrix([[1, 3]])) == False
@@ -478,7 +478,7 @@ assert approx(T.det(la), -6.0)
 assert approx(T.trace(la), 7.0)
 assert approxl(T.inv(la).flatten().tolist(), [-0.5, 0.5, 1.0, -0.6666666666666666])
 # inv is a true inverse.
-assert la.matmul(T.inv(la)).compare(T.eye(2), abs_tol=1e-9) == True
+assert la.matmul(T.inv(la)).compare(T.eye(2), abstol=1e-9) == True
 # solve: A x = b.
 assert approxl(T.solve(la, T.Tensor([[1], [0]])).flatten().tolist(), [-0.5, 1.0])
 assert approx(T.norm(T.Tensor([3, 4])), 5.0)

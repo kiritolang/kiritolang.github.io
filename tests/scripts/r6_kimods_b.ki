@@ -87,9 +87,9 @@ ok(tw.wrap("", 10) == [], "textwrap wrap empty -> no lines")
 # ============================================================ string
 var st = import("string")
 
-ok(st.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz", "string ascii_lowercase")
-ok(st.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "string ascii_uppercase")
-ok(st.ascii_letters == st.ascii_lowercase + st.ascii_uppercase, "string ascii_letters")
+ok(st.lowercase == "abcdefghijklmnopqrstuvwxyz", "string lowercase")
+ok(st.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "string uppercase")
+ok(st.letters == st.lowercase + st.uppercase, "string letters")
 ok(st.digits == "0123456789", "string digits")
 ok(st.hexdigits == "0123456789abcdefABCDEF", "string hexdigits")
 ok(st.octdigits == "01234567", "string octdigits")
@@ -99,13 +99,13 @@ ok(st.capwords("hello world foo") == "Hello World Foo", "string capwords")
 ok(st.capwords("a  b") == "A  B", "string capwords keeps double space (no collapse)")
 ok(st.capwords("") == "", "string capwords empty")
 # similarity: 1 - dist/longer; kitten/sitting edit distance 3, longer 7 -> 4/7
-ok(st.similarity("kitten", "sitting").compare(0.5714285714, rel_tol = 1e-6), "string similarity scalar")
+ok(st.similarity("kitten", "sitting").compare(0.5714285714, reltol = 1e-6), "string similarity scalar")
 ok(st.similarity("abc", "abc") == 1.0, "string similarity identical")
 ok(st.similarity("", "") == 1.0, "string similarity both empty -> 1.0")
 # List form returns one score per candidate
 var sims = st.similarity("abc", ["abc", "abd", "xyz"])
 ok(sims[0] == 1.0, "string similarity list[0]")
-ok(sims[1].compare(0.6666666667, rel_tol = 1e-6), "string similarity list[1]")
+ok(sims[1].compare(0.6666666667, reltol = 1e-6), "string similarity list[1]")
 ok(sims[2] == 0.0, "string similarity list[2]")
 ok(st.closest("aple", ["apple", "grape", "mango"]) == "apple", "string closest")
 ok(st.closest("x", []) == None, "string closest empty -> None")
@@ -361,22 +361,22 @@ ok(wl.read() == "abc", "tee writelines")
 t4.flush()
 t4.close()
 ok(True, "tee flush/close no error")
-# tee_stdout context manager mirrors io.stdout into the copy. Redirect the real stdout to a sink
+# tee.stdout context manager mirrors io.stdout into the copy. Redirect the real stdout to a sink
 # first so the teed line lands in the sink (primary) + log (copy), not the test's own output.
 var log = io2.BytesIO()
 var teesink = io2.BytesIO()
 var _out_before = io2.stdout
 io2.stdout = teesink
 var _out_inside_was_tee = False
-with tee.tee_stdout(log):
+with tee.stdout(log):
     io2.print("teed line")
     _out_inside_was_tee = isinstance(io2.stdout, "Tee")
 io2.stdout = _out_before
 discard log.seek(0)
-ok(log.read().rstrip() == "teed line", "tee_stdout duplicates print into copy")
+ok(log.read().rstrip() == "teed line", "tee.stdout duplicates print into copy")
 discard teesink.seek(0)
-ok(teesink.read().rstrip() == "teed line", "tee_stdout still writes through to primary")
-ok(_out_inside_was_tee, "tee_stdout installs a Tee inside the block")
+ok(teesink.read().rstrip() == "teed line", "tee.stdout still writes through to primary")
+ok(_out_inside_was_tee, "tee.stdout installs a Tee inside the block")
 
 # ============================================================ tabular: Series
 var tb = import("tabular")
@@ -394,7 +394,7 @@ ok(tb.Series([1, 2, 3, 4]).median() == 2.5, "tabular Series median even")
 ok(s.count() == 3, "tabular Series count")
 ok(tb.Series([1, 2, 3, 4]).prod() == 24, "tabular Series prod")
 ok(tb.Series([2, 4, 6]).variance() == 4.0, "tabular Series variance")
-ok(tb.Series([2, 4, 6]).std().compare(2.0, rel_tol = 1e-9), "tabular Series std")
+ok(tb.Series([2, 4, 6]).std().compare(2.0, reltol = 1e-9), "tabular Series std")
 # arithmetic broadcasts a scalar
 ok((s + 5).tolist() == [15, 25, 35], "tabular Series + scalar")
 ok((s * 2).tolist() == [20, 40, 60], "tabular Series * scalar")
@@ -466,7 +466,7 @@ ok(df.sum().index == ["salary"], "tabular DataFrame sum picks numeric col only")
 ok(df.sum().tolist() == [455], "tabular DataFrame sum value")
 ok(df.mean().tolist() == [113.75], "tabular DataFrame mean")
 ok(df.min().tolist() == [95] and df.max().tolist() == [130], "tabular DataFrame min/max")
-ok(df.std()[0].compare(14.93039405, rel_tol = 1e-6), "tabular DataFrame std")
+ok(df.std()[0].compare(14.93039405, reltol = 1e-6), "tabular DataFrame std")
 # count is over every column (non-null tally, any dtype — pandas semantics)
 ok(df.count().index == ["name", "dept", "salary"], "tabular DataFrame count over all columns")
 ok(df.count().tolist() == [4, 4, 4], "tabular DataFrame count values")

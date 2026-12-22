@@ -79,7 +79,7 @@ with io.BytesIO() as buffer:
 ## Redirecting output with `tee`
 
 The `tee` standard-library module builds on the stream protocol to *fan out* writes — sending output
-to several places at once, or capturing it. `tee_stdout` is a context manager that mirrors everything
+to several places at once, or capturing it. `tee.stdout` is a context manager that mirrors everything
 printed to `stdout` into extra streams while the block runs:
 
 ```kirito
@@ -87,7 +87,7 @@ var io = import("io")
 var tee = import("tee")
 
 var log = io.BytesIO()
-with tee.tee_stdout(log):
+with tee.stdout(log):
     io.print("this goes to the screen AND the log")   # => this goes to the screen AND the log
 io.print("captured copy:", log.getvalue())       # => captured copy: this goes to the screen AND the log
 ```

@@ -174,7 +174,7 @@ check((T.Tensor([1.0, 2.0]) != T.Tensor([1.0, 3.0])) == True, "whole != ")
 # .compare tolerant
 check(T.Tensor([1.0, 2.0]).compare(T.Tensor([1.0, 2.0])) == True, "compare exact")
 check(T.Tensor([1.0, 0.0]).compare(T.Tensor([1.0000001, 0.0000001])) == False, "compare default tol too tight near zero")
-check(T.Tensor([1.0, 0.0]).compare(T.Tensor([1.0000001, 0.0000001]), abs_tol = 0.001) == True, "compare abs_tol")
+check(T.Tensor([1.0, 0.0]).compare(T.Tensor([1.0000001, 0.0000001]), abstol = 0.001) == True, "compare abstol")
 check(T.Tensor([1.0]).compare(T.Tensor([1.0, 2.0])) == False, "compare shape mismatch -> False")
 
 # selection
@@ -369,7 +369,7 @@ check(approx(zc.angle().tolist()[0], 0.9272952180016122), "angle")
 check(type(T.Tensor([5.0], dtype = "Complex").item()) == "Complex", "complex item type")
 # complex det/inv work; ordered/Float-only ops throw on complex
 check((T.det(T.Tensor([[1, 2], [3, 4]], dtype = "Complex")) - C.of(-2, 0)).modulus() < 0.000001, "complex det")
-check(T.inv(z).matmul(z).compare(T.eye(2).astype("Complex"), abs_tol = 0.000001), "complex inv*A==I")
+check(T.inv(z).matmul(z).compare(T.eye(2).astype("Complex"), abstol = 0.000001), "complex inv*A==I")
 var mC = T.Tensor([[C.of(1, 1), C.of(2, 0)], [C.of(0, 1), C.of(1, -1)]], dtype = "Complex")
 check((T.det(mC) - C.of(2, -2)).modulus() < 0.000001, "complex det 2x2 value")
 check(throws(Function(): return T.Tensor([1, 2], dtype = "Complex").min()), "complex min throws")
@@ -617,7 +617,7 @@ check(desc.find("item()") >= 0, "inspect lists item()")
 check(desc.find("tolist()") >= 0, "inspect lists tolist()")
 check(desc.find("backward") >= 0, "inspect lists backward")
 check(desc.find("matmul") >= 0, "inspect lists matmul")
-check(desc.find("compare(other, rel_tol") >= 0, "inspect shows compare signature")
+check(desc.find("compare(other, reltol") >= 0, "inspect shows compare signature")
 
 # -------------------------------------------------------------------------------------------------
 io.print(n)

@@ -26,10 +26,10 @@ var approx = Function(a, b):
 # =====================================================================================
 # string module — constants
 # =====================================================================================
-assert string.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz"
-assert string.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-assert string.ascii_letters == string.ascii_lowercase + string.ascii_uppercase
-assert len(string.ascii_letters) == 52
+assert string.lowercase == "abcdefghijklmnopqrstuvwxyz"
+assert string.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+assert string.letters == string.lowercase + string.uppercase
+assert len(string.letters) == 52
 assert string.digits == "0123456789"
 assert string.hexdigits == "0123456789abcdefABCDEF"
 assert string.octdigits == "01234567"

@@ -45,9 +45,9 @@ ok(dump.loads(dump.dumps(m.Matrix([]))) == m.Matrix([]), "empty Matrix dump roun
 var T = m.Matrix([[2, 1, 0], [0, 3, 1], [0, 0, 4]])     # upper triangular
 ok(T.determinant().compare(24.0), "det of an upper-triangular matrix = product of the diagonal")
 var D = m.Matrix([[2, 0, 0], [0, 5, 0], [0, 0, 10]])    # diagonal
-ok((D.inverse()).compare(m.Matrix([[0.5, 0, 0], [0, 0.2, 0], [0, 0, 0.1]]), abs_tol = 1e-12),
+ok((D.inverse()).compare(m.Matrix([[0.5, 0, 0], [0, 0.2, 0], [0, 0, 0.1]]), abstol = 1e-12),
    "inverse of a diagonal matrix")
-ok((D * D.inverse()).compare(m.identity(3), abs_tol = 1e-9), "D * D^-1 = I (3x3)")
+ok((D * D.inverse()).compare(m.identity(3), abstol = 1e-9), "D * D^-1 = I (3x3)")
 # det(A*B) = det(A) * det(B)
 var B = m.Matrix([[1, 0, 2], [-1, 3, 1], [0, 2, 1]])
 var C3 = m.Matrix([[2, 1, 1], [0, 1, 3], [1, 0, 1]])
@@ -61,7 +61,7 @@ ok((B.inverse()).inverse().compare(B, 1e-6), "(A^-1)^-1 = A")
 ok(B.transpose().determinant().compare(B.determinant(), 1e-9), "det(A^T) = det(A)")
 # 4x4 inverse round trip
 var F = m.Matrix([[1, 2, 0, 0], [0, 1, 0, 0], [0, 0, 2, 1], [0, 0, 0, 1]])
-ok((F * F.inverse()).compare(m.identity(4), abs_tol = 1e-9), "4x4 inverse")
+ok((F * F.inverse()).compare(m.identity(4), abstol = 1e-9), "4x4 inverse")
 
 # ---------------------------------------------------------------- non-finite (inf / NaN) handling
 ok(throws(Function(): return m.Matrix([[1.0 / 0.0, 0], [0, 1]])), "literal 1.0/0.0 throws before matrix")

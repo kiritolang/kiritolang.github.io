@@ -139,28 +139,28 @@ assert raises_msg(Function(): return {math.nan: 1}, "NaN cannot be used as a Dic
 assert String(-0.0) == "-0.0" and Bool(-0.0) == False, "-0.0 signed text, falsy"
 
 # ============================================================ .compare — exact-boundary tolerance formula
-# floatClose: |a-b| <= max(rel_tol*max(|a|,|b|), abs_tol). The boundary is INCLUSIVE (<=).
-# abs_tol boundary: diff == abs_tol exactly -> close (uses exactly-representable integer-valued doubles)
-assert (0.0).compare(2.0, abs_tol = 2.0) == True, "abs boundary inclusive: diff == abs_tol is close"
-assert (0.0).compare(2.0, abs_tol = 1.0) == False, "diff > abs_tol is not close"
-# rel_tol boundary: rel_tol*max(|a|,|b|) == diff exactly -> close
-assert (100.0).compare(200.0, rel_tol = 0.5) == True, "rel boundary inclusive: 0.5*200 == 100 == diff"
-assert (100.0).compare(200.0, rel_tol = 0.4) == False, "0.4*200 == 80 < 100 -> not close"
+# floatClose: |a-b| <= max(reltol*max(|a|,|b|), abstol). The boundary is INCLUSIVE (<=).
+# abstol boundary: diff == abstol exactly -> close (uses exactly-representable integer-valued doubles)
+assert (0.0).compare(2.0, abstol = 2.0) == True, "abs boundary inclusive: diff == abstol is close"
+assert (0.0).compare(2.0, abstol = 1.0) == False, "diff > abstol is not close"
+# reltol boundary: reltol*max(|a|,|b|) == diff exactly -> close
+assert (100.0).compare(200.0, reltol = 0.5) == True, "rel boundary inclusive: 0.5*200 == 100 == diff"
+assert (100.0).compare(200.0, reltol = 0.4) == False, "0.4*200 == 80 < 100 -> not close"
 # rel scales with the LARGER magnitude; near zero rel is useless, abs rescues
-assert (0.0).compare(1e-10) == False and (0.0).compare(1e-10, abs_tol = 1e-9) == True, "rel useless near 0, abs rescues"
+assert (0.0).compare(1e-10) == False and (0.0).compare(1e-10, abstol = 1e-9) == True, "rel useless near 0, abs rescues"
 # both tolerances zero == exact IEEE-754 == (agrees with ==)
-assert (0.3).compare(0.3, rel_tol = 0.0, abs_tol = 0.0) == True, "compare(0,0) == exact =="
-assert (0.1 + 0.2).compare(0.3, rel_tol = 0.0, abs_tol = 0.0) == False, "compare(0,0) mirrors 0.1+0.2!=0.3"
+assert (0.3).compare(0.3, reltol = 0.0, abstol = 0.0) == True, "compare(0,0) == exact =="
+assert (0.1 + 0.2).compare(0.3, reltol = 0.0, abstol = 0.0) == False, "compare(0,0) mirrors 0.1+0.2!=0.3"
 # a negative tolerance throws
-assert raises(Function(): return (1.0).compare(1.0, rel_tol = -1.0)) and raises(Function(): return (1.0).compare(2.0, abs_tol = -1.0)), "negative tolerances"
-# default rel_tol = 1e-9 window around 1.0
-assert (1.0).compare(1.0 + 1e-10) == True and (1.0).compare(1.0 + 1e-7) == False, "default rel_tol window"
+assert raises(Function(): return (1.0).compare(1.0, reltol = -1.0)) and raises(Function(): return (1.0).compare(2.0, abstol = -1.0)), "negative tolerances"
+# default reltol = 1e-9 window around 1.0
+assert (1.0).compare(1.0 + 1e-10) == True and (1.0).compare(1.0 + 1e-7) == False, "default reltol window"
 
 # ============================================================ .compare — NaN / inf are never "close"
 assert math.nan.compare(math.nan) == False, "NaN.compare(NaN) is False even at equality"
-assert math.nan.compare(1.0, abs_tol = 1e300) == False, "no tolerance makes NaN close"
+assert math.nan.compare(1.0, abstol = 1e300) == False, "no tolerance makes NaN close"
 assert math.inf.compare(math.inf) == True, "inf.compare(inf) True (exact-equal path)"
-assert math.inf.compare(1e308, abs_tol = 1e309) == False, "inf vs finite never close"
+assert math.inf.compare(1e308, abstol = 1e309) == False, "inf vs finite never close"
 assert (-math.inf).compare(math.inf) == False, "-inf vs +inf never close"
 
 # ============================================================ .compare — cross-type, argument hardening
@@ -172,8 +172,8 @@ assert "compare" in inspect(5) and "compare" in inspect(5.0), "compare appears u
 assert raises_msg(Function(): return (5).compare(True), "compare() expects a number, not 'Bool'"), "compare(Bool) rejected"
 assert raises_msg(Function(): return (5).compare("x"), "compare() expects a number, not 'String'"), "compare(String) rejected"
 assert raises_msg(Function(): return (5).compare(None), "compare() expects a number, not 'None'"), "compare(None) rejected"
-assert raises_msg(Function(): return (5).compare(3, rel_tol = True), "compare() rel_tol and abs_tol must be numbers"), "rel_tol=Bool rejected"
-assert raises_msg(Function(): return (5).compare(3, abs_tol = "x"), "compare() rel_tol and abs_tol must be numbers"), "abs_tol=String rejected"
+assert raises_msg(Function(): return (5).compare(3, reltol = True), "compare() reltol and abstol must be numbers"), "reltol=Bool rejected"
+assert raises_msg(Function(): return (5).compare(3, abstol = "x"), "compare() reltol and abstol must be numbers"), "abstol=String rejected"
 
 # ============================================================ HARDENING — division / modulo by zero (exact messages)
 assert raises_msg(Function(): return 1 / 0, "division by zero"), "1 / 0"

@@ -1,6 +1,6 @@
 # Doc-vs-impl verification for the `tee` module (docs/pages/10-stdlib.md "## tee").
 # A Tee fans every write out to its copy streams first, then the primary; it is a stream (write/
-# writelines/flush/close) and a context manager, and tee_stdout/tee_stderr hook the std streams.
+# writelines/flush/close) and a context manager, and tee.stdout/tee.stderr hook the std streams.
 # Functioning + edge (empty/multiple/nested/unicode) + hardening + silent-error probes. All output is
 # captured into BytesIO buffers so this file's own stdout stays deterministic; prints "OK tee".
 var io = import("io")
@@ -129,43 +129,43 @@ with tee.Tee(pcm, ccm) as tw:
     discard tw.write("ctx")
 assert pcm.getvalue() == "ctx" and ccm.getvalue() == "ctx", "Tee usable as a with-context"
 
-# ============================================================ tee_stdout / tee_stderr
+# ============================================================ tee.stdout / tee.stderr
 # The arg/tee modules share this VM's single io module, so io.stdout is the hooked slot.
-# --- tee_stdout: console + logfile both get the prints; original restored on exit ---
+# --- tee.stdout: console + logfile both get the prints; original restored on exit ---
 var console = io.BytesIO()
 io.stdout = console
 var logbuf = io.BytesIO()
-with tee.tee_stdout(logbuf):
+with tee.stdout(logbuf):
     io.print("one")
     io.write("two")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert console.getvalue() == "one\ntwo", "console saw print + write"
 assert logbuf.getvalue() == "one\ntwo", "logfile cloned print + write"
 
-# --- tee_stdout restores stdout even when the block throws ---
+# --- tee.stdout restores stdout even when the block throws ---
 var console2 = io.BytesIO()
 io.stdout = console2
 var log2 = io.BytesIO()
 var threw = False
 try:
-    with tee.tee_stdout(log2):
+    with tee.stdout(log2):
         io.print("before")
         throw "boom"
 catch as e:
     threw = True
 io.print("after")            # must go to console2 (restored), NOT the Tee/log2
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert threw, "exception propagated out of the with block"
 assert "before" in console2.getvalue() and "before" in log2.getvalue(), "pre-throw data reached both"
 assert "after" in console2.getvalue() and not ("after" in log2.getvalue()), "stdout restored after block"
 
-# --- tee_stderr: mirror stderr into a capture buffer ---
+# --- tee.stderr: mirror stderr into a capture buffer ---
 var err0 = io.BytesIO()
 io.stderr = err0
 var errlog = io.BytesIO()
-with tee.tee_stderr(errlog):
+with tee.stderr(errlog):
     io.eprint("problem")
-io.stderr = io.__stderr__
+io.stderr = io.originalstderr
 assert err0.getvalue() == "problem\n", "stderr saw eprint"
 assert errlog.getvalue() == "problem\n", "stderr log cloned eprint"
 

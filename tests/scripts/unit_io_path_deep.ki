@@ -27,17 +27,17 @@ io.print(enteredErr)
 var b1 = io.BytesIO("hello world")
 io.stdin = b1
 var r1 = io.read(-1)
-io.stdin = io.__stdin__
+io.stdin = io.originalstdin
 io.print(r1)
 var b2 = io.BytesIO("abcdef")
 io.stdin = b2
 var r2 = io.read(3)
-io.stdin = io.__stdin__
+io.stdin = io.originalstdin
 io.print(r2)
 var b3 = io.BytesIO("payload")
 io.stdin = b3
 var r3 = io.read()
-io.stdin = io.__stdin__
+io.stdin = io.originalstdin
 io.print(r3)
 
 # --- seek with a non-Integer offset must throw (BytesIO) ---

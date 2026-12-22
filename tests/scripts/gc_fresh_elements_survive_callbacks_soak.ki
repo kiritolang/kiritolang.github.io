@@ -58,7 +58,7 @@ io.print("grew:", len(items) > 3)
 var tensor = import("tensor")
 var complex = import("complex")
 var matrix = import("matrix")
-io.print((5).compare(5), (5).compare(6, rel_tol = 0.5), (1.0).compare(1.5, rel_tol = 0.0), tensor.ones([2]).compare(tensor.ones([2])))
+io.print((5).compare(5), (5).compare(6, reltol = 0.5), (1.0).compare(1.5, reltol = 0.0), tensor.ones([2]).compare(tensor.ones([2])))
 io.print(complex.Complex(1, 2).compare(complex.Complex(1, 2)), matrix.identity(2).compare(matrix.identity(2)))
 # shapes and indexes past the interned Integers
 io.print(tensor.zeros([300, 2]).shape(), matrix.zeros(300, 2).shape(), complex.zeros(300, 2).shape())

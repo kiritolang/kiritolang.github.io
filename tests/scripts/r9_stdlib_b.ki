@@ -240,9 +240,9 @@ ok(stat.mode(["a","b","b"]) == "b", "mode works on strings")
 
 # variance and stdev
 var v = stat.variance([1,2,3,4,5])
-ok(v.compare(2.5, abs_tol=1e-10), "variance of 1..5 = 2.5")
+ok(v.compare(2.5, abstol=1e-10), "variance of 1..5 = 2.5")
 var s = stat.stdev([1,2,3,4,5])
-ok(s.compare(1.5811388, rel_tol=1e-5), "stdev of 1..5 ≈ 1.5811")
+ok(s.compare(1.5811388, reltol=1e-5), "stdev of 1..5 ≈ 1.5811")
 
 # quantiles
 var q = stat.quantiles([1,2,3,4,5,6,7,8,9,10])

@@ -135,7 +135,7 @@ assert (T.Tensor([-0.0]) == T.Tensor([0.0])) == True, "-0.0 == 0.0"
 # .compare is the tolerant whole-tensor check
 assert T.Tensor([1.0]).compare(T.Tensor([1.0000000001])) == True, "compare tolerant"
 assert T.Tensor([1.0]).compare(T.Tensor([2.0])) == False, "compare rejects far"
-assert nanT.compare(nanT, abs_tol = 1.0) == False, "compare treats NaN as not-close"
+assert nanT.compare(nanT, abstol = 1.0) == False, "compare treats NaN as not-close"
 # ordering undefined for Complex
 assert raises_msg(Function(): return zc < zc, "unordered"), "complex < operator raises"
 assert raises_msg(Function(): return zc.lt(zc), "Complex"), "complex .lt() method raises"
@@ -206,8 +206,8 @@ assert raises(Function(): return T.concatenate([r, T.eye(2)], 0)), "concat off-a
 var M = T.Tensor([[4, 3], [6, 3]])
 assert T.det(M) == -6.0, "det"
 assert T.trace(M) == 7.0, "trace"
-assert T.inv(M).matmul(M).compare(T.eye(2), abs_tol = 1e-9), "inv M = I"
-assert T.solve(M, T.Tensor([[1], [1]])).compare(T.Tensor([[0.0], [1.0 / 3.0]]), abs_tol = 1e-9), "solve"
+assert T.inv(M).matmul(M).compare(T.eye(2), abstol = 1e-9), "inv M = I"
+assert T.solve(M, T.Tensor([[1], [1]])).compare(T.Tensor([[0.0], [1.0 / 3.0]]), abstol = 1e-9), "solve"
 assert T.norm(T.Tensor([3, 4])) == 5.0, "norm"
 assert T.outer(T.Tensor([1, 2]), T.Tensor([3, 4])) == T.Tensor([[3, 4], [6, 8]]), "outer"
 assert T.cross(T.Tensor([1, 0, 0]), T.Tensor([0, 1, 0])) == T.Tensor([0.0, 0.0, 1.0]), "cross"

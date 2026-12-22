@@ -137,9 +137,9 @@ gauss inf mu !! gauss: mu and sigma must be finite numbers
 expovariate 0 !! expovariate: lambda must be positive and finite
 expovariate inf !! expovariate: lambda must be positive and finite
 seed Float !! argument expected Integer, got 'Float'
-unknown generator !! Random: unknown generator 'pcg' (expected 'xoshiro' or 'mersenne_twister')
+unknown generator !! Random: unknown generator 'pcg' (expected 'xoshiro' or 'mersennetwister')
 Float seed !! Random seed expected Integer, got 'Float'
-generator aliases -> ['mersenne_twister', 'xoshiro']
+generator aliases -> ['mersennetwister', 'xoshiro']
 negative seed is accepted and reproducible -> True
 randombelow 0 !! randombelow: n must be positive
 randombelow 1 -> 0
@@ -193,7 +193,7 @@ unhashable !! unhashable type 'Complex'
 truthiness of zeros -> [False, False, True]
 modulus without overflow -> True
 iszero tolerance -> [False, True]
-compare abs_tol for zero -> [False, True]
+compare abstol for zero -> [False, True]
 compare with a number -> False
 atan(i) !! atan: math domain error (atan of ±i)
 atanh(-1) !! atanh: math domain error (atanh of ±1)
@@ -249,7 +249,7 @@ three indices !! Matrix index needs 1 (row) or 2 (element) indices
 set out of range !! Matrix index out of range
 row out of range !! Matrix row index out of range
 apply to String !! Matrix expected a number, got 'String'
-compare abs_tol -> [False, True]
+compare abstol -> [False, True]
 compare shapes -> False
 compare non-matrix !! compare expects a Matrix
 trace non-square !! trace requires a square Matrix

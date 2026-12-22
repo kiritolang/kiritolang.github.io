@@ -184,12 +184,12 @@ assert bx.readline() == "", "BytesIO readline at EOF is empty (safe)"
 
 # ============================ io — stream protocol / redirection ============================
 
-# rebind io.stdout to a BytesIO, then restore from __stdout__
+# rebind io.stdout to a BytesIO, then restore from originalstdout
 var cap = io.BytesIO()
 io.stdout = cap
 io.print("redir", 7)
 io.write("raw")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert cap.getvalue() == "redir 7\nraw", "stdout rebinding captures print + write"
 
 # per-call stream= overrides without touching the std slots
@@ -197,7 +197,7 @@ var sink = io.BytesIO()
 var untouched = io.BytesIO()
 io.stdout = untouched
 io.print("to-sink", stream=sink)
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert sink.getvalue() == "to-sink\n", "stream= directs that one call"
 assert untouched.getvalue() == "", "stream= leaves the std slot alone"
 

@@ -35,7 +35,7 @@ ok(overflows(Function(): return 9223372036854775807 + 1, "9223372036854775807 + 
 ok((0.1 + 0.2 == 0.3) == False, "float == is exact (0.1+0.2 != 0.3)")
 ok((0.1 + 0.2).compare(0.3), "compare is tolerant")
 ok(((1.0).compare(1.5)) == False, "compare too far apart")
-ok((1.0).compare(1.5, abs_tol = 1.0), "compare widened abs_tol")
+ok((1.0).compare(1.5, abstol = 1.0), "compare widened abstol")
 
 # ---- Lesson 2: abs/round/divmod/conversions ----
 ok(abs(-5) == 5, "abs Integer")
@@ -683,7 +683,7 @@ ok(String(A * 2) == "[[2.0, 4.0], [6.0, 8.0]]", "Matrix scalar")
 ok(String(A.transpose()) == "[[1.0, 3.0], [2.0, 4.0]]", "Matrix transpose")
 ok(A.determinant() == -2.0, "Matrix determinant")
 ok(A.trace() == 5.0, "Matrix trace")
-ok((A * A.inverse()).compare(mtx.identity(2), abs_tol = 1e-9), "Matrix inverse tolerant")
+ok((A * A.inverse()).compare(mtx.identity(2), abstol = 1e-9), "Matrix inverse tolerant")
 ok(String(A.apply(Function(x): return x * x)) == "[[1.0, 4.0], [9.0, 16.0]]", "Matrix apply")
 var u = mtx.vector([1, 2, 3])
 var v = mtx.vector([4, 5, 6])

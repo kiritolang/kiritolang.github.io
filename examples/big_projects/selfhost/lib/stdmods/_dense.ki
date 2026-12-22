@@ -191,10 +191,10 @@ class Dense:
     var _ge_ = _div_
     # Element by element, because two Lists are equal where they share an element, even a NaN.
     var _eq_ = Function(self, o): return self._same(o) and all(map(Function(pair): return pair[0] == pair[1], zip(self._data, o._data)))
-    var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool:
+    var compare = Function(self, other, reltol : Float = 1e-9, abstol : Float = 0.0) -> Bool:
         if type(other) != type(self):
             throw "compare expects a " + type(self)
-        var tolerance = _args.tolerances(rel_tol, abs_tol)
+        var tolerance = _args.tolerances(reltol, abstol)
         if not self._same(other):
             return False
         return all(map(Function(pair): return self._close(pair[0], pair[1], tolerance[0], tolerance[1]), zip(self._data, other._data)))

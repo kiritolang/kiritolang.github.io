@@ -3,7 +3,7 @@
 var io = import("io")
 var random = import("random")
 var MAX = 2 ** 62 - 1 + 2 ** 62
-for generator in ["xoshiro", "mersenne_twister"]:
+for generator in ["xoshiro", "mersennetwister"]:
     var r = random.Random(20261220, generator)
     io.print(generator)
     io.print([r.randint(1, 6), r.randint(0 - 5, 5), r.randint(0, 2 ** 40), r.randint(7, 7)])

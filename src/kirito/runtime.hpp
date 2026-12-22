@@ -175,7 +175,7 @@ inline bool floatEqual(double l, double r) {
     // EXACT IEEE-754 equality: NaN != NaN (not even itself), inf == inf, 0.0 == -0.0.
     // `==`/`!=` thus agree with `<`/`>` (trichotomy holds) and with hashing, so distinct-but-close
     // floats no longer collide as Set/Dict keys. For "approximately equal", use the .compare(other,
-    // rel_tol=, abs_tol=) method on Integer/Float.
+    // reltol=, abstol=) method on Integer/Float.
     return l == r;
 }
 // (floatClose — the numeric .compare() tolerance — now lives in common.hpp so the stdlib modules,
@@ -340,7 +340,7 @@ inline Handle FloatVal::unary(KiritoVM& vm, UnOp op, Handle) {
     throw unsupportedUnaryError("Float", op);
 }
 
-// `.compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool` — approximate equality (rel/abs tolerance)
+// `.compare(other, reltol=1e-9, abstol=0.0) -> Bool` — approximate equality (rel/abs tolerance)
 // shared by Integer and Float, since `==` is now exact IEEE-754. The receiver is captured
 // so the GC keeps it alive while the bound method exists; the signature gives keyword args + inspect.
 inline Handle makeNumericCompare(KiritoVM& vm, Handle self) {
@@ -377,7 +377,7 @@ inline Handle IntVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     return Object::getAttr(vm, self, name);
 }
 inline std::vector<std::string> IntVal::inspectMembers() const {
-    return {"compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool"};
+    return {"compare(other, reltol = 1e-09, abstol = 0.0) -> Bool"};
 }
 inline Handle FloatVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) {
     if (name == "compare") return makeNumericCompare(vm, self);
@@ -394,7 +394,7 @@ inline Handle FloatVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
     return Object::getAttr(vm, self, name);
 }
 inline std::vector<std::string> FloatVal::inspectMembers() const {
-    return {"compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "repr() -> String"};
+    return {"compare(other, reltol = 1e-09, abstol = 0.0) -> Bool", "repr() -> String"};
 }
 
 // --- SliceVal out-of-line members ------------------------------------------------------------
@@ -3061,7 +3061,7 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
             std::string body;
             for (const std::string& k : sortedKeys(mod.members))
                 // hide private members (single leading underscore, no trailing one — e.g. `m._x = 1` of a
-                // program); public dunders like io.__stdout__ stay visible
+                // program); a name that also ends in one stays visible
                 if (!(k.size() >= 1 && k.front() == '_' && k.back() != '_'))
                     body += describe(k, mod.members.at(k), "  ");
             if (body.empty()) return out + "  (empty)";

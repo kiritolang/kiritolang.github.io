@@ -188,7 +188,7 @@ ok(v1.dot(v2) == 32.0, "dot product")
 # =========================================================== tensor linalg (module-level)
 var sq = tensor.Tensor([[1.0, 2.0], [3.0, 4.0]])
 var d = tensor.det(sq)
-ok(d.compare(-2.0, abs_tol=1e-10), "det of 2x2")
+ok(d.compare(-2.0, abstol=1e-10), "det of 2x2")
 
 var inv = tensor.inv(sq)
 ok(inv.shape() == [2, 2], "inv shape")
@@ -273,13 +273,13 @@ var bad_shape = matrix.Matrix([[1.0, 2.0, 3.0]])
 ok(throws(Function(): return m_a * bad_shape), "matrix matmul shape mismatch throws")
 
 # =========================================================== matrix linalg
-ok(m22.determinant().compare(-2.0, abs_tol=1e-10), "matrix determinant")
+ok(m22.determinant().compare(-2.0, abstol=1e-10), "matrix determinant")
 ok(m22.trace() == 5.0, "matrix trace")
 
 var m22_inv = m22.inverse()
 ok(m22_inv.rows() == 2, "inverse shape rows")
 ok(m22_inv.cols() == 2, "inverse shape cols")
-ok((m22_inv[0, 0]).compare(-2.0, abs_tol=1e-10), "inverse [0,0]")
+ok((m22_inv[0, 0]).compare(-2.0, abstol=1e-10), "inverse [0,0]")
 
 # Singular matrix inverse throws
 var m_sing = matrix.Matrix([[1.0, 2.0], [2.0, 4.0]])
@@ -306,13 +306,13 @@ ok(m_applied[1, 1] == 8.0, "matrix apply [1,1]")
 var mv1 = matrix.vector([1.0, 2.0, 3.0])
 var mv2 = matrix.vector([4.0, 5.0, 6.0])
 ok(mv1.dot(mv2) == 32.0, "vector dot product")
-ok(mv1.norm().compare(math.sqrt(14.0), abs_tol=1e-10), "vector norm = sqrt(14)")
+ok(mv1.norm().compare(math.sqrt(14.0), abstol=1e-10), "vector norm = sqrt(14)")
 
 var cross_v = mv1.cross(mv2)
 ok(type(cross_v) == "Matrix", "vector cross product is Matrix")
-ok(cross_v[0, 0].compare(-3.0, abs_tol=1e-10), "cross [0,0] = 2*6-3*5 = -3")
-ok(cross_v[0, 1].compare(6.0, abs_tol=1e-10), "cross [0,1] = 3*4-1*6 = 6")
-ok(cross_v[0, 2].compare(-3.0, abs_tol=1e-10), "cross [0,2] = 1*5-2*4 = -3")
+ok(cross_v[0, 0].compare(-3.0, abstol=1e-10), "cross [0,0] = 2*6-3*5 = -3")
+ok(cross_v[0, 1].compare(6.0, abstol=1e-10), "cross [0,1] = 3*4-1*6 = 6")
+ok(cross_v[0, 2].compare(-3.0, abstol=1e-10), "cross [0,2] = 1*5-2*4 = -3")
 
 # cross on non-3D throws
 var mv2d = matrix.vector([1.0, 2.0])

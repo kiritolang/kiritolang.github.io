@@ -605,9 +605,9 @@ var quantiles = Function(data, n: Integer = 4) -> List:
 
 // --- string constants and helpers --------------------------------------------------------------
 inline constexpr std::string_view string_mod = R"KI(
-var ascii_lowercase = "abcdefghijklmnopqrstuvwxyz"
-var ascii_uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-var ascii_letters = ascii_lowercase + ascii_uppercase
+var lowercase = "abcdefghijklmnopqrstuvwxyz"
+var uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+var letters = lowercase + uppercase
 var digits = "0123456789"
 var hexdigits = "0123456789abcdefABCDEF"
 var octdigits = "01234567"
@@ -1203,12 +1203,12 @@ inline constexpr std::string_view tee = R"KI(
 # being handed on. It implements the stream `write`/`writelines`/`flush` protocol, so it can be
 # assigned to io.stdout / io.stderr, and it works as a context manager (flushes on exit).
 #
-# The convenience context managers `tee_stdout` / `tee_stderr` hook the std streams for you:
+# The convenience context managers `tee.stdout` / `tee.stderr` hook the std streams for you:
 #
 #   var io = import("io")
 #   var tee = import("tee")
 #   with io.open("session.log", "w") as f:
-#       with tee.tee_stdout(f):
+#       with tee.stdout(f):
 #           io.print("appears on the console AND in session.log")
 #   # stdout is restored here
 
@@ -1274,7 +1274,7 @@ class Tee:
 # Context manager: within the block, io.stdout also writes to `copies` (a stream or List). The
 # original stdout is saved on enter and restored on exit (the copy streams are never closed —
 # the caller owns them).
-class tee_stdout:
+class stdout:
     var _init_ = Function(self, copies):
         self._copies = copies
         self._saved = None
@@ -1291,7 +1291,7 @@ class tee_stdout:
         return None
 
 # Same, for io.stderr.
-class tee_stderr:
+class stderr:
     var _init_ = Function(self, copies):
         self._copies = copies
         self._saved = None

@@ -25,7 +25,7 @@ var raises_msg = Function(fn, needle) -> Bool:
 # ============================================================================================
 # STRING — constants: exact contents + membership + the gaps vs Python's set (no \v \f)
 # ============================================================================================
-assert s.ascii_letters == "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "ascii_letters exact"
+assert s.letters == "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "letters exact"
 assert len(s.hexdigits) == 22, "hexdigits has lower+upper a-f (16 unique, 22 chars)"
 assert "a" in s.hexdigits and "F" in s.hexdigits and "g" not in s.hexdigits, "hexdigits membership"
 assert len(s.octdigits) == 8 and "8" not in s.octdigits, "octdigits 0-7 only"
@@ -33,8 +33,8 @@ assert len(s.octdigits) == 8 and "8" not in s.octdigits, "octdigits 0-7 only"
 assert s.whitespace == " \t\n\r" and len(s.whitespace) == 4, "whitespace is 4 chars"
 assert "\x0b" not in s.whitespace and "\x0c" not in s.whitespace, "whitespace omits VT/FF"
 assert "," in s.punctuation and "!" in s.punctuation and " " not in s.punctuation, "punctuation has no space"
-# constants are independent Strings (ascii_letters is the concatenation)
-assert s.ascii_letters == s.ascii_lowercase + s.ascii_uppercase, "ascii_letters == lower+upper"
+# constants are independent Strings (letters is the concatenation)
+assert s.letters == s.lowercase + s.uppercase, "letters == lower+upper"
 
 # ============================================================================================
 # STRING — capwords: space-split semantics, Latin-1 casing, and the NO-custom-sep surface

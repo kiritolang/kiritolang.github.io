@@ -33,9 +33,9 @@ var throws = Function(f):
 ok(strmod.digits == "0123456789", "string.digits")
 ok(strmod.hexdigits == "0123456789abcdefABCDEF", "string.hexdigits")
 ok(strmod.octdigits == "01234567", "string.octdigits")
-ok(len(strmod.ascii_letters) == 52, "string.ascii_letters has 52 chars")
-ok(len(strmod.ascii_lowercase) == 26, "string.ascii_lowercase has 26")
-ok(len(strmod.ascii_uppercase) == 26, "string.ascii_uppercase has 26")
+ok(len(strmod.letters) == 52, "string.letters has 52 chars")
+ok(len(strmod.lowercase) == 26, "string.lowercase has 26")
+ok(len(strmod.uppercase) == 26, "string.uppercase has 26")
 ok(len(strmod.punctuation) > 0, "string.punctuation is non-empty")
 ok(len(strmod.whitespace) > 0, "string.whitespace is non-empty")
 

@@ -47,7 +47,7 @@ attempt({"params": params, "headers": {"A": "b"}})
 
 # a Session method without its URL read an argument that was not there
 var s = net.Session()
-for call in [Function(): return s.get(), Function(): return s.request("GET"), Function(): return s.post(opts = {}),
+for call in [Function(): return s.get(), Function(): return s.request("GET"), Function(): return s.post(options = {}),
              Function(): return s.get(url, {"verifiy": False})]:
     try:
         discard call()

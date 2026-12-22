@@ -91,10 +91,10 @@ ok(bits.bitxor(0xFF, 0x0F) == 240, "bitxor")
 ok(bits.shl(1, 8) == 256, "shl")
 ok(bits.shr(256, 4) == 16, "shr")
 ok(bits.bitnot(0) == -1, "bitnot")
-# Integer.compare(other, rel_tol, abs_tol).
+# Integer.compare(other, reltol, abstol).
 ok((3).compare(3.0), "Integer.compare equal across Float")
 ok(not (1).compare(2), "Integer.compare far apart")
-ok((100).compare(100, rel_tol = 0.0), "Integer.compare keyword")
+ok((100).compare(100, reltol = 0.0), "Integer.compare keyword")
 ok(type(0xFF) == "Integer", "type(Integer)")
 ok(isinstance(1, Integer), "isinstance with Integer constructor")
 
@@ -125,7 +125,7 @@ ok(len(fk2) == 2, "0.1+0.2 and 0.3 are distinct keys")
 # .compare tolerances.
 ok((0.1 + 0.2).compare(0.3), "Float.compare close enough")
 ok(not (1.0).compare(1.5), "Float.compare too far")
-ok((1.0).compare(1.5, abs_tol = 1.0), "Float.compare widened abs_tol")
+ok((1.0).compare(1.5, abstol = 1.0), "Float.compare widened abstol")
 ok((1.0).compare(other = 1.0), "Float.compare keyword arg")
 ok(throws(Function(): return (1.0).compare("x")), "compare non-number throws")
 # Mixing Integer and Float promotes.

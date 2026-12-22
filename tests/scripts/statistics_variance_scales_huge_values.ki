@@ -26,7 +26,7 @@ var want = [
 var close = Function(got, expected) -> Bool:
     if math.isinf(expected):
         return got == expected
-    return got.compare(expected, rel_tol = 4e-16)
+    return got.compare(expected, reltol = 4e-16)
 for i in range(len(data)):
     var d = data[i]
     var w = want[i]

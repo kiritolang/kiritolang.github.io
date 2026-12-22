@@ -24,9 +24,9 @@ io.print(A.determinant())
 io.print(A.trace())
 
 # inverse: A * inv(A) ~ I — computed floats, so use the tolerant .compare (Matrix == is exact)
-# abs_tol is needed because identity has exact zeros: comparing a near-zero computed off-diagonal
-# to 0.0 with only rel_tol fails (a relative tolerance against exactly 0.0 can never match).
-io.print((A * A.inverse()).compare(matrix.identity(2), abs_tol=1e-9))
+# abstol is needed because identity has exact zeros: comparing a near-zero computed off-diagonal
+# to 0.0 with only reltol fails (a relative tolerance against exactly 0.0 can never match).
+io.print((A * A.inverse()).compare(matrix.identity(2), abstol=1e-9))
 io.print(matrix.identity(3))
 
 # a known 3x3 determinant

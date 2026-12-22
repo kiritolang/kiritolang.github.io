@@ -113,9 +113,9 @@ int main() {
         CHECK(i5.compare(5.0));                                        // double overload
         CHECK(i5.compare(static_cast<int64_t>(5)));                    // int64 overload
         CHECK(i5.compare(Value(vm, 5.0)));                            // Value overload
-        CHECK(i5.compare(5.0 + 1e-12));                               // within default rel_tol
+        CHECK(i5.compare(5.0 + 1e-12));                               // within default reltol
         CHECK(!i5.compare(6.0));
-        CHECK(i5.compare(6.0, 1.0, 2.0));                            // abs_tol swallows the gap
+        CHECK(i5.compare(6.0, 1.0, 2.0));                            // abstol swallows the gap
         CHECK(Value(vm, 5).asInteger().value() == 5);
         CHECK_THROWS(Value(vm, "x").asInteger());
         CHECK_THROWS_MSG(Value(vm, 1.0).asInteger(), "expected Integer");                    // Float is not Integer
@@ -131,7 +131,7 @@ int main() {
         CHECK(f.compare(3.5));
         CHECK(f.compare(3.5 + 1e-12));
         CHECK(!f.compare(4.0));
-        CHECK(f.compare(3.6, 0.0, 0.2));                             // abs_tol
+        CHECK(f.compare(3.6, 0.0, 0.2));                             // abstol
         CHECK(Value(vm, 2.0).asFloatV().value() == 2.0);
         CHECK_THROWS_MSG(Value(vm, 1).asFloatV(), "expected Float");                       // Integer is not a Float here
         // asFloat() (the double reader) DOES accept an Integer — distinct from asFloatV()

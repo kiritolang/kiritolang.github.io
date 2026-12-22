@@ -271,7 +271,7 @@ The real constants live in [`math`](#math) only; `real(math.pi)` lifts one to th
 
 - `z.re → Float` — the real part (alias `z.real`).
 - `z.im → Float` — the imaginary part (alias `z.imag`).
-- `z.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant comparison, with the tolerances applied
+- `z.compare(other, reltol = 1e-9, abstol = 0.0) → Bool` — tolerant comparison, with the tolerances applied
   to magnitudes. Use it for computed values. A negative or NaN tolerance throws, as for a
   [Float](types.html#float).
 - `z.conjugate() → Complex` — the complex conjugate.
@@ -340,7 +340,7 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.rows() → Integer` — the number of rows.
 - `m.cols() → Integer` — the number of columns.
 - `m.shape() → List` — `[rows, cols]`.
-- `m.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant equality for computed matrices. A
+- `m.compare(other, reltol = 1e-9, abstol = 0.0) → Bool` — tolerant equality for computed matrices. A
   negative or NaN tolerance throws, also when the shapes differ.
 - `m.transpose() → ComplexMatrix` — the transpose.
 - `m.conjugate() → ComplexMatrix` — element-wise conjugate.
@@ -396,16 +396,16 @@ OpenSSL: see [`hash`](#hash) and [`random`](#random).
   `authentication failed` if anything does not match; it never returns unauthenticated plaintext.
 - `rsagenerate(bits: Integer = 2048) → Dict` — a new key pair `{"private": String, "public": String}` in PEM
   format. `bits` is between 512 and 16384; use at least 2048.
-- `rsasign(private_pem: String, message, algo: String = "sha256") → Bytes` — a PKCS#1 v1.5 signature.
-- `rsaverify(public_pem: String, message, signature, algo: String = "sha256") → Bool` — whether the signature
+- `rsasign(privatepem: String, message, algo: String = "sha256") → Bytes` — a PKCS#1 v1.5 signature.
+- `rsaverify(publicpem: String, message, signature, algo: String = "sha256") → Bool` — whether the signature
   is valid.
-- `rsaencrypt(public_pem: String, data) → Bytes` — RSA-OAEP (SHA-256). The payload is limited to the key size
+- `rsaencrypt(publicpem: String, data) → Bytes` — RSA-OAEP (SHA-256). The payload is limited to the key size
   minus 66 bytes (190 bytes for a 2048-bit key): for more, encrypt with AES-GCM and wrap the AES key.
-- `rsadecrypt(private_pem: String, data) → Bytes` — the inverse; throws if the key does not match.
+- `rsadecrypt(privatepem: String, data) → Bytes` — the inverse; throws if the key does not match.
 - `ecgenerate(curve: String = "prime256v1") → Dict` — an EC key pair, as `rsagenerate` returns it. `curve` is
   an OpenSSL curve name, such as `secp384r1` or `secp521r1`.
-- `ecsign(private_pem: String, message, algo: String = "sha256") → Bytes` — an ECDSA signature.
-- `ecverify(public_pem: String, message, signature, algo: String = "sha256") → Bool` — whether the signature
+- `ecsign(privatepem: String, message, algo: String = "sha256") → Bytes` — an ECDSA signature.
+- `ecverify(publicpem: String, message, signature, algo: String = "sha256") → Bool` — whether the signature
   is valid.
 - `x509parse(pem: String) → Dict` — parse a certificate into `subject`, `issuer` (`"/CN=…/O=…"`), `serial`
   (uppercase hexadecimal), `notbefore`, `notafter` (`"Dec 20 16:27:32 2026 GMT"`), all Strings, and `sans`, a
@@ -684,7 +684,7 @@ The `stream =` keyword redirects a single call.
 - `stdout` — the current output stream.
 - `stderr` — the current error stream.
 - `stdin` — the current input stream.
-- `__stdout__`, `__stderr__`, `__stdin__` — the original streams, for restoring them.
+- `originalstdout`, `originalstderr`, `originalstdin` — the original streams, for restoring them.
 
 The original streams have the methods `write(data)`, `read([size])`, `readbytes([size])`, `readline()`,
 `flush()` and `close()`, which does nothing. Writing to `stdin` or reading from an output stream throws.
@@ -943,9 +943,9 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.rows() → Integer` — the number of rows.
 - `m.cols() → Integer` — the number of columns.
 - `m.shape() → List` — `[rows, cols]`.
-- `m.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant element-wise equality, for computed
-  matrices. Pass an `abs_tol` when the expected matrix has zeros, which `rel_tol` alone cannot match:
-  `(a * a.inverse()).compare(matrix.identity(2), abs_tol = 1e-9)`. A negative or NaN tolerance throws, also
+- `m.compare(other, reltol = 1e-9, abstol = 0.0) → Bool` — tolerant element-wise equality, for computed
+  matrices. Pass an `abstol` when the expected matrix has zeros, which `reltol` alone cannot match:
+  `(a * a.inverse()).compare(matrix.identity(2), abstol = 1e-9)`. A negative or NaN tolerance throws, also
   when the shapes differ.
 - `m.transpose() → Matrix` — the transpose.
 - `m.determinant() → Float` — by Gaussian elimination with partial pivoting, O(n³); `0.0` for a singular
@@ -1032,7 +1032,7 @@ memory (at most 256 MiB). Interim responses (`100 Continue`) are skipped.
 
 - `s.cookies` — a Dict of cookies, filled from the responses.
 - `s.headers` — a Dict of default headers; the `headers` option of a call overrides them.
-- `s.request(method, url[, opts]) → Response` — as the module function; likewise `s.get`, `s.post`, `s.put`,
+- `s.request(method, url[, options]) → Response` — as the module function; likewise `s.get`, `s.post`, `s.put`,
   `s.delete`, `s.patch`, `s.head` and `s.options`.
 
 A cookie received from a server is sent back only to the same host name (in any port), and only over HTTPS if
@@ -1379,12 +1379,12 @@ anything an attacker must not guess, use the [secure functions](#secure-random-f
 
 - `Random(seed = None, generator: String = "xoshiro") → Random` — a new generator. An Integer `seed` makes it
   reproducible; without one it is seeded by the operating system. `generator` is `"xoshiro"` (xoshiro256++,
-  also named `"xoshiro256"`), the faster one, or `"mersenne_twister"` (also named `"mt19937_64"`), with the
+  also named `"xoshiro256"`), the faster one, or `"mersennetwister"` (also named `"mt19937"`), with the
   longer period.
 
 ### Random object
 
-- `r.generator → String` — `"xoshiro"` or `"mersenne_twister"`.
+- `r.generator → String` — `"xoshiro"` or `"mersennetwister"`.
 - `r.seed(a: Integer) → None` — restart the generator from a seed.
 - `r.random() → Float` — uniform in `[0, 1)`.
 - `r.uniform(a, b) → Float` — uniform from `a` up to but not including `b`, both finite; `a` may be the larger one.
@@ -1725,9 +1725,9 @@ Float).
 
 ## string
 
-- `ascii_lowercase → String` — the letters a to z.
-- `ascii_uppercase → String` — the letters A to Z.
-- `ascii_letters → String` — both.
+- `lowercase → String` — the letters a to z.
+- `uppercase → String` — the letters A to Z.
+- `letters → String` — both.
 - `digits → String` — `0123456789`.
 - `hexdigits → String` — `0123456789abcdefABCDEF`.
 - `octdigits → String` — `01234567`.
@@ -2010,9 +2010,9 @@ Copy output to several streams, for example everything printed into a log file a
 
 - `Tee(primary, copies = None) → Tee` — a stream that writes to each copy first, then to `primary`. `copies`
   is a stream or a List of streams; `primary` may be `None`.
-- `tee_stdout(copies)` — a context manager: inside the block `io.stdout` also writes to `copies`. The original
+- `tee.stdout(copies)` — a context manager: inside the block `io.stdout` also writes to `copies`. The original
   is restored on exit, and the copies are flushed but not closed. An error while flushing reaches the caller.
-- `tee_stderr(copies)` — the same for `io.stderr`.
+- `tee.stderr(copies)` — the same for `io.stderr`.
 
 ### Tee object
 
@@ -2030,7 +2030,7 @@ A Tee can be assigned to `io.stdout` or `io.stderr`. As a context manager it flu
 var io = import("io")
 var tee = import("tee")
 with io.open("session.log", "w") as f:
-    with tee.tee_stdout(f):
+    with tee.stdout(f):
         io.print("appears on the console and in session.log")
 # stdout is restored here
 ```
@@ -2124,8 +2124,8 @@ axis the method works on all elements, as one row in the case of `cumsum`, `cump
 - `t.item()` — the only element of a tensor of size 1, as a number; throws otherwise.
 - `t.tolist() → List` — nested Lists.
 - `t.astype(dtype: String) → Tensor` — convert; Complex to Float keeps the real part.
-- `t.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — whether the shapes are equal and all elements
-  close. Pass an `abs_tol` if zeros are expected. A negative or NaN tolerance throws, also when the shapes
+- `t.compare(other, reltol = 1e-9, abstol = 0.0) → Bool` — whether the shapes are equal and all elements
+  close. Pass an `abstol` if zeros are expected. A negative or NaN tolerance throws, also when the shapes
   differ.
 
 **Shape**

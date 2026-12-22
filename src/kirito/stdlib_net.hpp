@@ -1066,7 +1066,7 @@ class SessionVal : public NativeClass<SessionVal> {
 public:
     static constexpr const char* kTypeName = "Session";
     std::vector<std::string> inspectMembers() const override {
-        return {"headers: Dict", "cookies: Dict", "get(url, opts) -> Response", "post(url, opts) -> Response", "put(url, opts) -> Response", "delete(url, opts) -> Response", "patch(url, opts) -> Response", "head(url, opts) -> Response", "options(url, opts) -> Response", "request(method, url, opts) -> Response"};
+        return {"headers: Dict", "cookies: Dict", "get(url, options) -> Response", "post(url, options) -> Response", "put(url, options) -> Response", "delete(url, options) -> Response", "patch(url, options) -> Response", "head(url, options) -> Response", "options(url, options) -> Response", "request(method, url, options) -> Response"};
     }
     Handle headersH{}, cookiesH{};
     // By name, the jar cookies that came from a server, so that one set by a host is not sent to another
@@ -1423,7 +1423,7 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "headers") return headersH;
     if (name == "cookies") return cookiesH;
     auto verb = [&](const char* nm, const char* method) {
-        return makeMethod(vm, nm, {"url", "opts"},
+        return makeMethod(vm, nm, {"url", "options"},
             [self, nm, method](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 return sessionDo(vm, self, method, Value(vm, a[0]).asStringRef("url"), a.size() > 1 ? a[1] : vm.none());
             }, std::vector<Handle>{self}, 1);
@@ -1436,7 +1436,7 @@ inline Handle SessionVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "head") return verb("head", "HEAD");
     if (name == "options") return verb("options", "OPTIONS");
     if (name == "request")
-        return makeMethod(vm, "request", {"method", "url", "opts"},
+        return makeMethod(vm, "request", {"method", "url", "options"},
             [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                 return sessionDo(vm, self, Value(vm, a[0]).asStringRef("method"), Value(vm, a[1]).asStringRef("url"),
                                  a.size() > 2 ? a[2] : vm.none());

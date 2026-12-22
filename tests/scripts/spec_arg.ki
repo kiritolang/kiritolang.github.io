@@ -57,7 +57,7 @@ var capture = Function(args):
     var buf = io.BytesIO()
     io.stdout = buf
     var r = build().parse(args)
-    io.stdout = io.__stdout__
+    io.stdout = io.originalstdout
     return [r, buf.getvalue()]
 
 var hres = capture(["--help"])

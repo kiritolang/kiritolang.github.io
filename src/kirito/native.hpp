@@ -192,7 +192,7 @@ public:
     bool equals(const ObjectArena&, const Object& other) const override { return this == &other; }
 };
 
-// The `(other, rel_tol = 1e-9, abs_tol = 0.0)` signature that EVERY native numeric type's `.compare`
+// The `(other, reltol = 1e-9, abstol = 0.0)` signature that EVERY native numeric type's `.compare`
 // carries (Integer/Float, Matrix, Complex, ComplexMatrix, Tensor) — the tolerant counterpart to the
 // language's exact `==`. One definition, so the tolerances can't drift apart between types.
 //
@@ -204,8 +204,8 @@ public:
 inline std::vector<NativeParam> toleranceSig(KiritoVM& vm, RootScope& rs) {
     std::vector<NativeParam> sig;
     sig.emplace_back("other");
-    sig.emplace_back("rel_tol", "Float", rs.add(vm.makeFloat(1e-9)));
-    sig.emplace_back("abs_tol", "Float", rs.add(vm.makeFloat(0.0)));
+    sig.emplace_back("reltol", "Float", rs.add(vm.makeFloat(1e-9)));
+    sig.emplace_back("abstol", "Float", rs.add(vm.makeFloat(0.0)));
     return sig;
 }
 
@@ -219,10 +219,10 @@ struct Tolerances {
 inline Tolerances checkedTolerances(KiritoVM& vm, Handle rel, Handle abs) {
     const Value relV(vm, rel), absV(vm, abs);
     if (!(relV.isInt() || relV.isFloat()) || !(absV.isInt() || absV.isFloat()))
-        throw KiritoError("compare() rel_tol and abs_tol must be numbers");
+        throw KiritoError("compare() reltol and abstol must be numbers");
     const Tolerances t{relV.asFloat(), absV.asFloat()};
     if (!(t.rel >= 0.0) || !(t.abs >= 0.0))   // also rejects NaN
-        throw KiritoError("compare() rel_tol and abs_tol must be non-negative, got " + vm.stringify(rel) + " and " +
+        throw KiritoError("compare() reltol and abstol must be non-negative, got " + vm.stringify(rel) + " and " +
                           vm.stringify(abs));
     return t;
 }

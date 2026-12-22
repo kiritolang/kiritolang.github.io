@@ -196,7 +196,7 @@ ok("open(path: String, mode: String = \"r\") -> File" in INS_IO, "inspect(io) sh
 ok("BytesIO(initial: String = \"\") -> BytesIO" in INS_IO, "inspect(io) shows BytesIO's signature")
 ok(not ("chmod" in INS_IO), "inspect(io) no longer shows chmod (moved to the path module)")
 ok("print(...)" in INS_IO and "write(...)" in INS_IO, "inspect(io) shows variadic console fns as (...)")
-ok("stdout: StdStream" in INS_IO and "__stdout__: StdStream" in INS_IO, "inspect(io) lists the stream slots")
+ok("stdout: StdStream" in INS_IO and "originalstdout: StdStream" in INS_IO, "inspect(io) lists the stream slots")
 var INS_SYS = inspect(sys)
 ok("module sys:" in INS_SYS, "inspect(sys) labels the sys module")
 ok("createprocess(args: List, cwd = None, input = \"\", timeout = None, binary: Bool = False) -> Dict" in INS_SYS, "inspect(sys) shows createprocess's signature")
@@ -220,7 +220,7 @@ var INS_BIO = inspect(io.BytesIO())
 ok("BytesIO object:" in INS_BIO, "inspect(BytesIO) labels a BytesIO object")
 ok("getvalue() -> String" in INS_BIO and "truncate() -> Integer" in INS_BIO, "inspect(BytesIO) shows getvalue/truncate")
 ok("write(data) -> Integer" in INS_BIO, "inspect(BytesIO) shows write returning Integer")
-var INS_STD = inspect(io.__stdout__)
+var INS_STD = inspect(io.originalstdout)
 ok("StdStream object:" in INS_STD, "inspect(StdStream) labels a std stream")
 ok("write(data)" in INS_STD and "readline() -> String" in INS_STD, "inspect(StdStream) shows the stream protocol")
 
@@ -248,21 +248,21 @@ ok(throws(Function(): return io.print("x", flush = 1)), "print rejects an unexpe
 ok(throws(Function(): return io.read(size = 3)), "read rejects an unexpected keyword 'size' (only stream= allowed)")
 ok(throws(Function(): return io.input(prompt = "p")), "input rejects an unexpected keyword 'prompt'")
 
-# ============================================================ stream rebinding via __stdin__ too
+# ============================================================ stream rebinding via originalstdin too
 var savedin = io.stdin
 io.stdin = io.BytesIO("line-A\nline-B\nrest")
 ok(io.input() == "line-A", "rebound io.stdin feeds io.input")
 ok(io.input() == "line-B", "io.input advances on the rebound stdin")
 ok(io.read(4) == "rest", "io.read consumes from the rebound stdin")
-io.stdin = io.__stdin__                                 # restore from the kept original
+io.stdin = io.originalstdin                                 # restore from the kept original
 ok(io.stdin == savedin, "io.stdin restored equals the saved original")
-ok(io.stdin == io.__stdin__, "io.__stdin__ is the original stdin")
+ok(io.stdin == io.originalstdin, "io.originalstdin is the original stdin")
 # the std slots are three distinct objects
-ok(io.__stdin__ != io.__stdout__ and io.__stdout__ != io.__stderr__ and io.__stdin__ != io.__stderr__, "the three std slots are pairwise distinct")
+ok(io.originalstdin != io.originalstdout and io.originalstdout != io.originalstderr and io.originalstdin != io.originalstderr, "the three std slots are pairwise distinct")
 # stdin cannot be written, stdout/stderr cannot be read (direction enforcement)
-ok(throws(Function(): return io.write("x", stream = io.__stdin__)), "writing to stdin throws")
-ok(throws(Function(): return io.read(stream = io.__stdout__)), "reading from stdout throws")
-ok(throws(Function(): return io.read(stream = io.__stderr__)), "reading from stderr throws")
+ok(throws(Function(): return io.write("x", stream = io.originalstdin)), "writing to stdin throws")
+ok(throws(Function(): return io.read(stream = io.originalstdout)), "reading from stdout throws")
+ok(throws(Function(): return io.read(stream = io.originalstderr)), "reading from stderr throws")
 
 # ============================================================ sys: env corner cases (fresh)
 # setenv rejects an illegal name (containing '=' or empty) — POSIX setenv fails, surfaced as a throw.

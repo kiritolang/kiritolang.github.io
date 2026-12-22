@@ -1,0 +1,62 @@
+# The names that 2.0.0 renamed to follow the lowercase rule are gone, with no alias: a program that still uses
+# one fails loudly at the call instead of reaching a different behaviour. Each old name is tried once; the new
+# name next to it must work.
+var io = import("io")
+var crypto = import("crypto")
+var string = import("string")
+var tee = import("tee")
+var random = import("random")
+var net = import("net")
+var complex = import("complex")
+var matrix = import("matrix")
+var tensor = import("tensor")
+
+var attempt = Function(label, f):
+    try:
+        discard f()
+        io.print(label, "-> no error")
+    catch as e:
+        io.print(label, "->", e)
+
+# .compare tolerances: rel_tol / abs_tol are reltol / abstol on every numeric type
+attempt("Float rel_tol", Function(): return (1.0).compare(1.1, rel_tol = 0.5))
+attempt("Integer abs_tol", Function(): return (1).compare(2, abs_tol = 1.0))
+attempt("Complex rel_tol", Function(): return complex.Complex(1.0, 0.0).compare(complex.Complex(1.0, 0.0), rel_tol = 0.1))
+attempt("Matrix abs_tol", Function(): return matrix.identity(2).compare(matrix.identity(2), abs_tol = 0.1))
+attempt("Tensor abs_tol", Function(): return tensor.zeros([2]).compare(tensor.zeros([2]), abs_tol = 0.1))
+io.print((1.0).compare(1.1, reltol = 0.5), (1).compare(2, abstol = 1.0),
+         complex.Complex(1.0, 0.0).compare(complex.Complex(1.0, 1e-12), reltol = 0.1),
+         matrix.identity(2).compare(matrix.identity(2), abstol = 0.1), tensor.zeros([2]).compare(tensor.zeros([2]), abstol = 0.1))
+
+# crypto keywords: the keyword is checked before the key is read, so this runs the same without OpenSSL
+attempt("crypto private_pem", Function(): return crypto.rsasign(private_pem = "k", message = "m"))
+attempt("crypto public_pem", Function(): return crypto.rsaencrypt(public_pem = "k", data = "d"))
+
+# string constants
+attempt("string.ascii_lowercase", Function(): return string.ascii_lowercase)
+attempt("string.ascii_uppercase", Function(): return string.ascii_uppercase)
+attempt("string.ascii_letters", Function(): return string.ascii_letters)
+io.print(string.lowercase, string.uppercase, len(string.letters))
+
+# tee context managers
+attempt("tee.tee_stdout", Function(): return tee.tee_stdout(io.BytesIO()))
+attempt("tee.tee_stderr", Function(): return tee.tee_stderr(io.BytesIO()))
+io.print(type(tee.stdout(io.BytesIO())), type(tee.stderr(io.BytesIO())))
+
+# random generator names
+attempt("generator mersenne_twister", Function(): return random.Random(1, generator = "mersenne_twister"))
+attempt("generator mt19937_64", Function(): return random.Random(1, generator = "mt19937_64"))
+io.print(random.Random(1, generator = "mersennetwister").generator, random.Random(1, generator = "mt19937").generator)
+attempt("saved state mersenne_twister", Function(): return random.Random(1)._setstate_("mersenne_twister:0"))
+
+# io's original streams
+attempt("io.__stdout__", Function(): return io.__stdout__)
+attempt("io.__stderr__", Function(): return io.__stderr__)
+attempt("io.__stdin__", Function(): return io.__stdin__)
+io.print(io.originalstdout, io.originalstderr, io.originalstdin)
+
+# net.Session verb methods: opts is options, as in the module functions (the URL is never contacted: the
+# keyword is rejected first)
+var s = net.Session()
+attempt("Session.get opts", Function(): return s.get("http://127.0.0.1:9/", opts = {}))
+attempt("Session.request opts", Function(): return s.request("GET", "http://127.0.0.1:9/", opts = {}))

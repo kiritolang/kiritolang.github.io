@@ -10,7 +10,7 @@ var same = Function(got, want) -> Bool:
         return math.isnan(got)
     if got == want and math.copysign(1.0, got) != math.copysign(1.0, want):
         return False
-    return got.compare(want, rel_tol = 1e-14, abs_tol = 1e-300)
+    return got.compare(want, reltol = 1e-14, abstol = 1e-300)
 var expect = Function(name, f, z, want):
     var r = None
     try:

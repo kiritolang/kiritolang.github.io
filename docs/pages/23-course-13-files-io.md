@@ -147,7 +147,7 @@ var capture = io.BytesIO()
 io.stdout = capture                # redirect stdout
 io.print("this is captured")
 io.print("so is this")
-io.stdout = io.__stdout__          # restore the original (kept safe here)
+io.stdout = io.originalstdout          # restore the original (kept safe here)
 
 io.print("back to the screen")     # => back to the screen
 io.print("captured was:", capture.getvalue())   # => captured was: this is captured / so is this

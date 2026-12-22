@@ -97,7 +97,7 @@ public:
     bool equals(const ObjectArena&, const Object& other) const override {
         // Whole-tensor `==` is EXACT (same shape, every element bit-equal), like scalar Float ==.
         // Naturally NaN-aware (NaN != NaN). Tensors hold computed floats, so for a tolerant compare
-        // (a solve/inv result vs its literal) use the `.compare(other, rel_tol, abs_tol)` method.
+        // (a solve/inv result vs its literal) use the `.compare(other, reltol, abstol)` method.
         const auto* o = dynamic_cast<const TensorVal*>(&other);
         if (!o || o->shape() != shape()) return false;
         for (std::size_t i = 0; i < size(); ++i)
@@ -107,7 +107,7 @@ public:
     std::vector<std::string> inspectMembers() const override {
         return {"shape() -> List", "ndim() -> Integer", "size() -> Integer", "dtype() -> String",
                 "item() -> Number", "tolist() -> List",
-                "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
+                "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool",
                 "reshape(shape) -> Tensor", "transpose() -> Tensor", "permute(axes) -> Tensor",
                 "flatten() -> Tensor", "apply(fn) -> Tensor", "astype(dtype) -> Tensor",
                 "matmul(other) -> Tensor", "dot(other) -> Number",
@@ -1875,7 +1875,7 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         if (ax < 0 || ax >= nd) throw KiritoError("axis out of range");
         return ax;                                  // always a valid 0..nd-1 once an axis is given
     };
-    // compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool — tolerant whole-tensor comparison (same
+    // compare(other, reltol=1e-9, abstol=0.0) -> Bool — tolerant whole-tensor comparison (same
     // shape + every element within tolerance), since `==` is now exact. Signatured for
     // keyword args/defaults + inspect.
     if (name == "compare") {

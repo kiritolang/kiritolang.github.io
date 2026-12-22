@@ -145,9 +145,9 @@ ok(throws(Function(): return st.quantiles([1, 2], 0)), "quantiles n<1 throws")
 
 # ============================================================ string
 var sm = import("string")
-ok(sm.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz", "ascii_lowercase")
-ok(sm.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ascii_uppercase")
-ok(len(sm.ascii_letters) == 52, "ascii_letters is lower+upper")
+ok(sm.lowercase == "abcdefghijklmnopqrstuvwxyz", "lowercase")
+ok(sm.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "uppercase")
+ok(len(sm.letters) == 52, "letters is lower+upper")
 ok(sm.digits == "0123456789", "digits")
 ok(sm.hexdigits == "0123456789abcdefABCDEF", "hexdigits")
 ok(sm.octdigits == "01234567", "octdigits")
@@ -325,24 +325,24 @@ ok(sink.getvalue() == "z" and len(pure.streams()) == 1, "Tee with None primary i
 discard T.flush()
 discard T.close()
 ok(True, "Tee flush/close are no-throw")
-# tee_stdout: redirect the real stdout to a buffer first so nothing leaks to the console.
+# tee.stdout: redirect the real stdout to a buffer first so nothing leaks to the console.
 var realout = io.stdout
 var console = io.BytesIO()
 io.stdout = console
 var teelog = io.BytesIO()
-with tee.tee_stdout(teelog):
+with tee.stdout(teelog):
     io.print("teed")
 io.stdout = realout
-ok(teelog.getvalue().strip() == "teed", "tee_stdout copies output to the log")
-ok(console.getvalue().strip() == "teed", "tee_stdout still writes to the original stdout")
+ok(teelog.getvalue().strip() == "teed", "tee.stdout copies output to the log")
+ok(console.getvalue().strip() == "teed", "tee.stdout still writes to the original stdout")
 var realerr = io.stderr
 var econsole = io.BytesIO()
 io.stderr = econsole
 var elog = io.BytesIO()
-with tee.tee_stderr(elog):
+with tee.stderr(elog):
     io.eprint("errline")
 io.stderr = realerr
-ok(elog.getvalue().strip() == "errline", "tee_stderr copies stderr to the log")
+ok(elog.getvalue().strip() == "errline", "tee.stderr copies stderr to the log")
 
 # ============================================================ arg
 var arg = import("arg")

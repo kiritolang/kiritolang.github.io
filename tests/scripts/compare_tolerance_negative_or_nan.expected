@@ -1,10 +1,10 @@
-(5).compare(5, rel_tol = -1.0) => ERR compare() rel_tol and abs_tol must be non-negative, got -1.0 and 0.0
-(5).compare(6, abs_tol = -1.0) => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1.0
-(5.0).compare(5.0, nan) positional => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
-(5).compare(6, abs_tol = nan) => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and nan
-(5).compare(5, rel_tol = 'x') => ERR compare() rel_tol and abs_tol must be numbers
-(5).compare(5, rel_tol = -0.0) => True
-(5).compare(6, abs_tol = inf) => True
-(5).compare(6, abs_tol = 1.0) => True
-(5).compare(6, abs_tol = 0.5) => False
-(5).compare(6, abs_tol = 1) => True
+(5).compare(5, reltol = -1.0) => ERR compare() reltol and abstol must be non-negative, got -1.0 and 0.0
+(5).compare(6, abstol = -1.0) => ERR compare() reltol and abstol must be non-negative, got 1e-09 and -1.0
+(5.0).compare(5.0, nan) positional => ERR compare() reltol and abstol must be non-negative, got nan and 0.0
+(5).compare(6, abstol = nan) => ERR compare() reltol and abstol must be non-negative, got 1e-09 and nan
+(5).compare(5, reltol = 'x') => ERR compare() reltol and abstol must be numbers
+(5).compare(5, reltol = -0.0) => True
+(5).compare(6, abstol = inf) => True
+(5).compare(6, abstol = 1.0) => True
+(5).compare(6, abstol = 0.5) => False
+(5).compare(6, abstol = 1) => True

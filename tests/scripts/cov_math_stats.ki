@@ -430,9 +430,9 @@ assert "heapreplace on empty heap" in emsg(Function(): return heapq.heapreplace(
 # ==================================================================================================
 var r = random.Random(42)
 assert r.generator == "xoshiro"
-assert random.Random(1, "mersenne_twister").generator == "mersenne_twister"
+assert random.Random(1, "mersennetwister").generator == "mersennetwister"
 assert random.Random(1, "xoshiro256").generator == "xoshiro"
-assert random.Random(1, "mt19937_64").generator == "mersenne_twister"
+assert random.Random(1, "mt19937").generator == "mersennetwister"
 assert "unknown generator 'foo'" in emsg(Function(): return random.Random(1, "foo"))
 
 # Same seed -> identical stream (determinism), across every method.

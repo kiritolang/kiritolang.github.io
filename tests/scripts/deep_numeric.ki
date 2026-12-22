@@ -273,10 +273,10 @@ check(approx(C.pow(C.of(-8, 0), C.of(1.0 / 3, 0)).im, 1.7320508075688772))  # pr
 n = n + 3
 
 # Complex `==` is EXACT now, so 1e-10 != 0 (no tolerance); iszero() (magnitude < 1e-10) also says no;
-# the tolerant `.compare(abs_tol=...)` is how you ask "approximately zero".
+# the tolerant `.compare(abstol=...)` is how you ask "approximately zero".
 check((C.of(0.0000000001, 0) == C.zero) == False)        # 1e-10: NOT equal under exact ==
 check(C.of(0.0000000001, 0).iszero() == False)          # iszero() also says no
-check(C.of(0.0000000001, 0).compare(C.zero, abs_tol = 0.001) == True)   # but .compare with tolerance does
+check(C.of(0.0000000001, 0).compare(C.zero, abstol = 0.001) == True)   # but .compare with tolerance does
 n = n + 3
 
 # Complex == real works in BOTH directions; ordering throws; division by zero throws

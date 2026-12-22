@@ -1,5 +1,5 @@
 # A negative or NaN tolerance to `.compare` throws for every type that has the method, as it did for Integer and
-# Float only: Complex, ComplexMatrix, Matrix and Tensor took `rel_tol = -1` and answered True or False. The check
+# Float only: Complex, ComplexMatrix, Matrix and Tensor took `reltol = -1` and answered True or False. The check
 # runs before the shapes are compared, so a bad tolerance is reported even for operands of different shapes. Zero
 # tolerances are exact comparisons, and an Integer tolerance is taken as a number. Expected: the Float wording in
 # docs/pages/12-exceptions.md.
@@ -22,20 +22,20 @@ var pairs = [
 for p in pairs:
     var a = p[1]
     var b = p[2]
-    show(p[0] + " rel_tol = -1", Function(): return a.compare(b, rel_tol = -1))
-    show(p[0] + " abs_tol = -1e-300", Function(): return a.compare(b, abs_tol = -1e-300))
-    show(p[0] + " rel_tol = nan", Function(): return a.compare(b, rel_tol = math.nan))
-    show(p[0] + " abs_tol = -inf, positional", Function(): return a.compare(b, 0.1, -math.inf))
-    show(p[0] + " rel_tol = \"x\"", Function(): return a.compare(b, rel_tol = "x"))
-    show(p[0] + " zero tolerances", Function(): return a.compare(b, rel_tol = 0, abs_tol = 0.0))
+    show(p[0] + " reltol = -1", Function(): return a.compare(b, reltol = -1))
+    show(p[0] + " abstol = -1e-300", Function(): return a.compare(b, abstol = -1e-300))
+    show(p[0] + " reltol = nan", Function(): return a.compare(b, reltol = math.nan))
+    show(p[0] + " abstol = -inf, positional", Function(): return a.compare(b, 0.1, -math.inf))
+    show(p[0] + " reltol = \"x\"", Function(): return a.compare(b, reltol = "x"))
+    show(p[0] + " zero tolerances", Function(): return a.compare(b, reltol = 0, abstol = 0.0))
     show(p[0] + " defaults", Function(): return a.compare(b))
 
-show("Matrix of another shape, bad tolerance", Function(): return matrix.identity(2).compare(matrix.identity(3), abs_tol = -1))
+show("Matrix of another shape, bad tolerance", Function(): return matrix.identity(2).compare(matrix.identity(3), abstol = -1))
 show("Matrix of another shape", Function(): return matrix.identity(2).compare(matrix.identity(3)))
-show("Tensor of another shape, bad tolerance", Function(): return T.ones([2]).compare(T.ones([3]), rel_tol = -2))
-show("ComplexMatrix of another shape, bad tolerance", Function(): return cx.Matrix([[1]]).compare(cx.Matrix([[1, 2]]), rel_tol = math.nan))
-show("wrong other is reported first", Function(): return matrix.identity(2).compare(5, rel_tol = -1))
-show("Complex within abs_tol", Function(): return cx.of(1, 0).compare(cx.of(1, 0.001), abs_tol = 0.01))
-show("Complex outside abs_tol", Function(): return cx.of(1, 0).compare(cx.of(1, 0.1), abs_tol = 0.01))
-show("Matrix within rel_tol", Function(): return matrix.Matrix([[100.0]]).compare(matrix.Matrix([[100.5]]), rel_tol = 0.01))
-show("Tensor outside rel_tol", Function(): return T.Tensor([100.0]).compare(T.Tensor([102.0]), rel_tol = 0.01))
+show("Tensor of another shape, bad tolerance", Function(): return T.ones([2]).compare(T.ones([3]), reltol = -2))
+show("ComplexMatrix of another shape, bad tolerance", Function(): return cx.Matrix([[1]]).compare(cx.Matrix([[1, 2]]), reltol = math.nan))
+show("wrong other is reported first", Function(): return matrix.identity(2).compare(5, reltol = -1))
+show("Complex within abstol", Function(): return cx.of(1, 0).compare(cx.of(1, 0.001), abstol = 0.01))
+show("Complex outside abstol", Function(): return cx.of(1, 0).compare(cx.of(1, 0.1), abstol = 0.01))
+show("Matrix within reltol", Function(): return matrix.Matrix([[100.0]]).compare(matrix.Matrix([[100.5]]), reltol = 0.01))
+show("Tensor outside reltol", Function(): return T.Tensor([100.0]).compare(T.Tensor([102.0]), reltol = 0.01))

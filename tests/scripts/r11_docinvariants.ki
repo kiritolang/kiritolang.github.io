@@ -220,7 +220,7 @@ assert (0.0 == -0.0) == True, "0.0 == -0.0"
 # But .compare is tolerant
 assert (0.1 + 0.2).compare(0.3) == True, ".compare tolerates rounding"
 assert (1.0).compare(1.5) == False, ".compare rejects big diff"
-assert (1.0).compare(1.5, abs_tol = 1.0) == True, ".compare abs_tol widens"
+assert (1.0).compare(1.5, abstol = 1.0) == True, ".compare abstol widens"
 
 # ---------------------------------------------------------------------------
 # Format: numeric-only flags on String presentation are REJECTED (recent fix).

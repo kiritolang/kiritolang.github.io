@@ -37,11 +37,11 @@ var mk_stream = Function(seed, gen):
         out.append(g.randrange(1, 100, 3))
     return out
 assert mk_stream(42, "xoshiro") == mk_stream(42, "xoshiro"), "two Random(42) xoshiro -> identical mixed stream"
-assert mk_stream(42, "mersenne_twister") == mk_stream(42, "mersenne_twister"), "two Random(42) mt -> identical mixed stream"
+assert mk_stream(42, "mersennetwister") == mk_stream(42, "mersennetwister"), "two Random(42) mt -> identical mixed stream"
 # Different seeds diverge.
 assert mk_stream(42, "xoshiro") != mk_stream(43, "xoshiro"), "different seed -> different stream"
 # SAME seed, DIFFERENT engine -> different stream (independent engines).
-assert mk_stream(42, "xoshiro") != mk_stream(42, "mersenne_twister"), "same seed, different engine -> different stream"
+assert mk_stream(42, "xoshiro") != mk_stream(42, "mersennetwister"), "same seed, different engine -> different stream"
 # choice / choices / sample / shuffle are also reproducible under a fixed seed.
 var pop = [11, 22, 33, 44, 55, 66, 77]
 assert random.Random(9).choices(pop, 12) == random.Random(9).choices(pop, 12), "choices reproducible"
@@ -210,22 +210,22 @@ assert raises_msg(Function(): return r.shuffle({1: 2}), "requires a List"), "shu
 
 # ============================================================ constructor / generator kwarg / attr
 assert random.Random(0).generator == "xoshiro", "default engine xoshiro"
-assert random.Random(0, generator = "mersenne_twister").generator == "mersenne_twister", "mt kwarg"
+assert random.Random(0, generator = "mersennetwister").generator == "mersennetwister", "mt kwarg"
 assert random.Random(0, generator = "xoshiro256").generator == "xoshiro", "xoshiro256 alias"
-assert random.Random(0, generator = "mt19937_64").generator == "mersenne_twister", "mt19937_64 alias"
+assert random.Random(0, generator = "mt19937").generator == "mersennetwister", "mt19937 alias"
 assert type(random.Random()) == "Random", "unseeded Random constructs"
 assert raises_msg(Function(): return random.Random(0, generator = "bogus"), "unknown generator"), "unknown generator raises"
 assert raises(Function(): return random.Random(0, generator = "XOSHIRO")), "generator name is case-sensitive"
 assert raises(Function(): return random.Random(1.5)), "float seed rejected"
 # generator attribute is read-only.
-assert raises(Function(): random.Random(0).generator = "mersenne_twister"), "generator is read-only"
+assert raises(Function(): random.Random(0).generator = "mersennetwister"), "generator is read-only"
 # .seed(a) reseeds the CURRENT engine (does not switch kind) and reproduces the stream.
-var gs = random.Random(1, generator = "mersenne_twister")
+var gs = random.Random(1, generator = "mersennetwister")
 gs.seed(123)
 var d1 = gs.randint(0, 1000000000)
 gs.seed(123)
 assert gs.randint(0, 1000000000) == d1, "seed() reseeds to reproduce"
-assert gs.generator == "mersenne_twister", "seed() keeps engine kind"
+assert gs.generator == "mersennetwister", "seed() keeps engine kind"
 assert raises(Function(): return random.Random(0).seed()), "seed() no-arg raises"
 assert raises(Function(): return random.Random(0).seed(1.5)), "seed() float rejected"
 
@@ -250,11 +250,11 @@ var continuation_ok = Function(gen, save, load):
     return expected == got
 # serialize (text)
 assert continuation_ok("xoshiro", Function(x): return serialize.dumps(x), Function(s): return serialize.loads(s)), "xoshiro serialize continues exact stream"
-assert continuation_ok("mersenne_twister", Function(x): return serialize.dumps(x), Function(s): return serialize.loads(s)), "mt serialize continues exact stream"
+assert continuation_ok("mersennetwister", Function(x): return serialize.dumps(x), Function(s): return serialize.loads(s)), "mt serialize continues exact stream"
 # dump (binary) — snapshot is Bytes
 assert type(dump.dumps(random.Random(1))) == "Bytes", "dump.dumps -> Bytes"
 assert continuation_ok("xoshiro", Function(x): return dump.dumps(x), Function(s): return dump.loads(s)), "xoshiro dump continues exact stream"
-assert continuation_ok("mersenne_twister", Function(x): return dump.dumps(x), Function(s): return dump.loads(s)), "mt dump continues exact stream"
+assert continuation_ok("mersennetwister", Function(x): return dump.dumps(x), Function(s): return dump.loads(s)), "mt dump continues exact stream"
 # manual _getstate_ / _setstate_ onto a differently-seeded, different-engine target
 var advance = random.Random(555)
 for i in range(9):
@@ -262,7 +262,7 @@ for i in range(9):
 var state = advance._getstate_()
 assert type(state) == "String", "_getstate_ -> String"
 assert "xoshiro:" in state, "state string carries the engine-kind prefix"
-var target = random.Random(0, generator = "mersenne_twister")
+var target = random.Random(0, generator = "mersennetwister")
 target._setstate_(state)
 assert target.generator == "xoshiro", "_setstate_ switches engine kind to the saved one"
 var e2 = []
@@ -277,7 +277,7 @@ assert raises_msg(Function(): return random.Random(0)._setstate_(5), "expected t
 assert raises_msg(Function(): return random.Random(0)._setstate_("nocolon"), "missing kind prefix"), "_setstate_ no colon raises"
 assert raises_msg(Function(): return random.Random(0)._setstate_("bogus:123"), "unknown generator"), "_setstate_ unknown kind raises"
 assert raises_msg(Function(): return random.Random(0)._setstate_("xoshiro:not-a-number"), "malformed xoshiro"), "_setstate_ malformed xoshiro raises"
-assert raises_msg(Function(): return random.Random(0)._setstate_("mersenne_twister:xyz"), "malformed mt19937_64"), "_setstate_ malformed mt raises"
+assert raises_msg(Function(): return random.Random(0)._setstate_("mersennetwister:xyz"), "malformed mt19937"), "_setstate_ malformed mt raises"
 
 # ============================================================ inspect surface
 var members = inspect(r)

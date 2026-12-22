@@ -312,7 +312,7 @@ var redir = io.BytesIO()
 io.stdout = redir
 io.print("this is captured")
 io.print("so is this")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 ok(redir.getvalue() == "this is captured\nso is this\n", "io.stdout rebind captures output")
 
 # ---- Lesson 14: json dumps/loads + indent; collections.Counter ----
@@ -466,7 +466,7 @@ discard ph.positional("name")
 discard ph.option("count", 1)
 io.stdout = helpcap
 var hopts = ph.parse(["--help"])
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 ok(hopts == None, "--help returns None")
 ok(helpcap.getvalue().startswith("usage:"), "--help prints usage")
 
@@ -510,7 +510,7 @@ ok(String(m.vector([1, 2, 3]).apply(Function(x): return x * 10)) == "[[10.0, 20.
 var C = import("complex")
 ok(String(C.of(re = 1, im = 2)) == "1.0+2.0i", "complex keyword constructor")
 var euler = C.exp(C.of(0, import("math").pi))    # complex has no pi; use math.pi (single source of truth)
-ok(euler.re.compare(-1.0, abs_tol = 1e-9) and euler.im.compare(0.0, abs_tol = 1e-9), "Euler identity ~ -1")
+ok(euler.re.compare(-1.0, abstol = 1e-9) and euler.im.compare(0.0, abstol = 1e-9), "Euler identity ~ -1")
 var Mc4 = C.Matrix([[C.of(1, 1), C.of(2, 0)], [C.of(0, 1), C.of(1, -1)]])
 ok(String(Mc4.hermitian()) == "[[1.0-1.0i, 0.0-1.0i], [2.0-0.0i, 1.0+1.0i]]", "complex hermitian")
 ok(String(Mc4.apply(Function(z): return C.conjugate(z))) == "[[1.0-1.0i, 2.0-0.0i], [0.0-1.0i, 1.0+1.0i]]", "complex matrix apply conjugate")
@@ -580,7 +580,7 @@ while gstep < 600:
     w5.requiresgrad(True)
     b5.requiresgrad(True)
     gstep = gstep + 1
-ok(w5[0, 0].compare(2.0, abs_tol = 0.01) and b5[0, 0].compare(1.0, abs_tol = 0.01), "autograd fits y = 2x + 1")
+ok(w5[0, 0].compare(2.0, abstol = 0.01) and b5[0, 0].compare(1.0, abstol = 0.01), "autograd fits y = 2x + 1")
 
 # ---- Bonus 5: detach / nograd disable tracking; complex tensor conj ----
 var wgt = T.Tensor([1.0, 2.0], requiresgrad = True)

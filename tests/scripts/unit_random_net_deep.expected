@@ -11,7 +11,7 @@ choice expects an iterable, got 'Integer'
 choice from empty sequence
 choices: k too large
 randrange() takes at most 3 positional argument(s) but 4 given
-mersenne_twister
+mersennetwister
 True
 True
 True

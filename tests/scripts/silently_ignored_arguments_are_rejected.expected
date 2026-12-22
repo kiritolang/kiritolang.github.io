@@ -14,9 +14,9 @@ max: key only rejected: max() takes at least 1 positional argument(s) but 0 give
 Bytes: List with encoding rejected: Bytes(): an encoding applies only to a String, got List
 Bytes: Integer with encoding rejected: Bytes(): an encoding applies only to a String, got Integer
 Bytes: Bytes with encoding rejected: Bytes(): an encoding applies only to a String, got Bytes
-compare: negative rel_tol rejected: compare() rel_tol and abs_tol must be non-negative, got -1.0 and 0.0
-compare: negative abs_tol rejected: compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1.0
-compare: Integer negative abs_tol rejected: compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -0.5
+compare: negative reltol rejected: compare() reltol and abstol must be non-negative, got -1.0 and 0.0
+compare: negative abstol rejected: compare() reltol and abstol must be non-negative, got 1e-09 and -1.0
+compare: Integer negative abstol rejected: compare() reltol and abstol must be non-negative, got 1e-09 and -0.5
 format: # with f rejected: format: alternate form '#' needs type b, o, x or X, not 'f'
 format: # with g rejected: format: alternate form '#' needs type b, o, x or X, not 'g'
 format: # with e rejected: format: alternate form '#' needs type b, o, x or X, not 'e'

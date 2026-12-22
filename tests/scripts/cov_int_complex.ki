@@ -409,7 +409,7 @@ var m2 = complex.Matrix([[complex.real(1), complex.real(2)], [complex.real(3), c
 assert m2.determinant() == complex.of(-2, 0)
 assert String(m2.trace()) == "5.0+0.0i"
 assert String(m2.inverse()) == "[[-2.0+0.0i, 1.0+0.0i], [1.5+0.0i, -0.5+0.0i]]"
-assert (m2 * m2.inverse()).compare(complex.identity(2), 1e-9, 1e-9)  # abs_tol for near-zero off-diagonal
+assert (m2 * m2.inverse()).compare(complex.identity(2), 1e-9, 1e-9)  # abstol for near-zero off-diagonal
 
 # equality (exact) + compare (tolerant)
 assert (m2 == m2) == True

@@ -205,9 +205,9 @@ class Complex:
     var phase = argument
     var norm2 = Function(self): return self.re * self.re + self.im * self.im
     var iszero = Function(self): return self.norm2() < 1e-20
-    var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool:
+    var compare = Function(self, other, reltol : Float = 1e-9, abstol : Float = 0.0) -> Bool:
         var theirs = coerce(other, "compare")
-        var tolerance = _args.tolerances(rel_tol, abs_tol)
+        var tolerance = _args.tolerances(reltol, abstol)
         return close(self, theirs, tolerance[0], tolerance[1])
     var _getstate_ = Function(self): return [self.re, self.im]
     var _setstate_ = Function(self, state):
@@ -217,7 +217,7 @@ class Complex:
         self.re = _args.number(items[0], "re")
         self.im = _args.number(items[1], "im")
     var _inspectmembers_ = Function(self):
-        return ["re: Float", "real: Float", "im: Float", "imag: Float", "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
+        return ["re: Float", "real: Float", "im: Float", "imag: Float", "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool",
             "conjugate() -> Complex", "modulus() -> Float", "magnitude() -> Float", "abs() -> Float", "argument() -> Float",
             "arg() -> Float", "phase() -> Float", "norm2() -> Float", "iszero() -> Bool"]
 var _text = Function(re, im): return String(re) + ("" if String(im).startswith("-") else "+") + String(im) + "i"
@@ -252,7 +252,7 @@ class ComplexMatrix(_dense.Dense):
     var norm = Function(self): return _libm.sqrt(sum(map(norm2, self._data), 0.0))
     var _inspectmembers_ = Function(self):
         return ["rows() -> Integer", "cols() -> Integer", "shape() -> List",
-            "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "get(row, col) -> Complex", "set(row, col, value)",
+            "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool", "get(row, col) -> Complex", "set(row, col, value)",
             "row(i) -> List", "transpose() -> ComplexMatrix", "conjugate() -> ComplexMatrix",
             "hermitian() -> ComplexMatrix", "conjugatetranspose() -> ComplexMatrix", "determinant() -> Complex", "inverse() -> ComplexMatrix", "trace() -> Complex",
             "apply(fn) -> ComplexMatrix", "dot(other) -> Complex", "cross(other) -> ComplexMatrix", "norm() -> Float"]

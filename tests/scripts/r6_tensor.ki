@@ -29,7 +29,7 @@ var throws = Function(thunk) -> Bool:
 
 # tolerant whole-tensor compare against a literal nested list (abs tol; handles exact-zero targets).
 var teq = Function(t, lst) -> Bool:
-    return t.compare(T.Tensor(lst), abs_tol = 0.000000001)
+    return t.compare(T.Tensor(lst), abstol = 0.000000001)
 
 # =================================================================================================
 # 1. Construction + attributes (shape/ndim/size/dtype) across ranks 0..3
@@ -347,8 +347,8 @@ ok(throws(Function(): return T.Tensor([1.0, 2.0]).item()), "item non-scalar thro
 var M = T.Tensor([[4, 3], [6, 3]])
 ok(T.det(M).compare(-6.0), "det")
 ok(T.trace(M).compare(7.0), "trace")
-ok(T.inv(M).matmul(M).compare(T.eye(2), abs_tol = 1e-9), "inv: M^-1 M == I")
-ok(T.solve(M, T.Tensor([[1], [1]])).compare(T.Tensor([[0.0], [0.3333333333333333]]), abs_tol = 1e-9), "solve")
+ok(T.inv(M).matmul(M).compare(T.eye(2), abstol = 1e-9), "inv: M^-1 M == I")
+ok(T.solve(M, T.Tensor([[1], [1]])).compare(T.Tensor([[0.0], [0.3333333333333333]]), abstol = 1e-9), "solve")
 ok(T.norm(T.Tensor([3, 4])).compare(5.0), "norm default (2)")
 ok(T.norm(T.Tensor([3, -4]), 1).compare(7.0), "norm ord=1")
 ok(T.norm(T.Tensor([0, 3, 0, 4]), 0).compare(2.0), "norm ord=0 (count nonzero)")

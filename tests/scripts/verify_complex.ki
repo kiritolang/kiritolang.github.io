@@ -27,8 +27,8 @@ assert z.real == 3.0 and z.imag == 4.0, "real/imag aliases"
 assert c.Complex(5) == c.of(5, 0) and c.Complex(5).im == 0.0, "Complex(re) default im=0"
 assert c.of(1, 2) == c.Complex(1, 2), "of(re,im)"
 assert c.real(7) == c.Complex(7, 0) and c.real(7).im == 0.0, "real(re) on the real axis"
-assert c.polar(2, 0).compare(c.of(2, 0), abs_tol = 1e-12), "polar(r,0) == r"
-assert c.polar(1, math.pi / 2).compare(c.i, abs_tol = 1e-12), "polar(1, pi/2) ~ i"
+assert c.polar(2, 0).compare(c.of(2, 0), abstol = 1e-12), "polar(r,0) == r"
+assert c.polar(1, math.pi / 2).compare(c.i, abstol = 1e-12), "polar(1, pi/2) ~ i"
 # constants
 assert c.zero == c.Complex(0, 0) and c.one == c.Complex(1, 0) and c.i == c.Complex(0, 1), "constants zero/one/i"
 assert c.i.re == 0.0 and c.i.im == 1.0, "i is 0+1i"
@@ -47,7 +47,7 @@ assert c.i ** c.real(2) == -c.one, "i**2 == -1"
 assert c.of(1, 1) ** c.real(2) == c.of(0, 2), "(1+i)**2 == 2i"
 assert c.of(2, 0) ** c.real(10) == c.of(1024, 0), "(2)**10 == 1024"
 # a fractional exponent takes the transcendental path
-assert (c.of(4, 0) ** c.real(0.5)).compare(c.of(2, 0), rel_tol = 1e-14), "4**0.5 ~ 2"
+assert (c.of(4, 0) ** c.real(0.5)).compare(c.of(2, 0), reltol = 1e-14), "4**0.5 ~ 2"
 
 # reals coerce to the real axis (Complex must be the LEFT operand)
 assert c.of(1, 2) + 3 == c.of(4, 2), "Complex + Integer coerces"
@@ -78,25 +78,25 @@ assert not c.Complex(1e-6, 0).iszero(), "iszero False above tolerance"
 assert not c.one.iszero() and not c.i.iszero(), "iszero False for one/i"
 
 # ============================================================ analytic set (tolerant compare)
-assert c.exp(c.zero).compare(c.one, abs_tol = 1e-12), "exp(0) = 1"
-assert c.log(c.one).compare(c.zero, abs_tol = 1e-12), "log(1) = 0"
-assert c.sqrt(c.real(-1)).compare(c.i, abs_tol = 1e-12), "sqrt(-1) = i (defined off the real axis)"
-assert c.log(c.real(-1)).compare(c.of(0, math.pi), abs_tol = 1e-12), "log(-1) = i*pi"
-assert c.log10(c.real(100)).compare(c.of(2, 0), abs_tol = 1e-12), "log10(100) = 2"
-assert c.cbrt(c.of(8, 0)).compare(c.of(2, 0), abs_tol = 1e-12), "cbrt(8) = 2"
-assert c.pow(c.of(2, 0), c.of(3, 0)).compare(c.of(8, 0), abs_tol = 1e-9), "pow(2,3) = 8"
+assert c.exp(c.zero).compare(c.one, abstol = 1e-12), "exp(0) = 1"
+assert c.log(c.one).compare(c.zero, abstol = 1e-12), "log(1) = 0"
+assert c.sqrt(c.real(-1)).compare(c.i, abstol = 1e-12), "sqrt(-1) = i (defined off the real axis)"
+assert c.log(c.real(-1)).compare(c.of(0, math.pi), abstol = 1e-12), "log(-1) = i*pi"
+assert c.log10(c.real(100)).compare(c.of(2, 0), abstol = 1e-12), "log10(100) = 2"
+assert c.cbrt(c.of(8, 0)).compare(c.of(2, 0), abstol = 1e-12), "cbrt(8) = 2"
+assert c.pow(c.of(2, 0), c.of(3, 0)).compare(c.of(8, 0), abstol = 1e-9), "pow(2,3) = 8"
 # analytic functions accept a plain number too, and are valid off the usual real domain
-assert c.sqrt(-4).compare(c.of(0, 2), abs_tol = 1e-12), "sqrt(-4) = 2i (real arg coerced)"
+assert c.sqrt(-4).compare(c.of(0, 2), abstol = 1e-12), "sqrt(-4) = 2i (real arg coerced)"
 assert c.asin(c.of(2, 0)).compare(c.asin(c.of(2, 0))), "asin(2) is valid (no domain throw)"
 assert c.acosh(c.zero).compare(c.acosh(c.zero)), "acosh(0) is valid (no domain throw)"
 # trig/hyperbolic sanity
-assert c.sin(c.zero).compare(c.zero, abs_tol = 1e-12) and c.cos(c.zero).compare(c.one, abs_tol = 1e-12), "sin(0)=0, cos(0)=1"
-assert c.tanh(c.zero).compare(c.zero, abs_tol = 1e-12), "tanh(0)=0"
+assert c.sin(c.zero).compare(c.zero, abstol = 1e-12) and c.cos(c.zero).compare(c.one, abstol = 1e-12), "sin(0)=0, cos(0)=1"
+assert c.tanh(c.zero).compare(c.zero, abstol = 1e-12), "tanh(0)=0"
 
 # ============================================================ compare vs exact ==
 assert c.of(1, 2) == c.of(1, 2), "== identical"
 assert not (c.of(1, 2) == c.of(1, 2.0000001)), "== exact (tiny perturbation not equal)"
-assert c.of(1, 2).compare(c.of(1, 2.0000000001)), "compare tolerant within rel_tol"
+assert c.of(1, 2).compare(c.of(1, 2.0000000001)), "compare tolerant within reltol"
 assert not c.of(1, 2).compare(c.of(1, 3)), "compare distinguishes real difference"
 
 # ============================================================ complex Matrix
@@ -130,10 +130,10 @@ assert CM.conjugate() == c.Matrix([[c.of(1, -2), c.of(3, -4)]]), "cm conjugate (
 assert CM.hermitian() == c.Matrix([[c.of(1, -2)], [c.of(3, -4)]]), "cm hermitian (conjugate transpose)"
 assert CM.conjugatetranspose() == CM.hermitian(), "cm conjugatetranspose alias"
 # determinant / inverse / trace
-assert c.Matrix([[c.of(1, 0), c.of(2, 0)], [c.of(3, 0), c.of(4, 0)]]).determinant().compare(c.real(-2), abs_tol = 1e-9), "cm determinant (Gaussian)"
+assert c.Matrix([[c.of(1, 0), c.of(2, 0)], [c.of(3, 0), c.of(4, 0)]]).determinant().compare(c.real(-2), abstol = 1e-9), "cm determinant (Gaussian)"
 assert c.Matrix([[c.i, c.zero], [c.zero, c.i]]).trace() == c.of(0, 2), "cm trace = 2i"
 var CA = c.Matrix([[c.of(4, 0), c.of(7, 0)], [c.of(2, 0), c.of(6, 0)]])
-assert (CA * CA.inverse()).compare(c.identity(2), abs_tol = 1e-9), "cm inverse: A * A^-1 ~ I (Gauss-Jordan)"
+assert (CA * CA.inverse()).compare(c.identity(2), abstol = 1e-9), "cm inverse: A * A^-1 ~ I (Gauss-Jordan)"
 # apply
 assert M.apply(Function(x): return x.conjugate()) == M.conjugate(), "cm apply (conjugate each)"
 # == exact / compare

@@ -349,7 +349,7 @@ var builtinInspect = Function(St, a, k):
     if kind == values.FUNCTION:
         return variadicLine(v.code.name) if v.code.variadic else signature(v.code.name if v.code.native else "function", v)
     if kind == values.BOUND and v.name == "compare" and v.receiver.cls.native:
-        return "compare(other, rel_tol: Float = 1e-09, abs_tol: Float = 0.0) -> Bool"
+        return "compare(other, reltol: Float = 1e-09, abstol: Float = 0.0) -> Bool"
     if kind == values.BOUND or kind == methods.HOST_METHOD:
         return v.name + "(...)  [native]"
     if kind == values.MODULE:
@@ -372,8 +372,8 @@ var builtinInspect = Function(St, a, k):
 var OBJECT_TYPES = Set(["Bytes", "File", "BytesIO", "StdStream"])
 var VALUE_MEMBERS = {
     "Bytes": ["apply(fn) -> Bytes", "decode(encoding) -> String", "hex() -> String"],
-    "Integer": ["compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool"],
-    "Float": ["compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool"],
+    "Integer": ["compare(other, reltol = 1e-09, abstol = 0.0) -> Bool"],
+    "Float": ["compare(other, reltol = 1e-09, abstol = 0.0) -> Bool"],
     "List": ["append(item)", "pop(index) -> item", "insert(index, item)", "remove(value)",
         "index(value, start, end) -> Integer", "count(value) -> Integer", "extend(iterable)",
         "reverse()", "sort(key = None, reverse = False)", "apply(fn) -> List", "copy() -> List", "clear()"],

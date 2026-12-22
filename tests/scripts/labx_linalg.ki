@@ -45,7 +45,7 @@ assert m.identity(0).shape() == [0, 0], "0x0 identity edge"
 assert m.Matrix(0, 0).determinant() == 1.0, "det of empty matrix is 1 (convention)"
 
 # inverse correctness via compare (NOT exact float text); exact == catches roundoff -> False
-assert (A * A.inverse()).compare(m.identity(2), abs_tol = 1e-9), "A*inv ~= I"
+assert (A * A.inverse()).compare(m.identity(2), abstol = 1e-9), "A*inv ~= I"
 assert (A * A.inverse() == m.identity(2)) == False, "exact == is False (roundoff)"
 
 # ------- singular matrix: determinant reports 0.0, inverse THROWS "singular"
@@ -93,7 +93,7 @@ assert C.zero == C.of(0, 0) and C.one == C.of(1, 0) and C.i == C.of(0, 1), "cons
 assert (z * C.i).compare(C.of(-4, 3)), "z*i"
 assert C.sqrt(C.of(-1, 0)).compare(C.i), "sqrt(-1)==i"
 assert C.log(C.of(-1, 0)).compare(C.of(0, math.pi)), "log(-1)==i*pi (valid, no throw)"
-assert C.exp(C.of(0, math.pi)).compare(C.of(-1, 0), abs_tol = 1e-9), "euler"
+assert C.exp(C.of(0, math.pi)).compare(C.of(-1, 0), abstol = 1e-9), "euler"
 
 # valid-but-extreme analytic inputs must NOT throw (only true singularities do)
 assert raises(Function(): return C.asin(C.of(2, 0))) == False, "asin(2) is valid"
@@ -138,7 +138,7 @@ assert raises(Function(): return 2 + C.i), "number-left arithmetic unsupported"
 # =============================================================== complex matrices
 var M = C.Matrix([[C.of(1, 1), C.of(2, 0)], [C.of(0, 1), C.of(1, -1)]])
 assert M.determinant().compare(C.of(2, -2)), "cm determinant (Gaussian)"
-assert (M * M.inverse()).compare(C.identity(2), abs_tol = 1e-9), "cm inverse"
+assert (M * M.inverse()).compare(C.identity(2), abstol = 1e-9), "cm inverse"
 assert M[0, 1] == C.of(2, 0), "cm element"
 assert M.trace().compare(C.of(2, 0)), "cm trace"
 assert C.identity(2)[0, 0] == C.one, "cm identity"
@@ -168,6 +168,6 @@ assert raises_msg(Function(): return C.identity(2)[5, 0], "out of range"), "cm i
 assert raises_msg(Function(): return C.vector([C.of(1, 0)]).cross(C.vector([C.of(1, 0)])), "3-element"), "cm cross needs 3-vectors"
 # singular complex matrix inverse throws
 assert raises(Function(): return C.Matrix([[C.of(1, 0), C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).inverse()), "cm singular inverse throws"
-assert C.Matrix([[C.of(1, 0), C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).determinant().compare(C.zero, abs_tol = 1e-12), "cm singular det ~0"
+assert C.Matrix([[C.of(1, 0), C.of(2, 0)], [C.of(2, 0), C.of(4, 0)]]).determinant().compare(C.zero, abstol = 1e-12), "cm singular det ~0"
 
 io.print("OK linalg")

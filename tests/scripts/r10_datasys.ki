@@ -163,9 +163,9 @@ discard io.print("redirected")
 var captured = io.stdout.getvalue()
 io.stdout = savedOut
 ok(captured == "redirected\n", "rebound stdout captures print")
-ok(io.stdout == io.__stdout__, "stdout restored equals __stdout__")
-ok(io.stderr == io.__stderr__, "stderr equals __stderr__ originally")
-ok(io.stdin == io.__stdin__, "stdin equals __stdin__ originally")
+ok(io.stdout == io.originalstdout, "stdout restored equals originalstdout")
+ok(io.stderr == io.originalstderr, "stderr equals originalstderr originally")
+ok(io.stdin == io.originalstdin, "stdin equals originalstdin originally")
 # a duck-typed object usable as a stream
 class Sink:
     var _init_ = Function(self):

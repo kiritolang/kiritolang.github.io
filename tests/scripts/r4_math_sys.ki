@@ -292,15 +292,15 @@ note()
 
 # Fixed seed -> byte-stable printed values. Pin the Mersenne-Twister engine so the
 # expected values stay stable regardless of what the default generator is.
-var rd = random.Random(12345, generator = "mersenne_twister")
+var rd = random.Random(12345, generator = "mersennetwister")
 io.print("seeded randint:", rd.randint(1, 1000000), rd.randint(1, 1000000), rd.randint(1, 1000000))
-var rrange = random.Random(12345, generator = "mersenne_twister")
+var rrange = random.Random(12345, generator = "mersennetwister")
 io.print("seeded randrange:", rrange.randrange(0, 100), rrange.randrange(0, 100, 2))
-io.print("seeded choice:", random.Random(777, generator = "mersenne_twister").choice([10, 20, 30, 40, 50]))
+io.print("seeded choice:", random.Random(777, generator = "mersennetwister").choice([10, 20, 30, 40, 50]))
 var shuf = [1, 2, 3, 4, 5, 6, 7, 8]
-random.Random(999, generator = "mersenne_twister").shuffle(shuf)
+random.Random(999, generator = "mersennetwister").shuffle(shuf)
 io.print("seeded shuffle:", shuf)
-io.print("seeded sample:", random.Random(555, generator = "mersenne_twister").sample([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4))
+io.print("seeded sample:", random.Random(555, generator = "mersennetwister").sample([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4))
 
 # seed() reseeds an existing generator to reproduce a stream.
 var rseed = random.Random(1)

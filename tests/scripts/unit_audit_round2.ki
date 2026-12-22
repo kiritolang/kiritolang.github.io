@@ -10,17 +10,17 @@ var math = import("math")
 var json = import("json")
 var enum = import("enum")
 
-# --- numeric .compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool ------------------------------
+# --- numeric .compare(other, reltol=1e-9, abstol=0.0) -> Bool ------------------------------
 io.print((0.1 + 0.2).compare(0.3))         # tolerant: close enough
 io.print(0.1 + 0.2 == 0.3)                 # exact: not bit-equal
 io.print((5).compare(5))                   # Integer receiver
 io.print((5).compare(6))
 io.print((5).compare(5.0))                 # cross-type
-io.print((1.0).compare(1.0000001, abs_tol = 0.001))   # abs_tol kwarg
-io.print((1.0).compare(1.5, abs_tol = 0.001))
-io.print((1000000.0).compare(1000000.1, rel_tol = 1e-3))  # rel_tol kwarg
+io.print((1.0).compare(1.0000001, abstol = 0.001))   # abstol kwarg
+io.print((1.0).compare(1.5, abstol = 0.001))
+io.print((1000000.0).compare(1000000.1, reltol = 1e-3))  # reltol kwarg
 io.print((1.0).compare(other = 1.0))       # first arg by keyword
-io.print(inspect(1.0).find("compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool") >= 0)
+io.print(inspect(1.0).find("compare(other, reltol = 1e-09, abstol = 0.0) -> Bool") >= 0)
 io.print(inspect(5).find("compare(") >= 0)
 try:
     discard (1.0).compare("x")             # non-numeric other
@@ -202,7 +202,7 @@ io.print(import("xml").fromstring("<a>&#65;&#x42;</a>").text)
 io.print(import("complex").of(1.0, 0) == import("complex").of(1.0000000001, 0))
 io.print(import("complex").of(1.0, 0).compare(import("complex").of(1.0000000001, 0)))
 io.print(import("complex").of(1, 2) == import("complex").of(1, 2))
-io.print(import("complex").of(0, 1).compare(import("complex").of(0, 1.0000000001), abs_tol = 1e-6))
+io.print(import("complex").of(0, 1).compare(import("complex").of(0, 1.0000000001), abstol = 1e-6))
 io.print(inspect(import("complex").of(1.0, 1.0)).find("compare(") >= 0)
 # real Matrix
 io.print(import("matrix").Matrix([[1.0]]) == import("matrix").Matrix([[1.0000000001]]))

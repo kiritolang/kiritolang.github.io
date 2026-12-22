@@ -200,7 +200,7 @@ assert complexm.i == complexm.Complex(0, 1), "complex.i constant"
 # cbrt (documented but no test)
 var c8 = complexm.Complex(8, 0)
 var croot = complexm.cbrt(c8)
-assert croot.compare(complexm.Complex(2, 0), abs_tol = 1e-9), "cbrt(8) ≈ 2"
+assert croot.compare(complexm.Complex(2, 0), abstol = 1e-9), "cbrt(8) ≈ 2"
 
 # iszero — tolerant zero (magnitude < 1e-10)
 assert complexm.zero.iszero() == True, "zero.iszero True"
@@ -226,7 +226,7 @@ assert complexm.cosh(czero) == complexm.one, "cosh(0) = 1"
 # asinh(0) = 0
 assert complexm.asinh(czero) == complexm.zero, "asinh(0) = 0"
 # acosh(1) = 0
-assert complexm.acosh(complexm.one).compare(complexm.zero, abs_tol = 1e-9), "acosh(1) = 0"
+assert complexm.acosh(complexm.one).compare(complexm.zero, abstol = 1e-9), "acosh(1) = 0"
 # atanh(0) = 0
 assert complexm.atanh(czero) == complexm.zero, "atanh(0) = 0"
 

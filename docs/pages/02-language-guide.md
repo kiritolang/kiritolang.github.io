@@ -181,7 +181,7 @@ operator: compare `id(a) == id(b)`.
 `<`, `<=`, `>`, `>=`, `==`, `!=` compare two values and yield a `Bool`. `==` and `!=` work between any two values
 (values of unrelated types are unequal); the ordering operators throw on types that have no common order. On
 Floats, `==` is **exact IEEE-754 equality** — `0.1 + 0.2 == 0.3` is `False`. Use
-`.compare(other, rel_tol, abs_tol)` for tolerant comparison; see [Float](types.html#float) for the full contract.
+`.compare(other, reltol, abstol)` for tolerant comparison; see [Float](types.html#float) for the full contract.
 
 Comparisons **do not chain**: Kirito rejects `1 < 2 < 3` when it parses the file (`chained comparison is not
 allowed; connect the conditions with 'and'/'or'`). Write the conjunction, or parenthesize an inner comparison

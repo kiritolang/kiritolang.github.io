@@ -5,7 +5,7 @@
 #               extra positionals go to result["rest"]; option type inferred from default.
 #   xml: fromstring/parse(src)->Element; find/findall/findtext/itertext/get; tostring;
 #        tail="" (empty string) when no tail; lenient (unclosed tags OK, no throw).
-#   tee: Tee(primary, copies=None); tee_stdout/tee_stderr context managers.
+#   tee: Tee(primary, copies=None); tee.stdout/tee.stderr context managers.
 #   semver: valid/parse/clean/compare/diff/inc/sort/rsort/satisfies/validrange/
 #           maxsatisfying/minsatisfying; valid() returns the string or None.
 
@@ -216,20 +216,20 @@ tc.seek(0)
 ok(wb.read() == "line1line2", "tee: writelines writes all lines")
 ok(tc.read() == "line1line2", "tee: writelines copy correct")
 
-# tee_stdout context manager
+# tee.stdout context manager
 var stdout_cap = io.BytesIO()
-with tee.tee_stdout(stdout_cap) as _:
+with tee.stdout(stdout_cap) as _:
     io.print("captured")
 stdout_cap.seek(0)
 var cap_text = stdout_cap.read()
-ok("captured" in cap_text, "tee_stdout: captured print output")
+ok("captured" in cap_text, "tee.stdout: captured print output")
 
-# tee_stderr context manager
+# tee.stderr context manager
 var stderr_cap = io.BytesIO()
-with tee.tee_stderr(stderr_cap) as _:
+with tee.stderr(stderr_cap) as _:
     io.eprint("err_msg")
 stderr_cap.seek(0)
-ok("err_msg" in stderr_cap.read(), "tee_stderr: captured eprint output")
+ok("err_msg" in stderr_cap.read(), "tee.stderr: captured eprint output")
 
 # =========================================================== semver module
 # valid() returns the cleaned string or None

@@ -97,7 +97,7 @@ CHECK_STREAM = "\n".join([
     "    var _init_ = Function(self, id): self.id = id",
     "    var write = Function(self, text):",
     "        io.stdout.write(text)",
-    "        io.__stderr__.write(\"\\x02\" + String(self.id) + \"\\x03\" + text + \"\\x04\")",
+    "        io.originalstderr.write(\"\\x02\" + String(self.id) + \"\\x03\" + text + \"\\x04\")",
     "    var flush = Function(self): io.stdout.flush()",
     "",
 ])

@@ -313,21 +313,21 @@ var orig = io.stdout
 io.stdout = cap
 io.print("captured line")
 io.write("more")
-io.stdout = io.__stdout__                              # restore via the kept original
+io.stdout = io.originalstdout                              # restore via the kept original
 ok(cap.getvalue() == "captured line\nmore", "rebinding io.stdout redirects print/write")
-ok(orig == io.__stdout__, "io.stdout originally was io.__stdout__")
+ok(orig == io.originalstdout, "io.stdout originally was io.originalstdout")
 # rebind to a File, then back
 var LOGP = path.join(DIR, "log.txt")
 io.stdout = io.open(LOGP, "w")
 io.print("to file")
 io.stdout.close()
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 var logr = io.open(LOGP, "r")
 ok(logr.read() == "to file\n", "io.stdout can be rebound to a File")
 logr.close()
 # the __std*__ slots exist and are distinct stream objects
-ok(io.__stdout__ != io.__stderr__, "__stdout__ and __stderr__ are distinct")
-ok(io.__stdin__ != io.__stdout__, "__stdin__ is distinct from __stdout__")
+ok(io.originalstdout != io.originalstderr, "originalstdout and originalstderr are distinct")
+ok(io.originalstdin != io.originalstdout, "originalstdin is distinct from originalstdout")
 
 # ============================================================ duck-typed stream (a user class as stdout)
 class Collector:

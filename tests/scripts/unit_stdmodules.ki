@@ -47,7 +47,7 @@ io.print(String(round(stats.variance([1, 2, 3, 4, 5]), 1)))
 # --- string ---
 io.print(import("string").digits)
 io.print(import("string").capwords("hello WORLD"))
-io.print(len(import("string").ascii_letters))
+io.print(len(import("string").letters))
 
 # --- textwrap ---
 var tw = import("textwrap")

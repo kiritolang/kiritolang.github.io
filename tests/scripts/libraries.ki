@@ -15,7 +15,7 @@ io.print(List(map(Function(x): return x * x, range(5))))
 
 # seeded random is reproducible; pin the historical Mersenne-Twister stream so the
 # expected value stays stable across engine-default changes.
-var rng = random.Random(42, generator = "mersenne_twister")
+var rng = random.Random(42, generator = "mersennetwister")
 io.print(rng.randint(1, 100))
 
 # matrix

@@ -65,7 +65,7 @@ var accountBalances = Function(txs : List) -> Dict:
             bal[p["account"]] = bal.get(p["account"], 0.0) + p["amount"]
     var out = {}
     for k in bal:
-        if not bal[k].compare(0.0, abs_tol = 0.001):
+        if not bal[k].compare(0.0, abstol = 0.001):
             out[k] = bal[k]
     return out
 

@@ -1,23 +1,23 @@
 # Interchangeable streams: io.print / write / input / read act on the current io.stdout / io.stdin,
-# which can be rebound to a file, a BytesIO, the originals (io.__stdout__...), stderr, or any object
+# which can be rebound to a file, a BytesIO, the originals (io.originalstdout...), stderr, or any object
 # that merely exposes write/readline/read (duck typing). (Converted from tests/unit/test_streams.cpp.)
 # Runs identically with `ki` and `ki --no-inline`.
 var io = import("io")
 var path = import("path")
 
-# print/write go to a redirected stdout (BytesIO); restoring via __stdout__ stops capture.
+# print/write go to a redirected stdout (BytesIO); restoring via originalstdout stops capture.
 var buf1 = io.BytesIO()
 io.stdout = buf1
 io.print("hello", 42)
 io.write("raw", "-bits")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 io.print(buf1.getvalue())
 
 # stderr is independently rebindable; eprint targets it.
 var e2 = io.BytesIO()
 io.stderr = e2
 io.eprint("oops")
-io.stderr = io.__stderr__
+io.stderr = io.originalstderr
 io.print(e2.getvalue())
 
 # input()/read() consume from a redirected stdin.
@@ -39,7 +39,7 @@ var f5 = io.open(path5, "w")
 io.stdout = f5
 io.print("into the file")
 f5.close()
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 var g5 = io.open(path5, "r")
 var content5 = g5.read()
 g5.close()
@@ -56,7 +56,7 @@ var cap6 = Capture6()
 io.stdout = cap6
 io.print("a")
 io.print("b")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 io.print("".join(cap6.parts))
 
 # input() with a prompt writes the prompt to stdout, then reads stdin.
@@ -64,7 +64,7 @@ var out7 = io.BytesIO()
 io.stdout = out7
 io.stdin = io.BytesIO("Alice")
 var name7 = io.input("Name? ")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 io.print(out7.getvalue() + "->" + name7)
 
 # A10-5: `for line in file` iterates LAZILY (one line per step), not by buffering to EOF first.

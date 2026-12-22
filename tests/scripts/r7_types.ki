@@ -74,9 +74,9 @@ ok(throws(Function(): return bits.shl(1, 63)), "Integer shl into the sign bit th
 ok(bits.shr(-8, 100) == -1, "arithmetic shr of a negative saturates to -1")
 ok(bits.bitxor(0xFF, 0xFF) == 0, "bitxor self is 0")
 # Integer.compare — negative/zero tolerances, 3-arg positional, exact-int vs float.
-ok(throws(Function(): return (5).compare(5, rel_tol = -1.0)), "compare with a negative rel_tol throws")
-ok(throws(Function(): return (5).compare(6, abs_tol = -1.0)), "compare with a negative abs_tol throws")
-ok((1.0).compare(1.5, 0.0, 1.0), "compare accepts rel_tol, abs_tol positionally")
+ok(throws(Function(): return (5).compare(5, reltol = -1.0)), "compare with a negative reltol throws")
+ok(throws(Function(): return (5).compare(6, abstol = -1.0)), "compare with a negative abstol throws")
+ok((1.0).compare(1.5, 0.0, 1.0), "compare accepts reltol, abstol positionally")
 ok((imax).compare(9223372036854775807.0), "compare int64 max to its (rounded) Float is True")
 
 # =============================================================================

@@ -14,7 +14,7 @@ catch as e:
 io.print(tee.Tee(NoFlush(), NoFlush()).flush())
 var before = io.stdout
 try:
-    with tee.tee_stdout(Full()):
+    with tee.stdout(Full()):
         pass
 catch as e:
     io.print(e)

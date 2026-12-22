@@ -49,22 +49,22 @@ var buf5 = io.BytesIO()
 io.print(stream = buf5)
 assert buf5.getvalue() == "\n", "print() empty -> newline"
 
-# ============================================================ rebindable stdout / __stdout__
-# io.stdout is rebindable; __stdout__ holds the original StdStream. Redirect, print, restore.
-assert String(io.__stdout__) == "<stdout>", "__stdout__ repr"
-assert String(io.__stderr__) == "<stderr>", "__stderr__ repr"
-assert String(io.__stdin__) == "<stdin>", "__stdin__ repr"
+# ============================================================ rebindable stdout / originalstdout
+# io.stdout is rebindable; originalstdout holds the original StdStream. Redirect, print, restore.
+assert String(io.originalstdout) == "<stdout>", "originalstdout repr"
+assert String(io.originalstderr) == "<stderr>", "originalstderr repr"
+assert String(io.originalstdin) == "<stdin>", "originalstdin repr"
 var cap = io.BytesIO()
 io.stdout = cap
 io.print("redirected")
 io.write("more")
-io.stdout = io.__stdout__               # restore before anything prints for real
+io.stdout = io.originalstdout               # restore before anything prints for real
 assert cap.getvalue() == "redirected\nmore", "rebound stdout captured"
 # stderr rebinding likewise.
 var caperr = io.BytesIO()
 io.stderr = caperr
 io.eprint("errline")
-io.stderr = io.__stderr__
+io.stderr = io.originalstderr
 assert caperr.getvalue() == "errline\n", "rebound stderr captured"
 
 # ============================================================ input / read via redirected stdin
@@ -73,7 +73,7 @@ io.stdin = io.BytesIO("hello\nworld\n")
 assert io.input() == "hello", "input first line"
 assert io.input() == "world", "input second line"
 assert io.input() == "", "input past EOF -> empty"
-io.stdin = io.__stdin__
+io.stdin = io.originalstdin
 # stream= keyword redirects a single call without rebinding.
 var src = io.BytesIO("abcdef")
 assert io.read(3, stream = src) == "abc", "read n via stream="
@@ -251,7 +251,7 @@ sk.close()
 assert raises_msg(Function(): return io.print("x", bogus = 1), "unexpected keyword argument"), "print bad kw raises"
 assert raises_msg(Function(): return io.read(1, bogus = 1), "unexpected keyword argument"), "read bad kw raises"
 # a StdStream's .write() takes a String or Bytes; anything else throws before any output.
-assert raises_msg(Function(): return io.__stdout__.write(65), "write expects a String or Bytes"), "StdStream.write Integer raises"
+assert raises_msg(Function(): return io.originalstdout.write(65), "write expects a String or Bytes"), "StdStream.write Integer raises"
 # BytesIO expects a byte String initial.
 assert raises_msg(Function(): return io.BytesIO([1, 2]), "byte String"), "BytesIO bad initial raises"
 # BytesIO.read of a non-Integer, non-None size throws (not a silent read-all).

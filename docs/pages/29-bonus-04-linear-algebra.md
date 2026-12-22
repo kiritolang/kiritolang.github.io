@@ -39,7 +39,7 @@ io.print(A.transpose())     # => [[1.0, 3.0], [2.0, 4.0]]
 io.print(A.determinant())   # => -2.0
 io.print(A.trace())         # => 5.0
 io.print(A * A.inverse() == m.identity(2))   # => False  (`==` is exact and inversion has roundoff)
-io.print((A * A.inverse()).compare(m.identity(2), abs_tol = 1e-9))   # => True  (tolerant compare)
+io.print((A * A.inverse()).compare(m.identity(2), abstol = 1e-9))   # => True  (tolerant compare)
 ```
 
 ## Applying a function to every element — `apply`
@@ -112,7 +112,7 @@ io.print(C.sqrt(C.of(-1, 0)))    # => 0.0+1.0i  (= i)
 Complex numbers are **unordered** (`<`, `>` throw), and — like every numeric type in Kirito — their
 `==` is **exact** (real and imaginary parts compared as Floats are: `0.0 == -0.0`, and `NaN` never equals
 anything). For a
-tolerant comparison of computed values use the **`.compare(other, rel_tol = 1e-9, abs_tol = 0.0)`**
+tolerant comparison of computed values use the **`.compare(other, reltol = 1e-9, abstol = 0.0)`**
 method, which `Complex`, real/complex `Matrix`, and `Tensor` all carry (so `(a - b).modulus()` checks
 and `result == expected` on computed floats become `result.compare(expected)`).
 

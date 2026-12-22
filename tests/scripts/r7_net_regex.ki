@@ -572,7 +572,7 @@ if argmain:
     ok("recv(n) -> Bytes" in insSock and "send(data) -> Integer" in insSock, "inspect Socket lists recv/send")
     ok("detach() -> Integer" in insSock, "inspect Socket lists detach")
     var insSess = inspect(net.Session())
-    ok("request(method, url, opts) -> Response" in insSess, "inspect Session lists request")
+    ok("request(method, url, options) -> Response" in insSess, "inspect Session lists request")
     var sess0 = net.Session()
     ok(type(sess0.headers) == "Dict" and type(sess0.cookies) == "Dict", "Session().headers/cookies are Dicts")
 

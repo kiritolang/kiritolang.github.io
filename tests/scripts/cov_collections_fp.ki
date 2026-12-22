@@ -387,8 +387,8 @@ assert len(t4.streams()) == 2, "Tee two copies, no primary"
 assert threw(Function(): return t4.close()) == False, "Tee.close does not raise"
 # context manager: io.stdout is restored after the block
 var log = io.BytesIO()
-with tee.tee_stdout(log):
+with tee.stdout(log):
     io.print("mirrored")
-assert "mirrored" in log.getvalue(), "tee_stdout mirrors into the copy"
+assert "mirrored" in log.getvalue(), "tee.stdout mirrors into the copy"
 
 io.print("cov collections/fp: all passed")

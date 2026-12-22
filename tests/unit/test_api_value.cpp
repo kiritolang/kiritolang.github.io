@@ -405,7 +405,7 @@ void scalarWrappers() {
     int64_t raw = Integer(vm, kMin);
     CHECK(raw == kMin);
     Integer big(vm, 1000000000);
-    CHECK(big.compare(1000000001) && !big.compare(1000001000));      // rel_tol 1e-9
+    CHECK(big.compare(1000000001) && !big.compare(1000001000));      // reltol 1e-9
     CHECK(big.compare(1000001000, 1e-6));
     CHECK(Integer(vm, 0).compare(0.5, 1e-9, 0.5) && !Integer(vm, 0).compare(0.6, 1e-9, 0.5));
     CHECK(big.compare(Value(vm, 1000000000.5)) && big.compare(Value(vm, 1000000000)));

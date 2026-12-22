@@ -61,8 +61,8 @@ catch as e:
     io.print(e)
 
 # ---- both engines: .generator name, and serialize round-trip reproduces the stream ----
-io.print(random.Random(42, "mersenne_twister").generator)
-io.print(random.Random(42).generator != "mersenne_twister")   # default xoshiro
+io.print(random.Random(42, "mersennetwister").generator)
+io.print(random.Random(42).generator != "mersennetwister")   # default xoshiro
 
 var serialize = import("serialize")
 var r = random.Random(42)
@@ -71,7 +71,7 @@ var r2 = serialize.loads(serialize.dumps(r))
 io.print(r.randint(1, 1000000) == r2.randint(1, 1000000))
 
 var dump = import("dump")
-var rd = random.Random(99, "mersenne_twister")
+var rd = random.Random(99, "mersennetwister")
 discard rd.random()
 var rd2 = dump.loads(dump.dumps(rd))
 io.print(rd.random() == rd2.random())

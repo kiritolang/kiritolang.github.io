@@ -45,9 +45,9 @@ var quietly = Function(thunk):
 var str = import("string")
 
 # --- constants (exact spellings).
-ok(str.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz", "ascii_lowercase")
-ok(str.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ascii_uppercase")
-ok(str.ascii_letters == str.ascii_lowercase + str.ascii_uppercase, "ascii_letters is lower+upper")
+ok(str.lowercase == "abcdefghijklmnopqrstuvwxyz", "lowercase")
+ok(str.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "uppercase")
+ok(str.letters == str.lowercase + str.uppercase, "letters is lower+upper")
 ok(str.digits == "0123456789", "digits")
 ok(str.hexdigits == "0123456789abcdefABCDEF", "hexdigits")
 ok(str.octdigits == "01234567", "octdigits")
@@ -281,27 +281,27 @@ with tCtx as inner:
 ok(bCtx.getvalue() == "ctx", "Tee works as a with-context manager")
 ok(tee.Tee(io.BytesIO()).close() == None, "Tee.close() returns None")
 
-# --- tee_stdout: io.stdout also writes to the copy inside the block, restored on exit. The real
+# --- tee.stdout: io.stdout also writes to the copy inside the block, restored on exit. The real
 # stdout is first parked on a buffer so the mirrored line never reaches the console (the Tee primary
 # becomes that buffer); this still exercises the mirror-to-copy + restore behavior.
 var realStdout = io.stdout
 io.stdout = io.BytesIO()
 var primaryStdout = io.stdout
 var logBuf = io.BytesIO()
-with tee.tee_stdout(logBuf):
+with tee.stdout(logBuf):
     io.print("captured-line")
-ok(logBuf.getvalue() == "captured-line\n", "tee_stdout mirrors io.print into the copy stream")
-ok(id(io.stdout) == id(primaryStdout) and primaryStdout.getvalue() == "captured-line\n", "tee_stdout restores io.stdout (which also received the line as the primary)")
+ok(logBuf.getvalue() == "captured-line\n", "tee.stdout mirrors io.print into the copy stream")
+ok(id(io.stdout) == id(primaryStdout) and primaryStdout.getvalue() == "captured-line\n", "tee.stdout restores io.stdout (which also received the line as the primary)")
 io.stdout = realStdout
-# tee_stderr mirrors stderr similarly; park stderr on a buffer too so nothing reaches the real stderr.
+# tee.stderr mirrors stderr similarly; park stderr on a buffer too so nothing reaches the real stderr.
 var realStderr = io.stderr
 io.stderr = io.BytesIO()
 var primaryStderr = io.stderr
 var errBuf = io.BytesIO()
-with tee.tee_stderr(errBuf):
+with tee.stderr(errBuf):
     discard io.stderr.write("e")
-ok(errBuf.getvalue() == "e", "tee_stderr mirrors writes into the copy stream")
-ok(id(io.stderr) == id(primaryStderr) and primaryStderr.getvalue() == "e", "tee_stderr restores io.stderr (the primary received the write)")
+ok(errBuf.getvalue() == "e", "tee.stderr mirrors writes into the copy stream")
+ok(id(io.stderr) == id(primaryStderr) and primaryStderr.getvalue() == "e", "tee.stderr restores io.stderr (the primary received the write)")
 io.stderr = realStderr
 
 # ====================================================================== arg

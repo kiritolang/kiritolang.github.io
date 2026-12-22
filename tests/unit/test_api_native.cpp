@@ -573,8 +573,8 @@ void argumentHelpers() {
     std::vector<NativeParam> sig = toleranceSig(vm, rs);
     vm.collectGarbage();
     CHECK(sig.size() == 3 && sig[0].name == "other" && !sig[0].hasDefault);
-    CHECK(sig[1].name == "rel_tol" && sig[1].annotation == "Float" && Value(vm, sig[1].defaultValue).asFloat() == 1e-9);
-    CHECK(sig[2].name == "abs_tol" && Value(vm, sig[2].defaultValue).asFloat() == 0.0);
+    CHECK(sig[1].name == "reltol" && sig[1].annotation == "Float" && Value(vm, sig[1].defaultValue).asFloat() == 1e-9);
+    CHECK(sig[2].name == "abstol" && Value(vm, sig[2].defaultValue).asFloat() == 0.0);
     // NativeParam constructors.
     NativeParam plain("x"), annotated("y", "Integer"), defaulted("z", "", vm.none());
     CHECK(plain.annotation.empty() && !plain.hasDefault && plain.defaultValue == Handle{});

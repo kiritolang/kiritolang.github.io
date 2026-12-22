@@ -89,7 +89,7 @@ assert path.join("a", "b", "c").replace("\\", "/") == "a/b/c", "path.join"
 var cap = io.BytesIO()
 io.stdout = cap
 io.print("captured")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert cap.getvalue() == "captured\n", "redirect stdout to BytesIO"
 
 # --- cleanup ---

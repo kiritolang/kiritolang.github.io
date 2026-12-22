@@ -142,19 +142,19 @@ assert throws(Function(): return 1 < None), "Integer < None throws"
 assert throws(Function(): return 1.0 > {}), "Float > Dict throws"
 
 # ============================================================================
-# Float equality is EXACT IEEE-754; .compare(other, rel_tol, abs_tol) for tolerance
+# Float equality is EXACT IEEE-754; .compare(other, reltol, abstol) for tolerance
 # ============================================================================
 assert not (0.1 + 0.2 == 0.3), "0.1 + 0.2 != 0.3 (exact bit equality)"
 assert 0.3 == 0.3 and 2.5 == 2.5, "bit-identical floats are =="
 assert (0.1 + 0.2).compare(0.3), ".compare is tolerant where == is not"
 assert not (1.0).compare(1.5), ".compare(1.0, 1.5) is False (too far)"
-assert (1.0).compare(1.5, abs_tol = 1.0), ".compare with widened abs_tol"
-assert (1.0).compare(1.5, abs_tol = 0.5), ".compare abs_tol boundary inclusive"
-assert (100.0).compare(100.0001, rel_tol = 1e-3), ".compare with relative tolerance"
+assert (1.0).compare(1.5, abstol = 1.0), ".compare with widened abstol"
+assert (1.0).compare(1.5, abstol = 0.5), ".compare abstol boundary inclusive"
+assert (100.0).compare(100.0001, reltol = 1e-3), ".compare with relative tolerance"
 assert (1).compare(1.0), ".compare across Integer and Float"
-assert (1).compare(1.0000000001), ".compare(1, 1+1e-10) within default rel_tol 1e-9"
-assert (0.0).compare(1e-10, abs_tol = 1e-9), ".compare near zero needs abs_tol"
-assert not (0.0).compare(1e-10), ".compare near zero is False without abs_tol (rel_tol scales to 0)"
+assert (1).compare(1.0000000001), ".compare(1, 1+1e-10) within default reltol 1e-9"
+assert (0.0).compare(1e-10, abstol = 1e-9), ".compare near zero needs abstol"
+assert not (0.0).compare(1e-10), ".compare near zero is False without abstol (reltol scales to 0)"
 # -0.0 == 0.0; NaN is never equal (not even itself); inf == inf.
 assert 0.0 == -0.0, "0.0 == -0.0 (signed zero equality)"
 assert nan != nan and not (nan == nan), "NaN != NaN"
@@ -164,7 +164,7 @@ assert not (nan).compare(nan) and (inf).compare(inf), "NaN.compare is False, inf
 assert not (inf).compare(1.0), "inf.compare(finite) is False"
 # .compare argument validation
 assert throws(Function(): return (1.0).compare("x")), ".compare(non-number) throws"
-assert throws(Function(): return (1.0).compare(1.0, rel_tol = "x")), ".compare rel_tol must be a number"
+assert throws(Function(): return (1.0).compare(1.0, reltol = "x")), ".compare reltol must be a number"
 
 # Float hashing agrees with == (distinct-but-close floats are distinct keys; 1.0 == 1 collide)
 var fhash = {}
@@ -451,7 +451,7 @@ assert isinstance(None, "None"), "isinstance(None, 'None')"
 # inspect() of numeric scalars + the numeric builtins exposes signatures
 # ============================================================================
 assert "compare" in inspect(1) and "compare" in inspect(1.0), "inspect(Integer/Float) lists .compare"
-assert "rel_tol" in inspect(1) and "abs_tol" in inspect(1), "inspect(.compare) shows the tolerance kwargs"
+assert "reltol" in inspect(1) and "abstol" in inspect(1), "inspect(.compare) shows the tolerance kwargs"
 assert "x: Number" in inspect(abs) and "-> Number" in inspect(abs), "inspect(abs) signature"
 assert "ndigits" in inspect(round), "inspect(round) shows ndigits"
 assert "mod" in inspect(pow), "inspect(pow) shows the modulus param"

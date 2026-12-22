@@ -363,7 +363,7 @@ var ioModule = Function(St):
     var out = {}
     for name in ["stdout", "stderr", "stdin"]:
         out[name] = standardStream(St, name)
-        out["__" + name + "__"] = out[name]
+        out["original" + name] = out[name]
     out["print"] = Native(St, "print", printer("print", "stdout", " ", "\n"))
     out["eprint"] = Native(St, "eprint", printer("eprint", "stderr", " ", "\n"))
     out["write"] = Native(St, "write", printer("write", "stdout", "", ""))

@@ -222,7 +222,7 @@ check("second backward accumulates only in the leaves", opa.grad.item() == 24.0)
 
 # ---- PCA: the principal axis may be orthogonal to the constant vector ----
 var anti = models.PCA(1).fit([[1.0, -1.0], [2.0, -2.0], [3.0, -3.0]])
-check("PCA of anti-correlated columns", anti.explained_variance[0].compare(2.0, abs_tol = 1e-9))
+check("PCA of anti-correlated columns", anti.explained_variance[0].compare(2.0, abstol = 1e-9))
 
 # ---- a checkpoint must fit the model ----
 var ckpt = nn.Linear(2, 3)

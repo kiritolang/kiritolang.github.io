@@ -152,7 +152,7 @@ True < 2 => ERR type 'Bool' does not support the binary operator '<' with 'Integ
 False < True => ERR type 'Bool' does not support the binary operator '<' with 'Bool'
 (1.0).compare(1.0 + 1e-10) => True
 (1.0).compare(1.1) => False
-(1.0).compare(1.5, abs_tol = 1.0) => True
+(1.0).compare(1.5, abstol = 1.0) => True
 (0.0).compare(1e-300) => False
 (1).compare(1.0000000001) => True
 (Float("nan")).compare(Float("nan")) => False
@@ -160,7 +160,7 @@ False < True => ERR type 'Bool' does not support the binary operator '<' with 'B
 (Float("inf")).compare(Float("-inf")) => False
 (1.0).compare("x") => ERR compare() expects a number, not 'String'
 (9223372036854775807).compare(9223372036854775806) => True
-(1.0).compare(1, rel_tol = 0.0) => True
+(1.0).compare(1, reltol = 0.0) => True
 (1.0).repr() => 1.0
 (0.1).repr() => 0.1
 (-0.0).repr() => -0.0

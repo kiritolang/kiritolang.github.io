@@ -241,7 +241,7 @@ class Tensor:
             throw "item() requires a tensor with exactly one element, got " + String(len(self._array.data))
         return self._array.data[0]
     var tolist = Function(self): return _nested(self._array.data, self._array.shape, Function(parts): return parts)
-    var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool: return _close(self, other, rel_tol, abs_tol)
+    var compare = Function(self, other, reltol : Float = 1e-9, abstol : Float = 0.0) -> Bool: return _close(self, other, reltol, abstol)
     var apply = Function(self, fn): return _applied(self, fn)
     var astype = Function(self, dtype): return _converted(self, dtype)
 
@@ -362,7 +362,7 @@ class Tensor:
             + listed("exp log log10 log2 sqrt cbrt square reciprocal abs sign floor ceil round trunc", "() -> Tensor")
             + listed("sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh relu sigmoid softplus erf", "() -> Tensor")
             + ["shape() -> List", "ndim() -> Integer", "size() -> Integer", "dtype() -> String", "item() -> Number", "tolist() -> List",
-               "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "reshape(shape) -> Tensor", "permute(axes) -> Tensor",
+               "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool", "reshape(shape) -> Tensor", "permute(axes) -> Tensor",
                "apply(fn) -> Tensor", "astype(dtype) -> Tensor", "dot(other) -> Number", "clip(lo, hi) -> Tensor",
                "expanddims(axis) -> Tensor", "swapaxes(axis1, axis2) -> Tensor", "broadcastto(shape) -> Tensor",
                "repeat(count, axis = None) -> Tensor", "tile(reps) -> Tensor", "slice(start, stop, step, axis = 0) -> Tensor",

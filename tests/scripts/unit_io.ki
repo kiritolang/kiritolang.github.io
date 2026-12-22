@@ -18,7 +18,7 @@ var cap = io.BytesIO()
 io.stdout = cap
 io.print("x", stream=io.BytesIO())
 io.print("y")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 io.print(cap.getvalue())
 
 var bogus = Function():

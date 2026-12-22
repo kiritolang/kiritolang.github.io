@@ -122,10 +122,10 @@ assert overflows(Function(): return -imin, "-(-9223372036854775808)"), "unary ne
 # ============================================================ Integer — hex/oct/bin builtins, compare
 assert hex(255) == "0xff" and oct(8) == "0o10" and bin(5) == "0b101", "hex/oct/bin render"
 assert hex(-255) == "-0xff" and bin(-2) == "-0b10", "hex/bin sign-aware"
-# .compare(other, rel_tol=1e-9, abs_tol=0.0) — approximate equality on Integer
+# .compare(other, reltol=1e-9, abstol=0.0) — approximate equality on Integer
 assert (5).compare(5) == True and (1000000).compare(1000001) == False, "Integer.compare"
 assert (100).compare(100.001) == False, "Integer.compare tight default tolerance"
-assert (100).compare(101, abs_tol = 2) == True, "Integer.compare widened abs_tol"
+assert (100).compare(101, abstol = 2) == True, "Integer.compare widened abstol"
 assert hasattr(5, "compare") and "compare" in inspect(5), "Integer exposes compare"
 # exact cross-type numeric equality (Integer vs Float): 1 and 1.0 are equal and share a hash
 assert 1 == 1.0 and 2 == 2.0 and not (1 == 1.5), "Integer == Float exact"
@@ -174,11 +174,11 @@ assert raises_msg(Function(): return {math.nan}, "NaN cannot be used as a Dict o
 # ============================================================ Float — .compare tolerance (edge)
 assert (0.1 + 0.2).compare(0.3) == True, "compare: 0.1+0.2 ~ 0.3"
 assert (1.0).compare(1.5) == False, "compare: too far apart"
-assert (1.0).compare(1.5, abs_tol = 1.0) == True, "compare: widened abs_tol"
-assert (1.0).compare(1.0 + 1e-10) == True, "compare: within default rel_tol"
-assert (1.0).compare(1.0 + 1e-7) == False, "compare: outside default rel_tol"
-assert (0.0).compare(1e-10) == False, "compare: rel_tol useless near zero"
-assert (0.0).compare(1e-10, abs_tol = 1e-9) == True, "compare: abs_tol rescues near zero"
+assert (1.0).compare(1.5, abstol = 1.0) == True, "compare: widened abstol"
+assert (1.0).compare(1.0 + 1e-10) == True, "compare: within default reltol"
+assert (1.0).compare(1.0 + 1e-7) == False, "compare: outside default reltol"
+assert (0.0).compare(1e-10) == False, "compare: reltol useless near zero"
+assert (0.0).compare(1e-10, abstol = 1e-9) == True, "compare: abstol rescues near zero"
 assert (100.0).compare(100.0 + 1e-6) == False, "compare: rel tolerance scales with magnitude"
 assert hasattr(5.0, "compare") and "compare" in inspect(5.0), "Float exposes compare"
 
@@ -204,8 +204,8 @@ assert raises_msg(Function(): return 0.0 ** (-1.0), "zero cannot be raised to a 
 # .compare with a non-number argument
 assert raises_msg(Function(): return (5).compare("x"), "compare() expects a number, not 'String'"), "compare(non-number) raises"
 assert raises_msg(Function(): return (5).compare(None), "compare() expects a number"), "compare(None) raises"
-assert raises_msg(Function(): return (5).compare(3, rel_tol = "a"), "compare() rel_tol and abs_tol must be numbers"), "compare(rel_tol=str) raises"
-assert raises_msg(Function(): return (5).compare(3, abs_tol = []), "compare() rel_tol and abs_tol must be numbers"), "compare(abs_tol=list) raises"
+assert raises_msg(Function(): return (5).compare(3, reltol = "a"), "compare() reltol and abstol must be numbers"), "compare(reltol=str) raises"
+assert raises_msg(Function(): return (5).compare(3, abstol = []), "compare() reltol and abstol must be numbers"), "compare(abstol=list) raises"
 # mixing types in arithmetic is a hard error, not a coercion
 assert raises(Function(): return 1 + "x"), "Integer + String raises (no coercion)"
 assert raises(Function(): return 1.5 + None), "Float + None raises"

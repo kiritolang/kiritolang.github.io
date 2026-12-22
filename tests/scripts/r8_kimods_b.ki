@@ -22,7 +22,7 @@ var throws = Function(f):
 
 # Float equality on derived values goes through .compare (Kirito `==` on Float is exact).
 var approx = Function(a, b):
-    return a.compare(b, rel_tol = 1e-9, abs_tol = 1e-12)
+    return a.compare(b, reltol = 1e-9, abstol = 1e-12)
 
 # =====================================================================================  string
 var st = import("string")
@@ -364,38 +364,38 @@ ok(ninn.read() == "nest", "tee nested inner leaf received")
 discard nout.seek(0)
 ok(nout.read() == "nest", "tee nested outer leaf received")
 
-# --- tee_stdout context manager: install a Tee, restore on exit (redirect real stdout to a sink) ---
+# --- tee.stdout context manager: install a Tee, restore on exit (redirect real stdout to a sink) ---
 var logBuf = io.BytesIO()
 var sinkBuf = io.BytesIO()
 var savedOut = io.stdout
 io.stdout = sinkBuf
 var insideTee = False
-with tee.tee_stdout(logBuf):
+with tee.stdout(logBuf):
     io.print("captured")
     insideTee = isinstance(io.stdout, "Tee")
 var outRestored = (io.stdout == sinkBuf)
 io.stdout = savedOut
-ok(insideTee, "tee_stdout installs a Tee inside the block")
-ok(outRestored, "tee_stdout restores the previous stdout on exit")
+ok(insideTee, "tee.stdout installs a Tee inside the block")
+ok(outRestored, "tee.stdout restores the previous stdout on exit")
 discard logBuf.seek(0)
-ok(logBuf.read().rstrip() == "captured", "tee_stdout copied the print into the log")
+ok(logBuf.read().rstrip() == "captured", "tee.stdout copied the print into the log")
 discard sinkBuf.seek(0)
-ok(sinkBuf.read().rstrip() == "captured", "tee_stdout still wrote through to the primary")
+ok(sinkBuf.read().rstrip() == "captured", "tee.stdout still wrote through to the primary")
 
-# --- tee_stderr context manager: same for stderr (capture into a sink, no real stderr noise) ---
+# --- tee.stderr context manager: same for stderr (capture into a sink, no real stderr noise) ---
 var elogBuf = io.BytesIO()
 var esinkBuf = io.BytesIO()
 var savedErr = io.stderr
 io.stderr = esinkBuf
-with tee.tee_stderr(elogBuf):
+with tee.stderr(elogBuf):
     io.eprint("errmsg")
 var errRestored = (io.stderr == esinkBuf)
 io.stderr = savedErr
-ok(errRestored, "tee_stderr restores the previous stderr on exit")
+ok(errRestored, "tee.stderr restores the previous stderr on exit")
 discard elogBuf.seek(0)
-ok(elogBuf.read().rstrip() == "errmsg", "tee_stderr copied the eprint into the log")
+ok(elogBuf.read().rstrip() == "errmsg", "tee.stderr copied the eprint into the log")
 discard esinkBuf.seek(0)
-ok(esinkBuf.read().rstrip() == "errmsg", "tee_stderr still wrote through to the primary stderr")
+ok(esinkBuf.read().rstrip() == "errmsg", "tee.stderr still wrote through to the primary stderr")
 
 # =====================================================================================  arg
 var arg = import("arg")
@@ -668,7 +668,7 @@ var insXml = inspect(import("xml"))
 ok("parse" in insXml and "fromstring" in insXml and "tostring" in insXml and "Element" in insXml, "inspect(xml) lists parse/fromstring/tostring/Element")
 ok("_parse_tag" not in insXml and "_decode" not in insXml and "_escape" not in insXml, "inspect(xml) hides the private parser helpers")
 var insTee = inspect(import("tee"))
-ok("Tee" in insTee and "tee_stdout" in insTee and "tee_stderr" in insTee, "inspect(tee) lists Tee + the context managers")
+ok("Tee" in insTee and "stdout" in insTee and "stderr" in insTee, "inspect(tee) lists Tee + the context managers")
 ok("_maybeFlush" not in insTee, "inspect(tee) hides the private _maybeFlush helper")
 var insArg = inspect(import("arg"))
 ok("Parser" in insArg, "inspect(arg) lists Parser")

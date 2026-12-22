@@ -25,7 +25,7 @@ var expect = Function(name, f, x, want):
     elif math.isnan(want):
         good = type(got) == "Float" and math.isnan(got)
     elif type(got) == "Float":
-        good = got.compare(want, rel_tol = 1e-14) and math.copysign(1.0, got) == math.copysign(1.0, want)
+        good = got.compare(want, reltol = 1e-14) and math.copysign(1.0, got) == math.copysign(1.0, want)
     if not good:
         failures = failures + 1
         io.print("FAIL", name, x, "got", got, "want", want)

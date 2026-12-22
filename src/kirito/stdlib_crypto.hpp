@@ -337,13 +337,13 @@ public:
             throw KiritoError("crypto.rsagenerate requires building with KIRITO_ENABLE_TLS (OpenSSL)");
 #endif
         });
-        m.fn("rsasign", {{"private_pem", "String"}, {"message"}, {"algo", "String", vm.makeString("sha256")}}, "Bytes",
+        m.fn("rsasign", {{"privatepem", "String"}, {"message"}, {"algo", "String", vm.makeString("sha256")}}, "Bytes",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
 #ifdef KIRITO_ENABLE_TLS
             using namespace cryptossl;
             ERR_clear_error();
             Args args(vm, a, "rsasign");
-            std::string pem = args[0].asStringRef("rsasign private_pem");
+            std::string pem = args[0].asStringRef("rsasign privatepem");
             const std::string& msg = argStringOrBytes(vm, args[1].handle(), "rsasign message");
             return Bytes(vm, pkeySign(pem, msg, args[2].asStringRef("rsasign algo"), EVP_PKEY_RSA, "rsasign"));
 #else
@@ -351,13 +351,13 @@ public:
             throw KiritoError("crypto.rsasign requires building with KIRITO_ENABLE_TLS (OpenSSL)");
 #endif
         });
-        m.fn("rsaverify", {{"public_pem", "String"}, {"message"}, {"signature"}, {"algo", "String", vm.makeString("sha256")}}, "Bool",
+        m.fn("rsaverify", {{"publicpem", "String"}, {"message"}, {"signature"}, {"algo", "String", vm.makeString("sha256")}}, "Bool",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
 #ifdef KIRITO_ENABLE_TLS
             using namespace cryptossl;
             ERR_clear_error();
             Args args(vm, a, "rsaverify");
-            std::string pem = args[0].asStringRef("rsaverify public_pem");
+            std::string pem = args[0].asStringRef("rsaverify publicpem");
             const std::string& msg = argStringOrBytes(vm, args[1].handle(), "rsaverify message");
             const std::string& sig = argStringOrBytes(vm, args[2].handle(), "rsaverify signature");
             return vm.makeBool(
@@ -367,13 +367,13 @@ public:
             throw KiritoError("crypto.rsaverify requires building with KIRITO_ENABLE_TLS (OpenSSL)");
 #endif
         });
-        m.fn("rsaencrypt", {{"public_pem", "String"}, {"data"}}, "Bytes",
+        m.fn("rsaencrypt", {{"publicpem", "String"}, {"data"}}, "Bytes",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
 #ifdef KIRITO_ENABLE_TLS
             using namespace cryptossl;
             ERR_clear_error();
             Args args(vm, a, "rsaencrypt");
-            PKey key = loadPublic(args[0].asStringRef("rsaencrypt public_pem"));
+            PKey key = loadPublic(args[0].asStringRef("rsaencrypt publicpem"));
             const std::string& data = argStringOrBytes(vm, args[1].handle(), "rsaencrypt data");
             return Bytes(vm, rsaOaep(key.get(), data, true));
 #else
@@ -381,13 +381,13 @@ public:
             throw KiritoError("crypto.rsaencrypt requires building with KIRITO_ENABLE_TLS (OpenSSL)");
 #endif
         });
-        m.fn("rsadecrypt", {{"private_pem", "String"}, {"data"}}, "Bytes",
+        m.fn("rsadecrypt", {{"privatepem", "String"}, {"data"}}, "Bytes",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
 #ifdef KIRITO_ENABLE_TLS
             using namespace cryptossl;
             ERR_clear_error();
             Args args(vm, a, "rsadecrypt");
-            PKey key = loadPrivate(args[0].asStringRef("rsadecrypt private_pem"));
+            PKey key = loadPrivate(args[0].asStringRef("rsadecrypt privatepem"));
             const std::string& data = argStringOrBytes(vm, args[1].handle(), "rsadecrypt data");
             return Bytes(vm, rsaOaep(key.get(), data, false));
 #else
@@ -414,13 +414,13 @@ public:
             throw KiritoError("crypto.ecgenerate requires building with KIRITO_ENABLE_TLS (OpenSSL)");
 #endif
         });
-        m.fn("ecsign", {{"private_pem", "String"}, {"message"}, {"algo", "String", vm.makeString("sha256")}}, "Bytes",
+        m.fn("ecsign", {{"privatepem", "String"}, {"message"}, {"algo", "String", vm.makeString("sha256")}}, "Bytes",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
 #ifdef KIRITO_ENABLE_TLS
             using namespace cryptossl;
             ERR_clear_error();
             Args args(vm, a, "ecsign");
-            std::string pem = args[0].asStringRef("ecsign private_pem");
+            std::string pem = args[0].asStringRef("ecsign privatepem");
             const std::string& msg = argStringOrBytes(vm, args[1].handle(), "ecsign message");
             return Bytes(vm, pkeySign(pem, msg, args[2].asStringRef("ecsign algo"), EVP_PKEY_EC, "ecsign"));
 #else
@@ -428,13 +428,13 @@ public:
             throw KiritoError("crypto.ecsign requires building with KIRITO_ENABLE_TLS (OpenSSL)");
 #endif
         });
-        m.fn("ecverify", {{"public_pem", "String"}, {"message"}, {"signature"}, {"algo", "String", vm.makeString("sha256")}}, "Bool",
+        m.fn("ecverify", {{"publicpem", "String"}, {"message"}, {"signature"}, {"algo", "String", vm.makeString("sha256")}}, "Bool",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
 #ifdef KIRITO_ENABLE_TLS
             using namespace cryptossl;
             ERR_clear_error();
             Args args(vm, a, "ecverify");
-            std::string pem = args[0].asStringRef("ecverify public_pem");
+            std::string pem = args[0].asStringRef("ecverify publicpem");
             const std::string& msg = argStringOrBytes(vm, args[1].handle(), "ecverify message");
             const std::string& sig = argStringOrBytes(vm, args[2].handle(), "ecverify signature");
             return vm.makeBool(

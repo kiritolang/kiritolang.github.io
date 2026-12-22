@@ -28,7 +28,7 @@ namespace kirito {
 
 using cdouble = std::complex<double>;
 
-// Tolerant complex comparison (rel/abs tolerance): |a-b| <= max(rel_tol*max(|a|,|b|), abs_tol), with |.|
+// Tolerant complex comparison (rel/abs tolerance): |a-b| <= max(reltol*max(|a|,|b|), abstol), with |.|
 // the complex magnitude. NaN is never close; a non-equal infinity is never close. Powers the tolerant
 // `.compare()` on Complex / ComplexMatrix / Tensor (their `==` is EXACT). Local so this header needn't
 // depend on runtime.hpp's floatClose (which is included after the stdlib headers in the umbrella).
@@ -76,7 +76,7 @@ public:
 
     std::vector<std::string> inspectMembers() const override {
         return {"re: Float", "real: Float", "im: Float", "imag: Float",
-                "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "conjugate() -> Complex",
+                "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool", "conjugate() -> Complex",
                 "modulus() -> Float", "magnitude() -> Float", "abs() -> Float", "argument() -> Float", "arg() -> Float",
                 "phase() -> Float", "norm2() -> Float", "iszero() -> Bool"};
     }
@@ -165,7 +165,7 @@ inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     };
     if (name == "re" || name == "real") return vm.makeFloat(z.real());
     if (name == "im" || name == "imag") return vm.makeFloat(z.imag());
-    // .compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool — tolerant comparison (rel/abs tolerance), since
+    // .compare(other, reltol=1e-9, abstol=0.0) -> Bool — tolerant comparison (rel/abs tolerance), since
     // `==` is now exact. Signatured so it takes keyword args/defaults and shows under inspect.
     if (name == "compare") {
         RootScope rs(vm);
@@ -246,7 +246,7 @@ public:
     }
     bool equals(const ObjectArena&, const Object& other) const override {
         // EXACT (same shape, every element bit-equal), like scalar Complex/Float ==. NaN never equal.
-        // For a tolerant compare of computed matrices use `.compare(other, rel_tol, abs_tol)`.
+        // For a tolerant compare of computed matrices use `.compare(other, reltol, abstol)`.
         const auto* m = dynamic_cast<const ComplexMatrixVal*>(&other);
         if (!m || m->t.shape != t.shape) return false;
         for (std::size_t i = 0; i < t.data.size(); ++i)
@@ -255,7 +255,7 @@ public:
     }
     std::vector<std::string> inspectMembers() const override {
         return {"rows() -> Integer", "cols() -> Integer", "shape() -> List",
-                "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
+                "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool",
                 "get(row, col) -> Complex", "set(row, col, value)", "row(i) -> List",
                 "transpose() -> ComplexMatrix", "conjugate() -> ComplexMatrix",
                 "hermitian() -> ComplexMatrix", "conjugatetranspose() -> ComplexMatrix", "determinant() -> Complex",
@@ -376,7 +376,7 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
         list->elems.push_back(rs.add(vm.makeInt(static_cast<int64_t>(m.cols()))));
         return vm.alloc(std::move(list));
     });
-    // compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool — tolerant whole-matrix comparison (cClose
+    // compare(other, reltol=1e-9, abstol=0.0) -> Bool — tolerant whole-matrix comparison (cClose
     // per element), since `==` is now exact. Signatured: keyword args/defaults + inspect.
     if (name == "compare") {
         RootScope rs(vm);

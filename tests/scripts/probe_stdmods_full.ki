@@ -82,16 +82,16 @@ assert csv.parse("a,b\n1,2") == [["a", "b"], ["1", "2"]], "csv.parse multiple ro
 assert csv.parserow("\"quoted, field\",plain") == ["quoted, field", "plain"], "parserow quoted comma"
 assert csv.formatrow(["a,b", "c"]) == "\"a,b\",c", "formatrow quotes when needed"
 
-# ===================== tee: tee_stderr (untested) =====================
+# ===================== tee: tee.stderr (untested) =====================
 var tee = import("tee")
 var sys = import("sys")
 var logpath = path.gettempdir() + "/ki_tee_stderr.log"
 var logf = io.open(logpath, "w")
-with tee.tee_stderr(logf):
+with tee.stderr(logf):
     io.eprint("mirrored to log")
 logf.close()
 var back = io.open(logpath, "r")
-assert "mirrored to log" in back.read(), "tee_stderr mirrors stderr to the extra stream"
+assert "mirrored to log" in back.read(), "tee.stderr mirrors stderr to the extra stream"
 back.close()
 path.remove(logpath, missingok = True)
 

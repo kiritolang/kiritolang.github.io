@@ -1,6 +1,6 @@
 // test_cppref_deep.cpp — adversarial/edge coverage for the C++ facade (value.hpp), filling audited
 // gaps: the five never-called tryX() optionals, the unsigned/float primitive ctor overloads, the
-// raw-Handle-key Dict/List overloads, Dict::tryGet(Value), .compare with a non-default rel_tol only,
+// raw-Handle-key Dict/List overloads, Dict::tryGet(Value), .compare with a non-default reltol only,
 // Value::at() on a String (negative + out of range), multi-byte String concat, the Bytes
 // string_view ctor, and Value::equals on a cyclic structure (must terminate, not hang). C++ because every case is a
 // call of the C++ facade; the cyclic == of the language is tests/scripts/adversarial_operations_fail_cleanly.ki.
@@ -51,7 +51,7 @@ int main() {
         CHECK(xs.size() == 2 && xs[0].asInt() == 5 && xs[1].asInt() == 6);
     }
 
-    // ---- .compare with a non-default rel_tol ONLY (abs_tol defaulted) ----
+    // ---- .compare with a non-default reltol ONLY (abstol defaulted) ----
     CHECK(Integer(vm, 100).compare(Value(vm, 100.00001), 1e-3));
     CHECK(!Integer(vm, 100).compare(Value(vm, 200), 1e-3));
     CHECK(Float(vm, 1.0).compare(Value(vm, 1.0000001), 1e-3));

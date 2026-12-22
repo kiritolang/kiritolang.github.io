@@ -11,7 +11,7 @@ io.stdout = cap                         # capture stdout to prove it stays empty
 var buf = io.BytesIO()
 io.print("hello", 42, stream=buf)
 io.write("raw", stream=buf)
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert buf.getvalue() == "hello 42\nraw", "print + write honor stream="
 assert cap.getvalue() == "", "stdout is untouched when stream= is given"
 
@@ -31,14 +31,14 @@ var pcap = io.BytesIO()
 io.stdout = pcap
 var src2 = io.BytesIO("yes\n")
 var ans = io.input("Continue? ", stream=src2)
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert ans == "yes" and pcap.getvalue() == "Continue? ", "prompt to stdout, answer from stream"
 
 # --- no stream= falls back to the current stdout/stdin (unchanged behaviour) ---
 var dcap = io.BytesIO()
 io.stdout = dcap
 io.print("default")
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert dcap.getvalue() == "default\n", "no stream= uses the current stdout"
 
 # --- stream= a real file round-trips ---

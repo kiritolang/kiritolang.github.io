@@ -18,10 +18,10 @@ var raises_msg = Function(fn, needle) -> Bool:
         return needle in e
 
 # ============================================================ constants (exact contents)
-assert s.ascii_lowercase == "abcdefghijklmnopqrstuvwxyz", "ascii_lowercase"
-assert s.ascii_uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ascii_uppercase"
-assert s.ascii_letters == s.ascii_lowercase + s.ascii_uppercase, "ascii_letters = lower+upper"
-assert len(s.ascii_letters) == 52, "ascii_letters length"
+assert s.lowercase == "abcdefghijklmnopqrstuvwxyz", "lowercase"
+assert s.uppercase == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "uppercase"
+assert s.letters == s.lowercase + s.uppercase, "letters = lower+upper"
+assert len(s.letters) == 52, "letters length"
 assert s.digits == "0123456789", "digits"
 assert s.hexdigits == "0123456789abcdefABCDEF", "hexdigits"
 assert s.octdigits == "01234567", "octdigits"

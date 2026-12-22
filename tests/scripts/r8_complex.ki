@@ -208,7 +208,7 @@ ok(cmp(Z.get(col = 0, row = 1), C(3, 4)), "cmatrix set/get out-of-order kwargs")
 ok(Z.row(i = 1) == [C(3, 4), C(0, 0)], "cmatrix row(i=) kwarg")
 ok(A.apply(fn = Function(x): return x + C(1, 1)).compare(A + complex.ones(2, 2) * C(1, 1)),
    "cmatrix apply(fn=) kwarg")
-ok(A.compare(other = A, rel_tol = 0.0, abs_tol = 0.0), "cmatrix compare(other=,rel_tol=,abs_tol=) kwargs")
-ok(C(1, 2).compare(other = C(1, 2), rel_tol = 1e-6), "Complex compare(other=,rel_tol=) kwargs")
+ok(A.compare(other = A, reltol = 0.0, abstol = 0.0), "cmatrix compare(other=,reltol=,abstol=) kwargs")
+ok(C(1, 2).compare(other = C(1, 2), reltol = 1e-6), "Complex compare(other=,reltol=) kwargs")
 
 io.print("r8_complex: " + String(n) + " checks passed")

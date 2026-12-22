@@ -75,7 +75,7 @@ var parseString = Function(src : String, filename : String) -> List:
         var total = 0.0
         for p in postings:
             total = total + p["amount"]
-        if not total.compare(0.0, abs_tol = 0.001):
+        if not total.compare(0.0, abstol = 0.001):
             throw LedgerError(filename, headerLine, "transaction is imbalanced by " + String(total) + " (postings do NOT sum to zero)")
         txs.append({
             "date":     {"y": year, "m": month, "d": day},

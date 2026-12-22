@@ -42,7 +42,7 @@ var cap = io.BytesIO()
 io.stdout = cap
 io.print("a", 1, True, [2, 3])
 io.print()
-io.stdout = io.__stdout__
+io.stdout = io.originalstdout
 assert cap.getvalue() == "a 1 True [2, 3]\n\n", "print spacing + trailing newline"
 
 # --- f-string interpolation uses the same repr ---

@@ -1,0 +1,25 @@
+Float rel_tol -> compare() got an unexpected keyword argument 'rel_tol'
+Integer abs_tol -> compare() got an unexpected keyword argument 'abs_tol'
+Complex rel_tol -> compare() got an unexpected keyword argument 'rel_tol'
+Matrix abs_tol -> compare() got an unexpected keyword argument 'abs_tol'
+Tensor abs_tol -> compare() got an unexpected keyword argument 'abs_tol'
+True True True True True
+crypto private_pem -> rsasign() got an unexpected keyword argument 'private_pem'
+crypto public_pem -> rsaencrypt() got an unexpected keyword argument 'public_pem'
+string.ascii_lowercase -> module 'string' has no member 'ascii_lowercase'
+string.ascii_uppercase -> module 'string' has no member 'ascii_uppercase'
+string.ascii_letters -> module 'string' has no member 'ascii_letters'
+abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 52
+tee.tee_stdout -> module 'tee' has no member 'tee_stdout'
+tee.tee_stderr -> module 'tee' has no member 'tee_stderr'
+stdout stderr
+generator mersenne_twister -> Random: unknown generator 'mersenne_twister' (expected 'xoshiro' or 'mersennetwister')
+generator mt19937_64 -> Random: unknown generator 'mt19937_64' (expected 'xoshiro' or 'mersennetwister')
+mersennetwister mersennetwister
+saved state mersenne_twister -> Random _setstate_: unknown generator 'mersenne_twister'
+io.__stdout__ -> module 'io' has no member '__stdout__'
+io.__stderr__ -> module 'io' has no member '__stderr__'
+io.__stdin__ -> module 'io' has no member '__stdin__'
+<stdout> <stderr> <stdin>
+Session.get opts -> get() got an unexpected keyword argument 'opts'
+Session.request opts -> request() got an unexpected keyword argument 'opts'

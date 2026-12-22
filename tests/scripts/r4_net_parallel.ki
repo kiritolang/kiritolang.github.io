@@ -170,7 +170,7 @@ if argmain:
     var sins = inspect(net.Socket())
     ck("recv(n) -> Bytes" in sins and "send(data) -> Integer" in sins, "inspect Socket lists recv/send")
     ck("detach() -> Integer" in sins, "inspect Socket lists detach")
-    ck("request(method, url, opts) -> Response" in inspect(net.Session()), "inspect Session lists request")
+    ck("request(method, url, options) -> Response" in inspect(net.Session()), "inspect Session lists request")
 
     # =========================================================================================
     # net — loopback TCP echo through a worker (bind/listen/accept/recv/send, Bytes round-trip)

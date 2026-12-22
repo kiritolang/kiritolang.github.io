@@ -2,7 +2,7 @@ Complex object:
   abs() -> Float
   arg() -> Float
   argument() -> Float
-  compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool
+  compare(other, reltol = 1e-09, abstol = 0.0) -> Bool
   conjugate() -> Complex
   im: Float
   imag: Float
@@ -17,7 +17,7 @@ Complex object:
 ComplexMatrix object:
   apply(fn) -> ComplexMatrix
   cols() -> Integer
-  compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool
+  compare(other, reltol = 1e-09, abstol = 0.0) -> Bool
   conjugate() -> ComplexMatrix
   conjugatetranspose() -> ComplexMatrix
   cross(other) -> ComplexMatrix

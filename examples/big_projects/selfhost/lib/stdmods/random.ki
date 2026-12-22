@@ -166,7 +166,7 @@ var _xoshiro = Function(state, count):
 
 # MT19937-64: 312 words, 624 halves.
 class _Mersenne:
-    var NAME = "mersenne_twister"
+    var NAME = "mersennetwister"
     var _init_ = Function(self): self.words = []
     var seed = Function(self, value):
         var x = _halves(value)
@@ -214,7 +214,7 @@ class _Mersenne:
         if words[624] == 0 and words[625] < 312:
             self.temper(words[625])
 
-var _ENGINES = {"xoshiro": _Xoshiro, "xoshiro256": _Xoshiro, "mersenne_twister": _Mersenne, "mt19937_64": _Mersenne}
+var _ENGINES = {"xoshiro": _Xoshiro, "xoshiro256": _Xoshiro, "mersennetwister": _Mersenne, "mt19937": _Mersenne}
 # A word from the system's entropy, or with its top bit cleared a non-negative one; the first byte carries the sign.
 var _systemWord = Function(signed):
     var data = _os.entropy(8)
@@ -246,7 +246,7 @@ var _given = Function(v): return None if v == ... else v
 class Random:
     var _init_ = Function(self, seed = None, generator : String = "xoshiro"):
         if _args.string(generator, "generator") not in _ENGINES:
-            throw "Random: unknown generator '" + generator + "' (expected 'xoshiro' or 'mersenne_twister')"
+            throw "Random: unknown generator '" + generator + "' (expected 'xoshiro' or 'mersennetwister')"
         self._use(_ENGINES[generator]())
         self._engine.seed(_systemWord(True) if type(seed) == "None" else _args.integer(seed, "Random seed"))
     var _use = Function(self, engine):
@@ -413,7 +413,7 @@ class Random:
         try:
             engine.restore(state[colon + 1:])
         catch String as e:
-            throw "Random _setstate_: malformed " + ("xoshiro" if engine.NAME == "xoshiro" else "mt19937_64") + " state"
+            throw "Random _setstate_: malformed " + ("xoshiro" if engine.NAME == "xoshiro" else "mt19937") + " state"
         self._use(engine)
     var _inspectmembers_ = Function(self):
         return ["generator: String", "random() -> Float", "uniform(a, b) -> Float", "randint(a, b) -> Integer",

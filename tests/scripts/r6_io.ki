@@ -216,8 +216,8 @@ io.write("no-newline")
 var capbuf = io.stdout
 io.stdout = saved
 ok(capbuf.getvalue() == "captured line\nno-newline", "stdout redirection captures print + write")
-io.stdout = io.__stdout__
-ok(True, "stdout restored from __stdout__")
+io.stdout = io.originalstdout
+ok(True, "stdout restored from originalstdout")
 
 # stream= keyword directs one call without rebinding
 var onebuf = io.BytesIO()

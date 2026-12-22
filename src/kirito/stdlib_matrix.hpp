@@ -60,7 +60,7 @@ public:
     }
     bool equals(const ObjectArena&, const Object& other) const override {
         // EXACT (same shape, every element bit-equal), like scalar Float ==. NaN never equal.
-        // Matrices hold computed floats, so for a tolerant compare use `.compare(other, rel_tol, abs_tol)`.
+        // Matrices hold computed floats, so for a tolerant compare use `.compare(other, reltol, abstol)`.
         const auto* m = dynamic_cast<const MatrixVal*>(&other);
         if (!m || m->t.shape != t.shape) return false;
         for (std::size_t i = 0; i < t.data.size(); ++i)
@@ -71,7 +71,7 @@ public:
     std::vector<std::string> inspectMembers() const override {
         return {
             "rows() -> Integer", "cols() -> Integer", "shape() -> List",
-            "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
+            "compare(other, reltol = 1e-09, abstol = 0.0) -> Bool",
             "get(row, col) -> Float", "set(row, col, value)", "row(i) -> List",
             "transpose() -> Matrix", "determinant() -> Float", "inverse() -> Matrix",
             "trace() -> Float", "sum() -> Float", "apply(fn) -> Matrix",
@@ -185,7 +185,7 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
         list->elems.push_back(rs.add(vm.makeInt(static_cast<int64_t>(m.cols()))));
         return vm.alloc(std::move(list));
     });
-    // compare(other, rel_tol=1e-9, abs_tol=0.0) -> Bool — tolerant whole-matrix comparison
+    // compare(other, reltol=1e-9, abstol=0.0) -> Bool — tolerant whole-matrix comparison
     // (rel/abs tolerance per element), since `==` is now exact. Signatured: keyword args/defaults + inspect.
     if (name == "compare") {
         RootScope rs(vm);

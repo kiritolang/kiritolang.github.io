@@ -25,7 +25,7 @@ assert nan != 1.0, "NaN is unequal to a finite value"
 assert 1.0 == 1.0 and 2.5 == 2.5, "exact float equality"
 assert 0.0 == -0.0, "signed zero equality"
 assert not (0.1 + 0.2 == 0.3), "0.1+0.2 != 0.3 (exact, not epsilon)"
-assert (0.1 + 0.2).compare(0.3) and (0.1 + 0.2).compare(0.3, abs_tol = 1e-9), ".compare gives tolerance"
+assert (0.1 + 0.2).compare(0.3) and (0.1 + 0.2).compare(0.3, abstol = 1e-9), ".compare gives tolerance"
 assert not (1.0 == 2.0), "distinct finite values are unequal"
 
 # --- Integer/Float cross comparisons unaffected ---
