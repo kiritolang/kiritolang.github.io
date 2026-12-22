@@ -1,7 +1,6 @@
 # The builtin functions, written in Kirito over the primitives described in values.ki and methods.ki.
 var values = import("values")
 var methods = import("methods")
-var math = import("math")
 var formatting = import("formatting")
 var callValue = values.callValue
 var typeName = values.typeName
@@ -183,10 +182,38 @@ var toDict = Function(a):
             throw "Dict() items must be [key, value] pairs"
         out[pair[0]] = pair[1]
     return out
+# Bytes(x, encoding), as bytes.hpp makeBytes: the host only stores the checked byte values.
+var INTEGER_ONLY = Set(["Integer"])
 var builtinBytes = Function(St, a, k):
-    if len(a) == 0:
+    var x = at(a, 0)
+    var encoding = at(a, 1)
+    if encoding != None and type(x) != "String":
+        throw "Bytes(): an encoding applies only to a String, got " + typeName(x)
+    if x == None:
         return Bytes()
-    return Bytes(a[0]) if at(a, 1) == None else Bytes(a[0], a[1])
+    var kind = type(x)
+    if kind == "Bytes":
+        return Bytes(List(x))
+    if kind == "String":
+        return Bytes(methods.encodeText(x, "utf-8" if encoding == None else need(encoding, "String", "Bytes encoding expected String, got '" + typeName(encoding) + "'")))
+    if kind == "Integer":
+        if x < 0:
+            throw "negative count"
+        if x > formatting.MAX_REPEAT:
+            throw "Bytes too large"
+        return Bytes([0]) * x
+    # A List of byte values is checked by native passes over it; any other, or one with a bad element, element by
+    # element, so that the first bad one is the one reported.
+    if kind == "List" and (len(x) == 0 or Set(map(type, x)) == INTEGER_ONLY and min(x) >= 0 and max(x) <= 255):
+        return Bytes(x)
+    var out = []
+    for v in iterable(x, "Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes"):
+        if type(v) != "Integer":
+            throw "Bytes() list elements must be Integers"
+        if v < 0 or v > 255:
+            throw "Bytes() element out of range (0..255)"
+        out.append(v)
+    return Bytes(out)
 
 # ---- numbers ----
 var number = Function(v, message):
@@ -443,7 +470,7 @@ var globals = Function(St, importer):
     define("chr", ["codepoint"], 1, Function(St2, a, k): return chr(a[0]))
     define("format", ["value", "spec"], 1, Function(St2, a, k): return formatting.format(a[0], a[1] if len(a) > 1 else ""))
     define("Bytes", ["x", "encoding"], 0, builtinBytes)
-    define("fromhex", ["s"], 1, Function(St2, a, k): return fromhex(a[0]))
+    define("fromhex", ["s"], 1, Function(St2, a, k): return methods.bytesFromHex(need(a[0], "String", "fromhex expected String, got '" + typeName(a[0]) + "'")))
     define("slice", ["start", "stop", "step"], 2, Function(St2, a, k): return slice(a[0], at(a, 1), at(a, 2)))
     out["Integer"] = converted("Integer", "x", True, Function(a): return Integer(a[0]))
     out["Float"] = converted("Float", "x", True, Function(a): return Float(a[0]))

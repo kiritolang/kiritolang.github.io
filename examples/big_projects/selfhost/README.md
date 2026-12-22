@@ -66,8 +66,10 @@ guest `try` also catches errors the host raises underneath it.
 - Modules that are C++ natively have a Kirito stand-in under `lib/stdmods/`, which the self-host runs through
   itself. `math.ki`, for example, computes its functions from series, and `hash.ki` implements SHA-256.
 - `io`, `path` and `_os` are the boundary to the operating system, and `_word` to the machine's bitwise AND, OR
-  and XOR of non-negative Integers. The `bits` module itself (fixed widths, negative operands, shifts) is the
-  stand-in `bits.ki` with `_bits.ki`, its patterns Lists of 24-bit limbs.
+  and XOR of non-negative Integers, on which the whole `bits` module is built in Kirito: the bit functions on plain
+  Integers (two's complement for negative operands, the overflow of `shl`, arithmetic `shr`) in `interp.ki`, as the
+  other Integer operations, and the fixed-width types in the stand-in `bits.ki` with `_bits.ki`, its patterns Lists
+  of 24-bit limbs.
 
 ### The irreducible substrate
 
@@ -76,7 +78,8 @@ An interpreter must bottom out somewhere. The self-host leans on the host for ex
 - arithmetic and comparison on Integer and Float, and AND, OR and XOR of non-negative Integers;
 - container storage: creation, `append`/`pop`/`add`/`discard`/`popitem`, indexing, slicing, membership,
   `len`, iteration, and stable references to objects (`id`);
-- String indexing, slicing and concatenation, `ord`/`chr`, and encoding to and from Bytes;
+- String indexing, slicing and concatenation, `ord`/`chr`, the storage of byte values in a Bytes (`Bytes` of a checked
+  List of byte values) and decoding Bytes to text (`Bytes(...)` and `encode` are Kirito);
 - conversion of text to a number, `String()` of a value (for a Float, its shortest round-trip text) and the
   64 bits of a Float (read from the host's `dump` encoding of it);
 - laziness: the host's lazy `map`, `filter`, `enumerate` and `zip` carry the guest's, because Kirito has no

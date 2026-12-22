@@ -66,15 +66,55 @@ var _productError = Function(a, b, product):
     var bHigh = c - (c - b)
     var bLow = b - bHigh
     return ((aHigh * bHigh - product) + aHigh * bLow + aLow * bHigh) + aLow * bLow
+# Correctly rounded, as IEEE requires: y is within an ulp or two, then each neighbour is tested against x exactly.
 var sqrt = Function(x):
-    if x < 0.0 or x == 0.0 or x != x:
+    if x < 0.0 or x == 0.0 or x != x or x == inf:
         return nan if x < 0.0 else x
-    var y = x ** 0.5
-    if x < 1e-250 or x > 1e250:
-        return y
-    # One Newton step from the exact x - y * y rounds correctly.
-    var square = y * y
-    return y + ((x - square) - _productError(y, y, square)) / (2.0 * y)
+    # Far from 1, scale by an even power of two (exact) so every square and product below stays normal.
+    if x < 1e-250:
+        return sqrt(x * 4.149515568880993e+180) / 2.037035976334486e+90           # 2**600, 2**300
+    if x > 1e250:
+        return sqrt(x / 4.149515568880993e+180) * 2.037035976334486e+90
+    var r = x ** 0.5
+    var square = r * r
+    r = r + ((x - square) - _productError(r, r, square)) / (2.0 * r)
+    while True:
+        var next = _os.bitsfloat(_os.floatbits(r) + 1)
+        if _squareAbove(r, (next - r) / 2.0, x) < 0:
+            r = next
+            continue
+        var previous = _os.bitsfloat(_os.floatbits(r) - 1)
+        if _squareAbove(r, (previous - r) / 2.0, x) > 0:
+            r = previous
+            continue
+        return r
+# The sign of (r + h)**2 - x, exactly; h is plus or minus a power of two (half the gap to a neighbour of r).
+var _squareAbove = Function(r, h, x):
+    var square = r * r
+    return _exactSign([-x, square, _productError(r, r, square), 2.0 * r * h, h * h])
+# a + b as [the rounded sum, what rounding lost] (Knuth's TwoSum), exactly.
+var _twoSum = Function(a, b):
+    var s = a + b
+    var bb = s - a
+    return [s, (a - (s - bb)) + (b - bb)]
+# The sign of the exact sum of `terms`: they are grown into a nonoverlapping expansion (Shewchuk), whose largest
+# component has the sign of the whole.
+var _exactSign = Function(terms):
+    var expansion = []
+    for t in terms:
+        var q = t
+        var grown = []
+        for e in expansion:
+            var pair = _twoSum(q, e)
+            q = pair[0]
+            if pair[1] != 0.0:
+                grown.append(pair[1])
+        grown.append(q)
+        expansion = grown
+    for i in range(len(expansion) - 1, -1, -1):
+        if expansion[i] != 0.0:
+            return 1 if expansion[i] > 0.0 else -1
+    return 0
 var cbrt = Function(x):
     if x != x or x == 0.0 or isinf(x):
         return x

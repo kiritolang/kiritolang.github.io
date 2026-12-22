@@ -1,0 +1,5 @@
+# A name in an f-string field is located where the field is, also lines below the start of a triple-quoted string.
+var io = import("io")
+var a = 1
+io.print(f"""first {a}
+  then {a + nope}""")

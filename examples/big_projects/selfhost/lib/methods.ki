@@ -1,6 +1,5 @@
 # The methods of the built-in types, written in Kirito over the primitives an interpreter cannot do without:
 # List append/pop and indexing, Dict and Set storage, String indexing, slicing and concatenation.
-var math = import("math")
 var values = import("values")
 var Box = values.Box
 var callValue = values.callValue
@@ -712,7 +711,7 @@ var STRING = {"upper": [[], 0, "", Function(s, a): return _strUpper(s)],
     "rpartition": [["sep"], 1, None, Function(s, a): return partition(s, _rfind(s, separator(a, "rpartition")), a[0], ["", "", s])],
     "levenshtein": [["other"], 1, None, levenshtein],
     "format": [[], 0, "", strFormat],
-    "encode": [["encoding"], 0, "", Function(s, a): return s.encode() if at(a, 0) == None else s.encode(a[0])],
+    "encode": [["encoding"], 0, "", Function(s, a): return Bytes(encodeText(s, "utf-8" if at(a, 0) == None else need(a[0], "String", "encode requires a String")))],
     "apply": [["fn"], 1, None, stringApply]}
 
 # ---- Bytes, numbers, Slice ----
@@ -724,7 +723,84 @@ var bytesApply = Function(b, a):
             throw "Bytes apply: result must be a byte (0..255)"
         out.append(r)
     return Bytes(out)
-var BYTES = {"hex": [[], 0, "", Function(b, a): return b.hex()],
+# At least four uppercase hex digits, as "%04X".
+var _hex4 = Function(n):
+    var out = ""
+    var rest = n
+    while rest > 0 or len(out) < 4:
+        out = "0123456789ABCDEF"[rest % 16] + out
+        rest = rest // 16
+    return out
+# The byte values of a String under an encoding (bytes.hpp encode): UTF-8, or one byte a code point for latin-1
+# (below 256) and ascii (below 128). An encoding's name ignores case, '-' and '_'.
+var encodeText = Function(s, encoding):
+    var name = ""
+    for c in encoding:
+        if c != "-" and c != "_":
+            var o = ord(c)
+            name = name + (chr(o + 32) if o >= 65 and o <= 90 else c)
+    # Code points below 128 are their own byte in all three; below 256 in latin-1 (native passes over the text).
+    var points = List(map(ord, s))
+    var top = max(points, default = 0)
+    if top < 128 and (name == "utf8" or name == "latin1" or name == "iso88591" or name == "ascii") or top < 256 and (name == "latin1" or name == "iso88591"):
+        return points
+    var out = []
+    if name == "utf8":
+        for o in points:
+            if o < 128:
+                out.append(o)
+            elif o < 2048:
+                out.append(192 + o // 64)
+                out.append(128 + o % 64)
+            elif o < 65536:
+                out.append(224 + o // 4096)
+                out.append(128 + o // 64 % 64)
+                out.append(128 + o % 64)
+            else:
+                out.append(240 + o // 262144)
+                out.append(128 + o // 4096 % 64)
+                out.append(128 + o // 64 % 64)
+                out.append(128 + o % 64)
+        return out
+    if name == "latin1" or name == "iso88591" or name == "ascii":
+        var cap = 128 if name == "ascii" else 256
+        for o in points:
+            if o >= cap:
+                throw "'" + encoding + "' codec can't encode code point U+" + _hex4(o)
+            out.append(o)
+        return out
+    throw "unknown encoding: '" + encoding + "'"
+# Hex text, as bytes.hpp: two lowercase digits a byte one way; the other way digit pairs, with the bytes isspace()
+# accepts skipped between pairs. It reads the UTF-8 bytes of the text, as the native does, so a non-ASCII
+# character is a non-hex digit there too.
+var _HEX = "0123456789abcdef"
+var _NIBBLE = {}
+for i, c in enumerate(_HEX):
+    _NIBBLE[ord(c)] = i
+for i, c in enumerate("ABCDEF"):
+    _NIBBLE[ord(c)] = 10 + i
+var _HEX_SPACE = Set([9, 10, 11, 12, 13, 32])
+var bytesHex = Function(b, a):
+    var out = []
+    for x in b:
+        out.append(_HEX[x // 16] + _HEX[x % 16])
+    return "".join(out)
+var bytesFromHex = Function(s):
+    var raw = s.encode()
+    var out = []
+    var i = 0
+    while i < len(raw):
+        if raw[i] in _HEX_SPACE:
+            i = i + 1
+            continue
+        if i + 1 >= len(raw):
+            throw "fromhex: odd-length hex string"
+        if raw[i] not in _NIBBLE or raw[i + 1] not in _NIBBLE:
+            throw "fromhex: non-hex digit"
+        out.append(_NIBBLE[raw[i]] * 16 + _NIBBLE[raw[i + 1]])
+        i = i + 2
+    return Bytes(out)
+var BYTES = {"hex": [[], 0, "", bytesHex],
     "decode": [["encoding"], 0, "", Function(b, a): return b.decode() if at(a, 0) == None else b.decode(need(a[0], "String", "decode encoding expected String, got '" + typeName(a[0]) + "'"))],
     "apply": [["fn"], 1, None, bytesApply],
     # The serialization pair, as native: the state is the bytes as latin-1 text, and a Bytes value is immutable once

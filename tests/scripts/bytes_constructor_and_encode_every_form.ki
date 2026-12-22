@@ -1,0 +1,36 @@
+# Every form of Bytes(x, encoding) and String.encode: None, Bytes, String under utf-8/latin-1/ascii (names ignore case,
+# "-" and "_"), an Integer count, any iterable of Integers 0..255, and each error. Byte values checked against Python's
+# str.encode; messages against docs/pages/12-exceptions.md.
+var io = import("io")
+var show = Function(f):
+    try:
+        return String(f())
+    catch as e:
+        return "E " + String(e)
+class It:
+    var _iter_ = Function(self): return iter([1, 2, 300])
+class Ok:
+    var _iter_ = Function(self): return iter([65, 66])
+var cases = [Function(): return Bytes(), Function(): return Bytes(None), Function(): return Bytes(None, "utf-8"), Function(): return Bytes(encoding = "latin-1"),
+    Function(): return Bytes(5, "ascii"), Function(): return Bytes("é", 5), Function(): return Bytes("é", None), Function(): return Bytes(3),
+    Function(): return Bytes(0), Function(): return Bytes(-1), Function(): return Bytes(268435457), Function(): return Bytes([0, 255]),
+    Function(): return Bytes([256]), Function(): return Bytes([-1]), Function(): return Bytes([1.0]), Function(): return Bytes([True]),
+    Function(): return Bytes(True), Function(): return Bytes(2.5), Function(): return Bytes(range(3)), Function(): return Bytes({65, 66}),
+    Function(): return Bytes({65: 1}), Function(): return Bytes(It()), Function(): return Bytes(Ok()), Function(): return Bytes(map(Function(x): return x + 1, [64])),
+    Function(): return Bytes(Bytes([9])), Function(): return Bytes("aé日😀"), Function(): return Bytes("aé", "latin-1"), Function(): return Bytes("a日", "latin-1"),
+    Function(): return Bytes("aé", "ascii"), Function(): return Bytes("ab", "ASCII"), Function(): return Bytes("ab", "Utf_8"), Function(): return Bytes("ab", "utf-16"),
+    Function(): return Bytes("😀", "ascii"), Function(): return Bytes("ÿ", "ISO-8859-1"), Function(): return Bytes("Ā", "iso_8859_1"), Function(): return Bytes("", "bogus"),
+    Function(): return Bytes("ab", "u-t-f-8"), Function(): return Bytes(x = "hi"), Function(): return Bytes("hi", encoding = "latin1"), Function(): return Bytes([1], "utf-8"),
+    Function(): return Bytes(Bytes([1]), "utf-8"), Function(): return Bytes("x", ""), Function(): return Bytes([]), Function(): return Bytes(""),
+    Function(): return Bytes(1, 2, 3), Function(): return Bytes(y = 1), Function(): return Bytes(["a"]), Function(): return Bytes([None])]
+for c in cases:
+    io.print(show(c))
+for e in [None, 5, "latin-1", "x"]:
+    try:
+        io.print("é".encode(e) if e != None else "é".encode())
+    catch as err:
+        io.print("E", err)
+try:
+    io.print("é".encode(encoding = 1))
+catch as err:
+    io.print("E", err)

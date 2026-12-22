@@ -13,7 +13,6 @@ hardware-dependent, so read them as *ratios between workloads*, not as portable 
 workloads live in `tests/bench/xlang/bench.{ki,py,lua}` and `tests/bench/churn_bench.ki`, and are
 reproducible with `tests/bench/xlang_compare.py --markdown` and `tests/bench/churn_compare.py`.
 
-<!--norun-->
 ## General workloads
 
 All times in milliseconds (mean ± stddev, 10 runs).

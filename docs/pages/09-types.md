@@ -219,7 +219,7 @@ b[0:1]                           # b'H'
 Bytes([0xc3, 0xa9]).decode("utf-8")   # "é"
 ```
 
-Construct with [`Bytes(x[, encoding])`](builtins.html#sym-Bytes) — from an iterable of Integers (0–255), an
+Construct with [`Bytes(x[, encoding])`](builtins.html#types-and-conversion) — from an iterable of Integers (0–255), an
 Integer `n` (`n` zero bytes), a String (encoded) or another Bytes — or with `fromhex("48 69")`.
 
 | Method / function | Meaning |

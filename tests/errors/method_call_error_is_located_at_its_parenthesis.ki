@@ -1,0 +1,3 @@
+# A method that throws is located at the `(` of its call, also for the built-in methods called directly.
+var queue = []
+var first = 1 + queue.pop()

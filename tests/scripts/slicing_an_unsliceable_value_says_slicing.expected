@@ -1,0 +1,30 @@
+slice: type 'enumerate' does not support slicing
+index: type 'enumerate' is not indexable
+slice: type 'map' does not support slicing
+index: type 'map' is not indexable
+slice: type 'filter' does not support slicing
+index: type 'filter' is not indexable
+slice: type 'zip' does not support slicing
+index: type 'zip' is not indexable
+[2]
+2
+slice: type 'Plain' does not support slicing
+index: type 'Plain' is not indexable
+slice: type 'Function' does not support slicing
+index: type 'Function' is not indexable
+slice: type 'Module' does not support slicing
+index: type 'Module' is not indexable
+slice: type 'StdStream' does not support slicing
+index: type 'StdStream' is not indexable
+slice: type 'Integer' does not support slicing
+index: type 'Integer' is not indexable
+slice: type 'Float' does not support slicing
+index: type 'Float' is not indexable
+slice: type 'Bool' does not support slicing
+index: type 'Bool' is not indexable
+slice: type 'None' does not support slicing
+index: type 'None' is not indexable
+slice: type 'Set' does not support slicing
+index: type 'Set' is not indexable
+slice: 'Plain' object is not indexable
+index: 'Plain' object is not indexable

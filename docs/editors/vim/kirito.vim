@@ -18,7 +18,7 @@ syn keyword kiritoBuiltin format fromhex hasattr hex id import inspect isinstanc
 syn keyword kiritoBuiltin ord pow range reversed round slice sorted sum type zip
 
 " A standard-library module used as one (io.print); the same word elsewhere is an ordinary name.
-syn match   kiritoModule "\<\%(arg\|base64\|bisect\|collections\|complex\|copy\|crypto\|csv\|dump\|enum\|functools\|gzip\|hash\|heapq\|int\|io\|itertools\|json\|math\|matrix\|net\|parallel\|path\|random\|regex\|semver\|serialize\|statistics\|string\|sys\|tabular\|tee\|tensor\|textwrap\|time\|xml\|zlib\)\>\ze\."
+syn match   kiritoModule "\<\%(arg\|base64\|bits\|bisect\|collections\|complex\|copy\|crypto\|csv\|dump\|enum\|functools\|gzip\|hash\|heapq\|int\|io\|itertools\|json\|math\|matrix\|net\|parallel\|path\|random\|regex\|semver\|serialize\|statistics\|string\|sys\|tabular\|tee\|tensor\|textwrap\|time\|xml\|zlib\)\>\ze\."
 
 syn match   kiritoComment "#.*$" contains=@Spell
 

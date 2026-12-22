@@ -1,0 +1,53 @@
+b''
+b''
+E Bytes(): an encoding applies only to a String, got None
+E Bytes(): an encoding applies only to a String, got None
+E Bytes(): an encoding applies only to a String, got Integer
+E Bytes encoding expected String, got 'Integer'
+b'\xc3\xa9'
+b'\x00\x00\x00'
+b''
+E negative count
+E Bytes too large
+b'\x00\xff'
+E Bytes() element out of range (0..255)
+E Bytes() element out of range (0..255)
+E Bytes() list elements must be Integers
+E Bytes() list elements must be Integers
+E Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Bool'
+E Bytes() expects an iterable of Integers (0..255), an Integer, a String, or Bytes, got 'Float'
+b'\x00\x01\x02'
+b'AB'
+b'A'
+E Bytes() element out of range (0..255)
+b'AB'
+b'A'
+b'\t'
+b'a\xc3\xa9\xe6\x97\xa5\xf0\x9f\x98\x80'
+b'a\xe9'
+E 'latin-1' codec can't encode code point U+65E5
+E 'ascii' codec can't encode code point U+00E9
+b'ab'
+b'ab'
+E unknown encoding: 'utf-16'
+E 'ascii' codec can't encode code point U+1F600
+b'\xff'
+E 'iso_8859_1' codec can't encode code point U+0100
+E unknown encoding: 'bogus'
+b'ab'
+b'hi'
+b'hi'
+E Bytes(): an encoding applies only to a String, got List
+E Bytes(): an encoding applies only to a String, got Bytes
+E unknown encoding: ''
+b''
+b''
+E Bytes() takes at most 2 positional argument(s) but 3 given
+E Bytes() got an unexpected keyword argument 'y'
+E Bytes() list elements must be Integers
+E Bytes() list elements must be Integers
+b'\xc3\xa9'
+E encode requires a String
+b'\xe9'
+E unknown encoding: 'x'
+E encode requires a String

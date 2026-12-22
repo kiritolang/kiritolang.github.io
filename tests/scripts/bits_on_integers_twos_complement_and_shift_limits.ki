@@ -1,0 +1,26 @@
+# The six bit functions on two Integers: two's complement AND/OR/XOR/NOT over the whole Integer range, shl that
+# overflows past it, arithmetic shr, every shift-count and operand error. Expected output checked against Python's
+# arbitrary-precision & | ^ << >> (a result outside the Integer range must be the overflow error).
+var io = import("io")
+var bits = import("bits")
+var random = import("random")
+var M = 9223372036854775807
+var vals = [0, 1, -1, 2, -2, 3, 5, -5, 255, -256, M, -M, -M - 1, M - 1, 4611686018427387904, -4611686018427387904, 12345678901234, -98765432109876]
+var r = random.Random(7)
+for i in range(60):
+    vals.append(r.randint(-M - 1, M))
+var show = Function(f):
+    try:
+        return String(f())
+    catch as e:
+        return "E " + String(e)
+for a in vals:
+    io.print(a, show(Function(): return bits.bitnot(a)))
+    for b in vals[:24]:
+        io.print(a, b, show(Function(): return bits.bitand(a, b)), show(Function(): return bits.bitor(a, b)), show(Function(): return bits.bitxor(a, b)))
+    for n in [-1, 0, 1, 2, 31, 32, 61, 62, 63, 64, 65, 1000]:
+        io.print(a, n, show(Function(): return bits.shl(a, n)), show(Function(): return bits.shr(a, n)))
+for bad in [[1.5, 2], [1, "x"], [None, 1], [True, 1]]:
+    io.print(show(Function(): return bits.bitand(bad[0], bad[1])), show(Function(): return bits.shl(bad[0], bad[1])), show(Function(): return bits.shr(bad[0], bad[1])), show(Function(): return bits.bitnot(bad[0])))
+io.print(show(Function(): return bits.bitand(a = 6, b = 3)), show(Function(): return bits.shl(n = 2, a = 3)), show(Function(): return bits.bitand(1)), show(Function(): return bits.bitnot(1, 2)), show(Function(): return bits.shl(1, n = 2, x = 3)))
+io.print(show(Function(): return bits.shl(0, -1)), show(Function(): return bits.shl(0, 1000)), show(Function(): return bits.shr(M, 1.0)))

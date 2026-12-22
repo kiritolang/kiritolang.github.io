@@ -705,9 +705,12 @@ var getItem = Function(obj, keys):
         return obj.special("_getitem_", keys)
     throw "type '" + obj.typename() + "' is not indexable"
 var getSlice = Function(obj, key):
-    if type(obj) in PLAIN:
+    var kind = type(obj)
+    if kind in PLAIN:
         return obj[key.start:key.stop:key.step]
-    return getItem(obj, [key])
+    if kind == INSTANCE:
+        return obj.special("_getitem_", [key])
+    throw "type '" + obj.typename() + "' does not support slicing"
 var setItem = Function(obj, keys, value):
     var kind = type(obj)
     if kind in PLAIN:

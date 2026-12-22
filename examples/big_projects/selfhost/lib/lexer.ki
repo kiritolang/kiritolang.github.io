@@ -311,10 +311,16 @@ var _parseFstring = Function(raw, line, col, isRaw, bodyCol):
                     spec = expr[colonAt + 1:]
                     expr = expr[0:colonAt]
                 var trimmedExpr = expr.strip()
-                if trimmedExpr == "":
-                    lexError(line, col, "f-string '{...}' must contain a single expression")
                 var leading = len(expr) - len(expr.lstrip(" \t"))
-                parts.append({"t": "hole", "v": trimmedExpr, "spec": spec, "col": bodyCol + holeAt + leading})
+                # Where the field's text starts in the file (in a triple-quoted string it may be lines below the
+                # quote): its first character, or for an empty field the one after the brace, as natively.
+                var start = holeAt + (leading if trimmedExpr != "" else 0)
+                var lineBreak = raw.rfind("\n", 0, start)
+                var holeLine = line + raw.count("\n", 0, start)
+                var holeCol = bodyCol + start if lineBreak < 0 else start - lineBreak
+                if trimmedExpr == "":
+                    lexError(holeLine, holeCol, "f-string '{...}' must contain a single expression")
+                parts.append({"t": "hole", "v": trimmedExpr, "spec": spec, "line": holeLine, "col": holeCol})
         elif c == "}":
             if i + 1 < n and raw[i + 1] == "}":
                 lit = lit + "}"
@@ -459,8 +465,15 @@ var tokenize = Function(src):
             if isF:
                 # The column of the body's first character, where a hole's position is counted from.
                 var bodyCol = colNow + qi - i + (3 if src[qi:qi + 3] == src[qi] * 3 else 1)
-                var parts = _parseFstring(body, line, colNow, isRaw, bodyCol)
-                toks.append({"t": "fstr", "v": parts, "line": line, "col": colNow, "pos": i, "end": nextI})
+                # A malformed field is the parser's error, raised when it reaches the f-string (as natively): an
+                # error earlier in the file, or any lexical error, is reported first.
+                var parts = None
+                var fault = None
+                try:
+                    parts = _parseFstring(body, line, colNow, isRaw, bodyCol)
+                catch SyntaxFault as e:
+                    fault = e
+                toks.append({"t": "fstr", "v": parts, "fault": fault, "line": line, "col": colNow, "pos": i, "end": nextI})
             else:
                 toks.append({"t": "str", "v": body, "line": line, "col": colNow, "pos": i, "end": nextI})
             # account for any newlines a triple-quoted string consumed, so later tokens stay located
@@ -508,10 +521,12 @@ var tokenize = Function(src):
             lexError(line, colNow, "unexpected '!' (did you mean '!=' or 'not'?)")
         lexError(line, colNow, "unexpected character '" + (c if c >= " " and c <= "~" else "\\x" + hex(c.encode()[0])[2:].zfill(2)) + "'")
 
+    # The end of the text, just after its last character (column 1 of a new line when it ends with a line break).
+    var endCol = n - lineStartIdx + 1
     if pendingContent:
-        toks.append({"t": "newline", "v": "", "line": line, "col": 1})
+        toks.append({"t": "newline", "v": "", "line": line, "col": endCol})
     while len(indents) > 1:
         indents.pop()
-        toks.append({"t": "dedent", "v": 0, "line": line, "col": 1})
-    toks.append({"t": "eof", "v": "", "line": line, "col": 1})
+        toks.append({"t": "dedent", "v": 0, "line": line, "col": endCol})
+    toks.append({"t": "eof", "v": "", "line": line, "col": endCol})
     return toks

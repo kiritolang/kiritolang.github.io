@@ -1661,7 +1661,7 @@ arguments`.
 `"year: Integer"`.
 
 `nativeBytes()` is the size of the buffers the object owns outside itself, such as its elements, text or pixel data.
-The collector weighs it (see [the cadence](#the-garbage-collectors-cadence)), so override it in a type that can
+The collector weighs it (see [the cadence](#the-garbage-collector-s-cadence)), so override it in a type that can
 hold a large buffer, or a few discarded values of the type can exhaust memory before a collection runs. It must be
 O(1); an estimate such as a vector's `capacity()` is enough. A method that makes an existing value larger without
 allocating a new one reports it, then gives the collector a chance to run:

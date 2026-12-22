@@ -23,11 +23,12 @@ VERSIONS_FILE="$SCRIPT_DIR/../versions.env"
 
 say() { [ "$QUIET" -eq 1 ] || printf '%s\n' "$*"; }
 
-# ver_lt A B  ->  true iff A < B (semantic, via sort -V). Empty A counts as "missing" (caller handles).
+# ver_ge A B  ->  true iff A >= B (semantic, via sort -V).
 ver_ge() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$2" ]; }
 
-# extract the first dotted version token from a tool's --version output
-tool_version() { "$@" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1; }
+# extract the first dotted version token from a tool's --version output; empty (not a failure) when there is none,
+# so the caller can say so instead of `set -e` ending the script without a word.
+tool_version() { { "$@" 2>/dev/null || true; } | { grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' || true; } | head -1; }
 
 fails=0
 # check_tool  NAME  MIN  REF  REQUIRED(1/0)  CMD...
@@ -50,9 +51,11 @@ check_tool() {
   fi
   if ver_ge "$have" "$min"; then
     say "ok       : $name $have (>= $min; reference $ref)"
-  else
+  elif [ "$required" -eq 1 ]; then
     echo "TOO OLD (required): $name $have — need >= $min (project reference: $ref)" >&2
-    [ "$required" -eq 1 ] && fails=$((fails + 1))
+    fails=$((fails + 1))
+  else
+    say "optional : $name $have is older than $min — only its opt-in feature needs the newer one (reference: $ref)"
   fi
 }
 

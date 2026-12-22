@@ -50,6 +50,13 @@ fi
 # 2. A fresh, clean release directory. Normalize $OUT to an ABSOLUTE path so a `cd`-into-subdir step
 #    (the zip below) can reference it regardless of the current directory — and so `--out=/abs/path`
 #    works, not just a relative name.
+#    The directory is emptied first, so it must be one this script made (it holds SHA256SUMS) or not exist yet:
+#    `--out=docs` must never delete the documentation.
+[ -n "$OUT" ] || { echo "ERROR: --out needs a directory name" >&2; exit 2; }
+if [ -e "$OUT" ] && [ -n "$(ls -A "$OUT" 2>/dev/null)" ] && [ ! -f "$OUT/SHA256SUMS" ]; then
+    echo "ERROR: $OUT exists and is not a release directory (no SHA256SUMS); name a new or earlier release directory" >&2
+    exit 2
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -104,10 +111,12 @@ ulimit -s 262144 2>/dev/null || true
 tlog="$(mktemp)"
 set +e                                    # test failures must NOT trip `set -e` and abort the release
 tools/scripts/test_release.sh 2>&1 | tee "$tlog"
+test_rc=${PIPESTATUS[0]}
 set -e
 echo "------------------------------------------------------------------"
-# Per-binary tallies look like:  [ki-linux-x64] 559 passed, 3 failed
-if grep -qE '\] [0-9]+ passed, [1-9][0-9]* failed' "$tlog"; then
+# Per-binary tallies look like:  [ki-linux-x64] 559 passed, 3 failed. The exit status decides, not the tallies: a
+# binary that could not run at all (no Wine, an interpreter that does not start) prints no tally.
+if [ "$test_rc" -ne 0 ]; then
     echo "RELEASE SMOKE-TEST: FAILURES (release still assembled in $OUT/ — review before shipping):"
     # exe -> the FAIL lines under its "=== exe ===" header, then the tally
     awk '
@@ -115,6 +124,7 @@ if grep -qE '\] [0-9]+ passed, [1-9][0-9]* failed' "$tlog"; then
         /^  FAIL/       { sub(/^ +/, "", $0); print "  " exe ": " $0 }
         /\] [0-9]+ passed, [1-9][0-9]* failed/ { print "  -> " $0 }
     ' "$tlog"
+    echo "  (test_release.sh exited $test_rc)"
 else
     echo "RELEASE SMOKE-TEST: all release executables passed every .ki suite."
 fi

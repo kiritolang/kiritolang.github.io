@@ -33,7 +33,7 @@ OUT_DIR = os.path.join(HERE, "site")
 
 # Built-in value types — a fixed set, used to tell a type "owner" heading (## List) apart from a
 # category heading that merely happens to be one word (## Numbers / ## Notes on the builtins page).
-TYPES = {"None", "Bool", "Integer", "Float", "String", "Bytes", "List", "Set", "Dict", "Array", "Number"}
+TYPES = {"None", "Bool", "Integer", "Float", "String", "Bytes", "List", "Set", "Dict"}
 # A dotted token whose suffix is one of these is a FILENAME (analyzer.hpp, kirito.hpp), not an
 # `owner.member` symbol — never index or link it as such (its "member" would collide, e.g. every
 # `*.hpp` becoming a bogus `hpp` member that mis-resolves).
@@ -41,12 +41,13 @@ _FILE_EXTS = {"hpp", "cpp", "h", "ki", "py", "sh", "ps1", "md", "json", "js", "h
               "yaml", "cmake", "txt", "gch", "gz", "so", "a", "o", "in", "expected", "experr", "args"}
 
 # Kirito keywords / builtins for lightweight highlighting of ```kirito fences.
-KW = set("var Function if elif else while for in break continue return and or not "
+KW = set("var Function InlineFunction if elif else while for in break continue return and or not "
          "class try catch finally throw with as pass todo assert discard switch case default "
          "True False None".split())
-BUILTINS = set("print input len range sum min max abs round sorted enumerate zip map filter type "
-               "inspect all any reversed divmod isinstance ord chr bin oct hex pow import Integer Float "
-               "String Bool List Set Dict".split())
+# The builtins of docs/pages/08-builtins.md.
+BUILTINS = set("abs all any bin chr divmod enumerate filter format fromhex hasattr hex id import inspect "
+               "isinstance iter len map max min oct ord pow range reversed round slice sorted sum type zip "
+               "Bool Bytes Dict Float Integer List Set String".split())
 
 
 def highlight_kirito(code):
@@ -498,6 +499,21 @@ def _toc(body_html):
     return toc
 
 
+def broken_links(pages_data):
+    """Every internal link (`#slug`, `#slug::anchor`) whose page or anchor does not exist, as `page: href` lines. A
+    link that leads nowhere drops the reader on the introduction without a word, so the build refuses it."""
+    ids = {p["slug"]: set(re.findall(r'\bid="([^"]+)"', p["html"])) for p in pages_data}
+    broken = []
+    for p in pages_data:
+        for href in re.findall(r'href="#([^"]*)"', p["html"]):
+            if href == "" or href.startswith("search="):
+                continue
+            slug, _, anchor = href.partition("::")
+            if slug not in ids or (anchor and anchor not in ids[slug]):
+                broken.append("%s: #%s" % (p["slug"], href))
+    return broken
+
+
 def main():
     files = sorted(f for f in os.listdir(PAGES_DIR) if f.endswith(".md"))
     if not files:
@@ -523,6 +539,11 @@ def main():
         body = rewrite_internal_links(linkify(render_markdown(text)), slugs)
         pages_data.append({"slug": slug, "title": title, "group": _group_of(slug),
                            "html": body, "toc": _toc(body)})
+
+    broken = broken_links(pages_data)
+    if broken:
+        sys.exit("build_docs.py: %d link(s) point at no page or anchor (fix the Markdown; nothing written):\n  %s"
+                 % (len(broken), "\n  ".join(broken)))
 
     # symbol index for search (sorted: shorter/lower names first within a name)
     symbols = []

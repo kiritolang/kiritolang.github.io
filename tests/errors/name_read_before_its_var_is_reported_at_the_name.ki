@@ -1,0 +1,5 @@
+# Reading a name before its `var` has run fails at the name itself, inside the function that reads it.
+var report = Function():
+    return 1 + total
+var early = report()
+var total = 10

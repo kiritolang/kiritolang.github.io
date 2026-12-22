@@ -66,7 +66,7 @@
 # than from the core count. NEVER run two variants side by side to "save time" — it costs the machine.
 # PW_MAX_JOBS=N caps jobs (default 16); PW_SANITIZER_JOBS=N overrides just the asan/tsan build.
 #
-# Usage:  scripts/post_work_check.sh [--no-asan] [--only V[,V...]] [--keep-builds]
+# Usage:  tools/scripts/post_work_check.sh [--no-asan] [--only V[,V...]] [--keep-builds] [--help]
 # TLS: release, asan and tsan build with -DKIRITO_ENABLE_TLS on (they find_package(OpenSSL REQUIRED)),
 # so the OpenSSL + HTTPS/TLS glue is compiled AND run under -O2, ASan+UBSan and TSan — a TLS-only build
 # error, a leaked OpenSSL allocation, or a failing HTTPS/deep-TLS test surfaces here. asan-notls builds
@@ -104,11 +104,15 @@ while [ $# -gt 0 ]; do
             for v in "${ALL_VARIANTS[@]}"; do [[ " ${wanted[*]} " == *" $v "* ]] && VARIANTS+=("$v"); done
             shift ;;
         --keep-builds) KEEP_BUILDS=1 ;;
-        *) echo "unknown option: $1" >&2; exit 2 ;;
+        -h|--help) sed -n '2,/^set -u$/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
     shift
 done
 selected() { [[ " ${VARIANTS[*]} " == *" $1 "* ]]; }
+for knob in PW_MAX_JOBS:"${PW_MAX_JOBS:-16}" PW_SANITIZER_JOBS:"${PW_SANITIZER_JOBS:-1}"; do
+    [[ "${knob#*:}" =~ ^[1-9][0-9]*$ ]] || { echo "post_work_check.sh: ${knob%%:*} must be a positive integer, got '${knob#*:}'" >&2; exit 2; }
+done
 
 # --- single-instance lock ------------------------------------------------------------------------
 # Two of these side by side is what takes the machine down (see MEMORY HYGIENE in the header): each run
@@ -145,16 +149,20 @@ CORES="$( { nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4
 MAX_JOBS="${PW_MAX_JOBS:-16}"
 
 avail_gb() { awk '/MemAvailable/{printf "%d", $2/1048576}' /proc/meminfo 2>/dev/null || echo 8; }
-# jobs_for <gb-per-job>: how many such jobs fit in available RAM, clamped to cores and MAX_JOBS.
+# jobs_for <gb-per-job>: how many such jobs fit in available RAM, clamped to cores and MAX_JOBS. When not even one
+# fits it fails: starting a compile the memory cannot hold is how the machine went down, so no floor raises the count.
 jobs_for() {
     local per="$1" j
     j=$(( $(avail_gb) / per ))
     [ "$j" -gt "$CORES" ] && j="$CORES"
     [ "$j" -gt "$MAX_JOBS" ] && j="$MAX_JOBS"
-    [ "$j" -lt 2 ] && j=2
+    if [ "$j" -lt 1 ]; then
+        echo "post_work_check.sh: only $(avail_gb) GB of memory available, and one job needs $per GB; free memory first" >&2
+        return 1
+    fi
     echo "$j"
 }
-JOBS="$(jobs_for 2)"
+JOBS="$(jobs_for 2)" || exit 1
 
 # --- pre-flight: the retired 1.11 C++ value API must not resurface ------------------------------
 # The 1.11 value API removed the free helpers `val(vm,x)` / `none(vm)` / `makeList(vm,…)` and the
@@ -257,6 +265,7 @@ run_variant() {
         asan|asan-notls|tsan|asan32) bjobs="${PW_SANITIZER_JOBS:-$(jobs_for 4)}" ;;
         *)                    bjobs="$(jobs_for 2)" ;;
     esac
+    [ -n "$bjobs" ] || { OUTCOME[$name]="NOT BUILT (memory)"; FAILED=1; return 1; }
     echo "[$name] building with -j$bjobs (cores=$CORES, MemAvailable=$(avail_gb) GB)"
     if ! cmake --build "$dir" -j"$bjobs" -- -k 0 >"/tmp/pw_$name.build.log" 2>&1; then
         OUTCOME[$name]="BUILD FAILED"

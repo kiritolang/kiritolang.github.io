@@ -1,0 +1,5 @@
+# A run-time error in an f-string field points into the field, on the line the field is on.
+var io = import("io")
+var zero = 0
+io.print(f"""a {zero}
+   b { (Function(q = 1): return q // zero)() }""")

@@ -432,12 +432,10 @@ foreach(t ${_kirito_all_tests})
 endforeach()
 
 # --- the self-host interpreter is a STANDALONE big project, NOT wired into CTest ---
-# examples/big_projects/selfhost is a Kirito interpreter written in Kirito; its run_tests.ki re-runs
-# the .ki suite THROUGH it (a tree-walker on a tree-walker). It's the language's most demanding
-# stress test but also the slowest by far (~15-40 min) and tracks the CORE language, not the native
-# stdlib — so it lives apart from the main suite and is run by hand now and then, not on every build:
+# examples/big_projects/selfhost is a Kirito interpreter written in Kirito; it re-runs the golden and error suites
+# THROUGH itself (an interpreter running on an interpreter). It is the language's most demanding stress test but also
+# by far the slowest, so it lives apart from the main suite and is run by its own script, from the repo root:
 #
-#   ./build-release/ki --lib examples/big_projects/selfhost/lib \
-#                      examples/big_projects/selfhost/run_tests.ki        # (pass `full` for the slow set)
+#   tools/scripts/test_selfhost.sh --ki build-bin/ki-release          # add --full for the slow programs
 #
-# Run from the repo root. It exits non-zero if any core-language program diverges.
+# It exits non-zero if any program in scope diverges from the native interpreter.

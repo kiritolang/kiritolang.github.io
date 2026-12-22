@@ -17,7 +17,8 @@ library — a single `KiritoVM` object encapsulates an entire, isolated interpre
 - **A C++ framework**: adding a new value type, function, or whole module from C++ is a few lines and
   is indistinguishable from a built-in to the evaluator.
 - **Fully encapsulated**: one `KiritoVM` owns all of its state (no global mutable state), so multiple
-  VMs coexist and the whole context is designed to be serializable.
+  VMs coexist in one program. Only what the operating system keeps per process, such as the environment
+  variables, is shared. Values, functions and classes included, move between VMs through `serialize` and `dump`.
 
 ## A taste
 

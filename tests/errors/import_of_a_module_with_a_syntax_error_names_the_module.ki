@@ -1,0 +1,7 @@
+# A module that does not compile never runs, so the traceback ends at the import; the error names the module's
+# own file and position.
+var io = import("io")
+io.print("before")
+var load = Function():
+    return import("imported_module_with_a_syntax_error_helper")
+discard load()

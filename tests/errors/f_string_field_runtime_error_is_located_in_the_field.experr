@@ -1,0 +1,2 @@
+line 5, in <function>
+:5:35: error: integer division by zero

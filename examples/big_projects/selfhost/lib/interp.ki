@@ -59,15 +59,21 @@ var evaluate = Function(St, source, seeded, owner, name, file):
         names = resolver.resolveModule(program, List(seeded), St["builtins"], name, file, type(owner) == "String")
         run = compiler.compileModule(St, program, len(seeded), file)
     catch lexer.SyntaxFault as e:
-        St["line"] = e.line
-        St["col"] = e.col
-        throw e.message
+        throw compileFault(St, file, e.line, e.col, e.message)
     catch String as e:
-        throw "expression nested too deeply" if e == HOST_STACK_FULL else e
+        throw compileFault(St, file, St["line"], St["col"], "expression nested too deeply" if e == HOST_STACK_FULL else e)
     var frame = [None, owner] + seeded.values() + [values.UNSET] * (len(names) - len(seeded))
     discard run(frame)
     return [names, frame]
 var HOST_STACK_FULL = "maximum recursion depth exceeded"
+# A compile error (syntax, resolution or code generation): the module never ran, so it has no frame. Its position is
+# the origin alone (an entry without a name), and the frames are those of the code that asked for the module, as
+# natively. Returns the message to throw.
+var compileFault = Function(St, file, line, col, message):
+    St["trace"].append([None, line, file, col])
+    St["line"] = 0
+    St["compilefault"] = True
+    return message
 var MAX_IMPORT_NESTING = 500
 var importModule = Function(St, a, k):
     var name = need(a[0], "String", "import expects a String module name")
@@ -91,14 +97,18 @@ var importModule = Function(St, a, k):
             var standIn = file.startswith(STDMODS)
             var source = St["frozen"][name] if frozen else readSource(file)
             var definedIn = "" if standIn or frozen else name.removesuffix(".ki")
-            # A frozen module's code is attributed to "<name>", as the native interpreter names its chunk.
-            var label = "<" + name + ">" if frozen else name.removesuffix(".ki") + ".ki"
+            # A module's code is attributed to the file it was found in, as natively ("./util.ki"); a frozen module's
+            # to "<name>", as the native interpreter names its chunk.
+            var label = "<" + name + ">" if frozen else (name.removesuffix(".ki") + ".ki" if standIn else file)
             var scope = []
             St["importing"].append(name)
             try:
                 scope = evaluate(St, source, {"arglist": [], "argmain": False}, values.TRUSTED if standIn else None, definedIn, label)
             catch as e:
-                values.traced(St, "<module>", 0, label if frozen else file)
+                if St["compilefault"]:
+                    St["compilefault"] = False
+                else:
+                    values.traced(St, "<module>", 0, label if frozen else file)
                 throw e
             finally:
                 discard St["importing"].pop()
@@ -490,8 +500,8 @@ var osModule = Function(St):
 # Run the source of a deserialized function or class with the variables it had captured.
 var evaluateCaptured = Function(St, source, names, captured):
     return evaluate(St, source, Dict(zip(names, captured)), None, "", "<deserialized>")
-# The machine's AND, OR and XOR, on the non-negative Integers only: everything the `bits` module does with
-# them (negative operands, shifts, fixed widths) is Kirito in stdmods/_bits.ki.
+# The machine's AND, OR and XOR, on the non-negative Integers only: everything the `bits` module does (negative
+# operands, shifts, fixed widths) is Kirito, built on these (INTEGER_BITS below and stdmods/_bits.ki).
 var naturalOperation = Function(name, operate):
     return Function(a):
         if type(a[0]) != "Integer" or type(a[1]) != "Integer" or a[0] < 0 or a[1] < 0:
@@ -500,11 +510,61 @@ var naturalOperation = Function(name, operate):
 var WORD = [["bitand", ["a", "b"], 2, naturalOperation("bitand", hostBits.bitand)],
     ["bitor", ["a", "b"], 2, naturalOperation("bitor", hostBits.bitor)],
     ["bitxor", ["a", "b"], 2, naturalOperation("bitxor", hostBits.bitxor)]]
-# The six bit functions of `bits` on Integers alone are a primitive of the value, as guest `+` and `*` are the
-# host's: those run here, with the host's results and errors. Any other operand (a Bits value, a Float, ...)
-# goes to `otherwise`, the Kirito of stdmods/_bits.ki, which owns everything about the Bits types.
-var INTEGER_BITS = {"bitand": hostBits.bitand, "bitor": hostBits.bitor, "bitxor": hostBits.bitxor,
-    "bitnot": hostBits.bitnot, "shl": hostBits.shl, "shr": hostBits.shr}
+# The six bit functions of `bits` on two Integers (one for bitnot), in Kirito as stdlib_bits.hpp computes them: two's
+# complement over the Integer range, from the machine's AND/OR/XOR of non-negative Integers and arithmetic. They run
+# here, in the interpreter, like the other operations on Integers (a guest-interpreted version would make every
+# checksum and codec of the stand-ins many times slower). Any other operand (a Bits, a Float, ...) goes to
+# `otherwise`, the Kirito of stdmods/_bits.ki, which owns everything about the Bits types.
+var LARGEST = 9223372036854775807
+var SMALLEST = -9223372036854775807 - 1
+# ~x is -1 - x (never -x - 1: -x of the smallest Integer overflows). With x >= 0 and y < 0 (so ~y >= 0):
+# x & y = x - (x & ~y), x | y = ~(~y & ~x) = ~(~y - (~y & x)), x ^ y = ~(x ^ ~y). Every result is an Integer.
+var intNot = Function(x): return -1 - x
+var intAnd = Function(a, b):
+    if a >= 0 and b >= 0:
+        return hostBits.bitand(a, b)
+    if a < 0 and b < 0:
+        return intNot(hostBits.bitor(intNot(a), intNot(b)))
+    var x = a if a >= 0 else b
+    return x - hostBits.bitand(x, intNot(b if a >= 0 else a))
+var intOr = Function(a, b):
+    if a >= 0 and b >= 0:
+        return hostBits.bitor(a, b)
+    if a < 0 and b < 0:
+        return intNot(hostBits.bitand(intNot(a), intNot(b)))
+    var x = a if a >= 0 else b
+    var y = intNot(b if a >= 0 else a)
+    return intNot(y - hostBits.bitand(y, x))
+var intXor = Function(a, b):
+    if a >= 0 and b >= 0:
+        return hostBits.bitxor(a, b)
+    if a < 0 and b < 0:
+        return hostBits.bitxor(intNot(a), intNot(b))
+    return intNot(hostBits.bitxor(a if a >= 0 else b, intNot(b if a >= 0 else a)))
+var shiftCount = Function(n, who):
+    if n < 0:
+        throw who + ": negative shift count"
+    return n
+# a << n, exact or an overflow error (common.hpp checkedShl).
+var intShl = Function(a, n):
+    var count = shiftCount(n, "shl")
+    if a == 0:
+        return 0
+    if count >= 64 or count == 63 and a != -1:
+        throw builtins.overflowMessage("shl(" + String(a) + ", " + String(count) + ")")
+    if count == 63:
+        return SMALLEST
+    var p = 2 ** count
+    if a > LARGEST // p or a < SMALLEST // p:
+        throw builtins.overflowMessage("shl(" + String(a) + ", " + String(count) + ")")
+    return a * p
+# a >> n, arithmetic: rounds toward minus infinity.
+var intShr = Function(a, n):
+    var count = shiftCount(n, "shr")
+    if count >= 63:
+        return -1 if a < 0 else 0
+    return a // 2 ** count
+var INTEGER_BITS = {"bitand": intAnd, "bitor": intOr, "bitxor": intXor, "bitnot": intNot, "shl": intShl, "shr": intShr}
 var integerFirst = Function(St, a, k):
     var name = need(a[0], "String", "integers expects a bit function name")
     var params = a[1]
@@ -531,7 +591,7 @@ var BRIDGES = {"io": ioModule, "path": pathModule, "_os": osModule, "_word": wor
 var run5 = Function(source, inputText, importdirs, arglist): return runProgram(source, inputText, importdirs, arglist, "<program>")
 var runProgram = Function(source, inputText, importdirs, arglist, file):
     var St = {"stdout": [], "stderr": [], "input": inputText, "position": 0, "modules": {}, "importdirs": importdirs,
-              "classes": {}, "natives": {}, "files": {}, "frozen": frozenModules(), "lasttraceback": "", "depth": 0, "throwdepth": -1,
+              "classes": {}, "natives": {}, "files": {}, "frozen": frozenModules(), "lasttraceback": "", "compilefault": False, "depth": 0, "throwdepth": -1,
               "trace": [], "line": 0, "col": 0, "thrown": None, "origin": None, "importing": [],
               "stopiteration": values.Cls("StopIteration", None, {}),
               "compile": compiler.compileBody}

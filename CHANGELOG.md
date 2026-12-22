@@ -273,6 +273,18 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - The self-hosted interpreter reports like `ki`: an error in a function compiled at its first call ends its
   traceback at that call, a builtin call or a unary `-` is located at its own column, an `_eq_` arity error
   does not count the receiver, and a value that cannot be iterated is reported by the call that asked for it.
+- The self-hosted `fromhex`, `Bytes.hex()`, `Bytes(x, encoding)`, `String.encode` and the `bits` functions on
+  plain Integers are Kirito; they called the host's. Its `math.sqrt` is correctly rounded
+  (`math.sqrt(0.9999999999999999)` gave `1.0`).
+- The self-hosted interpreter locates errors as `ki` does: a name that is not defined, an unknown annotation
+  type and an assignment to a captured variable at their own line and column (it said line 0), a name read
+  before its `var` ran at the name, a failing index, attribute or built-in method call at its `[`, `.` or `(`,
+  an error in an f-string field inside the field (also lines into a triple-quoted string), and the end of a
+  file without a final line break after its last character. A program that does not compile gets no traceback,
+  and one that imports such a module a traceback that ends at the import; a malformed f-string field is
+  reported when the parser reaches it, after earlier errors. An imported module is named by the file the
+  import found (`./util.ki`). It reads a program as bytes, so text that is not UTF-8 is reported by its lexer;
+  `f"{1, 2}"` formats `[1, 2]`, and slicing a value that cannot be sliced says `does not support slicing`.
 - The self-hosted `tensor.einsum` keeps one sum per output cell instead of one product per point of the whole
   iteration, so its memory is linear in the output and the contraction (a `100×7000 · 7000×100` product needed
   several GB; it needs about 60 MB). Results are identical, summed in the same order as natively.
@@ -684,6 +696,16 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   every other golden and error case stops after 600 s instead of CTest's 1500 s. New:
   `tools/scripts/coverage.sh` (CMake preset `coverage`) lists the interpreter lines that no golden or error
   case executes.
+- Tools: `check_env.sh` stopped at an optional `clang++` that is too old, calling it required, and without a
+  word at a version it cannot read; it notes either and checks the rest. `post_work_check.sh` no longer starts
+  two compiles where the memory holds none (it stops and says so) and validates
+  `PW_MAX_JOBS`/`PW_SANITIZER_JOBS`. `prepare_release.sh` reported every executable as passing when
+  `test_release.sh` could not run one (no Wine, say), and its `--out` emptied any directory, `docs` included;
+  it now takes the smoke test's exit status and refuses a non-empty directory that holds no `SHA256SUMS`.
+  `build_all.sh` rejects arguments. The error-case runner checks the non-ASCII text of an `.experr` (it
+  dropped every such byte). `build_docs.py` fails on a link to a missing page or anchor (three such links are
+  fixed), and a `<!--norun-->` must stand on the line right above its block. The editor definitions highlight
+  the `bits` module.
 - C++ tests pin the message of each error they expect instead of accepting any exception, and every negative
   check of the kpm integration test first proves that the action took place: a kpm that does nothing fails.
 - The 13 goldens that print a traceback also run with `--no-inline` (and at `--gc-threshold 1` with it), as

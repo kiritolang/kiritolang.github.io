@@ -14,8 +14,9 @@ if len(arglist) < 1 or not path.isfile(arglist[0]):
     sys.exit(2)
 
 var program = arglist[0]
-var source = ""
-with io.open(program, "r") as file:
+# The bytes, as `ki` reads them: text that is not UTF-8 is the lexer's error to report, with its position.
+var source = Bytes()
+with io.open(program, "rb") as file:
     source = file.read()
 try:
     # The native search order: the standard library, the program's own directory, then the current directory.

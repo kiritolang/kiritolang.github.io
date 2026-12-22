@@ -1,0 +1,3 @@
+# A missing attribute is located at its `.`, inside the expression that reads it.
+var count = 5
+var shown = String(count.size + 1)

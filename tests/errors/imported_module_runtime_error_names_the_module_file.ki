@@ -1,0 +1,3 @@
+# A frame in an imported module names the file the module was found in, as the import found it.
+var helper = import("lib_default_error")
+discard helper.half(1)

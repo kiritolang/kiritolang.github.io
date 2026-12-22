@@ -682,7 +682,7 @@ var _bitsOperand = Function(a, b):
         return a
     return b if _isBits(b) else None
 var _LIMB_OPS = {"bitand": _word.bitand, "bitor": _word.bitor, "bitxor": _word.bitxor}
-# The six bit functions for every operand but two Integers, which the interpreter computes itself (bits.ki):
+# The six bit functions for every operand but two Integers, which the interpreter computes itself (interp.ki):
 # a Bits with a Bits of its kind or an in-range Integer/BigInt (the result is that kind), else the error.
 var _notBothIntegers = Function(name): throw name + ": both operands are Integers, which the interpreter's own primitive takes"
 var bitwise = Function(name, a, b):

@@ -15,6 +15,20 @@ var LITERALS = Set(["int", "float", "str", "fstr"])
 var LAYOUT = Set(["newline", "indent", "dedent", "eof"])
 
 # The node of `l op r`; an error of the operation is reported at its sign.
+# Move the positions of an AST parsed on its own (an f-string field) to where its text starts in the file: line 1
+# of the field is `line` there, with its columns from `col` on.
+var relocate = Function(node, line, col):
+    if type(node) == "List":
+        for item in node:
+            relocate(item, line, col)
+    elif type(node) == "Dict":
+        if "k" in node and "line" in node:
+            if node["line"] == 1 and "col" in node:
+                node["col"] = col + node["col"] - 1
+            node["line"] = line + node["line"] - 1
+        for key in node:
+            if key != "v":
+                relocate(node[key], line, col)
 var binaryAt = Function(sign, op, l, r): return {"k": "binary", "op": op, "l": l, "r": r, "line": sign["line"], "col": sign["col"]}
 
 class Parser:
@@ -179,9 +193,11 @@ class Parser:
                 if starred:
                     self.fail("two starred targets in assignment")
                 starred = True
-                items.append({"k": "star", "e": {"k": "name", "v": self.expectName(what)}})
+                var starAt = self.tok
+                items.append({"k": "star", "e": {"k": "name", "v": self.expectName(what), "line": starAt["line"], "col": starAt["col"]}})
             else:
-                items.append({"k": "name", "v": self.expectName(what)})
+                var at = self.tok
+                items.append({"k": "name", "v": self.expectName(what), "line": at["line"], "col": at["col"]})
             if not self.eatOp(","):
                 break
             unpacks = True
@@ -412,10 +428,10 @@ class Parser:
             elif op == "[":
                 e = self.subscript(e)
             elif op == ".":
-                discard self.advance()
+                var dot = self.advance()
                 if self.tok["t"] != "name" and self.tok["t"] != "kw":
                     self.fail("expected a member name after '.'")
-                e = {"k": "member", "obj": e, "name": self.advance()["v"]}
+                e = {"k": "member", "obj": e, "name": self.advance()["v"], "line": dot["line"], "col": dot["col"]}
             else:
                 break
         return e
@@ -439,7 +455,7 @@ class Parser:
         self.expectOp(")", "')' to close the call")
         return {"k": "call", "fn": callee, "args": args, "line": opening["line"], "col": opening["col"]}
     var subscript = Function(self, obj):
-        discard self.advance()
+        var opening = self.advance()
         if self.atOp("]"):
             self.fail("expected an index expression inside '[ ]'")
         var keys = [self.subscriptElement()]
@@ -447,8 +463,8 @@ class Parser:
             keys.append(self.subscriptElement())
         self.expectOp("]", "']' to close the index")
         if len(keys) == 1 and keys[0]["k"] == "sliceval":
-            return {"k": "slice", "obj": obj, "key": keys[0]}
-        return {"k": "index", "obj": obj, "keys": keys}
+            return {"k": "slice", "obj": obj, "key": keys[0], "line": opening["line"], "col": opening["col"]}
+        return {"k": "index", "obj": obj, "keys": keys, "line": opening["line"], "col": opening["col"]}
     # One axis: an index expression, or start:stop:step.
     var subscriptElement = Function(self):
         var absent = Function(): return self.atOp(":") or self.atOp("]") or self.atOp(",")
@@ -466,13 +482,15 @@ class Parser:
         var kind = t["t"]
         if kind == "name":
             discard self.advance()
-            return {"k": "name", "v": t["v"]}
+            return {"k": "name", "v": t["v"], "line": t["line"], "col": t["col"]}
         if kind == "int" and t["v"] == None:
             self.fail("integer literal " + self.source[t["pos"]:t["end"]] + " is out of the Integer range (largest 9223372036854775807)")
         if kind == "int" or kind == "float" or kind == "str":
             discard self.advance()
             return {"k": "const", "v": t["v"]}
         if kind == "fstr":
+            if t["fault"] != None:
+                throw t["fault"]
             discard self.advance()
             return self.fstring(t)
         if kind == "kw":
@@ -527,20 +545,22 @@ class Parser:
             if part["t"] == "lit":
                 parts.append({"e": None, "v": part["v"]})
             else:
-                var inner = None
-                var hole = None
+                # The field is parsed as a program of its own, as natively: one expression statement, which may
+                # pack (`f"{1, 2}"` formats [1, 2]).
+                var body = None
                 try:
-                    inner = Parser(part["v"], lexer.tokenize(part["v"]))
-                    hole = inner.expression()
+                    body = parseProgram(part["v"])
                 catch lexer.SyntaxFault as fault:
                     # Where the faulty token is in the file, as the native sub-parser seeded at the field reports it.
                     var col = part["col"] + fault.col - 1 if fault.line == 1 else fault.col
-                    throw lexer.SyntaxFault(t["line"] + fault.line - 1, col, fault.message)
-                var at = {"line": t["line"], "col": part["col"]}
-                if inner.atOp("="):          # an assignment is a statement
-                    self.fail("f-string '{...}' must contain an expression", at)
-                if inner.tok["t"] != "newline" and inner.tok["t"] != "eof":
+                    throw lexer.SyntaxFault(part["line"] + fault.line - 1, col, fault.message)
+                var at = {"line": part["line"], "col": part["col"]}
+                if len(body) != 1:
                     self.fail("f-string '{...}' must contain a single expression", at)
+                if body[0]["k"] != "expr":     # an assignment, a `var` or another statement
+                    self.fail("f-string '{...}' must contain an expression", at)
+                var hole = body[0]["e"]
+                relocate(hole, part["line"], part["col"])
                 parts.append({"e": hole, "spec": part["spec"]})
         return {"k": "fstr", "parts": parts}
 
@@ -574,6 +594,7 @@ class Parser:
     var function = Function(self):
         var first = self.i
         var line = self.tok["line"]
+        var col = self.tok["col"]
         var must = self.advance()["v"] == "InlineFunction"
         self.expectOp("(", "'(' after Function")
         var params = []
@@ -603,7 +624,7 @@ class Parser:
         self.functions = self.functions - 1
         self.loops = loops
         var source = self.sourceFrom(first)
-        return {"k": "func", "name": "", "line": line, "params": params, "ret": ret, "body": body, "inlinebody": inline,
+        return {"k": "func", "name": "", "line": line, "col": col, "params": params, "ret": ret, "body": body, "inlinebody": inline,
                 "mustinline": must, "source": "(" + source + ")" if inline else source}
     # An inline body is one restricted statement; it leaves the terminator to the enclosing context.
     var inlineStatement = Function(self):

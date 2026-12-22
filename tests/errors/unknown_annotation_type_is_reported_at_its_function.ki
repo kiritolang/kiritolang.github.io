@@ -1,0 +1,4 @@
+# An unknown annotation type is reported at the Function it annotates.
+class Shape:
+    var area = Function(self, scale : Nope) -> Float:
+        return 1.0

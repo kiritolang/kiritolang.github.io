@@ -30,7 +30,9 @@ if(NOT rc STREQUAL "1")
         "Script ${SCRIPT} exited '${rc}' (expected 1: a reported error, not a crash).\n--- stderr ---\n${err}")
 endif()
 
-file(STRINGS ${EXPECTED} needles)
+# ENCODING UTF-8: without it file(STRINGS) drops every byte that is not ASCII, so the '—' of a message was never
+# checked. (A ';' still splits a line into two needles, each of which must be present.)
+file(STRINGS ${EXPECTED} needles ENCODING UTF-8)
 list(REMOVE_ITEM needles "")
 if(NOT needles)
     message(FATAL_ERROR "${EXPECTED} lists no expected text, so any failure would pass")

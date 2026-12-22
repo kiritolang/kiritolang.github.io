@@ -16,9 +16,9 @@
 # post-work gate's sanitizer options and stack. Each run names what it skipped and why.
 #
 # Usage:
-#   scripts/test_release.sh                 # test every binary found in dist/
-#   scripts/test_release.sh ./build/ki      # test one specific interpreter
-#   scripts/test_release.sh path/ki.exe wine64   # test one binary through a runner (e.g. wine)
+#   tools/scripts/test_release.sh                 # test every binary found in dist/
+#   tools/scripts/test_release.sh ./build/ki      # test one specific interpreter
+#   tools/scripts/test_release.sh path/ki.exe wine64   # test one binary through a runner (e.g. wine)
 # JOBS=N sets how many programs run at a time (default: a third of the cores); KI_TIMEOUT=SECONDS caps each
 # program (default 300).
 
@@ -195,5 +195,5 @@ for bin in dist/ki-windows-*.exe ; do
     if [ -n "$w" ]; then run_binary "$bin" "$w" || rc=1
     else echo "  FAIL: no runner — sudo apt-get install -y wine64, and tools/scripts/setup_x86.sh for x86"; rc=1; fi
 done
-[ "$found" -eq 0 ] && { echo "no dist/ki-* binaries found — run scripts/build_all.sh first"; exit 1; }
+[ "$found" -eq 0 ] && { echo "no dist/ki-* binaries found — run tools/scripts/build_all.sh first"; exit 1; }
 exit "$rc"

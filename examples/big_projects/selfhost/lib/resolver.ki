@@ -6,7 +6,10 @@
 #   "hops"  how many parent frames up its scope is, and "slot", its index there; or
 #   "value" the builtin it refers to.
 var values = import("values")
+var lexer = import("lexer")
 var FIRST_SLOT = 2
+# A rejected program is a compile error at the node, as a syntax error is (resolver.hpp reports the position).
+var fault = Function(node, message): throw lexer.SyntaxFault(node["line"], node["col"], message)
 
 class Scope:
     var _init_ = Function(self, kind, parent):
@@ -83,7 +86,7 @@ class Resolver:
             node["hops"] = -1
             node["value"] = self.builtins[node["v"]]
         else:
-            throw "name '" + node["v"] + "' is not defined"
+            fault(node, "name '" + node["v"] + "' is not defined")
 
     var block = Function(self, scope, body):
         for node in body:
@@ -114,21 +117,21 @@ class Resolver:
             self.expression(scope, target)
             # A closure may not rebind a local of the function around it; module and class state it may.
             if target["k"] == "name" and target["hops"] > 0 and self.find(scope, target["v"])[0].kind == "function":
-                throw "cannot assign to '" + target["v"] + "': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)"
+                fault(target, "cannot assign to '" + target["v"] + "': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)")
 
     # A stand-in's annotations only document the native signature, which may name a type the module does not export.
     # The type names isinstance accepts, a name in scope (its value is checked when a call is refused), or a global
     # class; `len` is no type.
-    var annotation = Function(self, scope, names):
+    var annotation = Function(self, scope, names, function):
         for name in names:
             var globalClass = name in self.builtins and type(self.builtins[name]) == values.CLASS
             if not self.native and name not in values.BUILTIN_TYPE_NAMES and self.find(scope, name) == None and not globalClass:
-                throw "unknown type '" + name + "' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')"
+                fault(function, "unknown type '" + name + "' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')")
 
     var function = Function(self, scope, node):
         for param in node["params"]:
-            self.annotation(scope, param["ann"])
-        self.annotation(scope, node["ret"])
+            self.annotation(scope, param["ann"], node)
+        self.annotation(scope, node["ret"], node)
         var inner = Scope("function", scope)
         # A default runs in the new frame when the parameters before its own are already in place.
         for param in node["params"]:

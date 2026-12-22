@@ -1,0 +1,8 @@
+# Rebinding a captured variable is reported at the assignment's target, here the second name of a tuple.
+var outer = Function():
+    var count = 0
+    var bump = Function():
+        var other = 0
+        other, count = 1, 2
+        return other
+    return bump

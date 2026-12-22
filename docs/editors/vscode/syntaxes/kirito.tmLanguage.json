@@ -225,7 +225,7 @@
     "modules": {
       "comment": "a standard-library module used as one (io.print); the same word elsewhere is an ordinary name",
       "name": "support.module.kirito",
-      "match": "\\b(arg|base64|bisect|collections|complex|copy|crypto|csv|dump|enum|functools|gzip|hash|heapq|int|io|itertools|json|math|matrix|net|parallel|path|random|regex|semver|serialize|statistics|string|sys|tabular|tee|tensor|textwrap|time|xml|zlib)\\b(?=\\.)"
+      "match": "\\b(arg|base64|bits|bisect|collections|complex|copy|crypto|csv|dump|enum|functools|gzip|hash|heapq|int|io|itertools|json|math|matrix|net|parallel|path|random|regex|semver|serialize|statistics|string|sys|tabular|tee|tensor|textwrap|time|xml|zlib)\\b(?=\\.)"
     },
 
     "function-call": {

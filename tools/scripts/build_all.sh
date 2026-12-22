@@ -23,6 +23,7 @@
 # (tagged with the bare version, e.g. 1.6.1) by hand.
 
 set -euo pipefail
+[ "$#" -eq 0 ] || { echo "build_all.sh: takes no arguments (got '$1'); see the header of $0" >&2; exit 2; }
 cd "$(dirname "$0")/../.."
 # Fail fast with an actionable message if the native toolchain is missing or too old (the Windows
 # cross-toolchain / OpenSSL are validated by their own steps below). See tools/versions.env.
@@ -47,7 +48,7 @@ build_ki() {
 # build_ki_san <output-name> <sanitize-spec> — a Debug, sanitizer-instrumented `ki` for third-party
 # automated testing (NOT a shippable binary): dynamically linked, unstripped (-g), no TLS, with the
 # same hardened warning set and sanitizer flags as the `asan`/`tsan` CMake presets. Only builds — the
-# .ki suites are run against it by scripts/test_release.sh.
+# .ki suites are run against it by tools/scripts/test_release.sh.
 build_ki_san() {
     local out="$1" san="$2"
     local dir="$ROOT/build-$out"; rm -rf "$dir"

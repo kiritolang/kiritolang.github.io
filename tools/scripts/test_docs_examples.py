@@ -47,8 +47,10 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 # almost always illustrative fragments (a one-line example next to a bullet); they don't stand on
 # their own as runnable programs, and their closers are indented too, which makes them ambiguous
 # to lex with a simple regex.
+# A directive is the one comment on the line right above the fence: `.*?` alone could stretch from an earlier comment
+# across prose to a later `-->`, so a `<!--norun-->` paragraphs away would have skipped a block that must run.
 FENCE_RE = re.compile(
-    r"(?:(?P<pre><!--.*?-->)\s*\n)?"
+    r"(?:(?P<pre><!--(?:(?!-->).)*-->)[ \t]*\n)?"
     r"^```(?P<lang>kirito|ki)\s*\n(?P<body>.*?)^```",
     re.DOTALL | re.MULTILINE,
 )

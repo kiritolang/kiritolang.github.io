@@ -1,0 +1,2 @@
+errors/lib_default_error.ki", line 4, in <module>
+errors/lib_default_error.ki:4:30: error: division by zero

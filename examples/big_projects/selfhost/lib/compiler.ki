@@ -300,8 +300,14 @@ class Compiler:
         if hops == 0 and slot in self.known:
             return Function(f): return f[slot]
         var name = node["v"]
+        var St = self.St
+        var line = node.get("line", 0)
+        var col = node.get("col", 0)
+        # Read before its `var` ran: the error is the name's own, as natively.
         var checked = Function(v):
             if type(v) == UNSET_TYPE:
+                St["line"] = line
+                St["col"] = col
                 throw "name '" + name + "' is not defined"
             return v
         if hops == 0:
@@ -395,7 +401,11 @@ class Compiler:
                     var obj = receiver(f)
                     var method = direct.get(type(obj))
                     if method != None:
-                        return method(obj, args(f))
+                        var values = args(f)
+                        try:
+                            return method(obj, values)
+                        catch as error:
+                            throw note(error)
                     var given = args(f)
                     try:
                         return callMember(obj, name, given, NO_KEYWORDS, f[OWNER])
@@ -421,7 +431,16 @@ class Compiler:
                 return callValue(fn, given, pairs)
             catch as error:
                 throw note(error)
-    var index = Function(self, node):
+    # An operation that fails is located at its own token (`[`, `.`), as natively, unless something in it was.
+    var located = Function(self, node, run):
+        var note = self.note(node)
+        return Function(f):
+            try:
+                return run(f)
+            catch as error:
+                throw note(error)
+    var index = Function(self, node): return self.located(node, self.unlocatedIndex(node))
+    var unlocatedIndex = Function(self, node):
         var obj = self.expression(node["obj"])
         var keys = self.expressions(node["keys"])
         if len(keys) == 1:
@@ -445,9 +464,10 @@ class Compiler:
     var slicing = Function(self, node):
         var obj = self.expression(node["obj"])
         var key = self.expression(node["key"])
-        return Function(f):
+        var run = Function(f):
             var o = obj(f)
             return values.getSlice(o, key(f))
+        return self.located(node, run)
     var sliceValue = Function(self, node):
         var start = None if node["start"] == None else self.expression(node["start"])
         var stop = None if node["stop"] == None else self.expression(node["stop"])
@@ -457,7 +477,7 @@ class Compiler:
     var member = Function(self, node):
         var obj = self.expression(node["obj"])
         var name = node["name"]
-        return Function(f): return getMember(obj(f), name, f[OWNER])
+        return self.located(node, Function(f): return getMember(obj(f), name, f[OWNER]))
     var function = Function(self, node):
         inliner.checkLiteral(node)
         var code = values.Code(self.St, node)
@@ -561,11 +581,16 @@ class Compiler:
                 self.known.add(slot)
             return Function(f, v): f[slot] = v
         var name = target["v"]
+        var St = self.St
+        var line = target.get("line", 0)
+        var col = target.get("col", 0)
         return Function(f, v):
             var frame = f
             for i in range(hops):
                 frame = frame[0]
             if type(frame[slot]) == UNSET_TYPE:
+                St["line"] = line
+                St["col"] = col
                 throw "name '" + name + "' is not defined"
             frame[slot] = v
     var storeUnpacked = Function(self, items, declares):
@@ -857,14 +882,18 @@ var literal = Function(c, node):
     value = c.constants.setdefault(kind + (value.repr() if kind == "Float" else String(value)), value)
     return Function(f): return value
 # The error being handled in `name` becomes sys.traceback(): the frames it unwound, outermost first.
+# A compile error of the program itself has no frame at all, so no traceback either.
 var renderTrace = Function(St, name, file):
-    values.traced(St, name, 0, file)
-    var lines = ["Traceback (most recent call last):"]
+    if St["compilefault"]:
+        St["compilefault"] = False
+    else:
+        values.traced(St, name, 0, file)
+    var lines = []
     St["origin"] = St["trace"][0]
     for entry in St["trace"][::-1]:
         if entry[0] != None:
             lines.append("  File \"" + entry[2] + "\", line " + String(entry[1]) + ", in " + entry[0])
-    St["lasttraceback"] = "\n".join(lines) + "\n"
+    St["lasttraceback"] = "Traceback (most recent call last):\n" + "\n".join(lines) + "\n" if lines else ""
     St["trace"].clear()
 
 var EXPRESSIONS = {"const": literal, "name": Function(c, n): return c.name(n), "list": Function(c, n): return c.literalList(n),

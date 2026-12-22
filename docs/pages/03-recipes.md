@@ -87,11 +87,10 @@ assert back[0].next.next.v == back[0].v                # the cycle round-trips
 
 ## Run an external command
 
-<!--norun (spawns a subprocess; environment-dependent)-->
 ```kirito
 var sys = import("sys")
-var r = sys.shell("echo hello && echo oops 1>&2")
-io.print(r["code"], r["stdout"].strip(), r["stderr"].strip())   # 0 hello oops
+var r = sys.shell("echo hello && echo oops 1>&2")      # /bin/sh, or cmd.exe on Windows: both understand it
+io.print(r["code"], r["stdout"].strip(), r["stderr"].strip())   # => 0 hello oops
 ```
 
 ## Download a URL (and unpack a .gz)
