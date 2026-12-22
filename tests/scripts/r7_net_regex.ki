@@ -36,6 +36,21 @@ var throws = Function(f):
 # ===================================================================== loopback server workers
 # Bind the first free 127.0.0.1 port in [lo, lo+span); return [socket, port]. A fresh socket per
 # attempt (a socket whose bind failed is closed and not reused). Throws if the whole range is busy.
+
+# What a request to a port nobody listens on throws over https: a build with OpenSSL fails to connect, one without
+# refuses https itself. Checked exactly for the build that runs, and kept out of the recorded messages, which are the
+# same in both builds.
+var httpsDeadMessage = Function():
+    try:
+        discard net.get("https://127.0.0.1:1/")
+        return "no error"
+    catch as e:
+        return String(e)
+var httpsDeadRefusedAsDocumented = Function():
+    var got = httpsDeadMessage()
+    if net.tlsenabled:
+        return got.startswith("could not connect to 127.0.0.1: ")
+    return got == "https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise"
 var bindFree = Function(lo, span):
     var p = lo
     while p < lo + span:
@@ -584,7 +599,7 @@ if argmain:
     ok(throws(Function(): return net.get("ftp://example.com/x")), "get rejects a non-http(s) URL")
     ok(throws(Function(): return net.request("GET", "notaurl")), "request rejects a malformed URL")
     ok(throws(Function(): return net.request(method = "GET", url = "ftp://x/")), "request(method=, url=) still validates the URL")
-    ok(throws(Function(): return net.get("https://127.0.0.1:1/")), "get(https dead) throws (no-TLS build or refused)")
+    ok(httpsDeadRefusedAsDocumented(), "get(https dead) throws what this build must (refused, or no TLS)")
     ok(throws(Function(): return net.Session().get("ftp://nope/x")), "Session.get rejects a non-http(s) URL")
 
     # =========================================================================================

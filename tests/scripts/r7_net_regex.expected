@@ -41,8 +41,6 @@ threw: send expects a String or Bytes, got 'Integer'
 threw: recv failed: <os error>
 threw: send: socket is closed
 threw: connect failed: <os error>
-threw 3 times: URL must start with http:// or https://
-threw: could not connect to 127.0.0.1: <os error>
-threw: URL must start with http:// or https://
+threw 4 times: URL must start with http:// or https://
 threw: Response has no field 'nope'
 threw: HTTP 404 Not Found for http://127.0.0.1:50200/

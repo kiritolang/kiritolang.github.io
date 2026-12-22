@@ -13,7 +13,6 @@ threw: recv failed: <os error>
 threw: connect failed: <os error>
 threw: URL must start with http:// or https://
 threw: URL contains a space or a control character
-threw: could not connect to 127.0.0.1: <os error>
 threw: Response has no field 'nope'
 threw: HTTP 404 Not Found for http://127.0.0.1:49600/
 threw 2 times: parallel.spawn: first argument must be a Kirito function (defined in a .ki file)

@@ -22,6 +22,21 @@ var throws = Function(fn):
 
 # ---- spawnable workers MUST be module-level (a worker re-evaluates this file with argmain False) ----
 
+
+# What a request to a port nobody listens on throws over https: a build with OpenSSL fails to connect, one without
+# refuses https itself. Checked exactly for the build that runs, and kept out of the recorded messages, which are the
+# same in both builds.
+var httpsDeadMessage = Function():
+    try:
+        discard net.get("https://127.0.0.1:1/")
+        return "no error"
+    catch as e:
+        return String(e)
+var httpsDeadRefusedAsDocumented = Function():
+    var got = httpsDeadMessage()
+    if net.tlsenabled:
+        return got.startswith("could not connect to 127.0.0.1: ")
+    return got == "https requires building with KIRITO_ENABLE_TLS (OpenSSL); use http:// otherwise"
 var w_add = Function(a, b = 10):
     return a + b
 var w_ident = Function(x):
@@ -166,7 +181,7 @@ if argmain:
     ck(throws(Function(): return net.get("ftp://example.com")), "get(ftp://) throws")
     ck(throws(Function(): return net.get("not a url")), "get(malformed url) throws")
     # https://<dead loopback> throws either way: 'requires TLS' (no-TLS build) or connection refused.
-    ck(throws(Function(): return net.get("https://127.0.0.1:1/")), "get(https dead) throws")
+    ck(httpsDeadRefusedAsDocumented(), "get(https dead) throws what this build must")
 
     # Socket / Session inspect surfaces the documented members.
     var sins = inspect(net.Socket())
