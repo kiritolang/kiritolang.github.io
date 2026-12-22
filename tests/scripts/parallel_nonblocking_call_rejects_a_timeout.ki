@@ -1,0 +1,42 @@
+# A call that does not wait (block = False) takes no timeout: Lock.acquire, Semaphore.acquire, Queue.put and Queue.get
+# ignored it before, so a caller who meant to wait polled once instead. Without a timeout, or with block = True, the
+# calls behave as before; a falsy non-Bool block counts as False; a negative timeout is reported first.
+var io = import("io")
+var parallel = import("parallel")
+
+var show = Function(label, fn):
+    try:
+        io.print(label, fn())
+    catch as e:
+        io.print(label, "->", e)
+
+if argmain:
+    var l = parallel.Lock()
+    var s = parallel.Semaphore(1)
+    var q = parallel.Queue(1)
+    for t in [0, 5, 0.5, Float("inf")]:
+        show("lock positional", Function(): return l.acquire(False, t))
+        show("sem keyword", Function(): return s.acquire(block = False, timeout = t))
+        show("put", Function(): return q.put(1, False, t))
+        show("get keyword", Function(): return q.get(timeout = t, block = False))
+    show("block 0", Function(): return l.acquire(0, 1))
+    show("block empty string", Function(): return q.get("", 1))
+    show("negative timeout", Function(): return s.acquire(False, -1))
+    show("bad timeout type", Function(): return q.put(1, False, "x"))
+    # Untouched by the failures above, which happen before any wait:
+    io.print(l.locked(), q.qsize())
+    show("lock no timeout", Function(): return l.acquire(False))
+    l.release()
+    show("lock None timeout", Function(): return l.acquire(False, None))
+    show("lock blocking timeout", Function(): return l.acquire(True, 0.01))
+    l.release()
+    show("sem", Function(): return s.acquire(block = False, timeout = None))
+    show("sem empty", Function(): return s.acquire(False))
+    show("sem waits", Function(): return s.acquire(True, 0))
+    show("put", Function(): return q.put(7, block = False))
+    show("put full", Function(): return q.put(8, False))
+    show("put full waits", Function(): return q.put(8, True, 0))
+    show("get", Function(): return q.get(False, None))
+    show("get empty", Function(): return q.get(False))
+    show("get empty waits", Function(): return q.get(True, 0))
+    show("getnowait", Function(): return q.getnowait())

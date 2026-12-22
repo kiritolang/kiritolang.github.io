@@ -1067,8 +1067,9 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `parallel.Queue: put to a full queue` / `parallel.Queue: get from an empty queue` | Non-blocking put/get with no room/item | Block, or check `full`/`empty` first |
 | `parallel.Semaphore: too many permits` | `release()` would raise the count above the largest Integer | Start with fewer permits |
 | `parallel.Lock: release of an unlocked lock` | `release()`, or leaving `with l:`, when nobody holds the lock | Only release what you hold; don't release inside `with l:` |
-| `parallel.Queue: maxsize must be >= 0` / `parallel.Semaphore: value must be >= 0` / `parallel.Barrier: parties must be >= 1` | A bad constructor argument | Pass a valid initial value |
+| `parallel.Queue: maxsize must be >= 0` / `parallel.Semaphore: value must be >= 0` / `parallel.Barrier: parties must be >= 1` | A bad constructor argument (also from C++ `createSemaphore` / `createBarrier`) | Pass a valid initial value |
 | `parallel: timeout must be >= 0 (use None to wait forever)` | A negative `timeout=` to `Queue.get`/`put`, `Lock`/`Semaphore.acquire`, `Event`/`Barrier.wait` — usually a computed duration that went negative | Pass `0` to poll once, a positive number to bound the wait, or `None` to block |
+| `<op>: a timeout needs block = True` | `Queue.put`/`get`, `Lock`/`Semaphore.acquire` with `block = False` and a `timeout`, which a call that does not wait would ignore | Drop the `timeout`, or pass `block = True` |
 | `parallel.<Type>: cannot rebind (unknown id: not an object of this run)` | A primitive loaded from a blob of another run, or `_setstate_` called with an unknown id | Construct it in this program and pass it to `spawn` |
 | `Queue.put: missing item` / `Queue.putnowait: missing item` | `put`/`putnowait` called with no item argument | Pass the item to enqueue |
 

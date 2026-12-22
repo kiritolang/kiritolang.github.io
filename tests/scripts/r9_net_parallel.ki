@@ -215,7 +215,7 @@ ok(sem.acquire(False) == True, "Semaphore acquire 2 of 3")
 ok(sem.acquire(False) == True, "Semaphore acquire 3 of 3")
 
 # 4th non-blocking acquire fails (exhausted)
-ok(sem.acquire(False, 0) == False, "Semaphore acquire fails when exhausted")
+ok(sem.acquire(False) == False, "Semaphore acquire fails when exhausted")
 
 # release restores
 sem.release()

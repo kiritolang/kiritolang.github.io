@@ -1,0 +1,33 @@
+# A Task nobody joins must not keep its worker's result: once the program drops the Task, the result goes. Before,
+# every result stayed until the program ended, so a program that spawns and never joins (the `discard
+# parallel.spawn(...)` idiom) grew by each result: here 1 GB.
+var io = import("io")
+var sys = import("sys")
+var time = import("time")
+var parallel = import("parallel")
+
+var big = Function(): return "x" * 40000000
+
+var rss = Function():
+    if sys.platform != "linux":
+        return 0
+    for line in io.open("/proc/self/status", "r").readlines():
+        if line.startswith("VmRSS"):
+            return Integer(line.split()[1])
+
+var round = Function():
+    var batch = []
+    for i in range(5):
+        batch.append(parallel.spawn(big))
+    for t in batch:
+        while not t.done():
+            time.sleep(0.001)
+
+if argmain:
+    round()
+    var before = rss()
+    for r in range(6):
+        round()
+        discard len(List(range(300000)))   # allocations enough for a full collection, which frees the dropped Tasks
+    # 30 dropped results of 40 MB: 1.2 GB if kept. What is freed may still be counted (by a sanitizer's quarantine).
+    io.print(rss() - before < 700000)

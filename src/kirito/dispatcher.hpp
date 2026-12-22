@@ -236,7 +236,9 @@ private:
 // Semaphore — bounded concurrency / a resource pool of `value` permits.
 class Semaphore : public Waitable {
 public:
-    Semaphore(uint64_t id, int64_t value) : id_(id), count_(value) {}
+    Semaphore(uint64_t id, int64_t value) : id_(id), count_(value) {
+        if (value < 0) throw KiritoError("parallel.Semaphore: value must be >= 0");
+    }
     uint64_t id() const { return id_; }
 
     WaitResult acquire(bool block, std::optional<double> timeout) {
@@ -280,7 +282,9 @@ private:
 // A timeout, reset(), or abort() breaks the current generation (waiters get Broken / Aborted).
 class Barrier : public Waitable {
 public:
-    Barrier(uint64_t id, int64_t parties) : id_(id), parties_(parties < 1 ? 1 : parties) {}
+    Barrier(uint64_t id, int64_t parties) : id_(id), parties_(parties) {
+        if (parties < 1) throw KiritoError("parallel.Barrier: parties must be >= 1");
+    }
     uint64_t id() const { return id_; }
     int64_t parties() const { std::lock_guard<std::mutex> lk(m_); return parties_; }
     int64_t nwaiting() const { std::lock_guard<std::mutex> lk(m_); return round_->arrived; }
@@ -333,6 +337,7 @@ struct Task {
     std::string result;  // dump blob, valid iff done && !hasError
     bool hasError = false;
     std::string errorText;
+    bool abandoned = false;  // guarded by registryMutex_: its Kirito Task is gone, so nobody will join it
 };
 
 // ---------------------------------------------------------------------------------------------------
@@ -539,7 +544,12 @@ public:
     explicit KiritoDispatcher(std::optional<std::uint64_t> hashSeed) : hashSeed_(hashSeed) {}
     KiritoDispatcher(const KiritoDispatcher&) = delete;
     KiritoDispatcher& operator=(const KiritoDispatcher&) = delete;
-    ~KiritoDispatcher() { shutdown(); }
+    // The main VM goes first: the Task values it frees call forgetTask, which needs the registry, a member declared
+    // after main_ and so destroyed before it.
+    ~KiritoDispatcher() {
+        shutdown();
+        main_.reset();
+    }
 
     KiritoVM& mainVM() {
         if (!main_) {
@@ -657,6 +667,19 @@ public:
         return result;
     }
 
+    // The Kirito Task of `id` is gone (collected, or its VM destroyed) without a join, so nobody can ask for the
+    // result: drop the record once its thread is joined, or a spawn-and-forget program would keep every result.
+    void forgetTask(uint64_t id) {
+        std::lock_guard<std::mutex> lk(registryMutex_);
+        auto it = tasks_.find(id);
+        if (it == tasks_.end()) return;
+        Task& t = *it->second;
+        t.abandoned = true;
+        // Joined already (by joinFinishedThreads under this lock, or being joined by shutdown, which holds its own
+        // reference): nothing else would erase it. Otherwise joinFinishedThreads erases it after its join.
+        if (t.joining.load() && t.done.load()) tasks_.erase(it);
+    }
+
     // Idempotent: abort EVERY waitable first (so blocked workers wake and unwind), then join all
     // threads. After this, no thread is running and no primitive blocks.
     void shutdown() {
@@ -710,7 +733,10 @@ private:
     // thread on this list has already released it for the last time.
     void joinFinishedThreads() {
         for (uint64_t id : std::exchange(finished_, {}))
-            if (auto it = tasks_.find(id); it != tasks_.end()) reap(it->second.get());
+            if (auto it = tasks_.find(id); it != tasks_.end()) {
+                reap(it->second.get());
+                if (it->second->abandoned) tasks_.erase(it);
+            }
     }
 
     // Create a primitive of the map's element type, register it under a fresh id, and track it as a

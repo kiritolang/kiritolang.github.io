@@ -1,0 +1,34 @@
+lock positional -> parallel.Lock.acquire: a timeout needs block = True
+sem keyword -> parallel.Semaphore.acquire: a timeout needs block = True
+put -> parallel.Queue.put: a timeout needs block = True
+get keyword -> parallel.Queue.get: a timeout needs block = True
+lock positional -> parallel.Lock.acquire: a timeout needs block = True
+sem keyword -> parallel.Semaphore.acquire: a timeout needs block = True
+put -> parallel.Queue.put: a timeout needs block = True
+get keyword -> parallel.Queue.get: a timeout needs block = True
+lock positional -> parallel.Lock.acquire: a timeout needs block = True
+sem keyword -> parallel.Semaphore.acquire: a timeout needs block = True
+put -> parallel.Queue.put: a timeout needs block = True
+get keyword -> parallel.Queue.get: a timeout needs block = True
+lock positional -> parallel.Lock.acquire: a timeout needs block = True
+sem keyword -> parallel.Semaphore.acquire: a timeout needs block = True
+put -> parallel.Queue.put: a timeout needs block = True
+get keyword -> parallel.Queue.get: a timeout needs block = True
+block 0 -> parallel.Lock.acquire: a timeout needs block = True
+block empty string -> parallel.Queue.get: a timeout needs block = True
+negative timeout -> parallel: timeout must be >= 0 (use None to wait forever)
+bad timeout type -> parallel: timeout must be a number or None
+False 0
+lock no timeout True
+lock None timeout True
+lock blocking timeout -> parallel.Lock.acquire: lock is not reentrant (already held by this worker)
+sem True
+sem empty False
+sem waits False
+put None
+put full -> parallel.Queue: put to a full queue
+put full waits -> parallel.Queue: put to a full queue
+get 7
+get empty -> parallel.Queue: get from an empty queue
+get empty waits -> parallel.Queue: get from an empty queue
+getnowait -> parallel.Queue: get from an empty queue

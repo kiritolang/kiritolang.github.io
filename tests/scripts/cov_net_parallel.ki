@@ -377,7 +377,7 @@ if argmain:
     assert sem.acquire(False) == True
     assert sem.acquire(False) == True
     assert sem.acquire(False) == True
-    assert sem.acquire(False, 0) == False
+    assert sem.acquire(False) == False
     sem.release()
     assert sem.acquire(False) == True
     var sem1 = par.Semaphore(1)

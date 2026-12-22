@@ -2278,6 +2278,7 @@ class KiritoDispatcher {                         // continued from Section 2
                           std::string moduleName = {}, std::string functionSource = {});
     bool        taskDone(uint64_t id);
     std::string joinTask(uint64_t id, bool& hasError, std::string& errorText);
+    void        forgetTask(uint64_t id);         // nobody will join it: drop its result
     void        configureVM(KiritoVM& vm);       // installs `parallel` and the settings into a VM
 };
 
@@ -2302,7 +2303,10 @@ Every blocking operation returns a `WaitResult`; the `parallel` module turns it 
 - **`Semaphore`** — `acquire(block, timeout)`, `release()`. Releasing more than was acquired adds permits; `release`
   returns `false` only when the count cannot grow.
 - **`Barrier`** — `wait(timeout, indexOut)`, `resetBarrier()`, `parties()`, `nwaiting()`. A timeout or a reset makes
-  every waiter of that round return `Broken`. A count of parties below 1 is taken as 1.
+  every waiter of that round return `Broken`.
+
+Like the Kirito constructors, `createSemaphore` with a negative count throws `parallel.Semaphore: value must
+be >= 0` and `createBarrier` with fewer than 1 party `parallel.Barrier: parties must be >= 1`.
 
 `id()` identifies each object; the `xById` lookups find it again, or return null. Ids start at a random number, so
 an id from another dispatcher is unknown. The dispatcher keeps every primitive until it is destroyed.
@@ -2313,7 +2317,10 @@ names they have after `import`, and the `source` of its `FunctionExpr`, so that 
 `packArgs(vm, positional, named)` makes the argument blob for `spawnTask`, `unpackArgs(vm, packed, pos, named)`
 undoes it, and `findFunctionBySpan(program, line, col, depthOut)` finds a function literal by its position. The
 result of `joinTask` is a `dump` blob, valid when `hasError` is false. `joinTask` may be called once per task.
-`taskDone` is `true` for a finished task and also for an id it does not know, such as one already joined.
+`taskDone` is `true` for a finished task and also for an id it does not know, such as one already joined. A task
+that will never be joined must be forgotten with `forgetTask`, or the dispatcher keeps its result until it is
+destroyed; the `parallel` module does this when the garbage collector frees a Task that was not joined.
+A VM you pass to `configureVM` refers to the dispatcher from then on: destroy it before the dispatcher.
 
 ```cpp
 KiritoDispatcher dispatcher;

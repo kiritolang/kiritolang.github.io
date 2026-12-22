@@ -66,6 +66,18 @@ inline std::optional<double> argTimeout(KiritoVM& vm, std::span<const Handle> a,
     return secs;
 }
 
+// How long a blocking call may wait: `block` and `timeout` at a[blockAt] and a[blockAt + 1]. A timeout only
+// limits a wait, so with block = False (which never waits) it would be ignored: that is a mistake, reported.
+struct WaitArgs {
+    bool block;
+    std::optional<double> timeout;
+};
+inline WaitArgs argWait(KiritoVM& vm, std::span<const Handle> a, std::size_t blockAt, const char* who) {
+    WaitArgs w{argTruthy(vm, a, blockAt, true), argTimeout(vm, a, blockAt + 1)};
+    if (!w.block && w.timeout) throw KiritoError(std::string(who) + ": a timeout needs block = True");
+    return w;
+}
+
 // The object whose id a serialized primitive carries as its state.
 template <class T>
 std::shared_ptr<T> rebind(KiritoVM& vm, std::span<const Handle> state, const std::string& type,
@@ -131,8 +143,8 @@ public:
                         [self, que](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                             if (a.empty()) throw KiritoError("Queue.put: missing item");
                             std::string blob = dumpfmt::write(vm, a[0]);
-                            WaitResult r = que(vm, self).put(std::move(blob), argTruthy(vm, a, 1, true),
-                                                             argTimeout(vm, a, 2));
+                            const WaitArgs w = argWait(vm, a, 1, "parallel.Queue.put");
+                            WaitResult r = que(vm, self).put(std::move(blob), w.block, w.timeout);
                             if (r == WaitResult::TimedOut)
                                 throw KiritoError("parallel.Queue: put to a full queue");
                             if (r != WaitResult::Ok) throwWait(r, "parallel.Queue.put");
@@ -153,8 +165,8 @@ public:
             return bind("get", {"block", "timeout"},
                         [self, que](KiritoVM& vm, std::span<const Handle> a) -> Handle {
                             std::string blob;
-                            WaitResult r = que(vm, self).get(argTruthy(vm, a, 0, true),
-                                                             argTimeout(vm, a, 1), blob);
+                            const WaitArgs w = argWait(vm, a, 0, "parallel.Queue.get");
+                            WaitResult r = que(vm, self).get(w.block, w.timeout, blob);
                             if (r == WaitResult::TimedOut)
                                 throw KiritoError("parallel.Queue: get from an empty queue");
                             if (r != WaitResult::Ok) throwWait(r, "parallel.Queue.get");
@@ -213,6 +225,14 @@ public:
     bool joined_ = false;
     bool cachedError_ = false;
     std::string cached_;   // serialized result blob, or the error text when cachedError_
+    KiritoDispatcher* dispatcher = nullptr;   // the one that ran it; it outlives every VM it owns
+
+    TaskVal() = default;
+    TaskVal(const TaskVal&) = delete;
+    TaskVal& operator=(const TaskVal&) = delete;
+    ~TaskVal() override {
+        if (!joined_ && dispatcher) dispatcher->forgetTask(taskId);
+    }
 
     std::vector<std::string> inspectMembers() const override {
         return {"join() -> value", "done() -> Bool"};
@@ -272,7 +292,8 @@ public:
         if (name == "acquire")
             return bind("acquire", {"block", "timeout"},
                         [self, lk](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                            WaitResult r = lk(vm, self).acquire(argTruthy(vm, a, 0, true), argTimeout(vm, a, 1));
+                            const WaitArgs w = argWait(vm, a, 0, "parallel.Lock.acquire");
+                            WaitResult r = lk(vm, self).acquire(w.block, w.timeout);
                             if (r == WaitResult::Ok) return vm.makeBool(true);
                             if (r == WaitResult::TimedOut) return vm.makeBool(false);
                             throwWait(r, "parallel.Lock.acquire");
@@ -385,7 +406,8 @@ public:
         if (name == "acquire")
             return bind("acquire", {"block", "timeout"},
                         [self, sm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                            WaitResult r = sm(vm, self).acquire(argTruthy(vm, a, 0, true), argTimeout(vm, a, 1));
+                            const WaitArgs w = argWait(vm, a, 0, "parallel.Semaphore.acquire");
+                            WaitResult r = sm(vm, self).acquire(w.block, w.timeout);
                             if (r == WaitResult::Ok) return vm.makeBool(true);
                             if (r == WaitResult::TimedOut) return vm.makeBool(false);
                             throwWait(r, "parallel.Semaphore.acquire");
@@ -527,7 +549,6 @@ public:
              [](KiritoVM& v, std::span<const Handle> a) -> Handle {
                  KiritoDispatcher& d = requireDispatcher(v, "parallel.Semaphore");
                  int64_t value = a.empty() ? 1 : Args(v, a, "Semaphore")[0].asInt("Semaphore value");
-                 if (value < 0) throw KiritoError("parallel.Semaphore: value must be >= 0");
                  auto sv = std::make_unique<SemaphoreVal>();
                  sv->sem = d.createSemaphore(value);
                  return v.alloc(std::move(sv));
@@ -536,7 +557,6 @@ public:
              [](KiritoVM& v, std::span<const Handle> a) -> Handle {
                  KiritoDispatcher& d = requireDispatcher(v, "parallel.Barrier");
                  int64_t parties = Args(v, a, "Barrier")[0].asInt("Barrier parties");
-                 if (parties < 1) throw KiritoError("parallel.Barrier: parties must be >= 1");
                  auto bv = std::make_unique<BarrierVal>();
                  bv->bar = d.createBarrier(parties);
                  return v.alloc(std::move(bv));
@@ -570,6 +590,7 @@ public:
             uint64_t id = d.spawnTask(std::move(sf), line, col, std::move(blob), kf.moduleName, kf.def().source);
             auto tv = std::make_unique<TaskVal>();
             tv->taskId = id;
+            tv->dispatcher = &d;
             return v.alloc(std::move(tv));
         });
 

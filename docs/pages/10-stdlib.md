@@ -1204,6 +1204,8 @@ if argmain:
 ### Task object
 
 A Task stays in the VM that created it; it cannot be passed to another one.
+The worker's result waits for `join`; a Task the program drops without joining (as `discard parallel.spawn(…)`
+does) gives its result up once the garbage collector frees the Task.
 
 - `t.join()` — wait for the worker and return its result. If the worker threw, `join` throws
   `parallel: worker thrown: …` with the text of the error. Calling it again gives the same outcome. When the
@@ -1279,7 +1281,9 @@ Also a context manager.
 - `b.abort() → None` — make the waiting calls and every later `wait` throw.
 
 A primitive compares equal only to itself, not to another reference to the same shared object, and is
-unhashable. A negative `timeout` throws; `Float("inf")` waits like `None`.
+unhashable. A negative `timeout` throws; `Float("inf")` waits like `None`. A call that does not wait
+(`block = False`) takes no `timeout`: `q.get(False, 5)` throws `parallel.Queue.get: a timeout needs block = True`,
+and so do `put` and `acquire`.
 
 ### Avoiding deadlock
 

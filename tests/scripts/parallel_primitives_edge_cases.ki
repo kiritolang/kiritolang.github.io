@@ -32,7 +32,7 @@ if argmain:
     show("get timeout 0", Function(): return q.get(True, 0))
     show("get timeout -0.0", Function(): return q.get(True, -0.0))
     show("get timeout 1e-300", Function(): return q.get(True, 1e-300))
-    show("get block False ignores timeout", Function(): return q.get(False, 5))
+    show("get block False refuses a timeout", Function(): return q.get(False, 5))
     show("get timeout NaN", Function(): return q.get(True, Float("nan")))
     show("get timeout -inf", Function(): return q.get(True, Float("-inf")))
     show("get timeout -1", Function(): return q.get(True, -1))

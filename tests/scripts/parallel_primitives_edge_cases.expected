@@ -8,7 +8,7 @@ getnowait on empty !! parallel.Queue: get from an empty queue
 get timeout 0 !! parallel.Queue: get from an empty queue
 get timeout -0.0 !! parallel.Queue: get from an empty queue
 get timeout 1e-300 !! parallel.Queue: get from an empty queue
-get block False ignores timeout !! parallel.Queue: get from an empty queue
+get block False refuses a timeout !! parallel.Queue.get: a timeout needs block = True
 get timeout NaN !! parallel: timeout must be >= 0 (use None to wait forever)
 get timeout -inf !! parallel: timeout must be >= 0 (use None to wait forever)
 get timeout -1 !! parallel: timeout must be >= 0 (use None to wait forever)

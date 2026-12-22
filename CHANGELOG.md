@@ -6,6 +6,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Breaking
 
+- `parallel`: `Lock.acquire`, `Semaphore.acquire` and `Queue.put`/`get` with `block = False` and a `timeout`
+  throw `<op>: a timeout needs block = True`; the timeout was ignored.
+- C++ API: `createSemaphore` with a negative count and `createBarrier` (or `Barrier`) with fewer than 1 party
+  throw, as the Kirito constructors do; a negative count was accepted and too few parties were taken as 1.
 - C++ API: `installStandardLibrary()` and `installBuiltins()` are private; the constructor installs both. A
   second call replaced every module an embedder had registered under a standard name, such as a disabled
   `sys`, or every builtin replaced with `registerGlobal`.
@@ -428,6 +432,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `parallel.spawn` throws if the file was edited and another function is now at the place of the spawned one. It
   ran the other function.
 - `parallel`: finished tasks that were never joined kept their threads.
+- `parallel`: a task that was never joined kept its result until the program ended, so a program that spawns
+  and drops its tasks (`discard parallel.spawn(...)`) grew by every result. Dropping the Task now frees it.
 - `parallel`: when the spawned function's file no longer parses in the worker, the error names `file:line:col`.
 - `parallel`: a `Queue` or another primitive loaded from the dump of another run is refused. It could refer to an
   unrelated object.
