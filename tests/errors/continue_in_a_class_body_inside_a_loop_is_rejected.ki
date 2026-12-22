@@ -1,0 +1,8 @@
+# A class body is no loop, even inside a loop of a function: its `continue` is rejected before the program runs (it
+# used to fail only when the function was first called).
+var f = Function():
+    for i in range(3):
+        class B:
+            var x = i
+            continue
+f()

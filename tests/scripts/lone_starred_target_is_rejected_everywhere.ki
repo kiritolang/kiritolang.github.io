@@ -1,0 +1,25 @@
+# A starred target takes what the targets beside it leave, so it needs at least one: alone (`var *a = x`, `*a = x`,
+# `for *a in xs:`, with or without a trailing comma, at any level) it is rejected before the program runs, at the
+# star. `var *a = x` and `for *a in xs:` used to copy the iterable, while `*a = x` was an invalid assignment target.
+var io = import("io")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var dir = kc.scratch("lonestar")
+var lone = ["var *a = [1, 2]", "var *a, = [1, 2]", "var a = 0\n*a = [1, 2]", "var a = 0\n*a, = [1, 2]",
+            "for *a in [[1, 2]]:\n    pass", "for *a, in [[1, 2]]:\n    pass",
+            "var f = Function():\n    var *a = [1]\n    return a", "class C:\n    var *a = [1]",
+            "var g = Function():\n    for *row in [[1]]:\n        pass"]
+for source in lone:
+    io.print(kc.lastline(kc.run(dir, source + "\n")).replace("<dir>/main.ki:", ""))
+# With another target beside it, a star is fine anywhere in the list.
+var a, *b = [1, 2, 3]
+var *c, d = [1, 2, 3]
+var e = 0
+var h = []
+e, *h = [4, 5, 6]
+*h, e = [7, 8, 9]
+var rows = []
+for first, *rest in [[1, 2, 3], [4]]:
+    rows.append([first, rest])
+for *init, last in [[1, 2, 3]]:
+    rows.append([init, last])
+io.print(a, b, c, d, e, h, rows)

@@ -79,6 +79,7 @@ _UNSET_PRIMITIVE = ("a primitive is only made by its constructor or by the deser
 _OPENSSL = "OpenSSL failing on arguments that were already validated, e.g. out of memory"
 ALLOWED = {
     "internal error: unknown bytecode opcode": _CORRUPT_VM,
+    "internal error: re-raise with no exception in flight": _CORRUPT_VM,
     "unsupported numeric operator": _CORRUPT_VM,
     "'break'/'continue' outside a loop": "the parser rejects it first ('break' outside loop)",
     "dangling backslash in string": "the lexer reports an unterminated string first",

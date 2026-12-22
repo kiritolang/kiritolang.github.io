@@ -153,6 +153,10 @@ private:
             expr = std::move(tup);
         }
         if (at(TokenType::Assign)) {
+            if (expr->exprKind() == ast::ExprKind::Star) rejectLoneStar(1, 0, expr->span);
+            if (const auto* tup = dynamic_cast<const ast::TupleExpr*>(expr.get()); tup && tup->elems.size() == 1 &&
+                tup->elems[0]->exprKind() == ast::ExprKind::Star)
+                rejectLoneStar(1, 0, tup->elems[0]->span);
             advance();
             auto value = parseValueSeq();
             endSimpleStatement();
@@ -255,7 +259,13 @@ private:
             node->base = parseExpr();
             expect(TokenType::RParen, "')' after base class");
         }
+        // A class body is no loop and no function, wherever the class stands: a `break`, `continue` or `return`
+        // in it has nothing to leave.
+        const int savedLoop = loopDepth_, savedFunc = funcDepth_;
+        loopDepth_ = funcDepth_ = 0;
         node->body = parseBlock();
+        loopDepth_ = savedLoop;
+        funcDepth_ = savedFunc;
         node->source = captureSource(startTok);  // verbatim text, for serialization
         return node;
     }
@@ -316,18 +326,28 @@ private:
     // a single name is a 1-element unpack request (`var a, = x`), which the caller flags as forceUnpack
     // so it matches the bare `a, = x` rather than silently binding the whole iterable.
     bool parseTargetNameList(std::vector<std::string>& names, int& starIndex, const char* what) {
+        SourceSpan starSpan{};
+        bool trailingComma = false;
         while (true) {
             if (at(TokenType::Star)) {
                 if (starIndex != -1) throw KiritoError("two starred targets in assignment", peek().span);
-                advance();
+                starSpan = advance().span;
                 starIndex = static_cast<int>(names.size());
             }
             names.push_back(expect(TokenType::Identifier, what).text);
             if (!at(TokenType::Comma)) break;
             advance();
-            if (at(TokenType::Assign) || at(TokenType::KwIn)) return true;  // trailing comma
+            if (at(TokenType::Assign) || at(TokenType::KwIn)) { trailingComma = true; break; }
         }
-        return false;
+        rejectLoneStar(names.size(), starIndex, starSpan);
+        return trailingComma;
+    }
+
+    // A starred target takes what the targets beside it leave: alone (`var *a = x`, `*a = x`, `for *a in xs`) it
+    // would only copy the iterable, so it is an error. The one check for every target list.
+    static void rejectLoneStar(std::size_t targets, int starIndex, SourceSpan star) {
+        if (starIndex != -1 && targets == 1)
+            throw KiritoError("a starred target needs at least one other target beside it", star);
     }
 
     // Parse a value position that may pack: `e` or `e, e, ...` (a tuple, evaluated to a List).

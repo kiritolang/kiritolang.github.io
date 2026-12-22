@@ -145,6 +145,9 @@ class Parser:
                 items.append(self.targetElement())
             target = {"k": "tuple", "items": items}
         if self.atOp("=") and not self.justClosed():
+            var targets = target["items"] if target["k"] == "tuple" else [target]
+            if len(targets) == 1 and targets[0]["k"] == "star":
+                self.loneStar(targets[0]["at"])
             discard self.advance()
             var value = self.valueSequence()
             self.endStatement()
@@ -156,6 +159,9 @@ class Parser:
                 self.fail("starred expression is only valid as an assignment target", item["at"])
         self.endStatement()
         return {"k": "expr", "e": target}
+    # A starred target takes what the targets beside it leave: alone it would only copy the iterable, an error.
+    var loneStar = Function(self, star):
+        self.fail("a starred target needs at least one other target beside it", star)
     var targetElement = Function(self):
         var start = self.tok
         if self.eatOp("*"):
@@ -190,7 +196,7 @@ class Parser:
             if self.atOp("*"):
                 if starred:
                     self.fail("two starred targets in assignment")
-                discard self.advance()
+                var star = self.advance()
                 starred = True
                 var starAt = self.tok
                 items.append({"k": "star", "e": {"k": "name", "v": self.expectName(what), "line": starAt["line"], "col": starAt["col"]}})
@@ -202,6 +208,8 @@ class Parser:
             unpacks = True
             if self.atOp("=") or self.atKw("in"):
                 break
+        if starred and len(items) == 1:
+            self.loneStar(star)
         if unpacks or starred:
             return {"k": "tuple", "items": items}
         return items[0]
@@ -301,7 +309,15 @@ class Parser:
         if self.eatOp("("):
             base = self.expression()
             self.expectOp(")", "')' after base class")
+        # A class body is no loop and no function, wherever the class stands: a `break`, `continue` or `return`
+        # in it has nothing to leave.
+        var loops = self.loops
+        var functions = self.functions
+        self.loops = 0
+        self.functions = 0
         var body = self.block()
+        self.loops = loops
+        self.functions = functions
         return {"k": "class", "name": name, "base": base, "body": body, "source": self.sourceFrom(first)}
     var withStatement = Function(self):
         discard self.advance()

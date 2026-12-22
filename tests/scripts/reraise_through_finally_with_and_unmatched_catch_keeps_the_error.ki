@@ -1,0 +1,90 @@
+# An error that passes a `finally`, a `with` or a `try` whose typed `catch` does not match, in a frame above the one
+# that raised it, is re-raised as it was caught. Before, the frames below were lost from the traceback, the location
+# took the file of the re-raising frame, an interpreter error came out as `uncaught exception: <message>`, and a
+# StopIteration leaking from a helper of `_next_` ended the iteration instead of failing (PEP-479).
+var io = import("io")
+var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+
+class Manager:
+    var _enter_ = Function(self): return self
+    var _exit_ = Function(self): io.print("  _exit_ ran")
+var divide = Function(x): return 1 // x
+var throwing = Function(x): throw "custom " + String(x)
+var viaFinally = Function(f):
+    try:
+        return f(0)
+    finally:
+        io.print("  finally ran")
+var viaWith = Function(f):
+    with Manager():
+        return f(0)
+var viaUnmatched = Function(f):
+    try:
+        return f(0)
+    catch Integer:
+        return "never"
+var viaNested = Function(f):
+    try:
+        try:
+            return f(0)
+        finally:
+            try:
+                throw "handled inside the finally"
+            catch:
+                pass
+    catch Bool:
+        return "never"
+
+# Handled further up: the message is the error's own, and sys.traceback() lists every frame down to the raise.
+for via in [viaFinally, viaWith, viaUnmatched, viaNested]:
+    for f in [divide, throwing]:
+        try:
+            discard via(f)
+        catch as e:
+            io.print(e)
+            var frames = List(filter(Function(line): return "File" in line, sys.traceback().split("\n")))
+            io.print(" | ".join(List(map(Function(line): return line.split("\", ")[-1], frames))))
+
+# A StopIteration that leaks from a helper of _next_ fails the loop, through a finally or an unmatched catch too.
+var helper = Function(): throw StopIteration()
+class Counter:
+    var n = 0
+    var mode = ""
+    var _init_ = Function(self, mode): self.mode = mode
+    var _iter_ = Function(self): return self
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        if self.n < 3:
+            return self.n
+        switch self.mode:
+            case "finally":
+                try:
+                    return helper()
+                finally:
+                    pass
+            case "catch":
+                try:
+                    return helper()
+                catch String:
+                    pass
+            case "own":
+                throw StopIteration()
+        return helper()
+for mode in ["plain", "finally", "catch", "own"]:
+    try:
+        io.print(mode, List(Counter(mode)))
+    catch StopIteration:
+        io.print(mode, "StopIteration leaked from the helper")
+
+# Uncaught: the report a child prints is the one it prints without the `finally`.
+var dir = kc.scratch("reraise")
+var source = "var divide = Function(x): return 1 // x\nvar outer = Function():\n    try:\n        return divide(0)\n    finally:\n        pass\ndiscard outer()\n"
+var r = kc.run(dir, source)
+io.print(r[0])
+io.print(r[2])
+
+# An interpreter error raised in a `catch` body passes that try's `finally` as itself, not as `uncaught exception:`.
+var inCatch = kc.run(dir, "var f = Function(): return None\ntry:\n    throw \"boom\"\ncatch:\n    discard -f()\nfinally:\n    discard 0\n")
+io.print(inCatch[0])
+io.print(inCatch[2])

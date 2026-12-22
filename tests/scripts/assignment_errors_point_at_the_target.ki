@@ -1,0 +1,22 @@
+# An error raised while storing into a target points at the target, as one raised while reading it does: the `.` of
+# a member, the `[` of a subscript or slice, the name of a name. It pointed at the start of the statement.
+var io = import("io")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var dir = kc.scratch("assigntarget")
+var prelude = "var a = 5\nvar b = [[1]]\nvar m = [1, 2]\n"
+var targets = [
+    "(a).x = 1",
+    "(a)[0] = 1",
+    "(a)[0:1] = [1]",
+    "(b)[5] = 1",
+    "(m)[1, 2] = 0",
+    "b, a.y = [1, 2]",
+    "b[0], a[0] = [1, 2]",
+    "m[0], *a.z = [1, 2, 3]",
+    "b.q.r = 1",
+    "(b)[0][7] = 1",
+    "var f = Function():\n    var p = 1\n    p, q = [1, 2]\n    var q = 0\nf()",
+    "var g = Function(o):\n    o.w, o[0] = [1, 2]\ng(m)",
+]
+for target in targets:
+    io.print(kc.lastline(kc.run(dir, prelude + target + "\n")).replace("<dir>/main.ki:", ""))

@@ -571,6 +571,16 @@ class Compiler:
             return self.storeUnpacked(target["items"], declares)
         if k == "star":
             return self.storeUnpacked([target], declares)
+        # A failing store is located at the target's `.` or `[`, as natively (and as a read is).
+        var note = self.note(target)
+        var stored = self.unlocatedStore(target)
+        return Function(f, v):
+            try:
+                stored(f, v)
+            catch as error:
+                throw note(error)
+    var unlocatedStore = Function(self, target):
+        var k = target["k"]
         var obj = self.expression(target["obj"])
         if k == "member":
             var name = target["name"]
@@ -747,12 +757,14 @@ class Compiler:
 
     var classStatement = Function(self, node):
         var base = None if node["base"] == None else self.expression(node["base"])
-        var body = Compiler(self.St, "class", self.within, self.file, node["body"], Set()).sequence(node["body"])
+        # The class body runs as a frame of its own, named after the class, as natively.
+        var body = Compiler(self.St, "class", node["name"], self.file, node["body"], Set()).sequence(node["body"])
         var St = self.St
         var slot = node["slot"]
+        var file = self.file
         self.known.add(slot)
         return Function(f):
-            f[slot] = buildClass(St, node, f, None if base == None else base(f), body)
+            f[slot] = buildClass(St, node, f, None if base == None else base(f), body, file)
             return None
 
     var tryStatement = Function(self, node):
@@ -850,11 +862,17 @@ var switchKey = Function(v):
         return None if v != v else "Float" + (0.0 if v == 0.0 else v).repr()
     return kind + String(v) if kind == "Integer" or kind == "String" or kind == "Bool" or kind == "None" else None
 
-var buildClass = Function(St, node, frame, base, body):
+var buildClass = Function(St, node, frame, base, body, file):
     if node["base"] != None and type(base) != CLASS:
         throw "base class must be a class, got " + typeName(base)
     var inner = [frame, frame[OWNER]] + [UNSET] * len(node["names"])
-    discard body(inner)
+    try:
+        discard body(inner)
+    catch as error:
+        values.traced(St, node["name"], 0, file)   # leaving the class body's frame
+        St["line"] = node["line"]                  # the enclosing frame stands at the class statement
+        St["col"] = node["col"]
+        throw error
     var native = type(frame[OWNER]) == "String"
     var cls = values.Cls(node["qualified"], base, {}, native)
     cls.node = node

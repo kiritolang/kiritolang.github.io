@@ -276,11 +276,9 @@ ok(importErr("var a, b, *r = [1]\n", "expected at least 2 values to unpack, got 
 ok(importErr("var a, *b, *c = [1, 2, 3]\n", "two starred"), "two starred targets rejected")
 # A swap with no prior bindings (no `var`) is a compile error (RHS names unbound).
 ok(importErr("a, b = b, a\n", "not defined"), "bare swap of undeclared names is a compile error")
-# Bare-comma pack inside a return packs a List; a single starred target gathers everything (incl. empty).
-var *whole = range(3)
-ok(whole == [0, 1, 2], "a lone starred target gathers a whole iterable")
-var *none0 = []
-ok(none0 == [], "a lone starred target over an empty iterable is []")
+# A single starred target is an error, with or without a trailing comma.
+ok(importErr("var *whole = range(3)\n", "a starred target needs at least one other target"), "a lone starred target is rejected")
+ok(importErr("var *none0, = []\n", "a starred target needs at least one other target"), "a lone starred target with a comma is rejected")
 
 # ============================================================================
 # Closures — late binding of a loop variable, independent state in recursion

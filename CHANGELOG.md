@@ -6,6 +6,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Breaking
 
+- A starred target needs another target beside it: `var *a = x`, `*a = x` and `for *a in xs:` (also with a trailing
+  comma) are rejected before the program runs with `a starred target needs at least one other target beside it`.
+  `var *a = x` and `for *a in xs:` used to copy the iterable; `*a = x` was an invalid assignment target, only when
+  it ran. Copy an iterable with `List(x)`.
 - `parallel`: `Lock.acquire`, `Semaphore.acquire` and `Queue.put`/`get` with `block = False` and a `timeout`
   throw `<op>: a timeout needs block = True`; the timeout was ignored.
 - C++ API: `createSemaphore` with a negative count and `createBarrier` (or `Barrier`) with fewer than 1 party
@@ -494,8 +498,35 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - A deeply nested `Function` body called inside an already deeply nested expression was inlined and failed to
   compile (`expression too deeply nested to evaluate`), though the program ran under `--no-inline`; where its
   body could exceed the compiler's nesting bound, a `Function` call is no longer inlined.
+- A class body inside a function or a loop took the `return`, `break` or `continue` of that function or loop:
+  `return` ended the class body early, dropping the members after it, and `break`/`continue` failed only when the
+  class was built, at `0:0`. They are rejected before the program runs, as in a class body anywhere.
+- A function literal in a parameter default could assign a parameter of its function (`Function(x, f =
+  Function(): x = 5)`), a write-through closure the language rejects everywhere else; the assignment reached the
+  parameter only when a nested function of the body captured it. It is the same compile error.
+- An error passing a `finally`, a `with` or a `try` whose typed `catch` did not match, in a frame above the one
+  that raised it, was re-raised as a new value: the traceback lost the frames below, the location took the file of
+  the re-raising frame, an interpreter error was reported as `uncaught exception: <message>`, and a
+  `StopIteration` leaking from a helper of `_next_` ended the iteration instead of failing. The exception caught
+  is re-raised itself.
+- `self._super_(1, 2)` ignored its positional arguments; `_super_()` takes none, and one given is an error.
+- Constant folding built a String constant longer than 4096 bytes and then dropped it, so `"x" * 200000000` cost
+  its time and memory when its code was compiled, even if it never ran (seconds and a gigabyte before the program
+  started). Such a String is no longer built at compile time.
+- A traceback named the frame of a class body `<module>`, as if the error had happened at the top level of the
+  file; it is named after the class.
+- `unexpected character` showed a non-ASCII character as the `\xHH` of its first UTF-8 byte (`'\xc3'` for `é`); it
+  shows the character as written. Control characters stay `\xHH`, of their code point.
+- An error raised while storing into a target (`a.x = v`, `a[i] = v`, `a[i:j] = v`, a target of an unpacking, a name
+  rebound before its `var`) pointed at the start of the statement; it points at the target's `.`, `[` or name, as
+  an error reading it does.
+- A `finally` body was compiled once for every way out of its `try`, so try/finally nested in `finally` bodies made
+  code grow exponentially: 20 levels took about 1 GB and 2 s to compile, 22 exhausted 2 GB. A `finally` body and a
+  `with`'s exit are compiled once, and every way out runs that one copy.
 - The REPL did not open a block after a line like `if s == "\\":   # note`: a string ending in an escaped
-  backslash was taken to stay open, hiding the comment and the `:`.
+  backslash was taken to stay open, hiding the comment and the `:`. It also ran a line ending inside an open
+  bracket or triple-quoted string at once, an error, though a file may wrap a line so; it reads on until they
+  close. The REPL asks the lexer where the input ends instead of scanning the line itself.
 - A module file that exists but cannot be read (no permission) was imported as an empty module; `import` throws
   `cannot read module '<name>' (<path>): <reason>`. Scripts and modules are read as bytes, so on Windows a Ctrl-Z
   byte no longer ends the source early.

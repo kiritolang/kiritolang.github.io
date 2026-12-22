@@ -1,0 +1,17 @@
+0
+[1, 2, 3]
+3
+a
+
+b
+3
+x
+[5, 10]
+{1: 2}
+[2, 3]
+a: [
+in the block
+after
+2
+error: unexpected character '$' (line 1:12)
+error: unterminated string (line 1:9)

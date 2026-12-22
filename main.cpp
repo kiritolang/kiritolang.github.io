@@ -116,37 +116,21 @@ int repl(kirito::KiritoVM& vm) {
         if (endsInput(line)) break;
         if (line.empty()) continue;
 
-        // Multiline blocks: if a line opens an indented suite (ends with ':', ignoring trailing
-        // spaces and a trailing comment), keep reading with a continuation prompt until a blank
-        // line, then evaluate the whole buffer. This lets `Function():`, `if`, `for`, `class`, etc.
-        // be typed interactively instead of erroring on the missing indented block.
-        auto opensBlock = [](const std::string& s) {
-            std::size_t end = s.size();
-            bool inStr = false;
-            char q = 0;
-            std::size_t comment = std::string::npos;
-            for (std::size_t i = 0; i < s.size(); ++i) {  // find an unquoted '#'
-                char c = s[i];
-                // A backslash in a string shields the next character, as in the lexer (raw strings too).
-                if (inStr) { if (c == '\\') ++i; else if (c == q) inStr = false; }
-                else if (c == '"' || c == '\'') { inStr = true; q = c; }
-                else if (c == '#') { comment = i; break; }
-            }
-            if (comment != std::string::npos) end = comment;
-            while (end > 0 && (s[end - 1] == ' ' || s[end - 1] == '\t')) --end;
-            return end > 0 && s[end - 1] == ':';
-        };
-
+        // More lines: the lexer says whether the input so far is complete. Inside an open bracket or triple-quoted
+        // string every line continues it, a blank one too; once a line ends in ':' opening an indented block, lines
+        // are read until a blank one outside any bracket or string.
         std::string source = line;
         bool ended = false;   // Ctrl-Z inside a block: run what was typed, then stop, as at the end of input
-        if (opensBlock(line)) {
+        bool block = false;
+        for (auto state = kirito::Lexer::inputEnd(source); state != kirito::Lexer::InputEnd::Complete || block;
+             state = kirito::Lexer::inputEnd(source)) {
+            if (state == kirito::Lexer::InputEnd::Block) block = true;
             std::string more;
-            while (std::cout << "... " && std::getline(std::cin, more)) {
-                more = withoutCarriageReturn(std::move(more));
-                ended = endsInput(more);
-                if (more.empty() || ended) break;  // a blank line ends the block
-                source += "\n" + more;
-            }
+            if (!(std::cout << "... " && std::getline(std::cin, more))) break;
+            more = withoutCarriageReturn(std::move(more));
+            ended = endsInput(more);
+            if (ended || (more.empty() && state != kirito::Lexer::InputEnd::Open)) break;
+            source += "\n" + more;
         }
 
         try {

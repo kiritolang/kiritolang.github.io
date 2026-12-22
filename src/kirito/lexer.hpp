@@ -92,6 +92,30 @@ public:
     // construct's verbatim source for serialization.
     const std::string& source() const { return src_; }
 
+    // How source typed line by line ends, so an interactive reader knows whether to read another line first.
+    enum class InputEnd {
+        Complete,   // runnable as it is, or wrong in a way no further line can repair (the error is reported now)
+        Open,       // inside an unclosed bracket or triple-quoted string, which the next line continues
+        Block,      // the last line ends in a ':' that opens an indented block, which the next lines may fill
+    };
+    static InputEnd inputEnd(std::string_view source) {
+        Lexer lexer(source);
+        std::vector<Token> tokens;
+        try {
+            tokens = lexer.tokenize();
+        } catch (const KiritoError&) {
+            return lexer.tripleStringOpen_ ? InputEnd::Open : InputEnd::Complete;
+        }
+        if (lexer.parenDepth_ > 0) return InputEnd::Open;
+        // tokenize() closes the input with a Newline, the Dedents of the open blocks and EndOfFile: skip them.
+        for (auto t = tokens.rbegin(); t != tokens.rend(); ++t) {
+            if (t->type == TokenType::Newline || t->type == TokenType::Dedent || t->type == TokenType::EndOfFile)
+                continue;
+            return t->type == TokenType::Colon ? InputEnd::Block : InputEnd::Complete;
+        }
+        return InputEnd::Complete;
+    }
+
     std::vector<Token> tokenize() {
         // Source is UTF-8: a byte that starts no valid sequence would put a String literal out of its invariant.
         if (const auto bad = firstInvalidUtf8(src_)) throw KiritoError("invalid UTF-8 in source", spanOfOffset(*bad));
@@ -362,6 +386,7 @@ private:
             return !triple || (peek(1) == q && peek(2) == q);
         };
         auto unterminated = [&]() -> KiritoError {
+            tripleStringOpen_ = triple && atEnd();
             return KiritoError(std::string("unterminated ") + (triple ? "triple-quoted " : "") + what,
                                SourceSpan{line, col, 1});
         };
@@ -476,18 +501,22 @@ private:
                 return make(TokenType::Gt, line, col);
             } break;
             default: {
-                // Render the offending byte printably: a raw non-ASCII/control byte (a UTF-8
-                // continuation byte, an embedded NUL) spliced straight into the message corrupts or
-                // truncates the diagnostic (A01-3). Show it as \xHH instead.
+                // Show the offending character as written (`é`), but a control character as \xHH of its code
+                // point: spliced in raw, an embedded NUL or escape sequence corrupts or truncates the diagnostic
+                // (A01-3). The source is valid UTF-8 (tokenize checked), so a lead byte starts a whole character.
                 unsigned char uc = static_cast<unsigned char>(c);
+                const std::size_t width = utf8Width(uc);
+                const bool c1Control = uc == 0xC2 && pos_ + 1 < src_.size() &&
+                                       static_cast<unsigned char>(src_[pos_ + 1]) < 0xA0;   // U+0080..U+009F
                 std::string shown;
-                if (uc >= 0x20 && uc < 0x7f) {
-                    shown = std::string(1, c);
+                if ((uc >= 0x20 && uc < 0x7f) || (uc >= 0x80 && !c1Control)) {
+                    shown = src_.substr(pos_, width);
                 } else {
+                    const unsigned char cp = c1Control ? static_cast<unsigned char>(src_[pos_ + 1]) : uc;
                     static const char kHex[] = "0123456789abcdef";
                     shown = "\\x";
-                    shown += kHex[uc >> 4];
-                    shown += kHex[uc & 0xf];
+                    shown += kHex[cp >> 4];
+                    shown += kHex[cp & 0xf];
                 }
                 throw KiritoError("unexpected character '" + shown + "'",
                                   SourceSpan{line, col, 1});
@@ -503,6 +532,7 @@ private:
                                                        // huge leading-whitespace run must not overflow)
     std::vector<Indent> indent_{{0, 0}};
     int parenDepth_ = 0;
+    bool tripleStringOpen_ = false;   // the source ended inside a triple-quoted string (see inputEnd)
 };
 
 }  // namespace kirito

@@ -1,3 +1,4 @@
-# `*a = ...` is not an assignment target (`var *a = ...` declares one); reported at the statement.
+# A starred target needs another target beside it, in every position: `*a = ...` alone is rejected before the
+# program runs, at the star (as `var *a = ...` and `for *a in ...` are).
 var a = 0
 *a = [1]

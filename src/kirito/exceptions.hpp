@@ -36,9 +36,11 @@ public:
     SourceSpan span{};                    // throw / assert site (file:line:col)
     std::string file;                     // defining chunk of the function that threw ("" = entry)
     std::vector<TraceFrame> traceback;    // call chain — filled as the throw unwinds VM frames
-    int depth = -1;                       // VM call depth at the throw site (set by Op::Throw/Reraise);
+    int depth = -1;                       // VM call depth at the throw site (set by Op::Throw);
                                           // -1 for a C++ KiritoError. Used for strict PEP-479 attribution
                                           // of a generator's own StopIteration vs one leaking from deeper.
+    const void* tracedFrame = nullptr;    // the VM frame that last added itself to `traceback`: a `finally`
+                                          // or `with` there re-raises this very exception, already traced
 
     // No VM here, so we cannot stringify `value`. Return a stable generic label; a runSource-style
     // wrapper that catches an escaping KiritoThrow typically re-throws it as a KiritoError with

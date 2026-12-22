@@ -87,9 +87,12 @@ enum class Op : uint8_t {
     SwitchDispatch,   // a: (switches[a]) pop subject -> ip = the arm offset for key(subject), else default (O(1))
     SetupBlock,       // a: push an exception block (try/with): on a throw, unwind here with the exc value
     PopBlock,         //    pop the innermost exception block (left normally)
-    Reraise,          // a: inlined calls it is spliced under; pop an exception value -> re-throw it (unmatched catch / after a finally)
-    SaveExcSpan,      // a: excSpans[a] = the in-flight exception's span   (park it across a finally)
-    RestoreExcSpan,   // a: the in-flight exception's span = excSpans[a]   (unpark it, before Reraise)
+    Reraise,          // a: inlined calls it is spliced under; pop the exception value -> re-throw the exception in flight,
+                      // as it was caught: its traceback, location and kind (unmatched catch / after a finally / with)
+    SaveExcSpan,      // a: excSpans[a] = the in-flight exception   (park it across a finally)
+    RestoreExcSpan,   // a: the in-flight exception = excSpans[a]   (unpark it, before Reraise)
+    EnterCleanup,     // a: (cleanupCalls[a]) remember ip as where its routine resumes, then ip = the routine's entry
+    LeaveCleanup,     // a: (routine id) ip = where the routine was last entered from (a finally body / with-exit, once)
     ExcMatch,         //    type=pop, exc=pop -> push Bool(exc is an instance of the class `type`)
     Throw,            // a: inlined calls it is spliced under; pop -> throw it as a Kirito exception
     Return,           //    pop -> return it from this frame
@@ -162,6 +165,12 @@ struct FormatSpec {
     std::string raw;  // only set when deferred (malformed constant spec)
 };
 
+// One call of a cleanup routine (a finally body or a with-exit, compiled once): which routine, and where it starts.
+struct CleanupCall {
+    uint32_t routine = 0;
+    uint32_t entry = 0;
+};
+
 struct Instr {
     Op op;
     uint32_t a = 0;
@@ -192,7 +201,9 @@ struct Proto {
     std::vector<AnnotationCheck> annotationChecks;    // CheckAnnotation targets (inlined-body annotation enforcement)
     std::vector<EnvVarRef> envVars;                    // LoadVar/AssignVar targets (depth,index into an env scope)
     std::vector<std::string> envSlots;                 // captured non-param locals to pre-declare in the scope env
-    uint32_t excSpanSlots = 0;                         // Save/RestoreExcSpan slots (one per try-with-finally)
+    std::vector<CleanupCall> cleanupCalls;              // EnterCleanup targets
+    uint32_t cleanupRoutines = 0;                       // finally bodies / with-exits compiled once (resume slots)
+    uint32_t excSpanSlots = 0;                         // Save/RestoreExcSpan slots (one per try that may re-raise)
     uint32_t localCount = 0;                           // frame slots to reserve for slot-addressed locals
     std::vector<std::string> localNames;              // slot -> name (for "referenced before assignment" errors)
     std::vector<int> paramSlots;                       // param i -> its frame slot, or -1 if captured (name-based)

@@ -1,0 +1,24 @@
+# The REPL reads another line while the input is inside an open bracket or triple-quoted string, as a file may wrap
+# an expression in brackets; a blank line there belongs to the input. A line ending in ':' opens a block that a blank
+# line outside any bracket ends. A ':' inside a bracket (a Dict, a slice) or a string opens no block, and an input
+# that no further line can repair (an unterminated one-line string, a bad character) is reported at once.
+var io = import("io")
+var sys = import("sys")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var lines = [
+    "var xs = [1,", "    2,", "", "    3]", "xs",
+    "(1 +", "2", ")",
+    "var s = \"\"\"a", "", "b\"\"\"", "s",
+    "var t = f'''{len(xs)}", "x'''", "t",
+    "var f = Function(x):", "    return [x,", "", "        x * 2]", "", "f(5)",
+    "var d = {1:", "    2}", "d",
+    "xs[1:", "]",
+    "var c = \"a: [\"", "c",
+    "if True:   # [ in a comment", "    io.print(\"in the block\")", "", "io.print(\"after\")",
+    "var e = (1 $", "var q = \"abc", "1 + 1",
+]
+var r = sys.createprocess(kc.command, input = "var io = import(\"io\")\n" + "\n".join(lines) + "\n")
+io.print(r["code"])
+for out in r["stdout"].replace(">>> ", "").replace("... ", "").strip().split("\n")[1:]:
+    io.print(out)
+io.print(r["stderr"].strip())

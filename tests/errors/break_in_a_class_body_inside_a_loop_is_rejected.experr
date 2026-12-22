@@ -1,0 +1,1 @@
+break_in_a_class_body_inside_a_loop_is_rejected.ki:6:9: error: 'break' outside loop

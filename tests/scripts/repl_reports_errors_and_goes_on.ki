@@ -6,6 +6,7 @@ var sys = import("sys")
 var kc = import("kichild")   # children run as this program runs (--no-inline)
 var r = sys.createprocess(kc.command, input = "var x = 1 // 0\n1 + 1\nvar y = (\n")
 io.print(r["code"])
-var out = r["stdout"].replace(">>> ", "").strip().split("\n")
+# The open bracket of the last input asks for another line ("... "); the end of input runs what was typed.
+var out = r["stdout"].replace(">>> ", "").replace("... ", "").strip().split("\n")
 io.print(out[0].startswith("Kirito (ki) " + sys.version + " REPL"), out[1:])
 io.print(r["stderr"].strip())

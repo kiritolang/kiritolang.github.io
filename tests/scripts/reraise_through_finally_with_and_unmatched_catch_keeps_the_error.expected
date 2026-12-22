@@ -1,0 +1,34 @@
+  finally ran
+integer division by zero
+line 43, in <module> | line 16, in viaFinally | line 12, in divide
+  finally ran
+custom 0
+line 43, in <module> | line 16, in viaFinally | line 13, in throwing
+  _exit_ ran
+integer division by zero
+line 43, in <module> | line 21, in viaWith | line 12, in divide
+  _exit_ ran
+custom 0
+line 43, in <module> | line 21, in viaWith | line 13, in throwing
+integer division by zero
+line 43, in <module> | line 24, in viaUnmatched | line 12, in divide
+custom 0
+line 43, in <module> | line 24, in viaUnmatched | line 13, in throwing
+integer division by zero
+line 43, in <module> | line 30, in viaNested | line 12, in divide
+custom 0
+line 43, in <module> | line 30, in viaNested | line 13, in throwing
+plain StopIteration leaked from the helper
+finally StopIteration leaked from the helper
+catch StopIteration leaked from the helper
+own [1, 2]
+1
+Traceback (most recent call last):
+  File "<dir>/main.ki", line 7, in <module>
+  File "<dir>/main.ki", line 4, in outer
+  File "<dir>/main.ki", line 1, in divide
+<dir>/main.ki:1:36: error: integer division by zero
+1
+Traceback (most recent call last):
+  File "<dir>/main.ki", line 5, in <module>
+<dir>/main.ki:5:13: error: type 'None' does not support the unary operator '-'

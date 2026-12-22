@@ -292,7 +292,10 @@ private:
             // params LEFT-TO-RIGHT, so a default may reference an EARLIER param — `Function(n, size = n)`
             // (A03-3). Check each default with the preceding params visible (a temporary innermost
             // scope populated incrementally), then resolve the body with all params.
+            // The parameters are a function's locals: a function literal in a default that assigns one is a
+            // write-through closure like any other.
             scopes_.emplace_back();
+            scopes_.back().kind = Scope::Function;
             for (const auto& p : fn->params) {
                 // A default runs as its own Proto in the call scope (a different frame/depth than the
                 // body), so references inside it are left name-based, not annotated for LoadVar.

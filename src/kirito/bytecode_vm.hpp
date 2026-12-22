@@ -2,6 +2,7 @@
 #define KIRITO_BYTECODE_VM_HPP
 
 #include <cassert>
+#include <exception>
 #include <memory>
 #include <span>
 #include <string>
@@ -98,7 +99,8 @@ public:
     BytecodeVM& operator=(const BytecodeVM&) = delete;
 
     Handle run(const Proto& proto, std::span<const Handle> paramValues = {}) {
-        excSpans_.assign(proto.excSpanSlots, SourceSpan{});
+        excSpans_.assign(proto.excSpanSlots, InFlight{});
+        cleanupResume_.assign(proto.cleanupRoutines, 0);
         for (uint32_t i = 0; i < proto.localCount; ++i) push(vm_.undefined());  // reserve frame slots
         // Place each non-captured parameter's argument value straight into its frame slot, so a param
         // read is a direct slot access (no scope-chain name walk / unwritten-slot fallback). Captured
@@ -333,7 +335,7 @@ public:
                     }
                     Handle classScope = rs.add(vm_.newScope(scope()));  // run the class body in a child scope
                     const Proto* body = protoForBody(vm_, cs.body, /*isFunction=*/true);  // compiled+cached already
-                    { BytecodeVM sub(vm_, classScope, vm_.none(), false); sub.run(*body); }
+                    { BytecodeVM sub(vm_, classScope, vm_.none(), false, cs.name); sub.run(*body); }  // a traceback names the class
                     auto cls = std::make_unique<ClassValue>();
                     // Qualify the class by its defining module: `module:Class`. A class defined in the
                     // main script / REPL / frozen stdlib (module name "") keeps its bare declared name.
@@ -609,9 +611,21 @@ public:
 
                 case Op::SetupBlock: { blocks_.push_back({in.a, stack_.size()}); } break;
                 case Op::PopBlock: { blocks_.pop_back(); } break;
-                case Op::Reraise: { Handle v = pop(); KiritoThrow t{v, excSpan_}; t.depth = static_cast<int>(vm_.callDepth() + in.a); throw t; } break;  // keep the original site
-                case Op::SaveExcSpan: { excSpans_[in.a] = excSpan_; } break;
-                case Op::RestoreExcSpan: { excSpan_ = excSpans_[in.a]; } break;
+                case Op::Reraise: {
+                    // The very exception that was caught, so its traceback (the frames below this one), its
+                    // location, its kind (an interpreter error stays one) and its depth (PEP-479) are kept.
+                    pop();
+                    if (!inFlight_.error) throw KiritoError("internal error: re-raise with no exception in flight", in.span);
+                    std::rethrow_exception(inFlight_.error);
+                } break;
+                case Op::EnterCleanup: {
+                    const CleanupCall& call = proto.cleanupCalls[in.a];
+                    cleanupResume_[call.routine] = static_cast<uint32_t>(ip);
+                    ip = call.entry;
+                } break;
+                case Op::LeaveCleanup: { ip = cleanupResume_[in.a]; } break;
+                case Op::SaveExcSpan: { excSpans_[in.a] = inFlight_; } break;
+                case Op::RestoreExcSpan: { inFlight_ = excSpans_[in.a]; } break;
                 case Op::ExcMatch: {
                     Handle type = pop(), exc = pop();
                     // A typed `catch` whose type expression is not a type (None, an Integer, an
@@ -637,12 +651,12 @@ public:
             // Catch KiritoError BEFORE KiritoThrow — KiritoError derives from KiritoThrow, so
             // swapping the order would send a KiritoError into the throw-handler with
             // .value == Handle{} and mis-unwind.
-            appendFrame(e.traceback, ip, proto);
+            traceThisFrame(e, ip, proto, SourceSpan{});
             Handle s = detail::makeKnownString(vm_, diagnosticText(e.message()));
             if (!unwind(s, e.span, ip)) throw;
             vm_.setLastTraceback(e.traceback);
           } catch (KiritoThrow& t) {  // non-const: append this frame to the traceback before re-throwing
-            appendFrame(t.traceback, ip, proto, t.span);   // innermost frame -> the exception's true origin line
+            traceThisFrame(t, ip, proto, t.span);   // innermost frame -> the exception's true origin line
             if (!unwind(t.value, t.span, ip)) throw;
             vm_.setLastTraceback(t.traceback);  // handled here -> expose the chain to sys.traceback()
           } catch (const std::exception& e) {
@@ -706,10 +720,10 @@ private:
     // Route an in-flight exception to the innermost active try/with block: pop it, unwind the operand
     // stack to that block's height, hand it the exception value, and jump to its handler. Returns
     // false (leaving state untouched) when no block is active — the exception escapes this frame.
-    // The exception's original span is remembered so a later Reraise reports its true site.
+    // The exception itself is remembered (with its span), so a later Reraise re-throws exactly it.
     bool unwind(Handle exc, SourceSpan span, std::size_t& ip) {
         if (blocks_.empty()) return false;
-        excSpan_ = span;
+        inFlight_ = InFlight{span, std::current_exception()};   // called inside the catch of that exception
         Block b = blocks_.back();
         blocks_.pop_back();
         stack_.resize(b.stackHeight);
@@ -723,14 +737,19 @@ private:
     // per frame the exception passes through, building the chain innermost-first.
     // An instruction inside inlined bodies adds the frames the real calls would have had: the innermost
     // body's function at the executing line, each enclosing one (and finally this frame) at its call line.
+    // Once per exception: a `finally` or `with` re-raises the exception it caught, which then passes this frame again.
+    void traceThisFrame(KiritoThrow& t, std::size_t ip, const Proto& proto, SourceSpan originSpan) {
+        if (t.tracedFrame == this) return;
+        appendFrame(t.traceback, ip, proto, originSpan);
+        t.tracedFrame = this;
+    }
     void appendFrame(std::vector<TraceFrame>& tb, std::size_t ip, const Proto& proto, SourceSpan originSpan = {}) {
         const std::vector<Instr>& code = proto.code;
         uint32_t ln = (ip >= 1 && ip <= code.size()) ? code[ip - 1].span.line : 0;
         // For the INNERMOST frame of a thrown value (tb still empty), prefer the exception's own origin
-        // line: after a `finally`/`with` reraise, the executing instruction is the `try:`/`with`
-        // statement, not the throw site, so `code[ip-1]` would make the innermost traceback frame
-        // disagree with the already-correct `error:` line. Outer frames (tb non-empty) keep the call
-        // site. Only the KiritoThrow arm passes an origin (a KiritoError's span may be another chunk).
+        // line, so the innermost traceback frame always agrees with the `error:` line. Outer frames (tb
+        // non-empty) keep the call site. Only the KiritoThrow arm passes an origin (a KiritoError's span may
+        // be another chunk).
         if (tb.empty() && originSpan.line != 0) ln = originSpan.line;
         const std::size_t pc = ip - 1;
         for (auto site = proto.inlineSites.rbegin(); site != proto.inlineSites.rend() && ip >= 1; ++site) {
@@ -749,14 +768,21 @@ private:
     KiritoVM& vm_;
     std::vector<Handle> stack_;
     std::vector<Block> blocks_;
-    SourceSpan excSpan_{};  // span of the exception currently being unwound (for Reraise)
-    // One slot per try-with-finally in this Proto, holding that try's in-flight exception span across
-    // its finally body — the span's half of the same parking the exception VALUE gets in a hidden
-    // local, and for the same reason: a nested try/catch inside the finally has its own unwind(),
-    // which overwrites excSpan_, and the outer Reraise would then report the inner (already handled)
-    // exception's line. Addressed by slot rather than pushed/popped, so a break/return/throw leaving
-    // the finally early cannot desynchronize it.
-    std::vector<SourceSpan> excSpans_;
+    // The exception currently being unwound in this frame, for a Reraise: the exception itself and its span.
+    struct InFlight {
+        SourceSpan span{};
+        std::exception_ptr error;
+    };
+    InFlight inFlight_;
+    // One slot per try that may re-raise in this Proto, holding that try's in-flight exception across its
+    // finally body (or its handlers' type tests) — the C++ half of the same parking the exception VALUE gets in
+    // a hidden local, and for the same reason: a nested try/catch inside the finally has its own unwind(), which
+    // overwrites inFlight_, and the outer Reraise would then re-raise the inner (already handled) exception.
+    // Addressed by slot rather than pushed/popped, so a break/return/throw leaving the finally early cannot
+    // desynchronize it.
+    std::vector<InFlight> excSpans_;
+    // Per cleanup routine (a finally body or a with-exit, compiled once): the instruction it returns to.
+    std::vector<uint32_t> cleanupResume_;
     bool hasOwner_;
     std::string frameLabel_;  // function name / "<function>" / "<module>" — for traceback frames
 };

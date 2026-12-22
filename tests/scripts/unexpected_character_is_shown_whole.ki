@@ -1,0 +1,8 @@
+# A character that starts no token is shown as written, a non-ASCII one whole (it was shown as the \xHH of its first
+# UTF-8 byte, `'\xc3'` for é). A control character (C0, DEL, C1) is shown as \xHH of its code point, so the message
+# cannot carry it raw.
+var io = import("io")
+var kc = import("kichild")   # children run as this program runs (--no-inline)
+var dir = kc.scratch("unexpectedchar")
+for ch in ["é", "中", "😀", "\xa0", "$", "\x01", "\x1b", "\x7f", "\x85"]:
+    io.print(kc.lastline(kc.run(dir, "var x = 1 " + ch + " 2\n")))

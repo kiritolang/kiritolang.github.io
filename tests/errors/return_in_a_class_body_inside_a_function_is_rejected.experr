@@ -1,0 +1,1 @@
+return_in_a_class_body_inside_a_function_is_rejected.ki:6:9: error: 'return' outside function

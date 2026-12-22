@@ -54,11 +54,9 @@ var importErr = Function(src, sub):
 # ============================================================================
 # Packing / unpacking — starred boundary counts (gaps vs r4/r5/r6)
 # ============================================================================
-# A lone starred target gathers the WHOLE iterable, including the empty case.
-var *starWhole = [9, 8, 7]
-ok(starWhole == [9, 8, 7] and type(starWhole) == "List", "lone starred target gathers everything")
-var *starEmptyAll = []
-ok(starEmptyAll == [] and type(starEmptyAll) == "List", "lone starred target over [] is the empty list")
+# A lone starred target is an error: a star takes what the other targets leave.
+ok(importErr("var *starWhole = [9, 8, 7]\n", "a starred target needs at least one other target"), "lone starred target is rejected")
+ok(importErr("for *row in [[1]]:\n    pass\n", "a starred target needs at least one other target"), "lone starred loop target is rejected")
 
 # A starred tail absorbs zero surplus (exactly enough fixed values, nothing left).
 var oneHead, *oneStarTail = [1]

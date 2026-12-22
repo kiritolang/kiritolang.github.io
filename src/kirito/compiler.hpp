@@ -682,7 +682,10 @@ private:
     // same expression yields at run time. Returns nullopt if the label reads runtime state (a name /
     // call / index / member / collection literal) — that is a compile error at the call site. A constant
     // that ERRORS while folding (e.g. `case 1 / 0`) throws here, which is exactly the desired outcome.
-    std::optional<Handle> foldConstValue(const ast::Expr& e) {
+    // `smallStrings`: give up (nullopt) rather than build a String longer than kMaxFoldString, which an expression
+    // folded only to speed it up would not keep anyway (see tryEmitFolded) — so a large repetition in code that
+    // never runs costs no time or memory when it compiles. A switch label is folded whatever its size.
+    std::optional<Handle> foldConstValue(const ast::Expr& e, bool smallStrings = false) {
         if (const auto* lit = dynamic_cast<const ast::LiteralExpr*>(&e)) {
             if (std::holds_alternative<std::monostate>(lit->value)) return vm_.none();
             if (std::holds_alternative<bool>(lit->value)) return vm_.makeBool(std::get<bool>(lit->value));
@@ -692,28 +695,47 @@ private:
             return std::nullopt;
         }
         if (const auto* un = dynamic_cast<const ast::UnaryExpr*>(&e)) {
-            auto oh = foldConstValue(*un->operand);
+            auto oh = foldConstValue(*un->operand, smallStrings);
             if (!oh) return std::nullopt;
             RootScope rs(vm_); rs.add(*oh);                    // keep the operand across the allocating op
             return applyUnaryOp(vm_, un->op, *oh);
         }
         if (const auto* bin = dynamic_cast<const ast::BinaryExpr*>(&e)) {
-            auto lh = foldConstValue(*bin->lhs);
+            auto lh = foldConstValue(*bin->lhs, smallStrings);
             if (!lh) return std::nullopt;
             RootScope rs(vm_); rs.add(*lh);
-            auto rh = foldConstValue(*bin->rhs);
+            auto rh = foldConstValue(*bin->rhs, smallStrings);
             if (!rh) return std::nullopt;
             rs.add(*rh);
+            if (smallStrings && buildsLongString(bin->op, *lh, *rh)) return std::nullopt;
             return applyBinaryOp(vm_, bin->op, *lh, *rh);
         }
         if (const auto* lg = dynamic_cast<const ast::LogicalExpr*>(&e)) {  // and/or, short-circuit
-            auto lh = foldConstValue(*lg->lhs);
+            auto lh = foldConstValue(*lg->lhs, smallStrings);
             if (!lh) return std::nullopt;
             bool lt = vm_.arena().deref(*lh).truthy();
             if (lg->isAnd ? !lt : lt) return lh;               // `and` keeps a falsy left; `or` a truthy left
-            return foldConstValue(*lg->rhs);
+            return foldConstValue(*lg->rhs, smallStrings);
         }
         return std::nullopt;                                   // a name/call/index/member/… reads state
+    }
+    // Whether `lhs op rhs` is a String concatenation or repetition whose result is longer than kMaxFoldString.
+    bool buildsLongString(BinOp op, Handle lhs, Handle rhs) const {
+        const Object& a = vm_.arena().deref(lhs);
+        const Object& b = vm_.arena().deref(rhs);
+        auto text = [](const Object& o) -> const std::string* {
+            return o.kind() == ValueKind::String ? &static_cast<const StrVal&>(o).value() : nullptr;
+        };
+        auto count = [](const Object& o) -> std::optional<int64_t> {
+            if (o.kind() != ValueKind::Integer) return std::nullopt;
+            return static_cast<const IntVal&>(o).value();
+        };
+        if (op == BinOp::Add && text(a) && text(b)) return text(a)->size() + text(b)->size() > kMaxFoldString;
+        if (op != BinOp::Mul) return false;
+        const std::string* repeated = text(a) ? text(a) : text(b);
+        const std::optional<int64_t> times = text(a) ? count(b) : count(a);
+        if (!repeated || !times || *times <= 0 || repeated->empty()) return false;
+        return static_cast<uint64_t>(*times) > kMaxFoldString / repeated->size();
     }
     // The switch-dispatch key of a constant case label, or nullopt if it is non-constant or the folded
     // value is not a hashable scalar. Uses scalarSwitchKey so the key agrees with the subject's at run time.
@@ -731,7 +753,7 @@ private:
     static constexpr std::size_t kMaxFoldString = 4096;
     bool tryEmitFolded(const ast::Expr& e) {
         std::optional<Handle> h;
-        try { h = foldConstValue(e); }
+        try { h = foldConstValue(e, /*smallStrings=*/true); }
         catch (const KiritoError&) { return false; }   // keep the error at runtime (catchable)
         if (!h) return false;
         // Size-check the folded value under a RootScope that pins `h` across the deref, then CLOSE that
@@ -836,20 +858,21 @@ private:
         emit(Op::ClearResult);
     }
 
-    // Store the value already on the stack into a single target (name, index, or member).
-    void compileAssignTarget(const ast::Expr& target, SourceSpan span) {
+    // Store the value already on the stack into a single target (name, index, or member). A failing store is
+    // located at the target, as a read is: the name, or the `[` / `.` of the subscript or member.
+    void compileAssignTarget(const ast::Expr& target, SourceSpan statement) {
         switch (target.exprKind()) {
             case ast::ExprKind::Name: {
                 const auto& n = static_cast<const ast::NameExpr&>(target);
-                if (const InlineBind* b = inlineBindFor(n.name)) emitAssign(b->hidden, span);  // inlined body-local/param
-                else if (n.envIndex >= 0) emit(Op::AssignVar, addEnvVar(n), span);  // rebind an indexed env slot
-                else emitAssign(n.name, span);
+                if (const InlineBind* b = inlineBindFor(n.name)) emitAssign(b->hidden, n.span);  // inlined body-local/param
+                else if (n.envIndex >= 0) emit(Op::AssignVar, addEnvVar(n), n.span);  // rebind an indexed env slot
+                else emitAssign(n.name, n.span);
             } break;
             case ast::ExprKind::Index: {
                 const auto& idx = static_cast<const ast::IndexExpr&>(target);
                 compileExpr(*idx.object);
                 for (const auto& ix : idx.indices) compileExpr(*ix);   // a slice element compiles to MakeSlice
-                emit(Op::SetItem, static_cast<uint32_t>(idx.indices.size()), span);
+                emit(Op::SetItem, static_cast<uint32_t>(idx.indices.size()), idx.span);
             } break;
             case ast::ExprKind::Slice: {
                 // Single-axis slice assignment `obj[a:b:c] = v` -> setItem with ONE Slice key.
@@ -859,14 +882,14 @@ private:
                 if (sl.stop) compileExpr(*sl.stop); else emit(Op::LoadNone);
                 if (sl.step) compileExpr(*sl.step); else emit(Op::LoadNone);
                 emit(Op::MakeSlice);
-                emit(Op::SetItem, 1, span);
+                emit(Op::SetItem, 1, sl.span);
             } break;
             case ast::ExprKind::Member: {
                 const auto& mem = static_cast<const ast::MemberExpr&>(target);
                 compileExpr(*mem.object);
-                emit(Op::SetAttr, addName(mem.name), span);
+                emit(Op::SetAttr, addName(mem.name), mem.span);
             } break;
-            default: { throw KiritoError("invalid assignment target", span); } break;
+            default: { throw KiritoError("invalid assignment target", statement); } break;
         }
     }
 
@@ -972,7 +995,7 @@ private:
 
     // Unwind the frames above `keep` while the result on top of the stack survives. A crossed cleanup may
     // override the return with a break/continue of an enclosing loop, which needs that loop's cursor on top
-    // of the stack: so the result is parked in a hidden local — exactly as emitFinallyExc parks the in-flight
+    // of the stack: so the result is parked in a hidden local — exactly as a try parks the in-flight
     // exception — and the cursors of the loops left on the way are dropped. Without a cleanup they only
     // matter if the VM frame lives on: Op::Return drops the whole stack.
     void unwindUnderResult(std::size_t keep, bool frameLivesOn, SourceSpan span) {
@@ -1052,44 +1075,53 @@ private:
         emit(Op::ClearResult);
     }
 
+    // A finally body or a `with`'s exit, compiled ONCE as a routine that every path out of its block calls:
+    // EnterCleanup records where to resume (the next instruction) and jumps to the routine, whose LeaveCleanup jumps
+    // back there. Inlining the body per exit path instead made code grow exponentially with finally-in-finally
+    // nesting. A routine is never re-entered while it runs: its own block is already left when it is called.
+    struct CleanupRoutine {
+        uint32_t id = 0;
+        std::vector<std::size_t> calls;   // indices into proto_.cleanupCalls, whose entry is set by emitCleanupRoutine
+    };
+    CleanupRoutine newCleanupRoutine() { return CleanupRoutine{proto_.cleanupRoutines++, {}}; }
+    void emitCleanupCall(CleanupRoutine& routine, SourceSpan span) {
+        routine.calls.push_back(proto_.cleanupCalls.size());
+        proto_.cleanupCalls.push_back(CleanupCall{routine.id, 0});
+        emit(Op::EnterCleanup, static_cast<uint32_t>(routine.calls.back()), span);
+    }
+    template <typename Body>
+    void emitCleanupRoutine(CleanupRoutine& routine, Body&& body, SourceSpan span) {
+        const uint32_t entry = here();
+        for (std::size_t call : routine.calls) proto_.cleanupCalls[call].entry = entry;
+        body();
+        emit(Op::LeaveCleanup, routine.id, span);
+    }
+
     // `try: ... catch [T as e]: ... finally: ...`. Exception unwinding uses a runtime block stack
-    // (SetupBlock/PopBlock + the executor's outer catch); break/continue/return crossing this try run
-    // the finally via the frame-cleanup machinery. The finally body is duplicated per exit path
-    // (normal / matched-handler / no-match / handler-exception) — small and simple beats clever.
+    // (SetupBlock/PopBlock + the executor's outer catch); every way out of the try — its end, a handled or an
+    // unhandled exception, a break/continue/return — calls the one finally routine (see CleanupRoutine).
     void visit(const ast::TryStmt& s) override {
         bool hasFin = s.hasFinally;
         bool hasHand = !s.handlers.empty();
-        // On the exception path a `finally` runs with the in-flight exception value sitting on the
-        // operand stack (unwind pushes it there). If that finally body contains break/continue/return,
-        // their operand-stack cleanup math assumes a clean level and would mislocate the exception —
-        // corrupting the stack (a crash / infinite loop). So on the exception paths we park the
-        // exception in a hidden local across the finally body and reload it just before Reraise, so the
-        // finally always runs at the clean operand height. `$` can't appear in a user name.
+        // On the exception path a `finally` runs with the in-flight exception value parked in a hidden local, so
+        // the finally always runs at the clean operand height every caller of the routine shares, and a
+        // break/continue/return in it finds the stack as it expects. `$` can't appear in a user name.
         std::string excName = hasFin ? "$exc" + std::to_string(tryCounter_++) : std::string();
         if (hasFin) defineHiddenSlot(excName);
-        // The exception's SPAN needs parking across the finally body just as its value does: a nested
-        // try/catch in that body unwinds too, overwriting the frame's "span currently being unwound",
-        // and the Reraise below would then blame the inner (already handled) exception's line for the
-        // outer one that is genuinely still in flight.
+        // The exception itself (and its span) needs parking across the finally body just as its value does: a
+        // nested try/catch in that body unwinds too, overwriting the frame's exception in flight, and the Reraise
+        // below would then re-raise the inner (already handled) exception instead of the outer one.
         // A `catch` type is an arbitrary expression, so an inlined call in it can unwind here as well.
         const bool mayRethrow = std::all_of(s.handlers.begin(), s.handlers.end(), [](const auto& h) { return h.type != nullptr; });
         uint32_t spanSlot = hasFin || (hasHand && mayRethrow) ? proto_.excSpanSlots++ : 0;
-        auto emitFinally = [this, &s, hasFin] { if (hasFin) compileBlock(s.finallyBody); };
-        // Run the finally on an EXCEPTION path: stash exc (top of stack) + its span -> finally ->
-        // reload both.
-        auto emitFinallyExc = [this, &s, hasFin, &excName, spanSlot] {
-            if (!hasFin) return;
-            emitStore(excName, s.span);
-            emit(Op::SaveExcSpan, spanSlot, s.span);
-            compileBlock(s.finallyBody);
-            emit(Op::RestoreExcSpan, spanSlot, s.span);
-            emitLoad(excName, s.span);
-        };
+        CleanupRoutine fin;
+        if (hasFin) fin = newCleanupRoutine();
+        auto runFinally = [this, &fin, span = s.span] { emitCleanupCall(fin, span); };
 
         std::size_t finSetup = 0, exSetup = 0;
         if (hasFin) {  // outer block: catches exceptions in the body AND in handlers
             finSetup = emit(Op::SetupBlock, 0, s.span);
-            frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, emitFinally});
+            frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, runFinally});
         }
         if (hasHand) {  // inner block: catches exceptions in the body, routes to the handlers
             exSetup = emit(Op::SetupBlock, 0, s.span);
@@ -1097,15 +1129,15 @@ private:
         }
         compileBlock(s.body);
 
-        std::vector<std::size_t> endJumps;
+        std::vector<std::size_t> endJumps, toReraise;
         if (hasHand) { frames_.pop_back(); emit(Op::PopBlock); }  // body ok: drop the EXCEPT block
-        if (hasFin) { frames_.pop_back(); emit(Op::PopBlock); emitFinally(); }  // run the normal-path finally
+        if (hasFin) { frames_.pop_back(); emit(Op::PopBlock); runFinally(); }  // the normal-path finally
         endJumps.push_back(emit(Op::Jump));  // -> Lend
 
         if (hasHand) {
             patch(exSetup, here());  // Lhand: an exception unwound here, with the exception value on the stack
             if (mayRethrow) emit(Op::SaveExcSpan, spanSlot, s.span);
-            if (hasFin) frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, emitFinally});  // re-arm for handler bodies
+            if (hasFin) frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, runFinally});  // re-arm for handler bodies
             std::vector<std::size_t> toHandled;
             std::size_t pendingNext = SIZE_MAX;  // PopJumpIfFalse from the previous typed clause
             for (const auto& h : s.handlers) {
@@ -1123,21 +1155,29 @@ private:
             }
             if (hasFin) frames_.pop_back();  // FINALLY frame no longer active beyond the handler bodies
             if (pendingNext != SIZE_MAX) patch(pendingNext, here());
-            if (mayRethrow) {  // no handler matched: run finally (exc parked), re-throw
+            if (mayRethrow) {  // no handler matched: run finally (exc parked, at Lpark), re-throw
                 emit(Op::RestoreExcSpan, spanSlot, s.span);
-                if (hasFin) { emit(Op::PopBlock); emitFinallyExc(); }
-                emitThrow(Op::Reraise, s.span);
+                if (hasFin) { emit(Op::PopBlock); toReraise.push_back(emit(Op::Jump)); }
+                else emitThrow(Op::Reraise, s.span);
             }
             uint32_t lhandled = here();
             for (std::size_t j : toHandled) patch(j, lhandled);
-            if (hasFin) { emit(Op::PopBlock); emitFinally(); }  // a handler ran: run finally, continue
+            if (hasFin) { emit(Op::PopBlock); runFinally(); }  // a handler ran: run finally, continue
             endJumps.push_back(emit(Op::Jump));  // -> Lend
         }
 
-        if (hasFin) {  // Lfin: an exception in a handler (or in a type expr) — finally (exc parked), re-throw
+        if (hasFin) {
+            // Lfin: an exception in the body (without handlers), in a handler or in a type expression — and Lpark,
+            // where no handler matched — with the exception value on the stack: park it, run the finally, re-throw.
             patch(finSetup, here());
-            emitFinallyExc();
+            for (std::size_t j : toReraise) patch(j, here());
+            emitStore(excName, s.span);
+            emit(Op::SaveExcSpan, spanSlot, s.span);
+            runFinally();
+            emit(Op::RestoreExcSpan, spanSlot, s.span);
+            emitLoad(excName, s.span);
             emitThrow(Op::Reraise, s.span);
+            emitCleanupRoutine(fin, [&] { compileBlock(s.finallyBody); }, s.span);
         }
         for (std::size_t j : endJumps) patch(j, here());  // Lend
         // NB: unlike most statements, `try` does NOT clear the result — it carries the value of the
@@ -1145,34 +1185,41 @@ private:
     }
 
     // `with CTX as NAME:` — call CTX._enter_() (bound to NAME), run the body, and ALWAYS call
-    // CTX._exit_() (on normal completion, break/continue/return, or exception). The manager is held in
-    // a hidden local so the exit can reach it on every path, including after the stack is unwound.
+    // CTX._exit_() (on normal completion, break/continue/return, or exception), through one exit routine (see
+    // CleanupRoutine). The manager is held in a hidden local so the exit can reach it on every path, including
+    // after the stack is unwound; on the exception path the exception value is parked in another.
     void visit(const ast::WithStmt& s) override {
         compileExpr(*s.context);
-        std::string mgr = "$with" + std::to_string(withCounter_++);  // '$' can't appear in a user name
+        const std::string n = std::to_string(withCounter_++);
+        const std::string mgr = "$with" + n, exc = "$wexc" + n;  // '$' can't appear in a user name
         defineHiddenSlot(mgr);
+        defineHiddenSlot(exc);
         emitStore(mgr, s.span);
         emitLoad(mgr, s.span);
         emit(Op::GetAttr, addName("_enter_"), s.span);
         emitCall0(s.span);
         if (!s.name.empty()) emitStoreRebound(s.name, s.span);
         else emit(Op::Pop);
-        auto emitExit = [this, mgr, span = s.span] {
-            emitLoad(mgr, span);
-            emit(Op::GetAttr, addName("_exit_"), span);
-            emitCall0(span);
-            emit(Op::Pop);  // discard the _exit_ return value
-        };
+        CleanupRoutine exit = newCleanupRoutine();
+        auto runExit = [this, &exit, span = s.span] { emitCleanupCall(exit, span); };
         std::size_t setup = emit(Op::SetupBlock, 0, s.span);
-        frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, emitExit});
+        frames_.push_back(CFrame{CFrame::Block, 0, {}, {}, runExit});
         compileBlock(s.body);
         frames_.pop_back();
         emit(Op::PopBlock);
-        emitExit();  // normal-path exit
+        runExit();  // normal-path exit
         std::size_t endJump = emit(Op::Jump);
-        patch(setup, here());  // exception path: exit then re-throw
-        emitExit();
+        patch(setup, here());  // exception path: park the exception, exit, then re-throw
+        emitStore(exc, s.span);
+        runExit();
+        emitLoad(exc, s.span);
         emitThrow(Op::Reraise, s.span);
+        emitCleanupRoutine(exit, [&] {
+            emitLoad(mgr, s.span);
+            emit(Op::GetAttr, addName("_exit_"), s.span);
+            emitCall0(s.span);
+            emit(Op::Pop);  // discard the _exit_ return value
+        }, s.span);
         patch(endJump, here());
         emit(Op::ClearResult);
     }

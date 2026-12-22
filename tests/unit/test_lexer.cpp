@@ -103,5 +103,30 @@ int main() {
         CHECK(notExp[0].type == TokenType::Integer);
         CHECK(notExp[1].type == TokenType::Dot);
     }
+    {
+        // inputEnd: where typed source ends, for the REPL. The REPL's own use is the golden
+        // repl_continues_inside_brackets_and_triple_quoted_strings; these are the lexer's cases one by one.
+        using E = Lexer::InputEnd;
+        CHECK(Lexer::inputEnd("") == E::Complete);
+        CHECK(Lexer::inputEnd("# only a comment: [") == E::Complete);
+        CHECK(Lexer::inputEnd("x = 1") == E::Complete);
+        CHECK(Lexer::inputEnd("if x:") == E::Block);
+        CHECK(Lexer::inputEnd("if x:   # a comment (") == E::Block);
+        CHECK(Lexer::inputEnd("if x:\n    y = 1") == E::Complete);          // the block's later lines
+        CHECK(Lexer::inputEnd("var f = Function(x):") == E::Block);
+        CHECK(Lexer::inputEnd("xs = [1,") == E::Open);
+        CHECK(Lexer::inputEnd("xs = [1,\n\n 2") == E::Open);
+        CHECK(Lexer::inputEnd("xs = [1,\n 2]") == E::Complete);
+        CHECK(Lexer::inputEnd("d = {1:") == E::Open);                     // a ':' inside brackets opens no block
+        CHECK(Lexer::inputEnd("f(g(1), [2,") == E::Open);
+        CHECK(Lexer::inputEnd("s = \"a: [\"") == E::Complete);            // brackets and ':' in a string
+        CHECK(Lexer::inputEnd("s = \"\"\"text") == E::Open);
+        CHECK(Lexer::inputEnd("s = f'''{x}\n") == E::Open);
+        CHECK(Lexer::inputEnd("s = r\"\"\"a\\") == E::Open);
+        CHECK(Lexer::inputEnd("s = \"\"\"a\"\"\"") == E::Complete);
+        CHECK(Lexer::inputEnd("s = \"abc") == E::Complete);               // a one-line string cannot continue
+        CHECK(Lexer::inputEnd("x = (1 $") == E::Complete);                // an error no later line repairs
+        CHECK(Lexer::inputEnd("x = )") == E::Complete);
+    }
     return RUN_TESTS();
 }

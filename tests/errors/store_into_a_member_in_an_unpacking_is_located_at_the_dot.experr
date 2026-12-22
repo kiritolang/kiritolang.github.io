@@ -1,0 +1,1 @@
+store_into_a_member_in_an_unpacking_is_located_at_the_dot.ki:4:5: error: type 'Integer' has no attribute 'y'

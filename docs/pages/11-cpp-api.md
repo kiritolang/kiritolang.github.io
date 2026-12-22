@@ -507,6 +507,7 @@ public:
     std::string file;                           // defining chunk of the throwing function
     std::vector<TraceFrame> traceback;          // filled as the throw unwinds
     int depth = -1;                             // call depth of the throw (used by iterators)
+    const void* tracedFrame = nullptr;          // the VM frame last added to traceback (a finally re-raises it there)
     const char* what() const noexcept override; // returns "Kirito value thrown"
 };
 

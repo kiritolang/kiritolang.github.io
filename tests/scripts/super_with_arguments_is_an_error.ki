@@ -1,0 +1,13 @@
+# `self._super_()` takes no arguments: one given is an error, as for any function, instead of being ignored.
+var io = import("io")
+class Animal:
+    var speak = Function(self): return "..."
+class Dog(Animal):
+    var positional = Function(self): return self._super_(1, 2).speak()
+    var keyword = Function(self): return self._super_(kind = "cat").speak()
+    var plain = Function(self): return self._super_().speak()
+for call in [Function(): return Dog().positional(), Function(): return Dog().keyword(), Function(): return Dog().plain()]:
+    try:
+        io.print(call())
+    catch as e:
+        io.print(e)

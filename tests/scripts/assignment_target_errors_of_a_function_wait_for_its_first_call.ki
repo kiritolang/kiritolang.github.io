@@ -10,12 +10,8 @@ var block = Function():
     a, *b, *a = [1, 2, 3]
     discard [a, b]
 var oneLine = Function(): (1 + 2) = 4
-var starred = Function():
-    var a = 0
-    *a = [1]
-    discard a
 io.print("the program runs")
-for name, fn in [["block", block], ["one line", oneLine], ["lone star", starred]]:
+for name, fn in [["block", block], ["one line", oneLine]]:
     try:
         fn()
         io.print(name, "no error")

@@ -1,0 +1,48 @@
+# A finally body is compiled once, whatever the number of ways out of its try (its end, an exception, a break,
+# continue or return through it). It was copied into every one of them, so try/finally nested in finally bodies
+# made code grow exponentially: 20 levels took about 1 GB and 2 s to compile, 22 more than 2 GB. Here 40 levels are
+# compiled and every way out runs each finally once, in order. The peak memory is read from /proc/self/status where
+# it exists (Linux); elsewhere the run completing is the check.
+var io = import("io")
+var path = import("path")
+var kc = import("kichild")
+
+var peakmb = Function():
+    with io.open("/proc/self/status") as f:
+        for line in f.read().split("\n"):
+            if line.startswith("VmHWM:"):
+                return Integer(line.split()[1]) // 1024
+    throw "no VmHWM in /proc/self/status"
+var linux = path.exists("/proc/self/status")
+var before = peakmb() if linux else 0
+
+var DEPTH = 40
+var lines = ["var log = []", "var run = Function(mode):", "    log.clear()", "    for i in range(2):"]
+var pad = "        "
+lines.append(pad + "with Manager():")
+pad = pad + "    "
+for level in range(DEPTH):
+    lines.append(pad + "try:")
+    if level == 0:
+        lines.append(pad + "    if mode == \"early\":")
+        lines.append(pad + "        throw \"early\"")
+    lines.append(pad + "    log.append(" + String(level) + ")")
+    lines.append(pad + "finally:")
+    pad = pad + "    "
+lines.extend([pad + "log.append(\"end\")", pad + "switch mode:", pad + "    case \"return\":", pad + "        return \"returned\"",
+          pad + "    case \"break\":", pad + "        break", pad + "    case \"continue\":", pad + "        continue",
+          pad + "    case \"throw\":", pad + "        throw \"thrown\""])
+lines.append("    return \"fell off\"")
+var header = "class Manager:\n    var _enter_ = Function(self): return self\n    var _exit_ = Function(self): log.append(\"exit\")\n"
+var dir = kc.scratch("nestedfinally")
+kc.write(path.join(dir, "deepfinally.ki"), header + "\n".join(lines) + "\n")
+var m = import(path.join(dir, "deepfinally"))
+for mode in ["none", "return", "break", "continue", "throw", "early"]:
+    var result = ""
+    try:
+        result = m.run(mode)
+    catch as e:
+        result = "error " + String(e)
+    var log = m.log
+    io.print(mode, result, len(log), log[:3], log[-3:])
+io.print("grew under 100 MB:", peakmb() - before < 100 if linux else True)

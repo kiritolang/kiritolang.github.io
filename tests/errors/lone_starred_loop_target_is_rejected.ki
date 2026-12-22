@@ -1,0 +1,3 @@
+# A starred loop target needs another target beside it: alone it is rejected before the program runs, at the star.
+for *row in [[1, 2]]:
+    pass

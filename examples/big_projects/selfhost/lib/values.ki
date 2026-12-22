@@ -464,7 +464,7 @@ var superCall = Function(instance, owner):
         if owner.base == None:
             throw "_super_() called in '" + owner.name + "', which does not inherit from any class"
         return Super(instance, owner.base)
-    return Native(None, "_super_", view)
+    return Native(None, "_super_", view, [])   # no parameters: an argument is an error, not ignored
 
 # The elements of `v` in a new List. (The host's List(None) is an empty List, not an error.)
 var elements = Function(v):

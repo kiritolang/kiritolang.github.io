@@ -1,0 +1,1 @@
+continue_in_a_class_body_inside_a_loop_is_rejected.ki:7:13: error: 'continue' outside loop

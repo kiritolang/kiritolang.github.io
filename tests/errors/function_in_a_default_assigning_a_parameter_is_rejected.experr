@@ -1,0 +1,1 @@
+function_in_a_default_assigning_a_parameter_is_rejected.ki:4:37: error: cannot assign to 'x': it is captured from an enclosing function

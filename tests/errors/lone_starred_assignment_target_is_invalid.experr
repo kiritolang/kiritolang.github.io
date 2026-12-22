@@ -1,1 +1,1 @@
-lone_starred_assignment_target_is_invalid.ki:3:1: error: invalid assignment target
+lone_starred_assignment_target_is_invalid.ki:4:1: error: a starred target needs at least one other target beside it

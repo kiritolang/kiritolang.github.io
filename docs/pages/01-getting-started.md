@@ -66,7 +66,9 @@ script passes to `sys.exit`.
 
 With no file, `ki` starts a Read-Eval-Print Loop. Type an expression to see its value (`None` is not shown);
 type a statement to run it. An error is reported and the session goes on. When a line ends with `:` (opening
-an indented block), the prompt switches to `...` and keeps reading until you enter a blank line. Ctrl-D exits, on Windows Ctrl-Z then Enter.
+an indented block), the prompt switches to `...` and keeps reading until you enter a blank line. A line that ends
+inside an open bracket or a triple-quoted string continues on the next lines too, until it closes (a blank line
+there is part of the input). Ctrl-D exits, on Windows Ctrl-Z then Enter.
 
 ```
 >>> var x = 41
@@ -77,6 +79,10 @@ an indented block), the prompt switches to `...` and keeps reading until you ent
 ...
 >>> f()
 hi
+>>> var xs = [1,
+...           2]
+>>> xs
+[1, 2]
 ```
 
 ## Your first script

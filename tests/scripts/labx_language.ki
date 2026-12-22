@@ -98,8 +98,6 @@ assert zh == 9 and ztail == [], "end star absorbs zero -> []"
 var *zinit, zl = [9]
 assert zinit == [] and zl == 9, "start star absorbs zero -> []"
 # star can even absorb everything, leaving fixed targets empty-side
-var *allx = [1, 2, 3]
-assert allx == [1, 2, 3], "lone star target takes all"
 var *none1, onlyv = [7]
 assert none1 == [] and onlyv == 7, "star head empty, single fixed tail"
 

@@ -486,7 +486,9 @@ the frames a real call would have, in the traceback and in `sys.traceback()`.
 
 A bare comma sequence packs into a List; the left side of `=`, `var`, and `for` unpacks any iterable,
 with one optional starred target absorbing the surplus (a List, possibly empty). The starred target can sit
-**anywhere** — at the start, middle, or end of the target list. The targets of `=` may be names, `x[i]` and
+**anywhere** — at the start, middle, or end of the target list — but it takes what the other targets leave, so it
+needs at least one beside it: a lone `var *a = x`, `*a = x` or `for *a in xs:` (with or without a trailing comma) is
+rejected before the program runs; copy an iterable with `List(x)`. The targets of `=` may be names, `x[i]` and
 `x.attr`; those of `var` and `for` are new names. Targets do not nest, and a star is not allowed in a call or a
 literal. Without a starred target, unpacking a lazy iterable pulls at most one value more than there are targets.
 

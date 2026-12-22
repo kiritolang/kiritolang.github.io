@@ -1,0 +1,6 @@
+# A class body is no loop, even inside one: its `break` is rejected before the program runs (it used to fail only
+# when the class was built, at line 0, column 0).
+for i in range(3):
+    class B:
+        var x = i
+        break

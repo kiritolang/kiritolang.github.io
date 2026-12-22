@@ -1,0 +1,7 @@
+# A function literal in a parameter default that assigns a parameter is a write-through closure like any other, and
+# rejected before the program runs. It used to run: the assignment reached the parameter only if a nested function of
+# the body captured it, so `g(1)` returned 1 here though `f` had set `x` to 5.
+var g = Function(x, f = Function(): x = 5):
+    f()
+    return x
+discard g(1)

@@ -532,7 +532,9 @@ var tokenize = Function(src):
             continue
         if c == "!":
             lexError(line, colNow, "unexpected '!' (did you mean '!=' or 'not'?)")
-        lexError(line, colNow, "unexpected character '" + (c if c >= " " and c <= "~" else "\\x" + hex(c.encode()[0])[2:].zfill(2)) + "'")
+        # As written, but a control character (C0, DEL, C1) as \xHH of its code point.
+        var code = ord(c)
+        lexError(line, colNow, "unexpected character '" + (c if code >= 32 and code != 127 and (code < 128 or code >= 160) else "\\x" + hex(code)[2:].zfill(2)) + "'")
 
     # The end of the text, just after its last character (column 1 of a new line when it ends with a line break).
     var endCol = n - lineStartIdx + 1

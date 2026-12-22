@@ -2703,8 +2703,9 @@ inline Handle evalMemberGet(KiritoVM& vm, Handle obj, const std::string& name, H
             const auto& ownerCls = static_cast<const ClassValue&>(vm.arena().deref(currentClass));
             if (!ownerCls.findMethod(vm.arena(), "_super_")) {  // not overridden
                 Handle objH = obj, ownerH = currentClass;
+                // No parameters, so an argument is an error rather than ignored.
                 return vm.alloc(std::make_unique<NativeFunction>(
-                    "_super_",
+                    "_super_", std::vector<NativeParam>{}, "Super",
                     [objH, ownerH](KiritoVM& v, std::span<const Handle>) -> Handle {
                         const auto& oc = static_cast<const ClassValue&>(v.arena().deref(ownerH));
                         if (!oc.hasBase)

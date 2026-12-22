@@ -1,0 +1,4 @@
+# A failing store in an unpacking is located at its target (here the `.` of a.y), not the start of the statement.
+var a = 5
+var b = 0
+b, a.y = [1, 2]

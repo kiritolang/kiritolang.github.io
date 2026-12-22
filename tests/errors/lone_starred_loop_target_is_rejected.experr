@@ -1,0 +1,1 @@
+lone_starred_loop_target_is_rejected.ki:2:5: error: a starred target needs at least one other target beside it

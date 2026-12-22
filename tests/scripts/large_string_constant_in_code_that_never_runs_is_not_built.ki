@@ -1,0 +1,37 @@
+# Constant folding computes a constant expression once, when its code is compiled, to keep it as one constant. A
+# String longer than 4096 bytes was built that way and then thrown away (such a constant is not kept), so a large
+# repetition or concatenation cost its time and memory even in code that never runs: the two dead lines below took
+# about 5 s and 1 GB before the program could start. Now such a String is not built when it compiles; when the code
+# runs, it is built (or fails) as it always was. The peak memory is read from /proc/self/status where it exists
+# (Linux); elsewhere the run completing is the check.
+var io = import("io")
+var path = import("path")
+
+var peakmb = Function():
+    with io.open("/proc/self/status") as f:
+        for line in f.read().split("\n"):
+            if line.startswith("VmHWM:"):
+                return Integer(line.split()[1]) // 1024
+    throw "no VmHWM in /proc/self/status"
+var linux = path.exists("/proc/self/status")
+var before = peakmb() if linux else 0
+
+var rarely = Function(run):
+    if run:
+        return len("x" * 200000000 + "y" * 200000000)
+    return 0
+if False:
+    discard "abcd" * 60000000
+io.print(rarely(False))
+io.print("grew under 100 MB:", peakmb() - before < 100 if linux else True)
+
+# What the folding still does: small constants are built once, and every result is the same as at run time.
+var n = 2048
+io.print(len("ab" * 2048) == len("ab" * n), len("ab" * 2049) == len("ab" * (n + 1)), "x" * 3 + "y")
+switch "a" * 5000:
+    case "a" * 5000:
+        io.print("a label over 4096 bytes still matches")
+try:
+    discard "a" * 300000000
+catch as e:
+    io.print(e)

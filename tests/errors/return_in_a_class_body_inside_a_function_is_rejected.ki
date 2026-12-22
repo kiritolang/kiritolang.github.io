@@ -1,0 +1,9 @@
+# A class body is no function, even inside one: its `return` is rejected before the program runs (it used to end the
+# class body early and drop the members after it).
+var make = Function():
+    class A:
+        var x = 1
+        return 5
+        var y = 2
+    return A
+discard make()

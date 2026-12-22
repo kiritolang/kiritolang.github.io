@@ -131,7 +131,7 @@ re-run.
 |---|---|---|
 | `unexpected '!' (did you mean '!=' or 'not'?)` | A bare `!` (Kirito has no `!` unary operator) | Use `not` for negation or `!=` for inequality |
 | `invalid UTF-8 in source` | A byte sequence in the source file (in a string literal, a comment, anywhere) that is not valid UTF-8 | Save the file as UTF-8 |
-| `unexpected character '<c>'` | A character that starts no token (`;`, `$`, `&`, a non-ASCII letter outside a string); a byte that is not printable ASCII is shown as `\xHH` | Remove it. Identifiers use ASCII letters, digits and `_` |
+| `unexpected character '<c>'` | A character that starts no token (`;`, `$`, `&`, a non-ASCII letter such as `é` outside a string), shown as written; a control character (C0, DEL or C1) is shown as `\xHH` of its code point | Remove it. Identifiers use ASCII letters, digits and `_` |
 
 ### Parser — expected token / syntax
 
@@ -149,10 +149,11 @@ re-run.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `'break' outside loop` | `break` with no enclosing loop | Only use `break` inside `while`/`for` |
-| `'continue' outside loop` | `continue` with no enclosing loop | Only use `continue` inside `while`/`for` |
-| `'return' outside function` | `return` at module/class-body scope | Only `return` inside a function body |
+| `'break' outside loop` | `break` with no enclosing loop in its function or class body (a class body inside a loop is outside it) | Only use `break` inside `while`/`for` |
+| `'continue' outside loop` | `continue` with no enclosing loop in its function or class body | Only use `continue` inside `while`/`for` |
+| `'return' outside function` | `return` at module scope or in a class body, also one inside a function | Only `return` inside a function body |
 | `two starred targets in assignment` | More than one `*name` in a target list | Use at most one starred target |
+| `a starred target needs at least one other target beside it` | A lone starred target: `var *a = x`, `*a = x`, `for *a in xs:`, also with a trailing comma (`var *a, = x`) | Add the other targets, or copy the iterable with `List(x)` |
 | `non-default parameter '<name>' follows a default parameter` | A parameter without a default declared after one with a default | Move defaulted parameters last |
 | `duplicate parameter name '<name>'` | The same parameter name declared twice in a `Function(...)` parameter list — a hard parser error (not a warning; not catchable, since it aborts before execution) | Rename or remove the duplicate parameter |
 | `a type annotation must name at least one type` | An empty union annotation `[]` on a parameter or return | Name at least one type inside the brackets, or omit the annotation |
@@ -184,7 +185,7 @@ file.
 | Message | Cause | Fix |
 |---|---|---|
 | `name '<X>' is not defined` | A reference bound to no parameter, no `var`/`for`/`class`/`catch`/`with` name in an enclosing scope, no run-scope binding, and no builtin — resolved at compile time, so it is **not** catchable | Declare the name (`var`) or fix the typo before use |
-| `cannot assign to '<X>': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)` | A nested function **rebinds** a variable captured from an enclosing **function** scope (a write-through closure). Forbidden uniformly so closures stay soundly inlinable. Reading a captured variable is fine; so is mutating a captured **container** (`box[0] = …`), and assigning a module-level or class name | Return the new value, capture a container and mutate its element, or pass the accumulator as an argument |
+| `cannot assign to '<X>': it is captured from an enclosing function (write-through closures are not allowed — return the value or pass it as an argument)` | A nested function **rebinds** a variable captured from an enclosing **function** scope (a write-through closure), also a function literal in a parameter default that assigns a parameter. Forbidden uniformly so closures stay soundly inlinable. Reading a captured variable is fine; so is mutating a captured **container** (`box[0] = …`), and assigning a module-level or class name | Return the new value, capture a container and mutate its element, or pass the accumulator as an argument |
 | `unknown type '<X>' in annotation (name a real type or class, or omit the annotation to accept any value — there is no 'Any')` | A parameter or return annotation names nothing that is a built-in type (one `isinstance` accepts), in scope, or a global class (`x: len`) | Name a real type/class, or omit the annotation to accept any value |
 
 ### Compiler — assignment targets & nesting
@@ -215,7 +216,7 @@ All of these fire only with inlining enabled; `--no-inline` demotes `InlineFunct
 | `InlineFunction cannot be a class method (dispatch is dynamic) — use Function` | An `InlineFunction` bound as a method in a `class` body | Use `Function` for the method |
 | `cannot inline InlineFunction '<name>': it is recursive (an InlineFunction must be a direct, non-recursive call — use Function for a recursive helper)` | A self- or mutually-recursive `InlineFunction` | Use `Function` for a recursive helper |
 | `cannot inline InlineFunction '<name>': inlining depth limit reached — use Function` | Inlined calls nested more than 8 deep | Reduce nesting, or use `Function` |
-| `cannot inline InlineFunction '<name>': the call it is inlined into has grown to more than 20000 instructions — use Function` | Helpers that call each other several times, or from a `finally`, multiply the inlined code | Use `Function` for the larger helpers |
+| `cannot inline InlineFunction '<name>': the call it is inlined into has grown to more than 20000 instructions — use Function` | Helpers that call each other several times multiply the inlined code | Use `Function` for the larger helpers |
 | `cannot inline InlineFunction '<name>': it is called before its declaration or after the block that declares it, where it may not be set — declare it in an enclosing block, or use Function` | A call in the declaring scope that the declaration does not certainly precede, e.g. after the `if` that holds it | Move the declaration to an enclosing block, above the call |
 | `cannot bind InlineFunction '<name>': the name is bound again at line <n>, so a call could not be inlined — give one of them another name, or use Function` | The name of an `InlineFunction` is assigned, declared or used as a loop, `catch` or `with` name elsewhere in its scope, or assigned by a function | Rename one of them, or use `Function` |
 | `cannot inline InlineFunction '<name>': its body cannot be inlined in this version (it uses a class, a nested function, a parameter default that reads an enclosing name, or a name that is not a parameter, local, global, or capture) — use Function` | The body declares a class or a function of its own, or a parameter default references a captured/module name | Move the class or function out of the body, give the default a literal/parameter-only value, or use `Function` |

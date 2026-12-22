@@ -1,0 +1,7 @@
+none fell off 84 [0, 1, 2] [39, 'end', 'exit']
+return returned 42 [0, 1, 2] [39, 'end', 'exit']
+break fell off 42 [0, 1, 2] [39, 'end', 'exit']
+continue fell off 84 [0, 1, 2] [39, 'end', 'exit']
+throw error thrown 42 [0, 1, 2] [39, 'end', 'exit']
+early error early 41 [1, 2, 3] [39, 'end', 'exit']
+grew under 100 MB: True
