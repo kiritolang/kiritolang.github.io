@@ -231,8 +231,14 @@ void modulesFromCpp() {
     CHECK(show(vm, vm.runSource("var t = import(\"tools\")\n[t.scaled(5), t.scaled(5, by = 3), t.scaled(by = 4, x = 1)]\n"))
           == "[10, 15, 4]");
     CHECK(show(vm, vm.runSource("import(\"tools\").opts(1, 2, a = 1)\n")) == "21");
-    CHECK(show(vm, vm.runSource("var t = import(\"tools\")\nt.unit = \"mm\"\nt.readUnit()\n")) == "mm");
+    // Kirito code cannot assign a module's members (2.0.0); C++ can, through ModuleValue::setMember, and the module's
+    // own functions see the change.
+    CHECK_THROWS_MSG(vm.runSource("var t = import(\"tools\")\nt.unit = \"mm\"\n"),
+                     "cannot assign to 'unit' of module 'tools' from outside it");
+    CHECK(show(vm, vm.runSource("import(\"tools\").readUnit()\n")) == "cm");
     Handle mod = vm.importModule("tools");
+    static_cast<ModuleValue&>(vm.arena().deref(mod)).setMember(vm.arena(), "unit", vm.makeString("mm"));
+    CHECK(show(vm, vm.runSource("import(\"tools\").readUnit()\n")) == "mm");
     const auto& mv = static_cast<const ModuleValue&>(vm.arena().deref(mod));
     CHECK(mv.name() == "tools" && mv.members.count("broken") == 0);
     CHECK(mv.members.at("raw") == mv.members.at("rawAlias"));
@@ -569,8 +575,11 @@ void moduleState() {
     CHECK(nativeModuleState<CounterState>(vm, "counting").calls == 0);              // imports it
     CHECK(show(vm, vm.runSource("var c = import(\"counting\")\n[c.tick(), c.tick()]\n")) == "[1, 2]");
     CHECK(nativeModuleState<CounterState>(vm, "counting").calls == 2);
-    // Rebinding members, or adding one called like the state, reaches nothing the state holds.
-    vm.runSource("var c = import(\"counting\")\nc.state = 5\nc.nativeState = 6\n");
+    // Kirito code cannot rebind a module's members (2.0.0), and the state is out of its reach either way.
+    CHECK_THROWS_MSG(vm.runSource("var c = import(\"counting\")\nc.state = 5\n"),
+                     "cannot assign to 'state' of module 'counting' from outside it");
+    CHECK_THROWS_MSG(vm.runSource("var c = import(\"counting\")\nc.nativeState = 6\n"),
+                     "cannot assign to 'nativeState' of module 'counting' from outside it");
     CHECK(show(vm, vm.runSource("import(\"counting\").tick()\n")) == "3");
     CHECK(show(vm, vm.runSource("inspect(import(\"counting\"))\n")).find("calls") == std::string::npos);
     CHECK_THROWS_MSG(nativeModuleState<OtherState>(vm, "counting"), "internal error: module 'counting' has no native state");
