@@ -1506,8 +1506,11 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
             auto& s = sock(vm, self);
             const netcompat::socket_t listening = s.fdOrThrow("accept");
             // Windows applies SO_RCVTIMEO to recv but not to accept, which would then wait forever: wait for a
-            // pending connection up to the timeout first, on every platform alike.
-            if (const double timeout = s.ioTimeout(); timeout > 0) {
+            // pending connection up to the timeout first, on every platform alike. Only on a listening socket: on
+            // any other, accept fails at once with the system's reason, which a wait would hide.
+            int listens = 0;
+            const bool isListening = netcompat::getSockOptInt(listening, SOL_SOCKET, SO_ACCEPTCONN, listens) && listens;
+            if (const double timeout = s.ioTimeout(); timeout > 0 && isListening) {
                 const int ready = netcompat::waitFor(listening, timeout, /*write=*/false);
                 if (ready == 0) throw net::timedOutError("accept", timeout);
                 if (ready < 0) throw net::socketError("accept", timeout);
