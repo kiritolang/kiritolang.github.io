@@ -1,0 +1,1 @@
+inlinefn_literal_used_as_value_is_located_at_the_literal.ki:4:11: error: an InlineFunction literal cannot be used as a value

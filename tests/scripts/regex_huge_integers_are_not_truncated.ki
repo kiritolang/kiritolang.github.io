@@ -9,7 +9,11 @@ for g in [4294967296, 4294967297, -4294967296]:
         io.print(e)
 io.print(re.sub("a", "b", "aaaa", 4294967297))
 io.print(re.split("a", "xaxaxa", 4294967297))
-io.print(re.compile("a").sub("b", "aaaa", -4294967295), re.compile("a").split("xaxaxa", -4294967295))
+for f in [Function(): return re.compile("a").sub("b", "aaaa", -4294967295), Function(): return re.compile("a").split("xaxaxa", -4294967295)]:
+    try:
+        io.print(f())
+    catch as e:
+        io.print(e)
 io.print(re.sub("a", "b", "aaaa", 3), re.split("a", "xaxaxa", 2))
 for flags in [4294967297, 8, -1]:
     for f in [Function(): return re.compile("a", flags), Function(): return re.search("a", "A", flags),

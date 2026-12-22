@@ -467,23 +467,27 @@ var _read = Function(value):
     if type(value) != "BigInt" and type(value) != "Integer" and type(value) != "Bool":
         throw "BigInt expects an Integer, a String, or a BigInt"
     return _coerce(value, "")
-var _other = Function(v): return _coerce(v, "BigInt arithmetic")
+# An operator takes a BigInt or an Integer on the right, never a Bool (only the module functions do).
+var _other = Function(v, symbol):
+    if type(v) != "BigInt" and type(v) != "Integer":
+        throw "type 'BigInt' does not support the binary operator '" + symbol + "' with '" + type(v) + "'"
+    return _coerce(v, "BigInt operand")
 
 class BigInt:
     var _init_ = Function(self, value): self._digits = _read(value)
-    var _add_ = Function(self, o): return _big(_plus(self._digits, _other(o)))
-    var _sub_ = Function(self, o): return _big(_minus(self._digits, _other(o)))
-    var _mul_ = Function(self, o): return _big(_times(self._digits, _other(o)))
-    var _div_ = Function(self, o): return _quotient(self._digits, _other(o))
-    var _floordiv_ = Function(self, o): return _big(_floorDivide(self._digits, _other(o)))
-    var _mod_ = Function(self, o): return _big(_floorModulo(self._digits, _other(o)))
-    var _pow_ = Function(self, o): return _raise(self._digits, _other(o))
+    var _add_ = Function(self, o): return _big(_plus(self._digits, _other(o, "+")))
+    var _sub_ = Function(self, o): return _big(_minus(self._digits, _other(o, "-")))
+    var _mul_ = Function(self, o): return _big(_times(self._digits, _other(o, "*")))
+    var _div_ = Function(self, o): return _quotient(self._digits, _other(o, "/"))
+    var _floordiv_ = Function(self, o): return _big(_floorDivide(self._digits, _other(o, "//")))
+    var _mod_ = Function(self, o): return _big(_floorModulo(self._digits, _other(o, "%")))
+    var _pow_ = Function(self, o): return _raise(self._digits, _other(o, "**"))
     var _neg_ = Function(self): return _big(_negative(self._digits))
     var _eq_ = Function(self, o): return _equal(self._digits, o)
-    var _lt_ = Function(self, o): return _compare(self._digits, _other(o)) < 0
-    var _le_ = Function(self, o): return _compare(self._digits, _other(o)) <= 0
-    var _gt_ = Function(self, o): return _compare(self._digits, _other(o)) > 0
-    var _ge_ = Function(self, o): return _compare(self._digits, _other(o)) >= 0
+    var _lt_ = Function(self, o): return _compare(self._digits, _other(o, "<")) < 0
+    var _le_ = Function(self, o): return _compare(self._digits, _other(o, "<=")) <= 0
+    var _gt_ = Function(self, o): return _compare(self._digits, _other(o, ">")) > 0
+    var _ge_ = Function(self, o): return _compare(self._digits, _other(o, ">=")) >= 0
     var _hash_ = Function(self): return _hash(self._digits)
     var _bool_ = Function(self): return len(self._digits) > 0
     var _str_ = Function(self): return _text(self._digits)

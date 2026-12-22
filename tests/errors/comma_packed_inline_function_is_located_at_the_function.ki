@@ -1,0 +1,4 @@
+# The ambiguous inline function is reported at its own `Function`, not at the comma after it.
+var x = 0
+for q in [1]:
+    x = Function(): return 1, 2

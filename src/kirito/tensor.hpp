@@ -9,6 +9,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -54,6 +55,58 @@ double euclideanNorm(const Range& xs, Square square, Magnitude magnitude, Divide
     double scaled = 0.0;
     for (const auto& x : xs) scaled += square(divided(x, largest));
     return largest * std::sqrt(scaled);
+}
+
+// z / w for complex numbers: the single complex division of Kirito (Complex `/`, complex powers, and every complex
+// tensor, matrix and linear-algebra quotient), the same on every platform. It is Smith's method as libgcc's
+// `__divdc3` arranges it, which it replaces because that gave NaN for finite operands ((1+2i) / (1e-308+0i) was
+// nan+inf i), with two changes:
+// - the numerator and the denominator are scaled by powers of two separately (Baudin and Smith, "A Robust Complex
+//   Division in Scilab", 2012), so that scaling one up never overflows the other;
+// - for a subnormal ratio, which has lost digits, x * small / big is formed as small * (x / big), except for a
+//   zero `small` (a real or imaginary denominator: x * ratio is then exact) and where a finite x / big overflows.
+// The quotient of finite operands is then within a few units in the last place, normwise, of the exact one, and
+// bit for bit libgcc's wherever that had no NaN. A result with two NaN parts is recovered as C's Annex G does (a
+// numerator over a zero denominator, or an infinite one over a finite denominator, is infinite; a finite numerator
+// over an infinite denominator is zero). The callers that must refuse a zero denominator check first.
+inline std::complex<double> complexQuotient(std::complex<double> z, std::complex<double> w) {
+    using Limits = std::numeric_limits<double>;
+    double a = z.real(), b = z.imag(), c = w.real(), d = w.imag();
+    const double half = Limits::max() / 2.0, low = Limits::min() * 2.0 / Limits::epsilon();
+    const double up = 2.0 / (Limits::epsilon() * Limits::epsilon());
+    const double top = std::max(std::fabs(a), std::fabs(b)), bottom = std::max(std::fabs(c), std::fabs(d));
+    double scale = 1.0;   // the quotient is the scaled one times `scale`; all powers of two
+    if (top >= half) { a /= 2.0; b /= 2.0; scale *= 2.0; }
+    if (bottom >= half) { c /= 2.0; d /= 2.0; scale /= 2.0; }
+    if (top <= low) { a *= up; b *= up; scale /= up; }
+    if (bottom <= low) { c *= up; d *= up; scale *= up; }
+    const bool swap = std::fabs(c) < std::fabs(d);
+    const double big = swap ? d : c, small = swap ? c : d;
+    const double ratio = small / big, denominator = small * ratio + big;
+    auto timesRatio = [&](double x) {
+        if (std::fabs(ratio) > Limits::min() || small == 0.0) return x * ratio;
+        const double share = x / big;
+        return std::isinf(share) && std::isfinite(x) ? x * ratio : small * share;
+    };
+    const double re = (swap ? timesRatio(a) + b : timesRatio(b) + a) / denominator * scale;
+    const double im = (swap ? timesRatio(b) - a : b - timesRatio(a)) / denominator * scale;
+    if (!std::isnan(re) || !std::isnan(im)) return {re, im};
+    a = z.real(); b = z.imag(); c = w.real(); d = w.imag();
+    const double inf = Limits::infinity();
+    if (c == 0.0 && d == 0.0 && (!std::isnan(a) || !std::isnan(b)))
+        return {std::copysign(inf, c) * a, std::copysign(inf, c) * b};
+    auto unit = [](double x) { return std::copysign(std::isinf(x) ? 1.0 : 0.0, x); };
+    if ((std::isinf(a) || std::isinf(b)) && std::isfinite(c) && std::isfinite(d))
+        return {inf * (unit(a) * c + unit(b) * d), inf * (unit(b) * c - unit(a) * d)};
+    if ((std::isinf(c) || std::isinf(d)) && std::isfinite(a) && std::isfinite(b))
+        return {0.0 * (a * unit(c) + b * unit(d)), 0.0 * (b * unit(c) - a * unit(d))};
+    return {re, im};
+}
+// x / y for the engine's element types: through complexQuotient for a complex one.
+template <class T>
+T quotient(const T& x, const T& y) {
+    if constexpr (std::is_same_v<T, std::complex<double>>) return complexQuotient(x, y);
+    else return x / y;
 }
 
 inline std::size_t numel(const Shape& s) {
@@ -238,7 +291,7 @@ template <class T> Tensor<T> mul(const Tensor<T>& a, const Tensor<T>& b) { retur
 template <class T> Tensor<T> div(const Tensor<T>& a, const Tensor<T>& b) {
     return elementwise(a, b, [](T x, T y) {
         if (y == T{}) throw TensorError("tensor division by zero");
-        return x / y;
+        return quotient(x, y);
     });
 }
 template <class T> Tensor<T> scalarOp(const Tensor<T>& a, T s, char op) {
@@ -247,7 +300,7 @@ template <class T> Tensor<T> scalarOp(const Tensor<T>& a, T s, char op) {
             case '+': { return x + s; } break;
             case '-': { return x - s; } break;
             case '*': { return x * s; } break;
-            case '/': { if (s == T{}) throw TensorError("tensor division by zero"); return x / s; } break;
+            case '/': { if (s == T{}) throw TensorError("tensor division by zero"); return quotient(x, s); } break;
         }
         return x;
     });
@@ -430,7 +483,7 @@ LU<T> luFactor(const Tensor<T>& t) {
         if (piv != k)
             for (std::size_t j = 0; j < n; ++j) std::swap(a[k * n + j], a[piv * n + j]);
         for (std::size_t i = k + 1; i < n; ++i) {
-            const T m = a[i * n + k] = a[i * n + k] / a[k * n + k];
+            const T m = a[i * n + k] = quotient(a[i * n + k], a[k * n + k]);
             for (std::size_t j = k + 1; j < n; ++j) a[i * n + j] = a[i * n + j] - m * a[k * n + j];
         }
     }
@@ -453,7 +506,7 @@ Tensor<T> luSolve(const LU<T>& f, Tensor<T> b) {
         for (std::size_t j = 0; j < i; ++j) subtractRow(i, j);
     for (std::size_t i = n; i-- > 0;) {
         for (std::size_t j = i + 1; j < n; ++j) subtractRow(i, j);
-        for (std::size_t c = 0; c < m; ++c) b.data[i * m + c] = b.data[i * m + c] / f.a[i * n + i];
+        for (std::size_t c = 0; c < m; ++c) b.data[i * m + c] = quotient(b.data[i * m + c], f.a[i * n + i]);
     }
     return b;
 }
@@ -495,28 +548,38 @@ inline Shape unravel(std::size_t lin, const Shape& shape) {
 // The index sequence for a resolved slice. Count-driven (not `i += step`): a near-INT64_MAX step
 // would signed-overflow that increment (UB) and fail to terminate. start/stop are clamped to the axis
 // length by resolveSlice, so the span and element count can't overflow.
+// The indices start, start + step, ... up to but excluding stop (step != 0; an empty list if stop is not ahead of
+// start in the direction of step). The arithmetic is overflow-safe for any int64 bounds; more than kMaxElems indices
+// throw "Tensor too large" rather than exhaust memory.
 inline std::vector<std::int64_t> slicePicks(std::int64_t start, std::int64_t stop, std::int64_t step) {
+    if (step == 0) throw TensorError("slice step cannot be zero");
     std::vector<std::int64_t> picks;
-    if (step > 0 && stop > start) {
-        std::int64_t count = (stop - start - 1) / step + 1;
-        picks.reserve(toSize(count));
-        for (std::int64_t k = 0; k < count; ++k) picks.push_back(start + k * step);
-    } else if (step < 0 && start > stop) {
-        uint64_t span = static_cast<uint64_t>(start - stop);
-        uint64_t mag = static_cast<uint64_t>(-(step + 1)) + 1ULL;  // |step|, safe even at INT64_MIN
-        std::int64_t count = static_cast<std::int64_t>((span - 1) / mag + 1);
-        picks.reserve(toSize(count));
-        for (std::int64_t k = 0; k < count; ++k) picks.push_back(start + k * step);
-    }
+    if (step > 0 ? stop <= start : start <= stop) return picks;
+    const uint64_t span = step > 0 ? static_cast<uint64_t>(stop) - static_cast<uint64_t>(start)
+                                   : static_cast<uint64_t>(start) - static_cast<uint64_t>(stop);
+    const uint64_t mag = step > 0 ? static_cast<uint64_t>(step) : 0ULL - static_cast<uint64_t>(step);   // |step|
+    const uint64_t count = (span - 1) / mag + 1;
+    if (count > kMaxElems) throw TensorError("Tensor too large");
+    picks.reserve(static_cast<std::size_t>(count));
+    // start + k * step stays between start and stop, so it fits int64; computed in unsigned arithmetic (wrapping)
+    for (uint64_t k = 0; k < count; ++k)
+        picks.push_back(static_cast<std::int64_t>(static_cast<uint64_t>(start) + k * static_cast<uint64_t>(step)));
     return picks;
 }
 
-// A single-axis strided slice. start/stop are already resolved (0 <= start, stop within [0,len],
-// stop exclusive in the walk direction); step != 0 (may be negative).
+// A single-axis strided slice. start/stop are resolved bounds, as Kirito's slicing produces them (clamped, never
+// wrapped here): for a positive step 0 <= start, stop <= len; for a negative one -1 <= start, stop <= len - 1, where
+// -1 is "before the first element". Other bounds throw. stop is exclusive in the walk direction; step != 0.
 template <class T>
 Tensor<T> sliceAxis(const Tensor<T>& t, std::size_t axis, std::int64_t start, std::int64_t stop, std::int64_t step) {
     if (axis >= t.ndim()) throw TensorError("slice axis out of range");
     if (step == 0) throw TensorError("slice step cannot be zero");
+    const std::int64_t len = static_cast<std::int64_t>(t.shape[axis]);
+    const std::int64_t lo = step > 0 ? 0 : -1, hi = step > 0 ? len : len - 1;
+    if (start < lo || start > hi || stop < lo || stop > hi)
+        throw TensorError("slice bounds out of range: start " + std::to_string(start) + ", stop " +
+                          std::to_string(stop) + ", step " + std::to_string(step) + " on an axis of length " +
+                          std::to_string(len));
     std::vector<std::int64_t> picks = slicePicks(start, stop, step);
     Shape outshape = t.shape;
     outshape[axis] = picks.size();

@@ -33,11 +33,14 @@ function Warn($m) { Write-Host "warning: $m" -ForegroundColor Yellow }
 
 New-Item -ItemType Directory -Force -Path $BinDir, (Join-Path $KiritoHome "packages") | Out-Null
 $BinDir = (Resolve-Path -LiteralPath $BinDir).Path
-# Everything is prepared here and moved into place only when it is complete and verified.
+# Everything is prepared next to its destination and moved into place only when it is complete and verified. The
+# install directory and %USERPROFILE%\.kirito may be on different volumes, where a move is a copy over the old file
+# (a failed copy would leave a truncated kpm.ki where a working one was), so each file is staged on its own volume.
 $Stage = Join-Path $BinDir (".kirito-install-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $Stage | Out-Null
+$KpmStage = Join-Path $KiritoHome (".kirito-install-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $Stage, $KpmStage | Out-Null
 $StagedKi = Join-Path $Stage "ki.exe"
-$StagedKpm = Join-Path $Stage "kpm.ki"
+$StagedKpm = Join-Path $KpmStage "kpm.ki"
 
 function Build-FromSource {
     Say "building ki from source ($Repo@$Ref)"
@@ -49,7 +52,9 @@ function Build-FromSource {
     # TLS (OpenSSL) is needed for kpm to fetch from GitHub. A from-source build may lack it; if so,
     # kpm won't work until you rebuild with -DKIRITO_ENABLE_TLS=ON and OpenSSL available.
     cmake -S "$Stage\src" -B "$Stage\build" -DCMAKE_BUILD_TYPE=Release
+    if ($LASTEXITCODE -ne 0) { throw "cannot configure the build (cmake's error is above; is a C++20 compiler installed?)" }
     cmake --build "$Stage\build" --config Release --target ki
+    if ($LASTEXITCODE -ne 0) { throw "the build of ki failed (the error is above)" }
     $exe = Get-ChildItem -Path "$Stage\build" -Recurse -Filter ki.exe | Select-Object -First 1
     if (-not $exe) { throw "build did not produce ki.exe" }
     Copy-Item -LiteralPath $exe.FullName -Destination $StagedKi
@@ -102,7 +107,7 @@ try {
     Move-Item -LiteralPath $StagedKpm -Destination (Join-Path $KiritoHome "kpm.ki") -Force
     Get-ChildItem -LiteralPath $BinDir -Filter "ki.exe.old-*" | Remove-Item -Force -ErrorAction SilentlyContinue
 } finally {
-    Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Stage, $KpmStage -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # KPM_SELF lets `kpm update-kpm` overwrite this kpm.ki; KPM_KI_PATH lets `kpm update-ki` replace

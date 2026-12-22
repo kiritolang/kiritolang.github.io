@@ -1,0 +1,38 @@
+# Only BytesIO.read took None for "the rest"; File.read and readbytes, BytesIO.readbytes, the standard input's
+# read and readbytes and io.read threw `expected Integer, got 'None'`. Every read with a size takes None, an omitted
+# size and a negative one alike for the rest; 0 reads nothing, a huge size what there is, and a size of any other
+# type still throws.
+var io = import("io")
+var path = import("path")
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var file = path.join(path.gettempdir(), "stream_reads_take_none_for_the_rest.txt")
+with io.open(file, "w") as f:
+    f.write("héllo\nwörld")
+for mode in ["r", "rb"]:
+    for size in [None, -1, 0, 2, 9223372036854775807]:
+        with io.open(file, mode) as f:
+            io.print("File", mode, "read", size, failure(Function(): return f.read(size)), failure(Function(): return f.read(None)))
+        with io.open(file, mode) as f:
+            io.print("File", mode, "readbytes", size, failure(Function(): return f.readbytes(size)))
+for size in [None, -1, 0, 2, 9223372036854775807]:
+    var b = io.BytesIO("héllo")
+    io.print("BytesIO read", size, failure(Function(): return b.read(size)), b.tell())
+    discard b.seek(0)
+    io.print("BytesIO readbytes", size, failure(Function(): return b.readbytes(size)), b.tell())
+    discard b.seek(0)
+    io.print("io.read", size, failure(Function(): return io.read(size, stream = b)))
+with io.open(file) as f:
+    io.print("File wrong types", failure(Function(): return f.read(1.0)), failure(Function(): return f.readbytes("2")))
+var b = io.BytesIO("x")
+io.print("BytesIO wrong types", failure(Function(): return b.read(True)), failure(Function(): return b.readbytes([])))
+io.print("io.read wrong type", failure(Function(): return io.read(1.5, stream = b)))
+io.print("stdin read", failure(Function(): return io.stdin.read(3)), failure(Function(): return io.stdin.readbytes(2)))
+io.print("stdin readline", failure(Function(): return io.stdin.readline()))
+io.print("stdin read None", failure(Function(): return io.stdin.read(None)))
+io.print("stdin readbytes None at the end", failure(Function(): return io.stdin.readbytes(None)))
+io.print("io.read None at the end", failure(Function(): return io.read(None)))
+discard path.remove(file)

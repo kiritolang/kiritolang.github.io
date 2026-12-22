@@ -51,6 +51,13 @@ namespace kirito {
 // How a blocking primitive op finished, translated by the `parallel` module into Kirito exceptions.
 enum class WaitResult { Ok, TimedOut, Closed, Aborted, Reentrant, Broken };
 
+// The one check of a timeout in seconds, for the C++ callers of the primitives and the `parallel` module alike:
+// NaN or a negative value is refused (wait_for would turn NaN or -inf into a nanosecond count, which is undefined,
+// and a negative wait is an instant poll that hides the arithmetic that made it). +inf waits like no timeout.
+inline void requireTimeout(std::optional<double> seconds) {
+    if (seconds && !(*seconds >= 0)) throw KiritoError("parallel: timeout must be >= 0 (use None to wait forever)");
+}
+
 inline std::chrono::duration<double> waitDuration(double seconds) {
     // wait_for converts to a 64-bit nanosecond clock, which overflows past 292 years.
     constexpr double kForever = 1e9;
@@ -77,6 +84,7 @@ public:
     uint64_t id() const { return id_; }
 
     WaitResult put(std::string blob, bool block, std::optional<double> timeout) {
+        requireTimeout(timeout);
         std::unique_lock<std::mutex> lk(m_);
         auto ready = [&] { return aborted_ || closed_ || maxsize_ == 0 || q_.size() < maxsize_; };
         if (!awaitPred(lk, notFull_, ready, block, timeout)) return WaitResult::TimedOut;
@@ -88,6 +96,7 @@ public:
     }
 
     WaitResult get(bool block, std::optional<double> timeout, std::string& out) {
+        requireTimeout(timeout);
         std::unique_lock<std::mutex> lk(m_);
         auto ready = [&] { return aborted_ || closed_ || !q_.empty(); };
         if (!awaitPred(lk, notEmpty_, ready, block, timeout)) return WaitResult::TimedOut;
@@ -160,6 +169,7 @@ public:
     uint64_t id() const { return id_; }
 
     WaitResult acquire(bool block, std::optional<double> timeout) {
+        requireTimeout(timeout);
         std::unique_lock<std::mutex> lk(m_);
         if (held_ && owner_ == workerToken()) return WaitResult::Reentrant;
         auto ready = [&] { return aborted_ || !held_; };
@@ -211,6 +221,7 @@ public:
     void clear() { std::lock_guard<std::mutex> lk(m_); flag_ = false; }
     bool isset() const { std::lock_guard<std::mutex> lk(m_); return flag_; }
     WaitResult wait(std::optional<double> timeout) {
+        requireTimeout(timeout);
         std::unique_lock<std::mutex> lk(m_);
         auto ready = [&] { return aborted_ || flag_; };
         if (!ready()) {
@@ -242,6 +253,7 @@ public:
     uint64_t id() const { return id_; }
 
     WaitResult acquire(bool block, std::optional<double> timeout) {
+        requireTimeout(timeout);
         std::unique_lock<std::mutex> lk(m_);
         auto ready = [&] { return aborted_ || count_ > 0; };
         if (!ready()) {
@@ -290,6 +302,7 @@ public:
     int64_t nwaiting() const { std::lock_guard<std::mutex> lk(m_); return round_->arrived; }
 
     WaitResult wait(std::optional<double> timeout, int64_t& indexOut) {
+        requireTimeout(timeout);
         std::unique_lock<std::mutex> lk(m_);
         if (aborted_) return WaitResult::Aborted;
         std::shared_ptr<Round> round = round_;

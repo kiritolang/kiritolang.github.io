@@ -1,0 +1,2 @@
+# An empty union annotation is reported at its `[`.
+var f = Function(x) -> [  ]: return x

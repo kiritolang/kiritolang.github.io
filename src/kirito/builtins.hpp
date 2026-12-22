@@ -126,22 +126,37 @@ inline std::string floatToString(double d) {
 // Used where a float must survive a serialize/parse cycle (json) — unlike the
 // display floatToString, which favours a clean %.15g and so isn't always round-trippable. Clean for
 // ordinary values (0.1 -> "0.1") yet exact for awkward ones (0.1+0.2 -> "0.30000000000000004").
-// std::to_chars gives the fewest significant digits n that round-trip, and %.*g prints the nearest n-digit
-// decimal, which round-trips whenever any n-digit one does. A normal double has almost 16 digits of precision,
-// so %.15g already rounds it to its shortest form when n <= 15; keeping 15 as the floor keeps %g's choice of
-// layout ("100000.0", not "1e+05"). A subnormal has fewer digits than that, so it uses n itself.
+// The digits are std::to_chars's: the fewest that round-trip, and of those the nearest. They are not
+// reprinted with %.*g: rounding the exact value to that many digits can land on a tie, which %g breaks to
+// even, away from the double (2**-24 is 5.9604644775390625e-08, and 5.960464477539062e-08 is another double).
+// Only the layout is %g's, with a precision of at least 15 so that it keeps "100000.0", not "1e+05"; a
+// subnormal has fewer digits than that, so it uses its own count.
 inline std::string floatToRoundtrip(double d) {
     if (!std::isfinite(d)) return floatToString(d);
     char sci[32];
     const auto res = std::to_chars(sci, sci + sizeof(sci), d, std::chars_format::scientific);
-    const std::string_view mantissa(sci, static_cast<std::size_t>(std::find(sci, res.ptr, 'e') - sci));
-    const int digits = static_cast<int>(std::count_if(mantissa.begin(), mantissa.end(),
-                                                      [](char c) { return c >= '0' && c <= '9'; }));
-    char buf[32];
+    const std::string_view text(sci, static_cast<std::size_t>(res.ptr - sci));
+    const std::size_t e = text.find('e');
+    std::string digits;
+    for (char c : text.substr(0, e)) if (c >= '0' && c <= '9') digits += c;
+    const int exponent = std::stoi(std::string(text.substr(e + 1)));
     const bool subnormal = std::fpclassify(d) == FP_SUBNORMAL;
-    std::snprintf(buf, sizeof(buf), "%.*g", subnormal ? digits : std::max(digits, 15), d);
-    std::string s(buf);
-    if (s.find_first_of(".eEni") == std::string::npos) s += ".0";
+    const int precision = subnormal ? static_cast<int>(digits.size()) : std::max(static_cast<int>(digits.size()), 15);
+    std::string s = std::signbit(d) ? "-" : "";
+    if (exponent < -4 || exponent >= precision) {
+        s += digits.substr(0, 1);
+        if (digits.size() > 1) s += "." + digits.substr(1);
+        const int magnitude = exponent < 0 ? -exponent : exponent;
+        s += exponent < 0 ? "e-" : "e+";
+        if (magnitude < 10) s += "0";
+        s += std::to_string(magnitude);
+    } else if (exponent < 0) {
+        s += "0." + std::string(static_cast<std::size_t>(-exponent - 1), '0') + digits;
+    } else {
+        const auto whole = static_cast<std::size_t>(exponent) + 1;
+        if (digits.size() <= whole) s += digits + std::string(whole - digits.size(), '0') + ".0";
+        else s += digits.substr(0, whole) + "." + digits.substr(whole);
+    }
     return s;
 }
 

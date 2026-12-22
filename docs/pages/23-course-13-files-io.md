@@ -165,7 +165,7 @@ io.print("log holds:", log.getvalue())       # => log holds: only to the log
 ```
 
 **Walkthrough:** because files, `BytesIO`, the standard streams, and even your own objects (anything
-with `write`/`readline`) all speak the same stream protocol, redirection is *just an assignment*. The
+with `write`/`readline`) all speak the same stream protocol, redirection is *just one call*. The
 same `io.print` you've used since Lesson 1 works unchanged whether it targets the terminal, a file,
 or a buffer.
 
@@ -181,5 +181,5 @@ back into a List (stripping newlines). Round-trip a few lines and confirm they m
 - Use `with` so files close themselves; iterate a file for line-by-line reading.
 - Binary mode (`"rb"`/`"wb"`) speaks `Bytes`; `s.encode()`/`b.decode()` convert text↔bytes.
 - Filesystem and path helpers live in `path` (`exists`, `join`, `basename`, `listdir`, `walk`, …).
-- `BytesIO` is an in-memory stream; `io.stdout` is rebindable and every call takes `stream=` —
-  redirection is just an assignment.
+- `BytesIO` is an in-memory stream; `io.setstdout` rebinds `io.stdout` (assigning to it throws) and every
+  call takes `stream=` — redirection is just one call.

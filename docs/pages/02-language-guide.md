@@ -384,7 +384,7 @@ An annotation is one name, or a **union** `[T1, T2]` that accepts any of several
 Float]) -> [String, None]`); no annotation accepts anything (there is no `Any` type). The name is a built-in
 type — `None`, `Bool`, `Integer`, `Float`, `Number` (Integer or Float), `String`, `Bytes`, `List`, `Set`, `Dict`,
 `Slice`, `Ellipsis`, `Function`, `Module`, `Class`, `Super`, the iterators `range`, `map`, `filter`, `zip`,
-`enumerate` and `iterator`, or a native type (`Matrix`) — or a class, which its subclasses satisfy too: exactly
+`enumerate` and `iterator`, `Iterator` (any of those six), or a native type (`Matrix`) — or a class, which its subclasses satisfy too: exactly
 the type names [`isinstance`](builtins.html#sym-isinstance) accepts. A class annotation matches **by name**, so to
 annotate with a class of another module, first bind it to the name it was declared with (`var deque =
 collections.deque`); under any other name (`var Q = collections.deque`, then `x: Q`) it names no type. A

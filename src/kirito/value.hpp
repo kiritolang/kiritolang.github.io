@@ -111,9 +111,9 @@ struct Anything {
 
     // Root a Handle the caller passed in (a raw one, or a Value's) before any item is materialised: it may be a
     // fresh allocation nothing else holds (`List(vm, {"a", vm.makeString("b")})`), which materialising "a" collects.
-    void rootIn(KiritoVM& vm, RootScope& rs) const {
+    void rootIn(KiritoVM& vm, RootScope& rs, const char* op) const {
         requireOwner(vm);
-        if (const Handle* h = std::get_if<Handle>(&v)) rs.add(*h);
+        if (const Handle* h = std::get_if<Handle>(&v)) rs.add(vm.arena().requireLive(*h, op));
     }
 
     // Realise into an arena handle now that a VM is available.
@@ -351,7 +351,7 @@ public:
         // Root each freshly-materialised arg handle: a later toHandle() alloc, or the callee's
         // newScope prologue, would otherwise sweep an earlier unrooted arg (A09-3).
         RootScope rs(vm());
-        for (const auto& a : args) a.rootIn(vm(), rs);
+        for (const auto& a : args) a.rootIn(vm(), rs, "Value::call");
         std::vector<Handle> hs;
         hs.reserve(args.size());
         for (const auto& a : args) hs.push_back(rs.add(a.toHandle(vm())));
@@ -364,7 +364,7 @@ public:
         return Value::adopting(vm(), ref().getAttr(vm(), h_, name));
     }
     void setAttr(std::string_view name, const Value& v) const {
-        ref().setAttr(vm(), name, handleIn(v, "Value::setAttr"));
+        ref().setAttr(vm(), name, storedIn(v, "Value::setAttr"));
     }
 
 protected:
@@ -375,6 +375,8 @@ protected:
         if (&other.vm() != &vm()) detail::throwForeignValue(who);
         return other.h_;
     }
+    // handleIn for a Handle that is about to be STORED: it must also name a live object (ObjectArena::requireLive).
+    Handle storedIn(const Value& other, const char* who) const { return vm().arena().requireLive(handleIn(other, who), who); }
     bool compare(BinOp op, const Value& r, const char* who) const;
     [[noreturn]] void typeError(const char* who, const char* want) const {
         throw KiritoError(std::string(who) + " expected " + want + ", got '" + typeName() + "'");
@@ -614,7 +616,7 @@ public:
     // Fresh List from an initializer list of any-type items.
     List(KiritoVM& vm, std::initializer_list<detail::Anything> items) {
         RootScope roots(vm);
-        for (const auto& a : items) a.rootIn(vm, roots);
+        for (const auto& a : items) a.rootIn(vm, roots, "List(vm, {...})");
         auto lv = std::make_unique<ListVal>();
         lv->elems.reserve(items.size());
         for (const auto& a : items) lv->elems.push_back(roots.add(a.toHandle(vm)));
@@ -623,7 +625,7 @@ public:
     // Fresh List from an existing vector of Handles (bulk).
     List(KiritoVM& vm, const std::vector<Handle>& handles) {
         RootScope roots(vm);  // the final vm.alloc may collect; root the not-yet-arena'd elements
-        for (Handle h : handles) roots.add(h);
+        for (Handle h : handles) roots.add(vm.arena().requireLive(h, "List(vm, handles)"));
         auto lv = std::make_unique<ListVal>();
         lv->elems = handles;
         adopt(vm, vm.alloc(std::move(lv)));
@@ -647,13 +649,13 @@ public:
         std::ptrdiff_t n = static_cast<std::ptrdiff_t>(l.elems.size());
         std::ptrdiff_t k = i < 0 ? i + n : i;
         if (k < 0 || k >= n) throw KiritoError("List index out of range");
-        l.setElem(vm_->arena(), static_cast<std::size_t>(k), handleIn(v, "List::set"));  // barriered write
+        l.setElem(vm_->arena(), static_cast<std::size_t>(k), storedIn(v, "List::set"));  // barriered write
     }
 
     // Append. Chainable for fluent construction. (Barriered: the wrapper API sees the write barrier
     // transparently, so an embedder pushing a young value into a promoted list Just Works.)
-    List& push(const Value& v) { mut().append(vm_->arena(), handleIn(v, "List::push")); return *this; }
-    List& push(Handle h) { mut().append(vm_->arena(), h); return *this; }
+    List& push(const Value& v) { mut().append(vm_->arena(), storedIn(v, "List::push")); return *this; }
+    List& push(Handle h) { mut().append(vm_->arena(), vm_->arena().requireLive(h, "List::push")); return *this; }
     template <class T> List& push(T x) { return push(Value(*vm_, x)); }
 
     // Pop and return the last element. Popping removes the list's reference to it, so if nothing
@@ -673,20 +675,26 @@ public:
 
     void clear() { mut().clearElems(); }   // resets elems + cards (single-sourced with list.clear())
 
-    // Iteration — range-for over Values.
+    // Iteration — range-for over Values, walking the LIVE list: the bound is the list's length at each step, not at
+    // the start, so a body (or the Kirito code it calls) that shortens the list ends the loop instead of reading past
+    // the elements, and an element appended in the body is visited. The end iterator is a sentinel.
     class Iterator {
     public:
-        Iterator(KiritoVM* vm, const std::vector<Handle>* e, std::size_t i) : vm_(vm), e_(e), i_(i) {}
+        Iterator() = default;
+        Iterator(KiritoVM* vm, const std::vector<Handle>* e) : vm_(vm), e_(e) {}
         Value operator*() const { return Value(*vm_, (*e_)[i_]); }
         Iterator& operator++() { ++i_; return *this; }
-        bool operator!=(const Iterator& o) const { return i_ != o.i_; }
+        bool operator!=(const Iterator& o) const {
+            return atEnd() != o.atEnd() || (!atEnd() && (e_ != o.e_ || i_ != o.i_));
+        }
     private:
-        KiritoVM* vm_;
-        const std::vector<Handle>* e_;
-        std::size_t i_;
+        bool atEnd() const { return !e_ || i_ >= e_->size(); }
+        KiritoVM* vm_ = nullptr;
+        const std::vector<Handle>* e_ = nullptr;
+        std::size_t i_ = 0;
     };
-    Iterator begin() const { return Iterator(vm_, &raw().elems, 0); }
-    Iterator end() const { return Iterator(vm_, &raw().elems, raw().elems.size()); }
+    Iterator begin() const { return Iterator(vm_, &raw().elems); }
+    Iterator end() const { return Iterator(); }
 
 private:
     const ListVal& raw() const { return static_cast<const ListVal&>(ref()); }
@@ -710,7 +718,7 @@ public:
     Dict(KiritoVM& vm, std::initializer_list<
              std::pair<detail::Anything, detail::Anything>> entries) {
         RootScope roots(vm);
-        for (const auto& [ka, va] : entries) { ka.rootIn(vm, roots); va.rootIn(vm, roots); }
+        for (const auto& [ka, va] : entries) { ka.rootIn(vm, roots, "Dict(vm, {...})"); va.rootIn(vm, roots, "Dict(vm, {...})"); }
         auto dv = std::make_unique<DictVal>();
         for (const auto& [ka, va] : entries) {
             // Root each handle AS IT IS MATERIALISED, not both afterwards: `va.toHandle(vm)`
@@ -758,7 +766,7 @@ public:
 
     // Write. Chainable.
     Dict& set(const Value& k, const Value& v) {
-        const Handle kh = handleIn(k, "Dict::set"), vh = handleIn(v, "Dict::set");
+        const Handle kh = storedIn(k, "Dict::set"), vh = storedIn(v, "Dict::set");
         RootScope roots(*vm_);
         roots.add(kh); roots.add(vh);
         mut().set(vm_->arena(), kh, vh);
@@ -863,7 +871,7 @@ public:
     }
     Set(KiritoVM& vm, std::initializer_list<detail::Anything> items) {
         RootScope roots(vm);
-        for (const auto& a : items) a.rootIn(vm, roots);
+        for (const auto& a : items) a.rootIn(vm, roots, "Set(vm, {...})");
         auto sv = std::make_unique<SetVal>();
         for (const auto& a : items) sv->add(vm.arena(), roots.add(a.toHandle(vm)));
         adopt(vm, vm.alloc(std::move(sv)));
@@ -873,7 +881,7 @@ public:
     bool empty() const { return raw().count == 0; }
 
     Set& add(const Value& v) {
-        const Handle h = handleIn(v, "Set::add");
+        const Handle h = storedIn(v, "Set::add");
         RootScope roots(*vm_);
         roots.add(h);
         mut().add(vm_->arena(), h);

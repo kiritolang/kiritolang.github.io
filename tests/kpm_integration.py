@@ -970,6 +970,16 @@ try:
         fresh(); put_manifest(reg("o", "e"), "main", name, version, modules)
         rc, out, err = kpm("install", "o/e")
         check("hostile %s is refused and not echoed raw" % label, rc == 1 and why in err and "\x1b" not in out + err, repr(out + err))
+    # kpm writes its install record after the modules, so a module of that name would be lost and the record's own
+    # hash of it would never match (on Windows also under another case or with trailing dots or spaces).
+    for module in (".kpm.json", ".KPM.json", ".kpm.json. "):
+        fresh(); publish("o", "e", "main", "1.0.0", {"e.ki": "var v=1\n", module: "{}\n"})
+        rc, out, err = kpm("install", "o/e")
+        check("a module named like the install record (%r) is refused" % module,
+              rc == 1 and "reserved for kpm's install record" in err and not os.path.exists(pkgdir("e")), repr(out + err))
+    fresh(); publish("o", "e", "main", "1.0.0", {"e.ki": "var v=1\n", "sub/.kpm.json": "{}\n"})
+    rc, out, err = kpm("install", "o/e")
+    check("a module .kpm.json in a sub-directory is an ordinary file", rc == 0 and os.path.exists(os.path.join(pkgdir("e"), "sub", ".kpm.json")), out + err)
 
     # ---- 24. damaged records, bad settings, unknown arguments ----
     for rec in ("{}", '{"name": "q"}', '{"name": 5, "version": [], "source": "a/b", "ref": "m"}', "[]"):

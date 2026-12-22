@@ -12,6 +12,7 @@
 #   --bin-dir DIR     where to install the `ki`/`kpm` launchers   (default: ~/.local/bin)
 #   --ref REF         git branch or tag to fetch kpm.ki / build from   (default: main)
 #   --from-source     build `ki` from source instead of downloading a release binary
+# The environment variable KIRITO_BIN sets the default of --bin-dir.
 set -eu
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
@@ -32,7 +33,7 @@ while [ $# -gt 0 ]; do
             if [ "$1" = "--ref" ]; then REF="$2"; else BIN_DIR="$2"; fi
             shift 2 ;;
         --from-source) FROM_SOURCE=1; shift ;;
-        -h|--help) sed -n '2,15p' "$0" 2>/dev/null || echo "see the header of install.sh"; exit 0 ;;
+        -h|--help) sed -n '2,16p' "$0" 2>/dev/null || echo "see the header of install.sh"; exit 0 ;;
         *) echo "install.sh: unknown option '$1'" >&2; exit 2 ;;
     esac
 done
@@ -44,9 +45,12 @@ if [ "$ARCH" = "x86_64" ] && [ "$(getconf LONG_BIT 2>/dev/null || echo 64)" = "3
 mkdir -p "$BIN_DIR" "$KIRITO_HOME/packages"
 BIN_DIR="$(cd "$BIN_DIR" && pwd)"      # the launcher must work from any directory
 
-# Everything is prepared here, next to its destination, so that the final `mv` is atomic.
+# Everything is prepared next to its destination, so that each final `mv` is a rename, which is atomic: the
+# bin directory and ~/.kirito may be on different filesystems, where `mv` copies over the old file in place
+# (a failed or concurrent copy would leave a truncated kpm.ki where a working one was).
 STAGE="$(mktemp -d "$BIN_DIR/.kirito-install.XXXXXX")"
-trap 'rm -rf "$STAGE"' EXIT
+KPM_STAGE="$(mktemp -d "$KIRITO_HOME/.kirito-install.XXXXXX")" || { rm -rf "$STAGE"; die "cannot write to $KIRITO_HOME"; }
+trap 'rm -rf "$STAGE" "$KPM_STAGE"' EXIT
 trap 'exit 1' HUP INT TERM
 
 fetch() {  # fetch <url> <dest>
@@ -70,8 +74,9 @@ build_from_source() {
     tls="OFF"
     if [ -f /usr/include/openssl/ssl.h ] || ls /usr/include/*/openssl/ssl.h >/dev/null 2>&1; then tls="ON"; fi
     [ "$tls" = "ON" ] || warn "building without TLS: kpm cannot fetch from GitHub (install libssl-dev and re-run)"
-    cmake -S "$STAGE/src" -B "$STAGE/build" -DCMAKE_BUILD_TYPE=Release -DKIRITO_ENABLE_TLS=$tls >/dev/null
-    cmake --build "$STAGE/build" --target ki >/dev/null
+    cmake -S "$STAGE/src" -B "$STAGE/build" -DCMAKE_BUILD_TYPE=Release -DKIRITO_ENABLE_TLS=$tls >/dev/null \
+        || die "cannot configure the build (cmake's error is above; is a C++20 compiler installed?)"
+    cmake --build "$STAGE/build" --target ki >/dev/null || die "the build of ki failed (the error is above)"
     mv "$STAGE/build/ki" "$STAGE/ki"
 }
 
@@ -101,9 +106,9 @@ fi
 chmod 0755 "$STAGE/ki"
 "$STAGE/ki" --version >/dev/null 2>&1 || die "the new ki does not run on this system; nothing was installed"
 
-fetch "https://raw.githubusercontent.com/$REPO/$REF/kpm/kpm.ki" "$STAGE/kpm.ki" \
+fetch "https://raw.githubusercontent.com/$REPO/$REF/kpm/kpm.ki" "$KPM_STAGE/kpm.ki" \
     || die "cannot fetch kpm from '$REF' of $REPO; nothing was installed"
-KPM_SELF="$STAGE/kpm.ki" "$STAGE/ki" "$STAGE/kpm.ki" help >/dev/null 2>&1 \
+KPM_SELF="$KPM_STAGE/kpm.ki" "$STAGE/ki" "$KPM_STAGE/kpm.ki" help >/dev/null 2>&1 \
     || die "the downloaded kpm does not run; nothing was installed"
 
 # KPM_SELF lets `kpm update-kpm` overwrite this kpm.ki; KPM_KI_PATH lets `kpm update-ki` replace the
@@ -118,7 +123,7 @@ EOF
 chmod 0755 "$STAGE/kpm"
 
 say "installing ki and kpm"
-mv -f "$STAGE/kpm.ki" "$KIRITO_HOME/kpm.ki"
+mv -f "$KPM_STAGE/kpm.ki" "$KIRITO_HOME/kpm.ki"
 mv -f "$STAGE/ki" "$BIN_DIR/ki"
 mv -f "$STAGE/kpm" "$BIN_DIR/kpm"
 

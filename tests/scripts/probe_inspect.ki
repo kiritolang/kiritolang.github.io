@@ -3,7 +3,7 @@ var io = import("io")
 
 # --- native objects list members, not a bare "<Type> value" ---
 var checks = [
-    [inspect(import("random").Random()), "Random object:", "gauss(mu, sigma) -> Float"],
+    [inspect(import("random").Random()), "Random object:", "gauss(mu = 0.0, sigma = 1.0) -> Float"],
     [inspect(import("matrix").identity(2)), "Matrix object:", "determinant() -> Float"],
     [inspect(import("io").BytesIO()), "BytesIO object:", "write(data) -> Integer"],
     [inspect(import("time").now()), "DateTime object:", "year: Integer"],

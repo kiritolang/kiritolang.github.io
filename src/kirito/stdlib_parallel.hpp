@@ -59,10 +59,7 @@ inline std::optional<double> argTimeout(KiritoVM& vm, std::span<const Handle> a,
     if (o.kind() == ValueKind::Integer) secs = static_cast<double>(static_cast<const IntVal&>(o).value());
     else if (o.kind() == ValueKind::Float) secs = static_cast<const FloatVal&>(o).value();
     else throw KiritoError("parallel: timeout must be a number or None");
-    // A negative duration makes cv.wait_for return instantly, so it would silently act like
-    // timeout=0 — an instant poll — and hide the upstream arithmetic that produced it. Every other
-    // bound in this module (Queue maxsize, Semaphore value, Barrier parties) is checked; so is this.
-    if (!(secs >= 0)) throw KiritoError("parallel: timeout must be >= 0 (use None to wait forever)");
+    requireTimeout(secs);   // the primitives check again; here it is refused before an item is serialized
     return secs;
 }
 
@@ -234,6 +231,9 @@ public:
         if (!joined_ && dispatcher) dispatcher->forgetTask(taskId);
     }
 
+    // The joined result (or error text) it keeps for later joins.
+    std::size_t nativeBytes() const override { return cached_.size(); }
+
     std::vector<std::string> inspectMembers() const override {
         return {"join() -> value", "done() -> Bool"};
     }
@@ -250,9 +250,11 @@ public:
                     bool hasError = false;
                     std::string err;
                     std::string blob = d.joinTask(tv.taskId, hasError, err);  // blocks; erases the entry
+                    const std::size_t before = tv.nativeBytes();
                     tv.joined_ = true;
                     tv.cachedError_ = hasError;
                     tv.cached_ = hasError ? std::move(err) : std::move(blob);
+                    vm.arena().notePayloadGrowth(tv, before);
                 }
                 if (tv.cachedError_) throw KiritoError("parallel: worker thrown: " + tv.cached_);
                 return dumpfmt::read(vm, tv.cached_);
@@ -581,7 +583,9 @@ public:
                                   "(defined in a .ki file)");
             auto& kf = static_cast<KiFunction&>(o);
             std::string sf = kf.sourceFile;
-            if (sf.empty() || sf == "<main>")
+            // A source named in angle brackets is not a file a worker can read again: <main>, the REPL, a bundled
+            // Kirito module (<statistics>), a function rebuilt by dump/serialize (<deserialized function>).
+            if (sf.empty() || sf.front() == '<')
                 throw KiritoError("parallel.spawn: the function must be defined in a loadable .ki file "
                                   "(its source is " + (sf.empty() ? std::string("<unknown>") : sf) + ")");
             uint32_t line = kf.def().span.line;

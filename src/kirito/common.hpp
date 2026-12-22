@@ -264,14 +264,16 @@ inline constexpr uint64_t kMaxRangeCount = 32ull * 1024 * 1024;
 // Each of them recurses on the native stack, which the limit keeps far from overflowing.
 inline constexpr int kMaxValueNesting = 1000;
 
-// The type names a value of the core or the native modules can have, plus "Number" (Integer or Float): what
+// The type names a value of the core or the native modules can have, plus the pseudo-types "Number" and "Iterator"
+// (runtime.hpp pseudoTypeMatches): what
 // isinstance, a typed catch and an annotation accept besides a class. A NativeClass added later must add its kTypeName
 // here, or a type query naming it would be refused as unknown. StopIteration is the one built-in class: it is in no
 // module's class registry, so it is named here.
 inline bool isBuiltinTypeName(std::string_view name) {
     static constexpr std::string_view kNames[] = {
-        "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
-        "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
+        "None", "Bool", "Integer", "Float", "Number", "Iterator", "String", "Bytes", "List", "Set", "Dict", "Function",
+        "Module", "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate",
+        "Environment",
         "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
         "Matrix", "NoGradContext", "Queue", "Random", "Regex", "Response", "Semaphore", "Session",
         "Socket", "StdStream", "StopIteration", "Task", "Tensor"};

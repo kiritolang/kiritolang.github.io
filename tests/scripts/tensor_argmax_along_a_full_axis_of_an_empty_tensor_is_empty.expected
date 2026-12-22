@@ -1,0 +1,9 @@
+argmax axis 1 -> [] [0]
+argmin axis -1 -> [] [0]
+min axis 1 -> [] [0]
+argmax of [2, 0, 4] axis 2 -> [[], []] [2, 0]
+argmax of [2, 0, 4] axis 0 -> [] [0, 4]
+argmax axis 0 (no elements) !! argmin/argmax of an empty tensor
+argmin whole (no elements) !! argmin/argmax of an empty tensor
+argmax axis 2 (out of range) !! axis out of range
+argmax of [2, 3] axis 1 -> [1.0, 0.0] [2]

@@ -39,6 +39,10 @@ for a in "$@"; do
 done
 
 require() { [ -f "$1" ] || { echo "ERROR: expected $1 but it is missing." >&2; exit 1; }; }
+# The packing tools, checked before the multi-minute build rather than after it.
+for tool in zip sha256sum python3; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: '$tool' is required to assemble a release; install it first." >&2; exit 1; }
+done
 
 # 1. Build every binary into dist/ (Linux + Windows Release for x64 and x86, asan + tsan sanitizer builds).
 if [ "$SKIP_BUILD" -eq 1 ]; then
@@ -83,7 +87,6 @@ echo "packed  $OUT/docs.zip"
 # 6. SHA256SUMS — checksums of every published asset, in standard `sha256sum` format ("<hex>  <name>").
 #    `kpm update-ki` downloads this file and verifies the interpreter binary against it before swapping
 #    it in, so a corrupted or tampered download is never executed. Must be uploaded with the release.
-command -v sha256sum >/dev/null 2>&1 || { echo "ERROR: sha256sum (coreutils) is required to write SHA256SUMS." >&2; exit 1; }
 rm -f "$OUT/SHA256SUMS"
 ( cd "$OUT" && sha256sum "${BINARIES[@]}" debug_builds.zip docs.zip > SHA256SUMS )
 echo "wrote   $OUT/SHA256SUMS"

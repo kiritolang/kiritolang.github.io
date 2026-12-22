@@ -411,8 +411,8 @@ inline std::string KiritoVM::stringify(Handle h) const {
 
 inline std::string SliceVal::str(StringifyCtx& ctx) const {
     return stringifyGuarded(this, ctx, "slice(", ")", [&] {
-        auto part = [&](Handle h) { return stringifyRooted(ctx, h); };
-        return part(start_) + ", " + part(stop_) + ", " + part(step_);
+        // Bounds show as a container's elements do: a String quoted, so slice("", "") is not slice(, , None).
+        return stringifyChild(ctx, start_) + ", " + stringifyChild(ctx, stop_) + ", " + stringifyChild(ctx, step_);
     });
 }
 
@@ -2285,6 +2285,16 @@ inline bool classNameSatisfies(std::string_view candidate, const std::string& qu
     return classBareName(candidate) == query;                 // bare query -> match the class-part
 }
 
+// The pseudo-types: names of a group of types that the builtins advertise (inspect shows `x: Number`, `-> Iterator`),
+// usable wherever a type name is. "Number" is an Integer or a Float; "Iterator" is a lazy iterator of the builtins:
+// range, map, filter, zip, enumerate and iter's iterator (a class with `_iter_`/`_next_` is not one). nullopt for
+// any other name. isBuiltinTypeName (common.hpp) lists their names as known.
+inline std::optional<bool> pseudoTypeMatches(std::string_view typeName, ValueKind kind) {
+    if (typeName == "Number") return kind == ValueKind::Integer || kind == ValueKind::Float;
+    if (typeName == "Iterator") return kind == ValueKind::Iterator;
+    return std::nullopt;
+}
+
 // Does `value` satisfy the single type name `typeName`? Built-in type names match by kind; otherwise
 // treat it as a class name and check the instance's class chain (so subclasses pass) — and also accept
 // a NativeClass whose typeName equals the annotation. Class-name comparison is qualified-aware (see
@@ -2293,9 +2303,7 @@ inline bool classNameSatisfies(std::string_view candidate, const std::string& qu
 inline bool typeMatches(KiritoVM& vm, Handle value, const std::string& typeName) {
     if (typeName.empty()) return true;
     const Object& o = vm.arena().deref(value);
-    // "Number" is the pseudo-type the numeric builtins advertise (inspect shows `x: Number`); accept
-    // it for Integer or Float so a user annotation `Function(x : Number)` works as documented.
-    if (typeName == "Number") return o.kind() == ValueKind::Integer || o.kind() == ValueKind::Float;
+    if (const auto pseudo = pseudoTypeMatches(typeName, o.kind())) return *pseudo;
     // built-in kind names
     if (annotationTypeName(o.kind()) == typeName) return true;
     // a user instance: walk its class chain by name (inheritance-aware)
@@ -3098,10 +3106,7 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
             fum::unordered_map<std::string, Handle> members;
             for (auto& [k, h] : mod.memberList(vm)) members.emplace(std::move(k), h);
             for (const std::string& k : sortedKeys(members))
-                // hide private members (single leading underscore, no trailing one — e.g. `m._x = 1` of a
-                // program); a name that also ends in one stays visible
-                if (!(k.size() >= 1 && k.front() == '_' && k.back() != '_'))
-                    body += describe(k, members.at(k), "  ");
+                if (!isPrivateName(k)) body += describe(k, members.at(k), "  ");   // as for a class's members
             if (body.empty()) return out + "  (empty)";
             return out + body.substr(0, body.size() - 1);
         } break;
@@ -3147,7 +3152,9 @@ inline FormatSpec parseFormatSpec(const std::string& spec) {
     // The '0' flag zero-pads to the width. The '0' fill applies even when an explicit align is
     // given (format(7, ">06d") == "000007"); only an explicit FILL char overrides it, a space too
     // (format(7, " <05") == "7    "). Default align for a bare '0' is sign-aware '='.
-    if (i < spec.size() && spec[i] == '0') { fs.zero = true; if (!explicitFill) fs.fill = '0'; if (!fs.align) fs.align = '='; ++i; }
+    // (Its default align, '=', is the formatter's to apply: a number's; text refuses the flag, and must tell it
+    // from an explicit '='.)
+    if (i < spec.size() && spec[i] == '0') { fs.zero = true; if (!explicitFill) fs.fill = '0'; ++i; }
     while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') {
         fs.width = fs.width * 10 + static_cast<std::size_t>(spec[i] - '0');
         if (fs.width > kMaxRepeat) throw KiritoError("format width too large");
@@ -3179,6 +3186,7 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
     bool zero = fs.zero, comma = fs.comma, alt = fs.alt, hasSign = fs.hasSign;
     std::size_t width = fs.width;
     int precision = fs.precision;
+    if (zero && align == 0) align = '=';   // the 0 flag's default: pad between the sign and the digits
 
     auto groupThousands = [](std::string digits) {
         std::string out;
@@ -3218,14 +3226,20 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
         // grouping are all meaningless for a String (matches Python's string format specifier rules).
         if (hasSign) throw KiritoError("format: sign not allowed in string format specifier");
         if (alt) throw KiritoError("format: alternate form '#' not allowed in string format specifier");
-        if (align == '=') throw KiritoError("format: '=' alignment not allowed in string format specifier");
+        if (fs.align == '=') throw KiritoError("format: '=' alignment not allowed in string format specifier");
+        // Sign-aware zero padding, the 0 flag's default alignment, is a number's: text, a Bool and any other value
+        // refuse it. With an explicit alignment the flag is a plain zero fill (format("ab", "<05") is "ab000").
+        if (zero && fs.align == 0) {
+            if (numeric) throw KiritoError("format: the 0 flag is not allowed with type 's'");
+            throw KiritoError("format: the 0 flag needs a number, got '" + o.typeName() + "'");
+        }
         if (comma) throw KiritoError("format: ',' not allowed in string format specifier");
         body = vm.stringify(value);
         if (precision >= 0 && static_cast<std::size_t>(precision) < utf8Length(body)) {
             auto starts = utf8Starts(body);
             body = body.substr(0, starts[precision]);
         }
-        if (!zero && align == 0) align = '<';  // strings default to left-align
+        if (align == 0) align = '<';  // strings default to left-align
     } else if (type == 'b' || type == 'o' || type == 'x' || type == 'X' || type == 'd' || type == 0) {
         if (o.kind() != ValueKind::Integer)
             throw KiritoError("format type '" + std::string(1, type ? type : 'd') + "' needs an Integer");
@@ -4116,15 +4130,26 @@ inline void KiritoVM::installBuiltins() {
         // RootScope, hence AuxRoots.
         AuxRoots<2> gRoots(vm);   // [0] = accumulator, [1] = the scalar transient during the seed
         bool isFloat = false, generic = false;
-        double f = 0;
+        double f = 0;   // the total from the first Float on
         // The exact Integer total as wraps * 2**64 + low: only the final total must fit an Integer, so an intermediate
-        // that leaves the range ([MAX, 1, -1]) is no error, and a Float element later makes the result the Float total.
+        // that leaves the range ([MAX, 1, -1]) is no error.
         uint64_t low = 0;
         int64_t wraps = 0;
         auto addInteger = [&](int64_t v) {
+            if (isFloat) { f += static_cast<double>(v); return; }
             const uint64_t before = low;
             low += static_cast<uint64_t>(v);
             wraps += (low < before ? 1 : 0) - (v < 0 ? 1 : 0);   // a negative v added as unsigned is v + 2**64
+        };
+        // The first Float joins the exact Integer total rounded once, as in `start + x1 + x2 + ...`, whose Integer
+        // partial sums are exact: summing the Integers in Floats would lose `1` in [10**18, 1, -10**18, 0.5].
+        auto addFloat = [&](double x) {
+            if (!isFloat) {
+                const bigint::Big high = bigint::mulU64(bigint::mulU64(bigint::fromInt64(wraps), 1ULL << 32), 1ULL << 32);
+                f = bigint::toDouble(bigint::add(high, bigint::fromU64(low)));
+                isFloat = true;
+            }
+            f += x;
         };
         auto scalarHandle = [&]() -> Handle {
             if (isFloat) return vm.makeFloat(f);
@@ -4135,8 +4160,8 @@ inline void KiritoVM::installBuiltins() {
         };
         if (a.size() > 1) {  // optional start value (default 0)
             const Object& st = vm.arena().deref(a[1]);
-            if (st.kind() == ValueKind::Float) { isFloat = true; f = static_cast<const FloatVal&>(st).value(); }
-            else if (st.kind() == ValueKind::Integer) { int64_t v = static_cast<const IntVal&>(st).value(); addInteger(v); f = static_cast<double>(v); }
+            if (st.kind() == ValueKind::Float) { isFloat = true; f = static_cast<const FloatVal&>(st).value(); }   // -0.0 stays
+            else if (st.kind() == ValueKind::Integer) addInteger(static_cast<const IntVal&>(st).value());
             // A non-scalar start only seeds the generic fold if it is a numeric-like value type
             // (BigInt/Complex/user `_add_`, all ValueKind::Instance). A String/List/Bytes start is
             // rejected — sum concatenates nothing (the deliberate "no list start concat" contract).
@@ -4147,13 +4172,8 @@ inline void KiritoVM::installBuiltins() {
             const Object& o = vm.arena().deref(h);
             const ValueKind k = o.kind();
             if (!generic) {
-                if (k == ValueKind::Float) { isFloat = true; f += static_cast<const FloatVal&>(o).value(); return true; }
-                if (k == ValueKind::Integer) {
-                    const int64_t v = static_cast<const IntVal&>(o).value();
-                    addInteger(v);
-                    f += static_cast<double>(v);
-                    return true;
-                }
+                if (k == ValueKind::Float) { addFloat(static_cast<const FloatVal&>(o).value()); return true; }
+                if (k == ValueKind::Integer) { addInteger(static_cast<const IntVal&>(o).value()); return true; }
                 if (k == ValueKind::Instance) {
                     // First non-scalar numeric (BigInt/Complex/user `_add_`): fold the accumulated scalar
                     // INTO it (the native type must be on the LEFT — arithmetic dispatches on the left

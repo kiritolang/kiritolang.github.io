@@ -1,0 +1,30 @@
+# An instance used as a List index or slice bound is reported by its class name, in assignment as in reading
+# (the self-hosted interpreter named its own host type). The first bound that is not an Integer is the one named,
+# and naming it never calls the class's _eq_.
+var io = import("io")
+class B:
+    var _init_ = Function(self):
+        self.x = 1
+class C:
+    var _init_ = Function(self):
+        self.x = 2
+    var _eq_ = Function(self, other):
+        io.print("_eq_ called")
+        return False
+var L = [1, 2, 3]
+var attempts = [
+    ["read", Function(): return L[B()]],
+    ["assign", Function(): L[B()] = 9],
+    ["slice stop", Function(): L[0:B()] = [9]],
+    ["slice start", Function(): L[C():2] = [9]],
+    ["slice step", Function(): L[0:2:B()] = [9]],
+    ["both bounds", Function(): L[C():B()] = [9]],
+    ["eq class as step", Function(): L[::C()] = [9]],
+]
+for name, attempt in attempts:
+    try:
+        discard attempt()
+        io.print(name, "no error")
+    catch as e:
+        io.print(name + ":", e)
+io.print(L)

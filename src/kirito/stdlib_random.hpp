@@ -136,10 +136,10 @@ public:
         return {
             "generator: String",
             "random() -> Float", "uniform(a, b) -> Float", "randint(a, b) -> Integer",
-            "randrange(start, stop, step) -> Integer", "choice(seq)", "choices(population, k) -> List",
-            "shuffle(seq)",
-            "sample(population, k) -> List", "seed(a)", "gauss(mu, sigma) -> Float",
-            "normalvariate(mu, sigma) -> Float", "expovariate(lambd) -> Float",
+            "randrange(start, stop, step) -> Integer", "choice(seq)", "choices(population, k = 1) -> List",
+            "shuffle(seq) -> None",
+            "sample(population, k) -> List", "seed(a) -> None", "gauss(mu = 0.0, sigma = 1.0) -> Float",
+            "normalvariate(mu = 0.0, sigma = 1.0) -> Float", "expovariate(lambd = 1.0) -> Float",
         };
     }
 

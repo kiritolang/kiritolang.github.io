@@ -1,0 +1,48 @@
+# The client took any Transfer-Encoding holding the text `chunked` for chunked framing, so `xchunkedy` made a plain
+# body throw "closed before the last chunk", and a Content-Length was applied beside a Transfer-Encoding. RFC 9112
+# section 6.3: the body is chunked when `chunked` is the last transfer coding (in any case, among spaces); any other
+# Transfer-Encoding means the body ends with the connection, and it overrides a Content-Length.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+var gzip = import("gzip")
+
+# Answers each connection with the reply of that name, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            request = request + c.recv().decode()
+        target = request.split(" ")[1]
+        discard c.send(replies.get(target[1 :], "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".encode()))
+        c.close()
+
+if argmain:
+    var text = "héllo, framing".encode()
+    var head = Function(fields): return ("HTTP/1.1 200 OK\r\n" + fields + "\r\n").encode()
+    var chunked = "5\r\nhéll\r\na\r\no, framing\r\n0\r\n\r\n".encode()
+    var replies = {
+        "lookalike": head("Transfer-Encoding: xchunkedy\r\n") + text,
+        "chunked-inside-a-word": head("Transfer-Encoding: notchunked\r\n") + text,
+        "chunked-upper-case": head("Transfer-Encoding:  CHUNKED \r\n") + chunked,
+        "chunked-last": head("Transfer-Encoding: gzip , chunked\r\n") + (hex(len(gzip.compress(text)))[2:] + "\r\n").encode() + gzip.compress(text) + "\r\n0\r\n\r\n".encode(),
+        "gzip-with-a-short-length": head("Transfer-Encoding: gzip\r\nContent-Length: 4\r\n") + gzip.compress(text),
+        "gzip-with-a-long-length": head("Transfer-Encoding: gzip\r\nContent-Length: 9999\r\n") + gzip.compress(text),
+        "length-alone": head("Content-Length: 5\r\n") + text}
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1]) + "/"
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    for name in replies:
+        try:
+            io.print(name, "->", net.get(base + name).content.decode())
+        catch as e:
+            io.print(name, "throws", e)
+    discard net.get(base + "quit")
+    server.join()

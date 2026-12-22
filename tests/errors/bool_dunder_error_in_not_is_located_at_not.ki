@@ -1,0 +1,4 @@
+# The truth test of `not` is located at the keyword.
+class B:
+    var _bool_ = Function(self): return 3
+var y = [1,  not  B()]

@@ -1,6 +1,6 @@
 # spec_bigint_float_ops.ki — pin the deliberate BigInt<->Float asymmetry.
 # Equality accepts a Float (BigInt(3) == 3.0), but ordering and arithmetic against a Float are rejected
-# (a BigInt op needs a BigInt/Integer). Locking this stops anyone "fixing" one side into a silent float
+# (a BigInt op needs a BigInt/Integer, and names the operator and the Float). Locking this stops anyone "fixing" one side into a silent float
 # coercion that would break exact integer semantics.
 var int = import("int")
 var io  = import("io")
@@ -10,7 +10,7 @@ var throws = Function(f):
         discard f()
         return False
     catch String as e:
-        return "expects a BigInt or Integer" in e
+        return "type 'BigInt' does not support the binary operator" in e
 
 var b = int.BigInt(3)
 assert b == 3.0, "== accepts an equal Float"

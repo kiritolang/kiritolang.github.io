@@ -1,0 +1,9 @@
+# A manager without _exit_ fails after the body ran, at the `with` statement, inside the function frame.
+var io = import("io")
+class M:
+    var _enter_ = Function(self): return 1
+var f = Function():
+    with   M():
+        io.print("body ran")
+        return 1
+f()

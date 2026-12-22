@@ -473,11 +473,15 @@ var elements = Function(v):
     return List(v)
 
 # ---- types ----
+# The lazy iterators of the builtins: what the pseudo-type "Iterator" matches (runtime.hpp pseudoTypeMatches).
+var ITERATOR_TYPES = Set(["range", "map", "filter", "zip", "enumerate", "iterator"])
 # Does `v` satisfy one type name? A class name matches along the inheritance chain.
 var matchesType = Function(v, name):
     var kind = type(v)
     if name == "Number":
         return kind == "Integer" or kind == "Float"
+    if name == "Iterator":
+        return typeName(v) in ITERATOR_TYPES
     if kind == INSTANCE:
         var c = v.cls
         while c != None:
@@ -509,10 +513,11 @@ var isInstanceOf = Function(St, v, spec, where, invalid):
         requireKnownTypeName(St, spec, where)
         return matchesType(v, spec)
     throw invalid
-# The type names a value of the core or the native modules can have, plus "Number" and the built-in class
+# The type names a value of the core or the native modules can have, plus "Number", "Iterator" and the built-in class
 # StopIteration (common.hpp isBuiltinTypeName).
-var BUILTIN_TYPE_NAMES = Set(["None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict",
-    "Function", "Module", "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate",
+var BUILTIN_TYPE_NAMES = Set(["None", "Bool", "Integer", "Float", "Number", "Iterator", "String", "Bytes", "List", "Set",
+    "Dict", "Function", "Module", "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip",
+    "enumerate",
     "Environment", "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event",
     "File", "Lock", "Match", "Matrix", "NoGradContext", "Queue", "Random", "Regex", "Response", "Semaphore",
     "Session", "Socket", "StdStream", "StopIteration", "Task", "Tensor"])
@@ -748,7 +753,18 @@ var setItem = Function(obj, keys, value):
     if kind in PLAIN:
         if len(keys) != 1:
             throw "type '" + kind + "' takes exactly one index"
-        obj[keys[0]] = value
+        var key = keys[0]
+        # The host names a guest instance used as an index, or as a slice bound, by its own class.
+        var named = key
+        if type(key) == "Slice":
+            for bound in [key.start, key.stop, key.step]:
+                if type(bound) not in PLAIN:
+                    named = bound
+                    break
+        if type(named) in PLAIN or kind == "Dict":
+            obj[key] = value
+        else:
+            naming(named, Function(): obj[key] = value)
     elif kind == INSTANCE:
         obj.special("_setitem_", keys + [value])
     else:

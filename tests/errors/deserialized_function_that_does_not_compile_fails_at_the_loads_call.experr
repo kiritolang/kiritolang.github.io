@@ -1,0 +1,4 @@
+deserialized_function_that_does_not_compile_fails_at_the_loads_call.ki:13:27: error: cannot deserialize function: expected an expression
+line 14, in <module>
+line 13, in g
+cannot deserialize function: expected an expression

@@ -1,0 +1,4 @@
+bundled module !! parallel.spawn: the function must be defined in a loadable .ki file (its source is <statistics>)
+dump !! parallel.spawn: the function must be defined in a loadable .ki file (its source is <deserialized function>)
+serialize !! parallel.spawn: the function must be defined in a loadable .ki file (its source is <deserialized function>)
+file function 42

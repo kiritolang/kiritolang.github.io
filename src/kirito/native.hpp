@@ -136,7 +136,7 @@ public:
         return *this;
     }
     ModuleBuilder& value(const std::string& name, Handle h) {
-        mod_.setMember(vm_.arena(), name, h);
+        mod_.setMember(vm_.arena(), name, vm_.arena().requireLive(h, "ModuleBuilder::value"));
         return *this;
     }
     // Bind `name` to the same member as an already-registered `existing` (a second public name).
@@ -291,6 +291,10 @@ inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string
         }
         return impl(v, bindKeywordSlots(v, name, params, minArgs, pos, named));
     };
+    // The captures are traced once the function is in the arena, but its own allocation may collect first: a capture
+    // made just for this method (`{self, vm.makeString(...)}`) is held by nothing else until then.
+    RootScope rs(vm);
+    rs.addAll(captures);
     return vm.alloc(std::make_unique<NativeFunction>(std::move(name), std::move(kw), std::move(captures)));
 }
 

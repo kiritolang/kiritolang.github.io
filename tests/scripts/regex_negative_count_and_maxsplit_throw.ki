@@ -1,0 +1,19 @@
+# A negative `count` of sub, or `maxsplit` of split, meant every match, the same as 0, while Python makes no
+# replacement and no split. Neither is a limit, so both throw, naming the function and the value; 0 still means
+# every match and a positive number is a limit, however large.
+var io = import("io")
+var re = import("regex")
+var failure = Function(f):
+    try:
+        return f()
+    catch as e:
+        return "error: " + String(e)
+var rx = re.compile("a")
+for n in [0, 1, 2, 9223372036854775807, -1, -9223372036854775807 - 1]:
+    io.print("sub", n, failure(Function(): return re.sub("a", "X", "aaa", n)), failure(Function(): return rx.sub("X", "aaa", n)))
+    io.print("split", n, failure(Function(): return re.split("a", "bab", n)), failure(Function(): return rx.split("bab", n)))
+io.print("keyword", failure(Function(): return rx.sub("X", "aaa", count = -2)), failure(Function(): return rx.split("bab", maxsplit = -2)))
+io.print("no match", failure(Function(): return re.sub("z", "X", "aaa", -1)), failure(Function(): return re.split("z", "aaa", -1)))
+io.print("function repl", failure(Function(): return re.sub("a", Function(m): return "Y", "aa", -1)))
+io.print("empty matches", failure(Function(): return re.sub("x*", "-", "ab", 2)), failure(Function(): return re.split("x*", "ab", 1)))
+io.print("not an Integer", failure(Function(): return re.sub("a", "X", "aaa", 1.0)), failure(Function(): return re.split("a", "aaa", None)))

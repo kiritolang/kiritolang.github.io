@@ -1,0 +1,26 @@
+range True range Iterator
+map True map Iterator
+filter True filter Iterator
+zip True zip Iterator
+enumerate True enumerate Iterator
+iterator True iterator Iterator
+iterator True iterator Iterator
+iterator True iterator Iterator
+List False argument 'it' must be Iterator, got List other
+String False argument 'it' must be Iterator, got String other
+Dict False argument 'it' must be Iterator, got Dict other
+Set False argument 'it' must be Iterator, got Set other
+Count False argument 'it' must be Iterator, got Count other
+Bytes False argument 'it' must be Iterator, got Bytes other
+Integer False argument 'it' must be Iterator, got Integer other
+Float False argument 'it' must be Iterator, got Float other
+None False argument 'it' must be Iterator, got None other
+Bool False argument 'it' must be Iterator, got Bool other
+Slice False argument 'it' must be Iterator, got Slice other
+Ellipsis False argument 'it' must be Iterator, got Ellipsis other
+Function False argument 'it' must be Iterator, got Function other
+function must return Iterator, got List
+[2, 4] [3]
+argument 'x' must be one of [Iterator, List], got String
+[[0, 'x'], [1, 'y']] 6
+False False

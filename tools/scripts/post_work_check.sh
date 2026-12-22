@@ -234,6 +234,10 @@ preflight_prereqs() {
 if ! preflight_prereqs; then
     echo "DO NOT PUSH: host build prerequisites missing — install them and re-run." ; exit 1
 fi
+# Present is not enough: an older g++ or CMake than tools/versions.env pins fails late, with errors about the code.
+if ! tools/scripts/check_env.sh --quiet; then
+    echo "DO NOT PUSH: the toolchain does not match tools/versions.env (see above)." ; exit 1
+fi
 # Provisions the 32-bit toolchain and OpenSSL under .deps/ on first use; a quick check afterwards.
 if selected release32 || selected asan32; then
     tools/scripts/setup_x86_openssl.sh || { echo "DO NOT PUSH: the 32-bit toolchain is not available." ; exit 1; }

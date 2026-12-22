@@ -1,0 +1,7 @@
+lookalike -> héllo, framing
+chunked-inside-a-word -> héllo, framing
+chunked-upper-case -> héllo, framing
+chunked-last -> héllo, framing
+gzip-with-a-short-length -> héllo, framing
+gzip-with-a-long-length -> héllo, framing
+length-alone -> héll

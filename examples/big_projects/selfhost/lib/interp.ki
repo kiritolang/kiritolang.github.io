@@ -357,8 +357,7 @@ var ioInput = Function(St, args, kwargs):
     return readFrom(chosenStream(St, kwargs, "stdin", "input"), "readline", [])
 var ioRead = Function(St, args, kwargs):
     atMostOne(args, "read")
-    if at(args, 0) != None:
-        discard need(args[0], "Integer", "read expects an Integer")
+    discard sizeIn(args, "read")
     return readFrom(chosenStream(St, kwargs, "stdin", "read"), "read", args)
 var ioBytesIO = Function(St, a, k):
     var s = Stream(St, "BytesIO", BYTESIO)
@@ -504,9 +503,16 @@ var osModule = Function(St):
     out["version"] = hostSys.version
     out["executable"] = hostPath.executable
     return out
-# Run the source of a deserialized function or class with the variables it had captured.
+# Run the source of a deserialized function or class with the variables it had captured. Source that does not compile
+# fails the deserialization, at the call that asked for it, as natively: its own position is dropped.
 var evaluateCaptured = Function(St, source, names, captured):
-    return evaluate(St, source, Dict(zip(names, captured)), None, "", "<deserialized>")
+    try:
+        return evaluate(St, source, Dict(zip(names, captured)), None, "", "<deserialized>")
+    catch as e:
+        if St["compilefault"]:
+            St["compilefault"] = False
+            discard St["trace"].pop()
+        throw e
 # The machine's AND, OR and XOR, on the non-negative Integers only: everything the `bits` module does (negative
 # operands, shifts, fixed widths) is Kirito, built on these (INTEGER_BITS below and stdmods/_bits.ki).
 var naturalOperation = Function(name, operate):

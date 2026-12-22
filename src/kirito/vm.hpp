@@ -399,7 +399,7 @@ public:
 
     // Expose a C++ callable (or any value) as a Kirito global — the simplest extension point.
     void registerGlobal(const std::string& name, Handle value) {
-        static_cast<EnvValue&>(arena_.deref(global_)).define(arena_, name, value);
+        static_cast<EnvValue&>(arena_.deref(global_)).define(arena_, name, arena_.requireLive(value, "registerGlobal"));
     }
 
     // --- extension / module API (defined in runtime.hpp) ---
@@ -469,7 +469,7 @@ public:
     const std::vector<TraceFrame>& lastTraceback() const { return lastTraceback_; }
 
     // Class + deserializer registries (used by serialize/dump to reconstruct objects by class name).
-    void registerClass(const std::string& name, Handle cls) { classRegistry_[name] = cls; }
+    void registerClass(const std::string& name, Handle cls) { classRegistry_[name] = arena_.requireLive(cls, "registerClass"); }
     // The class registered under `name`, or nullptr if none.
     // The one built-in StopIteration class value (also bound as the global `StopIteration`). Cached so
     // the generator sentinel is matched by object IDENTITY, not by name — a same-named class from a

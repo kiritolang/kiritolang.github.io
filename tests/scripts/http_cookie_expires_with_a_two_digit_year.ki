@@ -1,0 +1,48 @@
+# An Expires date with a two-digit year, as old servers send it ("Wed, 01-Jan-40 00:00:00 GMT"), was read as the
+# year 40 AD, so a cookie valid until 2040 was taken for expired and dropped. RFC 6265 section 5.1.1 reads a year
+# below 70 as 20xx and one from 70 to 99 as 19xx (whatever its digits), and ignores the attribute for a year before
+# 1601. A cookie whose Expires is still ahead is kept, one whose Expires has passed is deleted.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+# Answers each connection with the reply of that name, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            request = request + c.recv().decode()
+        target = request.split(" ")[1]
+        discard c.send(replies.get(target[1 :], "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
+        c.close()
+
+if argmain:
+    var expires = [
+        ["y40", "Wed, 01-Jan-40 00:00:00 GMT"],
+        ["y69", "Mon, 31-Dec-69 23:59:59 GMT"],
+        ["y70", "Thu, 01-Jan-70 00:00:01 GMT"],
+        ["y94", "Sun, 06-Nov-94 08:49:37 GMT"],
+        ["y0099", "Thu, 01-Jan-0099 00:00:00 GMT"],
+        ["y0050", "Sat, 01-Jan-0050 00:00:00 GMT"],
+        ["y1600", "Sat, 01-Jan-1600 00:00:00 GMT"],
+        ["y1970", "Thu, 01 Jan 1970 00:00:00 GMT"],
+        ["y2100", "Fri, 01 Jan 2100 00:00:00 GMT"]]
+    var head = "HTTP/1.1 200 OK\r\n"
+    for pair in expires:
+        head = head + "Set-Cookie: " + pair[0] + "=1; Expires=" + pair[1] + "\r\n"
+    var replies = {"set": head + "Content-Length: 0\r\n\r\n"}
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1]) + "/"
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    var kept = net.get(base + "set").cookies
+    for pair in expires:
+        io.print(pair[1], "->", "kept" if pair[0] in kept else "expired")
+    discard net.get(base + "quit")
+    server.join()

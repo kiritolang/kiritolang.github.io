@@ -14,6 +14,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../check.hpp"
@@ -968,6 +969,95 @@ void dispatcherTasks() {
     fs::remove_all(dir);
 }
 
+// registerGlobal and registerClass store the embedder's Handle: an empty or a collected one is refused at once
+// (`<op>: the Handle is empty or stale`), and nothing is bound; a live one is stored.
+void registriesRefuseAnEmptyOrStaleHandle() {
+    KiritoVM vm;
+    Handle stale = vm.makeString("collected");
+    vm.collectGarbage();
+    CHECK(!vm.arena().holds(stale));
+    for (Handle bad : {Handle{}, stale}) {
+        CHECK_THROWS_MSG(vm.registerGlobal("bad", bad), "registerGlobal: the Handle is empty or stale");
+        CHECK_THROWS_MSG(vm.registerClass("Bad", bad), "registerClass: the Handle is empty or stale");
+    }
+    CHECK_THROWS_MSG(vm.runSource("bad\n"), "name 'bad' is not defined");
+    CHECK(vm.findClass("Bad") == nullptr);
+    vm.registerGlobal("good", vm.makeString("ok"));
+    CHECK(strOf(vm, vm.runSource("good\n")) == "ok");
+}
+
+// The cross-VM primitives of section 17 driven straight from C++, each WaitResult the doc lists: Event set / clear /
+// isset / wait, a Lock's Reentrant and its release by another thread, a Semaphore that grows past its start, a
+// Barrier broken by a timeout and by resetBarrier, a queue that drains after close, and Aborted after shutdown.
+// (Why C++: these are C++ classes; the parallel module's .ki goldens cover the Kirito face.)
+void waitablePrimitivesFromCpp() {
+    KiritoDispatcher d;
+    const double brief = 0.01;
+    auto event = d.createEvent();
+    CHECK(!event->isset() && event->wait(brief) == WaitResult::TimedOut);
+    event->set();
+    CHECK(event->isset() && event->wait(brief) == WaitResult::Ok && event->wait(std::nullopt) == WaitResult::Ok);
+    event->clear();
+    CHECK(!event->isset() && event->wait(0.0) == WaitResult::TimedOut);
+    CHECK(d.eventById(event->id()) == event);
+
+    auto lock = d.createLock();
+    CHECK(!lock->locked() && !lock->release());                                  // not held: release is false
+    CHECK(lock->acquire(true, std::nullopt) == WaitResult::Ok && lock->locked());
+    CHECK(lock->acquire(true, brief) == WaitResult::Reentrant);                 // the same thread again
+    WaitResult other = WaitResult::Ok;
+    std::thread contender([&] { other = lock->acquire(false, std::nullopt); });
+    contender.join();
+    CHECK(other == WaitResult::TimedOut);                                        // held elsewhere, block = false
+    std::thread releaser([&] { other = lock->release() ? WaitResult::Ok : WaitResult::Broken; });
+    releaser.join();
+    CHECK(other == WaitResult::Ok && !lock->locked());                           // another thread may release it
+
+    auto sem = d.createSemaphore(0);
+    CHECK(sem->acquire(false, std::nullopt) == WaitResult::TimedOut && sem->acquire(true, brief) == WaitResult::TimedOut);
+    CHECK(sem->release() && sem->release());                                     // past the start count
+    CHECK(sem->acquire(false, std::nullopt) == WaitResult::Ok && sem->acquire(true, brief) == WaitResult::Ok);
+    CHECK(sem->acquire(false, std::nullopt) == WaitResult::TimedOut);
+    CHECK_THROWS_MSG(d.createSemaphore(-1), "parallel.Semaphore: value must be >= 0");
+
+    auto barrier = d.createBarrier(2);
+    int64_t index = -1;
+    CHECK(barrier->parties() == 2 && barrier->nwaiting() == 0);
+    CHECK(barrier->wait(brief, index) == WaitResult::Broken && index == 0);      // nobody came: the round breaks
+    WaitResult waited = WaitResult::Ok;
+    int64_t waitedIndex = -1;
+    std::thread waiter([&] { waited = barrier->wait(std::nullopt, waitedIndex); });
+    while (barrier->nwaiting() == 0) std::this_thread::yield();
+    barrier->resetBarrier();                                                     // breaks the round it waits in
+    waiter.join();
+    CHECK(waited == WaitResult::Broken && waitedIndex == 0 && barrier->nwaiting() == 0);
+    std::thread partner([&] { waited = barrier->wait(std::nullopt, waitedIndex); });
+    CHECK(barrier->wait(std::nullopt, index) == WaitResult::Ok);                 // a full round after the reset
+    partner.join();
+    CHECK(waited == WaitResult::Ok && index + waitedIndex == 1);
+
+    auto queue = d.createQueue(1);
+    std::string out;
+    CHECK(queue->empty() && !queue->full() && queue->get(false, std::nullopt, out) == WaitResult::TimedOut);
+    CHECK(queue->put("a", true, std::nullopt) == WaitResult::Ok && queue->full() && queue->size() == 1);
+    CHECK(queue->put("b", true, brief) == WaitResult::TimedOut && queue->put("b", false, std::nullopt) == WaitResult::TimedOut);
+    queue->close();
+    CHECK(queue->closed() && queue->put("c", true, std::nullopt) == WaitResult::Closed);
+    CHECK(queue->get(true, std::nullopt, out) == WaitResult::Ok && out == "a");  // close() still drains
+    CHECK(queue->get(true, std::nullopt, out) == WaitResult::Closed);
+
+    d.shutdown();
+    d.shutdown();                                                                // idempotent
+    CHECK(event->wait(std::nullopt) == WaitResult::Aborted && lock->acquire(true, std::nullopt) == WaitResult::Aborted);
+    CHECK(sem->acquire(true, std::nullopt) == WaitResult::Aborted && barrier->wait(std::nullopt, index) == WaitResult::Aborted);
+    // setDispatcher is what configureVM calls; set by hand it is only a pointer the VM hands back.
+    KiritoVM bare;
+    bare.setDispatcher(&d);
+    CHECK(bare.dispatcher() == &d);
+    bare.setDispatcher(nullptr);
+    CHECK(bare.dispatcher() == nullptr);
+}
+
 // KiritoError::span.col counts characters (code points), not UTF-8 bytes, for a compile error, a runtime error, an
 // error inside an f-string field and the invalid-UTF-8 diagnostic; length stays the token's extent in bytes. (Why C++:
 // the span is a C++ field; the .ki goldens error_columns_count_characters check the printed form.)
@@ -1011,6 +1101,8 @@ int main() {
     severalVms();
     dispatcherSettings();
     dispatcherTasks();
+    waitablePrimitivesFromCpp();
+    registriesRefuseAnEmptyOrStaleHandle();
     errorColumnsCountCharacters();
     return RUN_TESTS();
 }

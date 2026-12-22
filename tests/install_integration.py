@@ -58,7 +58,9 @@ class Sandbox:
 
     def leftovers(self, bindir=None):
         d = bindir or os.path.join(self.home, ".local/bin")
-        return [n for n in os.listdir(d) if n not in ("ki", "kpm")]
+        home = os.path.join(self.home, ".kirito")
+        return ([n for n in os.listdir(d) if n not in ("ki", "kpm")] +
+                [n for n in os.listdir(home) if n not in ("kpm.ki", "packages")])
 
     def __enter__(self):
         return self
@@ -102,6 +104,7 @@ with Sandbox() as s:
     old = open(kpm).read()
     r = s.run()
     check(r.returncode != 0 and open(kpm).read() == old, "a kpm that does not run is refused and the old one kept")
+    check(s.leftovers() == [], "... and no temporary files are left")
     os.remove(os.path.join(s.site, "kpm.ki"))
     r = s.run("--ref", "no-such-ref")
     check(r.returncode != 0 and "no-such-ref" in r.stderr, "an unknown --ref is an error, not the default branch")
@@ -112,6 +115,33 @@ with Sandbox(home="ho'me $x y") as s:
     check(r.returncode == 0, "installs into a relative folder with special characters: " + r.stderr.strip()[-200:])
     helped = subprocess.run([s.installed("kpm", bindir), "help"], env={"HOME": s.home, "PATH": os.environ["PATH"]}, capture_output=True, text=True, cwd="/")
     check(helped.returncode == 0, "its launcher runs: " + helped.stderr.strip()[-200:])
+
+# kpm.ki is staged in ~/.kirito, not in the bin folder, so that its final move is a rename even when the two lie
+# on different file systems (a move across them copies, and an interrupted copy would leave a truncated kpm.ki).
+SHM = "/dev/shm"
+if os.path.isdir(SHM) and os.access(SHM, os.W_OK) and os.stat(SHM).st_dev != os.stat(tempfile.gettempdir()).st_dev:
+    with Sandbox() as s:
+        bindir = tempfile.mkdtemp(prefix="kirito_install_bin_", dir=SHM)
+        log = os.path.join(s.dir, "mv.log")
+        realmv = shutil.which("mv")
+        with open(os.path.join(s.tools, "mv"), "w") as f:   # records every move, then makes it
+            f.write(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{log}"\nexec "{realmv}" "$@"\n')
+        os.chmod(os.path.join(s.tools, "mv"), 0o755)
+        try:
+            r = s.run("--bin-dir", bindir)
+            moves = open(log).read().split("\n")
+            target = os.path.join(s.home, ".kirito/kpm.ki")
+            source = moves[moves.index(target) - 1] if target in moves else ""
+            check(os.path.dirname(os.path.dirname(source)) == os.path.join(s.home, ".kirito"),
+                  "kpm.ki is moved into place from a folder in ~/.kirito: " + source)
+            check(r.returncode == 0, "installs with the bin folder on another file system: " + r.stderr.strip()[-200:])
+            kpm = os.path.join(s.home, ".kirito/kpm.ki")
+            check(open(kpm).read() == open(os.path.join(ROOT, "kpm/kpm.ki")).read(), "... kpm.ki is complete")
+            check(s.leftovers(bindir) == [], "... and no temporary files are left in either folder")
+        finally:
+            shutil.rmtree(bindir)
+else:
+    print("  skip  bin folder on another file system (no writable /dev/shm on its own file system)")
 
 with Sandbox() as s:
     for args in (["--bin-dir"], ["--ref"], ["--ref", ""], ["--nope"]):

@@ -73,6 +73,8 @@ public:
     }
 
     uint32_t width() const { return width_; }
+    // The bytes held outside the Pattern itself: the words of a width past 64 (see Object::nativeBytes).
+    std::size_t heapBytes() const { return wide_.capacity() * sizeof(uint64_t); }
     std::span<const uint64_t> words() const {
         return width_ <= 64 ? std::span<const uint64_t>(&inline_, 1) : std::span<const uint64_t>(wide_);
     }
@@ -371,6 +373,7 @@ public:
     bigint::Big value() const { return pattern.toBig(kind.isSigned); }
 
     std::string serialTypeName() const override { return "bits.Bits"; }
+    std::size_t nativeBytes() const override { return pattern.heapBytes(); }
     bool truthy() const override { return !pattern.isZero(); }
     std::string str(StringifyCtx&) const override { return bigint::toString(value()); }
     bool hashable() const override { return true; }

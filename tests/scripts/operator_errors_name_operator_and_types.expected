@@ -19,8 +19,8 @@ min([None, 1]) => ERR type 'Integer' does not support the binary operator '<' wi
 [3, None].sort() => ERR type 'None' does not support the binary operator '<' with 'Integer'
 Complex < Complex => ERR complex numbers are not ordered (no <, <=, >, >=)
 Complex // 2 => ERR type 'Complex' does not support the binary operator '//' with 'Integer'
-BigInt % "a" => ERR BigInt arithmetic expects a BigInt or Integer
-BigInt ** None => ERR BigInt arithmetic expects a BigInt or Integer
+BigInt % "a" => ERR type 'BigInt' does not support the binary operator '%' with 'String'
+BigInt ** None => ERR type 'BigInt' does not support the binary operator '**' with 'None'
 Matrix / Matrix => ERR type 'Matrix' does not support the binary operator '/' with 'Matrix'
 -(Matrix) => ERR type 'Matrix' does not support the unary operator '-'
 -(Complex) (supported) => -1.0-2.0i

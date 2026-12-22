@@ -239,7 +239,7 @@ assert re.sub("\\w+", "<\\g<0>>", "ab cd") == "<ab> <cd>"            # \g<0> who
 assert re.compile("(?P<y>\\w+)").sub("[\\g<y>]", "hi there") == "[hi] [there]"  # \g<name>
 assert re.sub("a", "X", "aaa", 2) == "XXa"                          # count limits
 assert re.sub("a", "X", "aaa") == "XXX"                             # count 0 -> all
-assert re.sub("a", "X", "aaa", -1) == "XXX"                         # negative count -> all (see findings)
+assert "count must be >= 0" in emsg(Function(): return re.sub("a", "X", "aaa", -1))   # negative count throws
 assert re.sub("z", "X", "abc") == "abc"                             # no match -> unchanged
 # function replacement receives a Match, must return a String
 assert re.compile("\\d+").sub(Function(mm): return "N", "a1b22") == "aNbN"
@@ -255,7 +255,7 @@ assert re.sub("X", "\\\\", "aXb") == "a\\b"
 assert re.split(",", "a,b,c") == ["a", "b", "c"]
 assert re.split("(,)", "a,b,c") == ["a", ",", "b", ",", "c"]        # captured groups interleaved
 assert re.split(",", "a,b,c,d", 2) == ["a", "b", "c,d"]            # maxsplit
-assert re.split(",", "a,b,c", -1) == ["a", "b", "c"]              # negative maxsplit -> all
+assert "maxsplit must be >= 0" in emsg(Function(): return re.split(",", "a,b,c", -1))   # negative maxsplit throws
 assert re.split(",", "abc") == ["abc"]                            # no match -> whole string
 # an absent optional group in a split contributes None
 assert re.split("(x)?,", "a,b") == ["a", None, "b"]

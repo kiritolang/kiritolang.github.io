@@ -52,7 +52,9 @@ parameter name.
   Inheritance-aware: a subclass instance satisfies a base type. (A typed `catch` accepts the same
   forms: `catch String as e`, `catch SomeClass as e`.) Note `Bool` is its **own** type, not a subtype
   of `Integer`: `isinstance(True, Integer)` is `False` (and `isinstance(1, Bool)` is `False`).
-  The type-name `String` form also accepts the **pseudo-types** `"Number"` (Integer or Float),
+  The type-name `String` form also accepts the **pseudo-types** `"Number"` (Integer or Float), `"Iterator"` (any
+  lazy iterator a builtin returns: a `range`, `map`, `filter`, `zip` or `enumerate`, or what `iter` returns — not a
+  List, a String or a class with `_iter_`/`_next_`, which are iterable but no Iterator),
   `"Function"`, `"Module"`, `"Class"` (a class value), `"None"`, and the type name of a native object
   (e.g. `isinstance(m, "Matrix")`), and the names `type(x)` gives the other built-in values: `"range"`, `"map"`,
   `"filter"`, `"zip"`, `"enumerate"`, `"iterator"` (what `iter` returns), `"Slice"`, `"Ellipsis"` and `"Super"`.
@@ -129,7 +131,9 @@ parameter name.
   Integers, else a `Float`); instances (`BigInt`, `Complex`, a class with `_add_`) fold via their own `+`, giving a
   value of that type. Any other element or `start` (a Bool too) throws — `sum` does **not** concatenate Strings
   or Lists. `sum([])` is `start` (`0` by default). Only the final Integer total must fit the Integer range, not each
-  partial sum: `sum([9223372036854775807, 1, -1])` is `9223372036854775807`.
+  partial sum: `sum([9223372036854775807, 1, -1])` is `9223372036854775807`. With a Float among the elements the
+  result is that of `start + x1 + x2 + …`: the Integers before the first Float add up exactly, and their total joins
+  that Float rounded once (`sum([10**18, 1, -10**18, 0.5])` is `1.5`).
 - `min(*args[, key][, default]) → value` / `max(*args[, key][, default]) → value` — the smallest /
   largest of a single iterable (`min(xs)`) or of several positional values (`min(a, b, c)`). `key` is
   an optional function producing the comparison key (`None` for no key); `default` is returned when the (single) iterable
@@ -202,9 +206,10 @@ format("x", "*^7")       # "***x***"   (custom fill)
 format(-42, "+06d")      # "-00042"    (sign + zero-pad)
 ```
 
-Combinations that make no sense throw instead of being ignored: a sign, `#`, `=` or `,` on text, `#` with any
-type but `b`/`o`/`x`/`X`, a precision on an Integer type, `,` with `b`/`o`/`x`, an Integer type for a Float,
-and any number type for a Bool (a Bool is not a number; it formats as text). A Float without a type and
+Combinations that make no sense throw instead of being ignored: a sign, `#`, `=`, `,` or the `0` flag without an
+alignment on text (any value that is not a number, or a number with type `s`; `"<05"` and `"0<5"` pad with zeros),
+`#` with any type but `b`/`o`/`x`/`X`, a precision on an Integer type, `,` with `b`/`o`/`x`, an Integer type for
+a Float, and any number type for a Bool (a Bool is not a number; it formats as text). A Float without a type and
 precision shows six significant digits (`format(3.14159265, "10")`), unlike `String(x)`.
 
 ## Introspection and modules

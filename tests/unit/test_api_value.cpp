@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <map>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -776,6 +778,177 @@ void atRootsTheKeyItMakes() {
 
 // A range-for over a Dict or a Set walks a rooted snapshot: a body that clears the container and collects leaves the
 // elements not yet reached valid (they were bare handles that dangled). Copies of an iterator share the snapshot.
+// The range-for of a List walks the live list, bounded by its length at each step: a body that shortens the list
+// (here through Kirito code) ends the loop instead of reading past the elements, and an element appended in the body
+// is visited. It used to read on to the length the list had when the loop began.
+void listRangeForStopsWhenTheListShrinks() {
+    KiritoVM vm;
+    Value shrink = Value::adopting(vm, vm.runSource("Function(xs): xs.clear()\n"));
+    Value dropLast = Value::adopting(vm, vm.runSource("Function(xs): xs.pop()\n"));
+    List xs(vm, {1000, 2000, 3000, 4000});
+    std::vector<int64_t> seen;
+    for (Value e : xs) {
+        seen.push_back(e.asInt());
+        if (seen.size() == 1) shrink.call({xs});
+    }
+    CHECK(seen == std::vector<int64_t>{1000} && xs.empty());
+    List ys(vm, {1, 2, 3, 4, 5});
+    seen.clear();
+    for (Value e : ys) {                                // each step drops the last element: 1, 2, 3 are reached
+        seen.push_back(e.asInt());
+        dropLast.call({ys});
+    }
+    CHECK((seen == std::vector<int64_t>{1, 2, 3}) && ys.size() == 2);
+    List zs(vm, {1});
+    seen.clear();
+    for (Value e : zs) {                                // appending: the new elements are visited, up to the stop
+        seen.push_back(e.asInt());
+        if (zs.size() < 4) zs.push(e.asInt() + 1);
+    }
+    CHECK((seen == std::vector<int64_t>{1, 2, 3, 4}));
+    // Empty lists, and the iterator protocol: copies compare equal until one advances; the end is a sentinel.
+    CHECK(!(List(vm).begin() != List(vm).end()));
+    List three(vm, {7, 8, 9});
+    auto it = three.begin();
+    auto copy = it;
+    CHECK(it != three.end() && !(it != copy));
+    ++copy;
+    CHECK(it != copy && (*it).asInt() == 7 && (*copy).asInt() == 8);
+    ++copy;
+    ++copy;
+    CHECK(!(copy != three.end()) && !(three.end() != List::Iterator()));
+    three.clear();
+    CHECK(!(it != three.end()));                        // a live iterator past the new length is at the end
+}
+
+// Seeded random operations on the List, Dict and Set wrappers, every allocation collecting, checked step by step
+// against std:: models (insertion order kept by a key vector). Every value is a fresh, non-interned String, passed in
+// through each overload family (text, Value, one fresh raw Handle), so a missing root shows as a dangling handle or a
+// wrong element.
+void wrappersAgainstAModelUnderGc() {
+    KiritoVM vm;
+    vm.setGcThreshold(1);
+    std::mt19937_64 rng(20261222);
+    const auto pick = [&rng](std::size_t n) { return static_cast<std::size_t>(rng() % n); };
+    const auto text = [&](const char* prefix) { return std::string(prefix) + std::to_string(pick(24)); };
+    List xs(vm);
+    Dict d(vm);
+    Set st(vm);
+    std::vector<std::string> list;
+    std::vector<std::string> keys;                       // the Dict's insertion order
+    std::map<std::string, std::string> dict;
+    std::vector<std::string> set;                        // the Set's insertion order
+    const auto modelErase = [](std::vector<std::string>& v, const std::string& x) {
+        v.erase(std::remove(v.begin(), v.end(), x), v.end());
+    };
+    for (int step = 0; step < 4000; ++step) {
+        const std::string k = text("k"), v = text("v");
+        switch (pick(12)) {
+        case 0: xs.push(Value(vm, v)); list.push_back(v); break;
+        case 1: xs.push(v); list.push_back(v); break;
+        case 2: xs.push(vm.makeString(v)); list.push_back(v); break;
+        case 3:
+            if (!list.empty()) {
+                const std::size_t i = pick(list.size());
+                xs.set(static_cast<std::ptrdiff_t>(i) - static_cast<std::ptrdiff_t>(list.size()), String(vm, v));
+                list[i] = v;
+            } else {
+                CHECK_THROWS_MSG(xs.pop(), "pop from empty list");
+            }
+            break;
+        case 4:
+            if (!list.empty()) { CHECK(xs.pop().asStringRef() == list.back()); list.pop_back(); }
+            break;
+        case 5: d.set(k, v); if (!dict.count(k)) keys.push_back(k); dict[k] = v; break;
+        case 6: { const String key(vm, k); d.set(key, vm.makeString(v)); } if (!dict.count(k)) keys.push_back(k); dict[k] = v; break;
+        case 7: CHECK(d.remove(k) == (dict.erase(k) == 1)); modelErase(keys, k); break;
+        case 8:
+            st.add(Value(vm, k));
+            if (std::find(set.begin(), set.end(), k) == set.end()) set.push_back(k);
+            break;
+        case 9: st.add(vm.makeString(k)); if (std::find(set.begin(), set.end(), k) == set.end()) set.push_back(k); break;
+        case 10: st.discard(String(vm, k)); modelErase(set, k); break;
+        default:
+            if (pick(40) == 0) { xs.clear(); list.clear(); d.clear(); dict.clear(); keys.clear(); }
+            break;
+        }
+        // Reads, each through a different route.
+        CHECK(xs.size() == list.size() && d.size() == dict.size() && st.size() == set.size());
+        CHECK(xs.contains(Value(vm, v)) == (std::find(list.begin(), list.end(), v) != list.end()));
+        CHECK(d.contains(k) == (dict.count(k) == 1) && st.contains(Value(vm, k)) == (std::find(set.begin(), set.end(), k) != set.end()));
+        if (dict.count(k)) {
+            CHECK(d[k].asStringRef() == dict[k] && d.at(String(vm, k)).asStringRef() == dict[k]);
+            CHECK(d.tryGet(k)->asStringRef() == dict[k] && d.get(k, Value(vm, "zz")).asStringRef() == dict[k]);
+        } else {
+            CHECK(!d.tryGet(k) && d.get(k, Value(vm, "zz")).asStringRef() == "zz");
+            CHECK_THROWS_MSG(d[k], "Dict has no key");
+        }
+        if (step % 50 == 0) {
+            std::size_t i = 0;
+            for (Value e : xs) CHECK(e.asStringRef() == list[i++]);
+            CHECK(i == list.size());
+            i = 0;
+            for (auto [key, val] : d) { CHECK(key.asStringRef() == keys[i] && val.asStringRef() == dict[keys[i]]); ++i; }
+            CHECK(i == keys.size());
+            const std::vector<Value> items = st.items();
+            CHECK(items.size() == set.size());
+            for (std::size_t j = 0; j < items.size() && j < set.size(); ++j) CHECK(items[j].asStringRef() == set[j]);
+            const std::vector<Value> ks = d.keys(), vs = d.values();
+            for (std::size_t j = 0; j < ks.size() && j < keys.size(); ++j)
+                CHECK(ks[j].asStringRef() == keys[j] && vs[j].asStringRef() == dict[keys[j]]);
+            for (std::size_t j = 0; j < list.size(); ++j)
+                CHECK(xs[static_cast<std::ptrdiff_t>(j)].asStringRef() == list[j] && Value(xs).at(static_cast<std::ptrdiff_t>(j)).asStringRef() == list[j]);
+        }
+    }
+    vm.setGcThreshold(100000);
+}
+
+// Every wrapper store of a Handle the embedder hands in checks that it names a live object, and throws
+// `<op>: the Handle is empty or stale` before changing anything: an empty Handle{}, and a handle whose object the
+// collector freed (every allocation collecting). A live handle, also a fresh one, is still stored.
+void storesRefuseAnEmptyOrStaleHandle() {
+    KiritoVM vm;
+    vm.setGcThreshold(1);
+    Handle stale = vm.makeString("collected");
+    vm.makeString("churn");                               // collects the unrooted String
+    CHECK(!vm.arena().holds(stale) && !vm.arena().holds(Handle{}));
+    const auto refused = [](const char* op) { return std::string(op) + ": the Handle is empty or stale"; };
+    List xs(vm, {1});
+    Dict d(vm, {{"k", 1}});
+    Set st(vm, {1});
+    Value obj = Value::adopting(vm, vm.runSource("class P:\n    var f = 0\nP()\n"));
+    Value fn = Value::adopting(vm, vm.runSource("Function(v): return v\n"));
+    for (Handle bad : {Handle{}, stale}) {
+        const Value view(vm, bad);
+        CHECK_THROWS_MSG(xs.push(bad), refused("List::push").c_str());
+        CHECK_THROWS_MSG(xs.push(view), refused("List::push").c_str());
+        CHECK_THROWS_MSG(xs.set(0, view), refused("List::set").c_str());
+        CHECK_THROWS_MSG(d.set("k", bad), refused("Dict::set").c_str());
+        CHECK_THROWS_MSG(d.set(Value(vm, "k"), view), refused("Dict::set").c_str());
+        CHECK_THROWS_MSG(d.set(bad, Value(vm, 2)), refused("Dict::set").c_str());
+        CHECK_THROWS_MSG(st.add(bad), refused("Set::add").c_str());
+        CHECK_THROWS_MSG(st.add(view), refused("Set::add").c_str());
+        CHECK_THROWS_MSG(obj.setAttr("f", view), refused("Value::setAttr").c_str());
+        CHECK_THROWS_MSG(List(vm, {1, bad}), refused("List(vm, {...})").c_str());
+        CHECK_THROWS_MSG(List(vm, std::vector<Handle>{vm.none(), bad}), refused("List(vm, handles)").c_str());
+        CHECK_THROWS_MSG(Dict(vm, {{"k", bad}}), refused("Dict(vm, {...})").c_str());
+        CHECK_THROWS_MSG(Dict(vm, {{bad, 1}}), refused("Dict(vm, {...})").c_str());
+        CHECK_THROWS_MSG(Set(vm, {bad}), refused("Set(vm, {...})").c_str());
+        CHECK_THROWS_MSG(fn.call({bad}), refused("Value::call").c_str());
+    }
+    // Nothing was changed by a refused store.
+    CHECK(xs.str() == "[1]" && d.str() == "{'k': 1}" && st.str() == "{1}" && obj.getAttr("f").asInt() == 0);
+    // Live handles, fresh ones included (one per call), are stored as before.
+    xs.push(vm.makeString("a"));
+    xs.set(0, Value::adopting(vm, vm.makeString("b")));
+    d.set("k", vm.makeString("c"));
+    st.add(vm.makeString("d"));
+    obj.setAttr("f", Value::adopting(vm, vm.makeString("e")));
+    CHECK(xs.str() == "['b', 'a']" && d.str() == "{'k': 'c'}" && st.str() == "{1, 'd'}" && obj.getAttr("f").str() == "e");
+    CHECK(List(vm, {1, vm.makeString("f")}).str() == "[1, 'f']" && fn.call({vm.makeString("g")}).str() == "g");
+    vm.setGcThreshold(100000);
+}
+
 void rangeForOverASnapshot() {
     KiritoVM vm;
     Dict d(vm);
@@ -836,5 +1009,8 @@ int main() {
     initializerListsRootTheFreshHandlesPassedIn();
     atRootsTheKeyItMakes();
     rangeForOverASnapshot();
+    listRangeForStopsWhenTheListShrinks();
+    wrappersAgainstAModelUnderGc();
+    storesRefuseAnEmptyOrStaleHandle();
     return RUN_TESTS();
 }

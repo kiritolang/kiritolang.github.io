@@ -56,36 +56,62 @@ var _multiply = Function(a, b, c, d):
     c = _unlessNan(c)
     d = _unlessNan(d)
     return Complex(_libm.inf * (a * c - b * d), _libm.inf * (a * d + b * c))
-var _HUGE = 8.98846567431158e307          # half the largest Float
+var _HUGE = 8.98846567431158e307          # about half the largest Float
 var _TINY = 2.2250738585072014e-308       # the smallest normal Float
 var _EPSILON = 2.220446049250313e-16
-# (a + bi) / (c + di) by Smith's method, scaled like __divdc3 of libgcc so that nothing overflows or vanishes early.
+var _HALF_MAX = 1.7976931348623157e308 / 2.0
+var _SCALED_LOW = _TINY * 2.0 / _EPSILON
+var _SCALE_UP = 2.0 / (_EPSILON * _EPSILON)
+var _larger = Function(x, y): return y if x < y else x       # std::max, also for a NaN
+# (a + bi) / (c + di), as tensor::complexQuotient of src/kirito/tensor.hpp: Smith's method as libgcc's __divdc3
+# arranges it, with the numerator and the denominator scaled by powers of two separately (Baudin and Smith 2012), and
+# for a subnormal ratio x * small / big formed as small * (x / big), except for a zero `small` and where a finite
+# x / big overflows; then C's Annex G recovery of infinities and zeros.
 var _divide = Function(a, b, c, d):
-    var swap = _fabs(c) < _fabs(d)
-    var larger = _fabs(d if swap else c)
-    var scale = 0.5 if larger >= _HUGE else 1.0
-    var limit = _HUGE * _EPSILON
-    if larger < _EPSILON or larger < limit and (_fabs(a) < _TINY and _fabs(b) < limit or _fabs(b) < _TINY and _fabs(a) < limit):
-        scale = 1.0 / _EPSILON
-    a = a * scale
-    b = b * scale
-    c = c * scale
-    d = d * scale
-    var big = d if swap else c
-    var small = c if swap else d
+    var x = a
+    var y = b
+    var u = c
+    var v = d
+    var top = _larger(_fabs(x), _fabs(y))
+    var bottom = _larger(_fabs(u), _fabs(v))
+    var scale = 1.0
+    if top >= _HALF_MAX:
+        x = x / 2.0
+        y = y / 2.0
+        scale = scale * 2.0
+    if bottom >= _HALF_MAX:
+        u = u / 2.0
+        v = v / 2.0
+        scale = scale / 2.0
+    if top <= _SCALED_LOW:
+        x = x * _SCALE_UP
+        y = y * _SCALE_UP
+        scale = scale / _SCALE_UP
+    if bottom <= _SCALED_LOW:
+        u = u * _SCALE_UP
+        v = v * _SCALE_UP
+        scale = scale * _SCALE_UP
+    var swap = _fabs(u) < _fabs(v)
+    var big = v if swap else u
+    var small = u if swap else v
     var ratio = _libm.divide(small, big)
-    var bottom = small * ratio + big
-    # The products with the ratio; a subnormal ratio has lost digits, so divide first then.
-    var times = Function(x): return x * ratio if _fabs(ratio) > _TINY else small * _libm.divide(x, big)
-    var x = _libm.divide(times(a) + b if swap else times(b) + a, bottom)
-    var y = _libm.divide(times(b) - a if swap else b - times(a), bottom)
-    if x == x or y == y:
-        return Complex(x, y)
+    var denominator = small * ratio + big
+    var times = Function(t):
+        if _fabs(ratio) > _TINY or small == 0.0:
+            return t * ratio
+        var share = _libm.divide(t, big)
+        return t * ratio if _isinf(share) and _libm.isfinite(t) else small * share
+    var re = _libm.divide(times(x) + y if swap else times(y) + x, denominator) * scale
+    var im = _libm.divide(times(y) - x if swap else y - times(x), denominator) * scale
+    if re == re or im == im:
+        return Complex(re, im)
+    if c == 0.0 and d == 0.0 and (a == a or b == b):
+        return Complex(_copysign(_libm.inf, c) * a, _copysign(_libm.inf, c) * b)
     if (_isinf(a) or _isinf(b)) and _libm.isfinite(c) and _libm.isfinite(d):
         return Complex(_libm.inf * (_unit(a) * c + _unit(b) * d), _libm.inf * (_unit(b) * c - _unit(a) * d))
     if (_isinf(c) or _isinf(d)) and _libm.isfinite(a) and _libm.isfinite(b):
         return Complex(0.0 * (a * _unit(c) + b * _unit(d)), 0.0 * (b * _unit(c) - a * _unit(d)))
-    return Complex(x, y)
+    return Complex(re, im)
 
 # ---- exponential, logarithm and power ----
 # f(x) * t for f = exp, sinh or cosh, which may overflow where the product does not. An exact zero wins over an
@@ -211,8 +237,16 @@ class Complex:
         return close(self, theirs, tolerance[0], tolerance[1])
     var _getstate_ = Function(self): return [self.re, self.im]
     var _setstate_ = Function(self, state):
+        # A deserializer's empty shell has no parts yet; any other Complex (complex.i too) is immutable once built.
+        var established = True
+        try:
+            discard self.re
+        catch:
+            established = False
+        if established:
+            throw "Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)"
         var items = _args.items(state)
-        if len(items) < 2:
+        if len(items) != 2:
             throw "Complex _setstate_: malformed state"
         self.re = _args.number(items[0], "re")
         self.im = _args.number(items[1], "im")

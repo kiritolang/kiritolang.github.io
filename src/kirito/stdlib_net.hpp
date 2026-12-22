@@ -673,7 +673,8 @@ inline std::string trimmed(const std::string& s) {
 // (corrupt / truncated compressed data) is a real failure: it throws rather than hand back still-compressed
 // bytes as if they were the body. A coding we do not know at all is not a failure: the body is returned as that
 // coding left it, and the codings applied before it stay too.
-inline std::string undoCodings(std::string body, const std::string& codings, const char* header) {
+// The codings a Transfer-Encoding or Content-Encoding value lists, in the order they were applied, lowercase.
+inline std::vector<std::string> codingList(const std::string& codings) {
     std::vector<std::string> list;
     for (std::size_t at = 0; at <= codings.size();) {
         const std::size_t comma = std::min(codings.find(',', at), codings.size());
@@ -681,6 +682,10 @@ inline std::string undoCodings(std::string body, const std::string& codings, con
         if (!coding.empty()) list.push_back(std::move(coding));
         at = comma + 1;
     }
+    return list;
+}
+inline std::string undoCodings(std::string body, const std::string& codings, const char* header) {
+    const std::vector<std::string> list = codingList(codings);
     for (auto coding = list.rbegin(); coding != list.rend(); ++coding) {
         if (*coding == "chunked" || *coding == "identity") continue;
         if (*coding != "gzip" && *coding != "x-gzip" && *coding != "deflate") break;
@@ -736,7 +741,13 @@ inline HttpResult parseHead(const std::string& head, const std::string& url) {
         const std::size_t eol = std::min(head.find("\r\n", at), head.size());
         const std::string line = head.substr(at, eol - at);
         const std::size_t colon = line.find(':');
-        if (colon != std::string::npos) {
+        if (!line.empty() && (line[0] == ' ' || line[0] == '\t') && !r.headers.empty()) {
+            // An obsolete line folding continues the value above; RFC 9112 section 5.2 has a client replace the
+            // fold with a space (the rest of the value would otherwise be lost).
+            auto& [name, value] = r.headers.back();
+            const std::string more = outsideText(trimmed(line), "the HTTP header '" + name + "' from " + url, 0);
+            if (!more.empty()) value += (value.empty() ? "" : " ") + more;
+        } else if (colon != std::string::npos) {
             std::string name = outsideText(line.substr(0, colon), "an HTTP header name from " + url, 0);
             std::string value = outsideText(trimmed(line.substr(colon + 1)), "the HTTP header '" + name + "' from " + url, 0);
             r.headers.emplace_back(std::move(name), std::move(value));
@@ -760,10 +771,13 @@ inline std::optional<uint64_t> contentLength(const HttpResult& r) {
     return length;
 }
 
-// The body as its framing delimits it. A body that is shorter than announced was cut on the way.
+// The body as its framing delimits it (RFC 9112 section 6.3). A Transfer-Encoding overrides a Content-Length: the
+// body is chunked if `chunked` is the last transfer coding, and otherwise ends with the connection. A body that is
+// shorter than announced was cut on the way.
 inline std::string frameBody(const HttpResult& r, std::string body, bool properlyClosed) {
-    if (asciiLower(r.header("transfer-encoding")).find("chunked") != std::string::npos) return dechunk(body);
-    const std::optional<uint64_t> length = contentLength(r);
+    const std::vector<std::string> transfer = codingList(r.header("transfer-encoding"));
+    if (!transfer.empty() && transfer.back() == "chunked") return dechunk(body);
+    const std::optional<uint64_t> length = transfer.empty() ? contentLength(r) : std::nullopt;
     if (length && body.size() < *length)
         throw KiritoError("HTTP response body: the connection closed after " + std::to_string(body.size()) + " of " +
                           std::to_string(*length) + " bytes");
@@ -805,8 +819,9 @@ struct Cookie {
     bool expired = false;      // the server deleted it
 };
 
-// Whether an Expires attribute ("Thu, 01 Jan 1970 00:00:00 GMT", in old servers "01-Jan-1970") is in the
-// past. A date that cannot be read is ignored, as RFC 6265 says.
+// Whether an Expires attribute ("Thu, 01 Jan 1970 00:00:00 GMT", in old servers "01-Jan-70") is in the
+// past. A date that cannot be read is ignored, as RFC 6265 says. Section 5.1.1 reads a year below 100 as
+// 19xx from 70 and 20xx below it, and ignores a year before 1601.
 inline bool isPastDate(std::string date) {
     std::replace(date.begin(), date.end(), '-', ' ');
     std::istringstream in(date);
@@ -814,8 +829,11 @@ inline bool isPastDate(std::string date) {
     std::tm t{};
     in >> std::get_time(&t, "%a, %d %b %Y %H:%M:%S");
     if (in.fail()) return false;
+    int fullYear = t.tm_year + 1900;
+    if (fullYear >= 0 && fullYear < 100) fullYear += fullYear < 70 ? 2000 : 1900;
+    if (fullYear < 1601) return false;
     using namespace std::chrono;
-    const sys_days day = year{t.tm_year + 1900} / (t.tm_mon + 1) / t.tm_mday;
+    const sys_days day = year{fullYear} / (t.tm_mon + 1) / t.tm_mday;
     // compared in seconds: a date far ahead does not fit in the nanoseconds of the clock
     return day + hours{t.tm_hour} + minutes{t.tm_min} + seconds{t.tm_sec} <= floor<seconds>(system_clock::now());
 }
@@ -1039,6 +1057,7 @@ public:
     Handle headersH{}, cookiesH{};  // Dicts (headers in original case; cookies name->value)
 
     void children(std::vector<Handle>& out) const override { out.push_back(headersH); out.push_back(cookiesH); }
+    std::size_t nativeBytes() const override { return reason.size() + url.size() + body.size(); }
     std::string str(StringifyCtx&) const override { return "<Response [" + std::to_string(status) + "]>"; }
     // The body as text; `content` gives its bytes as they are.
     std::string bodyText() const { return outsideText(body, "the HTTP response from " + url, 0); }
@@ -1050,15 +1069,20 @@ public:
         const Object& k = vm.arena().deref(keys[0]);
         if (k.kind() != ValueKind::String) throw KiritoError("Response index must be a String key");
         const std::string& name = static_cast<const StrVal&>(k).value();
+        if (auto value = field(vm, name)) return *value;
+        throw KiritoError("Response has no field '" + name + "'");
+    }
+    // The value of a data attribute, the one list behind both `r.name` and `r["name"]`.
+    std::optional<Handle> field(KiritoVM& vm, std::string_view name) const {
         if (name == "status" || name == "statuscode") return vm.makeInt(status);
         if (name == "reason") return vm.makeString(reason);
         if (name == "ok") return vm.makeBool(status >= 100 && status < 400);
         if (name == "url") return vm.makeString(url);
         if (name == "text" || name == "body") return vm.makeString(bodyText());
-        if (name == "content") return vm.alloc(std::make_unique<BytesVal>(body));
+        if (name == "content") return vm.alloc(std::make_unique<BytesVal>(body));   // the raw bytes
         if (name == "headers") return headersH;
         if (name == "cookies") return cookiesH;
-        throw KiritoError("Response has no field '" + name + "'");
+        return std::nullopt;
     }
 };
 
@@ -1761,14 +1785,7 @@ inline Handle SocketVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
 }
 
 inline Handle ResponseVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) {
-    if (name == "status" || name == "statuscode") return vm.makeInt(status);
-    if (name == "reason") return vm.makeString(reason);
-    if (name == "ok") return vm.makeBool(status >= 100 && status < 400);
-    if (name == "url") return vm.makeString(url);
-    if (name == "text" || name == "body") return vm.makeString(bodyText());
-    if (name == "content") return vm.alloc(std::make_unique<BytesVal>(body));  // raw bytes (Bytes)
-    if (name == "headers") return headersH;
-    if (name == "cookies") return cookiesH;
+    if (auto value = field(vm, name)) return *value;
     auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
         return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
     };

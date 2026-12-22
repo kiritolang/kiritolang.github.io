@@ -5,6 +5,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -153,6 +154,122 @@ int main() {
         const auto xz = tensor::luSolve(fz, Tensor<std::complex<double>>({2, 1}, {{1, 0}, {0, 0}}));
         const auto bz = tensor::matmul(zc, xz);
         CHECK(std::abs(bz.data[0] - std::complex<double>(1, 0)) < 1e-12 && std::abs(bz.data[1]) < 1e-12);
+    }
+
+    {   // sliceAxis / slicePicks from C++: the bounds are the resolved ones Kirito slicing produces, and others throw
+        // (C++ because these are the public engine API with no Kirito surface of their own; Kirito slicing clamps
+        // its bounds before it calls them). sliceAxis(t3, 0, 0, 10, 1) read past the buffer, and slicePicks with
+        // INT64 extremes overflowed a signed integer.
+        const Tensor<double> t3({3}, {1, 2, 3});
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, 0, 10, 1),
+                         "slice bounds out of range: start 0, stop 10, step 1 on an axis of length 3");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, -1, 2, 1), "slice bounds out of range");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, 3, -1, -1), "slice bounds out of range");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, 2, -2, -1), "slice bounds out of range");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, INT64_MIN, INT64_MAX, 1), "slice bounds out of range");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 0, 0, 3, 0), "slice step cannot be zero");
+        CHECK_THROWS_MSG(tensor::sliceAxis(t3, 1, 0, 1, 1), "slice axis out of range");
+        CHECK(tensor::sliceAxis(t3, 0, 0, 3, 1).data == std::vector<double>({1, 2, 3}));
+        CHECK(tensor::sliceAxis(t3, 0, 3, 0, 1).size() == 0);                        // stop behind start: empty
+        CHECK(tensor::sliceAxis(t3, 0, 2, -1, -1).data == std::vector<double>({3, 2, 1}));   // -1: before index 0
+        CHECK(tensor::sliceAxis(t3, 0, 2, -1, -2).data == std::vector<double>({3, 1}));
+        CHECK(tensor::sliceAxis(t3, 0, 1, 3, INT64_MAX).data == std::vector<double>({2}));
+        CHECK(tensor::sliceAxis(t3, 0, 2, -1, INT64_MIN).data == std::vector<double>({3}));
+        CHECK(tensor::flip(Tensor<double>({0}), 0).size() == 0);
+        CHECK(tensor::slicePicks(INT64_MIN, INT64_MIN + 3, 1) ==
+              std::vector<std::int64_t>({INT64_MIN, INT64_MIN + 1, INT64_MIN + 2}));
+        CHECK(tensor::slicePicks(INT64_MAX, INT64_MAX - 2, -1) ==
+              std::vector<std::int64_t>({INT64_MAX, INT64_MAX - 1}));
+        CHECK(tensor::slicePicks(INT64_MIN, INT64_MAX, INT64_MAX).size() == 3);
+        CHECK(tensor::slicePicks(INT64_MAX, INT64_MIN, INT64_MIN).size() == 2);
+        CHECK(tensor::slicePicks(5, 5, 1).empty() && tensor::slicePicks(5, 9, -1).empty());
+        CHECK_THROWS_MSG(tensor::slicePicks(INT64_MIN, INT64_MAX, 1), "Tensor too large");
+        CHECK_THROWS_MSG(tensor::slicePicks(0, 1, 0), "slice step cannot be zero");
+    // The rest of the documented engine surface, each against an independent loop: the contiguous kernels (any lane
+    // order for the elementwise ones, strict left-to-right folds for the order-sensitive ones, checked bit for bit on
+    // values where the order changes the rounding), the strided gather, isScalar, mapUnary, negate, prodAll,
+    // maxAbsElem, unravel and slicePicks.
+    {
+        namespace kn = tensor::kernels;
+        std::mt19937_64 rng(1223);
+        std::uniform_real_distribution<double> u(-1e6, 1e6);
+        for (std::size_t n : {0u, 1u, 7u, 64u}) {
+            std::vector<double> va(n), vb(n), vc(n), out(n, -1.0);
+            for (auto& x : va) x = u(rng);
+            for (auto& x : vb) x = u(rng);
+            for (auto& x : vc) x = u(rng);
+            kn::mapUnaryContig(va.data(), out.data(), n, [](double x) { return x * 3.0 - 1.0; });
+            for (std::size_t i = 0; i < n; ++i) CHECK(out[i] == va[i] * 3.0 - 1.0);
+            kn::ewiseBinaryContig(va.data(), vb.data(), out.data(), n, [](double x, double y) { return x / y; });
+            for (std::size_t i = 0; i < n; ++i) CHECK(out[i] == va[i] / vb[i]);
+            kn::ewiseTernaryContig(va.data(), vb.data(), vc.data(), out.data(), n,
+                                   [](double x, double y, double w) { return x * y + w; });
+            for (std::size_t i = 0; i < n; ++i) CHECK(out[i] == va[i] * vb[i] + vc[i]);
+            double sum = 0.5, dot = 0.0;
+            for (std::size_t i = 0; i < n; ++i) { sum = sum + va[i]; dot += va[i] * vb[i]; }
+            CHECK(kn::reduceContig(va.data(), n, [](double x, double y) { return x + y; }, 0.5) == sum);
+            CHECK(kn::dotContig(va.data(), vb.data(), n) == dot);
+        }
+        // A fold whose rounding depends on its order: 1e16 + 1 + 1 ... from the left loses every 1.
+        std::vector<double> big{1e16, 1.0, 1.0, 1.0, 1.0};
+        CHECK(kn::reduceContig(big.data(), big.size(), [](double x, double y) { return x + y; }, 0.0) == 1e16);
+        CHECK(kn::dotContig(big.data(), std::vector<double>(5, 1.0).data(), 5) == 1e16);
+        // reduceStrided over one column of a 3x4 row3-major block, with and without an identity.
+        std::vector<double> block(12);
+        for (std::size_t i = 0; i < 12; ++i) block[i] = static_cast<double>(i * i) - 20.0;
+        const auto add = [](double x, double y) { return x + y; };
+        const double zero = 0.0, ten = 10.0;
+        for (std::size_t col = 0; col < 4; ++col) {
+            const double want = block[col] + block[4 + col] + block[8 + col];
+            CHECK(kn::reduceStrided(block.data() + col, 3, 4, add, &zero) == want);
+            CHECK(kn::reduceStrided(block.data() + col, 3, 4, add, static_cast<const double*>(nullptr)) == want);
+            CHECK(kn::reduceStrided(block.data() + col, 3, 4, add, &ten) == 10.0 + want);
+        }
+        CHECK(kn::reduceStrided(block.data() + 2, 1, 4, add, static_cast<const double*>(nullptr)) == block[2]);   // one element: just the seed
+        // gatherStrided: the transpose of the 3x4 block (out shape 4x3, strides 1 and 4), then a reversed row3.
+        std::vector<double> t(12);
+        const std::size_t tshape[2] = {4, 3};
+        const std::ptrdiff_t tstride[2] = {1, 4};
+        kn::gatherStrided(block.data(), t.data(), 12, 2, tshape, tstride, 0);
+        for (std::size_t i = 0; i < 4; ++i)
+            for (std::size_t j = 0; j < 3; ++j) CHECK(t[i * 3 + j] == block[j * 4 + i]);
+        std::vector<double> rev(4);
+        const std::size_t rshape[1] = {4};
+        const std::ptrdiff_t rstride[1] = {-1};
+        kn::gatherStrided(block.data(), rev.data(), 4, 1, rshape, rstride, 7);   // row3 1, last to first
+        CHECK((rev == std::vector<double>{block[7], block[6], block[5], block[4]}));
+        std::vector<double> none;
+        kn::gatherStrided(block.data(), none.data(), 0, 1, rshape, rstride, 0);     // nothing to copy
+        // The tensor-level wrappers.
+        const Tensor<double> scalar(Shape{}, 2.5), row3({3}, {1.5, -4.0, 2.0});
+        CHECK(scalar.isScalar() && scalar.size() == 1 && !row3.isScalar());
+        CHECK((tensor::mapUnary(row3, [](double x) { return x * x; }).data == std::vector<double>{2.25, 16.0, 4.0}));
+        CHECK((tensor::negate(row3).data == std::vector<double>{-1.5, 4.0, -2.0}) && tensor::negate(row3).shape == row3.shape);
+        CHECK(tensor::prodAll(row3) == -12.0 && tensor::prodAll(Tensor<double>(Shape{0})) == 1.0);
+        CHECK(tensor::maxAbsElem(row3) == 4.0 && tensor::maxAbsElem(Tensor<double>(Shape{0})) == 0.0);
+        CHECK(tensor::maxAbsElem(Tensor<std::complex<double>>({2}, {{3, 4}, {1, 1}})) == 5.0);
+        CHECK(std::isnan(tensor::prodAll(Tensor<double>({2}, {qnan, 0.0}))));
+        // unravel inverts the row3-major linear index for every element of a 2x3x4 shape.
+        const Shape s234{2, 3, 4};
+        for (std::size_t lin = 0; lin < 24; ++lin) {
+            const Shape c = tensor::unravel(lin, s234);
+            CHECK(c.size() == 3 && c[0] * 12 + c[1] * 4 + c[2] == lin && c[0] < 2 && c[1] < 3 && c[2] < 4);
+        }
+        CHECK(tensor::unravel(0, Shape{}).empty());
+        // slicePicks: the indices of a resolved slice, checked against Python's range() semantics.
+        const auto picks = [](std::int64_t lo, std::int64_t hi, std::int64_t st) { return tensor::slicePicks(lo, hi, st); };
+        CHECK((picks(0, 5, 1) == std::vector<std::int64_t>{0, 1, 2, 3, 4}) && (picks(1, 8, 3) == std::vector<std::int64_t>{1, 4, 7}));
+        CHECK((picks(4, -1, -2) == std::vector<std::int64_t>{4, 2, 0}) && (picks(4, 0, -1) == std::vector<std::int64_t>{4, 3, 2, 1}));
+        CHECK(picks(3, 3, 1).empty() && picks(5, 2, 1).empty() && picks(2, 5, -1).empty());
+        CHECK((picks(0, 10, std::numeric_limits<std::int64_t>::max()) == std::vector<std::int64_t>{0}));
+        CHECK((picks(9, -1, std::numeric_limits<std::int64_t>::min()) == std::vector<std::int64_t>{9}));
+        for (std::int64_t lo = -1; lo <= 6; ++lo)
+            for (std::int64_t hi = -1; hi <= 6; ++hi)
+                for (std::int64_t st : {-3, -2, -1, 1, 2, 3}) {
+                    std::vector<std::int64_t> want;
+                    for (std::int64_t i = lo; st > 0 ? i < hi : i > hi; i += st) want.push_back(i);
+                    CHECK(picks(lo, hi, st) == want);
+                }
     }
 
     return RUN_TESTS();

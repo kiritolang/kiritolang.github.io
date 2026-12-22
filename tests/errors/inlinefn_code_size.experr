@@ -1,1 +1,2 @@
 the call it is inlined into has grown to more than 20000 instructions — use Function
+cannot inline InlineFunction 'f0'

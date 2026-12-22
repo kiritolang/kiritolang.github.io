@@ -54,10 +54,15 @@ check_error() {
     err="${err//$'\r'/}"
     # A reported error exits 1; a crash or sanitizer abort after the right text is not a pass.
     [ "$rc" -eq 1 ] || { echo "  FAIL(err)  $s (exit $rc, expected 1)"; return; }
+    local checked=0
     while IFS= read -r n || [ -n "$n" ]; do
         n="${n%$'\r'}"
+        [ -n "$n" ] || continue
+        checked=$((checked + 1))
         case "$err" in *"$n"*) ;; *) echo "  FAIL(err)  $s (no '$n')"; return ;; esac
     done < "${s%.ki}.experr"
+    # As in run_ki_error.cmake: an .experr without text would let any failure pass.
+    [ "$checked" -gt 0 ] || echo "  FAIL(err)  $s (${s%.ki}.experr lists no expected text)"
 }
 export -f check_golden check_error
 

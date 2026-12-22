@@ -1,0 +1,14 @@
+# Source of a deserialized function that does not compile fails the loads call itself, with its traceback; the
+# position inside the source is not reported.
+var io = import("io")
+var serialize = import("serialize")
+var f = Function(x): return x + 1
+var blob = serialize.dumps(f)
+var bad = blob.replace("x + 1", "x +*1")
+try:
+    discard serialize.loads(bad)
+catch as e:
+    io.print(e)
+var g = Function():
+    return serialize.loads(bad)
+g()

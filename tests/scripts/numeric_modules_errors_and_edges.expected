@@ -56,8 +56,8 @@ big Bool -> 1
 toint 2**63 !! toint: value does not fit in a native Integer
 toint MIN -> -9223372036854775808
 toint below MIN !! toint: value does not fit in a native Integer
-big + Float !! BigInt arithmetic expects a BigInt or Integer
-big < Float !! BigInt arithmetic expects a BigInt or Integer
+big + Float !! type 'BigInt' does not support the binary operator '+' with 'Float'
+big < Float !! type 'BigInt' does not support the binary operator '<' with 'Float'
 Integer < big !! type 'Integer' does not support the binary operator '<' with 'BigInt'
 big == 5.0 -> True
 5 == big -> True
@@ -199,6 +199,7 @@ atan(i) !! atan: math domain error (atan of ±i)
 atanh(-1) !! atanh: math domain error (atanh of ±1)
 log10(0) !! log10: math domain error (logarithm of zero)
 Complex _setstate_ !! Complex _setstate_: malformed state
+Complex _setstate_ on a value !! Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)
 ComplexMatrix _setstate_ !! ComplexMatrix _setstate_: malformed state
 ComplexMatrix inverse non-square !! inverse requires a square ComplexMatrix
 ComplexMatrix trace non-square !! trace requires a square ComplexMatrix

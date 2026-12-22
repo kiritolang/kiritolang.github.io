@@ -25,7 +25,9 @@ The other values have a `type()` too: `Function` (a `Function(...)` literal, a b
 `Module`, a class and its instances (the class name), `Super` (what `self._super_()` returns), `Slice` and
 `Ellipsis` (see
 [indexing](#basic-indexing-and-slicing)), and the iterators `range`, `map`, `filter`, `zip`, `enumerate` and
-`iterator` (from [`iter`](builtins.html#sym-iter)). A function, module or class is equal only to itself, and
+`iterator` (from [`iter`](builtins.html#sym-iter)), which the pseudo-type `Iterator` names together (the return type
+`inspect` shows for them; `isinstance(x, "Iterator")`, an annotation `x: Iterator` and `catch "Iterator"` accept any
+of the six). A function, module or class is equal only to itself, and
 of all these only Ellipsis (and an [instance that opts in](#hashability-set-dict-keys)) is hashable.
 
 Each type's constructor (e.g. `Integer(x)`, `List(iter)`) is a built-in function — see
@@ -361,6 +363,9 @@ var s = slice(1, 8, 2)              # same as the a:b:c that appears in x[1:8:2]
 io.print(s.start, s.stop, s.step)   # => 1 8 2
 io.print(slice(None, 5, None).indices(3))   # => [0, 3, 1]  (clamped to a length)
 ```
+
+A Slice prints as `slice(start, stop, step)`, its bounds shown as a List shows its elements (a String quoted:
+`slice('a', None, None)`).
 
 `s.indices(length)` resolves the (possibly open or negative) bounds against a concrete `length`,
 clamping them to the sequence, and returns `[start, stop, step]` ready to drive a loop. A `step`

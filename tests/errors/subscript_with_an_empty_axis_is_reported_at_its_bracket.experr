@@ -1,0 +1,1 @@
+subscript_with_an_empty_axis_is_reported_at_its_bracket.ki:3:13: error: expected an index or slice inside '[ ]'

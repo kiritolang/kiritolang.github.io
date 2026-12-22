@@ -1,0 +1,11 @@
+# A deserialization compile error that was caught leaves nothing behind: the next error has its own traceback.
+var io = import("io")
+var serialize = import("serialize")
+var f = Function(x): return x + 1
+var bad = serialize.dumps(f).replace("x + 1", "x +*1")
+try:
+    discard serialize.loads(bad)
+catch as e:
+    io.print(e)
+var h = Function(): return [1][5]
+h()

@@ -1,0 +1,28 @@
+# Sign-aware zero padding (the 0 flag without an alignment) is a number's. Any other value - a String, a Bool, None,
+# a List, a Dict, an instance - refuses it, and so does a number shown as text (type `s`); the message names the
+# flag and the type. It said "'=' alignment not allowed" for "05", where no '=' was written. An explicit '=' keeps
+# its own message; with another alignment ("<05") or an explicit 0 fill ("0<5") text pads with zeros.
+var io = import("io")
+class Thing:
+    var _str_ = Function(self):
+        return "thing"
+var t = Function(v, spec):
+    try:
+        io.print(spec, "[" + format(v, spec) + "]")
+    catch as e:
+        io.print(spec, e)
+for v in ["ab", True, None, [1], {"k": 1}, Thing()]:
+    for spec in ["05", "0", "<05", ">05", "^05", "05s", "+05", "=05", "0<5", "*^6"]:
+        t(v, spec)
+# Numbers keep zero padding; a number formatted as text refuses it.
+for spec in ["05", "<05", ">05", "^05", "=05", "+05", "08,", "08.2f", "05x", "#06b", "0<5"]:
+    t(-42, spec)
+t(3.5, "07.2f")
+t(3.5, "05s")
+t(3.5, "<05s")
+t(7, "05s")
+io.print(f"{'ab':0<5}|{7:05}|{-0.5:+07.2f}")
+try:
+    io.print(f"{'ab':05}")
+catch as e:
+    io.print(e)

@@ -1,0 +1,2 @@
+bool_dunder_error_in_elif_is_located_at_the_if.ki:5:1: error: 'B'._bool_ must return a Bool, got 'String'
+line 5, in <module>

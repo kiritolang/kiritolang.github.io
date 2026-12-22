@@ -50,13 +50,27 @@ public:
 
     MatchVal(Handle subj, std::vector<int> sl, int ng, std::vector<std::string> nm,
              fum::unordered_map<std::string, int> n2g)
-        : subject(subj), slots(std::move(sl)), numGroups(ng), names(std::move(nm)), nameToGroup(std::move(n2g)) {}
+        : subject(subj), slots(std::move(sl)), numGroups(ng), names(std::move(nm)), nameToGroup(std::move(n2g)),
+          payload_(groupBytes()) {}
+
+    // Counted once: a Match is never changed (nativeBytes must be O(1)).
+    std::size_t nativeBytes() const override { return payload_; }
 
     void children(std::vector<Handle>& out) const override { out.push_back(subject); }
     std::string str(StringifyCtx&) const override {
         return "<Match span=(" + std::to_string(slots[0]) + ", " + std::to_string(slots[1]) + ")>";
     }
 
+private:
+    std::size_t groupBytes() const {
+        std::size_t n = slots.capacity() * sizeof(int) + names.capacity() * sizeof(std::string);
+        for (const std::string& name : names)   // a named group is also a key of nameToGroup
+            n += name.empty() ? 0 : 2 * name.size() + sizeof(std::string) + sizeof(int);
+        return n;
+    }
+    std::size_t payload_;
+
+public:
     // Resolve a group key (Integer index or String name) to a group number; throws on a bad key.
     int groupOf(KiritoVM& vm, Handle key) const {
         const Object& o = vm.arena().deref(key);
@@ -288,10 +302,23 @@ public:
     reng::Program prog;
     std::string pattern;
 
-    RegexVal(reng::Program p, std::string pat) : prog(std::move(p)), pattern(std::move(pat)) {}
+    RegexVal(reng::Program p, std::string pat)
+        : prog(std::move(p)), pattern(std::move(pat)), payload_(programBytes(prog) + pattern.size()) {}
+
+    // The compiled program is never changed, so its size is counted once (nativeBytes must be O(1)).
+    std::size_t nativeBytes() const override { return payload_; }
 
     std::string str(StringifyCtx&) const override { return "<Regex /" + pattern + "/>"; }
 
+private:
+    static std::size_t programBytes(const reng::Program& p) {
+        std::size_t n = p.insts.capacity() * sizeof(reng::Inst) + p.classes.capacity() * sizeof(reng::CharClass);
+        for (const reng::CharClass& c : p.classes) n += c.ranges.capacity() * sizeof(c.ranges[0]);
+        return n;
+    }
+    std::size_t payload_;
+
+public:
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
         auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
             return makeMethod(vm, nm, std::move(params), std::move(fn), std::vector<Handle>{self});
@@ -365,6 +392,8 @@ public:
                 Handle repl = args.at(0).handle();
                 std::string s = args.at(1).asStringRef("sub string");
                 int64_t count = (a.size() > 2) ? args[2].asInt("count") : 0;
+                if (count < 0)
+                    throw KiritoError("sub: count must be >= 0 (0 replaces every match), got " + std::to_string(count));
                 auto text = reng::toCodepoints(s);
                 auto starts = utf8Starts(s);
                 const Object& ro = vm.arena().deref(repl);
@@ -402,6 +431,9 @@ public:
                 Args args(vm, a, "split");
                 std::string s = args.at(0).asStringRef("split");
                 int64_t maxsplit = (a.size() > 1) ? args[1].asInt("maxsplit") : 0;
+                if (maxsplit < 0)
+                    throw KiritoError("split: maxsplit must be >= 0 (0 splits at every match), got " +
+                                      std::to_string(maxsplit));
                 auto text = reng::toCodepoints(s);
                 auto starts = utf8Starts(s);
                 List out(vm);

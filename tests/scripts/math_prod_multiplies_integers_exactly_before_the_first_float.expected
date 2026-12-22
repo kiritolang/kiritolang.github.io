@@ -1,0 +1,16 @@
+[2**53 + 1, 3, 1.0] True True
+the same as the * fold True True
+[3, 2**53 + 1, 0.5] True True
+[2**53 + 1, 1.0, 3] True True
+start 2**53 + 2.0 True True
+[10**10, 10**10, 1.0] True True
+[-1, 0, 1.0] is +0.0 True True
+[0, -1, 2.5] is +0.0 True True
+[-1, 0.0] is -0.0 True True
+[-1] start 0.0 is -0.0 True True
+[] start -0.0 True True
+[2**62, 4, 0.5] True True
+[-(2**62), 2, 1.0] True True
+[2**62, 4, 0, 0.5] True True
+-9223372036854775808
+prod result too large for Integer

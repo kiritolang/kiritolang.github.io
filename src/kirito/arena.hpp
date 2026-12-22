@@ -63,6 +63,13 @@ public:
     bool holds(Handle h) const {
         return h.slot < slots_.size() && slots_[h.slot].occupied && slots_[h.slot].generation == h.generation;
     }
+    // `h` itself, once it names a live object here. Every public API that STORES a Handle an embedder hands in (into a
+    // List, Dict or Set, an instance attribute, a global, a module member) checks it with this: a stored empty or stale
+    // handle would otherwise fail only at its first use, far from the mistake. `op` names the C++ operation. O(1).
+    Handle requireLive(Handle h, const char* op) const {
+        if (!holds(h)) throw KiritoError(std::string(op) + ": the Handle is empty or stale");
+        return h;
+    }
 
     // Per-VM random seed for Dict/Set bucket placement (HashDoS defence — see hashmix.hpp / Object::
     // bucketHash). Drawn once from the OS CSPRNG at construction, so every VM (and worker VM) disperses

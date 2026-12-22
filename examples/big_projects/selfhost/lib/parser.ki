@@ -145,7 +145,6 @@ class Parser:
                 items.append(self.targetElement())
             target = {"k": "tuple", "items": items}
         if self.atOp("=") and not self.justClosed():
-            self.checkTarget(target)
             discard self.advance()
             var value = self.valueSequence()
             self.endStatement()
@@ -162,16 +161,6 @@ class Parser:
         if self.eatOp("*"):
             return {"k": "star", "e": self.expression(), "at": start}
         return self.expression()
-    var checkTarget = Function(self, target):
-        if target["k"] == "tuple":
-            if len(List(filter(Function(item): return item["k"] == "star", target["items"]))) > 1:
-                self.fail("two starred targets in assignment")
-            for item in target["items"]:
-                self.checkTarget(item["e"] if item["k"] == "star" else item)
-        elif target["k"] == "star":
-            self.checkTarget(target["e"])
-        elif target["k"] not in ASSIGNABLE:
-            self.fail("invalid assignment target")
 
     # `e`, or `e, e, ...` packed into a List.
     var valueSequence = Function(self):
@@ -190,7 +179,7 @@ class Parser:
         return {"k": "list", "items": items}
     var rejectInlineFunction = Function(self, node):
         if node["k"] == "func" and node["inlinebody"]:
-            self.fail("an inline function cannot be comma-packed here (its trailing comma is ambiguous); " + "use an indented block body, or wrap it in a List with [ ]")
+            self.fail("an inline function cannot be comma-packed here (its trailing comma is ambiguous); " + "use an indented block body, or wrap it in a List with [ ]", node)
 
     # A `var` / `for` target: names, at most one starred. A trailing comma after one name still unpacks.
     var nameTargets = Function(self, what):
@@ -198,9 +187,10 @@ class Parser:
         var starred = False
         var unpacks = False
         while True:
-            if self.eatOp("*"):
+            if self.atOp("*"):
                 if starred:
                     self.fail("two starred targets in assignment")
+                discard self.advance()
                 starred = True
                 var starAt = self.tok
                 items.append({"k": "star", "e": {"k": "name", "v": self.expectName(what), "line": starAt["line"], "col": starAt["col"]}})
@@ -353,26 +343,27 @@ class Parser:
         var value = self.orExpression()
         if not self.atKw("if") or self.justClosed():
             return value
-        discard self.advance()
+        var sign = self.advance()
         var cond = self.orExpression()
         if not self.eatKw("else"):
             self.fail("expected 'else' in a conditional expression")
-        return {"k": "cond", "then": value, "cond": cond, "orelse": self.expression()}
+        return {"k": "cond", "then": value, "cond": cond, "orelse": self.expression(), "line": sign["line"], "col": sign["col"]}
     var orExpression = Function(self):
         var left = self.andExpression()
         while self.atKw("or") and not self.justClosed():
-            discard self.advance()
-            left = {"k": "logical", "op": "or", "l": left, "r": self.andExpression()}
+            var sign = self.advance()
+            left = {"k": "logical", "op": "or", "l": left, "r": self.andExpression(), "line": sign["line"], "col": sign["col"]}
         return left
     var andExpression = Function(self):
         var left = self.notExpression()
         while self.atKw("and") and not self.justClosed():
-            discard self.advance()
-            left = {"k": "logical", "op": "and", "l": left, "r": self.notExpression()}
+            var sign = self.advance()
+            left = {"k": "logical", "op": "and", "l": left, "r": self.notExpression(), "line": sign["line"], "col": sign["col"]}
         return left
     var notExpression = Function(self):
-        if self.eatKw("not"):
-            return {"k": "unary", "op": "not", "e": self.notExpression()}
+        if self.atKw("not"):
+            var sign = self.advance()
+            return {"k": "unary", "op": "not", "e": self.notExpression(), "line": sign["line"], "col": sign["col"]}
         return self.comparison()
     # The comparison operator at the cursor, or "".
     var comparisonAhead = Function(self):
@@ -455,9 +446,10 @@ class Parser:
             if self.tok["t"] == "name" and self.toks[self.i + 1]["t"] == "op" and self.toks[self.i + 1]["v"] == "=":
                 name = self.advance()["v"]
                 discard self.advance()
-            args.append([name, self.expression()])
-            if name == None and len(args) > 1 and args[-2][0] != None:
-                self.fail("positional argument follows keyword argument", start)
+            var value = self.expression()
+            args.append([name, value])
+            if name == None and len(args) > 1 and args[-2][0] != None:     # at the argument's own operation, as natively
+                self.fail("positional argument follows keyword argument", value if "col" in value else start)
             if not self.eatOp(","):
                 break
         self.expectOp(")", "')' to close the call")
@@ -465,21 +457,21 @@ class Parser:
     var subscript = Function(self, obj):
         var opening = self.advance()
         if self.atOp("]"):
-            self.fail("expected an index expression inside '[ ]'")
-        var keys = [self.subscriptElement()]
+            self.fail("expected an index expression inside '[ ]'", opening)
+        var keys = [self.subscriptElement(opening)]
         while self.eatOp(",") and not self.atOp("]"):     # one trailing comma: `x[i,]` is `x[i]`
-            keys.append(self.subscriptElement())
+            keys.append(self.subscriptElement(opening))
         self.expectOp("]", "']' to close the index")
         if len(keys) == 1 and keys[0]["k"] == "sliceval":
             return {"k": "slice", "obj": obj, "key": keys[0], "line": opening["line"], "col": opening["col"]}
         return {"k": "index", "obj": obj, "keys": keys, "line": opening["line"], "col": opening["col"]}
-    # One axis: an index expression, or start:stop:step.
-    var subscriptElement = Function(self):
+    # One axis: an index expression, or start:stop:step. A missing one is reported at the `[`, as natively.
+    var subscriptElement = Function(self, opening):
         var absent = Function(): return self.atOp(":") or self.atOp("]") or self.atOp(",")
         var start = None if absent() else self.expression()
         if not self.eatOp(":"):
             if start == None:
-                self.fail("expected an index or slice inside '[ ]'")
+                self.fail("expected an index or slice inside '[ ]'", opening)
             return start
         var stop = None if absent() else self.expression()
         var step = None if not self.eatOp(":") or absent() else self.expression()
@@ -495,7 +487,7 @@ class Parser:
             self.fail("integer literal " + self.source[t["pos"]:t["end"]] + " is out of the Integer range (largest 9223372036854775807)")
         if kind == "int" or kind == "float" or kind == "str":
             discard self.advance()
-            return {"k": "const", "v": t["v"]}
+            return {"k": "const", "v": t["v"], "line": t["line"], "col": t["col"]}
         if kind == "fstr":
             if t["fault"] != None:
                 throw t["fault"]
@@ -504,7 +496,7 @@ class Parser:
         if kind == "kw":
             if t["v"] in CONSTANTS:
                 discard self.advance()
-                return {"k": "const", "v": CONSTANTS[t["v"]]}
+                return {"k": "const", "v": CONSTANTS[t["v"]], "line": t["line"], "col": t["col"]}
             if t["v"] == "Function" or t["v"] == "InlineFunction":
                 return self.function()
         elif kind == "op":
@@ -515,7 +507,8 @@ class Parser:
                 return inner
             if t["v"] == "[":
                 discard self.advance()
-                return {"k": "list", "items": self.bracketed(Function(): return self.elements("]", "']' to close the list"))}
+                return {"k": "list", "items": self.bracketed(Function(): return self.elements("]", "']' to close the list")),
+                        "line": t["line"], "col": t["col"]}
             if t["v"] == "{":
                 return self.bracketed(self.braces)
             if t["v"] == "...":
@@ -530,23 +523,26 @@ class Parser:
                 break
         self.expectOp(closer, what)
         return items
+    # A Dict or Set literal is located at its `{`, where an unusable key or element is reported.
     var braces = Function(self):
-        discard self.advance()
+        var opening = self.advance()
         if self.eatOp("}"):
             return {"k": "dict", "pairs": []}
         var first = self.expression()
         if not self.eatOp(":"):
+            var items = [first]
             if self.eatOp(","):
-                return {"k": "set", "items": [first] + self.elements("}", "'}' to close the set")}
-            self.expectOp("}", "'}' to close the set")
-            return {"k": "set", "items": [first]}
+                items = items + self.elements("}", "'}' to close the set")
+            else:
+                self.expectOp("}", "'}' to close the set")
+            return {"k": "set", "items": items, "line": opening["line"], "col": opening["col"]}
         var pairs = [[first, self.expression()]]
         while self.eatOp(",") and not self.atOp("}"):
             var key = self.expression()
             self.expectOp(":", "':' in dict entry")
             pairs.append([key, self.expression()])
         self.expectOp("}", "'}' to close the dict")
-        return {"k": "dict", "pairs": pairs}
+        return {"k": "dict", "pairs": pairs, "line": opening["line"], "col": opening["col"]}
     var fstring = Function(self, t):
         var parts = []
         for part in t["v"]:
@@ -570,7 +566,7 @@ class Parser:
                 var hole = body[0]["e"]
                 relocate(hole, part["line"], part["col"])
                 parts.append({"e": hole, "spec": part["spec"]})
-        return {"k": "fstr", "parts": parts}
+        return {"k": "fstr", "parts": parts, "line": t["line"], "col": t["col"]}   # where formatting fails
 
     # ---- functions ----
     var typeName = Function(self, what):
@@ -580,10 +576,11 @@ class Parser:
         return self.expectName(what)
     # The type names of an annotation: one, or a bracketed union.
     var annotation = Function(self, what):
+        var opening = self.tok
         if not self.eatOp("["):
             return [self.typeName(what)]
         if self.atOp("]"):
-            self.fail("a type annotation must name at least one type")
+            self.fail("a type annotation must name at least one type", opening)
         var names = []
         while True:
             var name = self.typeName("a type name inside the union")
@@ -635,7 +632,14 @@ class Parser:
         return {"k": "func", "name": "", "line": line, "col": col, "params": params, "ret": ret, "body": body, "inlinebody": inline,
                 "mustinline": must, "source": "(" + source + ")" if inline else source}
     # An inline body is one restricted statement; it leaves the terminator to the enclosing context.
+    # Like every statement, it records where it starts.
     var inlineStatement = Function(self):
+        var start = self.tok
+        var node = self.unmarkedInlineStatement()
+        node["line"] = start["line"]
+        node["col"] = start["col"]
+        return node
+    var unmarkedInlineStatement = Function(self):
         var t = self.tok
         if t["t"] == "kw":
             if t["v"] == "return":
@@ -654,11 +658,9 @@ class Parser:
                 return {"k": "pass"}
         var target = self.expression()
         if self.eatOp("="):
-            self.checkTarget(target)
             return {"k": "assign", "target": target, "e": self.expression()}
         return {"k": "expr", "e": target}
 
-var ASSIGNABLE = Set(["name", "index", "slice", "member"])
 var CONSTANTS = {"True": True, "False": False, "None": None}
 var STATEMENTS = {
     "var": Function(p): return p.varStatement(),
@@ -684,5 +686,14 @@ var labelFunction = Function(name, value):
         value["name"] = name
 
 # source text -> List of statement nodes
+# A guest nesting level costs several host calls, so a deep expression exhausts the host's call limit long before
+# the native bound of 2000 levels: it is reported as natively, at the token the parser had reached (natively the
+# token at level 2001).
 var parseProgram = Function(source):
-    return Parser(source, lexer.tokenize(source)).program()
+    var parser = Parser(source, lexer.tokenize(source))
+    try:
+        return parser.program()
+    catch String as e:
+        if e != "maximum recursion depth exceeded":
+            throw e
+        throw lexer.SyntaxFault(parser.tok["line"], parser.tok["col"], "expression nested too deeply")

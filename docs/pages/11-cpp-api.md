@@ -349,6 +349,13 @@ handle with an old generation throws `KiritoError("dangling handle (stale genera
 returning a wrong value. If you see this error, the fix is always the same: root the handle across the
 allocating call that reclaimed it (see [the rooting rule](#the-rooting-rule)).
 
+A call that stores a `Handle` you pass, or hands it on, checks it first, so the mistake shows where it is made:
+`List::push` / `List::set`, `Dict::set`, `Set::add`, `Value::setAttr`, the `List` / `Dict` / `Set` constructors,
+`Value::call({...})`, `registerGlobal`, `registerClass` and `ModuleBuilder::value` throw `<operation>: the Handle is
+empty or stale` for `Handle{}` or a collected handle, and store nothing. `vm.arena().requireLive(h, "op")` is that
+check, for your own code. The raw classes (`ListVal::append`, `DictVal::set`, `ModuleValue::setMember`, …) do not
+check.
+
 ### The collector
 
 Kirito's GC is a **non-moving generational mark-sweep**. New values are *young*; a cheap **minor** collection
@@ -750,7 +757,10 @@ deferred holder that materialises into a `Handle` (via `vm.makeInt` / `makeStrin
 through for an existing `Value`/`Handle`) inside the constructor, which does have the VM. That is why
 `{1, "a", 3.14, someValue}` type-checks with mixed element types. A `Handle` or `Value` in the list is rooted before
 the first element is made, so one handle fresh from `vm.makeString(...)` may stand anywhere in it. Two such calls in
-one list are not safe: C++ evaluates both before the constructor runs, and the second may collect the first.
+one list are not safe: C++ evaluates both before the constructor runs, and the second may collect the first. The same
+goes for the arguments of any call: in `d.set(String(vm, "k"), vm.makeString("v"))` C++ may make the raw handle
+first and then the `String`, whose allocation collects it. Make the other argument first (`String key(vm, "k");
+d.set(key, vm.makeString("v"));`) or root the handle.
 
 Integers are converted to `int64_t`: an unsigned value above 2⁶³ - 1 throws `KiritoError` (`integer overflow`)
 instead of becoming a negative `Integer`.
@@ -884,7 +894,8 @@ int first = b[0];
 #### `List`
 
 Ordered, mutable sequence. `xs[i]` reads (negatives from the end), `push`/`pop` mutate, range-for
-iterates. The loop walks the live list, so don't change its length inside; loop over `xs.items()` instead.
+iterates. The loop walks the live list: it checks the length at every step, so an element appended in the body is
+visited and a list that gets shorter ends the loop. To walk a fixed, rooted snapshot, loop over `xs.items()`.
 
 ```cpp
 class List : public Value {
@@ -1160,7 +1171,8 @@ Each constructor throws for an empty callable (a default-constructed or moved-fr
 
 `captures` is an auxiliary root vector so a bound-method closure's captured handles stay GC-alive
 for the function's lifetime — the mechanism `makeMethod` uses to bind `self` (see
-[Section 8](#8-extending-adding-a-value-type)).
+[Section 8](#8-extending-adding-a-value-type)). The function traces them only once `vm.alloc` has stored it, so
+root a capture that nothing else holds across that call, as you root a default; `makeMethod` does this itself.
 
 Full class details (`bindArgs`, the read-only surface, `NativeFn`/`NativeFnKw` typedefs,
 `NativeParam` struct) are in [Section 14](#14-functions-native).
@@ -1373,7 +1385,8 @@ a call with fewer, positional or by keyword, throws `<name>() missing required a
 may index `a[0]` … `a[minArgs - 1]` without a check; check any later slot with `Args` before you index it. More
 positional arguments than `params` throw, unless `arity` is `Arity::Variadic`. A variadic method missing a slot
 that has no name in `params` says `<name>() takes at least <minArgs> positional argument(s) but <m> given`.
-`captures` keeps `self` (and other handles the closure uses) alive as long as the method object.
+`captures` keeps `self` (and other handles the closure uses) alive as long as the method object; `makeMethod` roots
+them while it allocates the method, so a capture made just for it (`{self, vm.makeString("...")}`) is safe.
 
 The binding itself is `bindKeywordSlots(vm, name, params, minArgs, positional, named) → std::vector<Handle>`,
 for a type whose own `callKw` takes keyword arguments (a `bits` type binds `value` with it); it throws as above
@@ -2266,6 +2279,7 @@ public:
     Object&       deref(Handle h);               // throws "dangling handle (...)" on a bad handle
     const Object& deref(Handle h) const;
     bool          holds(Handle h) const;         // whether deref(h) would succeed: h names a live object here
+    Handle        requireLive(Handle h, const char* op) const;   // h, or throws "<op>: the Handle is empty or stale"
     std::size_t   liveCount() const;
     std::size_t   youngCount() const;
     std::size_t   capacity() const;              // slots allocated so far; never shrinks
@@ -2314,7 +2328,8 @@ enum class WaitResult { Ok, TimedOut, Closed, Aborted, Reentrant, Broken };
 ```
 
 Every blocking operation returns a `WaitResult`; the `parallel` module turns it into an exception. `timeout` is a
-`std::optional<double>` in seconds.
+`std::optional<double>` in seconds: `nullopt` or `+inf` waits without limit, `0` polls, and NaN or a negative value
+throws `parallel: timeout must be >= 0 (use None to wait forever)` before the operation changes anything.
 
 - **`ConcurrentQueue`** — `put(blob, block, timeout)`, `get(block, timeout, out)`, `close()`, `closed()`, `size()`,
   `empty()`, `full()`. It carries `dump` blobs. After `close()`, `put` returns `Closed`, and `get` first drains the
@@ -2528,6 +2543,12 @@ most 64 dimensions (`kMaxRank`) and 67,108,864 elements (`kMaxElems`); a larger 
 Kirito `Tensor` value is a `TensorVal` (`stdlib_tensor.hpp`) whose `store` is a
 `std::variant<Tensor<double>, Tensor<cdouble>>`.
 
+`sliceAxis(t, axis, start, stop, step)` takes resolved bounds, as Kirito's slicing produces them after clamping:
+for a positive `step` `0 ≤ start, stop ≤ len`, for a negative one `-1 ≤ start, stop ≤ len − 1` (`-1` is before the
+first element); `stop` is exclusive. Other bounds throw `slice bounds out of range: …`, and a zero `step` throws.
+`slicePicks(start, stop, step)` lists the indices of such a walk for any `int64` bounds, without overflow; more
+than `kMaxElems` of them throw.
+
 `solve` factorizes with partial pivoting, O(n³) once and O(n²) for each right-hand side. Its two halves are public:
 `luFactor(a)` returns an `LU<T>` (its `singular` flag set for a singular matrix), and `luSolve(lu, b)` solves for
 each column of `b`. They check nothing: `a` must be square and 2-D, `lu` not singular, and `b` 2-D with `lu.n`
@@ -2612,7 +2633,7 @@ names you use (`using kirito::Value;`).
   `ProbeScope`, `InlineSite`, `IntegerOpResult`, `BindingSites`, `NameBindings`
 - **Standard library**: `DateTime`, `DateFormatter`, `BytesIO`, `IoStream`, `StdStream`, `RandomState`, `NoGradCtx`,
   `TensorGradMode`, `RegexCache`, `TensorGradNode`, `MathOp`, `Flow`, `cdouble`, `HttpOptions`, `HttpOptionSpec`, `Multipart`,
-  `TextPairs`, `TempDirectoryCandidate`
+  `TextPairs`, `TempDirectoryCandidate`, `WaitArgs`
 - **Every name that ends in** `Val`, `Value`, `Module` or `LazyIterator`: `StrVal`, `MatrixVal`, `SocketVal`,
   `EnvValue`, `MathModule`, `MapLazyIterator`, …
 - **Namespaces**: `ast`, `tensor`, `hashing`, `hashmix`, `deflate`, `kimod`, `pool`, `wide`, `detail`, `net`, `json`, `mat`,

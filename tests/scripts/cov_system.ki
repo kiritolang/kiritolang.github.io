@@ -190,7 +190,10 @@ assert "whence must be 0" in emsg(Function(): return sk.seek(0, 3))
 assert "whence must be 0" in emsg(Function(): return sk.seek(0, -1))
 sk.close()
 var ri = io.open(p, "r")
-assert "read expected Integer" in emsg(Function(): return ri.read(None))           # File.read requires Integer
+var whole = ri.read(None)                                                   # File.read(None) reads the rest
+discard ri.seek(0)
+assert ri.read() == whole
+assert "read expected Integer" in emsg(Function(): return ri.read(1.5))            # any other non-Integer throws
 ri.close()
 
 # ============================================================================

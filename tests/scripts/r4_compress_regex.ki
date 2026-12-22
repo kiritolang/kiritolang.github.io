@@ -278,7 +278,7 @@ assertEq(re.sub("\\d+", "[\\g<0>]", "x 12 y"), "x [12] y", "sub \\g<0> is the wh
 assertEq(re.sub("a", "\\\\", "a"), "\\", "sub \\\\ is a literal backslash")
 assertEq(re.sub("a", "X", "aaaa", 2), "XXaa", "sub count limit")
 assertEq(re.sub("a", "X", "aa", 10), "XX", "sub count above the match total replaces all")
-assertEq(re.sub("a", "X", "aaa", -1), "XXX", "sub with a non-positive count replaces all")
+raisesWith(Function(): return re.sub("a", "X", "aaa", -1), "count must be >= 0", "sub with a negative count throws")
 assertEq(re.sub("", "-", "ab"), "-a-b-", "sub on an empty pattern inserts between every position")
 var doubler = Function(mm): return mm.group() + mm.group()
 assertEq(re.sub("\\d", doubler, "a1b2"), "a11b22", "sub with a callable replacement")

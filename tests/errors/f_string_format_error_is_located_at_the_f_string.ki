@@ -1,0 +1,4 @@
+# A field that cannot be formatted with its spec is reported at the f-string (natively the whole f-string is one
+# operation), not at the statement.
+var x = True
+var a = [1,  f"ab{x:f} {x}"]

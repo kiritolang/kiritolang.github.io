@@ -1,0 +1,17 @@
+sub 0 XXX XXX
+split 0 ['b', 'b'] ['b', 'b']
+sub 1 Xaa Xaa
+split 1 ['b', 'b'] ['b', 'b']
+sub 2 XXa XXa
+split 2 ['b', 'b'] ['b', 'b']
+sub 9223372036854775807 XXX XXX
+split 9223372036854775807 ['b', 'b'] ['b', 'b']
+sub -1 error: sub: count must be >= 0 (0 replaces every match), got -1 error: sub: count must be >= 0 (0 replaces every match), got -1
+split -1 error: split: maxsplit must be >= 0 (0 splits at every match), got -1 error: split: maxsplit must be >= 0 (0 splits at every match), got -1
+sub -9223372036854775808 error: sub: count must be >= 0 (0 replaces every match), got -9223372036854775808 error: sub: count must be >= 0 (0 replaces every match), got -9223372036854775808
+split -9223372036854775808 error: split: maxsplit must be >= 0 (0 splits at every match), got -9223372036854775808 error: split: maxsplit must be >= 0 (0 splits at every match), got -9223372036854775808
+keyword error: sub: count must be >= 0 (0 replaces every match), got -2 error: split: maxsplit must be >= 0 (0 splits at every match), got -2
+no match error: sub: count must be >= 0 (0 replaces every match), got -1 error: split: maxsplit must be >= 0 (0 splits at every match), got -1
+function repl error: sub: count must be >= 0 (0 replaces every match), got -1
+empty matches -a-b ['', 'ab']
+not an Integer error: count expected Integer, got 'Float' error: maxsplit expected Integer, got 'None'

@@ -1,0 +1,31 @@
+slice(0, 3) ['r0', 'r1', 'r2']
+slice(1, 3) ['r1', 'r2']
+slice(2, 2) []
+slice(2, 1) []
+slice(-1, 0) -> DataFrame.slice: rows -1 to 0 are not all in a table of 3 rows
+slice(-2, 1) -> DataFrame.slice: rows -2 to 1 are not all in a table of 3 rows
+slice(1, 4) -> DataFrame.slice: rows 1 to 4 are not all in a table of 3 rows
+slice(-5, -4) -> DataFrame.slice: rows -5 to -4 are not all in a table of 3 rows
+empty slice(0, 0) [0, 0]
+empty slice(0, 1) -> DataFrame.slice: rows 0 to 1 are not all in a table of 0 rows
+head(-1) ['r0', 'r1']
+tail(2) ['r1', 'r2']
+df[-2:] ['r1', 'r2']
+loc r1 [2, None]
+loc zz -> DataFrame.loc: no label 'zz'
+loc [r2, zz] -> DataFrame.loc: no label 'zz'
+loc 0 -> DataFrame.loc: no label 0
+at r2 b z
+at zz a -> DataFrame.at: no label 'zz'
+s[b] 20
+s[1] 20
+s[-1] 30
+s[zz] -> Series: no label 'zz'
+s[True] -> Series: no label True
+s[None] -> Series: no label None
+s[7] -> index out of range
+s[zz] = 1 -> Series: no label 'zz'
+s[b] = 21, s[2] = 31 [10, 21, 31]
+labels before positions [6, 5]
+merge int names {'k': [1, 2], '0_x': ['l1', 'l2'], 'v': [True, False], '0_y': ['r1', 'r2']}
+merge int key column {5: [1], 6: [2]}

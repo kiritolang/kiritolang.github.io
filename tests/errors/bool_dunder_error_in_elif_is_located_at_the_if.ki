@@ -1,0 +1,8 @@
+# A failing truth test of any branch is reported at the `if` statement itself.
+class B:
+    var _bool_ = Function(self): return "s"
+var x = 1
+if x == 2:
+    discard 0
+elif B():
+    discard 0

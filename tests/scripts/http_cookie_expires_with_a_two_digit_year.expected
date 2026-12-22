@@ -1,0 +1,9 @@
+Wed, 01-Jan-40 00:00:00 GMT -> kept
+Mon, 31-Dec-69 23:59:59 GMT -> kept
+Thu, 01-Jan-70 00:00:01 GMT -> expired
+Sun, 06-Nov-94 08:49:37 GMT -> expired
+Thu, 01-Jan-0099 00:00:00 GMT -> expired
+Sat, 01-Jan-0050 00:00:00 GMT -> kept
+Sat, 01-Jan-1600 00:00:00 GMT -> kept
+Thu, 01 Jan 1970 00:00:00 GMT -> expired
+Fri, 01 Jan 2100 00:00:00 GMT -> kept

@@ -201,6 +201,121 @@ void makeMethodBinding() {
     CHECK(show(vm, Value(vm, bound).call({})) == "I am self");
 }
 
+// makeMethod roots its captures across the allocation of the method itself: a capture made just for the method,
+// held by nothing else yet, used to be collected by that allocation and leave the method a dangling capture.
+struct Labelled : NativeClass<Labelled> {
+    static constexpr const char* kTypeName = "Labelled";
+    Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
+        if (name != "label") return Object::getAttr(vm, self, name);
+        const Handle text = vm.makeString("label of " + std::to_string(self.slot));   // fresh, rooted by nothing
+        return makeMethod(vm, "label", {}, [text](KiritoVM&, std::span<const Handle>) -> Handle { return text; },
+                          {self, text});
+    }
+};
+
+void makeMethodRootsItsFreshCaptures() {
+    KiritoVM vm;
+    vm.registerGlobal("obj", vm.alloc(std::make_unique<Labelled>()));
+    vm.setGcThreshold(1);                                              // the method's own allocation collects
+    for (int i = 0; i < 20; ++i) {
+        Value method = Value::adopting(vm, vm.runSource("obj.label\n"));
+        std::vector<Handle> captured;
+        static_cast<const NativeFunction&>(vm.arena().deref(method)).children(captured);
+        CHECK(captured.size() == 2);
+        for (Handle h : captured) CHECK(vm.arena().holds(h));
+        CHECK(method.call({}).str().rfind("label of ", 0) == 0);
+    }
+    // From Kirito, with churn between taking the method and calling it.
+    CHECK(vm.stringify(vm.runSource("var m = obj.label\nvar junk = []\nfor i in range(200):\n    junk.append(String(i))\nm()\n"))
+              .rfind("label of ", 0) == 0);
+    // An empty capture list and a capture that is interned need nothing and change nothing.
+    RootScope rs(vm);
+    Handle plain = rs.add(makeMethod(vm, "plain", {}, echo));
+    Handle withNone = rs.add(makeMethod(vm, "withNone", {}, echo, {vm.none()}));
+    CHECK(show(vm, Value(vm, plain).call({})) == "[]" && show(vm, Value(vm, withNone).call({})) == "[]");
+    vm.setGcThreshold(100000);
+}
+
+// applyCall's hiddenLeading: a Kirito function leaves that many leading arguments (a bound receiver) out of the
+// counts its arity error reports; one with no parameter to hide them in says so; a native callee binds its own
+// arguments and is unaffected.
+void applyCallHidesLeadingArguments() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    const std::vector<Handle> three{vm.makeInt(1), vm.makeInt(2), vm.makeInt(3)};   // interned: need no root
+    Handle method = rs.add(vm.runSource("var method = Function(self, x): return x\nmethod\n"));
+    CHECK_THROWS_MSG(applyCall(vm, method, three, {}, 1), "method() takes at most 1 positional argument(s) but 2 given");
+    CHECK_THROWS_MSG(applyCall(vm, method, three, {}), "method() takes at most 2 positional argument(s) but 3 given");
+    CHECK(show(vm, applyCall(vm, method, std::vector<Handle>{three[0], three[1]}, {}, 1)) == "2");
+    Handle bare = rs.add(vm.runSource("var bare = Function(): return 0\nbare\n"));
+    CHECK_THROWS_MSG(applyCall(vm, bare, std::vector<Handle>{three[0]}, {}, 1),
+                     "bare() takes at most 0 positional argument(s) but 1 given (counting the bound receiver)");
+    Handle native = rs.add(vm.alloc(std::make_unique<NativeFunction>("native", std::vector<NativeParam>{{"a"}}, "", echo)));
+    CHECK_THROWS_MSG(applyCall(vm, native, three, {}, 1), "native() takes at most 1 positional argument(s) but 3 given");
+}
+
+// A LazyIterator holding a large buffer overrides pushRoots to register the buffer vector itself: the collector reads
+// the vector as it is at each collection, so elements added during a pull are already rooted (the default pushRoots
+// copies what roots() reported when the pull began, which a buffer filled inside the pull would outgrow).
+struct Buffered : NativeClass<Buffered> {
+    static constexpr const char* kTypeName = "Buffered";
+    int* pushes;
+    explicit Buffered(int* p) : pushes(p) {}
+    struct Cursor : LazyIterator {
+        std::vector<Handle> buffer;
+        std::size_t taken = 0;
+        int* pushes;
+        explicit Cursor(int* p) : pushes(p) {}
+        void roots(std::vector<Handle>& out) override { out.insert(out.end(), buffer.begin() + static_cast<std::ptrdiff_t>(taken), buffer.end()); }
+        void pushRoots(KiritoVM& vm) override { ++*pushes; vm.pushAuxRoots(&buffer); }
+        std::optional<Handle> next(KiritoVM& vm) override {
+            if (buffer.empty())
+                for (int k = 0; k < 60; ++k) buffer.push_back(vm.makeString("item" + std::to_string(k)));
+            if (taken == buffer.size()) return std::nullopt;
+            return buffer[taken++];
+        }
+    };
+    std::unique_ptr<LazyIterator> lazyIterate(KiritoVM&, Handle) override { return std::make_unique<Cursor>(pushes); }
+};
+
+void lazyIteratorRegistersItsOwnBuffer() {
+    KiritoVM vm;
+    int pushes = 0;
+    vm.registerGlobal("buffered", vm.alloc(std::make_unique<Buffered>(&pushes)));
+    vm.setGcThreshold(1);
+    std::string expected;
+    for (int k = 0; k < 60; ++k) expected += (k ? ", '" : "['") + std::string("item") + std::to_string(k) + "'";
+    expected += "]";
+    CHECK(show(vm, vm.runSource("var out = []\nfor s in buffered:\n    out.append(s + \"\")\nout\n")) == expected);
+    // C++ consumers pull inside a LazyRootScope, which calls pushRoots.
+    std::vector<std::string> seen;
+    streamIterate(vm, vm.runSource("buffered\n"), "not iterable", [&](Handle h) {
+        seen.push_back(Value(vm, h).asStringRef());
+        vm.makeString("churn");
+        return true;
+    });
+    CHECK(seen.size() == 60 && seen.front() == "item0" && seen.back() == "item59" && pushes > 0);
+    vm.setGcThreshold(100000);
+}
+
+// ModuleBuilder::value stores the embedder's Handle: an empty or a collected one is refused and nothing is added;
+// a live one is stored.
+void moduleValueRefusesAnEmptyOrStaleHandle() {
+    KiritoVM vm;
+    RootScope rs(vm);
+    Handle mh = rs.add(vm.alloc(std::make_unique<ModuleValue>("built")));
+    auto& mod = static_cast<ModuleValue&>(vm.arena().deref(mh));
+    ModuleBuilder m(vm, mh, mod);
+    Handle stale = vm.makeString("collected");
+    vm.collectGarbage();
+    CHECK(!vm.arena().holds(stale));
+    CHECK_THROWS_MSG(m.value("empty", Handle{}), "ModuleBuilder::value: the Handle is empty or stale");
+    CHECK_THROWS_MSG(m.value("stale", stale), "ModuleBuilder::value: the Handle is empty or stale");
+    CHECK(mod.members.empty());
+    m.value("fine", vm.makeString("ok"));
+    CHECK(mod.members.size() == 1 && show(vm, mod.members.at("fine")) == "ok");
+}
+
 // A module whose member reads a sibling through moduleHandle() at call time, so a rebinding is seen.
 struct ToolsModule : NativeModule {
     std::string name() const override { return "tools"; }
@@ -892,6 +1007,10 @@ int main() {
     nativeFunctionShapes();
     nativeFunctionMisuse();
     makeMethodBinding();
+    makeMethodRootsItsFreshCaptures();
+    applyCallHidesLeadingArguments();
+    lazyIteratorRegistersItsOwnBuffer();
+    moduleValueRefusesAnEmptyOrStaleHandle();
     modulesFromCpp();
     nativeClassDefaults();
     lazyIteration();

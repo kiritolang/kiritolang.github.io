@@ -1,0 +1,37 @@
+# A BigInt operator takes a BigInt or an Integer on the right, never a Bool: a Bool is not a number, as for Integer
+# (`1 + True` throws) and Bits. `int.big(1) + True` gave 2 and `int.big(1) < True` compared. A wrong operand is named
+# with the operator, as for every other type; only the int module's functions take a Bool (as 0 or 1).
+var io = import("io")
+var int = import("int")
+var b = int.big(1)
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+show("big + True", Function(): return b + True)
+show("big - False", Function(): return b - False)
+show("big * True", Function(): return b * True)
+show("big / True", Function(): return b / True)
+show("big // True", Function(): return b // True)
+show("big % True", Function(): return b % True)
+show("big ** True", Function(): return b ** True)
+show("big < True", Function(): return b < True)
+show("big <= True", Function(): return b <= True)
+show("big > False", Function(): return b > False)
+show("big >= False", Function(): return b >= False)
+show("big + 1.5", Function(): return b + 1.5)
+show("big < 2.5", Function(): return b < 2.5)
+show("big + 'a'", Function(): return b + "a")
+show("big * None", Function(): return b * None)
+show("big + [1]", Function(): return b + [1])
+show("big == True", Function(): return b == True)
+show("big != True", Function(): return b != True)
+show("big == 1.0", Function(): return b == 1.0)
+show("big == 'a'", Function(): return b == "a")
+show("big + 2", Function(): return b + 2)
+show("big + big", Function(): return b + int.big(2))
+show("big < 2", Function(): return b < 2)
+show("big * 2**62 * 4", Function(): return b * 4611686018427387904 * 4)
+show("int.pow(True, 5)", Function(): return int.pow(True, 5))
+show("int.gcd(True, 4)", Function(): return int.gcd(True, 4))

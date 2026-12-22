@@ -99,7 +99,7 @@ format(42, "_") => ERR unknown format type '_'
 format("x", "+") => ERR format: sign not allowed in string format specifier
 format("x", "#") => ERR format: alternate form '#' not allowed in string format specifier
 format("x", "=5") => ERR format: '=' alignment not allowed in string format specifier
-format("x", "05") => ERR format: '=' alignment not allowed in string format specifier
+format("x", "05") => ERR format: the 0 flag needs a number, got 'String'
 format("x", ",") => ERR format: ',' not allowed in string format specifier
 format(1.5, "d") => ERR format type 'd' needs an Integer
 format(1.5, "x") => ERR format type 'x' needs an Integer

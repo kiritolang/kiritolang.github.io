@@ -54,10 +54,11 @@ class ComplexVal : public NativeClass<ComplexVal> {
 public:
     static constexpr const char* kTypeName = "Complex";
     cdouble z;
+    bool initialized_ = false;   // guards _setstate_: an established Complex (complex.i too) never changes
 
-    ComplexVal() = default;
-    explicit ComplexVal(cdouble v) : z(v) {}
-    ComplexVal(double re, double im) : z(re, im) {}
+    ComplexVal() = default;      // empty shell for serialize/dump reconstruction
+    explicit ComplexVal(cdouble v) : z(v), initialized_(true) {}
+    ComplexVal(double re, double im) : z(re, im), initialized_(true) {}
 
     bool truthy() const override { return z != cdouble(0.0, 0.0); }
     std::string str(StringifyCtx&) const override { return complexToString(z); }
@@ -125,7 +126,7 @@ inline cdouble cpow(cdouble base, cdouble exp) {
         exp.imag() == 0.0 && w == std::trunc(w) && std::fabs(w) <= kMaxSquaringExponent;
     if (!wholeAndSmall) return std::pow(base, exp);
     const cdouble power = powBySquaring(base, static_cast<unsigned>(std::fabs(w)));   // 0 ** 0 == 1
-    return w < 0.0 ? cdouble(1.0, 0.0) / power : power;
+    return w < 0.0 ? tensor::complexQuotient(cdouble(1.0, 0.0), power) : power;
 }
 
 }  // namespace cpx
@@ -141,7 +142,7 @@ inline Handle ComplexVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
         case BinOp::Mul: { return cpx::make(vm, z * b); } break;
         case BinOp::Div: {
             if (b == cdouble(0.0, 0.0)) throw KiritoError("complex division by zero");
-            return cpx::make(vm, z / b);
+            return cpx::make(vm, tensor::complexQuotient(z, b));
         } break;
         case BinOp::Pow: { return cpx::make(vm, cpx::cpow(z, b)); } break;
         case BinOp::Eq: { return vm.makeBool(z == b); } break;   // EXACT (std::complex::==); .compare() for tolerance
@@ -198,10 +199,15 @@ inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
     if (name == "_setstate_")
         return makeMethod(vm, "_setstate_", {"state"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args(vm, a, "_setstate_").require(1);
+            auto& c = static_cast<ComplexVal&>(vm.arena().deref(self));
+            if (c.initialized_)
+                throw KiritoError("Complex _setstate_: cannot re-initialize an established Complex (it is immutable once "
+                                  "built)");
             auto items = Value(vm, a[0]).items();
-            if (items.size() < 2) throw KiritoError("Complex _setstate_: malformed state");
-            static_cast<ComplexVal&>(vm.arena().deref(self)).z =
-                cdouble(items[0].asFloat("re"), items[1].asFloat("im"));
+            if (items.size() != 2) throw KiritoError("Complex _setstate_: malformed state");
+            const cdouble z = cdouble(items[0].asFloat("re"), items[1].asFloat("im"));
+            static_cast<ComplexVal&>(vm.arena().deref(self)).z = z;
+            static_cast<ComplexVal&>(vm.arena().deref(self)).initialized_ = true;
             return vm.none();
         }, std::vector<Handle>{self});
     return Object::getAttr(vm, self, name);

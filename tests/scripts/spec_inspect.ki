@@ -12,7 +12,7 @@ var net = import("net")
 # --- native objects list their methods/attributes (not just "<Type> value") ---
 var r = inspect(random.Random())
 assert "Random object:" in r, "Random inspect header"
-assert "gauss(mu, sigma) -> Float" in r, "Random shows gauss signature"
+assert "gauss(mu = 0.0, sigma = 1.0) -> Float" in r, "Random shows gauss signature with its defaults"
 assert "randint(a, b) -> Integer" in r and "shuffle(seq)" in r, "Random shows more methods"
 assert "value" != r, "Random no longer a bare 'value'"
 

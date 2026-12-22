@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -231,6 +232,38 @@ int main() {
         d.shutdown();
         std::string out;
         CHECK(q->get(true, std::nullopt, out) == WaitResult::Aborted);
+    });
+
+    // A C++ caller can pass any double as a timeout; the Kirito `parallel` module refuses NaN and negatives first, so
+    // only C++ reaches these. Before, NaN and -inf went on to wait_for, whose conversion to nanoseconds is undefined.
+    noDeadlock("a NaN or negative timeout from C++ is refused by every primitive; +inf waits like none", 60.0, [] {
+        KiritoDispatcher d(std::nullopt);
+        const char* msg = "parallel: timeout must be >= 0 (use None to wait forever)";
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const double inf = std::numeric_limits<double>::infinity();
+        auto q = d.createQueue(1);
+        auto lock = d.createLock();
+        auto ev = d.createEvent();
+        auto sem = d.createSemaphore(0);
+        auto bar = d.createBarrier(2);
+        std::string out;
+        int64_t index = -1;
+        for (double bad : {nan, -inf, -1.0, -1e-300}) {
+            CHECK_THROWS_MSG(q->put("x", true, bad), msg);
+            CHECK_THROWS_MSG(q->get(true, bad, out), msg);
+            CHECK_THROWS_MSG(lock->acquire(true, bad), msg);
+            CHECK_THROWS_MSG(ev->wait(bad), msg);
+            CHECK_THROWS_MSG(sem->acquire(true, bad), msg);
+            CHECK_THROWS_MSG(bar->wait(bad, index), msg);
+        }
+        // Nothing changed: the queue is empty, the lock free, no party waits at the barrier.
+        CHECK(q->size() == 0 && !lock->locked() && bar->nwaiting() == 0);
+        CHECK(q->get(true, 0.0, out) == WaitResult::TimedOut);   // 0 and -0.0 poll
+        CHECK(sem->acquire(true, -0.0) == WaitResult::TimedOut);
+        ev->set();
+        CHECK(ev->wait(inf) == WaitResult::Ok);                   // +inf: no limit
+        CHECK(q->put("y", true, inf) == WaitResult::Ok);
+        CHECK(q->get(true, inf, out) == WaitResult::Ok && out == "y");
     });
 
     std::error_code ec;

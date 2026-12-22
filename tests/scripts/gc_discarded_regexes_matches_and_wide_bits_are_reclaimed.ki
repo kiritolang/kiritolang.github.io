@@ -1,0 +1,45 @@
+# Regexes, Matches and Bits values own memory outside themselves (a compiled program; the group names; the words
+# of a width past 64), and it counts toward the garbage collector's trigger, as a String's text does. Before, each
+# counted as one allocation only, so a loop that kept none of them still held a whole nursery of them (32768
+# allocations): this program peaked at about 800 MB, and about 70 MB now (a loop over 8 kB Bits values alone: 130 MB
+# before, 34 MB now).
+# The peak is read from /proc/self/status where it exists (Linux); elsewhere the run completing is the check. Only
+# builds without a sanitizer run it (no_sanitizer_scripts): a sanitizer keeps freed memory, past 1 GB here. The
+# Bits loop alone stays under the bound either way; it runs to show the values stay right.
+var io = import("io")
+var path = import("path")
+var regex = import("regex")
+var bits = import("bits")
+
+var peakmb = Function():
+    with io.open("/proc/self/status") as f:
+        for line in f.read().split("\n"):
+            if line.startswith("VmHWM:"):
+                return Integer(line.split()[1]) // 1024
+    throw "no VmHWM in /proc/self/status"
+var linux = path.exists("/proc/self/status")
+var start = peakmb() if linux else 0
+
+var T = bits.Bits(65536)
+var x = T(12345)
+for i in range(100000):
+    x = bits.bitxor(x, i)
+io.print("Bits", x == T(12345))
+
+var pattern = "(?:abc){800}"
+var compiled = 0
+for i in range(60000):
+    compiled = compiled + (1 if regex.compile(pattern).pattern == pattern else 0)
+io.print("Regex", compiled)
+
+var groups = ""
+for g in range(40):
+    groups = groups + "(?P<" + "n" * 600 + String(g) + ">a)?"
+var named = regex.compile(groups)
+var matched = 0
+for i in range(40000):
+    matched = matched + (1 if named.match("") != None else 0)
+io.print("Match", matched)
+
+var bounded = peakmb() - start < 300 if linux else True
+io.print("peak rise under 300 MB:", bounded)

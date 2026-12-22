@@ -108,6 +108,9 @@ var homeDir = Function() -> String:
 var packagesDir = Function() -> String:
     return path.join(path.join(homeDir(), ".kirito"), "packages")
 
+# The install record of a package, in its directory beside the modules.
+var RECORD_NAME = ".kpm.json"
+
 # ---------------------------------------------------------------- helpers
 var fail = Function(msg):
     io.eprint("kpm: " + msg)
@@ -286,6 +289,10 @@ var validateManifest = Function(manifest, where):
     for m in manifest["modules"]:
         if not safeRelPath(m) or hasControlChar(m):
             throw "unsafe or invalid module path " + json.dumps(m) + " in package '" + name + "' (" + where + ")"
+        # The record is written after the modules and would replace this one; Windows ignores the case and
+        # trailing dots and spaces of a file name.
+        if m.lower().rstrip(". ") == RECORD_NAME:
+            throw "module path " + json.dumps(m) + " in package '" + name + "' (" + where + ") is reserved for kpm's install record"
     var version = "0.0.0"
     if "version" in manifest:
         if type(manifest["version"]) != "String":
@@ -947,7 +954,7 @@ var validateResolved = Function(nodes):
     for canon in nodes:
         var nm = nodes[canon]["name"]
         var existing = readRecord(nm)
-        if existing == None and path.exists(path.join(packagesDir(), nm)) and not path.exists(path.join(packagesDir(), nm, ".kpm.json")):
+        if existing == None and path.exists(path.join(packagesDir(), nm)) and not path.exists(path.join(packagesDir(), nm, RECORD_NAME)):
             throw ("'" + path.join(packagesDir(), nm) + "' exists but was not installed by kpm; move it away, or delete it with `kpm remove " +
                    nm + "`")
         if existing != None and existing["source"].lower() != canon:
@@ -1009,7 +1016,7 @@ var stageNode = Function(n, stage):
         writeFile(dest, mod, data)
         files[mod] = hash.sha256(data)
         io.print("  + " + mod)
-    writeFile(dest, ".kpm.json", recordText(n, files))
+    writeFile(dest, RECORD_NAME, recordText(n, files))
 
 # What is wrong with a package's modules on disk, e.g. ["a.ki is missing", "b.ki was changed"]. A record
 # of a kpm before 1.6.0 has no hashes, so there only a missing module shows.
@@ -1101,7 +1108,7 @@ var installResolved = Function(plan):
             io.print(n["name"] + " " + n["version"] + " already up to date (" + n["src"]["display"] + "@" + n["ref"] + ")")
             if existing["constraint"] != n["constraint"] or existing["requested"] != n["requested"]:
                 writeFile(stage, "record", recordText(n, existing["files"]))
-                path.rename(path.join(stage, "record"), path.join(packagesDir(), n["name"], ".kpm.json"))
+                path.rename(path.join(stage, "record"), path.join(packagesDir(), n["name"], RECORD_NAME))
         swapIn(stage, names)
     finally:
         # A stage that still holds the only copy of a package is left for `sweepStages`.
@@ -1137,7 +1144,7 @@ var installSpecs = Function(specs, byUser, yes):
 # so `outdated`, `update`, and collision detection skip it instead of the whole tool crashing on one bad
 # file (`list` names it).
 var readRecord = Function(name):
-    var rec = path.join(packagesDir(), name, ".kpm.json")
+    var rec = path.join(packagesDir(), name, RECORD_NAME)
     if not path.isfile(rec):
         return None
     var f = io.open(rec, "r")

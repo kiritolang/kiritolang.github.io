@@ -1,0 +1,3 @@
+# `*a = ...` is not an assignment target (`var *a = ...` declares one); reported at the statement.
+var a = 0
+*a = [1]

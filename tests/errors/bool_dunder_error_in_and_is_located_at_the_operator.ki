@@ -1,0 +1,4 @@
+# `(1 and B()) and 2` tests B() at the second `and`.
+class B:
+    var _bool_ = Function(self): return "s"
+var y = 1 and  B() and 2

@@ -1,0 +1,77 @@
+05 format: the 0 flag needs a number, got 'String'
+0 format: the 0 flag needs a number, got 'String'
+<05 [ab000]
+>05 [000ab]
+^05 [0ab00]
+05s format: the 0 flag needs a number, got 'String'
++05 format: sign not allowed in string format specifier
+=05 format: '=' alignment not allowed in string format specifier
+0<5 [ab000]
+*^6 [**ab**]
+05 format: the 0 flag needs a number, got 'Bool'
+0 format: the 0 flag needs a number, got 'Bool'
+<05 [True0]
+>05 [0True]
+^05 [True0]
+05s format: the 0 flag needs a number, got 'Bool'
++05 format: sign not allowed in string format specifier
+=05 format: '=' alignment not allowed in string format specifier
+0<5 [True0]
+*^6 [*True*]
+05 format: the 0 flag needs a number, got 'None'
+0 format: the 0 flag needs a number, got 'None'
+<05 [None0]
+>05 [0None]
+^05 [None0]
+05s format: the 0 flag needs a number, got 'None'
++05 format: sign not allowed in string format specifier
+=05 format: '=' alignment not allowed in string format specifier
+0<5 [None0]
+*^6 [*None*]
+05 format: the 0 flag needs a number, got 'List'
+0 format: the 0 flag needs a number, got 'List'
+<05 [[1]00]
+>05 [00[1]]
+^05 [0[1]0]
+05s format: the 0 flag needs a number, got 'List'
++05 format: sign not allowed in string format specifier
+=05 format: '=' alignment not allowed in string format specifier
+0<5 [[1]00]
+*^6 [*[1]**]
+05 format: the 0 flag needs a number, got 'Dict'
+0 format: the 0 flag needs a number, got 'Dict'
+<05 [{'k': 1}]
+>05 [{'k': 1}]
+^05 [{'k': 1}]
+05s format: the 0 flag needs a number, got 'Dict'
++05 format: sign not allowed in string format specifier
+=05 format: '=' alignment not allowed in string format specifier
+0<5 [{'k': 1}]
+*^6 [{'k': 1}]
+05 format: the 0 flag needs a number, got 'Thing'
+0 format: the 0 flag needs a number, got 'Thing'
+<05 [thing]
+>05 [thing]
+^05 [thing]
+05s format: the 0 flag needs a number, got 'Thing'
++05 format: sign not allowed in string format specifier
+=05 format: '=' alignment not allowed in string format specifier
+0<5 [thing]
+*^6 [thing*]
+05 [-0042]
+<05 [-4200]
+>05 [00-42]
+^05 [0-420]
+=05 [-0042]
++05 [-0042]
+08, [-000,042]
+08.2f [-0042.00]
+05x [-002a]
+#06b [-0b101010]
+0<5 [-4200]
+07.2f [0003.50]
+05s format: the 0 flag is not allowed with type 's'
+<05s [3.500]
+05s format: the 0 flag is not allowed with type 's'
+ab000|00007|-000.50
+format: the 0 flag needs a number, got 'String'

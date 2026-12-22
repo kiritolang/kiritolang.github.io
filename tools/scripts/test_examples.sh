@@ -30,12 +30,14 @@ KI_TIMEOUT="${KI_TIMEOUT:-300}"
 command -v timeout >/dev/null 2>&1 || { echo "'timeout' (coreutils) is required" >&2; exit 2; }
 
 pass=0; fail=0; skip=0
+declare -A seen=()   # every example run or skipped, so one nobody added below is a failure, not silently untested
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # run_unchecked <example.ki> <reason> <argv...>: exit status only, for an example whose output varies.
 run_unchecked() {
     local name="$1" reason="$2"; shift 2
+    seen["$name"]=1
     if timeout "$KI_TIMEOUT" "$@" >"$tmp/out" 2>"$tmp/err"; then
         printf "  PASS  %s (exit status only: %s)\n" "$name" "$reason"
         pass=$((pass + 1))
@@ -50,6 +52,7 @@ run_unchecked() {
 # run <example.ki> <argv...>: exit 0 and stdout equal to <example>.expected.
 run() {
     local name="$1" expected="${1%.ki}.expected" rc=0; shift
+    seen["$name"]=1
     if [ ! -f "$expected" ]; then
         printf "  FAIL  %s (no %s: add it, or run the example with run_unchecked and a reason)\n" "$name" "$expected"
         fail=$((fail + 1)); return
@@ -70,6 +73,7 @@ run() {
 }
 
 skip_note() {
+    seen["$1"]=1
     printf "  SKIP  %s (%s)\n" "$1" "$2"
     skip=$((skip + 1))
 }
@@ -92,6 +96,10 @@ run examples/solve_systems.ki       "$KI" --lib examples/lib examples/solve_syst
 
 # --- deliberately skipped ------------------------------------------------------------------
 skip_note examples/rule34_download.ki "network I/O (calls rule34.xxx API)"
+
+for f in examples/*.ki; do
+    [ -n "${seen[$f]:-}" ] || { printf "  FAIL  %s (not run by %s: add it there)\n" "$f" "$0"; fail=$((fail + 1)); }
+done
 
 echo
 echo "$pass passed, $fail failed, $skip skipped"

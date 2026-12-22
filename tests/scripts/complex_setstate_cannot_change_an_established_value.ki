@@ -1,0 +1,28 @@
+# A Complex is immutable: _setstate_ fills only the empty shell that serialize/dump/copy reconstruct. It re-initialized
+# any Complex in place, so `var k = complex.i` then `k._setstate_([5, 6])` changed complex.i for the whole program.
+# The state is exactly [re, im].
+var io = import("io")
+var complex = import("complex")
+var serialize = import("serialize")
+var dump = import("dump")
+var copy = import("copy")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+var k = complex.i
+show("re-initialize complex.i", Function(): return k._setstate_([5, 6]))
+show("complex.i", Function(): return complex.i)
+var z = complex.Complex(1, 2)
+show("re-initialize a value", Function(): return z._setstate_([3, 4]))
+show("the value", Function(): return z)
+show("serialize round trip", Function(): return serialize.loads(serialize.dumps([z, complex.Complex(-0.0, -1)])))
+show("dump round trip", Function(): return dump.loads(dump.dumps(complex.i)))
+show("copy", Function(): return copy.copy(z))
+show("deepcopy", Function(): return copy.deepcopy([z]))
+show("_getstate_", Function(): return z._getstate_())
+# the state of the deserializer's shell is exactly [re, im]: three parts or one are refused
+show("three parts", Function(): return serialize.loads("KSER2 5 Q 7 Complex 1 L 3 2 3 4 F 1.0 F 2.0 F 3.0 0"))
+show("one part", Function(): return serialize.loads("KSER2 3 Q 7 Complex 1 L 1 2 F 1.0 0"))
+show("two parts", Function(): return serialize.loads("KSER2 4 Q 7 Complex 1 L 2 2 3 F 1.0 F -2.5 0"))

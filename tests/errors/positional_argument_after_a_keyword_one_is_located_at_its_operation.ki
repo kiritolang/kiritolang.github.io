@@ -1,0 +1,3 @@
+# A positional argument after a keyword one is reported at its own operation (here the `if`), as for any expression.
+var f = Function(a, b = 1): return a
+discard f(b = 2,  1 if 2 else 3)

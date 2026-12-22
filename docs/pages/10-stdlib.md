@@ -285,11 +285,15 @@ The real constants live in [`math`](#math) only; `real(math.pi)` lifts one to th
 `String(complex.of(1, -0.0))` is `"1.0-0.0i"`, matching `z.im`, which is `-0.0`.
 
 Operators: `z1 + z2`, `z1 - z2`, `z1 * z2`, `z1 / z2`, `z1 ** z2` and `-z`. A `Complex` must be the **left**
-operand when mixed with a number (`z + 2`, not `2 + z`). Division by zero throws. A whole real exponent of at
+operand when mixed with a number (`z + 2`, not `2 + z`). Division by zero throws. Division is Kirito's own
+(Smith's method with scaling), the same on every platform: the quotient of finite operands is never NaN and is
+within a few units in the last place of the exact one, measured on the larger part, so
+`Complex(1, 2) / Complex(1e-308, 0)` is `1e+308+infi`. Complex tensors and matrices divide the same way. A whole
+real exponent of at
 most 100 in size multiplies by repeated squaring (the reciprocal for a negative one), as Python does, so
 `complex.i ** 2 == -1` exactly; other exponents use `exp(w · log z)`. `==` is exact and works in
 either order, so `Complex(2, 0) == 2`; NaN equals nothing. The ordering operators throw, and a `Complex` is
-unhashable.
+unhashable. A `Complex` is immutable.
 
 ### Module functions
 
@@ -518,8 +522,8 @@ and returns **Bytes**; `.decode()` turns decompressed text back into a String.
 - `compress(data) → Bytes` — compress to a `.gz` stream (alias `gzip`). No file name or time is
   stored, so the output depends only on the data.
 - `decompress(data) → Bytes` — decompress and verify the CRC-32 and the length (alias `gunzip`).
-  Concatenated members (`cat a.gz b.gz`) are joined. Throws on a corrupt stream, on trailing data, and if a
-  member decompresses to more than 256 MiB.
+  Concatenated members (`cat a.gz b.gz`) are joined. Throws on a corrupt stream, on trailing data, and if the
+  members together decompress to more than 256 MiB.
 
 <!--norun (requires network access and an HTTPS/TLS build)-->
 ```kirito
@@ -643,7 +647,8 @@ not available ([`random.hasentropy`](#random) tells). No number below 2 is prime
 - `n.toint() → Integer` — convert to a native Integer; throws if it does not fit. `Integer(n)` and `Float(n)`
   do not accept a BigInt: use `n.toint()`, or `n / 1` for the nearest Float.
 
-Operators: `+ - * // % / **`, `-n`, and comparisons, with a BigInt or an Integer on the right. The BigInt must
+Operators: `+ - * // % / **`, `-n`, and comparisons, with a BigInt or an Integer on the right (a Bool or a
+Float there throws: `type 'BigInt' does not support the binary operator '+' with 'Bool'`). The BigInt must
 be the **left** operand (`int.big(2) + 3`, not `3 + int.big(2)`), except for `==` and `!=`. `//` and `%` round
 toward negative infinity, as for Integer. `/` and a negative exponent give a Float, correctly rounded, which
 is `inf` if it is too large and `0.0` or `-0.0` if it is too small (`int.big(0) / -1` is `-0.0`, as for
@@ -685,8 +690,8 @@ redirects a single call.
 - `input([prompt], stream = io.stdin) → String` — write `prompt` to `io.stdout` if given, then read one line,
   returned without its newline. At the end of the input it returns `""`, like an empty line; iterate over
   `io.stdin` to tell the two apart.
-- `read([n], stream = io.stdin) → String` — read up to `n` characters, or everything if `n` is omitted or
-  negative.
+- `read([n], stream = io.stdin) → String` — read up to `n` characters, or everything if `n` is omitted,
+  `None` or negative.
 - `stdout` — the current output stream.
 - `stderr` — the current error stream.
 - `stdin` — the current input stream.
@@ -703,7 +708,8 @@ input is removed.
 
 - `write(data: String | Bytes) → None` — write the text, or the bytes as they are: Bytes are how a program
   writes binary data to `stdout` or `stderr`.
-- `read([size]) → String` — up to `size` characters, or the rest; `readline()` one line, without its newline.
+- `read([size]) → String` — up to `size` characters, or the rest (`size` omitted, `None` or negative);
+  `readline()` one line, without its newline.
 - `readbytes([size]) → Bytes` — up to `size` bytes, or the rest, whatever they are: how a program reads binary
   standard input. Text and byte reads take from the same input, in order.
 
@@ -738,8 +744,10 @@ a byte inside a character makes the next text read throw at that byte.
 
 ### File object
 
-Reading from a file not opened for reading, writing to one not opened for writing, and any operation but
-`close` on a closed file throw. Iterating yields the remaining lines one at a time, without their newlines.
+Every `read` and `readbytes`, of a File, a BytesIO or a standard stream, reads the rest when `size` is omitted,
+`None` or negative. Reading from a file not opened for reading, writing to one not opened for writing, and any
+operation but `close` on a closed file throw. Iterating yields the remaining lines one at a time, without their
+newlines.
 
 - `f.read([size]) → String | Bytes` — read up to `size` characters (text mode) or bytes (binary mode), or the
   rest of the file.
@@ -862,8 +870,9 @@ For snapshots that keep types, shared references and cycles, see [`serialize`](#
 
 ## math
 
-Functions on real numbers. An argument is an Integer or a Float; a Bool throws. An Integer is converted to
-Float first, so beyond ±2⁵³ it may lose precision, except in `floor`, `ceil` and the Integer functions.
+Functions on real numbers. An argument is an Integer or a Float; a Bool throws (`sqrt x expected a number, got
+'Bool'`). An Integer is converted to Float first, so beyond ±2⁵³ it may lose precision, except in `floor`,
+`ceil` and the Integer functions.
 
 An argument outside the domain of a function throws a `math domain error`: `sqrt(-1)`, `log(0)`, `asin(2)`,
 `acosh(0)`, `atanh(1)`, `gamma(0)`, `fmod(1, 0)` and the like (`pow` throws the errors of `**`). NaN passes
@@ -928,8 +937,9 @@ errors, `round`, `floor`, `ceil`, `trunc`, `fabs`, `copysign` and the Integer fu
 - `factorial(n: Integer) → Integer` — `n!`; throws for a negative `n`.
 - `comb(n: Integer, k: Integer) → Integer` — the number of ways to choose `k` of `n`; `0` for `k > n`.
 - `perm(n: Integer, k = None) → Integer` — the number of orderings of `k` of `n`; `n!` without `k`.
-- `prod(iterable, start = 1) → Number` — the product of the elements and `start`: an Integer if all are
-  Integers, else a Float.
+- `prod(iterable, start = 1) → Number` — the product of `start` and the elements, from left to right: an Integer
+  if all are Integers, else a Float. The Integer factors before the first Float are multiplied exactly, as `*`
+  does, so `prod([2 ** 53 + 1, 3, 1.0])` is `(2 ** 53 + 1) * 3 * 1.0`.
 
 The Integer results of `gcd` (2⁶³, from −2⁶³ and 0 or −2⁶³), `lcm`, `factorial` (from 21!), `comb`, `perm` and
 `prod` throw on overflow instead of wrapping. [`int`](#int) has unbounded versions.
@@ -1039,9 +1049,10 @@ variables override it) and, on Windows, also from the system store. A failed ver
 
 A failed connection, a timeout, a TLS failure, a reply that is not HTTP and a body that is malformed, cut short
 or cannot be decompressed throw. An HTTP error status does not: check `ok` or call `raiseforstatus()`. A body
-is cut short if it has fewer bytes than its `Content-Length`, or no last chunk; a chunk announced larger than
-256 MiB throws at once. If it has neither, it ends with the connection: over plain HTTP a cut then goes
-unnoticed, over HTTPS it throws. A response to `HEAD`, and a `204` or `304`, has no body, whatever follows its
+is chunked if the last coding its `Transfer-Encoding` lists is `chunked`; any other `Transfer-Encoding` ends it
+with the connection, whatever a `Content-Length` says. It is cut short if it has fewer bytes than its
+`Content-Length`, or no last chunk; a chunk announced larger than 256 MiB throws at once. A body with neither
+ends with the connection: over plain HTTP a cut then goes unnoticed, over HTTPS it throws. A response to `HEAD`, and a `204` or `304`, has no body, whatever follows its
 headers.
 
 The client opens a new connection for each request and reads until the server closes it, the whole response into
@@ -1056,7 +1067,8 @@ memory (at most 256 MiB). Interim responses (`100 Continue`) are skipped.
 
 A cookie received from a server is sent back only to the same host name (in any port), and only over HTTPS if
 it is marked `Secure`. `Max-Age` and `Expires` are read when it arrives: one that has expired is deleted, any
-other lasts as long as the Session. `Domain` and `Path` are ignored. Cookies are stored by name, so if two
+other lasts as long as the Session. A two-digit year in `Expires` is 20xx below 70 and 19xx from 70 (RFC 6265),
+and a date that cannot be read, or lies before 1601, is ignored. `Domain` and `Path` are ignored. Cookies are stored by name, so if two
 hosts set the same name the last one wins. A cookie you put in `s.cookies` yourself, and every header in
 `s.headers`, is sent to **every** host: pass credentials for a single host in the options of the call instead.
 Cookies given in the options are sent with that call and not stored.
@@ -1079,7 +1091,8 @@ follows come from headers, so they are covered too.
   undone, also several listed in one header (`Content-Encoding: deflate, gzip`), from the last applied to the
   first; an encoding the client does not know (`br`) stays, with those applied before it. A `.gz` file served
   as such still needs `gzip.decompress`.
-- `r.headers → Dict` — the response headers, spelled as received. Of repeated headers only the last is kept.
+- `r.headers → Dict` — the response headers, spelled as received. Of repeated headers only the last is kept. A
+  value folded onto further lines (each starting with a space or a tab) is joined with single spaces.
 - `r.cookies → Dict` — the cookies of the request and those the server set.
 - `r.header(name[, default])` — look up a header, ignoring case; `default` or `None` if absent.
 - `r.json()` — parse the body as JSON; like `text`, it must be UTF-8.
@@ -1196,6 +1209,8 @@ The rules of `spawn`:
 
 - The function must be a Kirito function from a `.ki` file (not a bound method, a class or a native function).
   The worker runs the file again from the top, with `argmain` set to `False`, and finds the function in it.
+  One from a bundled Kirito module (`statistics.mean`) or rebuilt by `dump` or `serialize` has no such file: `spawn`
+  throws `parallel.spawn: the function must be defined in a loadable .ki file (its source is <statistics>)`.
   **Put the code that starts the program under `if argmain:`**, or it runs in every worker; a `spawn` at the
   top level of a worker throws.
 - The function sees its parameters and the module-level names of its file, as the file's top level creates
@@ -1238,8 +1253,8 @@ A first-in, first-out queue of values. Like the primitives below, it can be pass
 another queue, and then refers to the **same** queue. Such a reference is valid only in the run that made it;
 loading it in another one throws.
 
-Queues and the other primitives live until the program ends, about 1 KB each, because a reference to them can be
-in any serialized value. Create them once and reuse them, not one per message.
+Queues and the other primitives live until the program ends, about 1 KB each and a queue with the values still in
+it, because a reference to them can be in any serialized value. Create them once and reuse them, not one per message.
 
 - `q.put(item, block = True, timeout = None) → None` — add `item`. On a full queue wait, or throw if `block`
   is `False` or `timeout` seconds pass.
@@ -1530,12 +1545,14 @@ string ends at `endpos` as far as `$` and `\b` are concerned, but `^` still mean
   pattern has no groups, the text of the group if it has one, else a List of group texts per match. A group
   that took no part gives `""`.
 - `r.finditer(string[, pos[, endpos]]) → List` — the same matches as Match objects.
-- `r.sub(repl, string, count = 0) → String` — replace the first `count` matches, or all for `0`. `repl` is a
+- `r.sub(repl, string, count = 0) → String` — replace the first `count` matches, or all for `0`; a negative
+  `count` throws. `repl` is a
   function from a Match to a String, or a template in which `\1`, `\g<1>` and `\g<name>` stand for groups,
   `\g<0>` (or `\0`) for the whole match, `\\` for a backslash, and `\n`, `\t`, `\r` for a newline, a tab and a
   carriage return; a backslash before any other character gives that character (`\.` is `.`). A malformed
   template throws before the search, whether or not anything matches.
-- `r.split(string, maxsplit = 0) → List` — split around the first `maxsplit` matches, or all for `0`. The
+- `r.split(string, maxsplit = 0) → List` — split around the first `maxsplit` matches, or all for `0`; a
+  negative `maxsplit` throws. The
   texts of the groups are included in the result, `None` for a group that took no part.
 - `r.pattern → String` — the source pattern.
 - `r.groups → Integer` — the number of capturing groups.
@@ -2085,7 +2102,8 @@ elements and 64 dimensions. In an empty tensor the limit holds for the product o
 ### Creating tensors
 
 `dtype` is `"Float"` or `"Complex"` (`None` means Float). With `requiresgrad = True` the new tensor is a
-variable for [automatic differentiation](#automatic-differentiation), which only Float tensors support.
+variable for [automatic differentiation](#automatic-differentiation), which only Float tensors support;
+`requiresgrad` is a Bool.
 
 - `Tensor(data, dtype = None, requiresgrad = False) → Tensor` — from a nested List of numbers, all rows of
   equal length; the nesting gives the dimensions. A plain number gives a tensor with no dimensions (alias
@@ -2271,8 +2289,8 @@ overflow gives `inf`.
 
 **Gradients**: see [automatic differentiation](#automatic-differentiation).
 
-- `t.requiresgrad([flag])` — without an argument, whether `t` tracks gradients. `True` makes it a variable,
-  `False` cuts it off.
+- `t.requiresgrad([flag])` — without an argument (or `None`), whether `t` tracks gradients. `True` makes it a
+  variable, `False` cuts it off; another flag throws.
 - `t.grad → Tensor` — the accumulated gradient, or `None`.
 - `t.backward(seed = None) → None` — compute gradients.
 - `t.zerograd() → None` — reset `t.grad` to `None`.

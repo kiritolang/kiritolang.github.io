@@ -1,0 +1,24 @@
+# parallel.spawn refuses, at the call, a function that has no .ki file a worker could read again: one from a bundled
+# Kirito module (statistics.mean, source <statistics>) and one rebuilt by dump or serialize (<deserialized
+# function>). Before, spawn accepted them and the worker failed; the error came only from join ("worker thrown:
+# ... cannot read source file '<statistics>'"). A function of this file still spawns.
+var io = import("io")
+var parallel = import("parallel")
+var dump = import("dump")
+var serialize = import("serialize")
+var statistics = import("statistics")
+
+var double = Function(x): return x * 2
+
+var trySpawn = Function(label, fn):
+    try:
+        discard parallel.spawn(fn, [1, 2, 3])
+        io.print(label, "spawned")
+    catch as e:
+        io.print(label, "!!", e)
+
+if argmain:
+    trySpawn("bundled module", statistics.mean)
+    trySpawn("dump", dump.loads(dump.dumps(double)))
+    trySpawn("serialize", serialize.loads(serialize.dumps(double)))
+    io.print("file function", parallel.spawn(double, 21).join())

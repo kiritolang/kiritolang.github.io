@@ -1,0 +1,3 @@
+# A method cannot be an InlineFunction; the error is at the literal, not at the start of its `var`.
+class C:
+    var m  =  InlineFunction(self): return 1

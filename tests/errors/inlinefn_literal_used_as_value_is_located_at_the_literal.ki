@@ -1,0 +1,4 @@
+# The error is the literal's own position, wherever it stands in the expression.
+var apply = Function(fn, x): return fn(x)
+var r = [1,
+    apply(InlineFunction(x): return x * 2, 5)]

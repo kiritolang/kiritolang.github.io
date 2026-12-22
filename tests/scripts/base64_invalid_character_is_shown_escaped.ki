@@ -1,0 +1,19 @@
+# base64.decode names an invalid character in its quoted display form, so a control character is visible
+# in the message (it was embedded raw, which printed as nothing).
+var io = import("io")
+var b64 = import("base64")
+var show = Function(s):
+    try:
+        b64.decode(s)
+        io.print("no error")
+    catch as e:
+        io.print(e)
+show("QQ\x0b==")
+show("Q\x00")
+show("QQ\x7f=")
+show("*")
+show("Q'")
+show("é")
+show("QQ\n==")
+io.print(b64.urlsafedecode("-_8"))
+show("QQ==\x0b")

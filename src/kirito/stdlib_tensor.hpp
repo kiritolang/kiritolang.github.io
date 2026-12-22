@@ -467,12 +467,12 @@ inline Handle g_mean(KiritoVM& vm, Handle ah, int64_t axis) {
         if (axis < 0) {
             double n = static_cast<double>(c.data.size());
             if (n == 0) throw KiritoError("mean of an empty tensor");
-            return cpx::make(vm, tensor::sumAll(c) / cdouble(n, 0.0));
+            return cpx::make(vm, tensor::complexQuotient(tensor::sumAll(c), cdouble(n, 0.0)));
         }
         std::size_t ax = static_cast<std::size_t>(axis);
         double cnt = static_cast<double>(c.shape[ax]);
         CT s = tensor::reduceAxis(c, ax, [](cdouble x, cdouble y) { return x + y; });
-        for (auto& z : s.data) z /= cdouble(cnt, 0.0);
+        for (auto& z : s.data) z = tensor::complexQuotient(z, cdouble(cnt, 0.0));
         return make(vm, std::move(s));
     }
     const FT& a = std::get<FT>(A.store);
@@ -1255,7 +1255,11 @@ void forEachLine(const tensor::Shape& shape, std::size_t axis, LineFn fn) {
 inline Handle argMinMax(KiritoVM& vm, Handle ah, int64_t axis, bool isMax) {
     warnDetach(vm, isMax ? "argmax()" : "argmin()", asT(vm, ah));
     const FT& a = reqFloat(asT(vm, ah), "argmin/argmax");
-    if (a.data.empty()) throw KiritoError("argmin/argmax of an empty tensor");
+    // Only a reduction over no elements has no index: along an axis of a tensor that is empty elsewhere (shape
+    // [0, 3] along axis 1) every one of the zero lines has elements, and the result is empty, as for min(axis).
+    const bool noElements = axis < 0 ? a.data.empty()
+                                     : static_cast<std::size_t>(axis) < a.ndim() && a.shape[static_cast<std::size_t>(axis)] == 0;
+    if (noElements) throw KiritoError("argmin/argmax of an empty tensor");
     // NaN handling matches numpy: a NaN is "larger" than everything, so argmax/argmin both return
     // the index of the FIRST NaN when one is present (order-independent in the same sense max/min
     // are now NaN-propagating; A13-1). A bare >/< comparison would silently SKIP a non-seed NaN.
@@ -2241,7 +2245,7 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
     if (name == "requiresgrad") return bind("requiresgrad", {"flag"}, [self](KiritoVM& vm, std::span<const Handle> a) -> Handle {
         auto& t = tns::asT(vm, self);
         if (a.empty() || vm.arena().deref(a[0]).kind() == ValueKind::None) return vm.makeBool(t.requiresGrad);  // getter
-        bool f = vm.arena().deref(a[0]).truthy();
+        const bool f = Value(vm, a[0]).asBool("requiresgrad flag");   // a Bool, not any truthy value
         if (f && t.isComplex()) throw KiritoError("gradients are Float-only (a Complex tensor cannot require grad)");
         t.requiresGrad = f;
         if (!f) t.node.reset();  // turning grad off detaches from the graph
@@ -2381,7 +2385,7 @@ public:
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             Args args(vm, a, "Tensor");
             bool wantC = a.size() > 1 && tns::wantsComplex(vm, a[1]);
-            bool reqGrad = a.size() > 2 && vm.arena().deref(a[2]).truthy();
+            bool reqGrad = a.size() > 2 && Value(vm, a[2]).asBool("requiresgrad");
             Value arg = args[0];
             tensor::Shape shape;
             Value cur = arg;
@@ -2427,7 +2431,7 @@ public:
                 tensor::Shape shape = tns::readShape(args[0]);
                 tns::checkSize(shape);
                 bool wantC = a.size() > 1 && tns::wantsComplex(vm, a[1]);
-                bool reqGrad = a.size() > 2 && vm.arena().deref(a[2]).truthy();
+                bool reqGrad = a.size() > 2 && Value(vm, a[2]).asBool("requiresgrad");
                 Handle h;
                 if (wantC) h = tns::make(vm, TensorVal::CT(shape, cdouble(fillReal, 0.0)));
                 else h = tns::make(vm, TensorVal::FT(shape, fillReal));
@@ -2446,7 +2450,7 @@ public:
             tensor::Shape shape = tns::readShape(args[0]);
             tns::checkSize(shape);
             bool wantC = a.size() > 2 && tns::wantsComplex(vm, a[2]);
-            bool reqGrad = a.size() > 3 && vm.arena().deref(a[3]).truthy();
+            bool reqGrad = a.size() > 3 && Value(vm, a[3]).asBool("requiresgrad");
             Handle h;
             if (wantC) h = tns::make(vm, TensorVal::CT(shape, cpx::asComplex(vm, a[1], "full value")));
             else h = tns::make(vm, TensorVal::FT(shape, args[1].asFloat("full value")));
@@ -2463,7 +2467,7 @@ public:
             std::size_t n = toSize(ni);
             tns::checkSize(tensor::Shape{n, n});  // before filling: n*n can overflow size_t -> tiny buffer, OOB write
             bool wantC = a.size() > 1 && tns::wantsComplex(vm, a[1]);
-            bool reqGrad = a.size() > 2 && vm.arena().deref(a[2]).truthy();
+            bool reqGrad = a.size() > 2 && Value(vm, a[2]).asBool("requiresgrad");
             Handle h;
             if (wantC) {
                 TensorVal::CT t(tensor::Shape{n, n});

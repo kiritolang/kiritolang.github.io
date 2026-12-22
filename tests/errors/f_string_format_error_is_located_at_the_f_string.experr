@@ -1,0 +1,1 @@
+f_string_format_error_is_located_at_the_f_string.ki:4:14: error: format type 'f' needs a number, not 'Bool'

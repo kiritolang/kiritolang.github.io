@@ -1,0 +1,2 @@
+bool_dunder_error_in_conditional_is_located_at_if.ki:4:12: error: 'B'._bool_ must return a Bool, got 'None'
+line 4, in <module>

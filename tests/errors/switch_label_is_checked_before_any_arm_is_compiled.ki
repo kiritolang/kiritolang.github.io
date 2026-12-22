@@ -1,0 +1,8 @@
+# Every case label is checked before the subject or any arm is compiled: the bad label of the second arm is
+# reported, not the InlineFunction used as a value in the first arm.
+var f = Function(): return 1
+switch 1:
+    case 2:
+        var h = [InlineFunction(): return 1]
+    case  f():
+        discard 0

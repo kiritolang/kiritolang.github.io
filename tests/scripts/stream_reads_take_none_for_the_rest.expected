@@ -1,0 +1,50 @@
+File r read None héllo
+wörld 
+File r readbytes None b'h\xc3\xa9llo\nw\xc3\xb6rld'
+File r read -1 héllo
+wörld 
+File r readbytes -1 b'h\xc3\xa9llo\nw\xc3\xb6rld'
+File r read 0  héllo
+wörld
+File r readbytes 0 b''
+File r read 2 hé llo
+wörld
+File r readbytes 2 b'h\xc3'
+File r read 9223372036854775807 héllo
+wörld 
+File r readbytes 9223372036854775807 b'h\xc3\xa9llo\nw\xc3\xb6rld'
+File rb read None b'h\xc3\xa9llo\nw\xc3\xb6rld' b''
+File rb readbytes None b'h\xc3\xa9llo\nw\xc3\xb6rld'
+File rb read -1 b'h\xc3\xa9llo\nw\xc3\xb6rld' b''
+File rb readbytes -1 b'h\xc3\xa9llo\nw\xc3\xb6rld'
+File rb read 0 b'' b'h\xc3\xa9llo\nw\xc3\xb6rld'
+File rb readbytes 0 b''
+File rb read 2 b'h\xc3' b'\xa9llo\nw\xc3\xb6rld'
+File rb readbytes 2 b'h\xc3'
+File rb read 9223372036854775807 b'h\xc3\xa9llo\nw\xc3\xb6rld' b''
+File rb readbytes 9223372036854775807 b'h\xc3\xa9llo\nw\xc3\xb6rld'
+BytesIO read None héllo 6
+BytesIO readbytes None b'h\xc3\xa9llo' 6
+io.read None héllo
+BytesIO read -1 héllo 6
+BytesIO readbytes -1 b'h\xc3\xa9llo' 6
+io.read -1 héllo
+BytesIO read 0  0
+BytesIO readbytes 0 b'' 0
+io.read 0 
+BytesIO read 2 hé 3
+BytesIO readbytes 2 b'h\xc3' 2
+io.read 2 hé
+BytesIO read 9223372036854775807 héllo 6
+BytesIO readbytes 9223372036854775807 b'h\xc3\xa9llo' 6
+io.read 9223372036854775807 héllo
+File wrong types error: read expected Integer, got 'Float' error: readbytes expected Integer, got 'String'
+BytesIO wrong types error: read expected Integer, got 'Bool' error: readbytes expected Integer, got 'List'
+io.read wrong type error: read expected Integer, got 'Float'
+stdin read abc b'de'
+stdin readline é
+stdin read None rest
+more é
+
+stdin readbytes None at the end b''
+io.read None at the end 

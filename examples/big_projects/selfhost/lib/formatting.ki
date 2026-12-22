@@ -39,13 +39,12 @@ var parse = Function(spec):
         fs["alt"] = True
         i = i + 1
     # The '0' flag pads with zeros even after an explicit align; only an explicit fill overrides it, a space
-    # too. Its own default align is the sign-aware '='.
+    # too. Its own default align, the sign-aware '=', is applied by the formatter: a number's (text refuses the
+    # flag, and tells it from an explicit '=').
     if i < n and spec[i] == "0":
         fs["zero"] = True
         if not explicitfill:
             fs["fill"] = "0"
-        if fs["align"] == "":
-            fs["align"] = "="
         i = i + 1
     while i < n and isDigit(spec[i]):
         fs["width"] = fs["width"] * 10 + ord(spec[i]) - 48
@@ -216,6 +215,10 @@ var textBody = Function(v, fs):
         throw "format: alternate form '#' not allowed in string format specifier"
     if fs["align"] == "=":
         throw "format: '=' alignment not allowed in string format specifier"
+    if fs["zero"] and fs["align"] == "":
+        if isNumber(v):
+            throw "format: the 0 flag is not allowed with type 's'"
+        throw "format: the 0 flag needs a number, got '" + values.typeName(v) + "'"
     if fs["comma"]:
         throw "format: ',' not allowed in string format specifier"
     var body = String(v)
@@ -279,10 +282,12 @@ var formatParsed = Function(v, fs):
     if fs["alt"] and isNumber(v) and kind not in ["b", "o", "x", "X", "s"]:
         throw "format: alternate form '#' needs type b, o, x or X, not '" + typeOrD(kind) + "'"
     var align = fs["align"]
+    if fs["zero"] and align == "":
+        align = "="
     var parts = None
     if kind == "s" or kind == "" and not isNumber(v):
         parts = textBody(v, fs)
-        if not fs["zero"] and align == "":
+        if align == "":
             align = "<"
     elif kind in ["b", "o", "x", "X", "d", ""]:
         parts = integerBody(v, fs, kind)

@@ -308,9 +308,9 @@ class Tensor:
     var requiresgrad = Function(self, flag = None):
         if type(flag) == "None":
             return self._requires
-        if flag and self._array.complex:
+        if _args.boolean(flag, "requiresgrad flag") and self._array.complex:
             throw _FLOAT_ONLY
-        self._requires = Bool(flag)
+        self._requires = flag
         if not flag:
             self._inputs = None
     var backward = Function(self, seed = None): _backward(self, seed)
@@ -867,7 +867,8 @@ var _extreme = Function(t, axis, wantMax):
 var _argExtreme = Function(t, axis, wantMax):
     _detached(t, "argmax()" if wantMax else "argmin()")
     var a = _real(t._array, "argmin/argmax")
-    if len(a.data) == 0:
+    # only a reduction over no elements has no index (along axis 1 of a [0, 3] tensor the result is empty)
+    if (len(a.data) if axis == None else a.shape[axis]) == 0:
         throw "argmin/argmax of an empty tensor"
     if axis == None:
         return _extremeIndex(a.data, wantMax)
@@ -1047,7 +1048,7 @@ var where = Function(cond : Tensor, a : Tensor, b : Tensor) -> Tensor:
 # ---- constructors ----
 var _made = Function(array, requiresGrad):
     var out = _Tensor(array)
-    if requiresGrad:
+    if _args.boolean(requiresGrad, "requiresgrad"):
         if array.complex:
             throw _FLOAT_ONLY
         out._requires = True

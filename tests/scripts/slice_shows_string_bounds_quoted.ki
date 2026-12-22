@@ -1,0 +1,14 @@
+# A Slice shows its bounds as a container shows its elements: a String bound is quoted, so slice("", "") does not
+# print as slice(, , None) and slice("1", 2) is told apart from slice(1, 2). (They were printed bare.)
+var io = import("io")
+io.print(slice("", ""))
+io.print(slice("1", 2))
+io.print(slice(1, 2))
+io.print(slice(None, "it's", "a\nb"))
+io.print([slice("a", None, -1)])
+io.print(String(slice(1.5, [1, "x"], {"k": "v"})))
+class Keys:
+    var _getitem_ = Function(self, key):
+        return key
+io.print(Keys()["from":"to"])
+io.print(f"{slice('x', 'y')}")

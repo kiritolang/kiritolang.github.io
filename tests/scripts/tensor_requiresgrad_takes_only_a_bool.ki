@@ -1,0 +1,29 @@
+# requiresgrad is a Bool: any truthy value turned gradients on (`requiresgrad = "no"` gave a variable, `1` and `[1]`
+# too), and the method `t.requiresgrad(x)` took any value. A non-Bool throws; None still reads the flag.
+var io = import("io")
+var T = import("tensor")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+show("Tensor 'no'", Function(): return T.Tensor([1], requiresgrad = "no").requiresgrad())
+show("Tensor 1", Function(): return T.Tensor([1], requiresgrad = 1).requiresgrad())
+show("Tensor None", Function(): return T.Tensor([1], requiresgrad = None).requiresgrad())
+show("zeros [1]", Function(): return T.zeros([1], requiresgrad = [1]).requiresgrad())
+show("ones 0", Function(): return T.ones([1], None, 0).requiresgrad())
+show("full 1.0", Function(): return T.full([1], 2, requiresgrad = 1.0).requiresgrad())
+show("eye 'yes'", Function(): return T.eye(2, None, "yes").requiresgrad())
+show("method 1", Function(): return T.Tensor([1]).requiresgrad(1))
+show("method 'x'", Function(): return T.Tensor([1]).requiresgrad("x"))
+show("Tensor True", Function(): return T.Tensor([1], requiresgrad = True).requiresgrad())
+show("zeros False", Function(): return T.zeros([1], requiresgrad = False).requiresgrad())
+show("eye True", Function(): return T.eye(2, None, True).requiresgrad())
+var t = T.Tensor([1.0, 2.0])
+show("method True", Function(): return t.requiresgrad(True))
+show("read with None", Function(): return t.requiresgrad(None))
+show("read", Function(): return t.requiresgrad())
+show("method False", Function(): return t.requiresgrad(False))
+show("read again", Function(): return t.requiresgrad())
+show("Complex True", Function(): return T.Tensor([1], dtype = "Complex", requiresgrad = True))
+show("Complex 'no'", Function(): return T.Tensor([1], dtype = "Complex", requiresgrad = "no"))

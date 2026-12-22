@@ -1,0 +1,51 @@
+# DataFrame.slice takes strict positions (a negative one counted from the end and returned rows out of order);
+# merge suffixes non-String column names; a missing label is named in the error of loc, at and Series[key].
+var io = import("io")
+var tb = import("tabular")
+var show = Function(what, f):
+    try:
+        io.print(what, f())
+    catch as e:
+        io.print(what, "->", e)
+var df = tb.DataFrame({"a": [1, 2, 3], "b": ["x", None, "z"]}, None, ["r0", "r1", "r2"])
+show("slice(0, 3)", Function(): return df.slice(0, 3).index)
+show("slice(1, 3)", Function(): return df.slice(1, 3).index)
+show("slice(2, 2)", Function(): return df.slice(2, 2).index)
+show("slice(2, 1)", Function(): return df.slice(2, 1).index)
+show("slice(-1, 0)", Function(): return df.slice(-1, 0).index)
+show("slice(-2, 1)", Function(): return df.slice(-2, 1).index)
+show("slice(1, 4)", Function(): return df.slice(1, 4).index)
+show("slice(-5, -4)", Function(): return df.slice(-5, -4).index)
+show("empty slice(0, 0)", Function(): return tb.DataFrame().slice(0, 0).shape())
+show("empty slice(0, 1)", Function(): return tb.DataFrame().slice(0, 1).shape())
+show("head(-1)", Function(): return df.head(-1).index)
+show("tail(2)", Function(): return df.tail(2).index)
+show("df[-2:]", Function(): return df[-2:].index)
+show("loc r1", Function(): return df.loc["r1"].values)
+show("loc zz", Function(): return df.loc["zz"])
+show("loc [r2, zz]", Function(): return df.loc[["r2", "zz"]])
+show("loc 0", Function(): return df.loc[0])
+show("at r2 b", Function(): return df.at("r2", "b"))
+show("at zz a", Function(): return df.at("zz", "a"))
+var s = tb.Series([10, 20, 30], ["a", "b", "c"])
+show("s[b]", Function(): return s["b"])
+show("s[1]", Function(): return s[1])
+show("s[-1]", Function(): return s[-1])
+show("s[zz]", Function(): return s["zz"])
+show("s[True]", Function(): return s[True])
+show("s[None]", Function(): return s[None])
+show("s[7]", Function(): return s[7])
+var setzz = Function():
+    s["zz"] = 1
+show("s[zz] = 1", setzz)
+var setb = Function():
+    s["b"] = 21
+    s[2] = 31
+    return s.values
+show("s[b] = 21, s[2] = 31", setb)
+var n = tb.Series([5, 6], [1, 0])
+show("labels before positions", Function(): return [n[0], n[1]])
+var left = tb.DataFrame({"k": [1, 2], 0: ["l1", "l2"], "v": [True, False]})
+var right = tb.DataFrame({"k": [2, 1], 0: ["r2", "r1"]})
+show("merge int names", Function(): return tb.merge(left, right, "k").todict())
+show("merge int key column", Function(): return tb.merge(tb.DataFrame({5: [1]}), tb.DataFrame({5: [1], 6: [2]}), 5).todict())

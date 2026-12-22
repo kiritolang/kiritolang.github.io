@@ -1,0 +1,9 @@
+invalid base64 character: '\x0b'
+invalid base64 character: '\x00'
+invalid base64 character: '\x7f'
+invalid base64 character: '*'
+invalid base64 character: "'"
+invalid base64 character: 'é'
+no error
+[251, 255]
+invalid base64: data after padding

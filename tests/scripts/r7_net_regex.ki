@@ -295,7 +295,7 @@ if argmain:
     ok(re.compile("a").sub("\\\\", "a") == "\\", "sub literal backslash via \\\\")
     ok(re.sub("a", "X", "aaaa", 2) == "XXaa", "sub count limit")
     ok(re.compile("a").sub("X", "aaa", 0) == "XXX", "sub count 0 replaces all")
-    ok(re.compile("a").sub("X", "aaa", -1) == "XXX", "sub negative count replaces all")
+    ok(throws(Function(): return re.compile("a").sub("X", "aaa", -1)), "sub negative count throws")
     var redact = Function(mm):
         return "*" * len(mm.group())
     ok(re.sub(r"\d+", redact, "card 1234 5678") == "card **** ****", "sub callable repl")

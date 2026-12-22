@@ -177,9 +177,10 @@ endif()
 # Goldens only the builds without a sanitizer run, each for its reason: sys_createprocess_fd_exhaustion and
 # net_socket_fails_when_descriptors_run_out use up every file descriptor, and the sanitizer runtime needs one of its
 # own to inspect memory (it reports a false "invalid vptr"); recursion_limit_is_1000 pins the release call limit,
-# which a sanitizer build lowers to 350 for its larger frames.
+# which a sanitizer build lowers to 350 for its larger frames; gc_discarded_regexes_matches_and_wide_bits_are_reclaimed
+# bounds the peak memory, which a sanitizer's quarantine and per-size caches of freed memory raise past 1 GB.
 set(no_sanitizer_scripts sys_createprocess_fd_exhaustion net_socket_fails_when_descriptors_run_out
-    recursion_limit_is_1000)
+    recursion_limit_is_1000 gc_discarded_regexes_matches_and_wide_bits_are_reclaimed)
 string(FIND "${CMAKE_CXX_FLAGS}" "-fsanitize" _kirito_sanitized)
 # The hand-written name lists below must name real goldens: a renamed golden would otherwise silently lose its
 # special handling (its gc1/noinl variant, its timeout, its exclusion).
@@ -267,7 +268,8 @@ set(parallel_soak_scripts
     spec_cov_parallel spec_parallel_copy_isolation verify_parallel bits_serialization
     parallel_primitives_edge_cases parallel_spawn_source_changed_or_gone parallel_spawn_join_queues_and_worker_errors
     parallel_primitives_keep_identity_through_dump parallel_queue_rejects_live_values_and_bounds
-    parallel_mapreduce_partial_sums_match_serial)
+    parallel_mapreduce_partial_sums_match_serial parallel_primitives_hold_under_contention
+    parallel_spawn_refuses_functions_without_a_source_file)
 # Lazy iterators, generators, sorting with callbacks, dunder protocols and serializer goldens: a collection in
 # the middle of any of them must not sweep a live intermediate. Each runs in well under 25 s at threshold 1
 # (spec_gc_adversarial, spec_gc_generational and spec_lazy_iter_returns_nested_combinator take 16 s to over a

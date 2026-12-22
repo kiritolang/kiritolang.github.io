@@ -416,24 +416,32 @@ var tokenize = Function(src):
             i = j
             atLineStart = False
             pendingContent = False
-            var top = indents[len(indents) - 1]
-            # Indentation must mean the same however wide a tab is.
-            var level = 0
-            while level < len(indents) - 1 and indents[level] < col:
-                level = level + 1
-            if (col > top and narrow <= narrowIndents[len(indents) - 1]) or (col == indents[level] and narrow != narrowIndents[level]):
-                lexError(line, col, "inconsistent use of tabs and spaces in indentation")
-            if col > top:
+            # Indentation must mean the same however wide a tab is: measured both ways, the relation (deeper, the
+            # same, shallower) to each enclosing level must agree. An error is the line's, at column 1; a layout token
+            # stands at the line's first character, as natively.
+            var ambiguous = "inconsistent use of tabs and spaces in indentation"
+            var at = narrow + 1
+            var top = indents[-1]
+            if col == top:
+                if narrow != narrowIndents[-1]:
+                    lexError(line, 1, ambiguous)
+            elif col > top:
+                if narrow <= narrowIndents[-1]:
+                    lexError(line, 1, ambiguous)
                 indents.append(col)
                 narrowIndents.append(narrow)
-                toks.append({"t": "indent", "v": col, "line": line, "col": col})
+                toks.append({"t": "indent", "v": col, "line": line, "col": at})
             else:
-                while col < indents[len(indents) - 1]:
+                if narrow >= narrowIndents[-1]:
+                    lexError(line, 1, ambiguous)
+                while col < indents[-1]:
                     indents.pop()
                     narrowIndents.pop()
-                    toks.append({"t": "dedent", "v": col, "line": line, "col": col})
-                if col != indents[len(indents) - 1]:
-                    lexError(line, col, "inconsistent dedent")
+                    toks.append({"t": "dedent", "v": col, "line": line, "col": at})
+                if col != indents[-1]:
+                    lexError(line, 1, "inconsistent dedent")
+                if narrow != narrowIndents[-1]:
+                    lexError(line, 1, ambiguous)
             continue
 
         var c = src[i]

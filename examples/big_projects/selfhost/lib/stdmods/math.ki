@@ -10,10 +10,11 @@ var tau = 6.283185307179586
 var inf = _libm.inf
 var nan = _libm.nan
 
-var _number = Function(x): return _args.number(x, "math")
+# `who` names the function and the parameter ("sqrt x"), as the native bindings do.
+var _number = Function(x, who): return _args.number(x, who)
 # x as a Float, when `inside` holds for it or it is NaN.
 var _within = Function(x, name, inside):
-    var value = _number(x)
+    var value = _number(x, name + " x")
     if value == value and not inside(value):
         throw name + ": math domain error (got " + String(value) + ")"
     return value
@@ -22,61 +23,61 @@ var _positive = Function(x): return x > 0.0
 var _notPole = Function(x): return x > 0.0 or x != _libm.floor(x)
 
 var sqrt = Function(x : Number) -> Float: return _libm.sqrt(_within(x, "sqrt", Function(v): return v >= 0.0))
-var cbrt = Function(x : Number) -> Float: return _libm.cbrt(_number(x))
-var sin = Function(x : Number) -> Float: return _libm.sin(_number(x))
-var cos = Function(x : Number) -> Float: return _libm.cos(_number(x))
-var tan = Function(x : Number) -> Float: return _libm.tan(_number(x))
+var cbrt = Function(x : Number) -> Float: return _libm.cbrt(_number(x, "cbrt x"))
+var sin = Function(x : Number) -> Float: return _libm.sin(_number(x, "sin x"))
+var cos = Function(x : Number) -> Float: return _libm.cos(_number(x, "cos x"))
+var tan = Function(x : Number) -> Float: return _libm.tan(_number(x, "tan x"))
 var asin = Function(x : Number) -> Float: return _libm.asin(_within(x, "asin", _unit))
 var acos = Function(x : Number) -> Float: return _libm.acos(_within(x, "acos", _unit))
-var atan = Function(x : Number) -> Float: return _libm.atan(_number(x))
-var atan2 = Function(y : Number, x : Number) -> Float: return _libm.atan2(_number(y), _number(x))
-var sinh = Function(x : Number) -> Float: return _libm.sinh(_number(x))
-var cosh = Function(x : Number) -> Float: return _libm.cosh(_number(x))
-var tanh = Function(x : Number) -> Float: return _libm.tanh(_number(x))
-var asinh = Function(x : Number) -> Float: return _libm.asinh(_number(x))
+var atan = Function(x : Number) -> Float: return _libm.atan(_number(x, "atan x"))
+var atan2 = Function(y : Number, x : Number) -> Float: return _libm.atan2(_number(y, "atan2 y"), _number(x, "atan2 x"))
+var sinh = Function(x : Number) -> Float: return _libm.sinh(_number(x, "sinh x"))
+var cosh = Function(x : Number) -> Float: return _libm.cosh(_number(x, "cosh x"))
+var tanh = Function(x : Number) -> Float: return _libm.tanh(_number(x, "tanh x"))
+var asinh = Function(x : Number) -> Float: return _libm.asinh(_number(x, "asinh x"))
 var acosh = Function(x : Number) -> Float: return _libm.acosh(_within(x, "acosh", Function(v): return v >= 1.0))
 var atanh = Function(x : Number) -> Float: return _libm.atanh(_within(x, "atanh", Function(v): return v > -1.0 and v < 1.0))
-var exp = Function(x : Number) -> Float: return _libm.exp(_number(x))
-var expm1 = Function(x : Number) -> Float: return _libm.expm1(_number(x))
+var exp = Function(x : Number) -> Float: return _libm.exp(_number(x, "exp x"))
+var expm1 = Function(x : Number) -> Float: return _libm.expm1(_number(x, "expm1 x"))
 var log1p = Function(x : Number) -> Float: return _libm.log1p(_within(x, "log1p", Function(v): return v > -1.0))
 var log2 = Function(x : Number) -> Float: return _libm.log2(_within(x, "log2", _positive))
 var log10 = Function(x : Number) -> Float: return _libm.log10(_within(x, "log10", _positive))
 var gamma = Function(x : Number) -> Float: return _libm.gamma(_within(x, "gamma", _notPole))
 # the same poles as gamma, but lgamma(-inf) is inf
 var lgamma = Function(x : Number) -> Float: return _libm.lgamma(_within(x, "lgamma", Function(v): return _libm.isinf(v) or _notPole(v)))
-var erf = Function(x : Number) -> Float: return _libm.erf(_number(x))
-var erfc = Function(x : Number) -> Float: return _libm.erfc(_number(x))
+var erf = Function(x : Number) -> Float: return _libm.erf(_number(x, "erf x"))
+var erfc = Function(x : Number) -> Float: return _libm.erfc(_number(x, "erfc x"))
 var log = Function(x : Number, base = None) -> Float:
-    var value = _number(x)
+    var value = _number(x, "log x")
     if value <= 0.0:
         throw "log: math domain error (argument must be > 0)"
     if type(base) == "None":
         return _libm.log(value)
-    var b = _number(base)
+    var b = _number(base, "log base")
     if b <= 0.0 or b == 1.0:
         throw "log: math domain error (base must be > 0 and != 1)"
     return _libm.log(value) / _libm.log(b)
 var pow = Function(x : Number, y : Number) -> Float:
-    var b = _number(x)
-    return _libm.realpow(b, _number(y))
-var hypot = Function(x : Number, y : Number) -> Float: return _libm.hypot(_number(x), _number(y))
+    var b = _number(x, "pow x")
+    return _libm.realpow(b, _number(y, "pow y"))
+var hypot = Function(x : Number, y : Number) -> Float: return _libm.hypot(_number(x, "hypot x"), _number(y, "hypot y"))
 var fmod = Function(x : Number, y : Number) -> Float:
-    var a = _number(x)
-    var b = _number(y)
+    var a = _number(x, "fmod x")
+    var b = _number(y, "fmod y")
     if a == a and b == 0.0:
         throw "fmod: math domain error (divisor is zero)"
     if b == b and _libm.isinf(a):
         throw "fmod: math domain error (infinite dividend)"
     return _libm.fmod(a, b)
 
-var isnan = Function(x : Number) -> Bool: return _libm.isnan(_number(x))
-var isinf = Function(x : Number) -> Bool: return _libm.isinf(_number(x))
-var isfinite = Function(x : Number) -> Bool: return _libm.isfinite(_number(x))
-var copysign = Function(x : Number, y : Number) -> Float: return _libm.copysign(_number(x), _number(y))
-var fabs = Function(x : Number) -> Float: return _libm.fabs(_number(x))
-var degrees = Function(x : Number) -> Float: return _number(x) * (180.0 / pi)
-var radians = Function(x : Number) -> Float: return _number(x) * (pi / 180.0)
-var trunc = Function(x : Number) -> Float: return _libm.trunc(_number(x))
+var isnan = Function(x : Number) -> Bool: return _libm.isnan(_number(x, "isnan x"))
+var isinf = Function(x : Number) -> Bool: return _libm.isinf(_number(x, "isinf x"))
+var isfinite = Function(x : Number) -> Bool: return _libm.isfinite(_number(x, "isfinite x"))
+var copysign = Function(x : Number, y : Number) -> Float: return _libm.copysign(_number(x, "copysign x"), _number(y, "copysign y"))
+var fabs = Function(x : Number) -> Float: return _libm.fabs(_number(x, "fabs x"))
+var degrees = Function(x : Number) -> Float: return _number(x, "degrees x") * (180.0 / pi)
+var radians = Function(x : Number) -> Float: return _number(x, "radians x") * (pi / 180.0)
+var trunc = Function(x : Number) -> Float: return _libm.trunc(_number(x, "trunc x"))
 # A whole Float as an Integer.
 var _whole = Function(x, name):
     if not _libm.isfinite(x):
@@ -84,8 +85,8 @@ var _whole = Function(x, name):
     if x < -9223372036854775808.0 or x >= 9223372036854775808.0:
         throw name + ": result out of Integer range"
     return Integer(x)
-var floor = Function(x : Number) -> Integer: return x if type(x) == "Integer" else _whole(_libm.floor(_number(x)), "floor")
-var ceil = Function(x : Number) -> Integer: return x if type(x) == "Integer" else _whole(_libm.ceil(_number(x)), "ceil")
+var floor = Function(x : Number) -> Integer: return x if type(x) == "Integer" else _whole(_libm.floor(_number(x, "floor x")), "floor")
+var ceil = Function(x : Number) -> Integer: return x if type(x) == "Integer" else _whole(_libm.ceil(_number(x, "ceil x")), "ceil")
 
 # ---- exact Integer functions; a result beyond 64 bits is an error ----
 var _LARGEST = 9223372036854775807
@@ -165,6 +166,9 @@ var prod = Function(iterable, start = 1) -> Number:
     var overflow = False
     for v in [start] + factors if exact else factors:
         if type(v) == "Float":
+            if exact and not overflow:
+                # the Float product starts from the exact Integer prefix, rounded once, as `*` would give it
+                real = 0.0 if size == 0 else (Float(size) if negative else -Float(size))
             exact = False
         elif type(v) != "Integer":
             throw "prod expects numbers"

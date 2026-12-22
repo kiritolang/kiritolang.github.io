@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <string>
 
+#include "fuzz_vm.hpp"
 #include "kirito.hpp"
 
 using namespace kirito;
@@ -24,8 +25,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     std::string src(reinterpret_cast<const char*>(data), size);
 
     KiritoVM vm;
-    vm.setGcThreshold(64);      // exercise the collector aggressively
-    vm.setMaxCallDepth(200);    // stress the recursion guard cheaply
+    kirito_fuzz::configureFuzzVM(vm);
     try {
         vm.runSource(src);
     } catch (const KiritoThrow&) {

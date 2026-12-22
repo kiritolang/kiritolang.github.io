@@ -1,0 +1,12 @@
+re-initialize complex.i !! Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)
+complex.i -> 0.0+1.0i
+re-initialize a value !! Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)
+the value -> 1.0+2.0i
+serialize round trip -> [1.0+2.0i, -0.0-1.0i]
+dump round trip -> 0.0+1.0i
+copy -> 1.0+2.0i
+deepcopy -> [1.0+2.0i]
+_getstate_ -> [1.0, 2.0]
+three parts !! Complex _setstate_: malformed state
+one part !! Complex _setstate_: malformed state
+two parts -> 1.0-2.5i

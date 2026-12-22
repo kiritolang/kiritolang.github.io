@@ -32,10 +32,10 @@ inline const std::string& ioRawBytes(KiritoVM& vm, Handle h, const char* who) {
     throw KiritoError(std::string(who) + " expects a String or Bytes");
 }
 
-// The size argument of read / readbytes: up to that many (characters or bytes), or the rest when it is absent or
-// negative.
+// The size argument of read / readbytes: up to that many (characters or bytes), or the rest when it is absent,
+// None or negative. The one reading of it for every stream.
 inline std::optional<std::size_t> readSizeArg(KiritoVM& vm, std::span<const Handle> a, const char* who) {
-    if (a.empty()) return std::nullopt;
+    if (a.empty() || vm.arena().deref(a[0]).kind() == ValueKind::None) return std::nullopt;
     const int64_t want = Value(vm, a[0]).asInt(who);
     return want >= 0 ? std::optional<std::size_t>(toSize(want)) : std::nullopt;
 }
@@ -460,11 +460,7 @@ public:
             });
         if (name == "read")
             return bind("read", {"size"}, [self, io](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                std::optional<std::size_t> n;
-                if (!a.empty() && vm.arena().deref(a[0]).kind() != ValueKind::None) {
-                    int64_t want = Value(vm, a[0]).asInt("read");   // throw on a non-Integer size, not silently read-all
-                    if (want >= 0) n = toSize(want);
-                }
+                const auto n = readSizeArg(vm, a, "read");
                 return detail::makeKnownString(vm, io(vm, self).streamRead(n));
             });
         if (name == "readbytes")

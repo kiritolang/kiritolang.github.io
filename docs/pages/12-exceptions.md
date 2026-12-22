@@ -455,6 +455,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `format: alternate form '#' needs type b, o, x or X, not '<c>'` | `#` with `d`, `f`, `e`, `g`, `%` or no type | Drop the `#` |
 | `unknown format type '<c>'` | Unrecognized presentation type char, whatever the value (`format(True, "c")` too: the type letter is checked first) | Use one of `d b o x X f e g % s` |
 | `format: sign not allowed in string format specifier` / `format: alternate form '#' not allowed in string format specifier` / `format: '=' alignment not allowed in string format specifier` / `format: ',' not allowed in string format specifier` | A numbers-only option applied to a String | Drop the option for string formatting |
+| `format: the 0 flag needs a number, got '<T>'` / `format: the 0 flag is not allowed with type 's'` | Sign-aware zero padding (the `0` flag without an alignment, as in `"05"`) for a value that is not a number (a String, Bool, None, List, …), or for a number shown as text with `s` | Give an alignment or an explicit fill: `format("ab", "<05")` and `format("ab", "0<5")` are `"ab000"` |
 | `format: precision not allowed for integer type '<c>'` / `format: ',' not allowed with format type '<c>'` | Illegal option for integer/type combos | Remove the disallowed option |
 | `format spec must be a String` | A non-String second argument to `format` | Pass a String spec |
 
@@ -762,6 +763,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 
 | Message | Cause | Fix |
 |---|---|---|
+| `<fn> <param> expected a number, got '<T>'` | A `math` function given a Bool, String, None, … (`sqrt x expected a number, got 'Bool'`, `log base expected a number, got 'String'`) | Pass an Integer or a Float |
 | `<fn>: math domain error (got <x>)` | A unary `math` fn outside its domain (`sqrt`(x<0), `asin`/`acos`(abs>1), `acosh`(x<1), `atanh`(abs≥1), `log2`/`log10`(x≤0), `gamma`/`lgamma` at a non-positive integer) | Restrict the argument to the domain (a `NaN` passes through) |
 | `fmod: math domain error (divisor is zero)` / `fmod: math domain error (infinite dividend)` | `math.fmod(x, 0)`, or `math.fmod(inf, y)` | Use a finite dividend and a non-zero divisor |
 | `log: math domain error (argument must be > 0)` / `log: math domain error (base must be > 0 and != 1)` | `math.log` with x≤0 or a bad base | Positive argument / valid base |
@@ -781,7 +783,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `<fn>: math domain error (logarithm of zero)` / `atanh: math domain error (atanh of ±1)` / `atan: math domain error (atan of ±i)` | `complex.log`/`log10` of 0, `atanh(±1)`, or `atan(±i)` (each a pole) | Keep the argument in domain |
 | `math domain error (polar requires finite modulus and angle)` | `complex.polar` with a non-finite `r`/`theta` (would drive `std::polar` to silent NaN) | Pass finite arguments (a negative finite modulus is allowed) |
 | `type 'Complex' does not support the binary operator '<op>' with '<U>'` | An operator outside `+ - * / ** == !=` on a Complex (`(1j) < (2j)`) | Use a supported operator |
-| `Complex _setstate_: malformed state` | Deserializing a corrupt Complex blob | Deserialize only trusted data |
+| `Complex _setstate_: malformed state` | Deserializing a corrupt Complex blob (the state is exactly `[re, im]`) | Deserialize only trusted data |
+| `Complex _setstate_: cannot re-initialize an established Complex (it is immutable once built)` | Calling the deserialization hook by hand (`complex.i._setstate_([5, 6])`) | Leave `_setstate_` to `serialize`/`dump` |
 
 ### matrix / complex.Matrix
 
@@ -836,6 +839,7 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `tensordot: the two axis lists must have equal length` / `tensordot: axis out of range` / `tensordot: contracted dimensions do not match` / `tensordot: the axis count must be non-negative` / `tensordot: axis count exceeds the tensor rank` / `tensordot: axes must be an Integer or a [a-axes, b-axes] pair` / `tensordot: axes must be an Integer or a List of Integers` | Malformed `tensordot`/`contract` axes | Give matching, in-range axes |
 | `einsum needs a subscripts string and at least one tensor` / `einsum: the number of operands does not match the subscripts` / `einsum: a subscript length does not match its operand rank` / `einsum: inconsistent dimension for an index` / `einsum: output label '<c>' does not appear in any input` / `einsum: output label '<c>' appears more than once` / `einsum: contraction size overflows` / `einsum: '...' is not supported` / `einsum: invalid subscript character '<c>'` | Malformed `einsum` call | One subscript per operand, one ASCII letter per axis |
 | `Tensor too large` | More than 64 Mi elements | Reduce the size |
+| `slice bounds out of range: start <s>, stop <e>, step <k> on an axis of length <n>` | C++ API only: `tensor::sliceAxis` given bounds that are not resolved ones (Kirito slicing clamps first, so it never sees this) | Clamp the bounds as Kirito slicing does |
 | `Tensor shape dimensions must be non-negative` / `Tensor: nested list is ragged (rows differ in length)` / `Tensor: nested list is ragged or irregular` / `Tensor: too many dimensions (max 64)` / `Tensor has too many dimensions (max 64)` | Bad construction input | Use a rectangular nested list, ≤64 dims |
 | `eye: n must be non-negative` / `linspace: num must be non-negative` / `arange step must be non-zero` / `arange: missing stop` / `arange: the element count is not a number (a NaN argument, or start and stop the same infinity)` / `arange() takes at most 3 positional argument(s) but <n> given` / `arange() got multiple values for argument '<start/stop/step>'` / `arange() got an unexpected keyword argument '<name>'` | Bad factory arguments | Pass valid factory args |
 | `split: axis length is not divisible into that many sections` / `split: section sizes must be non-negative` / `split: section sizes must sum to the axis length` / `repeat count must be non-negative` / `searchsorted: the first tensor must be 1-D` / `take: tensor has no axes` | Bad structural-op args | Match the op's requirements |
@@ -912,6 +916,7 @@ Compile rejections are thrown as **RegexError** inside the engine and re-wrapped
 | `no such group: <n>` / `no such group: '<name>'` / `group key must be an Integer index or a String name` | Bad group access on a Match | Use a valid group number/name |
 | `invalid group reference <n> in replacement template` / `bad replacement: trailing backslash` / `bad replacement: expected '<' after \g` / `bad replacement: unterminated \g<...>` / `bad replacement: invalid group reference '<text>'` / `bad replacement: no group named '<name>'` | Malformed `sub` template, found before the search, whether or not anything matches | Reference an existing group; fix the `\g<…>` |
 | `sub replacement must be a String or a function` / `sub replacement function must return a String` | Bad `sub` replacement | Pass a String template / return a String |
+| `sub: count must be >= 0 (0 replaces every match), got <n>` / `split: maxsplit must be >= 0 (0 splits at every match), got <n>` | A negative `count` for `sub` or `maxsplit` for `split` | Pass `0` for every match, or a positive limit |
 
 ### zlib / gzip
 
@@ -965,9 +970,9 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `fromstring: base must be between 2 and 36` | A radix outside 2..36 (`int.fromstring(s, base)`) | Use base 2–36 |
 | `int: invalid integer literal '<s>'` | Non-numeric text (for the chosen base) to `BigInt`/`fromstring` | Pass valid digits |
 | `BigInt expects an Integer, a String, or a BigInt` | `BigInt(x)` on an unsupported type | Pass an Integer/String/BigInt |
-| `<who> expects a BigInt or Integer` | A Float, String, … as operand of BigInt arithmetic or argument of an `int` function | Convert it first |
+| `<who> expects a BigInt or Integer` | A Float, String, … as an argument of an `int` function | Convert it first |
 | `<who> is too large to use here` | A BigInt where a 64-bit Integer is needed (a `factorial` argument, a bit count) | Use a smaller value |
-| `type 'BigInt' does not support the binary operator '<op>' with '<U>'` | An operator BigInt does not define | Use a supported operator |
+| `type 'BigInt' does not support the binary operator '<op>' with '<U>'` | An operator BigInt does not define, or a right operand that is not a BigInt or an Integer (`int.big(1) + 1.5`, `int.big(1) < True`: a Bool is not a number) | Use a supported operator, or convert the operand |
 | `int: number too large (exceeds size limit)` / `int: pow result too large (exceeds size limit)` / `<who>: result too large (exceeds size limit)` / `pow: exponent too large` | A BigInt operation would exceed about 33 million bits (runaway mul/pow/factorial). `factorial`, `comb` and `perm` throw before computing anything when the result is certain to be too large. `int.pow` and `**` share one power engine, so a trivial base (0, ±1) returns the exact result instead of throwing | Reduce the magnitude/exponent |
 | `int.pow: negative exponent (use ** for a Float, or modpow for modular)` | A negative exponent to `int.pow` | Use `**` (Float) or `modpow` |
 | `integer division by zero` / `integer modulo by zero` / `division by zero` | `//` / `%` / `/` a BigInt by zero | Guard the divisor |
@@ -1002,7 +1007,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `statistics: the data must be numbers, got a <T>` | A String or Bool in the data of `mean`, `median`, `quantiles` or a variance | Convert it with `Float(x)` first |
 | `no mode for empty data` | `statistics.mode([])` | Provide data (or use `multimode`, which returns `[]`) |
 | `quantiles: n must be at least 1` | `statistics.quantiles(data, n)` with `n < 1` | Use `n ≥ 1` |
-| `invalid base64 character: '<ch>'` / `invalid base64: a lone trailing character (invalid length)` / `invalid base64: truncated or corrupted input` / `invalid base64: data after padding` | `base64.decode` of malformed input | Decode only valid base64 |
+| `invalid base64 character: '<ch>'` / `invalid base64: a lone trailing character (invalid length)` / `invalid base64: truncated or corrupted input` / `invalid base64: data after padding` | `base64.decode` of malformed input; `<ch>` is quoted as in a List's display, so a control character shows as an escape (`'\x0b'`) | Decode only valid base64 |
 | `base64.encode: byte value out of range (0..255): <v>` | `base64.encode` of a `List` element outside 0–255 (or a non-Integer) | Pass valid byte values |
 | `heappop from empty heap` / `heapreplace on empty heap` | `heapq.heappop`/`heapreplace` on an empty list | Check the heap is non-empty |
 | `duplicate enum member: <name>` | Two members with the same name passed to `enum.Enum` | Use unique member names |
@@ -1031,6 +1036,8 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `DataFrame: index length <n> does not match row count <m>` | Constructing a `DataFrame` with an `index` whose length ≠ the row count | Match the index length to the rows (as `Series` requires) |
 | `agg: unknown reduction '<name>' for column '<col>' (expected sum/mean/min/max/std/count/median)` / `agg: unknown column '<col>'` | `GroupBy.agg` with a bad reducer name or a column not in the frame | Use a documented reducer / an existing column |
 | `boolean mask length does not match row count` | Boolean-mask selection with a wrong-length mask | Match the mask to the frame |
+| `DataFrame.slice: rows <start> to <stop> are not all in a table of <n> rows` | `df.slice(start, stop)` with a negative `start` or a `stop` past the last row (it takes positions strictly; `df[start:stop]` clamps) | Pass positions from 0 to the row count |
+| `Series: no label <label>` / `DataFrame.loc: no label <label>` / `DataFrame.at: no label <label>` | `s[key]` with a key that is neither a label nor an Integer position, or `df.loc[...]`/`df.at(...)` with a row label the table does not have; the label is shown as in a List's display | Look up an existing label (`s.index`, `df.index`) |
 | `merge: how must be one of inner/left/right/outer, got '<how>'` | Invalid `how` to `tabular.merge` | Use inner/left/right/outer |
 | `concat: every element must be a DataFrame, got <type>` | `tabular.concat` given a List holding something other than a DataFrame | Pass a List of DataFrames |
 | `merge: left frame has no join column '<on>'` / `merge: right frame has no join column '<on>'` | The join column is missing from one frame | Join on a column both have |
@@ -1049,7 +1056,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 |---|---|---|
 | `<op>: requires running under a KiritoDispatcher (…)` | `parallel` used on an embedded VM | Run under the `ki` CLI, or embed a `KiritoDispatcher` |
 | `parallel.spawn: missing function argument` / `parallel.spawn: first argument must be a Kirito function (defined in a .ki file)` | Bad first arg to `spawn` | Pass a file-defined Kirito function |
-| `parallel.spawn: the function must be defined in a loadable .ki file (its source is <src>)` | A closure / `<main>` / anonymous fn | Define it in an importable `.ki` file |
+| `parallel.spawn: the function must be defined in a loadable .ki file (its source is <src>)` | A function not from a `.ki` file: from `<main>` or the REPL, a bundled Kirito module (`<statistics>`), or rebuilt by `dump`/`serialize` (`<deserialized function>`) | Define it in an importable `.ki` file |
 | `cannot dump type '<T>' (define _getstate_/_setstate_ to make it serializable)` | A non-serializable arg/queue item (socket, file, live regex) | Pass only serializable values |
 | `parallel: worker thrown: <err>` | The spawned task threw in its worker VM; when its file no longer loads there, `<err>` starts with `file:line:col: ` | Fix the worker function |
 | `parallel.spawn: cannot read source file '<f>' (the spawned function must be defined in a loadable .ki file)` / `parallel.spawn: could not locate the spawned function in '<f>'` | The worker can't re-load the fn's source | Keep the `.ki` file on the lib path; don't relocate the fn |
@@ -1073,7 +1080,7 @@ e`. (The size caps of `product`/`permutations`/`combinations` are under
 | `parallel.Semaphore: too many permits` | `release()` would raise the count above the largest Integer | Start with fewer permits |
 | `parallel.Lock: release of an unlocked lock` | `release()`, or leaving `with l:`, when nobody holds the lock | Only release what you hold; don't release inside `with l:` |
 | `parallel.Queue: maxsize must be >= 0` / `parallel.Semaphore: value must be >= 0` / `parallel.Barrier: parties must be >= 1` | A bad constructor argument (also from C++ `createSemaphore` / `createBarrier`) | Pass a valid initial value |
-| `parallel: timeout must be >= 0 (use None to wait forever)` | A negative `timeout=` to `Queue.get`/`put`, `Lock`/`Semaphore.acquire`, `Event`/`Barrier.wait` — usually a computed duration that went negative | Pass `0` to poll once, a positive number to bound the wait, or `None` to block |
+| `parallel: timeout must be >= 0 (use None to wait forever)` | A negative `timeout=` to `Queue.get`/`put`, `Lock`/`Semaphore.acquire`, `Event`/`Barrier.wait` (or NaN, also from the C++ primitives) — usually a computed duration that went negative | Pass `0` to poll once, a positive number to bound the wait, or `None` to block |
 | `<op>: a timeout needs block = True` | `Queue.put`/`get`, `Lock`/`Semaphore.acquire` with `block = False` and a `timeout`, which a call that does not wait would ignore | Drop the `timeout`, or pass `block = True` |
 | `parallel.<Type>: cannot rebind (unknown id: not an object of this run)` | A primitive loaded from a blob of another run, or `_setstate_` called with an unknown id | Construct it in this program and pass it to `spawn` |
 | `Queue.put: missing item` / `Queue.putnowait: missing item` | `put`/`putnowait` called with no item argument | Pass the item to enqueue |
@@ -1144,6 +1151,7 @@ so a native that peeks-then-wraps fails loudly instead of reading garbage.
 | `Dict has no key '<k>'` / `List index out of range` / `String index out of range` / `pop from empty list` | `Dict::at(k)`, `List::at(i)`, `String::at(i)`, `List::pop()` (the C++ throwing accessors) with nothing there | Check with `.contains(k)` / `.size()` first |
 | `<operation>: the Value belongs to another KiritoVM` | a `Value` of one VM combined with a `Value` of another: an operator, `equals`, `contains`, `setAttr`, `call({...})`, `Value(vm, value)`, or a `List` / `Dict` / `Set` constructor, insertion or lookup (`operation` names it, e.g. `Value::operator+`, `Dict::set`) | Keep each VM's values to that VM; move data between VMs as plain C++ data or `dumpfmt` bytes |
 | `AuxRoots: slot <i> is out of range for <N> slots` | `roots[i]` of an `AuxRoots<N>` with `i >= N` | Declare as many slots as you index |
+| `<operation>: the Handle is empty or stale` | a C++ API call that stores or passes on a `Handle` given a `Handle{}` or one whose object was collected: `List::push` / `List::set`, `Dict::set`, `Set::add`, `Value::setAttr`, a `List` / `Dict` / `Set` constructor, `Value::call({...})`, `registerGlobal`, `registerClass`, `ModuleBuilder::value` (`operation` names it) | Root the handle across every allocation until it is stored ([the rooting rule](cpp-api.html#the-rooting-rule)); never store `Handle{}` |
 | `popAuxRoots: no auxiliary root region is registered` / `popAuxRootsTo: mark <m> is above the <n> registered auxiliary root regions` | `vm.popAuxRoots()` with nothing pushed, or `vm.popAuxRootsTo(mark)` with a mark above `vm.auxRootMark()` | Pop only what you pushed; take the mark with `auxRootMark()` |
 | `NativeFunction '<name>': the C++ callable is empty` | a `NativeFunction` built from an empty (default-constructed or moved-from) `std::function` | Pass a callable |
 | `NativeFunction '<name>': parameter '<p>' is declared twice` | a signature (`std::vector<NativeParam>`) that names a parameter twice | Give each parameter its own name |

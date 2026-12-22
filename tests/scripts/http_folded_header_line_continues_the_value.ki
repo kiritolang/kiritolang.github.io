@@ -1,0 +1,35 @@
+# A response header continued on the next line by an obsolete line folding (a line that starts with a space or a
+# tab) lost its continuation: the line held no colon and was skipped, so `X-A: one` + ` two` read as "one". RFC
+# 9112 section 5.2 has a client replace each fold with one space. A continuation holding a colon is still part of
+# the value, and a fold onto an empty value starts it.
+var io = import("io")
+var net = import("net")
+var parallel = import("parallel")
+
+# Answers each connection with the reply of that name, until /quit.
+var serve = Function(fd, replies):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            request = request + c.recv().decode()
+        target = request.split(" ")[1]
+        discard c.send(replies.get(target[1 :], "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
+        c.close()
+
+if argmain:
+    var replies = {"folded": "HTTP/1.1 200 OK\r\nX-A: one\r\n two\r\n\t  three  \r\nX-B:\r\n   b: colon\r\nX-C: c\r\n \r\nContent-Length: 2\r\n\r\nok"}
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1]) + "/"
+    var server = parallel.spawn(serve, listener.detach(), replies)
+    var r = net.get(base + "folded")
+    io.print(r.headers)
+    io.print(r.text)
+    discard net.get(base + "quit")
+    server.join()

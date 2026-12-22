@@ -1,0 +1,26 @@
+big + True !! type 'BigInt' does not support the binary operator '+' with 'Bool'
+big - False !! type 'BigInt' does not support the binary operator '-' with 'Bool'
+big * True !! type 'BigInt' does not support the binary operator '*' with 'Bool'
+big / True !! type 'BigInt' does not support the binary operator '/' with 'Bool'
+big // True !! type 'BigInt' does not support the binary operator '//' with 'Bool'
+big % True !! type 'BigInt' does not support the binary operator '%' with 'Bool'
+big ** True !! type 'BigInt' does not support the binary operator '**' with 'Bool'
+big < True !! type 'BigInt' does not support the binary operator '<' with 'Bool'
+big <= True !! type 'BigInt' does not support the binary operator '<=' with 'Bool'
+big > False !! type 'BigInt' does not support the binary operator '>' with 'Bool'
+big >= False !! type 'BigInt' does not support the binary operator '>=' with 'Bool'
+big + 1.5 !! type 'BigInt' does not support the binary operator '+' with 'Float'
+big < 2.5 !! type 'BigInt' does not support the binary operator '<' with 'Float'
+big + 'a' !! type 'BigInt' does not support the binary operator '+' with 'String'
+big * None !! type 'BigInt' does not support the binary operator '*' with 'None'
+big + [1] !! type 'BigInt' does not support the binary operator '+' with 'List'
+big == True -> False
+big != True -> True
+big == 1.0 -> True
+big == 'a' -> False
+big + 2 -> 3
+big + big -> 3
+big < 2 -> True
+big * 2**62 * 4 -> 18446744073709551616
+int.pow(True, 5) -> 1
+int.gcd(True, 4) -> 1

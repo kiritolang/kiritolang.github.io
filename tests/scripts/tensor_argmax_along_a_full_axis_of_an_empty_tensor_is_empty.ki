@@ -1,0 +1,21 @@
+# argmin/argmax along an axis that has elements, of a tensor that is empty elsewhere (shape [0, 3] along axis 1),
+# reduce zero lines and give an empty tensor, as min, max and the other axis reductions do (NumPy too). They threw
+# "argmin/argmax of an empty tensor". A reduction over no elements still throws.
+var io = import("io")
+var T = import("tensor")
+var show = Function(label, f):
+    try:
+        var r = f()
+        io.print(label, "->", r, r.shape())
+    catch as e:
+        io.print(label, "!!", e)
+var e = T.zeros([0, 3])
+show("argmax axis 1", Function(): return e.argmax(1))
+show("argmin axis -1", Function(): return e.argmin(-1))
+show("min axis 1", Function(): return e.min(1))
+show("argmax of [2, 0, 4] axis 2", Function(): return T.zeros([2, 0, 4]).argmax(2))
+show("argmax of [2, 0, 4] axis 0", Function(): return T.zeros([2, 0, 4]).argmax(0))
+show("argmax axis 0 (no elements)", Function(): return e.argmax(0))
+show("argmin whole (no elements)", Function(): return e.argmin())
+show("argmax axis 2 (out of range)", Function(): return e.argmax(2))
+show("argmax of [2, 3] axis 1", Function(): return T.Tensor([[1, 5, 2], [7, 0, 7]]).argmax(1))

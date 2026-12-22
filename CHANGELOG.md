@@ -152,6 +152,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `hash.hash` of a whole Float beyond the Integer range changed, so that it agrees with the equal BigInt.
 - A BigInt never equals a Bool (`int.big(1) == True` is `False`, as `1 == True` is); they are different `Dict`
   keys.
+- A BigInt operator takes a BigInt or an Integer on the right, never a Bool: `int.big(1) + True` gave `2` and
+  `int.big(1) < True` compared. A wrong right operand says `type 'BigInt' does not support the binary operator
+  '+' with 'Bool'`, as for other types (it said `BigInt arithmetic expects a BigInt or Integer`).
 - Names follow the lowercase rule; the old names are gone. `Complex.is_zero()` is `iszero()`, `Socket.is_tls`
   is `istls`, `starttls(server_hostname = …)` is `serverhostname`, `path.mkdir(exist_ok = …)` is `existok`,
   `path.remove`/`rmtree(missing_ok = …)` are `missingok`, and the `crypto.x509parse` keys
@@ -232,6 +235,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   variable read before its declaration, a builtin call whose arguments cannot bind, a function annotated to
   return a value that can end without one, and a number literal divided by a literal zero.
 - `Function`, `Slice`, `Ellipsis` and `range` work as annotations.
+- `Iterator` is a pseudo-type, like `Number`: any lazy iterator of the builtins (`range`, `map`, `filter`, `zip`,
+  `enumerate` and what `iter` returns), the return type `inspect` shows for them. `isinstance(x, "Iterator")`, an
+  annotation `x: Iterator` and `catch "Iterator"` accept it; it was an unknown type. A List, a String or a class
+  with `_iter_`/`_next_` is iterable but no Iterator.
 
 ### Platforms
 
@@ -251,6 +258,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `regex.sub` and `Regex.sub` check a replacement template before the search: a malformed one throws whether
   or not the text has a match (it was read only at the first match, so `re.sub("a", "\\g<1", "xyz")` returned
   `"xyz"`).
+- A negative `count` of `sub` or `maxsplit` of `split` (module function or `Regex` method) throws `sub: count
+  must be >= 0 …` / `split: maxsplit must be >= 0 …`; it meant every match, like `0`.
+- Every `read` and `readbytes` (File, BytesIO, standard streams, `io.read`) takes `None` for the rest, as for
+  an omitted or negative size; only `BytesIO.read` did, the others threw `expected Integer, got 'None'`.
 - New: `int.isprimeaks`, `BytesIO.writelines`, `csv.parse(text, skipblank = False)`. `tabular` `Series` and
   `DataFrame` can be serialized and copied.
 - Binary standard streams: `io.stdin.readbytes([n])` returns Bytes, and `write` of `io.stdout`/`io.stderr`
@@ -306,6 +317,25 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   reported when the parser reaches it, after earlier errors. An imported module is named by the file the
   import found (`./util.ki`). It reads a program as bytes, so text that is not UTF-8 is reported by its lexer;
   `f"{1, 2}"` formats `[1, 2]`, and slicing a value that cannot be sliced says `does not support slicing`.
+- The self-hosted interpreter applies the native indentation rule: a line of spaces under a block indented
+  with a tab was an inconsistent dedent where `ki` reports inconsistent tabs and spaces. It checks the targets
+  of `=` when the statement compiles, as `ki` does, not while parsing: a function that is never called may
+  hold `3 = 4`, a syntax error further down is reported first, and `*a = [1]` is refused. It checks every
+  `switch` label before compiling the arms, and names the InlineFunction whose call crosses the size limit
+  (the innermost, as natively). An instance used as a List index or slice bound in an assignment is named by
+  its class (it said `values:Instance`). Source of a deserialized function or class that does not compile
+  fails the `loads` call with its traceback; it was a compile error at `<deserialized>`, and once caught it
+  garbled the traceback of the next error.
+- More self-hosted errors are located as natively: a failing `_bool_` at the `if` or `while` statement or at
+  the `and`, `or`, `not` or `if` that tests it, a `with` manager without `_enter_` or `_exit_` at the
+  statement, an unusable key of a Dict or Set literal at its `{`, a field an f-string cannot format at the
+  f-string, an InlineFunction used as a value or as a method at the literal, a switch label at the label,
+  invalid or doubly starred targets of `=` at the statement, the second `*` of a `var` or `for` target at the
+  star, a comma-packed inline function at its `Function`, a positional argument after a keyword one at its own
+  operation, an empty subscript axis or union annotation at its `[`, an error in a one-line function body at
+  that statement, and indentation errors at column 1 (those were at line 0, the statement start or the token
+  after). An expression nested deeper than the self-host's host calls allow (about 90 parentheses) is reported
+  at the token reached; it was at line 0.
 - The self-hosted `tensor.einsum` keeps one sum per output cell instead of one product per point of the whole
   iteration, so its memory is linear in the output and the contraction (a `100×7000 · 7000×100` product needed
   several GB; it needs about 60 MB). Results are identical, summed in the same order as natively.
@@ -334,7 +364,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   or `update` and anything after `help`. A package name may not start with a dash. Deep dependency graphs
   resolve much faster.
 - `install.sh` and `install.ps1` verify the checksum of the downloaded `ki` and replace an existing one only
-  with a binary that runs.
+  with a binary that runs. They prepare `kpm.ki` in `~/.kirito`, so that moving it into place is a rename also
+  when the install folder is on another file system or drive (a move across them copies, and an interrupted
+  copy left a truncated `kpm.ki`), and a failed source build says so.
+- A package module named `.kpm.json` (in any case, or with trailing dots or spaces) is refused: the install
+  record replaced it.
 
 ### Performance
 
@@ -365,6 +399,20 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- `format` and f-strings name the 0 flag when they refuse it: `format("ab", "05")` (any value but a number)
+  throws `format: the 0 flag needs a number, got 'String'`, a number shown with type `s` `format: the 0 flag is
+  not allowed with type 's'`; both said `'=' alignment not allowed`, though no `=` was written. With an alignment
+  the flag pads text with zeros, as before (`format("ab", "<05")` is `"ab000"`).
+- `Float.repr()`, and so `json`, `dump` and `serialize`, could write another Float than the one given: the
+  shortest digits were printed again with `%g`, which breaks an exact tie to even, away from the value.
+  `(2.0 ** -24).repr()` was `5.960464477539062e-08`, which reads back as a different Float; it is
+  `5.960464477539063e-08`. 46 of the 2098 powers of two were affected, and other values with a short binary
+  form.
+- A `Slice` printed its bounds bare: `slice("", "")` showed as `slice(, , None)` and `slice("1", 2)` as
+  `slice(1, 2, None)`. Its bounds show as a List's elements do, a String quoted: `slice('', '', None)`.
+- `sum` of Integers and Floats added the Integers before the first Float as Floats, losing what the exact
+  Integer sum kept: `sum([10**18, 1, -10**18, 0.5])` was `0.5`. They add exactly and their total joins the first
+  Float rounded once, as `start + x1 + x2 + …` does, so it is `1.5`.
 - On Windows `math.sqrt` was not always correctly rounded (`math.sqrt(0.9999999999999999)` gave `1.0`): it called
   the mingw-w64 C runtime's `sqrt()`, which rounds twice. It is the correctly rounded square root everywhere.
 - `**`, `math.pow` and a tensor `**` with an infinite operand give the IEEE result: `(-math.inf) ** 0.5` and
@@ -378,6 +426,26 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   it throws.
 - `Tensor.permute` threw `Tensor shape dimensions must be non-negative` for a negative axis; it counts from
   the end, as every other axis argument does.
+- Complex division gave NaN for finite operands: `Complex(1, 2) / Complex(1e-308, 0)` was `nan+infi` and
+  `Complex(1, 2) / 1e-320` `nan+nani` (the GCC runtime's `__divdc3`). One division of Kirito's own serves `/`,
+  negative powers, and complex tensors, matrices and `solve`: the result is never NaN for finite operands and
+  is within a few units in the last place of the exact quotient; where libgcc had no NaN, it is the same bit
+  for bit.
+- `complex.i._setstate_([5, 6])` changed `complex.i` for the whole program: a Complex is immutable, and its
+  `_setstate_` throws except on the deserializer's empty value. The state must be exactly `[re, im]`.
+- `math.prod` rounded its Integer factors in Float arithmetic once a Float came: `prod([2**53 + 1, 3, 1.0])`
+  gave `27021597764222976.0`, where `(2**53 + 1) * 3 * 1.0` is `27021597764222980.0`; and `prod([-1, 0, 1.0])`
+  gave `-0.0`. The Integer factors before the first Float are multiplied exactly, as `*` does.
+- A wrong argument to a `math` function names the function and the parameter: `sqrt x expected a number, got
+  'Bool'` (every function said `math expected a number`).
+- `Tensor.argmin` and `argmax` along an axis that has elements, of a tensor empty elsewhere (shape `[0, 3]`
+  along axis 1), give an empty tensor, as `min` and `max` do; they threw `argmin/argmax of an empty tensor`.
+- `inspect` of a `Random` shows the defaults of `choices`, `gauss`, `normalvariate` and `expovariate`.
+- C++ API: `tensor::sliceAxis` read past the buffer for bounds outside the axis (`sliceAxis(t, 0, 0, 10, 1)` on
+  three elements) and `tensor::slicePicks` overflowed with extreme `int64` bounds. `sliceAxis` throws `slice bounds
+  out of range` for bounds that are not resolved ones, and `slicePicks` is overflow-safe and capped.
+- `requiresgrad` of `tensor.Tensor`, `zeros`, `ones`, `full`, `eye` and `t.requiresgrad(flag)` is a Bool: any
+  truthy value made a variable (`requiresgrad = "no"` did). Another type throws `requiresgrad expected Bool`.
 - A wrong argument to a `Random` method names the method and parameter (`uniform a expected a number, got
   'String'`); it said `expected a number` or `argument expected Integer`. `expovariate(None)` is the default
   rate, as `None` is for `gauss`.
@@ -397,6 +465,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - An HTTP response whose `Content-Encoding` listed several codings (`deflate, gzip`) was not decoded at all,
   and a `Transfer-Encoding` coding before `chunked` (`gzip, chunked`) was left in place: `content` held the
   compressed bytes. Each known coding is undone, the last applied first; an unknown one stays, as before.
+- HTTP client: a cookie whose `Expires` has a two-digit year (`01-Jan-40`, as old servers write it) was read
+  as the year 40 and deleted; a year below 70 is 20xx and one up to 99 is 19xx (RFC 6265), and one before 1601
+  is ignored. A `Transfer-Encoding` that merely held the text `chunked` (`xchunkedy`) was taken for chunked
+  framing; only a final `chunked` is, any other `Transfer-Encoding` ends the body with the connection and
+  overrides a `Content-Length` (RFC 9112). A header line folded onto the next line lost its continuation; the
+  fold is read as a space.
 - `io.BytesIO(initial)` took an initial String of any size, past the 256 MiB a BytesIO holds; it throws
   `BytesIO too large`. Any other initial says `BytesIO initial must be a String or Bytes, got '<type>'` (it
   said `expects a byte String`).
@@ -504,6 +578,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   input is not checked.
 - `tabular`: `tocsv` wrote a missing value of a one-column table as an empty line, which `readcsv` skipped,
   so rows were lost.
+- `tabular`: `df.slice(-1, 0)` returned the last row and `df.slice(-2, 1)` rows out of order; a negative start
+  throws, as a stop past the end does, with a message naming both. `merge` of tables with a non-String column
+  name in both threw from the `_x`/`_y` suffix. A missing label in `s[key]`, `df.loc[...]` and `df.at(...)` is
+  named in the error (`DataFrame.loc: no label 'x'`), not `index: value not in List`.
+- `base64.decode` named an invalid control character raw, so the message showed nothing; it shows `'\x0b'`.
 - `serialize.loads` and `dump.loads` reported a value thrown by `_setstate_` as corrupt data and lost it.
 - `xml.tostring` wrote a carriage return, and in attributes a newline or tab, as is; other parsers read them
   differently.
@@ -547,6 +626,12 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `parallel`: finished tasks that were never joined kept their threads.
 - `parallel`: a task that was never joined kept its result until the program ended, so a program that spawns
   and drops its tasks (`discard parallel.spawn(...)`) grew by every result. Dropping the Task now frees it.
+- `parallel.spawn` of a function from a bundled Kirito module (`statistics.mean`) or one rebuilt by `dump` or
+  `serialize` failed only in the worker, reported at `join` as `cannot read source file '<statistics>'`; `spawn`
+  refuses it at once, as it does a function from `<main>`: `the function must be defined in a loadable .ki file`.
+- C++ API: a NaN or -inf timeout passed to a `ConcurrentQueue`, `Lock`, `Event`, `Semaphore` or `Barrier` reached
+  the condition variable's conversion to nanoseconds, which is undefined. Every primitive throws `parallel: timeout
+  must be >= 0 (use None to wait forever)` for NaN or a negative timeout, as the `parallel` module already did.
 - `parallel`: when the spawned function's file no longer parses in the worker, the error names `file:line:col`.
 - `parallel`: a `Queue` or another primitive loaded from the dump of another run is refused. It could refer to an
   unrelated object.
@@ -591,6 +676,14 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - C++ API: a range-for over a `Dict` or a `Set` walked a snapshot of bare handles: a body that changed the
   container and allocated left the elements not yet reached dangling. It walks the rooted snapshot
   `pairs()` / `items()` take.
+- C++ API: a range-for over a `List` read on to the length the list had when the loop began: a body that made
+  the list shorter (or called Kirito code that did) read past its elements. It checks the length at each step.
+- C++ API: a `Handle{}` or a collected handle given to a call that stores it (`List::push` / `set`, `Dict::set`,
+  `Set::add`, `Value::setAttr`, the container constructors, `Value::call({...})`, `registerGlobal`, `registerClass`,
+  `ModuleBuilder::value`) was stored and failed only at its first use, as `dangling handle (stale generation)`. It
+  throws `<operation>: the Handle is empty or stale` and stores nothing. `ObjectArena::requireLive` is the check.
+- C++ API: `makeMethod` allocated the method with its `captures` unrooted: a capture made just for the method
+  (`{self, vm.makeString("...")}`) was collected by that allocation. It roots them first.
 - C++ API: `Value::at(i)` handed the Integer key it made to `getItem` unrooted; a native `getItem` that
   allocated before it read the key found it collected.
 - C++ API: `len()` of a native type whose `length()` returns `std::nullopt` threw the C++ text `bad optional
@@ -757,7 +850,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   `build_all.sh` rejects arguments. The error-case runner checks the non-ASCII text of an `.experr` (it
   dropped every such byte). `build_docs.py` fails on a link to a missing page or anchor (three such links are
   fixed), and a `<!--norun-->` must stand on the line right above its block. The editor definitions highlight
-  the `bits` module.
+  the `bits` module. The fuzzers run each input with `io`, `path`, `net` and `sys` disabled: a coverage-guided
+  run could reach `sys.shell` or `path.rmtree` on the machine, and `sys.exit` ended it. `test_examples.sh` and
+  `test_big_projects.sh` fail on an example or project they do not run, where it went untested.
+  `post_work_check.sh` checks the toolchain versions (`check_env.sh`) before building, `prepare_release.sh`
+  the packing tools before its build, and `test_release.sh` fails an `.experr` without text, as the CMake
+  runner does. `examples/deep_learning/run_all.sh` resolves a relative interpreter path before changing
+  directory.
 - C++ tests pin the message of each error they expect instead of accepting any exception, and every negative
   check of the kpm integration test first proves that the action took place: a kpm that does nothing fails.
 - The 13 goldens that print a traceback also run with `--no-inline` (and at `--gc-threshold 1` with it), as
@@ -800,9 +899,11 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   a variable on Windows.
 - The garbage collector counted objects, not the memory they own, so a few huge values never triggered a
   collection: 40 discarded 4000x4000 matrices exhausted 2 GB. The bytes a value owns outside itself (a
-  Matrix's numbers, a String's text, a List's elements, a BigInt's digits, a Tensor, Bytes, a BytesIO) now
-  count too, also when a value grows in place; memory in use stays within about twice the live data plus 96
-  MB. C++ types report theirs through the new `Object::nativeBytes()`.
+  Matrix's numbers, a String's text, a List's elements, a BigInt's digits, a Tensor, Bytes, a BytesIO, a
+  compiled Regex, a Match's group names, a Bits value wider than 64 bits, an HTTP Response's body, a joined
+  Task's result) now count too, also when a value grows in place; memory in use stays within about twice the
+  live data plus 96 MB (a loop compiling one long pattern 60000 times peaked at 800 MB, 70 MB now). C++ types
+  report theirs through the new `Object::nativeBytes()`.
 - A `Function` stored as a class variable and called through an instance, with no parameter for the instance,
   reported "'f' takes 0 positional argument(s) but 0 were given"; the counts include the instance, which the
   message says: `f() takes at most 0 positional argument(s) but 1 given (counting the bound receiver)`.

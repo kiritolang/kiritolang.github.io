@@ -21,9 +21,10 @@ namespace kirito {
 #  pragma GCC diagnostic ignored "-Wshadow"
 #endif
 
-// Read a numeric argument (Integer or Float) as a double, via the ergonomic Value API.
-inline double mathNum(KiritoVM& vm, Handle h) {
-    return Value(vm, h).asFloat("math");
+// Read a numeric argument (Integer or Float) as a double, via the ergonomic Value API. `who` names the function
+// and the parameter ("sqrt x"), so a wrong argument says where it went.
+inline double mathNum(KiritoVM& vm, Handle h, const std::string& who) {
+    return Value(vm, h).asFloat(who.c_str());
 }
 
 // toInt64Checked / doubleFitsInt64 (the shared float→int64 guard) live in builtins.hpp so every
@@ -49,7 +50,7 @@ public:
         // inf (e.g. exp(1000)) is a range, not a domain, condition and is left as-is.
         auto unary = [&](const char* nm, double (*f)(double), bool (*ok)(double) = nullptr) {
             m.fn(nm, {{"x", "Number"}}, "Float", [f, ok, nm](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-                double x = mathNum(vm, a[0]);
+                double x = mathNum(vm, a[0], std::string(nm) + " x");
                 if (ok && !std::isnan(x) && !ok(x))
                     throw KiritoError(std::string(nm) + ": math domain error (got " + floatToString(x) + ")");
                 return Value(vm, f(x));
@@ -84,20 +85,20 @@ public:
         unary("erfc", std::erfc);
 
         m.fn("isnan", {{"x", "Number"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, std::isnan(mathNum(vm, a[0])));
+            return Value(vm, std::isnan(mathNum(vm, a[0], "isnan x")));
         });
         m.fn("isinf", {{"x", "Number"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, std::isinf(mathNum(vm, a[0])));
+            return Value(vm, std::isinf(mathNum(vm, a[0], "isinf x")));
         });
         m.fn("isfinite", {{"x", "Number"}}, "Bool", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, std::isfinite(mathNum(vm, a[0])));
+            return Value(vm, std::isfinite(mathNum(vm, a[0], "isfinite x")));
         });
         m.fn("copysign", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);   // in this order, for the error message
+            const double x = mathNum(vm, a[0], "copysign x"), y = mathNum(vm, a[1], "copysign y");
             return Value(vm, std::copysign(x, y));
         });
         m.fn("fmod", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
+            double x = mathNum(vm, a[0], "fmod x"), y = mathNum(vm, a[1], "fmod y");
             // Domain errors THROW rather than returning a silent NaN (the module-wide policy). fmod is a
             // domain error when the divisor is 0 or the dividend is infinite (both yield NaN in libm);
             // NaN inputs pass through, and fmod(finite, inf)=finite is fine (A13-1).
@@ -130,42 +131,42 @@ public:
         m.fn("log", {{"x", "Number"}, {"base", "", vm.none()}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // log(x) is the natural log; log(x, base) changes the base. A None base (the default) is
             // the natural log too. The argument must be > 0 and a given base must be > 0 and != 1.
-            double x = mathNum(vm, a[0]);
+            double x = mathNum(vm, a[0], "log x");
             if (!std::isnan(x) && x <= 0.0) throw KiritoError("log: math domain error (argument must be > 0)");
             if (a.size() < 2 || vm.arena().deref(a[1]).kind() == ValueKind::None)
                 return Value(vm, std::log(x));
-            double b = mathNum(vm, a[1]);
+            double b = mathNum(vm, a[1], "log base");
             if (!std::isnan(b) && (b <= 0.0 || b == 1.0)) throw KiritoError("log: math domain error (base must be > 0 and != 1)");
             return Value(vm, std::log(x) / std::log(b));
         });
         m.fn("pow", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
+            const double x = mathNum(vm, a[0], "pow x"), y = mathNum(vm, a[1], "pow y");
             return Value(vm, realPow(x, y));
         });
         m.fn("atan2", {{"y", "Number"}, {"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const double y = mathNum(vm, a[0]), x = mathNum(vm, a[1]);
+            const double y = mathNum(vm, a[0], "atan2 y"), x = mathNum(vm, a[1], "atan2 x");
             return Value(vm, std::atan2(y, x));
         });
         m.fn("hypot", {{"x", "Number"}, {"y", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            const double x = mathNum(vm, a[0]), y = mathNum(vm, a[1]);
+            const double x = mathNum(vm, a[0], "hypot x"), y = mathNum(vm, a[1], "hypot y");
             return Value(vm, std::hypot(x, y));
         });
         m.fn("fabs", {{"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, std::fabs(mathNum(vm, a[0])));
+            return Value(vm, std::fabs(mathNum(vm, a[0], "fabs x")));
         });
         m.fn("degrees", {{"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, mathNum(vm, a[0]) * (180.0 / std::numbers::pi));
+            return Value(vm, mathNum(vm, a[0], "degrees x") * (180.0 / std::numbers::pi));
         });
         m.fn("radians", {{"x", "Number"}}, "Float", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            return Value(vm, mathNum(vm, a[0]) * (std::numbers::pi / 180.0));
+            return Value(vm, mathNum(vm, a[0], "radians x") * (std::numbers::pi / 180.0));
         });
         m.fn("floor", {{"x", "Number"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (vm.arena().deref(a[0]).kind() == ValueKind::Integer) return a[0];   // exact beyond 2^53 too
-            return Value(vm, toInt64Checked(std::floor(mathNum(vm, a[0])), "floor"));
+            return Value(vm, toInt64Checked(std::floor(mathNum(vm, a[0], "floor x")), "floor"));
         });
         m.fn("ceil", {{"x", "Number"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             if (vm.arena().deref(a[0]).kind() == ValueKind::Integer) return a[0];
-            return Value(vm, toInt64Checked(std::ceil(mathNum(vm, a[0])), "ceil"));
+            return Value(vm, toInt64Checked(std::ceil(mathNum(vm, a[0], "ceil x")), "ceil"));
         });
         m.fn("factorial", {{"n", "Integer"}}, "Integer", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const Object& o = vm.arena().deref(a[0]);
@@ -199,28 +200,41 @@ public:
             // where streamIterate is defined). A lazy source is bounded (the range cap) so this is fine.
             auto items = vm.arena().deref(a[0]).iterate(vm);
             if (!items) throw notIterableError("prod expects an iterable", vm.arena().deref(a[0]).typeName());
+            // The Integer factors before the first Float are multiplied exactly, as `*` does, and the Float
+            // product starts from that exact value: prod([2**53 + 1, 3, 1.0]) is (2**53 + 1) * 3 * 1.0, rounded
+            // once. Only if that Integer prefix overflowed does the Float product start from `approx`, the
+            // prefix multiplied in Float arithmetic (where `*` itself would have thrown).
             bool isFloat = false, intOverflow = false;
-            double f = 1.0;
+            double f = 1.0, approx = 1.0;
             // The exact product as sign and magnitude: -2^63 is a result although +2^63 is not.
             uint64_t magnitude = 1;
             bool negative = false;
             auto multiply = [&](int64_t v) {
-                f *= static_cast<double>(v);
+                if (isFloat) { f *= static_cast<double>(v); return; }
+                approx *= static_cast<double>(v);
                 negative = negative != (v < 0);
                 const uint64_t factor = v < 0 ? 0ull - static_cast<uint64_t>(v) : static_cast<uint64_t>(v);
                 // A zero factor makes the result 0 and clears any earlier overflow.
                 if (v == 0) { magnitude = 0; intOverflow = false; }
                 else if (__builtin_mul_overflow(magnitude, factor, &magnitude)) intOverflow = true;
             };
+            auto multiplyFloat = [&](double x) {
+                if (!isFloat) {
+                    isFloat = true;
+                    const double exact = static_cast<double>(magnitude);   // a u64, rounded once
+                    f = intOverflow ? approx : (negative && magnitude != 0 ? -exact : exact);   // an Integer 0 has no sign
+                }
+                f *= x;
+            };
             if (a.size() > 1) {
                 const Object& s = vm.arena().deref(a[1]);
-                if (s.kind() == ValueKind::Float) { isFloat = true; f = static_cast<const FloatVal&>(s).value(); }
+                if (s.kind() == ValueKind::Float) multiplyFloat(static_cast<const FloatVal&>(s).value());
                 else if (s.kind() == ValueKind::Integer) multiply(static_cast<const IntVal&>(s).value());
                 else throw KiritoError("prod start must be a number");
             }
             for (Handle h : items.value()) {
                 const Object& o = vm.arena().deref(h);
-                if (o.kind() == ValueKind::Float) { isFloat = true; f *= static_cast<const FloatVal&>(o).value(); }
+                if (o.kind() == ValueKind::Float) multiplyFloat(static_cast<const FloatVal&>(o).value());
                 else if (o.kind() == ValueKind::Integer) multiply(static_cast<const IntVal&>(o).value());
                 else throw KiritoError("prod expects numbers");
             }

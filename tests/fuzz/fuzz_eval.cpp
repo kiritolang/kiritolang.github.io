@@ -3,9 +3,11 @@
 // unexpected. Run under AddressSanitizer to also catch memory errors.
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "../check.hpp"
+#include "fuzz_vm.hpp"
 #include "kirito.hpp"
 
 using namespace kirito;
@@ -41,8 +43,7 @@ static std::string genExpr(int depth) {
 // base of KiritoError). Anything else is a failure.
 static void runSafely(const std::string& src) {
     KiritoVM vm;
-    vm.setGcThreshold(64);    // exercise the collector aggressively
-    vm.setMaxCallDepth(200);  // stress the recursion guard cheaply
+    kirito_fuzz::configureFuzzVM(vm);
     try {
         vm.runSource(src);
     } catch (const KiritoThrow&) {
@@ -56,7 +57,20 @@ static void runSafely(const std::string& src) {
     }
 }
 
+// A fuzz input must never reach the machine or end the run: each side-effect module refuses to load. Were
+// sys.exit reachable, this executable would end here with status 3 instead of reporting.
+static void checkSideEffectModulesAreDisabled() {
+    for (std::string_view name : kirito_fuzz::kDisabledModules) {
+        KiritoVM vm;
+        kirito_fuzz::configureFuzzVM(vm);
+        const std::string src = "import(\"" + std::string(name) + "\").exit(3)\n";
+        CHECK_THROWS_MSG(vm.runSource(src), "is disabled while fuzzing");
+    }
+}
+
 int main() {
+    checkSideEffectModulesAreDisabled();
+
     // 1) Random valid-ish expression programs.
     for (int i = 0; i < 3000; ++i) {
         std::string prog = "var x = " + std::to_string(randi(-50, 50)) +

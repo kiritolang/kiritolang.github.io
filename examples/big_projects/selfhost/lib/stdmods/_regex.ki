@@ -683,7 +683,8 @@ var matchOnce = Function(program, method, mode, text, pos, endpos):
 var substitute = Function(program, replacement, text, count):
     discard given(replacement, "sub", 1)
     discard string(given(text, "sub", 2), "sub string")
-    discard integer(count, "count")
+    if integer(count, "count") < 0:
+        throw "sub: count must be >= 0 (0 replaces every match), got " + String(count)
     var replace = replacer(program, replacement, text)
     var out = []
     var last = 0
@@ -695,9 +696,11 @@ var substitute = Function(program, replacement, text, count):
 # The text between the matches, and what the groups of each match captured.
 var pieces = Function(program, text, maxsplit):
     discard string(given(text, "split", 1), "split")
+    if integer(maxsplit, "maxsplit") < 0:
+        throw "split: maxsplit must be >= 0 (0 splits at every match), got " + String(maxsplit)
     var out = []
     var last = 0
-    for slots in allMatches(program, text, 0, integer(maxsplit, "maxsplit")):
+    for slots in allMatches(program, text, 0, maxsplit):
         out.append(text[last:slots[0]])
         for g in range(1, program.groups + 1):
             out.append(textOf(text, slots, g))

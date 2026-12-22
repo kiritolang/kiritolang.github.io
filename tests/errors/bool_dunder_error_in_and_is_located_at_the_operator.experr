@@ -1,0 +1,1 @@
+bool_dunder_error_in_and_is_located_at_the_operator.ki:4:20: error: 'B'._bool_ must return a Bool

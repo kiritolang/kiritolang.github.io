@@ -1,0 +1,32 @@
+# A wrong argument to a `math` function names the function and the parameter: every one said only "math expected a
+# number, got 'Bool'". A Bool is not a number here.
+var io = import("io")
+var math = import("math")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "!!", e)
+show("sqrt", Function(): return math.sqrt(True))
+show("sin", Function(): return math.sin("0"))
+show("lgamma", Function(): return math.lgamma(None))
+show("atan2 y", Function(): return math.atan2("1", 1))
+show("atan2 x", Function(): return math.atan2(1, [1]))
+show("hypot y", Function(): return math.hypot(3, False))
+show("pow x", Function(): return math.pow(None, 2))
+show("pow y", Function(): return math.pow(2, "2"))
+show("log x", Function(): return math.log("e"))
+show("log base", Function(): return math.log(8, True))
+show("log base None", Function(): return math.log(1, None))
+show("fmod y", Function(): return math.fmod(1, None))
+show("copysign y", Function(): return math.copysign(1, "-"))
+show("isnan", Function(): return math.isnan(True))
+show("isinf", Function(): return math.isinf("inf"))
+show("isfinite", Function(): return math.isfinite(None))
+show("fabs", Function(): return math.fabs(False))
+show("degrees", Function(): return math.degrees("pi"))
+show("radians", Function(): return math.radians(None))
+show("floor", Function(): return math.floor(True))
+show("ceil", Function(): return math.ceil("1.5"))
+show("trunc", Function(): return math.trunc([]))
+show("an Integer is fine", Function(): return math.sqrt(16))

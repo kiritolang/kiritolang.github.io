@@ -107,7 +107,9 @@ The harness takes every program of the main project's test suite: each `tests/sc
 must print exactly that, and each `tests/errors/*.ki` must fail with the recorded message. `harness.ki` names the
 only exceptions, with the reason for each: programs that need OS threads (`parallel`), network sockets or OpenSSL,
 which no Kirito program can provide for itself; programs that recurse deeper than a guest can (a guest call nests
-about six host calls, so under the host's limit of 1000 calls a guest reaches about 160); and the native complexity
+about six host calls, so under the host's limit of 1000 calls a guest reaches about 160, and an expression nested
+deeper than about 90 parentheses ends the parser the same way, with the native "expression nested too deeply" at
+the token it had reached, where `ki` accepts 2000 levels); and the native complexity
 check of the `bits` module, whose 65536-bit loops would take far longer than the time budget. `SLOW` there lists programs that take more than about a minute; they
 run with `--full` and must pass as well.
 

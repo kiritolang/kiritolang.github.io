@@ -1,0 +1,1 @@
+empty_union_annotation_is_reported_at_its_bracket.ki:2:24: error: a type annotation must name at least one type

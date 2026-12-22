@@ -1,0 +1,19 @@
+Tensor 'no' !! requiresgrad expected Bool, got 'String'
+Tensor 1 !! requiresgrad expected Bool, got 'Integer'
+Tensor None !! requiresgrad expected Bool, got 'None'
+zeros [1] !! requiresgrad expected Bool, got 'List'
+ones 0 !! requiresgrad expected Bool, got 'Integer'
+full 1.0 !! requiresgrad expected Bool, got 'Float'
+eye 'yes' !! requiresgrad expected Bool, got 'String'
+method 1 !! requiresgrad flag expected Bool, got 'Integer'
+method 'x' !! requiresgrad flag expected Bool, got 'String'
+Tensor True -> True
+zeros False -> False
+eye True -> True
+method True -> None
+read with None -> True
+read -> True
+method False -> None
+read again -> False
+Complex True !! gradients are Float-only (a Complex tensor cannot require grad)
+Complex 'no' !! requiresgrad expected Bool, got 'String'

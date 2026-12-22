@@ -1,0 +1,3 @@
+# An unexpected indent is reported at the first character after it (a tab counts as one column).
+var x = 1
+	 var y = 2

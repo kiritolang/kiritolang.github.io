@@ -1,0 +1,8 @@
+read: index must be Integer, not 'B'
+assign: index must be Integer, not 'B'
+slice stop: slice bound expected Integer, got 'B'
+slice start: slice bound expected Integer, got 'C'
+slice step: slice bound expected Integer, got 'B'
+both bounds: slice bound expected Integer, got 'C'
+eq class as step: slice bound expected Integer, got 'C'
+[1, 2, 3]

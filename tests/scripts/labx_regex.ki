@@ -66,13 +66,23 @@ var upper = Function(mm):
     return mm.group().upper()
 assert re.sub(r"[a-z]+", upper, "aB cD") == "AB CD", "sub callable"
 assert re.sub("a", "X", "aaaa", count = 2) == "XXaa", "sub count keyword"
-assert re.sub("a", "X", "aaaa", -1) == "XXXX", "sub negative count = replace all"
+var negative = ""
+try:
+    discard re.sub("a", "X", "aaaa", -1)
+catch as e:
+    negative = String(e)
+assert "count must be >= 0" in negative, "sub negative count throws"
 
 # ============================================================ split: captures, maxsplit, empties
 assert re.split(r"\s*,\s*", "a , b,c") == ["a", "b", "c"], "split strips around sep"
 assert re.split(r"(\s+)", "one two three") == ["one", " ", "two", " ", "three"], "split keeps captured sep"
 assert re.split("(,)", "a,b,c", 1) == ["a", ",", "b,c"], "split maxsplit + capture"
-assert re.split(",", "a,b,c", -1) == ["a", "b", "c"], "split negative maxsplit = split all"
+negative = ""
+try:
+    discard re.split(",", "a,b,c", -1)
+catch as e:
+    negative = String(e)
+assert "maxsplit must be >= 0" in negative, "split negative maxsplit throws"
 assert re.split(",", "a,b,,c") == ["a", "b", "", "c"], "split keeps empty fields"
 assert re.split("x", "abc") == ["abc"], "split no match -> whole string"
 

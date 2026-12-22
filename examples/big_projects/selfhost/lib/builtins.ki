@@ -2,6 +2,7 @@
 var values = import("values")
 var methods = import("methods")
 var formatting = import("formatting")
+var hostInt = import("int")
 var callValue = values.callValue
 var typeName = values.typeName
 var INSTANCE = values.INSTANCE
@@ -103,9 +104,9 @@ var builtinAny = Function(St, a, k):
 # Numbers, and value types with an `_add_` of their own (Complex, BigInt, a user class).
 var isSummable = Function(v): return type(v) == "Integer" or type(v) == "Float" or type(v) == INSTANCE
 var plus = Function(l, r): return l + r if type(l) != INSTANCE and type(r) != INSTANCE else values.boxedBinary("+", l, r)
-# As native: Integers add exactly beside a Float sum of the same terms, which is the result once any Float takes
-# part; only the final Integer total must be in range. The first value type takes over the total so far on its
-# right (addition dispatches on the left operand) and adds everything after it.
+# As native: Integers add exactly until the first Float, which joins their total rounded once (as `start + x1 + ...`
+# does); from there on the total is a Float. Only the final Integer total must be in range. The first value type
+# takes over the total so far on its right (addition dispatches on the left operand) and adds everything after it.
 var builtinSum = Function(St, a, k):
     var start = at(a, 1, 0)
     if not isSummable(start):
@@ -113,7 +114,7 @@ var builtinSum = Function(St, a, k):
     var generic = type(start) == INSTANCE
     var total = start                     # in generic mode
     var exact = _addExact([0, 0], start if type(start) == "Integer" else 0)
-    var real = Float(start) if not generic else 0.0
+    var real = start if type(start) == "Float" else 0.0
     var isFloat = type(start) == "Float"
     for x in iterable(a[0], "sum() argument is not iterable"):
         if not isSummable(x):
@@ -124,9 +125,12 @@ var builtinSum = Function(St, a, k):
             generic = True
             total = plus(x, _scalarSum(exact, real, isFloat))
         else:
-            isFloat = isFloat or type(x) == "Float"
-            real = real + x
-            if type(x) == "Integer":
+            if type(x) == "Float" and not isFloat:
+                real = (hostInt.BigInt(exact[0]) * 2305843009213693952 + exact[1]) / 1   # the nearest Float
+                isFloat = True
+            if isFloat:
+                real = real + x
+            else:
                 exact = _addExact(exact, x)
     return total if generic else _scalarSum(exact, real, isFloat)
 var _scalarSum = Function(exact, real, isFloat):

@@ -1,0 +1,1 @@
+comma_packed_inline_function_is_located_at_the_function.ki:4:9: error: an inline function cannot be comma-packed here

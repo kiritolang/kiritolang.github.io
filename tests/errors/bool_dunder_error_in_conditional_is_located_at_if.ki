@@ -1,0 +1,4 @@
+# The truth test of a conditional expression is located at its `if`.
+class B:
+    var _bool_ = Function(self): return None
+var y = 1  if  B() else 2

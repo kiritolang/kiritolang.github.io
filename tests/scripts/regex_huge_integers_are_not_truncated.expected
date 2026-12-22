@@ -3,7 +3,8 @@ no such group: 4294967297
 no such group: -4294967296
 bbbb
 ['x', 'x', 'x', '']
-bbbb ['x', 'x', 'x', '']
+sub: count must be >= 0 (0 replaces every match), got -4294967295
+split: maxsplit must be >= 0 (0 splits at every match), got -4294967295
 bbba ['x', 'x', 'xa']
 unknown regex flags 4294967297
 unknown regex flags 4294967297

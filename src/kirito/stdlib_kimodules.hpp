@@ -831,7 +831,8 @@ var decode = Function(s: String):
         if padding:                 # a real character after '=' is trailing garbage, not valid base64
             throw "invalid base64: data after padding"
         if ch not in _index:
-            throw "invalid base64 character: '" + ch + "'"
+            # The quoted display form of a List element: a control character shows as an escape, not raw.
+            throw "invalid base64 character: " + String([ch])[1:-1]
         buffer = buffer * 64 + _index[ch]
         bits = bits + 6
         if bits >= 8:
@@ -1592,6 +1593,11 @@ var _headtail = Function(total, n, head):
         cut = total
     return [0, cut] if head else [cut, total]
 
+# A label as a List's display shows it, quoted if it is a String, for the errors that name a missing label (where
+# List.index would only say that some value is not in some List).
+var _shown = Function(label) -> String:
+    return String([label])[1:-1]
+
 var _range = Function(n):
     var out = []
     var i = 0
@@ -1666,8 +1672,7 @@ class Series:
     var _getitem_ = Function(self, key):
         if type(key) == "Slice":                                 # positional slice -> a sub-Series
             return Series(self.values[key], self.index[key], self.name)
-        var pos = self.index.index(key) if key in self.index else key
-        return self.values[pos]
+        return self.values[self._position(key)]
 
     var _setitem_ = Function(self, key, value):
         if type(key) == "Slice":                                 # positional slice-assignment
@@ -1683,8 +1688,15 @@ class Series:
                        (String(len(value)) + " items" if type(value) == "List" else "a " + type(value)))
             self.values[key] = value
             return
-        var pos = self.index.index(key) if key in self.index else key
-        self.values[pos] = value
+        self.values[self._position(key)] = value
+
+    # A label first, else an Integer position; a key that is neither is named in the error.
+    var _position = Function(self, key):
+        if key in self.index:
+            return self.index.index(key)
+        if not isinstance(key, "Integer"):
+            throw "Series: no label " + _shown(key)
+        return key
 
     var iat = Function(self, pos):
         return self.values[pos]
@@ -1963,9 +1975,13 @@ class _Loc:
         if isinstance(key, "List"):
             var positions = []
             for label in key:
-                positions.append(self.frame.index.index(label))
+                positions.append(self._position(label))
             return self.frame.rowsat(positions)
-        return self.frame.rowat(self.frame.index.index(key))
+        return self.frame.rowat(self._position(key))
+    var _position = Function(self, label):
+        if label not in self.frame.index:
+            throw "DataFrame.loc: no label " + _shown(label)
+        return self.frame.index.index(label)
 
 # ===================================================================================== DataFrame
 # The types whose elements become the cells of a column; any other value fills the whole column.
@@ -2166,6 +2182,8 @@ class DataFrame:
         return Series(List(self.data[name]), List(self.index), name)
 
     var at = Function(self, label, col):
+        if label not in self.index:
+            throw "DataFrame.at: no label " + _shown(label)
         return self.data[col][self.index.index(label)]
     var iat = Function(self, pos, col):
         return self.data[self.columns[col]][pos]
@@ -2177,6 +2195,10 @@ class DataFrame:
         var span = _headtail(self.nrows(), n, False)
         return self.slice(span[0], span[1])
     var slice = Function(self, start: Integer, stop: Integer):
+        # Strict positions, unlike df[start:stop]: a negative one would otherwise count from the end.
+        if start < stop and (start < 0 or stop > self.nrows()):
+            throw ("DataFrame.slice: rows " + String(start) + " to " + String(stop) + " are not all in a table of " +
+                   String(self.nrows()) + " rows")
         var positions = []
         var i = start
         while i < stop:
@@ -2532,10 +2554,10 @@ var _merge = Function(left, right, on, how):
         rset[c] = True
     var leftout = []
     for c in leftcols:
-        leftout.append(c + "_x" if c != on and c in rset else c)
+        leftout.append(String(c) + "_x" if c != on and c in rset else c)   # a column name need not be a String
     var rightout = []
     for c in rightvalcols:
-        rightout.append(c + "_y" if c in lset else c)
+        rightout.append(String(c) + "_y" if c in lset else c)
     var outcols = []
     for c in leftout:
         outcols.append(c)

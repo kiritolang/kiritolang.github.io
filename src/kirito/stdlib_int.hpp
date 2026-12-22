@@ -976,7 +976,12 @@ inline Handle powOp(KiritoVM& vm, const Big& base, const Big& exp) {
 
 inline Handle BigIntVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
     using namespace bigint;
-    Big b = coerce(vm, rhs, "BigInt arithmetic");
+    // An operator takes a BigInt or an Integer on the right, never a Bool (a Bool is not a number, as for
+    // Integer and Bits); only the int module's functions accept a Bool argument (coerce).
+    const Object& r = vm.arena().deref(rhs);
+    if (r.kind() != ValueKind::Integer && !dynamic_cast<const BigIntVal*>(&r))
+        throw unsupportedBinaryError("BigInt", op, r.typeName());
+    const Big b = coerce(vm, rhs, "BigInt operand");
     switch (op) {
         case BinOp::Add: return make(vm, add(val, b));
         case BinOp::Sub: return make(vm, sub(val, b));
@@ -999,7 +1004,7 @@ inline Handle BigIntVal::binary(KiritoVM& vm, BinOp op, Handle, Handle rhs) {
         case BinOp::Ge: return vm.makeBool(cmp(val, b) >= 0);
         default: break;
     }
-    throw unsupportedBinaryError("BigInt", op, vm.arena().deref(rhs).typeName());
+    throw unsupportedBinaryError("BigInt", op, r.typeName());
 }
 
 inline Handle BigIntVal::unary(KiritoVM& vm, UnOp op, Handle) {

@@ -1,0 +1,8 @@
+slice('', '', None)
+slice('1', 2, None)
+slice(1, 2, None)
+slice(None, "it's", 'a\nb')
+[slice('a', None, -1)]
+slice(1.5, [1, 'x'], {'k': 'v'})
+slice('from', 'to', None)
+slice('x', 'y', None)

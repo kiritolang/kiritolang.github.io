@@ -92,15 +92,26 @@ run_golden() {
     fi
 }
 
+GOLDEN_PROJECTS=(cronki feedreader kirdown ledger snip)
+SERVER_PROJECTS=(sqldb sqldb_kwargs webserver webserver_kwargs)
+# A project in none of the groups below would go untested without anyone noticing.
+for d in examples/big_projects/*/; do
+    proj="$(basename "$d")"
+    case " ${GOLDEN_PROJECTS[*]} ${SERVER_PROJECTS[*]} kgrad selfhost " in
+        *" $proj "*) ;;
+        *) printf "  FAIL  %s (not run by %s: add it there)\n" "${d%/}" "$0"; fail=$((fail + 1)) ;;
+    esac
+done
+
 # --- golden-output projects -----------------------------------------------------------------
-for proj in cronki feedreader kirdown ledger snip; do
+for proj in "${GOLDEN_PROJECTS[@]}"; do
     d="examples/big_projects/$proj"
     run_golden "$d/test_$proj.ki"
 done
 
 # --- library .ki unit tests (a project whose runtime entry point is a server/Python harness still
 #     gets fast, deterministic .ki coverage of its pure library layer) ------------------------------
-for proj in sqldb sqldb_kwargs webserver webserver_kwargs; do
+for proj in "${SERVER_PROJECTS[@]}"; do
     d="examples/big_projects/$proj"
     [ -f "$d/test_$proj.ki" ] || continue
     if [ -d "$d/lib" ]; then run_golden "$d/test_$proj.ki" --lib "$d/lib"   # ki refuses a --lib that does not exist
@@ -123,7 +134,7 @@ else
 fi
 
 # --- Python harnesses (sqldb, webserver, their _kwargs twins, and the HTTP client) ---------------------------
-for proj in sqldb sqldb_kwargs webserver webserver_kwargs; do
+for proj in "${SERVER_PROJECTS[@]}"; do
     d="examples/big_projects/$proj"
     for harness in test_client.py test_concurrent.py; do
         if [ -f "$d/$harness" ]; then

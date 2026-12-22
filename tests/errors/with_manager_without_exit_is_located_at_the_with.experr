@@ -1,0 +1,3 @@
+with_manager_without_exit_is_located_at_the_with.ki:6:5: error: 'M' object has no attribute '_exit_'
+line 9, in <module>
+line 6, in f

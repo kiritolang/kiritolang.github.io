@@ -1,0 +1,76 @@
+# The primitives hold under contention, from Kirito: six workers meet at one Barrier 150 times and each round's
+# arrival indices are exactly 0..5; six workers add 1 to a counter (a one-slot Queue) 300 times each under a Lock
+# and none of the 1800 increments is lost; with Semaphore(2) no more than two workers are ever inside at once.
+# Expected values follow from the definitions, not from a run. In parallel_soak_scripts (also under
+# --gc-threshold 1).
+var io = import("io")
+var parallel = import("parallel")
+
+var barrierWorker = Function(bar, out, rounds):
+    var mine = []
+    for r in range(rounds):
+        mine.append(bar.wait())
+    out.put(mine)
+
+var lockWorker = Function(lock, cell, iters):
+    for i in range(iters):
+        with lock:
+            var v = cell.get()
+            cell.put(v + 1)
+
+var semWorker = Function(sem, lock, cell, iters):
+    for i in range(iters):
+        with sem:
+            with lock:
+                var st = cell.get()
+                st[0] = st[0] + 1
+                if st[0] > st[1]:
+                    st[1] = st[0]
+                cell.put(st)
+            with lock:
+                var st2 = cell.get()
+                st2[0] = st2[0] - 1
+                cell.put(st2)
+
+if argmain:
+    var n = 6
+    var rounds = 150
+    var bar = parallel.Barrier(n)
+    var out = parallel.Queue()
+    var ts = []
+    for i in range(n):
+        ts.append(parallel.spawn(barrierWorker, bar, out, rounds))
+    for t in ts:
+        discard t.join()
+    var lists = []
+    for i in range(n):
+        lists.append(out.get())
+    var good = True
+    for r in range(rounds):
+        var idx = []
+        for l in lists:
+            idx.append(l[r])
+        idx.sort()
+        if idx != List(range(n)):
+            good = False
+    io.print("barrier rounds are permutations:", good)
+
+    var lock = parallel.Lock()
+    var cell = parallel.Queue(1)
+    cell.put(0)
+    ts = []
+    for i in range(n):
+        ts.append(parallel.spawn(lockWorker, lock, cell, 300))
+    for t in ts:
+        discard t.join()
+    io.print("lock counter:", cell.get())
+
+    var sem = parallel.Semaphore(2)
+    cell.put([0, 0])
+    ts = []
+    for i in range(n):
+        ts.append(parallel.spawn(semWorker, sem, lock, cell, 100))
+    for t in ts:
+        discard t.join()
+    var st = cell.get()
+    io.print("sem in/max:", st[0], st[1] <= 2, st[1] >= 1)

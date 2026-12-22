@@ -1,0 +1,5 @@
+# A tab block, then a line of four spaces: shallower if a tab is 8 columns, deeper if it is 1, so ambiguous
+# (not an inconsistent dedent), reported at the line's column 1.
+if 1 < 2:
+	var a = 1
+    var b = 2

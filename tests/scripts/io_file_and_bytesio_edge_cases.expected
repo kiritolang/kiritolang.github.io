@@ -10,7 +10,7 @@ seek-none ERR seek() takes at least 1 positional argument(s) but 0 given
 seek-float ERR seek expected Integer, got 'Float'
 seek-bool ERR seek expected Integer, got 'Bool'
 read-neg [0, 'one\ntwo\r\nthree']
-read-none ERR read expected Integer, got 'None'
+read-none [0, 'one\ntwo\r\nthree']
 read-0 [0, '', 0]
 write-on-r ERR file not open for writing: <dir>/a.txt
 writelines-on-r ERR file not open for writing: <dir>/a.txt
