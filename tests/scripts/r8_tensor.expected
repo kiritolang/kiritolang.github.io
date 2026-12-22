@@ -1,5 +1,6 @@
 r8_tensor: 450 checks passed
-threw 9 times: Tensor too large
+threw 8 times: Tensor too large
+threw: Tensor too large: dimension 100000000 is more than 67108864 elements
 threw 2 times: matrix is singular (no inverse)
 threw 2 times: matrix contains a non-finite value (inf or NaN)
 threw: kron requires two 2-D tensors

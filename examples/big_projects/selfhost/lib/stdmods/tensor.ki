@@ -49,6 +49,9 @@ var _counted = Function(v):
     var shape = List(map(Function(d): return _args.integer(d, "shape dimension"), v))
     if any(map(Function(d): return d < 0, shape)):
         throw "Tensor shape dimensions must be non-negative"
+    for d in shape:                       # no shape holds it, beside a 0 either: refused as given
+        if d > _MAX_ELEMENTS:
+            throw "Tensor too large: dimension " + String(d) + " is more than " + String(_MAX_ELEMENTS) + " elements"
     return shape
 var _common = Function(a, b):
     var rank = max(len(a), len(b))

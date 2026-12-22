@@ -107,7 +107,7 @@ Tensor([]) shape -> [0]
 Tensor([[], []]) shape -> [2, 0]
 empty limit holds for non-zero dims -> [1, 0, 67108864]
 empty over the limit !! Tensor too large
-one over the limit !! Tensor too large
+one over the limit !! Tensor too large: dimension 67108865 is more than 67108864 elements
 0-d item -> 5.0
 0-d shape -> []
 0-d sum -> 5.0

@@ -229,6 +229,9 @@ inline tensor::Shape readShape(Value v) {
     for (Value e : v.items()) {
         int64_t d = e.asInt("shape dimension");
         if (d < 0) throw KiritoError("Tensor shape dimensions must be non-negative");
+        // Above the element cap no shape can hold it (checkedNumel refuses it beside a zero too). Refused here, as an
+        // Integer, so a 32-bit build never narrows it to size_t first and reports a different number.
+        if (static_cast<uint64_t>(d) > kMaxElems) throw KiritoError(tensor::dimensionTooLarge(static_cast<uint64_t>(d), kMaxElems));
         s.push_back(toSize(d));
     }
     return s;

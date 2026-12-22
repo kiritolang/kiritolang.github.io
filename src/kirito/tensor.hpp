@@ -69,6 +69,12 @@ inline std::string matrixTooLarge(std::string_view type, std::uint64_t rows, std
            std::to_string(limit) + " elements";
 }
 
+// "Tensor too large: dimension 4294967296 is more than 67108864 elements": a shape dimension no tensor can hold, as given.
+inline std::string dimensionTooLarge(std::uint64_t dimension, std::uint64_t limit) {
+    return "Tensor too large: dimension " + std::to_string(dimension) + " is more than " + std::to_string(limit) +
+           " elements";
+}
+
 // The Euclidean norm sqrt(sum |x|^2) of real or complex elements: Matrix.norm, ComplexMatrix.norm and tensor.norm.
 // The squares are summed in order, as written, which keeps every ordinary result bit-for-bit what a plain loop gives.
 // Only when that sum overflows to inf, or falls below the smallest normal Float (where squares lose digits or

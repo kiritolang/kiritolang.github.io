@@ -2,7 +2,8 @@ r6_regressions: 43 checks passed
 threw 2 times: complex.zeros: dimensions must be non-negative
 threw: complex.ones: dimensions must be non-negative
 threw: complex.identity: dimension must be non-negative
-threw 2 times: Tensor too large
+threw: Tensor too large
+threw: Tensor too large: dimension 4000000000 is more than 67108864 elements
 threw: write() takes at least 1 positional argument(s) but 0 given
 threw: format() takes at least 1 positional argument(s) but 0 given
 threw: _setstate_() takes at least 1 positional argument(s) but 0 given

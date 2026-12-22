@@ -459,6 +459,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- A tensor shape dimension above the element cap is refused as given, `Tensor too large: dimension 4294967296 is
+  more than 67108864 elements`, on every platform: a 32-bit build narrowed it to `size_t` first, and `reshape`
+  then reported `[4294967295]` for every larger request.
 - `DateTime.add`/`sub`, `diff` and `format` name the method and the type given: `add expects a number of
   seconds, got 'String'` (it said `add/sub expects a number of seconds`), `diff expects a DateTime, got 'Integer'`.
 - Argument errors of the `complex` module name the function and the parameter, as `math`'s do: `exp z expected
