@@ -177,7 +177,6 @@ class Dense:
             return self._mapped(Function(x): return x * factor)
         if self._width != o._height:
             self._fail("multiply: inner dimensions differ")
-        _checkSize("Tensor", self._height, o._width, TENSOR_ELEMENTS)
         _checkSize(type(self), self._height, o._width)
         return self._new(self._height, o._width, multiply(self._data, o._data, self._height, self._width, o._width, self._ZERO))
     var _unsupported = Function(self, symbol, o):
