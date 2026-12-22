@@ -457,7 +457,7 @@ void checkedIntegerHelpers() {
                                      kMax, kMin, kMax - 1, kMin + 1, kMax / 2, kMin / 2, 1000000007};
     auto pick = [&]() -> int64_t {
         switch (rng() % 3) {
-            case 0: return edges[rng() % edges.size()];
+            case 0: return edges[static_cast<std::size_t>(rng() % edges.size())];   // < size(): exact on 32-bit too
             case 1: return static_cast<int64_t>(rng());
             default: return static_cast<int64_t>(rng() % 2000001) - 1000000;
         }
