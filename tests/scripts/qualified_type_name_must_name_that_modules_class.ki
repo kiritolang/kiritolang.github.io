@@ -1,0 +1,42 @@
+# A qualified type name `module:Class` matches only that module's class, so it must name one: with a class Shape
+# defined somewhere, isinstance(x, "nosuchmod:Shape"), "main:Shape" (a main-script class is bare), "qn_shapes_a:Circle"
+# (the module has no Circle) and `catch "nosuchmod:Shape"` returned False / never matched instead of throwing
+# "unknown type", since the check only looked for any class with the bare name. A bare name still matches a class
+# of that name in any module (08-builtins, isinstance; 09-types, Qualified class names).
+var io = import("io")
+var a = import("qn_shapes_a")
+var b = import("qn_shapes_b")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "->", e)
+class Shape:
+    pass
+var mine = Shape()
+var sa = a.Shape("x")
+var circle = b.Circle(1)
+show("bare Shape, main", Function(): return isinstance(mine, "Shape"))
+show("bare Shape, module a", Function(): return isinstance(sa, "Shape"))
+show("qn_shapes_a:Shape, module a", Function(): return isinstance(sa, "qn_shapes_a:Shape"))
+show("qn_shapes_b:Shape, module a", Function(): return isinstance(sa, "qn_shapes_b:Shape"))
+show("qn_shapes_a:Shape, Circle of b", Function(): return isinstance(circle, "qn_shapes_a:Shape"))
+show("qn_shapes_b:Circle, Circle of b", Function(): return isinstance(circle, "qn_shapes_b:Circle"))
+show("qn_shapes_a:Shape, main Shape", Function(): return isinstance(mine, "qn_shapes_a:Shape"))
+show("nosuchmod:Shape", Function(): return isinstance(mine, "nosuchmod:Shape"))
+show("main:Shape", Function(): return isinstance(mine, "main:Shape"))
+show("qn_shapes_a:Circle", Function(): return isinstance(circle, "qn_shapes_a:Circle"))
+show("x:qn_shapes_a:Shape", Function(): return isinstance(sa, "x:qn_shapes_a:Shape"))
+show(":Shape", Function(): return isinstance(mine, ":Shape"))
+show("Shape:", Function(): return isinstance(mine, "Shape:"))
+var typed = Function(name, value):
+    try:
+        throw value
+    catch name as e:
+        return "caught " + type(e)
+    catch as e:
+        return "passed on " + type(e)
+show("catch qn_shapes_a:Shape of a.Shape", Function(): return typed("qn_shapes_a:Shape", sa))
+show("catch qn_shapes_b:Shape of a.Shape", Function(): return typed("qn_shapes_b:Shape", sa))
+show("catch nosuchmod:Shape", Function(): return typed("nosuchmod:Shape", sa))
+show("catch main:Shape", Function(): return typed("main:Shape", mine))

@@ -1,0 +1,18 @@
+# String.format: `{}` and `{N}` fields may be mixed (maintainer decision T3, 2026-12-20; 09-types, String.format).
+# Each `{}` takes the argument after the one the previous `{}` took, whatever numbered fields stand between; every
+# argument must still be used by some field, and a `{}` past the last argument is out of range.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", [f()])
+    catch as e:
+        io.print(label, "->", e)
+show("{}{0}", Function(): return "{}{0}".format(1))
+show("{1}{}", Function(): return "{1}{}".format(1, 2))
+show("{}{0}{}", Function(): return "{}{0}{}".format(1, 2))
+show("{0}{}{0}{}", Function(): return "{0}{}{0}{}".format("a", "b"))
+show("{2}{}{}{}", Function(): return "{2}{}{}{}".format("x", "y", "z"))
+show("{}{1} unused 2", Function(): return "{}{1}".format("a", "b", "c"))
+show("{1}{} unused 2", Function(): return "{1}{}".format("a", "b", "c"))
+show("{}{}{0} too few", Function(): return "{}{}{0}".format("a"))
+show("{{}}{}{0}", Function(): return "{{}}{}{0}".format(7))

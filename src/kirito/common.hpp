@@ -254,14 +254,15 @@ inline constexpr int kMaxValueNesting = 1000;
 
 // The type names a value of the core or the native modules can have, plus "Number" (Integer or Float): what
 // isinstance, a typed catch and an annotation accept besides a class. A NativeClass added later must add its kTypeName
-// here, or a type query naming it would be refused as unknown.
+// here, or a type query naming it would be refused as unknown. StopIteration is the one built-in class: it is in no
+// module's class registry, so it is named here.
 inline bool isBuiltinTypeName(std::string_view name) {
     static constexpr std::string_view kNames[] = {
         "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
         "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
         "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
         "Matrix", "NoGradContext", "Queue", "Random", "Regex", "Response", "Semaphore", "Session",
-        "Socket", "StdStream", "Task", "Tensor"};
+        "Socket", "StdStream", "StopIteration", "Task", "Tensor"};
     return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
 }
 

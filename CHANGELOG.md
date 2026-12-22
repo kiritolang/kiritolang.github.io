@@ -322,6 +322,13 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - `slice(...).indices()` without its length read past its arguments and returned a value that depended on the
   VM stack; it throws `indices() missing required argument 'length'`. The C++ `Args[i]` is bounds-checked
   like `Args::at(i)`.
+- `ljust`, `rjust`, `center` and `zfill` called without a width, or with only `fillchar = ...`, said
+  `<name> expects an Integer width`; they throw `<name>() missing required argument 'width'`, as every other
+  method with a required argument does. `Bytes._setstate_()` without its state names the argument too.
+- `isinstance(x, "StopIteration")` and `catch "StopIteration"` threw `unknown type 'StopIteration'`, and an
+  annotation `e: StopIteration` refusing a value said the same; the built-in class is a known type name now.
+- A qualified type name whose module is not loaded or has no such class (`isinstance(x, "nosuchmod:Shape")`,
+  `catch "main:Shape"`) gave `False` or never matched when a `Shape` existed elsewhere; it throws `unknown type`.
 - A call that asks for the elements of a value that cannot be iterated says so in its own words, with the
   type: `sum(5)` gives `sum() argument is not iterable, got 'Integer'` and `Dict([1])` names the pair (both
   said `type 'Integer' is not iterable`); `a, b = 5` gives `cannot unpack non-iterable 'Integer'`. In C++,
@@ -359,7 +366,8 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - A class of the main script named like a native type (`BigInt`, `DateTime`, `Matrix`, ...) took over that
   type's values in `serialize.loads` and `dump.loads`. A native value's record now says it is native
   (`serialize` tag `Q`, `dump` tag 13); records written before still load as they did.
-- `format(1234, "08,d")` gave `0001,234`; zero padding with `,` now groups the zeros (`0,001,234`).
+- `format(1234, "08,d")` gave `0001,234`; zero padding with `,` now groups the zeros (`0,001,234`), also when it is
+  asked for by an explicit `0` fill with `=` alignment (`format(1234, "0=8,d")`), as in Python.
 - `range(5)[slice(1, 3)]` threw; a Slice value now works on a range as on the other sequences.
 - `x.repr()`, `json` and `serialize` wrote subnormal Floats with more digits than needed (`5e-324` as
   `4.94065645841247e-324`); they now write the shortest text that reads back as the same value.

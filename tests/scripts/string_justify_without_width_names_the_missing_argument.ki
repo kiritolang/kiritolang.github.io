@@ -1,0 +1,40 @@
+# ljust/rjust/center/zfill require `width`. Called without it — or with only the keyword `fillchar` — they said
+# "<op> expects an Integer width", as if a width of the wrong type had been passed, instead of the shared message
+# every other method with a required parameter gives: "<op>() missing required argument 'width'". An explicit width
+# of the wrong type (None included) keeps the type message. Bytes._setstate_() without its state names the
+# missing argument the same way.
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", [f()])
+    catch as e:
+        io.print(label, "->", e)
+
+show("ljust()", Function(): return "ab".ljust())
+show("rjust()", Function(): return "ab".rjust())
+show("center()", Function(): return "ab".center())
+show("zfill()", Function(): return "7".zfill())
+show("ljust(fillchar)", Function(): return "ab".ljust(fillchar = "*"))
+show("rjust(fillchar)", Function(): return "ab".rjust(fillchar = "*"))
+show("center(fillchar)", Function(): return "ab".center(fillchar = "*"))
+# A width of the wrong type is still a type error.
+show("ljust(None)", Function(): return "ab".ljust(None))
+show("rjust(1.0)", Function(): return "ab".rjust(1.0))
+show("center(True)", Function(): return "ab".center(True))
+show("zfill('5')", Function(): return "7".zfill("5"))
+show("zfill(width = None)", Function(): return "7".zfill(width = None))
+# Too many arguments, an unknown keyword, a width given twice.
+show("ljust(4, '*', 1)", Function(): return "ab".ljust(4, "*", 1))
+show("zfill(4, 1)", Function(): return "7".zfill(4, 1))
+show("center(4, fill = '*')", Function(): return "ab".center(4, fill = "*"))
+show("rjust(4, width = 5)", Function(): return "ab".rjust(4, width = 5))
+# The success paths, positional and by keyword, in either order.
+show("ljust(5, '*')", Function(): return "ab".ljust(5, "*"))
+show("rjust(fillchar = '-', width = 5)", Function(): return "ab".rjust(fillchar = "-", width = 5))
+show("center(width = 5)", Function(): return "ab".center(width = 5))
+show("zfill(width = 4)", Function(): return "-7".zfill(width = 4))
+show("ljust(0)", Function(): return "ab".ljust(0))
+show("ljust(-1)", Function(): return "ab".ljust(-1))
+# Bytes._setstate_ is the loader's hook; called bare it names its missing argument.
+show("Bytes()._setstate_()", Function(): return Bytes()._setstate_())
+show("Bytes()._setstate_('a')", Function(): return Bytes()._setstate_("a"))

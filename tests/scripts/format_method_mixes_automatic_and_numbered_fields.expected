@@ -1,0 +1,9 @@
+{}{0} -> ['11']
+{1}{} -> ['21']
+{}{0}{} -> ['112']
+{0}{}{0}{} -> ['aaab']
+{2}{}{}{} -> ['zxyz']
+{}{1} unused 2 -> format: argument 2 is not used
+{1}{} unused 2 -> format: argument 2 is not used
+{}{}{0} too few -> format index out of range
+{{}}{}{0} -> ['{}77']

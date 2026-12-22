@@ -1,0 +1,14 @@
+isinstance(StopIteration(), 'StopIteration') -> True
+isinstance(Done(), 'StopIteration') -> True
+isinstance(1, 'StopIteration') -> False
+isinstance(StopIteration, 'StopIteration') -> False
+isinstance(StopIteration(), StopIteration) -> True
+isinstance(StopIteration(), 'Done') -> False
+isinstance(1, 'Stopiteration') -> unknown type 'Stopiteration' in isinstance (name a built-in type or a class that exists)
+catch 'StopIteration' of StopIteration() -> caught StopIteration
+catch 'StopIteration' of Done() -> caught Done
+catch 'StopIteration' of 7 -> passed on Integer
+annotation accepts StopIteration() -> took StopIteration
+annotation accepts Done() -> took Done
+annotation refuses 5 -> argument 'e' must be StopIteration, got Integer
+[1, 2]

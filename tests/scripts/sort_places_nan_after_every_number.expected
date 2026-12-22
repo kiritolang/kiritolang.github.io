@@ -1,0 +1,9 @@
+[-inf, 0, 1.0, 2.0, inf, nan]
+[nan, nan, 3, -1]
+[-2.5, 5, 9223372036854775807, nan, nan]
+[[1.0, 2.0], [1.0, nan], [inf], [nan]]
+1.0 nan inf nan nan
+3.0 nan
+True False True True False
+False False False False
+[[1, 'b'], [1.0, 'd'], [nan, 'a'], [nan, 'c']]

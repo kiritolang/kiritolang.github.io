@@ -1,0 +1,18 @@
+# No `<` orders a NaN, so sorting needs a rule for it, or it would be "equal" to every number and the order
+# undefined: sorted, List.sort, min, max and the ordering of Lists all place a NaN after every other number,
+# +inf included (08-builtins, sorted). The `<` operator itself still answers False both ways.
+var io = import("io")
+var nan = Float("nan")
+var inf = Float("inf")
+io.print(sorted([2.0, nan, 1.0, -inf, inf, 0]))
+io.print(sorted([nan, 3, nan, -1], reverse = True))
+var xs = [nan, 5, -2.5, nan, 9223372036854775807]
+xs.sort()
+io.print(xs)
+io.print(sorted([[1.0, nan], [1.0, 2.0], [nan], [inf]]))
+io.print(min([nan, 1.0]), max([1.0, nan]), min(nan, inf), max(-inf, nan), min([nan, nan]))
+io.print(min([3.0, nan, 1.0], key = Function(x): return -x), max([3.0, nan], key = Function(x): return x))
+io.print([1.0] < [nan], [nan] < [1.0], [nan] > [inf], [nan] <= [nan], [nan] == [nan])
+io.print(1.0 < nan, nan < 1.0, nan > inf, nan <= nan)
+# Stable among NaNs and equal numbers: the keys tie, the original order stays.
+io.print(sorted([[nan, "a"], [1, "b"], [nan, "c"], [1.0, "d"]], key = Function(p): return p[0]))

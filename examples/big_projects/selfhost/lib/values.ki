@@ -477,20 +477,22 @@ var isInstanceOf = Function(St, v, spec, where, invalid):
         requireKnownTypeName(St, spec, where)
         return matchesType(v, spec)
     throw invalid
-# The type names a value of the core or the native modules can have, plus "Number" (runtime.hpp isBuiltinTypeName).
+# The type names a value of the core or the native modules can have, plus "Number" and the built-in class
+# StopIteration (common.hpp isBuiltinTypeName).
 var BUILTIN_TYPE_NAMES = Set(["None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict",
     "Function", "Module", "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate",
     "Environment", "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event",
     "File", "Lock", "Match", "Matrix", "NoGradContext", "Queue", "Random", "Regex", "Response", "Semaphore",
-    "Session", "Socket", "StdStream", "Task", "Tensor"])
+    "Session", "Socket", "StdStream", "StopIteration", "Task", "Tensor"])
 var bareClassName = Function(name): return name.split(":")[-1]
 # A String type query must name something that can exist: a built-in or native type, or a class defined so far (bare
 # or `module:Class`). A typo would otherwise never match, silently: a dead handler.
 var requireKnownTypeName = Function(St, name, where):
     if name in BUILTIN_TYPE_NAMES or name in St["classes"]:
         return None
+    # A qualified `module:Class` matches only that module's class, so it must name exactly one defined so far.
     var bare = bareClassName(name)
-    if any(map(Function(known): return bareClassName(known) == bare, St["classes"])):
+    if ":" not in name and any(map(Function(known): return bareClassName(known) == bare, St["classes"])):
         return None
     throw "unknown type '" + name + "' in " + where + " (name a built-in type or a class that exists)"
 

@@ -125,7 +125,8 @@ io.print((1.0).compare(1.5, abstol = 1.0))   # => True   (widened absolute toler
 ```
 
 `String(x)` renders a Float for **display** (up to 15 significant digits, so it is not always
-round-trippable). When you need text that parses back to the **exact** same Float — for
+round-trippable; only the four largest Floats of each sign, from `1.7976931348623151e308` up, show 17 digits,
+since their 15-digit form would read back as `inf`). When you need text that parses back to the **exact** same Float — for
 data serialization such as CSV — use `x.repr() → String`, the shortest decimal that round-trips
 (`Float(x.repr()) == x`), the same formatter `json`/`dump`/`serialize` use:
 
@@ -180,7 +181,7 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.index(sub[, start[, end]])` | First index of `sub`; throws if absent. |
 | `s.rindex(sub[, start[, end]])` | Last index of `sub`; throws if absent. |
 | `s.count(sub[, start[, end]])` | Number of non-overlapping occurrences. |
-| `s.format(...)` | Substitute `{}` (sequential) and `{0}`/`{1}` (indexed) fields with the positional arguments. Every argument must be used by some field (`"{}".format(1, 2)` throws). (Named `{x}` fields and `:format-spec` like `{:05d}` are **not** supported here — use an f-string or the `format()` builtin for those.) |
+| `s.format(...)` | Substitute `{}` (sequential) and `{0}`/`{1}` (indexed) fields with the positional arguments. Every argument must be used by some field (`"{}".format(1, 2)` throws). The two kinds of field may be mixed: each `{}` takes the argument after the one the previous `{}` took, whatever numbered fields stand between (`"{}{0}{}".format(1, 2)` is `"112"`). (Named `{x}` fields and `:format-spec` like `{:05d}` are **not** supported here — use an f-string or the `format()` builtin for those.) |
 | `s.isdigit()` | Whether every character is a digit. Like the other `is…` methods it is `False` for `""`. **ASCII `0`–`9` only** (`²`, `½`, fullwidth/Arabic-Indic digits are not digits here). |
 | `s.isalpha()` | Whether every character is a letter. ASCII letters, plus **any code point ≥ U+0080** counts as a letter. |
 | `s.isalnum()` | Whether every character is a letter or digit (same ASCII-digit / ≥U+0080-letter rules as above). |
@@ -195,7 +196,7 @@ io.print(", ".join(["a", "b", "c"])) # => a, b, c
 | `s.zfill(width)` | Left-pad with zeros to `width` (after a leading sign). |
 | `s.partition(sep)` | Split once at the first `sep` into `[head, sep, tail]`; `[s, "", ""]` if absent. |
 | `s.rpartition(sep)` | Split once at the last `sep` into `[head, sep, tail]`; `["", "", s]` if absent. |
-| `s.levenshtein(other)` | Unicode (code-point) edit distance. `other` is a String (→ `Integer`) or a List of Strings (→ a List of distances, computed in one native call). Insert/delete/substitute each cost 1. The `string` module's `similarity`/`closest`/`fuzzymatch` build on this. |
+| `s.levenshtein(other)` | Unicode (code-point) edit distance. `other` is a String (→ `Integer`) or a List of Strings (→ a List of distances, computed in one native call). Insert/delete/substitute each cost 1. Time is O(m·n) for Strings of m and n code points, memory O(min(m, n)), so two Strings of 10⁵ characters take 10¹⁰ steps. The `string` module's `similarity`/`closest`/`fuzzymatch` build on this. |
 | `s.encode([encoding])` | Encode to a [`Bytes`](#bytes). `encoding` is `utf-8` (default), `latin-1`, or `ascii`; a name ignores case, `-` and `_` (`"UTF8"`), and `iso-8859-1` is `latin-1`. |
 | `s.apply(fn)` | A new String built by concatenating `fn(ch)` over each character. `fn` takes a String and returns a String of **any** length, so this is a flat-map: a 1-char return transforms, a longer return expands (`"ab".apply(Function(c): return c + c) == "aabb"`), and `""` drops the character. |
 

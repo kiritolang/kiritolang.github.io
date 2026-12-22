@@ -282,7 +282,6 @@ inline Handle BytesVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
         }, std::vector<Handle>{self});
     if (name == "_setstate_")
         return makeMethod(vm, "_setstate_", {"state"}, [self, self_b](KiritoVM& vm, std::span<const Handle> a) -> Handle {
-            if (a.empty()) throw KiritoError("_setstate_ expects the serialized state");
             auto& b = self_b(vm, self);
             // Bytes is immutable + hashable (a Dict/Set key). _setstate_ exists ONLY for the
             // deserializer's alloc(empty) -> _setstate_ path; re-homing an established value in place
@@ -294,7 +293,7 @@ inline Handle BytesVal::getAttr(KiritoVM& vm, Handle self, std::string_view name
             b.data = bytesutil::encode(Value(vm, a[0]).asStringRef("Bytes state"), "latin-1");
             b.initialized_ = true;
             return vm.none();
-        }, std::vector<Handle>{self});
+        }, std::vector<Handle>{self}, 1);
     return Object::getAttr(vm, self, name);
 }
 

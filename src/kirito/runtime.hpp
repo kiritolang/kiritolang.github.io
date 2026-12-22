@@ -1676,7 +1676,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
     // Padding/alignment by code-point width.
     if (name == "ljust" || name == "rjust" || name == "center") {
         std::string op(name);
-        return bind(op.c_str(), {"width", "fillchar"}, [self, recv, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bindReq(op, 1, {"width", "fillchar"}, [self, recv, op](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
             const std::size_t pad = paddingNeeded(vm, a, op, s);
             std::string fill = a.size() > 1 ? asStr(vm, a[1], op.c_str()) : " ";
@@ -1698,7 +1698,7 @@ inline Handle StrVal::getAttr(KiritoVM& vm, Handle self, std::string_view name) 
         });
     }
     if (name == "zfill")
-        return bind("zfill", {"width"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        return bindReq("zfill", 1, {"width"}, [self, recv](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const std::string& s = recv(vm, self);
             const std::size_t pad = paddingNeeded(vm, a, "zfill", s);
             if (pad == 0) return detail::makeKnownString(vm, s);
@@ -2313,9 +2313,15 @@ inline std::string renderAnnotation(const ast::AnnList& ann) {
 // typeMatches).
 // A type name (of isinstance, a typed catch or an annotation) must name something that can exist: a built-in or
 // native type, or a class defined so far (bare or `module:Class`). A typo would otherwise never match, silently: a
-// dead handler, or an annotation that refuses every value. The one check of all three.
+// dead handler, or an annotation that refuses every value. The one check of all three. A qualified `module:Class`
+// matches only that module's class (classNameSatisfies), so it must name exactly a class defined so far; a bare name
+// is known if a class of any module has it.
+inline bool isKnownTypeName(const KiritoVM& vm, const std::string& name) {
+    if (name.find(':') != std::string::npos) return vm.findClass(name) != nullptr;
+    return isBuiltinTypeName(name) || vm.findClassFuzzy(name) != nullptr;
+}
 inline void requireKnownTypeName(KiritoVM& vm, const std::string& name, const char* where) {
-    if (isBuiltinTypeName(name) || vm.findClassFuzzy(name)) return;
+    if (isKnownTypeName(vm, name)) return;
     throw KiritoError("unknown type '" + name + "' in " + where + " (name a built-in type or a class that exists)");
 }
 
@@ -3245,8 +3251,9 @@ inline std::string formatWithSpec(KiritoVM& vm, Handle value, const FormatSpec& 
     if (width > kMaxRepeat) throw KiritoError("format width too large");
     // Zero padding with ',' grouping pads the whole part with zeros and groups them too
     // (format(1234, "08,d") == "0,001,234"): as many zeros as reach the width, one more if the width falls
-    // on a separator. Only the '0' flag's own sign-aware padding does this, not an explicit fill or align.
-    if (zero && comma && align == '=' && fill == '0') {
+    // on a separator. Sign-aware '0' padding does this whether the 0 flag or an explicit `0=` asked for it, as in
+    // Python (format(1234, "0=8,d") == "0,001,234"); another fill, or '0' with another align, pads plainly.
+    if (comma && align == '=' && fill == '0') {
         const std::size_t wholeEnd = std::min(body.find_first_not_of("0123456789,"), body.size());
         std::string whole;
         for (std::size_t k = 0; k < wholeEnd; ++k) if (body[k] != ',') whole += body[k];

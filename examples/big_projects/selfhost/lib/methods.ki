@@ -660,7 +660,7 @@ var padded = Function(name, leftShare):
             throw name + " result too large"
         var left = leftShare(total)
         return fill * left + s + fill * (total - left)
-    return [["width", "fillchar"], 0, "", run]
+    return [["width", "fillchar"], 1, None, run]
 var zfill = Function(s, a):
     var zeros = "0" * max(0, checkedWidth(need(at(a, 0), "Integer", "zfill expects an Integer width"), "zfill") - len(s))
     return s[0] + zeros + s[1:] if len(s) > 0 and (s[0] == "-" or s[0] == "+") else zeros + s
@@ -705,7 +705,7 @@ var STRING = {"upper": [[], 0, "", Function(s, a): return _strUpper(s)],
     "isupper": [[], 0, "", Function(s, a): return _hasCasedAllUpper(s)],
     "ljust": padded("ljust", Function(n): return 0), "rjust": padded("rjust", Function(n): return n),
     "center": padded("center", Function(n): return n // 2),
-    "zfill": [["width"], 0, "", zfill],
+    "zfill": [["width"], 1, None, zfill],
     "removeprefix": [["prefix"], 1, None, Function(s, a): return s[len(a[0]):] if startsWith(s, [text(a[0], "removeprefix")]) else s],
     "removesuffix": [["suffix"], 1, None, Function(s, a): return s[:len(s) - len(a[0])] if endsWith(s, [text(a[0], "removesuffix")]) else s],
     "partition": [["sep"], 1, None, Function(s, a): return partition(s, _find(s, separator(a, "partition"), 0), a[0], [s, "", ""])],

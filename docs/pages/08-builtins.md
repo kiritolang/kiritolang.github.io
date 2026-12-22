@@ -57,7 +57,8 @@ parameter name.
   (e.g. `isinstance(m, "Matrix")`), and the names `type(x)` gives the other built-in values: `"range"`, `"map"`,
   `"filter"`, `"zip"`, `"enumerate"`, `"iterator"` (what `iter` returns), `"Slice"`, `"Ellipsis"` and `"Super"`.
   A type name that names no built-in or native type and no class defined so far throws `unknown type '<name>' in
-  isinstance`, as a typo would otherwise never match.
+  isinstance`, as a typo would otherwise never match; a qualified `"module:Class"` must name a class that module
+  defined (a module not imported, or a class it lacks, throws too).
 
   > **A class value matches by identity, a String by name.** `isinstance(x, Foo)` walks the class chain of
   > `x` and looks for that very class: a same-named class of another module does not match, and neither does
@@ -120,7 +121,9 @@ parameter name.
 - `reversed(iterable) → List` — the elements in reverse order.
 - `sorted(iterable[, key][, reverse]) → List` — a new **stable**-sorted list. `key` is an optional
   function mapping each element to its comparison key (computed once per element; `None` for no key); `reverse = True`
-  sorts descending; `reverse` must be a Bool. `sorted(xs, key = len, reverse = True)`.
+  sorts descending; `reverse` must be a Bool. `sorted(xs, key = len, reverse = True)`. A Float NaN, which no `<`
+  orders, sorts after every other number here (and in `List.sort`, `min`, `max` and the ordering of Lists), so
+  `sorted([2.0, nan, 1.0])` is `[1.0, 2.0, nan]`, `max([1.0, nan])` is `nan` and `[1.0] < [nan]` is `True`.
 - `sum(iterable[, start]) → Number` — the sum of a sequence of numbers, added onto `start` (default `0`). Pure
   `Integer`/`Float` scalars use a fast accumulator (an `Integer` if every element and `start` are
   Integers, else a `Float`); instances (`BigInt`, `Complex`, a class with `_add_`) fold via their own `+`, giving a
@@ -181,7 +184,7 @@ f-string takes the same spec after a colon (`f"{x:.2f}"`). Without a spec, `form
 | align | `<` left, `>` right, `^` center, `=` pad between the sign and the digits. Default: left for text, right for numbers |
 | sign | `+` always, a space for a blank before non-negative numbers, `-` (default) only negatives |
 | alternate form `#` | put `0b`/`0o`/`0x` before a `b`/`o`/`x` number (other types throw) |
-| zero padding `0` | pad with zeros after the sign; with `,` the zeros are grouped too (`format(1234, "08,d")` is `"0,001,234"`) |
+| zero padding `0` | pad with zeros after the sign; with `,` the zeros are grouped too (`format(1234, "08,d")` is `"0,001,234"`). An explicit `0` fill with `=` alignment is the same padding: `format(1234, "0=8,d")` is `"0,001,234"` as well; a `0` fill with another alignment pads plainly (`format(1234, "0>8,d")` is `"0001,234"`) |
 | width | minimum width in characters |
 | grouping `,` | group thousands (decimal types only) |
 | precision | digits after the point (`f`, `e`, `%`), significant digits (`g`), or the maximum length (text) |

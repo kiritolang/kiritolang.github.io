@@ -290,8 +290,8 @@ var formatParsed = Function(v, fs):
         parts = floatBody(v, fs, kind)
     var body = parts[1]
     # Zero padding with ',' grouping pads the whole part with grouped zeros (format(1234, "08,d") is
-    # "0,001,234"); only the '0' flag's own sign-aware padding does, not an explicit fill or align.
-    if fs["zero"] and fs["comma"] and align == "=" and fs["fill"] == "0":
+    # "0,001,234"), whether the 0 flag or an explicit `0=` asked for sign-aware zero padding, as in Python.
+    if fs["comma"] and align == "=" and fs["fill"] == "0":
         var end = 0
         while end < len(body) and (isDigit(body[end]) or body[end] == ","):
             end = end + 1

@@ -1,0 +1,48 @@
+# String(x) of a Float: the display form, %.15g with ".0" added to a whole number (09-types, Float). Up to 15
+# significant digits, so it does not always read back as the same Float; but the four largest Floats of each sign,
+# from 1.7976931348623151e308 up, show 17 digits, since their 15-digit form (1.79769313486232e+308) is beyond the
+# largest Float and would read back as inf. Expected: Python's "%.15g" with that one rule.
+var io = import("io")
+var xs = [
+    1.7976931348623157e+308,
+    1.7976931348623155e+308,
+    1.7976931348623153e+308,
+    1.7976931348623151e+308,
+    1.797693134862315e+308,
+    1.797693134862315e+308,
+    1e+308,
+    0.3333333333333333,
+    0.6666666666666666,
+    0.30000000000000004,
+    1.2345678901234568e+17,
+    1e+16,
+    1000000000000000.0,
+    100.0,
+    5e-324,
+    2.2250738585072014e-308,
+    0.0,
+    -0.0,
+    9007199254740992.0,
+    1e-05,
+    -1.7976931348623157e+308,
+    -1.7976931348623155e+308,
+    -1.7976931348623153e+308,
+    -1.7976931348623151e+308,
+    -1.797693134862315e+308,
+    -1.797693134862315e+308,
+    -1e+308,
+    -0.3333333333333333,
+    -0.6666666666666666,
+    -0.30000000000000004,
+    -1.2345678901234568e+17,
+    -1e+16,
+    -1000000000000000.0,
+    -100.0,
+    -5e-324,
+    -2.2250738585072014e-308,
+    -9007199254740992.0,
+    -1e-05
+]
+for x in xs:
+    var s = String(x)
+    io.print(s, Float(s) == x, Float(s) != Float("inf") and Float(s) != -Float("inf"))

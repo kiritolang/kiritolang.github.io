@@ -1,0 +1,17 @@
+bare Shape, main -> True
+bare Shape, module a -> True
+qn_shapes_a:Shape, module a -> True
+qn_shapes_b:Shape, module a -> False
+qn_shapes_a:Shape, Circle of b -> True
+qn_shapes_b:Circle, Circle of b -> True
+qn_shapes_a:Shape, main Shape -> False
+nosuchmod:Shape -> unknown type 'nosuchmod:Shape' in isinstance (name a built-in type or a class that exists)
+main:Shape -> unknown type 'main:Shape' in isinstance (name a built-in type or a class that exists)
+qn_shapes_a:Circle -> unknown type 'qn_shapes_a:Circle' in isinstance (name a built-in type or a class that exists)
+x:qn_shapes_a:Shape -> unknown type 'x:qn_shapes_a:Shape' in isinstance (name a built-in type or a class that exists)
+:Shape -> unknown type ':Shape' in isinstance (name a built-in type or a class that exists)
+Shape: -> unknown type 'Shape:' in isinstance (name a built-in type or a class that exists)
+catch qn_shapes_a:Shape of a.Shape -> caught qn_shapes_a:Shape
+catch qn_shapes_b:Shape of a.Shape -> passed on qn_shapes_a:Shape
+catch nosuchmod:Shape -> unknown type 'nosuchmod:Shape' in catch (name a built-in type or a class that exists)
+catch main:Shape -> unknown type 'main:Shape' in catch (name a built-in type or a class that exists)

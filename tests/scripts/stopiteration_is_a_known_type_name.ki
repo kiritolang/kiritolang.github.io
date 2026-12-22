@@ -1,0 +1,52 @@
+# StopIteration is a built-in class, but a type-name String naming it was refused as unknown: isinstance(x,
+# "StopIteration") and `catch "StopIteration"` threw "unknown type 'StopIteration'", and an annotation
+# `e: StopIteration` refusing a value reported the same instead of the mismatch. The check that a type name can
+# exist knew the native types and the classes of the registry, which the built-in class is not in. The String names it
+# like a class: an instance of it or of a subclass matches, by name (08-builtins, isinstance).
+var io = import("io")
+var show = Function(label, f):
+    try:
+        io.print(label, "->", f())
+    catch as e:
+        io.print(label, "->", e)
+
+class Done(StopIteration):
+    pass
+
+show("isinstance(StopIteration(), 'StopIteration')", Function(): return isinstance(StopIteration(), "StopIteration"))
+show("isinstance(Done(), 'StopIteration')", Function(): return isinstance(Done(), "StopIteration"))
+show("isinstance(1, 'StopIteration')", Function(): return isinstance(1, "StopIteration"))
+show("isinstance(StopIteration, 'StopIteration')", Function(): return isinstance(StopIteration, "StopIteration"))
+show("isinstance(StopIteration(), StopIteration)", Function(): return isinstance(StopIteration(), StopIteration))
+show("isinstance(StopIteration(), 'Done')", Function(): return isinstance(StopIteration(), "Done"))
+show("isinstance(1, 'Stopiteration')", Function(): return isinstance(1, "Stopiteration"))
+
+var caught = Function(value):
+    try:
+        throw value
+    catch "StopIteration" as e:
+        return "caught " + type(e)
+    catch as e:
+        return "passed on " + type(e)
+show("catch 'StopIteration' of StopIteration()", Function(): return caught(StopIteration()))
+show("catch 'StopIteration' of Done()", Function(): return caught(Done()))
+show("catch 'StopIteration' of 7", Function(): return caught(7))
+
+var takes = Function(e: StopIteration) -> String:
+    return "took " + type(e)
+show("annotation accepts StopIteration()", Function(): return takes(StopIteration()))
+show("annotation accepts Done()", Function(): return takes(Done()))
+show("annotation refuses 5", Function(): return takes(5))
+
+# A generator still ends on it, through a for loop.
+class Two:
+    var _init_ = Function(self):
+        self.n = 0
+    var _iter_ = Function(self):
+        return self
+    var _next_ = Function(self):
+        self.n = self.n + 1
+        if self.n > 2:
+            throw Done()
+        return self.n
+io.print(List(Two()))
