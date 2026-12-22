@@ -50,5 +50,7 @@ The round ran on one 64-bit Linux machine (WSL2). These were never executed, and
   `tools/scripts/setup_x86.sh`). Starting a process goes through Wine's own `cmd`, and DNS through Wine's resolver.
 - **`install.ps1`.** There is no PowerShell here.
 - **macOS.** Kirito has no macOS build in the release set.
+- **Windows file names and environment values outside ASCII on a real console.** Covered under Wine by
+  goldens; the system code page of a real Windows installation (and a non-UTF-8 console) was not tried.
 - **The nightly workflow.** The change to `.github/workflows/nightly.yml` (six-variant gate, 32-bit toolchain step, longer
   timeout) could not be pushed from here and was handed to the maintainer as a patch; it has not run on GitHub's runners.
