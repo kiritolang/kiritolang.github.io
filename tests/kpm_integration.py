@@ -698,6 +698,31 @@ try:
     check("removed package is not restored from a stage", r_was_installed and removed and not os.path.exists(pkgdir("r"))
           and os.path.exists(recent), out + err)
 
+    # a run killed while deleting a stage leaves trash, never a half-deleted parked copy that recovery restores;
+    # several parked copies: the newest stage's is restored
+    fresh(); publish("o", "r", "main", "1", {"a.ki": "1", "b.ki": "1", "c.ki": "1"}); kpm("install", "o/r")
+    packages = os.path.join(HOME, ".kirito", "packages")
+    trash = os.path.join(packages, ".kpm-trash-5", "old", "r")
+    shutil.copytree(pkgdir("r"), trash); os.remove(os.path.join(trash, "c.ki"))        # killed mid-deletion
+    older = os.path.join(packages, ".kpm-stage-%d" % (time.time_ns() - 2000))
+    newer = os.path.join(packages, ".kpm-stage-%d" % (time.time_ns() - 1000))
+    shutil.copytree(pkgdir("r"), os.path.join(older, "old", "r"))
+    for m in ("a.ki", "b.ki", "c.ki"):
+        with open(os.path.join(older, "old", "r", m), "w") as f: f.write("0")      # an older whole version
+    os.makedirs(os.path.join(newer, "new")); os.makedirs(os.path.join(newer, "old"))
+    os.rename(pkgdir("r"), os.path.join(newer, "old", "r"))                          # parked, then killed
+    rc, out, err = kpm("remove", "nothing")
+    check("trash of a killed deletion is never restored, and is deleted",
+          rc == 0 and os.path.exists(pkgdir("r")) and not os.path.exists(os.path.join(packages, ".kpm-trash-5")), out + err)
+    check("the newest parked copy is restored, whole",
+          {content("r", m) for m in ("a.ki", "b.ki", "c.ki")} == {"1"}, str({content("r", m) for m in ("a.ki", "b.ki", "c.ki")}))
+    fresh(); publish("o", "r", "main", "1", {"a.ki": "1"}); kpm("install", "o/r")
+    parked = os.path.join(packages, ".kpm-stage-%d" % time.time_ns(), "old", "r")
+    shutil.copytree(pkgdir("r"), parked)
+    rc, out, err = kpm("remove", "r")
+    check("remove deletes the parked copies before the package", rc == 0 and not os.path.exists(parked)
+          and not os.path.exists(pkgdir("r")), out + err)
+
     # killed at arbitrary moments, the package is always one whole version
     fresh(); publish("o", "r", "main", "1", {"a.ki": "1", "b.ki": "1", "c.ki": "1"}); kpm("install", "o/r")
     torn = []

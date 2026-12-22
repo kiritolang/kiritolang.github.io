@@ -206,7 +206,10 @@ An install or update is **all or nothing**. After resolution, every module of ev
 a staging directory (`.kpm-stage-…`, inside the packages directory); only when all are there are the package
 directories swapped in. A failed download therefore changes nothing, and an updated package holds exactly the
 modules of its new version. If `kpm` is killed, each package is still one whole version. Should that happen in
-the instant when the old directory is already moved aside, the next `install`, `update` or `remove` puts it back.
+the instant when the old directory is already moved aside, the next `install`, `update` or `remove` puts it back
+(the newest copy, when several runs were interrupted). A directory kpm deletes is first renamed to `.kpm-trash-…`
+in one step, so a run killed while deleting leaves only trash, which the next run removes, never a half-deleted
+copy that could be put back.
 
 Run one changing `kpm` command at a time. Two at once never mix the files of a package, but one of them may stop
 with an error, and neither checks its versions against what the other installs.

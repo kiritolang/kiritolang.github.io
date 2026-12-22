@@ -565,12 +565,27 @@ var newStage = Function() -> String:
     discard path.mkdir(path.join(stage, "old"))
     return stage
 
+# A stage being deleted is first renamed to a trash name, in one step: a run killed during the deletion leaves
+# trash, never a stage whose `old` holds a half-deleted package that a later recovery would put in place.
+var TRASH_PREFIX = ".kpm-trash-"
+
+# The stages, newest first: when several hold a parked copy of one package, the newest is the version to restore.
 var stages = Function():
     var out = []
     for entry in path.listdir(packagesDir()):
         if entry.startswith(STAGE_PREFIX):
-            out.append(path.join(packagesDir(), entry))
-    return out
+            out.append(entry)
+    var born = Function(entry): return Integer(entry[len(STAGE_PREFIX):]) if entry[len(STAGE_PREFIX):].isdigit() else -1
+    return List(map(Function(entry): return path.join(packagesDir(), entry), sorted(out, key = born, reverse = True)))
+
+# Delete a directory under the packages directory as one visible step: rename it to a fresh trash name, then
+# delete the trash. A run killed half way leaves trash, which the next run deletes.
+var discardDir = Function(dir):
+    if not path.exists(dir):
+        return
+    var trash = path.join(packagesDir(), TRASH_PREFIX + String(time.timens()))
+    path.rename(dir, trash)
+    discard path.rmtree(trash, missingok = True)
 
 # Put back every package that `swapIn` moved out of the way without getting a new one into its place.
 var restoreOld = Function(stage):
@@ -584,12 +599,15 @@ var restoreOld = Function(stage):
 
 # Recover from runs that were killed, and delete stages too old to belong to a kpm that is still running.
 var sweepStages = Function():
+    for entry in path.listdir(packagesDir()):
+        if entry.startswith(TRASH_PREFIX):
+            discard path.rmtree(path.join(packagesDir(), entry), missingok = True)
     for stage in stages():
         for name in restoreOld(stage):
             io.eprint("kpm: restored '" + name + "' from an interrupted run")
         var born = path.basename(stage)[len(STAGE_PREFIX):]
         if not born.isdigit() or time.timens() - Integer(born) > STAGE_MAX_AGE_NS:
-            discard path.rmtree(stage, missingok = True)
+            discardDir(stage)
 
 # Swap each staged package directory into place. If one swap fails, undo the earlier ones and rethrow.
 var swapIn = Function(stage, names):
@@ -1092,7 +1110,7 @@ var installResolved = Function(plan):
             if not path.exists(path.join(packagesDir(), name)):
                 orphaned = True
         if not orphaned:
-            discard path.rmtree(stage, missingok = True)
+            discardDir(stage)
     return names
 
 # Resolve + validate the WHOLE closure and get the user's agreement before touching disk, so a conflict, a
@@ -1273,9 +1291,11 @@ var cmdRemove = Function(names):
                 if len(dependents) > 0:
                     io.eprint("kpm: warning: '" + name + "' is required by " + String(dependents) +
                               " — they may stop working")
-            discard path.rmtree(dir, missingok = True)
-            for stage in stages():      # or an interrupted run's copy would be restored later
-                discard path.rmtree(path.join(stage, "old", name), missingok = True)
+            # The parked copies first: removing the package before them would let a run killed in between have
+            # an interrupted run's copy restored.
+            for stage in stages():
+                discardDir(path.join(stage, "old", name))
+            discardDir(dir)
             io.print("removed " + name)
 
 var cmdList = Function():

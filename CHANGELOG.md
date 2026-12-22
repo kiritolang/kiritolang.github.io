@@ -261,6 +261,10 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
   dependencies, and followed redirects to other hosts.
 - Installs and updates are all or nothing, and an update removes modules the new version dropped. The page of
   a failed redirect is no longer installed as a module.
+- A run killed while deleting a stage left a half-deleted copy of the previous version, which a later run
+  interrupted at the wrong moment could put back as the package (one file missing). Deleting now renames to a
+  `.kpm-trash-…` directory first, recovery restores the newest parked copy, and `remove` deletes the parked
+  copies before the package.
 - `update-kpm` keeps the installed copy if the new one does not run. `update --all` follows dependents that
   change their constraints.
 - Nested modules import as `import("extra/util")`, and name collisions are checked by that name.
