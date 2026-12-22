@@ -39,7 +39,7 @@ Float(u8) !! cannot convert 'Bits' to Float
 hex(u8) !! hex expects an Integer
 index by u8 !! index must be Integer, not 'Bits'
 format(u8, x) !! format type 'x' needs an Integer
-u8(value = 1) !! u8() got an unexpected keyword argument 'value'
+u8(value = 1) -> 1 u8
 u8.wrap(value = 300) -> 44 u8
 not u8(0) -> True
 f-string -> -5

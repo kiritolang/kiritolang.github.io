@@ -1,0 +1,47 @@
+# Every HTTP request carries the default headers `User-Agent: kirito/<version>` and `Accept: */*`; the version is
+# sys.version. Before, the User-Agent said kirito/1.0 whatever the version was. A header given in `options` (in
+# any letter case) replaces a default, and a Session sends the same defaults.
+var io = import("io")
+var net = import("net")
+var sys = import("sys")
+var parallel = import("parallel")
+
+# Answers each connection with the request it received, until /quit.
+var serve = Function(fd):
+    var net = import("net")
+    var listener = net.fromfd(fd)
+    var target = ""
+    while target != "/quit":
+        var c = listener.accept()
+        c.settimeout(3)
+        var request = ""
+        while not ("\r\n\r\n" in request):
+            var part = c.recv().decode()
+            if part == "":
+                break
+            request = request + part
+        target = request.split("\r\n")[0].split(" ")[1]
+        c.send("HTTP/1.1 200 OK\r\n\r\n" + request)
+        c.close()
+
+if argmain:
+    var listener = net.socket()
+    listener.bind("127.0.0.1", 0)
+    listener.listen()
+    var base = "http://127.0.0.1:" + String(listener.getsockname()[1])
+    var server = parallel.spawn(serve, listener.detach())
+    var sent = Function(r, name):
+        var found = []
+        for l in r.text.split("\r\n"):
+            if l.lower().startswith(name + ":"):
+                found.append(l)
+        return found
+    var r = net.get(base + "/a")
+    io.print("user agent is kirito/sys.version", sent(r, "user-agent") == ["User-Agent: kirito/" + sys.version])
+    io.print("accept", sent(r, "accept"))
+    var mine = net.get(base + "/b", {"headers": {"user-agent": "mine/1", "ACCEPT": "text/plain"}})
+    io.print("replaced", sent(mine, "user-agent"), sent(mine, "accept"))
+    var s = net.Session()
+    io.print("session", sent(s.post(base + "/c") , "user-agent") == ["User-Agent: kirito/" + sys.version])
+    discard net.get(base + "/quit")
+    server.join()

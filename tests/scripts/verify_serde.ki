@@ -241,7 +241,8 @@ discard path.remove(tmpTxt)
 discard path.remove(tmpBin)
 assert not path.exists(tmpTxt) and not path.exists(tmpBin), "temp files cleaned up"
 # load of a missing file raises cleanly
-assert raises_msg(Function(): return ser.load(path.join(path.gettempdir(), "ki_no_such_serde_file.xyz")), "could not open file for loading"), "load missing file raises"
-assert raises_msg(Function(): return dump.load(path.join(path.gettempdir(), "ki_no_such_serde_file.xyz")), "could not open file for loading"), "dump.load missing file raises"
+var noSuchFile = path.join(path.gettempdir(), "ki_no_such_serde_file.xyz")
+assert raises_msg(Function(): return ser.load(noSuchFile), "could not open file '" + noSuchFile + "': "), "load missing file raises"
+assert raises_msg(Function(): return dump.load(noSuchFile), "could not open file '" + noSuchFile + "': "), "dump.load missing file raises"
 
 io.print("OK serde")

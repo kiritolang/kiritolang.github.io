@@ -3,7 +3,8 @@
 Import a module with `import("name")`; each module loads once per VM. An entry gives the signature, the return
 type after `→`, and what it does; an entry without `→` can return any value. `[arg]` marks an optional
 argument, `*args` a variable number of them, and `name = value` a default. Functions and methods accept
-**keyword arguments**. `inspect(module)` and `inspect(value)` print the same signatures live.
+**keyword arguments**. `inspect(module)` and `inspect(value)` print the same signatures live, except that a
+default value in a module written in Kirito, such as `statistics` or `tabular`, shows as `...`.
 
 A failure throws a catchable error unless the entry says otherwise; the
 [exceptions reference](exceptions.html) lists the messages.
@@ -68,9 +69,9 @@ Run as `ki greet.ki Ada --count 2 --loud` → prints `HELLO, ADA!` twice.
 
 - `encode(data: List | Bytes | String) → String` — Base64-encode `data`: a List of Integers 0–255, a
   [`Bytes`](types.html#bytes), or a String (its UTF-8 bytes). A List element that is not a byte throws.
-- `decode(s: String) → List` — decode to a List of byte values; `Bytes(...)` turns it into a `Bytes`. ASCII
-  whitespace is ignored and the `=` padding may be missing. An invalid character, a lone trailing character,
-  non-zero leftover bits, and data after the padding throw.
+- `decode(s: String) → List` — decode to a List of byte values; `Bytes(...)` turns it into a `Bytes`. Spaces,
+  tabs, CR and LF are ignored (other control characters are invalid) and the `=` padding may be missing. An
+  invalid character, a lone trailing character, non-zero leftover bits, and data after the padding throw.
 - `urlsafeencode(data: List | Bytes | String) → String` — encode with the URL-safe alphabet (`-` and `_`).
 - `urlsafedecode(s: String) → List` — decode either alphabet.
 
@@ -94,7 +95,8 @@ in two's complement.
 - `bitnot(a)` — bitwise NOT. On an Integer that is `-a - 1`.
 - `shl(a, n)` — shift `a` left by `n` bits.
 - `shr(a, n)` — shift `a` right by `n` bits.
-- `rotl(x, n)`, `rotr(x, n)` — rotate a Bits value left or right; `n` is taken modulo the width.
+- `rotl(x, n)`, `rotr(x, n)` — rotate a Bits value left or right; `n` is an Integer ≥ 0, taken modulo the
+  width (a negative `n` throws `rotl: negative shift count`).
 - `popcount(x) → Integer` — the number of 1 bits of a Bits value.
 - `clz(x) → Integer`, `ctz(x) → Integer` — the number of leading and of trailing zero bits; both are the width
   for 0.
@@ -110,8 +112,8 @@ Integer or BigInt in that type's range; the result is of that type. A shift coun
 
 ### BitsType object
 
-A type `T` is called as `T(value)`. It is immutable and hashable, equal to another type of the same width and
-signedness, and `String(T)` is its name.
+A type `T` is called as `T(value)` or `T(value = v)`. It is immutable and hashable, equal to another type of
+the same width and signedness, and `String(T)` is its name.
 
 - `T(value) → Bits` — from an Integer, a BigInt, or a Bits value of type `T`, which must be in range: `u8(300)`
   throws `bits: 300 is out of the range of u8 (0 to 255); use u8.wrap(300)`. A Bool, Float, String or a value
@@ -138,7 +140,7 @@ signedness, and `String(T)` is its name.
 - `x.bit(i: Integer) → Bool` — bit `i`, counted from 0 at the least significant end.
 - `x.withbit(i: Integer, on: Bool) → Bits` — a copy with bit `i` set or cleared.
 - `x.field(lo: Integer, width: Integer) → Bits` — the `width` bits from bit `lo` upward, as an unsigned value of
-  that width; `lo + width` must not exceed `x.type.width`.
+  that width; `lo` must be ≥ 0, `width` ≥ 1, and `lo + width` must not exceed `x.type.width`.
 - `x.tobytes(order: String = "little") → Bytes` — `T.size` bytes; for a signed type the unused high bits of the
   top byte are copies of the sign bit. `T.frombytes(x.tobytes(o), o) == x`.
 - `x.hex() → String` — exactly ⌈width/4⌉ lowercase hex digits of the pattern.
@@ -255,7 +257,7 @@ Integer or Float is accepted too.
 
 ### Constructors and constants
 
-- `Complex(re: Number, im: Number = 0) → Complex` — build `re + im·i`.
+- `Complex(re: Number, im = 0) → Complex` — build `re + im·i`; `im` is a number too.
 - `of(re: Number, im: Number) → Complex` — the same with both parts required.
 - `real(re: Number) → Complex` — `re + 0i`.
 - `polar(r: Number, theta: Number) → Complex` — `r·(cos θ + i·sin θ)`.
@@ -270,7 +272,8 @@ The real constants live in [`math`](#math) only; `real(math.pi)` lifts one to th
 - `z.re → Float` — the real part (alias `z.real`).
 - `z.im → Float` — the imaginary part (alias `z.imag`).
 - `z.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant comparison, with the tolerances applied
-  to magnitudes. Use it for computed values.
+  to magnitudes. Use it for computed values. A negative or NaN tolerance throws, as for a
+  [Float](types.html#float).
 - `z.conjugate() → Complex` — the complex conjugate.
 - `z.modulus() → Float` — the magnitude `|z|` (aliases `z.magnitude()`, `z.abs()`).
 - `z.argument() → Float` — the phase angle in radians (aliases `z.arg()`, `z.phase()`).
@@ -337,7 +340,8 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.rows() → Integer` — the number of rows.
 - `m.cols() → Integer` — the number of columns.
 - `m.shape() → List` — `[rows, cols]`.
-- `m.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant equality for computed matrices.
+- `m.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant equality for computed matrices. A
+  negative or NaN tolerance throws, also when the shapes differ.
 - `m.transpose() → ComplexMatrix` — the transpose.
 - `m.conjugate() → ComplexMatrix` — element-wise conjugate.
 - `m.hermitian() → ComplexMatrix` — the conjugate transpose (alias `m.conjugatetranspose()`).
@@ -404,8 +408,8 @@ OpenSSL: see [`hash`](#hash) and [`random`](#random).
 - `ecverify(public_pem: String, message, signature, algo: String = "sha256") → Bool` — whether the signature
   is valid.
 - `x509parse(pem: String) → Dict` — parse a certificate into `subject`, `issuer` (`"/CN=…/O=…"`), `serial`
-  (hexadecimal), `notbefore`, `notafter` (`"Dec 20 16:27:32 2026 GMT"`), all Strings, and `sans`, a List of
-  the DNS names. It does not verify the certificate.
+  (uppercase hexadecimal), `notbefore`, `notafter` (`"Dec 20 16:27:32 2026 GMT"`), all Strings, and `sans`, a
+  List of the DNS names. It does not verify the certificate.
 
 Every argument without a type above is byte data: a **String** (its UTF-8 bytes) or a
 **[`Bytes`](types.html#bytes)**. Keys and certificates are PEM Strings. `algo` is `"sha1"`, `"sha256"`,
@@ -549,11 +553,12 @@ Digests and checksums of byte data, and the logical hash of a value. `data`, `ke
 MD5 and SHA-1 are broken for security purposes; use them only for compatibility.
 
 `hash(value)` accepts every hashable value: `None`, `Bool`, `Integer`, `Float`, `String`, `Bytes`, `BigInt`,
-`DateTime`, and an instance whose class defines [`_hash_`](types.html#hashability-set-dict-keys), where it is
-the way to combine attribute hashes (`return hash.hash(self.email)`). Anything else throws
-`unhashable type '<name>'`. Equal values have equal hashes (`1`, `1.0` and `True`), and an Integer hashes to
-itself. The result is the same in every run, on every platform (32- and 64-bit, Linux and Windows) and with
-every compiler, so it may be stored. It is not a cryptographic digest: collisions are easy to construct.
+`DateTime`, a [`bits`](#bits) value and type (a Bits value hashes as its Integer), `...`, and an instance
+whose class defines [`_hash_`](types.html#hashability-set-dict-keys), where it is the way to combine attribute
+hashes (`return hash.hash(self.email)`). Anything else throws `unhashable type '<name>'`. Equal values have
+equal hashes (`1`, `1.0` and `True`), and an Integer hashes to itself. The result is the same in every run, on
+every platform (32- and 64-bit, Linux and Windows) and with every compiler, so it may be stored. It is not a
+cryptographic digest: collisions are easy to construct.
 
 A `Dict` or `Set` does not use this value to place its keys. It mixes in a random per-VM seed, so an attacker
 who chooses the keys cannot make them collide. The seed never affects program output. The `KIRITO_HASH_SEED`
@@ -593,7 +598,8 @@ multiplications of the odd part of the base, and a power of two (`int.big(2) ** 
 
 - `BigInt(value) → BigInt` — from an Integer, another BigInt, or a String: decimal, or with a `0x`/`0o`/`0b`
   prefix, with an optional sign and surrounding spaces (alias `big`).
-- `fromstring(s: String, base: Integer = 10) → BigInt` — parse in base 2 to 36, without a prefix.
+- `fromstring(s: String, base: Integer = 10) → BigInt` — parse in base 2 to 36, without a prefix; a leading
+  `-` or `+` sign is allowed (`fromstring("-ff", 16)` is −255).
 - `gcd(a, b) → BigInt` — greatest common divisor, never negative.
 - `lcm(a, b) → BigInt` — least common multiple, never negative.
 - `factorial(n) → BigInt` — `n!`. This and the next two are the unbounded versions of the `math` functions.
@@ -626,11 +632,11 @@ not available ([`random.hasentropy`](#random) tells). No number below 2 is prime
 
 - `n.modpow(exponent, modulus) → BigInt` — as the module function.
 - `n.isprime() → Bool` — as the module function.
-- `n.isprimeaks(maxdegree: Integer = 1048576) → Bool` — as the module function.
-- `n.isprobableprime(rounds: Integer = 40) → Bool` — as the module function.
+- `n.isprimeaks(maxdegree = 1048576) → Bool` — as the module function.
+- `n.isprobableprime(rounds = 40) → Bool` — as the module function.
 - `n.bitlength() → Integer` — the number of bits of the absolute value (`0` for zero).
-- `n.toint() → Integer` — convert to a native Integer; throws if it does not fit. `Integer(n)` does not accept
-  a BigInt.
+- `n.toint() → Integer` — convert to a native Integer; throws if it does not fit. `Integer(n)` and `Float(n)`
+  do not accept a BigInt: use `n.toint()`, or `n / 1` for the nearest Float.
 
 Operators: `+ - * // % / **`, `-n`, and comparisons, with a BigInt or an Integer on the right. The BigInt must
 be the **left** operand (`int.big(2) + 3`, not `3 + int.big(2)`), except for `==` and `!=`. `//` and `%` round
@@ -664,11 +670,12 @@ whatever `io.stdout`, `io.stderr` and `io.stdin` hold. These are module attribut
 BytesIO, or any object with the methods that are needed (`write` for output, `readline` and `read` for input).
 The `stream =` keyword redirects a single call.
 
-- `print(*args, stream = io.stdout) → None` — write the arguments separated by spaces, then a newline, and
-  flush.
+- `print(*args, stream = io.stdout) → None` — write `String(x)` of each argument, separated by spaces, then a
+  newline, and flush. A Bytes argument is written as its text (`b'…'`); raw bytes go through a stream's
+  `write`, as in `io.stdout.write(b)`.
 - `eprint(*args, stream = io.stderr) → None` — the same, to `stderr`.
-- `write(*args, stream = io.stdout) → None` — write the arguments without separator or newline, and without
-  flushing.
+- `write(*args, stream = io.stdout) → None` — write `String(x)` of each argument without separator or newline,
+  and without flushing.
 - `input([prompt], stream = io.stdin) → String` — write `prompt` to `io.stdout` if given, then read one line,
   returned without its newline. At the end of the input it returns `""`, like an empty line; iterate over
   `io.stdin` to tell the two apart.
@@ -907,8 +914,8 @@ errors, `round`, `floor`, `ceil`, `trunc`, `fabs`, `copysign` and the Integer fu
 - `prod(iterable, start = 1) → Number` — the product of the elements and `start`: an Integer if all are
   Integers, else a Float.
 
-The Integer results of `lcm`, `factorial` (from 21!), `comb`, `perm` and `prod` throw on overflow instead of
-wrapping. [`int`](#int) has unbounded versions.
+The Integer results of `gcd` (2⁶³, from −2⁶³ and 0 or −2⁶³), `lcm`, `factorial` (from 21!), `comb`, `perm` and
+`prod` throw on overflow instead of wrapping. [`int`](#int) has unbounded versions.
 
 ---
 
@@ -938,7 +945,8 @@ A matrix holds at most 16,777,216 (2²⁴) elements.
 - `m.shape() → List` — `[rows, cols]`.
 - `m.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — tolerant element-wise equality, for computed
   matrices. Pass an `abs_tol` when the expected matrix has zeros, which `rel_tol` alone cannot match:
-  `(a * a.inverse()).compare(matrix.identity(2), abs_tol = 1e-9)`.
+  `(a * a.inverse()).compare(matrix.identity(2), abs_tol = 1e-9)`. A negative or NaN tolerance throws, also
+  when the shapes differ.
 - `m.transpose() → Matrix` — the transpose.
 - `m.determinant() → Float` — by Gaussian elimination with partial pivoting, O(n³); `0.0` for a singular
   matrix.
@@ -982,8 +990,10 @@ HTTP server: servers are built on the sockets (see the `webserver` example).
 - `Session() → Session` — a client that keeps cookies and default headers.
 
 The URL must start with `http://` or `https://`; spaces and control characters in it must be percent-encoded,
-and a fragment is not sent. `method` is sent as given. `options` is a Dict with any of these keys. An unknown
-key or a value of the wrong type throws; a value of `None` counts as absent.
+and a fragment is not sent. `method` is sent as given; one that is not an HTTP token (a space, a control
+character) throws `invalid HTTP method '<method>'`. Every request sends `User-Agent: kirito/<version>` (the
+version is [`sys.version`](#sys)) and `Accept: */*` unless `headers` gives them. `options` is a Dict with any
+of these keys. An unknown key or a value of the wrong type throws; a value of `None` counts as absent.
 
 | Key | Value |
 |---|---|
@@ -1121,7 +1131,8 @@ unknown option and a negative size throw. Leaving a `with` block closes the sock
 - `s.setnodelay(flag: Bool) → None` — shorthand for `nodelay`.
 - `s.setbroadcast(flag: Bool) → None` — shorthand for `broadcast`.
 - `s.setkeepalive(flag: Bool) → None` — shorthand for `keepalive`.
-- `s.shutdown(how: String = "both") → None` — close one direction, `"read"` or `"write"`, or both.
+- `s.shutdown(how: String = "both") → None` — close one direction, `"read"` (or `"r"`) or `"write"` (`"w"`),
+  or both (`"both"`, `"rw"`, `"readwrite"`).
 - `s.starttls(serverhostname = None, verify: Bool = True) → None` — continue a connected stream socket over
   **TLS**, as the client: right after `connect` (HTTPS, SMTPS), or after the plain-text part of a protocol
   such as SMTP `STARTTLS`. `serverhostname` is the name to verify, by default the host given to `connect`;
@@ -1317,8 +1328,9 @@ io.print(path.splitext(full)[1])                       # => .csv
 - `getsize(path: String) → Integer` — the size of a file in bytes; throws for a directory or a missing file.
   Errors of the system name the path and the system's reason: `getsize: 'x.txt': No such file or directory`.
 - `listdir(path: String) → List` — the names in a directory, hidden ones included, in no particular order. A
-  missing or unreadable directory gives `[]`. A name that is not UTF-8 (Linux allows any bytes but `/` and NUL)
-  throws `'utf-8' codec can't decode a name in directory '<path>' at byte <n>: invalid UTF-8 byte sequence`.
+  missing or unreadable directory, or a path that is not a directory, gives `[]`. A name that is not UTF-8
+  (Linux allows any bytes but `/` and NUL) throws `'utf-8' codec can't decode a name in directory '<path>' at
+  byte <n>: invalid UTF-8 byte sequence`.
 - `walk(dir: String) → List` — the paths of all files under `dir`, recursively, each starting with `dir`.
   Directories themselves are not listed, links to directories not followed, unreadable ones skipped; a missing
   `dir` gives `[]`. A path that is not UTF-8 throws as for `listdir`, naming `a path under directory '<dir>'`
@@ -1380,11 +1392,13 @@ anything an attacker must not guess, use the [secure functions](#secure-random-f
 - `r.randrange([start, ]stop[, step]) → Integer` — a member of `range(start, stop, step)`; throws if that is
   empty or has more than 2⁶³−1 members.
 - `r.choice(seq)` — one element of a non-empty iterable.
-- `r.choices(population, k = 1) → List` — `k` elements drawn **with** replacement.
-- `r.sample(population, k) → List` — `k` elements drawn **without** replacement; throws if `k` exceeds the
-  size.
+- `r.choices(population, k = 1) → List` — `k` elements drawn **with** replacement; a negative `k`, or one
+  above 2²⁸, throws.
+- `r.sample(population, k) → List` — `k` elements drawn **without** replacement; throws if `k` is negative or
+  exceeds the size.
 - `r.shuffle(seq) → None` — shuffle a List in place.
-- `r.gauss(mu = 0.0, sigma = 1.0) → Float` — normal distribution, `sigma ≥ 0` (alias `r.normalvariate`).
+- `r.gauss(mu = 0.0, sigma = 1.0) → Float` — normal distribution, both finite and `sigma ≥ 0` (alias
+  `r.normalvariate`).
 - `r.expovariate(lambd = 1.0) → Float` — exponential distribution with rate `lambd > 0`.
 
 The same seed and generator give the same Integers, choices and shuffles on every platform. The Float methods
@@ -1491,7 +1505,8 @@ string ends at `endpos` as far as `$` and `\b` are concerned, but `^` still mean
 - `r.finditer(string[, pos[, endpos]]) → List` — the same matches as Match objects.
 - `r.sub(repl, string, count = 0) → String` — replace the first `count` matches, or all for `0`. `repl` is a
   function from a Match to a String, or a template in which `\1`, `\g<1>` and `\g<name>` stand for groups,
-  `\g<0>` for the whole match and `\\` for a backslash.
+  `\g<0>` (or `\0`) for the whole match, `\\` for a backslash, and `\n`, `\t`, `\r` for a newline, a tab and a
+  carriage return; a backslash before any other character gives that character (`\.` is `.`).
 - `r.split(string, maxsplit = 0) → List` — split around the first `maxsplit` matches, or all for `0`. The
   texts of the groups are included in the result.
 - `r.pattern → String` — the source pattern.
@@ -1610,7 +1625,8 @@ data with other programs, use [`json`](#json).
 - `load(path: String)` — read a file written by `save`.
 
 `loads` and `load` throw on malformed or truncated data, and read text written by earlier versions too. `save` leaves an existing file untouched if the value
-cannot be serialized. Nesting is limited to 8000 levels.
+cannot be serialized. A path that cannot be opened throws `could not open file '<path>': <reason>`, as
+`io.open` does. Nesting is limited to 8000 levels.
 
 ### Security: never load a blob you do not trust
 
@@ -1650,7 +1666,8 @@ functions and classes recursively, and recursion keeps working. Builtins are loo
 **Instances** carry their class, so a fresh VM can load them without importing anything. If a class of the
 same name already exists where the blob is loaded, the instance uses **that** class. `_init_` does not run on
 loading. A class can control what is stored: `_getstate_(self)` returns the state, and
-`_setstate_(self, state)` restores it. It must define both or neither. Use this to leave out what cannot be
+`_setstate_(self, state)` restores it. It must define both or neither: an instance of a class with only one of
+them throws when it is serialized, before anything is written. Use this to leave out what cannot be
 stored, such as an open file. When `_setstate_` runs, everything in `state` is already restored, except in a
 cycle: an object whose state leads back to itself may meet a member that is still waiting for its own
 `_setstate_`.
@@ -1756,7 +1773,7 @@ A variable's value becomes a String, so it must be UTF-8: `getenv` and `environ`
 decode the environment variable '<name>' at byte <n>: invalid UTF-8 byte sequence` (`environ` for the first
 such variable it meets; for a name that is not UTF-8 it says `an environment variable's name`).
 - `traceback() → String` — where the last caught error came from, `""` if there was none. Useful in a `catch`.
-- `exit(code: Integer = 0)` — end the process **at once**, also from a worker. Only the low 8 bits of `code`
+- `exit(code = 0)` — end the process **at once**, also from a worker. Only the low 8 bits of `code`
   count on POSIX (`256` → `0`, `-1` → `255`). `None` means `0`. Any other value is printed to `stderr` and the
   exit code is `1`, as it is if data written earlier cannot be stored (see [File object](#file-object)).
 
@@ -1950,7 +1967,8 @@ columns. `len(df)` is the number of rows.
 - `df.torows() → List` — one Dict per row.
 - `df.iterrows() → List` — `[label, Series]` per row.
 - `df.tocsv() → String` — CSV text with a header row and without the row labels. A missing `None` becomes an
-  empty cell; in a table with one column that cell is written as `""`, so `readcsv` keeps the row.
+  empty cell. In a table with one column that cell is written as `""`, so the row is not a blank line and
+  `readcsv` reads it back as `None`.
 - `df.copy() → DataFrame` — a copy.
 
 A column is *numeric* if it has at least one value and all its non-missing values are numbers or Bools. `==`
@@ -2107,7 +2125,8 @@ axis the method works on all elements, as one row in the case of `cumsum`, `cump
 - `t.tolist() → List` — nested Lists.
 - `t.astype(dtype: String) → Tensor` — convert; Complex to Float keeps the real part.
 - `t.compare(other, rel_tol = 1e-9, abs_tol = 0.0) → Bool` — whether the shapes are equal and all elements
-  close. Pass an `abs_tol` if zeros are expected.
+  close. Pass an `abs_tol` if zeros are expected. A negative or NaN tolerance throws, also when the shapes
+  differ.
 
 **Shape**
 
@@ -2227,10 +2246,10 @@ overflow gives `inf`.
 - `t.zerograd() → None` — reset `t.grad` to `None`.
 - `t.detach() → Tensor` — a copy that does not track gradients.
 
-**Complex tensors** support creation, `+ - * /`, indexing, the shape methods, `sum`, `mean`, `prod`, `cumsum`,
-`cumprod`, `matmul`, `dot`, `apply`, `compare` and the complex parts, and of the functions below
-`concatenate`, `stack`, `split`, `tensordot`, `contract`, `inner`, `det`, `inv`, `solve`, `trace` and
-`nonzero`. Everything else throws on them.
+**Complex tensors** support creation, `+ - * /`, whole-tensor `==` and `!=`, indexing, the shape methods,
+`sum`, `mean`, `prod`, `cumsum`, `cumprod`, `matmul`, `dot`, `apply`, `compare` and the complex parts, and of
+the functions below `concatenate`, `stack`, `split`, `tensordot`, `contract`, `inner`, `det`, `inv`, `solve`,
+`trace` and `nonzero`. Everything else throws on them.
 
 ### Joining, splitting and selecting
 
@@ -2240,7 +2259,7 @@ overflow gives `inf`.
 - `split(t: Tensor, sections, axis: Integer = 0) → List` — the inverse of `concatenate`. `sections` is the
   number of equal parts, or a List of sizes that add up to the length of the axis.
 - `where(cond: Tensor, a: Tensor, b: Tensor) → Tensor` — the element of `a` where `cond` is not zero, else
-  that of `b`.
+  that of `b`; the three broadcast against each other.
 - `diag(t: Tensor, k: Integer = 0) → Tensor` — a diagonal matrix from a one-dimensional tensor, or the `k`-th
   diagonal of a matrix.
 - `tril(t: Tensor, k: Integer = 0) → Tensor` — the lower triangle, up to the `k`-th diagonal.
@@ -2305,9 +2324,9 @@ below. The [tensors lesson](bonus-05-tensors.html#why-the-update-rebinds-tensors
 the rounding functions).
 
 Everything else returns a result that does not track gradients. Most of these operations print a warning the
-first time that happens. The exceptions, which are silent, are comparisons and logic, Integer indexing,
-`diag`, `tril`, `triu`, the complex parts and `tolist`. Use `slice` and `take` instead of indexing to keep the
-gradient.
+first time that happens. The exceptions, which are silent, are reading a single element (`t[0, 1]`),
+comparisons and logic, and `tolist`. Indexing that gives a row or a sub-tensor (`t[0]`) warns: use `slice` and
+`take` instead to keep the gradient.
 
 ```kirito
 var io = import("io")
@@ -2364,9 +2383,10 @@ Clocks and calendar time. All calendar functions use UTC; there are no time zone
 - `make(year: Integer, month: Integer, day: Integer, hour: Integer = 0, minute: Integer = 0, second: Integer = 0) → DateTime`
   — from its parts. A part outside its range carries over: month 13 is January of the next year, day 32 of
   January is 1 February.
-- `strptime(text: String, format: String) → DateTime` — parse a text. The format may contain
-  `%Y %m %d %H %M %S` and `%%`; anything else must match exactly. An impossible date, an unknown directive and
-  surplus text throw. Missing parts default to 1900-01-01 00:00:00.
+- `strptime(text: String, format: String) → DateTime` — parse a text. The format may contain `%Y %m %d %H %M
+  %S` and `%%`; anything else must match exactly. An impossible date, an unknown directive and surplus text
+  throw (an unknown directive as `strptime: text does not match format`). Missing parts default to 1900-01-01
+  00:00:00.
 
 ### DateTime object
 
@@ -2459,6 +2479,7 @@ returns **Bytes**; `.decode()` turns decompressed text back into a String. For t
 Corrupt data throws, and so do surplus bytes after the stream and a result of more than 256 MiB.
 
 ```kirito
+var io = import("io")
 var zlib = import("zlib")
 var packed = zlib.compress("héllo")
 io.print(type(packed), zlib.decompress(packed).decode())   # => Bytes héllo

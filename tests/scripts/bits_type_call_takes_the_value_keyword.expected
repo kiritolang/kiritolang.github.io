@@ -1,0 +1,15 @@
+u8(value = 3) => 3 u8
+i8(value = -128) => -128 i8
+Bits(12)(value = 4095) => 4095 u12
+i128(value = BigInt) => -170141183460469231731687303715884105728 i128
+u16(value = u8) => ERR bits: u16 cannot take a value of type u8 directly; use x.cast(u16)
+u8(value = 256) => ERR bits: 256 is out of the range of u8 (0 to 255); use u8.wrap(256)
+u8(value = 2.0) => ERR bits: u8 expects an Integer, a BigInt or a u8, got Float
+u8(value = None) => ERR bits: u8 expects an Integer, a BigInt or a u8, got None
+u8(3, value = 3) => ERR u8() got multiple values for argument 'value'
+u8(1, 2, value = 3) => ERR u8() takes at most 1 positional argument(s) but 2 given
+u8(v = 3) => ERR u8() got an unexpected keyword argument 'v'
+u8(value = 1, value2 = 2) => ERR u8() got an unexpected keyword argument 'value2'
+u8() => ERR u8() takes at least 1 positional argument(s) but 0 given
+wrap is unchanged => 44 u8
+keyword equals positional True   (value) -> Bits

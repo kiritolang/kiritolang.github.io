@@ -743,7 +743,7 @@ var compare = Function(x, a):
     if not isNumber(relTol) or not isNumber(absTol):
         throw "compare() rel_tol and abs_tol must be numbers"
     if not (relTol >= 0 and absTol >= 0):          # NaN included
-        throw "compare() rel_tol and abs_tol must be non-negative, got " + String(Float(relTol)) + " and " + String(Float(absTol))
+        throw "compare() rel_tol and abs_tol must be non-negative, got " + String(relTol) + " and " + String(absTol)
     if x == y:
         return True
     if x - x != 0 or y - y != 0:          # NaN or infinite

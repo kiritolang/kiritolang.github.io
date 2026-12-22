@@ -339,6 +339,18 @@ public:
     }
 };
 
+// Open the file at `path`, or throw naming the path and the reason. The one opening rule of io.open and of
+// serialize/dump save and load.
+inline std::unique_ptr<FileVal> openFileOrThrow(const std::string& path, std::ios::openmode flags, bool binary) {
+    std::error_code ec;   // a stream opens a directory and then reads nothing
+    if (std::filesystem::is_directory(widecompat::pathOf(path), ec))
+        throw KiritoError("could not open file '" + path + "': it is a directory");
+    errno = 0;            // the C library's open sets it on failure
+    auto f = std::make_unique<FileVal>(path, flags, binary);
+    if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "': " + openFailureReason(errno));
+    return f;
+}
+
 // An in-memory binary buffer: an efficient growable byte buffer with a
 // read/write cursor. write() appends/overwrites at the cursor; read() consumes from it; getvalue()
 // returns the whole contents as a byte String. Useful as a sink for code that "writes a file"
@@ -598,7 +610,8 @@ public:
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"write(data)", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "flush()"};
+        return {"write(data)", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "flush()",
+                "close()"};
     }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override {
         auto bind = [&](const char* nm, std::vector<std::string> params, NativeFn fn) {
@@ -765,6 +778,7 @@ public:
         // from `stream` (a File/BytesIO/stream) or the current stdin.
         m.kwfn("input", [slot, pickStream](KiritoVM& vm, std::span<const Handle> a,
                                            std::span<const NamedArg> named) -> Handle {
+            if (a.size() > 1) throwTooManyPositional("input", 1, a.size());
             Handle src = pickStream(vm, named, "stdin", "input");
             if (!a.empty()) streamWriteTo(vm, slot(vm, "stdout"), vm.stringify(a[0]), /*flush=*/true);
             return detail::makeKnownString(vm, streamReadLineFrom(vm, src));
@@ -772,6 +786,7 @@ public:
         // read([n], stream=io.stdin): read n characters (or everything) from `stream` or stdin.
         m.kwfn("read", [pickStream](KiritoVM& vm, std::span<const Handle> a,
                                     std::span<const NamedArg> named) -> Handle {
+            if (a.size() > 1) throwTooManyPositional("read", 1, a.size());
             Handle src = pickStream(vm, named, "stdin", "read");
             return detail::makeKnownString(vm, streamReadFrom(vm, src, readSizeArg(vm, a, "read")));
         });
@@ -808,12 +823,7 @@ public:
             else if (mode == "a") flags |= std::ios::out | std::ios::app;
             else if (mode == "r+") flags |= std::ios::in | std::ios::out;
             else throw KiritoError("unsupported file mode '" + mode + (binary ? "b" : "") + "'");
-            std::error_code ec;                        // a stream opens a directory and then reads nothing
-            if (std::filesystem::is_directory(widecompat::pathOf(path), ec)) throw KiritoError("could not open file '" + path + "': it is a directory");
-            errno = 0;                                 // the C library's open sets it on failure
-            auto f = std::make_unique<FileVal>(path, flags, binary);
-            if (!f->stream.is_open()) throw KiritoError("could not open file '" + path + "': " + openFailureReason(errno));
-            return vm.alloc(std::move(f));
+            return vm.alloc(openFileOrThrow(path, flags, binary));
         });
 
         // NB: everything that interprets, queries, mutates, or lists the filesystem by path

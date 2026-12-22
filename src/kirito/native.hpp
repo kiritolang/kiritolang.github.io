@@ -146,6 +146,11 @@ public:
         mod_.setMember(vm_.arena(), name, it->second);
         return *this;
     }
+    // Give the module its C++-only state (see NativeModuleState); Kirito code cannot reach or replace it.
+    ModuleBuilder& state(std::unique_ptr<NativeModuleState> s) {
+        mod_.nativeState = std::move(s);
+        return *this;
+    }
     KiritoVM& vm() { return vm_; }
 
 private:
@@ -153,6 +158,16 @@ private:
     Handle module_;
     ModuleValue& mod_;
 };
+
+// The state that the native module `moduleName` set with ModuleBuilder::state, importing the module first if
+// no code has yet. Only C++ ever sets it, so a missing or different state is an interpreter defect.
+template <class State>
+State& nativeModuleState(KiritoVM& vm, const char* moduleName) {
+    auto& mod = static_cast<ModuleValue&>(vm.arena().deref(vm.importModule(moduleName)));
+    auto* state = dynamic_cast<State*>(mod.nativeState.get());
+    if (!state) throw KiritoError(std::string("internal error: module '") + moduleName + "' has no native state");
+    return *state;
+}
 
 // Inherit and implement to define a module in C++: give it a name and register its members.
 class NativeModule {
@@ -194,6 +209,24 @@ inline std::vector<NativeParam> toleranceSig(KiritoVM& vm, RootScope& rs) {
     return sig;
 }
 
+// The tolerances a `.compare` received (slots 1 and 2 of toleranceSig), checked once for every type that has one:
+// numbers, neither negative nor NaN. A negative tolerance would make the comparison quietly always false (or, with
+// the other one large, quietly ignored), so it is refused rather than taken.
+struct Tolerances {
+    double rel;
+    double abs;
+};
+inline Tolerances checkedTolerances(KiritoVM& vm, Handle rel, Handle abs) {
+    const Value relV(vm, rel), absV(vm, abs);
+    if (!(relV.isInt() || relV.isFloat()) || !(absV.isInt() || absV.isFloat()))
+        throw KiritoError("compare() rel_tol and abs_tol must be numbers");
+    const Tolerances t{relV.asFloat(), absV.asFloat()};
+    if (!(t.rel >= 0.0) || !(t.abs >= 0.0))   // also rejects NaN
+        throw KiritoError("compare() rel_tol and abs_tol must be non-negative, got " + vm.stringify(rel) + " and " +
+                          vm.stringify(abs));
+    return t;
+}
+
 // Wrap a member function's positional implementation so it ALSO accepts keyword arguments, without
 // touching the impl. `params` names the positional slots. On a keyword call,
 // positionals fill left-to-right, keywords bind by name, any slot left as a hole before the last
@@ -210,6 +243,41 @@ inline KiritoError missingArgument(const std::string& method, const std::vector<
                                    std::size_t required) {
     return slot < params.size() ? missingArgumentError(method, params[slot]) : tooFewPositionalError(method, required, slot);
 }
+// The argument list a keyword call of `name(params...)` hands to a positional implementation (see makeMethod):
+// positionals fill left-to-right, keywords bind by name, a hole before the last supplied slot becomes None and
+// trailing unset slots are dropped. Unknown, repeated and missing required arguments throw.
+inline std::vector<Handle> bindKeywordSlots(KiritoVM& v, const std::string& name, const std::vector<std::string>& params,
+                                            std::size_t minArgs, std::span<const Handle> pos,
+                                            std::span<const NamedArg> named) {
+    std::size_t nparams = params.size();
+    std::size_t total = std::max(nparams, pos.size());
+    std::vector<Handle> slots(total);
+    std::vector<bool> set(total, false);
+    for (std::size_t i = 0; i < pos.size(); ++i) { slots[i] = pos[i]; set[i] = true; }
+    for (const auto& na : named) {
+        std::size_t idx = nparams;
+        for (std::size_t i = 0; i < nparams; ++i) if (params[i] == na.name) { idx = i; break; }
+        if (idx == nparams)
+            throw unexpectedKeywordError(name, na.name);
+        if (set[idx])
+            throw repeatedArgumentError(name, na.name);
+        slots[idx] = na.value; set[idx] = true;
+    }
+    std::size_t outlen = 0;
+    for (std::size_t i = 0; i < total; ++i) if (set[i]) outlen = i + 1;
+    // A hole before the last supplied arg is filled with None (the impl's default handling) —
+    // EXCEPT a hole in a REQUIRED leading slot (index < minArgs), which means the caller named a
+    // later arg but omitted a required one (`d.setdefault(default=7)` skipping `key`). None-filling
+    // it silently passed None as that argument (inserting {None: 7}); instead this is a clear error.
+    for (std::size_t i = 0; i < outlen; ++i) {
+        if (set[i]) continue;
+        if (i < minArgs) throw missingArgument(name, params, i, minArgs);
+        slots[i] = v.none();
+    }
+    if (outlen < minArgs) throw missingArgument(name, params, outlen, minArgs);   // keywords named only optional slots
+    slots.resize(outlen);
+    return slots;
+}
 inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string> params,
                          NativeFn impl, std::vector<Handle> captures = {}, std::size_t minArgs = 0,
                          Arity arity = Arity::Fixed) {
@@ -221,34 +289,7 @@ inline Handle makeMethod(KiritoVM& vm, std::string name, std::vector<std::string
             if (pos.size() < minArgs) throw missingArgument(name, params, pos.size(), minArgs);
             return impl(v, pos);
         }
-        std::size_t nparams = params.size();
-        std::size_t total = std::max(nparams, pos.size());
-        std::vector<Handle> slots(total);
-        std::vector<bool> set(total, false);
-        for (std::size_t i = 0; i < pos.size(); ++i) { slots[i] = pos[i]; set[i] = true; }
-        for (const auto& na : named) {
-            std::size_t idx = nparams;
-            for (std::size_t i = 0; i < nparams; ++i) if (params[i] == na.name) { idx = i; break; }
-            if (idx == nparams)
-                throw unexpectedKeywordError(name, na.name);
-            if (set[idx])
-                throw repeatedArgumentError(name, na.name);
-            slots[idx] = na.value; set[idx] = true;
-        }
-        std::size_t outlen = 0;
-        for (std::size_t i = 0; i < total; ++i) if (set[i]) outlen = i + 1;
-        // A hole before the last supplied arg is filled with None (the impl's default handling) —
-        // EXCEPT a hole in a REQUIRED leading slot (index < minArgs), which means the caller named a
-        // later arg but omitted a required one (`d.setdefault(default=7)` skipping `key`). None-filling
-        // it silently passed None as that argument (inserting {None: 7}); instead this is a clear error.
-        for (std::size_t i = 0; i < outlen; ++i) {
-            if (set[i]) continue;
-            if (i < minArgs) throw missingArgument(name, params, i, minArgs);
-            slots[i] = v.none();
-        }
-        if (outlen < minArgs) throw missingArgument(name, params, outlen, minArgs);   // keywords named only optional slots
-        slots.resize(outlen);
-        return impl(v, slots);
+        return impl(v, bindKeywordSlots(v, name, params, minArgs, pos, named));
     };
     return vm.alloc(std::make_unique<NativeFunction>(std::move(name), std::move(kw), std::move(captures)));
 }

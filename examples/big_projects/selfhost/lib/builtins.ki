@@ -405,7 +405,7 @@ var VALUE_MEMBERS = {
         "seek(offset, whence) -> Integer", "size() -> Integer", "tell() -> Integer", "truncate() -> Integer",
         "write(data) -> Integer"],
     "Slice": ["indices(length) -> List", "start", "step", "stop"],
-    "StdStream": ["flush()", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "write(data)"]}
+    "StdStream": ["close()", "flush()", "read(size) -> String", "readbytes(size) -> Bytes", "readline() -> String", "write(data)"]}
 
 # ---- the global scope ----
 # name -> value, for one interpreter state. `importer` implements import().

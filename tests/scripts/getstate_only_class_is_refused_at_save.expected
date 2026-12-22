@@ -1,0 +1,12 @@
+serialize.dumps => ERR cannot serialize 'G': it defines _getstate_ but no _setstate_
+dump.dumps => ERR cannot serialize 'G': it defines _getstate_ but no _setstate_
+nested in a container => ERR cannot serialize 'G': it defines _getstate_ but no _setstate_
+_getstate_ was never called => 0
+_setstate_ only => ERR cannot serialize 'S': it defines _setstate_ but no _getstate_
+both hooks round-trip => [7, 8]
+a subclass that adds _setstate_ => 5
+serialize.save refused => ERR cannot serialize 'G': it defines _getstate_ but no _setstate_
+dump.save refused => ERR cannot serialize 'G': it defines _getstate_ but no _setstate_
+the files are untouched => [[1, 'good'], [2, 'good']]
+an old serialized blob => ERR cannot deserialize 'G': it defines _getstate_ but no _setstate_
+an old dumped blob => ERR cannot deserialize 'G': it defines _getstate_ but no _setstate_

@@ -1228,6 +1228,14 @@ m.value("reload", m.vm().alloc(std::make_unique<NativeFunction>("reload", impl,
 ```
 
 `alias` throws if the existing name is not registered.
+
+State that only your C++ reads back (a cache, a mode flag) does not belong in a member: Kirito code can rebind any
+member (`mod.cache = 5`), and a `static_cast` of what it finds there is then undefined behaviour. Derive it from
+`NativeModuleState`, hand it over with `m.state(std::make_unique<MyState>())`, and fetch it with
+`nativeModuleState<MyState>(vm, "mymod")`, which imports the module if no code has yet. Kirito code cannot see or
+replace it. The collector does not trace it, so it must hold no `Handle`. The standard library keeps regex's pattern
+cache and tensor's grad mode this way.
+
 `ModuleBuilder`'s full surface:
 
 ```cpp
@@ -1243,7 +1251,10 @@ public:
     ModuleBuilder& kwfn (std::string name, NativeFnKw impl);                     // variadic + kwargs
     ModuleBuilder& value(const std::string& name, Handle h);
     ModuleBuilder& alias(const std::string& name, const std::string& existing);  // second public name
+    ModuleBuilder& state(std::unique_ptr<NativeModuleState> s);                   // C++-only state
 };
+
+template <class State> State& nativeModuleState(KiritoVM& vm, const char* moduleName);
 ```
 
 ### Freezing a Kirito-source module
@@ -1360,6 +1371,10 @@ may index `a[0]` … `a[minArgs - 1]` without a check; check any later slot with
 positional arguments than `params` throw, unless `arity` is `Arity::Variadic`. A variadic method missing a slot
 that has no name in `params` says `<name>() takes at least <minArgs> positional argument(s) but <m> given`.
 `captures` keeps `self` (and other handles the closure uses) alive as long as the method object.
+
+The binding itself is `bindKeywordSlots(vm, name, params, minArgs, positional, named) → std::vector<Handle>`,
+for a type whose own `callKw` takes keyword arguments (a `bits` type binds `value` with it); it throws as above
+for an unknown, repeated or missing argument, but leaves the count of positional arguments to the caller.
 
 Use it for anything reachable as `obj.method`. To give a method real defaults, build a signatured
 `NativeFunction` with `{self}` as `captures` instead. Either way, `inspect(obj)` lists what
@@ -2554,7 +2569,7 @@ names you use (`using kirito::Value;`).
 
 - **Values and API**: `Value`, `Bool`, `Integer`, `Float`, `String`, `Bytes`, `List`, `Dict`, `Set`, `Args`, `Handle`,
   `HashValue`, `NamedArg`, `PinnedHandle`, `RootScope`, `AuxRoots`, `CallGuard`, `GcPauseScope`, `NativeFn`, `NativeFnKw`,
-  `NativeParam`, `NativeFunction`, `NativeModule`, `NativeClass`, `ModuleBuilder`, `Arity`, `KiFunction`, `KiritoVM`,
+  `NativeParam`, `NativeFunction`, `NativeModule`, `NativeModuleState`, `NativeClass`, `ModuleBuilder`, `Arity`, `KiFunction`, `KiritoVM`,
   `KiritoDispatcher`, `KiritoError`, `KiritoThrow`, `Object`, `ObjectArena`, `ValueKind`, `BinOp`, `UnOp`, `LazyIterator`,
   `PullResult`, `SourceCursor`, `LazyRootScope`, `SourceSpan`, `TraceFrame`, `StringifyCtx`, `EqualsGuard`, `CardTable`, `AttrMap`,
   `TransparentStrHash`, `EntryIndex`
@@ -2564,7 +2579,7 @@ names you use (`using kirito::Value;`).
   `EnvVarRef`, `AnnotationCheck`, `UnpackSpec`, `FormatSpec`, `SwitchTable`, `BytecodeVM`, `IterCursor`,
   `ProbeScope`, `InlineSite`, `IntegerOpResult`, `BindingSites`, `NameBindings`
 - **Standard library**: `DateTime`, `DateFormatter`, `BytesIO`, `IoStream`, `StdStream`, `RandomState`, `NoGradCtx`,
-  `TensorGradFlag`, `TensorGradNode`, `MathOp`, `Flow`, `cdouble`, `HttpOptions`, `HttpOptionSpec`, `Multipart`,
+  `TensorGradMode`, `RegexCache`, `TensorGradNode`, `MathOp`, `Flow`, `cdouble`, `HttpOptions`, `HttpOptionSpec`, `Multipart`,
   `TextPairs`, `TempDirectoryCandidate`
 - **Every name that ends in** `Val`, `Value`, `Module` or `LazyIterator`: `StrVal`, `MatrixVal`, `SocketVal`,
   `EnvValue`, `MathModule`, `MapLazyIterator`, …

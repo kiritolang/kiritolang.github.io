@@ -1,0 +1,58 @@
+Integer rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+Integer abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+Integer rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+Integer abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+Integer rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+Integer zero tolerances => True
+Integer defaults => True
+Float rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+Float abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+Float rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+Float abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+Float rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+Float zero tolerances => True
+Float defaults => True
+Complex rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+Complex abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+Complex rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+Complex abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+Complex rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+Complex zero tolerances => True
+Complex defaults => True
+ComplexMatrix rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+ComplexMatrix abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+ComplexMatrix rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+ComplexMatrix abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+ComplexMatrix rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+ComplexMatrix zero tolerances => True
+ComplexMatrix defaults => True
+Matrix rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+Matrix abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+Matrix rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+Matrix abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+Matrix rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+Matrix zero tolerances => True
+Matrix defaults => True
+Tensor rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+Tensor abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+Tensor rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+Tensor abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+Tensor rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+Tensor zero tolerances => True
+Tensor defaults => True
+complex Tensor rel_tol = -1 => ERR compare() rel_tol and abs_tol must be non-negative, got -1 and 0.0
+complex Tensor abs_tol = -1e-300 => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1e-300
+complex Tensor rel_tol = nan => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+complex Tensor abs_tol = -inf, positional => ERR compare() rel_tol and abs_tol must be non-negative, got 0.1 and -inf
+complex Tensor rel_tol = "x" => ERR compare() rel_tol and abs_tol must be numbers
+complex Tensor zero tolerances => True
+complex Tensor defaults => True
+Matrix of another shape, bad tolerance => ERR compare() rel_tol and abs_tol must be non-negative, got 1e-09 and -1
+Matrix of another shape => False
+Tensor of another shape, bad tolerance => ERR compare() rel_tol and abs_tol must be non-negative, got -2 and 0.0
+ComplexMatrix of another shape, bad tolerance => ERR compare() rel_tol and abs_tol must be non-negative, got nan and 0.0
+wrong other is reported first => ERR compare expects a Matrix
+Complex within abs_tol => True
+Complex outside abs_tol => False
+Matrix within rel_tol => True
+Tensor outside rel_tol => False

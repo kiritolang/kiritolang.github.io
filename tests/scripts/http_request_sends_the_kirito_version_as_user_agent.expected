@@ -1,0 +1,4 @@
+user agent is kirito/sys.version True
+accept ['Accept: */*']
+replaced ['User-Agent: mine/1'] ['Accept: text/plain']
+session True

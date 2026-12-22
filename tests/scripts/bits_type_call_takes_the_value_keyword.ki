@@ -1,0 +1,28 @@
+# A Bits type is called like a function of one parameter, `value`, so it takes it by keyword as well
+# (`bits.u8(value = 3)`), as inspect has always shown it: `(value) -> Bits`. Before, every keyword was refused.
+# The keyword call checks and converts the value exactly as the positional call does. Expected: Python's
+# value % 2**width for the wrapping cases (computed independently); docs/pages/12-exceptions.md for the errors.
+var io = import("io")
+var bits = import("bits")
+var int = import("int")
+var show = Function(label, call):
+    try:
+        var r = call()
+        io.print(label, "=>", r, r.type)
+    catch as e:
+        io.print(label, "=> ERR", e)
+show("u8(value = 3)", Function(): return bits.u8(value = 3))
+show("i8(value = -128)", Function(): return bits.i8(value = -128))
+show("Bits(12)(value = 4095)", Function(): return bits.Bits(12)(value = 4095))
+show("i128(value = BigInt)", Function(): return bits.i128(value = int.big("-170141183460469231731687303715884105728")))
+show("u16(value = u8)", Function(): return bits.u16(value = bits.u8(200)))
+show("u8(value = 256)", Function(): return bits.u8(value = 256))
+show("u8(value = 2.0)", Function(): return bits.u8(value = 2.0))
+show("u8(value = None)", Function(): return bits.u8(value = None))
+show("u8(3, value = 3)", Function(): return bits.u8(3, value = 3))
+show("u8(1, 2, value = 3)", Function(): return bits.u8(1, 2, value = 3))
+show("u8(v = 3)", Function(): return bits.u8(v = 3))
+show("u8(value = 1, value2 = 2)", Function(): return bits.u8(value = 1, value2 = 2))
+show("u8()", Function(): return bits.u8())
+show("wrap is unchanged", Function(): return bits.u8.wrap(value = 300))
+io.print("keyword equals positional", bits.u32(value = 123456) == bits.u32(123456), inspect(bits.u8).split("\n")[1])

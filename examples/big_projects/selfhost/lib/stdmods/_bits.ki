@@ -488,17 +488,24 @@ class BitsType:
         self._lowest = max(_SMALLEST, -(2 ** (width - 1))) if signed and width <= 63 else (_SMALLEST if signed else 0)
         self._highest = (2 ** (width - 1) - 1 if signed else (2 ** (width - 1) - 1) * 2 + 1) if width <= 63 else _LARGEST
     var _call_ = Function(self, _rest, _named):
+        var args = List(_rest)
+        if len(_named) > 0 and len(args) > 1:
+            throw self._name + "() takes at most 1 positional argument(s) but " + String(len(args)) + " given"
         for name in _named:
-            throw self._name + "() got an unexpected keyword argument '" + name + "'"
-        if len(_rest) == 0:
+            if name != "value":
+                throw self._name + "() got an unexpected keyword argument '" + name + "'"
+            if len(args) > 0:
+                throw self._name + "() got multiple values for argument 'value'"
+            args.append(_named[name])
+        if len(args) == 0:
             throw self._name + "() takes at least 1 positional argument(s) but 0 given"
-        if len(_rest) > 1:
-            throw self._name + "() takes at most 1 positional argument(s) but " + String(len(_rest)) + " given"
-        var value = _rest[0]
+        if len(args) > 1:
+            throw self._name + "() takes at most 1 positional argument(s) but " + String(len(args)) + " given"
+        var value = args[0]
         if _isBits(value):
             if value._kind == self:
                 return make(self, value._p)
-            throw "bits: " + self._name + " cannot take a " + value._kind._name + " directly; use x.cast(" + self._name + ")"
+            throw "bits: " + self._name + " cannot take a value of type " + value._kind._name + " directly; use x.cast(" + self._name + ")"
         if type(value) == "Integer" or type(value) == "BigInt":
             return make(self, _checkedPattern("bits", value, self))
         throw "bits: " + self._name + " expects an Integer, a BigInt or a " + self._name + ", got " + type(value)

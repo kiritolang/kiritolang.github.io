@@ -32,6 +32,7 @@
 #include "stdlib_gzip.hpp"   // gzipfmt::decompress — the SSOT gzip decoder (validates CRC-32 + ISIZE)
 #include "stdlib_json.hpp"
 #include "stdlib_random.hpp"   // secureRandomBytes (the multipart boundary)
+#include "version.hpp"
 
 // On Windows OpenSSL has no default CA store, so we read the system trust ("ROOT") store via the
 // CryptoAPI. wincrypt.h must come AFTER net_compat's winsock2.h/windows.h, and it #defines some names
@@ -1304,7 +1305,7 @@ inline Handle performRequest(KiritoVM& vm, std::string method, const std::string
     const auto dropHdr = [&](const char* name) {
         std::erase_if(hdrs, [&](const auto& h) { return net::asciiLower(h.first) == name; });
     };
-    setHdr("User-Agent", "kirito/1.0");
+    setHdr("User-Agent", std::string("kirito/") + kVersion);
     setHdr("Accept", "*/*");
     if (!o.contentType.empty()) setHdr("Content-Type", o.contentType);
     if (!o.authorization.empty()) setHdr("Authorization", o.authorization);

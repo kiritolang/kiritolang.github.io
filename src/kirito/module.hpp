@@ -1,6 +1,7 @@
 #ifndef KIRITO_MODULE_HPP
 #define KIRITO_MODULE_HPP
 
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -8,6 +9,14 @@
 #include "object.hpp"
 
 namespace kirito {
+
+// The C++-only state of a native module (regex's compiled-pattern cache, tensor's grad mode). It lives on the
+// module object but outside `members`: a member can be rebound from Kirito, and the C++ that reads it back
+// would then treat a String or an Integer as the state (a crash; audit H1). It must hold no Handle, since
+// the collector does not trace it.
+struct NativeModuleState {
+    virtual ~NativeModuleState() = default;
+};
 
 // A module value: a namespace of named members (functions, values, types) reached by member
 // access, e.g. io.print. Built by a NativeModule's setup() or by importing a .ki file.
@@ -41,6 +50,7 @@ public:
         members[name] = h;
     }
     const std::string& name() const { return name_; }
+    std::unique_ptr<NativeModuleState> nativeState;
 
 private:
     std::string name_;

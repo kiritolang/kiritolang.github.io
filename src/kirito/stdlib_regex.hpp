@@ -397,22 +397,14 @@ public:
 };
 
 // A per-VM cache of compiled patterns, so the one-shot re.match/search/... calls don't recompile the
-// same pattern every call (the compile is the expensive step; a Program copy is cheap). It stores plain
-// reng::Program values (no Handles), so it is GC-safe with no rooting, and lives on the regex module
-// value — i.e. per-VM, never a process-global static (which would violate the no-global-state rule).
+// same pattern every call (the compile is the expensive step; a Program copy is cheap). It is the regex
+// module's native state: per-VM, never a process-global static (which would violate the no-global-state
+// rule), and out of reach of Kirito code. It stores plain reng::Program values, so it holds no Handle.
 inline constexpr std::size_t kRegexCacheMax = 256;
-class RegexCacheVal : public NativeClass<RegexCacheVal> {
-public:
-    static constexpr const char* kTypeName = "RegexCache";
+struct RegexCache : NativeModuleState {
     fum::unordered_map<std::string, reng::Program> programs;   // key: flags + '\x1f' + pattern
 };
-inline RegexCacheVal& regexCache(KiritoVM& vm) {
-    Handle m = vm.importModule("regex");
-    ModuleValue& mod = static_cast<ModuleValue&>(vm.arena().deref(m));
-    auto it = mod.members.find("_cache");
-    if (it == mod.members.end()) throw KiritoError("regex: pattern cache missing");
-    return static_cast<RegexCacheVal&>(vm.arena().deref(it->second));
-}
+inline RegexCache& regexCache(KiritoVM& vm) { return nativeModuleState<RegexCache>(vm, "regex"); }
 
 // ============================================================================ the module
 class RegexModule : public NativeModule {
@@ -421,7 +413,7 @@ public:
 
     void setup(ModuleBuilder& m) override {
         KiritoVM& vm = m.vm();
-        m.value("_cache", vm.alloc(std::make_unique<RegexCacheVal>()));  // per-VM compiled-pattern cache
+        m.state(std::make_unique<RegexCache>());
 
         // flag constants (and short aliases)
         m.value("IGNORECASE", vm.makeInt(reng::IGNORECASE));
@@ -486,7 +478,7 @@ private:
     static Handle compileRegex(KiritoVM& vm, const std::string& pattern, int64_t flags) {
         if (flags < 0 || flags > reng::ALL_FLAGS) throw KiritoError("unknown regex flags " + std::to_string(flags));
         // Consult the per-VM cache: on a hit, copy the compiled Program (cheap) instead of recompiling.
-        RegexCacheVal& cache = regexCache(vm);
+        RegexCache& cache = regexCache(vm);
         std::string key = std::to_string(flags) + '\x1f' + pattern;
         if (auto it = cache.programs.find(key); it != cache.programs.end())
             return vm.alloc(std::make_unique<RegexVal>(it->second, pattern));

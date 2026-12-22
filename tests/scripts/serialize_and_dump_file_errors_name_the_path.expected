@@ -1,0 +1,17 @@
+serialize.load of a missing file => ERR could not open file '<dir>/missing': <reason>
+serialize.load of a directory => ERR could not open file '<dir>': it is a directory
+serialize.load below a file => ERR could not open file '<dir>/file.txt/x': <reason>
+serialize.save into a missing directory => ERR could not open file '<dir>/no/where': <reason>
+serialize.save onto a directory => ERR could not open file '<dir>': it is a directory
+serialize.save below a file => ERR could not open file '<dir>/file.txt/x': <reason>
+serialize.load of a text file => ERR bad serialization header
+serialize round trip => {'k': [1, 2]}
+dump.load of a missing file => ERR could not open file '<dir>/missing': <reason>
+dump.load of a directory => ERR could not open file '<dir>': it is a directory
+dump.load below a file => ERR could not open file '<dir>/file.txt/x': <reason>
+dump.save into a missing directory => ERR could not open file '<dir>/no/where': <reason>
+dump.save onto a directory => ERR could not open file '<dir>': it is a directory
+dump.save below a file => ERR could not open file '<dir>/file.txt/x': <reason>
+dump.load of a text file => ERR truncated dump data
+dump round trip => {'k': [1, 2]}
+only the round-trip files were created => ['dump.out', 'file.txt', 'serialize.out']

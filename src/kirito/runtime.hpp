@@ -351,13 +351,7 @@ inline Handle makeNumericCompare(KiritoVM& vm, Handle self) {
             const Object& other = v.arena().deref(a[0]);
             if (!isNumeric(other))
                 throw KiritoError("compare() expects a number, not '" + other.typeName() + "'");
-            const Object& rel = v.arena().deref(a[1]);
-            const Object& abst = v.arena().deref(a[2]);
-            if (!isNumeric(rel) || !isNumeric(abst))
-                throw KiritoError("compare() rel_tol and abs_tol must be numbers");
-            if (!(asDouble(rel) >= 0.0) || !(asDouble(abst) >= 0.0))   // also rejects NaN
-                throw KiritoError("compare() rel_tol and abs_tol must be non-negative, got " +
-                                  v.stringify(a[1]) + " and " + v.stringify(a[2]));
+            const Tolerances tol = checkedTolerances(v, a[1], a[2]);
             const Object& selfO = v.arena().deref(self);
             // Both Integer: take the difference EXACTLY (unsigned, so opposite-sign extremes don't
             // overflow) instead of rounding each to double first — otherwise two int64 that differ by 1
@@ -369,13 +363,12 @@ inline Handle makeNumericCompare(KiritoVM& vm, Handle self) {
                 int64_t ib = static_cast<const IntVal&>(other).value();
                 const uint64_t ua = static_cast<uint64_t>(ia), ub = static_cast<uint64_t>(ib);
                 const uint64_t d = ia > ib ? ua - ub : ub - ua;
-                double bound = std::max(asDouble(rel) * std::max(std::fabs(static_cast<double>(ia)),
-                                                                 std::fabs(static_cast<double>(ib))),
-                                        asDouble(abst));
+                double bound = std::max(tol.rel * std::max(std::fabs(static_cast<double>(ia)),
+                                                           std::fabs(static_cast<double>(ib))),
+                                        tol.abs);
                 return v.makeBool(static_cast<double>(d) <= bound);
             }
-            return v.makeBool(floatClose(asDouble(selfO), asDouble(other),
-                                         asDouble(rel), asDouble(abst)));
+            return v.makeBool(floatClose(asDouble(selfO), asDouble(other), tol.rel, tol.abs));
         },
         std::vector<Handle>{self}));
 }
@@ -3067,8 +3060,8 @@ inline std::string inspectValue(KiritoVM& vm, Handle h) {
             std::string out = "module " + mod.name() + ":\n";
             std::string body;
             for (const std::string& k : sortedKeys(mod.members))
-                // hide private members (single leading underscore, no trailing one — e.g. tensor's
-                // grad-mode flag); public dunders like io.__stdout__ stay visible
+                // hide private members (single leading underscore, no trailing one — e.g. `m._x = 1` of a
+                // program); public dunders like io.__stdout__ stay visible
                 if (!(k.size() >= 1 && k.front() == '_' && k.back() != '_'))
                     body += describe(k, mod.members.at(k), "  ");
             if (body.empty()) return out + "  (empty)";

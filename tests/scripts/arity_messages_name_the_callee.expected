@@ -11,7 +11,7 @@ Kirito _call_ keyword !! _call_() got an unexpected keyword argument 'c'
 Kirito _call_ by keyword -> 3
 native _call_ keyword !! len() got an unexpected keyword argument 'y'
 zip keyword !! zip() got an unexpected keyword argument 'strict'
-Bits type keyword !! u8() got an unexpected keyword argument 'value'
+Bits type keyword !! u8() got an unexpected keyword argument 'x'
 range keyword !! range() got an unexpected keyword argument 'by'
 range missing !! range() missing required argument 'stop'
 builtin missing !! replace() missing required argument 'new'

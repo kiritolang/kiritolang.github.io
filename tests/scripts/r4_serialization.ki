@@ -376,15 +376,14 @@ class Holder:
         self.data = state
 var hl = dump.loads(dump.dumps(Holder()))
 ok(id(hl.data[0]) == id(hl.data[1]), "dump _getstate_ preserves internal aliasing")
-# a class defining _getstate_ but NO _setstate_: dumps OK, loads THROWS (clean diagnostic)
+# a class defining _getstate_ but NO _setstate_: refused when dumped, since it could never be loaded
 class OnlyGet:
     var _init_ = Function(self):
         self.x = 5
     var _getstate_ = Function(self):
         return self.x
-ok(throws(Function(): return dump.dumps(OnlyGet())) == False, "dump _getstate_-only dumps fine")
-ok(throws(Function(): return dump.loads(dump.dumps(OnlyGet()))), "dump _getstate_-only loads throws")
-ok(throws(Function(): return serialize.loads(serialize.dumps(OnlyGet()))), "serialize _getstate_-only loads throws")
+ok(throws(Function(): return dump.dumps(OnlyGet())), "dump _getstate_-only dumps throws")
+ok(throws(Function(): return serialize.dumps(OnlyGet())), "serialize _getstate_-only dumps throws")
 # _getstate_ returning a non-serializable value THROWS at dump time
 class BadState:
     var _init_ = Function(self):

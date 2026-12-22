@@ -157,7 +157,7 @@ public:
             return d;
         });
 
-        m.fn("exit", {{"code", "Integer", vm.makeInt(0)}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
+        m.fn("exit", {{"code", "", vm.makeInt(0)}}, "", [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             // None/no-arg -> 0; an Integer -> that status; anything else is treated as
             // an error message printed to stderr with status 1 (rather than silently exiting 0, which
             // would mask a failure).

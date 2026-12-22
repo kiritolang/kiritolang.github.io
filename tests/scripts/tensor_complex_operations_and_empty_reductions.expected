@@ -35,7 +35,7 @@ e prod0 [1.0, 1.0]
 ez prod0 [1.0+0.0i, 1.0+0.0i]
 logicaland [[1.0, 0.0], [1.0, 0.0]]
 sign grad [0.0, 0.0, 0.0]
-<tensor grad-mode> <nograd>
+<nograd>
 tensordot axes -> tensordot: axes must be an Integer or a [a-axes, b-axes] pair
 tensordot axis list -> tensordot: axes must be an Integer or a List of Integers
 full complex grad -> gradients are Float-only (a Complex tensor cannot require grad)

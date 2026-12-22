@@ -76,14 +76,26 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - A format spec with a `.` but no precision is an error. It counted as a precision of 0.
 - `kpm` sends tokens only to github.com and gitlab.com. List self-hosted instances in `KPM_TOKEN_HOSTS`.
 - A method of a built-in or library type given more positional arguments than it takes throws, as a builtin
-  function does: `"a b".split(" ", 1, 2)` and `d.get(k, 1, 2)` used to drop the extra ones. `String.format`
-  and a regex match's `group(i, j, ...)` still take any number.
+  function does: `"a b".split(" ", 1, 2)` and `d.get(k, 1, 2)` used to drop the extra ones, and so did
+  `io.input("a", "b")` and `io.read(1, 2)`. `String.format` and a regex match's `group(i, j, ...)` still take
+  any number.
 - `Dict(d)` of a Dict copies it; it used to split each key into a pair.
 - `"}".format()` throws `single '}' in format string`, and `"{}".format(1, 2)` throws `format: argument 1 is
   not used`: an argument no field names was dropped silently.
 - `min`/`max`: `default` beside several positional values throws, and so does a call with no values.
 - `Bytes(x, encoding)` throws unless `x` is a String; the encoding used to be ignored.
-- `.compare` throws on a negative or NaN tolerance.
+- `.compare` throws on a negative or NaN tolerance, on every type that has it: Integer, Float, Complex,
+  ComplexMatrix, Matrix and Tensor (the last four accepted one).
+- `serialize` and `dump` refuse an instance of a class that defines `_getstate_` but no `_setstate_` when it
+  is stored (`cannot serialize '<name>': ...`), before anything is written. It was stored, and only the load
+  failed, so `save` replaced a good file with one that could not be read back. Loading such an old blob still
+  throws `cannot deserialize '<name>': ...`.
+- `save` and `load` of `serialize` and `dump` say `could not open file '<path>': <reason>`, as `io.open`
+  does, instead of `could not open file for saving` / `for loading`.
+- `regex._cache` and `tensor._grad` are gone: the pattern cache and the grad mode are no longer module members
+  (see Fixed). `RegexCache` and `TensorGradFlag` are no longer type names for `isinstance` or `catch`.
+- The message `bits: u8 cannot take a u16 directly; ...` reads `bits: u8 cannot take a value of type u16
+  directly; ...`.
 - `format`: `#` works only with `b`, `o`, `x` and `X`, and a Bool with a number type throws (a Bool is not a
   number); both used to be accepted.
 - An empty Set prints `Set()`, no longer `{}` like an empty Dict.
@@ -134,7 +146,7 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - One wording for every argument error of every callable, naming it: `f() missing required argument 'b'` (a
   Kirito function said `function missing ...`), `f() takes at most 1 positional argument(s) but 2 given` (a
   Kirito function said `'f' takes 1 positional argument(s) but 2 were given`), `zip() got an unexpected
-  keyword argument 'x'` and `u8() got an unexpected keyword argument 'value'` (both said `this callable does
+  keyword argument 'x'` and `u8() got an unexpected keyword argument 'x'` (both said `this callable does
   not accept keyword arguments`). A class's constructor is named by the class, `Point() missing required
   argument 'y'` (it said `_init_()`). An `InlineFunction` call says the same at compile time (it said
   `InlineFunction 'f' ...`), and so do `range`, `arange` and `Matrix` (`range expects 1 to 3 positional
@@ -191,6 +203,14 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 - Tensor inner loops live in `tensor::kernels`, where a SIMD or GPU backend can replace them.
 - `Object::callKw(vm, args, named)` is virtual: a call with keyword arguments reaches every callable type
   through it. The default calls without keywords and refuses any.
+- A `bits` type takes its argument by keyword too: `bits.u8(value = 3)`.
+- `inspect` lists the aliases of a Complex (`real`, `imag`, `magnitude()`, `abs()`, `arg()`, `phase()`), a
+  ComplexMatrix's `conjugatetranspose()` and a standard stream's `close()`; `tensor.split` shows `sections:
+  [Integer, List]`, `sys.exit` an untyped `code`, and `Tensor.requiresgrad` the result `[Bool, None]`.
+- An HTTP request sends `User-Agent: kirito/<version>` with the running version; it said `kirito/1.0`.
+- C++ API: a native module keeps state that only its C++ reads in a `NativeModuleState`, given with
+  `ModuleBuilder::state` and fetched with `nativeModuleState<T>(vm, name)`; Kirito code cannot reach it.
+  `bindKeywordSlots` is the keyword binding of `makeMethod`, for a native type's own `callKw`.
 
 ### Example programs
 
@@ -259,6 +279,9 @@ Notable changes per release, newest first. Versions follow [semantic versioning]
 
 ### Fixed
 
+- Assigning to `regex._cache` or `tensor._grad` crashed the interpreter at the next regex or tensor operation
+  (`re._cache = 5` then `re.match(...)` was a segmentation fault), or turned gradient tracking off for good:
+  the C++ read the member back with an unchecked cast. The state now lives outside the module's members.
 - `slice(...).indices()` without its length read past its arguments and returned a value that depended on the
   VM stack; it throws `indices() expected at least 1 argument(s), got 0`. The C++ `Args[i]` is bounds-checked
   like `Args::at(i)`.

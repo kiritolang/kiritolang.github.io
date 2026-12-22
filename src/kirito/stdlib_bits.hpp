@@ -351,8 +351,9 @@ public:
     }
     Handle call(KiritoVM& vm, std::span<const Handle> args) override;
     Handle callKw(KiritoVM& vm, std::span<const Handle> args, std::span<const NamedArg> named) override {
-        if (!named.empty()) throw unexpectedKeywordError(kind.name(), named.front().name);
-        return call(vm, args);
+        if (named.empty()) return call(vm, args);
+        if (args.size() > 1) throwTooManyPositional(kind.name(), 1, args.size());
+        return call(vm, bindKeywordSlots(vm, kind.name(), {"value"}, 1, args, named));
     }
     Handle getAttr(KiritoVM& vm, Handle self, std::string_view name) override;
 };
@@ -536,7 +537,7 @@ inline Pattern fromHex(const std::string& s, const Kind& k, const std::string& w
 inline Handle construct(KiritoVM& vm, const Kind& k, Handle h) {
     if (const BitsVal* b = asBits(vm, h)) {
         if (b->kind == k) return make(vm, k, b->pattern);
-        throw KiritoError("bits: " + k.name() + " cannot take a " + b->kind.name() + " directly; use x.cast(" +
+        throw KiritoError("bits: " + k.name() + " cannot take a value of type " + b->kind.name() + " directly; use x.cast(" +
                           k.name() + ")");
     }
     if (auto v = exactInteger(vm, h)) return make(vm, k, checkedPattern("bits", *v, k));

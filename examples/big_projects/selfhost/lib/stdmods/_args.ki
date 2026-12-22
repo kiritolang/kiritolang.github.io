@@ -16,6 +16,13 @@ var string = Function(v, who):
         throw who + " expected String, got '" + type(v) + "'"
     return v
 var isFinite = Function(x): return x - x == 0
+# The tolerances of a `.compare`, checked as native's checkedTolerances: numbers, neither negative nor NaN.
+var tolerances = Function(relTol, absTol):
+    if not (type(relTol) in ["Integer", "Float"]) or not (type(absTol) in ["Integer", "Float"]):
+        throw "compare() rel_tol and abs_tol must be numbers"
+    if not (relTol >= 0 and absTol >= 0):          # NaN included
+        throw "compare() rel_tol and abs_tol must be non-negative, got " + String(relTol) + " and " + String(absTol)
+    return [Float(relTol), Float(absTol)]
 # |x - y| <= max(rel_tol * max(|x|, |y|), abs_tol), where `size` is |.|; equal infinities are close, NaN never.
 var close = Function(x, y, relTol, absTol, size = abs):
     if x == y:

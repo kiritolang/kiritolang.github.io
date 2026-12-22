@@ -267,7 +267,7 @@ Everything below is a `KiritoError` (catchable by a bare `catch`) unless the typ
 | `can only concatenate List to List, not '<T>'` | `[...] + <non-List>` | Concatenate only Lists |
 | `can only repeat String by an Integer` / `can only repeat List by an Integer` | `"x" * "y"` / `[1] * 2.0` | Repeat by an Integer count |
 | `compare() expects a number, not '<T>'` | `n.compare(other)` with non-numeric `other` | Pass a number |
-| `compare() rel_tol and abs_tol must be numbers` / `compare() rel_tol and abs_tol must be non-negative, got <r> and <a>` | A non-numeric, negative or NaN tolerance to `.compare` | Pass numbers ≥ 0 |
+| `compare() rel_tol and abs_tol must be numbers` / `compare() rel_tol and abs_tol must be non-negative, got <r> and <a>` | A non-numeric, negative or NaN tolerance to `.compare` of an Integer, Float, Complex, Matrix, ComplexMatrix or Tensor | Pass numbers ≥ 0 |
 
 ### Type errors — arguments of built-ins and methods
 
@@ -524,7 +524,7 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `Bits: signed must be a Bool` | `bits.Bits(8, 1)` | Pass `True` or `False` |
 | `<who>: <v> is out of the range of <T> (<min> to <max>); use <T>.wrap(<v>)` | `u8(300)`, `u8(1) + 256`, `bitand(u8(1), 256)`: an Integer/BigInt outside the type's range (`min`/`max` read `-2**127 to 2**127 - 1` beyond 64 bits) | Use `T.wrap(v)` to reduce it modulo 2**width, or a wider type |
 | `bits: <T> expects an Integer, a BigInt or a <T>, got <type>` | `u8(True)`, `u8(1.0)`, `u8("1")` | Convert explicitly first |
-| `bits: <T> cannot take a <K> directly; use x.cast(<T>)` | `u8(bits.u16(1))` | `x.cast(T)` |
+| `bits: <T> cannot take a value of type <K> directly; use x.cast(<T>)` | `u8(bits.u16(1))` | `x.cast(T)` |
 | `<T>() takes at least 1 positional argument(s) but 0 given` / `<T>() takes at most 1 positional argument(s) but <n> given` | `u8()` or `u8(1, 2)` | Pass one value |
 | `<who>: cannot combine <T> and <K>; convert one with cast` | `u8(1) + i8(1)`, `bitand(u8(1), u16(1))` | Cast one operand to the other's type |
 | `<who>: cannot use <type> as a <T> operand` | `u8(1) + 1.0`, `u8(1) + True` | Use an Integer, BigInt or Bits of the same type |
@@ -562,8 +562,8 @@ for an iterable, and the iterable messages of `Bytes()`, `writelines`, `math.pro
 | `open path must be a String` / `open mode must be a String` | Non-String path/mode to `open` | Pass Strings |
 | `open: embedded NUL byte in path` | A String path containing a `\0` (the OS truncates at it — a validation bypass) | Remove the NUL byte |
 | `unsupported file mode '<mode>'` | Mode not `r`, `w`, `a` or `r+`, optionally followed by `b` | Use one of those |
-| `could not open file '<path>': it is a directory` | `io.open` on a directory | Open a file in it, or list it with `path.listdir` |
-| `could not open file '<path>': <reason>` | The system could not open the path; `<reason>` is its own (`No such file or directory`, `Permission denied`) | Check the path exists / is accessible |
+| `could not open file '<path>': it is a directory` | `io.open`, or `save`/`load` of `serialize` and `dump`, on a directory | Open a file in it, or list it with `path.listdir` |
+| `could not open file '<path>': <reason>` | `io.open`, or `save`/`load` of `serialize` and `dump`: the system could not open the path; `<reason>` is its own (`No such file or directory`, `Permission denied`) | Check the path exists / is accessible |
 
 ### io — read / write on streams
 
@@ -875,7 +875,8 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `cannot <verb> a native/built-in function '<name>' (only Kirito-defined functions are serializable; a module reconnects by import)` | A bound reference to a builtin/native function (e.g. `var f = math.sqrt`) in the graph | Serialize a Kirito `Function` wrapper, or re-`import` the module on load |
 | `cannot <verb> this function: its source text was not captured (a function built through the C++ API without its source)` | A function an embedder created from a syntax tree without its source text (every function written in Kirito, also one inside an f-string, keeps its source) | Create the function from source text |
 | `cannot <verb> class '<name>': its source text was not captured` | A class whose defining source wasn't recorded (the built-in `StopIteration`) | Define your own class |
-| `cannot serialize '<name>': it defines _setstate_ but no _getstate_` / `cannot deserialize '<name>': it defines _getstate_ but no _setstate_` | Only one of the two hooks is defined | Define both |
+| `cannot serialize '<name>': it defines _setstate_ but no _getstate_` / `cannot serialize '<name>': it defines _getstate_ but no _setstate_` | Serializing or dumping an instance of a class that defines only one of the two hooks; nothing is written | Define both |
+| `cannot deserialize '<name>': it defines _getstate_ but no _setstate_` | Loading an old blob, from before `serialize`/`dump` refused it, of a class with only `_getstate_` | Define `_setstate_` |
 | `cannot deserialize: class '<name>' is not defined in this VM` | An instance tag names a user class that neither travels in the blob nor is defined here | Define the class first; it normally travels with the instance |
 | `'utf-8' codec can't decode a String in the serialized data at byte <n>: invalid UTF-8 byte sequence` | A String in the data holds bytes that are not UTF-8 (corrupt or foreign data); `<n>` counts from the start of that String | Deserialize only `serialize`/`dump` output |
 | `cannot deserialize '<name>': no class or registered deserializer in this VM` | A stateful native tag with no factory | `vm.registerDeserializer(name, …)` |
@@ -885,7 +886,6 @@ call site re-wraps it as a `KiritoError`, so the messages below surface as ordin
 | `bad dump header` / `unsupported dump version <n>` / `bad dump tag` / `corrupt dump: object count exceeds data size` / `corrupt dump data: <what>` / `truncated dump data` / `trailing data after dump root (corrupt or concatenated blob)` | `dump.loads`/`load` of bytes that are not intact `dump` output | Feed real `dump.dumps` output |
 | `serialized root id out of range` / `serialized child id out of range` / `cannot deserialize: a free-variable name is not a String` / `cannot deserialize: instance attribute name is not a String` / `cannot deserialize '<name>': missing state` | A well-formed blob with inconsistent contents | Deserialize only trusted data |
 | `loads expects a Bytes (or String) of dump data` | `dump.loads` given the wrong type | Pass the `dumps` Bytes |
-| `could not open file for saving` / `could not open file for loading` | `save`/`load` couldn't open the path | Check the path/permissions |
 | `save: embedded NUL byte in path` / `load: embedded NUL byte in path` | A path containing a `\0` (the OS truncates at it) | Remove the NUL byte |
 
 ### regex
@@ -946,7 +946,7 @@ OpenSSL-gated. On a non-TLS build every function throws the first row below; bra
 | `aesdecrypt: authentication failed (wrong key/iv/tag or tampered data)` | The GCM tag didn't verify — wrong key/iv/aad or tampered ciphertext | Never trust the output; discard it |
 | `rsagenerate: bits must be in [512, 16384]` | An out-of-range RSA key size | Use e.g. 2048/3072/4096 |
 | `crypto: unknown hash '<algo>' (use sha1/sha256/sha384/sha512)` | A bad `algo=` to `rsasign`/`rsaverify`/`ecsign`/`ecverify` | Use `"sha256"`/`"sha384"`/`"sha512"` (or `"sha1"`) |
-| `rsasign: expected RSA private key, got EC` | A key of the wrong family — e.g. an `ecgenerate` key passed to `rsasign`/`rsaverify` (or an RSA key to `ecsign`/`ecverify`) | Use the `rsa*` functions with `rsagenerate` keys and the `ec*` functions with `ecgenerate` keys |
+| `<fn>: expected <family> <role> key, got <family>` (`rsasign: expected RSA private key, got EC`) | A key of the wrong family — e.g. an `ecgenerate` key passed to `rsasign`/`rsaverify` (or an RSA key to `ecsign`/`ecverify`) | Use the `rsa*` functions with `rsagenerate` keys and the `ec*` functions with `ecgenerate` keys |
 | `invalid private key PEM: <reason>` / `invalid public key PEM: <reason>` / `x509parse: invalid certificate PEM: <reason>` / `ecgenerate (unknown curve '<curve>'?): <reason>` | A malformed or encrypted PEM text or unknown curve name; `<reason>` is OpenSSL's own error string | Pass a valid PEM key / curve name / certificate |
 | `rsaencrypt: <reason>` / `rsadecrypt: <reason>` | OpenSSL refused the operation: a plaintext too long for the key, or a ciphertext for another key | Encrypt at most key size − 66 bytes (OAEP/SHA-256); use the matching key |
 | `<what>: input too large` | A key, IV or message of 2 GiB or more | Split the input |

@@ -131,7 +131,7 @@ public:
                 // complex helpers
                 "real() -> Tensor", "imag() -> Tensor", "conj() -> Tensor", "conjugate() -> Tensor", "angle() -> Tensor",
                 // autograd
-                "requiresgrad(flag = None) -> Bool", "grad: Tensor", "backward(seed = None) -> None",
+                "requiresgrad(flag = None) -> [Bool, None]", "grad: Tensor", "backward(seed = None) -> None",
                 "zerograd() -> None", "detach() -> Tensor",
                 // differentiable element-wise math
                 "exp() -> Tensor", "log() -> Tensor", "log10() -> Tensor", "log2() -> Tensor",
@@ -170,14 +170,11 @@ public:
     }
 };
 
-// A per-VM grad-tracking flag, stored as a hidden member of the `tensor` module (so it is VM-scoped,
-// not a global). `with tensor.nograd():` flips it off; the differentiable ops consult it.
-class TensorGradFlag : public NativeClass<TensorGradFlag> {
-public:
-    static constexpr const char* kTypeName = "TensorGradFlag";
+// The per-VM grad-tracking mode: the `tensor` module's native state (VM-scoped, not a global, and out of
+// reach of Kirito code). `with tensor.nograd():` turns it off; the differentiable ops consult it.
+struct TensorGradMode : NativeModuleState {
     bool enabled = true;
     fum::unordered_set<std::string> warned;  // op names that have already warned (warn-once per VM)
-    std::string str(StringifyCtx&) const override { return "<tensor grad-mode>"; }
 };
 
 // The differentiable element-wise math ops. Each is a unary map with a known local derivative, so it
@@ -246,20 +243,14 @@ inline bool wantsComplex(KiritoVM& vm, Handle h) {
 }
 
 // ---- grad-mode flag (VM-scoped, lives on the tensor module) ----------------------------------
-inline TensorGradFlag& gradMode(KiritoVM& vm) {
-    Handle m = vm.importModule("tensor");
-    ModuleValue& mod = static_cast<ModuleValue&>(vm.arena().deref(m));
-    auto it = mod.members.find("_grad");
-    if (it == mod.members.end()) throw KiritoError("tensor: grad-mode flag missing");
-    return static_cast<TensorGradFlag&>(vm.arena().deref(it->second));
-}
+inline TensorGradMode& gradMode(KiritoVM& vm) { return nativeModuleState<TensorGradMode>(vm, "tensor"); }
 inline bool gradEnabled(KiritoVM& vm) { return gradMode(vm).enabled; }
 
 // Warn (once per op, per VM) when a NON-differentiable op silently detaches a grad-requiring tensor
 // from the graph. Stays quiet when grad tracking is already off (inside nograd()) — that is explicit.
 inline void warnDetach(KiritoVM& vm, const char* op, const TensorVal& in) {
     if (in.isComplex() || !in.requiresGrad) return;  // no gradient to break
-    TensorGradFlag& gm = gradMode(vm);
+    TensorGradMode& gm = gradMode(vm);
     if (!gm.enabled) return;                          // tracking already off -> the user opted out
     if (gm.warned.insert(op).second)
         std::cerr << "warning: tensor " << op << " is not differentiable; its result is detached from "
@@ -1895,10 +1886,10 @@ inline Handle TensorVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
                 auto& t = static_cast<TensorVal&>(v.arena().deref(self));
                 const auto* o = dynamic_cast<const TensorVal*>(&v.arena().deref(a[0]));
                 if (!o) throw KiritoError("compare expects a Tensor");
+                const Tolerances tol = checkedTolerances(v, a[1], a[2]);
                 if (o->shape() != t.shape()) return v.makeBool(false);
-                double rel = Value(v, a[1]).asFloat("rel_tol"), abst = Value(v, a[2]).asFloat("abs_tol");
                 for (std::size_t i = 0; i < t.size(); ++i)
-                    if (!cClose(t.elemAsComplex(i), o->elemAsComplex(i), rel, abst)) return v.makeBool(false);
+                    if (!cClose(t.elemAsComplex(i), o->elemAsComplex(i), tol.rel, tol.abs)) return v.makeBool(false);
                 return v.makeBool(true);
             },
             std::vector<Handle>{self}));
@@ -2380,8 +2371,7 @@ class TensorModule : public NativeModule {
 public:
     std::string name() const override { return "tensor"; }
     void setup(ModuleBuilder& m) override {
-        // The VM-scoped grad-tracking flag (hidden module member consulted by the autograd ops).
-        m.value("_grad", m.vm().alloc(std::make_unique<TensorGradFlag>()));
+        m.state(std::make_unique<TensorGradMode>());
         // Let serialize/dump reconstruct a Tensor: build an empty one; _setstate_ fills it in.
         m.vm().registerDeserializer("Tensor", [](KiritoVM& vm, Handle) -> Handle {
             return vm.alloc(std::make_unique<TensorVal>());
@@ -2689,7 +2679,7 @@ public:
             int64_t axis = Args(vm, a, "stack")[1].asInt("axis");
             return tns::wrap([&]() { return tns::g_stack(vm, hs, axis); });
         });
-        m.fn("split", {{"t", "Tensor"}, {"sections", "List"}, {"axis", "Integer", m.vm().makeInt(0)}}, "List",
+        m.fn("split", {{"t", "Tensor"}, {"sections", "[Integer, List]"}, {"axis", "Integer", m.vm().makeInt(0)}}, "List",
              [](KiritoVM& vm, std::span<const Handle> a) -> Handle {
             const auto* t = dynamic_cast<const TensorVal*>(&vm.arena().deref(a[0]));
             if (!t) throw KiritoError("split expects a Tensor");

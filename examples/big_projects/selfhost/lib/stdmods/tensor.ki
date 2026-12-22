@@ -366,17 +366,12 @@ class Tensor:
                "apply(fn) -> Tensor", "astype(dtype) -> Tensor", "dot(other) -> Number", "clip(lo, hi) -> Tensor",
                "expanddims(axis) -> Tensor", "swapaxes(axis1, axis2) -> Tensor", "broadcastto(shape) -> Tensor",
                "repeat(count, axis = None) -> Tensor", "tile(reps) -> Tensor", "slice(start, stop, step, axis = 0) -> Tensor",
-               "take(indices, axis = 0) -> Tensor", "requiresgrad(flag = None) -> Bool", "grad: Tensor",
+               "take(indices, axis = 0) -> Tensor", "requiresgrad(flag = None) -> [Bool, None]", "grad: Tensor",
                "backward(seed = None) -> None", "zerograd() -> None", "pow(p) -> Tensor"])
 var _Tensor = Tensor              # the class; the module's `Tensor` is a function
 
 # Whether gradients are recorded, and the operations that have warned about breaking the graph.
 var _mode = {"tracking": True, "warned": Set()}
-# The module's grad-mode object, `tensor._grad`, as the native module shows it; the state itself is `_mode`.
-class TensorGradFlag:
-    var _str_ = Function(self): return "<tensor grad-mode>"
-var _grad = TensorGradFlag()
-var _nativemembers_ = ["_grad"]
 # The tensor of a result computed from `inputs`, [tensor, gradient rule] each; a rule runs only if it is needed.
 var _recorded = Function(array, inputs):
     var out = _Tensor(array)
@@ -465,12 +460,13 @@ var _equal = Function(a, b):
 var _close = Function(t, other, relTol, absTol):
     if type(other) != "Tensor":
         throw "compare expects a Tensor"
+    var tolerance = _args.tolerances(relTol, absTol)
+    var relative = tolerance[0]
+    var absolute = tolerance[1]
     var a = t._array
     var b = other._array
     if a.shape != b.shape:
         return False
-    var relative = _args.number(relTol, "rel_tol")
-    var absolute = _args.number(absTol, "abs_tol")
     var near = _args.close
     if a.complex or b.complex:
         near = _complex.close
@@ -1215,7 +1211,7 @@ var stack = Function(tensors : List, axis : Integer = 0) -> Tensor:
     var parts = _tensorList(tensors)
     var at = _wrapped(_args.integer(axis, "axis"), len(parts[0]._array.shape) + 1, "stack axis out of range")
     return _joined(List(map(Function(t): return _expanded(t, at), parts)), at)
-var split = Function(t : Tensor, sections : List, axis : Integer = 0) -> List:
+var split = Function(t : Tensor, sections : [Integer, List], axis : Integer = 0) -> List:
     if type(t) != "Tensor":
         throw "split expects a Tensor"
     var at = _wrapped(_args.integer(axis, "axis"), len(t._array.shape), "split axis out of range")

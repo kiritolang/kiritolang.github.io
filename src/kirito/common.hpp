@@ -260,8 +260,8 @@ inline bool isBuiltinTypeName(std::string_view name) {
         "None", "Bool", "Integer", "Float", "Number", "String", "Bytes", "List", "Set", "Dict", "Function", "Module",
         "Class", "Slice", "Ellipsis", "Super", "range", "iterator", "map", "filter", "zip", "enumerate", "Environment",
         "Barrier", "BigInt", "Bits", "BitsType", "BytesIO", "Complex", "ComplexMatrix", "DateTime", "Event", "File", "Lock", "Match",
-        "Matrix", "NoGradContext", "Queue", "Random", "Regex", "RegexCache", "Response", "Semaphore", "Session",
-        "Socket", "StdStream", "Task", "Tensor", "TensorGradFlag"};
+        "Matrix", "NoGradContext", "Queue", "Random", "Regex", "Response", "Semaphore", "Session",
+        "Socket", "StdStream", "Task", "Tensor"};
     return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
 }
 

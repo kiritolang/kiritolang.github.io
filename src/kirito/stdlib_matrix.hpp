@@ -195,10 +195,10 @@ inline Handle MatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_view nam
                 auto& m = static_cast<MatrixVal&>(v.arena().deref(self));
                 const auto* o = dynamic_cast<const MatrixVal*>(&v.arena().deref(a[0]));
                 if (!o) throw KiritoError("compare expects a Matrix");
+                const Tolerances tol = checkedTolerances(v, a[1], a[2]);
                 if (o->t.shape != m.t.shape) return v.makeBool(false);
-                double rel = Value(v, a[1]).asFloat("rel_tol"), abst = Value(v, a[2]).asFloat("abs_tol");
                 for (std::size_t i = 0; i < m.t.data.size(); ++i)
-                    if (!floatClose(m.t.data[i], o->t.data[i], rel, abst)) return v.makeBool(false);
+                    if (!floatClose(m.t.data[i], o->t.data[i], tol.rel, tol.abs)) return v.makeBool(false);
                 return v.makeBool(true);
             },
             std::vector<Handle>{self}));

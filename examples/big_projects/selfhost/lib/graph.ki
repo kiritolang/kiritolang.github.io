@@ -137,6 +137,9 @@ var describeInstance = Function(v, verb):
     var node = ["O", name, "", 0, []]
     var steps = Function():
         var getState = stateMethod(v, "_getstate_")
+        # Without _setstate_ the value could be stored but never loaded back: refused before anything is written.
+        if getState != None and not v.cls.native and stateMethod(v, "_setstate_") == None:
+            throw "cannot serialize '" + name + "': it defines _getstate_ but no _setstate_"
         if getState != None:
             node[0] = "Q" if v.cls.native else "P"
             node[1] = serialName(v.cls)

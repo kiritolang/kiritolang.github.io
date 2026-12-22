@@ -45,15 +45,19 @@ assert base64.decode("=") == [], "base64.decode('=') is empty (lone padding acce
 assert len(base64.decode("====")) == 0, "the all-padding decode has length 0"
 
 # =============================================================================
-# serde: _getstate_ WITHOUT _setstate_ dumps fine (load-time throw is a separate error test)
+# serde: _getstate_ WITHOUT _setstate_ is refused when dumped (it could never be loaded back)
 # =============================================================================
 class GetOnly:
     var v = 5
     var _getstate_ = Function(self):
         return {"v": self.v}
 
-var goBlob = dump.dumps(GetOnly())
-assert type(goBlob) == "Bytes", "a _getstate_-only class DUMPS fine (produces Bytes); the throw is on LOAD"
+var goRefused = False
+try:
+    discard dump.dumps(GetOnly())
+catch as e:
+    goRefused = "it defines _getstate_ but no _setstate_" in String(e)
+assert goRefused, "a _getstate_-only class is refused by dumps"
 
 # =============================================================================
 # serde: a Function literal built inside an f-string sub-parse dumps fine (source is "()")

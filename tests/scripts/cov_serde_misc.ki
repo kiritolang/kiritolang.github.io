@@ -203,8 +203,10 @@ assert dump.load(dpath) == payload, "dump save/load round-trip"
 serialize.save(payload, spath)
 assert serialize.load(spath) == payload, "serialize save/load round-trip"
 # loading a missing file raises a clean error
-assert "could not open file for loading" in emsg(Function(): return dump.load(path.join(path.gettempdir(), "cov_serde_misc_absent_xyz.bin"))), "dump load missing"
-assert "could not open file for loading" in emsg(Function(): return serialize.load(path.join(path.gettempdir(), "cov_serde_misc_absent_xyz.txt"))), "serialize load missing"
+var absentBin = path.join(path.gettempdir(), "cov_serde_misc_absent_xyz.bin")
+var absentTxt = path.join(path.gettempdir(), "cov_serde_misc_absent_xyz.txt")
+assert "could not open file '" + absentBin + "': " in emsg(Function(): return dump.load(absentBin)), "dump load missing"
+assert "could not open file '" + absentTxt + "': " in emsg(Function(): return serialize.load(absentTxt)), "serialize load missing"
 discard path.remove(dpath, missingok = True)
 discard path.remove(spath, missingok = True)
 assert not path.exists(dpath), "dump temp file cleaned"

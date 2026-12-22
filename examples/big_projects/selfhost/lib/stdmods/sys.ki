@@ -13,7 +13,7 @@ var setenv = Function(name: String, value: String):
     return _os.setenv(_noNul(name, "setenv: the name"), _noNul(value, "setenv: the value"))
 var unsetenv = Function(name: String): return _os.unsetenv(_noNul(_args.string(name, "unsetenv"), "unsetenv: the name"))
 var environ = Function() -> Dict: return _os.environ()
-var exit = Function(code: Integer = 0): return _os.exit(code)
+var exit = Function(code = 0): return _os.exit(code)
 var traceback = Function() -> String: return _os.traceback()
 
 # An optional argument: None stands for `absent`.

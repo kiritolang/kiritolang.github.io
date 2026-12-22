@@ -235,6 +235,12 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                 if (inst) visit(inst->cls);
                 // A `_getstate_` override (user class OR a native type that opts in) wins: serialize
                 // whatever it returns, tagged with the type name so `_setstate_` can restore it.
+                // Without _setstate_ the value could be written but never read back, and save would replace a
+                // good file with that one: refused here, before anything is written. (Checked before the
+                // _getstate_ method is fetched: that bound method is unrooted, and this lookup allocates.)
+                if (inst && inst->findMethod(vm.arena(), "_getstate_") && !serdeMethod(vm, h, "_setstate_"))
+                    throw KiritoError("cannot serialize '" + inst->className +
+                                      "': it defines _getstate_ but no _setstate_");
                 if (auto gs = serdeMethod(vm, h, "_getstate_")) {
                     Handle state = roots.add(vm.arena().deref(*gs).call(vm, {}));
                     n.tag = Tag::Stateful;
@@ -243,10 +249,9 @@ inline std::pair<std::vector<Node>, uint32_t> flatten(KiritoVM& vm, Handle root,
                     n.links.push_back(visit(state));
                     break;
                 }
-                // Symmetric validation: a class defining _setstate_ but NOT _getstate_ would fall through
-                // to auto-serializing its attributes and _setstate_ would never run on load — silently
-                // half-initializing any derived state. That is the mirror of _getstate_-without-_setstate_,
-                // which already hard-errors on rebuild, so reject it here at flatten time too.
+                // The mirror case: a class defining _setstate_ but NOT _getstate_ would fall through to
+                // auto-serializing its attributes and _setstate_ would never run on load — silently
+                // half-initializing any derived state.
                 if (inst && serdeMethod(vm, h, "_setstate_"))
                     throw KiritoError("cannot serialize '" + inst->className +
                                       "': it defines _setstate_ but no _getstate_");
@@ -791,19 +796,15 @@ inline Handle rebuild(KiritoVM& vm, const std::vector<Node>& nodes, uint32_t roo
 // The file halves of save/load, shared by both formats.
 inline void saveBlob(const std::string& path, const std::string& blob) {
     requireNoNulPath(path, "save");
-    FileVal file(path, std::ios::binary | std::ios::out | std::ios::trunc);
-    if (!file.stream.is_open()) throw KiritoError("could not open file for saving");
-    file.streamWrite(blob);
-    file.close();
+    auto file = openFileOrThrow(path, std::ios::binary | std::ios::out | std::ios::trunc, /*binary=*/true);
+    file->streamWrite(blob);
+    file->close();
 }
 inline std::string loadBlob(const std::string& path) {
     requireNoNulPath(path, "load");
-    const std::filesystem::path fp = widecompat::pathOf(path);
-    std::ifstream file(fp, std::ios::binary);
-    std::error_code ec;   // a stream opens a directory and then reads nothing
-    if (!file || std::filesystem::is_directory(fp, ec)) throw KiritoError("could not open file for loading");
+    auto file = openFileOrThrow(path, std::ios::binary | std::ios::in, /*binary=*/true);
     std::stringstream content;
-    content << file.rdbuf();
+    content << file->stream.rdbuf();
     return content.str();
 }
 

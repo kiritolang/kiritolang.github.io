@@ -232,17 +232,14 @@ var _loadBytes = Function(data):
         throw "trailing data after serialized root (corrupt or concatenated blob)"
     return _os.rebuild(nodes, root)
 
-var _opened = Function(path, mode, who, purpose):
+var _opened = Function(path, mode, who):
     if chr(0) in _args.string(path, who + " path"):
         throw who + ": embedded NUL byte in path"
-    try:
-        return _io.open(path, mode)
-    catch as e:
-        throw "could not open file for " + purpose
+    return _io.open(path, mode)
 var save = Function(value, path : String):
     var data = dumps(value).encode()               # first: a failure must not empty the file
-    with _opened(path, "wb", "save", "saving") as file:
+    with _opened(path, "wb", "save") as file:
         discard file.write(data)
 var load = Function(path : String):
-    with _opened(path, "rb", "load", "loading") as file:
+    with _opened(path, "rb", "load") as file:
         return _loadBytes(file.read())

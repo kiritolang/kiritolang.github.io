@@ -75,9 +75,10 @@ public:
     }
 
     std::vector<std::string> inspectMembers() const override {
-        return {"re: Float", "im: Float", "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
-                "conjugate() -> Complex", "modulus() -> Float",
-                "argument() -> Float", "norm2() -> Float", "iszero() -> Bool"};
+        return {"re: Float", "real: Float", "im: Float", "imag: Float",
+                "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool", "conjugate() -> Complex",
+                "modulus() -> Float", "magnitude() -> Float", "abs() -> Float", "argument() -> Float", "arg() -> Float",
+                "phase() -> Float", "norm2() -> Float", "iszero() -> Bool"};
     }
 
     Handle binary(KiritoVM& vm, BinOp op, Handle self, Handle rhs) override;
@@ -173,8 +174,8 @@ inline Handle ComplexVal::getAttr(KiritoVM& vm, Handle self, std::string_view na
             [self](KiritoVM& v, std::span<const Handle> a) -> Handle {
                 cdouble me = static_cast<ComplexVal&>(v.arena().deref(self)).z;
                 cdouble other = cpx::asComplex(v, a[0], "compare");
-                return v.makeBool(cClose(me, other, Value(v, a[1]).asFloat("rel_tol"),
-                                         Value(v, a[2]).asFloat("abs_tol")));
+                const Tolerances tol = checkedTolerances(v, a[1], a[2]);
+                return v.makeBool(cClose(me, other, tol.rel, tol.abs));
             },
             std::vector<Handle>{self}));
     }
@@ -257,7 +258,7 @@ public:
                 "compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool",
                 "get(row, col) -> Complex", "set(row, col, value)", "row(i) -> List",
                 "transpose() -> ComplexMatrix", "conjugate() -> ComplexMatrix",
-                "hermitian() -> ComplexMatrix", "determinant() -> Complex",
+                "hermitian() -> ComplexMatrix", "conjugatetranspose() -> ComplexMatrix", "determinant() -> Complex",
                 "inverse() -> ComplexMatrix", "trace() -> Complex", "apply(fn) -> ComplexMatrix",
                 "dot(other) -> Complex", "cross(other) -> ComplexMatrix", "norm() -> Float"};
     }
@@ -385,10 +386,10 @@ inline Handle ComplexMatrixVal::getAttr(KiritoVM& vm, Handle self, std::string_v
                 auto& m = static_cast<ComplexMatrixVal&>(v.arena().deref(self));
                 const auto* o = dynamic_cast<const ComplexMatrixVal*>(&v.arena().deref(a[0]));
                 if (!o) throw KiritoError("compare expects a ComplexMatrix");
+                const Tolerances tol = checkedTolerances(v, a[1], a[2]);
                 if (o->t.shape != m.t.shape) return v.makeBool(false);
-                double rel = Value(v, a[1]).asFloat("rel_tol"), abst = Value(v, a[2]).asFloat("abs_tol");
                 for (std::size_t i = 0; i < m.t.data.size(); ++i)
-                    if (!cClose(m.t.data[i], o->t.data[i], rel, abst)) return v.makeBool(false);
+                    if (!cClose(m.t.data[i], o->t.data[i], tol.rel, tol.abs)) return v.makeBool(false);
                 return v.makeBool(true);
             },
             std::vector<Handle>{self}));

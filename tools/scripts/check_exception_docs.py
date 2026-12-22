@@ -96,8 +96,8 @@ ALLOWED = {
     "parallel.spawn: could not load '<f>'": "the worker's evalIn throws first for a file that does not load",
     "parallel: invalid task handle": "a Task cannot be forged, serialized or passed to another VM, so its id is "
                                      "always one the dispatcher made",
-    "regex: pattern cache missing": "the module defines the cache when it is imported",
-    "tensor: grad-mode flag missing": "the module defines the flag when it is imported",
+    "internal error: module '<name>' has no native state": "only a native module's setup() sets the state, and "
+                                                           "Kirito code cannot reach it",
     "pbkdf2: iterations must be >= 1": _CHECKED_FIRST,
     "empty argument list": _CHECKED_FIRST,
     "concatenate needs at least one tensor": _CHECKED_FIRST,

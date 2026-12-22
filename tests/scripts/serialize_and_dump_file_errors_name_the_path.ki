@@ -1,0 +1,39 @@
+# serialize and dump name the path and the system's reason when save or load cannot open the file, in the wording of
+# io.open; before, they said only "could not open file for loading" (or "for saving"). The temporary directory is
+# printed as <dir>, and the system's reason (after the last "': ") as <reason>: its text is the operating system's,
+# only its presence is Kirito's. A refused save leaves no file behind.
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var serialize = import("serialize")
+var dump = import("dump")
+var d = path.join(path.gettempdir(), "kirito_serde_file_errors_" + String(time.timens()))
+discard path.mkdir(d)
+var file = path.join(d, "file.txt")
+with io.open(file, "w") as f:
+    f.write("abc")
+var show = Function(label, call):
+    try:
+        io.print(label, "=>", call())
+    catch as e:
+        var msg = String(e).replace(d, "<dir>")
+        var cut = msg.rfind("': ")
+        if cut >= 0 and not msg.endswith("it is a directory"):
+            var reason = msg[cut + 3:]
+            msg = msg[0:cut + 3] + ("<reason>" if len(reason) > 0 else "<NO REASON>")
+        io.print(label, "=> ERR", msg)
+for m in [["serialize", serialize], ["dump", dump]]:
+    var name = m[0]
+    var mod = m[1]
+    show(name + ".load of a missing file", Function(): return mod.load(path.join(d, "missing")))
+    show(name + ".load of a directory", Function(): return mod.load(d))
+    show(name + ".load below a file", Function(): return mod.load(path.join(file, "x")))
+    show(name + ".save into a missing directory", Function(): return mod.save([1], path.join(d, "no", "where")))
+    show(name + ".save onto a directory", Function(): return mod.save([1], d))
+    show(name + ".save below a file", Function(): return mod.save([1], path.join(file, "x")))
+    show(name + ".load of a text file", Function(): return mod.load(file))
+    var good = path.join(d, name + ".out")
+    mod.save({"k": [1, 2]}, good)
+    show(name + " round trip", Function(): return mod.load(good))
+show("only the round-trip files were created", Function(): return sorted(path.listdir(d)))
+discard path.rmtree(d)

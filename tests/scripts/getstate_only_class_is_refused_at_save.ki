@@ -1,0 +1,64 @@
+# A class that defines _getstate_ but no _setstate_ is refused when it is serialized or dumped, as a class with only
+# _setstate_ already was. Before, it was written without complaint and only the load failed, so serialize.save and
+# dump.save replaced a good file with one that could never be read back (the docs promise the file is untouched
+# when the value cannot be stored). A blob written by an older version still fails to load, with its own message.
+# A value nested deep in a container is refused too, and _getstate_ is never called for it.
+var io = import("io")
+var path = import("path")
+var time = import("time")
+var serialize = import("serialize")
+var dump = import("dump")
+var show = Function(label, call):
+    try:
+        io.print(label, "=>", call())
+    catch as e:
+        io.print(label, "=> ERR", e)
+var calls = [0]
+class G:
+    var v = 5
+    var _getstate_ = Function(self):
+        calls[0] = calls[0] + 1
+        return {"v": self.v}
+class S:
+    var _setstate_ = Function(self, state):
+        self.v = state
+class Both:
+    var _init_ = Function(self, v):
+        self.v = v
+    var _getstate_ = Function(self):
+        return self.v
+    var _setstate_ = Function(self, state):
+        self.v = state
+class Sub(G):
+    var _setstate_ = Function(self, state):
+        self.v = state["v"]
+
+show("serialize.dumps", Function(): return serialize.dumps(G()))
+show("dump.dumps", Function(): return dump.dumps(G()))
+show("nested in a container", Function(): return dump.dumps({"k": [1, [G()]]}))
+show("_getstate_ was never called", Function(): return calls[0])
+show("_setstate_ only", Function(): return serialize.dumps(S()))
+show("both hooks round-trip", Function(): return [serialize.loads(serialize.dumps(Both(7))).v, dump.loads(dump.dumps(Both(8))).v])
+show("a subclass that adds _setstate_", Function(): return dump.loads(dump.dumps(Sub())).v)
+
+var d = path.join(path.gettempdir(), "kirito_getstate_only_" + String(time.timens()))
+discard path.mkdir(d)
+var sp = path.join(d, "good.ser")
+var dp = path.join(d, "good.dump")
+serialize.save([1, "good"], sp)
+dump.save([2, "good"], dp)
+show("serialize.save refused", Function(): return serialize.save(G(), sp))
+show("dump.save refused", Function(): return dump.save([G()], dp))
+show("the files are untouched", Function(): return [serialize.load(sp), dump.load(dp)])
+discard path.rmtree(d)
+
+# Blobs of G() written before this change (by 2.0.0 development builds).
+var oldSerialized = "KSER2 5 P 1 G 2 C 88 class G:\n    var v = 5\n    var _getstate_ = Function(self):\n        return {\"v\": self.v} 1 G 0 0 D 1 3 4 S 1 v I 5 0"
+var oldDumped = Bytes([75, 68, 77, 80, 2, 5, 0, 0, 0, 9, 1, 0, 0, 0, 71, 2, 0, 0, 0, 11, 88, 0, 0, 0, 99, 108, 97, 115, 115,
+    32, 71, 58, 10, 32, 32, 32, 32, 118, 97, 114, 32, 118, 32, 61, 32, 53, 10, 32, 32, 32, 32, 118, 97, 114, 32, 95, 103,
+    101, 116, 115, 116, 97, 116, 101, 95, 32, 61, 32, 70, 117, 110, 99, 116, 105, 111, 110, 40, 115, 101, 108, 102, 41,
+    58, 10, 32, 32, 32, 32, 32, 32, 32, 32, 114, 101, 116, 117, 114, 110, 32, 123, 34, 118, 34, 58, 32, 115, 101, 108,
+    102, 46, 118, 125, 1, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 0, 6, 1, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 4, 1, 0, 0, 0, 118,
+    2, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+show("an old serialized blob", Function(): return serialize.loads(oldSerialized))
+show("an old dumped blob", Function(): return dump.loads(oldDumped))

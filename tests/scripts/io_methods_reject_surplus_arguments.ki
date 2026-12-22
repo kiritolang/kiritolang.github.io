@@ -1,6 +1,7 @@
-# The methods of io's File and BytesIO and time's DateTime reject positional arguments beyond their
-# documented parameters. Before, b.truncate(2) cut the buffer at the cursor (0) and emptied it without an error,
-# and b.readline(5) read a whole line. The buffer must be unchanged after the refused calls.
+# The methods of io's File and BytesIO and time's DateTime, and the functions io.input and io.read, reject
+# positional arguments beyond their documented parameters. Before, b.truncate(2) cut the buffer at the cursor (0)
+# and emptied it without an error, b.readline(5) read a whole line, and io.input("a", "b") printed the prompt and
+# dropped "b". The buffer must be unchanged after the refused calls, and nothing is read from the stream.
 var io = import("io")
 var time = import("time")
 var path = import("path")
@@ -27,6 +28,12 @@ show("File.flush(1)", Function(): return f.flush(1))
 show("File.close(1)", Function(): return f.close(1))
 show("DateTime.format(\"%Y\", 1)", Function(): return t.format("%Y", 1))
 show("DateTime.iso(1)", Function(): return t.iso(1))
+var src = io.BytesIO("line\nrest")
+show("io.input(\"a\", \"b\")", Function(): return io.input("a", "b", stream = src))
+show("io.read(1, 2)", Function(): return io.read(1, 2, stream = src))
+show("io.read(1, None)", Function(): return io.read(1, None, stream = src))
+show("the stream was not read", Function(): return src.tell())
+show("io.read(2) and io.input() work", Function(): return [io.read(2, stream = src), io.input(stream = src), io.read(stream = src)])
 show("the documented calls work", Function(): return [b.tell(), b.readline(), f.tell(), t.format("%Y"), t.iso()])
 show("buffer unchanged", Function(): return b.getvalue() == "abc\ndef")
 f.close()

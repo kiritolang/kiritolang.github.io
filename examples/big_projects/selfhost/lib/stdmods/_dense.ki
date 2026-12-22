@@ -194,11 +194,10 @@ class Dense:
     var compare = Function(self, other, rel_tol : Float = 1e-9, abs_tol : Float = 0.0) -> Bool:
         if type(other) != type(self):
             throw "compare expects a " + type(self)
+        var tolerance = _args.tolerances(rel_tol, abs_tol)
         if not self._same(other):
             return False
-        var relative = _args.number(rel_tol, "rel_tol")
-        var absolute = _args.number(abs_tol, "abs_tol")
-        return all(map(Function(pair): return self._close(pair[0], pair[1], relative, absolute), zip(self._data, other._data)))
+        return all(map(Function(pair): return self._close(pair[0], pair[1], tolerance[0], tolerance[1]), zip(self._data, other._data)))
 
     var _checkSquare = Function(self, what):
         if self._height != self._width:

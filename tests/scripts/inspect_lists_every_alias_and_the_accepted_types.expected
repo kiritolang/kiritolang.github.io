@@ -1,0 +1,49 @@
+Complex object:
+  abs() -> Float
+  arg() -> Float
+  argument() -> Float
+  compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool
+  conjugate() -> Complex
+  im: Float
+  imag: Float
+  iszero() -> Bool
+  magnitude() -> Float
+  modulus() -> Float
+  norm2() -> Float
+  phase() -> Float
+  re: Float
+  real: Float
+[3.0, 4.0, 5.0, 5.0, True, True]
+ComplexMatrix object:
+  apply(fn) -> ComplexMatrix
+  cols() -> Integer
+  compare(other, rel_tol = 1e-09, abs_tol = 0.0) -> Bool
+  conjugate() -> ComplexMatrix
+  conjugatetranspose() -> ComplexMatrix
+  cross(other) -> ComplexMatrix
+  determinant() -> Complex
+  dot(other) -> Complex
+  get(row, col) -> Complex
+  hermitian() -> ComplexMatrix
+  inverse() -> ComplexMatrix
+  norm() -> Float
+  row(i) -> List
+  rows() -> Integer
+  set(row, col, value)
+  shape() -> List
+  trace() -> Complex
+  transpose() -> ComplexMatrix
+True [2, 1]
+StdStream object:
+  close()
+  flush()
+  read(size) -> String
+  readbytes(size) -> Bytes
+  readline() -> String
+  write(data)
+None None
+split(t: Tensor, sections: [Integer, List], axis: Integer = 0) -> List
+2 2
+exit(code = 0)
+['  requiresgrad(flag = None) -> [Bool, None]']
+None True

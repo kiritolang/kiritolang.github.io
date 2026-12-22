@@ -1,6 +1,6 @@
 # A keyword, repeated or missing argument is reported in one wording for every callable, naming it as `name()`:
 # a Kirito function said "function missing required argument 'b'" without its name, and a keyword to a native
-# that takes none (zip, a Bits type) said "this callable does not accept keyword arguments" while the same
+# that does not know it (zip, a Bits type) said "this callable does not accept keyword arguments" while the same
 # keyword through another path said "zip() got an unexpected keyword argument". Only an anonymous function is
 # named `function`. A value that is not callable says so. Expected: docs/pages/12-exceptions.md (Arity).
 var io = import("io")
@@ -33,7 +33,7 @@ show("Kirito _call_ keyword", Function(): return Adder()(1, c = 2))
 show("Kirito _call_ by keyword", Function(): return Adder()(1, b = 2))
 show("native _call_ keyword", Function(): return Counted()(y = 1))
 show("zip keyword", Function(): return List(zip([1], [2], strict = True)))
-show("Bits type keyword", Function(): return bits.u8(value = 1))
+show("Bits type keyword", Function(): return bits.u8(x = 1))
 show("range keyword", Function(): return range(1, end = 3, by = 2))
 show("range missing", Function(): return range(start = 1))
 show("builtin missing", Function(): return "abc".replace("a"))
