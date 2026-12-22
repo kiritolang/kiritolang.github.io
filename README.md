@@ -324,7 +324,7 @@ To build only the interpreter, add `--target ki`. Every preset builds into `buil
 | Preset | Build |
 |---|---|
 | `debug` | `-O0`, for a quick edit-compile loop |
-| `release` | `-O2`, the configuration that ships |
+| `release` | `-O3`, the configuration that ships |
 | `asan` | AddressSanitizer + UndefinedBehaviorSanitizer |
 | `asan-notls` | the same without OpenSSL (the only preset that does not need it) |
 | `tsan` | ThreadSanitizer, for data races and lock-order inversions in the `parallel` dispatcher |

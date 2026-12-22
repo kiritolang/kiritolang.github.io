@@ -48,7 +48,7 @@ g++ -std=c++20 -I kirito/src -pthread main.cpp -o myapp
 ```
 
 `kirito.hpp` contains the **entire** interpreter, so parsing it dominates compile time: about 1.7 GB of
-memory for each translation unit at `-O2`, so limit parallel compile jobs accordingly. In a multi-file
+memory for each translation unit at `-O3`, so limit parallel compile jobs accordingly. In a multi-file
 program, **precompile it once and reuse it**, and pass **`-Winvalid-pch`**: without that flag the compiler
 silently ignores a precompiled header built with different flags and parses everything again. With
 `-Werror` the mismatch stops the build.

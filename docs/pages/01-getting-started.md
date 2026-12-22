@@ -134,7 +134,7 @@ Presets (`CMakePresets.json`), each building into `build-<preset>/`:
 
 | Preset | What it is |
 |--------|-----------|
-| `release` | `-O2`; the build to benchmark and ship |
+| `release` | `-O3`; the build to benchmark and ship |
 | `debug` | `-O0`, for fast compiles while developing |
 | `asan` | AddressSanitizer + UBSan at `-O1` (memory errors and undefined behaviour) |
 | `asan-notls` | `asan` without OpenSSL: the fallbacks of a build with no TLS |

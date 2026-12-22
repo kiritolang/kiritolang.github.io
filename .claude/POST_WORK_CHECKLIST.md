@@ -34,7 +34,7 @@ The routine to run **after every change, before declaring it done**. The mechani
    The order is the workflow gate, not just a list:
 
    **SEQUENTIALLY is a memory constraint, not a preference.** Every test TU includes the whole
-   header-only interpreter: one compile peaks at ~1.7 GB RSS at `-O2` and ~3.2 GB under asan, so peak
+   header-only interpreter: one compile peaks at ~1.7 GB RSS at `-O3` and ~3.2 GB under asan, so peak
    build RAM is `jobs × that` and scales with CORE COUNT rather than with the box's RAM. A 24-core
    `-j24` wants ~41 GB (release) / ~78 GB (asan); two variants at once want ~82 GB. On the WSL2 dev box
    (24 cores / 47 GB, booted `panic=-1`) that OOMs the kernel and reboots the whole distro — you lose
@@ -44,12 +44,12 @@ The routine to run **after every change, before declaring it done**. The mechani
    and don't run a bare `cmake --build -j$(nproc)` beside it — the script can only budget the jobs it
    knows about.
 
-   The presets cover three axes — the sanitizer axis (none/`-O2`, ASan+UBSan, TSan), the TLS axis (OpenSSL
+   The presets cover three axes — the sanitizer axis (none/`-O3`, ASan+UBSan, TSan), the TLS axis (OpenSSL
    on/off) and the word size (64/32-bit) — so **both the OpenSSL-linked paths and the no-OpenSSL fallbacks are sanitized
    by default**. (A `debug` preset, g++ `-O0`, exists for local iteration but is **not** in the gate: its
    only unique value is `-O0`, and its hardened warnings are already carried by the gated presets.)
 
-   1. **`release`** — g++ `-O2` with the **hardened** warnings-as-errors set (incl. `-Wconversion
+   1. **`release`** — g++ `-O3` with the **hardened** warnings-as-errors set (incl. `-Wconversion
       -Wshadow -Wreorder -Wunused`), TLS **on**. The build users run (validates
       the real optimized codegen and optimizer-only warnings the `-O1`+instrumented sanitizers do not),
       and the strict warning gate. (binaryDir `build-release`)

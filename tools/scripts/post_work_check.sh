@@ -10,13 +10,13 @@
 # tests/CMakeLists.txt), so adding or removing a test needs no change here.
 #
 # Variants (each in its OWN build dir). Two orthogonal axes are covered: the sanitizer axis
-# (none/-O2, ASan+UBSan, TSan) and the TLS axis (OpenSSL ON vs OFF), so BOTH the OpenSSL-linked paths
+# (none/-O3, ASan+UBSan, TSan) and the TLS axis (OpenSSL ON vs OFF), so BOTH the OpenSSL-linked paths
 # and the no-OpenSSL fallbacks are sanitized by default. `debug` exists as a preset for local -O0
 # iteration but is NOT part of the gate: its only unique contribution is -O0, and its hardened warning
 # set is already carried verbatim by asan/asan-notls/tsan (and now release), so as a gate variant it was
 # pure redundancy.
-#   release    — g++ -O2, the HARDENED warnings-as-errors set (now incl. -Wconversion/-Wshadow/-Wreorder
-#                /-Wunused), TLS ON. The build users actually ship + the only -O2 build (optimizer-only
+#   release    — g++ -O3, the HARDENED warnings-as-errors set (now incl. -Wconversion/-Wshadow/-Wreorder
+#                /-Wunused), TLS ON. The build users actually ship + the only -O3 build (optimizer-only
 #                diagnostics and the real optimized codegen the sanitizers, at -O1+instrumentation, do
 #                NOT validate) + the strict warning gate. (binaryDir: build-release)
 #   asan       — AddressSanitizer + UBSan (-fno-sanitize-recover=all), hardened warnings, TLS ON; the
@@ -55,7 +55,7 @@
 # Pass --keep-builds to retain every build dir in full.
 #
 # MEMORY HYGIENE — why this script refuses to run beside another build:
-# Every test TU includes the whole header-only interpreter, so ONE compile peaks at ~1.7 GB RSS at -O2
+# Every test TU includes the whole header-only interpreter, so ONE compile peaks at ~1.7 GB RSS at -O3
 # and ~3.2 GB under -fsanitize=address (measured, not estimated). Peak build RAM is therefore
 # jobs x that, which scales with CORE COUNT and not with how much RAM the box has — so a reflexive
 # `-j$(nproc)` is an OOM waiting to happen on a many-core machine (24 cores => ~41 GB release, ~78 GB
@@ -68,7 +68,7 @@
 #
 # Usage:  tools/scripts/post_work_check.sh [--no-asan] [--only V[,V...]] [--keep-builds] [--help]
 # TLS: release, asan and tsan build with -DKIRITO_ENABLE_TLS on (they find_package(OpenSSL REQUIRED)),
-# so the OpenSSL + HTTPS/TLS glue is compiled AND run under -O2, ASan+UBSan and TSan — a TLS-only build
+# so the OpenSSL + HTTPS/TLS glue is compiled AND run under -O3, ASan+UBSan and TSan — a TLS-only build
 # error, a leaked OpenSSL allocation, or a failing HTTPS/deep-TLS test surfaces here. asan-notls builds
 # the SAME suite with TLS off, so the no-OpenSSL fallbacks get equal sanitizer coverage. This makes
 # OpenSSL (libssl-dev) a prerequisite for release/asan/tsan (not for asan-notls). Note: LeakSanitizer
@@ -135,7 +135,7 @@ if pgrep -x cc1plus >/dev/null 2>&1 || pgrep -x ninja >/dev/null 2>&1; then
     echo "REFUSING TO RUN: a build is already in progress —"
     pgrep -a -x ninja 2>/dev/null | head -3
     pgrep -a -x cc1plus 2>/dev/null | head -2
-    echo "Two builds at once OOM this machine (~1.7 GB per -O2 TU, ~3.2 GB per asan TU). Wait for it"
+    echo "Two builds at once OOM this machine (~1.7 GB per -O3 TU, ~3.2 GB per asan TU). Wait for it"
     echo "to finish or kill it, then re-run. Never build two variants side by side."
     exit 3
 fi
@@ -255,7 +255,7 @@ run_variant() {
     if ! cmake --preset "$name" >"/tmp/pw_$name.cfg.log" 2>&1; then
         OUTCOME[$name]="CONFIG FAILED"; echo "[$name] CONFIG FAILED"; tail -8 "/tmp/pw_$name.cfg.log"; FAILED=1; return 1
     fi
-    # Budget ~2 GB per -O0/-O2 TU and ~4 GB per sanitizer TU (measured peak RSS 1.7 / 3.2 GB, plus
+    # Budget ~2 GB per -O0/-O3 TU and ~4 GB per sanitizer TU (measured peak RSS 1.7 / 3.2 GB, plus
     # headroom for the linker and the page cache). The cap this replaces divided MemTotal by 3 and
     # applied only to asan/tsan — it both over-committed (3.2 GB actual against a 3 GB assumption, and
     # MemTotal is not free memory) and left debug/release running flat out at -j<cores>, ~41 GB.
@@ -335,7 +335,7 @@ if selected release; then
     run_variant release || GREEN_GATE=0
     echo "==================== COMMIT GATE ===================="
     if [ "$GREEN_GATE" -eq 1 ]; then
-        echo "READY TO PUSH: release (TLS-on, -O2) is GREEN — commit and push now, before the sanitizers."
+        echo "READY TO PUSH: release (TLS-on, -O3) is GREEN — commit and push now, before the sanitizers."
     else
         echo "DO NOT PUSH: release failed — fix before committing."
     fi

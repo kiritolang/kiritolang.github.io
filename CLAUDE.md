@@ -77,9 +77,9 @@ builds `ki` plus the auto-discovered CTest suite, whose executables reuse a shar
 linking by default; cross-platform (Linux + Windows minimum, each on 64-bit and 32-bit x86), with platform code
 isolated behind `*_compat.hpp`.
 
-CMake presets cover three axes — the sanitizer axis (none/`-O2`, ASan+UBSan, TSan), the TLS axis (OpenSSL
+CMake presets cover three axes — the sanitizer axis (none/`-O3`, ASan+UBSan, TSan), the TLS axis (OpenSSL
 on/off) and the word size (64/32-bit) — so **both the OpenSSL-linked paths and the no-OpenSSL fallbacks are
-sanitized by default**: **`release`** (`-O2`, hardened `-Werror` warning gate incl. `-Wconversion -Wshadow …`,
+sanitized by default**: **`release`** (`-O3`, hardened `-Werror` warning gate incl. `-Wconversion -Wshadow …`,
 TLS on — the configuration that ships), **`asan`** (Address/UBSan, TLS **on** — memory/UB over the
 crypto/TLS glue), **`asan-notls`** (Address/UBSan, TLS **off** — the no-OpenSSL build), **`tsan`**
 (ThreadSanitizer, the data-race gate for the `parallel` dispatcher), **`release32`** and **`asan32`**
@@ -95,7 +95,7 @@ release/asan/tsan (TLS-on); only asan-notls builds without it, and the 32-bit va
 
 > **Never run two builds at once, and never hand-roll `-j$(nproc)`.** Sequential is a **memory** constraint,
 > not style: every test TU includes the whole header-only interpreter, so one compile peaks ~1.7 GB RSS at
-> `-O2` (~3.2 GB under asan), and peak build RAM = `jobs × that`. Two variants at once can OOM the box and
+> `-O3` (~3.2 GB under asan), and peak build RAM = `jobs × that`. Two variants at once can OOM the box and
 > reboot the WSL distro. Let `post_work_check.sh` size `-j` (it caps jobs from MemAvailable and refuses to
 > start beside another build); never background a second variant.
 
@@ -173,7 +173,7 @@ ordinary C++ style. Special (dunder-equivalent) methods use a **single** leading
   `tests/scripts/*.ki` + `.expected`, or an error `tests/errors/*.ki` + `.experr`) run through the built
   `ki` executable — **never** as a C++ unit test that merely builds a `KiritoVM`, `runSource`s a snippet,
   and checks the stringified result. Every such C++ TU recompiles the whole header-only interpreter
-  (~1.7 GB RSS at `-O2`), so it is slow to build and adds nothing a `.ki` golden doesn't. C++ tests are
+  (~1.7 GB RSS at `-O3`), so it is slow to build and adds nothing a `.ki` golden doesn't. C++ tests are
   reserved for what **genuinely cannot** be expressed in Kirito: exercising the C++ embedding/Value API
   itself (`makeInt`/`registerGlobal`/`install<NativeModule>`/serializer registry/`RootScope`/`PinnedHandle`),
   VM internals and knobs with no Kirito surface (`setGcThreshold`/`setMaxCallDepth`, GC live-count/arena
